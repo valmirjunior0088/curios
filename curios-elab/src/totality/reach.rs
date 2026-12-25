@@ -1,27 +1,27 @@
 //! What the erased half of a program names: type totality's seeding, and the positions both obligations ask the verdicts of.
 //!
-//! **Type totality** is seeded here, from every type position, and asks of each only the recursion its own declaration writes: a member of its own item that does not descend, which its signatures spell by the group's own selections, and a group written inline that does not. A finished declaration whose recursion does not descend is withheld from both checkers' reduction, so a type naming it, or naming one that reaches it, reaches nothing that loops: a *total* type-level function applied to a *partial value*, `Shape(inf)`, is a stuck application, never the negative knot that strict positivity exists to forbid.
+//! **Type totality** is seeded here, from every type position, and asks of each only the recursion its own declaration writes: a member of its own item that does not descend, which its signatures name. A finished declaration whose recursion does not descend is withheld from both checkers' reduction, so a type naming it, or naming one that reaches it, reaches nothing that loops: a *total* type-level function applied to a *partial value*, `Shape(inf)`, is a stuck application, never the negative knot that strict positivity exists to forbid.
 //!
 //! **Proof totality is not seeded here**, and the difference is the point. Type totality asks a *syntactic* question — which written positions are types — and answers it more generously than any typing judgment would: it seeds the body of every definition whose type ends in a sort, which is where a declaration writes a type-level recursion of its own, `let Bad: Type = Sink(Bad)` among them. A walk can answer that completely. Proof totality asks a *typing* question — which terms are propositions — and a walk can only re-derive it from the finished term, incompletely; elaboration already decided it for every term in the program. So proof totality is seeded where that answer is known, by [`Context::record_checked`](crate::Context), and arrives here as positions rather than being reconstructed. See [`super::checked_proof_positions`].
 //!
-//! Neither obligation subsumes the other. The type-level `rec` route violates only type totality; the partial-carrier route violates only proof totality.
+//! Neither obligation subsumes the other. The type-level route violates only type totality; the partial-carrier route violates only proof totality.
 //!
 //! A seed's verdict covers its **body**, not only its type: a definition is partial where anything it mentions is, through either. That is easy to overlook and load-bearing, for the same `Canonical` reason.
 //!
-//! The module in hand holds one declaration's item, or none beside a program's entry, so every definition it names has finished and is a sink of this relation. That is sound for the same reason it is sound for positivity — a finished declaration cannot mention this one — and it is why partiality persists on the definition rather than being recomputed.
+//! The module in hand holds one declaration's item, so every definition it names has finished and is a sink of this relation. That is sound for the same reason it is sound for positivity — a finished declaration cannot mention this one — and it is why partiality persists on the definition rather than being recomputed.
 
 use {
     crate::ErasedSite,
     curios_core::{
-        Bound, Declared, Definition, Definitions, Enter, Entrypoint, Func, Global, Intrinsic, Item,
-        Match, Struct, Subterm, Telescope, Term, Variant,
+        Bound, Declared, Definition, Definitions, Enter, Func, Intrinsic, Item, Match, Struct,
+        Subterm, Telescope, Term, Variant,
     },
     std::{collections::HashSet, rc::Rc},
 };
 
 /// A term the erased half of the program must be total in, and what a diagnostic should call it.
 ///
-/// The obligations are stated over *terms*, not over the names those terms mention, because a `rec` written inline in an erased position mentions no name at all. Reporting the reached definitions alone would let `rec Bad : Type = Sink(Bad)`, written as a local binding, satisfy every closure while retying exactly the knot the closure exists to forbid.
+/// The obligations are stated over *terms* rather than over the names those terms mention, since a proof is asked what it reaches as the checkers reduce it.
 ///
 /// The site is what the position is a position of, an identity a refusal words for its reader ([`ErasedSite`]). It is shared rather than owned, which matters because there is one position per *annotated node* and a passing build reads none of them: an owned site would be a copy per node built and dropped on every successful compile. One walk carries one site — [`annotations`] says so where it deduplicates — so it is made once per call and every position it pushes clones a refcount.
 pub struct Position {
@@ -39,7 +39,7 @@ fn push(positions: &mut Vec<Position>, site: &Rc<ErasedSite>, term: &Term) {
 /// Every term in a type position.
 ///
 /// "Type position" is read syntactically and generously: a declared type, a binder annotation, a match's goal, a declaration telescope, a nominal type former, an intrinsic type former, and the *body* of any definition whose own type ends in a sort — the last being where a declaration writes a type-level recursion of its own.
-pub fn type_positions(definitions: &Definitions, entry: Option<&Entrypoint>) -> Vec<Position> {
+pub fn type_positions(definitions: &Definitions) -> Vec<Position> {
     let mut positions = Vec::new();
 
     for definition in each_definition(definitions) {
@@ -56,20 +56,6 @@ pub fn type_positions(definitions: &Definitions, entry: Option<&Entrypoint>) -> 
         }
         annotations(&definition.body, &own, &mut positions);
         annotations(&definition.type_, &of_type, &mut positions);
-    }
-
-    // The entrypoint expression and its annotation are not items, so nothing above reaches them. An exploit needs only a local `rec` and one construction, both of which fit in the trailing expression.
-    if let Some(entry) = entry {
-        if let Some(type_) = &entry.type_ {
-            let site = Rc::new(ErasedSite::EntryType);
-            push(&mut positions, &site, type_);
-            annotations(type_, &site, &mut positions);
-        }
-        let site = Rc::new(ErasedSite::Within {
-            definition: None,
-            settled: None,
-        });
-        annotations(&entry.body, &site, &mut positions);
     }
 
     // A declaration's telescopes are types by construction, and its parameter and field types can name anything.
@@ -94,7 +80,7 @@ pub fn type_positions(definitions: &Definitions, entry: Option<&Entrypoint>) -> 
     positions
 }
 
-/// Every top-level definition in the module, `let` and `rec` alike.
+/// Every definition in the module, one that recurses or not.
 fn each_definition(definitions: &Definitions) -> impl Iterator<Item = Definition> + '_ {
     definitions.items.iter().flat_map(Item::definitions)
 }
@@ -112,7 +98,7 @@ fn entries<B: Bound>(
     }
 }
 
-/// Walk a term and mark every type written inside it: binder annotations, match goals, `let` and `rec` declared types, nominal and intrinsic type formers.
+/// Walk a term and mark every type written inside it: binder annotations, match goals, `let` declared types, nominal and intrinsic type formers.
 fn annotations(term: &Term, site: &Rc<ErasedSite>, positions: &mut Vec<Position>) {
     // On the shared `Term::walk` driver, deduplicated on node identity, for one reason each. A string literal's UTF-8 derivation threads its scanner state forwards, so link `i` carries a `step(bᵢ₋₁, … step(b₀, lead))` of depth `i`: the chain is `O(n)` distinct nodes but `O(n²)` *paths* through them, and a walk that revisits shared nodes pays the square while recursing one native frame per link.
     //
@@ -156,12 +142,6 @@ fn annotate_node(term: &Term, site: &Rc<ErasedSite>, positions: &mut Vec<Positio
             }
         }
 
-        Subterm::Rec(block) => {
-            for member in block.group().iter() {
-                push(positions, site, member.type_.body());
-            }
-        }
-
         // A nominal construction's parameters are its type arguments.
         Subterm::Variant(Variant { params, .. }) | Subterm::Struct(Struct { params, .. }) => {
             for param in params {
@@ -178,12 +158,4 @@ fn annotate_node(term: &Term, site: &Rc<ErasedSite>, positions: &mut Vec<Positio
     }
 
     Enter::Descend
-}
-
-/// Why one position fails its obligation.
-///
-/// A position can fail without naming anything: an inline `rec` that does not descend is partial on its own account, and is held by the term that stands there. Reporting only reached names would miss exactly the shapes that need no name.
-pub enum Fault {
-    Named(Global),
-    Inline(Term),
 }

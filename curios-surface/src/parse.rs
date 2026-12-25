@@ -437,14 +437,6 @@ pub fn declared<'a, T: 'a>(rest: impl Parser<'a, T>) -> impl Parser<'a, (Label, 
     named(parse_declared_label, rest)
 }
 
-/// [`declared`], for a name that binds: a later member of a `let` in a block of Curios/Core, past the `and` that discriminates it, refused as a binder's name is ([`parse_binder_label`]) and committed as a declaration's.
-pub fn bound<'a, T: 'a>(rest: impl Parser<'a, T>) -> impl Parser<'a, (Label, T)> {
-    named(
-        |state| parse_word_owning(true, unbindable).parse(state),
-        rest,
-    )
-}
-
 /// `name`'s label and what follows it, the failure of the rest named for the label.
 fn named<'a, T: 'a>(
     name: impl Parser<'a, Label>,

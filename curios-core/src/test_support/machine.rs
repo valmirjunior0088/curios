@@ -1,7 +1,7 @@
 //! What the machine's suite and the bench's measurement of it share: the minimal host the machine runs a closed term under, and the terms they put to it.
 
 use {
-    super::descending_rec,
+    super::recursing,
     crate::*,
     curios_num::Binary,
     std::{collections::BTreeMap, rc::Rc},
@@ -19,6 +19,8 @@ pub struct MachineHost {
     pub proofs: Vec<bool>,
     /// The bodies of the declarations an instance names, as stated, before its levels are read into them: none, unless a test states some.
     pub declared: BTreeMap<Global, Term>,
+    /// The recursions a declaration's name is a member of, with its place among the members: none, unless a test declares some.
+    pub members: BTreeMap<Global, (Recursion, usize)>,
     pub memo: ClosedMemo,
 }
 
@@ -32,12 +34,28 @@ impl MachineHost {
             stated: None,
             proofs: Vec::new(),
             declared: BTreeMap::new(),
+            members: BTreeMap::new(),
             memo: ClosedMemo::default(),
         }
     }
 }
 
+impl MachineHost {
+    /// Hold `recursion` under the names its members are declared under.
+    pub fn declare(&mut self, recursion: &Recursion) {
+        for (index, name) in recursion.names().iter().enumerate() {
+            self.members.insert(*name, (recursion.clone(), index));
+        }
+    }
+}
+
 impl Reducer for MachineHost {
+    fn member(&self, name: &Global, universes: &Universes) -> Option<Member> {
+        let (recursion, index) = self.members.get(name)?;
+
+        Some(recursion.at(universes.clone()).member(*index))
+    }
+
     fn unfold_kept(&mut self, term: Term) -> Result<Term, ReduceError> {
         Ok(term)
     }
@@ -120,8 +138,13 @@ pub fn bytes(data: Vec<u8>) -> Term {
     Term::intrinsic(Intrinsic::Bytes(Binary::from_bytes(data)))
 }
 
-/// `count(0x[]) = empty`, `count(0x[h, ..t]) = cons(count(t))` over `data`.
-pub fn non_tail(data: Vec<u8>, empty: Term, cons: impl Fn(Term) -> Term) -> Term {
+/// `count(0x[]) = empty`, `count(0x[h, ..t]) = cons(count(t))` over `data`, `count` declared to `host`.
+pub fn non_tail(
+    host: &mut MachineHost,
+    data: Vec<u8>,
+    empty: Term,
+    cons: impl Fn(Term) -> Term,
+) -> Term {
     let (count, b) = (binder(0, "count"), binder(1, "b"));
     let (h, t) = (binder(3, "h"), binder(4, "t"));
 
@@ -136,18 +159,27 @@ pub fn non_tail(data: Vec<u8>, empty: Term, cons: impl Fn(Term) -> Term) -> Term
         ),
     );
 
-    descending_rec(
+    let (recursion, call) = recursing(
+        "fold",
+        true,
         [RecMember {
             label: count,
             type_: Term::func_type([(b, bytes_type())], nat_type()),
             body,
         }],
         Term::apply(Term::free_var(&count), [bytes(data)]),
-    )
+    );
+    host.declare(&recursion);
+
+    call
 }
 
-/// `go(acc, 0x[]) = acc`, `go(acc, 0x[h, ..t]) = go(combine(acc, h), t)` over `data`, applied to an accumulator of zero.
-pub fn tail_fold(data: Vec<u8>, combine: impl Fn(Term, Term) -> Term) -> Term {
+/// `go(acc, 0x[]) = acc`, `go(acc, 0x[h, ..t]) = go(combine(acc, h), t)` over `data`, applied to an accumulator of zero, `go` declared to `host`.
+pub fn tail_fold(
+    host: &mut MachineHost,
+    data: Vec<u8>,
+    combine: impl Fn(Term, Term) -> Term,
+) -> Term {
     let (go, acc, b) = (binder(0, "go"), binder(1, "acc"), binder(2, "b"));
     let (h, t) = (binder(3, "h"), binder(4, "t"));
 
@@ -168,12 +200,17 @@ pub fn tail_fold(data: Vec<u8>, combine: impl Fn(Term, Term) -> Term) -> Term {
         ),
     );
 
-    descending_rec(
+    let (recursion, call) = recursing(
+        "fold",
+        true,
         [RecMember {
             label: go,
             type_: Term::func_type([(acc, nat_type()), (b, bytes_type())], nat_type()),
             body,
         }],
         Term::apply(Term::free_var(&go), [nat(0), bytes(data)]),
-    )
+    );
+    host.declare(&recursion);
+
+    call
 }

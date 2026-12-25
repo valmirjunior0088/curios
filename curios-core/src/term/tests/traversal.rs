@@ -17,12 +17,10 @@ fn collect_ignores_index_names() {
         [(x, Term::type_ground())],
         Term::tuple([
             Term::free_var(&x),
-            Term::rec(
-                vec![RecMember {
-                    label: y,
-                    type_: Term::type_ground(),
-                    body: Term::free_var(&z),
-                }],
+            Term::let_(
+                &y,
+                Term::type_ground(),
+                Term::free_var(&z),
                 Term::tuple([Term::free_var(&y), Term::free_var(&w)]),
             ),
         ]),
@@ -375,41 +373,6 @@ fn level_differences_pair_sorts_only_where_the_reading_pairs_them() {
     );
 }
 
-/// A metavariable's answer is one level wherever it stands: the same parameter inside a group as outside it.
-///
-/// A group binds no universe ([`curios_core::RecGroup`]), so no binder stands between a term and the declaration whose parameters its levels are, and an answer substituted into both positions is shifted by nothing. A group that bound its own would have made the inner occurrence read the parameter after it — the second reading of one index that `xboard/src/formation/2026_11_02_a_group_met_as_a_bare_projection_is_checked_under_the_enclosing_declarations_constraints_and_read_under_the_readers.rs` admitted Hurkens' paradox through.
-#[test]
-fn a_universe_metavariable_answer_is_one_level_wherever_it_stands() {
-    let meta = UniverseMetaId(0);
-    let at = |outside: Level, inside: Level| {
-        Term::tuple([
-            Term::type_at(outside),
-            Term::rec_proj(
-                RecGroup::closing(vec![RecMember {
-                    label: Free::local(840, None),
-                    type_: Term::type_at(inside.clone()),
-                    body: Term::type_at(inside),
-                }]),
-                0,
-            ),
-        ])
-    };
-
-    let substituted =
-        substitute_universe_metas(&at(Level::meta(meta), Level::meta(meta)), move |found| {
-            Ok((found == meta).then(|| Level::param(UniverseParam(0))))
-        })
-        .expect("substituting a parameter cannot overflow");
-
-    assert_eq!(
-        substituted,
-        at(
-            Level::param(UniverseParam(0)),
-            Level::param(UniverseParam(0))
-        )
-    );
-}
-
 /// A pair generalized over where it differs: each differing position takes a level of its own, a ground `Type 0` among them, two positions holding one pair of levels in two pairs of nodes take two, and a position the two agree at keeps its level. Terms apart in anything but levels generalize to nothing.
 #[test]
 fn generalized_levels_give_each_differing_position_a_level_of_its_own() {
@@ -519,32 +482,6 @@ fn level_differences_skip_what_a_wildcard_covers() {
     );
 }
 
-/// A term holds a group where a `Rec` node stands in it, at any depth, and nowhere else. There is one spelling: a group binds no universe, so a member has no scheme for an instance to satisfy, and an [`Instance`] names a declaration, which a member is not.
-#[test]
-fn a_term_holds_a_group_where_a_rec_node_stands() {
-    let f = Free::local(0, Some("f"));
-    let nat = Term::intrinsic(Intrinsic::NatType);
-    let rec = Term::rec(
-        vec![RecMember {
-            label: f,
-            type_: nat.clone(),
-            body: Term::free_var(&f),
-        }],
-        Term::free_var(&f),
-    );
-    let Subterm::Rec(block) = &*rec else {
-        panic!("the fixture changed shape");
-    };
-    let group = block.group();
-    let projection = Term::rec_proj(group.clone(), 0);
-
-    assert!(rec.has_group());
-    assert!(projection.has_group());
-    assert!(Term::tuple([nat.clone(), Term::apply(projection, [nat.clone()])]).has_group());
-    assert!(!Term::tuple([nat.clone(), Term::free_var(&f)]).has_group());
-    assert!(!nat.has_group());
-}
-
 /// A node keeps every fact each of its children states, wherever the child stands, and no fact none of them does: one walk reads the children for all of them, so it stops at no child that has answered one.
 #[test]
 fn a_node_keeps_what_each_of_its_children_states() {
@@ -556,38 +493,24 @@ fn a_node_keeps_what_each_of_its_children_states() {
                 term.has_universe_meta(),
                 term.has_universe_data(),
                 term.has_universes(),
-                term.has_group(),
             ],
         )
     };
-    let f = Free::local(0, Some("f"));
     let nat = Term::intrinsic(Intrinsic::NatType);
-    let group = Term::rec(
-        vec![RecMember {
-            label: f,
-            type_: nat.clone(),
-            body: Term::free_var(&f),
-        }],
-        Term::free_var(&f),
-    );
     let stating = [
         (
             Term::free_var(&Free::local(7, Some("x"))),
-            (Some(7), [false; 5]),
+            (Some(7), [false; 4]),
         ),
-        (Term::hole(1), (None, [true, false, false, false, false])),
+        (Term::hole(1), (None, [true, false, false, false])),
         (
             Term::type_at(Level::meta(UniverseMetaId(0))),
-            (None, [false, true, true, true, false]),
+            (None, [false, true, true, true]),
         ),
-        (
-            Term::type_ground(),
-            (None, [false, false, false, true, false]),
-        ),
-        (group, (None, [false, false, false, false, true])),
+        (Term::type_ground(), (None, [false, false, false, true])),
     ];
 
-    assert_eq!(facts(&nat), (None, [false; 5]));
+    assert_eq!(facts(&nat), (None, [false; 4]));
     for (child, stated) in &stating {
         assert_eq!(facts(child), *stated);
         for at in 0..3 {
@@ -597,25 +520,8 @@ fn a_node_keeps_what_each_of_its_children_states() {
         }
     }
     let children = || stating.iter().map(|(child, _)| child.clone());
-    assert_eq!(facts(&Term::tuple(children())), (Some(7), [true; 5]));
-    assert_eq!(facts(&Term::tuple(children().rev())), (Some(7), [true; 5]));
-}
-
-/// Every parameter a term spells is read at its own index, inside a group as outside it: a group binds no universe, so no index is shifted by one standing above it.
-#[test]
-fn universe_params_are_read_at_their_own_index() {
-    let level = |index| Level::param(UniverseParam(index));
-    let group = RecGroup::closing(vec![RecMember {
-        label: Free::local(841, None),
-        type_: Term::type_at(level(0)),
-        body: Term::type_at(level(2)),
-    }]);
-    let term = Term::tuple([Term::type_at(level(3)), Term::rec_proj(group, 0)]);
-
-    assert_eq!(
-        universe_params(&term),
-        BTreeSet::from([UniverseParam(0), UniverseParam(2), UniverseParam(3)]),
-    );
+    assert_eq!(facts(&Term::tuple(children())), (Some(7), [true; 4]));
+    assert_eq!(facts(&Term::tuple(children().rev())), (Some(7), [true; 4]));
 }
 
 /// Of two names a reader picks, the first written is the one found, whichever spells first: `F(zeta(Type), alpha(Type))` finds `zeta`, and `F(alpha(Type), zeta(Type))` `alpha`.
@@ -674,4 +580,24 @@ fn a_terms_universe_metavariables_are_read_alike_as_a_value_and_as_its_dependenc
     assert_eq!(universe_metas(&term), BTreeSet::from([sorted, instanced]));
     assert_eq!(universes, BTreeSet::from([sorted, instanced]));
     assert_eq!(term_metas, BTreeSet::from([MetavarId(3)]));
+}
+
+/// The declaration a call names is read at the root of its path, however many applications and fields stand over it: a member whose result is a function is called in two spines, `f(a)(b)`, and one whose result is a record through a field, `f(a).0`.
+#[test]
+fn a_calls_declaration_is_read_through_every_step_of_its_path() {
+    let f = Global::Authored(Qualifier::from(["f"]));
+    let name = Term::instance(f, Universes::default());
+    let argument = || Term::intrinsic(Intrinsic::NatType);
+    let once = Term::apply(name.clone(), [argument()]);
+
+    for call in [
+        name,
+        once.clone(),
+        Term::apply(once.clone(), [argument()]),
+        Term::proj(once.clone(), 0),
+        Term::apply(Term::proj(once, 0), [argument()]),
+    ] {
+        assert_eq!(call.called().map(|called| called.name), Some(f), "{call:?}");
+    }
+    assert!(argument().called().is_none());
 }

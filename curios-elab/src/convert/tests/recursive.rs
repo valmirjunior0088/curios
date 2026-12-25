@@ -2,14 +2,15 @@
 
 use {
     crate::convert::{Owed, posed, test_support::*},
-    crate::*,
+    crate::{test_support::recursion, *},
     curios_analysis::By,
     curios_common::test_support::*,
     curios_core::{
-        Build, Exhaustion, Free, Intrinsic, Level, MetavarId, RecMember, Subterm, Telescope, Term,
-        UniverseMetaId, UniverseRole,
-        test_support::{BuildMatch, descending_rec},
+        Build, DefinitionKind, Exhaustion, Free, Intrinsic, Level, RecGroup, RecMember, Recursion,
+        Subterm, Telescope, Term, UniverseContext, UniverseMetaId, UniverseParam, UniverseRole,
+        Universes, test_support::BuildMatch,
     },
+    std::rc::Rc,
 };
 
 // === Folded recursive calls (match-guarded delta) ===========================
@@ -98,22 +99,21 @@ fn same_recursive_head_compares_spines() {
     assert_eq!(conv(&mut context, &this, &other), Ok(false));
 }
 
-/// The one member of a group, of type `type_`, whose body `body` builds over the member.
+/// The one member of a recursion, of type `type_`, whose body `body` builds over the member.
 fn lone_member(context: &mut Context, type_: Term, body: impl FnOnce(&Free) -> Term) -> Term {
     let member = context.fresh(Some("f"));
     let body = body(&member);
-    let rec = descending_rec(
+
+    recursion(
+        context,
+        true,
         [RecMember {
             label: member,
             type_,
             body,
         }],
         Term::free_var(&member),
-    );
-    let Subterm::Rec(rec) = Term::unwrap_or_clone(rec) else {
-        unreachable!()
-    };
-    Term::rec_proj(rec.into_parts().0, 0)
+    )
 }
 
 /// `body` is built over the member's own parameter, which this helper mints — a caller that wants the identity function has to be handed that binder, not mint a like-named one of its own.
@@ -216,7 +216,9 @@ fn stepping(context: &mut Context, base: usize, by: usize, commuted: bool) -> Te
         true => Intrinsic::nat_add(nat(by), call),
     };
 
-    descending_rec(
+    recursion(
+        context,
+        true,
         [RecMember {
             label: member,
             type_: Term::func_type([(n, nat_type())], nat_type()),
@@ -287,7 +289,9 @@ fn handing_back(context: &mut Context, flipped: bool) -> Term {
         true => [(x, nat_type()), (n, nat_type())],
     };
 
-    descending_rec(
+    recursion(
+        context,
+        true,
         [RecMember {
             label: member,
             type_: Term::func_type(parameters.clone(), nat_type()),
@@ -320,7 +324,9 @@ fn shifting(context: &mut Context) -> Term {
     let pred = context.fresh(Some("pred"));
     let parameters = [(x, nat_type()), (y, nat_type()), (z, nat_type())];
 
-    descending_rec(
+    recursion(
+        context,
+        true,
         [RecMember {
             label: member,
             type_: Term::func_type(parameters.clone(), nat_type()),
@@ -382,7 +388,17 @@ fn alternating(context: &mut Context) -> [Term; 2] {
         }
     });
 
-    members.map(|member| descending_rec(items.clone(), Term::free_var(&member)))
+    let pair = recursion(
+        context,
+        true,
+        items,
+        Term::tuple(members.map(|member| Term::free_var(&member))),
+    );
+    let Subterm::Tuple(pair) = &*pair else {
+        unreachable!("the pair built above")
+    };
+
+    [pair.fields[0].clone(), pair.fields[1].clone()]
 }
 
 /// A pair met again inside its own unfolding is unfolded again where one call's unfolding takes its match apart. `a(m + 2)` and `b(m + 1)`, two members of one group, unfold to `b(m + 1)` and `a(m)`, the same two heads, and `b(m + 1)` takes its successor apart: a second unfolding meets `a(m)` against its own body, one term. `a(m)` and `b(m)` unfold to two matches stuck on `m` whose arms pose `b(pred)` and `a(pred)`, both re-stuck, and that pair is apart, as an induction would hold it. The certifier's twin shares the name.
@@ -449,7 +465,9 @@ fn growing_recursive_unfolding_spends_the_budget() {
 fn stream(context: &mut Context, head: Term) -> Term {
     let xs = context.fresh(Some("xs"));
 
-    descending_rec(
+    recursion(
+        context,
+        true,
         [RecMember {
             label: xs,
             type_: Term::induct_type(nominal("E"), Vec::<Term>::new(), Vec::<Term>::new()),
@@ -504,10 +522,7 @@ fn handing_on(context: &mut Context, descends: bool) -> Term {
         ),
     }];
 
-    match descends {
-        true => descending_rec(items, Term::free_var(&member)),
-        false => Term::rec(items, Term::free_var(&member)),
-    }
+    recursion(context, descends, items, Term::free_var(&member))
 }
 
 /// A group unfolds where it states that it descends and nowhere else, whatever carried its node here: `f(x)` and `f(x) + 1` are one term by one unfolding of `f(n) = f(n) + 1`, which equates a number with its successor. The control is [`handing_on`], whose call at `1` is its argument by its unfoldings where the group states its descent, and stands where it does not. The certifier's twin shares the name.
@@ -520,7 +535,9 @@ fn a_group_that_states_no_descent_is_unfolded_nowhere() {
 
     let member = context.fresh(Some("f"));
     let n = context.fresh(Some("n"));
-    let looped = Term::rec(
+    let looped = recursion(
+        &mut context,
+        false,
         [RecMember {
             label: member,
             type_: Term::func_type([(n, nat_type())], nat_type()),
@@ -561,7 +578,7 @@ fn equirecursive(context: &mut Context, padded: bool) -> Term {
         });
     }
 
-    descending_rec(items, Term::free_var(&member))
+    recursion(context, true, items, Term::free_var(&member))
 }
 
 /// Two recursive types of two shapes that unfold alike are apart: no goal is held for having been met before. Both sides are the type `X = (X) -> Nat`, spelled as groups of two lengths, so no position pairs them as binders, and their two bodies are function types whose domains pose the two again. Inside their own unfolding the pair is apart. The certifier's twin shares the name.
@@ -601,7 +618,9 @@ fn a_problem_a_run_poses_twice_is_decided_once() {
 fn a_recursive_value_that_is_its_own_body_is_not_held_by_meeting_itself() {
     let mut context = Context::new(10_000, SYNTAX);
     let xs = context.fresh(Some("xs"));
-    let own = descending_rec(
+    let own = recursion(
+        &mut context,
+        true,
         [RecMember {
             label: xs,
             type_: Term::induct_type(nominal("E"), Vec::<Term>::new(), Vec::<Term>::new()),
@@ -629,15 +648,15 @@ fn folded_recursive_call_against_neutral_head_is_false() {
     assert_eq!(conv(&mut context, &this, &neutral), Ok(false));
 }
 
-// === `Rec` (local groups, a term-level construct — no lambda-lifting in this design) ===
-
 #[test]
-fn rec_is_alpha_equivalent() {
+fn a_member_s_label_is_no_part_of_what_a_recursion_is() {
     let mut context = context();
     let x = context.fresh(Some("x"));
     let y = context.fresh(Some("y"));
 
-    let this = descending_rec(
+    let this = recursion(
+        &mut context,
+        true,
         vec![RecMember {
             label: x,
             type_: Term::type_ground(),
@@ -646,7 +665,9 @@ fn rec_is_alpha_equivalent() {
         Term::free_var(&x),
     );
 
-    let that = descending_rec(
+    let that = recursion(
+        &mut context,
+        true,
         vec![RecMember {
             label: y,
             type_: Term::type_ground(),
@@ -658,37 +679,54 @@ fn rec_is_alpha_equivalent() {
     assert_eq!(conv(&mut context, &this, &that), Ok(true));
 }
 
-/// `rec f : (t: Type⟨level⟩, x: Nat, y: Nat) -> Nat = (t, x, y) => match y | 0 => zero_arm | p + 1 => f(t, Type⟨level⟩, p); f` — the projection of a one-member group whose only universe data is `level`. The recursive call keeps the body restuck, and it discards `x`, handed `Type⟨level⟩` there so that every unfolding holds the level where conversion compares it: two instances apart in a level no unfolding held would be one term ([`curios_analysis::held_pairs`]), and these fixtures are about the ones that are two. `zero_arm` is where a term-level difference between two such groups is planted.
-fn polymorphic_fold(context: &mut Context, level: Level, zero_arm: Term) -> Term {
-    let f = context.fresh(Some("f"));
+/// `/fold : (t: Type⟨u⟩, x: Nat, y: Nat) -> Nat = (t, x, y) => match y | 0 => 0 | p + 1 => /fold(t, Type⟨u⟩, p)`, one recursion under one level parameter `u`, held by the term it returns at each of `levels`.
+fn polymorphic_fold<const N: usize>(context: &mut Context, levels: [Level; N]) -> [Term; N] {
+    let f = context.fresh(Some("fold"));
     let t = context.fresh(Some("t"));
     let x = context.fresh(Some("x"));
     let y = context.fresh(Some("y"));
     let pred = context.fresh(Some("pred"));
-    let sort = Term::type_at(level);
-
+    let scheme = UniverseContext {
+        parameter_count: 1,
+        ..UniverseContext::default()
+    };
+    let sort = Term::type_at(Level::param(UniverseParam(0)));
+    let name = nominal("fold");
+    let parameters = [(t, sort.clone()), (x, nat_type()), (y, nat_type())];
     let body = Term::func(
-        [(t, sort.clone()), (x, nat_type()), (y, nat_type())],
+        parameters.clone(),
         Term::nat_match(
             Term::free_var(&y),
             nat_type(),
-            zero_arm,
+            nat(0),
             &pred,
             Term::apply(
                 Term::free_var(&f),
-                [Term::free_var(&t), sort.clone(), Term::free_var(&pred)],
+                [Term::free_var(&t), sort, Term::free_var(&pred)],
             ),
         ),
     );
+    let group = RecGroup::closing(vec![RecMember {
+        label: f,
+        type_: Term::func_type(parameters, nat_type()),
+        body,
+    }])
+    .stating(true);
+    context.define_member(
+        Recursion::new(Rc::from([name]), group).definition(0, scheme.identity_instance()),
+        &DefinitionKind::Authored,
+    );
+    context.set_universe_context(&name, scheme);
 
-    descending_rec(
-        [RecMember {
-            label: f,
-            type_: Term::func_type([(t, sort), (x, nat_type()), (y, nat_type())], nat_type()),
-            body,
-        }],
-        Term::free_var(&f),
-    )
+    levels.map(|level| {
+        Term::instance(
+            name,
+            Universes {
+                levels: vec![level],
+                qualities: Vec::new(),
+            },
+        )
+    })
 }
 
 /// The fold applied to `Nat`, a discarded argument and a symbolic count.
@@ -714,8 +752,7 @@ fn two_instances_of_one_recursive_group_convert_when_their_levels_are_equal_unde
     let u1 = context.universes_mut().fresh(UniverseRole::Flexible, None);
     let a = context.fresh(Some("a"));
     let n = context.fresh(Some("n"));
-    let at_u0 = polymorphic_fold(&mut context, Level::meta(u0), nat(0));
-    let at_u1 = polymorphic_fold(&mut context, Level::meta(u1), nat(0));
+    let [at_u0, at_u1] = polymorphic_fold(&mut context, [Level::meta(u0), Level::meta(u1)]);
 
     assert_eq!(
         conv(
@@ -732,168 +769,22 @@ fn two_instances_of_one_recursive_group_convert_when_their_levels_are_equal_unde
     );
 }
 
-/// The same pair where a term metavariable keeps the two groups apart until the walk has solved it: the head cannot be decided, the symmetric unfolding runs and solves the metavariable, and the inner recursive call poses the two heads again, which then differ in nothing but levels and are identified where they are met. Decided by the unfolding alone, the pair would leave two universe parameters where the program has one level.
+/// Two instances of one recursion at two unequal ground levels are refused at the head, by the levels alone: unfolded, the same pair would be met again one step in, and again at every step after it. The certifier's twin shares the name.
 #[test]
-fn two_instances_a_metavariable_kept_apart_are_identified_where_the_unfolding_meets_them_again() {
+fn two_instances_of_one_recursive_group_at_unequal_levels_are_refused_without_unfolding() {
     let mut context = context();
-    context.birth_metavar(MetavarId(0), Vec::new(), nat_type());
-    let u0 = context.universes_mut().fresh(UniverseRole::Flexible, None);
-    let u1 = context.universes_mut().fresh(UniverseRole::Flexible, None);
     let a = context.fresh(Some("a"));
     let n = context.fresh(Some("n"));
-    let at_u0 = polymorphic_fold(&mut context, Level::meta(u0), Term::hole(0));
-    let at_u1 = polymorphic_fold(&mut context, Level::meta(u1), nat(0));
+    let [at_zero, at_one] = polymorphic_fold(&mut context, [Level::zero(), Level::constant(1)]);
 
     assert_eq!(
         conv(
             &mut context,
-            &fold_call(at_u0, &a, &n),
-            &fold_call(at_u1, &a, &n)
+            &fold_call(at_zero, &a, &n),
+            &fold_call(at_one, &a, &n)
         ),
-        Ok(true),
+        Ok(false),
     );
-    assert_eq!(
-        zonked(&context, u0),
-        zonked(&context, u1),
-        "the pair was held without the identification that licenses it",
-    );
-}
-
-/// Two instances of one recursive group at two unequal ground levels are refused — at the head, and again where the unfolding meets the pair once a metavariable that kept its skeletons apart is solved — because no commitment can join `Type 0` to `Type 1`; held there, it would be a pair the certifier refuses. The certifier's twin shares the name.
-#[test]
-fn two_instances_of_one_recursive_group_at_unequal_levels_are_refused_without_unfolding() {
-    {
-        let mut context = context();
-        let a = context.fresh(Some("a"));
-        let n = context.fresh(Some("n"));
-        let at_zero = polymorphic_fold(&mut context, Level::zero(), nat(0));
-        let at_one = polymorphic_fold(&mut context, Level::constant(1), nat(0));
-        assert_eq!(
-            conv(
-                &mut context,
-                &fold_call(at_zero, &a, &n),
-                &fold_call(at_one, &a, &n)
-            ),
-            Ok(false),
-            "two ground-unequal instances were reconciled at the head",
-        );
-    }
-
-    {
-        let mut context = context();
-        context.birth_metavar(MetavarId(0), Vec::new(), nat_type());
-        let a = context.fresh(Some("a"));
-        let n = context.fresh(Some("n"));
-        let at_zero = polymorphic_fold(&mut context, Level::zero(), Term::hole(0));
-        let at_one = polymorphic_fold(&mut context, Level::constant(1), nat(0));
-        assert_eq!(
-            conv(
-                &mut context,
-                &fold_call(at_zero, &a, &n),
-                &fold_call(at_one, &a, &n)
-            ),
-            Ok(false),
-            "two ground-unequal instances were held where the unfolding met them again",
-        );
-    }
-}
-
-/// The same pair where the walk never recurs: a literal zero count lets the symmetric unfolding reduce both matches to their zero arms, so the hole is solved structurally before the recursive call is ever reached, and deciding the pair by that unfolding alone would accept it with the levels untouched — the pair the certifier refuses once it sees the hole zonked away. The two heads are put to the walk as a problem of their own, decided once the hole is: solvable, the pair converts with its levels identified; kept open by two distinct holes, the head problem parks without committing, and commits once both are solved.
-#[test]
-fn two_instances_kept_apart_only_by_a_metavariable_identify_their_levels_once_it_is_solved() {
-    {
-        let mut context = context();
-        context.birth_metavar(MetavarId(0), Vec::new(), nat_type());
-        let u0 = context.universes_mut().fresh(UniverseRole::Flexible, None);
-        let u1 = context.universes_mut().fresh(UniverseRole::Flexible, None);
-        let a = context.fresh(Some("a"));
-        let at_u0 = polymorphic_fold(&mut context, Level::meta(u0), Term::hole(0));
-        let at_u1 = polymorphic_fold(&mut context, Level::meta(u1), nat(0));
-        let this = Term::apply(at_u0, [nat_type(), Term::free_var(&a), nat(0)]);
-        let that = Term::apply(at_u1, [nat_type(), Term::free_var(&a), nat(0)]);
-        assert_eq!(conv(&mut context, &this, &that), Ok(true));
-        assert_eq!(
-            zonked(&context, u0),
-            zonked(&context, u1),
-            "the pair was decided by unfolding past its level question",
-        );
-    }
-
-    {
-        let mut context = context();
-        context.birth_metavar(MetavarId(0), Vec::new(), nat_type());
-        context.birth_metavar(MetavarId(1), Vec::new(), nat_type());
-        let u0 = context.universes_mut().fresh(UniverseRole::Flexible, None);
-        let u1 = context.universes_mut().fresh(UniverseRole::Flexible, None);
-        let a = context.fresh(Some("a"));
-        let at_u0 = polymorphic_fold(&mut context, Level::meta(u0), Term::hole(0));
-        let at_u1 = polymorphic_fold(&mut context, Level::meta(u1), Term::hole(1));
-        let this = Term::apply(at_u0, [nat_type(), Term::free_var(&a), nat(0)]);
-        let that = Term::apply(at_u1, [nat_type(), Term::free_var(&a), nat(0)]);
-        assert!(
-            matches!(
-                convert_outcome(&mut context, &nat_type(), &this, &that),
-                Ok(Outcome::Blocked(_))
-            ),
-            "a head problem kept open by two distinct holes was decided",
-        );
-        assert_ne!(
-            zonked(&context, u0),
-            zonked(&context, u1),
-            "the levels were identified before anything licensed it",
-        );
-        context.solve_metavar(MetavarId(0), nat(0));
-        context.solve_metavar(MetavarId(1), nat(0));
-        assert!(
-            matches!(
-                convert_outcome(&mut context, &nat_type(), &this, &that),
-                Ok(Outcome::Converts)
-            ),
-            "the parked head problem did not convert once its holes were solved",
-        );
-        assert_eq!(zonked(&context, u0), zonked(&context, u1));
-    }
-}
-
-/// A pair met again inside its own unfolding that only an unsolved metavariable keeps from being a level question waits, parked, where one a rule had decided would be apart, and commits the identification once the metavariable is solved: the two zero arms are distinct unsolved holes, so nothing in the walk solves them, and the outcome is undecided; solved by hand, the same comparison converts with the levels identified.
-#[test]
-fn a_pair_met_again_that_a_metavariable_keeps_open_parks_and_commits_once_it_is_solved() {
-    let mut context = context();
-    context.birth_metavar(MetavarId(0), Vec::new(), nat_type());
-    context.birth_metavar(MetavarId(1), Vec::new(), nat_type());
-    let u0 = context.universes_mut().fresh(UniverseRole::Flexible, None);
-    let u1 = context.universes_mut().fresh(UniverseRole::Flexible, None);
-    let a = context.fresh(Some("a"));
-    let n = context.fresh(Some("n"));
-    let at_u0 = polymorphic_fold(&mut context, Level::meta(u0), Term::hole(0));
-    let at_u1 = polymorphic_fold(&mut context, Level::meta(u1), Term::hole(1));
-    let this = fold_call(at_u0, &a, &n);
-    let that = fold_call(at_u1, &a, &n);
-
-    assert!(
-        matches!(
-            convert_outcome(&mut context, &nat_type(), &this, &that),
-            Ok(Outcome::Blocked(_))
-        ),
-        "a pair kept from a level question by unsolved metavariables was decided",
-    );
-    assert_ne!(
-        zonked(&context, u0),
-        zonked(&context, u1),
-        "the levels were identified before anything licensed it",
-    );
-
-    context.solve_metavar(MetavarId(0), nat(0));
-    context.solve_metavar(MetavarId(1), nat(0));
-
-    assert!(
-        matches!(
-            convert_outcome(&mut context, &nat_type(), &this, &that),
-            Ok(Outcome::Converts)
-        ),
-        "the parked pair did not convert once its metavariables were solved",
-    );
-    assert_eq!(zonked(&context, u0), zonked(&context, u1));
 }
 
 /// A run finds the problem that needs itself, and only that: what it owes twice, or takes up again as it was posed, it still owes once.

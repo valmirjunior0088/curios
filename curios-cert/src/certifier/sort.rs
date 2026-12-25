@@ -24,7 +24,6 @@ mod memo_tests;
 
 use {
     super::{ByValue, Certifier, Counted, Error, infer_type},
-    curios_analysis::{expose_rec_tail, unfold_rec},
     curios_common::recurse,
     curios_core::{
         Advance, Bound, Build, Entry, Field, Free, FuncType, Instance, Intrinsic, Level, Match,
@@ -105,7 +104,7 @@ impl ByValue<'_, '_> {
             return Ok(sort);
         }
 
-        // Depth is bought with stack, as every other walk over data-shaped depth buys it, and each level is paid for from the budget, as the reducer pays for its own: a Π whose domain reduces to the Π itself is classified by descending into a type whose classification is already in flight, and the memo is written where the computation returns, so nothing closes that cycle short of the budget. Every reduction such a cycle asks after its first can be a memo hit, which spends nothing (`rec b: Type = List(b)`), so the level is the one charge it is sure to meet. Without the stack the native one goes first, and without the level the walk grows into memory until the process is killed; neither is a refusal (`documentation/design/soundness/the-soundness-board.md`).
+        // Depth is bought with stack, as every other walk over data-shaped depth buys it, and each level is paid for from the budget, as the reducer pays for its own: a Π whose domain reduces to the Π itself is classified by descending into a type whose classification is already in flight, and the memo is written where the computation returns, so nothing closes that cycle short of the budget. Every reduction such a cycle asks after its first can be a memo hit, which spends nothing (`let b: Type = List(b)`), so the level is the one charge it is sure to meet. Without the stack the native one goes first, and without the level the walk grows into memory until the process is killed; neither is a refusal (`documentation/design/soundness/the-soundness-board.md`).
         self.enter_level()?;
         let sort = recurse(|| Sort::classify(self, type_));
         self.leave_level();
@@ -127,14 +126,7 @@ impl Sort {
             return Ok(sort);
         }
 
-        let mut reduced = certifier.reduce_forced(type_.clone())?;
-        // A group forcing kept whole, its own tail the stuck form, is classified by what that tail forces to, opened over its members, as any stuck form is: a `match` states its sort in its goal. The tail may be a group again, as where one local definition calls another, or a `let` that reduction has yet to take.
-        while let Subterm::Rec(rec) = &*reduced
-            && reduced.as_rec_proj().is_none()
-        {
-            let tail = unfold_rec(certifier, rec.clone())?;
-            reduced = certifier.reduce_forced(tail)?;
-        }
+        let reduced = certifier.reduce_forced(type_.clone())?;
 
         match &*reduced {
             // A nominal type's sort is declared, not derived: the declaration says whether the family lands in `Type` or in `Prop`, at the universes this occurrence instantiated it at.
@@ -168,16 +160,11 @@ impl Sort {
 
             Subterm::Intrinsic(intrinsic) => certifier.sort_of_intrinsic(intrinsic),
 
-            // A type-valued `match` (`rec Lt = match n | ..` at `Prop`): its goal is the sort, which every arm shares.
+            // A type-valued `match` (`let Lt = match n | ..` at `Prop`): its goal is the sort, which every arm shares.
             Subterm::Match(m) => certifier.as_sort(&m.goal),
 
             // A neutral type — a `Prop` hypothesis, or a family application stuck on a variable. A universe instance reduction left standing is one too, read at the levels the occurrence states: a local head, whose binder answers whatever they are, or a scheme declared without a body, instantiated at them.
             Subterm::Var(_) | Subterm::Apply(_) | Subterm::Proj(_) | Subterm::Instance(_) => {
-                sort_of_neutral(certifier, &reduced)
-            }
-
-            // A projection of a recursive group is neutral in the same way: `rec Lt = ..; Lt` is stuck at its own fixed point, and its type is the one its group carries.
-            Subterm::Rec(_) if reduced.as_rec_proj().is_some() => {
                 sort_of_neutral(certifier, &reduced)
             }
 
@@ -429,15 +416,10 @@ impl ByValue<'_, '_> {
 
     /// The type of a neutral spine, read off binders and declarations without checking anything.
     ///
-    /// A stuck elimination is a neutral too, and its type is the result it states, as an operation at a type its operands state is, and a local group by its tail. `None` where the spine is not one this can type — a shape whose type would need a judgment rather than a lookup. Callers turn that into a refusal; nothing here guesses.
+    /// A stuck elimination is a neutral too, and its type is the result it states, as an operation at a type its operands state is. `None` where the spine is not one this can type — a shape whose type would need a judgment rather than a lookup. Callers turn that into a refusal; nothing here guesses.
     ///
     /// This must never reach [`convert`](super::convert()): it is what breaks the cycle between conversion and inference, and it stays broken only because every arm below is a lookup, a substitution, or a reduction.
     pub(crate) fn synth_neutral(&mut self, term: &Term) -> Result<Option<Term>, Error> {
-        // A projection's type is carried by its own group, so this is a read rather than a lookup and cannot re-enter the group it names.
-        if let Some((group, index)) = term.as_rec_proj() {
-            return Ok(Some(group.member_type(index)));
-        }
-
         match &**term {
             // A bound index names no binder in scope, so it has no type to look up: a shape this cannot type, as every other is answered.
             Subterm::Var(var) => Ok(var
@@ -513,17 +495,6 @@ impl ByValue<'_, '_> {
 
             // An operation stuck on its operands is a neutral of the type they state, which is its signature's, as typing read it.
             Subterm::Intrinsic(intrinsic) => Ok(intrinsic.stated_type(&self.syntax())),
-
-            // A group that is no projection of itself has its tail's type, the tail opened over the members. It is read as written first, so a proof its declaration types is not run to be typed, and as reduced where it is no neutral as written: a `let`, or a function applied where it stands.
-            Subterm::Rec(rec) => {
-                let tail = unfold_rec(self, rec.clone())?;
-                if let Some(type_) = recurse(|| self.synth_neutral(&tail))? {
-                    return Ok(Some(type_));
-                }
-                let tail = expose_rec_tail(self, term.clone())?;
-
-                recurse(|| self.synth_neutral(&tail))
-            }
 
             _ => Ok(None),
         }

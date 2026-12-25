@@ -2,12 +2,7 @@
 //!
 //! Members are classified syntactically: a member whose body is a lambda is a function member (a reserved arena function), anything else is an eagerly computed member (a value with an initializer block). Every member is pre-bound before any body is erased, so mutual references resolve; a computed member is forced by need downstream, so source order is spelling and nothing more. An all-function group erases to a `Functions` statement, a mixed or value-only group to a recursive group — and the representation's verifier owns the rejection of the recursion the language does not admit (a computed member evaluating itself, directly or through the functions it applies), so no diagnostic is re-derived here.
 
-use {
-    super::{Eraser, Outcome},
-    crate::Error,
-    curios_cert::Reader,
-    curios_core::Build,
-};
+use {super::Eraser, crate::Error, curios_cert::Reader, curios_core::Build};
 
 /// One classified member of a recursive group, pre-bound for mutual visibility before any body is erased.
 enum Member {
@@ -16,54 +11,6 @@ enum Member {
 }
 
 impl Eraser<'_> {
-    /// Erase a local `rec` block, then continue with its tail.
-    pub fn erase_rec(
-        &mut self,
-        context: &mut Reader,
-        rec: &curios_core::Rec,
-        expected: &curios_core::Term,
-        hint: Option<&str>,
-    ) -> Result<Outcome, Error> {
-        let (group, tail) = (rec.group(), rec.tail());
-
-        let hints = tail
-            .hint_iter()
-            .map(|label| label.map(str::to_string))
-            .collect::<Vec<_>>();
-        let names = hints
-            .iter()
-            .map(|label| context.fresh(label.as_deref()))
-            .collect::<Vec<_>>();
-        let name_terms = names
-            .iter()
-            .map(curios_core::Term::free_var)
-            .collect::<Vec<_>>();
-        let name_refs = name_terms.iter().collect::<Vec<_>>();
-
-        let members = group
-            .iter()
-            .map(|member| (member.type_.open(&name_refs), member.body.open(&name_refs)))
-            .collect::<Vec<_>>();
-        let tail = tail.open(&name_refs);
-
-        // Each member bound at its type to its selection, as the certifier's own group tail binds one of a group that descends; the selection of any other unfolds to nothing.
-        context.scoped(|context| {
-            for (index, (name, (type_, _))) in names.iter().zip(&members).enumerate() {
-                context.bind(
-                    name,
-                    type_,
-                    &curios_core::Term::rec_proj(group.clone(), index),
-                );
-            }
-            let names = names
-                .iter()
-                .map(|name| curios_core::Mention::Local(*name))
-                .collect::<Vec<_>>();
-            self.emit_group(context, &names, &hints, &members)?;
-            self.walk(context, &tail, expected, hint)
-        })
-    }
-
     /// Erase a top-level recursive item as the fragment's item. Its members are defined in the certifier's environment already, as every item's names are, each at the group's universes: a member names another at the group's own levels and at the sorts this form is read at, which is the occurrence the certifier reads, and the form's own name for it.
     pub fn erase_rec_item(
         &mut self,

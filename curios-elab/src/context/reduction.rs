@@ -11,7 +11,7 @@ use {
     },
     curios_analysis::{Classification, HeldHeads},
     curios_common::Keyed,
-    curios_core::{Bound, ClosedMemo, Free, Level, RecGroup, ReduceError, Sort, Term},
+    curios_core::{Bound, ClosedMemo, Free, Level, RecursionAt, ReduceError, Sort, Term},
     curios_surface::Lowered,
     std::rc::Rc,
 };
@@ -503,13 +503,13 @@ impl<'s> Context<'s> {
     }
 
     /// What a climb of `group` found earlier in this declaration, where the caches keep it: the group named no local and held no metavariable (`curios_analysis::held_pairs`).
-    pub(crate) fn held_kept(&self, group: &RecGroup) -> Option<Option<HeldHeads>> {
-        self.typing.caches.held_kept(group)
+    pub(crate) fn held_kept(&self, recursion: &RecursionAt) -> Option<Option<HeldHeads>> {
+        self.typing.caches.held_kept(recursion)
     }
 
     /// Keep what a climb of `group`, a group naming no local and holding no metavariable, found, for as long as the lasting reducts stand.
-    pub(crate) fn keep_held(&mut self, group: RecGroup, held: Option<HeldHeads>) {
-        self.typing.caches.keep_held(group, held);
+    pub(crate) fn keep_held(&mut self, recursion: RecursionAt, held: Option<HeldHeads>) {
+        self.typing.caches.keep_held(recursion, held);
     }
 
     /// A judgment's reduction is putting a question to conversion. Its answer rests on the level constraints that stand, so a scope that is rolled back with constraints withdrawn after one was asked inside it clears what was reduced meanwhile ([`Context::rollback_solutions`]).

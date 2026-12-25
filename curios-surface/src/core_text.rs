@@ -198,7 +198,6 @@ pub fn shape_written<T: Printable, D: Rendered>(
         Subterm::Struct(literal) => literal_written(literal, frame),
         Subterm::Match(elimination) => match_written(elimination, frame),
         Subterm::Let(binding) => let_written(binding, frame),
-        Subterm::Rec(group) => rec_written(group, frame),
         Subterm::Instance(instance) => instance_written(instance, frame),
         Subterm::Var(var) => var_written(var, frame),
         Subterm::Metavar(metavar) => metavar_written(metavar, frame),

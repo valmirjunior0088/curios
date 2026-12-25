@@ -11,10 +11,10 @@ const SELECTION: &str = r#"
 induct /Absurd: pub Prop
 end
 
+#{node = Rec, descends = true}
+let /x: #{node = InductType} /Absurd() = ${body};
 let /bad: #{node = InductType} /Absurd() =
-    #{node = Rec, descends = true}
-    (let x: #{node = InductType} /Absurd() = ${body};
-    x);
+    /x;
 
 /bad
 : #{node = InductType} /Absurd()
@@ -28,9 +28,9 @@ fn refuses_undescending(verdicts: &[Refusal], name: &str, descends: bool) -> boo
     })
 }
 
-/// Whether `verdicts` refuse `bad` as a proof not known to terminate, its group not descending.
+/// Whether `verdicts` refuse `x`, the recursion `bad` is, for not descending.
 fn bad_does_not_descend(verdicts: &[Refusal]) -> bool {
-    refuses(verdicts, Some("bad"), |error| {
+    refuses(verdicts, Some("x"), |error| {
         matches!(error, Error::StatesDescent { .. })
     })
 }
@@ -53,7 +53,7 @@ fn a_recursive_member_is_certified_only_with_its_group() {
     for (label, body, refusal) in [
         (
             "a non-descending proof",
-            "x",
+            "/x",
             &does_not_descend as &dyn Fn(&Error) -> bool,
         ),
         ("a body that is not of the declared type", "()", &mismatched),
@@ -61,7 +61,7 @@ fn a_recursive_member_is_certified_only_with_its_group() {
         let verdicts = text_refusals(&fill!(SELECTION, body));
 
         assert!(
-            refuses(&verdicts, Some("bad"), refusal),
+            refuses(&verdicts, Some("x"), refusal),
             "{label}: the certifier accepted a closed inhabitant of an empty proposition: {verdicts:?}",
         );
     }
@@ -74,10 +74,10 @@ fn a_recursive_member_is_certified_only_with_its_group() {
 fn a_member_of_a_legal_group_is_still_accepted() {
     let verdicts = text_refusals(
         r#"
+#{node = Rec}
+let /x: (n: #NatType) -> #NatType = (n2: #NatType) => /x(n2);
 let /ok: (n: #NatType) -> #NatType =
-    #{node = Rec}
-    (let x: (n: #NatType) -> #NatType = (n2: #NatType) => x(n2);
-    x);
+    /x;
 "#,
     );
 
@@ -113,7 +113,7 @@ fn a_group_that_states_a_descent_it_does_not_make_is_refused_at_a_datum() {
 /// A member handed bare to an intrinsic operation is a call of it: `rec f : Absurd = fold([], f, (x, acc) => acc)` is `f` by one reduction, the empty list's fold handing back its initial value, so the group recurs on nothing. The fold applies no argument to the member, and the occurrence is held to descend as a selection's is.
 #[test]
 fn a_member_handed_bare_to_a_list_fold_does_not_descend() {
-    let body = "#ListFold(#NatType, #{node = InductType} /Absurd(), #List(#NatType, []), x, (y: #NatType, acc: #{node = InductType} /Absurd()) => acc)";
+    let body = "#ListFold(#NatType, #{node = InductType} /Absurd(), #List(#NatType, []), /x, (y: #NatType, acc: #{node = InductType} /Absurd()) => acc)";
     let verdicts = text_refusals(&fill!(SELECTION, body));
 
     assert!(
@@ -145,17 +145,17 @@ fn a_member_whose_projection_survives_forcing_is_owed_a_descent() {
     for descends in [false, true] {
         let verdicts = text_refusals(&fill!(
             r#"
+#{node = Rec, descends = ${descends}}
+let /x: (y: (t: #{level = 1} Type) -> #{level = 1} Type) -> #{level = 1} Type = (y: (t: #{level = 1} Type) -> #{level = 1} Type) => y(/x(y));
 let /held: (y: (t: #{level = 1} Type) -> #{level = 1} Type) -> #{level = 1} Type =
     (y: (t: #{level = 1} Type) -> #{level = 1} Type) =>
-        #{node = Rec, descends = ${descends}}
-        (let x: #{level = 1} Type = y(x);
-        x);
+        /x(y);
 "#,
             descends
         ));
 
         assert!(
-            refuses_undescending(&verdicts, "held", descends),
+            refuses_undescending(&verdicts, "x", descends),
             "a group whose member names itself where erasure deletes it was admitted, stating `{descends}`: {verdicts:?}",
         );
     }
@@ -202,6 +202,60 @@ let /loop: #{node = InductType} /Absurd() =
     );
 }
 
+/// `loop : (Nat) -> Absurd`, whose body is `${body}`, beside `other`, which hands its argument to `loop`, closing at `loop(0)`.
+const A_PROOF_CALLING_ITSELF: &str = r#"
+induct /Absurd: pub Prop
+end
+
+#{descends = true}
+let /loop: (n: #NatType) -> #{node = InductType} /Absurd() =
+    (n: #NatType) => ${body}
+and /other: (n: #NatType) -> #{node = InductType} /Absurd() =
+    (n: #NatType) => /loop(n);
+
+/loop(0)
+: #{node = InductType} /Absurd()
+"#;
+
+/// Wherever a body names a member of its own recursion as a declaration, the recursion is refused for the name before any of it is typed: applied, through a sibling, under a `let`, at no argument, and in an arm no reduction takes. The members stand under those names while the bodies are typed, so read as declared one would be a call of the recursion that no grading sees, and a proof made of nothing but itself.
+#[test]
+fn a_recursion_naming_itself_as_a_declaration_is_refused_wherever_it_does() {
+    for (body, named) in [
+        ("(#{node = Instance} /loop)(n)", "loop"),
+        ("(#{node = Instance} /other)(n)", "other"),
+        (
+            "let g: (m: #NatType) -> #{node = InductType} /Absurd() = #{node = Instance} /loop; g(n)",
+            "loop",
+        ),
+        (
+            "#{goal = #{node = InductType} /Absurd()} match 0 | 0 => (#{node = Instance} /loop)(n) | k + 1 => /loop(k) end",
+            "loop",
+        ),
+        (
+            "#{goal = #{node = InductType} /Absurd()} match n | 0 => /loop(n) | k + 1 => (#{node = Instance} /other)(k) end",
+            "other",
+        ),
+    ] {
+        let verdicts = text_refusals(&fill!(A_PROOF_CALLING_ITSELF, body));
+
+        assert!(
+            refuses(&verdicts, Some("loop"), |error| *error
+                == Error::Undeclared(global(named))),
+            "{body}: {verdicts:?}"
+        );
+    }
+
+    // The control names the member as its group binds it, and is refused for the descent it does not make.
+    let control = text_refusals(&fill!(A_PROOF_CALLING_ITSELF, body = "/loop(n)"));
+    assert!(
+        refuses(&control, Some("loop"), |error| matches!(
+            error,
+            Error::StatesDescent { .. }
+        )),
+        "{control:?}"
+    );
+}
+
 /// An indirection does not launder a recursive occurrence past the call recorder: `rec f : Absurd = let g : Absurd = f; g` and `rec f : Absurd = ((g : Absurd) => g)(f)` are refused as `rec f : Absurd = f` is.
 ///
 /// A group's calls are the ones the certifier types, and [`Calls::record_call`](crate::Certifier) takes a head that *is* a member local. Neither spelling applies one: a `let` is bound and not substituted ([`under_bindings`](crate::infer)), so the tail's head is the alias, and a lambda applied on the spot is typed with its binder standing for the argument, so the body's head is that binder. A group whose calls were all spelled this way would close with no edge at all, and a group with no edges descends — which would certify `rec f : Absurd = f` under another spelling.
@@ -216,12 +270,12 @@ fn an_indirection_does_not_launder_a_member_past_the_call_recorder() {
 induct /Absurd: pub Prop
 end
 
+#{node = Rec, descends = true}
+let /x: #{node = InductType} /Absurd() =
+    let g: #{node = InductType} /Absurd() = /x;
+    g;
 let /bad: #{node = InductType} /Absurd() =
-    #{node = Rec, descends = true}
-    (let x: #{node = InductType} /Absurd() =
-        let g: #{node = InductType} /Absurd() = x;
-        g;
-    x);
+    /x;
 
 /bad
 : #{node = InductType} /Absurd()
@@ -233,10 +287,10 @@ let /bad: #{node = InductType} /Absurd() =
 induct /Absurd: pub Prop
 end
 
+#{node = Rec, descends = true}
+let /x: #{node = InductType} /Absurd() = ((g: #{node = InductType} /Absurd()) => g)(/x);
 let /bad: #{node = InductType} /Absurd() =
-    #{node = Rec, descends = true}
-    (let x: #{node = InductType} /Absurd() = ((g: #{node = InductType} /Absurd()) => g)(x);
-    x);
+    /x;
 
 /bad
 : #{node = InductType} /Absurd()
@@ -389,29 +443,20 @@ fn a_call_typed_first_in_a_siblings_signature_is_recorded_in_the_body() {
 
 /// A call below its parameter only to a judgment's reduction: `k + f(p) - f(q)` is `k` where the certifier's conversion holds `f(p)` and `f(q)` one atom, `{}` having one inhabitant, and stuck to plain reduction, which asks nothing. The annotation on `a` puts the argument to a judgment's reduction in the arm before the call is graded.
 const A_CALL_BELOW_ITS_PARAMETER_ONLY_TO_A_JUDGMENT: &str = r#"
-((
-    f: (z: {}) -> #NatType,
-    p: {},
-    q: {}
-) =>
-    #{node = Rec, descends = true}
-    (let loop: (n: #NatType) -> Type =
-        (n: #NatType) =>
-            #{goal = Type}
-            match n
-            | 0 =>
-                #NatType
-            | k + 1 =>
-                let a: /std/Bool/Holds(#NatEql(#NatSub(#NatAdd(k, f(p)), f(q)), k)) =
-                    #{node = Variant}
-                    /std/Bool/True/qed();
-                loop(#NatSub(#NatAdd(k, f(p)), f(q)))
-            end;
-    loop(3)))(
-    (z: {}) => 0,
-    (),
-    ()
-)
+#{node = Rec, descends = true}
+let /loop: (f: (z: {}) -> #NatType, p: {}, q: {}, n: #NatType) -> Type =
+    (f: (z: {}) -> #NatType, p: {}, q: {}, n: #NatType) =>
+        #{goal = Type}
+        match n
+        | 0 =>
+            #NatType
+        | k + 1 =>
+            let a: /std/Bool/Holds(#NatEql(#NatSub(#NatAdd(k, f(p)), f(q)), k)) =
+                #{node = Variant}
+                /std/Bool/True/qed();
+            /loop(f, p, q, #NatSub(#NatAdd(k, f(p)), f(q)))
+        end;
+/std/Bool/False
 "#;
 
 // A call is graded by plain reduction, whose local-bearing reducts are filed apart from a judgment's: the reduct the annotation's comparison took is no answer to the grading, the call is unknown, and the member, a type, does not descend.
@@ -424,52 +469,54 @@ fn a_call_below_its_parameter_only_to_a_judgment_does_not_descend() {
     ));
 
     assert!(
-        verdicts.iter().any(|verdict| verdict.name.is_none()
-            && matches!(verdict.error, Error::StatesDescent { .. })),
+        verdicts
+            .iter()
+            .any(|verdict| verdict.name == Some(global("loop"))
+                && matches!(verdict.error, Error::StatesDescent { .. })),
         "{verdicts:?}"
     );
 }
 
 /// `Flip(b)` is `True` at `false` and `False` at `true`, and `claimed`, beside it in a group a definition's body holds, states `Flip(false)` in its own body; `control` states the same proof as `stated`'s type, which its body is checked at.
 const A_SIBLING_READ_IN_A_BODY: &str = r#"
-let /outer : /std/Bool/Holds(true) =
-    #{node = Rec, descends = true}
-    (let Flip: (b: #BoolType) -> Prop =
-        (b: #BoolType) =>
-            #{goal = Prop}
-            match b
-            | false =>
-                #{node = InductType}
-                /std/Bool/True()
-            | true =>
-                #{node = InductType}
-                /std/Bool/False()
-            end
-    and claimed: /std/Bool/Holds(true) =
-        let p: Flip(false) =
-            #{node = Variant}
-            /std/Bool/True/qed();
-        #{node = Variant}
-        /std/Bool/True/qed();
-    claimed);
-let /control : /std/Bool/Holds(true) =
-    #{node = Rec, descends = true}
-    (let Flop: (b: #BoolType) -> Prop =
-        (b: #BoolType) =>
-            #{goal = Prop}
-            match b
-            | false =>
-                #{node = InductType}
-                /std/Bool/True()
-            | true =>
-                #{node = InductType}
-                /std/Bool/False()
-            end
-    and stated: Flop(false) =
+#{descends = true}
+let /Flip: (b: #BoolType) -> Prop =
+    (b: #BoolType) =>
+        #{goal = Prop}
+        match b
+        | false =>
+            #{node = InductType}
+            /std/Bool/True()
+        | true =>
+            #{node = InductType}
+            /std/Bool/False()
+        end
+and /claimed: /std/Bool/Holds(true) =
+    let p: /Flip(false) =
         #{node = Variant}
         /std/Bool/True/qed();
     #{node = Variant}
-    /std/Bool/True/qed());
+    /std/Bool/True/qed();
+let /outer : /std/Bool/Holds(true) =
+    /claimed;
+#{descends = true}
+let /Flop: (b: #BoolType) -> Prop =
+    (b: #BoolType) =>
+        #{goal = Prop}
+        match b
+        | false =>
+            #{node = InductType}
+            /std/Bool/True()
+        | true =>
+            #{node = InductType}
+            /std/Bool/False()
+        end
+and /stated: /Flop(false) =
+    #{node = Variant}
+    /std/Bool/True/qed();
+let /control : /std/Bool/Holds(true) =
+    #{node = Variant}
+    /std/Bool/True/qed();
 /std/Bool/False
 "#;
 
@@ -490,21 +537,20 @@ fn a_member_known_to_terminate_is_read_by_value_in_its_groups_bodies() {
 
 /// `f`'s body restates its binder at `T(0)` from its signature, as the elaborator writes a lambda checked at one, and its signature reads `T(0)` folded: read as standing for nothing in the body, `T` left `T(0)` stuck there, where the signature's reduces to `Nat`.
 const A_LAMBDA_TYPED_AT_A_SIBLING: &str = r#"
+#{descends = true}
+let /T: (m: #NatType) -> Type =
+    (m: #NatType) =>
+        #{goal = Type}
+        match m
+        | 0 =>
+            #NatType
+        | k + 1 =>
+            /T(k)
+        end
+and /f: (x: /T(0)) -> /T(0) = (x: /T(0)) => x;
 let /outer : (n: #NatType) -> #NatType =
     (n: #NatType) =>
-        #{node = Rec, descends = true}
-        (let T: (m: #NatType) -> Type =
-            (m: #NatType) =>
-                #{goal = Type}
-                match m
-                | 0 =>
-                    #NatType
-                | k + 1 =>
-                    T(k)
-                end
-        and f: (x: T(0)) -> T(0) =
-            (x: T(0)) => x;
-        f(n));
+        /f(n);
 /std/Bool/False
 "#;
 
@@ -525,15 +571,15 @@ fn a_lambda_typed_at_a_sibling_stands() {
 
 /// No member of `b` and `c` yields a sort, so the group owes no descent, and `c`'s body states `Holds(b)`.
 const A_VALUE_READING_A_SIBLING: &str = r#"
+#{descends = true}
+let /b: #BoolType = true
+and /c: #BoolType =
+    let p: /std/Bool/Holds(/b) =
+        #{node = Variant}
+        /std/Bool/True/qed();
+    false;
 let /read : #BoolType =
-    #{node = Rec, descends = true}
-    (let b: #BoolType = true
-    and c: #BoolType =
-        let p: /std/Bool/Holds(b) =
-            #{node = Variant}
-            /std/Bool/True/qed();
-        false;
-    c);
+    /c;
 /std/Bool/False
 "#;
 
@@ -554,23 +600,22 @@ fn a_member_of_a_group_that_owes_no_descent_is_read_once_known_to_terminate() {
 
 /// `b(n)` calls itself at `n`, nothing below it, and `c`'s body states `Holds(b(0))`, which `b(0)`, `true`, would make `True`.
 const A_MEMBER_WITHHELD: &str = r#"
+let /b: (n: #NatType) -> #BoolType =
+    (n: #NatType) =>
+        #{goal = #BoolType}
+        match n
+        | 0 =>
+            true
+        | k + 1 =>
+            /b(n)
+        end
+and /c: #BoolType =
+    let p: /std/Bool/Holds(/b(0)) =
+        #{node = Variant}
+        /std/Bool/True/qed();
+    false;
 let /withheld : #BoolType =
-    #{node = Rec}
-    (let b: (n: #NatType) -> #BoolType =
-        (n: #NatType) =>
-            #{goal = #BoolType}
-            match n
-            | 0 =>
-                true
-            | k + 1 =>
-                b(n)
-            end
-    and c: #BoolType =
-        let p: /std/Bool/Holds(b(0)) =
-            #{node = Variant}
-            /std/Bool/True/qed();
-        false;
-    c);
+    /c;
 /std/Bool/False
 "#;
 
@@ -586,45 +631,7 @@ fn a_member_on_a_cycle_that_does_not_descend_stands_for_nothing_in_its_bodies() 
     assert!(
         verdicts
             .iter()
-            .any(|verdict| verdict.name == Some(global("withheld"))
-                && matches!(verdict.error, Error::Mismatch { .. })),
-        "{verdicts:?}"
-    );
-}
-
-/// `b` calls itself at `n`, which `b(1)` reaches, and the group's tail states `Holds(b(1))`.
-const A_MEMBER_WITHHELD_IN_THE_TAIL: &str = r#"
-let /withheld : #BoolType =
-    #{node = Rec}
-    (let b: (n: #NatType) -> #BoolType =
-        (n: #NatType) =>
-            #{goal = #BoolType}
-            match n
-            | 0 =>
-                true
-            | k + 1 =>
-                b(n)
-            end;
-    let p: /std/Bool/Holds(b(1)) =
-        #{node = Variant}
-        /std/Bool/True/qed();
-    false);
-/std/Bool/False
-"#;
-
-// The tail reads a member as the group's bodies read it: the group states no descent, so `Holds(b(1))` reads a `b` that stands for nothing and is no `True` for `qed` to inhabit, where `b` bound to its folded selection was unfolded at `b(1)` until the budget was spent. `curios`'s `tests::rules::group` puts the program to the elaborator under this name.
-#[test]
-fn a_member_withheld_stands_for_nothing_in_its_groups_tail() {
-    let verdicts = core_text_refusals(&fill!(
-        "${PROPOSITIONS}\n${A_MEMBER_WITHHELD_IN_THE_TAIL}",
-        PROPOSITIONS,
-        A_MEMBER_WITHHELD_IN_THE_TAIL
-    ));
-
-    assert!(
-        verdicts
-            .iter()
-            .any(|verdict| verdict.name == Some(global("withheld"))
+            .any(|verdict| verdict.name == Some(global("b"))
                 && matches!(verdict.error, Error::Mismatch { .. })),
         "{verdicts:?}"
     );
@@ -632,12 +639,11 @@ fn a_member_withheld_stands_for_nothing_in_its_groups_tail() {
 
 /// `g` calls `h`, which calls itself at `k`, and the group's tail matches on `g(n)`.
 const A_CALL_OF_A_MEMBER_WITHHELD: &str = r#"
+let /g: (k: #NatType) -> #NatType = (k: #NatType) => /h(k)
+and /h: (k: #NatType) -> #NatType = (k: #NatType) => /h(k);
 let /f: (n: #NatType) -> #NatType =
     (n: #NatType) =>
-        #{node = Rec}
-        (let g: (k: #NatType) -> #NatType = (k: #NatType) => h(k)
-        and h: (k: #NatType) -> #NatType = (k: #NatType) => h(k);
-        #{goal = #NatType} match g(n) | 0 => 0 | _ + 1 => 1 end);
+        #{goal = #NatType} match /g(n) | 0 => 0 | _ + 1 => 1 end;
 /std/Bool/True/qed()
 "#;
 
@@ -659,12 +665,12 @@ fn a_call_of_a_member_withheld_is_no_redex_in_its_groups_tail() {
 
 /// `b` is a list of itself, and `c` a value of `b`.
 const A_GROUP_LISTING_ITSELF: &str = r#"
+#{descends = ${descends}}
+let /b: Type = #ListType(/b)
+and /c: /b = #List(/b, [])
+and /n: #NatType = 0;
 let /listing : #NatType =
-    #{descends = ${descends}}
-    (let b: Type = #ListType(b)
-    and c: b = #List(b, [])
-    and n: #NatType = 0;
-    n);
+    /n;
 /std/Bool/False
 "#;
 
@@ -679,7 +685,7 @@ fn a_group_listing_itself_is_refused_for_not_descending() {
         ));
 
         assert!(
-            refuses_undescending(&verdicts, "listing", descends),
+            refuses_undescending(&verdicts, "b", descends),
             "stating `{descends}`: {verdicts:?}"
         );
     }
@@ -926,16 +932,13 @@ fn a_dead_case_of_an_applied_lambdas_binder_is_no_descent() {
 
 /// `q` calls itself at `n` from the body of a group inside its own body: an outer member's call made through an inner group.
 const A_CALL_THROUGH_AN_INNER_GROUP: &str = r#"
-let /through_inner : /std/Bool/False =
-    #{node = Rec, descends = true}
-    (let q: (n: #NatType) -> /std/Bool/False =
-        (n: #NatType) =>
-            #{node = Rec, descends = true}
-            (let g: (m: #NatType) -> /std/Bool/False =
-                (m: #NatType) =>
-                    #{goal = /std/Bool/False} match m | 0 => q(n) | k + 1 => g(k) end;
-            g(0));
-    q(0));
+#{descends = true}
+let /q: (n: #NatType) -> /std/Bool/False =
+    (n: #NatType) => /g(n, 0)
+and /g: (n: #NatType, m: #NatType) -> /std/Bool/False =
+    (n: #NatType, m: #NatType) =>
+        #{goal = /std/Bool/False} match m | 0 => /q(n) | k + 1 => /g(n, k) end;
+let /through_inner : /std/Bool/False = /q(0);
 /std/Bool/False
 "#;
 
@@ -951,7 +954,7 @@ fn a_call_an_inner_group_makes_to_an_outer_member_does_not_descend() {
     assert!(
         verdicts
             .iter()
-            .any(|verdict| verdict.name == Some(global("through_inner"))
+            .any(|verdict| verdict.name == Some(global("q"))
                 && matches!(verdict.error, Error::StatesDescent { .. })),
         "{verdicts:?}"
     );
@@ -959,12 +962,12 @@ fn a_call_an_inner_group_makes_to_an_outer_member_does_not_descend() {
 
 /// `A` and `B` each name the other with nothing below, though neither calls itself; `omega` reads `A` by value and applies a proof to itself.
 const A_KNOT_ACROSS_MEMBERS: &str = r#"
+#{descends = ${descends}}
+let /A: Prop = (x: /B) -> /std/Bool/False
+and /B: Prop = /A
+and /omega: (a: /A) -> /std/Bool/False = (a: /A) => a(a);
 let /knot : /std/Bool/False =
-    #{descends = ${descends}}
-    (let A: Prop = (x: B) -> /std/Bool/False
-    and B: Prop = A
-    and omega: (a: A) -> /std/Bool/False = (a: A) => a(a);
-    omega(omega));
+    /omega(/omega);
 /std/Bool/False
 "#;
 
@@ -979,7 +982,7 @@ fn a_knot_across_members_is_refused_for_not_descending() {
         ));
 
         assert!(
-            refuses_undescending(&verdicts, "knot", descends),
+            refuses_undescending(&verdicts, "A", descends),
             "stating `{descends}`: {verdicts:?}"
         );
     }
@@ -989,21 +992,20 @@ fn a_knot_across_members_is_refused_for_not_descending() {
 #[test]
 fn a_member_read_in_an_arm_reads_what_the_arm_bound() {
     let module = r#"
+#{descends = true}
+let /g: (c: #BoolType, i: #NatType) -> #NatType = (c: #BoolType, i2: #NatType) => #{goal = #NatType} match c | false => i2 | true => 7 end
+and /m: (c: #BoolType, u: {}) -> #NatType =
+    (c: #BoolType, u2: {}) =>
+        #{goal = #NatType}
+        match c
+        | false => 1
+        | true =>
+            let w: /std/Bool/Holds(#NatEql(/g(c, 3), 7)) = #{node = Variant} /std/Bool/True/qed();
+            0
+        end;
 let /f: (c: #BoolType) -> #NatType =
     (c: #BoolType) =>
-        #{node = Rec, descends = true}
-        (let g: (i: #NatType) -> #NatType =
-            (i2: #NatType) => #{goal = #NatType} match c | false => i2 | true => 7 end
-        and m: (u: {}) -> #NatType =
-            (u2: {}) =>
-                #{goal = #NatType}
-                match c
-                | false => 1
-                | true =>
-                    let w: /std/Bool/Holds(#NatEql(g(3), 7)) = #{node = Variant} /std/Bool/True/qed();
-                    0
-                end;
-        m(()));
+        /m(c, ());
 "#;
     let verdicts = text_refusals(&fill!("${PROPOSITIONS}\n${module}", PROPOSITIONS, module));
 
@@ -1038,9 +1040,11 @@ struct /BoxP: pub Type {
     p: #{node = InductType} /std/Bool/True(),
 }
 
+#{node = Rec}
+let /f: #{node = StructType} /BoxP() = /f;
 let /read : #{node = InductType} /std/Bool/True() =
     #{field = Struct(/BoxP, 0)}
-    (#{node = Rec} (let f: #{node = StructType} /BoxP() = f; f)).0;
+    (/f).0;
 /std/Bool/True/qed()
 "#;
 
@@ -1064,19 +1068,19 @@ fn a_proof_read_off_a_group_at_a_record_holding_one_is_refused_for_the_groups_re
 
 /// `/f(n)` answers a type through a local group of two members applied in its tail, and `/same` binds a value at `/f(n)` under `n`, where the call re-sticks.
 const A_BINDER_TYPED_BY_A_BLOCK: &str = r#"
+#{universe_context = {parameter_count = 2, constraints = [v + 1 <= u]}, descends = true}
+let /a: (k: #NatType) -> #{level = u} Type =
+    (k2: #NatType) =>
+        #{goal = #{level = u} Type}
+        match k2 | 0 => #NatType | s + 1 => (#{universes = {levels = [u, v]}} /b)(s) end
+and /b: (k3: #NatType) -> #{level = u} Type =
+    (k4: #NatType) =>
+        #{goal = #{level = u} Type}
+        match k4 | 0 => #{level = v} Type | s2 + 1 => (#{universes = {levels = [u, v]}} /a)(s2) end;
 #{universe_context = {parameter_count = 2, constraints = [v + 1 <= u]}}
 let /f: (n: #NatType) -> #{level = u} Type =
     (n: #NatType) =>
-        #{descends = true}
-        (let a: (k: #NatType) -> #{level = u} Type =
-            (k2: #NatType) =>
-                #{goal = #{level = u} Type}
-                match k2 | 0 => #NatType | s + 1 => b(s) end
-        and b: (k3: #NatType) -> #{level = u} Type =
-            (k4: #NatType) =>
-                #{goal = #{level = u} Type}
-                match k4 | 0 => #{level = v} Type | s2 + 1 => a(s2) end;
-        a(n));
+        (#{universes = {levels = [u, v]}} /a)(n);
 let /same : (n: #NatType, x: (#{universes = {levels = [2, 0]}} /f)(n)) -> (#{universes = {levels = [2, 0]}} /f)(n) =
     (n: #NatType, x: (#{universes = {levels = [2, 0]}} /f)(n)) =>
         x;
@@ -1112,21 +1116,20 @@ let /w: (n: #NatType) -> #{node = StructType} /R() =
     (n: #NatType) =>
         /R { #{field = Struct(/R, 0)} /w(#{field = Struct(/R, 0)} /w(n).0).0 };
 
+#{node = Rec, descends = true}
+let /g: (k: #NatType) -> #NatType = (k2: #NatType) => #{goal = #NatType} match /g(k2) | 0 => 0 | i + 1 => 1 end;
 let /n: (m: #NatType) -> #NatType =
     (m: #NatType) =>
-        #{node = Rec, descends = true}
-        (let g: (k: #NatType) -> #NatType =
-            (k2: #NatType) => #{goal = #NatType} match g(k2) | 0 => 0 | i + 1 => 1 end;
-        g(m));
+        /g(m);
 
+#{node = Rec, descends = true}
+let /j: (i: #NatType) -> #NatType = (i2: #NatType) => /j(i2);
 #{node = Rec, descends = true}
 let /h: (n: #NatType) -> #NatType =
     (n: #NatType) =>
         #{goal = #NatType}
         match ((x: #NatType) =>
-            #{node = Rec, descends = true}
-            (let j: (i: #NatType) -> #NatType = (i2: #NatType) => j(i2);
-            j(x)))(n)
+            /j(x))(n)
         | 0 => 0
         | k + 1 => /h(n)
         end;
@@ -1156,7 +1159,7 @@ fn a_field_of_a_call_of_the_group_graded_is_read_as_it_stands() {
 // A group nested in a body is graded standing for nothing as well, and `n`, which encloses `g`, with it. `curios`'s `tests::rules::group` puts the program to the elaborator under this name.
 #[test]
 fn a_group_nested_in_a_member_is_graded_standing_for_nothing() {
-    assert!(graded_as_no_descent("n"));
+    assert!(graded_as_no_descent("g"));
 }
 
 // A group written in a term the grader reads is one nothing has classified yet: `h`'s scrutinee, a redex declaring `j`, is not read, so `h(n)` grades unread, where reading it unfolded `j`. `curios`'s `tests::rules::group` puts the program to the elaborator under this name.
@@ -1228,11 +1231,14 @@ let /t: #{goal = Type} match /x | 0 => #BoolType | pred + 1 => #NatType end = 7;
 #[test]
 fn a_refused_groups_members_stand_with_no_value() {
     let refused = text_refusals(&fill!(A_GROUP_THEN_A_READER, bad = "true"));
-    assert!(
+    // The group by its first member, for the body that is no `Nat`, then `t`, and no name of the group's refused for standing already.
+    assert_eq!(
         refused
             .iter()
-            .any(|refusal| refusal.name == Some(global("t"))),
-        "`t` was accepted over a refused group: {refused:?}"
+            .map(|refusal| refusal.name)
+            .collect::<Vec<_>>(),
+        [Some(global("x")), Some(global("t"))],
+        "{refused:?}"
     );
 
     let control = text_refusals(&fill!(A_GROUP_THEN_A_READER, bad = "6"));

@@ -264,10 +264,9 @@ fn a_declaration_whose_terms_and_reads_stand_takes_the_baselines_verdict() {
     assert_eq!(rechecked.certification(), &certification);
 }
 
-/// `base : (Nat) -> Nat`, total as `(n) => n` or partial as a group that calls itself without descending, then `middle : Nat = base(1)`, `top : Nat = middle` and `apart : Nat = 7`: `top` reads `middle` and nothing of `base`.
+/// `base : (Nat) -> Nat`, total as `(n) => n` or partial as a recursion that calls itself without descending, then `middle : Nat = base(1)`, `top : Nat = middle` and `apart : Nat = 7`: `top` reads `middle` and nothing of `base`.
 const CHAINED: &str = r#"
-let /base: (n: #NatType) -> #NatType =
-    ${base};
+${base}
 
 let /middle: #NatType =
     /base(1);
@@ -282,14 +281,16 @@ let /apart: #NatType =
 /// [`CHAINED`]'s module, `base` partial where `partial`.
 fn chained_definitions(partial: bool) -> Definitions {
     let base = match partial {
-        true => "#{node = Rec} (let x: (n: #NatType) -> #NatType = (n2: #NatType) => x(n2); x)",
-        false => "(n: #NatType) => n",
+        true => {
+            "#{node = Rec}\nlet /base: (n: #NatType) -> #NatType = (n2: #NatType) => /base(n2);"
+        }
+        false => "let /base: (n: #NatType) -> #NatType = (n: #NatType) => n;",
     };
 
     core_text_module(&fill!(CHAINED, base))
 }
 
-/// A verdict that moves reaches what read it through a declaration whose terms stand: `base`, made to enclose a group that does not descend, is judged and comes out `Unfounded`, `middle`, which read its signature, is judged and comes out partial, and so does `top`, which read `middle` alone and whose terms are the baseline's. `apart` reads nothing that moved and keeps the baseline's verdict.
+/// A verdict that moves reaches what read it through a declaration whose terms stand: `base`, made a recursion that does not descend, is judged and comes out `Unfounded`, `middle`, which read its signature, is judged and comes out partial, and so does `top`, which read `middle` alone and whose terms are the baseline's. `apart` reads nothing that moved and keeps the baseline's verdict.
 #[test]
 fn a_verdict_that_moves_reaches_what_read_it_through_a_declaration_whose_terms_stand() {
     let baseline = chained_definitions(false);
@@ -609,22 +610,19 @@ fn a_groups_universe_context_dropped_is_judged_again_as_a_whole_compile_judges_i
     assert_eq!(over.refusals(), whole.refusals());
 }
 
-/// `carrier.{u, v, w, x} : <the record a one-member group computes> = <the four products>`, as a one-member top-level group whose context states `${constraints}`: Hurkens' paradox's `bottom`, `small_universe`, `over` and `pi`, as `xboard`'s formation ticket for a group read under its reader's constraints spells them.
+/// `carrier.{u, v, w, x} : <a record of four> = <the four products>`, as a one-member top-level group whose context states `${constraints}`: Hurkens' paradox's `bottom`, `small_universe`, `over` and `pi`, as `xboard`'s formation ticket for a group read under its reader's constraints spells them.
 ///
 /// The declaration is that ticket's `carrier`, a `let` there and a group here: a group's context is what [`Filed::holds`] does not read, and a `let`'s is. `u + 1 <= w`, `v <= w`, `v + 1 <= x` and `w + 1 <= x` are the cumulativity the four products need.
 const CARRIER: &str = r#"
 #{node = Rec, descends = true, universe_context = {parameter_count = 4${constraints}}}
 let /carrier:
-    #{node = Rec, descends = true}
-    (let x2: #{level = x} Type =
-        {
-            bottom: #{level = w} Type,
-            universe: #{level = w} Type,
-            over: (
-                S: #{level = v} Type,
-                F: (p: (s: S) -> #{level = u} Type) -> #{level = u} Type) -> #{level = w} Type,
-            pi: (S2: #{level = v} Type, F2: (x: S2) -> #{level = u} Type) -> #{level = w} Type};
-    x2) =
+    {
+        bottom: #{level = w} Type,
+        universe: #{level = w} Type,
+        over: (
+            S: #{level = v} Type,
+            F: (p: (s: S) -> #{level = u} Type) -> #{level = u} Type) -> #{level = w} Type,
+        pi: (S2: #{level = v} Type, F2: (x: S2) -> #{level = u} Type) -> #{level = w} Type} =
     (
         (A: #{level = u} Type) -> A,
         (

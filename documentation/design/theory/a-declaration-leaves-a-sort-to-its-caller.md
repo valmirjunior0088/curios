@@ -30,8 +30,6 @@ A quality carried on a term metavariable, or on the level's: a reader of a type 
 
 A family whose own sort is a caller's: what one sort eliminates into another is then a relation between two unknowns, which every rule read off a declaration would consult.
 
-A recursive group inside a term that binds a quality of its own: a quality is counted from no binder, so one the group bound is read as the enclosing declaration's wherever a term holds both.
-
 A `Sort` in a `concept` or a `satisfy`: a witness is found by the key its signature spells, and what a key at an unknown sort matches is not designed.
 
 A tuple type over two of a declaration's qualities, taken for a type: it is a proposition at the assignment that states `Prop` for both, where the elaborator's one check would have read it as data.

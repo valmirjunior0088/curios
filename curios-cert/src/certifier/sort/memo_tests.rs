@@ -80,18 +80,21 @@ fn a_position_is_classified_under_its_own_arm() {
     );
 
     let recorded = ["Prop", "Type"].map(|value| {
+        let before = certifier.positions_recorded();
         certifier.scoped(|certifier| {
             certifier
                 .refine(universe.clone(), term(value))
                 .expect("the equation records");
-            certifier.record_checked(&inhabitant, &hypothesis)
-        })
+            certifier.record_checked(&inhabitant, &hypothesis);
+        });
+
+        certifier.positions_recorded() > before
     });
     let ItemPositions {
         positions, failure, ..
     } = certifier.take_checked();
 
-    assert_eq!(recorded, [Some(0), None]);
+    assert_eq!(recorded, [true, false]);
     assert_eq!(
         positions
             .iter()
@@ -211,7 +214,10 @@ fn a_position_at_a_local_free_type_is_classified_under_its_own_arm() {
         let inhabitant = certifier.fresh(Some("f"));
         certifier.assume(&inhabitant, &family);
         let record = |certifier: &mut Certifier| {
-            certifier.record_checked(&Term::free_var(&inhabitant), &family)
+            let before = certifier.positions_recorded();
+            certifier.record_checked(&Term::free_var(&inhabitant), &family);
+
+            certifier.positions_recorded() > before
         };
 
         let before = (!inside_first).then(|| record(&mut certifier));
@@ -228,7 +234,7 @@ fn a_position_at_a_local_free_type_is_classified_under_its_own_arm() {
 
         assert_eq!(
             (before, inside, after),
-            ((!inside_first).then_some(None), Some(0), None)
+            ((!inside_first).then_some(false), true, false)
         );
         assert_eq!(
             positions

@@ -5,7 +5,7 @@ use {
     crate::{test_support::*, *},
     curios_analysis::Segment,
     curios_common::fill,
-    curios_core::{Build, Subterm, Term},
+    curios_core::{Build, Term},
 };
 
 /// A proposition with one proof, which the fixtures below that state a proof declare.
@@ -20,10 +20,10 @@ fn a_call_in_a_nominal_values_parameter_is_recorded() {
         "struct /Box(A: Type): pub Type {\n    x: #NatType,\n}",
     );
 
-    let body = "let k: #NatType = #{field = Struct(/Box, 0)} (/Box(f(n)) { 3 }).0; #NatType";
+    let body = "let k: #NatType = #{field = Struct(/Box, 0)} (/Box(/f(n)) { 3 }).0; #NatType";
 
     assert!(matches!(
-        infer(&mut certifier, &group(body)),
+        checked(&mut certifier, &group(body)),
         Err(Error::StatesDescent { .. }),
     ));
 }
@@ -32,9 +32,9 @@ fn a_call_in_a_nominal_values_parameter_is_recorded() {
 #[test]
 fn a_call_is_recorded_in_every_body_that_states_it() {
     assert!(matches!(
-        infer(
+        checked(
             &mut certifier(),
-            &term("#{descends = true} (let a: Prop = b and b: Prop = b; a)")
+            "#{descends = true}\nlet /a: Prop = /b\nand /b: Prop = /b;"
         ),
         Err(Error::StatesDescent { .. }),
     ));
@@ -45,13 +45,10 @@ fn a_call_is_recorded_in_every_body_that_states_it() {
 fn a_refused_walk_takes_back_the_calls_it_recorded() {
     let closes = |tried: bool| {
         let mut certifier = certifier();
-        let term = group("#NatType");
-        let Subterm::Rec(rec) = &*term else {
-            unreachable!("a group is a `rec`");
-        };
+        let rec = written(&group("#NatType"));
         let (f, n) = (certifier.fresh(Some("f")), certifier.fresh(Some("n")));
 
-        certifier.assume(&f, &rec.group().member_type(0));
+        certifier.assume(&f, &rec.member(0).type_);
         certifier.assume(&n, &self::term("#NatType"));
         certifier.open_group(rec.group(), &[f]);
         certifier.begin_member(0);
@@ -76,18 +73,15 @@ fn a_refused_walk_takes_back_the_calls_it_recorded() {
 /// An arm that is no arm of its elimination records no call: `f`'s body splits on `not(true)`, and its `true` arm adds `f` at the caller's own argument to a number applied, which no rule types. The call is typed, and graded, before its neighbour is refused; the arm is one no reduction takes, so the call is taken back with it, and the group's frame holds none. The control is the same arm under `not(false)`, where it is the arm taken and its refusal is the body's.
 #[test]
 fn an_arm_no_reduction_takes_records_no_call() {
-    let checked = |argument: &str| {
-        let group = term(&fill!(
-            "#{node = Rec, descends = true} (let f: (n: #NatType) -> #NatType = (n: #NatType) => #{goal = #NatType} match ((c: #BoolType) => #{goal = #BoolType} match c | false => true | true => false end)(${argument}) | false => 0 | true => #NatAdd(f(n), 0(0)) end; f)",
+    let closed = |argument: &str| {
+        let rec = written(&fill!(
+            "#{node = Rec, descends = true}\nlet /f: (n: #NatType) -> #NatType = (n: #NatType) => #{goal = #NatType} match ((c: #BoolType) => #{goal = #BoolType} match c | false => true | true => false end)(${argument}) | false => 0 | true => #NatAdd(/f(n), 0(0)) end;",
             argument
         ));
-        let Subterm::Rec(rec) = &*group else {
-            unreachable!("a group is a `rec`");
-        };
         let group = rec.group();
         let mut certifier = certifier();
         let f = certifier.fresh(Some("f"));
-        certifier.assume(&f, &group.member_type(0));
+        certifier.assume(&f, &rec.member(0).type_);
         let local = Term::free_var(&f);
         let member = group.iter().next().expect("the group has one member");
         let (body, type_) = (member.body.open(&[&local]), member.type_.open(&[&local]));
@@ -99,31 +93,26 @@ fn an_arm_no_reduction_takes_records_no_call() {
         (outcome.is_ok(), certifier.calls.frames[0].calls.is_empty())
     };
 
-    assert_eq!(checked("true"), (true, true));
-    assert!(!checked("false").0);
+    assert_eq!(closed("true"), (true, true));
+    assert!(!closed("false").0);
 }
 
-// A group that states nothing closes whatever its typed calls close to, and is counted among the groups that do not descend, which is how what encloses it learns of it; one that states it descends is counted nowhere. Closed with no call typed, which closes to a descent, so the statement alone is what differs.
+// A group that states nothing closes whatever its typed calls close to, and one that states it descends closes where they do. Closed with no call typed, which closes to a descent.
 #[test]
-fn a_group_is_counted_by_what_it_states_whatever_its_typed_calls_close_to() {
+fn a_group_with_no_call_closes_whatever_it_states() {
     let closes = |descends: bool| {
         let mut certifier = certifier();
-        let term = group("#NatType");
-        let Subterm::Rec(rec) = &*term else {
-            unreachable!("a group is a `rec`");
-        };
+        let rec = written(&group("#NatType"));
         let group = rec.group().clone().stating(descends);
         let f = certifier.fresh(Some("f"));
 
-        certifier.assume(&f, &group.member_type(0));
+        certifier.assume(&f, &rec.member(0).type_);
         certifier.open_group(&group, &[f]);
-        let closed = certifier.close_group(&group);
-
-        (closed, certifier.partial_groups())
+        certifier.close_group(&group)
     };
 
-    assert_eq!(closes(true), (true, 0));
-    assert_eq!(closes(false), (true, 1));
+    assert!(closes(true));
+    assert!(closes(false));
 }
 
 /// A carrier's element type is typed where the match states it, so a call standing there is recorded: `f(n)` sits in the element type of a split over `id(l)`, which no reduction reads past conversion and no variable's solution types.
@@ -135,10 +124,10 @@ fn a_call_in_a_carriers_element_type_is_recorded() {
         "let /id: (l: #ListType(#NatType)) -> #ListType(#NatType) = (l: #ListType(#NatType)) => l;",
     );
 
-    let body = "#{goal = Type, cases = {carrier = {elem = ((x: Type) => #NatType)(f(n))}}} match /id(#List(#NatType, [])) | [] => #NatType | [h, ..t] => #NatType end";
+    let body = "#{goal = Type, cases = {carrier = {elem = ((x: Type) => #NatType)(/f(n))}}} match /id(#List(#NatType, [])) | [] => #NatType | [h, ..t] => #NatType end";
 
     assert!(matches!(
-        infer(&mut certifier, &group(body)),
+        checked(&mut certifier, &group(body)),
         Err(Error::StatesDescent { .. }),
     ));
 }
@@ -149,10 +138,10 @@ fn a_call_in_a_matchs_stated_instance_is_recorded() {
     let mut certifier = certifier();
     declared(&mut certifier, TRUE);
 
-    let body = "#{goal = Type, cases = {family = /True, stated = ((y: Type) => #{node = InductType} /True())(f(n))}} match #{node = Variant} /True/qed() | qed() => #NatType end";
+    let body = "#{goal = Type, cases = {family = /True, stated = ((y: Type) => #{node = InductType} /True())(/f(n))}} match #{node = Variant} /True/qed() | qed() => #NatType end";
 
     assert!(matches!(
-        infer(&mut certifier, &group(body)),
+        checked(&mut certifier, &group(body)),
         Err(Error::StatesDescent { .. }),
     ));
 }
@@ -169,10 +158,10 @@ fn a_call_in_a_proof_argument_is_recorded() {
         ),
     );
 
-    let body = "/keep(#NatType, ((y: Type) => #{node = Variant} /True/qed())(f(n)))";
+    let body = "/keep(#NatType, ((y: Type) => #{node = Variant} /True/qed())(/f(n)))";
 
     assert!(matches!(
-        infer(&mut certifier, &group(body)),
+        checked(&mut certifier, &group(body)),
         Err(Error::StatesDescent { .. }),
     ));
 }
@@ -180,10 +169,10 @@ fn a_call_in_a_proof_argument_is_recorded() {
 /// An intrinsic's type operand is typed, so a call standing only in a list literal's element type is recorded: `f(n)` sits in the element type of the empty list a split takes apart, and no arm or goal names it.
 #[test]
 fn a_call_in_a_list_literals_element_type_is_recorded() {
-    let body = "#{goal = Type, cases = {carrier = {elem = #NatType}}} match #List(((y: Type) => #NatType)(f(n)), []) | [] => #NatType | [h, ..t] => #NatType end";
+    let body = "#{goal = Type, cases = {carrier = {elem = #NatType}}} match #List(((y: Type) => #NatType)(/f(n)), []) | [] => #NatType | [h, ..t] => #NatType end";
 
     assert!(matches!(
-        infer(&mut certifier(), &group(body)),
+        checked(&mut certifier(), &group(body)),
         Err(Error::StatesDescent { .. }),
     ));
 }
@@ -192,12 +181,9 @@ fn a_call_in_a_list_literals_element_type_is_recorded() {
 #[test]
 fn a_stored_field_records_its_calls_whatever_its_typing_recorded() {
     let closed = |marked: bool| {
-        let term = term(
-            "#{descends = true} (let less: {(#NatType) -> #NatType} = ((n: #NatType) => order.1(n),) and order: {{(#NatType) -> #NatType}, (#NatType) -> #NatType} = (less, (n: #NatType) => n); order)",
+        let rec = written(
+            "#{descends = true}\nlet /less: {(#NatType) -> #NatType} = ((n: #NatType) => /order.1(n),)\nand /order: {{(#NatType) -> #NatType}, (#NatType) -> #NatType} = (/less, (n: #NatType) => n);",
         );
-        let Subterm::Rec(rec) = &*term else {
-            panic!("two members are a group: {term:?}");
-        };
         let group = rec.group();
         let mut certifier = certifier();
         let members = [
@@ -205,7 +191,7 @@ fn a_stored_field_records_its_calls_whatever_its_typing_recorded() {
             certifier.fresh(Some("order")),
         ];
         for (index, member) in members.iter().enumerate() {
-            certifier.assume(member, &group.member_type(index));
+            certifier.assume(member, &rec.member(index).type_);
         }
         let n = certifier.fresh(Some("n"));
         certifier.assume(&n, &self::term("#NatType"));

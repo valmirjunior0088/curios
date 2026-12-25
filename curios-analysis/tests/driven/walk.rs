@@ -7,13 +7,14 @@ use {
         Declarations, Invert, PositivityRefusal, group_totality, invert_indices,
         positivity_vectors, variance_vectors,
     },
-    curios_cert::{Certifier, Error},
+    curios_cert::{Certifier, Error, test_support::hold},
     curios_common::{Plicity, Qualifier, test_support::*},
     curios_core::{
         Apply, Argument, Build, Carrier, Cases, Field, Free, Global, InductArm, InductType,
         Instance, Intrinsic, Keyed, Keys, Level, Many, Match, Metavar, MetavarId, MetavarOrigin,
-        MetavarSpine, Nat, One, Proj, RecMember, Scope, Struct, StructType, Subterm, Term,
-        Totality, Tuple, Two, UniverseContext, Universes, Variant, test_support::BuildMatch,
+        MetavarSpine, Nat, One, Proj, RecGroup, RecMember, Scope, Struct, StructType, Subterm,
+        Term, Totality, Tuple, Two, UniverseContext, Universes, Variant,
+        test_support::{BuildMatch, recursing},
     },
     curios_num::Natural,
     std::{collections::BTreeMap, slice, sync::Arc},
@@ -31,24 +32,17 @@ fn a_huge_literal_call_argument_grades_without_expansion() {
     let f = Free::local(1, Some("f"));
     let n = Free::local(2, Some("n"));
     let nat = || Term::intrinsic(Intrinsic::NatType);
-    let rec = Term::rec(
-        vec![RecMember {
-            label: f,
-            type_: Term::func_type([(n, nat())], nat()),
-            body: Term::func(
-                [(n, nat())],
-                Term::apply(
-                    Term::free_var(&f),
-                    [Term::intrinsic(Intrinsic::Nat(Nat::new(u64::MAX)))],
-                ),
+    let group = &RecGroup::closing(vec![RecMember {
+        label: f,
+        type_: Term::func_type([(n, nat())], nat()),
+        body: Term::func(
+            [(n, nat())],
+            Term::apply(
+                Term::free_var(&f),
+                [Term::intrinsic(Intrinsic::Nat(Nat::new(u64::MAX)))],
             ),
-        }],
-        Term::free_var(&f),
-    );
-    let Subterm::Rec(block) = &*rec else {
-        panic!("the fixture changed shape");
-    };
-    let group = block.group();
+        ),
+    }]);
 
     // A constant argument never decreases, so the verdict is `Unfounded` — promptly.
     assert_eq!(
@@ -62,18 +56,11 @@ fn a_huge_literal_call_argument_grades_without_expansion() {
 /// The group is `rec f : Nat = <plant(f)>`, whose member takes no lambda and so has an empty parameter vector: a self-call from it is a 0x0 matrix, idempotent with no diagonal, so the verdict is `Unfounded` exactly when [`Walk::walk`] reached the planted occurrence and `Total` exactly when it did not. Nothing here needs to be well typed — the engine is a total function of post-zonk terms and types nothing — which is what lets one probe cover every child position of every variant.
 fn call_is_seen(body: Term) -> bool {
     let mut certifier = Certifier::new(100_000, SYNTAX);
-    let rec = Term::rec(
-        vec![RecMember {
-            label: planted(),
-            type_: Term::intrinsic(Intrinsic::NatType),
-            body,
-        }],
-        Term::free_var(&planted()),
-    );
-    let Subterm::Rec(block) = &*rec else {
-        panic!("the fixture changed shape");
-    };
-    let group = block.group();
+    let group = &RecGroup::closing(vec![RecMember {
+        label: planted(),
+        type_: Term::intrinsic(Intrinsic::NatType),
+        body,
+    }]);
 
     group_totality(&mut certifier, group) == Ok(Totality::Unfounded)
 }
@@ -154,7 +141,6 @@ const FORMS: &[&str] = &[
     "a `Bytes` eliminator",
     "a `List` eliminator",
     "a let",
-    "a group",
 ];
 
 /// The forms a specimen stands for. Wildcard-free at every level a child can hang from, so a new former — a `Subterm` variant, a `Cases` kind, a carrier, a match result, an instance head — is a compile error here, and the arm it forces is where its specimen is owed.
@@ -186,7 +172,6 @@ fn forms(term: &Term) -> Vec<&'static str> {
             },
         }],
         Subterm::Let(_) => vec!["a let"],
-        Subterm::Rec(_) => vec!["a group"],
     }
 }
 
@@ -387,16 +372,6 @@ fn the_walk_reaches_every_child_position_but_the_three_it_documents() {
                 markers.visited(),
             )
         }),
-        Specimen::of(&mut markers, |markers| {
-            Term::rec(
-                vec![RecMember {
-                    label: binder(1),
-                    type_: markers.unvisited("a nested group's member type"),
-                    body: markers.visited(),
-                }],
-                markers.visited(),
-            )
-        }),
     ];
 
     // The harness itself, first: a bare self-call must be seen and a call-free body must not, or every row below passes for the wrong reason.
@@ -485,21 +460,23 @@ fn argument_of_another(term: Term) -> Term {
     Term::apply(Term::free_var(&Free::local(2, Some("g"))), [term])
 }
 
-/// A declaration whose payload type an inline `rec` computes by calling itself: `rec Count : (n : Nat) -> Type = (n) => {Nat, Count(n)}`, planted as `Count(0)`.
+/// A declaration whose payload type a recursion computes by calling itself: `/Count : (n : Nat) -> Type = (n) => {Nat, /Count(n)}`, planted as `Count(0)`.
 ///
-/// The walk forces the `rec` head because a payload type may be computed by one, then descends into what forcing exposed — and `RecGroup::member_body` substitutes `Term::rec_proj` for every recursive occurrence, so what it descends into holds the same group again. Each turn of the loop opens a fresh binder, so nothing about the term repeats for a memo on terms to catch, and `unfolded` cannot catch it either: it keys on a definition's name, and an inline group has none.
+/// The walk forces the call because a payload type may be computed by one, then descends into what forcing exposed: what the call's body holds is the same call again, so nothing about the term repeats for a memo on terms to catch where each turn of the loop opens a fresh binder.
 ///
 /// Written against the certifier rather than as a Curios program because the analysis is the subject: a program reaches it through the elaborator first, and one that did not terminate there would never reach the certifier.
 #[test]
-fn a_self_calling_type_level_rec_leaves_the_walk_terminating() {
+fn a_type_a_self_calling_recursion_computes_leaves_the_walk_terminating() {
     let mut certifier = certifier();
 
     let count = Free::local(1, Some("Count"));
     let n = Free::local(2, Some("n"));
     let nat = || Term::intrinsic(Intrinsic::NatType);
 
-    let rec = Term::rec(
-        vec![RecMember {
+    let (recursion, count) = recursing(
+        "fixture",
+        true,
+        [RecMember {
             label: count,
             type_: Term::func_type([(n, nat())], Term::type_ground()),
             body: Term::func(
@@ -515,16 +492,10 @@ fn a_self_calling_type_level_rec_leaves_the_walk_terminating() {
         }],
         Term::free_var(&count),
     );
-    let Subterm::Rec(block) = &*rec else {
-        panic!("the fixture changed shape");
-    };
-    let group = block.group();
+    hold(&mut certifier, &recursion);
 
     let name = Global::Authored(Qualifier::from(["Boxed"]));
-    let payload = Term::apply(
-        Term::rec_proj(group.clone(), 0),
-        [Term::intrinsic(Intrinsic::Nat(Nat::new(0usize)))],
-    );
+    let payload = Term::apply(count, [Term::intrinsic(Intrinsic::Nat(Nat::new(0usize)))]);
     let mut inducts = BTreeMap::new();
     inducts.insert(name, single_payload(payload, Term::type_ground()));
     for (entry_name, entry) in &inducts {
@@ -561,47 +532,33 @@ fn an_application_of_a_constructor_payload_descends_only_from_a_propositions_arm
         let g = Free::local(4, Some("g"));
         let applied = || Term::apply(Term::free_var(&g), [zero()]);
 
-        let descending = Term::rec(
-            vec![RecMember {
-                label: f,
-                type_: Term::func_type([(a, self_type.clone())], nat()),
-                body: Term::func(
-                    [(a, self_type.clone())],
-                    Term::induct_match(
-                        name,
-                        Term::free_var(&a),
-                        nat(),
-                        [("c", vec![g], Term::apply(Term::free_var(&f), [applied()]))],
-                    ),
+        let group = &RecGroup::closing(vec![RecMember {
+            label: f,
+            type_: Term::func_type([(a, self_type.clone())], nat()),
+            body: Term::func(
+                [(a, self_type.clone())],
+                Term::induct_match(
+                    name,
+                    Term::free_var(&a),
+                    nat(),
+                    [("c", vec![g], Term::apply(Term::free_var(&f), [applied()]))],
                 ),
-            }],
-            Term::free_var(&f),
-        );
-        let Subterm::Rec(block) = &*descending else {
-            panic!("the fixture changed shape");
-        };
-        let group = block.group();
+            ),
+        }]);
         assert_eq!(
             group_totality(&mut certifier, group),
             Ok(through_the_arm),
             "{label}"
         );
 
-        let control = Term::rec(
-            vec![RecMember {
-                label: f,
-                type_: Term::func_type([(a, self_type.clone()), (g, function())], nat()),
-                body: Term::func(
-                    [(a, self_type.clone()), (g, function())],
-                    Term::apply(Term::free_var(&f), [applied(), Term::free_var(&g)]),
-                ),
-            }],
-            Term::free_var(&f),
-        );
-        let Subterm::Rec(block) = &*control else {
-            panic!("the fixture changed shape");
-        };
-        let group = block.group();
+        let group = &RecGroup::closing(vec![RecMember {
+            label: f,
+            type_: Term::func_type([(a, self_type.clone()), (g, function())], nat()),
+            body: Term::func(
+                [(a, self_type.clone()), (g, function())],
+                Term::apply(Term::free_var(&f), [applied(), Term::free_var(&g)]),
+            ),
+        }]);
         assert_eq!(
             group_totality(&mut certifier, group),
             Ok(Totality::Unfounded),
@@ -639,31 +596,20 @@ fn a_lambda_applied_to_the_arm_payload_descends() {
             ),
             [argument],
         );
-        Term::rec(
-            vec![RecMember {
-                label: f,
-                type_: Term::func_type([(a, self_type.clone()), (b, self_type.clone())], nat()),
-                body: Term::func(
-                    [(a, self_type.clone()), (b, self_type.clone())],
-                    Term::induct_match(name, Term::free_var(&a), nat(), [("c", vec![t], redex)]),
-                ),
-            }],
-            Term::free_var(&f),
-        )
+        RecGroup::closing(vec![RecMember {
+            label: f,
+            type_: Term::func_type([(a, self_type.clone()), (b, self_type.clone())], nat()),
+            body: Term::func(
+                [(a, self_type.clone()), (b, self_type.clone())],
+                Term::induct_match(name, Term::free_var(&a), nat(), [("c", vec![t], redex)]),
+            ),
+        }])
     };
 
-    let descending = group_over(Term::free_var(&t));
-    let Subterm::Rec(block) = &*descending else {
-        panic!("the fixture changed shape");
-    };
-    let group = block.group();
+    let group = &group_over(Term::free_var(&t));
     assert_eq!(group_totality(&mut certifier, group), Ok(Totality::Total));
 
-    let control = group_over(Term::free_var(&b));
-    let Subterm::Rec(block) = &*control else {
-        panic!("the fixture changed shape");
-    };
-    let group = block.group();
+    let group = &group_over(Term::free_var(&b));
     assert_eq!(
         group_totality(&mut certifier, group),
         Ok(Totality::Unfounded)
@@ -698,31 +644,20 @@ fn a_let_alias_of_the_arm_payload_descends() {
             aliased,
             Term::apply(Term::free_var(&f), [Term::free_var(&h), Term::free_var(&b)]),
         );
-        Term::rec(
-            vec![RecMember {
-                label: f,
-                type_: Term::func_type([(a, self_type.clone()), (b, self_type.clone())], nat()),
-                body: Term::func(
-                    [(a, self_type.clone()), (b, self_type.clone())],
-                    Term::induct_match(name, Term::free_var(&a), nat(), [("c", vec![t], arm)]),
-                ),
-            }],
-            Term::free_var(&f),
-        )
+        RecGroup::closing(vec![RecMember {
+            label: f,
+            type_: Term::func_type([(a, self_type.clone()), (b, self_type.clone())], nat()),
+            body: Term::func(
+                [(a, self_type.clone()), (b, self_type.clone())],
+                Term::induct_match(name, Term::free_var(&a), nat(), [("c", vec![t], arm)]),
+            ),
+        }])
     };
 
-    let descending = group_over(Term::free_var(&t));
-    let Subterm::Rec(block) = &*descending else {
-        panic!("the fixture changed shape");
-    };
-    let group = block.group();
+    let group = &group_over(Term::free_var(&t));
     assert_eq!(group_totality(&mut certifier, group), Ok(Totality::Total));
 
-    let control = group_over(Term::free_var(&b));
-    let Subterm::Rec(block) = &*control else {
-        panic!("the fixture changed shape");
-    };
-    let group = block.group();
+    let group = &group_over(Term::free_var(&b));
     assert_eq!(
         group_totality(&mut certifier, group),
         Ok(Totality::Unfounded)
@@ -920,26 +855,19 @@ fn a_call_argument_stuck_on_a_neutral_grades_unread() {
         Term::free_var(&t),
         Term::free_var(&t),
     );
-    let rec = Term::rec(
-        vec![RecMember {
-            label: f,
-            type_: Term::func_type([(a, self_type.clone())], nat()),
-            body: Term::func(
-                [(a, self_type.clone())],
-                Term::induct_match(
-                    name,
-                    Term::free_var(&a),
-                    nat(),
-                    [("c", vec![t], Term::apply(Term::free_var(&f), [argument]))],
-                ),
+    let group = &RecGroup::closing(vec![RecMember {
+        label: f,
+        type_: Term::func_type([(a, self_type.clone())], nat()),
+        body: Term::func(
+            [(a, self_type.clone())],
+            Term::induct_match(
+                name,
+                Term::free_var(&a),
+                nat(),
+                [("c", vec![t], Term::apply(Term::free_var(&f), [argument]))],
             ),
-        }],
-        Term::free_var(&f),
-    );
-    let Subterm::Rec(block) = &*rec else {
-        panic!("the fixture changed shape");
-    };
-    let group = block.group();
+        ),
+    }]);
 
     for (defined, expected) in [(false, Totality::Unfounded), (true, Totality::Total)] {
         let mut certifier = certifier();
@@ -969,23 +897,17 @@ fn an_arm_of_another_case_than_its_scrutinee_holds_no_call() {
     let zero = || Term::intrinsic(Intrinsic::Nat(Nat::new(0usize)));
     let f = Free::local(2, Some("f"));
     let totality = |certifier: &mut Certifier, ruled_out: Term, taken: Term| {
-        let rec = Term::rec(
-            vec![RecMember {
-                label: f,
-                type_: nat(),
-                body: Term::induct_match(
-                    family,
-                    Term::variant(family, Vec::<Term>::new(), "a", Vec::<Term>::new()),
-                    nat(),
-                    [("a", vec![], taken), ("b", vec![], ruled_out)],
-                ),
-            }],
-            Term::free_var(&f),
-        );
-        let Subterm::Rec(block) = &*rec else {
-            panic!("the fixture changed shape");
-        };
-        group_totality(certifier, block.group())
+        let group = &RecGroup::closing(vec![RecMember {
+            label: f,
+            type_: nat(),
+            body: Term::induct_match(
+                family,
+                Term::variant(family, Vec::<Term>::new(), "a", Vec::<Term>::new()),
+                nat(),
+                [("a", vec![], taken), ("b", vec![], ruled_out)],
+            ),
+        }]);
+        group_totality(certifier, group)
     };
 
     assert_eq!(
@@ -1004,19 +926,13 @@ fn verdict_of(type_: Term, body: impl FnOnce(&Term, &Term) -> Term) -> Result<To
     let f = Free::local(1, Some("f"));
     let n = Free::local(2, Some("n"));
     let nat = Term::intrinsic(Intrinsic::NatType);
-    let rec = Term::rec(
-        vec![RecMember {
-            label: f,
-            type_: Term::func_type([(n, nat.clone())], type_),
-            body: Term::func([(n, nat)], body(&Term::free_var(&f), &Term::free_var(&n))),
-        }],
-        Term::free_var(&f),
-    );
-    let Subterm::Rec(block) = &*rec else {
-        panic!("the fixture changed shape");
-    };
+    let group = &RecGroup::closing(vec![RecMember {
+        label: f,
+        type_: Term::func_type([(n, nat.clone())], type_),
+        body: Term::func([(n, nat)], body(&Term::free_var(&f), &Term::free_var(&n))),
+    }]);
 
-    group_totality(&mut certifier, block.group())
+    group_totality(&mut certifier, group)
 }
 
 /// A group graded stands for nothing: a call of it is a neutral every reading of a size leaves where it stands, so a member whose size is read through its own call is classified, where unfolding the call it reads spent the budget. `f(n)` matched on, and `w(n)`'s field read inside a call of `w`, each grade `Unfounded`; the control descends.
@@ -1055,28 +971,4 @@ fn a_member_read_through_its_own_call_is_graded_without_unfolding_it() {
         )
     });
     assert_eq!(descending, Ok(Totality::Total));
-}
-
-/// A group written in a term the walk reads is one nothing has classified yet, so a reading of a size does not read it: `f`'s argument applies a local `g` that only calls itself, and the call grades unread, `Unfounded`, where forcing the argument unfolded `g` until the budget was spent.
-#[test]
-fn a_group_written_in_a_call_argument_is_not_read() {
-    let nat = || Term::intrinsic(Intrinsic::NatType);
-    let g = Free::local(4, Some("g"));
-    let k = Free::local(5, Some("k"));
-
-    let held = verdict_of(nat(), |f, n| {
-        let looping = Term::rec(
-            vec![RecMember {
-                label: g,
-                type_: Term::func_type([(k, nat())], nat()),
-                body: Term::func(
-                    [(k, nat())],
-                    Term::apply(Term::free_var(&g), [Term::free_var(&k)]),
-                ),
-            }],
-            Term::apply(Term::free_var(&g), [n.clone()]),
-        );
-        Term::apply(f.clone(), [looping])
-    });
-    assert_eq!(held, Ok(Totality::Unfounded));
 }

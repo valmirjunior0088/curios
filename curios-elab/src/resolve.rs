@@ -1585,7 +1585,6 @@ fn stands(node: &Term) -> bool {
         | Subterm::Match(_)
         | Subterm::Proj(_)
         | Subterm::Let(_)
-        | Subterm::Rec(_)
         | Subterm::Foreign(_) => true,
         Subterm::Intrinsic(
             Intrinsic::ListType(_)

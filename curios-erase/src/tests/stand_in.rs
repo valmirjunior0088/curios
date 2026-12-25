@@ -4,11 +4,8 @@ use {
     crate::test_support::*,
     crate::*,
     curios_cert::{Globals, certify_definitions},
-    curios_common::test_support::*,
-    curios_core::{
-        Build, DEFAULT_BUDGET,
-        test_support::{BuildMatch, descending_rec},
-    },
+    curios_common::{Qualifier, test_support::*},
+    curios_core::{Build, DEFAULT_BUDGET, test_support::BuildMatch},
 };
 
 /// Erasure's reader is handed no proof's body either: the certifier it reads through defines a definition marked a proof as unfolding to nothing, so a reduction leaves its name standing, and the definition beside it to its body.
@@ -66,7 +63,7 @@ fn a_proofs_body_is_withheld_from_erasures_reader() {
 }
 
 /// A bound a computation decides: the definition `H`, with `H(b)` a match on `b` whose arms are the proposition `Top`; `H(c)`, with `c` a recursion on a `Nat` of two hundred thousand steps; and its proof `Top/qed()`.
-fn decided_bound() -> (curios_core::Item, curios_core::Term, curios_core::Term) {
+fn decided_bound() -> ([curios_core::Item; 2], curios_core::Term, curios_core::Term) {
     let (b, pred, k, walk) = (
         fresh(Some("b")),
         fresh(Some("pred")),
@@ -80,10 +77,15 @@ fn decided_bound() -> (curios_core::Item, curios_core::Term, curios_core::Term) 
         Vec::<curios_core::Term>::new(),
         Vec::<curios_core::Term>::new(),
     );
-    // rec walk(k) = match k | 0 => true | pred + 1 => walk(pred) end; walk(200000)
-    let subject = descending_rec(
-        vec![curios_core::RecMember {
-            label: walk,
+    // walk(k) = match k | 0 => true | pred + 1 => walk(pred) end, whose recursion descends
+    let walks = curios_core::RecItem::new(vec![(
+        walk,
+        curios_core::Definition {
+            name: curios_core::Global::Authored(Qualifier::from(["walk"])),
+            kind: curios_core::DefinitionKind::Authored,
+            universe_context: curios_core::UniverseContext::empty(),
+            proof: false,
+            value_sort: None,
             type_: curios_core::Term::func_type([(k, nat_type.clone())], bool_type.clone()),
             body: curios_core::Term::func(
                 [(k, nat_type)],
@@ -98,9 +100,10 @@ fn decided_bound() -> (curios_core::Item, curios_core::Term, curios_core::Term) 
                     ),
                 ),
             ),
-        }],
-        curios_core::Term::apply(curios_core::Term::free_var(&walk), [nat_lit(200_000)]),
-    );
+        },
+    )]);
+    let walks = walks.with_group(walks.group().clone().stating(true));
+    let subject = curios_core::Term::apply(reference("walk"), [nat_lit(200_000)]);
     let holds = definition(
         "H",
         curios_core::Term::func_type([(b, bool_type.clone())], curios_core::Term::prop()),
@@ -122,7 +125,7 @@ fn decided_bound() -> (curios_core::Item, curios_core::Term, curios_core::Term) 
     );
 
     (
-        holds,
+        [curios_core::Item::Rec(walks), holds],
         curios_core::Term::apply(reference("H"), [subject]),
         qed,
     )
@@ -170,13 +173,13 @@ fn charged(items: Vec<curios_core::Item>, bound: &curios_core::Term) -> (u64, u6
 /// A decided bound's stand-in is shaped without evaluating its subject: no arm of the match `H(c)` unfolds to is a function type, so it is none whatever `c` is and the stand-in is the unit constant. `head` hands `need` the proof of `H(c)`, which the certifier accepts by evaluating `c`, and erasing `head` charges under a tenth of what reducing `H(c)` alone does.
 #[test]
 fn a_decided_bounds_stand_in_reads_nothing_of_its_subject() {
-    let (holds, bound, qed) = decided_bound();
+    let ([walks, holds], bound, qed) = decided_bound();
     let head = definition(
         "head",
         curios_core::Term::intrinsic(curios_core::Intrinsic::NatType),
         curios_core::Term::apply(reference("need"), [qed]),
     );
-    let (erasing, reducing) = charged(vec![holds, needing(&bound), head], &bound);
+    let (erasing, reducing) = charged(vec![walks, holds, needing(&bound), head], &bound);
 
     assert!(
         erasing * 10 < reducing,
@@ -187,14 +190,14 @@ fn a_decided_bounds_stand_in_reads_nothing_of_its_subject() {
 /// A proof's binder states nothing, and its type is not evaluated to find that out: erasing `need`, whose parameter is at `H(c)`, charges under a tenth of what reducing `H(c)` does.
 #[test]
 fn a_decided_proofs_binder_reads_nothing_of_its_subject() {
-    let (holds, bound, qed) = decided_bound();
-    let (erasing, reducing) = charged(vec![holds.clone(), needing(&bound)], &bound);
+    let ([walks, holds], bound, qed) = decided_bound();
+    let (erasing, reducing) = charged(vec![walks.clone(), holds.clone(), needing(&bound)], &bound);
     assert!(
         erasing * 10 < reducing,
         "erasing `need` charged {erasing} units, reducing its bound {reducing}"
     );
 
-    let (erased, _) = stand_in(vec![holds], bound, qed);
+    let (erased, _) = stand_in(vec![walks, holds], bound, qed);
     assert_eq!(needed(&erased), None);
 }
 

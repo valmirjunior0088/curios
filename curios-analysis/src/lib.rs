@@ -21,8 +21,7 @@ pub use case_equation::{
 
 mod reduction;
 pub use reduction::{
-    ReductionDriver, expose_rec_tail, forced_group, restuck, unfold_rec, unfold_rec_apply,
-    unfold_rec_proj,
+    ReductionDriver, forced_member, member_named, restuck, unfold_rec_apply, unfold_rec_proj,
 };
 
 mod weak_head;

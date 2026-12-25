@@ -34,7 +34,7 @@ pub struct MetaEntry {
     result: Term,
     /// `None` while unsolved; `Some(t)` once solved. `t`'s free `Var`s are a subset of `telescope`'s names.
     solution: Option<Term>,
-    /// Ordinary inference holes may be solved by conversion. A recursive elaboration slot is filled only by the owning `rec` elaborator and a placeholder only by the problem parked behind it; conversion treats either, unfilled, as a blocking dependency ([`Solutions::owner_fills`]).
+    /// Ordinary inference holes may be solved by conversion. A recursive elaboration slot is filled only where its recursion is elaborated and a placeholder only by the problem parked behind it; conversion treats either, unfilled, as a blocking dependency ([`Solutions::owner_fills`]).
     kind: MetaKind,
     /// Whether `result` is a proposition, decided once where an omitted implicit is minted. It is what tells a *bound* nothing discharged — `Holds(i < n)`, the whole of why a call was refused — from a type argument nothing determined, `@T: Type`, which never was an obligation; the report reads differently for the two, and zonk, which raises it, holds the context immutably and cannot ask the sort itself.
     proposition: bool,
@@ -425,7 +425,7 @@ pub struct Solutions {
     shaped: Vec<ShapedLiteral>,
     /// The member local each recursive slot stands for.
     ///
-    /// A slot is the placeholder a `rec` group's member is known by while its body is being checked, and `elaborate_rec` and `elaborate_module_rec` define the member's *local* to it — so reduction turns a recursive reference into the slot, and a committed solution can carry one. A group closes over its members' **locals** (`Term::rec`, `RecItem::try_new`), so a slot reaching that point is not something the closing can bind: zonk expands it to the member's body instead, the body mentions that solution again, and the walk never ends. Knowing the local lets both substitution walks spell the member as the bindable thing it is.
+    /// A slot is the placeholder a recursion's member is known by while its body is being checked, and `elaborate_module_rec` defines the member's *local* to it — so reduction turns a recursive reference into the slot, and a committed solution can carry one. A group closes over its members' **locals** (`RecItem::try_new`), so a slot reaching that point is not something the closing can bind: zonk expands it to the member's body instead, the body mentions that solution again, and the walk never ends. Knowing the local lets both substitution walks spell the member as the bindable thing it is.
     rec_slot_names: BTreeMap<MetavarId, Free>,
     /// The recursive slots whose group descends, which reduction reads through from where the group is settled (`Settling`). Every other slot stands for nothing, filled or not, so no reduction unfolds a member that may not terminate.
     unfolded: BTreeSet<MetavarId>,

@@ -93,11 +93,6 @@ impl Eraser<'_> {
             .spend(curios_core::Cost::STEP)
             .map_err(|refusal| Error::reducing(term, refusal))?;
 
-        // A member selected from its group carries its type, which is read off the group rather than by entering it.
-        if let Some((group, index)) = term.as_rec_proj() {
-            return Ok(group.member_type(index));
-        }
-
         match &**term {
             curios_core::Subterm::Apply(apply) => {
                 let head_type = self.type_of(context, &apply.head)?;
@@ -192,7 +187,6 @@ impl Eraser<'_> {
 
                 self.type_of(context, &tail.open(&values.iter().collect::<Vec<_>>()))
             }
-            curios_core::Subterm::Rec(rec) => self.group_tail_type(context, rec),
             curios_core::Subterm::Intrinsic(intrinsic) => {
                 match intrinsic.signature(&context.syntax()).produced {
                     curios_core::Produced::Fixed(type_) => Ok(type_),
@@ -253,44 +247,5 @@ impl Eraser<'_> {
                 output,
             ))
         })
-    }
-
-    /// The type of a local group's tail, with each member it names folded back to the group's own projection, so what leaves names nothing the group's scope bound.
-    fn group_tail_type(
-        &mut self,
-        context: &mut Reader,
-        rec: &curios_core::Rec,
-    ) -> Result<curios_core::Term, Error> {
-        let (group, tail) = (rec.group(), rec.tail());
-        let names = tail
-            .hint_iter()
-            .map(|label| context.fresh(label))
-            .collect::<Vec<_>>();
-        let members = names
-            .iter()
-            .map(curios_core::Term::free_var)
-            .collect::<Vec<_>>();
-        let member_refs = members.iter().collect::<Vec<_>>();
-
-        // Each member bound at its type to its selection, as the certifier's own group tail binds it.
-        let type_ = context.scoped(|context| {
-            for (index, (name, member)) in names.iter().zip(group.iter()).enumerate() {
-                context.bind(
-                    name,
-                    &member.type_.open(&member_refs),
-                    &curios_core::Term::rec_proj(group.clone(), index),
-                );
-            }
-
-            self.type_of(context, &tail.open(&member_refs))
-        })?;
-
-        let folded = group.members();
-        let binders = names.iter().collect::<Vec<_>>();
-
-        Ok(
-            curios_core::Scope::close(curios_core::Many(names.len()), &binders, type_)
-                .open(&folded.iter().collect::<Vec<_>>()),
-        )
     }
 }

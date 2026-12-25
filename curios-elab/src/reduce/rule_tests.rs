@@ -2,15 +2,17 @@
 
 use {
     super::test_support::*,
-    crate::*,
-    curios_analysis::{unfold_rec, unfold_rec_apply},
+    crate::{
+        test_support::{hold, recursion},
+        *,
+    },
     curios_common::{Plicity, Qualifier, test_support::*},
     curios_core::{
-        Apply, Atom, Bound, Build, DefinitionKind, Exhaustion, Free, Global, InductDecl, Intrinsic,
-        Level, MetavarId, MetavarOrigin, Nat, RecGroup, RecMember, Subterm, Telescope, Term,
-        UniverseContext, UniverseParam, Universes, looks,
-        test_support::{BuildMatch, descending_rec},
+        Atom, Bound, Build, DefinitionKind, Exhaustion, Free, Global, InductDecl, Intrinsic, Level,
+        MetavarId, MetavarOrigin, Nat, RecGroup, RecMember, Recursion, Reducer, Subterm, Telescope,
+        Term, UniverseContext, UniverseParam, Universes, looks, test_support::BuildMatch,
     },
+    std::rc::Rc,
 };
 
 #[test]
@@ -30,10 +32,10 @@ fn apply_beta_reduces() {
 #[test]
 fn a_call_nothing_unfolds_is_handed_back_as_the_term_forced() {
     let mut context = context();
-    let [n, second, pred, held, pair, x] =
-        ["n", "second", "pred", "held", "pair", "x"].map(|hint| context.fresh(Some(hint)));
+    let [n, first, second, pred, held, pair, x] =
+        ["n", "first", "second", "pred", "held", "pair", "x"].map(|hint| context.fresh(Some(hint)));
     let nat_type = Term::intrinsic(Intrinsic::NatType);
-    let member = |name: Free, type_: Term, known: Term| {
+    let mut member = |name: Free, type_: Term, known: Term| {
         let body = Term::nat_match(
             Term::free_var(&x),
             type_.clone(),
@@ -42,14 +44,15 @@ fn a_call_nothing_unfolds_is_handed_back_as_the_term_forced() {
             Term::free_var(&name),
         );
 
-        Term::rec_proj(
-            RecGroup::closing(vec![RecMember {
+        recursion(
+            &mut context,
+            true,
+            [RecMember {
                 label: name,
                 type_,
                 body,
-            }])
-            .stating(true),
-            0,
+            }],
+            Term::free_var(&name),
         )
     };
     let function = member(
@@ -59,11 +62,19 @@ fn a_call_nothing_unfolds_is_handed_back_as_the_term_forced() {
     );
     let record = member(
         pair,
-        Term::tuple_type([(n, nat_type.clone()), (second, nat_type)]),
-        Term::tuple([nat(0), nat(1)]),
+        Term::func_type(
+            [(n, nat_type.clone())],
+            Term::tuple_type([(first, nat_type.clone()), (second, nat_type.clone())]),
+        ),
+        Term::func([(n, nat_type)], Term::tuple([nat(0), nat(1)])),
     );
 
-    for call in [Term::apply(function, [nat(0)]), Term::proj(record, 0)] {
+    // Each at an argument no reduction reaches past, so the strategy forces it and not the closed machine, which builds what it answers.
+    let argument = || [Term::free_var(&x)];
+    for call in [
+        Term::apply(function, argument()),
+        Term::proj(Term::apply(record, argument()), 0),
+    ] {
         let kept = super::force_rec(&mut context, call.clone()).expect("the call forces");
         assert_eq!(kept.identity(), call.identity(), "{kept:?}");
     }
@@ -110,11 +121,9 @@ fn a_stuck_form_is_walked_once_however_many_groups_its_chain_entered() {
                 body,
             }])
             .stating(true);
-            context.define_declaring(
-                &passing(at),
-                &type_,
-                &Term::rec_proj(group, 0),
-                &DefinitionKind::Authored,
+            hold(
+                &mut context,
+                &Recursion::new(Rc::from([passing(at)]), group),
             );
         }
         context.assume(&tip, &nat_type);
@@ -131,7 +140,7 @@ fn a_stuck_form_is_walked_once_however_many_groups_its_chain_entered() {
         let answer = reduce_forced(&mut context, chain).expect("the chain forces");
         let looked = looks() - before;
         assert!(
-            answer.called_member().is_none(),
+            Reducer::called_member(&context, &answer).is_none(),
             "the chain ends on its answer"
         );
         assert!(
@@ -169,32 +178,21 @@ fn recursive_application_stays_folded_until_its_result_is_demanded() {
         ),
     );
 
-    let neutral = descending_rec(
-        [RecMember {
-            label: countdown,
-            type_: Term::func_type([(n, nat_type.clone())], nat_type.clone()),
-            body: body.clone(),
-        }],
-        Term::apply(Term::free_var(&countdown), [Term::free_var(&x)]),
-    );
-    let Subterm::Rec(rec) = Term::unwrap_or_clone(neutral) else {
-        unreachable!()
-    };
-    let opened = unfold_rec(&mut context, rec).expect("opening a group's tail is affordable");
-    let reduced = reduce(&mut context, opened).expect("ordinary reduction should terminate");
-    assert!(matches!(
-        &*reduced,
-        Subterm::Apply(Apply { head, .. }) if head.as_rec_proj().is_some()
-    ));
-
-    let concrete = descending_rec(
+    let countdown = recursion(
+        &mut context,
+        true,
         [RecMember {
             label: countdown,
             type_: Term::func_type([(n, nat_type.clone())], nat_type),
             body,
         }],
-        Term::apply(Term::free_var(&countdown), [nat(2)]),
+        Term::free_var(&countdown),
     );
+    let neutral = Term::apply(countdown.clone(), [Term::free_var(&x)]);
+    let concrete = Term::apply(countdown, [nat(2)]);
+
+    assert_eq!(reduce(&mut context, neutral.clone()), Ok(neutral));
+    assert_eq!(reduce(&mut context, concrete.clone()), Ok(concrete.clone()));
     assert_eq!(reduce_forced(&mut context, concrete), Ok(nat(0)));
 }
 
@@ -226,7 +224,9 @@ fn a_recursive_call_applied_past_its_parameters_unfolds_when_forced() {
         ),
     );
 
-    let term = descending_rec(
+    let term = recursion(
+        &mut context,
+        true,
         [RecMember {
             label: f,
             type_: Term::func_type([(n, nat_type)], arrow),
@@ -239,37 +239,6 @@ fn a_recursive_call_applied_past_its_parameters_unfolds_when_forced() {
     );
 
     assert_eq!(reduce_forced(&mut context, term), Ok(Term::free_var(&y)));
-}
-
-#[test]
-fn an_application_whose_group_dissolved_to_its_member_still_unfolds() {
-    let mut context = context();
-    let n = context.fresh(Some("n"));
-    let unused = context.fresh(Some("unused"));
-    let value = context.fresh(Some("value"));
-    let nat_type = Term::intrinsic(Intrinsic::NatType);
-    let identity = Term::func([(n, nat_type.clone())], Term::free_var(&n));
-
-    // A group whose member never mentions itself has no fixed point to keep, so opening its tail reduces past the projection to the member's own value and `expose_rec_tail` leaves a `Func`. Taking the step only on a projection would decline here with that `Func` in hand, and the caller would keep the folded spelling — which the positivity walk reads at `Mixed`, so an `induct`'s type constructor reached through this spelling would stop composing.
-    let term: Term = Term::apply(
-        descending_rec(
-            [RecMember {
-                label: unused,
-                type_: Term::func_type([(n, nat_type)], Term::intrinsic(Intrinsic::NatType)),
-                body: identity.clone(),
-            }],
-            identity,
-        ),
-        [Term::free_var(&value)],
-    );
-    let Subterm::Apply(apply) = Term::unwrap_or_clone(term) else {
-        unreachable!()
-    };
-
-    assert_eq!(
-        unfold_rec_apply(&mut context, apply),
-        Ok(Some(Term::free_var(&value)))
-    );
 }
 
 /// Declare `induct E: Type | none() | some(a: Nat) end`, whose entry says which payloads of a constructor are proofs.

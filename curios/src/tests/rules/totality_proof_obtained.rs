@@ -830,7 +830,7 @@ fn a_total_proof_handed_a_folded_loop_at_an_empty_type_is_refused_by_name() {
             error,
             curios_cert::Error::NotTotal {
                 erased: Erased::Proof,
-                reached: Some(reached),
+                reached,
             } if *reached == global("/loop")
         )
     })
@@ -876,7 +876,7 @@ fn a_match_stuck_on_a_folded_loop_at_an_instance_no_case_builds_is_refused_by_na
             error,
             curios_cert::Error::NotTotal {
                 erased: Erased::Proof,
-                reached: Some(reached),
+                reached,
             } if *reached == global("/loop")
         )
     })
@@ -1109,7 +1109,7 @@ fn a_proof_whose_reduction_discards_a_loop_is_named_by_another_proof() {
                         error,
                         curios_cert::Error::NotTotal {
                             erased: Erased::Proof,
-                            reached: Some(name),
+                            reached: name,
                         } if *name == global(offender)
                     )
                 });

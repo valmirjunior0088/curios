@@ -93,9 +93,9 @@ use {
     super::{
         Adopting, Certifier, CheckedGroup, Error, Filed, Globals, Stated, Totals, Unvisited,
         carried_marks, check_case_counts, check_definition, check_entrypoint, check_induct_decl,
-        check_positions, check_rec_group, check_struct_decl, define_as_stated, held_digest,
-        read_digest, state_definition, state_rec_group, stated_entrypoint, stated_marks,
-        universe_verdict, unstated_entry,
+        check_positions, check_rec_group, check_struct_decl, define_as_stated, define_member,
+        held_digest, read_digest, recursion_of, state_definition, state_rec_group,
+        stated_entrypoint, stated_marks, universe_verdict, unstated_entry,
     },
     curios_analysis::{
         Declarations, PositivityRefusal, definition_applications, group_applications,
@@ -1270,7 +1270,6 @@ pub fn verdicts_visiting<'s>(
         // How each name the item declares beside its constructors applies its parameters, stated where its judgment reads it: a former and a refused definition state nothing.
         let (item, unfounded, mut applied) = match marked {
             Item::Let(definition) => {
-                let before = certifier.partial_groups();
                 let outcome = check_definition(
                     certifier,
                     &definition.name,
@@ -1279,32 +1278,26 @@ pub fn verdicts_visiting<'s>(
                     &definition.body,
                     &definition.universe_context,
                 );
-                // Whether the definition encloses a group that does not descend, counted where the group was typed: it is `Unfounded` for it, refused or not, and unfolds to nothing.
-                let unfounded = certifier.partial_groups() > before;
 
                 let (proof, value_sort, applied) = match outcome {
                     Ok(Stated { proof, value_sort }) => {
                         // How it applies its parameters, read off the body as checked, within the item's judgment, as a group's members are: a body that states nothing of any, or a reading that fails, leaves it stating nothing, and a budget that runs out refuses the definition for it.
-                        // One that encloses a group that does not descend states nothing: the value the group stands on may apply a parameter the group's text never does.
-                        let read = match unfounded {
-                            true => Ok(None),
-                            false => definition_applications(certifier, &definition.body).probed(),
-                        };
-                        let applied = match read {
-                            Ok(Some(Some(applied))) => {
-                                certifier.file_applications(&definition.name, applied.clone());
-                                applications.insert(definition.name, applied.clone());
-                                applied
-                            }
-                            Ok(Some(None) | None) => Applications::default(),
-                            Err(error) => {
-                                verdicts.push(Refusal {
-                                    name: Some(definition.name),
-                                    error,
-                                });
-                                Applications::default()
-                            }
-                        };
+                        let applied =
+                            match definition_applications(certifier, &definition.body).probed() {
+                                Ok(Some(Some(applied))) => {
+                                    certifier.file_applications(&definition.name, applied.clone());
+                                    applications.insert(definition.name, applied.clone());
+                                    applied
+                                }
+                                Ok(Some(None) | None) => Applications::default(),
+                                Err(error) => {
+                                    verdicts.push(Refusal {
+                                        name: Some(definition.name),
+                                        error,
+                                    });
+                                    Applications::default()
+                                }
+                            };
                         (proof, value_sort, applied)
                     }
                     Err(error) => {
@@ -1312,13 +1305,13 @@ pub fn verdicts_visiting<'s>(
                             name: Some(definition.name),
                             error,
                         });
-                        // A refused definition stands at its type with its body, and unfolds, short of one whose recursion does not descend, which unfolds to nothing as an accepted one does.
+                        // A refused definition stands at its type with its body, and unfolds.
                         if let Err(error) = define_as_stated(
                             certifier,
                             &definition.name,
                             &definition.type_,
                             &definition.body,
-                            unfounded,
+                            false,
                             None,
                             &definition.universe_context,
                         ) {
@@ -1339,7 +1332,7 @@ pub fn verdicts_visiting<'s>(
                     ..*definition
                 }));
 
-                (item, unfounded, applied)
+                (item, false, applied)
             }
             Item::Rec(mut rec) => {
                 let members = rec
@@ -1353,7 +1346,7 @@ pub fn verdicts_visiting<'s>(
                     match check_rec_group(certifier, &members, rec.group(), &universes) {
                         Ok(CheckedGroup { proofs, unfounded }) => {
                             // How each member applies its parameters, read off the group as checked, within the item's judgment: what it reads is the item's. A reading that fails leaves the group summarizing nothing, which grades a call through it as no summary does, and a budget that runs out refuses the group for it.
-                            // One that does not descend states nothing, as a definition enclosing such a group does.
+                            // One that does not descend states nothing: the value it stands on may apply a parameter its text never does.
                             let read = match unfounded {
                                 true => Ok(None),
                                 false => group_applications(certifier, rec.group()).probed(),
@@ -1382,17 +1375,12 @@ pub fn verdicts_visiting<'s>(
                                 name: item_name,
                                 error,
                             });
-                            // A group whose check refused reached no verdict the walk could vouch for, and is taken as not known to terminate, as an item refused before it is judged is (`Totals::refused`): each export is the folded selection of the member it names, with no value.
+                            // A group whose check refused reached no verdict the walk could vouch for, and is taken as not known to terminate, as an item refused before it is judged is (`Totals::refused`): each export is the member it names, with no value.
                             let unfounded = true;
-                            for (member, (name, _)) in members.iter().enumerate() {
-                                if let Err(error) = define_as_stated(
-                                    certifier,
-                                    name,
-                                    &rec.group().member_type(member),
-                                    &Term::rec_proj(rec.group().clone(), member),
-                                    unfounded,
-                                    None,
-                                    &universes,
+                            let recursion = recursion_of(&members, rec.group());
+                            for member in 0..members.len() {
+                                if let Err(error) = define_member(
+                                    certifier, &recursion, member, unfounded, &universes,
                                 ) {
                                     verdicts.push(Refusal {
                                         name: item_name,
@@ -2045,7 +2033,6 @@ fn take(
             &definition.type_,
             &definition.body,
             &definition.universe_context,
-            unfounded,
         )
         .ok()
         .map(|Stated { proof, value_sort }| {

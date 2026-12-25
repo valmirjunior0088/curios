@@ -79,9 +79,10 @@ use {
     curios_common::{Plicity, SyntaxRegistry, variants},
     curios_core::{
         Advance, Applications, Argument, Atom, Build, Cost, Entry, Exhaustion, Free, Global,
-        Hearing, InductDecl, Level, LevelHead, Names, Notation, Polarity, Quality, Reads,
-        ReduceError, Reducer, StructDecl, Telescope, Term, Totality, UniverseConstraint,
-        UniverseContext, UniverseError, Universes, Variance, instantiate_qualities,
+        Hearing, InductDecl, Level, LevelHead, Member, MemberDefinition, Names, Notation, Polarity,
+        Quality, Reads, Recursion, ReduceError, Reducer, StructDecl, Telescope, Term, Totality,
+        UniverseConstraint, UniverseContext, UniverseError, Universes, Variance,
+        instantiate_qualities,
     },
     curios_tracing::Outcome,
     std::{collections::HashMap, fmt, rc::Rc},
@@ -207,13 +208,10 @@ pub enum Error {
     StatedOverData { family: Global },
     /// A match that takes a proposition into data and is not one arm at a stated instance of the family it eliminates: it would be taken by its scrutinee's value, a proof irrelevance lets another stand in for, so a match into data states the instance it fires on.
     UnstatedOverProposition { family: Global },
-    /// A recursive member whose type yields a sort, in a group whose recursion does not descend: typing reads a type's value, so assuming such a member at its declared type reads an unfolding that may not end, as `rec Bad : Type = Bad` would. A non-descending proof is proof totality's, which its obligation refuses as [`Error::NotTotal`], and a non-descending *value* recursion is not an error: `rec` is general recursion by design, and a program that loops is only a program that loops.
+    /// A recursive member whose type yields a sort, in a group whose recursion does not descend: typing reads a type's value, so assuming such a member at its declared type reads an unfolding that may not end, as `let Bad : Type = Bad` would. A non-descending proof is proof totality's, which its obligation refuses as [`Error::NotTotal`], and a non-descending *value* recursion is not an error: recursion is general by design, and a program that loops is only a program that loops.
     NotDescending { type_: Box<Term> },
-    /// A recursion not shown to end answers a type of which the certifier built no value: what a proof concludes of it would hold of no function that returns. `member` is the member's name where its group is an item's, and `None` for a group written in a term.
-    NoValue {
-        member: Option<Global>,
-        type_: Box<Term>,
-    },
+    /// A recursion not shown to end answers a type of which the certifier built no value: what a proof concludes of it would hold of no function that returns. `member` is the member's name.
+    NoValue { member: Global, type_: Box<Term> },
     /// A recursive group that states it descends, and does not: `type_` is its first member's. Reduction unfolds a member out of every group that states it, so the statement is held to the calls the group makes before anything reads a member by value.
     StatesDescent { type_: Box<Term> },
     /// A declaration that is not strictly positive: `part` of `name` reaches back to `name` at a non-accepting polarity. Without this gate, `induct Bad | c(f : (Bad) -> False) end` inhabits `False` in four lines with no recursion at all.
@@ -230,11 +228,8 @@ pub enum Error {
     VarianceDenied { name: Global, level: usize },
     /// A constructor payload, uniform parameter, or field whose level exceeds the declaring family's result sort — the size condition that keeps an inductive from containing the universe it lives in.
     Oversized { domain: Level, bound: Level },
-    /// A proof or a type that reaches something not known to terminate, or that is such a thing itself — an inline `rec` group that does not descend. Erasure deletes both halves, so a proof that may not terminate proves anything and a type that may not terminate reties the negative knot positivity forbids. `reached` names the offending definition, or is absent when the position is partial in itself and there is no name to blame.
-    NotTotal {
-        erased: Erased,
-        reached: Option<Global>,
-    },
+    /// A proof or a type that reaches something not known to terminate. Erasure deletes both halves, so a proof that may not terminate proves anything and a type that may not terminate reties the negative knot positivity forbids. `reached` names the offending definition.
+    NotTotal { erased: Erased, reached: Global },
     /// A field of a `Prop`-sorted structure that is not a proof. Irrelevance identifies every inhabitant of a proposition, while projection reads a field back out without meeting any elimination guard, so an informative field hands two convertible values to the same projection — a type-valued field included.
     Informative { field: Box<Term> },
     /// An entrypoint that states no type to judge it at. Elaboration writes the type it judged the body at, so an entry without one did not come through it; inferring one here would accept a program against a contract nobody checked.
@@ -554,20 +549,10 @@ impl fmt::Display for Displayed<'_> {
                 "a `Prop` structure carries an informative field at `{}`",
                 notation.term(field),
             ),
-            Error::NotTotal {
-                erased,
-                reached: Some(reached),
-            } => write!(
+            Error::NotTotal { erased, reached } => write!(
                 formatter,
                 "a {erased} position reaches `{}`, which is not known to terminate",
                 reached.faithful()
-            ),
-            Error::NotTotal {
-                erased,
-                reached: None,
-            } => write!(
-                formatter,
-                "a {erased} position is not known to terminate: it is a non-descending recursion",
             ),
             Error::NotPositive {
                 name,
@@ -827,12 +812,10 @@ impl<'s> Certifier<'s> {
     ///
     /// **Nothing minted**, as no hit mints: [`Spend`]'s module documentation states why, and what it gives up.
     ///
-    /// **Read off the scope where it is.** A term naming a local is typed off the binders in scope, and a term typed while a case equation is in force is filed as one that may rest on it — the machine stands aside under an equation for that reason. A term whose typing closed a group that does not descend is filed so whatever it names, the value that group stands on having been looked for in the scope. Such a type is filed beside the binders it was inferred under and taken only while they stand, in a table cleared wherever an equation moves or a local is re-typed; [`Memos`] states the two lives.
+    /// **Read off the scope where it is.** A term naming a local is typed off the binders in scope, and a term typed while a case equation is in force is filed as one that may rest on it — the machine stands aside under an equation for that reason. Such a type is filed beside the binders it was inferred under and taken only while they stand, in a table cleared wherever an equation moves or a local is re-typed; [`Memos`] states the two lives.
     ///
     /// **Never a term naming a member of a group whose body is being checked.** A recursive call is an application of that local, recorded where it is typed and graded against the member whose body states it. A hit types nothing, so a term that can hold a call is typed at every occurrence: one body stated by two members holds a call from each.
-    ///
-    /// **With whether its typing closed a group that does not descend**, which the hit counts again, as the typing it stands for did ([`Calls::recall_partial`](calls::Calls::recall_partial)).
-    pub(crate) fn infer_hit(&self, term: &Term) -> Option<(Term, bool)> {
+    pub(crate) fn infer_hit(&self, term: &Term) -> Option<Term> {
         if self.calls.names_member(term) {
             return None;
         }
@@ -840,37 +823,27 @@ impl<'s> Certifier<'s> {
         self.standing(self.memos.infer(term, self.has_refinements()))
     }
 
-    /// Remember `term`'s type, and whether its typing closed a group that does not descend, under the life and the refusal [`Certifier::infer_hit`] reads it by.
-    pub(crate) fn infer_store(&mut self, term: Term, type_: Term, closed: bool) {
+    /// Remember `term`'s type, under the life and the refusal [`Certifier::infer_hit`] reads it by.
+    pub(crate) fn infer_store(&mut self, term: Term, type_: Term) {
         if !self.calls.names_member(&term) {
-            self.memos.store_infer(
-                term,
-                self.has_refinements(),
-                self.scope.prefix(),
-                (type_, closed),
-            );
+            self.memos
+                .store_infer(term, self.has_refinements(), self.scope.prefix(), type_);
         }
     }
 
-    /// Whether `term` is remembered to check at `expected`, as [`Certifier::infer_hit`] remembers a type and under its refusal: `Some`, with whether its check closed a group that does not descend.
-    pub(crate) fn check_hit(&self, term: &Term, expected: &Term) -> Option<bool> {
-        if self.calls.names_member(term) {
-            return None;
-        }
-
-        self.standing(self.memos.checked(term, expected, self.has_refinements()))
+    /// Whether `term` is remembered to check at `expected`, as [`Certifier::infer_hit`] remembers a type and under its refusal.
+    pub(crate) fn check_hit(&self, term: &Term, expected: &Term) -> bool {
+        !self.calls.names_member(term)
+            && self
+                .standing(self.memos.checked(term, expected, self.has_refinements()))
+                .is_some()
     }
 
-    /// Remember that `term` checks at `expected`, and whether its check closed a group that does not descend.
-    pub(crate) fn check_store(&mut self, term: &Term, expected: &Term, closed: bool) {
+    /// Remember that `term` checks at `expected`.
+    pub(crate) fn check_store(&mut self, term: &Term, expected: &Term) {
         if !self.calls.names_member(term) {
-            self.memos.store_checked(
-                term,
-                expected,
-                self.has_refinements(),
-                self.scope.prefix(),
-                closed,
-            );
+            self.memos
+                .store_checked(term, expected, self.has_refinements(), self.scope.prefix());
         }
     }
 
@@ -1027,6 +1000,25 @@ impl<'s> Certifier<'s> {
             .insert(name, type_, Some(value), value_sort, universes)
     }
 
+    /// [`Environment::open_recursion`](super::certifier::Environment::open_recursion).
+    pub(crate) fn open_recursion(&mut self, recursion: &Recursion, universes: &UniverseContext) {
+        self.globals.open_recursion(recursion, universes);
+    }
+
+    /// [`Environment::close_recursion`](super::certifier::Environment::close_recursion).
+    pub(crate) fn close_recursion(&mut self) {
+        self.globals.close_recursion();
+    }
+
+    /// Bring `member` into scope under the name its recursion gives it.
+    pub(crate) fn define_member(
+        &mut self,
+        member: MemberDefinition,
+        universes: &UniverseContext,
+    ) -> Result<(), Error> {
+        self.globals.insert_member(member, universes)
+    }
+
     /// Record a top-level name with a type and no body: an assumption that never unfolds, so a permanent neutral. A walk records a definition marked a proof so ([`curios_core::Definition::proof`]), once its body is checked; every other item is defined with its body, and a `foreign` is a term `infer` types rather than a name, so the other callers are the fixtures that need an opaque head. Refused where a definition already stands under `name`, as [`Certifier::define`] is.
     pub fn declare(
         &mut self,
@@ -1142,29 +1134,20 @@ impl<'s> Certifier<'s> {
     ///
     /// **Nothing the certifier mints afterwards can be `name`.** A local a caller hands in was minted by a counter the certifier never saw, so the certifier's own is raised past it here, where it enters the context, rather than to a floor the caller computes. A binder the certifier minted itself is already below its counter, so raising it for one changes nothing. A local that is never assumed is refused before any judgment meets it (`curios_core::free_locals_of`).
     pub fn assume(&mut self, name: &Free, type_: &Term) {
-        self.assume_as(name, type_, false);
-    }
-
-    /// [`Certifier::assume`] for a member of a group that does not descend, in the group's tail: it stands for nothing there, as it does in the group's bodies, and what names it encloses a group that does not descend, which a position recorded of a term naming it bears ([`Certifier::record_checked`]).
-    pub(crate) fn assume_partial(&mut self, name: &Free, type_: &Term) {
-        self.assume_as(name, type_, true);
-    }
-
-    fn assume_as(&mut self, name: &Free, type_: &Term, partial: bool) {
         self.spend.reserve(name.index());
         // A re-typed local is what a remembered sort of a type naming it was read off, and what a comparison that looked its type up was decided by.
-        if self.scope.assume(name, type_, partial) {
+        if self.scope.assume(name, type_) {
             self.memos.begin_equations();
         }
     }
 
-    /// Open a `let`'s binder: [`Certifier::assume`] for a local that stands for `value`, which the caller has checked at `type_` — `encloses_partial` saying that check enclosed a group that does not descend.
+    /// Open a `let`'s binder: [`Certifier::assume`] for a local that stands for `value`, which the caller has checked at `type_`.
     ///
     /// **Binding over a local that stood for nothing reads it again wherever the scope named it.** An arm binds each variable its case solves over the binder that opened it, and the tail of a recursive group that descends binds each member over the local its bodies were checked over; what the scope already holds of other locals — a type, a `let`'s value — was taken while the local stood for nothing, and may name it. Every local whose type names it is assumed again at that type with the value substituted, and every `let` whose value names it bound again ([`Certifier::read_again`]), here rather than by a caller, so no binding leaves the scope holding a term that hands reduction a `let`-bound name, which reduction refuses to meet.
     ///
     /// **A `let` is bound for typing and read by value by everything else.** The tail is typed over the binder, so a value named twice is typed once; a variable is typed by the binder's type. Whatever reads a term for more than its type is handed the term with the name unfolded ([`Certifier::by_value`]), which is the term a substituted `let` leaves, so reduction's tables, an arm's equations, the recorded positions and the graded calls are keyed and read as they are where a `let` is substituted. The local stands for one value for as long as its opening does, so what the typing tables remember of a term naming it stays true while its binder stands — the life they have.
-    pub(crate) fn bind(&mut self, name: &Free, type_: &Term, value: &Term, encloses_partial: bool) {
-        self.bind_as(name, type_, value, encloses_partial, false);
+    pub(crate) fn bind(&mut self, name: &Free, type_: &Term, value: &Term) {
+        self.bind_as(name, type_, value, false);
     }
 
     /// Mark `name`, a `let` just bound, as a value the program computes before the tail, which a recorded position reads by name ([`Scope::recorded`]).
@@ -1174,25 +1157,15 @@ impl<'s> Certifier<'s> {
 
     /// [`Certifier::bind`] for a variable an arm's index inversion solved, bound to its solution: typing and reduction read it by its solution, and a graded call as written ([`Certifier::graded`]).
     pub(crate) fn bind_solved(&mut self, name: &Free, type_: &Term, solution: &Term) {
-        self.bind_as(name, type_, solution, false, true);
+        self.bind_as(name, type_, solution, true);
     }
 
-    fn bind_as(
-        &mut self,
-        name: &Free,
-        type_: &Term,
-        value: &Term,
-        encloses_partial: bool,
-        solved: bool,
-    ) {
+    fn bind_as(&mut self, name: &Free, type_: &Term, value: &Term, solved: bool) {
         self.spend.reserve(name.index());
         let over_nothing = self.scope.assumes(name);
         // A local bound again stands for another value, which is what a term naming it was typed through: the typings go, and nothing else does, since every other table is keyed by value and names no `let`.
-        if self
-            .scope
-            .bind(name, type_, value, encloses_partial, solved)
-        {
-            self.memos.begin_sizes();
+        if self.scope.bind(name, type_, value, solved) {
+            self.memos.begin_binding();
         }
         if over_nothing {
             self.read_again(&[(*name, value.clone())]);
@@ -1233,7 +1206,6 @@ impl<'s> Certifier<'s> {
                     &local.name,
                     specialized.unwrap_or(&local.type_),
                     &local.written,
-                    local.encloses_partial,
                     local.solved,
                 );
             }
@@ -1284,12 +1256,10 @@ impl<'s> Certifier<'s> {
 
     /// Close a bracket [`Certifier::open_bracket`] opened: every binder and case equation opened since retracted, and what the tables read under them with them.
     fn close_bracket(&mut self, bracket: Bracket) {
-        let established = self.calls.retract(bracket.calls);
-        // Retracting an equation, or an arm's re-typing of a local, changes what a local-bearing term reduces to, so what was read off the scope under it goes with it; retracting what an arm established for the call recorder changes how a group typed under it closes, so the typings do. A bracket that assumed none of them leaves the tables alone — most do, and what they remembered is still true; an answer read under a binder closed here is refused by its `Prefix` instead.
+        self.calls.retract(bracket.calls);
+        // Retracting an equation, or an arm's re-typing of a local, changes what a local-bearing term reduces to, so what was read off the scope under it goes with it. A bracket that assumed none leaves the tables alone — most do, and what they remembered is still true; an answer read under a binder closed here is refused by its `Prefix` instead.
         if self.scope.retract(bracket.scope) {
             self.memos.begin_equations();
-        } else if established {
-            self.memos.begin_sizes();
         }
     }
 
@@ -1448,6 +1418,12 @@ impl<'s> Certifier<'s> {
         self.globals.value_at(name, universes)
     }
 
+    /// The member of a recursion `name` is at the stated universe instance `universes` ([`Environment::member_at`]).
+    pub(crate) fn member_at(&self, name: &Global, universes: &Universes) -> Option<Member> {
+        self.reads.body(name);
+        self.globals.member_at(name, universes)
+    }
+
     /// The sort the declaration `name`'s value inhabits at a stated universe instance, under its own parameters, where it states one ([`curios_core::Definition::value_sort`]): a read of its body, of which the sort is a fact.
     pub(crate) fn value_sort_at(&self, name: &Global, universes: &Universes) -> Option<&Term> {
         self.reads.body(name);
@@ -1457,27 +1433,21 @@ impl<'s> Certifier<'s> {
     /// Record `term` as an erased position if the type it was judged at makes it one: a term at a `Prop`-sorted type is a proof, and one at a sort is a type.
     ///
     /// Called from both `check` and `infer`, because a term's type is its type however the judgment reached it. The half is asked of the one door that remembers it ([`erased_half`]), which classifies in a reading and so records no position of its own; a classification that could not be decided is kept to surface with the drain ([`Positions::settle`]).
-    pub(crate) fn record_checked(&mut self, term: &Term, type_: &Term) -> Option<usize> {
+    pub(crate) fn record_checked(&mut self, term: &Term, type_: &Term) {
         if self.positions.suppressed() {
-            return None;
+            return;
         }
 
-        // A position is read for what its term reaches, and a local's name says nothing of what it stands for: the term is recorded by value, with whether a local it names stands for something enclosing a group that does not descend — a `let`'s value, or a member of a group that does not — since the group was typed where the local was opened, not inside this term. A proof reads a local the program computes before it by its name, a value ([`Scope::recorded`]); a type reads it by value, as the checkers reduce it.
+        // A position is read for what its term reaches, and a local's name says nothing of what it stands for: the term is recorded by value. A proof reads a local the program computes before it by its name, a value ([`Scope::recorded`]); a type reads it by value, as the checkers reduce it.
         let classified = erased_half(self, type_);
-        let erased = self.positions.settle(classified)?;
-        let (filed, encloses_partial) = match erased {
-            Erased::Proof => (
-                self.scope.recorded(term),
-                self.scope.names_partial_in_proof(term),
-            ),
-            Erased::Type => (self.scope.by_value(term), self.scope.names_partial(term)),
+        let Some(erased) = self.positions.settle(classified) else {
+            return;
         };
-        let position = self.positions.push(&filed, erased);
-        if encloses_partial {
-            self.positions.enclose_partial(position);
-        }
-
-        Some(position)
+        let filed = match erased {
+            Erased::Proof => self.scope.recorded(term),
+            Erased::Type => self.scope.by_value(term),
+        };
+        self.positions.push(&filed, erased);
     }
 
     /// How many positions this item's check has recorded: where a group's check begins, for [`Certifier::close_over_group`].
@@ -1486,20 +1456,8 @@ impl<'s> Certifier<'s> {
     }
 
     /// Each position recorded since `since` whose term names one of `members`, a group's, read as it stands outside the group ([`Positions::close_over_group`](positions::Positions::close_over_group)).
-    pub(crate) fn close_over_group(
-        &mut self,
-        since: usize,
-        members: &[Free],
-        outside: Option<&[Term]>,
-    ) {
+    pub(crate) fn close_over_group(&mut self, since: usize, members: &[Free], outside: &[Term]) {
         self.positions.close_over_group(since, members, outside);
-    }
-
-    /// The position recorded at `position`, where there is one, enclosed a group that does not descend.
-    pub(crate) fn enclose_partial(&mut self, position: Option<usize>) {
-        if let Some(index) = position {
-            self.positions.enclose_partial(index);
-        }
     }
 
     /// Take this item's recorded positions and any classification that could not be decided, leaving both empty for the next item.
@@ -1511,7 +1469,7 @@ impl<'s> Certifier<'s> {
     ///
     /// The three go together and none is optional. A restored budget is what keeps one declaration's verdict off what the declarations before it spent; identities started over are what keep it off how many binders they opened; and discarding the tables a hit is *free* on is what keeps it off what they warmed. A binder still open keeps its identity, so the counter starts over past each.
     ///
-    /// **Identities repeat from one declaration to the next, so nothing keyed by a term that names one may answer across the boundary.** The memos are discarded here, and the terms whose typing closed a group that does not descend with them.
+    /// **Identities repeat from one declaration to the next, so nothing keyed by a term that names one may answer across the boundary.** The memos are discarded here.
     pub fn restore_budget(&mut self) {
         self.spend.restore_budget();
         for name in self.scope.local_names() {

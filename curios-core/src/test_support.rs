@@ -9,7 +9,7 @@ pub use machine::{MachineHost, binder, bytes, bytes_type, nat, nat_type, non_tai
 
 use {
     crate::*,
-    curios_common::Plicity,
+    curios_common::{Plicity, Qualifier},
     curios_num::Rounding,
     std::{
         collections::{BTreeMap, BTreeSet},
@@ -17,17 +17,33 @@ use {
     },
 };
 
-/// [`Build::rec`] of a group that states it descends, as elaboration writes one whose recursion does: what a fixture that unfolds a member is built with.
-pub fn descending_rec<N: Labelled<<Term as Shaped>::Place> + Clone>(
-    members: impl IntoIterator<Item = RecMember<N, Term>>,
+/// The recursion of `members`, declared under names of `module` as their labels hint them and stating that it descends where `descends`, as elaboration writes one whose recursion does; and `tail` with each member's label read as its name. What a fixture that unfolds a member is built with: the names mean something once its checker holds the recursion.
+pub fn recursing(
+    module: &str,
+    descends: bool,
+    members: impl IntoIterator<Item = RecMember<Free, Term>>,
     tail: impl Into<Term>,
-) -> Term {
-    let Subterm::Rec(block) = Term::unwrap_or_clone(Term::rec(members, tail)) else {
-        unreachable!("a `rec` block is one");
-    };
-    let (group, tail) = block.into_parts();
+) -> (Recursion, Term) {
+    let members = members.into_iter().collect::<Vec<_>>();
+    let names = members
+        .iter()
+        .map(|member| {
+            let hint = member
+                .label
+                .hint()
+                .expect("a member's label hints its name");
 
-    Subterm::Rec(Rec::new(group.stating(true), tail)).into()
+            Global::Authored(Qualifier::from([module, hint]))
+        })
+        .collect::<Rc<[_]>>();
+    let named = members
+        .iter()
+        .zip(names.iter())
+        .map(|(member, name)| (member.label, Term::instance(*name, Universes::default())))
+        .collect::<Vec<_>>();
+    let recursion = Recursion::new(names, RecGroup::closing(members).stating(descends));
+
+    (recursion, tail.into().substitute(&named))
 }
 
 /// The case of a family of `params` parameters whose whole signature is `signature`, its binders under `plicities`: its leading `params` binders the family's parameters, which the case holds no type of, and the rest its payload. How a fixture written as a constructor's whole signature builds a case.
@@ -159,6 +175,10 @@ pub type Relation = fn(Term, Term) -> Intrinsic;
 pub struct Folding;
 
 impl Reducer for Folding {
+    fn member(&self, _name: &Global, _universes: &Universes) -> Option<Member> {
+        None
+    }
+
     fn unfold_kept(&mut self, term: Term) -> Result<Term, ReduceError> {
         Ok(term)
     }

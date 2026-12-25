@@ -318,7 +318,7 @@ impl<'s> Context<'s> {
 
     /// Each binding recorded since `mark` that a position of the `erased` half reads as a value, with what it stands for there: what a term recorded since `mark` names by a label is read as.
     ///
-    /// Each value is read through the bindings recorded after it, which are those of the blocks enclosing its own: a value names no binding of its own block, each read where the block ended, but may name one of a block that encloses it and ended after it, as a `let` in a local group's tail names a member the group's block reads as its projection out of the group only where it ends. Read so, the values name no binding, and one substitution reads a term through them all.
+    /// Each value is read through the bindings recorded after it, which are those of the blocks enclosing its own: a value names no binding of its own block, each read where the block ended, but may name one of a block that encloses it and ended after it, as an inner `let` names an outer one. Read so, the values name no binding, and one substitution reads a term through them all.
     pub(crate) fn checked_labels(&self, mark: usize, erased: Erased) -> Vec<(Free, Term)> {
         let recorded = self
             .underway
@@ -444,7 +444,7 @@ impl<'s> Context<'s> {
                 .map(|(index, definition)| {
                     Ok((
                         definition.name,
-                        zonk(self, &rec.group().member_type(index))?,
+                        zonk(self, &rec.member(index).type_)?,
                         rec.universe_context().clone(),
                     ))
                 })
@@ -491,6 +491,7 @@ impl<'s> Context<'s> {
                 self.define_published(
                     &name,
                     &definition.body,
+                    None,
                     Some(&definition.kind),
                     definition.proof,
                 );
@@ -511,13 +512,14 @@ impl<'s> Context<'s> {
                 for (index, definition) in rec.exports().iter().enumerate() {
                     let name = definition.name;
                     // Made of the consed group and so outside the table: opening a member's type builds what mentions the group again.
-                    let (type_, projection) = rec.member(index);
-                    let type_ = sharing.share(&type_);
+                    let read = rec.member(index);
+                    let type_ = sharing.share(&read.type_);
                     self.redeclare(&name, &type_);
                     self.set_universe_context(&name, rec.universe_context().clone());
                     self.define_published(
                         &name,
-                        &sharing.share(&projection),
+                        &sharing.share(&read.body),
+                        Some((read.recursion, read.index)),
                         Some(&definition.kind),
                         definition.proof,
                     );
@@ -539,7 +541,7 @@ impl<'s> Context<'s> {
             let name = made.name;
             self.forget(&name);
             self.declare(&name, &made.type_);
-            self.define_published(&name, &made.body, None, false);
+            self.define_published(&name, &made.body, None, None, false);
             self.set_universe_context(&name, made.universe_context.clone());
             self.record_definition_totality(&name, curios_core::Totality::Total);
             self.typing
@@ -626,7 +628,7 @@ impl<'s> Context<'s> {
                 .exports()
                 .iter()
                 .enumerate()
-                .map(|(index, definition)| (definition.name, rec.group().member_type(index)))
+                .map(|(index, definition)| (definition.name, rec.member(index).type_))
                 .collect(),
             Item::Nominal(_) => item
                 .formers()
@@ -673,7 +675,7 @@ impl<'s> Context<'s> {
                     (
                         definition.name,
                         rec.universe_context().clone(),
-                        rec.group().member_type(index),
+                        rec.member(index).type_,
                     )
                 })
                 .collect(),
@@ -736,7 +738,7 @@ impl<'s> Context<'s> {
             .declaration_term(name)
             .cloned()
             .expect("a definition is published before it is classified");
-        self.define_published(name, &published, Some(kind), true);
+        self.define_published(name, &published, None, Some(kind), true);
     }
 
     /// Zonk every term recorded since `mark`, the finished item's, so the erasure obligations read them once the state they were recorded in is gone.

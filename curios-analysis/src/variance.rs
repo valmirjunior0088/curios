@@ -2,7 +2,7 @@
 //!
 //! A level is **irrelevant** when no constructor payload, index target, field or index type mentions it except through a position that is itself irrelevant: another family's irrelevant level, or an instance reduction removes. Every other level is **invariant**, and none is covariant. A parameter's type and the result sort go unread: they bound a level from below and say nothing of what an instance holds. An irrelevant level leaves two instances' constructor telescopes identical, targets included, so the two have the same inhabitants and every elimination reads the same telescopes.
 //!
-//! The walk reads each type's reduct, as [`positivity_vectors`](crate::positivity_vectors) does and for its reason: a type-level `let` has to be opened to see the former it names, and a `/sys` former unfolds to an intrinsic one that carries no level. A `match` the reduct is stuck on is read as conversion compares two of it ([`crate::opened`]): its head, goal, stated instance and a list's element type as written, and each arm opened against fresh binders and forced, so an instance an arm holds marks only what it reduces to. A member of a recursive group met again on its own path, or a call reduction leaves folded, holds the levels the least fixpoint of its group's unfolding holds ([`group_held`]), where the group terminates ([`RecGroup::descends`]). What the walk cannot see through marks every level it carries. That is the refusing direction, an invariant level being compared for equality as every level was before a vector existed.
+//! The walk reads each type's reduct, as [`positivity_vectors`](crate::positivity_vectors) does and for its reason: a type-level `let` has to be opened to see the former it names, and a `/sys` former unfolds to an intrinsic one that carries no level. A `match` the reduct is stuck on is read as conversion compares two of it ([`crate::opened`]): its head, goal, stated instance and a list's element type as written, and each arm opened against fresh binders and forced, so an instance an arm holds marks only what it reduces to. A member of a recursive group met again on its own path, or a call reduction leaves folded, holds the levels the least fixpoint of its group's unfolding holds ([`group_held`]), where the group terminates. What the walk cannot see through marks every level it carries. That is the refusing direction, an invariant level being compared for equality as every level was before a vector existed.
 //!
 //! A term stating no universe instance, no sort above level zero or of an open quality ([`Term::has_universe_data`]), no metavariable and no local a definition stands for is not walked: every declaration it names unfolds at no level, so its reduct holds no level to mark, and forcing it would spend what the definitions it unfolds hold for nothing.
 //!
@@ -15,13 +15,14 @@
 use {
     crate::{
         Climbing, Climbs, Declarations, Driver, Segment, binders, call_path, climb, forceable,
-        labelled, opened, opened_block, peel, rec_member,
+        labelled, opened, peel, rec_member,
     },
     curios_common::{Keyed, recurse},
     curios_core::{
         Advance, Bound, Build, Entry, Func, FuncType, Global, InductType, Instance, Level,
-        LevelHead, RecGroup, Sort, Struct, StructType, Subterm, Telescope, Term, TupleType,
-        UniverseParam, Universes, Variance, Variant, lasting, universe_metas, universe_params,
+        LevelHead, Member, RecursionAt, Sort, Struct, StructType, Subterm, Telescope, Term,
+        TupleType, UniverseParam, Universes, Variance, Variant, lasting, universe_metas,
+        universe_params,
     },
     curios_tracing::profile,
     std::{
@@ -256,8 +257,8 @@ pub fn held_pairs<D: Driver>(
         next += 1;
         level
     })?;
-    let (group, _) = generalized.term.as_rec_proj()?;
-    let held = held_by_group(driver, &generalized.term, group);
+    let member = rec_member(driver, &generalized.term)?;
+    let held = held_by_group(driver, &generalized.term, member.recursion());
 
     Some(
         generalized
@@ -288,23 +289,23 @@ pub struct HeldHeads {
 fn held_by_group<D: Driver>(
     driver: &mut D,
     term: &Term,
-    group: &RecGroup,
+    recursion: &RecursionAt,
 ) -> Option<HeldLevels<D::Error>> {
     let keeps = lasting(term);
-    if keeps && let Some(kept) = driver.held_kept(group) {
+    if keeps && let Some(kept) = driver.held_kept(recursion) {
         return kept.map(|HeldHeads { heads, every }| HeldLevels {
             heads,
             every,
             exhausted: None,
         });
     }
-    let held = group_held(driver, group);
+    let held = group_held(driver, recursion);
     if keeps && held.as_ref().is_none_or(|held| held.exhausted.is_none()) {
         let kept = held.as_ref().map(|held| HeldHeads {
             heads: held.heads.clone(),
             every: held.every,
         });
-        driver.keep_held(group.clone(), kept);
+        driver.keep_held(recursion.clone(), kept);
     }
     held
 }
@@ -338,10 +339,10 @@ pub fn held_by<D: Driver>(driver: &mut D, declarations: Declarations<'_>) -> Hel
 struct Walk<'a, D: Driver> {
     driver: &'a mut D,
     /// The climbs this walk is a step of, and what its reading has found of each group's held levels.
-    climbs: &'a mut Climbs<RecGroup, Marked>,
+    climbs: &'a mut Climbs<RecursionAt, Marked>,
     vectors: &'a Vectors,
-    /// The `rec` members this walk is already inside, innermost last: positivity's guard, for positivity's reason.
-    forcing: Vec<(RecGroup, usize)>,
+    /// The recursive members this walk is already inside, innermost last: positivity's guard, for positivity's reason.
+    forcing: Vec<Member>,
     /// The nodes this walk has entered. A node entered again inside the same members marks what it marked and refuses what it refused, so a node a reduct shares is walked once however many paths reach it.
     entered: HashSet<Keyed<Entered>>,
     marked: Marked,
@@ -351,14 +352,17 @@ struct Walk<'a, D: Driver> {
 /// The span each climb of a group's held levels opens: the group a reading starts at, and each it climbs into.
 pub const GROUP_HELD: &str = "group_held";
 
-/// The levels two instances of `group` are told apart by: what its members' unfoldings hold where conversion compares them, the least fixpoint over its members from none, a member met again contributing what the fixpoint holds so far. Each member's body is read under its leading lambdas, opened at fresh binders ([`peel`]), and its type is not read, as no parameter's type is. A reduction the driver refuses is kept, and holds every level. `None` for a group not read by its unfolding ([`RecGroup::descends`]), which the caller reads as written.
-pub fn group_held<D: Driver>(driver: &mut D, group: &RecGroup) -> Option<HeldLevels<D::Error>> {
+/// The levels two instances of `group` are told apart by: what its members' unfoldings hold where conversion compares them, the least fixpoint over its members from none, a member met again contributing what the fixpoint holds so far. Each member's body is read under its leading lambdas, opened at fresh binders ([`peel`]), and its type is not read, as no parameter's type is. A reduction the driver refuses is kept, and holds every level. `None` for a group not read by its unfolding ([`RecursionAt::descends`]), which the caller reads as written.
+pub fn group_held<D: Driver>(
+    driver: &mut D,
+    recursion: &RecursionAt,
+) -> Option<HeldLevels<D::Error>> {
     let vectors = Vectors {
         computed: BTreeMap::new(),
     };
     let mut climbs = Climbs::default();
     let mut walk = Walk::over(driver, &mut climbs, &vectors);
-    let marked = walk.group_marks(group)?;
+    let marked = walk.group_marks(recursion)?;
 
     Some(HeldLevels {
         heads: marked.heads,
@@ -367,10 +371,10 @@ pub fn group_held<D: Driver>(driver: &mut D, group: &RecGroup) -> Option<HeldLev
     })
 }
 
-/// A node as a walk entered it, inside the `rec` members of its path. Told apart by the node's address, and holding the node, so the address is the node's for as long as the walk keys by it: the walk forces and opens what it reads and drops what it made, and a node met later could take a freed one's address.
+/// A node as a walk entered it, inside the recursive members of its path. Told apart by the node's address, and holding the node, so the address is the node's for as long as the walk keys by it: the walk forces and opens what it reads and drops what it made, and a node met later could take a freed one's address.
 struct Entered {
     node: Term,
-    inside: Vec<(RecGroup, usize)>,
+    inside: Vec<Member>,
 }
 
 impl PartialEq for Entered {
@@ -389,10 +393,10 @@ impl Hash for Entered {
 }
 
 impl<D: Driver> Climbing for Walk<'_, D> {
-    type Key = RecGroup;
+    type Key = RecursionAt;
     type Found = Marked;
 
-    fn climbs(&mut self) -> &mut Climbs<RecGroup, Marked> {
+    fn climbs(&mut self) -> &mut Climbs<RecursionAt, Marked> {
         self.climbs
     }
 }
@@ -401,7 +405,7 @@ impl<'a, D: Driver> Walk<'a, D> {
     /// A walk inside no member, with nothing marked.
     fn over(
         driver: &'a mut D,
-        climbs: &'a mut Climbs<RecGroup, Marked>,
+        climbs: &'a mut Climbs<RecursionAt, Marked>,
         vectors: &'a Vectors,
     ) -> Self {
         Self {
@@ -433,8 +437,8 @@ impl<'a, D: Driver> Walk<'a, D> {
     }
 
     /// A call of a member of `group`, read by the levels its group's unfolding holds ([`group_held`]), and its arguments as every term is: the call's path is totality's ([`call_path`]). A group not read by its unfolding is read as written, the call with it.
-    fn call(&mut self, term: &Term, group: &RecGroup) {
-        let Some(held) = self.group_marks(group) else {
+    fn call(&mut self, term: &Term, recursion: &RecursionAt) {
+        let Some(held) = self.group_marks(recursion) else {
             self.everything(term);
             return;
         };
@@ -447,18 +451,18 @@ impl<'a, D: Driver> Walk<'a, D> {
     }
 
     /// The levels `group`'s unfolding holds, as its reading knows them ([`Climbs::known`]) or by a climb of it, a reduction refused there holding every level. `None` for a group not read by its unfolding.
-    fn group_marks(&mut self, group: &RecGroup) -> Option<Marked> {
-        if !group.descends() {
+    fn group_marks(&mut self, recursion: &RecursionAt) -> Option<Marked> {
+        if !recursion.descends() {
             return None;
         }
-        let key = Keyed::new(group.clone());
+        let key = Keyed::new(recursion.clone());
         if let Some(marked) = self.climbs.known(&key) {
             return Some(marked);
         }
 
         profile!(GROUP_HELD);
-        let bodies = (0..group.length())
-            .map(|index| peel(self.driver, group.member_body(index)).body)
+        let bodies = (0..recursion.length())
+            .map(|index| peel(self.driver, recursion.member_body(index)).body)
             .collect::<Vec<_>>();
         let vectors = Vectors {
             computed: BTreeMap::new(),
@@ -466,8 +470,8 @@ impl<'a, D: Driver> Walk<'a, D> {
 
         Some(climb(self, key, Marked::default(), |walk, estimate| {
             let mut step = Walk {
-                forcing: (0..group.length())
-                    .map(|member| (group.clone(), member))
+                forcing: (0..recursion.length())
+                    .map(|member| recursion.member(member))
                     .collect(),
                 marked: estimate.clone(),
                 ..Walk::over(&mut *walk.driver, &mut *walk.climbs, &vectors)
@@ -552,13 +556,13 @@ impl<'a, D: Driver> Walk<'a, D> {
         })) {
             return;
         }
-        // A `rec` member this path is already inside is not forced again, its unfolding reproducing itself one level deeper; and a call reduction leaves folded is stuck, no unfolding of it getting anywhere. Either holds the levels the least fixpoint of its group's unfolding holds ([`group_held`]), and its arguments are read as every term is.
-        let member = rec_member(term);
-        if let Some((group, _)) = member
+        // A recursive member this path is already inside is not forced again, its unfolding reproducing itself one level deeper; and a call reduction leaves folded is stuck, no unfolding of it getting anywhere. Either holds the levels the least fixpoint of its group's unfolding holds ([`group_held`]), and its arguments are read as every term is.
+        let member = rec_member(self.driver, term);
+        if let Some(met) = member
             .as_ref()
             .filter(|member| self.forcing.contains(member))
         {
-            self.call(term, group);
+            self.call(term, met.recursion());
             return;
         }
         let (term, refused) = self.forced(term);
@@ -566,8 +570,8 @@ impl<'a, D: Driver> Walk<'a, D> {
             self.everything(&term);
             return;
         }
-        if let Some((group, _)) = rec_member(&term) {
-            self.call(&term, &group);
+        if let Some(met) = rec_member(self.driver, &term) {
+            self.call(&term, met.recursion());
             return;
         }
         let entered = match member {
@@ -645,12 +649,6 @@ impl<'a, D: Driver> Walk<'a, D> {
                     self.level(level);
                 }
             }
-            // A block forcing kept whole, its own tail the stuck form, is read by that tail opened over its members, a member's call there read by its group's fixpoint as any folded call is.
-            Subterm::Rec(rec) if term.reach() == 0 && term.as_rec_proj().is_none() => {
-                self.walk(&opened_block(rec));
-            }
-            // A group forcing left standing — one a refused reduction stopped at, a member met again and a folded call being read by their group's fixpoint above — is read as written rather than walked into: every level it mentions is the enclosing declaration's, and marking all of them is the refusing direction.
-            Subterm::Rec(_) => self.everything(&term),
             // A metavariable's solution may mention any level.
             Subterm::Metavar(_) => self.marked.every = true,
 

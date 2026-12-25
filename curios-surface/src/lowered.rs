@@ -296,7 +296,7 @@ impl Lowered {
     }
 }
 
-/// A transient's scalars, each read off its children as a shape's are: it holds no variable, metavariable, level or group of its own, and reaches past the binders above it as far as they do ([`Transient::reach`]).
+/// A transient's scalars, each read off its children as a shape's are: it holds no variable, metavariable or level of its own, and reaches past the binders above it as far as they do ([`Transient::reach`]).
 fn transient_scalars(transient: &Transient<Lowered>) -> Scalars {
     let mut hasher = DefaultHasher::new();
     transient.hash(&mut hasher);
@@ -434,10 +434,6 @@ impl Shaped for Lowered {
 
     fn has_universes(&self) -> bool {
         self.scalars().has_universes
-    }
-
-    fn has_group(&self) -> bool {
-        self.scalars().has_group
     }
 
     fn shifted<B: Bound<Lowered>>(value: &B, amount: usize) -> B {

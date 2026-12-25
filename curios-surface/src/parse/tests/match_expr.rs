@@ -418,10 +418,7 @@ fn an_underscore_is_the_wildcard_wherever_a_pattern_binds() {
     let Subterm::Let(let_) = &*term else {
         panic!("a `let`");
     };
-    assert!(matches!(
-        let_.groups[0].members[0].binder,
-        Pattern::Wildcard(_)
-    ));
+    assert!(matches!(let_.bindings[0].binder, Pattern::Wildcard(_)));
 }
 
 /// A scrutinee that is a structure literal holds terms in its braces, so one beginning with a qualified call is no pattern that went wrong: the probe for a `match` written with braces keeps a pattern's refusal to itself.

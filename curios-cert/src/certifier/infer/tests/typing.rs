@@ -177,30 +177,22 @@ fn a_let_checks_its_binding_before_its_tail() {
 /// A recursive group's members are assumed at their declared types while their bodies are checked, which is what lets a member call itself.
 #[test]
 fn a_recursive_group_checks_its_bodies_against_its_declared_types() {
-    let mut certifier = certifier();
-
     assert_eq!(
-        infer(
-            &mut certifier,
-            &term(
-                "#{node = Rec, descends = true} (let countdown: (n: #NatType) -> #NatType = (n: #NatType) => #{goal = #NatType} match n | 0 => 0 | pred + 1 => countdown(pred) end; countdown(3))"
-            )
+        checked(
+            &mut certifier(),
+            "#{node = Rec, descends = true}\nlet /countdown: (n: #NatType) -> #NatType = (n: #NatType) => #{goal = #NatType} match n | 0 => 0 | pred + 1 => /countdown(pred) end;"
         ),
-        Ok(term("#NatType"))
+        Ok(())
     );
 }
 
 /// A group whose body does not have the type it declares is refused — the assumption is what the body must live up to, not a licence.
 #[test]
 fn a_recursive_body_that_misses_its_declared_type_is_refused() {
-    let mut certifier = certifier();
-
     assert!(matches!(
-        infer(
-            &mut certifier,
-            &term(
-                "#{node = Rec, descends = true} (let f: (n: #NatType) -> #NatType = (n: #NatType) => true; f(1))"
-            )
+        checked(
+            &mut certifier(),
+            "#{node = Rec, descends = true}\nlet /f: (n: #NatType) -> #NatType = (n: #NatType) => true;"
         ),
         Err(Error::Mismatch { .. }),
     ));

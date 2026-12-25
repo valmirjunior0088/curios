@@ -16,7 +16,7 @@
 //!
 //! # Where a child has no type of its own, and why refusing is the safe direction
 //!
-//! Some child positions are handed no type, and are told from two types, which are compared at a sort and ask no lookup (`two_types`). What an application or a projection takes apart, a head, is compared by its structure alone (`by_structure`): no type is asked of it, since where its type is a proposition or has one inhabitant so has the type of what is eliminated from it, which decided the goal before its head was reached. A value — a stuck elimination's scrutinee and its arms' bodies, and a body or a component of a pair compared at none — is compared by a lookup (`by_lookup`), as is one at a type still stuck once forced, and nothing a type directs is forfeited there. A lookup types every side but a literal of a function, a record or a struct — a neutral by its head, a stuck elimination by its goal, an operation by its signature, a local group by its stuck tail, a constructor's value by its declaration (`looked_up`) — and where the two types are one that directs a comparison, the pair is compared at it (`own_type`). A literal is compared with a side a lookup types at that side's type, where it is the literal's own, and no rule takes a literal's eta by its shape, so every other such pair is apart; two literals are compared by their parts. What only an arm's case equation makes equal is apart there, conversion assuming none. And a binder an arm opens is opened at the type its position gives it, read off the scrutinee's looked-up type (`compare_cases`), so a lookup under it reads what the elimination's typing read. The stand-in `Type` is what such a binder keeps where no lookup types the scrutinee, which no checked term reaches and which can only refuse. Everything else is typed. An application spine's arguments compare at the telescope its head carries — a variable, a universe instance of one, a `rec` group or a projection of one, a stuck elimination or an operation, and an application or a record projection of one, each read by `synth_neutral` as a lookup rather than an inference (`compare_arguments`). An inductive type-former's arguments compare at the declaration's own index telescope (`induct_type_args`), which is what lets a family indexed by two proofs of a `P : Prop`, `Same(@P)(p, q)`, convert with `Same(@P)(p, p)`; a struct type's, a struct literal's and a constructor's parameters at the declaration's outer telescope (`params_at`); and a struct literal's fields and a constructor's payload at the declaration's telescope (`compare_fields_at`), which is what lets a proof field discharge without being read, so two `Str`s built from different proofs of the same bytes are one value. Two applications of one definition are compared by their spines *before* either is unfolded and ahead of eta by the goal's type, as the elaborator compares them (`one_definition_by_its_spines`), which keeps the two calls folded: a pair equal by its arguments costs no unfolding and is not refused for what unfolding it would spend, and an argument is compared at its parameter's type wherever the definition's body puts it. Tried after eta the rule would be asked once for each component eta poses. A nominal node, a type or a value of it, compares its levels where its family is invariant in them and at nothing where it is irrelevant (`Certifier::instances_eq`). Two instances of one `rec` group are decided by their levels under the item's hypotheses (`rec_instances`), every one of them, the equation a definition's instance takes, and the same member of two groups is decided by the groups compared as binders, before either is unfolded (`two_groups`).
+//! Some child positions are handed no type, and are told from two types, which are compared at a sort and ask no lookup (`two_types`). What an application or a projection takes apart, a head, is compared by its structure alone (`by_structure`): no type is asked of it, since where its type is a proposition or has one inhabitant so has the type of what is eliminated from it, which decided the goal before its head was reached. A value — a stuck elimination's scrutinee and its arms' bodies, and a body or a component of a pair compared at none — is compared by a lookup (`by_lookup`), as is one at a type still stuck once forced, and nothing a type directs is forfeited there. A lookup types every side but a literal of a function, a record or a struct — a neutral by its head, a stuck elimination by its goal, an operation by its signature, a constructor's value by its declaration (`looked_up`) — and where the two types are one that directs a comparison, the pair is compared at it (`own_type`). A literal is compared with a side a lookup types at that side's type, where it is the literal's own, and no rule takes a literal's eta by its shape, so every other such pair is apart; two literals are compared by their parts. What only an arm's case equation makes equal is apart there, conversion assuming none. And a binder an arm opens is opened at the type its position gives it, read off the scrutinee's looked-up type (`compare_cases`), so a lookup under it reads what the elimination's typing read. The stand-in `Type` is what such a binder keeps where no lookup types the scrutinee, which no checked term reaches and which can only refuse. Everything else is typed. An application spine's arguments compare at the telescope its head carries — a variable, a universe instance of one, a stuck elimination or an operation, and an application or a record projection of one, each read by `synth_neutral` as a lookup rather than an inference (`compare_arguments`). An inductive type-former's arguments compare at the declaration's own index telescope (`induct_type_args`), which is what lets a family indexed by two proofs of a `P : Prop`, `Same(@P)(p, q)`, convert with `Same(@P)(p, p)`; a struct type's, a struct literal's and a constructor's parameters at the declaration's outer telescope (`params_at`); and a struct literal's fields and a constructor's payload at the declaration's telescope (`compare_fields_at`), which is what lets a proof field discharge without being read, so two `Str`s built from different proofs of the same bytes are one value. Two applications of one definition are compared by their spines *before* either is unfolded and ahead of eta by the goal's type, as the elaborator compares them (`one_definition_by_its_spines`), which keeps the two calls folded: a pair equal by its arguments costs no unfolding and is not refused for what unfolding it would spend, and an argument is compared at its parameter's type wherever the definition's body puts it. Tried after eta the rule would be asked once for each component eta poses. A nominal node, a type or a value of it, compares its levels where its family is invariant in them and at nothing where it is irrelevant (`Certifier::instances_eq`). Two instances of one `rec` group are decided by their levels under the item's hypotheses (`rec_instances`), every one of them, the equation a definition's instance takes, and the same member of two groups is decided by the groups compared as binders, before either is unfolded (`two_groups`).
 //!
 //! Where a lookup gives no type, the direction is deliberate. An incomplete conversion refuses programs; an unsound one admits them. A refusal is visible — it is a disagreement between the two checkers, which is precisely the signal this certifier exists to produce — whereas an over-eager acceptance is silent and is exactly what a second opinion is supposed to catch. A refusal can be strengthened later against a real program that needs it, and none can be strengthened back from having been wrong.
 
@@ -31,8 +31,8 @@ mod tests;
 use {
     super::{ByValue, Certifier, Converted, Error, InductAt, concluded},
     curios_analysis::{
-        By, ClassFound, Classes, Within, case_target_indices, held_pairs, pinned_instance, restuck,
-        unfold_spelling,
+        By, ClassFound, Classes, Within, case_target_indices, held_pairs, member_named,
+        pinned_instance, restuck, unfold_spelling,
     },
     curios_common::recurse,
     curios_core::{
@@ -339,16 +339,14 @@ fn directed(
             Err(_) => forced(certifier, pairs, &by, this, that),
         },
         // Two bare members are forced from here on, which unfolds them against each other: a pair, unfolded once as any other is.
-        _ if this.as_rec_proj().is_some() && that.as_rec_proj().is_some() => {
-            match pairs.unfold(this, that) {
-                true => {
-                    let outcome = forced(certifier, pairs, &by, this, that);
-                    pairs.refold();
-                    outcome
-                }
-                false => Ok(false),
+        _ if both_members(certifier, this, that) => match pairs.unfold(this, that) {
+            true => {
+                let outcome = forced(certifier, pairs, &by, this, that);
+                pairs.refold();
+                outcome
             }
-        }
+            false => Ok(false),
+        },
         _ => forced(certifier, pairs, &by, this, that),
     }
 }
@@ -582,7 +580,7 @@ fn one_definition_by_its_spines(
         {
             let one_head = match rec_instances(certifier, &left.head, &right.head) {
                 Some(verdict) => verdict,
-                None if left.head.as_rec_proj().is_some() => {
+                None if both_members(certifier, &left.head, &right.head) => {
                     two_groups(certifier, pairs, &left.head, &right.head)?
                 }
                 None => match (&*left.head, &*right.head) {
@@ -612,7 +610,7 @@ fn one_definition_by_its_spines(
             Ok(left == right
                 && match rec_instances(certifier, left_head, right_head) {
                     Some(verdict) => verdict,
-                    None if left_head.as_rec_proj().is_some() => {
+                    None if both_members(certifier, left_head, right_head) => {
                         two_groups(certifier, pairs, left_head, right_head)?
                     }
                     None => recurse(|| {
@@ -635,15 +633,14 @@ fn two_groups(
     this: &Term,
     that: &Term,
 ) -> Result<bool, Error> {
-    let (Some((left, left_index)), Some((right, right_index))) =
-        (this.as_rec_proj(), that.as_rec_proj())
+    let (Some(left), Some(right)) = (member_named(certifier, this), member_named(certifier, that))
     else {
         return Ok(false);
     };
-    if left_index != right_index || left.length() != right.length() {
+    if left.index() != right.index() || left.recursion().length() != right.recursion().length() {
         return Ok(false);
     }
-    let (left, right) = (left.clone(), right.clone());
+    let (left, right) = (left.recursion().group(), right.recursion().group());
 
     certifier.scoped(|certifier| {
         let names = (0..left.length())
@@ -845,11 +842,13 @@ fn structural(
         (Subterm::Apply(left), Subterm::Apply(right)) => {
             // The arguments alone: each stands under its parameter's mark, which typing holds it to, so two spines of one head have one sequence of marks and comparing them would decide nothing.
             if left.arguments.len() == right.arguments.len() {
-                let call = |head: &Term| head.inward().is_some() && head.called_member().is_some();
+                let call = |certifier: &ByValue, head: &Term| {
+                    head.inward().is_some() && Reducer::called_member(certifier, head).is_some()
+                };
                 let heads = match rec_instances(certifier, &left.head, &right.head) {
                     Some(false) => return Ok(false),
                     Some(true) => true,
-                    None if call(&left.head) && call(&right.head) => {
+                    None if call(certifier, &left.head) && call(certifier, &right.head) => {
                         one_definition_by_its_spines(certifier, pairs, &left.head, &right.head)?
                     }
                     None => by_structure(certifier, pairs, &left.head, &right.head)?,
@@ -1002,13 +1001,6 @@ fn structural(
 
             Ok(two_types(certifier, pairs, &left.goal, &right.goal)?
                 && compare_cases(certifier, pairs, left, scrutinee.as_ref(), &right.cases)?)
-        }
-
-        // A folded recursive call, and a `rec` that forcing declined to unfold. Two projections of one group are compared up to their universe instance, the levels decided by entailment; two different groups are refused here without a retry: whether they are one as binders was asked before either was forced ([`two_groups`]). A `rec` whose tail computes something is *not* this case, and falls through to the delta step below.
-        (Subterm::Rec(_), Subterm::Rec(_))
-            if this.as_rec_proj().is_some() && that.as_rec_proj().is_some() =>
-        {
-            Ok(rec_instances(certifier, this, that) == Some(true))
         }
 
         // Two spellings of one recursive call: `force` keeps the folded application as a recursive call's normal form, while the same call reached by unfolding is the member's body at the argument, a match stuck where the argument is a variable. When the heads disagree, grant each side the one definitional unfolding `force` withheld and compare what results.
@@ -1194,7 +1186,7 @@ fn unfolded_retry(
             let left = left.unwrap_or_else(|| this.clone());
             let right = right.unwrap_or_else(|| that.clone());
 
-            // A `rec` block whose tail applies one of its members reaches `Apply(rec_proj)` only once that tail is opened, which is the unfolding just taken, so the guard is asked again of what it produced.
+            // An unfolding may end on a call of a member, so the guard is asked again of what it produced.
             if rec_instances(certifier, left.call_root(), right.call_root()) == Some(false) {
                 return Ok(false);
             }
@@ -1220,17 +1212,22 @@ fn unfolded_retry(
     }
 }
 
-/// `Some(verdict)` when `this` and `that` are projections of one recursive group at the same member, differing in nothing but universe levels — the verdict is whether those levels are equal under the item's hypotheses. `None` for any other pair, which the structural rules judge.
+/// Whether `this` and `that` are both the bare names of members of recursions.
+fn both_members(certifier: &ByValue, this: &Term, that: &Term) -> bool {
+    member_named(certifier, this).is_some() && member_named(certifier, that).is_some()
+}
+
+/// `Some(verdict)` when `this` and `that` name one member of one recursion, differing in nothing but universe levels — the verdict is whether those levels are equal under the item's hypotheses. `None` for any other pair, which the structural rules judge.
 ///
 /// This is the equation the `Instance` arm applies to its head, reaching one more head kind; a nominal node's levels compare by its family's variance instead (`Certifier::instances_eq`), and a projection keeps every level its group's unfolding holds here. Terms that differ in nothing but levels — [`Term::level_differences`], which counts a ground `Type 0` as a level and walks the pair's graph rather than its tree — denote one term in every instance satisfying the assumed constraints when each differing pair sits at depth zero and is mutually entailed under them. Nothing is erased: `wrap(Type 1)` against `wrap(Type 2)` refuses on the levels, `wrap(Type 0)` against `wrap(Type 1)` on the skeletons. What it does not decide is refused, the safe direction: `Type 0` against a `Type u` the hypotheses force to zero has two skeletons.
 ///
 /// **Only the positions the group's unfolding holds tell two instances apart.** Two instances apart at a position no unfolding of the group holds — the least fixpoint of what its members' unfoldings hold ([`held_pairs`]) — unfold to terms apart only there, again and again, so they are one, and only the pairs at held positions are compared. That fixpoint is read only where a pair is apart under the hypotheses: equal pairs need no reading.
 fn rec_instances(certifier: &mut ByValue, this: &Term, that: &Term) -> Option<bool> {
-    let (Some((_, left)), Some((_, right))) = (this.as_rec_proj(), that.as_rec_proj()) else {
-        return None;
-    };
-
-    if left != right {
+    let (left, right) = (
+        member_named(certifier, this)?,
+        member_named(certifier, that)?,
+    );
+    if left.index() != right.index() || left.recursion().names() != right.recursion().names() {
         return None;
     }
 
@@ -1570,7 +1567,7 @@ fn compare_field_telescope(
 ///
 /// **The head's type is the typed context this position was said to lack.** A variable head carries one — it was assumed or declared at it — so the domains of its function type are what an argument inhabits, exactly as a struct's field telescope is what a field inhabits ([`compare_fields_at`]). Comparing there is what lets eta and irrelevance fire: `f(p)` against `f(q)` for two proofs of one proposition is discharged without reading either.
 ///
-/// **What is left to a lookup.** A universe instance of a variable, a `rec` member and a stuck elimination carry a telescope as a variable does, and so does an application or a projection of one, whose type is the head's opened at its arguments or read off at its field (see [`spine_telescope`]). A head whose looked-up type is no function of this arity hands back none, and its arguments are compared by a lookup, which reads what their own types direct. Reading the type is a lookup rather than an inference, so a spine costs what it did.
+/// **What is left to a lookup.** A universe instance of a variable, a recursive member and a stuck elimination carry a telescope as a variable does, and so does an application or a projection of one, whose type is the head's opened at its arguments or read off at its field (see [`spine_telescope`]). A head whose looked-up type is no function of this arity hands back none, and its arguments are compared by a lookup, which reads what their own types direct. Reading the type is a lookup rather than an inference, so a spine costs what it did.
 ///
 /// The justification is the callers': every pair compared here is the corresponding children of two parents already shown convertible, so the two heads have one type and one telescope to assign.
 fn compare_arguments(
@@ -1591,7 +1588,7 @@ fn compare_arguments(
 
 /// The function type a head was bound or declared at, opened for `arity` arguments — or `None` where the head names no type, or names one that is not a function of that arity.
 ///
-/// The heads that name one are a variable, a universe instance of one, a projection of a `rec` group, whose member type the group carries, any other group, by its tail, a stuck elimination, whose result states it, and an operation, whose operands may, and an application or a record projection of such a head ([`names_a_type`]) — each read by [`ByValue::synth_neutral`], which is a lookup, a substitution and a reduction, and never reaches conversion. They are the heads the elaborator types a spine under, so `f(n)(p)` against `f(n)(q)` for two proofs meets irrelevance in both checkers or in neither.
+/// The heads that name one are a variable, a universe instance of one, a member of a recursion, whose type its declaration states, a stuck elimination, whose result states it, and an operation, whose operands may, and an application or a record projection of such a head ([`names_a_type`]) — each read by [`ByValue::synth_neutral`], which is a lookup, a substitution and a reduction, and never reaches conversion. They are the heads the elaborator types a spine under, so `f(n)(p)` against `f(n)(q)` for two proofs meets irrelevance in both checkers or in neither.
 fn spine_telescope(
     certifier: &mut ByValue,
     head: &Term,
@@ -1616,11 +1613,11 @@ fn spine_telescope(
     }
 }
 
-/// Whether `head` is a spine [`ByValue::synth_neutral`] may read a type for: a variable, a universe instance of one, a `rec` group or a projection of one, a stuck elimination or an operation, under any run of applications and projections.
+/// Whether `head` is a spine [`ByValue::synth_neutral`] may read a type for: a variable, a universe instance of one, a stuck elimination or an operation, under any run of applications and projections.
 fn names_a_type(head: &Term) -> bool {
     match &**head {
         Subterm::Var(var) => var.as_free().is_some(),
-        Subterm::Instance(_) | Subterm::Match(_) | Subterm::Rec(_) | Subterm::Intrinsic(_) => true,
+        Subterm::Instance(_) | Subterm::Match(_) | Subterm::Intrinsic(_) => true,
         Subterm::Apply(apply) => names_a_type(&apply.head),
         Subterm::Proj(proj) => names_a_type(&proj.head),
         _ => false,

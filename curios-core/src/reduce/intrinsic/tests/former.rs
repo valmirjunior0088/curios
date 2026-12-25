@@ -10,6 +10,10 @@ use {
 struct Refusing;
 
 impl Reducer for Refusing {
+    fn member(&self, _name: &Global, _universes: &Universes) -> Option<Member> {
+        None
+    }
+
     fn unfold_kept(&mut self, _term: Term) -> Result<Term, ReduceError> {
         Err(ReduceError::Universe(UniverseError::OffsetOverflow))
     }

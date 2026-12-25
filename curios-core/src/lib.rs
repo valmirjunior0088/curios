@@ -115,6 +115,9 @@ pub use reduce::{
     switch_arm,
 };
 
+mod member;
+pub use member::{Member, MemberDefinition, Recursion, RecursionAt};
+
 mod machine;
 pub use machine::{
     AsideAnswers, ClosedHost, ClosedMemo, Demand, accelerable, lasting, reduce_closed,
@@ -160,17 +163,16 @@ pub use term::{
     Apply, ArchivedApply, ArchivedArgument, ArchivedCarrier, ArchivedCases, ArchivedField,
     ArchivedForeign, ArchivedFunc, ArchivedFuncType, ArchivedInductArm, ArchivedInductType,
     ArchivedInstance, ArchivedKeyed, ArchivedKeys, ArchivedLet, ArchivedLetBinding, ArchivedMatch,
-    ArchivedMetavar, ArchivedMetavarId, ArchivedMetavarOrigin, ArchivedProj, ArchivedRec,
-    ArchivedRecGroup, ArchivedRecMemberScopes, ArchivedSort, ArchivedStruct, ArchivedStructType,
-    ArchivedSubterm, ArchivedTerm, ArchivedTuple, ArchivedTupleType, ArchivedVariant,
-    ArchivedWantedPremise, ArchivedWitnessOrigin, ArchivedWitnessRole, Argument, Build, Carrier,
-    Cases, Field, Foreign, FormerEta, Func, FuncType, GeneralizedLevels, HeadTag, InductArm,
-    InductType, Instance, Inward, Keyed, Keys, Let, LetBinding, LevelDifferences, Match,
-    MentionCache, Mentions, MentionsIter, Metavar, MetavarId, MetavarOrigin, MetavarSpine, Names,
-    Paired, Proj, Ranked, Rec, RecGroup, RecMember, RecMemberScopes, ScalarCache, Scalars, Sort,
-    SpineEntries, Struct, StructType, Subterm, TERM_LOOKS, Term, Tuple, TupleType, Variant,
-    WantedPremise, WitnessOrigin, WitnessRole, former_eta, goal_at, keys_paired, looked, looks,
-    paired,
+    ArchivedMetavar, ArchivedMetavarId, ArchivedMetavarOrigin, ArchivedProj, ArchivedRecGroup,
+    ArchivedRecMemberScopes, ArchivedSort, ArchivedStruct, ArchivedStructType, ArchivedSubterm,
+    ArchivedTerm, ArchivedTuple, ArchivedTupleType, ArchivedVariant, ArchivedWantedPremise,
+    ArchivedWitnessOrigin, ArchivedWitnessRole, Argument, Build, Carrier, Cases, Field, Foreign,
+    FormerEta, Func, FuncType, GeneralizedLevels, HeadTag, InductArm, InductType, Instance, Inward,
+    Keyed, Keys, Let, LetBinding, LevelDifferences, Match, MentionCache, Mentions, MentionsIter,
+    Metavar, MetavarId, MetavarOrigin, MetavarSpine, Names, Paired, Proj, Ranked, RecGroup,
+    RecMember, RecMemberScopes, ScalarCache, Scalars, Sort, SpineEntries, Struct, StructType,
+    Subterm, TERM_LOOKS, Term, Tuple, TupleType, Variant, WantedPremise, WitnessOrigin,
+    WitnessRole, former_eta, goal_at, keys_paired, looked, looks, paired,
 };
 
 mod walk;

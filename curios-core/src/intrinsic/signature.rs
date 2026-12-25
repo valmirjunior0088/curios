@@ -88,7 +88,6 @@ impl Intrinsic {
             | Subterm::Struct(_)
             | Subterm::Proj(_)
             | Subterm::Let(_)
-            | Subterm::Rec(_)
             | Subterm::Instance(_)
             | Subterm::Var(_)
             | Subterm::Metavar(_) => false,

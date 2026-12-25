@@ -127,79 +127,6 @@ fn a_list_of_proofs_is_not_a_proposition() {
     );
 }
 
-/// A group forcing keeps whole is classified by its tail, whether that is the stuck form or a group kept whole again: each block below ends in a `match` stuck on `x`, one inside the other in the second, and stands at the sort the `match` states.
-#[test]
-fn a_group_kept_whole_is_classified_by_its_tail_however_many_stand_in_it() {
-    let block = |name: &str, tail: &str| {
-        fill!(
-            "#{node = Rec, descends = true} (let ${name}: (n: #NatType) -> Type = (n: #NatType) => #{goal = Type} match n | 0 => #NatType | pred + 1 => ${name}(pred) end; ${tail})",
-            name,
-            tail
-        )
-    };
-    let stuck = |callee: &str| {
-        fill!(
-            "#{goal = Type} match x | 0 => #NatType | pred + 1 => ${callee}(pred) end",
-            callee
-        )
-    };
-    let one = block("f", &stuck("f"));
-    let two = block(
-        "f",
-        &block(
-            "g",
-            "#{goal = Type} match x | 0 => f(x) | pred + 1 => g(pred) end",
-        ),
-    );
-
-    for type_ in [one, two] {
-        let mut certifier = certifier();
-        let (_, type_) = opened(&mut certifier, &fill!("(x: #NatType) => ${type_}", type_));
-
-        assert_eq!(
-            Sort::of(&mut certifier, &type_),
-            Ok(Sort::Type(Level::zero())),
-        );
-    }
-}
-
-/// A group inside another's tail is read by what its call reduces to, as one alone is: the claim it makes about its member decides nothing where that member unfolds.
-#[test]
-fn a_claim_of_a_group_in_anothers_tail_does_not_decide_the_sort() {
-    let mut certifier = certifier();
-    declared(&mut certifier, BASES);
-    let (_, type_) = opened(
-        &mut certifier,
-        "(x: #NatType) => #{node = Rec, descends = true} (let F: (n: #NatType) -> Type = (n: #NatType) => #{goal = Type} match n | 0 => #{node = InductType} /D() | pred + 1 => F(pred) end; #{node = Rec, descends = true} (let G: (n: #NatType) -> Prop = (n: #NatType) => #{goal = Type} match n | 0 => #{node = InductType} /D() | pred + 1 => F(pred) end; G(x)))",
-    );
-
-    assert_eq!(
-        Sort::of(&mut certifier, &type_),
-        Ok(Sort::Type(Level::zero())),
-    );
-}
-
-/// A recursive group's claim about its own member is not what decides that member's sort.
-///
-/// [`Sort::of`] reduces before it classifies, and forcing unfolds a projection to the member's body — so the sort reported is the body's, read honestly, rather than the `member_type` the group asserts. That matters because the projection arm answers through [`synth_neutral`](super::synth_neutral), which is a *lookup*: it reads the group's claim and checks nothing, and it has to stay that way, since certifying there would re-enter the very group whose member types are being sorted.
-///
-/// So the group below claims its member is a proposition while its body is a `Type`-sorted family, and the honest answer is the body's. Reduction is the whole defense at this arm, which is why it is pinned here rather than left to be re-derived from the reduction rules.
-#[test]
-fn a_groups_claim_about_its_member_does_not_decide_that_members_sort() {
-    let mut certifier = certifier();
-    declared(&mut certifier, BASES);
-
-    // The claim is that the member is a proposition; the body is a family the registry puts at `Type 0`.
-    let projected =
-        term("#{node = Rec, descends = true} (let T: Prop = #{node = InductType} /D(); T)");
-
-    assert_eq!(
-        Sort::of(&mut certifier, &projected),
-        Ok(Sort::Type(Level::zero())),
-        "the group's `Prop` claim was trusted over the sort its member actually reduces to",
-    );
-}
-
 /// The type of a hypothesis is read off the binder it was opened at, which is how a `Prop`-typed variable is recognized as a proof.
 #[test]
 fn a_hypothesis_takes_the_sort_of_the_type_it_was_opened_at() {
@@ -216,20 +143,23 @@ fn a_hypothesis_takes_the_sort_of_the_type_it_was_opened_at() {
 #[test]
 fn a_slot_of_a_recursive_members_call_is_typed() {
     let mut certifier = certifier();
-    // `F(1)`, over `F(n) = match n | 0 => ${former} | pred + 1 => F(pred) end`.
-    let called = |former: &str| {
-        fill!(
-            "(#{node = Rec, descends = true} (let F: (n: #NatType) -> Type = (n: #NatType) => #{goal = Type} match n | 0 => ${former} | pred + 1 => F(pred) end; F))(1)",
-            former
-        )
-    };
+    // `/Record(1)` and `/Function(1)`, over `F(n) = match n | 0 => ${former} | pred + 1 => F(pred) end`.
+    for (name, former) in [
+        ("Record", "{a: #NatType, b: {}}"),
+        ("Function", "(x: #NatType) -> #NatType"),
+    ] {
+        declared(
+            &mut certifier,
+            &fill!(
+                "#{node = Rec, descends = true}\nlet /${name}: (n: #NatType) -> Type = (n: #NatType) => #{goal = Type} match n | 0 => ${former} | pred + 1 => /${name}(pred) end;",
+                name,
+                former
+            ),
+        );
+    }
     let [slot, applied] = under(
         &mut certifier,
-        &fill!(
-            "r: ${record}, f: ${function}",
-            record = called("{a: #NatType, b: {}}"),
-            function = called("(x: #NatType) -> #NatType")
-        ),
+        "r: /Record(1), f: /Function(1)",
         "r.0, f(0)",
     );
 
@@ -354,10 +284,13 @@ fn an_application_of_a_declaration_into_prop_is_a_proposition_unreduced() {
 fn an_application_of_a_declaration_into_a_computed_prop_is_a_proposition_unreduced() {
     let mut certifier = certifier();
     declared(&mut certifier, BASES);
-    let computed = "(#{node = Rec, descends = true} (let L: (n: #NatType) -> #{level = 1} Type = (n: #NatType) => #{goal = #{level = 1} Type} match n | 0 => Prop | pred + 1 => L(pred) end; L))(1)";
     declared(
         &mut certifier,
-        &fill!(FAMILY, sort = computed, body = "#{node = InductType} /P()"),
+        "#{node = Rec, descends = true}\nlet /L: (n: #NatType) -> #{level = 1} Type = (n: #NatType) => #{goal = #{level = 1} Type} match n | 0 => Prop | pred + 1 => /L(pred) end;",
+    );
+    declared(
+        &mut certifier,
+        &fill!(FAMILY, sort = "/L(1)", body = "#{node = InductType} /P()"),
     );
 
     assert_eq!(
@@ -393,23 +326,6 @@ fn an_application_of_a_declaration_into_type_is_classified_by_its_reduct() {
     );
 }
 
-/// A group's claim about its member is not taken for an application of that member either: the group below claims `(Nat) -> Prop` over a body that answers a `Type`-sorted family, and the application is classified by what it reduces to. [`a_groups_claim_about_its_member_does_not_decide_that_members_sort`] holds the bare projection.
-#[test]
-fn a_groups_claim_does_not_decide_the_sort_of_its_members_application() {
-    let mut certifier = certifier();
-    declared(&mut certifier, BASES);
-
-    let applied = term(
-        "(#{node = Rec, descends = true} (let F: (n: #NatType) -> Prop = (n: #NatType) => #{node = InductType} /D(); F))(3)",
-    );
-
-    assert_eq!(
-        Sort::of(&mut certifier, &applied),
-        Ok(Sort::Type(Level::zero())),
-        "the group's `Prop` claim was trusted over the sort its member's application reduces to",
-    );
-}
-
 /// Depth is bought with stack: a tower of negations five thousand deep is classified on the default test-thread stack, where the walk descends into a Π's domain to classify it and the memo is written only where each classification returns. Each level is a frame the budget pays for, so the certifier is given two frames a level.
 ///
 /// What this guards is the shape `.claude/rules/rust.md` asks of every walk over data-shaped depth. A sort walk that recursed natively would die on the segment it was entered on rather than refuse, and the soundness board requires the implementation to fail closed — a stack overflow is acceptable only where it refuses.
@@ -434,12 +350,13 @@ fn a_tower_of_negations_is_classified_on_the_default_stack() {
 #[test]
 fn a_type_that_unfolds_to_a_list_of_itself_runs_the_budget_out() {
     let mut certifier = certifier();
+    declared(
+        &mut certifier,
+        "#{node = Rec, descends = true}\nlet /B: Type = #ListType(/B);",
+    );
 
     assert!(matches!(
-        Sort::of(
-            &mut certifier,
-            &term("#{node = Rec, descends = true} (let b: Type = #ListType(b); b)")
-        ),
+        Sort::of(&mut certifier, &term("/B")),
         Err(Error::Reduce(ReduceError::Exhausted {
             category: Category::Depth,
             ..

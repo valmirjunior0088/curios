@@ -7,8 +7,8 @@ use {
     crate::{
         Apply, Argument, Bound, Carrier, Cases, Folded, Foreign, Free, Func, FuncType, Global,
         InductType, Instance, Intrinsic, Let, LetBinding, Level, Match, Mention, Metavar, Nat,
-        Proj, Quality, Rec, RecGroup, Shaped, Sort, Struct, StructType, Term, Traverse, Tuple,
-        TupleType, UniverseMetaId, Var, Variant, Visitor,
+        Proj, Quality, Shaped, Sort, Struct, StructType, Term, Traverse, Tuple, TupleType,
+        UniverseMetaId, Var, Variant, Visitor,
     },
     curios_common::SyntaxRegistry,
     curios_num::{Floating, Integer},
@@ -34,7 +34,6 @@ pub enum Subterm<T: Shaped = Term> {
     Struct(Struct<T>),
     Proj(Proj<T>),
     Let(Let<T>),
-    Rec(Rec<T>),
     Instance(Instance),
     Var(Var),
     Metavar(Metavar),
@@ -49,20 +48,9 @@ pub enum Inward<'a> {
 }
 
 impl Subterm {
-    /// The group and index this term projects, when it is a member selection rather than a `rec` block with a tail of its own.
-    ///
-    /// On [`Subterm`] rather than [`Term`] so both reach it: a `Term` derefs here.
-    pub fn as_rec_proj(&self) -> Option<(&RecGroup, usize)> {
-        let Subterm::Rec(rec) = self else {
-            return None;
-        };
-
-        rec.as_proj().map(|index| (rec.group(), index))
-    }
-
     /// The step a call's path takes from this term toward its root, and the head it reaches: an application, whose arguments the step applies, or a projection's slot. `None` at the root.
     ///
-    /// **The one statement of what a call is.** A member whose result is a function, applied past its own parameters, is `f(a)(b)` — the call `f(a)` applied to what is left — and a member whose result is a record is called through a field, `w(a).0(l)`, the way a recursive witness's method is. Read one level deep, at an application's immediate head, either is a neutral no demand unfolds and no blocker is read off, and a projection read as no part of the call demands its head and unfolds the call restuck. So every reader of a call follows these steps: the member it is of ([`called_member`](Self::called_member)), its arguments ([`call_arguments`](Self::call_arguments)), its root ([`Term::call_root`]), and totality's `call_path`, which collects them. A call whose root is a definition's name is the other folded call, which each checker's reduction keeps where what it unfolds to is a stuck `match` (`documentation/design/soundness/conversion-recurrence.md`), and is read by the same steps.
+    /// **The one statement of what a call is.** A member whose result is a function, applied past its own parameters, is `f(a)(b)` — the call `f(a)` applied to what is left — and a member whose result is a record is called through a field, `w(a).0(l)`, the way a recursive witness's method is. Read one level deep, at an application's immediate head, either is a neutral no demand unfolds and no blocker is read off, and a projection read as no part of the call demands its head and unfolds the call restuck. So every reader of a call follows these steps: the member it is of ([`Reducer::called_member`](crate::Reducer::called_member)), its arguments ([`call_arguments`](Self::call_arguments)), its root ([`Term::call_root`]), and totality's `call_path`, which collects them. A call whose root is a definition's name is the other folded call, which each checker's reduction keeps where what it unfolds to is a stuck `match` (`documentation/design/soundness/conversion-recurrence.md`), and is read by the same steps.
     pub fn inward(&self) -> Option<(Inward<'_>, &Term)> {
         match self {
             Subterm::Apply(apply) => Some((Inward::Applied(apply), &apply.head)),
@@ -71,24 +59,22 @@ impl Subterm {
         }
     }
 
-    /// The group and index of the member this term is a folded call of: [`as_rec_proj`](Self::as_rec_proj) at the root of its path ([`inward`](Self::inward)), or of the term itself where it takes no step.
-    pub fn called_member(&self) -> Option<(&RecGroup, usize)> {
+    /// The declaration this term is a call of, at the levels it is named at: what stands at the root of its path ([`inward`](Self::inward)), or the term itself where it takes no step. Whether the declaration is a member of a recursion, and the call so folded, is its checker's to say ([`Reducer::called_member`](crate::Reducer::called_member)).
+    pub fn called(&self) -> Option<&Instance> {
         let mut term = self;
         while let Some((_, inner)) = term.inward() {
             term = inner;
         }
 
-        term.as_rec_proj()
+        match term {
+            Subterm::Instance(instance) => Some(instance),
+            _ => None,
+        }
     }
 
     /// Whether this term is a call of a global definition: an application whose path ([`Subterm::inward`]) roots in a declaration's name, the one shape each checker's reduction keeps folded where what it unfolds to is a stuck `match`.
     pub fn is_call(&self) -> bool {
-        let mut root = self;
-        while let Some((_, inner)) = root.inward() {
-            root = inner;
-        }
-
-        matches!(self, Subterm::Apply(_)) && matches!(root, Subterm::Instance(_))
+        matches!(self, Subterm::Apply(_)) && self.called().is_some()
     }
 
     /// Every argument applied along this term's path ([`inward`](Self::inward)), the outermost first: what a folded call waits on where unfolding cannot choose an arm, since it does not wear its blocker on its head.
@@ -103,11 +89,6 @@ impl Subterm {
         }
 
         arguments
-    }
-
-    /// Whether this is a folded recursive spelling: a `rec` block, or a folded call ([`called_member`](Self::called_member)). It is the one weak-head value plain reduction leaves that a forced demand unfolds, so the one a forced reader must not be served.
-    pub fn is_folded(&self) -> bool {
-        self.called_member().is_some() || matches!(self, Subterm::Rec(_))
     }
 
     /// The family a nominal node is an instance or a value of.
@@ -182,7 +163,6 @@ impl Subterm {
             | Subterm::Struct(_)
             | Subterm::Proj(_)
             | Subterm::Let(_)
-            | Subterm::Rec(_)
             | Subterm::Instance(_)
             | Subterm::Var(_)
             | Subterm::Metavar(_) => false,
@@ -207,7 +187,6 @@ impl Subterm {
             | Subterm::Struct(_)
             | Subterm::Proj(_)
             | Subterm::Let(_)
-            | Subterm::Rec(_)
             | Subterm::Instance(_)
             | Subterm::Var(_)
             | Subterm::Metavar(_) => false,
@@ -230,7 +209,6 @@ impl Subterm {
             | Subterm::StructType(_)
             | Subterm::Proj(_)
             | Subterm::Let(_)
-            | Subterm::Rec(_)
             | Subterm::Instance(_)
             | Subterm::Var(_)
             | Subterm::Metavar(_) => false,
@@ -259,7 +237,6 @@ impl Subterm {
             | Subterm::StructType(_)
             | Subterm::Proj(_)
             | Subterm::Let(_)
-            | Subterm::Rec(_)
             | Subterm::Instance(_)
             | Subterm::Var(_)
             | Subterm::Metavar(_) => false,
@@ -282,7 +259,6 @@ impl<T: Shaped> Subterm<T> {
             | Subterm::Struct(Struct { universes, .. }) => {
                 universes.levels.iter().any(level_matches)
             }
-            // A group binds no universe, so a `Rec` node holds no context of its own: the levels its members spell are the enclosing declaration's, and the walk meets them in the member terms its scopes hold.
             Subterm::Intrinsic(_)
             | Subterm::Foreign(_)
             | Subterm::FuncType(_)
@@ -293,7 +269,6 @@ impl<T: Shaped> Subterm<T> {
             | Subterm::Match(_)
             | Subterm::Proj(_)
             | Subterm::Let(_)
-            | Subterm::Rec(_)
             | Subterm::Var(_)
             | Subterm::Metavar(_) => false,
         }
@@ -312,7 +287,6 @@ impl<T: Shaped> Subterm<T> {
                     has_universe_meta: spine.has_universe_meta(),
                     has_universe_data: spine.has_universe_data(),
                     has_universes: spine.has_universes(),
-                    has_group: spine.has_group(),
                 };
             }
             Subterm::Intrinsic(Intrinsic::List { element, items }) => {
@@ -338,10 +312,6 @@ impl<T: Shaped> Subterm<T> {
                 has_universe_meta: universes.has_meta(),
                 has_universe_data: !universes.is_empty(),
                 has_universes: !universes.is_empty(),
-                ..Folded::default()
-            },
-            Subterm::Rec(_) => Folded {
-                has_group: true,
                 ..Folded::default()
             },
             Subterm::Intrinsic(_)
@@ -441,7 +411,6 @@ impl<T: Shaped> Subterm<T> {
                     .any(|binding| pred(binding.type_()) || pred(binding.value()))
                     || pred(tail.body())
             }
-            Subterm::Rec(block) => block.group().any_term(pred) || pred(block.tail().body()),
         }
     }
 
@@ -640,10 +609,6 @@ where
 
                 Subterm::Let(Let::new(bindings, visit.scope(tail)))
             }
-            Subterm::Rec(block) => Subterm::Rec(Rec::new(
-                block.group().traverse(visit),
-                visit.scope(block.tail()),
-            )),
             // A reference holds no variable for the hook: only its levels are visited.
             Subterm::Instance(Instance { name, universes }) => Subterm::Instance(Instance {
                 name: *name,
@@ -746,7 +711,6 @@ impl<T: Shaped> Bound<T> for Subterm<T> {
 
                 reach
             }
-            Subterm::Rec(block) => block.group().reach().max(block.tail().reach()),
         }
     }
 

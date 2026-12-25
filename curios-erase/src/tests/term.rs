@@ -507,53 +507,6 @@ fn each_function_a_declaration_writes_carries_its_lineage_in_order() {
 }
 
 #[test]
-fn a_recursive_function_group_erases_to_functions() {
-    let x = fresh(Some("x"));
-    let f = fresh(Some("f"));
-    // rec f(x) = f(x); body f(3)
-    let func_type = curios_core::Term::func_type(
-        [(
-            x,
-            curios_core::Term::intrinsic(curios_core::Intrinsic::NatType),
-        )],
-        curios_core::Term::intrinsic(curios_core::Intrinsic::NatType),
-    );
-    let body = curios_core::Term::rec(
-        vec![curios_core::RecMember {
-            label: f,
-            type_: func_type.clone(),
-            body: curios_core::Term::func(
-                [(
-                    x,
-                    curios_core::Term::intrinsic(curios_core::Intrinsic::NatType),
-                )],
-                curios_core::Term::apply(
-                    curios_core::Term::free_var(&f),
-                    [curios_core::Term::free_var(&x)],
-                ),
-            ),
-        }],
-        curios_core::Term::apply(curios_core::Term::free_var(&f), [nat_lit(3)]),
-    );
-    let erased = erase(
-        &module(Vec::new(), body),
-        curios_core::Term::intrinsic(curios_core::Intrinsic::NatType),
-    );
-    assert_eq!(
-        curios_anf::test_support::shape(&erased),
-        "\
-entry
-  Functions
-    function ~f0$f(~v0$x)
-      Let ~v1 = Apply ~f0$f [~v0$x]
-      Return ~v1
-  Let ~v2 = Apply ~f0$f [Nat(3)]
-  Return ~v2
-"
-    );
-}
-
-#[test]
 fn a_mixed_recursive_group_erases_to_a_rec_group() {
     let u = fresh(Some("u"));
     let produce = fresh(Some("produce"));
@@ -566,35 +519,40 @@ fn a_mixed_recursive_group_erases_to_a_rec_group() {
         )],
         curios_core::Term::intrinsic(curios_core::Intrinsic::NatType),
     );
-    let body = curios_core::Term::rec(
-        vec![
-            curios_core::RecMember {
-                label: produce,
-                type_: produce_type.clone(),
-                body: curios_core::Term::func(
-                    [(u, curios_core::Term::tuple_type_unit())],
-                    nat_lit(5),
-                ),
-            },
-            curios_core::RecMember {
-                label: consume,
-                type_: produce_type.clone(),
-                body: curios_core::Term::free_var(&produce),
-            },
-        ],
-        curios_core::Term::free_var(&consume),
-    );
-    let erased = erase(&module(Vec::new(), body), produce_type);
+    let member = |name: &str, body| curios_core::Definition {
+        name: curios_core::Global::Authored(Qualifier::from([name])),
+        kind: curios_core::DefinitionKind::Authored,
+        universe_context: curios_core::UniverseContext::empty(),
+        proof: false,
+        value_sort: None,
+        type_: produce_type.clone(),
+        body,
+    };
+    let items = vec![curios_core::Item::Rec(curios_core::RecItem::new(vec![
+        (
+            produce,
+            member(
+                "produce",
+                curios_core::Term::func([(u, curios_core::Term::tuple_type_unit())], nat_lit(5)),
+            ),
+        ),
+        (
+            consume,
+            member("consume", curios_core::Term::free_var(&produce)),
+        ),
+    ]))];
+    let erased = erase(&module(items, reference("consume")), produce_type);
     assert_eq!(
         curios_anf::test_support::shape(&erased),
         "\
-entry
+items
   Rec
-    function ~f0$produce(~v1$u)
+    function ~f0$/produce(~v1$u)
       Return Nat(5)
-    value ~v0$consume
-      Return ~f0$produce
-  Return ~v0$consume
+    value ~v0$/consume
+      Return ~f0$/produce
+entry
+  Return ~v0$/consume
 "
     );
 }

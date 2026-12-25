@@ -813,7 +813,7 @@ impl<B: Hash, T: Shaped + Hash> Hash for Telescope<B, T> {
 
 /// All three derivations walk the spine in a loop rather than one native frame per parameter.
 ///
-/// A telescope's length is its written arity, and "written depth is a bound the default stack tolerates" is an assumption this crate does not make for `Let`/`Rec` spines either — `Visit::enter_scope`/`Visit::leave_scope` exist for exactly this shape. Recursion here would be invisible in authored signatures and unbounded in generated ones.
+/// A telescope's length is its written arity, and "written depth is a bound the default stack tolerates" is an assumption this crate does not make for `Let` spines either — `Visit::enter_scope`/`Visit::leave_scope` exist for exactly this shape. Recursion here would be invisible in authored signatures and unbounded in generated ones.
 impl<T: Shaped, U: Shaped, B: Traverse<T, U>> Traverse<T, U> for Telescope<B, T> {
     type Into = Telescope<B::Into, U>;
 

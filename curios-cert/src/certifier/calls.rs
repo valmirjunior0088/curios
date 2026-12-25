@@ -4,7 +4,7 @@
 //!
 //! **Graded when recorded.** A call is graded by the shared [`grade`] once its arguments are typed, against every parameter of the caller's part as the member's leading lambdas bind them — one typed in a binder's type, before the binders after it, hands those nothing it is graded against, so the shared walk's grading of the call is its own — under a [`SizeContext`] the arms enclosing the call built: each arm's own case, where it scrutinizes a binder, its binders below the value it scrutinizes, where it scrutinizes an expression, and nothing its index inversion solved ([`Certifier::assume_arm`]), whose solutions are typed recording no call ([`Certifier::unrecorded`]) — its payload binders, the scrutinee a boolean arm took with its case, the nonzero fact a switch's default arm establishes, and, where a lambda is applied on the spot, each of its binders standing for its argument. The context lives in the certifier's scope brackets: `Certifier::scoped` marks it and retracts it with the binders, so an arm's knowledge leaves with the arm on every path.
 //!
-//! **Closed per group.** When `check_group` has checked every body, the group's calls close to an answer through the shared [`decide`], and what the group states of its descent is held to it: a group that states it descends and whose typed calls do not close to a descent is refused (`Certifier::close_group`). So a group past its check descends where it states it does, and the statement is what reduction, type totality and proof totality read of it, an inline group included.
+//! **Closed per group.** When `check_group` has checked every body, the group's calls close to an answer through the shared [`decide`], and what the group states of its descent is held to it: a group that states it descends and whose typed calls do not close to a descent is refused (`Certifier::close_group`). So a group past its check descends where it states it does, and the statement is what reduction, type totality and proof totality read of it.
 
 #[cfg(test)]
 mod tests;
@@ -28,8 +28,6 @@ pub struct Calls {
     context: SizeContext,
     /// The groups whose bodies are being checked, innermost last.
     frames: Vec<Frame>,
-    /// How many groups that do not descend this walk has closed — or met again through a memo hit on a typing that closed one. A judgment compares it before and after to learn whether such a group was typed inside it, which is how a verdict reaches what encloses the group without anything looking the group up: the group is typed with its enclosing binders opened, and a term that holds it holds it closed.
-    partial: usize,
     /// Whether the next judgment types the head of an application spine, which is part of the call the spine makes rather than a call of its own.
     spine_head: bool,
     /// Whether the lambdas the next check opens are a member body's leading lambdas, whose binders are the member's parameters.
@@ -88,7 +86,7 @@ struct Frame {
     /// Where in the record its member's leading lambdas answer the check stands: empty but while a field of it is checked.
     path: Vec<usize>,
     calls: Vec<Call>,
-    /// What reduction unfolds each member's local to while the bodies of a group that descends are checked, its folded selection ([`Calls::member_value`]). Empty for any other group, whose members stand for nothing.
+    /// What reduction unfolds each member's local to while the bodies of a group that descends are checked, its name ([`Calls::member_value`]). Empty for any other group, whose members stand for nothing.
     values: Vec<Term>,
     /// Whether the group's check has ended ([`Certifier::close_group`]): the frame stands on through the group's tail, where a member is a function like any other.
     closed: bool,
@@ -104,7 +102,6 @@ pub struct CallsMark {
 pub struct Recorded {
     /// For each frame open then, how many calls it held and how many parameters its caller had bound.
     frames: Vec<(usize, usize)>,
-    partial: usize,
     spine_head: bool,
     parameters: bool,
 }
@@ -117,13 +114,10 @@ impl Calls {
         }
     }
 
-    /// Close whatever the bracket `mark` opened — the arm knowledge entered and the groups opened within it — answering whether any knowledge was closed.
-    pub fn retract(&mut self, mark: CallsMark) -> bool {
-        let established = self.context.depth() > mark.context;
+    /// Close whatever the bracket `mark` opened: the arm knowledge entered and the groups opened within it.
+    pub fn retract(&mut self, mark: CallsMark) {
         self.context.exit_to(mark.context);
         self.frames.truncate(mark.frames);
-
-        established
     }
 
     /// What the recorder holds now, for a walk that may be taken back.
@@ -137,13 +131,12 @@ impl Calls {
                     (frame.calls.len(), bound)
                 })
                 .collect(),
-            partial: self.partial,
             spine_head: self.spine_head,
             parameters: self.parameters,
         }
     }
 
-    /// Take back what a walk recorded since `recorded`: the calls it added to the frames that stood open, the parameters it bound, the groups it counted as not descending, and the two flags, which a refusal leaves as the judgment it interrupted had set them. Asked once the walk's bracket has closed the frames the walk opened ([`Calls::retract`]), so the frames left are the ones `recorded` counted.
+    /// Take back what a walk recorded since `recorded`: the calls it added to the frames that stood open, the parameters it bound, and the two flags, which a refusal leaves as the judgment it interrupted had set them. Asked once the walk's bracket has closed the frames the walk opened ([`Calls::retract`]), so the frames left are the ones `recorded` counted.
     pub fn take_back(&mut self, recorded: Recorded) {
         for (frame, (calls, bound)) in self.frames.iter_mut().zip(recorded.frames) {
             frame.calls.truncate(calls);
@@ -151,7 +144,6 @@ impl Calls {
                 parameters.truncate(bound);
             }
         }
-        self.partial = recorded.partial;
         self.spine_head = recorded.spine_head;
         self.parameters = recorded.parameters;
     }
@@ -345,7 +337,7 @@ impl Calls {
         self.literal.take()
     }
 
-    /// What the local `name` unfolds to in reduction: where it names a member of a group that descends, whose bodies are being checked, its folded selection ([`Certifier::read_members`]), and nothing otherwise.
+    /// What the local `name` unfolds to in reduction: where it names a member of a group that descends, whose bodies are being checked, its declaration's name ([`Certifier::read_members`]), and nothing otherwise.
     pub fn member_value(&self, name: &Free) -> Option<Term> {
         self.frames.iter().rev().find_map(|frame| {
             let index = frame.members.iter().position(|member| member == name)?;
@@ -363,11 +355,6 @@ impl Calls {
                         .iter()
                         .any(|member| term.mentions_free(member))
             })
-    }
-
-    /// A memo hit on a typing that closed a group that does not descend: count the group again, as the typing it stands for did.
-    pub fn recall_partial(&mut self) {
-        self.partial += 1;
     }
 }
 
@@ -478,7 +465,7 @@ impl Certifier<'_> {
         }
     }
 
-    /// Close the innermost group, answering whether what it states holds of the calls typing recorded: one that states it descends is held to them, and one that states nothing holds whatever they are, and is counted as a group that does not descend.
+    /// Close the innermost group, answering whether what it states holds of the calls typing recorded: one that states it descends is held to them, and one that states nothing holds whatever they are.
     ///
     /// A group's calls are found twice: by typing, here, and by the walk both checkers share, which its check asks before it types a body. A group that states it descends is accepted only where both close to a descent, so a call either discovery misses is one the other still grades.
     pub(super) fn close_group(&mut self, group: &RecGroup) -> bool {
@@ -492,10 +479,6 @@ impl Certifier<'_> {
         // Past its bodies a member stands for nothing again until the tail binds it, so what the scope's tables read through its value goes.
         if read_by_value {
             self.memos.begin_equations();
-        }
-        // Not while a reader reads: its judgments are no item's check, deciding a position's erased half among them, and a group it types is not one the position's term holds.
-        if !group.descends() && !self.positions.suppressed() {
-            self.calls.partial += 1;
         }
 
         !group.descends() || typed.is_total()
@@ -676,8 +659,6 @@ impl Certifier<'_> {
             return;
         }
         self.calls.context.assume(bounds);
-        // A typing remembered outside the lambda does not answer inside it, where its binders stand below what the caller was handed.
-        self.memos.begin_sizes();
     }
 
     /// Record the calls a `member` local makes where its callee applies it as `handed` grades, named bare where `given` is `None` and applied to its own arguments `given` otherwise: the calls of its parts each application reaches ([`handed_member`]), graded against the caller of the member's own group as a call of it is ([`Certifier::record_call`]).
@@ -870,8 +851,6 @@ impl Certifier<'_> {
         let mut context = mem::take(&mut self.calls.context);
         let entered = context.enter(self, refine, nonzero, payloads);
         self.calls.context = context;
-        // A group typed inside a term closes under what the arms around it established, so a typing remembered outside this one does not answer inside it. Most arms assume an equation beside what they establish, which clears as much; the default arm of a `switch` assumes none.
-        self.memos.begin_sizes();
         entered
     }
 
@@ -888,7 +867,6 @@ impl Certifier<'_> {
         let mut context = mem::take(&mut self.calls.context);
         let entered = context.stand(self, *binder, argument);
         self.calls.context = context;
-        self.memos.begin_sizes();
         entered
     }
 
@@ -918,7 +896,6 @@ impl Certifier<'_> {
         let mut context = mem::take(&mut self.calls.context);
         let entered = context.enter_below(self, scrutinee, binders);
         self.calls.context = context;
-        self.memos.begin_sizes();
         entered
     }
 
@@ -931,8 +908,6 @@ impl Certifier<'_> {
         }
         if let Subterm::Intrinsic(Intrinsic::Bool(taken)) = &**value {
             self.calls.context.guard(scrutinee, *taken);
-            // As `Certifier::enter_size` clears them: a group typed inside the arm closes under the guard.
-            self.memos.begin_sizes();
         }
     }
 
@@ -944,10 +919,5 @@ impl Certifier<'_> {
     /// Within the current bracket, `binders` are a constructor's payloads.
     pub(super) fn assume_payloads(&mut self, binders: &[Free]) -> Result<(), Error> {
         self.enter_size(None, None, binders.to_vec())
-    }
-
-    /// How many groups that do not descend this walk has typed so far — compared before and after a check to learn whether it enclosed one.
-    pub(crate) fn partial_groups(&self) -> usize {
-        self.calls.partial
     }
 }

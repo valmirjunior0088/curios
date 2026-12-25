@@ -14,8 +14,8 @@ use {
         Beside, Context, CycleMember, DeadArm, Error, Escaping, Folded, HeldFrames, Parted,
         Rejected, Relation, Reported, TypeGiven, applied_head, callee, circuit_through,
         contracted_redexes, decided_sort_of, differ, is_monad, monad_shape, normalize,
-        numeral_default, parted, quality_of, reduce_forced, refold_recs, settle_qualities,
-        stuck_on_metavar, watched, writes_operation, written, zonk_solved_term_metas,
+        numeral_default, parted, quality_of, reduce_forced, settle_qualities, stuck_on_metavar,
+        watched, writes_operation, written, zonk_solved_term_metas,
     },
     curios_analysis::{By, blocker, stopped_at},
     curios_core::{
@@ -339,9 +339,7 @@ fn holds_a_body(term: &Term) -> bool {
                 return ControlFlow::Continue(Enter::Skip(()));
             }
             match &**node {
-                Subterm::Func(_) | Subterm::Match(_) | Subterm::Let(_) | Subterm::Rec(_) => {
-                    ControlFlow::Break(())
-                }
+                Subterm::Func(_) | Subterm::Match(_) | Subterm::Let(_) => ControlFlow::Break(()),
                 Subterm::Sort(_)
                 | Subterm::FuncType(_)
                 | Subterm::Apply(_)
@@ -574,16 +572,11 @@ pub fn obligation_shown(context: &mut Context, this: &Term, that: &Term) -> (Ter
     )
 }
 
-/// `term` as reading the context gives it for a report: each metavariable parked numerals wait on shown at the default they would take, the solutions that have landed substituted, qualities settled and recursive names given back. Tolerant: a metavariable still open spells `?` while every solved one beside it shows its value — the strict `zonk` would refuse the whole term on the first open hole, so one unsolved `f` would render `?(?)` where `?(double(p))` is known. Universe levels come through verbatim and the report's spelling erases them.
-///
-/// A committed solution spells a stuck recursive call as its canonical neutral, the `Rec` node itself, and normalization keeps a name only where the *written* head is one (`stalled_unfolding`), so the node is given back its name here, which the stall rule then holds where the report normalizes.
+/// `term` as reading the context gives it for a report: each metavariable parked numerals wait on shown at the default they would take, the solutions that have landed substituted and qualities settled. Tolerant: a metavariable still open spells `?` while every solved one beside it shows its value — the strict `zonk` would refuse the whole term on the first open hole, so one unsolved `f` would render `?(?)` where `?(double(p))` is known. Universe levels come through verbatim and the report's spelling erases them.
 fn held(context: &Context, term: &Term) -> Term {
     let term = &numerals_at_their_default(context, term);
 
-    refold_recs(
-        context,
-        &settle_qualities(context, &zonk_solved_term_metas(context, term)),
-    )
+    settle_qualities(context, &zonk_solved_term_metas(context, term))
 }
 
 /// `term` as a report shows it to its reader: as it is held ([`held`]), with every redex that unfolds no name contracted ([`contracted_redexes`]) and each text or character the compiler built written as the literal its value is ([`spelled_texts`]), where the reader writes that ([`reader_writes`]); and evaluated where they do not ([`evaluated`]). A type nobody wrote reads as its reader can write it, a format's built a character at a time, through its texts.
@@ -612,9 +605,8 @@ fn held_contracted(reporting: &mut Reporting, term: &Term) -> Term {
 /// Normalization is the whole story only while the operand type is concrete. Under a `use Add(A)` parameter the projection is stuck on an abstract witness and no amount of reduction reaches the operator; the report writes it as the operator where its refusal is settled ([`written`](fn@crate::written)), resolution answering there with that binder.
 fn evaluated(reporting: &mut Reporting, term: &Term) -> Term {
     let held = held(reporting, term);
-    let resolved = normalize(reporting, held.clone()).unwrap_or(held);
 
-    refold_recs(reporting, &resolved)
+    normalize(reporting, held.clone()).unwrap_or(held)
 }
 
 /// `term` with each text and character that is no literal written as the literal its value is, where it evaluates to one: the language spells a text one way, and how the compiler built one — a format's parse, a character at a time — is no part of what its reader wrote.
@@ -718,7 +710,6 @@ fn reader_writes(reporting: &mut Reporting, term: &Term) -> bool {
             | Subterm::Proj(_)
             | Subterm::Match(_)
             | Subterm::Let(_)
-            | Subterm::Rec(_)
             | Subterm::Instance(_)
             | Subterm::Var(_)
             | Subterm::Metavar(_) => true,

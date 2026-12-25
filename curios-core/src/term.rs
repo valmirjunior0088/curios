@@ -238,11 +238,6 @@ impl Term {
         self.scalars().newest_local
     }
 
-    /// Whether a recursive group occurs in this term — a `Rec` node. Cached per node like `has_local_free`: a walk looking for a group's calls asks it at every node it meets, and passes over the ones that hold none.
-    pub fn has_group(&self) -> bool {
-        self.scalars().has_group
-    }
-
     /// Whether any `Metavar` node occurs in this term. Cached per node like `has_local_free` and for the same reason: the elaboration cache's O(1)-per-call gate.
     pub(crate) fn has_metavar(&self) -> bool {
         self.scalars().has_metavar
@@ -314,23 +309,12 @@ impl Term {
         .is_break()
     }
 
-    /// Whether this term mentions a member of `group` — anywhere, at any depth: [`Term::try_rec_members`] asked of one group.
-    pub fn mentions_rec_member(&self, group: &RecGroup) -> bool {
-        self.try_rec_members(|found| match found == group {
-            true => ControlFlow::Break(()),
-            false => ControlFlow::Continue(()),
-        })
-        .is_break()
-    }
-
-    /// Put to `visit` the group of each member this term mentions — anywhere, at any depth — until it breaks: one walk, however many groups are asked after. A group is put once for each node that selects a member of it.
-    ///
-    /// A member reference materializes as a `Rec` node carrying the whole group with a projecting tail, so this is a structural question about what a term *says*, not a judgment about what it means. Like [`reduce_intrinsic`](crate::reduce_intrinsic), it cannot admit anything on its own: the rule that consults it decides.
+    /// Put to `visit` each declaration this term names, at the levels it names it at — anywhere, at any depth — until it breaks: a structural question about what the term *says*, and no judgment about what it means. A name is put once for each node that holds it.
     ///
     /// Iterative and pointer-deduplicated, like [`Term::any_universe_meta`]: the terms this runs on are reducts, which may be data-shaped.
-    pub fn try_rec_members<B>(
+    pub fn try_instances<B>(
         &self,
-        mut visit: impl FnMut(&RecGroup) -> ControlFlow<B>,
+        mut visit: impl FnMut(&Instance) -> ControlFlow<B>,
     ) -> ControlFlow<B> {
         let mut seen: HashSet<*const Node> = HashSet::new();
         self.try_walk(
@@ -339,32 +323,13 @@ impl Term {
                 if !seen.insert(Rc::as_ptr(&term.inner)) {
                     return ControlFlow::Continue(Enter::Skip(()));
                 }
-                if let Some((found, _)) = term.as_rec_proj() {
-                    visit(found)?;
+                if let Subterm::Instance(instance) = term.look() {
+                    visit(instance)?;
                 }
                 ControlFlow::Continue(Enter::Descend)
             },
             |_, _, _| (),
         )
-    }
-
-    /// Whether this term holds a `Rec` node at all — anywhere, at any depth. The cheap precheck before a display pass that would otherwise gather every recursive definition in scope to look for one.
-    pub fn mentions_rec(&self) -> bool {
-        let mut seen: HashSet<*const Node> = HashSet::new();
-        self.try_walk(
-            &mut seen,
-            |seen, term| {
-                if !seen.insert(Rc::as_ptr(&term.inner)) {
-                    return ControlFlow::Continue(Enter::Skip(()));
-                }
-                if matches!(&**term, Subterm::Rec(_)) {
-                    return ControlFlow::Break(());
-                }
-                ControlFlow::Continue(Enter::Descend)
-            },
-            |_, _, _| (),
-        )
-        .is_break()
     }
 
     /// How many distinct nodes this term's graph holds, a node two owners share counted once — what a print's allowance is a multiple of.
@@ -1272,8 +1237,6 @@ fn held_twice(term: &Term) -> bool {
 }
 
 /// Whether `node`'s children are `consed`'s, pair by pair the same allocation, and each held under no extent: a node consing would rebuild into a copy of itself.
-///
-/// Every part of a `Rec` node is a child — each member's type and body, and the tail — since a group carries no data of its own ([`RecGroup`]), so this comparison reaches all of it and no constraint of a group's is read here.
 fn holds_as_consed(node: &Subterm, consed: &Subterm) -> bool {
     let mut children = Vec::new();
     let positioned = node.any_child_term(&mut |child| {
@@ -1404,10 +1367,6 @@ impl Shaped for Term {
         Term::has_universes(self)
     }
 
-    fn has_group(&self) -> bool {
-        Term::has_group(self)
-    }
-
     fn shifted<B: Bound>(value: &B, amount: usize) -> B {
         value.traverse(&mut Visit::pruning(&mut |depth, var| {
             var.as_bound()
@@ -1495,7 +1454,7 @@ impl Bound for Term {
         Term::has_universe_meta(self)
     }
 
-    /// Cached alongside `hash`/`reach`: a closed subterm that a visit's pruning short-circuit (`Term::visited`) hands back via `Rc::clone` keeps this same cell across every later traversal, so a term shared across many conversion goals — e.g. a `rec` group's own unchanging members, re-enqueued each round an unfolding cycle revisits them — fills its set once rather than once per goal. Uniform in every term, not specific to recursive ones.
+    /// Cached alongside `hash`/`reach`: a closed subterm that a visit's pruning short-circuit (`Term::visited`) hands back via `Rc::clone` keeps this same cell across every later traversal, so a term shared across many conversion goals — e.g. a recursive member's own unchanging body, re-enqueued each round an unfolding cycle revisits them — fills its set once rather than once per goal. Uniform in every term, not specific to recursive ones.
     fn mentions(&self) -> Mentions {
         Term::mentions(self)
     }

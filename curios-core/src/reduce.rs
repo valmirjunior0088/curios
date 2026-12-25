@@ -3,8 +3,8 @@ pub use intrinsic::*;
 
 use {
     super::{
-        Apply, Build, Category, Cost, Field, Free, Func, Hearing, Intrinsic, Keys, Nat, Subterm,
-        Term, UniverseError,
+        Apply, Build, Category, Cost, Field, Free, Func, Global, Hearing, Intrinsic, Keys, Member,
+        Nat, Subterm, Term, UniverseError, Universes,
     },
     std::rc::Rc,
 };
@@ -97,20 +97,30 @@ impl<T, E: Exhaustion> Probe<T, E> for Result<T, E> {
 
 /// The evaluator an intrinsic fold calls back into for its operands.
 ///
-/// Intrinsic folding is arithmetic on the representation and belongs here; deciding *how far* a term reduces — which definitions unfold, what a budget costs, which refinements are in scope, whether a `rec` is forced — is a strategy, and a strategy is a judgment. This trait is the seam between them: [`reduce_intrinsic`] states only that it needs its operands' values, and each consumer supplies the strategy it is entitled to. The elaborator's `Context` implements it with metavariable resolution and each arm's case equation; the certifier implements it with the case equations alone, and folds the same intrinsics.
+/// Intrinsic folding is arithmetic on the representation and belongs here; deciding *how far* a term reduces — which definitions unfold, what a budget costs, which refinements are in scope, whether a recursive call is forced — is a strategy, and a strategy is a judgment. This trait is the seam between them: [`reduce_intrinsic`] states only that it needs its operands' values, and each consumer supplies the strategy it is entitled to. The elaborator's `Context` implements it with metavariable resolution and each arm's case equation; the certifier implements it with the case equations alone, and folds the same intrinsics.
 ///
-/// The two reduction methods differ in what they do with a `rec` head: [`Reducer::reduce`] stops at one, treating the folded spelling as the normal form, while [`Reducer::reduce_forced`] unfolds it because an eliminator demands a value.
+/// The two reduction methods differ in what they do with a recursive call at the head: [`Reducer::reduce`] stops at one, treating the folded spelling as the normal form, while [`Reducer::reduce_forced`] unfolds it because an eliminator demands a value.
 ///
 /// The third is what makes the budget bound memory rather than only steps. [`Reducer::spend`] charges a [`Cost`] against the same counter a transition spends from, and every fold that can allocate reducer-owned storage calls it *before* allocating — a charge taken afterwards is a report rather than a limit. See [`cost`](crate::Cost) for the unit and the formulas.
 pub trait Reducer {
     /// Reduce to weak-head normal form.
     fn reduce(&mut self, term: Term) -> Result<Term, ReduceError>;
 
-    /// Reduce to weak-head normal form and then force a `rec` head, for a position that demands a value rather than a normal form.
+    /// Reduce to weak-head normal form and then force a recursive call at its head, for a position that demands a value rather than a normal form.
     fn reduce_forced(&mut self, term: Term) -> Result<Term, ReduceError>;
 
     /// `term`, a weak-head form, past a call this strategy keeps as its own weak-head form where the call's unfolding is a stuck `match`: that `match`, for a reader that reads a value rather than a spelling, as a `Bool` formula's leaf is read. A strategy that keeps no call hands `term` back.
     fn unfold_kept(&mut self, term: Term) -> Result<Term, ReduceError>;
+
+    /// The member of a declared recursion that `name` is at `universes`, where it is one whose calls a demand may open: `None` for a definition of any other kind, for a proof, and for a name whose instance is short of its scheme.
+    fn member(&self, name: &Global, universes: &Universes) -> Option<Member>;
+
+    /// The member `term` is a folded call of ([`Subterm::called`]): the one weak-head value plain reduction leaves that a forced demand opens, so the one a forced reader must not be served.
+    fn called_member(&self, term: &Subterm) -> Option<Member> {
+        let called = term.called()?;
+
+        self.member(&called.name, &called.universes)
+    }
 
     /// Charge `cost` before constructing what it prices, failing when the budget cannot afford it.
     ///

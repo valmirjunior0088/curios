@@ -14,32 +14,30 @@ fn let_func_and_apply() {
             .parse::<Term>()
             .unwrap(),
         Subterm::Let(Let {
-            groups: vec![LetGroup {
-                members: vec![LetBinding {
-                    binder: Pattern::Binder("id".into()),
-                    signature: LetSignature::Name {
-                        type_: Some(
-                            Subterm::FuncType(FuncType {
-                                params: vec![FuncTypeParam {
-                                    plicity: Plicity::Explicit,
-                                    binder: Some(Slot::of((), Some("x".into()))),
-                                    type_: Subterm::Type.into(),
-                                }],
-                                output: Subterm::Type.into(),
-                            })
-                            .into(),
-                        ),
-                        body: Subterm::Func(Func {
-                            params: vec![FuncParam {
+            bindings: vec![LetBinding {
+                binder: Pattern::Binder("id".into()),
+                signature: LetSignature::Name {
+                    type_: Some(
+                        Subterm::FuncType(FuncType {
+                            params: vec![FuncTypeParam {
                                 plicity: Plicity::Explicit,
-                                pattern: Pattern::Binder("x".into()),
-                                annotation: None,
+                                binder: Some(Slot::of((), Some("x".into()))),
+                                type_: Subterm::Type.into(),
                             }],
-                            body: Subterm::Name(Name::from(["x".to_string()])).into(),
+                            output: Subterm::Type.into(),
                         })
                         .into(),
-                    },
-                }]
+                    ),
+                    body: Subterm::Func(Func {
+                        params: vec![FuncParam {
+                            plicity: Plicity::Explicit,
+                            pattern: Pattern::Binder("x".into()),
+                            annotation: None,
+                        }],
+                        body: Subterm::Name(Name::from(["x".to_string()])).into(),
+                    })
+                    .into(),
+                },
             }],
             tail: Subterm::Apply(Apply {
                 head: Subterm::Name(Name::from(["id".to_string()])).into(),
@@ -342,7 +340,7 @@ fn a_binder_spans_its_word_alone() {
     let Subterm::Let(outer) = &*term else {
         panic!("a let");
     };
-    let Pattern::Tuple(TuplePattern { fields, .. }) = &outer.groups[0].members[0].binder else {
+    let Pattern::Tuple(TuplePattern { fields, .. }) = &outer.bindings[0].binder else {
         panic!("a tuple pattern");
     };
     let leaves = fields
@@ -354,12 +352,12 @@ fn a_binder_spans_its_word_alone() {
         .collect::<Vec<_>>();
     assert_eq!(leaves, ["a", "b"]);
 
-    // Consecutive statements are the groups of one `Let`, so the second is the next group rather than a nested node.
+    // Consecutive statements are the bindings of one `Let`, so the second is the next binding rather than a nested node.
     let LetBinding {
         binder: Pattern::Binder(f),
         signature: LetSignature::Func(FuncSignature { params, .. }),
         ..
-    } = &outer.groups[1].members[0]
+    } = &outer.bindings[1]
     else {
         panic!("function sugar");
     };

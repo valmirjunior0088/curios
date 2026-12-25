@@ -26,11 +26,11 @@ use term::*;
 pub use term::{
     Alternative, Apply, Argument, Binder, Blank, CharLit, Child, Elements, Field, FltLit, Func,
     FuncParam, FuncSignature, FuncSugarParam, FuncType, FuncTypeParam, Guard, HeadlessArm,
-    HeadlessMatch, Infix, LambdaSignature, Let, LetBinding, LetGroup, LetSignature, Match,
-    MatchPattern, MatchPatternField, MatrixArm, Nested, Nests, NumLit, Pattern, PatternField, Proj,
-    ProofLiteral, Slot, StrLit, StructLit, StructLitEntry, StructMatchPattern, StructPattern,
-    Subterm, Term, Tuple, TupleField, TuplePattern, TupleType, TupleTypeParam, VariantPattern,
-    WordAt, Written, func_sugar_params, func_sugar_type_params,
+    HeadlessMatch, Infix, LambdaSignature, Let, LetBinding, LetSignature, Match, MatchPattern,
+    MatchPatternField, MatrixArm, Nested, Nests, NumLit, Pattern, PatternField, Proj, ProofLiteral,
+    Slot, StrLit, StructLit, StructLitEntry, StructMatchPattern, StructPattern, Subterm, Term,
+    Tuple, TupleField, TuplePattern, TupleType, TupleTypeParam, VariantPattern, WordAt, Written,
+    func_sugar_params, func_sugar_type_params,
 };
 
 mod lowered;

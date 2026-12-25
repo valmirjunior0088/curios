@@ -6,25 +6,56 @@
 
 use {
     super::test_support::*,
-    crate::*,
+    crate::{test_support::hold, *},
     curios_cert::Certifier,
     curios_common::{Qualifier, test_support::*},
     curios_core::{
-        Build, DefinitionKind, Free, Global, Intrinsic, Nat, RecGroup, RecMember, Reducer, Subterm,
-        Term, UniverseContext, Universes,
-        test_support::{BuildMatch, descending_rec},
+        Build, DefinitionKind, Free, Global, Intrinsic, Nat, RecMember, Recursion, Reducer,
+        Subterm, Term, UniverseContext, Universes,
+        test_support::{BuildMatch, recursing},
     },
 };
 
 /// The certifier these fixtures are put to.
 fn certifier() -> Certifier<'static> {
-    Certifier::new(100_000, SYNTAX)
+    certifier_over([])
+}
+
+/// A certifier holding each of `recursions`.
+fn certifier_over<const N: usize>(recursions: [&Recursion; N]) -> Certifier<'static> {
+    let mut certifier = Certifier::new(100_000, SYNTAX);
+    for recursion in recursions {
+        curios_cert::test_support::hold(&mut certifier, recursion);
+    }
+
+    certifier
+}
+
+/// The components of the tuple `term` is.
+fn components<const N: usize>(term: &Term) -> [Term; N] {
+    let Subterm::Tuple(tuple) = &**term else {
+        panic!("a fixture's terms stand in a tuple: {term:?}")
+    };
+
+    tuple
+        .fields
+        .clone()
+        .try_into()
+        .expect("a tuple of as many terms as the fixture reads")
 }
 
 /// Reduce `term` both ways and require the same answer.
 fn agree(term: Term) {
+    agree_over([], term);
+}
+
+/// [`agree`] where both hold each of `recursions`.
+fn agree_over<const N: usize>(recursions: [&Recursion; N], term: Term) {
     let mut context = context();
-    let mut certifier = certifier();
+    for recursion in recursions {
+        hold(&mut context, recursion);
+    }
+    let mut certifier = certifier_over(recursions);
 
     let elaborated = super::reduce_forced(&mut context, term.clone());
     let checked = certifier.reduce_forced(term.clone());
@@ -191,17 +222,12 @@ fn recursion_agrees_to_a_literal_and_stays_folded_otherwise() {
         body,
     }];
 
-    agree(descending_rec(
-        group.clone(),
-        Term::apply(Term::free_var(&countdown), [nat(4)]),
-    ));
-    agree(descending_rec(
-        group,
-        Term::apply(Term::free_var(&countdown), [Term::free_var(&x)]),
-    ));
+    let (recursion, countdown) = recursing("fixture", true, group, Term::free_var(&countdown));
+    agree_over([&recursion], Term::apply(countdown.clone(), [nat(4)]));
+    agree_over([&recursion], Term::apply(countdown, [Term::free_var(&x)]));
 }
 
-/// One reduction costs both reducers the same: a β step and a group's opening are charged by the one formula `curios-core` states (`Cost::beta`, `Cost::unfolding`), and a forced demand of what was just reduced is answered from each one's table. So a literal forced, a β step, and a recursive call run to a literal, left folded on a variable, or taking a step before it folds spend in the certifier what they spend here.
+/// One reduction costs both reducers the same: a β step is charged by the one formula `curios-core` states (`Cost::beta`), and a forced demand of what was just reduced is answered from each one's table. So a literal forced, a β step, and a recursive call run to a literal, left folded on a variable, or taking a step before it folds spend in the certifier what they spend here.
 #[test]
 fn one_reduction_costs_both_reducers_the_same() {
     let mut context = context();
@@ -225,12 +251,8 @@ fn one_reduction_costs_both_reducers_the_same() {
             ),
         ),
     }];
-    let call = |argument: Term| {
-        descending_rec(
-            group.clone(),
-            Term::apply(Term::free_var(&countdown), [argument]),
-        )
-    };
+    let (recursion, countdown) = recursing("fixture", true, group, Term::free_var(&countdown));
+    let call = |argument: Term| Term::apply(countdown.clone(), [argument]);
 
     for (named, term) in [
         ("a literal", nat(9)),
@@ -251,7 +273,8 @@ fn one_reduction_costs_both_reducers_the_same() {
             ))),
         ),
     ] {
-        let (mut elaborator, mut certifier) = (self::context(), certifier());
+        let (mut elaborator, mut certifier) = (self::context(), certifier_over([&recursion]));
+        hold(&mut elaborator, &recursion);
         let elaborated = super::reduce_forced(&mut elaborator, term.clone());
         let checked = certifier.reduce_forced(term);
 
@@ -299,16 +322,19 @@ fn forcing_keeps_the_last_call_its_stuck_form_names_whichever_group_it_is_of() {
         )
     };
 
-    let inner = Term::rec_proj(
-        RecGroup::closing(vec![RecMember {
+    let (inner_recursion, inner) = recursing(
+        "inner",
+        true,
+        [RecMember {
             label: countdown,
             type_: arrow.clone(),
             body: counting.clone(),
-        }])
-        .stating(true),
-        0,
+        }],
+        Term::free_var(&countdown),
     );
-    let reaching = descending_rec(
+    let (outer_recursion, reaching) = recursing(
+        "outer",
+        true,
         [RecMember {
             label: outer,
             type_: caller.clone(),
@@ -316,9 +342,10 @@ fn forcing_keeps_the_last_call_its_stuck_form_names_whichever_group_it_is_of() {
         }],
         Term::apply(Term::free_var(&outer), [Term::free_var(&x), nat(0)]),
     );
-    agree(reaching.clone());
+    let recursions = [&inner_recursion, &outer_recursion];
+    agree_over(recursions, reaching.clone());
     assert_eq!(
-        certifier().reduce_forced(reaching),
+        certifier_over(recursions).reduce_forced(reaching),
         Ok(Term::apply(inner, [Term::free_var(&x)]))
     );
 
@@ -334,17 +361,18 @@ fn forcing_keeps_the_last_call_its_stuck_form_names_whichever_group_it_is_of() {
             body: counting,
         },
     ];
-    let reaching = descending_rec(
-        siblings.clone(),
-        Term::apply(Term::free_var(&first), [Term::free_var(&x), nat(0)]),
+    let (recursion, members) = recursing(
+        "siblings",
+        true,
+        siblings,
+        Term::tuple([Term::free_var(&first), Term::free_var(&countdown)]),
     );
-    agree(reaching.clone());
+    let [first, countdown] = components(&members);
+    let reaching = Term::apply(first, [Term::free_var(&x), nat(0)]);
+    agree_over([&recursion], reaching.clone());
     assert_eq!(
-        certifier().reduce_forced(reaching),
-        Ok(Term::apply(
-            Term::rec_proj(RecGroup::closing(siblings).stating(true), 1),
-            [Term::free_var(&x)]
-        ))
+        certifier_over([&recursion]).reduce_forced(reaching),
+        Ok(Term::apply(countdown, [Term::free_var(&x)]))
     );
 }
 
@@ -373,56 +401,61 @@ fn a_call_that_takes_its_arms_is_kept_where_they_leave_it() {
         )
     };
 
-    let function = Term::rec_proj(
-        RecGroup::closing(vec![RecMember {
+    let (function_recursion, function) = recursing(
+        "function",
+        true,
+        [RecMember {
             label: moving,
             type_: Term::func_type(
                 [(n, nat_type.clone()), (acc, nat_type.clone())],
                 nat_type.clone(),
             ),
             body: moved(Term::free_var(&moving)),
-        }])
-        .stating(true),
-        0,
+        }],
+        Term::free_var(&moving),
     );
-    let method = Term::proj_struct(
-        Term::rec_proj(
-            RecGroup::closing(vec![RecMember {
-                label: moving,
-                type_: Term::struct_type(mover, Vec::<Term>::new()),
-                body: Term::struct_(
-                    mover,
-                    Vec::<Term>::new(),
-                    [moved(Term::proj_struct(Term::free_var(&moving), mover, 0))],
-                ),
-            }])
-            .stating(true),
-            0,
-        ),
-        mover,
-        0,
+    let (method_recursion, witness) = recursing(
+        "method",
+        true,
+        [RecMember {
+            label: moving,
+            type_: Term::struct_type(mover, Vec::<Term>::new()),
+            body: Term::struct_(
+                mover,
+                Vec::<Term>::new(),
+                [moved(Term::proj_struct(Term::free_var(&moving), mover, 0))],
+            ),
+        }],
+        Term::free_var(&moving),
     );
+    let method = Term::proj_struct(witness, mover, 0);
+    let recursions = [&function_recursion, &method_recursion];
 
     for callee in [function, method] {
         let call = |n: Term, acc: Term| Term::apply(callee.clone(), [n, acc]);
         let begun = call(more(Term::free_var(&x), 2), Term::free_var(&y));
         let left = call(Term::free_var(&x), more(more(Term::free_var(&y), 1), 1));
 
-        agree(begun.clone());
-        assert_eq!(certifier().reduce_forced(begun), Ok(left.clone()));
-        agree(left.clone());
-        assert_eq!(certifier().reduce_forced(left.clone()), Ok(left));
+        agree_over(recursions, begun.clone());
+        assert_eq!(
+            certifier_over(recursions).reduce_forced(begun),
+            Ok(left.clone())
+        );
+        agree_over(recursions, left.clone());
+        assert_eq!(
+            certifier_over(recursions).reduce_forced(left.clone()),
+            Ok(left)
+        );
     }
 }
 
-/// Force `term` both ways over `declared`, a global with its type and its value, and require the same answer, which forced again is itself.
-fn agreed_over((name, type_, value): (Global, Term, Term), term: Term) -> Term {
+/// Force `term` both ways where both hold each of `recursions`, and require the same answer, which forced again is itself.
+fn agreed_over<const N: usize>(recursions: [&Recursion; N], term: Term) -> Term {
     let mut context = context();
-    let mut certifier = certifier();
-    context.define_declaring(&name, &type_, &value, &DefinitionKind::Authored);
-    certifier
-        .define(&name, &type_, &value, &UniverseContext::default())
-        .expect("a name is declared once");
+    for recursion in recursions {
+        hold(&mut context, recursion);
+    }
+    let mut certifier = certifier_over(recursions);
 
     let kept = certifier.reduce_forced(term.clone()).expect("it forces");
     assert_eq!(
@@ -445,16 +478,17 @@ fn a_recursion_stuck_in_another_groups_answer_keeps_its_own_last_call() {
     let mut context = context();
     let [n, value, pred, pick, through, x] =
         ["n", "value", "pred", "pick", "through", "x"].map(|hint| context.fresh(Some(hint)));
-    let picking = Global::Authored(Qualifier::from(["pick"]));
     let nat_type = Term::intrinsic(Intrinsic::NatType);
     let pick_type = Term::func_type(
         [(n, nat_type.clone()), (value, nat_type.clone())],
         nat_type.clone(),
     );
-    let picks = Term::rec_proj(
-        RecGroup::closing(vec![RecMember {
+    let (picks_recursion, picks) = recursing(
+        "picks",
+        true,
+        [RecMember {
             label: pick,
-            type_: pick_type.clone(),
+            type_: pick_type,
             body: Term::func(
                 [(n, nat_type.clone()), (value, nat_type.clone())],
                 Term::nat_match(
@@ -468,18 +502,19 @@ fn a_recursion_stuck_in_another_groups_answer_keeps_its_own_last_call() {
                     ),
                 ),
             ),
-        }])
-        .stating(true),
-        0,
+        }],
+        Term::free_var(&pick),
     );
-    let recursion = Term::rec_proj(
-        RecGroup::closing(vec![RecMember {
+    let (calling, recursion) = recursing(
+        "calling",
+        true,
+        [RecMember {
             label: through,
             type_: Term::func_type([(n, nat_type.clone())], nat_type.clone()),
             body: Term::func(
                 [(n, nat_type.clone())],
                 Term::apply(
-                    Term::instance(picking, Universes::default()),
+                    picks,
                     [
                         nat(0),
                         Term::nat_match(
@@ -492,9 +527,8 @@ fn a_recursion_stuck_in_another_groups_answer_keeps_its_own_last_call() {
                     ],
                 ),
             ),
-        }])
-        .stating(true),
-        0,
+        }],
+        Term::free_var(&through),
     );
 
     let call = |argument: Term| Term::apply(recursion.clone(), [argument]);
@@ -503,7 +537,7 @@ fn a_recursion_stuck_in_another_groups_answer_keeps_its_own_last_call() {
         nat(2),
     )));
     assert_eq!(
-        agreed_over((picking, pick_type, picks), begun),
+        agreed_over([&picks_recursion, &calling], begun),
         call(Term::free_var(&x))
     );
 }
@@ -514,17 +548,18 @@ fn of_several_groups_a_stuck_form_names_the_last_entered_keeps_its_call() {
     let mut context = context();
     let [f, n, pred, each, both, x] =
         ["f", "n", "pred", "each", "both", "x"].map(|hint| context.fresh(Some(hint)));
-    let eaching = Global::Authored(Qualifier::from(["each"]));
     let nat_type = Term::intrinsic(Intrinsic::NatType);
     let arrow = Term::func_type([(n, nat_type.clone())], nat_type.clone());
     let each_type = Term::func_type(
         [(f, arrow.clone()), (n, nat_type.clone())],
         nat_type.clone(),
     );
-    let eaches = Term::rec_proj(
-        RecGroup::closing(vec![RecMember {
+    let (eaches_recursion, eaches) = recursing(
+        "eaches",
+        true,
+        [RecMember {
             label: each,
-            type_: each_type.clone(),
+            type_: each_type,
             body: Term::func(
                 [(f, arrow.clone()), (n, nat_type.clone())],
                 Term::nat_match(
@@ -541,29 +576,26 @@ fn of_several_groups_a_stuck_form_names_the_last_entered_keeps_its_call() {
                     )),
                 ),
             ),
-        }])
-        .stating(true),
-        0,
+        }],
+        Term::free_var(&each),
     );
-    let recursion = Term::rec_proj(
-        RecGroup::closing(vec![RecMember {
+    let (calling, recursion) = recursing(
+        "calling",
+        true,
+        [RecMember {
             label: both,
             type_: arrow,
             body: Term::func(
                 [(n, nat_type)],
-                Term::apply(
-                    Term::instance(eaching, Universes::default()),
-                    [Term::free_var(&both), Term::free_var(&n)],
-                ),
+                Term::apply(eaches.clone(), [Term::free_var(&both), Term::free_var(&n)]),
             ),
-        }])
-        .stating(true),
-        0,
+        }],
+        Term::free_var(&both),
     );
 
     let begun = Term::apply(recursion.clone(), [Term::free_var(&x)]);
     assert_eq!(
-        agreed_over((eaching, each_type, eaches.clone()), begun),
+        agreed_over([&eaches_recursion, &calling], begun),
         Term::apply(eaches, [recursion, Term::free_var(&x)])
     );
 }
@@ -576,7 +608,7 @@ fn a_call_nothing_unfolds_is_kept_over_the_one_that_reached_it() {
         ["n", "pred", "down", "held", "x"].map(|hint| context.fresh(Some(hint)));
     let nat_type = Term::intrinsic(Intrinsic::NatType);
     let arrow = Term::func_type([(n, nat_type.clone())], nat_type.clone());
-    let group = RecGroup::closing(vec![
+    let members = [
         RecMember {
             label: down,
             type_: arrow.clone(),
@@ -602,15 +634,27 @@ fn a_call_nothing_unfolds_is_kept_over_the_one_that_reached_it() {
                 Term::free_var(&down),
             ),
         },
-    ])
-    .stating(true);
+    ];
+    let (recursion, members) = recursing(
+        "fixture",
+        true,
+        members,
+        Term::tuple([Term::free_var(&down), Term::free_var(&held)]),
+    );
+    let [down, held] = components(&members);
 
-    let begun = Term::apply(Term::rec_proj(group.clone(), 0), [nat(1)]);
-    let kept = Term::apply(Term::rec_proj(group, 1), [nat(0)]);
-    agree(begun.clone());
-    assert_eq!(certifier().reduce_forced(begun), Ok(kept.clone()));
-    agree(kept.clone());
-    assert_eq!(certifier().reduce_forced(kept.clone()), Ok(kept));
+    let begun = Term::apply(down, [nat(1)]);
+    let kept = Term::apply(held, [nat(0)]);
+    agree_over([&recursion], begun.clone());
+    assert_eq!(
+        certifier_over([&recursion]).reduce_forced(begun),
+        Ok(kept.clone())
+    );
+    agree_over([&recursion], kept.clone());
+    assert_eq!(
+        certifier_over([&recursion]).reduce_forced(kept.clone()),
+        Ok(kept)
+    );
 }
 
 // A member answering a record is called through its field, as a recursive witness's method is. The call computes to its literal, and on a variable stays the folded call in both reducers, forced or reached as an operand: the record the member answers is no progress past which the field's call may restick. A block whose tail is the call forces to it.
@@ -646,32 +690,32 @@ fn recursion_through_a_field_agrees_to_a_literal_and_stays_folded_otherwise() {
         body: Term::struct_(count, Vec::<Term>::new(), [method]),
     }];
 
-    agree(descending_rec(group.clone(), call(nat(4))));
-
-    let restuck = descending_rec(group.clone(), call(Term::free_var(&x)));
-    agree(restuck.clone());
-    assert_eq!(
-        certifier().reduce_forced(restuck),
-        Ok(Term::apply(
-            Term::proj_struct(
-                Term::rec_proj(RecGroup::closing(group.to_vec()).stating(true), 0),
-                count,
-                0
-            ),
-            [Term::free_var(&x)]
-        ))
-    );
-
-    let operand = descending_rec(
+    let (recursion, calls) = recursing(
+        "fixture",
+        true,
         group,
-        Term::intrinsic(Intrinsic::nat_add(call(Term::free_var(&x)), nat(1))),
+        Term::tuple([
+            call(nat(4)),
+            call(Term::free_var(&x)),
+            Term::intrinsic(Intrinsic::nat_add(call(Term::free_var(&x)), nat(1))),
+        ]),
     );
-    agree(operand.clone());
-    let forced = certifier().reduce_forced(operand).expect("a sum reduces");
+    let [computed, restuck, operand] = components(&calls);
+    agree_over([&recursion], computed);
+    agree_over([&recursion], restuck.clone());
+    assert_eq!(
+        certifier_over([&recursion]).reduce_forced(restuck.clone()),
+        Ok(restuck.clone())
+    );
+
+    agree_over([&recursion], operand.clone());
+    let forced = certifier_over([&recursion])
+        .reduce_forced(operand)
+        .expect("a sum reduces");
     let Subterm::Intrinsic(Intrinsic::Nat(Nat::Succ(_, left))) = &*forced else {
         panic!("the sum stays a successor of the call: {forced:?}");
     };
-    assert!(left.is_folded(), "the operand unfolded restuck: {left:?}");
+    assert_eq!(*left, restuck, "the operand unfolded restuck");
 }
 
 /// A guard answers its own definition one unfolding down, in both checkers.

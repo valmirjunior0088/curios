@@ -22,8 +22,9 @@ use {
     super::Error,
     crate::Filed,
     curios_core::{
-        Applications, Definitions, Global, InductDecl, InductParts, Place, Places, Polarity,
-        StructDecl, Term, Totality, UniverseContext, Universes, Variance,
+        Applications, Definitions, Global, InductDecl, InductParts, Member, MemberDefinition,
+        Place, Places, Polarity, Recursion, StructDecl, Term, Totality, UniverseContext, Universes,
+        Variance,
     },
     std::collections::{BTreeMap, HashMap, HashSet},
 };
@@ -38,6 +39,8 @@ pub struct Held<'a> {
     pub value: Option<&'a Term>,
     /// The sort its value inhabits, where it is a definition whose value is a type and states it ([`curios_core::Definition::value_sort`]): checked where the definition was checked.
     pub value_sort: Option<&'a Term>,
+    /// The recursion it is a member of and its position there, where it is one whose value it has: a call of it stands under its name, and unfolds only on demand ([`curios_core::Member`]).
+    pub recursion: Option<(&'a Recursion, usize)>,
     pub universes: &'a UniverseContext,
 }
 
@@ -47,6 +50,7 @@ impl<'a> Held<'a> {
         Self {
             value: None,
             value_sort: None,
+            recursion: None,
             ..self
         }
     }
@@ -60,7 +64,7 @@ impl<'a> Held<'a> {
     }
 }
 
-/// What `definitions` holds `name` at, where it defines it, by the place its unit keeps for the name: a `let` at its declared type with its body, a group's member at its opened type with its folded selection, either with nothing to unfold to where it is marked a proof, and a former or a family's constructor as its entry makes it.
+/// What `definitions` holds `name` at, where it defines it, by the place its unit keeps for the name: a `let` at its declared type with its body, a recursion's member at its type as a member of it, either with nothing to unfold to where it is marked a proof, and a former or a family's constructor as its entry makes it.
 ///
 /// One function, read wherever a finished module answers for a name — a unit in scope, a baseline — so no two readers can hold an item two ways.
 pub fn held<'a>(
@@ -79,17 +83,20 @@ pub fn held<'a>(
                 type_: &definition.type_,
                 value,
                 value_sort,
+                recursion: None,
                 universes: &definition.universe_context,
             })
         }
         Place::Member { group, member } => {
             let rec = definitions.items.group(group);
-            let (type_, body) = places.member(name, rec, member);
+            let read = places.member(name, rec, member);
+            let unfolds = !rec.exports()[member as usize].proof;
 
             Some(Held {
-                type_,
-                value: (!rec.exports()[member as usize].proof).then_some(body),
+                type_: &read.type_,
+                value: unfolds.then_some(&read.body),
                 value_sort: None,
+                recursion: unfolds.then_some((&read.recursion, read.index)),
                 universes: rec.universe_context(),
             })
         }
@@ -101,6 +108,7 @@ pub fn held<'a>(
                 type_: &made.type_,
                 value: Some(&made.body),
                 value_sort: made.value_sort.as_ref(),
+                recursion: None,
                 universes: &made.universe_context,
             })
         }
@@ -309,7 +317,41 @@ struct Definition {
     type_: Term,
     value: Option<Term>,
     value_sort: Option<Term>,
+    recursion: Option<(Recursion, usize)>,
     universes: UniverseContext,
+}
+
+impl Definition {
+    fn held(&self) -> Held<'_> {
+        Held {
+            type_: &self.type_,
+            value: self.value.as_ref(),
+            value_sort: self.value_sort.as_ref(),
+            recursion: self
+                .recursion
+                .as_ref()
+                .map(|(recursion, index)| (recursion, *index)),
+            universes: &self.universes,
+        }
+    }
+}
+
+/// `member`'s entry, generalized over `universes`.
+fn member_entry(member: MemberDefinition, universes: &UniverseContext) -> Definition {
+    let MemberDefinition {
+        type_,
+        body,
+        recursion,
+        index,
+    } = member;
+
+    Definition {
+        type_,
+        value: Some(body),
+        value_sort: None,
+        recursion: Some((recursion, index)),
+        universes: universes.clone(),
+    }
 }
 
 /// The declarations of the module a walk judges over a baseline that the walk does not visit: each the baseline's, and reached by no edit, so a walk over every declaration would adopt each in its turn. See the module documentation.
@@ -354,6 +396,8 @@ pub struct Environment<'s> {
     /// The names whose verdict the walk adopted: each is read where the baseline holds it, which is the declaration the walk was handed under that name, term for term.
     adopted: HashSet<Global>,
     definitions: HashMap<Global, Definition>,
+    /// The members of the recursion whose bodies are being checked, each held under its name for that check and no longer ([`Environment::open_recursion`]).
+    checking: HashMap<Global, Definition>,
     inducts: BTreeMap<Global, InductDecl>,
     structs: BTreeMap<Global, StructDecl>,
     /// The polarity vector the walk filed for each registry entry it accepted or adopted: what strict positivity composes through where a family it analyzes mentions this one. The vector an entry carries is elaboration's, which nothing here reads; an entry with no vector filed answers `Mixed`.
@@ -401,13 +445,12 @@ impl<'s> Environment<'s> {
 
     /// What `name` is held at: as the walk wrote it, as the baseline it adopted it from holds it, or as a unit in scope does.
     fn held(&self, name: &Global) -> Option<Held<'_>> {
-        if let Some(definition) = self.definitions.get(name) {
-            return Some(Held {
-                type_: &definition.type_,
-                value: definition.value.as_ref(),
-                value_sort: definition.value_sort.as_ref(),
-                universes: &definition.universes,
-            });
+        if let Some(definition) = self
+            .definitions
+            .get(name)
+            .or_else(|| self.checking.get(name))
+        {
+            return Some(definition.held());
         }
 
         let adopted = self
@@ -439,11 +482,41 @@ impl<'s> Environment<'s> {
                 type_: type_.clone(),
                 value: value.cloned(),
                 value_sort: value_sort.cloned(),
+                recursion: None,
                 universes: universes.clone(),
             },
         );
 
         Ok(())
+    }
+
+    /// Record `member` under the name its recursion gives it, generalized over `universes`, or refuse it where the name is held: written once, as [`Environment::insert`] writes a definition.
+    pub fn insert_member(
+        &mut self,
+        member: MemberDefinition,
+        universes: &UniverseContext,
+    ) -> Result<(), Error> {
+        let name = member.recursion.names()[member.index];
+        if self.held(&name).is_some() {
+            return Err(Error::Redeclared(name));
+        }
+        self.definitions
+            .insert(name, member_entry(member, universes));
+
+        Ok(())
+    }
+
+    /// Hold `recursion`'s members under their names while its bodies are checked, once what it states of its descent is known to hold: a body reads a member through its local, which stands for the name. Nothing else of the item reads them, and they are held no further than [`Environment::close_recursion`].
+    pub fn open_recursion(&mut self, recursion: &Recursion, universes: &UniverseContext) {
+        for (index, name) in recursion.names().iter().enumerate() {
+            let member = recursion.definition(index, universes.identity_instance());
+            self.checking.insert(*name, member_entry(member, universes));
+        }
+    }
+
+    /// End what [`Environment::open_recursion`] began.
+    pub fn close_recursion(&mut self) {
+        self.checking.clear();
     }
 
     /// Take `name` as the baseline holds it — or refuse it, where a definition already stands under `name` or the baseline holds none: written once, as [`Environment::insert`] writes.
@@ -603,8 +676,18 @@ impl<'s> Environment<'s> {
     /// What `name` unfolds to at a stated universe instance, only where the instance states its scheme whole: see [`Held`].
     pub fn value_at(&self, name: &Global, universes: &Universes) -> Option<&Term> {
         self.held(name)
-            .filter(|held| held.universes.stated_by(universes))
+            .filter(|held| held.recursion.is_none() && held.universes.stated_by(universes))
             .and_then(|held| held.value)
+    }
+
+    /// The member of a recursion `name` is at a stated universe instance, under the condition [`Environment::value_at`] unfolds a definition of any other kind.
+    pub fn member_at(&self, name: &Global, universes: &Universes) -> Option<Member> {
+        let held = self
+            .held(name)
+            .filter(|held| held.universes.stated_by(universes))?;
+        let (recursion, index) = held.recursion?;
+
+        Some(recursion.at(universes.clone()).member(index))
     }
 
     /// The sort `name`'s value inhabits at a stated universe instance, under its own parameters, where it states one: an instance short of the scheme is withheld, as its value is.

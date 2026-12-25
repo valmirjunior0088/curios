@@ -206,7 +206,7 @@ fn elaborate_subterm(
         return elaborate(context, &node, mode);
     }
 
-    // Synthesizable nodes compute their type and hit the `expect` turnaround in `Check` mode; naturally-checked nodes (and the mode-propagating `Let`/`Rec`) consume `mode` directly and return early. Every arm returns the rebuilt term — binders re-closed, lambda domains solved.
+    // Synthesizable nodes compute their type and hit the `expect` turnaround in `Check` mode; naturally-checked nodes (and the mode-propagating `Let`) consume `mode` directly and return early. Every arm returns the rebuilt term — binders re-closed, lambda domains solved.
     let (rebuilt, type_) = match &**term {
         Node::Core(Subterm::Sort(sort)) => (
             Term::from(Subterm::Sort(sort.clone())),
@@ -287,7 +287,6 @@ fn elaborate_subterm(
         Node::Core(Subterm::Proj(proj)) => elaborate_proj(context, proj)?,
         Node::Transient(Transient::Proj(proj)) => elaborate_written_proj(context, proj)?,
         Node::Core(Subterm::Let(let_)) => return elaborate_let(context, let_, mode),
-        Node::Core(Subterm::Rec(rec)) => return elaborate_rec(context, rec, mode),
         // A binder, which no instance is chosen for: only a declaration is generalized.
         Node::Core(Subterm::Var(var)) => {
             let rebuilt = Term::from(Subterm::Var(var.clone()));

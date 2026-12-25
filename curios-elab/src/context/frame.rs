@@ -18,7 +18,7 @@ use {
     crate::DeadArm,
     curios_analysis::{Threshold, Thresholds},
     curios_common::{Ordered, Persistent, Qualifier},
-    curios_core::{DefinitionKind, Free, Global, HeadTag, MetavarSpine, Subterm, Term},
+    curios_core::{DefinitionKind, Free, Global, HeadTag, MetavarSpine, Recursion, Subterm, Term},
     std::{
         cell::RefCell,
         collections::{BTreeSet, HashMap, HashSet},
@@ -28,14 +28,14 @@ use {
     },
 };
 
-/// One definition: the definiens, plus the [`DefinitionKind`] of the module item that introduced it. Every `DefEntry` — whether a plain `let`/`rec` member or mid-window rec-group registration — is treated uniformly; there is no `recursive` marker distinguishing them.
+/// One definition: the definiens, plus the [`DefinitionKind`] of the module item that introduced it. Every `DefEntry` — whether a plain `let`, a recursive member or one being elaborated — is treated uniformly; there is no `recursive` marker distinguishing them.
 ///
 /// `kind` is `None` for a genuine *local* binding — a `let` binder, an opened match scrutinee, a lambda parameter — which no module item declared. It is carried rather than re-derived: the kind is elaboration metadata `into_core` attached where the item was generated, and splitting the definition's name apart to recover it would misread an ordinary definition that merely happens to sit under a generated namespace (see [`DefinitionKind`]'s own docs).
 #[derive(Debug, Clone)]
 pub struct DefEntry {
     term: Term,
     kind: Option<DefinitionKind>,
-    /// Whether the name is withheld: a proof its item published ([`curios_core::Definition::proof`]), a name of an item whose recursion does not descend ([`curios_core::Totality::Unfounded`]), or a member its local group's turns withheld, in the group's tail ([`DefEntry::withheld`]). It stays bound to `term`, which is what says which group it is a member of, and unfolds to nothing.
+    /// Whether the name is withheld: a proof its item published ([`curios_core::Definition::proof`]), or a name of an item whose recursion does not descend ([`curios_core::Totality::Unfounded`]). It stays bound to `term`, which is what says which group it is a member of, and unfolds to nothing.
     withheld: bool,
     /// The depth of the frame that defines the name: what a settlement reading the definition rests on ([`Frames::begin_reads`](super::Frames::begin_reads)). No part of what the definition is, so two definitions alike in all else are one.
     depth: usize,
@@ -43,6 +43,8 @@ pub struct DefEntry {
     by_value: Option<Term>,
     /// What a proof position reads a local definition's term as, read where the name was defined ([`Context::recorded`](crate::Context::recorded)): as `by_value` reads it, but for each local the program computes before it, kept by its name, a value, and the name itself where the program computes this one ([`Context::define_computed`](crate::Context::define_computed)). `None` where `by_value` is. Derived as `by_value` is, so no part of what the definition is either.
     recorded: Option<Term>,
+    /// The recursion it is a member of and its position there, where it is one.
+    member: Option<(Recursion, usize)>,
 }
 
 impl PartialEq for DefEntry {
@@ -60,6 +62,7 @@ impl DefEntry {
             kind,
             withheld: false,
             depth: 0,
+            member: None,
         }
     }
 
@@ -72,19 +75,21 @@ impl DefEntry {
             kind,
             withheld,
             depth: 0,
+            member: None,
         }
     }
 
-    /// The entry of a member its local group's turns withheld, in the group's tail: bound to `term`, its projection out of the group, it unfolds to nothing and is read by value as its name, as it stands in the group's bodies.
-    pub fn withheld(term: Term) -> Self {
-        Self {
-            by_value: None,
-            recorded: None,
-            term,
-            kind: None,
-            withheld: true,
-            depth: 0,
-        }
+    /// The entry as `member` names it: a call of it stands under its name, and unfolds only on demand.
+    pub fn of_member(self, member: Option<(Recursion, usize)>) -> Self {
+        Self { member, ..self }
+    }
+
+    /// The recursion the name is a member of and its position there, where it is one that unfolds.
+    pub fn member(&self) -> Option<(&Recursion, usize)> {
+        self.member
+            .as_ref()
+            .filter(|_| !self.withheld)
+            .map(|(recursion, index)| (recursion, *index))
     }
 
     /// The entry as the frame at `depth` defines it.
@@ -403,7 +408,7 @@ impl KeyHead {
 
 /// Entries by key, read back in the order they were recorded, persistent: a clone shares every entry, and a record into either leaves the other as it was.
 ///
-/// A hash map's own order differs from one process to the next, and a frame's entries are read in order: the guards a proof the elaborator writes is built from are admitted as they are met, so a frame holding two would yield two proofs of one bound, by the run; and a report names an unfolded `rec` group by the first definition it finds of that structure, so two groups of one structure would be spelled either way.
+/// A hash map's own order differs from one process to the next, and a frame's entries are read in order: the guards a proof the elaborator writes is built from are admitted as they are met, so a frame holding two would yield two proofs of one bound, by the run; and a report names an unfolded recursion by the first definition it finds of that structure, so two groups of one structure would be spelled either way.
 #[derive(Clone)]
 pub struct Recorded<K, V> {
     /// Each key's place and value.

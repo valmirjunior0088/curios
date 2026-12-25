@@ -12,7 +12,7 @@ use {
         Apply, Argument, Bound, Build, Carrier, Cases, ConceptDecl, Definition, Definitions,
         Entrypoint, Func, FuncType, Global, InductDecl, InductType, Instance, Intrinsic, Item, Let,
         LetBinding, Match, Metavar, MetavarId, MetavarOrigin, MetavarSpine, NodeMemo, Nominal,
-        Nominals, Proj, Rec, Sort, Struct, StructDecl, StructType, Subterm, Telescope, Term, Tuple,
+        Nominals, Proj, Sort, Struct, StructDecl, StructType, Subterm, Telescope, Term, Tuple,
         TupleType, Universes, Variant, Visit,
     },
     std::{
@@ -581,11 +581,6 @@ impl<'a> Zonk<'a> {
                 block.tail().try_map_body(|b| self.zonk_term(b))?,
             )),
 
-            Subterm::Rec(block) => Subterm::Rec(Rec::new(
-                block.group().try_map_members(|term| self.zonk_term(term))?,
-                block.tail().try_map_body(|b| self.zonk_term(b))?,
-            )),
-
             Subterm::Metavar(metavar) => return self.zonk_metavar(term, metavar),
         };
 
@@ -712,7 +707,7 @@ pub fn zonk_solved_term_metas<B: Bound>(context: &Context, value: &B) -> B {
     type Solution = (BirthTelescope, Term);
     /// The metavariables whose solutions this walk is inside right now.
     ///
-    /// Substitution cannot expand a cyclic solution graph, and elaborating a `rec` group produces one: a member's slot is filled with the body that other solutions already mention, so materializing either reaches the other forever. Left unguarded the walk simply descends, and `curios_common::recurse` answers a deepening walk by asking the allocator for stack — so the compilation would die by exhausting the machine rather than by refusing anything, on a route no budget prices ([`Cost::FRAME`]'s documentation states the gap: `recurse` grows the stack and nothing else bounds total depth).
+    /// Substitution cannot expand a cyclic solution graph, and elaborating a recursion produces one: a member's slot is filled with the body that other solutions already mention, so materializing either reaches the other forever. Left unguarded the walk simply descends, and `curios_common::recurse` answers a deepening walk by asking the allocator for stack — so the compilation would die by exhausting the machine rather than by refusing anything, on a route no budget prices ([`Cost::FRAME`]'s documentation states the gap: `recurse` grows the stack and nothing else bounds total depth).
     ///
     /// Leaving the re-entered occurrence unexpanded is this pass's own contract rather than a concession: it materializes what is committed and *keeps unresolved holes visible*, and a metavariable substitution cannot resolve is exactly such a hole. The strict walk, which owes a meta-free term, charges its depth instead and lets the budget refuse.
     type Active = Rc<RefCell<BTreeSet<MetavarId>>>;
@@ -806,7 +801,7 @@ pub fn zonk_solved_term_metas<B: Bound>(context: &Context, value: &B) -> B {
         let Some(solution) = entry.solution() else {
             continue;
         };
-        // A filled recursive slot stands for its member, and the member is spelled by its name: substituting the *body* is what closes the cycle, since the body reaches the very solution being materialized. The member's local is what its group closes over (`Term::rec`, `RecItem::try_new`), so this is also the spelling the group's binder is waiting for. Its body is deliberately not walked — nothing in it needs materializing here, and walking it is the divergence.
+        // A filled recursive slot stands for its member, and the member is spelled by its name: substituting the *body* is what closes the cycle, since the body reaches the very solution being materialized. The member's local is what its group closes over (`RecItem::try_new`), so this is also the spelling the group's binder is waiting for. Its body is deliberately not walked — nothing in it needs materializing here, and walking it is the divergence.
         if let Some(name) = context.rec_slot_name(id) {
             // The birth telescope is kept so the occurrence's spine still matches, as every entry here must. A member's name names no binder, so the spine is never read: a member's value does not depend on the slot's spine.
             solutions.insert(id, (entry.telescope().clone(), Term::free_var(name)));

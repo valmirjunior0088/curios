@@ -36,14 +36,14 @@ let /f: (x: #NatType) -> #{node = InductType} /E() =
         end;
 "#;
 
-/// `carrier.{u} : Type (u + 2)`, the member selection of a group whose member is `Type (u + 1)` behind a `let`, and `reads : ${declared} = ${value}`, declared at `u ≤ 0`, reading `carrier` at the instance `5`.
+/// `carrier.{u} : Type (u + 2)`, which is `stated.{u}`, a recursion of one whose body is `Type (u + 1)`, behind a `let`, and `reads : ${declared} = ${value}`, declared at `u ≤ 0`, reading `carrier` at the instance `5`.
 const STORED: &str = r#"
+#{universe_context = {parameter_count = 1}, node = Rec, descends = true}
+let /stated: #{level = u + 2} Type = #{level = u + 1} Type;
 #{universe_context = {parameter_count = 1}}
 let /carrier: #{level = u + 2} Type =
     let w: #NatType = 0;
-    #{node = Rec, descends = true}
-    (let x: #{level = u + 2} Type = #{level = u + 1} Type;
-    x);
+    #{universes = {levels = [u]}} /stated;
 
 #{universe_context = {parameter_count = 1, constraints = [u <= 0]}}
 let /reads: ${declared} =
@@ -167,7 +167,7 @@ fn a_level_holding_an_unsolved_universe_metavariable_is_refused() {
 ///
 /// - an `induct` registry entry's, assumed by `check_induct_decl` through `at_every_sort`;
 /// - a `struct` registry entry's, assumed by `check_struct_decl` the same way;
-/// - a top-level `rec` group's, assumed by `check_rec_group`, which is the item's and not the group's: a group carries no context of its own, so a `rec` inside a term is no position at all and the entrypoint's closing term states none either.
+/// - a recursion's, assumed by `check_rec_group`, which is the declaration's: no other place states a recursion, and the entrypoint's closing term states no context either.
 /// - a definition's that leaves a sort to its caller, where `at_every_sort` assumes it once per assignment.
 ///
 /// The control is each fixture with an empty constraint set, which stands.
@@ -539,21 +539,21 @@ fn a_case_equation_still_refines_the_occurrence_it_scrutinized() {
     );
 }
 
-/// A definition whose declared type is a bare `rec` projection is read at the levels its own instance states.
+/// A definition whose declared type is a member of a recursion is read at the levels its own instance states.
 ///
-/// `carrier@{p} : rec m : Type (p + 2) = Type (p + 1) end.0 = Type p`: the declared type is a projection whose member's body is `Type (p + 1)`, so a reader stating `carrier@{5}` is owed that type at `p := 5`, which forces `Type 6`. Claiming it at `Type 1` is a mismatch.
+/// `carrier@{p} : stated@{p} = Type p`, where `stated@{p}` is `Type (p + 1)`: a reader stating `carrier@{5}` is owed that type at `p := 5`, which forces `Type 6`. Claiming it at `Type 1` is a mismatch.
 ///
-/// This is site one of the four `xboard/tickets/formation/2026_11_02_a_group_met_as_a_bare_projection_is_checked_under_the_enclosing_declarations_constraints_and_read_under_the_readers/` was admitted through. While a group bound universe parameters of its own, `p` inside the member scopes was the *group's* parameter, an instance of the declaration substituted nothing there, and the projection reduced under the reader's own `p` — `p ≤ 0`, stated below — so `Type 1` was admitted with no verdict. That half is unrepresentable here: it needed a universe context on the group, which [`RecGroup`] no longer carries. What stands is the refusal, with the honest claim as its control.
+/// This is site one of the four `xboard/archive/formation/2026_11_02_a_group_met_as_a_bare_projection_is_checked_under_the_enclosing_declarations_constraints_and_read_under_the_readers/` was admitted through. While a group stood in a term and bound universe parameters of its own, an instance of the declaration substituted nothing in it, and the type reduced under the reader's own `p` — `p ≤ 0`, stated below — so `Type 1` was admitted with no verdict. What stands is the refusal, with the honest claim as its control.
 #[test]
-fn a_declared_type_that_is_a_bare_projection_is_read_at_its_instances_levels() {
+fn a_declared_type_that_is_a_recursions_member_is_read_at_its_instances_levels() {
     let module = |claimed: &str| {
         text_refusals(&fill!(
             r#"
+#{universe_context = {parameter_count = 1}, node = Rec, descends = true}
+let /stated: #{level = u + 2} Type = #{level = u + 1} Type;
 #{universe_context = {parameter_count = 1}}
 let /carrier:
-    #{node = Rec, descends = true}
-    (let x: #{level = u + 2} Type = #{level = u + 1} Type;
-    x) =
+    #{universes = {levels = [u]}} /stated =
     #{level = u} Type;
 
 #{universe_context = {parameter_count = 1, constraints = [u <= 0]}}
@@ -576,11 +576,11 @@ let /reads: #{level = ${claimed}} Type =
     );
 }
 
-/// A top-level `rec` group's member type is read at the levels the occurrence's instance states.
+/// The type of a recursion's member is read at the levels the occurrence's instance states.
 ///
-/// `rec carrier@{p} : Type (p + 1) = Type p end` with an occurrence stating `carrier@{5}` is owed `Type 6`, so claiming it at `Type 1` is a mismatch.
+/// `carrier@{p} : Type (p + 1) = Type p`, a recursion of one, with an occurrence stating `carrier@{5}` is owed `Type 6`, so claiming it at `Type 1` is a mismatch.
 ///
-/// This is the certifier's half of site two of `xboard/tickets/formation/2026_11_02_a_group_met_as_a_bare_projection_is_checked_under_the_enclosing_declarations_constraints_and_read_under_the_readers/`, and unlike the three fixtures beside it this one discriminates nothing: `infer`'s `Rec` arm binds each member at `member_type` positionally, under the item's own constraints, which is the reading the fix keeps — the module below is refused the same way before the group stopped binding universes and after. What carried the cause at this site was the *elaborator's* export, `Places::member`, which paired `group.member_type(index)` with a term carrying the group and so handed an occurrence a type with the group's binder still over it; no surface syntax states a universe argument, so that spelling was reachable only from inside elaboration. It is closed by the group carrying no context to open. This fixture is here to hold the certifier's positional reading still, since the fix's correctness rests on it being the only one.
+/// This is the certifier's half of site two of `xboard/archive/formation/2026_11_02_a_group_met_as_a_bare_projection_is_checked_under_the_enclosing_declarations_constraints_and_read_under_the_readers/`, and unlike the three fixtures beside it this one tells nothing apart: the cause at this site was the elaborator's, which handed an occurrence a member's type with the group's binder still over it. It holds the certifier's reading still.
 #[test]
 fn an_exported_member_type_is_read_at_the_occurrences_instance() {
     let module = |claimed: &str| {
@@ -610,11 +610,11 @@ let /reads: #{level = ${claimed}} Type =
     );
 }
 
-/// A definition's stored body is read at the levels its own instance states, the group it carries included.
+/// A definition's stored body is read at the levels its own instance states, the recursion it names included.
 ///
-/// `carrier@{p} : Type (p + 2) = rec m : Type (p + 2) = Type (p + 1) end.0` stores the projection as its *value*. A reader whose declared type is `carrier@{5}` forces that value — the definition unfolds, the projection reduces — and is owed `Type 6`, so its body must be a type below level six: `Type 5` inhabits it and `Type 6` does not.
+/// `carrier@{p} : Type (p + 2) = stated@{p}` stores a call of the recursion as its *value*. A reader whose declared type is `carrier@{5}` forces that value and is owed `Type 6`, so its body must be a type below level six: `Type 5` inhabits it and `Type 6` does not.
 ///
-/// This is site four. The findings entry this fixture replaces held that the route stopped here, on the ground that shadowing leaves the group's levels free in the reading item; that is the attack rather than the stopper, because the reader's own constraints are the reader's to choose. While the group bound its own, this body reduced to `Type (p + 1)` at the reader's `p ≤ 0` — `Type 1` — so `Type 0` inhabited it and `Type 5` did not: both of the assertions below stood the other way round.
+/// This is site four. While the group bound levels of its own, this body reduced to `Type (p + 1)` at the reader's `p ≤ 0` — `Type 1` — so `Type 0` inhabited it and `Type 5` did not: both of the assertions below stood the other way round.
 #[test]
 fn a_stored_body_is_forced_at_its_instances_levels() {
     let type_ = "#{universes = {levels = [5]}} /carrier";
@@ -636,7 +636,7 @@ fn a_stored_body_is_forced_at_its_instances_levels() {
 ///
 /// The walk states a definition's value sort as `Sort::of` of its value, and `Sort::of`'s `published` arm then hands that stated sort to every later reader with nothing run and no `check_instance`. That is what makes this position worse than the four sites it stands beside: each of those is a lie a reader has to reach for, while this one becomes a fact recorded on the definition.
 ///
-/// `carrier@{p} : Type (p + 2) = let w : Nat = 0 in rec m : Type (p + 2) = Type (p + 1) end.0` has the value `Type 6` at `p := 5`, whose sort is `Type 7`. While the group bound its own levels the value reduced to `Type (q + 1)` under the reader's `q ≤ 0` — `Type 1` — and `Type 2` was the sort that reading reached. What the module says of the sort is read by nothing.
+/// `carrier@{p} : Type (p + 2) = let w : Nat = 0 in stated@{p}` has the value `Type 6` at `p := 5`, whose sort is `Type 7`. While a group bound its own levels the value reduced to `Type (q + 1)` under the reader's `q ≤ 0` — `Type 1` — and `Type 2` was the sort that reading reached. What the module says of the sort is read by nothing.
 ///
 /// Beside this, `Judge::sort_below` through `curios-analysis`'s `fits_its_variable` is the cause's other consumer of a level, which a hand-written indexed family, match and inversion would reach; a `False` through it is another witness of the same ticket rather than a second one, and no fixture is built for it here.
 #[test]
@@ -644,12 +644,12 @@ fn a_published_value_sort_is_the_sort_its_instance_reaches() {
     for said in [2, 7] {
         let rechecked = text_certified(&fill!(
             r#"
+#{universe_context = {parameter_count = 1}, node = Rec, descends = true}
+let /stated: #{level = u + 2} Type = #{level = u + 1} Type;
 #{universe_context = {parameter_count = 1}}
 let /carrier: #{level = u + 2} Type =
     let w: #NatType = 0;
-    #{node = Rec, descends = true}
-    (let x: #{level = u + 2} Type = #{level = u + 1} Type;
-    x);
+    #{universes = {levels = [u]}} /stated;
 
 #{universe_context = {parameter_count = 1, constraints = [u <= 0]}, value_sort = #{level = ${said}} Type}
 let /published: #{level = 7} Type =
@@ -659,8 +659,8 @@ let /published: #{level = 7} Type =
         ));
 
         assert_eq!(rechecked.refusals(), Vec::new(), "{said:?}");
-        let Item::Let(definition) = &rechecked.definitions().items[1] else {
-            panic!("`published` is the module's second item");
+        let Item::Let(definition) = &rechecked.definitions().items[2] else {
+            panic!("`published` is the module's third item");
         };
         assert_eq!(definition.name, global("published"));
         assert_eq!(
@@ -673,7 +673,7 @@ let /published: #{level = 7} Type =
 
 /// A registry entry's field type is read at the levels the occurrence's instance states.
 ///
-/// `struct R@{p} : Type (p + 2) { f : rec m : Type (p + 2) = Type (p + 1) end.0 }` has its field typed once, positionally, under the declaration's own constraints (`check_signature`), and `infer`'s projection rule then reads that field type at the occurrence's instance: `R.{5}{Type 0}.f` is owed `Type 6`, so claiming it at `Type 1` is a mismatch.
+/// `struct R@{p} : Type (p + 2) { f : stated@{p} }`, where `stated@{p}` is `Type (p + 1)`, has its field typed once, positionally, under the declaration's own constraints (`check_signature`), and `infer`'s projection rule then reads that field type at the occurrence's instance: `R.{5}{Type 0}.f` is owed `Type 6`, so claiming it at `Type 1` is a mismatch.
 ///
 /// This is site three, and by the same code path it stands for the entry's arity, its result sort, its parameter telescope, its constructor telescopes and its index targets, each of which `check_signature` types the same way. The field's value is `Type 0`, which inhabits the field type under either reading, so the reader's claim is all that moves: while the group bound its own levels the field type arrived as `Type (q + 1)` under the reader's `q ≤ 0`, and `Type 1` was what the projection answered.
 #[test]
@@ -681,12 +681,12 @@ fn a_registry_field_type_is_read_at_the_occurrences_instance() {
     let module = |claimed: &str| {
         text_refusals(&fill!(
             r#"
+#{universe_context = {parameter_count = 1}, node = Rec, descends = true}
+let /stated: #{level = u + 2} Type = #{level = u + 1} Type;
 #{universe_context = {parameter_count = 1}}
 struct /R: pub #{level = u + 2} Type {
     f:
-        #{node = Rec, descends = true}
-        (let x: #{level = u + 2} Type = #{level = u + 1} Type;
-        x),
+        #{universes = {levels = [u]}} /stated,
 }
 
 #{universe_context = {parameter_count = 1, constraints = [u <= 0]}}
@@ -709,9 +709,9 @@ let /reads: #{level = ${claimed}} Type =
     );
 }
 
-/// A top-level `rec` group's member names only the universe parameters its item declares.
+/// A recursion's member names only the universe parameters its declaration binds.
 ///
-/// A group binds no universe, so a level `param k` inside a member's scopes is the enclosing item's `k`th wherever it stands, and an instance of the item substitutes it with every other level the item binds. That is the reading `xboard/tickets/formation/2026_11_02_a_group_met_as_a_bare_projection_is_checked_under_the_enclosing_declarations_constraints_and_read_under_the_readers/` was admitted through the absence of; the fixtures beside it hold the four sites a *reader* reaches, and this one holds the boundary, which is what makes those four the only readings there are.
+/// A level `param k` inside a member is the declaration's `k`th wherever it stands, and an instance of the declaration substitutes it with every other level it binds. The fixtures beside this one hold the four sites a *reader* reaches, of `xboard/archive/formation/2026_11_02_a_group_met_as_a_bare_projection_is_checked_under_the_enclosing_declarations_constraints_and_read_under_the_readers/`, and this one holds the boundary, which is what makes those four the only readings there are.
 ///
 /// While a group bound parameters of its own, `param 1` inside a member of a one-parameter item was that item's own level, shifted past the group's binder — so the module below is the pre-collapse spelling of a legitimate group, and nothing about it is ill-formed on its face. The instance `held@{5}` states one level for a one-parameter scheme, so `Certifier::check_instance` passes on width and has no constraint to discharge; `instantiate_universes` then substitutes `param 0` and leaves `param 1` as it stands, and `param 1` at the reader is the *reader's* second parameter. Under the reader's own `param 1 ≤ 0` the member's body reads as `Type 1`, which the reader's `Type 0` inhabits. `universe_escape` is the whole of what refuses it, reaching a member through the opened view [`RecItem::definitions`](curios_core::RecItem::definitions) hands back, at the item's own count.
 ///
@@ -880,25 +880,24 @@ fn a_verdict_under_one_declarations_constraints_is_no_answer_under_anothers() {
     );
 }
 
-/// `Nested@{u}` stores a group nested in a group's member, and `Goal@{u}` a group a match's goal names; forced, each is `Type (u + 1)`. Each reader pins its own level at zero, the level a reading under its constraints would hand the group, and states `{5}`.
-const GROUPS_IN_A_GROUP_AND_A_GOAL: &str = r#"
+/// `Nested@{u}` stores a recursion whose body names another, and `Goal@{u}` one a match's goal names; forced, each is `Type (u + 1)`. Each reader pins its own level at zero, the level a reading under its constraints would hand the recursion, and states `{5}`.
+const RECURSIONS_IN_A_RECURSION_AND_A_GOAL: &str = r#"
+#{universe_context = {parameter_count = 1}, node = Rec, descends = true}
+let /inner: #{level = u + 2} Type =
+    #{level = u + 1}
+    Type;
+#{universe_context = {parameter_count = 1}, node = Rec, descends = true}
+let /outer: #{level = u + 2} Type = #{universes = {levels = [u]}} /inner;
 #{universe_context = {parameter_count = 1}}
 let /Nested : #{level = u + 2} Type =
-    #{node = Rec, descends = true}
-    (let outer: #{level = u + 2} Type =
-        #{node = Rec, descends = true}
-        (let inner: #{level = u + 2} Type =
-            #{level = u + 1}
-            Type;
-        inner);
-    outer);
+    #{universes = {levels = [u]}} /outer;
+#{universe_context = {parameter_count = 1}, node = Rec, descends = true}
+let /goal: #{level = u + 2} Type =
+    #{level = u + 1}
+    Type;
 #{universe_context = {parameter_count = 1}}
 let /Goal : #{level = u + 2} Type =
-    #{node = Rec, descends = true}
-    (let m: #{level = u + 2} Type =
-        #{level = u + 1}
-        Type;
-    m);
+    #{universes = {levels = [u]}} /goal;
 #{universe_context = {parameter_count = 1, constraints = [u <= 0]}}
 let /nestedHonest : #{universes = {levels = [5]}} /Nested = #{level = 5} Type;
 #{universe_context = {parameter_count = 1, constraints = [u <= 0]}}
@@ -930,13 +929,13 @@ let /goalLowered : (n: #NatType) -> #{level = 7} Type =
 /std/Bool/False
 "#;
 
-/// A group nested in a group, and a group a goal names, are read at the levels the instance of the declaration holding them states, as the four sites [`a_declared_type_that_is_a_bare_projection_is_read_at_its_instances_levels`] and its neighbours hold read a group standing alone: `Type 5` inhabits `Nested@{5}` and an arm of `Type 5` stands at `Goal@{5}`, where `Type 6` does neither, whatever the reader's own level is held to.
+/// A recursion named inside a recursion, and one a goal names, are read at the levels the instance of the declaration holding them states, as the four sites [`a_declared_type_that_is_a_recursions_member_is_read_at_its_instances_levels`] and its neighbours hold read a recursion named alone: `Type 5` inhabits `Nested@{5}` and an arm of `Type 5` stands at `Goal@{5}`, where `Type 6` does neither, whatever the reader's own level is held to.
 #[test]
-fn a_group_nested_in_a_group_or_named_by_a_goal_is_read_at_its_instances_levels() {
+fn a_recursion_named_by_a_recursion_or_by_a_goal_is_read_at_its_instances_levels() {
     let verdicts = core_text_refusals(&fill!(
-        "${PROPOSITIONS}\n${GROUPS_IN_A_GROUP_AND_A_GOAL}",
+        "${PROPOSITIONS}\n${RECURSIONS_IN_A_RECURSION_AND_A_GOAL}",
         PROPOSITIONS,
-        GROUPS_IN_A_GROUP_AND_A_GOAL
+        RECURSIONS_IN_A_RECURSION_AND_A_GOAL
     ));
 
     for symbol in ["nestedLowered", "goalLowered"] {

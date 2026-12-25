@@ -12,11 +12,11 @@
 
 use {
     super::{Defined, Error, Question, part_digest},
-    crate::{Classifications, DefinedGroup},
+    crate::Classifications,
     curios_common::{Mount, OnceMap, Qualifier},
     curios_core::{
-        ConceptDecl, Definitions, Global, InductDecl, Item, Made, Nominal, Place, Places, RecGroup,
-        RecItem, Sharing, StructDecl, Term, Totality, WitnessKey,
+        ConceptDecl, Definitions, Global, InductDecl, Item, Made, MemberDefinition, Nominal, Place,
+        Places, Sharing, StructDecl, Totality, WitnessKey,
     },
     curios_surface::{Islands, island_as_named},
     std::{
@@ -50,7 +50,7 @@ struct Consed {
     /// The formers and constructors read, each as its item's entry makes it.
     made: OnceMap<Global, Made>,
     /// The members of groups read, each by its type and its projection out of its group.
-    members: OnceMap<Global, (Term, Term)>,
+    members: OnceMap<Global, MemberDefinition>,
 }
 
 /// One unit in scope, answering for its names.
@@ -180,6 +180,7 @@ impl<'a> Standing<'a> {
                         .published()
                         .0
                         .filter(|_| !totality.is_unfounded()),
+                    recursion: None,
                     universe_context: &definition.universe_context,
                     totality,
                     applications,
@@ -198,15 +199,21 @@ impl<'a> Standing<'a> {
                 let member = member as usize;
                 let definition = &rec.exports()[member];
                 let totality = totality();
-                let (type_, body) = self.consed.members.get_or_insert_with(*name, || {
-                    let (type_, projection) = rec.member(member);
+                let read = self.consed.members.get_or_insert_with(*name, || {
+                    let read = rec.member(member);
 
-                    (table.share(&type_), table.share(&projection))
+                    MemberDefinition {
+                        type_: table.share(&read.type_),
+                        body: table.share(&read.body),
+                        ..read
+                    }
                 });
+                let unfolds = !definition.proof && !totality.is_unfounded();
 
                 Some(Defined {
-                    type_,
-                    body: (!definition.proof && !totality.is_unfounded()).then_some(body),
+                    type_: &read.type_,
+                    body: unfolds.then_some(&read.body),
+                    recursion: unfolds.then_some((&read.recursion, read.index)),
                     universe_context: rec.universe_context(),
                     totality,
                     applications,
@@ -228,6 +235,7 @@ impl<'a> Standing<'a> {
                 Some(Defined {
                     type_: &made.type_,
                     body: Some(&made.body),
+                    recursion: None,
                     universe_context: &made.universe_context,
                     totality: Totality::Total,
                     applications: None,
@@ -253,44 +261,6 @@ impl<'a> Standing<'a> {
             .find(|name| self.answers(name))
             .copied()
     }
-
-    /// Each group this unit answers for, with its members' names in member order.
-    fn groups(&self) -> impl Iterator<Item = DefinedGroup> + '_ {
-        let items = &self.definitions.items;
-
-        items
-            .places()
-            .filter(|place| items.is_group(*place))
-            .filter_map(|place| match &items[place] {
-                Item::Rec(rec) => {
-                    let names = member_names(rec);
-
-                    names
-                        .iter()
-                        .all(|name| self.answers(name))
-                        .then(|| DefinedGroup {
-                            group: rec.group().clone(),
-                            names,
-                        })
-                }
-                Item::Let(_) | Item::Nominal(_) => None,
-            })
-    }
-
-    fn member_names(&self, group: &RecGroup) -> Option<Vec<Global>> {
-        let at = self.places().group(self.definitions, group)?;
-        let names = member_names(self.definitions.items.group(at));
-
-        names.iter().all(|name| self.answers(name)).then_some(names)
-    }
-}
-
-/// The names `rec`'s members are defined under, in member order.
-fn member_names(rec: &RecItem) -> Vec<Global> {
-    rec.exports()
-        .iter()
-        .map(|definition| definition.name)
-        .collect()
 }
 
 /// The modules already elaborated, as scope for elaborating another.
@@ -556,15 +526,5 @@ impl<'a> Established<'a> {
                 Some((concept, key, *name))
             })
             .collect()
-    }
-
-    /// Every recursive group the units in scope declare, each with its members' names in member order: what a report folds a group's unfolding back to.
-    pub(crate) fn groups(&self) -> Vec<DefinedGroup> {
-        self.units.iter().flat_map(Standing::groups).collect()
-    }
-
-    /// The names a unit in scope defines `group`'s members under, in member order.
-    pub(crate) fn member_names(&self, group: &RecGroup) -> Option<Vec<Global>> {
-        self.find(|unit| unit.member_names(group))
     }
 }

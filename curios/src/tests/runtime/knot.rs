@@ -1,10 +1,6 @@
 //! A recursive value knot: what is forced before it is read, and what traps rather than reading a hole.
 
-use {
-    crate::test_support::*,
-    curios_common::fill,
-    curios_pipeline::{Judging, test_support::enter_core_text_with_prelude},
-};
+use {crate::test_support::*, curios_common::fill};
 
 /// `source` after `late`, which answers its argument through a loop longer than the compile-time evaluator follows, so a top-level value reading it is computed as the program runs.
 fn over_late(source: &str) -> String {
@@ -243,42 +239,6 @@ fn an_initializer_hands_a_description_on_without_performing_it() {
     );
 
     assert_eq!(run(&source), b"5");
-}
-
-/// An initializer that performs an effect does so in an arm no run takes, and is admitted: `d` is a function only where `f(x)` is `true`, and it is read under `f(x)` being `false`. No spelling of Curios reaches the operation's own node here, so the text is Curios/Core.
-#[test]
-fn an_initializer_may_perform_in_an_arm_no_run_takes() {
-    let text = r"
-        let /Kind: (b: #BoolType) -> Type =
-            (b: #BoolType) =>
-                #{goal = Type}
-                match b | false => #IoType({}) | true => () -> #NatType end;
-
-        let /keep: (_g: () -> #NatType) -> #NatType =
-            (_g: () -> #NatType) => 1;
-
-        let /pick: (f: (#NatType) -> #BoolType, x: #NatType, b: #BoxType(#NatType)) -> #NatType =
-            (f: (#NatType) -> #BoolType, x: #NatType, b: #BoxType(#NatType)) =>
-                #{goal = #NatType}
-                match f(x)
-                | false =>
-                    let d: /Kind(f(x)) = #BoxSet(#NatType, b, 1);
-                    #{goal = #NatType}
-                    match f(x)
-                    | false => 5
-                    | true =>
-                        #{node = Rec, descends = true}
-                        (let n: #NatType =
-                            #NatAdd(d(), /keep(() => n));
-                        n)
-                    end
-                | true => 0
-                end;
-        ";
-
-    if let Err(error) = enter_core_text_with_prelude(&Judging::default(), text) {
-        panic!("{error:?}");
-    }
 }
 
 /// The same reads where a run takes them stop the program at the value, by its name, whether the read is answered as it is or placed in a list or a tuple: the compiler could not follow the call that reads it, and evaluation, which can, refuses nothing in its place.

@@ -384,7 +384,7 @@ pub struct Folded {
     pub through: Option<Global>,
 }
 
-/// What a refusal of a position follows to say why the position may not terminate: the definition not known to terminate it reaches, `None` where the position is partial on its own account, an inline `rec` that does not descend, which has no name to blame; each definition whose record says it reaches the next ([`crate::Cause`]); and what the last writes that may not return, where its record says.
+/// What a refusal of a position follows to say why the position may not terminate: the definition not known to terminate it reaches, `None` where the position is a type of the recursion that does not descend, whose own members the refusal names; each definition whose record says it reaches the next ([`crate::Cause`]); and what the last writes that may not return, where its record says.
 #[derive(Debug, Default)]
 pub struct Followed {
     pub offender: Option<Global>,
@@ -3717,8 +3717,6 @@ pub enum ErasedSite {
         definition: Option<Global>,
         settled: Option<&'static str>,
     },
-    /// The type the entry is stated at.
-    EntryType,
     /// A parameter of a type former.
     ParameterOf(Global),
     /// An index of a family.
@@ -3729,8 +3727,6 @@ pub enum ErasedSite {
     FieldOf(Global),
     /// Declared definitions of one recursive group that yield a sort.
     Recursive(Vec<Global>),
-    /// Local definitions of one recursive group that yield a sort, by the labels they were written under.
-    LocallyRecursive(Vec<String>),
     /// The bound a slot of `callee` states, which a call left to be discharged, by the slot's name where it has one.
     Bound {
         callee: Callee,

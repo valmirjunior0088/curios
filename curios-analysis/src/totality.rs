@@ -1,4 +1,4 @@
-//! Size-change termination: which `rec` groups descend.
+//! Size-change termination: which recursions descend.
 //!
 //! Curios keeps general recursion. What it cannot keep is general recursion in the places erasure *removes*, because a divergent type breaks type formation and a divergent proof proves anything, while a program that loops is only a program that loops. This module supplies the fact both checkers need: whether a recursive group terminates on every call path.
 //!
@@ -12,7 +12,7 @@
 //!
 //! # Shared, not duplicated
 //!
-//! Both checkers run *this* engine, through [`Driver`]: it is a total function of post-zonk terms, so a second implementation would be a second run of the same function on the same input rather than a second opinion. What differs is the obligation each driver hangs on the verdict. The elaborator's is positional and whole-module — type totality and proof totality, seeded from what elaboration settled, turning a classification short of `Total` into a rejection only where erasure deletes. The certifier's is local and self-derivable: a `rec` member whose declared type yields a sort must descend, since typing reads a type's value; a member that is a proof is proof totality's, in the certifier's obligation as in the elaborator's, which refuses `rec f : False = f` since erasure deletes it. Rejection by the *engine* is a classification, not an error — a corecursive or productive group classifies `Unfounded` and stays usable everywhere erasure keeps it.
+//! Both checkers run *this* engine, through [`Driver`]: it is a total function of post-zonk terms, so a second implementation would be a second run of the same function on the same input rather than a second opinion. What differs is the obligation each driver hangs on the verdict. The elaborator's is positional and whole-module — type totality and proof totality, seeded from what elaboration settled, turning a classification short of `Total` into a rejection only where erasure deletes. The certifier's is local and self-derivable: a recursive member whose declared type yields a sort must descend, since typing reads a type's value; a member that is a proof is proof totality's, in the certifier's obligation as in the elaborator's, which refuses `let f : False = f` since erasure deletes it. Rejection by the *engine* is a classification, not an error — a corecursive or productive group classifies `Unfounded` and stays usable everywhere erasure keeps it.
 //!
 //! # Discovery, grading, and closure are three things
 //!
@@ -891,7 +891,7 @@ impl<D: Driver> Walk<'_, D> {
             .collect()
     }
 
-    /// Open a runtime-arity scope — an inductive arm, a `let` tail, a `rec` tail — against fresh binders.
+    /// Open a runtime-arity scope — an inductive arm, a `let` tail — against fresh binders.
     ///
     /// The three openers here stay separate on purpose. `Scope<A>::open` takes `A::Params`, a *fixed-size* type per arity, which is what stops a two-binder arm from being opened at three terms; collapsing them would mean a slice-taking opener in `curios-core` that re-admits exactly that mistake, to save three lines apiece.
     fn open_many(&mut self, scope: &Scope<Many>) -> (Vec<Free>, Term) {
@@ -998,16 +998,9 @@ impl<D: Driver> Walk<'_, D> {
         Ok(())
     }
 
-    /// Open a runtime-arity scope against fresh binders and walk its body.
-    fn open_many_walk(&mut self, scope: &Scope<Many>) -> Result<(), D::Error> {
-        let (_, body) = self.open_many(scope);
-        self.walk_term(&body)
-    }
-
-    /// Remember `value` as walked, where it is worth remembering: one that names a member or holds a group, or names a parameter a summarizing walk keeps a record of. A copy of it is passed over ([`step`](Self::step)) until it is forgotten; any other value is passed over as it stands.
+    /// Remember `value` as walked, where it is worth remembering: one that names a member, or names a parameter a summarizing walk keeps a record of. A copy of it is passed over ([`step`](Self::step)) until it is forgotten; any other value is passed over as it stands.
     fn remember(&mut self, value: &Term) -> bool {
-        let worth =
-            value.has_group() || value.mentions_any(self.named) || self.names_tracked(value);
+        let worth = value.mentions_any(self.named) || self.names_tracked(value);
         if worth {
             *self.walked.entry(value.clone()).or_default() += 1;
         }
@@ -1231,8 +1224,8 @@ impl<D: Driver> Walk<'_, D> {
     }
 
     fn step(&mut self, term: &Term) -> Result<(), D::Error> {
-        // A call is a member reference, a member's name ([`open_parts`]) or reached through a group nested in the term, so a term that names no member and holds no group holds no call, and what an arm inside it establishes is scoped to that arm: there is nothing in it for the walk to find or to carry out. Asked of the node's own caches, so a value a `let` puts at every use costs one question each. And a `let`'s value walked where it is bound is passed over in the tail — see `walked`.
-        if (!term.has_group() && !term.mentions_any(self.named) && !self.names_tracked(term))
+        // A call is a member reference, a member's name ([`open_parts`]), so a term that names no member holds no call, and what an arm inside it establishes is scoped to that arm: there is nothing in it for the walk to find or to carry out. Asked of the node's own caches, so a value a `let` puts at every use costs one question each. And a `let`'s value walked where it is bound is passed over in the tail — see `walked`.
+        if (!term.mentions_any(self.named) && !self.names_tracked(term))
             || self.walked.contains_key(term)
         {
             return Ok(());
@@ -1454,21 +1447,6 @@ impl<D: Driver> Walk<'_, D> {
                 self.forget(&remembered);
 
                 walked
-            }
-
-            // An inner group is classified on its own, but its bodies may still call *this* group, and such a call is a real edge of this group's call graph.
-            //
-            // Its bodies are opened over a fresh name for each of its members, as this group's are ([`open_parts`]): a reading of a size in them leaves the inner group's calls where they stand, so grading this group unfolds no group whose bodies it reads. A body is a part of its group and so never holds it, and the walk of one meets the group nowhere: a group met twice is met in sibling positions, and walked under each one's refinements.
-            Subterm::Rec(block) => {
-                let (group, tail) = (block.group(), block.tail());
-                let standing = (0..group.length())
-                    .map(|_| Term::free_var(&self.driver.fresh(None)))
-                    .collect::<Vec<_>>();
-                let refs = standing.iter().collect::<Vec<_>>();
-                for member in group.iter() {
-                    self.walk_term(&member.body.open(&refs))?;
-                }
-                self.open_many_walk(tail)
             }
         }
     }

@@ -64,18 +64,7 @@ fn group() -> Item {
     ]))
 }
 
-/// The identity of each term `term` holds.
-fn children(term: &Term) -> Vec<usize> {
-    let mut children = Vec::new();
-    term.as_ref().any_child_term(&mut |child| {
-        children.push(child.identity());
-        false
-    });
-
-    children
-}
-
-/// A group's members are read as the table's nodes, as every other name is: `f` and `g`, each typed over the group's own `A`, are read at one type, and the `A` that type names is the projection `A` is read as. Opening a member's type builds anew what mentions the group, and a projection is made where it is asked for, so neither is the group's own node.
+/// A group's members are read as the table's nodes, as every other name is: `f` and `g`, each typed over the group's own `A`, are read at one type. Opening a member's type builds anew what names a member, so it is not the group's own node.
 #[test]
 fn a_groups_members_are_read_as_the_tables_nodes() {
     let mut context = context();
@@ -88,12 +77,8 @@ fn a_groups_members_are_read_as_the_tables_nodes() {
             .clone()
     };
     let (f_type, g_type) = (type_of("f"), type_of("g"));
-    let projection = context
-        .declaration_term(&name("A"))
-        .expect("a published member is defined");
 
     assert_eq!(f_type.identity(), g_type.identity());
-    assert!(children(&f_type).contains(&projection.identity()));
 }
 
 /// `Family` in the root, with one case, `case`, holding a natural.
@@ -154,7 +139,7 @@ fn a_unit_in_scope_is_read_as_the_tables_nodes() {
     for (read, own, type_) in [
         (name("plain"), "own_plain", plain()),
         (constructor, "own_constructor", made.type_),
-        (name("f"), "own_member", rec.member(1).0),
+        (name("f"), "own_member", rec.member(1).type_),
     ] {
         context.publish_adopted(&definition(own, type_), &[(name(own), total())]);
 

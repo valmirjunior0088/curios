@@ -72,7 +72,7 @@ impl Arity for Two {
     }
 }
 
-/// A runtime-chosen binder count, for scopes whose arity is data-dependent (inductive-match arms over constructor payloads, `Rec` blocks). `close`/`open` fall back to slices and assert the length instead of getting it checked at compile time.
+/// A runtime-chosen binder count, for scopes whose arity is data-dependent (inductive-match arms over constructor payloads, a recursion's members). `close`/`open` fall back to slices and assert the length instead of getting it checked at compile time.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Hash)]
 #[curios_archive::archived]
 pub struct Many(pub usize);
@@ -300,9 +300,6 @@ pub trait Shaped: Bound<Self> {
 
     /// Whether an occurrence's instance is held anywhere in the term.
     fn has_universes(&self) -> bool;
-
-    /// Whether a recursive group occurs in the term.
-    fn has_group(&self) -> bool;
 
     /// `value` with every loose bound index raised by `amount` ([`Bound::shift`]).
     fn shifted<B: Bound<Self>>(value: &B, amount: usize) -> B;

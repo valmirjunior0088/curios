@@ -4,7 +4,7 @@ use {
     super::test_support::*,
     crate::{test_support::*, *},
     curios_common::{Qualifier, fill},
-    curios_core::{Global, Reducer, Subterm, Term, UniverseContext},
+    curios_core::{Global, Reducer, Subterm, UniverseContext},
 };
 
 /// `g`, which adds one, at `${universes}`, and `twice`, which applies a function twice.
@@ -90,11 +90,19 @@ fn bytes(data: &[u8]) -> String {
     format!("0x[{}]", written.join(", "))
 }
 
-/// `go`, a member walking a `Bytes` to its end, as the projection out of its group a call names it by.
-const WALK: &str = "#{node = Rec, descends = true} (let go: (b: #BytesType) -> #NatType = (b: #BytesType) => #{goal = #NatType} match b | 0x[] => 0 | 0x[h, ..t] => go(t) end; go)";
-
-/// `member`, which descends from `n` to its zero case, answering `${zero}` at `${result}` there and `${step}` at each successor over `pred`, as the projection out of its group a call names it by.
-const DESCENT: &str = "#{node = Rec, descends = true} (let member: (n: #NatType) -> ${result} = (n: #NatType) => #{goal = ${result}} match n | 0 => ${zero} | pred + 1 => ${step} end; member)";
+/// The recursions the differential fixture calls: `/walk`, over a `Bytes` to its end; `/count`, whose cons arm combines the call at the tail; `/fold`, which threads an accumulator; `/countdown`, over a number; and `/past`, whose result is a function.
+const RECURSIONS: &str = "
+#{node = Rec, descends = true}
+let /walk: (b: #BytesType) -> #NatType = (b: #BytesType) => #{goal = #NatType} match b | 0x[] => 0 | 0x[h, ..t] => /walk(t) end;
+#{node = Rec, descends = true}
+let /count: (b: #BytesType) -> #NatType = (b: #BytesType) => #{goal = #NatType} match b | 0x[] => 0 | 0x[h, ..t] => #NatAdd(/count(t), 1) end;
+#{node = Rec, descends = true}
+let /fold: (acc: #NatType, b: #BytesType) -> #NatType = (acc: #NatType, b: #BytesType) => #{goal = #NatType} match b | 0x[] => acc | 0x[h, ..t] => /fold(#NatAdd(acc, #ByteToNat(h)), t) end;
+#{node = Rec, descends = true}
+let /countdown: (n: #NatType) -> #NatType = (n: #NatType) => #{goal = #NatType} match n | 0 => 0 | pred + 1 => /countdown(pred) end;
+#{node = Rec, descends = true}
+let /past: (n: #NatType) -> (x: #NatType) -> #NatType = (n: #NatType) => #{goal = (x: #NatType) -> #NatType} match n | 0 => (x: #NatType) => x | pred + 1 => (x: #NatType) => /past(pred)(x) end;
+";
 
 /// The family the differential fixture matches over, whose entry says which payloads of a constructor are proofs.
 const FAMILY: &str = "induct /E: pub Type\n| none()\n| some(a: #NatType)\nend";
@@ -104,17 +112,11 @@ const FAMILY: &str = "induct /E: pub Type\n| none()\n| some(a: #NatType)\nend";
 /// Both demands are asked because the plain one is where the machine and the strategy can disagree, on the forced-then-plain terms below: a `rec` block both evaluators leave unopened at a plain demand is compared there but reaches nothing.
 #[test]
 fn the_closed_machine_agrees_with_the_strategy() {
-    let non_tail = fill!(
-        "#{node = Rec, descends = true} (let count: (b: #BytesType) -> #NatType = (b: #BytesType) => #{goal = #NatType} match b | 0x[] => 0 | 0x[h, ..t] => #NatAdd(count(t), 1) end; count(${bytes}))",
-        bytes = bytes(&[7; 40])
-    );
+    let non_tail = fill!("/count(${bytes})", bytes = bytes(&[7; 40]));
 
-    let tail_fold = fill!(
-        "#{node = Rec, descends = true} (let go: (acc: #NatType, b: #BytesType) -> #NatType = (acc: #NatType, b: #BytesType) => #{goal = #NatType} match b | 0x[] => acc | 0x[h, ..t] => go(#NatAdd(acc, #ByteToNat(h)), t) end; go(0, ${bytes}))",
-        bytes = bytes(&[3; 40])
-    );
+    let tail_fold = fill!("/fold(0, ${bytes})", bytes = bytes(&[3; 40]));
 
-    let countdown = "#{node = Rec, descends = true} (let member: (n: #NatType) -> #NatType = (n: #NatType) => #{goal = #NatType} match n | 0 => 0 | pred + 1 => member(pred) end; member(9))";
+    let countdown = "/countdown(9)";
 
     let beta_zeta = "((x: #NatType, y: #NatType) => let y: #NatType = #NatAdd(x, 3); y)(2, 0)";
 
@@ -124,15 +126,11 @@ fn the_closed_machine_agrees_with_the_strategy() {
 
     let induct = "#{goal = #NatType, cases = {family = /E}} match #{node = Variant} /E/some(#NatAdd(40, 2)) | none() => 0 | some(a) => a end";
 
-    // A run that forces a *bare* member selection and then asks a plain demand for a call on the same member. Both demands are exercised in one term, so that one run records at the first and is probed at the second: the `let` value is an intrinsic operand, which is forced, and its tail is an ordinary application, which must come back folded. Keyed on the term alone, the memo would answer a projection recorded at the forced demand to the plain probe, and the machine would run the whole fold where the strategy stops at the folded spelling.
-    let call = fill!("(${go})(${bytes})", go = WALK, bytes = bytes(&[1, 2, 3]));
-    let forced_then_plain = fill!(
-        "(let x: #NatType = #NatAdd(${go}, 1); ${call})",
-        go = WALK,
-        call
-    );
+    // A run that forces a *bare* member and then asks a plain demand for a call on the same member. Both demands are exercised in one term, so that one run records at the first and is probed at the second: the `let` value is an intrinsic operand, which is forced, and its tail is an ordinary application, which must come back folded. Keyed on the term alone, the memo would answer a projection recorded at the forced demand to the plain probe, and the machine would run the whole fold where the strategy stops at the folded spelling.
+    let call = fill!("/walk(${bytes})", bytes = bytes(&[1, 2, 3]));
+    let forced_then_plain = fill!("(let x: #NatType = #NatAdd(/walk, 1); ${call})", call);
 
-    // The same order through a call and through a match rather than a bare selection: the `let` value's operand is forced, so the call — or the match whose arm is the call — is remembered with the value the fold computes, and the tail asks the same term plainly, where the folded call is the answer. Keyed on the term alone, the memo would serve the forced value.
+    // The same order through a call and through a match rather than a bare name: the `let` value's operand is forced, so the call — or the match whose arm is the call — is remembered with the value the fold computes, and the tail asks the same term plainly, where the folded call is the answer. Keyed on the term alone, the memo would serve the forced value.
     let forced_then_plain_through = |subject: &str| {
         fill!(
             "(let x: #NatType = #NatAdd(${subject}, 1); ${subject})",
@@ -144,19 +142,8 @@ fn the_closed_machine_agrees_with_the_strategy() {
         call
     );
 
-    // A group whose one member never mentions itself: opening its tail reduces past the projection to the member's own value, so what the head exposes is a `Func` and the application is ordinary beta. The machine takes it from the apply arm, the strategy through `expose_rec_tail`.
-    let dissolved_group = "(#{node = Rec, descends = true} (let unused: (n: #NatType) -> #NatType = (n: #NatType) => n; (n: #NatType) => n))(2)";
-
     // A member whose result is a function, called past its own parameters: `f(2)(3)` is the call `f(2)` applied to `3`. The plain demand stops at the folded spine, and the forced one reaches through it to the call — which a head frame evaluating its head at the plain demand would hand back unforced while the strategy unfolds it.
-    let past_parameters = fill!(
-        "(${member})(2)(3)",
-        member = fill!(
-            DESCENT,
-            result = "(x: #NatType) -> #NatType",
-            zero = "(x: #NatType) => x",
-            step = "(x: #NatType) => member(pred)(x)"
-        )
-    );
+    let past_parameters = "/past(2)(3)";
 
     // The same call demanded plainly and then forced, in one run: the `let` value is instantiated at the plain demand, where the folded spine is the answer, and the tail's operand is forced. A forced probe reads the plain table as well, so the memo's guard must recognize the spine as folded and decline to record it — read one application deep, it would record the spine and serve it to the forced probe, and the sum would stick on it.
     let plain_then_forced = fill!(
@@ -170,10 +157,9 @@ fn the_closed_machine_agrees_with_the_strategy() {
 
     for term in [
         chain(64),
-        term(dissolved_group),
         term(forwarded_under_its_mark),
         term(forwarded_across_a_mark),
-        term(&past_parameters),
+        term(past_parameters),
         term(&plain_then_forced),
         term(&non_tail),
         term(&tail_fold),
@@ -187,9 +173,11 @@ fn the_closed_machine_agrees_with_the_strategy() {
         term(&forced_then_plain_through(&matched_call)),
     ] {
         let mut machined = certifier();
-        declared(&mut machined, FAMILY);
         let mut strategy = strategy_certifier();
-        declared(&mut strategy, FAMILY);
+        for certifier in [&mut machined, &mut strategy] {
+            declared(certifier, FAMILY);
+            declared(certifier, RECURSIONS);
+        }
 
         assert_eq!(
             machined.reduce_forced(term.clone()),
@@ -199,9 +187,11 @@ fn the_closed_machine_agrees_with_the_strategy() {
 
         // The plain demand is a separate contract, not a weaker reading of the one above: it is where a folded recursive spelling is the answer rather than a step on the way to one, so a machine that unfolds here computes a value the strategy never offers. Asking only the forced demand would leave that whole half of the machine uncompared.
         let mut machined = certifier();
-        declared(&mut machined, FAMILY);
         let mut strategy = strategy_certifier();
-        declared(&mut strategy, FAMILY);
+        for certifier in [&mut machined, &mut strategy] {
+            declared(certifier, FAMILY);
+            declared(certifier, RECURSIONS);
+        }
 
         assert_eq!(
             machined.reduce(term.clone()),
@@ -223,18 +213,23 @@ fn the_closed_machine_reads_runs_past_the_fusion_cap_as_the_strategy_does() {
     );
     let total = 65 * 0x0F + 0x55 + 66 * 0xAA;
 
-    let candidate = term(&fill!(
-        "#{node = Rec, descends = true} (let sum: (b: #BytesType) -> #NatType = (b: #BytesType) => #{goal = #NatType} match b | 0x[] => 0 | 0x[h, ..t] => #NatAdd(#ByteToNat(h), sum(t)) end; sum(${spelled}))",
-        spelled
-    ));
+    let holding = |mut certifier: Certifier<'static>| {
+        declared(
+            &mut certifier,
+            "#{node = Rec, descends = true}\nlet /sum: (b: #BytesType) -> #NatType = (b: #BytesType) => #{goal = #NatType} match b | 0x[] => 0 | 0x[h, ..t] => #NatAdd(#ByteToNat(h), /sum(t)) end;",
+        );
+
+        certifier
+    };
+    let candidate = term(&fill!("/sum(${spelled})", spelled));
     assert_eq!(
-        certifier().reduce_forced(candidate.clone()),
+        holding(certifier()).reduce_forced(candidate.clone()),
         Ok(term(&total.to_string())),
         "the machine reads the bytes the runs spell",
     );
     assert_eq!(
-        certifier().reduce_forced(candidate.clone()),
-        strategy_certifier().reduce_forced(candidate),
+        holding(certifier()).reduce_forced(candidate.clone()),
+        holding(strategy_certifier()).reduce_forced(candidate),
         "the machine and the strategy agree",
     );
 }
@@ -275,23 +270,25 @@ fn declare_g(certifier: &mut Certifier) {
         .expect("declared once");
 }
 
-/// [`DESCENT`] at `Nat` from `3`, answering `0` at zero and `step` at each successor.
-fn descending(step: &str) -> Term {
-    term(&fill!(
-        "(${member})(3)",
-        member = fill!(DESCENT, result = "#NatType", zero = "0", step)
-    ))
+/// `/member`, which descends from `n` to its zero case, answering `${zero}` at `${result}` there and `${step}` at each successor over `pred`.
+const DESCENT: &str = "#{node = Rec, descends = true}\nlet /member: (n: #NatType) -> ${result} = (n: #NatType) => #{goal = ${result}} match n | 0 => ${zero} | pred + 1 => ${step} end;";
+
+/// `/member` ([`DESCENT`]) at `Nat`, answering `0` at zero and `step` at each successor.
+fn descending(step: &str) -> String {
+    fill!(DESCENT, result = "#NatType", zero = "0", step)
 }
 
 /// The differential's case of a recursive step that applies a head outside the group to the folded call: `member(3)` with `member(n) = match n | 0 => 0 | pred => g(member(pred))` and `g` opaque. The strategy's `force` keeps the folded spelling wherever the reduct still names the member, and the machine's guard reads the stuck application as neutral the same way, so both hand back `member(3)` rather than one of them `g(member(2))`. Asked apart from the loop above because `g` needs a declaration in both certifiers.
 #[test]
 fn the_closed_machine_folds_a_call_under_an_opaque_head_as_the_strategy_does() {
-    let call = descending("/g(member(pred))");
+    let call = term("/member(3)");
 
     let mut machined = certifier();
-    declare_g(&mut machined);
     let mut strategy = strategy_certifier();
-    declare_g(&mut strategy);
+    for certifier in [&mut machined, &mut strategy] {
+        declare_g(certifier);
+        declared(certifier, &descending("/g(/member(pred))"));
+    }
 
     assert_eq!(
         machined.reduce_forced(call.clone()),
@@ -347,16 +344,18 @@ fn the_closed_machine_folds_a_call_restuck_under_a_reached_head_as_the_strategy_
     };
 
     for (label, step) in [
-        ("wrap", "/wrap(member(pred))"),
-        ("plus one", "#NatAdd(/g(member(pred)), 1)"),
-        ("twice", "/g(/g(member(pred)))"),
+        ("wrap", "/wrap(/member(pred))"),
+        ("plus one", "#NatAdd(/g(/member(pred)), 1)"),
+        ("twice", "/g(/g(/member(pred)))"),
     ] {
-        let call = descending(step);
+        let call = term("/member(3)");
 
         let mut machined = certifier();
-        declare(&mut machined);
         let mut strategy = strategy_certifier();
-        declare(&mut strategy);
+        for certifier in [&mut machined, &mut strategy] {
+            declare(certifier);
+            declared(certifier, &descending(step));
+        }
 
         assert_eq!(
             machined.reduce_forced(call.clone()),
@@ -378,7 +377,7 @@ fn the_closed_machine_keeps_the_last_call_its_stuck_form_names_as_the_strategy_d
             "#{node = Rec, descends = true}\nlet /pick: (n: #NatType, value: #NatType) -> #NatType = (n: #NatType, value: #NatType) => #{goal = #NatType} match n | 0 => value | pred + 1 => /pick(pred, value) end;",
         );
     };
-    let straight = "#{goal = #NatType} match n | 0 => #{goal = #NatType} match /g(0) | 0 => 0 | pred + 1 => member(pred) end | pred + 1 => member(pred) end";
+    let straight = "#{goal = #NatType} match n | 0 => #{goal = #NatType} match /g(0) | 0 => 0 | pred + 1 => /member(pred) end | pred + 1 => /member(pred) end";
 
     for (label, body) in [
         ("its own answer", straight.to_string()),
@@ -387,25 +386,25 @@ fn the_closed_machine_keeps_the_last_call_its_stuck_form_names_as_the_strategy_d
             fill!("/pick(0, ${straight})", straight),
         ),
     ] {
-        let member = fill!(
-            "#{node = Rec, descends = true} (let member: (n: #NatType) -> #NatType = (n: #NatType) => ${body}; member)",
-            body,
-        );
-        let call = term(&fill!("(${member})(3)", member = member.as_str()));
+        let call = term("/member(3)");
 
         let mut machined = certifier();
-        declare(&mut machined);
         let mut strategy = strategy_certifier();
-        declare(&mut strategy);
+        for certifier in [&mut machined, &mut strategy] {
+            declare(certifier);
+            declared(
+                certifier,
+                &fill!(
+                    "#{node = Rec, descends = true}\nlet /member: (n: #NatType) -> #NatType = (n: #NatType) => ${body};",
+                    body
+                ),
+            );
+        }
 
         let kept = machined
             .reduce_forced(call.clone())
             .expect("the machine reduces");
-        assert_eq!(
-            kept,
-            term(&fill!("(${member})(0)", member = member.as_str())),
-            "{label}"
-        );
+        assert_eq!(kept, term("/member(0)"), "{label}");
         assert_eq!(
             Ok(kept),
             strategy.reduce_forced(call),
@@ -433,17 +432,21 @@ fn a_host_calls_operands_are_left_as_the_strategy_leaves_them() {
     );
 }
 
-/// A fold over the list `${items}`, at `${result}`, from the call `member(3)` of a [`DESCENT`] at `${result}` that answers `${zero}` at zero and the call at the predecessor at each successor, by a step that hands its accumulator back: `member(n)` is `${zero}` for every `n`.
-const FOLDED: &str = "#ListFold(#NatType, ${result}, #List(#NatType, [${items}]), (${member})(3), (item: #NatType, acc: ${result}) => acc)";
-
-/// [`FOLDED`] over `items`, at `result` with `zero` at zero.
-fn folded(items: &str, result: &str, zero: &str) -> String {
+/// A fold over the list `items`, at `result`, from the call `/member(3)` of a [`DESCENT`] that answers `result` ([`handing_down`]), by a step that hands its accumulator back.
+fn folded(items: &str, result: &str) -> String {
     fill!(
-        FOLDED,
+        "#ListFold(#NatType, ${result}, #List(#NatType, [${items}]), /member(3), (item: #NatType, acc: ${result}) => acc)",
         items,
-        result,
-        member = fill!(DESCENT, result, zero, step = "member(pred)")
+        result
     )
+}
+
+/// `/member` ([`DESCENT`]) at `result`, answering `zero` at zero and the call at the predecessor at each successor, so `zero` at every number, declared to `certifier`.
+fn handing_down(certifier: &mut Certifier, result: &str, zero: &str) {
+    declared(
+        certifier,
+        &fill!(DESCENT, result, zero, step = "/member(pred)"),
+    );
 }
 
 /// **An operand a fold reads plainly is read plainly under the machine as under the strategy.**
@@ -453,10 +456,13 @@ fn folded(items: &str, result: &str, zero: &str) -> String {
 /// The term is a closed one, so which evaluator takes it is not the caller's choice: the machine's gate decides it, and the machine's own documentation is what this holds — a closed term has one value at a demand, "evaluated by the machine inside an arm and by the recursive strategy outside it, it would reach the same value spelled two ways, and a remembered reduct, or a solution spelled from one, would follow which of the two was asked first".
 #[test]
 fn an_operand_a_fold_reads_plainly_is_not_served_its_forced_value() {
-    let fold = term(&folded("", "#NatType", "0"));
+    let fold = term(&folded("", "#NatType"));
 
     let mut machined = certifier();
     let mut strategy = strategy_certifier();
+    for certifier in [&mut machined, &mut strategy] {
+        handing_down(certifier, "#NatType", "0");
+    }
 
     assert_eq!(
         machined.reduce(fold.clone()),
@@ -473,13 +479,19 @@ fn a_match_or_a_projection_forces_what_an_intrinsic_answers() {
     let pair = "{first: #NatType, second: #NatType}";
     let matched = term(&fill!(
         "#{goal = #NatType} match ${folded} | 0 => 7 | pred + 1 => 9 end",
-        folded = folded("5", "#NatType", "0")
+        folded = folded("5", "#NatType")
     ));
-    let projected = term(&fill!("${folded}.0", folded = folded("5", pair, "(0, 1)")));
+    let projected = term(&fill!("${folded}.0", folded = folded("5", pair)));
 
-    for (label, candidate) in [("the match", &matched), ("the projection", &projected)] {
+    for (label, candidate, result, zero) in [
+        ("the match", &matched, "#NatType", "0"),
+        ("the projection", &projected, pair, "(0, 1)"),
+    ] {
         let mut machined = certifier();
         let mut strategy = strategy_certifier();
+        for certifier in [&mut machined, &mut strategy] {
+            handing_down(certifier, result, zero);
+        }
         assert_eq!(
             machined.reduce(candidate.clone()),
             strategy.reduce(candidate.clone()),
@@ -492,6 +504,7 @@ fn a_match_or_a_projection_forces_what_an_intrinsic_answers() {
         );
     }
     let mut machined = certifier();
+    handing_down(&mut machined, "#NatType", "0");
     assert_eq!(
         machined.reduce(matched),
         Ok(term("7")),

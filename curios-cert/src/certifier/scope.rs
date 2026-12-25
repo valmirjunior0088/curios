@@ -173,7 +173,6 @@ pub struct LetBound {
     pub written: Term,
     /// What it stands for, by value — which names a variable exactly where a solution for that variable moves it.
     pub value: Term,
-    pub encloses_partial: bool,
     /// Whether an arm's index inversion bound it, which a binding again keeps.
     pub solved: bool,
 }
@@ -183,12 +182,8 @@ struct Local {
     name: Free,
     /// What it was opened at, by value.
     type_: Term,
-    /// What a `let` bound it to — `None` for a binder that stands for nothing: a parameter, a payload, a member under check, which reduction alone unfolds where its group descends (`Calls::member_value`), or a member of a group that does not, in the group's tail. Typing walks a `let`'s tail over such a local; whatever reads a term for more than its type reads this in its place ([`Scope::by_value`]).
+    /// What a `let` bound it to — `None` for a binder that stands for nothing: a parameter, a payload, or a member under check, which reduction alone unfolds where its group descends (`Calls::member_value`). Typing walks a `let`'s tail over such a local; whatever reads a term for more than its type reads this in its place ([`Scope::by_value`]).
     value: Option<Value>,
-    /// Whether what it stands for encloses a group that does not descend: a `let`'s value whose check enclosed one, or that names a local that does, or a member of such a group, which stands for nothing in the group's tail. A shadow bears the mark of the binder it shadows, since a re-typing or a binding again is the same variable.
-    partial: bool,
-    /// Whether what a proof position reads it as encloses a group that does not descend ([`Scope::names_partial_in_proof`]): as [`Local::partial`], but through a local the program computes before the proof, which such a position reads by its name, a value, and which so encloses nothing.
-    partial_in_proof: bool,
     /// Where the binder of the same name this one shadows sits, for [`Scope::retract`] to put back.
     shadowed: Option<usize>,
     /// Which opening this is, counted over the whole walk — what a [`Prefix`] names.
@@ -205,8 +200,6 @@ pub struct Scope {
     innermost: HashMap<Free, usize>,
     /// How many of the binders in scope a `let` bound.
     bound: usize,
-    /// How many of the binders in scope bear [`Local::partial`].
-    partial: usize,
     /// The case equations of the arms currently being checked, innermost last: within an arm, the scrutinee expression *is* the case's value, definitionally — the built-in face of the convoy pattern, which is how the elaborator's refinement store reads inside an arm. The reducer consults these at stuck heads.
     refinements: Vec<Refinement>,
     /// The equations withheld, when any is: for the duration of one settlement, or of one question asked in a settlement's view — see [`Scope::hide_refinements_from`] and [`Scope::mask_refinement`].
@@ -220,24 +213,13 @@ pub struct Scope {
 }
 
 impl Scope {
-    /// Open a binder that stands for nothing: bring `name : type_` into scope for the walk in progress, answering whether that re-types a binder already in scope — an arm re-assumes a local at its specialized type, and the shadow is what a lookup finds for as long as the arm stands, which changes what a term naming it is typed at. `partial` says it is a member of a group that does not descend, opened in the group's tail.
-    pub fn assume(&mut self, name: &Free, type_: &Term, partial: bool) -> bool {
-        self.open(name, type_, None, [partial; 2])
+    /// Open a binder that stands for nothing: bring `name : type_` into scope for the walk in progress, answering whether that re-types a binder already in scope — an arm re-assumes a local at its specialized type, and the shadow is what a lookup finds for as long as the arm stands, which changes what a term naming it is typed at.
+    pub fn assume(&mut self, name: &Free, type_: &Term) -> bool {
+        self.open(name, type_, None)
     }
 
-    /// Open a `let`'s binder: bring `name : type_` into scope standing for `value`, which the caller has checked at `type_` where the `let` stands — `encloses_partial` saying that check enclosed a group that does not descend. Answers as [`Scope::assume`] does, an arm binding a local again at the value its solution gives it.
-    pub fn bind(
-        &mut self,
-        name: &Free,
-        type_: &Term,
-        value: &Term,
-        encloses_partial: bool,
-        solved: bool,
-    ) -> bool {
-        let partial = [
-            encloses_partial || self.names_partial(value),
-            encloses_partial || self.names_partial_in_proof(value),
-        ];
+    /// Open a `let`'s binder: bring `name : type_` into scope standing for `value`, which the caller has checked at `type_` where the `let` stands. Answers as [`Scope::assume`] does, an arm binding a local again at the value its solution gives it.
+    pub fn bind(&mut self, name: &Free, type_: &Term, value: &Term, solved: bool) -> bool {
         let value = Value {
             term: self.by_value(value),
             graded: self.graded(value),
@@ -247,7 +229,7 @@ impl Scope {
             computed: false,
         };
 
-        self.open(name, type_, Some(value), partial)
+        self.open(name, type_, Some(value))
     }
 
     /// Mark the innermost local called `name`, a `let` just bound, as one the program computes before the tail ([`Value::computed`]).
@@ -258,31 +240,19 @@ impl Scope {
         }
     }
 
-    /// The type is held by value, so everything that reads a local's type — a variable's typing, the arm rule's re-typing — reads the type it reads where a `let` is substituted. `[partial, partial_in_proof]` are [`Local::partial`] and [`Local::partial_in_proof`].
-    fn open(
-        &mut self,
-        name: &Free,
-        type_: &Term,
-        value: Option<Value>,
-        [partial, partial_in_proof]: [bool; 2],
-    ) -> bool {
+    /// The type is held by value, so everything that reads a local's type — a variable's typing, the arm rule's re-typing — reads the type it reads where a `let` is substituted.
+    fn open(&mut self, name: &Free, type_: &Term, value: Option<Value>) -> bool {
         let type_ = self.by_value(type_);
         let shadowed = self.innermost.insert(*name, self.locals.len());
         if let Some(at) = shadowed {
             self.step_aside_from(self.locals[at].opening);
         }
-        let partial = partial || shadowed.is_some_and(|at| self.locals[at].partial);
-        let partial_in_proof =
-            partial_in_proof || shadowed.is_some_and(|at| self.locals[at].partial_in_proof);
         self.openings += 1;
         self.bound += usize::from(value.is_some());
-        self.partial += usize::from(partial);
         self.locals.push(Local {
             name: *name,
             type_,
             value,
-            partial,
-            partial_in_proof,
             shadowed,
             opening: self.openings,
             proof: None,
@@ -359,28 +329,6 @@ impl Scope {
         self.local(name).is_some_and(|local| local.value.is_none())
     }
 
-    /// Whether `term` names a local that stands for something enclosing a group that does not descend ([`Local::partial`]): what a type position asks, since the checkers reduce a type reading each local by value.
-    pub fn names_partial(&self, term: &Term) -> bool {
-        self.partial != 0
-            && term.has_local_free()
-            && term
-                .mentions()
-                .locals()
-                .any(|name| self.local(name).is_some_and(|local| local.partial))
-    }
-
-    /// Whether `term` names a local that, as a proof position reads it, stands for something enclosing a group that does not descend ([`Local::partial_in_proof`]): [`Scope::names_partial`] but for a local the program computes before the proof, which such a position reads by its name, a value ([`Scope::recorded`]): what it encloses runs before the proof, never in it.
-    pub fn names_partial_in_proof(&self, term: &Term) -> bool {
-        self.partial != 0
-            && term.has_local_free()
-            && term.mentions().locals().any(|name| {
-                self.local(name).is_some_and(|local| {
-                    local.partial_in_proof
-                        && !local.value.as_ref().is_some_and(|value| value.computed)
-                })
-            })
-    }
-
     /// The `let`-bound locals in scope, outermost first. A name bound twice is reported once, at its innermost binding.
     pub fn bound_locals(&self) -> Vec<LetBound> {
         self.locals
@@ -394,7 +342,6 @@ impl Scope {
                     type_: local.type_.clone(),
                     written: value.written.clone(),
                     value: value.term.clone(),
-                    encloses_partial: local.partial,
                     solved: value.solved,
                 })
             })
@@ -821,7 +768,6 @@ impl Scope {
         let mut retyped = false;
         for local in self.locals.drain(mark.locals..).rev() {
             self.bound -= usize::from(local.value.is_some());
-            self.partial -= usize::from(local.partial);
             match local.shadowed {
                 Some(at) => {
                     // The shadow of a binder that stands for nothing is an arm's re-typing of it ([`Scope::assume`]), and a `let` bound again is read by value, so its type is read by no reduct.

@@ -3,7 +3,7 @@
 use {
     super::test_support::*,
     curios_analysis::{Circuit, CircuitCall, CircuitParam, CircuitPart, Undescended, undescended},
-    curios_core::{Build, CallMatrix, Free, Intrinsic, RecGroup, RecMember, Size, Subterm, Term},
+    curios_core::{Build, CallMatrix, Free, Intrinsic, RecGroup, RecMember, Size, Term},
 };
 
 /// A member of a group a test binds, its parameters all at `Nat` and so its result.
@@ -13,10 +13,9 @@ struct Member {
     body: Term,
 }
 
-/// The group `rec` binds `members` in.
+/// The group of `members`, the one they are bound in.
 fn group_of(members: Vec<Member>) -> RecGroup {
     let nat = || Term::intrinsic(Intrinsic::NatType);
-    let tail = Term::free_var(&members[0].name);
     let members = members
         .into_iter()
         .map(|Member { name, params, body }| {
@@ -31,10 +30,8 @@ fn group_of(members: Vec<Member>) -> RecGroup {
             }
         })
         .collect::<Vec<_>>();
-    let Subterm::Rec(block) = &*Term::rec(members, tail) else {
-        panic!("the fixture changed shape");
-    };
-    block.group().clone()
+
+    RecGroup::closing(members)
 }
 
 /// The part of `member` whose parameters are `params`, as a circuit names it.

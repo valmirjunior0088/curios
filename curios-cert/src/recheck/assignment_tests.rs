@@ -217,14 +217,11 @@ let /in_an_instance : (@A: Sort, a: A) -> A =
 /std/Bool/True/qed()
 "#;
 
-/// A group standing in a term of a declaration that leaves a sort binds none of its own: `loop` answers `A`, of which `a` is a value, a proof where the caller states `Prop`, and it does not descend; used at `Prop` at `True`, `/spin` is a proof of `True` by a recursion that never ends.
-const A_GROUP_INSIDE_A_TERM: &str = r#"
-#{universe_context = {quality_count = 1}}
+/// `/spin`, a recursion that leaves a sort, answers `A`, of which `a` is a value, a proof where the caller states `Prop`, and it does not descend; used at `Prop` at `True`, it is a proof of `True` by a recursion that never ends.
+const A_RECURSION_LEAVING_A_SORT: &str = r#"
+#{universe_context = {quality_count = 1}, node = Rec}
 let /spin : (@A: Sort, a: A, n: #NatType) -> A =
-    (@A: Sort, a: A, n: #NatType) =>
-        #{node = Rec}
-        (let loop: (k: #NatType) -> A = (k: #NatType) => loop(k);
-        loop(n));
+    (@A: Sort, a: A, n: #NatType) => (#{universes = {qualities = [Param(0)]}} /spin)(@A, a, n);
 (
     #{universes = {qualities = [Prop]}}
     /spin)(@#{node = InductType} /std/Bool/True(), /std/Bool/True/qed(), 0)
@@ -517,10 +514,10 @@ fn a_sort_no_declaration_binds_is_refused_at_every_route_before_any_judgment() {
     }
 }
 
-/// A group inside a term binds no sort of its own, and is read at each assignment with the declaration that holds it: at `Prop` its member is a proof's recursion, which owes the descent it does not make, and proof totality refuses `/spin` for a position that assignment alone records as a proof. Curios/Core alone writes it, since no block of a program holds a recursion.
+/// A recursion that leaves a sort is judged at each assignment of it: at `Prop` its member is a proof, which owes the descent it does not make, and is refused though at `Type` it stands.
 #[test]
-fn a_group_inside_a_term_is_judged_at_every_assignment_of_its_declarations_sorts() {
-    let verdicts = refusals(A_GROUP_INSIDE_A_TERM);
+fn a_recursion_is_judged_at_every_assignment_of_the_sorts_it_leaves() {
+    let verdicts = refusals(A_RECURSION_LEAVING_A_SORT);
 
     assert!(
         refuses(&verdicts, Some("spin"), |error| matches!(

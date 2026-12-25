@@ -40,8 +40,8 @@ use {
     curios_core::{
         Advance, Applications, Apply, Argument, Atom, Bound, Build, ClosedHost, ClosedMemo, Cost,
         Demand, Entry, Free, Func, FuncType, Global, Hearing, InductDecl, InductType, Intrinsic,
-        Metavar, Operand, Polarity, Probe, Proj, Quality, RecGroup, ReduceError, Reducer, Sort,
-        Struct, StructDecl, StructType, Subterm, Telescope, Term, Tuple, TupleType,
+        Member, Metavar, Operand, Polarity, Probe, Proj, Quality, RecursionAt, ReduceError,
+        Reducer, Sort, Struct, StructDecl, StructType, Subterm, Telescope, Term, Tuple, TupleType,
         UniverseConstraintOrigin, UniverseParam, Universes, Variance, Variant, accelerable,
         reduce_closed, universe_params, weak_head_value,
     },
@@ -136,6 +136,10 @@ fn solved_through(context: &Context, term: &Term) -> bool {
 ///
 /// **A reduct is handed over with its solved metavariables substituted.** A fold pairs by identity — a summand with a summand, a factor with a factor — and reduction opens nothing inside a stuck call, where an operator still reaches its concept through a witness metavariable of its own, solved and not yet spliced: two occurrences of `f(a + b)` are two terms until both are substituted. The certifier is handed substituted terms, so read as they stand the elaborator alone would refuse what a fold decides.
 impl Reducer for Context<'_> {
+    fn member(&self, name: &Global, universes: &Universes) -> Option<Member> {
+        self.member_at(name, universes)
+    }
+
     fn unfold_kept(&mut self, term: Term) -> Result<Term, ReduceError> {
         unfold_kept_call(self, term)
     }
@@ -233,6 +237,10 @@ impl WeakHeadHost for Context<'_> {
 ///
 /// Both methods are `typing`'s wrappers: they exist so a failure reaches the user as a placed diagnostic naming the offending term rather than as a bare `ReduceError`, which is precisely the split [`Driver::Error`] formalizes.
 impl Driver for Context<'_> {
+    fn member(&self, name: &Global, universes: &Universes) -> Option<Member> {
+        self.member_at(name, universes)
+    }
+
     type Error = Error;
 
     /// Plain reduction, as the seam asks: a shared analysis borrows no opinion of the elaborator's conversion through the term it reads. A call reduction kept is unfolded to the stuck `match` its unfolding is, the form every analysis reads a type in.
@@ -326,12 +334,12 @@ impl Driver for Context<'_> {
             .unwrap_or(0)
     }
 
-    fn held_kept(&self, group: &RecGroup) -> Option<Option<HeldHeads>> {
-        Context::held_kept(self, group)
+    fn held_kept(&self, recursion: &RecursionAt) -> Option<Option<HeldHeads>> {
+        Context::held_kept(self, recursion)
     }
 
-    fn keep_held(&mut self, group: RecGroup, held: Option<HeldHeads>) {
-        Context::keep_held(self, group, held);
+    fn keep_held(&mut self, recursion: RecursionAt, held: Option<HeldHeads>) {
+        Context::keep_held(self, recursion, held);
     }
 
     /// The vector the entry of `name` carries.
@@ -562,15 +570,13 @@ fn typed_parts<B: Bound>(telescope: Option<Telescope<B>>, parts: &[Term]) -> Vec
     typed
 }
 
-/// Force a `rec` group in WHNF position. The main loop treats a `Rec` node as a normal form, so an eliminator that demands its value unfolds it here and re-reduces, repeating if the opened tail is itself a `rec`. A non-productive group spins until the step budget runs out — exactly as a top-level `rec` does.
+/// Force a recursive call in WHNF position. The main loop treats one as a normal form, so an eliminator that demands its value unfolds it here and re-reduces, repeating if what it opens on is another. A non-productive recursion spins until the step budget runs out.
 ///
 /// The force either reaches a value some eliminator can absorb or keeps a call it unfolded. What it keeps is decided by whether an unfolding got anywhere, and there are three ways for it to have done so: a **head constructor** is progress by productivity, a reduct **free of the group** is progress by termination, and **another call** is progress by computation, its match taken apart. So of the calls it unfolds, the force keeps the last whose group the neutral form it ends on still names, and that form where it names none: what is discarded is the unfolding of the call kept, which is its body stuck at the call's arguments, and which a reader would read again on every path that reaches it where it reads the call once, by its group.
 ///
 /// Testing the head alone would conflate *neutral because stuck* with *neutral because that is the answer*: `go(0, acc)` reduces correctly to `acc`, and throwing that bare `Var` away would make the base case of any lemma about an accumulator unprovable in decided form. Testing occurrence alone would conflate *restuck* with *productive* and discard `cons(x, go(k, …))`. Each half is load-bearing over the fixed prelude, where thousands of decisions reach each arm.
 ///
 /// **Every group is asked alike**, the forced term's own and each one the chain reaches. Asking only whether the forced term's own comes back hands back the call the chain began with, whatever arms it took on the way: `rank(next(r), next(s))` is `rank(r, s)`, and handed back it would convert with nothing it computes to. The call kept is the first a force of it would unfold, so the rule is idempotent — `force(force(t)) = force(t)` — and what it decides is completeness, not whether the reducer stops; the budget spent per iteration already does that. The certifier's `force` keeps the same, and so does the closed machine, by a guard a call.
-///
-/// A block is kept where its tail is itself the stuck form. Where its tail reaches a call that sticks, that call is kept as any other is.
 ///
 /// A call of a definition the main loop kept (`kept_call`) is its own forced form, neutral as the stuck `match` it unfolds to is: a folded call, as `documentation/design/soundness/conversion-recurrence.md` states one.
 fn force_rec(context: &mut Context, term: Term) -> Result<Term, ReduceError> {
@@ -587,13 +593,13 @@ fn force_rec(context: &mut Context, term: Term) -> Result<Term, ReduceError> {
         if let Some(cached) = context.cached_forced(&term).or_else(|| {
             context
                 .cached_reduced(&term)
-                .filter(|cached| !cached.is_folded())
+                .filter(|cached| Reducer::called_member(context, cached).is_none())
         }) {
             return Ok(cached);
         }
         let entry = term.clone();
         let result = reduce_closed(context, term, Demand::Forced)?;
-        if !result.is_folded() {
+        if Reducer::called_member(context, &result).is_none() {
             context.remember_forced(entry, &result);
         }
 
@@ -608,7 +614,7 @@ fn force_rec(context: &mut Context, term: Term) -> Result<Term, ReduceError> {
     force(context, term)
 }
 
-/// Reduce to WHNF and then force a `rec` head: used wherever an eliminator (`match`/application/projection) demands a value, so an inner `rec` reduces just like a top-level one instead of staying stuck.
+/// Reduce to WHNF and then force a recursive call at its head: used wherever an eliminator (`match`/application/projection) demands a value.
 pub fn reduce_forced(context: &mut Context, term: Term) -> Result<Term, ReduceError> {
     let reduced = reduce(context, term)?;
     force_rec(context, reduced)
@@ -1135,6 +1141,10 @@ fn asked_scrutinee(
 struct Reading<'a, 's>(&'a mut Context<'s>);
 
 impl Reducer for Reading<'_, '_> {
+    fn member(&self, name: &Global, universes: &Universes) -> Option<Member> {
+        self.0.member_at(name, universes)
+    }
+
     fn unfold_kept(&mut self, term: Term) -> Result<Term, ReduceError> {
         Reducer::unfold_kept(self.0, term)
     }
@@ -1564,7 +1574,8 @@ pub fn kept_unfolding(context: &mut Context, term: &Term) -> Result<Option<Term>
     let Subterm::Apply(apply) = &**term else {
         return Ok(None);
     };
-    if !term.is_call() {
+    // A member's call is no call the main loop unfolded, and stands folded as it does everywhere.
+    if !term.is_call() || Reducer::called_member(context, term).is_some() {
         return Ok(None);
     }
     match unfold_rec_apply(context, apply.clone())? {
@@ -1577,9 +1588,9 @@ pub fn kept_unfolding(context: &mut Context, term: &Term) -> Result<Option<Term>
 ///
 /// `reduce` alone stops at the head: an inductive type's indices are not sub-reduced, so a concept-method projection standing in an index position — `Vec(Nat, Add/add(0, 1))`, spelled `Vec(Nat, (sys/witness~0).0(0, 1))` once resolution has picked the intrinsic witness — survives verbatim into a type-mismatch message. Normalizing the index collapses it to the value it denotes (`Vec(Nat, 1)`), or, when an operand is symbolic, to the underlying operator intrinsic (`Vec(Nat, n + m)`) the printer spells infix.
 ///
-/// Display-only and best-effort: the result is never fed back into the certifier, and an exhausted step budget propagates so callers can fall back to the un-normalized spelling. The binder-heavy stuck forms (`Rec`, `Match`) keep their WHNF shape rather than being reduced under their own binders — they seldom carry the arithmetic this targets, and opening every case arm buys a diagnostic nothing.
+/// Display-only and best-effort: the result is never fed back into the certifier, and an exhausted step budget propagates so callers can fall back to the un-normalized spelling. The binder-heavy stuck form, a `Match`, keeps their WHNF shape rather than being reduced under their own binders — they seldom carry the arithmetic this targets, and opening every case arm buys a diagnostic nothing.
 ///
-/// A name whose unfolding stalls at one of those forms keeps its name. `double(n)` over a `rec` unfolds to the folded call's canonical neutral — a `RecProj`-headed application — and a `match`-defined function applied to a variable unfolds to a stuck `Match`; the printer has no name for either, so it spells the whole body, a recursive group twice over, once per reference, and the reader's `n` is renamed against the binders the body brought in. The body says nothing the name does not, so the head stays as written and only the arguments normalize. A method's call is a name too: its head is the witness resolution picked, projected, which the report writes as the method's call by its path, so `Ord/ord(a, b)` at `Nat` stays as its reader wrote it where it would be spelled as `Nat`'s comparison, a `match` on `a < b`. A stuck call an arm built, headed by its group's projection where its author wrote the name, keeps its head for the same reason: normalized alone, the projection is forced to its member's body and the call is spelled as that body applied. A name whose unfolding reaches an operation of `/sys` the report's reader writes by no name keeps its name too (`unwritten_unfolding`): the reduct has no spelling where the reader stands, and a term with one such name is shown whole as the compiler holds it. A name that unfolds to something that *computed* — a literal, a constructor, a type former — still unfolds, which is what the witness-collapse and `2 + 3` fixtures in `curios/src/tests/runtime/diagnostic.rs` and `curios-pipeline/src/tests/diagnostic.rs` hold.
+/// A name whose unfolding stalls at one of those forms keeps its name. `double(n)` over a recursion unfolds to the folded call's canonical neutral — the member's application — and a `match`-defined function applied to a variable unfolds to a stuck `Match`; the printer has no name for either, so it spells the whole body, a recursive group twice over, once per reference, and the reader's `n` is renamed against the binders the body brought in. The body says nothing the name does not, so the head stays as written and only the arguments normalize. A method's call is a name too: its head is the witness resolution picked, projected, which the report writes as the method's call by its path, so `Ord/ord(a, b)` at `Nat` stays as its reader wrote it where it would be spelled as `Nat`'s comparison, a `match` on `a < b`. A stuck call an arm built, headed by its group's projection where its author wrote the name, keeps its head for the same reason: normalized alone, the projection is forced to its member's body and the call is spelled as that body applied. A name whose unfolding reaches an operation of `/sys` the report's reader writes by no name keeps its name too (`unwritten_unfolding`): the reduct has no spelling where the reader stands, and a term with one such name is shown whole as the compiler holds it. A name that unfolds to something that *computed* — a literal, a constructor, a type former — still unfolds, which is what the witness-collapse and `2 + 3` fixtures in `curios/src/tests/runtime/diagnostic.rs` and `curios-pipeline/src/tests/diagnostic.rs` hold.
 ///
 /// **A term is normalized once per display.** A report shows types elaboration built, and a type is a graph — sixty lines of `let`, each pairing the one before it with itself, state a type of sixty-one nodes — so a walk that normalized every occurrence would rebuild the type's tree, which no budget stops: a remembered reduct is free and a level is charged only where it is a new peak. Every position recurses through `normalize_known`, which keeps what this display has normalized. An answer stays true for the whole display, since the walk changes nothing a normal form reads — no definition, refinement or solution — and every term it is asked about is closed: a binder is opened to a fresh variable before its scope is entered, so two terms that are equal here denote the same thing.
 pub fn normalize(context: &mut Context, term: Term) -> Result<Term, ReduceError> {
@@ -1595,7 +1606,7 @@ pub fn normalize_whole(context: &mut Context, term: Term) -> Result<Term, Reduce
 struct Known {
     /// The closed terms it has normalized, each beside its normal form.
     terms: HashMap<Term, Term>,
-    /// Whether a name is kept where its unfolding says nothing a report's reader wrote ([`stalled_unfolding`], [`unwritten_unfolding`], [`unopened_block`]).
+    /// Whether a name is kept where its unfolding says nothing a report's reader wrote ([`stalled_unfolding`], [`unwritten_unfolding`]).
     folds: bool,
 }
 
@@ -1640,20 +1651,17 @@ fn normalize_level(
     term: Term,
 ) -> Result<Term, ReduceError> {
     let reduced = reduce_forced(context, term.clone())?;
-    if known.folds {
-        if stalled_unfolding(&term, &reduced) || unwritten_unfolding(context, &term, &reduced) {
-            return normalize_arguments(context, known, term);
-        }
-        if let Some(block) = unopened_block(context, &term, &reduced)? {
-            return Ok(block);
-        }
+    if known.folds
+        && (stalled_unfolding(&term, &reduced) || unwritten_unfolding(context, &term, &reduced))
+    {
+        return normalize_arguments(context, known, term);
     }
     let extent = reduced.extent();
 
     let inner = match Term::unwrap_or_clone(reduced) {
         Subterm::Apply(Apply { head, arguments }) => Subterm::Apply(Apply {
             // A folded recursive call reduction left standing keeps its head, as a name whose unfolding stalls keeps its name: normalized alone, the head is forced to its member's body, a lambda applied where it stands, and the refold after this walk names a group and no body.
-            head: match head.is_folded() {
+            head: match Reducer::called_member(context, &head).is_some() {
                 true => normalize_arguments(context, known, head)?,
                 false => normalize_known(context, known, head)?,
             },
@@ -1661,7 +1669,7 @@ fn normalize_level(
         }),
         // A folded call projected by a field keeps its head, as an applied one does.
         Subterm::Proj(Proj { head, field }) => Subterm::Proj(Proj {
-            head: match head.is_folded() {
+            head: match Reducer::called_member(context, &head).is_some() {
                 true => normalize_arguments(context, known, head)?,
                 false => normalize_known(context, known, head)?,
             },
@@ -1733,7 +1741,7 @@ fn normalize_level(
             intrinsic
                 .try_map(&mut |operand: &Term| normalize_known(context, known, operand.clone()))?,
         ),
-        // Leaves (`Type`/`Prop`/`Var`, and an `Intrinsic`, which already carries reduced operands) and the binder-heavy stuck forms (`Let`/`Rec`/`Match`) keep their weak-head normal shape. A stuck `Instance` is both at once: its head is a variable or an already-stuck projection, so there is nothing under it to normalize.
+        // Leaves (`Type`/`Prop`/`Var`, and an `Intrinsic`, which already carries reduced operands) and the binder-heavy stuck forms (`Let`/`Match`) keep their weak-head normal shape. A stuck `Instance` is both at once: its head is a variable or an already-stuck projection, so there is nothing under it to normalize.
         other => other,
     };
 
@@ -1789,12 +1797,12 @@ fn named(head: &Term) -> bool {
     }
 }
 
-/// Whether reducing `written` to `reduced` only unfolded a name ([`named`]) into one of the binder-heavy stuck forms — a folded recursive call or recursive group, a stuck `match`, a lambda or a `let`, bare or at the head of an application. `double(n)` over a `rec` is the paradigm: the name unfolds to the folded call's canonical neutral, which spells as the whole group and says nothing the name did not; and `Ord/ord(a, b)` at `Nat` unfolds to `Nat`'s comparison, a `match` on `a < b` its reader never wrote. [`normalize`] keeps the name for display.
+/// Whether reducing `written` to `reduced` only unfolded a name ([`named`]) into one of the binder-heavy stuck forms — a folded recursive call, a stuck `match`, a lambda or a `let`, bare or at the head of an application. `double(n)` over a `rec` is the paradigm: the name unfolds to the folded call's canonical neutral, which spells as the whole group and says nothing the name did not; and `Ord/ord(a, b)` at `Nat` unfolds to `Nat`'s comparison, a `match` on `a < b` its reader never wrote. [`normalize`] keeps the name for display.
 fn stalled_unfolding(written: &Term, reduced: &Term) -> bool {
     named(applied_head(written))
         && matches!(
             &**applied_head(reduced),
-            Subterm::Rec(_) | Subterm::Match(_) | Subterm::Func(_) | Subterm::Let(_)
+            Subterm::Match(_) | Subterm::Func(_) | Subterm::Let(_)
         )
 }
 
@@ -1830,26 +1838,6 @@ pub fn writes_operation<T: IntrinsicOperand>(context: &Context, operation: &Intr
         | IntrinsicForm::List(_) => true,
         IntrinsicForm::Handle(_) => false,
     }
-}
-
-/// The block of a recursive group `written` is in weak-head form, where `reduced` is headed by a member of that group and the group does not descend: no reduction unfolds the member, so all opening the block did was spell its whole group where the block's tail writes a name. `let f(n: Nat) -> Nat => f(n) + 1; f(u)` is the paradigm. [`normalize`] keeps the block for display.
-fn unopened_block(
-    context: &mut Context,
-    written: &Term,
-    reduced: &Term,
-) -> Result<Option<Term>, ReduceError> {
-    let looping = applied_head(reduced)
-        .as_rec_proj()
-        .is_some_and(|(group, _)| !group.descends());
-    if !looping {
-        return Ok(None);
-    }
-    let block = reduce(context, written.clone())?;
-
-    Ok(match &*block {
-        Subterm::Rec(rec) if rec.as_proj().is_none() => Some(block),
-        _ => None,
-    })
 }
 
 /// [`normalize`] with the head held as written: the arguments are normalized, the name is not unfolded.

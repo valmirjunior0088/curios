@@ -102,19 +102,6 @@ fn a_reader_records_no_position() {
     assert!(certifier.take_checked().positions.is_empty());
 }
 
-/// Nor does a walk take what a reader typed: `rec f(n : Nat) -> Nat = f(n)` does not descend and owes no descent, and a reader types it recording no call, so the walk that types it afterwards types it again and grades the call. The reader counts no group, and the walk, which types it again, counts it among those that do not descend, with the memos on as with them off.
-#[test]
-fn a_walk_types_again_what_a_reader_typed() {
-    let group = term("#{node = Rec} (let f: (n: #NatType) -> #NatType = (n: #NatType) => f(n); f)");
-
-    for mut certifier in [certifier(), Certifier::uncached(100_000, SYNTAX)] {
-        assert!(certifier.read(|reader| reader.infer(&group)).is_ok());
-        assert_eq!(certifier.partial_groups(), 0);
-        assert!(infer(&mut certifier, &group).is_ok());
-        assert_eq!(certifier.partial_groups(), 1);
-    }
-}
-
 /// A case stands for its value inside its arm, as the arm is checked under it, and nowhere after: a variable scrutinee bound to the value, and an expression's equation recorded.
 #[test]
 fn a_case_stands_for_its_value_within_its_arm() {
@@ -302,9 +289,11 @@ fn a_reader_is_handed_no_arm_the_check_may_have_withdrawn() {
 #[test]
 fn a_question_that_outruns_its_budget_is_refused_and_leaves_the_readers_own() {
     let mut certifier = Certifier::new(20_000, SYNTAX);
-    let counted = term(
-        "(#{node = Rec, descends = true} (let down: (n: #NatType) -> #BoolType = (n: #NatType) => #{goal = #BoolType} match n | 0 => false | pred + 1 => down(pred) end; down(50000)))",
+    declared(
+        &mut certifier,
+        "#{node = Rec, descends = true}\nlet /down: (n: #NatType) -> #BoolType = (n: #NatType) => #{goal = #BoolType} match n | 0 => false | pred + 1 => /down(pred) end;",
     );
+    let counted = term("/down(50000)");
     let (goal, other) = (term("#NatType"), term("true"));
 
     certifier.read(|reader| {

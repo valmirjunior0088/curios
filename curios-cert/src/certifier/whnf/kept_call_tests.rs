@@ -5,7 +5,7 @@ use {
     crate::{test_support::*, *},
     curios_analysis::test_support::*,
     curios_common::fill,
-    curios_core::{Cost, RecGroup, Reducer, Term, looks},
+    curios_core::{Cost, RecursionAt, Reducer, Term, looks},
     std::fmt::Write,
 };
 
@@ -50,6 +50,9 @@ let /both: (n: #NatType) -> #NatType =
     (n: #NatType) => /each(/both, n);
 "#;
 
+/// `/stuck`, a number whose recursion does not descend, so nothing unfolds it and a match on it is stuck.
+const STUCK: &str = "#{node = Rec}\nlet /stuck: #NatType = /stuck;";
+
 /// `term` forced, and what forcing hands back forced again, which is the same.
 fn forced(certifier: &mut Certifier, term: &Term) -> Term {
     let kept = certifier
@@ -64,9 +67,9 @@ fn forced(certifier: &mut Certifier, term: &Term) -> Term {
     kept
 }
 
-/// The group whose call `term` is.
-fn group_of(term: &Term) -> Option<RecGroup> {
-    term.called_member().map(|(group, _)| group.clone())
+/// The recursion whose call `term` is, as `certifier` holds it.
+fn group_of(certifier: &Certifier, term: &Term) -> Option<RecursionAt> {
+    Reducer::called_member(certifier, term).map(|member| member.recursion().clone())
 }
 
 /// A call whose arms are taken before it sticks is kept where they leave it, its accumulator as they wrote it.
@@ -81,7 +84,10 @@ fn a_call_is_kept_where_the_arms_it_took_leave_it() {
     );
 
     let kept = forced(&mut certifier, &begun);
-    assert!(group_of(&kept).is_some(), "a call is kept: {kept:?}");
+    assert!(
+        group_of(&certifier, &kept).is_some(),
+        "a call is kept: {kept:?}"
+    );
     assert_eq!(kept, forced(&mut certifier, &left));
     assert_ne!(kept, forced(&mut certifier, &dropped));
 }
@@ -98,10 +104,14 @@ fn a_recursion_stuck_in_another_groups_answer_keeps_its_own_last_call() {
     );
 
     let kept = forced(&mut certifier, &begun);
-    assert!(group_of(&kept).is_some(), "a call is kept: {kept:?}");
+    let picked = forced(&mut certifier, &picked);
+    assert!(
+        group_of(&certifier, &kept).is_some(),
+        "a call is kept: {kept:?}"
+    );
     assert_ne!(
-        group_of(&kept),
-        group_of(&forced(&mut certifier, &picked)),
+        group_of(&certifier, &kept),
+        group_of(&certifier, &picked),
         "the call kept is the recursion's own"
     );
     assert_eq!(kept, forced(&mut certifier, &left));
@@ -120,8 +130,11 @@ fn of_several_groups_a_stuck_form_names_the_last_entered_keeps_its_call() {
 
     let kept = forced(&mut certifier, &begun);
     let entered = forced(&mut certifier, &entered);
-    assert!(group_of(&entered).is_some(), "a call is kept: {entered:?}");
-    assert_eq!(group_of(&kept), group_of(&entered));
+    assert!(
+        group_of(&certifier, &entered).is_some(),
+        "a call is kept: {entered:?}"
+    );
+    assert_eq!(group_of(&certifier, &kept), group_of(&certifier, &entered));
 }
 
 /// A chain that ends on a form naming no group it entered has finished its recursion, and the form is its answer.
@@ -143,31 +156,31 @@ fn a_form_that_names_no_group_entered_is_the_answer() {
 #[test]
 fn a_call_nothing_unfolds_is_kept_over_the_one_that_reached_it() {
     let mut certifier = certifier();
-    let (_, chain) = opened(
+    declared(&mut certifier, STUCK);
+    declared(
         &mut certifier,
-        r#"(x: #NatType) =>
-    #{node = Rec, descends = true}
-    (let down: (n: #NatType) -> #NatType =
-        (n: #NatType) =>
-            #{goal = #NatType}
-            match n
-            | 0 => held(0)
-            | pred + 1 => down(pred)
-            end
-    and held: (n: #NatType) -> #NatType =
-        #{goal = (n: #NatType) -> #NatType}
-        match x
-        | 0 => (n: #NatType) => n
-        | pred + 1 => down
-        end;
-    down(1))"#,
+        r#"
+#{descends = true}
+let /down: (n: #NatType) -> #NatType =
+    (n: #NatType) =>
+        #{goal = #NatType}
+        match n
+        | 0 => /held(0)
+        | pred + 1 => /down(pred)
+        end
+and /held: (n: #NatType) -> #NatType =
+    #{goal = (n: #NatType) -> #NatType}
+    match /stuck
+    | 0 => (n: #NatType) => n
+    | pred + 1 => /down
+    end;
+"#,
     );
 
-    let kept = forced(&mut certifier, &chain);
     assert_eq!(
-        kept.called_member().map(|(_, member)| member),
-        Some(1),
-        "`held`'s call is kept: {kept:?}"
+        forced(&mut certifier, &term("/down(1)")),
+        term("/held(0)"),
+        "`/held`'s call is kept"
     );
 }
 
@@ -182,8 +195,8 @@ fn a_chain_is_charged_for_each_group_it_enters_once() {
         "/moving(x, 0), /moving(x, 1), /pick(x, 0)",
     );
     let [first, again, other] = calls.map(|call| forced(&mut certifier, &call));
-    assert_eq!(group_of(&first), group_of(&again));
-    assert_ne!(group_of(&first), group_of(&other));
+    assert_eq!(group_of(&certifier, &first), group_of(&certifier, &again));
+    assert_ne!(group_of(&certifier, &first), group_of(&certifier, &other));
 
     let mut calls = Chain::default();
     let [entered, stayed, left] = certifier.reading(|certifier| {
@@ -202,25 +215,6 @@ fn a_chain_is_charged_for_each_group_it_enters_once() {
         })
     });
     assert_eq!([entered, stayed, left], [Cost::buffer(2).get(), 0, entered]);
-}
-
-/// A block whose own tail is the stuck form is kept whole, and one whose tail reaches a call that sticks is that call.
-#[test]
-fn a_block_is_kept_only_where_its_own_tail_is_stuck() {
-    let mut certifier = certifier();
-    let down = "let down: (n: #NatType) -> #NatType = (n: #NatType) => #{goal = #NatType} match n | 0 => 0 | pred + 1 => down(pred) end;";
-    let [stuck, calling] = under(
-        &mut certifier,
-        "x: #NatType",
-        &fill!(
-            "#{node = Rec, descends = true} (${down} #{goal = #NatType} match x | 0 => 0 | pred + 1 => down(pred) end), #{node = Rec, descends = true} (${down} down(#NatAdd(x, 1)))",
-            down,
-        ),
-    );
-
-    assert_eq!(forced(&mut certifier, &stuck), stuck);
-    let kept = forced(&mut certifier, &calling);
-    assert!(group_of(&kept).is_some(), "a call is kept: {kept:?}");
 }
 
 /// `count` functions, each a group that calls the next at zero and the last of which answers its second argument, applied to a stuck form of `size` additions that names none of them.
@@ -257,31 +251,30 @@ fn passing(certifier: &mut Certifier, count: usize, size: usize) -> Term {
 /// A call nothing unfolds is handed back as the term forced, an application's and a projection's alike, and never as an equal term built again from its parts.
 #[test]
 fn a_call_nothing_unfolds_is_handed_back_as_the_term_forced() {
-    for text in [
-        r#"(x: #NatType) =>
-    #{node = Rec, descends = true}
-    (let held: (n: #NatType) -> #NatType =
-        #{goal = (n: #NatType) -> #NatType}
-        match x
-        | 0 => (n: #NatType) => n
-        | pred + 1 => held
-        end;
-    held(0))"#,
-        r#"(x: #NatType) =>
-    #{node = Rec, descends = true}
-    (let pair: {#NatType, #NatType} =
-        #{goal = {#NatType, #NatType}}
-        match x
-        | 0 => (0, 1)
-        | pred + 1 => pair
-        end;
-    (pair).0)"#,
-    ] {
-        let mut certifier = certifier();
-        let (_, block) = opened(&mut certifier, text);
-        let call = forced(&mut certifier, &block);
-        assert!(group_of(&call).is_some(), "a call is kept: {call:?}");
+    let mut certifier = certifier();
+    declared(&mut certifier, STUCK);
+    declared(
+        &mut certifier,
+        r#"
+#{node = Rec, descends = true}
+let /held: (n: #NatType) -> #NatType =
+    #{goal = (n: #NatType) -> #NatType}
+    match /stuck
+    | 0 => (n: #NatType) => n
+    | pred + 1 => /held
+    end;
+#{node = Rec, descends = true}
+let /pair: {#NatType, #NatType} =
+    #{goal = {#NatType, #NatType}}
+    match /stuck
+    | 0 => (0, 1)
+    | pred + 1 => /pair
+    end;
+"#,
+    );
 
+    for call in ["/held(0)", "/pair.0"] {
+        let call = forced(&mut certifier, &term(call));
         let kept = certifier
             .reading(|certifier| super::force_within(certifier, call.clone()))
             .expect("the call forces");
@@ -305,16 +298,17 @@ fn a_stuck_form_no_call_led_to_is_not_walked() {
     let (_, call) = opened(&mut certifier, "(x: #NatType) => /moving(x, 0)");
     let call = forced(&mut certifier, &call);
 
-    let looked = |calls: Chain| {
+    let entering = Reducer::called_member(&certifier, &call).expect("a call is kept");
+    let mut looked = |calls: Chain| {
         let before = looks();
-        let kept = calls.keep(form.clone());
+        let kept = certifier.reading(|certifier| calls.keep(certifier, form.clone()));
         let looked = looks() - before;
         assert_eq!(kept, form);
 
         looked
     };
     let mut entered = Chain::default();
-    entered.enter(group_of(&call).expect("a call is kept"), call);
+    entered.enter(&entering, call);
     let walked = looked(entered);
     assert!(
         walked >= SIZE as u64,
@@ -334,7 +328,10 @@ fn a_stuck_form_is_walked_once_however_many_groups_its_chain_entered() {
         let before = looks();
         let answer = certifier.reduce_forced(chain).expect("the chain forces");
         let looked = looks() - before;
-        assert!(group_of(&answer).is_none(), "the chain ends on its answer");
+        assert!(
+            group_of(&certifier, &answer).is_none(),
+            "the chain ends on its answer"
+        );
         assert!(
             looked >= size as u64,
             "the form is walked, and {looked} looks are too few for it"

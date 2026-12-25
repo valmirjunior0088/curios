@@ -4,8 +4,8 @@ use {
     super::*,
     curios_common::Qualifier,
     curios_core::{
-        Cost, Free, Global, Hearing, Intrinsic, Keyed, Keys, Nat, ReduceError, Reducer, Term,
-        Universes,
+        Cost, Free, Global, Hearing, Intrinsic, Keyed, Keys, Member, Nat, ReduceError, Reducer,
+        Term, Universes,
     },
     std::{convert::Infallible, rc::Rc},
 };
@@ -103,6 +103,10 @@ struct Counting {
 }
 
 impl Reducer for Counting {
+    fn member(&self, _: &Global, _: &Universes) -> Option<Member> {
+        None
+    }
+
     fn reduce(&mut self, term: Term) -> Result<Term, ReduceError> {
         Ok(term)
     }

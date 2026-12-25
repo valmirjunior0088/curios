@@ -175,123 +175,48 @@ fn a_recorded_position_is_stated_by_value() {
     }
 }
 
-/// The positions `term` records over a group, typed in `certifier`: each that holds one, or names a local, which in these fixtures is a member standing for nothing in its group's tail, with whether it reaches a group that does not descend.
-fn over_a_group(certifier: &mut Certifier, term: &Term) -> Vec<bool> {
-    infer(certifier, term).expect("the term is typed");
-    let positions = certifier.take_checked().positions;
+/// `/countdown`, descending from its argument, whose step at `pred` is `${step}`, stating that it descends where `${descends}`.
+const COUNTDOWN: &str = "#{node = Rec, descends = ${descends}}\nlet /countdown: (n: #NatType) -> #NatType = (n: #NatType) => #{goal = #NatType} match n | 0 => 0 | pred + 1 => ${step} end;";
 
-    positions
-        .iter()
-        .filter(|position| position.term.has_group() || position.term.has_local_free())
-        .map(|position| position.encloses_partial)
-        .collect()
-}
-
-/// A position that reaches a group that does not descend says so, though the group was typed where a `let` binds it and not inside the position's term: `stuck` is a `Bool` that never arrives, and the type stated over it holds the group once it is read by value.
-#[test]
-fn a_position_over_a_let_bound_partial_group_says_so() {
-    let mut certifier = certifier();
-    let block = term(&fill!(
-        "(let stuck: #BoolType = #{node = Rec} (let f: #BoolType = f; f); let T: Type = ${family}; 0)",
-        family = family("stuck")
-    ));
-    let partial = over_a_group(&mut certifier, &block);
-
-    assert!(!partial.is_empty());
-    assert!(partial.into_iter().all(|partial| partial));
-}
-
-/// `countdown`, descending from its argument, whose step at `pred` is `${step}`, then `${tail}`, stating that it descends where `${descends}`.
-const COUNTDOWN: &str = "#{node = Rec, descends = ${descends}} (let countdown: (n: #NatType) -> #NatType = (n: #NatType) => #{goal = #NatType} match n | 0 => 0 | pred + 1 => ${step} end; ${tail})";
-
-/// Whether `term`, typed in `certifier` at `Nat`, closes no group that does not descend: what its check counts of them.
-fn descends_once_typed(certifier: &mut Certifier, term: &Term) -> bool {
-    let before = certifier.partial_groups();
-    assert_eq!(infer(certifier, term), Ok(self::term("#NatType")));
-
-    certifier.partial_groups() == before
-}
-
-/// A call is graded on what it passes: `k` stands for the predecessor, so `countdown(k)` descends as `countdown(pred)` does.
+/// A call is graded on what it passes: `k` stands for the predecessor, so `/countdown(k)` descends as `/countdown(pred)` does.
 #[test]
 fn a_call_through_a_let_bound_argument_is_graded_by_value() {
-    let mut certifier = certifier();
-    let group = term(&fill!(
+    let recursion = fill!(
         COUNTDOWN,
         descends = "true",
-        step = "(let k: #NatType = pred; countdown(k))",
-        tail = "countdown(3)"
-    ));
+        step = "(let k: #NatType = pred; /countdown(k))"
+    );
 
-    assert!(descends_once_typed(&mut certifier, &group));
+    assert_eq!(checked(&mut certifier(), &recursion), Ok(()));
 }
 
-/// A member of a group that stands in a term is bound in the group's tail, as a `let` binds: `countdown(3)` computes there, so a type stated over it is the type it reduces to.
-#[test]
-fn a_member_stands_for_its_group_in_the_groups_tail() {
-    let mut certifier = certifier();
-    let group = term(&fill!(
-        COUNTDOWN,
-        descends = "true",
-        step = "countdown(pred)",
-        tail = fill!(
-            "(let y: ${family} = 7; y)",
-            family = family("#NatEql(countdown(3), 0)")
-        )
-    ));
-
-    let inferred = infer(&mut certifier, &group).expect("the member computes in the tail");
-    assert_eq!(certifier.reduce(inferred).ok(), Some(term("#NatType")));
-}
-
-/// And a member of a group that does not descend stands for nothing in its own bodies: `countdown` calls itself at `3`, nothing below its argument, so its group states no descent, and there `countdown(3) == 0` is a `Bool` that never arrives, and a type stated over it in the body is stuck where the same type in the tail is the one it reduces to. A value a body reads of a member that need not terminate is no fact the certifier holds, whoever wrote the term that reads it.
+/// A member of a recursion that does not descend stands for nothing in its own bodies: `/countdown` calls itself at `3`, nothing below its argument, so it states no descent, and there `/countdown(3) == 0` is a `Bool` that never arrives, and a type stated over it is stuck. The control reads a recursion that descends and is declared before it, whose call computes, so the same type is the one it reduces to.
 #[test]
 fn a_member_not_known_to_terminate_stands_for_nothing_in_its_bodies() {
-    let mut certifier = certifier();
-    // (n) => match n | 0 => 0 | pred + 1 => let y : family(countdown(3) == 0) = 7; countdown(pred) end
-    let group = term(&fill!(
-        COUNTDOWN,
-        descends = "false",
-        step = fill!(
-            "(let y: ${family} = 7; countdown(pred))",
-            family = family("#NatEql(countdown(3), 0)")
-        ),
-        tail = "countdown(3)"
-    ));
+    // (n) => match n | 0 => 0 | pred + 1 => let y : family(${callee}(3) == 0) = 7; /countdown(pred) end
+    let reading = |callee: &str| {
+        let mut certifier = certifier();
+        declared(
+            &mut certifier,
+            "#{node = Rec, descends = true}\nlet /down: (n: #NatType) -> #NatType = (n: #NatType) => #{goal = #NatType} match n | 0 => 0 | pred + 1 => /down(pred) end;",
+        );
 
-    let inferred = infer(&mut certifier, &group);
-    assert!(
-        matches!(inferred, Err(Error::Mismatch { .. })),
-        "{inferred:?}"
-    );
-}
+        checked(
+            &mut certifier,
+            &fill!(
+                COUNTDOWN,
+                descends = "false",
+                step = fill!(
+                    "(let y: ${family} = 7; /countdown(pred))",
+                    family = family(&fill!("#NatEql(${callee}(3), 0)", callee))
+                )
+            ),
+        )
+    };
 
-/// A position in a group's tail over a member of a group that does not descend says so, as one over a `let`-bound group does: `stuck`'s group states no descent, so the type stated over it names a member that stands for nothing there and bears the group's mark.
-#[test]
-fn a_position_over_a_member_of_a_partial_group_says_so() {
-    let mut certifier = certifier();
-    let group = term(&fill!(
-        "#{node = Rec} (let stuck: #BoolType = stuck; (let T: Type = ${family}; 0))",
-        family = family("stuck")
-    ));
-    let partial = over_a_group(&mut certifier, &group);
-
-    assert!(!partial.is_empty());
-    assert!(partial.into_iter().all(|partial| partial));
-}
-
-/// And so does one over a member that names, in its body alone, a `let` around the group that stands for a group that does not descend: `go` descends and names `stuck`, and the type stated over `go(0)` in the tail holds `stuck`'s group once it is read by value.
-#[test]
-fn a_position_over_a_member_naming_a_let_bound_partial_group_says_so() {
-    let mut certifier = certifier();
-    let block = term(&fill!(
-        "(let stuck: #BoolType = #{node = Rec} (let f: #BoolType = f; f); #{node = Rec, descends = true} (let go: (n: #NatType) -> #BoolType = (n: #NatType) => #{goal = #BoolType} match n | 0 => stuck | pred + 1 => go(pred) end; (let T: Type = ${family}; 0)))",
-        family = family("go(0)")
-    ));
-    let partial = over_a_group(&mut certifier, &block);
-
-    assert!(!partial.is_empty());
-    assert!(partial.into_iter().all(|partial| partial));
+    let own = reading("/countdown");
+    assert!(matches!(own, Err(Error::Mismatch { .. })), "{own:?}");
+    assert_eq!(reading("/down"), Ok(()));
 }
 
 /// Reduction reads by value where it is entered: a `let`-bound name gives way to what it stands for.
@@ -301,7 +226,7 @@ fn reduction_reads_a_let_bound_name_by_value() {
     let x = certifier.fresh(Some("x"));
 
     let reduct = certifier.scoped(|certifier| {
-        certifier.bind(&x, &term("#NatType"), &term("2"), false);
+        certifier.bind(&x, &term("#NatType"), &term("2"));
         certifier.reduce(named(&x, "x"))
     });
 
@@ -321,8 +246,8 @@ fn binding_over_a_local_that_stood_for_nothing_reads_it_again_where_the_scope_na
             &fill!("b: #BoolType, v: ${family}", family = family("b")),
             "b,",
         );
-        certifier.bind(&c, &boolean, &b, false);
-        certifier.bind(&locals[0], &boolean, &term("true"), false);
+        certifier.bind(&c, &boolean, &b);
+        certifier.bind(&locals[0], &boolean, &term("true"));
 
         assert_eq!(
             certifier.local_type(&locals[1]),
@@ -349,9 +274,9 @@ fn a_remembered_reduct_does_not_rest_on_a_lets_binding() {
     let sum = over_n(&fill!("#{binding = Free(${x})} x", x = x.index()));
 
     certifier.scoped(|certifier| {
-        certifier.bind(&x, &nat, &term("2"), false);
+        certifier.bind(&x, &nat, &term("2"));
         let inside = certifier.scoped(|certifier| {
-            certifier.bind(&x, &nat, &term("3"), false);
+            certifier.bind(&x, &nat, &term("3"));
             certifier.reduce_forced(sum.clone())
         });
         let outside = certifier.reduce_forced(sum.clone());

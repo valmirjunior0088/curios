@@ -24,7 +24,8 @@ use {
     curios_core::{
         Advance, ArgumentSite, Atom, Bound, Build, CalleeId, Enter, Entry, Extent, Free, Func,
         FuncType, Global, Mention, Metavar, MetavarId, MetavarOrigin, MetavarSpine, Names, Quality,
-        ReduceError, Sort, Subterm, Telescope, Term, Traverse, Universes, Visit, former_marks,
+        ReduceError, Reducer, Sort, Subterm, Telescope, Term, Traverse, Universes, Visit,
+        former_marks,
     },
     curios_surface::{Lowered, Node, Transient},
     curios_tracing::profile,
@@ -395,7 +396,7 @@ pub fn waits_on_unsolved_metavar(context: &Context, term: &Term, matches: MatchW
     };
 
     // A folded recursive call, and a call of a definition reduction kept, does not wear its blocker on its head, since `force_rec` hands the call itself back when unfolding cannot choose an arm, so what reduction is waiting for sits in an *argument* — any of the call's ([`Subterm::call_arguments`]), a member's own, one applied past them, or one a field of it is applied to. The argument is read as unfolding reads it, after reduction, which its unreduced shape does not foretell — `measure(?c % 3)` is an application of a lambda — so one mentioning an unsolved metavariable blocks the call.
-    if term.called_member().is_some() || term.is_call() {
+    if term.is_call() || Reducer::called_member(context, term).is_some() {
         return term.call_arguments().into_iter().any(unsolved);
     }
 

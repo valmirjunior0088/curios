@@ -17,9 +17,9 @@ use {
     curios_core::{
         Apply, Argument, Arity, Atom, Bound, Build, CalleeId, Carrier, Cases, Entry, Field, Free,
         Func, FuncType, Global, InductArm, InductType, Instance, Intrinsic, Let, LetBinding, Match,
-        Mention, MetavarSpine, Nat, Operand, Produced, Proj, Rec, Scope, Struct, StructType,
-        Subterm, Telescope, Term, Traverse, TupleType, Two, Var, Variant, Visit, Visitor,
-        WitnessOrigin, method_labels,
+        Mention, MetavarSpine, Nat, Operand, Produced, Proj, Scope, Struct, StructType, Subterm,
+        Telescope, Term, Traverse, TupleType, Two, Var, Variant, Visit, Visitor, WitnessOrigin,
+        method_labels,
     },
     curios_num::Binary,
     curios_surface::{
@@ -210,7 +210,6 @@ impl Writing {
                 rebuilt(term, Subterm::TupleType(TupleType { telescope }))
             }
             Subterm::Let(let_) => self.let_(context, term, let_),
-            Subterm::Rec(rec) => self.rec(context, term, rec),
             Subterm::Match(elimination) => self.match_(context, term, elimination),
             Subterm::Apply(Apply { head, arguments }) => {
                 if let Subterm::Proj(Proj {
@@ -835,19 +834,6 @@ impl Writing {
 
             rebuilt(term, Subterm::Let(Let::new(walked, tail)))
         })
-    }
-
-    /// A recursive group: each member's type and body, and the tail, walked under the members, each standing for itself. A member names its group, which here still stands under the binders entered, so the members a question is put over are the group's as it stands there.
-    fn rec(&mut self, context: &mut Context, term: &Term, block: &Rec) -> Lowered {
-        let (group, tail) = (block.group(), block.tail());
-        let members = self.instantiated(group).members();
-        let before = self.entered.len();
-        self.entered.extend(members.iter().rev().cloned());
-        let group = group.map_members(|member| self.term(context, member));
-        let tail = tail.map_body(|body| self.term(context, body));
-        self.entered.truncate(before);
-
-        rebuilt(term, Subterm::Rec(Rec::new(group, tail)))
     }
 
     /// A match on an equation that elaboration wrote as the body of `function`, applied to `arguments` where it stands, as the match its author wrote, which elaboration writes as that function again ([`Func::kept_side`]). A proof the function binds again is in scope of the arm as a fact, at its type there, and what is written holds a place wherever the arm names it: no author does, so it stands where elaboration put it. `None` for any other function.

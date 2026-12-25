@@ -5,7 +5,6 @@ use {
         Bracket, DefEntry, EntryName, Frames, Height, KeptView, KeptWindow, MemberUnderway,
         Withheld,
     },
-    crate::DefinedGroup,
     crate::{
         Context, DeadArm, Error, HeldFrames, KeyHead, Question, ScrutineeEntry, at_one_instance,
         hold_at_one_instance, key_spelling, may_be_at_one_instance, zonk_solved_term_metas,
@@ -13,8 +12,8 @@ use {
     curios_analysis::{recorded_as_written, recorded_equation, records_case_equation, retyped},
     curios_common::{Plicity, Qualifier},
     curios_core::{
-        Advance, Build, DefinitionKind, Free, Global, Label, Mention, RecGroup, Subterm, Term,
-        Universes,
+        Advance, Build, DefinitionKind, Free, Global, Label, Member, MemberDefinition, Mention,
+        RecGroup, Recursion, Subterm, Term, Universes,
     },
     curios_surface::WrittenPlace,
     std::rc::Rc,
@@ -82,7 +81,7 @@ impl<'s> Context<'s> {
         result
     }
 
-    /// Record that the group being elaborated, whose members `names` name, does not descend, `group` as it closed. A local group, whose members are none of this group's, records nothing: no read reports through one.
+    /// Record that the group being elaborated, whose members `names` name, does not descend, `group` as it closed. A lone witness, elaborated in no group, records nothing.
     pub(crate) fn withhold_group(&mut self, names: &[Free], group: &RecGroup) {
         let members = self.underway.group.iter().map(|(_, local)| local);
         if members.eq(names) {
@@ -236,7 +235,7 @@ impl<'s> Context<'s> {
         self.typing.frames.witness_scope()
     }
 
-    /// [`Frames::reassume`](super::Frames::reassume), invalidating the elaboration cache — an entry elaborated between a `rec` group's lowered `assume` and this upgrade could embed the lowered signature.
+    /// [`Frames::reassume`](super::Frames::reassume), invalidating the elaboration cache — an entry elaborated between a recursion's lowered `assume` and this upgrade could embed the lowered signature.
     pub(crate) fn reassume(&mut self, name: &Free, type_: &Term) {
         self.typing.caches.invalidate_for_reassumption();
         self.typing.frames.reassume(name, type_);
@@ -262,43 +261,6 @@ impl<'s> Context<'s> {
         }
 
         declared
-    }
-
-    /// [`Frames::rec_definitions`](super::Frames::rec_definitions): every top-level `rec` group defined so far, with its members' names.
-    pub(crate) fn rec_definitions(&self) -> Vec<DefinedGroup> {
-        self.typing.frames.rec_definitions()
-    }
-
-    /// [`Frames::member_names`](super::Frames::member_names): the globals `group`'s members are defined under, in member order, by the definitions reduction opened it from in the declaration in progress ([`Caches::opened_from`](super::Caches::opened_from)), and none where it opened none. A group is its members' bodies, so a judgment told which names one goes by has read the body of each.
-    pub(crate) fn member_names(&self, group: &RecGroup) -> Option<Vec<Global>> {
-        let opened = self.typing.caches.opened_from(group)?;
-        let names = self.typing.frames.member_names(group, opened);
-        for name in names.iter().flatten() {
-            self.asks(name, Question::Body);
-        }
-
-        names
-    }
-
-    /// [`Context::member_names`] beside the instance `group` stands at: the definition's own parameters, each as itself, where `group` is the group a definition states, and where it is an instance of one reduction opened in the declaration in progress, the instance read off it ([`Caches::opened_instance`](super::Caches::opened_instance)), each of the definition's parameters at the level `group` holds in its place.
-    ///
-    /// The group a definition states stands at its own parameters wherever it is held unchanged: in the declaration in progress, which is generalized over none yet, so its members stand at no instance, and in a declaration generalized over the same levels that reads the definition at them, where its members stand at those levels and at no instance would stand short of their scheme.
-    pub(crate) fn member_names_at(&self, group: &RecGroup) -> Option<(Vec<Global>, Universes)> {
-        if let Some(names) = self.member_names(group) {
-            // A group's members are generalized over the one scheme, and each is declared before it is defined.
-            let scheme = names
-                .first()
-                .and_then(|name| self.typing.frames.universe_context(name))
-                .expect("a group's members are declared, each under the group's scheme");
-
-            return Some((names, scheme.identity_instance()));
-        }
-        let (declared, universes) = self
-            .typing
-            .caches
-            .opened_instance(group, |name| self.typing.frames.universe_context(name))?;
-
-        Some((self.member_names(&declared)?, universes))
     }
 
     /// [`Frames::is_declaration_defined`](super::Frames::is_declaration_defined).
@@ -363,25 +325,18 @@ impl<'s> Context<'s> {
         self.define_entry(*name, DefEntry::new(term.clone(), kind.cloned()), false);
     }
 
-    /// Define the local `name` as a member its group's turns withheld, in the group's tail ([`DefEntry::withheld`]): `term` is its projection out of the group, which reduction never unfolds it to.
-    pub(crate) fn define_withheld(&mut self, name: &Free, term: &Term) {
-        self.fresh_or_redefined(self.typing.frames.is_defined(name), Mention::Local(*name));
-        self.typing
-            .frames
-            .define(*name, DefEntry::withheld(term.clone()));
-    }
-
     /// Define `name` as a published item binds it: [`Context::define`], under the kind it is written as, which a name its item makes rather than holds has none of, and where `withheld`, to a term no reduction unfolds it to — a proof's ([`curios_core::Definition::proof`]), or an `Unfounded` item's name's ([`Context::withhold_unfounded`]). Until its item is published a proof unfolds as any definition does, which is what its own check reads it by.
     pub(super) fn define_published(
         &mut self,
         name: &Global,
         term: &Term,
+        member: Option<(Recursion, usize)>,
         kind: Option<&DefinitionKind>,
         withheld: bool,
     ) {
         self.define_declaration_entry(
             name,
-            DefEntry::published(term.clone(), kind.cloned(), withheld),
+            DefEntry::published(term.clone(), kind.cloned(), withheld).of_member(member),
         );
     }
 
@@ -411,6 +366,22 @@ impl<'s> Context<'s> {
     ) {
         self.declare(name, type_);
         self.define_declaration(name, term, kind);
+    }
+
+    /// Declare and define `member` under the name its recursion gives it, as it is defined while its item elaborates.
+    pub(crate) fn define_member(&mut self, member: MemberDefinition, kind: &DefinitionKind) {
+        let MemberDefinition {
+            type_,
+            body,
+            recursion,
+            index,
+        } = member;
+        let name = recursion.names()[index];
+        self.declare(&name, &type_);
+        self.define_declaration_entry(
+            &name,
+            DefEntry::new(body, Some(kind.clone())).of_member(Some((recursion, index))),
+        );
     }
 
     /// Bind the made name `name` — a former or a constructor, which no definition holds and its entry makes — to `term`, which it unfolds to.
@@ -742,7 +713,7 @@ impl<'s> Context<'s> {
         self.asks(name, Question::Body);
         let body = self.typing.frames.declaration_body(name);
         match body {
-            Some(body) => self.opens(name, body),
+            Some(_) => {}
             None => self.absent(&Mention::Declaration(*name)),
         }
 
@@ -754,7 +725,7 @@ impl<'s> Context<'s> {
         self.asks(name, Question::Body);
         let term = self.typing.frames.declaration_term(name);
         match term {
-            Some(term) => self.opens(name, term),
+            Some(_) => {}
             None => self.absent(&Mention::Declaration(*name)),
         }
 
@@ -779,13 +750,6 @@ impl<'s> Context<'s> {
         self.typing.caches.note_absent(name);
     }
 
-    /// The declaration `name` unfolded to `reduct`: where it is a member of a top-level group, the group is filed as opened from it ([`Caches::note_opened`](super::Caches::note_opened)).
-    fn opens(&self, name: &Global, reduct: &Term) {
-        if let Some((group, _)) = reduct.as_rec_proj() {
-            self.typing.caches.note_opened(group, *name);
-        }
-    }
-
     /// [`Frames::states_scheme`](super::Frames::states_scheme).
     pub(crate) fn states_scheme(&self, name: &Global, universes: &Universes) -> bool {
         self.typing.frames.states_scheme(name, universes)
@@ -796,11 +760,18 @@ impl<'s> Context<'s> {
         self.asks(name, Question::Body);
         let reduct = self.typing.frames.value_at(name, universes);
         match reduct {
-            Some(reduct) => self.opens(name, reduct),
+            Some(_) => {}
             None => self.absent(&Mention::Declaration(*name)),
         }
 
         reduct
+    }
+
+    /// [`Frames::member_at`](super::Frames::member_at), and a need as [`Context::declaration_body`] records one.
+    pub(crate) fn member_at(&self, name: &Global, universes: &Universes) -> Option<Member> {
+        self.asks(name, Question::Body);
+
+        self.typing.frames.member_at(name, universes)
     }
 
     /// Record one guard's equation under every spelling it is met by — each `(key, original, alias)` — with the refinement cache protocol run once for all of them rather than once per spelling. Each is registered under the key of an entry of the same equation the frame holds that it is one with now, where it holds one ([`Context::registered_key`]).

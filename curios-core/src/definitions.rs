@@ -10,10 +10,11 @@ use {
     super::{
         Abroad, Applications, Atom, Bound, Build, ConceptDecl, Cursor, Enter, Entry, Free, Func,
         FuncType, Global, GroupAt, InductDecl, InductParam, Items, LetAt, Level, Lexicon, Marks,
-        Members, Mentions, Place, Places, Polarity, Quality, ReadEntry, ReadTable, ReadersOf,
-        RecGroup, RecMember, Shaped, Sharing, Storable, StructDecl, StructType, Subterm, Symbols,
-        Task, TaskRecord, Telescope, Term, Traverse, UniverseContext, UniverseError, UniverseParam,
-        Universes, Variance, Visitor, WitnessId, foreign_produced, wire_term,
+        MemberDefinition, Members, Mentions, Place, Places, Polarity, Quality, ReadEntry,
+        ReadTable, ReadersOf, RecGroup, RecMember, Recursion, Shaped, Sharing, Storable,
+        StructDecl, StructType, Subterm, Symbols, Task, TaskRecord, Telescope, Term, Traverse,
+        UniverseContext, UniverseError, UniverseParam, Universes, Variance, Visitor, WitnessId,
+        foreign_produced, wire_term,
     },
     curios_abi::ForeignFunction,
     curios_common::{
@@ -902,7 +903,7 @@ pub struct RecDefinition {
     pub proof: bool,
 }
 
-/// A flat top-level recursive item backed by the same structural fixed-point representation as a local [`super::Rec`]. Keeping the export metadata separate preserves the module's flat architecture without retaining a second, free-name copy of each recursive type and body.
+/// A recursion: the definitions that need one another, or one that needs itself, as a group each member of which is bound in every member's type and body ([`RecGroup`]). Keeping the export metadata separate preserves the module's flat architecture without retaining a second, free-name copy of each recursive type and body.
 ///
 /// One export per member of the group, held by the doors that build one: [`RecItem::new`] closes the group over the members it exports, [`RecItem::with_group`] asserts the count, and [`RecItem::exports_mut`] hands out the exports as a slice, whose length it cannot change.
 #[derive(Debug, Clone, PartialEq)]
@@ -912,7 +913,7 @@ pub struct RecItem<T: Shaped = Term> {
     group: RecGroup<T>,
     /// The universe context every definition of this item was declared under, which is the one its group's members' level and quality parameters mean.
     ///
-    /// Held by the item and not by the group, because it is the *declaration's*: a group is a term, its members' parameters are positionally the parameters of whatever declaration holds it, and an instance of that declaration substitutes them with every other level it binds. A context on the group would be a second binder over the same indices, which is the reading `xboard/src/formation/2026_11_02_a_group_met_as_a_bare_projection_is_checked_under_the_enclosing_declarations_constraints_and_read_under_the_readers.rs` admitted Hurkens' paradox through.
+    /// Held by the item and not by the group, because it is the *declaration's*: a group is a term, its members' parameters are positionally the parameters of whatever declaration holds it, and an instance of that declaration substitutes them with every other level it binds. A context on the group would be a second binder over the same indices, which is the reading `xboard/archive/formation/2026_11_02_a_group_met_as_a_bare_projection_is_checked_under_the_enclosing_declarations_constraints_and_read_under_the_readers/` admitted Hurkens' paradox through.
     universe_context: UniverseContext,
 }
 
@@ -998,14 +999,6 @@ impl<T: Shaped> RecItem<T> {
 }
 
 impl<T: Build> RecItem<T> {
-    /// What the member at `member` is read by: its type, each reference it makes to the group a projection out of it, and its own projection, which its name unfolds to. Made anew at each asking.
-    pub fn member(&self, member: usize) -> (T, T) {
-        (
-            self.group.member_type(member),
-            T::rec_proj(self.group.clone(), member),
-        )
-    }
-
     /// The item's universe context, to restate in place: no count of the item reads it.
     pub fn universe_context_mut(&mut self) -> &mut UniverseContext {
         &mut self.universe_context
@@ -1037,6 +1030,25 @@ impl<T: Build> RecItem<T> {
             .collect::<Vec<_>>();
 
         self.opened(&names)
+    }
+}
+
+impl RecItem {
+    /// The recursion this item declares, as terms name it.
+    pub fn recursion(&self) -> Recursion {
+        Recursion::new(
+            self.definitions
+                .iter()
+                .map(|definition| definition.name)
+                .collect(),
+            self.group.clone(),
+        )
+    }
+
+    /// What the name of the member at `member` is read by. Made anew at each asking.
+    pub fn member(&self, member: usize) -> MemberDefinition {
+        self.recursion()
+            .definition(member, self.universe_context.identity_instance())
     }
 }
 
@@ -1242,7 +1254,7 @@ impl<T: Shaped> Definition<T> {
     }
 }
 
-/// A top-level item: a single `let` definition, a `rec` group of mutually-recursive definitions (which may reference each other by `name`), or a nominal declaration held as its entries. A definition is held by a box: it carries what its declaration publishes beside its terms, and a group carries its members' behind the group it shares, so held inline it would size every item of a module by the widest.
+/// A top-level item: a single `let` definition, a recursion, definitions that need one another (which may reference each other by `name`), or a nominal declaration held as its entries. A definition is held by a box: it carries what its declaration publishes beside its terms, and a group carries its members' behind the group it shares, so held inline it would size every item of a module by the widest.
 #[derive(Debug, Clone, PartialEq)]
 #[curios_archive::archived]
 pub enum Item<T: Shaped = Term> {
@@ -1543,11 +1555,11 @@ impl<T: Build> Item<T> {
             .find_map(|(held, nominal)| (held == name).then_some(nominal))
     }
 
-    /// The definitions this top-level item holds, in the same order as [`Item::declared_names`] — one for a `let`, one per member for a `rec`, and none for a nominal declaration, whose names are made ([`Item::made`]).
+    /// The definitions this top-level item holds, in the same order as [`Item::declared_names`] — one for a `let`, one per member for a recursion, and none for a nominal declaration, whose names are made ([`Item::made`]).
     ///
     /// Written out at each caller, the fan-out would be one more place a new `Item` variant could be missed. It belongs here beside `declared_names` for the same reason that one does: what an item declares is the item's own question.
     ///
-    /// Owned rather than borrowed, because a `rec` member's [`Definition`] is *materialized* from the group rather than stored — there is nothing to hand a reference to.
+    /// Owned rather than borrowed, because a recursive member's [`Definition`] is *materialized* from the group rather than stored — there is nothing to hand a reference to.
     pub fn definitions(&self) -> Vec<Definition<T>> {
         match self {
             Item::Let(definition) => vec![Definition::clone(definition)],
@@ -1623,7 +1635,7 @@ pub struct Program<T: Shaped = Term> {
 
 /// The whole of one unit as a *flat* list of top-level `items`. A nominal declaration is its registry entry ([`Nominal`]), an item like any other, so the registries a stage checks against are read off the items and a module holds none beside them.
 ///
-/// Flat rather than one N-deep nested `Subterm::Let`/`Rec` term: folding a unit into one would make its construction (`Scope::close` over the whole accumulator at each step) and every pass that recursed along its `.tail` spine O(N) in stack, overflowing at prelude depth. `Subterm::Let`/`Rec` remain for genuine *local*, in-expression bindings, which are shallow.
+/// Flat rather than one N-deep nested `Subterm::Let` term: folding a unit into one would make its construction (`Scope::close` over the whole accumulator at each step) and every pass that recursed along its `.tail` spine O(N) in stack, overflowing at prelude depth. `Subterm::Let` remains for genuine *local*, in-expression bindings, which are shallow.
 ///
 /// **The module holds its definitions and nothing beside them.** Which of them are witnesses and which are tests is what each is declared as, read off its place with no item restored ([`Definitions::witnesses`], [`Definitions::tests`]), so no table can say otherwise; and the prefixes its unit claims are the unit's, held beside it ([`Mount`]). The default is the empty unit, and a module built by hand names only what it holds.
 #[derive(Debug, Clone, PartialEq)]
@@ -1829,7 +1841,7 @@ impl<T: Build> Definitions<T> {
         members
     }
 
-    /// Every global qualified name in `self`: each definition (`let`/`rec`), each inductive type, each struct type. The universe a global is shortened *against*.
+    /// Every global qualified name in `self`: each definition, each inductive type, each struct type. The universe a global is shortened *against*.
     pub fn symbols(&self) -> Vec<Global> {
         let mut symbols = Vec::new();
         // Asked of what each place declares, which a stored module knows without its item.
@@ -1905,7 +1917,7 @@ impl<T: Shaped> Entrypoint<T> {
     }
 }
 impl<T: Shaped> Item<T> {
-    /// The top-level names this item reaches — [`Definition::reaches`] for a `let`; for a `rec`, its members read under the group's own binders rather than opened, so a member's reference to a sibling is not an edge to itself; for a nominal declaration, what its entries reach: a struct's field types, an inductive's constructor payloads and a concept's parameters live only in the entry, and an item whose entry names another declaration depends on it as its body would.
+    /// The top-level names this item reaches — [`Definition::reaches`] for a `let`; for a recursion, its members read under the group's own binders rather than opened, so a member's reference to a sibling is not an edge to itself; for a nominal declaration, what its entries reach: a struct's field types, an inductive's constructor payloads and a concept's parameters live only in the entry, and an item whose entry names another declaration depends on it as its body would.
     pub fn reaches(&self) -> BTreeSet<Global> {
         match self {
             Item::Let(definition) => definition.reaches(),

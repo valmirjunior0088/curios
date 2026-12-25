@@ -5,7 +5,7 @@
 use {
     curios_common::recurse,
     curios_core::{
-        Apply, Cost, Func, Proj, Rec, RecGroup, ReduceError, Reducer, Subterm, Term,
+        Apply, Cost, Func, Instance, Member, Proj, ReduceError, Reducer, Subterm, Term,
         project_literal,
     },
 };
@@ -19,35 +19,6 @@ pub trait ReductionDriver: Reducer {
     fn force_rec(&mut self, term: Term) -> Result<Term, ReduceError>;
 }
 
-/// Open a `rec` group's tail over its members. A pure binder operation: it mints nothing and unfolds no fixed point, and it is charged [`Cost::unfolding`].
-pub fn unfold_rec(reducer: &mut impl Reducer, rec: Rec) -> Result<Term, ReduceError> {
-    let members = rec.group().members();
-    reducer.spend(Cost::unfolding(members.len() as u64))?;
-    let refs = members.iter().collect::<Vec<_>>();
-
-    Ok(rec.tail().open(&refs))
-}
-
-/// Strip `rec` binding syntax without unfolding a member's fixed point, leaving the projection that `rec f = ...; f` denotes, so a folded recursive call stays the canonical neutral.
-pub fn expose_rec_tail(driver: &mut impl ReductionDriver, term: Term) -> Result<Term, ReduceError> {
-    let mut term = term;
-
-    loop {
-        // A projection already *is* the member it denotes: opening its tail over the group yields the same term, so this is where stripping stops rather than a step it could take.
-        if term.as_rec_proj().is_some() {
-            return Ok(term);
-        }
-
-        match Term::unwrap_or_clone(term) {
-            Subterm::Rec(rec) => {
-                let tail = unfold_rec(driver, rec)?;
-                term = driver.whnf(tail)?;
-            }
-            other => return Ok(other.into()),
-        }
-    }
-}
-
 /// Unfold one folded recursive application. A reduction's loop does not call it: an eliminator and conversion do, where the folded call's result shape is demanded or is compared with a term of another shape. `None` where the application is of no folded call, of one whose group does not state that it descends, or of one applied to another number of arguments than it binds.
 pub fn unfold_rec_apply(
     driver: &mut impl ReductionDriver,
@@ -56,12 +27,11 @@ pub fn unfold_rec_apply(
     let Apply { head, arguments } = apply;
 
     let head = driver.whnf(head)?;
-    let head = expose_rec_tail(driver, head)?;
 
-    // A projection is the shape a *recursive* member keeps: opening the group's tail over its own members reproduces it, which is where `expose_rec_tail` stops. A member that does not occur in its own body has no fixed point to keep, so the same opening reduces past the projection to the member's value, and the applicable term is then the exposed head itself. Both are the one beta step this function exists to take: taken for the first alone, a caller reaching the member's value would see it applied where one reaching the folded spelling sees a stuck application.
-    let body = match head.as_rec_proj() {
-        Some((group, index)) => {
-            let Some(body) = group.member_unfolding(index) else {
+    // A member's name stands in plain reduction, so its body is what it unfolds to; a head of any other kind is reduced already.
+    let body = match member_named(driver, &head) {
+        Some(member) => {
+            let Some(body) = member.unfolding() else {
                 return Ok(None);
             };
             let body = driver.whnf(body)?;
@@ -117,10 +87,9 @@ pub fn unfold_rec_proj(
 ) -> Result<Option<Term>, ReduceError> {
     let Proj { head, field } = proj;
     let head = driver.whnf(head)?;
-    let head = expose_rec_tail(driver, head)?;
 
-    let unfolded = match head.as_rec_proj() {
-        Some((group, index)) => match group.member_unfolding(index) {
+    let unfolded = match member_named(driver, &head) {
+        Some(member) => match member.unfolding() {
             Some(body) => driver.whnf(body)?,
             None => return Ok(None),
         },
@@ -146,45 +115,48 @@ pub fn restuck(
     folded: &Term,
     reduct: &Term,
 ) -> Result<bool, ReduceError> {
-    Ok(forced_group(driver, folded)?.is_some_and(|group| stuck_naming(reduct, &group)))
+    Ok(forced_member(driver, folded)?.is_some_and(|member| stuck_naming(driver, reduct, &member)))
 }
 
-/// Whether `reduct` is stuck, no folded call, and still names a member of `group`: an unfolding of a call on `group` that re-sticks ([`restuck`]).
-fn stuck_naming(reduct: &Term, group: &RecGroup) -> bool {
+/// Whether `reduct` is stuck, no folded call, and still names a member of `member`'s recursion: an unfolding of a call of it that re-sticks ([`restuck`]).
+fn stuck_naming(driver: &impl ReductionDriver, reduct: &Term, member: &Member) -> bool {
     // An application or a projection no unfolding opens is stuck as a `match` on a variable is, as a forcing reads one.
-    let stuck = !reduct.is_folded()
-        && matches!(
-            &**reduct,
-            Subterm::Match(_)
-                | Subterm::Var(_)
-                | Subterm::Metavar(_)
-                | Subterm::Proj(_)
-                | Subterm::Apply(_)
-        );
+    let stuck = matches!(
+        &**reduct,
+        Subterm::Match(_)
+            | Subterm::Var(_)
+            | Subterm::Metavar(_)
+            | Subterm::Proj(_)
+            | Subterm::Apply(_)
+    ) && driver.called_member(reduct).is_none();
 
-    stuck && reduct.mentions_rec_member(group)
+    stuck && member.recursion().is_named_by(reduct)
 }
 
-/// The group `folded` denotes a call on, which is the first a forcing enters and the one [`restuck`] asks about.
-///
-/// Read off the term three ways because a folded call has three spellings: a member selection carries the group on the projection, a `rec` value carries it directly, and an application or a field's projection carries it at the root of its call's path, the same place [`unfold_rec_apply`] and [`unfold_rec_proj`] read it, reached again through the checker's memo and not by a fresh walk. A term that denotes no recursive call answers `None`, and nothing can restick in it.
-pub fn forced_group(
+/// The member of a declared recursion `term` is, where it is the bare name of one.
+pub fn member_named(driver: &impl Reducer, term: &Term) -> Option<Member> {
+    match &**term {
+        Subterm::Instance(Instance { name, universes }) => driver.member(name, universes),
+        _ => None,
+    }
+}
+
+/// The member `folded` denotes a call of, whose recursion is the first a forcing enters and the one [`restuck`] asks about: at the root of its call's path, the same place [`unfold_rec_apply`] and [`unfold_rec_proj`] take it from, or, where another head stands there, at the root of what that head reduces to.
+pub fn forced_member(
     driver: &mut impl ReductionDriver,
     folded: &Term,
-) -> Result<Option<RecGroup>, ReduceError> {
-    // A path whose root is reduced already names its group: a projection's head reduced further would be forced to the record the call answers, and name none.
-    if let Some((group, _)) = folded.called_member() {
-        return Ok(Some(group.clone()));
+) -> Result<Option<Member>, ReduceError> {
+    // A path whose root is reduced already names its member: a projection's head reduced further would be forced to the record the call answers, and name none.
+    if let Some(member) = driver.called_member(folded) {
+        return Ok(Some(member));
     }
 
     let head = match &**folded {
-        Subterm::Rec(rec) => return Ok(Some(rec.group().clone())),
         Subterm::Apply(Apply { head, .. }) => head,
         Subterm::Proj(Proj { head, .. }) => head,
         _ => return Ok(None),
     };
     let head = driver.whnf(head.clone())?;
-    let head = expose_rec_tail(driver, head)?;
 
-    Ok(head.called_member().map(|(group, _)| group.clone()))
+    Ok(driver.called_member(&head))
 }

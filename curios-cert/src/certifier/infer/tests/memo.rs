@@ -299,7 +299,7 @@ fn a_check_remembered_under_an_arms_binding_does_not_outlive_it() {
         let zero = term("0");
 
         let inside = certifier.scoped(|certifier| {
-            certifier.bind(&locals[0], &term("#BoolType"), &term("true"), false);
+            certifier.bind(&locals[0], &term("#BoolType"), &term("true"));
             check(certifier, &zero, &chosen)
         });
         let after = check(&mut certifier, &zero, &chosen);

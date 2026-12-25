@@ -41,10 +41,10 @@ induct /Q: (i: #{node = InductType} /Wit()) -> pub Prop
 end
 
 #{node = Rec, descends = true}
-(let f: (w0: #{node = InductType} /Wit(), q: #{node = InductType} /Q()(w0)) -> /sys/Bool/False =
+let /f: (w0: #{node = InductType} /Wit(), q: #{node = InductType} /Q()(w0)) -> /sys/Bool/False =
     (w02: #{node = InductType} /Wit(), q2: #{node = InductType} /Q()(w02)) =>
-        #{goal = /sys/Bool/False, cases = {family = /Q}} match q2 | c(v) => f(v, q2) end;
-f(#{node = Variant} /Wit/base(), #{node = Variant} /Q/c(#{node = Variant} /Wit/base())))
+        #{goal = /sys/Bool/False, cases = {family = /Q}} match q2 | c(v) => /f(v, q2) end;
+/f(#{node = Variant} /Wit/base(), #{node = Variant} /Q/c(#{node = Variant} /Wit/base()))
 ";
 
 /// The program `text` put at `False` over the prelude.
@@ -114,7 +114,7 @@ fn core_text_is_put_to_the_certifier_alone() {
     assert_eq!(put.said(Checker::Certifier), "refused");
     assert!(
         put.to_string()
-            .contains("└─ [refused] by certifier `StatesDescent` at the closing term"),
+            .contains("└─ [refused] by certifier `StatesDescent` in `/f`"),
         "{put}"
     );
 }

@@ -5,7 +5,7 @@ use {
     crate::*,
     curios_abi::test_report,
     curios_cert::{Globals, certify_definitions, certify_program},
-    curios_common::test_support::*,
+    curios_common::{Qualifier, test_support::*},
     curios_core::{Build, DEFAULT_BUDGET},
     std::{collections::BTreeSet, sync::Arc},
 };
@@ -533,23 +533,21 @@ fn a_computed_only_evaluation_cycle_is_rejected_as_an_error() {
     let b = fresh(Some("b"));
     // rec a = b; b = a — a mutual value-level cycle no forcing order satisfies. The verifier rejects it; erasure surfaces the diagnostic as an error, never a panic.
     let type_ = curios_core::Term::intrinsic(curios_core::Intrinsic::NatType);
-    let body = curios_core::Term::rec(
-        vec![
-            curios_core::RecMember {
-                label: a,
-                type_: type_.clone(),
-                body: curios_core::Term::free_var(&b),
-            },
-            curios_core::RecMember {
-                label: b,
-                type_: type_.clone(),
-                body: curios_core::Term::free_var(&a),
-            },
-        ],
-        curios_core::Term::free_var(&a),
-    );
-    let error =
-        try_erase(&module(Vec::new(), body), type_).expect_err("the value-level cycle is rejected");
+    let member = |name: &str, body| curios_core::Definition {
+        name: curios_core::Global::Authored(Qualifier::from([name])),
+        kind: curios_core::DefinitionKind::Authored,
+        universe_context: curios_core::UniverseContext::empty(),
+        proof: false,
+        value_sort: None,
+        type_: type_.clone(),
+        body,
+    };
+    let items = vec![curios_core::Item::Rec(curios_core::RecItem::new(vec![
+        (a, member("a", curios_core::Term::free_var(&b))),
+        (b, member("b", curios_core::Term::free_var(&a))),
+    ]))];
+    let error = try_erase(&module(items, reference("a")), type_.clone())
+        .expect_err("the value-level cycle is rejected");
     assert!(matches!(error, Error::EvaluationCycle { .. }), "{error:?}");
 }
 

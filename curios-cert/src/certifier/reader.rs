@@ -81,7 +81,7 @@ impl<'s> Reader<'_, 's> {
 
     /// Open a binder that stands for `value`, which has `type_`, as a `let` binds it (`Certifier::bind`).
     pub fn bind(&mut self, name: &Free, type_: &Term, value: &Term) {
-        self.certifier.bind(name, type_, value, false);
+        self.certifier.bind(name, type_, value);
     }
 
     /// `term` reduced to its head as a judgment that takes it apart reads it ([`Reducer::reduce_forced`]): a recursive call unfolded where it is productive, as typing reads a scrutinee's type or a function's, and a call reduction keeps as written read as the stuck `match` its unfolding is ([`Reducer::unfold_kept`]), since a reader takes a value apart and never a spelling.

@@ -26,7 +26,7 @@ use {
         WitnessField, intrinsic_form, intrinsic_path,
     },
     crate::{
-        ELIDED, Entrypoint, FlatMatch, Module, Writer, level_parts_text, op_precedence,
+        ELIDED, Entrypoint, FlatMatch, LetBinding, Module, Writer, level_parts_text, op_precedence,
         written_intrinsic,
     },
     curios_abi::{NEVER, ResultShape, WireResults, WireReturn, WireSignature, WireType},
@@ -1466,27 +1466,17 @@ impl<D: Layout> TreePrinter<D> {
                     ]),
                 );
             }
-            Subterm::Let(Let { groups, tail }) => {
-                let statements = groups
+            Subterm::Let(Let { bindings, tail }) => {
+                let statements = bindings
                     .into_iter()
-                    .map(|group| {
-                        let mut parts = Vec::new();
-                        for (index, member) in group.members.into_iter().enumerate() {
-                            let head = match index {
-                                0 => Keyword::Let,
-                                _ => {
-                                    parts.push(hard_line());
-                                    Keyword::And
-                                }
-                            };
-                            parts.extend([
-                                lead(&[head]),
-                                self.pattern(member.binder),
-                                self.let_signature(member.signature, false),
-                            ]);
-                        }
-                        parts.extend([pure(";"), hard_line()]);
-                        flat(parts)
+                    .map(|LetBinding { binder, signature }| {
+                        flat([
+                            lead(&[Keyword::Let]),
+                            self.pattern(binder),
+                            self.let_signature(signature, false),
+                            pure(";"),
+                            hard_line(),
+                        ])
                     })
                     .collect::<Vec<_>>();
                 // In a program a block written as the tail of another reads as its statements continuing, which lowers to the same nesting. Where a chain stands wherever a term does a run of statements is one block, so a tail that is a block of its own is an operand.

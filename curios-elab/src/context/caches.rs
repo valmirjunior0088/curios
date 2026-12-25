@@ -23,10 +23,9 @@ use {
     curios_analysis::{By, Classification, HeldHeads},
     curios_common::{Entropy, Keyed},
     curios_core::{
-        AsideAnswers, Bound, Build, ClosedMemo, Free, Global, Level, LevelHead, Mention, Quality,
-        QualityMetaId, QualityParam, RecGroup, Sharing, Sort, Term, UniverseContext,
-        UniverseMetaId, UniverseParam, Universes, instantiate_universes, lasting,
-        rewrite_universe_qualities, substitute_universe_metas,
+        AsideAnswers, Bound, ClosedMemo, Free, Level, LevelHead, Mention, Quality, QualityMetaId,
+        RecursionAt, Sharing, Sort, Term, UniverseMetaId, lasting, rewrite_universe_qualities,
+        substitute_universe_metas,
     },
     curios_surface::Lowered,
     curios_tracing::sample,
@@ -164,7 +163,7 @@ pub struct Caches {
     classifications: HashMap<Term, Rc<Classification>>,
     classified: HashMap<Term, Rc<Classification>>,
     /// What a climb of each recursive group found, the group naming no local and holding no metavariable, by the group as generalized (`curios_analysis::held_pairs`): plain reduction of such a group reads the definitions alone, so it lives as a lasting reduct does, cleared with them.
-    held: HashMap<Keyed<RecGroup>, Option<HeldHeads>>,
+    held: HashMap<RecursionAt, Option<HeldHeads>>,
     /// The sort of each type classified since the context was last written to — `sort_of_in`'s own answer, remembered so that a type whose graph shares a field is classified once per node where the walk alone classifies it once per path.
     ///
     /// **Valid for a quiet stretch, and that is as long as it needs to be.** A sort is derived by reduction and reads more besides: the type a local is assumed at, what a metavariable is solved to and has for a type, a declaration's sort, the levels the universe solver holds. Each of those changes by a stamped write, by a frame's exit — which closes binders and stamps nothing — or where a reduct is cleared, so the table is emptied at the first probe after either stamp has moved, wherever a frame is left, and wherever the reducts are. One classification does none of the three: it opens its binders beside the context rather than in it, which is why `sort_of_in` threads them, and it is the classification that is per path without the table.
@@ -177,8 +176,6 @@ pub struct Caches {
     same: [HashMap<Keyed<Conversion>, Converted>; 2],
     /// The stamps `sorts` and `same` were filled under.
     sorts_at: ElaborationStamp,
-    /// Each top-level `rec` group reduction has opened by unfolding a name in the declaration in progress, beside the first name it was opened from: what a term the declaration commits names a stuck call on it by ([`named_members`](crate::named_members)). It lives one declaration, as the instances do. Behind a cell because a name is unfolded through a shared reference.
-    opened: RefCell<HashMap<Keyed<RecGroup>, Global>>,
     elaboration: HashMap<Keyed<ElaborationKey>, (Term, Term)>,
     /// Elaborations inside an oracle bracket (`Context::with_oracle`) that the table above must refuse, one table per live bracket, innermost last: see `Context::get_or_init_elaborated` for what they admit and why. Cleared wherever the table above is, and discarded with their bracket.
     oracle: Vec<HashMap<Keyed<ElaborationKey>, (Term, Term)>>,
@@ -482,13 +479,13 @@ impl Caches {
     }
 
     /// What a climb of `group` found, where it is remembered: `Some(None)` where the group's unfolding is not read.
-    pub fn held_kept(&self, group: &RecGroup) -> Option<Option<HeldHeads>> {
-        self.held.get(&Keyed::new(group.clone())).cloned()
+    pub fn held_kept(&self, recursion: &RecursionAt) -> Option<Option<HeldHeads>> {
+        self.held.get(recursion).cloned()
     }
 
     /// Remember what a climb of `group`, a group naming no local and holding no metavariable, found, for as long as the lasting reducts stand.
-    pub fn keep_held(&mut self, group: RecGroup, held: Option<HeldHeads>) {
-        self.held.insert(Keyed::new(group), held);
+    pub fn keep_held(&mut self, recursion: RecursionAt, held: Option<HeldHeads>) {
+        self.held.insert(recursion, held);
     }
 
     /// What classifying the stuck operation `term` found, where it is remembered.
@@ -676,7 +673,6 @@ impl Caches {
         self.keys = Sharing::new();
         self.note_redefinition();
         self.proofs.clear();
-        self.opened.get_mut().clear();
         self.classifications.clear();
         self.clear_reductions();
         self.clear_elaborations();
@@ -687,50 +683,6 @@ impl Caches {
             }
             window.certifier_spellings.clear();
         }
-    }
-
-    /// `group` opened by unfolding `name`, kept where no name opened it before in the declaration in progress.
-    pub fn note_opened(&self, group: &RecGroup, name: Global) {
-        self.opened
-            .borrow_mut()
-            .entry(Keyed::new(group.clone()))
-            .or_insert(name);
-    }
-
-    /// The name reduction first opened `group` from in the declaration in progress.
-    pub fn opened_from(&self, group: &RecGroup) -> Option<Global> {
-        self.opened
-            .borrow()
-            .get(&Keyed::new(group.clone()))
-            .copied()
-    }
-
-    /// The group reduction opened in the declaration in progress that `group` is an instance of, beside the instance `group` stands at ([`instance_between`]): `scheme` answers what the definition a group was opened from is generalized over. A definition generalized over a level is opened as its stored value, and what a reduct holds of it is that value at the levels its occurrence states, which the reduction table may have carried from another occurrence's, so an instance is known by what it is and by no record of its opening.
-    ///
-    /// The groups are tried in the order of the names they were opened from, so the answer follows no table's order.
-    pub fn opened_instance(
-        &self,
-        group: &RecGroup,
-        scheme: impl Fn(&Global) -> Option<UniverseContext>,
-    ) -> Option<(RecGroup, Universes)> {
-        // Found by the hash up to levels and sorts, which every instance of a group shares with it, and decided by the instantiation.
-        let hash = Term::rec_proj(group.clone(), 0).hash_up_to_universes();
-        let mut opened = self
-            .opened
-            .borrow()
-            .iter()
-            .filter(|(declared, _)| {
-                Term::rec_proj(declared.key().clone(), 0).hash_up_to_universes() == hash
-            })
-            .map(|(declared, name)| (*name, declared.key().clone()))
-            .collect::<Vec<_>>();
-        opened.sort_by_key(|(name, _)| *name);
-
-        opened.into_iter().find_map(|(name, declared)| {
-            let universes = instance_between(&declared, group, &scheme(&name)?)?;
-
-            Some((declared, universes))
-        })
     }
 
     pub fn elaboration_get(
@@ -856,7 +808,7 @@ impl Caches {
         self.clear_sorts();
     }
 
-    /// An assumption's type was replaced in place (`reassume`), or an arm bound its locals again at the types its case gives them (`assume_all`): an entry elaborated before could embed the type that stood, a `rec` group's lowered signature among them, so the elaboration cache clears. A reduct can rest on such a type too, through a question it put to conversion, and none goes here: an arm clears them as it opens (`Context::solve`) and as it closes ([`Caches::invalidate_frame_exit`]), and `reassume` puts in place the type that stood, elaborated. Stamped.
+    /// An assumption's type was replaced in place (`reassume`), or an arm bound its locals again at the types its case gives them (`assume_all`): an entry elaborated before could embed the type that stood, a recursion's lowered signature among them, so the elaboration cache clears. A reduct can rest on such a type too, through a question it put to conversion, and none goes here: an arm clears them as it opens (`Context::solve`) and as it closes ([`Caches::invalidate_frame_exit`]), and `reassume` puts in place the type that stood, elaborated. Stamped.
     pub fn invalidate_for_reassumption(&mut self) {
         self.note_write();
         self.clear_elaborations();
@@ -1046,37 +998,6 @@ impl Caches {
         );
         self.clear_scoped_reductions();
     }
-}
-
-/// The instance of `scheme` at which `declared`, a group as its definition states it, is `held`: each parameter the scheme generalizes over at the level `held` states in its place, and each sort at the sort, read off the pairs the two differ in by the walk conversion reads levels by ([`Term::level_differences`]) under [`EveryPosition`]. A parameter the two do not differ at stands for itself, the declaration in progress stating one of its own there.
-///
-/// **Proposed by the walk, accepted by the instantiation.** The answer is served only where `declared` at the instance read *is* `held`: a parameter stated only inside a larger level, which the walk hands back whole, a parameter sent to two levels, and two groups apart in more than their universes each answer none.
-fn instance_between(
-    declared: &RecGroup,
-    held: &RecGroup,
-    scheme: &UniverseContext,
-) -> Option<Universes> {
-    let declared = Term::rec_proj(declared.clone(), 0);
-    let held = Term::rec_proj(held.clone(), 0);
-    let differences = declared.level_differences(&held, |_| false, &EveryPosition)?;
-
-    let mut universes = scheme.identity_instance();
-    for (stated, standing) in differences.compared {
-        let parameter =
-            (0..universes.levels.len()).find(|index| stated == Level::param(UniverseParam(*index)));
-        if let Some(parameter) = parameter {
-            universes.levels[parameter] = standing;
-        }
-    }
-    for (stated, standing) in differences.sorts {
-        if let Quality::Param(QualityParam(parameter)) = stated
-            && let Some(sort) = universes.qualities.get_mut(parameter)
-        {
-            *sort = standing;
-        }
-    }
-
-    (instantiate_universes(&declared, &universes).ok()? == held).then_some(universes)
 }
 
 /// How a spelling stored in the reduction table is carried to another that shares its hash up to levels and sorts: each universe metavariable of the stored spelling to the level the asking one states in its place, and each sort metavariable to the sort it states, so that the stored spelling carried is the asking one. A reduct stored under the one is the answer for the other once carried ([`Self::carried`]).

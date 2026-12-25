@@ -10,7 +10,8 @@ use {
     curios_common::{Qualifier, test_support::*},
     curios_core::{
         Build, Cases, Exhaustion, Free, Global, Intrinsic, Keyed, Keys, Level, Match, Nat,
-        RecMember, ReduceError, Reducer, Subterm, Term, Totality, test_support::BuildMatch,
+        RecGroup, RecMember, ReduceError, Reducer, Subterm, Term, Totality,
+        test_support::BuildMatch,
     },
     curios_num::{Integer, Natural, Rounding},
 };
@@ -23,24 +24,17 @@ fn a_size_the_budget_cannot_read_refuses_the_classification() {
     let n = Free::local(3, Some("n"));
     let v = Free::local(4, Some("v"));
     let identity = Term::func([(v, nat())], Term::free_var(&v));
-    let rec = Term::rec(
-        vec![RecMember {
-            label: f,
-            type_: Term::func_type([(n, nat())], nat()),
-            body: Term::func(
-                [(n, nat())],
-                Term::apply(
-                    Term::free_var(&f),
-                    [Term::apply(identity, [Term::free_var(&n)])],
-                ),
+    let group = &RecGroup::closing(vec![RecMember {
+        label: f,
+        type_: Term::func_type([(n, nat())], nat()),
+        body: Term::func(
+            [(n, nat())],
+            Term::apply(
+                Term::free_var(&f),
+                [Term::apply(identity, [Term::free_var(&n)])],
             ),
-        }],
-        Term::free_var(&f),
-    );
-    let Subterm::Rec(block) = &*rec else {
-        panic!("the fixture changed shape");
-    };
-    let group = block.group();
+        ),
+    }]);
 
     let mut starved = Certifier::new(0, SYNTAX);
     assert!(group_totality(&mut starved, group).is_err_and(|error| error.is_exhausted()));

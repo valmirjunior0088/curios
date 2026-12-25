@@ -43,14 +43,12 @@ fn bang_in_let_binding() {
     assert_eq!(
         "let x = e!; x".parse::<Term>().unwrap(),
         Subterm::Let(Let {
-            groups: vec![LetGroup {
-                members: vec![LetBinding {
-                    binder: Pattern::Binder("x".into()),
-                    signature: LetSignature::Name {
-                        type_: None,
-                        body: Subterm::Bang(name("e")).into(),
-                    },
-                }]
+            bindings: vec![LetBinding {
+                binder: Pattern::Binder("x".into()),
+                signature: LetSignature::Name {
+                    type_: None,
+                    body: Subterm::Bang(name("e")).into(),
+                },
             }],
             tail: name("x"),
         })

@@ -439,16 +439,16 @@ induct /N: pub Type
 end
 let /next : (a: #NatType) -> #NatType =
     (a: #NatType) => #NatAdd(a, 1);
+#{node = Rec}
+let /m: (k: #{node = InductType} /N()) -> #NatType =
+    (k2: #{node = InductType} /N()) =>
+        #{goal = #NatType, cases = {family = /N}}
+        match k2
+        | z() => 0
+        | s(p) => /next(/m(/N/s(p)))
+        end;
 let /f : (k: #{node = InductType} /N()) -> #NatType =
-    #{node = Rec}
-    (let m: (k: #{node = InductType} /N()) -> #NatType =
-        (k2: #{node = InductType} /N()) =>
-            #{goal = #NatType, cases = {family = /N}}
-            match k2
-            | z() => 0
-            | s(p) => /next(m(/N/s(p)))
-            end;
-    m);
+    /m;
 induct /Zero: (n: #NatType) -> pub Type
 | here(): (0)
 end

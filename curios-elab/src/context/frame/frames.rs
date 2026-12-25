@@ -16,14 +16,13 @@ use {
         MemberUnderway, Prefix, Probes, Recorded, Refined, ScrutineeEntry, Settled, SpelledAgain,
         Spelling, at, refined_apart, refined_through, stand,
     },
-    crate::DefinedGroup,
     crate::{
         BirthTelescope, DeadArm, Defined, Established,
         context::{Footing, SharedSpine, Window},
         locals_outside_spines, read_outside_spines,
     },
-    curios_common::{Keyed, Persistent},
-    curios_core::{Free, Global, Mention, RecGroup, Term, UniverseContext, Universes},
+    curios_common::Persistent,
+    curios_core::{Free, Global, Member, Mention, Recursion, Term, UniverseContext, Universes},
     std::{
         cell::RefCell,
         cmp::Reverse,
@@ -50,8 +49,6 @@ pub struct Frames<'s> {
     stands: Vec<u64>,
     /// How many judgments have stood on held frames: the number the next stand takes. The live frames stand in none, numbered zero.
     stood: u64,
-    /// Each top-level `rec` group a declaration is defined as a member of, beside the globals its members are defined under, in member order: its definitions read the other way, kept as each member is defined so that a reader holding a group and one of its names asks for the rest and scans nothing. Two declarations that define one group are two lists, each in the order its members were defined. A member not yet defined, or forgotten, is `None`. Asked by group and never read in order, which a hash map has none of.
-    members: HashMap<Keyed<RecGroup>, Vec<Vec<Option<Global>>>>,
     /// How much of the refinement stack a settlement withholds from the inside, as the depth of the frame the entry being settled was registered in — `None` for none of it.
     ///
     /// The bracket the certifier has. A refinement key's *reduced* spelling must rest only on equations that outlive it, which are the frames outside its own: an inner arm's equation retracts first, and the entry's own frame is the equation itself, which a reduction of the key would otherwise meet at its first probe and answer with the case value it is assuming. `curios-cert`'s `Scope::hide_refinements_from` withholds the same span for the same two reasons.
@@ -145,7 +142,6 @@ impl<'s> Frames<'s> {
             aside: Vec::new(),
             stands: Vec::new(),
             stood: 0,
-            members: HashMap::new(),
             withhold_refinements_from: None,
             upto: None,
             masked: None,
@@ -436,7 +432,7 @@ impl<'s> Frames<'s> {
             .map(|(_, witness)| witness)
     }
 
-    /// Replace the type of an existing assumption in place: the innermost binding of `name`. Used by the `rec` elaborators: a member is assumed at the type its signature elaborated to, then held at that type reading the group through its slots while the bodies are checked, and a local group's member at its type with what is solved of it materialized once the group has closed. Panics if `name` has no prior assumption: every caller has assumed it earlier in the same frame.
+    /// Replace the type of an existing assumption in place: the innermost binding of `name`. Used where a recursion elaborates: a member is assumed at the type its signature elaborated to, then held at that type reading the group through its slots while the bodies are checked. Panics if `name` has no prior assumption: every caller has assumed it earlier in the same frame.
     pub fn reassume(&mut self, name: &Free, type_: &Term) {
         self.binder_of(name)
             .unwrap_or_else(|| {
@@ -597,7 +593,6 @@ impl<'s> Frames<'s> {
 
     /// Drop the declaration `name`: its type, its universe context and its definition, undone when its item is refused.
     pub fn forget(&mut self, name: &Global) {
-        self.unname_member(name);
         self.declarations.assumptions.remove(name);
         self.declarations.definitions.remove(name);
     }
@@ -645,70 +640,9 @@ impl<'s> Frames<'s> {
 
     /// Define the declaration `name` as `entry`, beneath every frame. The façade decides the cache protocol from [`Frames::is_declaration_defined`] first.
     pub fn define_declaration(&mut self, name: &Global, entry: DefEntry) {
-        self.unname_member(name);
-        if let Some((group, index)) = entry.body().as_rec_proj() {
-            let lists = self.members.entry(Keyed::new(group.clone())).or_default();
-            // A member joins the first list its place is open in: the declaration defining the group's members defines them in a row.
-            let open = lists
-                .iter()
-                .position(|names| names.get(index).is_some_and(Option::is_none));
-            let names = match open {
-                Some(open) => &mut lists[open],
-                None => {
-                    lists.push(vec![None; group.length()]);
-                    lists.last_mut().expect("just pushed")
-                }
-            };
-            if let Some(slot) = names.get_mut(index) {
-                *slot = Some(*name);
-            }
-        }
         self.declarations
             .definitions
             .insert(*name, entry.defined_at(0));
-    }
-
-    /// Take `name` out of the group it is defined as a member of, where it is defined as one: before the name is defined again, or forgotten. A group left with no named member is dropped.
-    fn unname_member(&mut self, name: &Global) {
-        let Some((group, index)) = self
-            .declarations
-            .definitions
-            .get(name)
-            .and_then(|entry| entry.body().as_rec_proj())
-        else {
-            return;
-        };
-        let group = Keyed::new(group.clone());
-        let Some(lists) = self.members.get_mut(&group) else {
-            return;
-        };
-        for names in lists.iter_mut() {
-            if let Some(slot) = names.get_mut(index)
-                && *slot == Some(*name)
-            {
-                *slot = None;
-            }
-        }
-        lists.retain(|names| names.iter().any(Option::is_some));
-        if lists.is_empty() {
-            self.members.remove(&group);
-        }
-    }
-
-    /// The globals `group`'s members are defined under, in member order, by the definitions `name` is one of: this elaboration's declarations, where they define every one, and otherwise a unit's in scope that names `name` among them.
-    pub fn member_names(&self, group: &RecGroup, name: Global) -> Option<Vec<Global>> {
-        match self.members.get(&Keyed::new(group.clone())) {
-            Some(lists) => lists
-                .iter()
-                .find(|names| names.contains(&Some(name)))?
-                .iter()
-                .copied()
-                .collect(),
-            None => self
-                .scope?
-                .member_names(group)
-                .filter(|names| names.contains(&name)),
-        }
     }
 
     /// The innermost definition of `name` a frame holds.
@@ -747,36 +681,7 @@ impl<'s> Frames<'s> {
         }
     }
 
-    /// Every top-level `rec` group defined so far, each with its members' global names in member order. A member's definition is the group with a projecting tail, so the groups are read off the members and their names gathered by index; a group read only partially — a member never defined — is dropped, since a spelling with a gap is no spelling.
-    pub fn rec_definitions(&self) -> Vec<DefinedGroup> {
-        let mut groups: Vec<(RecGroup, Vec<Option<Global>>)> = Vec::new();
-        for (global, entry) in self.declarations.definitions.iter() {
-            let Some((group, index)) = entry.body().as_rec_proj() else {
-                continue;
-            };
-            let names = match groups.iter_mut().find(|(known, _)| known == group) {
-                Some((_, names)) => names,
-                None => {
-                    groups.push((group.clone(), vec![None; group.length()]));
-                    &mut groups.last_mut().expect("just pushed").1
-                }
-            };
-            if let Some(slot) = names.get_mut(index) {
-                *slot = Some(*global);
-            }
-        }
-        groups
-            .into_iter()
-            .filter_map(|(group, names)| {
-                let names = names.into_iter().collect::<Option<Vec<_>>>()?;
-
-                Some(DefinedGroup { group, names })
-            })
-            .chain(self.scope.into_iter().flat_map(|scope| scope.groups()))
-            .collect()
-    }
-
-    /// What the local `name` reduces to: its definition, or — from the frames no settlement withholds — its counterfactual refinement. A name never appears in both stores (definitions name `let`/`rec` binders; refinements name assumed scrutinee heads), so the order between them is immaterial.
+    /// What the local `name` reduces to: its definition, or — from the frames no settlement withholds — its counterfactual refinement. A name never appears in both stores (definitions name `let` binders and recursive members; refinements name assumed scrutinee heads), so the order between them is immaterial.
     pub fn var_reduct(&self, name: &Free) -> Option<&Term> {
         if let Some(term) = self.refinement_of(name) {
             return Some(term);
@@ -787,9 +692,25 @@ impl<'s> Frames<'s> {
 
     /// What the declaration `name` unfolds to at the universe instance `universes`, where that instance states its scheme ([`Frames::states_scheme`]). An instance short of its scheme denotes none of the scheme's instances, and unfolding it would leak the scheme's parameters into the ambient solver.
     pub fn value_at(&self, name: &Global, universes: &Universes) -> Option<&Term> {
-        self.states_scheme(name, universes)
+        (self.recursion_of(name).is_none() && self.states_scheme(name, universes))
             .then(|| self.declaration_body(name))
             .flatten()
+    }
+
+    /// The member of a recursion the declaration `name` is at the universe instance `universes`, under the condition [`Frames::value_at`] unfolds a definition of any other kind.
+    pub fn member_at(&self, name: &Global, universes: &Universes) -> Option<Member> {
+        let (recursion, index) = self.recursion_of(name)?;
+
+        self.states_scheme(name, universes)
+            .then(|| recursion.at(universes.clone()).member(index))
+    }
+
+    /// The recursion the declaration `name` is a member of and its position there, here or in a unit in scope, where it is one that unfolds.
+    fn recursion_of(&self, name: &Global) -> Option<(&Recursion, usize)> {
+        match self.declarations.definitions.get(name) {
+            Some(entry) => entry.member(),
+            None => self.in_scope(name).and_then(|defined| defined.recursion),
+        }
     }
 
     /// Whether `universes` states the scheme the declaration `name` is generalized over whole ([`UniverseContext::stated_by`]), a name declared under none by an instance stating nothing: what an instance must do to be read at `name`'s body or sort.

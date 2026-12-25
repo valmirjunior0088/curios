@@ -44,12 +44,6 @@ fn a_top_level_rec_item_binds_its_members_in_the_shared_group() {
             .mentions()
             .is_empty()
     );
-    assert_eq!(
-        rec.group.member_body(0).as_rec_proj(),
-        Some((&rec.group, 0)),
-        "a member's body sees itself as a projection of its own group"
-    );
-
     let opened = rec.definitions();
     assert_eq!(
         opened[0].body,

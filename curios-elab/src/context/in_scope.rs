@@ -7,24 +7,19 @@
 use {
     crate::Cause,
     curios_core::{
-        Applications, FuncType, Global, ParameterField, RecGroup, Subterm, Term, Totality,
+        Applications, FuncType, ParameterField, Recursion, Subterm, Term, Totality,
         UniverseContext, Variance,
     },
 };
-
-/// One recursive group a unit in scope declares: the group, and the names its members are defined under in member order.
-#[derive(Debug, Clone)]
-pub struct DefinedGroup {
-    pub group: RecGroup,
-    pub names: Vec<Global>,
-}
 
 /// One definition of a unit in scope, as a declaration reads it, every part a reference: its terms and its scheme into what the scope holds of it, consed in the compile's table as it was first read, and what its elaboration concluded into the unit that declares it.
 #[derive(Debug, Clone, Copy)]
 pub struct Defined<'a> {
     pub type_: &'a Term,
-    /// What the name unfolds to: a definition's body, a group's member as the group's projection, and nothing where the definition is a proof ([`curios_core::Definition::proof`]).
+    /// What the name unfolds to: a definition's body, a recursion's member's with each member named, and nothing where the definition is a proof ([`curios_core::Definition::proof`]).
     pub body: Option<&'a Term>,
+    /// The recursion it is a member of and its position there, where it is one that unfolds: a call of it stands under its name ([`curios_core::Member`]).
+    pub recursion: Option<(&'a Recursion, usize)>,
     pub universe_context: &'a UniverseContext,
     /// What its unit's elaboration concluded of it as it published it ([`crate::Classified::totality`]), `Partial` where it filed nothing: elaboration's own conclusion, and the only answer this checker has. The certifier reads the certifier's record of the unit instead, which is what makes its verdict a second one ([`curios-cert`'s README](../../../curios-cert/README.md)).
     pub totality: Totality,

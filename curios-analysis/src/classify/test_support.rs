@@ -4,8 +4,8 @@
 
 use {
     curios_core::{
-        Build, Cost, Free, Hearing, Intrinsic, Nat, ReduceError, Reducer, Subterm, Term,
-        reduce_intrinsic,
+        Build, Cost, Free, Global, Hearing, Intrinsic, Member, Nat, ReduceError, Reducer, Subterm,
+        Term, Universes, reduce_intrinsic,
     },
     std::rc::Rc,
 };
@@ -24,6 +24,10 @@ fn fresh(hint: Option<&str>) -> Free {
 pub struct Inert;
 
 impl Reducer for Inert {
+    fn member(&self, _: &Global, _: &Universes) -> Option<Member> {
+        None
+    }
+
     fn unfold_kept(&mut self, term: Term) -> Result<Term, ReduceError> {
         Ok(term)
     }
@@ -58,6 +62,10 @@ impl Reducer for Inert {
 pub struct Folding;
 
 impl Reducer for Folding {
+    fn member(&self, _: &Global, _: &Universes) -> Option<Member> {
+        None
+    }
+
     fn unfold_kept(&mut self, term: Term) -> Result<Term, ReduceError> {
         Ok(term)
     }

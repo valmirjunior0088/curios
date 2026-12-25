@@ -47,7 +47,7 @@ pub fn str_digits(n: usize, from: usize) -> String {
 
 /// A `Str` literal of `n` ASCII characters, bound at the top level and mentioned by nothing.
 ///
-/// The literal lowers to `Str { bytes = <Bytes>, @valid = True/qed() }`, and checking that proof makes conversion decide `True ≡ Valid(b)` — `Valid`'s unfolding once, then a `rec` unfold, a `Bytes` peel, a `Byte/to_nat`, `classify`'s ladder and an inductive match, per byte. Nothing else in the program costs anything, so what a floor over this reports is the check.
+/// The literal lowers to `Str { bytes = <Bytes>, @valid = True/qed() }`, and checking that proof makes conversion decide `True ≡ Valid(b)` — `Valid`'s unfolding once, then a recursion's unfolding, a `Bytes` peel, a `Byte/to_nat`, `classify`'s ladder and an inductive match, per byte. Nothing else in the program costs anything, so what a floor over this reports is the check.
 pub fn str_literal(n: usize) -> String {
     let literal = str_digits(n, 0);
 

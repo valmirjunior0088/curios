@@ -10,7 +10,7 @@ pub fn spend_probe() {
     for n in [250, 500, 1000, 2000] {
         let budget = 1_000_000_000u64;
         let mut host = MachineHost::new(budget);
-        let count = non_tail(vec![7; n], nat(0), |call| {
+        let count = non_tail(&mut host, vec![7; n], nat(0), |call| {
             Term::intrinsic(Intrinsic::nat_add(call, nat(1)))
         });
         reduce_closed(&mut host, count, Demand::Forced)
@@ -18,7 +18,7 @@ pub fn spend_probe() {
         let non_tail_spent = budget - host.budget;
 
         let mut host = MachineHost::new(budget);
-        let term = tail_fold(vec![3; n], |acc, h| {
+        let term = tail_fold(&mut host, vec![3; n], |acc, h| {
             Term::intrinsic(Intrinsic::nat_add(
                 acc,
                 Term::intrinsic(Intrinsic::ByteToNat(h)),
@@ -28,7 +28,7 @@ pub fn spend_probe() {
         let tail_spent = budget - host.budget;
 
         let mut host = MachineHost::new(budget);
-        let term = tail_fold(vec![3; n], |acc, h| {
+        let term = tail_fold(&mut host, vec![3; n], |acc, h| {
             Term::intrinsic(Intrinsic::nat_add(acc, h))
         });
         reduce_closed(&mut host, term, Demand::Forced).expect("the fold reduces within its budget");

@@ -6,7 +6,7 @@ use {
     super::*,
     curios_analysis::{By, Classification, Erased, HeldHeads},
     curios_common::SyntaxRegistry,
-    curios_core::{ClosedMemo, Consumption, RecGroup, Term},
+    curios_core::{ClosedMemo, Consumption, RecursionAt, Term},
     std::{mem, rc::Rc},
 };
 
@@ -20,11 +20,11 @@ impl Memo for Uncached {
 
     fn store_classification(&mut self, _: Term, _: Classification) {}
 
-    fn held(&self, _: &RecGroup) -> Option<Option<HeldHeads>> {
+    fn held(&self, _: &RecursionAt) -> Option<Option<HeldHeads>> {
         None
     }
 
-    fn store_held(&mut self, _: RecGroup, _: Option<HeldHeads>) {}
+    fn store_held(&mut self, _: RecursionAt, _: Option<HeldHeads>) {}
 
     fn whnf(&self, _: &Term, _: bool, _: bool) -> Option<Term> {
         None
@@ -44,17 +44,17 @@ impl Memo for Uncached {
 
     fn store_half(&mut self, _: Term, _: bool, _: Prefix, _: Option<Erased>) {}
 
-    fn infer(&self, _: &Term, _: bool) -> Option<(Option<Prefix>, (Term, bool))> {
+    fn infer(&self, _: &Term, _: bool) -> Option<(Option<Prefix>, Term)> {
         None
     }
 
-    fn store_infer(&mut self, _: Term, _: bool, _: Prefix, _: (Term, bool)) {}
+    fn store_infer(&mut self, _: Term, _: bool, _: Prefix, _: Term) {}
 
-    fn checked(&self, _: &Term, _: &Term, _: bool) -> Option<(Option<Prefix>, bool)> {
+    fn checked(&self, _: &Term, _: &Term, _: bool) -> Option<(Option<Prefix>, ())> {
         None
     }
 
-    fn store_checked(&mut self, _: &Term, _: &Term, _: bool, _: Prefix, _: bool) {}
+    fn store_checked(&mut self, _: &Term, _: &Term, _: bool, _: Prefix) {}
 
     fn converted(
         &self,
@@ -99,8 +99,8 @@ impl Memo for Uncached {
         self.0.hand_back(aside);
     }
 
-    fn begin_sizes(&mut self) {
-        self.0.begin_sizes();
+    fn begin_binding(&mut self) {
+        self.0.begin_binding();
     }
 
     fn discard_typings(&mut self) {

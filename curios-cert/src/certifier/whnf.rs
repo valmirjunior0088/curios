@@ -1,6 +1,6 @@
 //! Weak-head normalization: the certifier's reduction strategy.
 //!
-//! This is the certifier's answer to "what does this term compute to, as far as its head". The strategy — beta, delta, iota, projection, universe instantiation, intrinsic folding, and `rec` unfolding — is the loop both checkers run ([`weak_head`]); this module is the door the certifier enters it by, and what the certifier answers it ([`WeakHeadHost`]). No metavariable is resolved here: that would be one more way for the answer to come from somewhere other than the term. The two stores a reduction does consult stay on the term's side of that line: the evaluation memo replays the certifier's own pure function of the definition store rather than remembering anyone's claim — [`memos`](super::memos) owns that argument — and a case-equation refinement is the arm's own definitional hypothesis, assumed by the elimination check that justified it and scoped to its arm.
+//! This is the certifier's answer to "what does this term compute to, as far as its head". The strategy — beta, delta, iota, projection, universe instantiation, intrinsic folding, and the unfolding of a recursion — is the loop both checkers run ([`weak_head`]); this module is the door the certifier enters it by, and what the certifier answers it ([`WeakHeadHost`]). No metavariable is resolved here: that would be one more way for the answer to come from somewhere other than the term. The two stores a reduction does consult stay on the term's side of that line: the evaluation memo replays the certifier's own pure function of the definition store rather than remembering anyone's claim — [`memos`](super::memos) owns that argument — and a case-equation refinement is the arm's own definitional hypothesis, assumed by the elimination check that justified it and scoped to its arm.
 //!
 //! What is the certifier's own is what the two checkers read differently: which answers are remembered and for how long, when the closed machine takes a term, and what the equations in force say of a form. `curios-elab`'s reducer is not visible from here, so none of its answers reaches a verdict.
 
@@ -35,8 +35,8 @@ use {
     },
     curios_common::recurse,
     curios_core::{
-        Atom, ClosedHost, ClosedMemo, Cost, Demand, Free, Global, Hearing, ReduceError, Reducer,
-        Subterm, Term, Universes, accelerable, reduce_closed, weak_head_value,
+        Atom, ClosedHost, ClosedMemo, Cost, Demand, Free, Global, Hearing, Member, ReduceError,
+        Reducer, Subterm, Term, Universes, accelerable, reduce_closed, weak_head_value,
     },
     curios_tracing::{profile, sample},
     std::rc::Rc,
@@ -124,7 +124,7 @@ impl WeakHeadHost for ByValue<'_, '_> {
     }
 
     fn stands_for(&self, name: &Term) -> Option<Term> {
-        // A member of a group that descends unfolds in the group's bodies to its folded selection (`check_group`), read by value as the scope stands here, since an arm inside a body may since have bound a local the selection names. Every other local is a neutral: a reading names no `let`-bound one, its door having unfolded each ([`ByValue`]).
+        // A member of a group that descends unfolds in the group's bodies to its declaration's name (`check_group`), read by value as the scope stands here, since an arm inside a body may since have bound a local the selection names. Every other local is a neutral: a reading names no `let`-bound one, its door having unfolded each ([`ByValue`]).
         let Subterm::Var(var) = &**name else {
             return None;
         };
@@ -160,6 +160,10 @@ impl Acceleration for Accelerable {
 ///
 /// **A reading's terms are by value already**, so the strategy reads what it is handed: a shared fold or analysis the reading called hands back terms built from the reading's own ([`ByValue`]).
 impl Reducer for ByValue<'_, '_> {
+    fn member(&self, name: &Global, universes: &Universes) -> Option<Member> {
+        self.member_at(name, universes)
+    }
+
     fn unfold_kept(&mut self, term: Term) -> Result<Term, ReduceError> {
         unfold_kept_call(self, term)
     }
@@ -274,13 +278,13 @@ fn force_within(certifier: &mut ByValue, term: Term) -> Result<Term, ReduceError
         if let Some(remembered) = certifier.whnf_hit(&term, true).or_else(|| {
             certifier
                 .whnf_hit(&term, false)
-                .filter(|reduct| !reduct.is_folded())
+                .filter(|reduct| Reducer::called_member(certifier, reduct).is_none())
         }) {
             return Ok(remembered);
         }
         let entry = term.clone();
         let value = closed_run(certifier, term, Demand::Forced)?;
-        if !value.is_folded() {
+        if Reducer::called_member(certifier, &value).is_none() {
             certifier.whnf_store(entry, true, value.clone());
         }
 

@@ -130,12 +130,12 @@ fn an_instance_must_satisfy_its_schemes_constraints() {
 #[test]
 fn a_recursive_type_that_does_not_descend_is_refused() {
     let refused = |descends: &str| {
-        infer(
+        checked(
             &mut certifier(),
-            &term(&fill!(
-                "#{node = Rec, descends = ${descends}} (let Bad: Type = Bad; Bad)",
+            &fill!(
+                "#{node = Rec, descends = ${descends}}\nlet /Bad: Type = /Bad;",
                 descends
-            )),
+            ),
         )
     };
 
@@ -146,13 +146,11 @@ fn a_recursive_type_that_does_not_descend_is_refused() {
 /// A *value* recursion that does not descend is not an error: `rec` is general recursion by design, and a program that loops is only a program that loops.
 #[test]
 fn a_recursive_value_needs_no_descent() {
-    let mut certifier = certifier();
-
     assert_eq!(
-        infer(
-            &mut certifier,
-            &term("#{node = Rec} (let f: (n: #NatType) -> #NatType = (n: #NatType) => f(n); f(1))")
+        checked(
+            &mut certifier(),
+            "#{node = Rec}\nlet /f: (n: #NatType) -> #NatType = (n: #NatType) => /f(n);"
         ),
-        Ok(term("#NatType"))
+        Ok(())
     );
 }

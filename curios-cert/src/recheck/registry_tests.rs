@@ -1,6 +1,6 @@
 //! Index targets the walk checks rather than believes, and the scheme a registry may declare apart from its type former.
 
-use {super::test_support::*, crate::*, curios_common::fill};
+use {super::test_support::*, crate::*, curios_analysis::Erased, curios_common::fill};
 
 /// `Indexed(i : Nat) : Type`, whose one case, not defined, targets `${target}`.
 const INDEXED: &str = r#"
@@ -9,14 +9,16 @@ induct /Indexed: (i: #NatType) -> pub Type
 end
 "#;
 
-/// `Held`, a proposition, and `Indexed(i : Held) : Type`, whose one case targets the proof `${target}`; neither family's cases are defined.
+/// `Held`, a proposition, `p : Held = ${proof}`, declared under `${node}`, and `Indexed(i : Held) : Type`, whose one case targets `p`; neither family's cases are defined.
 const INDEXED_BY_PROOF: &str = r#"
 induct /Held: pub Prop
 | qed()
 end
 
+${node}let /p: #{node = InductType} /Held() = ${proof};
+
 induct /Indexed: (i: #{node = InductType} /Held()) -> pub Type
-| mk(): (${target})
+| mk(): (/p)
 end
 "#;
 
@@ -59,23 +61,25 @@ fn a_registry_index_target_of_a_real_term_is_accepted() {
 ///
 /// Definitional proof irrelevance accepts without inspecting either term, and what makes that correct is that every inhabitant of a proposition is total, which is proof totality's job (see `documentation/design/soundness/totality-of-the-erased-program.md`). The premise that argument needs is that **proof totality inspects every `Prop`-typed term in the accepted module** — and for the certifier's own proof totality, seeded from its own typing rather than from the elaborator's hook, that reduces to whether the walk types every such term.
 ///
-/// A constructor's index target is where that needs a clause. `Totals::classify` reads the items the walk judges and nothing else, and the module below has none; `free_locals_of` is the only other pass that reads a registry entry, and it collects free locals rather than partiality; and the sizing check walks a constructor telescope's domains and stops at the terminal. So only typing the target puts it in front of proof totality, whose obligation reads the positions an item's check recorded, a proof enclosing a group that does not descend among them.
+/// A constructor's index target is where that needs a clause. `Totals::classify` reads the items the walk judges and nothing else, and the module below has none; `free_locals_of` is the only other pass that reads a registry entry, and it collects free locals rather than partiality; and the sizing check walks a constructor telescope's domains and stops at the terminal. So only typing the target puts it in front of proof totality, whose obligation reads the positions an item's check recorded, a proof reaching a recursion that does not end among them.
 ///
-/// The module below states its constructor's index at `rec p : Held = p`, a closed non-descending inhabitant of a proposition; irrelevance would identify that target with any other proof of `Held`, which is the identification proof totality exists to prevent. Reachable from no surface program — the elaborator builds registry and bindings from one declaration and types the targets through the constructor wrappers it lowers — which is why it is built here.
+/// The module below states its constructor's index at `p : Held = p`, a closed non-descending inhabitant of a proposition; irrelevance would identify that target with any other proof of `Held`, which is the identification proof totality exists to prevent. Reachable from no surface program — the elaborator builds registry and bindings from one declaration and types the targets through the constructor wrappers it lowers — which is why it is built here.
 ///
-/// Clause 8 of `check_induct_decl`, in `check_constructed`, is what puts it there: every index target must inhabit the index telescope at the family's parameters, which *checks* the target instead of scanning past it — partiality is not syntactic, so establishing it takes typing the registry rather than reading it — and typing `rec p : Held = p` against `Held` records the group's position, where the obligation finds a proof that does not descend and refuses it.
+/// Clause 8 of `check_induct_decl`, in `check_constructed`, is what puts it there: every index target must inhabit the index telescope at the family's parameters, which *checks* the target instead of scanning past it — partiality is not syntactic, so establishing it takes typing the registry rather than reading it — and typing `p` against `Held` records its position, where the obligation finds a proof reaching what does not end and refuses it.
 ///
 /// The control is [`a_real_proof_in_a_registry_index_target_is_accepted`], the same declaration aimed at a genuine `qed()`: what establishes the target must refuse a diverging proof without refusing an ordinary one. The assertion pins the refusing item as well as the error, because this module declares two families and a refusal of the same kind reaching the verdict list from either would otherwise read as a pass.
 #[test]
 fn a_partial_proof_in_a_registry_index_target_is_refused() {
-    let target =
-        "#{node = Rec, descends = true}\n    (let p: #{node = InductType} /Held() = p;\n    p)";
-    let verdicts = text_refusals(&fill!(INDEXED_BY_PROOF, target));
+    let verdicts = text_refusals(&fill!(
+        INDEXED_BY_PROOF,
+        node = "#{node = Rec}\n",
+        proof = "/p"
+    ));
 
     assert!(
         refuses(&verdicts, Some("Indexed"), |error| matches!(
             error,
-            Error::StatesDescent { .. }
+            Error::NotTotal { erased: Erased::Proof, reached } if *reached == global("p")
         )),
         "a non-descending proof standing as a constructor's index target is not refused as one: {verdicts:?}",
     );
@@ -84,10 +88,14 @@ fn a_partial_proof_in_a_registry_index_target_is_refused() {
 /// The control for the fixture above: an ordinary proof in the same position stays accepted.
 #[test]
 fn a_real_proof_in_a_registry_index_target_is_accepted() {
-    let target = "#{node = Variant} /Held/qed()";
+    let module = fill!(
+        INDEXED_BY_PROOF,
+        node = "",
+        proof = "#{node = Variant} /Held/qed()"
+    );
 
     assert_eq!(
-        text_refusals(&fill!(INDEXED_BY_PROOF, target)),
+        text_refusals(&module),
         Vec::new(),
         "a constructor aimed at a genuine proof was refused",
     );
@@ -118,54 +126,55 @@ let /held: #{level = v} Type =
     );
 }
 
-/// What typing a registry entry records is checked under the item that declares it. A constructor's payload type is a type position, and `Carrier`'s, `((g : (Nat) -> Nat) => Nat)(rec x = (n2) => x(n2); x)`, is `Nat` once reduced and holds a group that does not descend, written inline, which type totality asks of the declaration that writes it: refused under `Carrier`, whether a definition follows it or it is the module's last.
+/// `spin : (Nat) -> Held`, a proof that does not end.
+const A_PROOF_THAT_DOES_NOT_END: &str = r#"
+induct /Held: pub Prop
+| qed()
+end
+
+#{node = Rec}
+let /spin: (n: #NatType) -> #{node = InductType} /Held() = (n: #NatType) => /spin(n);
+"#;
+
+/// What typing a registry entry records is checked under the item that declares it. A constructor's payload type is typed there, and `Carrier`'s, `((h : Held) => Nat)(spin(0))`, is `Nat` once reduced and holds a proof reaching one that does not end, which proof totality asks of the declaration that writes it: refused under `Carrier`, whether a definition follows it or it is the module's last.
 #[test]
 fn an_entrys_obligation_is_reported_under_the_item_that_declares_it() {
     for (followed, after) in [(true, "\nlet /after: #NatType = 0;"), (false, "")] {
         let verdicts = text_refusals(&fill!(
-            r#"
+            r#"${A_PROOF_THAT_DOES_NOT_END}
 induct /Carrier: pub Type
-| mk(
-        x:
-            ((g: (n: #NatType) -> #NatType) => #NatType)(
-                #{node = Rec}
-                (let x: (n: #NatType) -> #NatType = (n2: #NatType) => x(n2);
-                x)))
+| mk(x: ((h: #{node = InductType} /Held()) => #NatType)(/spin(0)))
 end
 ${after}"#,
+            A_PROOF_THAT_DOES_NOT_END,
             after
         ));
 
         assert!(
             refuses(&verdicts, Some("Carrier"), |error| matches!(
                 error,
-                Error::NotTotal { .. }
+                Error::NotTotal { erased: Erased::Proof, reached } if *reached == global("spin")
             )),
             "followed by a definition: {followed}; {verdicts:?}",
         );
     }
 }
 
-/// A family's index types are type positions its entry's typing records, checked under the item that declares the family: `Indexed`'s one index is typed `((g : (Nat) -> Nat) => Nat)(rec x = (n2) => x(n2); x)`, which holds a group that does not descend, written inline, and is refused under `Indexed`. A former is made of its entry and checked as no definition, so the entry's typing is the one place an index type is read.
+/// A family's index types are typed with its entry, and what that records is checked under the item that declares the family: `Indexed`'s one index is typed `((h : Held) => Nat)(spin(0))`, which holds a proof reaching one that does not end, and is refused under `Indexed`. A former is made of its entry and checked as no definition, so the entry's typing is the one place an index type is read.
 #[test]
-fn a_partial_index_type_is_refused_under_its_family() {
-    let verdicts = text_refusals(
-        r#"
-induct /Indexed: (
-    i:
-        ((g: (n: #NatType) -> #NatType) => #NatType)(
-            #{node = Rec}
-            (let x: (n: #NatType) -> #NatType = (n2: #NatType) => x(n2);
-            x)),
-) -> pub Type
+fn a_proof_that_does_not_end_in_an_index_type_is_refused_under_its_family() {
+    let verdicts = text_refusals(&fill!(
+        r#"${A_PROOF_THAT_DOES_NOT_END}
+induct /Indexed: (i: ((h: #{node = InductType} /Held()) => #NatType)(/spin(0))) -> pub Type
 end
 "#,
-    );
+        A_PROOF_THAT_DOES_NOT_END
+    ));
 
     assert!(
         refuses(&verdicts, Some("Indexed"), |error| matches!(
             error,
-            Error::NotTotal { .. }
+            Error::NotTotal { erased: Erased::Proof, reached } if *reached == global("spin")
         )),
         "{verdicts:?}",
     );

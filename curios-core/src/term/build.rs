@@ -4,9 +4,8 @@ use {
     crate::{
         Apply, Argument, Atom, Cases, Field, Foreign, Free, Func, FuncType, Global, InductArm,
         InductType, Instance, Intrinsic, Keyed, Keys, Labelled, Let, LetBinding, Level, Many,
-        Match, Metavar, MetavarId, MetavarOrigin, MetavarSpine, Proj, Quality, Rec, RecGroup,
-        RecMember, Scope, Shaped, Sort, Struct, StructType, Subterm, Telescope, Tuple, TupleType,
-        Universes, Var, Variant,
+        Match, Metavar, MetavarId, MetavarOrigin, MetavarSpine, Proj, Quality, Scope, Shaped, Sort,
+        Struct, StructType, Subterm, Telescope, Tuple, TupleType, Universes, Var, Variant,
     },
     curios_abi::ForeignFunction,
     curios_common::Plicity,
@@ -432,9 +431,9 @@ pub trait Build: Shaped + From<Subterm<Self>> {
         )
     }
 
-    /// Prepend a single non-recursive binding `binder = body : type_` in front of `tail`. `body` is deliberately *not* closed over `binder` — a `let` is non-recursive; use [`Self::rec`] for self-reference.
+    /// Prepend a single non-recursive binding `binder = body : type_` in front of `tail`. `body` is deliberately *not* closed over `binder` — a `let` is non-recursive, only a declaration naming itself.
     ///
-    /// When `tail` is itself a [`Let`] block, the binding is *merged* into it so a run of `let`s becomes one flat block, not a nest: `binder` becomes the block's new outermost binding, every existing binding and the tail step over one more binder (`capture`/reclose shift them by one), and free occurrences of `binder` in them bind to it. Building a block bottom-up — as `into_core` and the elaborator's rebuild both do — therefore yields a single `Let`, and the flatness is what bounds every later walk over it. A `tail` that is not a `Let` (a `!`-bind's `Apply`, a `rec`, a base term) starts a fresh one-binding block, so effect boundaries segment naturally.
+    /// When `tail` is itself a [`Let`] block, the binding is *merged* into it so a run of `let`s becomes one flat block, not a nest: `binder` becomes the block's new outermost binding, every existing binding and the tail step over one more binder (`capture`/reclose shift them by one), and free occurrences of `binder` in them bind to it. Building a block bottom-up — as `into_core` and the elaborator's rebuild both do — therefore yields a single `Let`, and the flatness is what bounds every later walk over it. A `tail` that is not a `Let` (a `!`-bind's `Apply`, a base term) starts a fresh one-binding block, so effect boundaries segment naturally.
     fn let_<N, T, B, U>(binder: &N, type_: T, body: B, tail: U) -> Self
     where
         N: Labelled<Self::Place>,
@@ -522,38 +521,6 @@ pub trait Build: Shaped + From<Subterm<Self>> {
         };
 
         Self::from(Subterm::Let(Let::new(bindings, tail)))
-    }
-
-    /// Build a [`Rec`] block from its members: every type, every body, and the tail are closed over the full label list, so the members may reference one another (and themselves) by name.
-    fn rec<I, N, V>(members: I, tail: V) -> Self
-    where
-        I: IntoIterator<Item = RecMember<N, Self>>,
-        N: Labelled<Self::Place> + Clone,
-        V: Into<Self>,
-    {
-        let members = members.into_iter().collect::<Vec<_>>();
-        let labels = members
-            .iter()
-            .map(|member| &member.label)
-            .collect::<Vec<_>>();
-        let arity = Many(labels.len());
-        let tail = Scope::close(arity, &labels, tail.into());
-
-        Self::from(Subterm::Rec(Rec::new(RecGroup::closing(members), tail)))
-    }
-
-    /// Member `index` of `group`, spelled as what it is: the group bound, with a tail that selects one member. `rec f and g; f`.
-    ///
-    /// This is an ordinary [`Rec`] node and not a form of its own, which is what keeps one typing rule from having to be written twice — a member occurrence is checked by the rule that checks the group, because it *is* the group. Opening this tail over the group's members yields the same term back, so a projection is the fixed point of `rec` unfolding and therefore a normal form; `Term::as_rec_proj` is how a reducer recognizes one without running the substitution to find out.
-    fn rec_proj(group: RecGroup<Self>, index: usize) -> Self {
-        assert!(
-            index < group.length(),
-            "recursive member index out of bounds"
-        );
-
-        let tail = Scope::constant(Many(group.length()), Self::var(Var::bound(index)));
-
-        Self::from(Subterm::Rec(Rec::new(group, tail)))
     }
 }
 

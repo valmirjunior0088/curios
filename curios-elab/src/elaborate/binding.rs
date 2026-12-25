@@ -4,19 +4,18 @@ use {
         insert_witness_argument, stands_at,
     },
     crate::{
-        BinderSite, Binding, Context, DomainScope, EmbeddingSite, ErasedSite, Error, Expectation,
-        Mode, Occurrence, Opened, ParkedWork, Provenance, Restriction, Settling, SlotPositions,
-        callee, check, check_is_sort, convert, elaborate, equate, expect, expect_as, is_proof_in,
-        metavar_origins, metavar_spines, mismatch, read_by_value, reduce_with,
-        resolve_witness_goal, resolve_witness_goal_or, resolves, states_a_type, stuck_on_metavar,
-        written_monad, written_place, zonk_solved_term_metas,
+        BinderSite, Binding, Context, DomainScope, EmbeddingSite, Error, Expectation, Mode,
+        Occurrence, Opened, ParkedWork, Provenance, Restriction, SlotPositions, callee, check,
+        check_is_sort, convert, elaborate, equate, expect, expect_as, is_proof_in, metavar_origins,
+        metavar_spines, mismatch, read_by_value, reduce_with, resolve_witness_goal,
+        resolve_witness_goal_or, resolves, states_a_type, stuck_on_metavar, written_monad,
+        written_place, zonk_solved_term_metas,
     },
     curios_common::{InfixOp, MethodForm, OperatorMethod, Plicity, Symbol},
     curios_core::{
         Advance, ArgumentSite, Bound, Build, CalleeId, Entry, Extent, Field, Free, Func, Global,
-        HeadKey, Intrinsic, Let, Many, MetavarId, Names, Nat, Probe, Proj, Rec, RecGroup,
-        RecMember, Scope, Subterm, Telescope, Term, WitnessKey, WitnessOrigin, WitnessRole,
-        method_labels,
+        HeadKey, Intrinsic, Let, MetavarId, Names, Nat, Probe, Proj, Subterm, Telescope, Term,
+        WitnessKey, WitnessOrigin, WitnessRole, method_labels,
     },
     curios_num::{Floating, Integer, Natural, Rounding},
     curios_surface::{Bang, Lowered, LoweredInfix, LoweredNumLit, Node, Numeral, embed},
@@ -24,7 +23,7 @@ use {
     std::collections::BTreeMap,
 };
 
-/// Elaborate a local `let` block. The bindings are a flat `Vec` in one node, so this loops over them — elaborating each binding's type/body, minting its binder, and defining it in a single frame — rather than recursing once per binding, which a long straight-line sequence of `let`s would overflow the stack with. The tail continues with one ordinary (recursive) `elaborate`, its depth bounded by how often `let` and `rec` alternate, not by chain length. Rebuilding is one `Term::let_block`, which closes the bindings back into a single flat `Let` in one pass. The whole block is one source term with one extent, stamped by `elaborate`'s wrapper — no per-binding extent bookkeeping.
+/// Elaborate a local `let` block. The bindings are a flat `Vec` in one node, so this loops over them — elaborating each binding's type/body, minting its binder, and defining it in a single frame — rather than recursing once per binding, which a long straight-line sequence of `let`s would overflow the stack with. The tail continues with one ordinary (recursive) `elaborate`, its depth bounded by how the tail nests, not by chain length. Rebuilding is one `Term::let_block`, which closes the bindings back into a single flat `Let` in one pass. The whole block is one source term with one extent, stamped by `elaborate`'s wrapper — no per-binding extent bookkeeping.
 pub fn elaborate_let(
     context: &mut Context,
     let_: &Let<Lowered>,
@@ -130,152 +129,6 @@ fn binds_a_value(context: &mut Context, type_: &Term) -> Result<bool, Error> {
         return Ok(false);
     }
     Ok(is_proof_in(context, &mut Opened::default(), type_).probed()? == Some(false))
-}
-
-/// Elaborate a local `rec` group and its tail. The group's mutually-recursive bindings are one node, so this handles them at once; the tail recurses through one ordinary `elaborate`, bounded by `let`/`rec` alternation.
-pub fn elaborate_rec(
-    context: &mut Context,
-    rec: &Rec<Lowered>,
-    mode: Mode,
-) -> Result<(Term, Term), Error> {
-    // What a member's site is classed against, as a `let`'s binder's is ([`elaborate_let`]).
-    let region = match &mode {
-        Mode::Check(expected) => Some(expected.type_.clone()),
-        Mode::Infer => None,
-    };
-    context.with_frame(|context| {
-        let group = rec.group();
-        // Each member from its label, as every walk of written binders opens one, so a read of it answers the binder it reads.
-        let labels = rec
-            .tail()
-            .label_iter()
-            .map(|label| context.fresh_from(label))
-            .collect::<Vec<_>>();
-
-        let label_terms = labels.iter().map(Lowered::free_var).collect::<Vec<_>>();
-        let label_refs = label_terms.iter().collect::<Vec<_>>();
-
-        let items = group
-            .iter()
-            .map(|member| {
-                (
-                    member.type_.open(&label_refs),
-                    member.body.open(&label_refs),
-                )
-            })
-            .collect::<Vec<_>>();
-
-        // In scope from its own signature on, at the type it elaborated to, as `elaborate_module_rec` brings a member in: a signature reads the members written before it.
-        let mut types_elaborated = Vec::with_capacity(items.len());
-        for (index, (label, (type_, _))) in labels.iter().zip(&items).enumerate() {
-            let type_ = check_is_sort(context, type_)?.0;
-            context.assume(label, &type_);
-            let place = written_place(rec.tail().label(index));
-            let binding = context.site_binding(place, region.as_ref());
-            context.open_site(place, &type_, binding);
-            types_elaborated.push(type_);
-        }
-
-        // A group is read through its slots while its bodies are checked: each member's name is defined as its protected slot, the type a body is checked at and a member is assumed at reads the group through the slots, and a slot reads through once every body is in and the group descends (`Settling`). A reading of a member parks on its slot until then, and waits for good where the group does not descend.
-        let mut slots = Vec::with_capacity(items.len());
-        let mut through = Vec::with_capacity(items.len());
-        for (label, type_) in labels.iter().zip(&types_elaborated) {
-            let (id, slot) = context.fresh_rec_slot(label, type_.clone());
-            context.define(label, &slot, None);
-            slots.push(id);
-            through.push((*label, slot));
-        }
-        let read = types_elaborated
-            .iter()
-            .map(|type_| type_.substitute(&through))
-            .collect::<Vec<_>>();
-        for (label, type_) in labels.iter().zip(&read) {
-            context.reassume(label, type_);
-        }
-        // Named by the hints the program wrote, not by the gensyms elaboration minted for them.
-        let names = rec
-            .tail()
-            .hint_iter()
-            .map(|hint| hint.unwrap_or("_").to_string())
-            .collect::<Vec<_>>();
-        let site = |members: &[usize]| {
-            ErasedSite::LocallyRecursive(
-                members
-                    .iter()
-                    .filter_map(|member| names.get(*member).cloned())
-                    .collect(),
-            )
-        };
-        let settling = Settling {
-            names: labels.clone(),
-            types: types_elaborated.clone(),
-            slots,
-        };
-
-        let bodies_elaborated = items
-            .iter()
-            .zip(&read)
-            .map(|((_, body), type_)| check(context, body, type_.clone()))
-            .collect::<Result<Vec<_>, _>>()?;
-        settling.settle(context, &bodies_elaborated, &site)?;
-        for (slot, body) in settling.slots.iter().zip(&bodies_elaborated) {
-            context.fill_rec_slot(*slot, body.substitute(&through));
-        }
-        context.retry_parked()?;
-        // Before the members are defined and the tail elaborated: whether the group descends, judged over the bodies as they stand now, decides whether each member is defined as its projection or withheld, and a group that does not descend whose member's type yields a sort is refused, by name, here.
-        let descends = settling.close(context, &bodies_elaborated, &site)?;
-
-        // Materialize before the group closes, as `elaborate_module_rec` does for the same reason: `Term::rec` captures the member names, so anything a committed solution still spells as a slot must become that name *here*, while the capture below can still bind it. Substituting afterwards would insert a name whose binder the capture had already consumed and whose frame has popped. Tolerant on purpose — it fixes only what is committed and leaves the rest for the final zonk, so materializing early can lose nothing.
-        let types_elaborated = types_elaborated
-            .iter()
-            .map(|type_| zonk_solved_term_metas(context, type_))
-            .collect::<Vec<_>>();
-        let bodies_elaborated = bodies_elaborated
-            .iter()
-            .map(|body| zonk_solved_term_metas(context, body))
-            .collect::<Vec<_>>();
-
-        let members = labels
-            .iter()
-            .cloned()
-            .zip(types_elaborated.iter().cloned())
-            .zip(bodies_elaborated.iter().cloned())
-            .map(|((label, type_), body)| RecMember { label, type_, body })
-            .collect::<Vec<_>>();
-
-        // The group states whether it descends, on the node, which is what every reduction past this one reads: of a group that descends, a member is read as its projection, which unfolds; of any other it stands for nothing, in the tail and wherever the projection is carried, as an item's member filed `Unfounded` does past its item. The certifier reads a member so, and holds the group to what it states (`curios-cert`'s `check_group`).
-        let group = RecGroup::closing(members).stating(descends);
-        for (index, (label, type_)) in labels.iter().zip(&types_elaborated).enumerate() {
-            context.reassume(label, type_);
-            let member = Term::rec_proj(group.clone(), index);
-            match descends {
-                true => context.define(label, &member, None),
-                false => context.define_withheld(label, &member),
-            }
-        }
-
-        let tail = rec.tail().open(&label_refs);
-        let (tail_elaborated, tail_type) = elaborate(context, &tail, mode)?;
-        let tail_type = reduce_with(context, &tail_type)?;
-        // A member leaves the block as its projection out of the group, which needs nothing in scope.
-        let values = labels
-            .iter()
-            .enumerate()
-            .map(|(index, label)| (*label, Term::rec_proj(group.clone(), index)))
-            .collect::<Vec<_>>();
-        let tail_type = leaving(context, tail_type, &values);
-        // What the tail recorded names a member by its label, a local that holds no group: the obligations read it as the member's projection out of the group, which encloses the group whether or not the member is withheld.
-        for (label, value) in &values {
-            context.record_label(*label, value.clone(), Some(value.clone()));
-        }
-
-        let tail = Scope::close(
-            Many(labels.len()),
-            &labels.iter().collect::<Vec<_>>(),
-            tail_elaborated,
-        );
-        Ok((Subterm::Rec(Rec::new(group, tail)).into(), tail_type))
-    })
 }
 
 /// The type a block answers where it ends, from `type_`, its tail's. The block's frame leaves with what each label stands for, so the type names none of them: `values` pairs each label with what it stands for, in binding order. It is how the certifier types a `let`, which reads a term by value (`curios-cert`'s `Scope::by_value`).

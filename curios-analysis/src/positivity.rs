@@ -16,7 +16,7 @@
 //!
 //! A value standing where data is expected is a datum ([`crate::Data`]): an index of a family occurrence, or one a constructor targets, at its index telescope's type, a value parameter of a family or record occurrence at its parameter telescope's, the head of a `match` whose cases state a data carrier, and a `match` whose goal is data. A datum is the same value at every instance of the declaration's type parameters — no part of it is a type, and no term computes on one — so no type parameter is read inside it ([`answers_a_type`]); a value parameter and a declaration are read there as anywhere, a datum being free to compute on the one and to take apart a value of the other.
 //!
-//! A recursive call reduction leaves folded — stuck, no unfolding of it getting anywhere — and a member the walk meets again on its own path, a call read as reduction reads one ([`curios_core::Subterm::called_member`]), are not forced further, which would expose the same node one level deeper forever. Each is read by the least fixpoint of its group's unfolding ([`Summary`]): the polarity each of its parameters stands at in its body, and every other target the body reaches, its type read as an annotation, computed for the group's members together from `Unused` ([`crate::Climbs`]) and kept for the reading of one declaration, since a group may close over the binders it was opened at. Only a group that terminates is read so ([`RecGroup::descends`]): one that may not is read as written, at `Mixed`, its unfolding being one neither checker makes.
+//! A recursive call reduction leaves folded — stuck, no unfolding of it getting anywhere — and a member the walk meets again on its own path, a call read as reduction reads one ([`curios_core::Reducer::called_member`]), are not forced further, which would expose the same node one level deeper forever. Each is read by the least fixpoint of its group's unfolding ([`Summary`]): the polarity each of its parameters stands at in its body, and every other target the body reaches, its type read as an annotation, computed for the group's members together from `Unused` ([`crate::Climbs`]) and kept for the reading of one declaration, since a group may close over the binders it was opened at. Only a group that terminates is read so ([`RecursionAt::descends`]): one that may not is read as written, at `Mixed`, its unfolding being one neither checker makes.
 //!
 //! A term that names nothing a verdict reads is not walked ([`Walk::names_a_target`]): no parameter or local of the walk, no metavariable, no family of the set or one its driver has not judged, and no declaration or local definition reaching one through what it unfolds to, read off the bodies the driver holds without reducing them. A declaration judged before the set cannot mention it, so forcing such a term exposes sinks alone, which record nothing the diagonal reads, while it would spend what every definition it unfolds holds: `Holds(ok(s))` over `Str/to_lower` forces each case of the library's tables.
 //!
@@ -24,7 +24,7 @@
 //!
 //! Both checkers run *this* analysis, through [`Driver`]. It is a total function of post-zonk declarations, so a second implementation would be a second run of the same function on the same input rather than a second opinion; what each side supplies for itself is reduction, unfolding, and the registry fallback for declarations outside the analyzed set. A reduction the driver refuses does not stop the walk — the term is read as opaque, which is the conservative direction — but it is kept, and the set is refused for it: reading the term at `Mixed` may be all that refuses a declaration, and all that puts a `Mixed` in a vector the analysis would hand back, which a family declared later would then be refused by with no word of the budget. So the analysis fails in exactly two ways, the refusal it exists to produce and a budget that ran out before it could decide.
 //!
-//! Two obligations are deliberately out of scope. A declaration that takes a *type-former* parameter — `induct Mu(F : (Type) -> Type) | fix(F(Mu(F))) end` — is refused, because `F` is a binder with no known polarity, so what it is applied to is read at `Mixed`; admitting one needs an inferred per-binder obligation in a side store, never a field on `FuncType`. One that applies `F` to anything but itself is admitted, as `/std/Try` and the concepts over a type former are. And whether a `rec` terminates is size-change totality's question (`totality`), a separate mechanism rather than a refinement of this one.
+//! Two obligations are deliberately out of scope. A declaration that takes a *type-former* parameter — `induct Mu(F : (Type) -> Type) | fix(F(Mu(F))) end` — is refused, because `F` is a binder with no known polarity, so what it is applied to is read at `Mixed`; admitting one needs an inferred per-binder obligation in a side store, never a field on `FuncType`. One that applies `F` to anything but itself is admitted, as `/std/Try` and the concepts over a type former are. And whether a recursion terminates is size-change totality's question (`totality`), a separate mechanism rather than a refinement of this one.
 
 #[cfg(test)]
 mod tests;
@@ -32,13 +32,13 @@ mod tests;
 use {
     crate::{
         Climbing, Climbs, Data, Driver, Peeled, Segment, call_path, climb, codomain, forceable,
-        opened, opened_block, peel,
+        opened, peel,
     },
     curios_common::{Keyed, recurse},
     curios_core::{
         Advance, Atom, Bound, Build, Carrier, Cases, Enter, Entry, Free, FuncType, Global,
-        InductDecl, InductType, Intrinsic, Match, Mention, Polarity, Quality, RecGroup, Sort,
-        StructDecl, StructType, Subterm, Telescope, Term, TupleType,
+        InductDecl, InductType, Intrinsic, Match, Member, Mention, Polarity, Quality, RecursionAt,
+        Sort, StructDecl, StructType, Subterm, Telescope, Term, TupleType,
     },
     curios_tracing::profile,
     std::{
@@ -240,7 +240,7 @@ struct Holding<'d, 'e, D: Driver> {
     climbs: Climbs<Holder, Vec<Held>>,
     /// Each structure climbed, opened once, as is each group's members and each form a position reads as: a group written under a binder names it, so opened anew at each climb it would be another group each time, and nothing found of it would be known at the next.
     structures: BTreeMap<Global, Rc<OpenedStructure>>,
-    members: HashMap<Keyed<RecGroup>, Rc<Vec<Peeled>>>,
+    members: HashMap<Keyed<RecursionAt>, Rc<Vec<Peeled>>>,
     forms: HashMap<Term, Rc<Form>>,
     /// The first reduction the driver refused, kept for [`positivity_vectors`] to report.
     refused: Option<D::Error>,
@@ -250,7 +250,10 @@ struct Holding<'d, 'e, D: Driver> {
 #[derive(Debug, PartialEq, Eq, Hash)]
 enum Holder {
     Structure(Global),
-    Group { group: RecGroup, relevant: bool },
+    Group {
+        recursion: RecursionAt,
+        relevant: bool,
+    },
 }
 
 /// What a structure's field or a recursive member's body holds at a field-only position.
@@ -436,25 +439,25 @@ impl<D: Driver> Holding<'_, '_, D> {
         })
     }
 
-    /// What each member of `group` holds, met on the walk `reach`: each body walked as a structure's field is, under what the others are known to hold, recording the member's own leading lambdas' parameters beside the binders `reach` records. `None` for a group not read by its unfolding ([`RecGroup::descends`]), which states nothing of what it makes of an argument: each is then read as held, as positivity's walk reads each at `Mixed`.
-    fn members_hold(&mut self, group: &RecGroup, reach: &Reach) -> Option<Vec<Held>> {
-        if !group.descends() {
+    /// What each member of `group` holds, met on the walk `reach`: each body walked as a structure's field is, under what the others are known to hold, recording the member's own leading lambdas' parameters beside the binders `reach` records. `None` for a group not read by its unfolding ([`RecursionAt::descends`]), which states nothing of what it makes of an argument: each is then read as held, as positivity's walk reads each at `Mixed`.
+    fn members_hold(&mut self, recursion: &RecursionAt, reach: &Reach) -> Option<Vec<Held>> {
+        if !recursion.descends() {
             return None;
         }
         let relevant = reach.relevant;
         let key = Keyed::new(Holder::Group {
-            group: group.clone(),
+            recursion: recursion.clone(),
             relevant,
         });
         if let Some(members) = self.climbs.known(&key) {
             return Some(members);
         }
-        let unfolded = Keyed::new(group.clone());
+        let unfolded = Keyed::new(recursion.clone());
         let members = match self.members.get(&unfolded) {
             Some(members) => members.clone(),
             None => {
-                let members = (0..group.length())
-                    .map(|member| peel(self.driver, group.member_body(member)))
+                let members = (0..recursion.length())
+                    .map(|member| peel(self.driver, recursion.member_body(member)))
                     .collect::<Vec<_>>();
                 self.members
                     .entry(unfolded)
@@ -515,9 +518,6 @@ impl<D: Driver> Holding<'_, '_, D> {
                 vec![cursor.body().expect("a cursor past every entry")]
             }
             Subterm::Match(matched) if forced.reach() == 0 => opened(self.driver, matched).arms,
-            Subterm::Rec(rec) if forced.reach() == 0 && forced.as_rec_proj().is_none() => {
-                vec![opened_block(rec)]
-            }
             _ => Vec::new(),
         };
         let form = Rc::new(Form {
@@ -553,9 +553,9 @@ impl<D: Driver> Holding<'_, '_, D> {
         };
         let Form { type_, parts } = &*form;
         // A recursive call reduction left folded, stuck on what it is handed, answers what its body answers at some instance: what the body holds of the binders around it and meets is held and met here, and an argument at a parameter the body holds continues the path, as an argument at a parameter a structure holds does. An argument past the member's leading lambdas, or a field's own past a field ([`placed`]), is read as held, nothing stating what is made of it, as positivity's walk reads it at `Mixed`.
-        if let Some((group, index)) = rec_member(type_) {
-            let members = self.members_hold(&group, reach);
-            let member = members.as_ref().map(|members| &members[index]);
+        if let Some(called) = rec_member(self.driver, type_) {
+            let members = self.members_hold(called.recursion(), reach);
+            let member = members.as_ref().map(|members| &members[called.index()]);
             if let Some(member) = member {
                 reach.held.extend(&member.around);
                 reach.structures.extend(&member.structures);
@@ -585,9 +585,6 @@ impl<D: Driver> Holding<'_, '_, D> {
             Subterm::TupleType(_) => self.positions(parts, reach),
             Subterm::FuncType(_) if reach.relevant => self.positions(parts, reach),
             Subterm::Match(_) if type_.reach() == 0 => self.positions(parts, reach),
-            Subterm::Rec(_) if type_.reach() == 0 && type_.as_rec_proj().is_none() => {
-                self.positions(parts, reach);
-            }
             Subterm::StructType(StructType {
                 name,
                 params: arguments,
@@ -636,7 +633,6 @@ impl<D: Driver> Holding<'_, '_, D> {
             | Subterm::Struct(_)
             | Subterm::Proj(_)
             | Subterm::Let(_)
-            | Subterm::Rec(_)
             | Subterm::Metavar(_) => {}
         }
     }
@@ -1080,13 +1076,13 @@ struct Walk<'a, 'd, D: Driver> {
     /// Which of `locals` is a type parameter, which a datum carries none of.
     type_locals: BTreeSet<Free>,
     /// The climbs this traversal is a step of, and what the reading of the declaration has found of each group's members ([`Summary`]).
-    climbs: &'a mut Climbs<RecGroup, Vec<Summary>>,
+    climbs: &'a mut Climbs<RecursionAt, Vec<Summary>>,
     /// Definitions already unfolded on this traversal. A type-level `let` can be mentioned from many positions, and a recursive group can mention itself; without this the sweep in `blocked` would not terminate.
     unfolded: BTreeSet<Mention>,
-    /// The `rec` members this walk is already inside, innermost last — the path, not the traversal.
+    /// The members of a recursion this walk is already inside, innermost last — the path, not the traversal.
     ///
-    /// [`Self::unfolded`] cannot serve. It keys on a name, and the recursive occurrence [`curios_core::RecGroup::member_body`] substitutes is an inline `rec` node with no name to key on. A stack rather than a set because it is popped on the way out: two *sibling* occurrences of one member sit on different paths and must each still force, or an occurrence that is `Strict` would read `Mixed` and the declaration holding it would be refused.
-    forcing: Vec<(RecGroup, usize)>,
+    /// [`Self::unfolded`] cannot serve, since it is never popped. A stack rather than a set because it is popped on the way out: two *sibling* occurrences of one member sit on different paths and must each still force, or an occurrence that is `Strict` would read `Mixed` and the declaration holding it would be refused.
+    forcing: Vec<Member>,
     /// The nodes this traversal has entered. A node entered again at the same polarity inside the same members, read the same way, records what it recorded, so a node a reduct shares is walked once however many paths reach it — where [`Self::forcing`]'s sibling occurrences, on paths inside different members, are each still walked.
     entered: HashSet<Keyed<Entered>>,
     /// How what is walked now is read: as what a type holds, or as an annotation no reduct holds.
@@ -1228,20 +1224,21 @@ fn body_names(body: &Term) -> Named {
     state.1
 }
 
-/// The `rec` member `term` is a folded call to, if it is one ([`Subterm::called_member`]).
+/// The member of a recursion `term` is a folded call to, if it is one, as its checker tells it ([`Driver::member`]).
 ///
-/// These are the shapes a member's unfolding reproduces, so they are the shapes a cycle in the walk is built from, and the call is the one reduction, conversion and totality read: a member applied past its own parameters, or called through a field of the record it answers, `W(x).0(l)`, is one call. A head that has yet to unfold to one — a definition's name, a group with a computed tail — carries no key and forces unguarded.
-pub fn rec_member(term: &Term) -> Option<(RecGroup, usize)> {
-    term.called_member()
-        .map(|(group, index)| (group.clone(), index))
+/// These are the shapes a member's unfolding reproduces, so they are the shapes a cycle in the walk is built from, and the call is the one reduction, conversion and totality read: a member applied past its own parameters, or called through a field of the record it answers, `W(x).0(l)`, is one call. A head that has yet to unfold to one — a definition's name, a function applied that answers one — carries no key and forces unguarded.
+pub fn rec_member(driver: &impl Driver, term: &Term) -> Option<Member> {
+    let called = term.called()?;
+
+    driver.member(&called.name, &called.universes)
 }
 
-/// A node as a walk entered it, at a polarity, read a way, inside the `rec` members of its path. Told apart by the node's address, and holding the node, so the address is the node's for as long as the walk keys by it: the walk forces and opens what it reads and drops what it made, and a node met later could take a freed one's address.
+/// A node as a walk entered it, at a polarity, read a way, inside the recursive members of its path. Told apart by the node's address, and holding the node, so the address is the node's for as long as the walk keys by it: the walk forces and opens what it reads and drops what it made, and a node met later could take a freed one's address.
 struct Entered {
     node: Term,
     polarity: Polarity,
     reading: Reading,
-    inside: Vec<(RecGroup, usize)>,
+    inside: Vec<Member>,
 }
 
 impl PartialEq for Entered {
@@ -1265,10 +1262,10 @@ impl Hash for Entered {
 }
 
 impl<D: Driver> Climbing for Walk<'_, '_, D> {
-    type Key = RecGroup;
+    type Key = RecursionAt;
     type Found = Vec<Summary>;
 
-    fn climbs(&mut self) -> &mut Climbs<RecGroup, Vec<Summary>> {
+    fn climbs(&mut self) -> &mut Climbs<RecursionAt, Vec<Summary>> {
         self.climbs
     }
 }
@@ -1278,7 +1275,7 @@ impl<'a, 'd, D: Driver> Walk<'a, 'd, D> {
     fn over(
         driver: &'a mut D,
         consulted: &'a mut Consulted<'d>,
-        climbs: &'a mut Climbs<RecGroup, Vec<Summary>>,
+        climbs: &'a mut Climbs<RecursionAt, Vec<Summary>>,
         vectors: &'a Vectors,
         split: &Split,
     ) -> Self {
@@ -1325,9 +1322,9 @@ impl<'a, 'd, D: Driver> Walk<'a, 'd, D> {
 
     /// Weak-head-reduce `term` when its head could reduce, which is what unfolds a type-level `let` — `Valid(bytes)` inside `struct Str` — into the type former it actually names.
     ///
-    /// Forces a `rec` head rather than leaving it stuck, because a type may be computed by a recursive definition: what it holds is read off what it unfolds to, and left stuck it would read as `Mixed`.
+    /// Forces a recursive call rather than leaving it stuck, because a type may be computed by a recursive definition: what it holds is read off what it unfolds to, and left stuck it would read as `Mixed`.
     ///
-    /// Declines in two cases, both of which leave the term to be treated as opaque, which is conservative. [`forceable`] owns the first — a head that cannot move, or a term still under enclosing binders. And a reduction the driver refuses (an exhausted budget on a type-level `rec` that will not converge) does not stop the walk: the refusal is kept in [`Walk::refused`], and the flag says so, because [`Walk::walk`] then follows the term's definitions at `Mixed` itself — a refused name would otherwise stand as a bare `Var` that records nothing, and a payload type the driver could not read would be admitted through.
+    /// Declines in two cases, both of which leave the term to be treated as opaque, which is conservative. [`forceable`] owns the first — a head that cannot move, or a term still under enclosing binders. And a reduction the driver refuses (an exhausted budget on a type-level recursion that will not converge) does not stop the walk: the refusal is kept in [`Walk::refused`], and the flag says so, because [`Walk::walk`] then follows the term's definitions at `Mixed` itself — a refused name would otherwise stand as a bare `Var` that records nothing, and a payload type the driver could not read would be admitted through.
     fn forced(&mut self, term: &Term) -> (Term, bool) {
         if !forceable(term) {
             return (term.clone(), false);
@@ -1602,13 +1599,13 @@ impl<'a, 'd, D: Driver> Walk<'a, 'd, D> {
     }
 
     /// A recursive member met again on its own path, read through its [`Summary`]: each argument at the polarity its parameter stands at in the member's body composed with where the call stands, and as an annotation too where that parameter stands where a parameter is passed over, as the unfolding would read what the argument names there; an argument past the member's parameters at `Mixed`, and every other target its unfolding reaches at where the call stands composed with its own.
-    fn meet(&mut self, term: &Term, group: &RecGroup, index: usize, polarity: Polarity) {
-        // A group not read by its unfolding is read as written ([`RecGroup::descends`]).
-        let Some(summaries) = self.summaries(group) else {
+    fn meet(&mut self, term: &Term, member: &Member, polarity: Polarity) {
+        // A group not read by its unfolding is read as written ([`RecursionAt::descends`]).
+        let Some(summaries) = self.summaries(member.recursion()) else {
             self.opaque(term);
             return;
         };
-        let summary = &summaries[index];
+        let summary = &summaries[member.index()];
         // The member's own arguments are the path's before its first field; a field's own, past it, are read at `Mixed`, as an argument past the member's parameters is.
         let (_, steps) = call_path(term);
         for (place, argument) in placed(&steps) {
@@ -1629,16 +1626,16 @@ impl<'a, 'd, D: Driver> Walk<'a, 'd, D> {
     }
 
     /// The summary of each of `group`'s members, as the reading of the declaration knows them ([`Climbs::known`]) or by a climb of the group: every member's body walked at `Strict` under the others' current summaries, from every parameter `Unused` and nothing found, each step's reading joined with the estimate it read under, so the estimates only climb. `None` for a group not read by its unfolding.
-    fn summaries(&mut self, group: &RecGroup) -> Option<Vec<Summary>> {
-        if !group.descends() {
+    fn summaries(&mut self, recursion: &RecursionAt) -> Option<Vec<Summary>> {
+        if !recursion.descends() {
             return None;
         }
-        let key = Keyed::new(group.clone());
+        let key = Keyed::new(recursion.clone());
         if let Some(summaries) = self.climbs.known(&key) {
             return Some(summaries);
         }
-        let members = (0..group.length())
-            .map(|index| self.opened_member(group, index))
+        let members = (0..recursion.length())
+            .map(|index| self.opened_member(recursion, index))
             .collect::<Vec<_>>();
         let seed = members
             .iter()
@@ -1652,20 +1649,20 @@ impl<'a, 'd, D: Driver> Walk<'a, 'd, D> {
         Some(climb(self, key, seed, |walk, estimates| {
             let mut climbed = estimates.clone();
             for (member, summary) in members.iter().zip(&mut climbed) {
-                walk.summarize(group, member, summary);
+                walk.summarize(recursion, member, summary);
             }
             climbed
         }))
     }
 
     /// `group`'s member at `index`, opened at its parameters: its leading lambdas', as totality counts them ([`peel`]).
-    fn opened_member(&mut self, group: &RecGroup, index: usize) -> OpenedMember {
+    fn opened_member(&mut self, recursion: &RecursionAt, index: usize) -> OpenedMember {
         let Peeled {
             params,
             types: domains,
             body,
             ..
-        } = peel(self.driver, group.member_body(index));
+        } = peel(self.driver, recursion.member_body(index));
         // A refused reduction reads the binder as a value, and is kept for the analysis to report.
         let type_params = domains
             .iter()
@@ -1681,12 +1678,12 @@ impl<'a, 'd, D: Driver> Walk<'a, 'd, D> {
             params,
             type_params,
             body,
-            type_: group.member_type(index),
+            type_: recursion.member_type(index),
         }
     }
 
     /// Join into `summary` what one walk of `group`'s `member` finds, its type read as an annotation. The walk is a traversal of its own, with every member of the group on its path, so a member it meets is read by the estimate; it tracks the member's parameters beside this traversal's targets.
-    fn summarize(&mut self, group: &RecGroup, member: &OpenedMember, summary: &mut Summary) {
+    fn summarize(&mut self, recursion: &RecursionAt, member: &OpenedMember, summary: &mut Summary) {
         let mut locals = self.locals.clone();
         locals.extend(&member.params);
         let mut type_locals = self.type_locals.clone();
@@ -1708,8 +1705,8 @@ impl<'a, 'd, D: Driver> Walk<'a, 'd, D> {
             type_locals,
             climbs: &mut *self.climbs,
             unfolded: BTreeSet::new(),
-            forcing: (0..group.length())
-                .map(|member| (group.clone(), member))
+            forcing: (0..recursion.length())
+                .map(|member| recursion.member(member))
                 .collect(),
             entered: HashSet::new(),
             reading: Reading::Content,
@@ -1804,20 +1801,20 @@ impl<'a, 'd, D: Driver> Walk<'a, 'd, D> {
             return;
         }
 
-        // A `rec` member this path is already inside is not forced again. Forcing it exposes the same node one level deeper — `member_body` substitutes the group into its own body, and every turn opens a fresh binder, so no memo on *terms* would ever see a repeat — and the descent would not terminate. It is read by the least fixpoint of its unfolding instead ([`Summary`]), which bounds every finite unfolding.
-        let member = rec_member(term);
-        if let Some((group, index)) = member
+        // A recursive member this path is already inside is not forced again. Forcing it exposes its call one level deeper, every turn under a fresh binder, so no memo on *terms* would ever see a repeat and the descent would not terminate. It is read by the least fixpoint of its unfolding instead ([`Summary`]), which bounds every finite unfolding.
+        let member = rec_member(self.driver, term);
+        if let Some(met) = member
             .as_ref()
             .filter(|member| self.forcing.contains(member))
         {
-            self.meet(term, group, *index, polarity);
+            self.meet(term, met, polarity);
             return;
         }
         let (term, refused) = self.forced(term);
 
         // A recursive call reduction left folded is one no unfolding of gets anywhere, the canonical normal form of a recursion stuck on what it is handed: it is read by the least fixpoint of its group's unfolding, as a call met again on its own path is, and never forced further.
-        if !refused && let Some((group, index)) = rec_member(&term) {
-            self.meet(&term, &group, index, polarity);
+        if !refused && let Some(met) = rec_member(self.driver, &term) {
+            self.meet(&term, &met, polarity);
             return;
         }
 
@@ -1881,11 +1878,6 @@ impl<'a, 'd, D: Driver> Walk<'a, 'd, D> {
             // A `match` the reduction left stuck, under no binder this walk has not opened, is read as the arms it reduces to at every instance.
             Subterm::Match(matched) if term.reach() == 0 => self.stuck(matched, polarity),
 
-            // A block forcing kept whole, its own tail the stuck form, is read by that tail opened over its members: a member's call there meets the member through its summary, where the block read whole would put every type its group computes at `Mixed`. A bare member is its own tail, and stays a form the walk cannot see through.
-            Subterm::Rec(rec) if !refused && term.reach() == 0 && term.as_rec_proj().is_none() => {
-                self.walk(&opened_block(rec), polarity);
-            }
-
             Subterm::Apply(_)
             | Subterm::Func(_)
             | Subterm::Tuple(_)
@@ -1894,7 +1886,6 @@ impl<'a, 'd, D: Driver> Walk<'a, 'd, D> {
             | Subterm::Struct(_)
             | Subterm::Proj(_)
             | Subterm::Let(_)
-            | Subterm::Rec(_)
             | Subterm::Metavar(_) => self.opaque(&term),
         }
 

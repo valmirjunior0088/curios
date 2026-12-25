@@ -176,16 +176,20 @@ fn a_function_type_is_below_none_of_other_marks() {
 fn a_type_subsumes_itself_without_being_reduced() {
     const BUDGET: u64 = 100;
     // A type a recursion computes, four hundred steps from its weak head.
-    let computed = "#{node = Rec, descends = true} (let member: (n: #NatType) -> Type = (n: #NatType) => #{goal = Type} match n | 0 => #NatType | pred + 1 => member(pred) end; member(400))";
+    let computed = "/member(400)";
+    let certifier = || {
+        let mut certifier = Certifier::new(BUDGET, SYNTAX);
+        declared(
+            &mut certifier,
+            "#{node = Rec, descends = true}\nlet /member: (n: #NatType) -> Type = (n: #NatType) => #{goal = Type} match n | 0 => #NatType | pred + 1 => /member(pred) end;",
+        );
 
-    assert_eq!(
-        below(&mut Certifier::new(BUDGET, SYNTAX), computed, computed),
-        Ok(true)
-    );
+        certifier
+    };
+
+    assert_eq!(below(&mut certifier(), computed, computed), Ok(true));
     assert!(
-        Certifier::new(BUDGET, SYNTAX)
-            .reduce_forced(term(computed))
-            .is_err(),
+        certifier().reduce_forced(term(computed)).is_err(),
         "the budget does not reach the type's weak head"
     );
 }

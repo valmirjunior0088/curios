@@ -73,7 +73,7 @@ impl Spend {
 
     /// Charge `cost` against the budget, failing when it cannot be afforded.
     ///
-    /// The certifier is not strongly normalizing and does not pretend to be: a non-productive `rec` reduces forever. The budget is what makes every judgment terminate, and it is deterministic — the same program spends the same units on every machine — so exhausting it is a fact about the program, not about the host that checked it.
+    /// The certifier is not strongly normalizing and does not pretend to be: a non-productive recursion reduces forever. The budget is what makes every judgment terminate, and it is deterministic — the same program spends the same units on every machine — so exhausting it is a fact about the program, not about the host that checked it.
     ///
     /// [`Cost::STEP`] is the transition; a construction charge is what the same counter spends so that the budget bounds the memory a reduction builds and not only how many times it moves. A saturated cost is refused without being compared, so a size that overflowed while being computed never looks affordable.
     pub fn spend(&mut self, cost: Cost) -> Result<(), ReduceError> {

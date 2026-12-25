@@ -35,12 +35,13 @@ pub fn keyed_of(item: &FlatItem) -> Vec<(curios_core::Global, Keyed<'_>)> {
             .map(|let_| (let_.name, (let_.kind.declared(&let_.type_), None)))
             .collect(),
         FlatItem::Kept(rec) => rec
-            .exports()
+            .definitions()
             .iter()
-            .enumerate()
-            .map(|(member, definition)| {
-                let type_ = rec.group().member_type(member);
-                (definition.name, (definition.kind.declared(&type_), None))
+            .map(|definition| {
+                (
+                    definition.name,
+                    (definition.kind.declared(&definition.type_), None),
+                )
             })
             .collect(),
         FlatItem::Nominal(nominals) => nominals

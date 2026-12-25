@@ -163,7 +163,7 @@ fn a_let_tells_a_constructor_pattern_from_a_local_function_at_its_arrow() {
         let Subterm::Let(let_) = source.parse::<Term>().unwrap().as_subterm().clone() else {
             panic!("expected a let");
         };
-        let_.groups[0].members[0].clone()
+        let_.bindings[0].clone()
     };
 
     let held = first("let cons(head, @_, (a, b)) = whole; head");

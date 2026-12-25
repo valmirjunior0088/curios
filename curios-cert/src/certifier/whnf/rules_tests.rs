@@ -4,7 +4,7 @@ use {
     super::test_support::*,
     crate::test_support::*,
     curios_common::fill,
-    curios_core::{Apply, Reducer, Subterm, Term},
+    curios_core::{Reducer, Subterm, Term},
 };
 
 /// `f`, a definition of `3` generalized over one universe parameter.
@@ -254,40 +254,31 @@ fn eta_contracts_to_the_instance_the_occurrence_states() {
 #[test]
 fn a_recursive_application_stays_folded_until_forced() {
     let mut certifier = certifier();
-    let countdown = |argument: &str| {
-        term(&fill!(
-            "#{node = Rec, descends = true} (let countdown: (n: #NatType) -> #NatType = (n: #NatType) => #{goal = #NatType} match n | 0 => 0 | pred + 1 => countdown(pred) end; countdown(${argument}))",
-            argument
-        ))
-    };
+    declared(
+        &mut certifier,
+        "#{node = Rec, descends = true}\nlet /countdown: (n: #NatType) -> #NatType = (n: #NatType) => #{goal = #NatType} match n | 0 => 0 | pred + 1 => /countdown(pred) end;",
+    );
 
-    // Applied to a symbolic argument, it reduces to a folded recursive call.
-    let Subterm::Rec(rec) = Term::unwrap_or_clone(countdown("x")) else {
-        unreachable!("written as a rec")
-    };
-    let members = rec.group().members();
-    let tail = rec.tail().open(&members.iter().collect::<Vec<_>>());
-    let reduced = certifier
-        .reduce(tail)
-        .expect("ordinary reduction terminates");
-    assert!(matches!(
-        &*reduced,
-        Subterm::Apply(Apply { head, .. }) if head.as_rec_proj().is_some()
-    ));
-
+    for call in ["/countdown(x)", "/countdown(3)"] {
+        let call = term(call);
+        assert_eq!(certifier.reduce(call.clone()), Ok(call));
+    }
     // Applied to a literal, forcing runs it to the end.
-    assert_eq!(certifier.reduce_forced(countdown("3")), Ok(term("0")));
+    assert_eq!(
+        certifier.reduce_forced(term("/countdown(3)")),
+        Ok(term("0"))
+    );
 }
 
 /// A member whose result is a function, forced where it is applied past its own parameters: `f(2)(y)` is the call `f(2)` applied to `y`, so the force reaches through the outer application to the call, and `y`, symbolic, rides along to the answer. Read one level deep, the outer application would be a neutral the force hands back folded.
 #[test]
 fn a_recursive_call_applied_past_its_parameters_unfolds_when_forced() {
     let mut certifier = certifier();
-    let [y, applied] = under(
+    declared(
         &mut certifier,
-        "y: #NatType",
-        "y, #{node = Rec, descends = true} (let f: (n: #NatType) -> (x: #NatType) -> #NatType = (n: #NatType) => #{goal = (x: #NatType) -> #NatType} match n | 0 => (x: #NatType) => x | pred + 1 => (x: #NatType) => f(pred)(x) end; f(2)(y))",
+        "#{node = Rec, descends = true}\nlet /f: (n: #NatType) -> (x: #NatType) -> #NatType = (n: #NatType) => #{goal = (x: #NatType) -> #NatType} match n | 0 => (x: #NatType) => x | pred + 1 => (x: #NatType) => /f(pred)(x) end;",
     );
+    let [y, applied] = under(&mut certifier, "y: #NatType", "y, /f(2)(y)");
 
     assert_eq!(certifier.reduce_forced(applied), Ok(y));
 }
@@ -316,24 +307,5 @@ fn a_stuck_left_operand_leaves_the_right_as_written() {
         certifier.reduce(open),
         Ok(term("true")),
         "a literal left reads the right and folds"
-    );
-}
-
-#[test]
-fn an_application_whose_group_dissolved_to_its_member_still_unfolds() {
-    let mut certifier = certifier();
-    // The elaborator's twin, put to the certifier: a group whose member never mentions itself has no fixed point to keep, so opening its tail reduces past the projection and leaves the member's own `Func`. Declining every head that is not still a projection would keep the folded spelling with that `Func` in hand, and the two checkers would read one declaration two ways.
-    let [value, applied] = under(
-        &mut certifier,
-        "value: #NatType",
-        "value, (#{node = Rec, descends = true} (let unused: (n: #NatType) -> #NatType = (n: #NatType) => n; (n: #NatType) => n))(value)",
-    );
-    let Subterm::Apply(apply) = Term::unwrap_or_clone(applied) else {
-        unreachable!("written as an application")
-    };
-
-    assert_eq!(
-        certifier.reading(|certifier| curios_analysis::unfold_rec_apply(certifier, apply)),
-        Ok(Some(value))
     );
 }

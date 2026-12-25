@@ -2,7 +2,7 @@
 //!
 //! **It writes a proof and elaborates it as written code is.** Both checkers recheck what it wrote, so a wrong proof is a term that does not check and the procedure's mistakes are refusals: nothing it adds is trusted. It changes no conversion rule, no refinement and no solving choice, and assigns only the hole it was asked about, with a term whose type is the hole's.
 //!
-//! **It runs only where the elaborator would otherwise report the bound, or the case a match leaves to no arm**: at a leaf no arm reaches, with its case's refinements live, as the matrix compiler enters it; at insertion, with the arm's refinements live, and at a parked bound's retry once its statement waits on nothing, and again as what its scope holds is solved, under the refinements its slot was born under — which is what re-validation judges a solution by, so a guard is a fact for a bound born in its arm and not for one born outside it. A bound waiting only on the slot a `rec` group's member is known by while the group is checked is asked at both, and stays parked if refused: the slot's solution is the body the bound sits in, and a proof from the facts is written over the member's name rather than its slot. It does not run after an item closes, which would lose the guards, since a guard here is a refinement and not a binder.
+//! **It runs only where the elaborator would otherwise report the bound, or the case a match leaves to no arm**: at a leaf no arm reaches, with its case's refinements live, as the matrix compiler enters it; at insertion, with the arm's refinements live, and at a parked bound's retry once its statement waits on nothing, and again as what its scope holds is solved, under the refinements its slot was born under — which is what re-validation judges a solution by, so a guard is a fact for a bound born in its arm and not for one born outside it. A bound waiting only on the slot a recursion's member is known by while the group is checked is asked at both, and stays parked if refused: the slot's solution is the body the bound sits in, and a proof from the facts is written over the member's name rather than its slot. It does not run after an item closes, which would lose the guards, since a guard here is a refinement and not a binder.
 //!
 //! **What it proves.**
 //!
@@ -44,8 +44,8 @@ mod tests;
 use {
     crate::{
         Context, Error, Expectation, LinearForm, LinearViews, Mode, Reported, Trivial, convert,
-        elaborate, is_prop, named_members, reduce_with, resolves, same_uncommitted,
-        trivially_inhabited, unfolded_with, zonk_solved_term_metas,
+        elaborate, is_prop, reduce_with, resolves, same_uncommitted, trivially_inhabited,
+        unfolded_with, zonk_solved_term_metas,
     },
     curios_algebra::Monomial,
     curios_analysis::Classes,
@@ -778,10 +778,9 @@ fn linear(
     };
     let candidate = match written {
         // Each operand with the metavariables elaboration has solved substituted, and a recursive member's slot as its name: an operand as stated may still hold the metavariable an operator's witness resolved, and the proof writes its readings as the operands stated beside them where it names them (`Respelling`).
-        Written::Proof(candidate) => candidate.map_core(|operand| {
-            let solved = zonk_solved_term_metas(context, operand);
-            embed(&named_members(context, &solved))
-        }),
+        Written::Proof(candidate) => {
+            candidate.map_core(|operand| embed(&zonk_solved_term_metas(context, operand)))
+        }
         Written::Unwritten => return refused(context, &views, SearchOutcome::Unwritten),
     };
     // What a written proof costs its checkers grows with its size: the nodes of each proof, as written and before either checks it.

@@ -30,8 +30,9 @@ use {
     curios_algebra::{Carrier, Family, Integral, Operation, declares},
     curios_common::{Ordered, Persistent, recurse},
     curios_core::{
-        Build, Cost, Declaration, Free, Hearing, Intrinsic, Nat, Probe, ReduceError, Reducer,
-        Subterm, Term, Visit, int_normalize, int_stuck_product, reduce_intrinsic, value_former,
+        Build, Cost, Declaration, Free, Global, Hearing, Intrinsic, Member, Nat, Probe,
+        ReduceError, Reducer, Subterm, Term, Universes, Visit, int_normalize, int_stuck_product,
+        reduce_intrinsic, value_former,
     },
     curios_num::{Integer, Natural},
     curios_tracing::{judged, sample},
@@ -1278,6 +1279,10 @@ fn collapsed(
 pub struct AsReduced<'a, R>(pub &'a mut R);
 
 impl<R: Reducer> Reducer for AsReduced<'_, R> {
+    fn member(&self, name: &Global, universes: &Universes) -> Option<Member> {
+        self.0.member(name, universes)
+    }
+
     fn unfold_kept(&mut self, term: Term) -> Result<Term, ReduceError> {
         Ok(term)
     }

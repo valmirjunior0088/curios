@@ -13,11 +13,11 @@ induct /Bad: pub Prop
 end
 
 #{node = Rec, descends = true}
-(let bad: (b: #{node = InductType} /Bad()) -> /std/Bool/False =
+let /bad: (b: #{node = InductType} /Bad()) -> /std/Bool/False =
     (b2: #{node = InductType} /Bad()) =>
         #{goal = /std/Bool/False, cases = {family = /Bad}}
-        match b2 | c(r) => bad((#{field = Struct(/Fn, 0)} r.0)(#{node = InductType} /Bad())(b2)) end;
-bad(#{node = Variant} /Bad/c(/Fn { (A: Prop) => (x: A) => x })))
+        match b2 | c(r) => /bad((#{field = Struct(/Fn, 0)} r.0)(#{node = InductType} /Bad())(b2)) end;
+/bad(#{node = Variant} /Bad/c(/Fn { (A: Prop) => (x: A) => x }))
 "#;
 
 /// A field applied is read no further, a record being no family whose function-typed fields sizing keeps below it, so the recursion does not descend even with the structure judged as it is declared; and the structure is sized above the propositions its field ranges over, so `/Fn` is refused where it is declared and `/Bad`, holding it, is none of them.
@@ -37,7 +37,7 @@ fn a_field_applied_at_its_holders_family_is_not_below_the_holder() {
         "a structure whose field ranges over the propositions it is one of was admitted: {verdicts:?}",
     );
     assert!(
-        refuses(&verdicts, None, |error| matches!(
+        refuses(&verdicts, Some("bad"), |error| matches!(
             error,
             Error::StatesDescent { .. }
         )),

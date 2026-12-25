@@ -17,8 +17,6 @@ use {
 pub struct Position {
     pub term: Term,
     pub erased: Erased,
-    /// Whether typing `term` closed a group that does not descend — noted where the group was typed, since the group is typed with the binders around it opened and `term` holds it closed.
-    pub encloses_partial: bool,
 }
 
 /// What one item's check recorded: its positions, and the first classification that could not be decided.
@@ -58,43 +56,27 @@ impl Positions {
         }
     }
 
-    /// Record `term` at `erased`, handing back where it was recorded for [`Positions::enclose_partial`].
-    pub fn push(&mut self, term: &Term, erased: Erased) -> usize {
+    /// Record `term` at `erased`.
+    pub fn push(&mut self, term: &Term, erased: Erased) {
         self.recorded.push(Position {
             term: term.clone(),
             erased,
-            encloses_partial: false,
         });
-
-        self.recorded.len() - 1
     }
 
-    /// The position recorded at `index` enclosed a group that does not descend.
-    pub fn enclose_partial(&mut self, index: usize) {
-        if let Some(position) = self.recorded.get_mut(index) {
-            position.encloses_partial = true;
-        }
-    }
-
-    /// Each position recorded since `since` whose term names one of `members`, a group's, read as it stands outside the group: each member as `outside` spells it, where it does — an item's member by its declaration, so the position is judged as any other naming that definition, and a member of a group in a term that descends by its folded selection — and where it does not, a group in a term that does not descend, enclosing that group, which a reading as reduced would unfold without end. The members, assumed while the group's signatures and bodies are checked, stand in those positions as locals that hold no group.
-    pub fn close_over_group(&mut self, since: usize, members: &[Free], outside: Option<&[Term]>) {
-        let named = outside.map(|outside| {
-            members
-                .iter()
-                .copied()
-                .zip(outside.iter().cloned())
-                .collect::<Vec<_>>()
-        });
+    /// Each position recorded since `since` whose term names one of `members`, a group's, read as it stands outside the group: each member as `outside` spells it, its name at the item's own levels.
+    pub fn close_over_group(&mut self, since: usize, members: &[Free], outside: &[Term]) {
+        let named = members
+            .iter()
+            .copied()
+            .zip(outside.iter().cloned())
+            .collect::<Vec<_>>();
         for position in self.recorded.iter_mut().skip(since) {
-            if !members
+            if members
                 .iter()
                 .any(|member| position.term.mentions_free(member))
             {
-                continue;
-            }
-            match &named {
-                Some(named) => position.term = position.term.substitute(named),
-                None => position.encloses_partial = true,
+                position.term = position.term.substitute(&named);
             }
         }
     }

@@ -12,13 +12,14 @@ use {
 fn a_non_productive_recursion_exhausts_the_budget() {
     let mut certifier = Certifier::new(1_000, SYNTAX);
 
-    let term = term(
-        "#{node = Rec, descends = true} (let loop: (n: #NatType) -> #NatType = (n: #NatType) => loop(n); loop(1))",
+    declared(
+        &mut certifier,
+        "#{node = Rec, descends = true}\nlet /loop: (n: #NatType) -> #NatType = (n: #NatType) => /loop(n);",
     );
 
     assert!(
         certifier
-            .reduce_forced(term)
+            .reduce_forced(term("/loop(1)"))
             .is_err_and(|spent| spent.is_exhausted())
     );
 }

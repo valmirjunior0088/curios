@@ -581,7 +581,7 @@ fn elaborate_module_let(
             })
         })?,
     };
-    // Cross-definition value recursion is unexpressible outside a `rec` item by construction, so a witness whose body names itself becomes a group of one below.
+    // Cross-definition value recursion is unexpressible outside a recursion by construction, so a witness whose body names itself becomes a group of one below.
     let recursive = own.is_some_and(|own| body.mentions_free(&own));
 
     if !recursive {
@@ -622,15 +622,14 @@ fn elaborate_module_let(
         let rec = RecItem::try_new(vec![(own, definition)]).map_err(Error::from)?;
         // Classified as the group it now is, not assumed total the way a `let` may be: a witness that evaluates itself descends on nothing, and the erasure obligations are entitled to know.
         let (rec, verdict) = stating_descent(context, rec)?;
-        let member = Term::rec_proj(rec.group().clone(), 0);
-        context.define_declaring(&name, &type_, &member, &def.kind);
+        context.define_member(rec.member(0), &def.kind);
         context.set_universe_context(&name, universe_context.clone());
         context.update_witness_scheme(&def.name, universe_context, type_);
         context.restore_checked_site(outer_site);
 
         let mut unfounded = false;
         for definition in rec.definitions() {
-            unfounded |= record_definition_totality(context, &definition, verdict)?.is_unfounded();
+            unfounded |= record_definition_totality(context, &definition, verdict).is_unfounded();
         }
         record_applications(context, &rec, unfounded)?;
 
@@ -665,7 +664,7 @@ fn elaborate_module_let(
     };
 
     // Classify now, so a later item's *written* type can be refused before it is reduced. A `let` is its own group, hence total as far as the group verdict is concerned.
-    let verdict = record_definition_totality(context, &definition, Totality::Total)?;
+    let verdict = record_definition_totality(context, &definition, Totality::Total);
     // How it applies its parameters, as a group's member files it, so a call through it is graded where it applies them; a reading that fails leaves it summarizing nothing, as a group's does, and a budget that runs out refuses the declaration for it.
     // One that encloses a group that does not descend states nothing either ([`record_applications`]).
     if !verdict.is_unfounded()
@@ -702,7 +701,7 @@ fn spelled(context: &Context, name: &Global) -> Made {
 
 /// Type-check a nominal declaration — a family, a record or a concept, alone or in a group of one kind — by its entries alone, and return the item holding them as they came out.
 ///
-/// **Inside its item a member is the item's binder, and it is its declaration once the item is whole.** Each member is a local at the type its former's signature elaborates to ([`Context::within_group`]), as a `rec` item's member is, so a domain written after it, a payload or a field names it and applies it, and nothing reads its cases or its fields: no registry holds an entry for it, since its entry is what the item is elaborating ([`elaborate_entries`]). Once every entry is elaborated each local gives way to its former as its entry spells it ([`Made::former`]), an application of one over its whole parameter list being the node (`documentation/design/theory/a-type-former-applied-in-full-is-its-node.md`), and the entries are registered, whole. The item's levels then close over its entries as a group's close over its signatures ([`close_group_levels`]), and each former is declared as its finished entry makes it.
+/// **Inside its item a member is the item's binder, and it is its declaration once the item is whole.** Each member is a local at the type its former's signature elaborates to ([`Context::within_group`]), as a recursion's member is, so a domain written after it, a payload or a field names it and applies it, and nothing reads its cases or its fields: no registry holds an entry for it, since its entry is what the item is elaborating ([`elaborate_entries`]). Once every entry is elaborated each local gives way to its former as its entry spells it ([`Made::former`]), an application of one over its whole parameter list being the node (`documentation/design/theory/a-type-former-applied-in-full-is-its-node.md`), and the entries are registered, whole. The item's levels then close over its entries as a group's close over its signatures ([`close_group_levels`]), and each former is declared as its finished entry makes it.
 fn elaborate_module_nominal(
     context: &mut Context,
     nominals: &Nominals<Lowered>,
@@ -1026,7 +1025,7 @@ fn close_group_levels(
     context.finalize_universe_metas(&owned, interface, internal, compared)
 }
 
-/// Type-check a flat top-level `rec` item and return its rebuilt structural group. The group is opened at one fresh local a member, which the members name one another by while they elaborate ([`Context::within_group`]): the group's own binder, over which the output closes them into one [`RecItem`], publishing each export as its folded structural member. A term the group stores outside itself — a registry entry, a solution — names a member by its declaration instead, at the group's own instance.
+/// Type-check a recursion and return its rebuilt structural group. The group is opened at one fresh local a member, which the members name one another by while they elaborate ([`Context::within_group`]): the group's own binder, over which the output closes them into one [`RecItem`], publishing each export as its folded structural member. A term the group stores outside itself — a registry entry, a solution — names a member by its declaration instead, at the group's own instance.
 fn elaborate_module_rec(
     context: &mut Context,
     rec: &RecItem<Lowered>,
@@ -1106,25 +1105,18 @@ fn elaborate_module_rec(
 
     for (index, definition) in rec.exports().iter().enumerate() {
         let name = definition.name;
-        context.define_declaring(
-            &name,
-            &rec.group().member_type(index),
-            &Term::rec_proj(rec.group().clone(), index),
-            &definition.kind,
-        );
+        let member = rec.member(index);
+        let type_ = member.type_.clone();
+        context.define_member(member, &definition.kind);
         context.set_universe_context(&name, universe_context.clone());
         if context.is_witness_declaration(&definition.name) {
-            context.update_witness_scheme(
-                &definition.name,
-                universe_context.clone(),
-                rec.group().member_type(index),
-            );
+            context.update_witness_scheme(&definition.name, universe_context.clone(), type_);
         }
     }
 
     let mut unfounded = false;
     for definition in rec.definitions() {
-        unfounded |= record_definition_totality(context, &definition, group)?.is_unfounded();
+        unfounded |= record_definition_totality(context, &definition, group).is_unfounded();
     }
     record_applications(context, &rec, unfounded)?;
 
@@ -1152,8 +1144,8 @@ fn member_vectors(
         .iter()
         .enumerate()
         .map(|(index, definition)| {
-            let type_ = rec.group().member_type(index);
-            let value = Term::rec_proj(rec.group().clone(), index);
+            let named = rec.recursion().at(universe_context.identity_instance());
+            let (type_, value) = (named.member_type(index), named.name(index));
             let vectors = Vectors {
                 variances: member_variances(
                     context,
@@ -1471,7 +1463,7 @@ fn elaborate_members(
     // Before the members are defined into the context, because the shape this refuses makes reducing a *use* of one of them unfold without end.
     settling.close(context, &bodies, &site)?;
 
-    // Materialized before the group closes, as `elaborate_rec` materializes a local group: what a solution spells as a member's slot becomes the member's local here, while the group's binder can still close over it.
+    // Materialized before the group closes: what a solution spells as a member's slot becomes the member's local here, while the group's binder can still close over it.
     let types = types
         .iter()
         .map(|type_| zonk_solved_term_metas(context, type_))
@@ -1675,7 +1667,7 @@ fn settle_published(
     let mut zonked = Zonked::default();
 
     let broken = [
-        check_type_totality(context, &alone, None, recorded, &mut zonked),
+        check_type_totality(context, &alone, recorded, &mut zonked),
         check_proof_totality(context, recorded, &mut zonked),
     ]
     .into_iter()
@@ -2086,7 +2078,7 @@ struct SettledEntry {
 ///
 /// **An entry that wrote a goal is settled no further**: it is reported with the unit's goals once the walk is done ([`finalize_and_check`]), and a strict zonk would report a goal as a hole nothing solved. A goal another declaration wrote stops nothing here, as it stops no item: the entry is zonked, and a refusal of it is told beside the goals.
 ///
-/// The obligations are the entry's alone: every item's were decided as it was published, and took the terms it recorded, so what is left recorded is the entry's. One cache across both, which are seeded from the same recorded entries. Reported rather than raised, since `curios-cert` decides these same two obligations independently, and a fixture this checker refuses must still be able to reach it: a short circuit here would return no module at all, leaving "would the certifier have caught it?" unobservable, which is exactly the quadrant the trusted base most needs to see. The public entry points raise the first verdict, so nothing on the compile path is weakened.
+/// The obligations are the entry's alone: every item's were decided as it was published, and took the terms it recorded, so what is left recorded is the entry's. Reported rather than raised, since `curios-cert` decides them independently, and a fixture this checker refuses must still be able to reach it: a short circuit here would return no module at all, leaving "would the certifier have caught it?" unobservable, which is exactly the quadrant the trusted base most needs to see. The public entry points raise the first verdict, so nothing on the compile path is weakened.
 fn settle_entry(context: &mut Context, entry: Option<Entrypoint>) -> Result<SettledEntry, Error> {
     let mut entry_terms = Vec::new();
     if let Some(entry) = &entry {
@@ -2117,14 +2109,10 @@ fn settle_entry(context: &mut Context, entry: Option<Entrypoint>) -> Result<Sett
     let entry = entry.map(|entry| zonk_entry(context, &entry)).transpose()?;
     context.restore_budget();
     let mut zonked = Zonked::default();
-    let checked = [
-        check_type_totality(context, &nothing, entry.as_ref(), 0, &mut zonked),
-        check_proof_totality(context, 0, &mut zonked),
-    ];
-    let obligations = checked
-        .into_iter()
-        .filter_map(Result::err)
+    let obligations = check_proof_totality(context, 0, &mut zonked)
+        .err()
         .map(|error| error.settled(context))
+        .into_iter()
         .collect();
 
     Ok(SettledEntry {

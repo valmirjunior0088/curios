@@ -27,7 +27,7 @@ use {
     curios_common::SyntaxRegistry,
     curios_core::{
         Applications, Argument, Bound, Carrier, Cases, Exhaustion, Free, Global, InductDecl,
-        Polarity, RecGroup, StructDecl, Subterm, Telescope, Term, Variance,
+        Member, Polarity, RecursionAt, StructDecl, Subterm, Telescope, Term, Universes, Variance,
     },
 };
 
@@ -45,7 +45,6 @@ pub fn forceable(term: &Term) -> bool {
             | Subterm::Proj(_)
             | Subterm::Match(_)
             | Subterm::Let(_)
-            | Subterm::Rec(_)
     ) && term.reach() == 0
 }
 
@@ -61,7 +60,7 @@ pub struct ArmHeads {
 /// How many nodes one reading of [`arm_heads`] visits before it answers nothing. A reading visits heads, bodies and arms, never an argument or a scrutinee, so the bound is on how many declarations and arms stand between a type as written and its formers.
 const ARM_HEADS_NODES: usize = 64;
 
-/// The formers the weak-head form of `type_` can be, read with nothing run: a declaration at the head is read through its body, an application through its head, a `let` through its tail and a match through every arm, its scrutinee never looked at, down to formers. `None` where an arm ends at anything else — a local, a metavariable, a recursive member, an intrinsic, a carrier's type among them — or the reading runs past its bound, and the caller forces the type as it would have.
+/// The formers the weak-head form of `type_` can be, read with nothing run: a declaration at the head is read through its body, an application through its head, a `let` through its tail and a match through every arm, its scrutinee never looked at, down to formers. `None` where an arm ends at anything else — a local, a metavariable, an intrinsic, a carrier's type among them — or the reading runs past its bound, and the caller forces the type as it would have.
 ///
 /// **It answers more than reduction does, never less.** The weak-head form of a type so read is one of the arms read, under a substitution, which leaves a former the kind it is, or a match standing on its scrutinee, which is no former at all. So a kind no arm is, is one no reduction of the type reaches: whatever the scrutinee is, whichever case an arm in force refined it to, and whether or not a budget affords running it. A kind some arm is may be one the type never reduces to, which only reduction says.
 pub fn arm_heads<D: Driver>(driver: &D, type_: &Term) -> Option<ArmHeads> {
@@ -119,7 +118,6 @@ impl<D: Driver> ArmReading<'_, D> {
             | Subterm::Variant(_)
             | Subterm::Struct(_)
             | Subterm::Proj(_)
-            | Subterm::Rec(_)
             | Subterm::Var(_)
             | Subterm::Metavar(_) => false,
         }
@@ -167,7 +165,7 @@ pub trait Driver {
     /// How this checker reports a failure. The certifier's is `curios_cert::Error`; the elaborator's is its spanned diagnostic. Either says whether it is the budget's refusal, which an analysis reading a term as a [`Probe`](curios_core::Probe) propagates while it reads any other failure as nothing to read.
     type Error: Exhaustion;
 
-    /// Reduce to weak-head normal form, then force a `rec` head — a position that demands a value rather than a normal form.
+    /// Reduce to weak-head normal form, then force a recursive call at its head — a position that demands a value rather than a normal form.
     ///
     /// Each side supplies its own strategy: which definitions unfold, what a step costs, whether a refinement is in scope. Only the *result* is shared.
     ///
@@ -176,6 +174,9 @@ pub trait Driver {
 
     /// [`Driver::force`] for the size order, which reads a term as a graded call writes it: no equation an arm assumes answers, and a variable an arm's index inversion solved stands as written, since what an arm establishes of a size is the [`SizeContext`](crate::SizeContext)'s and nothing an inversion concluded is part of it ([`refined_by_arm`](crate::refined_by_arm)). A driver that grades only by a walk minting every binder it grades answers it as `force` does, since no equation in force names such a binder.
     fn force_graded(&mut self, term: &Term) -> Result<Term, Self::Error>;
+
+    /// The member of a declared recursion that `name` is at `universes`, as this checker's reduction is told it ([`curios_core::Reducer::member`]).
+    fn member(&self, name: &Global, universes: &Universes) -> Option<Member>;
 
     /// The registry an operation's signature is read through, which is what tells a carrier from an operation that answers a type.
     fn syntax(&self) -> SyntaxRegistry;
@@ -222,11 +223,11 @@ pub trait Driver {
     /// The least universe parameter nothing in this checker's scope names. The certifier's is the count of parameters the declaration it judges binds, which bounds every level its scope states; the elaborator's, whose declaration's levels are still open, is one above every parameter the equations in force name. Two instances of a group are generalized at parameters from here up ([`held_pairs`](crate::held_pairs)), so nothing in force speaks of a generalized position.
     fn universe_floor(&self) -> usize;
 
-    /// What a climb of the recursive group `group` found earlier in the judgment in progress, where this checker keeps it ([`crate::held_pairs`]): `None` where it keeps nothing of the group, and `Some(None)` where the group's unfolding is not read.
-    fn held_kept(&self, group: &RecGroup) -> Option<Option<HeldHeads>>;
+    /// What a climb of `recursion` found earlier in the judgment in progress, where this checker keeps it ([`crate::held_pairs`]): `None` where it keeps nothing of it, and `Some(None)` where the group's unfolding is not read.
+    fn held_kept(&self, recursion: &RecursionAt) -> Option<Option<HeldHeads>>;
 
-    /// Keep what a climb of `group` found for the rest of the judgment in progress: a group naming no local and holding no metavariable, whose climb [`Driver::force`] takes off the definitions alone, as it takes every reduct that lasts the judgment.
-    fn keep_held(&mut self, group: RecGroup, held: Option<HeldHeads>);
+    /// Keep what a climb of `recursion` found for the rest of the judgment in progress: one naming no local and holding no metavariable, whose climb [`Driver::force`] takes off the definitions alone, as it takes every reduct that lasts the judgment.
+    fn keep_held(&mut self, recursion: RecursionAt, held: Option<HeldHeads>);
 
     /// How two instances of the family `name` compare in its `index`th universe parameter, as this checker holds it: [`Variance::Invariant`], never irrelevant, where it holds no vector for the name or the vector ends before `index`.
     ///

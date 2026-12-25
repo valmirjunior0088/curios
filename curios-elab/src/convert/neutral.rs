@@ -7,7 +7,7 @@ mod tests;
 
 use {
     crate::{Context, ElaborationStamp, EveryPosition, Structural, reduce_forced},
-    curios_analysis::{expose_rec_tail, held_pairs, unfold_rec},
+    curios_analysis::{held_pairs, member_named},
     curios_common::{Keyed, recurse},
     curios_core::{
         Argument, Families, Field, Free, FuncType, Instance, Level, Match, Proj, Quality,
@@ -34,7 +34,7 @@ pub fn identify_universe_levels(
     curried: Curried,
 ) -> Result<Identification, ReduceError> {
     // Two projections of one member of a recursive group are told apart only at the positions the least fixpoint of its unfolding holds ([`held_pairs`]), as the certifier's `rec_instances` compares them.
-    let held = match (this.as_rec_proj(), that.as_rec_proj()) {
+    let held = match (member_named(context, this), member_named(context, that)) {
         (Some(_), Some(_)) if this != that => held_pairs(context, this, that),
         _ => None,
     };
@@ -514,7 +514,7 @@ impl Binders {
     }
 }
 
-/// Synthesize the type of a neutral (a `Var`/`Apply`/`Proj` spine over a variable or a metavariable, a stuck elimination, an operation at a type its operands state, or a local group by its tail) *without* validating its subterms. Returns `None` when the head is out of scope or the spine is not a typeable neutral — callers fall back conservatively. Built only from the same intrinsics `infer` uses (`Context::assumption`, `reduce_forced`, `Telescope::open`/`nth`), so there is no duplicated typing judgment to drift from `infer`: a head's type is forced as an application and a projection force it, so a recursive member's call it is reaches the type it unfolds to.
+/// Synthesize the type of a neutral (a `Var`/`Apply`/`Proj` spine over a variable or a metavariable, a stuck elimination, or an operation at a type its operands state) *without* validating its subterms. Returns `None` when the head is out of scope or the spine is not a typeable neutral — callers fall back conservatively. Built only from the same intrinsics `infer` uses (`Context::assumption`, `reduce_forced`, `Telescope::open`/`nth`), so there is no duplicated typing judgment to drift from `infer`: a head's type is forced as an application and a projection force it, so a recursive member's call it is reaches the type it unfolds to.
 ///
 /// A variable is read off the binders a walk opened (`opened`), then the context, then the binders the problem in hand is posed under (`binders`).
 pub fn synth_neutral(
@@ -523,11 +523,6 @@ pub fn synth_neutral(
     opened: &Opened,
     term: &Term,
 ) -> Result<Option<Term>, ReduceError> {
-    // A projection's type is carried by its own group — no lookup, and no unfolding, so this cannot re-enter the group it names.
-    if let Some((group, index)) = term.as_rec_proj() {
-        return Ok(Some(group.member_type(index)));
-    }
-
     match &**term {
         Subterm::Var(var) => {
             let Some(name) = var.as_free() else {
@@ -613,16 +608,6 @@ pub fn synth_neutral(
         Subterm::Metavar(metavar) => Ok(context.metavar_type_at(metavar)),
         // An operation stuck on its operands is a neutral of the type they state, which is its signature's, as typing read it.
         Subterm::Intrinsic(intrinsic) => Ok(intrinsic.stated_type(&context.syntax())),
-        // A group that is no projection of itself has its tail's type, read as written and then as reduced, as the certifier's lookup reads it.
-        Subterm::Rec(rec) => {
-            let tail = unfold_rec(context, rec.clone())?;
-            if let Some(type_) = recurse(|| synth_neutral(context, binders, opened, &tail))? {
-                return Ok(Some(type_));
-            }
-            let tail = expose_rec_tail(context, term.clone())?;
-
-            recurse(|| synth_neutral(context, binders, opened, &tail))
-        }
         _ => Ok(None),
     }
 }

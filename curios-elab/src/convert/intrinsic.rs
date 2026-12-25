@@ -14,7 +14,8 @@ use {
     },
     curios_common::SyntaxRegistry,
     curios_core::{
-        Build, Cost, Free, Hearing, Intrinsic, Produced, ReduceError, Reducer, Subterm, Term,
+        Build, Cost, Free, Global, Hearing, Intrinsic, Member, Produced, ReduceError, Reducer,
+        Subterm, Term, Universes,
     },
     curios_num::Binary,
     curios_tracing::profile,
@@ -109,6 +110,10 @@ struct Elaborating<'a, 's> {
 }
 
 impl Reducer for Elaborating<'_, '_> {
+    fn member(&self, name: &Global, universes: &Universes) -> Option<Member> {
+        self.context.member_at(name, universes)
+    }
+
     fn unfold_kept(&mut self, term: Term) -> Result<Term, ReduceError> {
         Reducer::unfold_kept(self.context, term)
     }

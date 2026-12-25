@@ -975,36 +975,30 @@ pub struct LetBinding<D: Dialect = Program> {
     pub signature: LetSignature<D>,
 }
 
-/// One `let` statement of a block: a binding, in scope of the statements after it and never of its own type or value. Curios/Core alone writes a group of several, `let … and …;`, whose members are in scope of one another's types and values, every one after the first a plain label with its type.
-#[derive(Debug, Clone, PartialEq)]
-pub struct LetGroup<D: Dialect = Program> {
-    pub members: Vec<LetBinding<D>>,
-}
-
-/// A local `let` block: a straight-line run of `groups`, each in scope for the groups after it and for `tail`. A statement may leave its type out (`LetSignature::Name` with `type_: None`, or a `LetSignature::Lambda`), where a top-level `let` states its own. A whole run is one node, not a nest, so cloning/lowering it is a loop over `groups` rather than one native stack frame per binding.
+/// A local `let` block: a straight-line run of `bindings`, each in scope for the bindings after it and for `tail`. A statement may leave its type out (`LetSignature::Name` with `type_: None`, or a `LetSignature::Lambda`), where a top-level `let` states its own. A whole run is one node, not a nest, so cloning/lowering it is a loop over `groups` rather than one native stack frame per binding.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Let<D: Dialect = Program> {
-    pub groups: Vec<LetGroup<D>>,
+    pub bindings: Vec<LetBinding<D>>,
     pub tail: Term<D>,
 }
 
 impl<D: Dialect> Let<D> {
-    /// `groups` and then `tail`: one run of statements with a `tail` that is a block itself where it `reads_on`, and over it as a block of its own otherwise, which is written between parentheses where a chain stands wherever a term does ([`Dialect::CHAINS_ANYWHERE`]).
+    /// `bindings` and then `tail`: one run of statements with a `tail` that is a block itself where it `reads_on`, and over it as a block of its own otherwise, which is written between parentheses where a chain stands wherever a term does ([`Dialect::CHAINS_ANYWHERE`]).
     pub(crate) fn over(
-        mut groups: Vec<LetGroup<D>>,
+        mut bindings: Vec<LetBinding<D>>,
         tail: Term<D>,
         reads_on: impl FnOnce(&Self) -> bool,
     ) -> Self {
         if !matches!(tail.as_subterm(), Subterm::Let(block) if reads_on(block)) {
-            return Let { groups, tail };
+            return Let { bindings, tail };
         }
         let Subterm::Let(block) = tail.into_subterm() else {
             unreachable!("the tail is the block that was asked about");
         };
-        groups.extend(block.groups);
+        bindings.extend(block.bindings);
 
         Let {
-            groups,
+            bindings,
             tail: block.tail,
         }
     }

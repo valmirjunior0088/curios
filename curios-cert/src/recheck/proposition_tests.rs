@@ -91,19 +91,6 @@ fn carried_refusals(carried: &str) -> Vec<Refusal> {
     put.module(&definitions, entry.as_ref()).into_refusals()
 }
 
-/// Whether `bad` was refused as a proof not known to terminate that reaches no definition.
-fn bad_refused_with_no_definition_to_blame(verdicts: &[Refusal]) -> bool {
-    refuses(verdicts, Some("bad"), |error| {
-        matches!(
-            error,
-            Error::NotTotal {
-                erased: Erased::Proof,
-                reached: None,
-            }
-        )
-    })
-}
-
 /// A proof may hold a description of any effect: a call of a row that does not return, at the `Io({})` that `qed` holds, is a value nothing performs where the proof stands and nothing eliminates.
 #[test]
 fn an_exit_inside_a_proof_is_accepted() {
@@ -111,23 +98,6 @@ fn an_exit_inside_a_proof_is_accepted() {
         carried_refusals("#{node = Foreign} /exit(@{}, #Byte(0))"),
         Vec::new(),
         "a proof holding a description of an exit was refused",
-    );
-}
-
-/// Proof totality has two routes to a refusal, and no program reaches the second. `check_positions` first asks whether a recorded position *reaches a definition known partial*, the named route, which blames a global, and failing that asks whether the position is partial in itself, which blames nothing: whether it encloses a `rec` group the walk typed and found not to descend.
-///
-/// Across a certifier walk of the whole prelude and every program in `curios`'s test corpus the anonymous route refuses nothing: every surface spelling that would reach it is refused during elaboration, so no module carries it here: `rec b : False = b; b`, the shape `curios`'s `tests::rules` totality fixtures use, never arrives.
-///
-/// `wait` is at `Io({})`, a relevant type, so `check_group`'s own gate lets it stand, and nothing else refuses it but the proof around it.
-///
-/// The walk types the group with the binders around it opened, and notes the verdict against every position and definition it was typed within: the only place the two can be joined, since the term holding the group spells it closed.
-#[test]
-fn a_wait_inside_a_proof_is_refused_with_no_definition_to_blame() {
-    let verdicts = carried_refusals("#{node = Rec} (let wait: #IoType({}) = wait; wait)");
-
-    assert!(
-        bad_refused_with_no_definition_to_blame(&verdicts),
-        "the certifier accepted a proof enclosing a group that never descends: {verdicts:?}",
     );
 }
 
@@ -438,28 +408,11 @@ let /in_a_test : #NatType =
     0);
 let /in_a_signature : (h: /std/Bool/Holds(/decide(()))) -> #NatType =
     (h: /std/Bool/Holds(/decide(()))) => 0;
-let /in_a_groups_tail : #NatType =
-    #{node = Rec}
-    (let h: (u: {}) ->
-        #{node = StructType}
-        /Kept() =
-        (u2: {}) => h(u2);
-    (let q:
-        #{node = InductType}
-        /std/Bool/True() =
-        #{field = Struct(/Kept, 0)}
-        (h(())).0;
-    0));
-let /in_a_type_in_a_groups_tail : #NatType =
-    #{node = Rec}
-    (let d: (u: {}) -> #BoolType = (u2: {}) => d(u2);
-    (let f: (h: /std/Bool/Holds(d(()))) -> #NatType = (h2: /std/Bool/Holds(d(()))) => 0;
-    0));
 #{field = Struct(/Box, 0)}
 (/spin(())).0
 "#;
 
-// The certifier records a position wherever it types a term at a proposition or a sort, so each is refused under the declaration that holds it: a proof by the definition it reaches, or with no name to blame where it reaches a member of a group standing in a term, which it reads by value; and a type where it holds such a group, a type naming a finished definition that does not descend, `in_a_signature`'s, being no fault, since the definition unfolds to nothing. `curios`'s `tests::rules::totality_partiality` puts the positions a program writes to the elaborator under this name.
+// The certifier records a position wherever it types a term at a proposition or a sort, so each is refused under the declaration that holds it, a proof by the definition it reaches. A type naming a finished definition that does not descend, `in_a_signature`'s, is no fault, since the definition unfolds to nothing. `curios`'s `tests::rules::totality_partiality` puts the positions a program writes to the elaborator under this name.
 #[test]
 fn a_proof_or_type_that_may_not_terminate_is_refused_wherever_it_stands() {
     let verdicts = core_text_refusals(&fill!(
@@ -467,7 +420,7 @@ fn a_proof_or_type_that_may_not_terminate_is_refused_wherever_it_stands() {
         PROPOSITIONS,
         A_PROOF_OR_TYPE_AT_EACH_POSITION
     ));
-    let refused = |name: Option<Global>, erased: Erased, reached: Option<Global>| {
+    let refused = |name: Option<Global>, erased: Erased, reached: Global| {
         verdicts.iter().any(|verdict| {
             verdict.name == name && verdict.error == Error::NotTotal { erased, reached }
         })
@@ -482,7 +435,7 @@ fn a_proof_or_type_that_may_not_terminate_is_refused_wherever_it_stands() {
         "in_a_test",
     ] {
         assert!(
-            refused(Some(global(name)), Erased::Proof, Some(global("spin"))),
+            refused(Some(global(name)), Erased::Proof, global("spin")),
             "`{name}` was not refused for reaching `spin`: {verdicts:?}"
         );
     }
@@ -492,22 +445,7 @@ fn a_proof_or_type_that_may_not_terminate_is_refused_wherever_it_stands() {
             .all(|verdict| verdict.name != Some(global("in_a_signature"))),
         "{verdicts:?}"
     );
-    assert!(
-        refused(Some(global("in_a_groups_tail")), Erased::Proof, None),
-        "{verdicts:?}"
-    );
-    assert!(
-        refused(
-            Some(global("in_a_type_in_a_groups_tail")),
-            Erased::Type,
-            None
-        ),
-        "{verdicts:?}"
-    );
-    assert!(
-        refused(None, Erased::Proof, Some(global("spin"))),
-        "{verdicts:?}"
-    );
+    assert!(refused(None, Erased::Proof, global("spin")), "{verdicts:?}");
 }
 
 /// A proposition handed to a family's parameter that wants a type: `Holder(False)` would be a family of data over a proof's type.
@@ -654,22 +592,6 @@ and /w :
 /std/Bool/True/qed()
 "#;
 
-/// [`A_DICTIONARY_CALLING_ITSELF`] as a group standing in a definition's body.
-const A_DICTIONARY_CALLING_ITSELF_IN_A_TERM: &str = r#"
-let /inline : #NatType =
-    #{node = Rec}
-    (let w:
-        #{node = StructType}
-        /Top(#NatType) =
-        /Top(#NatType) {
-            (n: #NatType) =>
-                (#{field = Struct(/Top, 0)}
-                w.0)(n)
-        };
-    0);
-/std/Bool/True/qed()
-"#;
-
 /// A data member that does not descend, and a sibling whose type reads it, a function taking an index of the loop's answer.
 const A_SIGNATURE_READING_ITS_SIBLING: &str = r#"
 #{node = Rec}
@@ -684,29 +606,13 @@ and /v :
 /std/Bool/True/qed()
 "#;
 
-// A member stands in its group's own signatures and bodies as the local it is assumed at, which names nothing, so a proof or a type there that reaches a member of a group that does not descend is read as it stands outside the group, under the item that holds the group: an item's member by its declaration, which the refusal names, and a member of a group in a term as that group closed, which the position encloses and no name holds.
+// A member stands in its recursion's own signatures and bodies as the local it is assumed at, which names nothing, so a proof or a type there that reaches a member that does not descend is read as it stands outside the recursion, by its declaration, which the refusal names, under the item that holds it.
 #[test]
 fn a_group_that_does_not_descend_is_reached_by_every_proof_or_type_naming_a_member() {
     for (module, holder, erased, reached) in [
-        (A_DICTIONARY_CALLING_ITSELF, "w", Erased::Proof, Some("w")),
-        (
-            A_SIBLING_READING_THE_DICTIONARY,
-            "n",
-            Erased::Proof,
-            Some("w"),
-        ),
-        (
-            A_DICTIONARY_CALLING_ITSELF_IN_A_TERM,
-            "inline",
-            Erased::Proof,
-            None,
-        ),
-        (
-            A_SIGNATURE_READING_ITS_SIBLING,
-            "d",
-            Erased::Type,
-            Some("d"),
-        ),
+        (A_DICTIONARY_CALLING_ITSELF, "w", Erased::Proof, "w"),
+        (A_SIBLING_READING_THE_DICTIONARY, "n", Erased::Proof, "w"),
+        (A_SIGNATURE_READING_ITS_SIBLING, "d", Erased::Type, "d"),
     ] {
         let verdicts = core_text_refusals(&fill!(
             "${PROPOSITIONS}\n${A_TRUE_CONCEPT}\n${module}",
@@ -722,7 +628,7 @@ fn a_group_that_does_not_descend_is_reached_by_every_proof_or_type_naming_a_memb
                     && verdict.error
                         == Error::NotTotal {
                             erased,
-                            reached: reached.map(global),
+                            reached: global(reached),
                         }),
             "{holder}: {verdicts:?}"
         );
@@ -735,15 +641,13 @@ induct /E(a: #NatType): (#NatType) -> pub Prop
 | refl(): (a)
 end
 
-let /named : #NatType =
-    #{node = Rec}
-    (let f: (m: #NatType) -> #NatType = (m: #NatType) => #NatAdd(f(m), 1)
-    and h: (p: ${parameter}) -> #NatType = (p: ${parameter}) => 0;
-    0);
+#{node = Rec}
+let /f: (m: #NatType) -> #NatType = (m: #NatType) => #NatAdd(/f(m), 1)
+and /h: (p: ${parameter}) -> #NatType = (p: ${parameter}) => 0;
 /std/Bool/False
 "#;
 
-// A member stands in its group's own signatures as a local that holds no group, so a type position naming one is read as it stands outside the group, naming the member's declaration, and `/named`, whose value is no proof, is refused as holding a type that does not terminate. The control, whose signatures name no member, stands.
+// A member stands in its recursion's own signatures as a local, so a type position naming one is read as it stands outside the recursion, naming the member's declaration, and the recursion, none of whose values is a proof, is refused as holding a type that does not terminate. The control, whose signatures name no member, stands.
 #[test]
 fn a_signature_naming_a_member_that_does_not_descend_is_a_type_that_does_not_terminate() {
     let named = |parameter: &str| {
@@ -754,11 +658,11 @@ fn a_signature_naming_a_member_that_does_not_descend_is_a_type_that_does_not_ter
         ))
     };
 
-    let refused = named("#{node = InductType} /E(f(0))(f(0))");
+    let refused = named("#{node = InductType} /E(/f(0))(/f(0))");
     assert!(
         refused
             .iter()
-            .any(|verdict| verdict.name == Some(global("named"))
+            .any(|verdict| verdict.name == Some(global("f"))
                 && matches!(verdict.error, Error::NotTotal { .. })),
         "{refused:?}"
     );
@@ -767,16 +671,17 @@ fn a_signature_naming_a_member_that_does_not_descend_is_a_type_that_does_not_ter
     assert!(
         control
             .iter()
-            .all(|verdict| verdict.name != Some(global("named"))),
+            .all(|verdict| verdict.name != Some(global("f"))),
         "{control:?}"
     );
 }
 
-/// `T(b)`, `Type` at `true` and `Nat` at `false`, and `/d` splitting on `g(n)`: its `false` arm holds `5` at `T(g(n))`, a relevant position, and its `true` arm a type at `T(g(n))` that matches on a group written inline that does not descend. The `false` arm classifies `T(g(n))` first, under its own equation.
+/// `T(b)`, `Type` at `true` and `Nat` at `false`, and `/d` splitting on `g(n)`: its `false` arm holds `5` at `T(g(n))`, a relevant position, and its `true` arm a type at `T(g(n))` that matches on a call of `/l`, a member of its own recursion that does not descend. The `false` arm classifies `T(g(n))` first, under its own equation.
 const AN_ERASED_HALF_UNDER_EACH_ARM: &str = r#"
 let /T: (b: #BoolType) -> #{level = 1} Type =
     (b2: #BoolType) => #{goal = #{level = 1} Type} match b2 | false => #NatType | true => Type end;
 
+#{node = Rec}
 let /d: (g: (x: #NatType) -> #BoolType, n: #NatType) -> #NatType =
     (g2: (x: #NatType) -> #BoolType, n2: #NatType) =>
         #{goal = #NatType}
@@ -788,17 +693,16 @@ let /d: (g: (x: #NatType) -> #BoolType, n: #NatType) -> #NatType =
             let t: /T(g2(n2)) =
                 #{goal = Type}
                 match
-                    (#{node = Rec}
-                    (let l: (m: #NatType) -> #NatType = (m2: #NatType) => l(m2);
-                    l))(0)
+                    /l(0)
                 | 0 => #NatType
                 | k + 1 => #NatType
                 end;
             1
-        end;
+        end
+and /l: (m: #NatType) -> #NatType = (m2: #NatType) => /l(m2);
 "#;
 
-// A position's erased half is remembered by its one door (`erased_half`) under the equations in force where it was classified, and goes where they do: the `true` arm classifies `T(g(n))` again, as a sort, and its term, a type holding a group that does not descend, is refused by type totality, with the memos on as off. Answered from the `false` arm, the term would be classified relevant and pass unconstrained.
+// A position's erased half is remembered by its one door (`erased_half`) under the equations in force where it was classified, and goes where they do: the `true` arm classifies `T(g(n))` again, as a sort, and its term, a type reaching a recursion that does not descend, is refused by type totality, with the memos on as off. Answered from the `false` arm, the term would be classified relevant and pass unconstrained.
 #[test]
 fn an_erased_half_read_under_one_arm_answers_nothing_under_its_sibling() {
     let definitions = core_text_module(AN_ERASED_HALF_UNDER_EACH_ARM);
@@ -823,7 +727,7 @@ fn an_erased_half_read_under_one_arm_answers_nothing_under_its_sibling() {
                     && verdict.error
                         == Error::NotTotal {
                             erased: Erased::Type,
-                            reached: None,
+                            reached: global("l"),
                         }
             }),
             "with the memos off: {uncached}: {verdicts:?}"

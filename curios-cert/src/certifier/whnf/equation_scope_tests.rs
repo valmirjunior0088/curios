@@ -920,7 +920,7 @@ fn a_restated_equation_steps_aside_until_its_arm_closes() {
 
         certifier.scoped(|certifier| {
             certifier.restate_refinements(&[(n, term("0"))]);
-            certifier.bind(&n, &term("#NatType"), &term("0"), false);
+            certifier.bind(&n, &term("#NatType"), &term("0"));
 
             certifier.scoped(|certifier| certifier.assume(&z, &term("#NatType")));
             assert_eq!(
@@ -960,7 +960,7 @@ fn a_remembered_reduct_does_not_outlive_the_types_a_binding_re_assumed_its_local
 
         let before = nought(&mut certifier);
         let inside = certifier.scoped(|certifier| {
-            certifier.bind(&locals[0], &term("#BoolType"), &term("true"), false);
+            certifier.bind(&locals[0], &term("#BoolType"), &term("true"));
             nought(certifier)
         });
         let after = nought(&mut certifier);
@@ -1332,7 +1332,7 @@ fn a_remembered_classification_does_not_outlive_the_types_a_binding_re_assumed_i
     assert_eq!(classed(&certifier), Some(true), "`p` is asked against `q`");
 
     certifier.scoped(|certifier| {
-        certifier.bind(&locals[0], &term("#BoolType"), &term("true"), false);
+        certifier.bind(&locals[0], &term("#BoolType"), &term("true"));
         assert_eq!(classed(certifier), None, "taken outside the arm");
 
         assert_eq!(certifier.reduce(product.clone()), Ok(product.clone()));

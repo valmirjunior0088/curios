@@ -174,7 +174,7 @@ pub fn ordinal(index: usize) -> String {
 
 /// How a witness goal names the slot it fills: its position among the head's `use` slots.
 ///
-/// A position rather than a name, because a `use` parameter *has* no name — `let`, `rec` and `satisfy` sugar all declare one anonymously, so a name would read `_` for every premise of user-written code. Only the generated method wrappers write `use w`, and `w` is an implementation detail appearing in no program.
+/// A position rather than a name, because a `use` parameter *has* no name — `let` and `satisfy` sugar both declare one anonymously, so a name would read `_` for every premise of user-written code. Only the generated method wrappers write `use w`, and `w` is an implementation detail appearing in no program.
 pub fn premise_label(index: usize) -> String {
     format!("its {} `use` premise", ordinal(index))
 }
@@ -418,7 +418,7 @@ fn waits_on_metavariable(context: &Context, reduct: &Term) -> bool {
     context.any_unsolved([reduct])
 }
 
-/// Whether a bound's reduct waits on an unsolved metavariable other than the slot of a `rec` group's member — what a signature reads a member through while the group is checked, a body reading it by its name alone. A bound waiting on such slots alone is still asked of the procedure that proves a bound from the facts in scope ([`crate::entail`]): a slot may be filled with the very body the bound sits in, and a proof from the facts is written over the spellings in scope, which name the member rather than its slot.
+/// Whether a bound's reduct waits on an unsolved metavariable other than the slot of a recursion's member — what a signature reads a member through while the group is checked, a body reading it by its name alone. A bound waiting on such slots alone is still asked of the procedure that proves a bound from the facts in scope ([`crate::entail`]): a slot may be filled with the very body the bound sits in, and a proof from the facts is written over the spellings in scope, which name the member rather than its slot.
 fn waits_past_its_group(context: &Context, reduct: &Term) -> bool {
     reduct
         .metavars()

@@ -56,7 +56,6 @@ struct Facts {
     universe_meta: usize,
     universe_data: usize,
     universes: usize,
-    group: usize,
 }
 
 impl Facts {
@@ -68,7 +67,6 @@ impl Facts {
             universe_meta: usize::from(entry.has_universe_meta()),
             universe_data: usize::from(entry.has_universe_data()),
             universes: usize::from(entry.has_universes()),
-            group: usize::from(entry.has_group()),
         }
     }
 
@@ -78,7 +76,6 @@ impl Facts {
         self.universe_meta += share.universe_meta;
         self.universe_data += share.universe_data;
         self.universes += share.universes;
-        self.group += share.group;
     }
 
     /// Take `share` out.
@@ -88,7 +85,6 @@ impl Facts {
         self.universe_meta -= share.universe_meta;
         self.universe_data -= share.universe_data;
         self.universes -= share.universes;
-        self.group -= share.group;
     }
 }
 
@@ -319,10 +315,6 @@ impl MetavarSpine {
 
     pub(crate) fn has_universes(&self) -> bool {
         self.facts.universes > 0
-    }
-
-    pub(crate) fn has_group(&self) -> bool {
-        self.facts.group > 0
     }
 }
 

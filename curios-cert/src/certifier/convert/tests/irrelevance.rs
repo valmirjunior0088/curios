@@ -151,13 +151,15 @@ fn two_neutrals_converge_where_a_lookup_gives_them_a_type_with_one_inhabitant() 
         &mut certifier,
         "struct /U: pub Type {}\nstruct /W: pub Type {\n    u: {},\n}",
     );
-    // `rec F : (Nat) -> Type = (n) => match n | 0 => {} | pred + 1 => {a: F(pred)}; F`. `F(0)` unfolds to the unit, and `F(1)` to a record of it.
-    let nested = "#{node = Rec, descends = true} (let F: (n: #NatType) -> Type = (n: #NatType) => #{goal = Type} match n | 0 => {} | pred + 1 => {a: F(pred)} end; F)";
+    // `/F(0)` unfolds to the unit, and `/F(1)` to a record of it.
+    declared(
+        &mut certifier,
+        "#{node = Rec, descends = true}\nlet /F: (n: #NatType) -> Type = (n: #NatType) => #{goal = Type} match n | 0 => {} | pred + 1 => {a: /F(pred)} end;",
+    );
     let hypotheses = fill!(
-        "p: ${proposition}, q: ${proposition}, r: ${another}, u: {}, v: {}, s: #{node = StructType} /U(), t: #{node = StructType} /U(), x: {a: #NatType, b: {}}, y: {a: #NatType, b: {}}, f: (x: #NatType) -> {}, g: (x: #NatType) -> {}, a: #NatType, b: #NatType, c: {a: {}, b: {}}, d: {a: {}, b: {}}, w: #{node = StructType} /W(), z: #{node = StructType} /W(), h: (${nested})(0), k: (${nested})(0), i: (${nested})(1), j: (${nested})(1)",
+        "p: ${proposition}, q: ${proposition}, r: ${another}, u: {}, v: {}, s: #{node = StructType} /U(), t: #{node = StructType} /U(), x: {a: #NatType, b: {}}, y: {a: #NatType, b: {}}, f: (x: #NatType) -> {}, g: (x: #NatType) -> {}, a: #NatType, b: #NatType, c: {a: {}, b: {}}, d: {a: {}, b: {}}, w: #{node = StructType} /W(), z: #{node = StructType} /W(), h: /F(0), k: /F(0), i: /F(1), j: /F(1)",
         proposition,
-        another,
-        nested
+        another
     );
     let [
         p,
@@ -703,25 +705,25 @@ fn a_struct_parameter_at_a_proposition_is_not_read() {
     );
 }
 
-/// A local group whose tail is stuck is typed by that tail, so an elimination of one opens its arm's binders at the types its constructor gives them. Two eliminations of one such call that hand on two proofs their arm binds are one term.
+/// A recursion's stuck call is typed by its name, so an elimination of one opens its arm's binders at the types its constructor gives them, whether the call stands bare or behind a `let` or a function applied where it stands; and so is the `match` one unfolding of it is stuck on, by its goal. Two eliminations of one such call that hand on two proofs their arm binds are one term.
 ///
 /// The control is the same pair over a relevant family, where the two binders stay apart.
 #[test]
-fn an_elimination_of_a_local_groups_stuck_call_opens_its_binders_at_their_types() {
+fn an_elimination_of_a_recursions_stuck_call_opens_its_binders_at_their_types() {
     let judged = |sort: &str, tail: &str| {
         let mut certifier = certifier();
         let held = declare(&mut certifier, "F", sort);
         declared(
             &mut certifier,
             &fill!(
-                "induct /Pair: pub Type\n| two(a: ${held}, b: ${held})\nend",
+                "induct /Pair: pub Type\n| two(a: ${held}, b: ${held})\nend\n#{node = Rec, descends = true}\nlet /handed: (t: #{node = InductType} /Pair(), k: #NatType) -> #{node = InductType} /Pair() = (t: #{node = InductType} /Pair(), k: #NatType) => #{goal = #{node = InductType} /Pair()} match k | 0 => t | pred + 1 => /handed(t, pred) end;",
                 held
             ),
         );
-        // `match (let f(k) -> Pair => match k | 0 => t | pred + 1 => f(pred) end; <tail>) | two(a, b) => (<chosen>, 1) end`.
+        // `match <tail> | two(a, b) => (<chosen>, 1) end`.
         let handing_on = |chosen: &str| {
             fill!(
-                "#{goal = {x: ${held}, y: #NatType}, cases = {family = /Pair}} match (#{node = Rec, descends = true} (let f: (k: #NatType) -> #{node = InductType} /Pair() = (k: #NatType) => #{goal = #{node = InductType} /Pair()} match k | 0 => t | pred + 1 => f(pred) end; ${tail})) | two(a, b) => (${chosen}, 1) end",
+                "#{goal = {x: ${held}, y: #NatType}, cases = {family = /Pair}} match (${tail}) | two(a, b) => (${chosen}, 1) end",
                 held,
                 tail,
                 chosen
@@ -738,13 +740,13 @@ fn an_elimination_of_a_local_groups_stuck_call_opens_its_binders_at_their_types(
 
     let stuck = |on: &str| {
         fill!(
-            "#{goal = #{node = InductType} /Pair()} match ${on} | 0 => t | pred + 1 => f(pred) end",
+            "#{goal = #{node = InductType} /Pair()} match ${on} | 0 => t | pred + 1 => /handed(t, pred) end",
             on
         )
     };
     // The tail a call, the stuck form itself, and that form behind a `let` and behind a function applied where it stands.
     let tails = [
-        "f(n)".to_string(),
+        "/handed(t, n)".to_string(),
         stuck("n"),
         fill!("(let m: #NatType = n; ${body})", body = stuck("m")),
         fill!("((m: #NatType) => ${body})(n)", body = stuck("m")),
@@ -786,14 +788,14 @@ fn a_pair_at_a_type_whose_sort_is_not_read_is_compared() {
 fn a_pair_at_a_computed_universe_is_decided_by_the_universe_the_call_comes_to() {
     let judged = |universe: &str| {
         let mut certifier = certifier();
-        let [t, x, y] = under(
+        declared(
             &mut certifier,
             &fill!(
-                "t: (#{node = Rec, descends = true} (let L: (n: #NatType) -> #{level = 1} Type = (n: #NatType) => #{goal = #{level = 1} Type} match n | 0 => ${universe} | pred + 1 => L(pred) end; L))(1), x: t, y: t",
+                "#{node = Rec, descends = true}\nlet /L: (n: #NatType) -> #{level = 1} Type = (n: #NatType) => #{goal = #{level = 1} Type} match n | 0 => ${universe} | pred + 1 => /L(pred) end;",
                 universe
             ),
-            "t, x, y",
         );
+        let [t, x, y] = under(&mut certifier, "t: /L(1), x: t, y: t", "t, x, y");
 
         convert_by(&mut certifier, &By::Type(t), &x, &y)
     };

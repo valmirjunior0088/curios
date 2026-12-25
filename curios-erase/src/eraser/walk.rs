@@ -332,7 +332,6 @@ impl<'s> Eraser<'s> {
                 self.erase_func(context, func, term.extent(), expected, hint)
             }
             curios_core::Subterm::Apply(apply) => self.erase_apply(context, apply, expected, hint),
-            curios_core::Subterm::Rec(rec) => self.erase_rec(context, rec, expected, hint),
             // Erasure runs downstream of zonking and elaboration.
             curios_core::Subterm::Metavar(_) => {
                 unreachable!("metavariable survived zonking into erasure")

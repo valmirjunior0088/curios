@@ -11,9 +11,53 @@ use {
 
 #[cfg(test)]
 use {
-    curios_core::{Global, Totality, Trace},
+    curios_common::Qualifier,
+    curios_core::{
+        DefinitionKind, Global, RecMember, Recursion, Totality, Trace, UniverseContext,
+        test_support::recursing,
+    },
     std::rc::Rc,
 };
+
+/// `tail` over the recursion of `members`, declared to `context` as its elaboration declares one, stating that it descends where `descends`: each member's label in `tail` is the name it is declared under, in a module no recursion declared before it stands in.
+#[cfg(test)]
+pub fn recursion(
+    context: &mut Context,
+    descends: bool,
+    members: impl IntoIterator<Item = RecMember<Free, Term>>,
+    tail: impl Into<Term>,
+) -> Term {
+    let members = members.into_iter().collect::<Vec<_>>();
+    let hint = members[0]
+        .label
+        .hint()
+        .expect("a member's label hints its name");
+    let module = (0..)
+        .map(|at| format!("recursion{at}"))
+        .find(|module| {
+            context
+                .declared_type(&Global::Authored(Qualifier::from([module.as_str(), hint])))
+                .is_none()
+        })
+        .expect("some module holds none");
+    let (recursion, tail) = recursing(&module, descends, members, tail);
+    hold(context, &recursion);
+
+    tail
+}
+
+/// Declare the members of `recursion` to `context` under their names, as the elaboration of its declarations does.
+#[cfg(test)]
+pub fn hold(context: &mut Context, recursion: &Recursion) {
+    let universes = UniverseContext::default();
+    for (index, name) in recursion.names().iter().enumerate() {
+        context.define_member(
+            recursion.definition(index, universes.identity_instance()),
+            &DefinitionKind::Authored,
+        );
+        context.set_universe_context(name, universes.clone());
+    }
+}
 
 /// `term`, read over the units `established` holds, as a report spells it for a reader standing at the top of the declaration it belongs to: each witness resolution would put back there left as an open slot, each method projected off one called as a program calls it (`written`). What a report settles where it is made, a test that prints a finished declaration settles here.
 pub fn written_for_reader(

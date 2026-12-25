@@ -13,15 +13,16 @@ induct /Q: (i: #{node = InductType} /Box()) -> pub Prop
 end
 
 #{node = Rec, descends = true}
-(let f: (t: #{node = InductType} /Box(), q: #{node = InductType} /Q()(t)) -> /sys/Bool/False =
+let /f: (t: #{node = InductType} /Box(), q: #{node = InductType} /Q()(t)) -> /sys/Bool/False =
     (t2: #{node = InductType} /Box(), q2: #{node = InductType} /Q()(t2)) =>
         #{goal = /sys/Bool/False, cases = {family = /Q}}
         match q2
         | c(n) =>
             #{goal = /sys/Bool/False, cases = {family = /Box}}
-            match n | box(p) => f(n, q2) end
+            match n | box(p) => /f(n, q2) end
         end;
-f(
+
+/f(
     #{node = Variant}
     /Box/box(#{node = Variant} /Wit/w(#{node = Variant} /Box/box(#{node = Variant} /Wit/base()))),
-    #{node = Variant} /Q/c(#{node = Variant} /Box/box(#{node = Variant} /Wit/base()))))
+    #{node = Variant} /Q/c(#{node = Variant} /Box/box(#{node = Variant} /Wit/base())))

@@ -10,7 +10,7 @@ use {
     super::{
         bound_read, family_read, foreign_read, free_read, function_read, function_type_read,
         group_instance_read, instance_read, intrinsic_read, let_read, literal_read, match_read,
-        metavar_read, packed_read, projection_read, rec_read, record_read, sort_read, tuple_read,
+        metavar_read, packed_read, projection_read, record_read, sort_read, tuple_read,
         tuple_type_read, variant_read,
     },
     crate::{
@@ -642,7 +642,7 @@ fn form_read(
         Subterm::Proj(projection) => projection_read(projection, fields, reader),
         Subterm::StructLit(literal) => literal_read(literal, fields, reader),
         Subterm::Match(elimination) => match_read(elimination, fields, reader),
-        Subterm::Let(block) => let_read(block, fields, reader),
+        Subterm::Let(block) => let_read(block, reader),
         Subterm::NumLit(NumLit {
             value: Numeral::Integer(integer),
             ..
@@ -678,7 +678,6 @@ fn node_read(
         "InductType" => family_read(operand, fields, reader),
         "StructType" => record_read(operand, fields, reader),
         "Foreign" => foreign_read(operand, reader),
-        "Rec" => rec_read(operand, fields, reader),
         "Instance" => group_instance_read(operand, fields, reader),
         _ => Err(ReadError::at(
             Refusal::UnknownNode(name.to_string()),

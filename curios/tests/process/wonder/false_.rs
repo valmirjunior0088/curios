@@ -28,10 +28,10 @@ induct /Q: (i: #{node = InductType} /Wit()) -> pub Prop
 end
 
 #{node = Rec, descends = true}
-(let f: (w0: #{node = InductType} /Wit(), q: #{node = InductType} /Q()(w0)) -> /sys/Bool/False =
+let /f: (w0: #{node = InductType} /Wit(), q: #{node = InductType} /Q()(w0)) -> /sys/Bool/False =
     (w02: #{node = InductType} /Wit(), q2: #{node = InductType} /Q()(w02)) =>
-        #{goal = /sys/Bool/False, cases = {family = /Q}} match q2 | c(v) => f(v, q2) end;
-f(#{node = Variant} /Wit/base(), #{node = Variant} /Q/c(#{node = Variant} /Wit/base())))
+        #{goal = /sys/Bool/False, cases = {family = /Q}} match q2 | c(v) => /f(v, q2) end;
+/f(#{node = Variant} /Wit/base(), #{node = Variant} /Q/c(#{node = Variant} /Wit/base()))
 ";
 
 /// A program the checkers refuse at `False` is answered on standard output, verdict first and by whom, with exit 0.

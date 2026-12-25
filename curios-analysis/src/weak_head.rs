@@ -2,14 +2,14 @@
 
 use {
     crate::{
-        Driver, RESOLVED_SPELLING_LAYERS, ReductionDriver, expose_rec_tail, forced_group,
-        read_scrutinee, tested_dispatch, unfold_rec, unfold_rec_apply, unfold_rec_proj,
+        Driver, RESOLVED_SPELLING_LAYERS, ReductionDriver, forced_member, member_named,
+        read_scrutinee, tested_dispatch, unfold_rec_apply, unfold_rec_proj,
     },
-    curios_common::Keyed,
     curios_core::{
         Apply, Atom, Bound, Build, Carrier, Cases, Cost, FreeMonoid, Func, Global, Instance, Layer,
-        Let, Match, Probe, Proj, RecGroup, ReduceError, Subterm, Term, Universes, Variant, Visit,
-        eta_head, instantiate_universes, project_literal, reduce_intrinsic, switch_arm,
+        Let, Match, Member, Probe, Proj, RecursionAt, ReduceError, Subterm, Term, Universes,
+        Variant, Visit, eta_head, instantiate_universes, project_literal, reduce_intrinsic,
+        switch_arm,
     },
     std::{collections::HashMap, ops::ControlFlow},
 };
@@ -156,7 +156,7 @@ pub fn weak_head(host: &mut impl WeakHeadHost, term: Term) -> Result<Term, Reduc
                         }
                     }
                 }
-                // `InductType`/`Variant`, `StructType`/`Struct`, `Tuple`, `FuncType`, `Type`/`Prop` and `Rec` are all weak-head normal already: their sub-terms are not reduced in this position.
+                // `InductType`/`Variant`, `StructType`/`Struct`, `Tuple`, `FuncType` and `Type`/`Prop` are all weak-head normal already: their sub-terms are not reduced in this position.
                 other => Step::Stop(other.into()),
             },
         };
@@ -297,15 +297,14 @@ fn step_name(host: &mut impl WeakHeadHost, name: Term) -> Step {
 
 /// Beta: open a function's telescope over the arguments applied to it.
 ///
-/// A `rec` head is exposed but not unfolded — the folded spelling stays the normal form of a recursive call, and [`force`] is what demands otherwise.
+/// A member's name is no function here: the folded call stays the normal form of a recursive call, and [`force`] is what demands otherwise.
 fn step_apply(host: &mut impl WeakHeadHost, apply: Apply) -> Result<Step, ReduceError> {
     let Apply { head, arguments } = apply;
 
     let head = host.whnf(head)?;
-    let head = expose_rec_tail(host, head)?;
 
     // A function a folded call's field holds, applied, is the rest of the projection's demand ([`step_proj`]): the path is forced whole, and stays folded where the field's call comes back restuck.
-    if matches!(&*head, Subterm::Proj(_)) && head.is_folded() {
+    if matches!(&*head, Subterm::Proj(_)) && host.called_member(&head).is_some() {
         let folded = Term::from(Subterm::Apply(Apply { head, arguments }));
 
         return Ok(Step::Stop(host.force_rec(folded)?));
@@ -372,9 +371,9 @@ pub fn resolved_spelling(
 fn step_proj(host: &mut impl WeakHeadHost, proj: Proj) -> Result<Step, ReduceError> {
     let Proj { head, field } = proj;
 
-    // A projection demands the call it projects, and the demand is judged over the call's path ([`Subterm::called_member`]), not at the record the member answers: forced whole ([`force`]), it is kept where the path got anywhere and stays folded where it restuck. A function the field holds is no progress until it is applied, as a call answering a function is none, so the projection stays folded and its application takes the path on ([`step_apply`]) — taken for progress, `w(a).0(l)` would come back a `match` on `l` that names `w` again.
+    // A projection demands the call it projects, and the demand is judged over the call's path ([`curios_core::Reducer::called_member`]), not at the record the member answers: forced whole ([`force`]), it is kept where the path got anywhere and stays folded where it restuck. A function the field holds is no progress until it is applied, as a call answering a function is none, so the projection stays folded and its application takes the path on ([`step_apply`]) — taken for progress, `w(a).0(l)` would come back a `match` on `l` that names `w` again.
     let head = host.whnf(head)?;
-    if head.is_folded() {
+    if host.called_member(&head).is_some() {
         let folded = Term::from(Subterm::Proj(Proj { head, field }));
         let forced = host.force_rec(folded.clone())?;
 
@@ -570,9 +569,9 @@ fn step_match(forced: Term, goal: Term, cases: Cases) -> Step {
     }
 }
 
-/// Unfold a `rec` head that some eliminator demands the value of.
+/// Unfold a recursive call that some eliminator demands the value of.
 ///
-/// The main loop treats a `rec` as a normal form, which is what keeps a recursive definition from unfolding forever at every occurrence. An eliminator that actually needs the value calls this, which unfolds and re-reduces until it reaches one.
+/// The main loop treats a recursive call as a normal form, which is what keeps a recursive definition from unfolding forever at every occurrence. An eliminator that actually needs the value calls this, which unfolds and re-reduces until it reaches one.
 ///
 /// An unfolding is kept when it achieved something, and there are three ways to have achieved something. A **head constructor** means an eliminator can absorb the result — a productive definition exposing `cons(x, f(k))` has made progress even though `f` is still named underneath. A reduct **carrying no member of the group** means the recursion is finished — `f(0, acc)` reducing to `acc` is an answer, and an answer is not less of one for being a variable. **Another call** means a match was taken apart to reach it — `f(s(k), acc)` reducing to `f(k, s(acc))` is a step, whether or not the next one sticks. What is discarded is the remaining case: the last unfolding, where it is still neutral and still names the group it was a call on. Returning the folded spelling of that call instead is what stops the unfold-and-restuck cycle — without it a recursive function on a symbolic argument grows one more copy of its own body at every demand and never reaches a normal form.
 ///
@@ -582,23 +581,23 @@ fn step_match(forced: Term, goal: Term, cases: Cases) -> Step {
 ///
 /// The closed machine keeps the same call, by a guard a call. A block is kept where its own tail is the neutral form; where the tail reaches a call that sticks, that call is kept.
 ///
-/// A non-productive group still spins until the budget runs out, exactly as a top-level `rec` does — every outcome here is idempotent, so this decides which reducts survive, never whether the walk stops.
+/// A non-productive group still spins until the budget runs out, as long as something demands its value — every outcome here is idempotent, so this decides which reducts survive, never whether the walk stops.
 ///
 /// A call of a definition the main loop kept (`kept_call`) is its own forced form, stuck as the `match` it unfolds to is: a folded call, as `documentation/design/soundness/conversion-recurrence.md` states one.
 pub fn force(host: &mut impl WeakHeadHost, term: Term) -> Result<Term, ReduceError> {
     let mut calls = LastCalls::new();
-    if let Some(group) = forced_group(host, &term)? {
-        calls.enter(group, term.clone());
+    if let Some(member) = forced_member(host, &term)? {
+        calls.enter(&member, term.clone());
     }
     let mut term = term;
 
     loop {
         host.spend(Cost::STEP)?;
 
-        // Unfolding a projection means stepping to the member's body; unfolding any other `rec` means opening its tail. Both are the same rule read at the two tail shapes.
-        if let Some((group, index)) = term.as_rec_proj() {
-            let Some(body) = group.member_unfolding(index) else {
-                return Ok(calls.keep(term));
+        // A member named bare steps to its body.
+        if let Some(member) = member_named(host, &term) {
+            let Some(body) = member.unfolding() else {
+                return Ok(calls.keep(host, term));
             };
             term = host.whnf(body)?;
             continue;
@@ -606,27 +605,24 @@ pub fn force(host: &mut impl WeakHeadHost, term: Term) -> Result<Term, ReduceErr
 
         // What a step from here is taken from, shared and never rebuilt: an equal term of another allocation carries none of the facts this one has cached.
         let call = term.clone();
+        let folded = host.called_member(&term).is_some();
         match Term::unwrap_or_clone(term) {
-            Subterm::Rec(rec) => {
-                let tail = unfold_rec(host, rec)?;
-                term = host.whnf(tail)?;
-            }
             // A call of a definition the main loop kept is stuck as the `match` it unfolds to is: the main loop has unfolded it already, so unfolding it again here would only reach the call once more, at the cost of an unfolding at every demand.
-            Subterm::Apply(apply) if Subterm::Apply(apply.clone()).is_call() => {
-                return Ok(calls.keep(Subterm::Apply(apply).into()));
+            Subterm::Apply(_) if !folded && call.is_call() => {
+                return Ok(calls.keep(host, call));
             }
             // An application no unfolding opens is stuck as a `match` on a variable is, and ends the chain as one does.
             Subterm::Apply(apply) => {
                 term = match unfold_rec_apply(host, apply)? {
                     Some(body) => calls.step(host, call, body)?,
-                    None => return Ok(calls.keep(call)),
+                    None => return Ok(calls.keep(host, call)),
                 };
             }
             // A projection of a folded call is that call's path, unfolded and kept by the same test; any other projection no unfolding opens is stuck.
             Subterm::Proj(proj) => {
                 term = match unfold_rec_proj(host, proj)? {
                     Some(body) => calls.step(host, call, body)?,
-                    None => return Ok(calls.keep(call)),
+                    None => return Ok(calls.keep(host, call)),
                 };
             }
             other => {
@@ -640,37 +636,38 @@ pub fn force(host: &mut impl WeakHeadHost, term: Term) -> Result<Term, ReduceErr
                     return Ok(value);
                 }
 
-                return Ok(calls.keep(value));
+                return Ok(calls.keep(host, value));
             }
         }
     }
 }
 
-/// What [`force`] may come back to: for each group its chain has entered, the last call unfolded there, numbered in the order of the unfoldings.
+/// What [`force`] may come back to: for each recursion its chain has entered, at the levels it was named at, the last call unfolded there, numbered in the order of the unfoldings.
 ///
-/// **Looked up by its group, and asked after in at most one walk.** A local recursive function is a group of its own at each value its body closes over, so the groups of a chain are bounded by its steps and by nothing smaller. An entry for each, searched or asked after one by one, would make a step cost the chain and the end cost a walk a group, where a unit buys a bounded amount of work. An entry is storage the chain did not have, two handles, and is charged before it is made.
+/// **Looked up by a name, and asked after in at most one walk.** A chain may enter a recursion at new levels at every step, so what it has entered is bounded by its steps and by nothing smaller, and an entry for each searched in turn would cost the square of the chain. Whether the neutral it ends on names one is a walk of that neutral, taken once, at the end.
 #[derive(Default)]
 pub struct LastCalls {
-    last: HashMap<Keyed<RecGroup>, (u64, Term)>,
+    last: HashMap<RecursionAt, (u64, Term)>,
+    /// The recursion each member's name stands for, at whichever levels it was entered, for every recursion entered.
+    recursions: HashMap<Global, RecursionAt>,
     steps: u64,
 }
 
 impl LastCalls {
     pub fn new() -> Self {
-        Self {
-            last: HashMap::new(),
-            steps: 0,
+        Self::default()
+    }
+
+    /// Take `call` for the last unfolded in `member`'s recursion.
+    pub fn enter(&mut self, member: &Member, call: Term) {
+        let recursion = member.recursion();
+        for name in recursion.names() {
+            self.recursions
+                .entry(*name)
+                .or_insert_with(|| recursion.clone());
         }
-    }
-
-    /// Take `call` for the last unfolded in `group`.
-    pub fn enter(&mut self, group: RecGroup, call: Term) {
-        self.file(Keyed::new(group), call);
-    }
-
-    fn file(&mut self, group: Keyed<RecGroup>, call: Term) {
         self.steps += 1;
-        self.last.insert(group, (self.steps, call));
+        self.last.insert(recursion.clone(), (self.steps, call));
     }
 
     /// Take the step from `call` to the `body` it unfolds to, at its weak-head form.
@@ -680,33 +677,36 @@ impl LastCalls {
         call: Term,
         body: Term,
     ) -> Result<Term, ReduceError> {
-        if let Some((group, _)) = call.called_member() {
-            let group = Keyed::new(group.clone());
-            if !self.last.contains_key(&group) {
+        if let Some(member) = host.called_member(&call) {
+            if !self.last.contains_key(member.recursion()) {
                 host.spend(Cost::buffer(2))?;
             }
-            self.file(group, call);
+            self.enter(&member, call);
         }
 
         host.whnf(body)
     }
 
     /// The form the chain is left at where it ends on the neutral `value`: of the calls taken, the last in a group `value` names, or else `value`. A folded call that nothing unfolds is itself the last of the chain. A chain that entered no group has no call for `value` to name, and `value` is its answer unwalked.
-    pub fn keep(self, value: Term) -> Term {
-        if self.last.is_empty() || value.is_folded() {
+    pub fn keep(self, host: &impl WeakHeadHost, value: Term) -> Term {
+        if self.last.is_empty() || host.called_member(&value).is_some() {
             return value;
         }
 
         // Steps are numbered from one, so zero is a value that names no group the chain entered. The walk ends early at the last step, which no other can follow.
         let mut latest = 0;
-        let (ControlFlow::Break(()) | ControlFlow::Continue(())) = value.try_rec_members(|group| {
-            let entered = self.last.get(&Keyed::new(group.clone()));
-            latest = latest.max(entered.map_or(0, |(step, _)| *step));
-            match latest == self.steps {
-                true => ControlFlow::Break(()),
-                false => ControlFlow::Continue(()),
-            }
-        });
+        let (ControlFlow::Break(()) | ControlFlow::Continue(())) =
+            value.try_instances(|instance| {
+                let entered = self
+                    .recursions
+                    .get(&instance.name)
+                    .and_then(|recursion| self.last.get(&recursion.renamed(&instance.universes)));
+                latest = latest.max(entered.map_or(0, |(step, _)| *step));
+                match latest == self.steps {
+                    true => ControlFlow::Break(()),
+                    false => ControlFlow::Continue(()),
+                }
+            });
 
         self.last
             .into_values()
@@ -721,7 +721,8 @@ pub fn unfold_kept_call(host: &mut impl WeakHeadHost, mut term: Term) -> Result<
         let Subterm::Apply(apply) = &*term else {
             return Ok(term);
         };
-        if !term.is_call() {
+        // A member's call is no call the main loop unfolded: it is folded, and a demand's to open.
+        if !term.is_call() || host.called_member(&term).is_some() {
             return Ok(term);
         }
         match unfold_rec_apply(host, apply.clone())? {
@@ -741,26 +742,21 @@ fn kept_call(call: Option<&Term>, value: Term) -> Term {
     }
 }
 
-/// The one definitional unfolding [`force`] withholds: a folded recursive spelling — a `rec` value, a member selection, or a member application — stepped to the weak-head form of its body. `None` for every other shape, and for a member of a group that does not state it descends.
+/// The one definitional unfolding [`force`] withholds: a folded recursive spelling — a member named, or applied — stepped to the weak-head form of its body. `None` for every other shape, and for a member of a group that does not state it descends.
 ///
 /// `force` keeps the folded spelling as a recursive call's normal form, while the same call reached by unfolding is the member's body at the argument, a match stuck where the argument is a variable; conversion consults this to see the two spellings as one.
 pub fn unfold_spelling(
     host: &mut impl WeakHeadHost,
     term: &Term,
 ) -> Result<Option<Term>, ReduceError> {
-    if let Some((group, index)) = term.as_rec_proj() {
-        return match group.member_unfolding(index) {
+    if let Some(member) = member_named(host, term) {
+        return match member.unfolding() {
             Some(body) => Ok(Some(host.whnf(body)?)),
             None => Ok(None),
         };
     }
 
     let unfolded = match &**term {
-        Subterm::Rec(rec) => {
-            let tail = unfold_rec(host, rec.clone())?;
-
-            return Ok(Some(host.whnf(tail)?));
-        }
         Subterm::Apply(apply) => unfold_rec_apply(host, apply.clone())?,
         Subterm::Proj(proj) => unfold_rec_proj(host, proj.clone())?,
         _ => None,

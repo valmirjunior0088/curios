@@ -242,14 +242,25 @@ fn a_goals_type_is_read_forced() {
     let mut certifier = certifier();
     declared(&mut certifier, READ_FORCED);
     let [u, v] = terms("(u, v)");
-    // `rec First : Type = <body> and Second : Type = {}; First`, the spelling a declaration in a group is referred to by.
+    // `/First${place}: Type = <body>` beside `/Second${place}: Type = {}`, two members of one recursion.
+    let mut place = 0;
     let mut at = |body: &str| {
-        let member = term(&fill!(
-            "#{descends = true} (let First: Type = ${body} and Second: Type = {}; First)",
-            body
-        ));
+        place += 1;
+        declared(
+            &mut certifier,
+            &fill!(
+                "#{descends = true}\nlet /First${place}: Type = ${body}\nand /Second${place}: Type = {};",
+                place,
+                body
+            ),
+        );
 
-        convert(&mut certifier, &member, &u, &v)
+        convert(
+            &mut certifier,
+            &term(&fill!("/First${place}", place)),
+            &u,
+            &v,
+        )
     };
 
     assert_eq!(

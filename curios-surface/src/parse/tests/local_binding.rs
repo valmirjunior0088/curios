@@ -8,14 +8,12 @@ fn local_let_without_type() {
     assert_eq!(
         "let x = Type; x".parse::<Term>().unwrap(),
         Subterm::Let(Let {
-            groups: vec![LetGroup {
-                members: vec![LetBinding {
-                    binder: Pattern::Binder("x".into()),
-                    signature: LetSignature::Name {
-                        type_: None,
-                        body: Subterm::Type.into(),
-                    },
-                }]
+            bindings: vec![LetBinding {
+                binder: Pattern::Binder("x".into()),
+                signature: LetSignature::Name {
+                    type_: None,
+                    body: Subterm::Type.into(),
+                },
             }],
             tail: Subterm::Name(Name::from(["x".to_string()])).into(),
         })
@@ -28,14 +26,12 @@ fn local_let_with_type_still_works() {
     assert_eq!(
         "let x : Type = Type; x".parse::<Term>().unwrap(),
         Subterm::Let(Let {
-            groups: vec![LetGroup {
-                members: vec![LetBinding {
-                    binder: Pattern::Binder("x".into()),
-                    signature: LetSignature::Name {
-                        type_: Some(Subterm::Type.into()),
-                        body: Subterm::Type.into(),
-                    },
-                }]
+            bindings: vec![LetBinding {
+                binder: Pattern::Binder("x".into()),
+                signature: LetSignature::Name {
+                    type_: Some(Subterm::Type.into()),
+                    body: Subterm::Type.into(),
+                },
             }],
             tail: Subterm::Name(Name::from(["x".to_string()])).into(),
         })

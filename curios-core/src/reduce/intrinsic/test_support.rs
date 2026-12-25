@@ -13,6 +13,10 @@ use {
 pub struct Inert;
 
 impl Reducer for Inert {
+    fn member(&self, _name: &Global, _universes: &Universes) -> Option<Member> {
+        None
+    }
+
     fn unfold_kept(&mut self, term: Term) -> Result<Term, ReduceError> {
         Ok(term)
     }
@@ -61,6 +65,10 @@ pub struct Budgeted {
 }
 
 impl Reducer for Budgeted {
+    fn member(&self, _name: &Global, _universes: &Universes) -> Option<Member> {
+        None
+    }
+
     fn unfold_kept(&mut self, term: Term) -> Result<Term, ReduceError> {
         Ok(term)
     }

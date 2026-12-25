@@ -1,7 +1,6 @@
 title = "A group met as a bare projection is checked under the enclosing declaration's constraints and read under the reader's"
-status = "fixed"
+reason = "A recursion is a declaration and stands in no term, so none is met as a bare projection: a term names a member at an instance of its declaration, and is read at that instance's levels."
 
 [[witness]]
 what = "Hurkens' paradox over the products of a record a group's one member computes, licensed by `carrier@{u, v, w, x | u + 1 ≤ w, v ≤ w, v + 1 ≤ x, w + 1 ≤ x}` and read in `paradox@{u, v, w, x | u ≤ 0, w ≤ 0, 1 ≤ v}`"
 source = "a_bare_group_read_under_the_readers_constraints.crsc"
-refused = [{ by = "certifier", error = "Mismatch", within = "/paradox" }]

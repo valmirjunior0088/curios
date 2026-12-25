@@ -33,21 +33,21 @@ use {
     super::{Context, applied_head, check, kept_unfolding, reduce, reduce_forced},
     crate::{
         Conversion, Converted, Declined, Error, Occurrence, Scoped, locals_outside_spines,
-        metavar_origins, metavar_spines, named_members, read_outside_spines,
-        zonk_solved_term_metas,
+        metavar_origins, metavar_spines, read_outside_spines, zonk_solved_term_metas,
     },
     curios_analysis::{
-        By, ClassAsked, ClassFound, Classes, foreign_congruence, restuck, unfold_kept_call,
-        unfold_rec, unfold_rec_apply,
+        By, ClassAsked, ClassFound, Classes, foreign_congruence, member_named, restuck,
+        unfold_kept_call, unfold_rec_apply,
     },
     curios_common::{Keyed, Plicity, recurse},
     curios_core::{
         Advance, Apply, ArgumentSite, Atom, Bound, Build, CalleeId, Carrier, Cases, Cost, Cursor,
         Entry, Exhaustion, Extent, Families, Free, Func, FuncType, Global, Hearing, InductInstance,
-        InductType, Instance, Intrinsic, Level, Lockstep, Match, Mention, Mentions, Metavar,
-        MetavarId, MetavarOrigin, Paired, Probe, Proj, Quality, Rec, ReduceError, Reducer, Scope,
-        Sort, Step, Struct, StructType, Subterm, Telescope, Term, Tuple, TupleType, Two,
-        UniverseConstraintOrigin, UniverseError, Universes, Variance, Variant, keys_paired, paired,
+        InductType, Instance, Intrinsic, Level, Lockstep, Match, Member, Mention, Mentions,
+        Metavar, MetavarId, MetavarOrigin, Paired, Probe, Proj, Quality, RecGroup, ReduceError,
+        Reducer, Scope, Sort, Step, Struct, StructType, Subterm, Telescope, Term, Tuple, TupleType,
+        Two, UniverseConstraintOrigin, UniverseError, Universes, Variance, Variant, keys_paired,
+        paired,
     },
     curios_surface::embed,
     curios_tracing::{Judgment, judged, profile, sample},
@@ -668,8 +668,8 @@ fn by_value(context: &Context, metavar: &Metavar, mut candidate: Term) -> Term {
             .filter(|name| !names(name))
             .filter_map(|name| {
                 let value = context.definition_body(&name)?;
-                let member = value.as_rec_proj().is_some();
-                (!member).then(|| (name, value.clone()))
+
+                Some((name, value.clone()))
             })
             .collect::<Vec<_>>();
         let read = zonk_solved_term_metas(context, &read_outside_spines(&candidate, &values));
@@ -1502,12 +1502,16 @@ impl Convert {
         context: &mut Context,
         binders: &Binders,
         pairs: &Pairs,
-        this: &Rec,
-        that: &Rec,
+        this: &Member,
+        that: &Member,
     ) -> Result<Outcome, ReduceError> {
         let mark = context.solution_mark();
         let mut run = Self::under(binders.clone(), pairs.clone(), None, None);
-        let outcome = match run.compare_rec(context, this.clone(), that.clone())? {
+        let outcome = match run.compare_rec(
+            context,
+            &this.recursion().group(),
+            &that.recursion().group(),
+        )? {
             true => run.outcome(context)?,
             false => Outcome::Mismatch(None),
         };
@@ -1519,7 +1523,7 @@ impl Convert {
         Ok(outcome)
     }
 
-    /// Two applications of one global definition decided by their spines, on the raw spellings before either side is reduced. Two calls whose arguments are equal are equal, and reduction, which unfolds a `let`-defined head into its body on both sides, may leave the two where no rule sees it: the calls may run longer than the budget, or the body may put an argument where no type reaches it. A `rec` member's application survives reduction as a folded neutral and reaches [`Self::compare_same_rec_apply`], which compares spines before it unfolds and solves nothing by them until its term holds them; this is the same rule for a head that may not survive, so what a program's conversion accepts cannot depend on whether a definition happened to name itself (a fold through `; ih` names nothing, and `/std/Bytes/to_nat` is one). Congruence is sufficient and never necessary: agreeing spines decide the problem, and a spine that mismatches or blocks decides nothing — the problem falls through to the reduced comparison, where a genuinely different argument may still produce the same value.
+    /// Two applications of one global definition decided by their spines, on the raw spellings before either side is reduced. Two calls whose arguments are equal are equal, and reduction, which unfolds a `let`-defined head into its body on both sides, may leave the two where no rule sees it: the calls may run longer than the budget, or the body may put an argument where no type reaches it. A recursive member's application survives reduction as a folded neutral and reaches [`Self::compare_same_rec_apply`], which compares spines before it unfolds and solves nothing by them until its term holds them; this is the same rule for a head that may not survive, so what a program's conversion accepts cannot depend on whether a definition happened to name itself (a fold through `; ih` names nothing, and `/std/Bytes/to_nat` is one). Congruence is sufficient and never necessary: agreeing spines decide the problem, and a spine that mismatches or blocks decides nothing — the problem falls through to the reduced comparison, where a genuinely different argument may still produce the same value.
     ///
     /// **The spines decide a pair only where they agree with no metavariable solved, until its term holds them.** `trim(?t)` against `trim(X)` holds at `?t := X`, and wherever else `trim` takes that value: one answer among those a function that is not injective has, so a choice, and a choice is the pair's term's to take where it has read its parts. Taken where the pair is first met, of two pairs that give one implicit two answers the first would decide the call. So a pair whose spines hold a metavariable and do not agree as they stand answers [`Spun::Open`]: what it reduces to is decided as a run of its own, which solves what it forces — a definition that unfolds to a type former gives its arguments back — and where that is undecided the pair parks whole, under its raw spelling. The term that awaits it asks it again with spines held ([`hold_spines`], [`Context::holding_spines`]), and agreement may then rest on what it solves, under an instance head as under a monomorphic one.
     ///
@@ -2243,24 +2247,24 @@ impl Convert {
     fn compare_rec(
         &mut self,
         context: &mut Context,
-        this: Rec,
-        that: Rec,
+        this: &RecGroup,
+        that: &RecGroup,
     ) -> Result<bool, ReduceError> {
-        if this.group().length() != that.group().length() {
+        if this.length() != that.length() {
             return Ok(false);
         }
 
-        let names = (0..this.group().length())
+        let names = (0..this.length())
             .map(|_| self.opening(context, None, None))
             .collect::<Vec<_>>();
         let labels = names.iter().map(Term::free_var).collect::<Vec<_>>();
         let labels = labels.iter().collect::<Vec<_>>();
         // Each member at the type the group states for it, which may name every member.
-        for (name, member) in names.iter().zip(this.group().iter()) {
+        for (name, member) in names.iter().zip(this.iter()) {
             self.binders = self.binders.opening(*name, member.type_.open(&labels));
         }
 
-        for (this_member, that_member) in this.group().iter().zip(that.group().iter()) {
+        for (this_member, that_member) in this.iter().zip(that.iter()) {
             let (this_type, this_body) = (&this_member.type_, &this_member.body);
             let (that_type, that_body) = (&that_member.type_, &that_member.body);
             self.enqueue(By::sort(), this_type.open(&labels), that_type.open(&labels));
@@ -2270,12 +2274,6 @@ impl Convert {
                 that_body.open(&labels),
             );
         }
-
-        self.enqueue(
-            By::Lookup,
-            this.tail().open(&labels),
-            that.tail().open(&labels),
-        );
 
         Ok(true)
     }
@@ -2499,12 +2497,8 @@ impl Convert {
         }
 
         // Materialize committed solutions in the candidate before any analysis. A solved metavariable's occurrence still spells the metavariable, and its spine names the frame it was born under — which may hold binders `id`'s frame lacks. Left unmaterialized, those spine names surface in `mentions` and the scope check refuses a candidate whose *resolution* is perfectly scoped (a ground `Future(Option(Nat))` refused for a continuation binder riding an already-solved metavariable's spine — `a_solved_metavariable_in_a_candidate_does_not_strand_the_wake_cascade` holds the case). Materializing also lets the occurs check see a cycle hidden behind a solved metavariable's solution, which the raw spelling conceals.
-        // And spell the published recursive members it holds by their names: a candidate arrives reduced, a stuck call headed by its member's group, and committed so it would hold a copy of the callee for the re-validation below to elaborate again ([`named_members`]).
         // And read by value the `let`'s locals the occurrence does not name ([`by_value`]), ahead of the scope check that would fail the candidate for them.
-        let t = &named_members(
-            context,
-            &by_value(context, metavar, zonk_solved_term_metas(context, t)),
-        );
+        let t = &by_value(context, metavar, zonk_solved_term_metas(context, t));
         let metavars = t.metavars();
 
         // Occurs check: a candidate mentioning `id` itself is an infinite solution. A written `?` stays spelled as it is once solved, as a report shows it, so what it came to is asked too.
@@ -3830,6 +3824,8 @@ impl Convert {
             (true, true) | (false, false) => false,
         };
 
+        // The recursion each side is the bare name of a member of, where it is one.
+        let members = [member_named(context, &this), member_named(context, &that)];
         let ok = match (Term::unwrap_or_clone(this), Term::unwrap_or_clone(that)) {
             (Subterm::Intrinsic(this), Subterm::Intrinsic(that)) => {
                 // The pair as it waits where a metavariable holds a side stuck and its congruence does not hold ([`Self::convert_stuck_intrinsic`]).
@@ -3864,6 +3860,74 @@ impl Convert {
                     && Self::join_levels(context, &this, &that)?
             }
             // Reduced, so each is stuck: one declaration at one instance.
+            // Two members named bare. Two instances of one are a level question before they are two groups: the member-wise comparison would commit the levels through the members' types and bodies, where the certifier decides them first.
+            (Subterm::Instance(this), Subterm::Instance(that))
+                if members[0].is_some() && members[1].is_some() =>
+            {
+                let [Some(this_member), Some(that_member)] = &members else {
+                    unreachable!("guarded")
+                };
+                let (this_term, that_term) = (
+                    Term::from(Subterm::Instance(this)),
+                    Term::from(Subterm::Instance(that)),
+                );
+                let mut undecided = false;
+                let decided = match this_member.index() == that_member.index() {
+                    false => None,
+                    true => match level_question(context, &this_term, &that_term)? {
+                        LevelQuestion::Identified => Some(true),
+                        LevelQuestion::GroundUnequal | LevelQuestion::Withheld => Some(false),
+                        LevelQuestion::Blocked => {
+                            self.blocked.push(raw_problem(&by));
+                            return Ok(true);
+                        }
+                        LevelQuestion::Distinct => match Self::two_groups(
+                            context,
+                            &self.binders,
+                            &self.pairs,
+                            this_member,
+                            that_member,
+                        )? {
+                            Outcome::Converts => Some(true),
+                            Outcome::Blocked(_) => {
+                                undecided = true;
+                                None
+                            }
+                            Outcome::Mismatch(_) => None,
+                        },
+                    },
+                };
+
+                // Two members no rule above decides are their two bodies, as the certifier forces both, and that once: met again inside their own unfolding they are apart, or wait where a metavariable kept a rule from deciding them.
+                let nested = decided.is_none() && self.pairs.hold(&this_term, &that_term);
+                if nested {
+                    context.note_apart();
+                }
+                if nested && undecided {
+                    self.blocked.push(raw_problem(&by));
+                    return Ok(true);
+                }
+                match decided {
+                    Some(decided) => decided,
+                    None if nested => false,
+                    None => match (this_member.unfolding(), that_member.unfolding()) {
+                        (None, None) => false,
+                        (this_body, that_body) => {
+                            self.unfolded(
+                                context,
+                                this_body.as_ref().map(|_| &this_term),
+                                that_body.as_ref().map(|_| &that_term),
+                            );
+                            self.enqueue(
+                                by,
+                                this_body.unwrap_or(this_term),
+                                that_body.unwrap_or(that_term),
+                            );
+                            true
+                        }
+                    },
+                }
+            }
             (Subterm::Instance(this), Subterm::Instance(that)) => {
                 this.name == that.name
                     && Self::compare_universes(context, &this.universes, &that.universes)?
@@ -3894,29 +3958,28 @@ impl Convert {
                 let waiting = (blocked_on_unsolved_metavar(context, &problem.this)
                     || blocked_on_unsolved_metavar(context, &problem.that))
                 .then(|| raw_problem(&problem.by));
-                let this_head = this_a.head.as_rec_proj().map(|(g, i)| (g.clone(), i));
-                let that_head = that_a.head.as_rec_proj().map(|(g, i)| (g.clone(), i));
+                let this_head = member_named(context, &this_a.head);
+                let that_head = member_named(context, &that_a.head);
                 // Two calls through paths whose roots are two members of one group, as two witnesses of one `and` group call each other's method, each a field of its member applied ([`curios_core::Subterm::inward`]): siblings, opened one step as two functions' calls are. A method's call met against any other application is compared as the application it is, since every operator is a method of a witness that reads its own entry, and a refusal is the common answer where conversion is the elaborator's search.
                 let siblings = this_head.is_none()
                     && that_head.is_none()
                     && matches!(
-                        (this_a.head.called_member(), that_a.head.called_member()),
-                        (Some((this_group, this_index)), Some((that_group, that_index)))
-                            if this_group == that_group && this_index != that_index
+                        (
+                            Reducer::called_member(context, &this_a.head),
+                            Reducer::called_member(context, &that_a.head),
+                        ),
+                        (Some(this), Some(that))
+                            if this.recursion() == that.recursion() && this.index() != that.index()
                     );
                 // Whether a side is a folded member's call, or the two are siblings: what the symmetric delta step below is taken for.
                 let opened = this_head.is_some() || that_head.is_some() || siblings;
 
                 // Two projections of one group at two universe instances are one head exactly when their levels are identified: the certifier decides the same pair by its levels under the item's hypotheses, and an elaborator that assumed it would hand the certifier a pair it refuses. Identified, the spines decide by congruence; two unequal ground levels are refused as the certifier refuses them; a pair that only an unsolved metavariable keeps from being a level question takes the delta step below, which is what solves the metavariable, *and* puts the two heads to the walk as a problem of their own, so the level question is decided once the metavariable is. They are posed as heads, compared by their structure, where nothing opens them into the two calls again, so the problem parks where it is posed — the delta step alone could decide the pair structurally (a literal count reduces both matches to their zero arms) and accept it with the levels untouched, which is the pair the certifier refuses once the metavariable is zonked away; a pair the skeletons keep apart is two groups and takes the delta step alone.
                 let instances = match (&this_head, &that_head) {
-                    (Some((this_group, index)), Some((that_group, that_index)))
-                        if index == that_index && this_group != that_group =>
+                    (Some(this), Some(that))
+                        if this.index() == that.index() && this.recursion() != that.recursion() =>
                     {
-                        Some(level_question(
-                            context,
-                            &Term::rec_proj(this_group.clone(), *index),
-                            &Term::rec_proj(that_group.clone(), *index),
-                        )?)
+                        Some(level_question(context, &this_a.head, &that_a.head)?)
                     }
                     _ => None,
                 };
@@ -3925,8 +3988,8 @@ impl Convert {
                 }
 
                 // The same member of two groups whose skeletons part is one member where the groups are one as binders, and its two calls are then their spines. Sufficient and never necessary: a pair the comparison does not hold goes on to the delta step below.
-                let groups = match (&*this_a.head, &*that_a.head) {
-                    (Subterm::Rec(this_rec), Subterm::Rec(that_rec))
+                let groups = match (&this_head, &that_head) {
+                    (Some(this), Some(that))
                         if instances == Some(LevelQuestion::Distinct)
                             && this_a.arguments.len() == that_a.arguments.len() =>
                     {
@@ -3934,8 +3997,8 @@ impl Convert {
                             context,
                             &self.binders,
                             &self.pairs,
-                            this_rec,
-                            that_rec,
+                            this,
+                            that,
                         )?)
                     }
                     _ => None,
@@ -4018,7 +4081,9 @@ impl Convert {
                 }
             }
             // A folded recursive call against anything that is not one is *forced* before it is compared, exactly as the certifier's conversion forces both sides: a closed scan then runs as one machine run rather than as one unfolding per round. Unfolding it a step at a time would make a `Str` literal's validity check quadratic in retention and superlinear in wall clock — every round re-reducing the next folded spelling, whose argument carries the scan's state unreduced, one `step` deeper per character, and storing it. Forcing that makes no progress — a call restuck on a variable — takes the one-step unfold, so a comparison against an unfolded body still meets it.
-            (Subterm::Apply(apply), other) if apply.head.called_member().is_some() => {
+            (Subterm::Apply(apply), other)
+                if Reducer::called_member(context, &apply.head).is_some() =>
+            {
                 let head = apply.head.call_root().clone();
                 match Self::force_folded_call(context, apply)? {
                     Some(forced) => {
@@ -4029,7 +4094,9 @@ impl Convert {
                     None => false,
                 }
             }
-            (other, Subterm::Apply(apply)) if apply.head.called_member().is_some() => {
+            (other, Subterm::Apply(apply))
+                if Reducer::called_member(context, &apply.head).is_some() =>
+            {
                 let head = apply.head.call_root().clone();
                 match Self::force_folded_call(context, apply)? {
                     Some(forced) => {
@@ -4071,103 +4138,22 @@ impl Convert {
             (other, Subterm::Struct(struct_)) if opens_literal => {
                 self.eta_expand_struct(context, struct_, other.into(), by.clone())?
             }
-            (Subterm::Rec(this), Subterm::Rec(that)) => {
-                match (this.as_proj(), that.as_proj()) {
-                    (Some(this_index), Some(that_index)) => {
-                        let this_term: Term = Subterm::Rec(this.clone()).into();
-                        let that_term: Term = Subterm::Rec(that.clone()).into();
-                        // Two projections of one group at two universe instances are a level question before they are two groups: the member-wise comparison would commit the levels through the member types' sorts whatever the bodies then decide, an over-commitment the certifier's rule never makes, so the levels are identified only once nothing but levels keeps the sides apart, refused as the certifier refuses them, and parked while an unsolved metavariable is all that keeps the question open. Two groups the skeletons keep apart are one where they are one as binders, the one index of both being what pairs them. Two projections at *different* indices are asked neither: comparing their tails would only report that 0 is not 1.
-                        let mut undecided = false;
-                        let decided = match this_index == that_index {
-                            false => None,
-                            true => match level_question(context, &this_term, &that_term)? {
-                                LevelQuestion::Identified => Some(true),
-                                LevelQuestion::GroundUnequal | LevelQuestion::Withheld => {
-                                    Some(false)
-                                }
-                                LevelQuestion::Blocked => {
-                                    self.blocked.push(raw_problem(&by));
-                                    return Ok(true);
-                                }
-                                LevelQuestion::Distinct => match Self::two_groups(
-                                    context,
-                                    &self.binders,
-                                    &self.pairs,
-                                    &this,
-                                    &that,
-                                )? {
-                                    Outcome::Converts => Some(true),
-                                    Outcome::Blocked(_) => {
-                                        undecided = true;
-                                        None
-                                    }
-                                    Outcome::Mismatch(_) => None,
-                                },
-                            },
-                        };
-
-                        // Two members no rule above decides are their two bodies, as the certifier forces both, and that once: met again inside their own unfolding they are apart, or wait where a metavariable left them undecided.
-                        let nested = decided.is_none() && self.pairs.hold(&this_term, &that_term);
-                        if nested {
-                            context.note_apart();
-                        }
-                        if nested && undecided {
-                            self.blocked.push(raw_problem(&by));
-                            return Ok(true);
-                        }
-                        match decided {
-                            Some(decided) => decided,
-                            None if nested => false,
-                            None => match (
-                                this.group().member_unfolding(this_index),
-                                that.group().member_unfolding(that_index),
-                            ) {
-                                (None, None) => false,
-                                (this_body, that_body) => {
-                                    self.unfolded(
-                                        context,
-                                        this_body.as_ref().map(|_| &this_term),
-                                        that_body.as_ref().map(|_| &that_term),
-                                    );
-                                    self.enqueue(
-                                        by,
-                                        this_body.unwrap_or(this_term),
-                                        that_body.unwrap_or(that_term),
-                                    );
-                                    true
-                                }
-                            },
-                        }
-                    }
-                    _ => self.compare_rec(context, this, that)?,
-                }
-            }
-            // Opening a projection's tail is the identity on it, so the step available here is the delta one: on to the member's body.
-            (Subterm::Rec(rec), other) => {
-                let head: Term = Subterm::Rec(rec.clone()).into();
-                let stepped = match rec.as_proj() {
-                    Some(index) => rec.group().member_unfolding(index),
-                    None => Some(unfold_rec(context, rec)?),
-                };
-                match stepped {
-                    Some(stepped) => {
-                        self.unfolded(context, Some(&head), None);
-                        self.enqueue(by, stepped, other.into());
+            // A member named bare against anything that is none steps to its body.
+            (Subterm::Instance(head), other) if members[0].is_some() => {
+                match members[0].as_ref().and_then(Member::unfolding) {
+                    Some(body) => {
+                        self.unfolded(context, Some(&Subterm::Instance(head).into()), None);
+                        self.enqueue(by, body, other.into());
                         true
                     }
                     None => false,
                 }
             }
-            (other, Subterm::Rec(rec)) => {
-                let head: Term = Subterm::Rec(rec.clone()).into();
-                let stepped = match rec.as_proj() {
-                    Some(index) => rec.group().member_unfolding(index),
-                    None => Some(unfold_rec(context, rec)?),
-                };
-                match stepped {
-                    Some(stepped) => {
-                        self.unfolded(context, None, Some(&head));
-                        self.enqueue(by, other.into(), stepped);
+            (other, Subterm::Instance(head)) if members[1].is_some() => {
+                match members[1].as_ref().and_then(Member::unfolding) {
+                    Some(body) => {
+                        self.unfolded(context, None, Some(&Subterm::Instance(head).into()));
+                        self.enqueue(by, other.into(), body);
                         true
                     }
                     None => false,
@@ -4393,7 +4379,7 @@ enum LevelQuestion {
     Distinct,
 }
 
-/// Classify a pair whose levels no sibling problem will surface — two projections of one `rec` group, bare or at an applied head. The levels inside the two groups are decided here rather than by the walk: identified when the sides differ in nothing else, refused when two of them are unequal ground levels or are withheld, a group's member reproducing its levels under every unfolding so that no value decides the pair past them, parked when an unsolved metavariable is all that keeps the skeletons apart, and left to the caller only when the sides genuinely differ in structure — two groups, which their comparison as binders or the delta step may still relate. No type directs the pair from here, so a curried head keeps every level ([`Curried::Compared`]).
+/// Classify a pair whose levels no sibling problem will surface — one member of a recursion at two instances, bare or at an applied head. The levels inside the two groups are decided here rather than by the walk: identified when the sides differ in nothing else, refused when two of them are unequal ground levels or are withheld, a group's member reproducing its levels under every unfolding so that no value decides the pair past them, parked when an unsolved metavariable is all that keeps the skeletons apart, and left to the caller only when the sides genuinely differ in structure — two groups, which their comparison as binders or the delta step may still relate. No type directs the pair from here, so a curried head keeps every level ([`Curried::Compared`]).
 fn level_question(
     context: &mut Context,
     this: &Term,

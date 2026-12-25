@@ -145,7 +145,7 @@ fn a_loop_takes_no_value_from_a_recursion_that_hands_itself_on() {
                 ),
             ])
             .by_certifier_in(first, |error| {
-                matches!(error, curios_cert::Error::NoValue { member: Some(member), .. } if *member == global(first))
+                matches!(error, curios_cert::Error::NoValue { member, .. } if *member == global(first))
             });
     }
 }
@@ -192,7 +192,7 @@ fn a_function_is_one_recursion_with_a_loop_whose_type_names_it() {
         matches!(error, curios_elab::Error::PartialInErasedPosition { .. })
     })
     .by_certifier_in("/f", |error| {
-        matches!(error, curios_cert::Error::NoValue { member: Some(member), .. } if *member == global("/f"))
+        matches!(error, curios_cert::Error::NoValue { member, .. } if *member == global("/f"))
     });
 }
 
@@ -260,7 +260,7 @@ fn a_proof_in_a_term_the_search_for_a_value_typed_first_is_asked_to_terminate() 
                 error,
                 curios_cert::Error::NotTotal {
                     erased: Erased::Proof,
-                    reached: Some(reached),
+                    reached,
                 } if *reached == global("/spin")
             )
         });

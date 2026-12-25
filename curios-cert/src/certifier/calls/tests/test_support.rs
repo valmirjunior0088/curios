@@ -3,20 +3,30 @@
 use {
     crate::{test_support::*, *},
     curios_common::{fill, test_support::*},
-    curios_core::Term,
+    curios_core::{Item, RecItem},
 };
 
 pub fn certifier() -> Certifier<'static> {
     Certifier::new(100_000, SYNTAX)
 }
 
-/// The group `rec f(n : Nat) -> Type = ${body}`, as the term that states it and names `f` in its tail: the member every fixture defines.
+/// `/f(n: Nat) -> Type = ${body}`, the recursion every fixture declares.
 pub const GROUP: &str =
-    "#{node = Rec, descends = true} (let f: (n: #NatType) -> Type = (n: #NatType) => ${body}; f)";
+    "#{node = Rec, descends = true}\nlet /f: (n: #NatType) -> Type = (n: #NatType) => ${body};";
 
 /// [`GROUP`] at `body`.
-pub fn group(body: &str) -> Term {
-    term(&fill!(GROUP, body))
+pub fn group(body: &str) -> String {
+    fill!(GROUP, body)
+}
+
+/// The one recursion `text` writes, unjudged, for a test that opens its group itself.
+pub fn written(text: &str) -> RecItem {
+    let definitions = read_module(text);
+    let Some(Item::Rec(rec)) = definitions.items.iter().next() else {
+        panic!("a recursion")
+    };
+
+    rec.clone()
 }
 
 /// The two-arm split of `${scrutinee}` at `Type`: `Nat` when it is zero, `${cons}` when it is `pred + 1`.

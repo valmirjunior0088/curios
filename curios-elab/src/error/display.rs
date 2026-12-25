@@ -762,7 +762,6 @@ impl ErasedSite {
     fn members(&self) -> usize {
         match self {
             ErasedSite::Recursive(names) => names.len(),
-            ErasedSite::LocallyRecursive(labels) => labels.len(),
             _ => 1,
         }
     }
@@ -786,7 +785,6 @@ impl ErasedSite {
                     None => place,
                 }
             }
-            ErasedSite::EntryType => "the entrypoint's type".to_string(),
             ErasedSite::ParameterOf(name) => format!("a parameter of {}", quoted(name)),
             ErasedSite::IndexOf(name) => format!("an index of {}", quoted(name)),
             ErasedSite::PayloadOf {
@@ -797,12 +795,6 @@ impl ErasedSite {
             ErasedSite::Recursive(names) => {
                 recursive_definitions(&names.iter().map(quoted).collect::<Vec<_>>())
             }
-            ErasedSite::LocallyRecursive(labels) => recursive_definitions(
-                &labels
-                    .iter()
-                    .map(|label| format!("`{label}`"))
-                    .collect::<Vec<_>>(),
-            ),
             ErasedSite::Bound { callee, binder } => {
                 callee.slot("bound", binder.as_deref(), spelling)
             }
@@ -1328,14 +1320,14 @@ impl Displayed<'_> {
                             )),
                         }
                     }
-                    Some(_) => {
-                        f.stating(format_args!("applied: a term of type {written}"));
-                        f.stating("which does not reduce to a function type");
-                    }
                     None if readable(head_type.held()) => f.stating(format_args!(
                         "applied: a term of type {written}, which takes no argument"
                     )),
-                    None => f.stating(format_args!("applied: a term of type {written}")),
+                    // Stuck, whether on the way to its reduct or as it was written, as a call of a recursion on what is not known is.
+                    Some(_) | None => {
+                        f.stating(format_args!("applied: a term of type {written}"));
+                        f.stating("which does not reduce to a function type");
+                    }
                 }
             }
             Error::NotAFunctionType {

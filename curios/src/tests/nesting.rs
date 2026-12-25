@@ -10,12 +10,12 @@ use {
     curios_surface::{
         Alternative, Apply, Argument, BytesSegment, CasePayloadParam, ConceptField, Elements,
         Entrypoint, Func, FuncParam, FuncSignature, FuncSugarParam, FuncType, FuncTypeParam, Guard,
-        HeadlessArm, HeadlessMatch, Infix, LambdaSignature, Let, LetBinding, LetGroup,
-        LetSignature, ListEntry, Literal, Match, MatchPattern, MatchPatternField, MatrixArm,
-        Nested, Pattern, PatternField, Proj, StructField, StructLit, StructLitEntry,
-        StructMatchPattern, StructPattern, Subterm, Term, TopCase, TopConcept, TopInduct, TopItem,
-        TopLet, TopMod, TopStruct, TopTest, TopWitness, Tuple, TupleField, TuplePattern, TupleType,
-        TupleTypeParam, VariantPattern, WitnessField,
+        HeadlessArm, HeadlessMatch, Infix, LambdaSignature, Let, LetBinding, LetSignature,
+        ListEntry, Literal, Match, MatchPattern, MatchPatternField, MatrixArm, Nested, Pattern,
+        PatternField, Proj, StructField, StructLit, StructLitEntry, StructMatchPattern,
+        StructPattern, Subterm, Term, TopCase, TopConcept, TopInduct, TopItem, TopLet, TopMod,
+        TopStruct, TopTest, TopWitness, Tuple, TupleField, TuplePattern, TupleType, TupleTypeParam,
+        VariantPattern, WitnessField,
     },
 };
 
@@ -296,10 +296,9 @@ fn term_held(term: &Term) -> Vec<(Place, Node<'_>)> {
             ));
             held
         }
-        Subterm::Let(Let { groups, tail }) => {
-            let mut held = groups
+        Subterm::Let(Let { bindings, tail }) => {
+            let mut held = bindings
                 .iter()
-                .flat_map(|LetGroup { members }| members)
                 .flat_map(|LetBinding { binder, signature }| {
                     let mut held = vec![(
                         Place::Grown(Growth::TuplePatterns, Reach::Holds),

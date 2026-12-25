@@ -9,7 +9,7 @@ fn a_non_tail_recursion_costs_transitions_rather_than_frames() {
     let n = 2_000usize;
     let mut host = MachineHost::new(200 * n as u64);
 
-    let count = non_tail(vec![7; n], nat(0), |call| {
+    let count = non_tail(&mut host, vec![7; n], nat(0), |call| {
         Term::intrinsic(Intrinsic::nat_add(call, nat(1)))
     });
 
@@ -23,7 +23,7 @@ fn a_call_demanded_twice_is_forced_once() {
     let mut host = MachineHost::new(200 * n as u64);
     let c = binder(6, "c");
 
-    let count = non_tail(vec![7; n], nat(5), |call| {
+    let count = non_tail(&mut host, vec![7; n], nat(5), |call| {
         Term::let_(&c, nat_type(), call.clone(), call)
     });
 
@@ -36,7 +36,7 @@ fn a_tail_accumulator_fold_carries_values_not_chains() {
     let n = 2_000usize;
     let mut host = MachineHost::new(200 * n as u64);
 
-    let term = tail_fold(vec![3; n], |acc, h| {
+    let term = tail_fold(&mut host, vec![3; n], |acc, h| {
         Term::intrinsic(Intrinsic::nat_add(
             acc,
             Term::intrinsic(Intrinsic::ByteToNat(h)),
@@ -55,7 +55,7 @@ fn a_closed_neutral_accumulator_stays_linear() {
     let n = 2_000usize;
     let mut host = MachineHost::new(400 * n as u64);
 
-    let term = tail_fold(vec![3; n], |acc, h| {
+    let term = tail_fold(&mut host, vec![3; n], |acc, h| {
         let bumped = Term::intrinsic(Intrinsic::nat_add(acc, nat(1)));
         Term::intrinsic(Intrinsic::NatAnd(bumped, h))
     });
@@ -90,29 +90,19 @@ fn whnf_keeps_a_recursive_application_folded() {
         body,
     }];
 
-    let Subterm::Rec(rec) = Term::unwrap_or_clone(descending_rec(
-        group.clone(),
+    let (recursion, call) = recursing(
+        "fixture",
+        true,
+        group,
         Term::apply(Term::free_var(&go), [bytes(vec![1, 2, 3])]),
-    )) else {
-        unreachable!("built as a rec")
-    };
-    let tail = unfold_rec(&mut host, rec).expect("the opening is afforded");
-    let folded =
-        reduce_closed(&mut host, tail, Demand::Whnf).expect("weak-head reduction succeeds");
-    assert!(matches!(
-        &*folded,
-        Subterm::Apply(apply) if apply.head.as_rec_proj().is_some()
-    ));
-
-    let forced = reduce_closed(
-        &mut host,
-        descending_rec(
-            group,
-            Term::apply(Term::free_var(&go), [bytes(vec![1, 2, 3])]),
-        ),
-        Demand::Forced,
     );
-    assert_eq!(forced, Ok(nat(0)));
+    host.declare(&recursion);
+
+    assert_eq!(
+        reduce_closed(&mut host, call.clone(), Demand::Whnf),
+        Ok(call.clone())
+    );
+    assert_eq!(reduce_closed(&mut host, call, Demand::Forced), Ok(nat(0)));
 }
 
 /// A forced *bare* member selection must not answer a later plain probe for the same selection: the run-scoped value memo is keyed on the term alone, so a value recorded under a `rec` projection was served back whatever demand asked for it, and at [`Demand::Whnf`] a projection's value is the folded spelling itself. [`Frame::Memo`]'s guard does not reach this — it tests the recorded *value* for a folded spelling, and here it is the *key* that is one.
@@ -144,7 +134,9 @@ fn a_forced_bare_selection_does_not_answer_a_plain_probe() {
         body,
     }];
 
-    let Subterm::Rec(rec) = Term::unwrap_or_clone(descending_rec(
+    let (recursion, term) = recursing(
+        "fixture",
+        true,
         group,
         Term::let_(
             &x,
@@ -152,40 +144,33 @@ fn a_forced_bare_selection_does_not_answer_a_plain_probe() {
             Term::intrinsic(Intrinsic::nat_add(Term::free_var(&go), nat(1))),
             Term::apply(Term::free_var(&go), [bytes(vec![1, 2, 3])]),
         ),
-    )) else {
-        unreachable!("built as a rec")
-    };
+    );
+    host.declare(&recursion);
 
-    let tail = unfold_rec(&mut host, rec.clone()).expect("the opening is afforded");
     let folded =
-        reduce_closed(&mut host, tail, Demand::Whnf).expect("weak-head reduction succeeds");
+        reduce_closed(&mut host, term.clone(), Demand::Whnf).expect("weak-head reduction succeeds");
 
     assert!(
-        matches!(&*folded, Subterm::Apply(apply) if apply.head.as_rec_proj().is_some()),
+        host.called_member(&folded).is_some(),
         "a plain probe was served a forced value: {folded:?}"
     );
 
-    let tail = unfold_rec(&mut host, rec).expect("the opening is afforded");
     // The same term at a demand for its value still computes one: the machine withholds the member's body from a plain probe, not from the eliminator.
-    assert_eq!(reduce_closed(&mut host, tail, Demand::Forced), Ok(nat(0)));
+    assert_eq!(reduce_closed(&mut host, term, Demand::Forced), Ok(nat(0)));
 
-    // The control, on the branch the memo guard touches rather than on a call that reaches the member through an application: a *bare* selection is the folded spelling at a plain demand and the member's value at a forced one. Answering a projection from its shape at every demand would pass the probe above and fail the second of these.
+    // The control, on the branch the memo guard touches rather than on a call that reaches the member through an application: a *bare* name is the folded spelling at a plain demand and the member's value at a forced one. Answering a projection from its shape at every demand would pass the probe above and fail the second of these.
     let v = binder(7, "v");
-    let Subterm::Rec(value_rec) = Term::unwrap_or_clone(descending_rec(
+    let (recursion, selection) = recursing(
+        "value",
+        true,
         [RecMember {
             label: v,
             type_: nat_type(),
             body: nat(5),
         }],
         Term::free_var(&v),
-    )) else {
-        unreachable!("built as a rec")
-    };
-    let selection = unfold_rec(&mut host, value_rec).expect("the opening is afforded");
-    assert!(
-        selection.as_rec_proj().is_some(),
-        "the tail is the selection"
     );
+    host.declare(&recursion);
 
     assert_eq!(
         reduce_closed(&mut host, selection.clone(), Demand::Whnf),
@@ -246,7 +231,9 @@ fn a_non_productive_recursion_exhausts_the_budget() {
         [(n, nat_type())],
         Term::apply(Term::free_var(&loop_), [Term::free_var(&n)]),
     );
-    let term = descending_rec(
+    let (recursion, term) = recursing(
+        "fixture",
+        true,
         [RecMember {
             label: loop_,
             type_: Term::func_type([(n, nat_type())], nat_type()),
@@ -254,32 +241,11 @@ fn a_non_productive_recursion_exhausts_the_budget() {
         }],
         Term::apply(Term::free_var(&loop_), [nat(1)]),
     );
+    host.declare(&recursion);
 
     assert!(
         reduce_closed(&mut host, term, Demand::Forced).is_err_and(|spent| spent.is_exhausted())
     );
-}
-
-/// Opening a group's tail is charged what each checker's reducer charges it ([`Cost::unfolding`]): the machine runs a checker's closed terms on that checker's counter, so it prices the step as the checker's strategy does, and a closed recursive call costs the elaborator and the certifier alike.
-#[test]
-fn opening_a_group_is_charged_what_the_reducers_charge() {
-    let (go, n) = (binder(0, "go"), binder(1, "n"));
-    let body = Term::func([(n, nat_type())], Term::free_var(&n));
-    let Subterm::Rec(rec) = Term::unwrap_or_clone(descending_rec(
-        [RecMember {
-            label: go,
-            type_: Term::func_type([(n, nat_type())], nat_type()),
-            body,
-        }],
-        Term::apply(Term::free_var(&go), [nat(1)]),
-    )) else {
-        unreachable!("built as a rec")
-    };
-    let mut host = MachineHost::new(1_000);
-
-    unfold_rec(&mut host, rec).expect("the opening is afforded");
-
-    assert_eq!(1_000 - host.budget, Cost::unfolding(1).get());
 }
 
 /// Zeta binds left to right, each value seeing the ones before it — the machine's eager spelling of the certifier's substitution.
@@ -325,21 +291,26 @@ fn a_definition_unfolds_through_the_host() {
 }
 
 /// A term whose value no budget reaches: a group that calls itself on what it was handed, applied. It stands for a certificate that costs, as a lemma proved by induction does at a large number.
-fn spinning() -> Term {
+fn spinning(host: &mut MachineHost) -> Term {
     let (loop_, n) = (binder(90, "loop"), binder(91, "n"));
     let body = Term::func(
         [(n, nat_type())],
         Term::apply(Term::free_var(&loop_), [Term::free_var(&n)]),
     );
 
-    descending_rec(
+    let (recursion, call) = recursing(
+        "spinning",
+        true,
         [RecMember {
             label: loop_,
             type_: Term::func_type([(n, nat_type())], nat_type()),
             body,
         }],
         Term::apply(Term::free_var(&loop_), [nat(1)]),
-    )
+    );
+    host.declare(&recursion);
+
+    call
 }
 
 /// The proof of a bound is not run: no fold reads it, so a quotient is its operands' whatever its certificate would cost. Forced beside them, as every operand of an operation once was, the certificate below spends the budget.
@@ -349,7 +320,7 @@ fn the_proof_of_a_bound_is_not_run() {
     let quotient = Term::intrinsic(Intrinsic::NatDiv {
         dividend: nat(6),
         divisor: nat(3),
-        non_zero: spinning(),
+        non_zero: spinning(&mut host),
     });
 
     assert_eq!(
@@ -367,13 +338,13 @@ fn an_operation_that_does_not_fold_keeps_its_proof_as_written() {
         Intrinsic::BytesGet {
             bytes: Term::free_var(&run),
             index: Term::free_var(&at),
-            in_range: spinning(),
+            in_range: spinning(&mut host),
         },
         Intrinsic::BytesSlice {
             bytes: Term::free_var(&run),
             start: Term::free_var(&at),
             length: Term::free_var(&at),
-            within: spinning(),
+            within: spinning(&mut host),
         },
     ];
 

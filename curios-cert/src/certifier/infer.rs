@@ -28,8 +28,8 @@ mod tests;
 
 use {
     super::{
-        Certifier, Counted, Error, Handed, Sort, as_sort, binds_a_value, check_group, concluded,
-        convert, field_handed, infer_sort, synth_neutral, typed,
+        Certifier, Counted, Error, Handed, Sort, as_sort, binds_a_value, concluded, convert,
+        field_handed, infer_sort, synth_neutral, typed,
     },
     curios_analysis::{Segment, call_path},
     curios_common::recurse,
@@ -72,30 +72,18 @@ pub fn infer(certifier: &mut Certifier, term: &Term) -> Result<Term, Error> {
 fn inferred(certifier: &mut Certifier, term: &Term) -> Result<Term, Error> {
     // Taken before the memo is consulted, so a hit cannot leave it standing for the next judgment. A hit records no call either, and need not: a term naming a member whose body is being checked is never one.
     let spine_head = certifier.calls.take_spine_head();
-    // Whether a group that does not descend is typed inside this term, read off the count before and after. A hit types nothing, so it counts again what the term's first typing closed.
-    let before = certifier.partial_groups();
     let inferred = match certifier.infer_hit(term) {
-        Some((inferred, closed)) => {
-            if closed {
-                certifier.calls.recall_partial();
-            }
-
-            inferred
-        }
+        Some(inferred) => inferred,
         None => {
             let inferred = certifier
                 .typing_once(term, |certifier| infer_within(certifier, term, spine_head))?;
-            let closed = certifier.partial_groups() > before;
-            certifier.infer_store(term.clone(), inferred.clone(), closed);
+            certifier.infer_store(term.clone(), inferred.clone());
 
             inferred
         }
     };
     // Seed for the erasure obligations, at an *inferred* position. A term's type is its type however the judgment arrived at it, so a proof reached only by inference — a match scrutinee, most consequentially — is a proof position exactly as a checked one is. Recording only checked positions would leave a diverging proof in a scrutinee unseeded, and the elimination would conjure a relevant value from it.
-    let position = certifier.record_checked(term, &inferred);
-    if certifier.partial_groups() > before {
-        certifier.enclose_partial(position);
-    }
+    certifier.record_checked(term, &inferred);
 
     Ok(inferred)
 }
@@ -220,12 +208,8 @@ fn infer_within(certifier: &mut Certifier, term: &Term, spine_head: bool) -> Res
                         )
                         .cloned()
                         .collect::<Vec<_>>();
-                    let before = certifier.partial_groups();
                     let head_type = infer_lambda(certifier, func, &arguments)?;
-                    let position = certifier.record_checked(&apply.head, &head_type);
-                    if certifier.partial_groups() > before {
-                        certifier.enclose_partial(position);
-                    }
+                    certifier.record_checked(&apply.head, &head_type);
 
                     head_type
                 }
@@ -569,35 +553,6 @@ fn infer_within(certifier: &mut Certifier, term: &Term, spine_head: bool) -> Res
             })
         }
 
-        // A recursive group, checked by the one rule that holds it — asked here rather than restated, so a `rec` in a term and a `rec` at the top level cannot come to disagree about what makes a group legal.
-        //
-        // **A member is read in the tail as its group's bodies read it.** The bodies are checked over members that are locals, which is what keeps a body from re-entering its own check — each unfolding in reduction once the group is held to the descent it states (`check_group`). In the tail, which is what the group is in scope of, a member of a group that descends is bound, as a `let` binds, to its folded selection, the term a `rec` reduces its tail over ([`unfold_rec`](super::unfold_rec)) and the one a top-level member is defined as. Held opaque there, a member computes nowhere in the function that declares it: `f(4)` is no number, and a term that spells the member by value — the elaborator defines it so, and a solution commits what it reduced — never converts with its name.
-        //
-        // **A member of any other group stands for nothing in the tail**, as it does in the bodies and as a top-level member filed `Unfounded` does past its item (`documentation/design/soundness/totality-of-the-erased-program.md`). It is assumed bearing the partial mark a bound member's value bears, so a position naming it encloses a group that does not descend.
-        Subterm::Rec(block) => {
-            let (group, tail) = (block.group(), block.tail());
-            check_group(certifier, group, None, |certifier, names, enclosing| {
-                let members = names.iter().map(Term::free_var).collect::<Vec<_>>();
-                let refs = members.iter().collect::<Vec<_>>();
-                let selections = group.members();
-                for (index, (name, member)) in names.iter().zip(group.iter()).enumerate() {
-                    let type_ = member.type_.open(&refs);
-                    match group.descends() {
-                        true => {
-                            certifier.bind(name, &type_, &selections[index], enclosing[index]);
-                        }
-                        false => certifier.assume_partial(name, &type_),
-                    }
-                }
-
-                let type_ = infer(certifier, &tail.open(&refs))?;
-
-                // The tail's type may name the members, whose binders retract with the group's scope: it leaves the block spelling each by its folded selection, which needs nothing in scope, as the elaborator's does, and is stated by value, as a `let`'s is.
-                let folded = names.iter().copied().zip(selections).collect::<Vec<_>>();
-                Ok(certifier.by_value(&type_.substitute(&folded)))
-            })
-        }
-
         // A polymorphic declaration at a stated instance: its scheme, substituted. It is no call a group records, since a group's members are assumed under locals while its bodies are checked, and an instance names a declaration.
         Subterm::Instance(instance) => match synth_neutral(certifier, term)? {
             Some(type_) => Ok(type_),
@@ -921,38 +876,20 @@ fn checked(certifier: &mut Certifier, term: &Term, expected: &Term) -> Result<()
     let assumed = certifier.calls.take_assumed();
 
     // Seed for the erasure obligations, recorded before the rules dispatch so a position counts however it is checked. Classified here rather than afterwards: the expectation routinely mentions binders this item opened, and they are retracted the moment its check returns, so nothing later can ask for their sorts. The answer is remembered beside the certifier's sorts, which keeps that to one question per distinct type.
-    let before = certifier.partial_groups();
-    let position = certifier.record_checked(term, expected);
-    // A check is remembered as an inferred type is, and a hit counts again what the first check closed. The three rules that never reach `infer` are why it has a table of its own: a tuple whose two fields are one node is checked against its record once per path unless the check itself is remembered.
-    let checked = match certifier.check_hit(term, expected) {
-        Some(closed) => {
-            if closed {
-                certifier.calls.recall_partial();
-            }
-
-            Ok(())
-        }
-        None => {
-            let checked = check_rules(certifier, term, expected, parameters, assumed);
-            if checked.is_ok() {
-                let closed = certifier.partial_groups() > before;
-                certifier.check_store(term, expected, closed);
-            }
-
-            checked
-        }
-    };
-    // Whether a group that does not descend was typed inside this term — noted on the position, since the group was typed with the binders around it opened and the position's term holds it closed.
-    if certifier.partial_groups() > before {
-        certifier.enclose_partial(position);
+    certifier.record_checked(term, expected);
+    // A check is remembered as an inferred type is. The three rules that never reach `infer` are why it has a table of its own: a tuple whose two fields are one node is checked against its record once per path unless the check itself is remembered.
+    if certifier.check_hit(term, expected) {
+        return Ok(());
     }
+    check_rules(certifier, term, expected, parameters, assumed)?;
+    certifier.check_store(term, expected);
 
-    checked
+    Ok(())
 }
 
 /// Check a `let`'s bindings in order and judge its tail under the locals they bind.
 ///
-/// **A `let` is bound, not substituted.** Each value is checked once, where the `let` stands, and the tail is typed over a local that stands for it ([`Certifier::bind`]). Substituting the values hands typing the tail's tree: a value named twice is typed twice, and under an arm each copy again under that arm's own equation, which no table answers across. Each binding sees exactly the binders before it: a `let` is non-recursive, and self-reference is `rec`'s. Reduction keeps substituting a `let` it meets (`step_let`), and what it builds is counted.
+/// **A `let` is bound, not substituted.** Each value is checked once, where the `let` stands, and the tail is typed over a local that stands for it ([`Certifier::bind`]). Substituting the values hands typing the tail's tree: a value named twice is typed twice, and under an arm each copy again under that arm's own equation, which no table answers across. Each binding sees exactly the binders before it: a `let` is non-recursive, only a declaration recursing. Reduction keeps substituting a `let` it meets (`step_let`), and what it builds is counted.
 ///
 /// `judge` is handed the tail opened over the binders, and runs while they stand.
 fn under_bindings<T>(
@@ -970,15 +907,9 @@ fn under_bindings<T>(
             let value = binding.value().instantiate(&refs);
 
             infer_type(certifier, &type_)?;
-            let partial = certifier.partial_groups();
             check(certifier, &value, &type_)?;
             let binder = certifier.fresh(tail.hint(index));
-            certifier.bind(
-                &binder,
-                &type_,
-                &value,
-                certifier.partial_groups() > partial,
-            );
+            certifier.bind(&binder, &type_, &value);
             // A value the program computes before the tail is one wherever a proof in the tail reads it, a later binding's value among them. A `let` inside a proof is read with the proof it stands in, whose position holds the binding itself.
             if binds_a_value(certifier, &type_)? {
                 certifier.compute(&binder);
@@ -1334,12 +1265,8 @@ fn infer_telescope(
         let rest = arguments.get(entries.len()..).unwrap_or_default();
         let type_ = match &*body {
             Subterm::Func(func) if !rest.is_empty() => {
-                let before = certifier.partial_groups();
                 let type_ = infer_lambda(certifier, func, rest)?;
-                let position = certifier.record_checked(&body, &type_);
-                if certifier.partial_groups() > before {
-                    certifier.enclose_partial(position);
-                }
+                certifier.record_checked(&body, &type_);
                 type_
             }
             _ => infer(certifier, &body)?,

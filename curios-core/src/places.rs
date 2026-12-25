@@ -13,8 +13,8 @@ mod tests;
 
 use {
     super::{
-        Declared, Definitions, Global, Item, Items, Made, RecGroup, RecItem, Shaped, Term,
-        WitnessId, WitnessKey,
+        Declared, Definitions, Global, Item, Items, Made, MemberDefinition, RecGroup, RecItem,
+        Shaped, WitnessId, WitnessKey,
     },
     curios_common::{Keyed, Persistent, Qualifier, Sorted},
     std::{cell::OnceCell, collections::HashMap, rc::Rc},
@@ -89,7 +89,7 @@ impl Place {
 #[derive(Debug, Clone)]
 struct Held {
     place: Place,
-    member: Option<Rc<OnceCell<(Term, Term)>>>,
+    member: Option<Rc<OnceCell<MemberDefinition>>>,
     made: Option<Rc<OnceCell<Made>>>,
 }
 
@@ -204,8 +204,8 @@ impl Places {
         self.places.get(name).map(|held| held.place)
     }
 
-    /// The type and the projection `name`, the member at `member` of `rec`, is read by, kept from the first time it is asked for.
-    pub fn member(&self, name: &Global, rec: &RecItem, member: u32) -> &(Term, Term) {
+    /// What `name`, the member at `member` of `rec`, is read by, kept from the first time it is asked for.
+    pub fn member(&self, name: &Global, rec: &RecItem, member: u32) -> &MemberDefinition {
         let cell = self
             .places
             .get(name)

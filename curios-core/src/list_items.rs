@@ -28,7 +28,6 @@ pub struct Folded {
     pub has_universe_meta: bool,
     pub has_universe_data: bool,
     pub has_universes: bool,
-    pub has_group: bool,
 }
 
 impl Folded {
@@ -41,7 +40,6 @@ impl Folded {
             has_universe_meta: Bound::has_universe_meta(item) || after.has_universe_meta,
             has_universe_data: item.has_universe_data() || after.has_universe_data,
             has_universes: item.has_universes() || after.has_universes,
-            has_group: item.has_group() || after.has_group,
         }
     }
 

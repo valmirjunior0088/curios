@@ -622,7 +622,7 @@ impl Carrier {
     }
 }
 
-/// A straight-line block of `let` bindings: `bindings` in written order, then a `tail` continuation in scope of all of them. Binding `i` is stored under the `i` binders before it — its `type_` and `value` may reference bindings `0..i` but never binding `i` itself; a `let` is non-recursive, self- and mutual reference is [`Rec`]'s job. A whole run of source `let`s is one `Let`, not a nest, so every walk over it (`traverse`/`reach`/`reduce`/ `erase`/`elaborate`) is a loop over `bindings` rather than one native stack frame per binding — which is what keeps a long local `let` sequence from overflowing the stack.
+/// A straight-line block of `let` bindings: `bindings` in written order, then a `tail` continuation in scope of all of them. Binding `i` is stored under the `i` binders before it — its `type_` and `value` may reference bindings `0..i` but never binding `i` itself; a `let` is non-recursive, only a declaration naming itself. A whole run of source `let`s is one `Let`, not a nest, so every walk over it (`traverse`/`reach`/`reduce`/ `erase`/`elaborate`) is a loop over `bindings` rather than one native stack frame per binding — which is what keeps a long local `let` sequence from overflowing the stack.
 ///
 /// The tail binds one binder per binding, held by [`Let::new`], the one construction door: every builder closes the tail over the binders it builds the bindings from and every rebuild keeps both counts, so a tail counted otherwise is a defect of whatever built it, stopped there rather than carried to a reader that opens the tail over one value per binding.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -703,9 +703,9 @@ pub struct RecMember<N, T = Term> {
 
 /// The shared knot of a mutually-recursive group. Every member type and body is scoped over the full group. `Rc` sharing is an implementation detail; equality and hashing remain structural through the scoped items.
 ///
-/// **A group binds no universe.** Its members' level and quality parameters are the enclosing declaration's, positionally, so an instance of that declaration substitutes them with every other level it binds and every reader of a member reads one thing. A group that bound its own would be a second reading of the same index — the one the certifier admitted Hurkens' paradox through, `xboard/src/formation/2026_11_02_a_group_met_as_a_bare_projection_is_checked_under_the_enclosing_declarations_constraints_and_read_under_the_readers.rs` — since a scope walk shadows what a positional reader substitutes. `check_group` therefore checks a member's terms as written, under the constraints the declaration holding the group assumed.
+/// **A group binds no universe.** Its members' level and quality parameters are the enclosing declaration's, positionally, so an instance of that declaration substitutes them with every other level it binds and every reader of a member reads one thing. A group that bound its own would be a second reading of the same index — the one the certifier admitted Hurkens' paradox through, `xboard/archive/formation/2026_11_02_a_group_met_as_a_bare_projection_is_checked_under_the_enclosing_declarations_constraints_and_read_under_the_readers/` — since a scope walk shadows what a positional reader substitutes. `check_group` therefore checks a member's terms as written, under the constraints the declaration holding the group assumed.
 ///
-/// **A group states whether it descends**, and a member unfolds only out of one that does ([`RecGroup::member_unfolding`]). The statement is a claim of whoever built the group, and the certifier's `check_group` refuses one that does not hold. It stands on the node, so it goes wherever the node does: a group substituted into a type, returned by a function or held in a record is read there as it is where it was written. A group that states nothing is a loop as far as any reduction is concerned, its members standing for nothing; so is one no checker has judged, a lowering's among them.
+/// **A group states whether it descends**, and a member unfolds only out of one that does ([`Member::unfolding`](crate::Member::unfolding)). The statement is a claim of whoever built the group, and the certifier's `check_group` refuses one that does not hold. It stands on the node, so it goes wherever the node does: a group substituted into a type, returned by a function or held in a record is read there as it is where it was written. A group that states nothing is a loop as far as any reduction is concerned, its members standing for nothing; so is one no checker has judged, a lowering's among them.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 #[curios_archive::archived]
 pub struct RecGroup<T: Shaped = Term> {
@@ -814,41 +814,8 @@ impl<T: Shaped> RecGroup<T> {
         self.members.iter()
     }
 
-    fn item(&self, index: usize) -> &RecMemberScopes<T> {
-        self.members
-            .get(index)
-            .expect("recursive member index in bounds")
-    }
-
     pub fn length(&self) -> usize {
         self.iter().len()
-    }
-}
-
-impl<T: Build> RecGroup<T> {
-    /// One term per member, each denoting that member and needing nothing in scope to do it — what every scope in this group opens over.
-    pub fn members(&self) -> Vec<T> {
-        (0..self.length())
-            .map(|index| T::rec_proj(self.clone(), index))
-            .collect()
-    }
-
-    pub fn member_type(&self, index: usize) -> T {
-        let members = self.members();
-        let refs = members.iter().collect::<Vec<_>>();
-        self.item(index).type_.open(&refs)
-    }
-
-    /// Member `index`'s body, for a walk that reads what the group's bodies hold. A reduction takes [`RecGroup::member_unfolding`].
-    pub fn member_body(&self, index: usize) -> T {
-        let members = self.members();
-        let refs = members.iter().collect::<Vec<_>>();
-        self.item(index).body.open(&refs)
-    }
-
-    /// What member `index` unfolds to: its body, where the group states that it descends, and nothing otherwise.
-    pub fn member_unfolding(&self, index: usize) -> Option<T> {
-        self.descends.then(|| self.member_body(index))
     }
 }
 
@@ -872,7 +839,7 @@ where
     }
 }
 
-// A group instantiates and shifts as the `rec` it stands in does, so a walk that needs its members under the binders entered reads them off the group itself.
+// A group instantiates and shifts as the item it stands in does, so a walk that needs its members under the binders entered reads them off the group itself.
 impl<T: Shaped> Bound<T> for RecGroup<T> {
     fn any_term(&self, pred: &mut dyn FnMut(&T) -> bool) -> bool {
         self.iter()
@@ -901,52 +868,6 @@ impl<T: Shaped> Bound<T> for RecGroup<T> {
     fn has_universe_meta(&self) -> bool {
         self.iter()
             .any(|member| member.type_.has_universe_meta() || member.body.has_universe_meta())
-    }
-}
-
-/// A block of mutually recursive bindings with a tail in scope of the shared group.
-///
-/// This is the *only* recursion form. A demanded member occurrence is this same node with a tail that selects one member — see [`Build::rec_proj`] — rather than a form of its own, so the rule that checks a group is the rule that checks an occurrence of it. A self-describing occurrence node is rejected for what it costs: a node well-formed standing alone is one no scope gates, and a certifier could type one from the group it carried without ever checking that group.
-///
-/// The tail binds one binder per member, held by [`Rec::new`] as [`Let::new`] holds a block's.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-#[curios_archive::archived]
-pub struct Rec<T: Shaped = Term> {
-    group: RecGroup<T>,
-    tail: Scope<Many, T, T::Place>,
-}
-
-impl<T: Shaped> Rec<T> {
-    /// The block of `group` and `tail`, whose binders are one per member.
-    pub fn new(group: RecGroup<T>, tail: Scope<Many, T, T::Place>) -> Self {
-        assert_eq!(
-            tail.arity(),
-            group.length(),
-            "a group's tail binds one binder per member"
-        );
-        Self { group, tail }
-    }
-
-    pub fn group(&self) -> &RecGroup<T> {
-        &self.group
-    }
-
-    /// The continuation, closed over one binder per member.
-    pub fn tail(&self) -> &Scope<Many, T, T::Place> {
-        &self.tail
-    }
-
-    pub fn into_parts(self) -> (RecGroup<T>, Scope<Many, T, T::Place>) {
-        (self.group, self.tail)
-    }
-
-    /// The member index this block's tail selects, when it selects one rather than computing something of its own — see [`Build::rec_proj`].
-    pub fn as_proj(&self) -> Option<usize> {
-        let Some(Subterm::Var(var)) = self.tail.body().shape() else {
-            return None;
-        };
-
-        var.as_bound().filter(|index| *index < self.group.length())
     }
 }
 
@@ -1132,7 +1053,7 @@ pub struct Foreign<T = Term> {
 pub struct Instance {
     /// The declaration this occurrence instantiates. A global, as a family's and a constructor's name is, so that a binder no scheme governs — a local, a bound variable, a `let` — has no spelling here; the nominal normal forms carry their instance in their own universe vectors instead (see `Term::stamp_declaration_node`).
     ///
-    /// A projection out of a recursive group is no such name, and there is no other shape one can take. A group binds no universe ([`RecGroup`]), so a member has no scheme for an instance to satisfy and its levels are the enclosing declaration's, settled by the instance of *that* declaration; an instance that named a member would be a second binder over the same indices, which is the reading `xboard/src/formation/2026_11_02_a_group_met_as_a_bare_projection_is_checked_under_the_enclosing_declarations_constraints_and_read_under_the_readers.rs` admitted Hurkens' paradox through.
+    /// A projection out of a recursive group is no such name, and there is no other shape one can take. A group binds no universe ([`RecGroup`]), so a member has no scheme for an instance to satisfy and its levels are the enclosing declaration's, settled by the instance of *that* declaration; an instance that named a member would be a second binder over the same indices, which is the reading `xboard/archive/formation/2026_11_02_a_group_met_as_a_bare_projection_is_checked_under_the_enclosing_declarations_constraints_and_read_under_the_readers/` admitted Hurkens' paradox through.
     pub name: Global,
     pub universes: Universes,
 }

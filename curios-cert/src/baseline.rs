@@ -106,7 +106,7 @@ impl<'a> Filed<'a> {
 
     /// Whether `item`, of the unit being walked, is the baseline's own: the same names bound to the same terms under the same universe context, a group being its members' one fixed point, and the same registry entries under each name. Elaboration's stamps take no part, its proof marks and value sorts among them: the walk states those of every item it judges or takes by its own reading of the terms (`certifier::stating`), so an item whose terms are the baseline's is stated as the baseline's was.
     ///
-    /// Each form is compared by a function that destructures it whole ([`definition_alike`], [`group_alike`], [`nominals_alike`]), so a field added to the representation is classified there or does not compile. That is the rule and not a courtesy: comparing by the fields someone thought of is how the `rec` form came to be compared by its group and its members' names and marks, and silently not by the universe context its members' levels mean, which admitted Hurkens' paradox through a group adopted under constraints no walk assumed.
+    /// Each form is compared by a function that destructures it whole ([`definition_alike`], [`group_alike`], [`nominals_alike`]), so a field added to the representation is classified there or does not compile. That is the rule and not a courtesy: comparing by the fields someone thought of is how a recursion came to be compared by its group and its members' names and marks, and silently not by the universe context its members' levels mean, which admitted Hurkens' paradox through a group adopted under constraints no walk assumed.
     pub(crate) fn holds(&self, item: &Item) -> bool {
         let names = item.declared_names();
         let Some(place) = names.first().and_then(|name| self.places.place(name)) else {
@@ -166,7 +166,7 @@ fn nominals_alike(this: &Nominals, that: &Nominals) -> bool {
     names(this) == names(that)
 }
 
-/// Whether a `rec` item is the baseline's: the universe context its members' levels mean, the group's own scopes, which hold every member's type and body, and each member by what is read of one.
+/// Whether a recursion is the baseline's: the universe context its members' levels mean, the group's own scopes, which hold every member's type and body, and each member by what is read of one.
 ///
 /// The context is the item's and not the group's, positionally the parameters of whatever declaration holds it, and `globals::held` publishes it to every reader of a member — so a group adopted under a context no walk assumed leaves its members' products quantifying where a reader's instance says rather than where the declaration's own constraints allow.
 fn group_alike(this: &RecItem, that: &RecItem) -> bool {
@@ -191,7 +191,7 @@ fn member_alike(this: &RecDefinition, that: &RecDefinition) -> bool {
     *name == that.name && authored(kind) == authored(&that.kind)
 }
 
-/// The digest of what a read reads of `name`, a declaration a unit in `globals` holds: of its body, what it unfolds to, where `body`, and otherwise of its signature, which is its type, its universe context, the registry entry it carries as [`induct_alike`] and [`struct_alike`] read one, the variance vector it carries aside, which no judgment of another unit reads, and the certifier's verdict on it, its totality and its entry's polarity vector. `Ok(None)` where no unit holds the name.
+/// The digest of what a read reads of `name`, a declaration a unit in `globals` holds: of its body, what it unfolds to and the recursion it is a member of, whole, where `body`, and otherwise of its signature, which is its type, its universe context, the registry entry it carries as [`induct_alike`] and [`struct_alike`] read one, the variance vector it carries aside, which no judgment of another unit reads, and the certifier's verdict on it, its totality and its entry's polarity vector. `Ok(None)` where no unit holds the name.
 ///
 /// **The certifier's own, of what [`Stood`] says of a declaration of the walk's unit.** A walk records it of each part it read of another unit, and a walk over that walk's unit as a baseline digests the part again where the unit it reads is not the one that was read: the terms are the ones in its scope and the function is this one, so a verdict adopted across units rests on nothing another component computed. Each term is consed alone (`Sharing`), so it is digested under no position and under its binders' names: two parts that digest alike are one to every judgment, and two that differ in a name alone are judged again, which costs a judgment and admits nothing.
 pub fn read_digest(
@@ -260,13 +260,32 @@ struct Readable<'a> {
 
 impl Readable<'_> {
     /// The digest of what a read reads of the declaration: what it unfolds to, where `body`, and otherwise its signature. See [`read_digest`].
+    ///
+    /// **A member's body is its whole recursion.** Whoever is handed a member is handed the recursion it is one of ([`curios_core::Member::recursion`]) under the one name it asked by: two recursions are compared member for member, and a climb of one reads every body. So a read of any member digests the names of them all, which decide the call a stuck form is kept as, and each one's type and body.
     fn digest(&self, body: bool) -> Result<String, String> {
         let sharing = Sharing::new();
         if body {
+            let recursion = self.held.recursion.map(|(recursion, index)| {
+                let members = recursion
+                    .members()
+                    .map(|(name, member)| {
+                        (
+                            *name,
+                            member.type_.arity() as u64,
+                            sharing.share(member.type_.body()),
+                            member.body.arity() as u64,
+                            sharing.share(member.body.body()),
+                        )
+                    })
+                    .collect::<Vec<_>>();
+
+                (index as u64, members)
+            });
             // The sort a definition states for its value goes with what it unfolds to, since `Certifier::value_sort` records a body read where `Sort::of` asks a publication.
             let unfolds = (
                 self.held.value.map(|value| sharing.share(value)),
                 self.held.value_sort.map(|sort| sharing.share(sort)),
+                recursion,
             );
 
             return curios_archive::to_bytes(&unfolds).map(|bytes| digest(&bytes));

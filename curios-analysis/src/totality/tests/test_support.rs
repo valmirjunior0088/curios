@@ -4,8 +4,8 @@ use {
     crate::{HeldHeads, totality::*},
     curios_common::{SyntaxRegistry, test_support::*},
     curios_core::{
-        Applications, CallMatrix, Free, Global, InductDecl, Polarity, RecGroup, Size, StructDecl,
-        Term, Variance,
+        Applications, CallMatrix, Free, Global, InductDecl, Member, Polarity, RecursionAt, Size,
+        StructDecl, Term, Universes, Variance,
     },
     std::cell::Cell,
 };
@@ -24,6 +24,10 @@ pub struct Unreducing {
 
 impl Driver for Unreducing {
     type Error = std::convert::Infallible;
+
+    fn member(&self, _: &Global, _: &Universes) -> Option<Member> {
+        None
+    }
 
     fn force(&mut self, term: &Term) -> Result<Term, Self::Error> {
         Ok(term.clone())
@@ -94,11 +98,11 @@ impl Driver for Unreducing {
         0
     }
 
-    fn held_kept(&self, _: &RecGroup) -> Option<Option<HeldHeads>> {
+    fn held_kept(&self, _: &RecursionAt) -> Option<Option<HeldHeads>> {
         None
     }
 
-    fn keep_held(&mut self, _: RecGroup, _: Option<HeldHeads>) {}
+    fn keep_held(&mut self, _: RecursionAt, _: Option<HeldHeads>) {}
 }
 
 /// One graded call, from member `caller` to member `callee`.

@@ -524,8 +524,8 @@ fn a_datum_taking_its_family_apart_reaches_the_family() {
     );
 }
 
-/// `S(X) { n : Nat, f : (rec R(k) = match k | 0 => X | k' + 1 => (R(k')) -> Void end; Opt(R(n))) }` beside `G | g(S(G))`: a group closed over the declaration's parameter, met first as `Opt`'s argument, so it is unfolded once before its cycle closes, and `X` stands left of an arrow only one level down.
-const A_GROUP_CLOSED_OVER_THE_PARAMETER: &str = r#"
+/// `/R(X, k)` is `X` at zero and `(/R(X, k')) -> Void` past it, and `/S(X)` holds an `/Opt(/R(X, n))` beside `/G`, which holds an `/S` of itself: a recursion handed the declaration's parameter, met first as `/Opt`'s argument, so it is unfolded once before its call is met again under itself.
+const A_RECURSION_HANDED_THE_PARAMETER: &str = r#"
 induct /Void: pub Type
 end
 
@@ -534,18 +534,18 @@ induct /Opt(A: Type): pub Type
 | some(x: A)
 end
 
+#{node = Rec, descends = true}
+let /R: (X: Type, k: #NatType) -> Type =
+    (X: Type, k2: #NatType) =>
+        #{goal = Type}
+        match k2
+        | 0 => X
+        | x0 + 1 => (x: /R(X, x0)) -> #{node = InductType} /Void()
+        end;
 struct /S(X: Type): pub Type {
     n: #NatType,
     f:
-        #{node = Rec, descends = true}
-        (let R: (k: #NatType) -> Type =
-            (k2: #NatType) =>
-                #{goal = Type}
-                match k2
-                | 0 => X
-                | x0 + 1 => (x: R(x0)) -> #{node = InductType} /Void()
-                end;
-        #{node = InductType} /Opt(R(n))),
+        #{node = InductType} /Opt(/R(X, n)),
 }
 
 induct /G: pub Type
@@ -557,11 +557,11 @@ end
 
 // What the group's body names other than through its own parameters is read through its summary too: `X`, closed over, stands strictly in the first arm and left of an arrow one unfolding down, so `/S` is mixed in it and `/G` is refused. `curios`'s `tests::rules::positivity_recursion` puts the same declarations to the elaborator under this name. Rename both or neither.
 #[test]
-fn a_group_closed_over_the_declarations_parameter_is_read_by_its_unfolding() {
+fn a_recursion_handed_the_declarations_parameter_is_read_by_its_unfolding() {
     let verdicts = core_text_refusals(&fill!(
-        "${PROPOSITIONS}\n${A_GROUP_CLOSED_OVER_THE_PARAMETER}",
+        "${PROPOSITIONS}\n${A_RECURSION_HANDED_THE_PARAMETER}",
         PROPOSITIONS,
-        A_GROUP_CLOSED_OVER_THE_PARAMETER
+        A_RECURSION_HANDED_THE_PARAMETER
     ));
 
     assert!(
@@ -1078,27 +1078,25 @@ fn a_recursion_rotating_its_parameters_reaches_the_family_negatively_several_unf
     );
 }
 
-/// `/Outer(X, n)` is `answered` at zero, and past it opens a recursion that answers `/Outer(X, m)` at its own zero, placed before `/Good`, which holds an `/Outer(/Good, n)`.
+/// `/Outer(X, n)` is `answered` at zero, and past it a call of `/Inner`, which answers `/Outer(X, m)` at its own zero, the two one recursion, and `/Good` holds an `/Outer` of itself.
 fn a_recursion_leading_back(answered: &str) -> String {
     fill!(
         r#"
 induct /Void: pub Type
 end
 
-#{node = Rec, descends = true}
+#{descends = true}
 let /Outer: (X: Type, n: #NatType) -> Type =
     (X: Type, n: #NatType) =>
         #{goal = Type}
         match n
         | 0 => ${answered}
-        | m + 1 =>
-            #{node = Rec, descends = true}
-            (let Inner: (k: #NatType) -> Type =
-                (k2: #NatType) =>
-                    #{goal = Type}
-                    match k2 | 0 => /Outer(X, m) | j + 1 => {#NatType, Inner(j)} end;
-            {#NatType, Inner(m)})
-        end;
+        | m + 1 => {#NatType, /Inner(X, m, m)}
+        end
+and /Inner: (X: Type, m: #NatType, k: #NatType) -> Type =
+    (X: Type, m: #NatType, k2: #NatType) =>
+        #{goal = Type}
+        match k2 | 0 => /Outer(X, m) | j + 1 => {#NatType, /Inner(X, m, j)} end;
 
 induct /Good: pub Type
 | leaf()
@@ -1113,7 +1111,7 @@ end
 
 // Each recursion leads back to the other, so the summary of the inner one is climbed inside the outer's and reads what the outer holds so far: `/Good` stands in a tuple at every depth, and left of an arrow where the outer recursion negates what it is handed. `curios`'s `tests::rules::positivity_recursion` puts the same declarations to the elaborator under this name. Rename both or neither.
 #[test]
-fn a_group_nested_in_a_member_that_leads_back_to_it_is_read_by_the_two_unfoldings() {
+fn two_recursions_that_lead_back_to_each_other_are_read_by_the_two_unfoldings() {
     let refusals = |answered: &str| {
         let module = a_recursion_leading_back(answered);
         core_text_refusals(&fill!("${PROPOSITIONS}\n${module}", PROPOSITIONS, module))
@@ -1179,77 +1177,16 @@ fn a_definition_before_its_family_naming_it_in_its_own_recursive_calls_argument_
     );
 }
 
-/// `R(Z, n)` is `/B(Z)` at zero and `{Nat, R(Z, k)}` past it, a group written inside `/A`'s payload, of the pair `/A` and `/B`, declared as one item: `/A` holds an `R` of its parameter, `/B` holds its parameter at `held` and an `/A` of it, and `/C` holds an `/A` of itself.
-fn a_summary_under_a_pairs_vectors(held: &str) -> String {
-    fill!(
-        r#"
-induct /Void: pub Type
-end
-
-induct /A(X: Type): pub Type
-| a(
-    n: #NatType,
-    f:
-        #{node = Rec, descends = true}
-        (let R: (Z: Type, m: #NatType) -> Type =
-            (Z: Type, m2: #NatType) =>
-                #{goal = Type}
-                match m2 | 0 => #{node = InductType} /B(Z) | k + 1 => {#NatType, R(Z, k)} end;
-        R(X, n))
-)
-| stop()
-end
-and induct /B(Y: Type): pub Type
-| b(g: ${held})
-| more(x: #{node = InductType} /A(Y))
-end
-
-induct /C: pub Type
-| leaf()
-| c(x: #{node = InductType} /A(#{node = InductType} /C()))
-end
-
-/std/Bool/True/qed()
-"#,
-        held
-    )
-}
-
-// `/A` is walked before `/B` in each sweep of the pair's fixpoint, so its first reading of `R` meets `/B` at the `Unused` the fixpoint seeds, and only a summary computed again in the next sweep reads `/B`'s parameter left of the arrow, `/A` negative in its own, and `/C`, holding an `/A` of itself, negative in itself. The control holds `/B`'s parameter strictly, and `/C` stands.
-#[test]
-fn a_summary_reads_a_declaration_pairs_vectors_as_each_sweep_has_them() {
-    let refusals = |held: &str| {
-        let module = a_summary_under_a_pairs_vectors(held);
-        core_text_refusals(&fill!("${PROPOSITIONS}\n${module}", PROPOSITIONS, module))
-    };
-
-    // The closing term proves `True` and not `False`, so it is all the control has refused.
-    let control = refusals("Y");
-    assert!(
-        control.iter().all(|verdict| verdict.name.is_none()),
-        "{control:?}"
-    );
-
-    let verdicts = refusals("(y: Y) -> #{node = InductType} /Void()");
-    assert!(
-        verdicts
-            .iter()
-            .any(|verdict| verdict.name == Some(global("C"))
-                && matches!(verdict.error, Error::NotPositive { .. })),
-        "{verdicts:?}"
-    );
-}
-
-/// `/Outer(X, n)` is a local group closed over `X`, its tail a call of its own member, and `/Good` holds an `/Outer` of itself, which the group puts in a tuple alone.
-const A_BLOCK_WHOSE_TAIL_CALLS_ITS_MEMBER: &str = r#"
+/// `/Outer(X, n)` hands its parameters to `/Inner`, a recursion that answers `X`, and `/Good` holds an `/Outer` of itself, which the recursion puts under tuples alone.
+const A_DEFINITION_HANDING_ITS_PARAMETER_ON: &str = r#"
+#{node = Rec, descends = true}
+let /Inner: (X: Type, k: #NatType) -> Type =
+    (X: Type, k2: #NatType) =>
+        #{goal = Type}
+        match k2 | 0 => X | j + 1 => {#NatType, /Inner(X, j)} end;
 let /Outer: (X: Type, n: #NatType) -> Type =
     (X: Type, n: #NatType) =>
-        #{node = Rec, descends = true}
-        (let Inner: (k: #NatType) -> Type =
-            (k2: #NatType) =>
-                #{goal = Type}
-                match k2 | 0 => X | j + 1 => {#NatType, Inner(j)} end;
-        Inner(n));
+        /Inner(X, n);
 
 induct /Good: pub Type
 | c(n: #NatType, f: /Outer(#{node = InductType} /Good(), n))
@@ -1259,13 +1196,13 @@ end
 /std/Bool/True/qed()
 "#;
 
-// A block whose tail is a call that sticks forces to that call, which meets its member through its summary, and `/Good`, held strictly, stands: read whole at `Mixed`, as a form the walk cannot see through, it would be refused, where the same recursion written at the top level is admitted.
+// A definition that hands its parameter to a recursion is read through that recursion's summary, and `/Good`, held strictly, stands: read at `Mixed`, as a form the walk cannot see through, it would be refused. `curios`'s `tests::rules::positivity_recursion` puts the same declarations to the elaborator under this name. Rename both or neither.
 #[test]
-fn a_block_whose_tail_calls_its_member_is_read_by_its_tail() {
+fn a_definition_that_hands_its_parameter_to_a_recursion_is_read_through_it() {
     let verdicts = core_text_refusals(&fill!(
-        "${PROPOSITIONS}\n${A_BLOCK_WHOSE_TAIL_CALLS_ITS_MEMBER}",
+        "${PROPOSITIONS}\n${A_DEFINITION_HANDING_ITS_PARAMETER_ON}",
         PROPOSITIONS,
-        A_BLOCK_WHOSE_TAIL_CALLS_ITS_MEMBER
+        A_DEFINITION_HANDING_ITS_PARAMETER_ON
     ));
 
     // The closing term proves `True` and not `False`, so it is all that is refused.
@@ -1486,60 +1423,53 @@ fn holding_themselves(records: &str) -> Vec<Global> {
         .collect()
 }
 
-/// `/S`'s field is a call of `R`, which answers `${answered}`, naming `/S`'s parameter `X` or not, at nought, and `/T` hands `/S` itself there.
-const HELD_AROUND_A_LOCAL_RECURSION: &str = r#"
-struct /S(X: Type, n: #NatType): pub Type {
-    f:
-        #{node = Rec, descends = true}
-        (let R: (k: #NatType) -> Type =
-            (k2: #NatType) => #{goal = Type} match k2 | 0 => ${answered} | j + 1 => {#NatType, R(j)} end;
-        R(n)),
-}
+/// `/S`'s field is a call of `/R`, handed `/S`'s parameter, which answers `${answered}` at nought, naming what it is handed or not, and `/T` hands `/S` itself there.
+const HELD_THROUGH_A_PARAMETER: &str = r#"
+#{node = Rec, descends = true}
+let /R: (X: Type, k: #NatType) -> Type =
+    (X: Type, k2: #NatType) =>
+        #{goal = Type} match k2 | 0 => ${answered} | j + 1 => {#NatType, /R(X, j)} end;
+struct /S(X: Type, n: #NatType): pub Type { f: /R(X, n) }
 struct /T: pub Type { s: #{node = StructType} /S(#{node = StructType} /T(), 3) }
 "#;
 
-// What a member's body holds is said of the binders around its group beside its own parameters: `R` takes no parameter for `X`, and answers it, so `/S` holds its own first parameter and `/T` holds itself. Under a family, or nowhere, `X` is not held. `curios`'s `tests::rules::eta` puts the same records to the elaborator under this name. Rename both or neither.
+// What a member's body holds is said of its own parameters, and a call holds what it hands one that is held: `/R` answers `X`, so `/S` holds its own first parameter and `/T` holds itself. Under a family, or nowhere, `X` is held by nothing. `curios`'s `tests::rules::eta` puts the same records to the elaborator under this name. Rename both or neither.
 #[test]
-fn a_record_holding_itself_through_a_parameter_around_a_local_recursion_is_refused() {
+fn a_record_holding_itself_through_a_parameter_a_recursion_hands_on_is_refused() {
     for (answered, refused) in [
         ("X", vec![global("T")]),
         ("#{node = InductType} /Opt(X)", vec![]),
         ("#NatType", vec![]),
     ] {
         assert_eq!(
-            holding_themselves(&fill!(HELD_AROUND_A_LOCAL_RECURSION, answered)),
+            holding_themselves(&fill!(HELD_THROUGH_A_PARAMETER, answered)),
             refused,
             "{answered}"
         );
     }
 }
 
-/// `/${other}` and `/B`, one group, each holding a recursion that answers `/B` at nought, `/B`'s own answering `${answered}` there.
+/// `/${other}` and `/B`, one recursion, each holding a call of `/R`, which answers what it is handed at nought: `/B`, and in `/B` itself `${handed}`.
 const HELD_THROUGH_ONE_RECURSION: &str = r#"
+#{node = Rec, descends = true}
+let /R: (X: Type, k: #NatType) -> Type =
+    (X: Type, k2: #NatType) => #{goal = Type} match k2 | 0 => X | j + 1 => /R(X, j) end;
 struct /${other}: pub Type {
     n: #NatType,
-    f:
-        #{node = Rec, descends = true}
-        (let R: (k: #NatType) -> Type =
-            (k2: #NatType) => #{goal = Type} match k2 | 0 => #{node = StructType} /B() | j + 1 => R(j) end;
-        R(n)),
+    f: /R(#{node = StructType} /B(), n),
 }
 and struct /B: pub Type {
     n: #NatType,
     back: #{node = InductType} /Opt(#{node = StructType} /${other}()),
-    g:
-        #{node = Rec, descends = true}
-        (let R: (k: #NatType) -> Type =
-            (k2: #NatType) => #{goal = Type} match k2 | 0 => ${answered} | j + 1 => R(j) end;
-        R(n)),
+    g: /R(${handed}, n),
 }
 "#;
 
-// Two recursions written alike are one, and what one reaches is found of it alone, so `/B` is refused under its own name whichever record of the group is walked first. `curios`'s `tests::rules::eta` puts the same records to the elaborator under this name. Rename both or neither.
+// What a call reaches is said of it and not of the record it was first met in, so `/B` is refused under its own name whichever record of the two is walked first. `curios`'s `tests::rules::eta` puts the same records to the elaborator under this name. Rename both or neither.
 #[test]
-fn a_record_holding_itself_through_a_recursion_another_record_wrote_is_refused() {
+fn a_record_holding_itself_through_a_call_another_record_holds_is_refused() {
     for other in ["A", "Z"] {
-        for (answered, refused) in [
+        for (handed, refused) in [
             ("#{node = StructType} /B()", vec![global("B")]),
             (
                 "#{node = InductType} /Opt(#{node = StructType} /B())",
@@ -1547,82 +1477,71 @@ fn a_record_holding_itself_through_a_recursion_another_record_wrote_is_refused()
             ),
         ] {
             assert_eq!(
-                holding_themselves(&fill!(HELD_THROUGH_ONE_RECURSION, other, answered)),
+                holding_themselves(&fill!(HELD_THROUGH_ONE_RECURSION, other, handed)),
                 refused,
-                "{other}: {answered}"
+                "{other}: {handed}"
             );
         }
     }
 }
-
-/// `/B` holds a call of `${held}`, of a recursion whose `R1` answers `/B` and `R2` answers `R1` under a family alone.
-const HOLDING_ONE_MEMBER: &str = r#"
-struct /B: pub Type {
-    n: #NatType,
-    g:
-        #{node = Rec, descends = true}
-        (let R1: (k: #NatType) -> Type =
-            (k2: #NatType) => #{goal = Type} match k2 | 0 => {} | j + 1 => {#{node = StructType} /B(), R2(j)} end
-        and R2: (k3: #NatType) -> Type =
-            (k4: #NatType) =>
-                #{goal = Type} match k4 | 0 => {} | j2 + 1 => #{node = InductType} /Opt(R1(j2)) end;
-        ${held}(n)),
-}
-"#;
 
 // A record is held to what the member it calls reaches, and to nothing another member of the group does. `curios`'s `tests::rules::eta` puts the same records to the elaborator under this name. Rename both or neither.
 #[test]
 fn a_record_holding_one_member_of_a_recursion_is_read_by_that_member() {
     for (held, refused) in [("R1", vec![global("B")]), ("R2", vec![])] {
         assert_eq!(
-            holding_themselves(&fill!(HOLDING_ONE_MEMBER, held)),
+            holding_themselves(&fill!(
+                "${recursion}struct /B: pub Type { n: #NatType, g: /${held}(#{node = StructType} /B(), n) }",
+                recursion = fill!(TWO_MEMBERS, answered = "{X, /R2(X, j)}"),
+                held
+            )),
             refused,
             "{held}"
         );
     }
 }
 
-/// `count` records of one group over a type parameter, each holding a call of a recursion whose `R1` answers `${answered}`, `${others}` in it every other record at the parameter, and `R2` answers `R1` under a family alone.
-fn holding_calls_that_name_each_other(count: usize, held: &str, answered: &str) -> String {
+/// `/R1(X, k)` and `/R2(X, k)`: `/R1` answers `${answered}` past nought, `X` what it is handed, and `/R2` answers `/R1` under a family alone.
+const TWO_MEMBERS: &str = r#"
+#{descends = true}
+let /R1: (X: Type, k: #NatType) -> Type =
+    (X: Type, k2: #NatType) =>
+        #{goal = Type} match k2 | 0 => {} | j + 1 => ${answered} end
+and /R2: (X: Type, k3: #NatType) -> Type =
+    (X: Type, k4: #NatType) =>
+        #{goal = Type} match k4 | 0 => {} | j2 + 1 => #{node = InductType} /Opt(/R1(X, j2)) end;
+"#;
+
+/// `count` records of one recursion over a type parameter, each holding a call of `/${held}` handed every other record at the parameter.
+fn holding_calls_that_name_each_other(count: usize, held: &str) -> String {
     (0..count)
         .map(|own| {
             let others = (0..count)
                 .filter(|other| *other != own)
-                .map(|other| fill!("#{node = StructType} /S${other}(X), ", other))
-                .collect::<String>();
-            let answered = fill!(answered, others);
+                .map(|other| fill!("#{node = StructType} /S${other}(X)", other))
+                .collect::<Vec<_>>()
+                .join(", ");
             fill!(
-                r#"struct /S${own}(X: Type): pub Type {
-    n: #NatType,
-    g:
-        #{node = Rec, descends = true}
-        (let R1: (k: #NatType) -> Type =
-            (k2: #NatType) => #{goal = Type} match k2 | 0 => {} | j + 1 => ${answered} end
-        and R2: (k3: #NatType) -> Type =
-            (k4: #NatType) =>
-                #{goal = Type} match k4 | 0 => {} | j2 + 1 => #{node = InductType} /Opt(R1(j2)) end;
-        ${held}(n)),
-}"#,
+                "struct /S${own}(X: Type): pub Type {\n    n: #NatType,\n    g: /${held}({${others}}, n),\n}",
                 own,
-                answered,
                 held,
+                others
             )
         })
         .collect::<Vec<_>>()
         .join("\nand ")
 }
 
-// Records that each lead to every other are read together, each climbed again only where what is known of another rose, and not once inside each climb of each other: twenty are judged, held to nothing where what they call names no record, and refused where it names them all. So are they where a group written inside `R1` names them and leads back to it: a group written under a binder is one group at every climb of the group around it. `curios`'s `tests::rules::eta` puts the same records to the elaborator under this name. Rename both or neither.
+// Records that each lead to every other are read together, each climbed again only where what is known of another rose, and not once inside each climb of each other: twenty are judged, held to nothing where what they call names no record, and refused where it names them all. `curios`'s `tests::rules::eta` puts the same records to the elaborator under this name. Rename both or neither.
 #[test]
 fn records_that_each_name_every_other_are_judged_together() {
-    let nested = "#{node = Rec, descends = true} (let H: (m: #NatType) -> Type = (m2: #NatType) => #{goal = Type} match m2 | 0 => {} | l + 1 => {${others}R1(j), H(l)} end; H(j))";
-    for answered in ["{${others}R2(j)}", nested] {
-        for (held, refused) in [("R2", vec![]), ("R1", vec![global("S0")])] {
-            assert_eq!(
-                holding_themselves(&holding_calls_that_name_each_other(20, held, answered)),
-                refused,
-                "{held}: {answered}"
-            );
-        }
+    let recursion = fill!(TWO_MEMBERS, answered = "{X, /R2(X, j)}");
+    for (held, refused) in [("R2", vec![]), ("R1", vec![global("S0")])] {
+        let records = holding_calls_that_name_each_other(20, held);
+        assert_eq!(
+            holding_themselves(&fill!("${recursion}${records}", recursion, records)),
+            refused,
+            "{held}"
+        );
     }
 }

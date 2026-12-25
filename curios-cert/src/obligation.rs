@@ -103,7 +103,7 @@ impl<'g> Totals<'g> {
         }
     }
 
-    /// Classify a judged `item`, recording a verdict for every name it declares: what it reaches outside itself not known to terminate is `outside` ([`Totals::outside`]), and `unfounded` says whether its recursion does not descend — its group does not, or a definition it holds encloses a group that does not, as its check found.
+    /// Classify a judged `item`, recording a verdict for every name it declares: what it reaches outside itself not known to terminate is `outside` ([`Totals::outside`]), and `unfounded` says whether its recursion does not descend.
     ///
     /// A former and a constructor are `Total`, each being made of an entry the walk accepted. A definition is `Unfounded` where the item's recursion is, a sibling reaching the loop through the group's own spelling as readily as by its name; `Partial` where it is closed over a name of `outside` ([`Definition::closed_over`](curios_core::Definition::closed_over)); and the item's definitions are then closed over one another. `refused` says the item's check refused it, and a proof is then closed over what it mentions, no check vouching for it.
     pub fn classify(
@@ -172,7 +172,7 @@ fn close(verdicts: &mut [Totality], siblings: &[Vec<usize>]) {
     }
 }
 
-/// Type totality and proof totality over the positions one item's check recorded: each must reach nothing its obligation holds partial, and must not be partial in itself — enclose no group that does not descend, as the walk noted where it typed one.
+/// Type totality and proof totality over the positions one item's check recorded: each must reach nothing its obligation holds partial.
 ///
 /// A proof reaches the definitions not known to terminate that it reaches as the checkers reduce it ([`reached_as_reduced`]), read so only where it names one, and a type only `own`'s, the names of the item whose check recorded it, where one does not descend: a finished declaration whose recursion does not descend unfolds to nothing ([`define_as_stated`](crate::define_as_stated)), so a type naming it reaches nothing that loops.
 pub fn check_positions(
@@ -193,23 +193,15 @@ pub fn check_positions(
                 }
                 Erased::Proof => partial(certifier, name),
             });
-        // A proof is read as the checkers reduce it, where it names a definition not known to terminate, and by the first it names where it is partial in itself, a group it encloses that does not descend unfolding without end; a budget spent reading it refuses the item for the budget.
+        // A proof is read as the checkers reduce it, where it names a definition not known to terminate; a budget spent reading it refuses the item for the budget.
         let reached = match (position.erased, written) {
-            (Erased::Proof, Some(_)) if !position.encloses_partial => {
-                reached_as_reduced(certifier, &position.term, &partial)?
-            }
+            (Erased::Proof, Some(_)) => reached_as_reduced(certifier, &position.term, &partial)?,
             (_, written) => written,
         };
         if let Some(reached) = reached {
             return Err(Error::NotTotal {
                 erased: position.erased,
-                reached: Some(reached),
-            });
-        }
-        if position.encloses_partial {
-            return Err(Error::NotTotal {
-                erased: position.erased,
-                reached: None,
+                reached,
             });
         }
     }

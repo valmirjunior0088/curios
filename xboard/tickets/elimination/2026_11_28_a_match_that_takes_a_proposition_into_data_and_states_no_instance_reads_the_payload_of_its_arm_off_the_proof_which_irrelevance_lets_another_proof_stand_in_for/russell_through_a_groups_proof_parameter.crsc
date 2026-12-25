@@ -7,6 +7,27 @@ induct /TEq: (a: #{level = u} Type, b: #{level = u} Type) -> pub #{level = u + 1
 | trefl(@c: #{level = u} Type): (c, c)
 end
 
+#{universe_context = {parameter_count = 2, constraints = [u + 1 <= v]}, node = Rec, descends = true}
+let /g: (
+    q:
+        #{node = InductType, universes = {levels = [v]}}
+        /TEq()(#{level = u} Type, #{level = u} Type),
+    k: #NatType,
+) -> #{level = v} Type =
+    (
+        q:
+            #{node = InductType, universes = {levels = [v]}}
+            /TEq()(#{level = u} Type, #{level = u} Type),
+        k: #NatType,
+    ) =>
+        #{goal = #{level = v} Type}
+        match k
+        | 0 =>
+            #{goal = #{level = v} Type, cases = {family = /TEq}}
+            match q | trefl(@C) => C end
+        | j + 1 => (#{universes = {levels = [u, v]}} /g)(q, j)
+        end;
+
 #{universe_context = {parameter_count = 2, constraints = [u + 1 <= v]}}
 let /m: (
     p:
@@ -19,29 +40,7 @@ let /m: (
             #{node = InductType, universes = {levels = [v]}}
             /TEq()(#{level = u} Type, #{level = u} Type),
         n: #NatType,
-    ) =>
-        (
-            #{node = Rec, descends = true}
-            (let g: (
-                q:
-                    #{node = InductType, universes = {levels = [v]}}
-                    /TEq()(#{level = u} Type, #{level = u} Type),
-                k: #NatType,
-            ) -> #{level = v} Type =
-                (
-                    q:
-                        #{node = InductType, universes = {levels = [v]}}
-                        /TEq()(#{level = u} Type, #{level = u} Type),
-                    k: #NatType,
-                ) =>
-                    #{goal = #{level = v} Type}
-                    match k
-                    | 0 =>
-                        #{goal = #{level = v} Type, cases = {family = /TEq}}
-                        match q | trefl(@C) => C end
-                    | j + 1 => g(q, j)
-                    end;
-            g))(p, n);
+    ) => (#{universes = {levels = [u, v]}} /g)(p, n);
 
 let /lowered: (
     n: #NatType,

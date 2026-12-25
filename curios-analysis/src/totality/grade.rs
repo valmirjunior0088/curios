@@ -18,13 +18,6 @@ use {
 /// How a binder stands to the parameters of the member whose body holds it, each parameter it is graded against beside the relation it bears to it: what a summary hands a lambda's binder ([`binder_bounds`]).
 pub type Standing = Vec<(Free, Size)>;
 
-/// Whether shape reading may force `term`.
-///
-/// [`forceable`] answers the two halves every analysis on this seam shares — whether the head could move, and whether the term is closed enough to reduce. This adds totality's own, and it is what bounds the read in place of a step count: **a term that holds a group is not read.** While a recursion is graded, a group whose totality is undecided stands for nothing: the group graded is opened over names no driver defines ([`open_parts`](super::open_parts)), and so is a group its bodies hold where the walk enters them, but a group written in a term a size is read through is one nothing has classified yet, which forcing the term would unfold, without end where it does not descend. One reached by unfolding a definition descends, since an item that encloses a group that does not descend is filed `Unfounded` and defined with no value, so the read stops on its own terms and never by spending the budget.
-fn readable(term: &Term) -> bool {
-    forceable(term) && !term.has_group()
-}
-
 /// How deep a refinement chain may be expanded.
 ///
 /// Each nested `match` on a binder introduced by an outer arm adds one level, so this is generous. It exists only so a pathological or cyclic refinement map cannot loop.
@@ -770,7 +763,7 @@ impl<'a, D: Driver> Grader<'a, D> {
 
     /// Read a term as a constructor tree.
     ///
-    /// A constructor, a free-monoid layer, and a recognised arithmetic decrease read directly; everything else goes to [`Grader::unfolded_shape`], which sees through the definitions standing between a term and its shape. That fallback carries most of what the size order knows — an operator resolves a witness, so even `n - 1` reaches here as a projection — and it is not bounded by a step count; see [`readable`] for what bounds it instead.
+    /// A constructor, a free-monoid layer, and a recognised arithmetic decrease read directly; everything else goes to [`Grader::unfolded_shape`], which sees through the definitions standing between a term and its shape. That fallback carries most of what the size order knows — an operator resolves a witness, so even `n - 1` reaches here as a projection — and it is not bounded by a step count; see [`Grader::unfolded_shape`] for what bounds it instead.
     ///
     /// Each term is read once ([`Grader::read`]): a binder is looked up as it stands, and anything else is remembered.
     pub fn shape_of(&mut self, term: &Term) -> Result<Shape, D::Error> {
@@ -964,11 +957,11 @@ impl<'a, D: Driver> Grader<'a, D> {
     ///
     /// Definitions stand between a term and its constructor shape, and no enumeration of *which* closes the set: witness projections (an operator resolves a witness, so `n - 1` arrives as `(w).0(n, 1)`), `/sys` intrinsic wrappers and ordinary definitions all do. Unfolding is uniform over all of them because δ and β preserve meaning: a decrease visible after unfolding is a decrease in the term's value.
     ///
-    /// There is no step count. Termination rests on what this pass is handed rather than on a budget: every walk that grades a call has typed the terms it reads before asking — the discovery walk runs after the bodies are checked, and the certifier grades a call once its arguments are — positivity refuses a negative occurrence, and the universe hierarchy refuses `Type : Type` — so a well-typed rec-free term normalizes. [`readable`] keeps `rec` out, and the checker's own reduction budget remains the backstop for anything that still fails to settle: the force is a [`Probe`], so a term with no reading is opaque and the budget's refusal propagates as the analysis's own.
+    /// There is no step count. Termination rests on what this pass is handed rather than on a budget: every walk that grades a call has typed the terms it reads before asking — the discovery walk runs after the bodies are checked, and the certifier grades a call once its arguments are — positivity refuses a negative occurrence, and the universe hierarchy refuses `Type : Type` — so a well-typed term normalizes, a recursion not shown to end being held under its name with nothing to unfold to and the members of the one under grading being names no driver defines. The checker's own reduction budget remains the backstop for anything that still fails to settle: the force is a [`Probe`], so a term with no reading is opaque and the budget's refusal propagates as the analysis's own.
     ///
     /// A count here would bound *re-entries* rather than unfoldings: [`Driver::force`] is a full weak-head normalization, so it walks an entire forwarder chain in one call. The stated condition above is what bounds the read instead, and no verdict in the corpus depends on a number.
     fn unfolded_shape(&mut self, term: &Term) -> Result<Shape, D::Error> {
-        if !readable(term) {
+        if !forceable(term) {
             return Ok(Shape::Opaque);
         }
         let Some(reduced) = self.driver.force_graded(term).probed()? else {
@@ -1003,8 +996,8 @@ impl<'a, D: Driver> Grader<'a, D> {
                 continue;
             }
             let at_zero = scrutinee.substitute(&same);
-            // Not [`readable`]'s gate, whose [`forceable`] reads an intrinsic as weak-head normal, as a builder leaves one: zero put for an operand makes a redex no builder folded, `NatEql(0, 0)`, so the scrutinee is forced whatever its head, under the rest of the gate.
-            if at_zero.reach() != 0 || at_zero.has_group() {
+            // Not [`forceable`]'s gate, which reads an intrinsic as weak-head normal, as a builder leaves one: zero put for an operand makes a redex no builder folded, `NatEql(0, 0)`, so the scrutinee is forced whatever its head, where it is closed enough to reduce.
+            if at_zero.reach() != 0 {
                 continue;
             }
             let Some(reduced) = self.driver.force_graded(&at_zero).probed()? else {

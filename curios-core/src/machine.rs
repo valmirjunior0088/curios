@@ -33,8 +33,8 @@
 use {
     super::{
         Apply, Argument, Atom, Bound, Carrier, Cases, Cost, Exhaustion, Field, Free, FreeMonoid,
-        Func, Global, Hearing, Intrinsic, Layer, LetBinding, Many, Match, Mention, Proj, Rec,
-        RecGroup, ReduceError, Reducer, Scope, Subterm, Telescope, Term, Universes, eta_head,
+        Func, Global, Hearing, Instance, Intrinsic, Layer, LetBinding, Many, Match, Member,
+        Mention, Proj, ReduceError, Reducer, Scope, Subterm, Telescope, Term, Universes, eta_head,
         instantiate_universes, project_literal, reduce_intrinsic, settled, switch_arm,
     },
     crate::{Build, Foreign},
@@ -169,12 +169,8 @@ impl ClosedMemo {
         }
     }
 
-    /// Remember `value` as what `key` evaluates to at `demand`, in the life the two give the answer. A value that is not [`its_own_forced_form`] is remembered nowhere, since [`ClosedMemo::remembered`] reads the plain table for a forced probe too and there is no demand such a value could be filed under safely.
-    fn remember(&mut self, key: Term, value: Term, demand: Demand) {
-        if !its_own_forced_form(&value) {
-            return;
-        }
-
+    /// File `value` as what `key` evaluates to at `demand`, in the life the two give the answer ([`remember`]).
+    fn file(&mut self, key: Term, value: Term, demand: Demand) {
         let answers = match lasting(&key) && lasting(&value) {
             true => &mut self.lasting,
             false => &mut self.scoped,
@@ -189,8 +185,15 @@ impl ClosedMemo {
 /// Whether `value`, produced at [`Demand::Whnf`], is its own forced form: true of every weak-head value but a folded recursive spelling, since forcing only unfolds recursive heads.
 ///
 /// **One rule, read everywhere a plain answer could reach a forced reader.** The [`ClosedMemo`] files no value this declines, because `remembered` reads the plain table for a forced probe too; a caller reads it to size that write's charge, so nothing is charged for a write that will not happen; and the [`Tap`] reads it to decide whether an operand produced plainly may answer a fold that forces. Stated once because the three are the same fact: a forced reader may be handed a plain answer exactly where forcing would have changed nothing.
-fn its_own_forced_form(value: &Term) -> bool {
-    !value.is_folded()
+fn its_own_forced_form<H: Reducer>(host: &H, value: &Term) -> bool {
+    host.called_member(value).is_none()
+}
+
+/// Remember `value` as what `key` evaluates to at `demand`, in the life the two give the answer. A value that is not [`its_own_forced_form`] is remembered nowhere, since [`ClosedMemo::remembered`] reads the plain table for a forced probe too and there is no demand such a value could be filed under safely.
+fn remember<H: ClosedHost>(host: &mut H, key: Term, value: Term, demand: Demand) {
+    if its_own_forced_form(host, &value) {
+        host.closed_memo().file(key, value, demand);
+    }
 }
 
 /// Whether an answer about `term` can be the definition store's alone: it names no local, no metavariable and no universe metavariable. A host may rewrite a level or unwind a solution in place, and reads a local through its scope, so an answer naming none of them is one no change of scope reaches.
@@ -229,7 +232,7 @@ pub fn value_former(term: &Term) -> bool {
     )
 }
 
-/// How far the caller wants the focus taken: [`Demand::Whnf`] is the plain reducer contract, where a folded recursive application is its own normal form; [`Demand::Forced`] is the eliminator's, where a `rec` head unfolds because a value is required.
+/// How far the caller wants the focus taken: [`Demand::Whnf`] is the plain reducer contract, where a folded recursive application is its own normal form; [`Demand::Forced`] is the eliminator's, where a recursive call unfolds because a value is required.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Demand {
     Whnf,
@@ -319,7 +322,7 @@ enum Frame {
     RecBody {
         params: Vec<Argument>,
         folded: Term,
-        group: RecGroup,
+        member: Member,
     },
     /// An application whose head is itself a folded call — a member whose result is a function, applied past its own parameters, or a field of the record it answers — waiting for that call's forced value to apply its own arguments to, under a [`Frame::RecGuard`] for the whole call.
     Spine {
@@ -329,7 +332,7 @@ enum Frame {
     /// The restuck test of `force`, one guard a call it unfolds: a reduct that is still neutral — a match, a variable, a metavariable, a projection, or an application no unfolding opens — and still mentions the group is answered with the guard's call. A later call's guard is met first and a folded call passes every guard as it stands, so what a chain of calls answers is the last whose group its reduct mentions, as the recursive strategy keeps it.
     RecGuard {
         folded: Term,
-        group: RecGroup,
+        member: Member,
     },
     /// A match waiting for its scrutinee.
     MatchK {
@@ -399,7 +402,7 @@ impl<H: Reducer> Reducer for Tap<'_, H> {
         let Some(value) = self.values.get(&term) else {
             return self.host.reduce_forced(term);
         };
-        if its_own_forced_form(value) {
+        if its_own_forced_form(&*self.host, value) {
             return Ok(value.clone());
         }
         match self.forced.get(&term) {
@@ -410,6 +413,10 @@ impl<H: Reducer> Reducer for Tap<'_, H> {
                 Err(ReduceError::exhausted(0, Cost::term(0)))
             }
         }
+    }
+
+    fn member(&self, name: &Global, universes: &Universes) -> Option<Member> {
+        self.host.member(name, universes)
     }
 
     fn spend(&mut self, cost: Cost) -> Result<(), ReduceError> {
@@ -520,11 +527,6 @@ impl Machine {
     ) -> Result<Step, ReduceError> {
         host.spend(Cost::STEP)?;
 
-        // A projection is the fixed point of `rec` unfolding: opening its tail yields the same term, so at a plain demand it *is* its own weak-head form, decided from the shape.
-        if matches!(demand, Demand::Whnf) && term.as_rec_proj().is_some() {
-            return Ok(Step::Value(term));
-        }
-
         // A weak-head value is its own answer, handed back as the node it was given and asked of no table.
         if weak_head_value(&term) {
             return Ok(Step::Value(term));
@@ -535,9 +537,15 @@ impl Machine {
             return Ok(Step::Value(value.clone()));
         }
 
-        // The forced demand steps into the member's body, and the value is remembered under the projection so a recursive member's body is opened and eta-probed once rather than once per call.
-        if let Some((group, index)) = term.as_rec_proj() {
-            let Some(body) = group.member_unfolding(index) else {
+        // A member's name is its own weak-head form, and a forced demand steps into its body, the value remembered under the name so a member's body is opened and eta-probed once rather than once per call.
+        if let Subterm::Instance(Instance { name, universes }) = &*term
+            && let Some(member) = host.member(name, universes)
+        {
+            let body = match demand {
+                Demand::Whnf => None,
+                Demand::Forced => member.unfolding(),
+            };
+            let Some(body) = body else {
                 return Ok(Step::Value(term));
             };
             let key = term.clone();
@@ -632,12 +640,6 @@ impl Machine {
                 )
             }
 
-            Subterm::Rec(rec) => match demand {
-                // A `rec` block is weak-head normal; only a demand for its value opens the tail.
-                Demand::Whnf => Ok(Step::Value(Term::from(Subterm::Rec(rec)))),
-                Demand::Forced => Ok(Step::Eval(unfold_rec(host, rec)?, Demand::Forced)),
-            },
-
             Subterm::Intrinsic(intrinsic) => {
                 // The operands the operation computes with, and not the proof of its bound: no fold reads it ([`Intrinsic::bound`]), and forced, a certificate that is a lemma proved by induction runs its induction at every closed call.
                 let mut operands = Vec::new();
@@ -719,8 +721,7 @@ impl Machine {
                         // Remember the probe's negative outcome under the function itself, so a body reached again — a plain definition's, unfolded at every call — pays the eta probe once.
                         let value = Term::from(Subterm::Func(func));
                         host.spend(Cost::buffer(2))?;
-                        host.closed_memo()
-                            .remember(value.clone(), value.clone(), Demand::Whnf);
+                        remember(host, value.clone(), value.clone(), Demand::Whnf);
                         Ok(Step::Value(value))
                     }
                 }
@@ -742,12 +743,14 @@ impl Machine {
                 demand,
                 memo_key,
             } => {
-                // Recorded once here, for every shape the head turns out to have, rather than by each arm below deciding for itself. Deferring the decision to the arms would rest on two grounds, and only one holds: a folded spelling must indeed never be served to a demand that would unfold it, which [`Frame::Memo`] itself enforces by refusing to record a rec-shaped value — but *a member selection's calls never repeat within a run* is false. `let (a, b) = go(…)` is projection sugar, so one call is demanded once per component, and with the recursive arm left unrecorded each level would double the work: a recursion returning a pair would cost exponentially more than its single-value twin.
+                // Recorded once here, for every shape the head turns out to have, rather than by each arm below deciding for itself. Deferring the decision to the arms would rest on two grounds, and only one holds: a folded spelling must indeed never be served to a demand that would unfold it, which [`Frame::Memo`] itself enforces by refusing to record a recursive call — but *a member's calls never repeat within a run* is false. `let (a, b) = go(…)` is projection sugar, so one call is demanded once per component, and with the recursive arm left unrecorded each level would double the work: a recursion returning a pair would cost exponentially more than its single-value twin.
                 if let Some(key) = memo_key {
                     self.push(host, Frame::Memo { key, demand })?;
                 }
 
-                if value.as_rec_proj().is_some() {
+                if let Subterm::Instance(Instance { name, universes }) = &*value
+                    && let Some(member) = host.member(name, universes)
+                {
                     return match demand {
                         // A folded recursive application is the canonical weak-head normal form.
                         Demand::Whnf => Ok(Step::Value(Term::from(Subterm::Apply(Apply {
@@ -755,14 +758,12 @@ impl Machine {
                             arguments,
                         })))),
                         Demand::Forced => {
-                            let (group, index) = value.as_rec_proj().expect("checked above");
-                            let (group, index) = (group.clone(), index);
                             let params = arguments.clone();
                             let folded = Term::from(Subterm::Apply(Apply {
                                 head: value,
                                 arguments,
                             }));
-                            let Some(body) = group.member_unfolding(index) else {
+                            let Some(body) = member.unfolding() else {
                                 return Ok(Step::Value(folded));
                             };
                             self.push(
@@ -770,7 +771,7 @@ impl Machine {
                                 Frame::RecBody {
                                     params,
                                     folded,
-                                    group,
+                                    member,
                                 },
                             )?;
                             Ok(Step::Eval(body, Demand::Forced))
@@ -778,36 +779,23 @@ impl Machine {
                     };
                 }
 
+                let called = host.called_member(&value);
                 match Term::unwrap_or_clone(value) {
-                    // `expose_rec_tail`: a `rec` block at an application head strips to its tail even under plain reduction.
-                    Subterm::Rec(rec) => {
-                        // The memo frame is already on the stack from this frame's entry, so the re-pushed head carries no key of its own — one record per application, whatever chain of heads it strips through.
-                        self.push(
-                            host,
-                            Frame::Head {
-                                arguments,
-                                demand,
-                                memo_key: None,
-                            },
-                        )?;
-                        Ok(Step::Eval(unfold_rec(host, rec)?, Demand::Whnf))
-                    }
                     Subterm::Func(Func { telescope, .. }) if telescope.len() == arguments.len() => {
                         self.beta(host, telescope, arguments, demand)
                     }
                     // A head evaluated at the plain demand comes back a folded call when the application is a member's call applied past its own parameters, or a field of the record it answers ([`Subterm::inward`]). A forced demand reaches through it, as the strategies' `unfold_rec_apply` does: force the call, and apply what it becomes to these arguments, the whole call kept where it restuck. A plain demand stops at a folded spine, its normal form; a folded field applied is the rest of its projection's demand ([`Frame::ProjK`]), and is forced at either.
                     head if (matches!(demand, Demand::Forced)
                         || matches!(head, Subterm::Proj(_)))
-                        && head.called_member().is_some() =>
+                        && called.is_some() =>
                     {
+                        let member = called.expect("checked above");
                         let head = Term::from(head);
-                        let (group, _) = head.called_member().expect("checked above");
-                        let group = group.clone();
                         let folded = Term::from(Subterm::Apply(Apply {
                             head: head.clone(),
                             arguments: arguments.clone(),
                         }));
-                        self.push(host, Frame::RecGuard { folded, group })?;
+                        self.push(host, Frame::RecGuard { folded, member })?;
                         self.push(host, Frame::Spine { arguments, demand })?;
                         Ok(Step::Eval(head, Demand::Forced))
                     }
@@ -832,19 +820,19 @@ impl Machine {
             Frame::RecBody {
                 params,
                 folded,
-                group,
+                member,
             } => match Term::unwrap_or_clone(value) {
                 Subterm::Func(Func { telescope, .. }) if telescope.len() == params.len() => {
-                    self.push(host, Frame::RecGuard { folded, group })?;
+                    self.push(host, Frame::RecGuard { folded, member })?;
                     self.beta(host, telescope, params, Demand::Forced)
                 }
                 // The member's body did not expose a saturated function: the folded spelling stays the normal form, exactly as `force` keeps it.
                 _ => Ok(Step::Value(folded)),
             },
 
-            Frame::RecGuard { folded, group } => {
+            Frame::RecGuard { folded, member } => {
                 // An application reaching here is one no unfolding opened, which `force` reads as stuck as it reads a match on a variable: `g(member(2))` under an opaque `g` is the folded `member(3)` under both. A folded call is what a later guard kept, or a call nothing unfolds: what this one unfolded to is past its match, so it is kept too.
-                let neutral = !value.is_folded()
+                let neutral = host.called_member(&value).is_none()
                     && matches!(
                         &*value,
                         Subterm::Match(_)
@@ -855,7 +843,7 @@ impl Machine {
                             | Subterm::Apply(_)
                     );
 
-                match neutral && value.mentions_rec_member(&group) {
+                match neutral && member.recursion().is_named_by(&value) {
                     true => Ok(Step::Value(folded)),
                     false => Ok(Step::Value(value)),
                 }
@@ -869,14 +857,7 @@ impl Machine {
 
             Frame::ProjK { field, demand } => {
                 // A folded call projected is a demand on the call's whole path, as the strategies' `force` reads one: forced, read at the slot, and kept where the path got anywhere ([`Frame::RecGuard`]). At the plain demand a function the field holds stays the folded projection, the call it is a part of not yet applied.
-                if value.is_folded() {
-                    let group = match value.called_member() {
-                        Some((group, _)) => group.clone(),
-                        None => match &*value {
-                            Subterm::Rec(rec) => rec.group().clone(),
-                            _ => unreachable!("a folded spelling is a call or a `rec`"),
-                        },
-                    };
+                if let Some(member) = host.called_member(&value) {
                     let folded = Term::from(Subterm::Proj(Proj {
                         head: value.clone(),
                         field: field.clone(),
@@ -889,7 +870,7 @@ impl Machine {
                             },
                         )?;
                     }
-                    self.push(host, Frame::RecGuard { folded, group })?;
+                    self.push(host, Frame::RecGuard { folded, member })?;
                     self.push(host, Frame::ProjPath { field })?;
 
                     return Ok(Step::Eval(value, Demand::Forced));
@@ -925,9 +906,9 @@ impl Machine {
 
             Frame::Memo { key, demand } => {
                 // One entry of two `Term` handles, on the buffer row, charged before the write and only where there will be one — what is recorded at all is [`ClosedMemo::records`]'s, which [`ClosedMemo::remember`] holds to whatever a caller charged.
-                if its_own_forced_form(&value) {
+                if its_own_forced_form(host, &value) {
                     host.spend(Cost::buffer(2))?;
-                    host.closed_memo().remember(key, value.clone(), demand);
+                    host.closed_memo().file(key, value.clone(), demand);
                 }
 
                 Ok(Step::Value(value))
@@ -1057,11 +1038,11 @@ impl Machine {
         let Fold { key, demand, .. } = fold;
         let value = key.rebuilt(answer?);
         // Two entries of two `Term` handles each, on the buffer row, charged before they are made and only where there will be any. The self-entry is what makes a *rebuilt* neutral — a chain link — recognizable as already evaluated when it comes back around as somebody's operand. A fold whose result is a folded recursive spelling records neither, which the operands being produced at the plain demand now makes reachable.
-        if its_own_forced_form(&value) {
+        if its_own_forced_form(host, &value) {
             host.spend(Cost::buffer(4))?;
             let memo = host.closed_memo();
-            memo.remember(value.clone(), value.clone(), Demand::Whnf);
-            memo.remember(key, value.clone(), Demand::Whnf);
+            memo.file(value.clone(), value.clone(), Demand::Whnf);
+            memo.file(key, value.clone(), Demand::Whnf);
 
             return Ok(Step::Value(value));
         }
@@ -1247,15 +1228,6 @@ impl Machine {
             }
         }
     }
-}
-
-/// Open a `rec` group's tail over its members, a pure binder operation charged as both hosts' spelling of the same step is ([`Cost::unfolding`]).
-fn unfold_rec<H: Reducer>(host: &mut H, rec: Rec) -> Result<Term, ReduceError> {
-    let members = rec.group().members();
-    host.spend(Cost::unfolding(members.len() as u64))?;
-    let refs = members.iter().collect::<Vec<_>>();
-
-    Ok(rec.tail().open(&refs))
 }
 
 #[cfg(test)]

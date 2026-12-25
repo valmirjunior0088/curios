@@ -51,7 +51,7 @@ fn a_recursion_answering_a_type_of_which_no_value_is_built_is_refused_by_its_nam
         assert!(
             refuses(&verdicts, Some("loop"), |error| matches!(
                 error,
-                Error::NoValue { member: Some(member), .. } if *member == global("loop")
+                Error::NoValue { member, .. } if *member == global("loop")
             )),
             "{answer}: {verdicts:?}"
         );

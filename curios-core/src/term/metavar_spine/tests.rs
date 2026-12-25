@@ -24,7 +24,6 @@ fn a_spine_holds_the_facts_of_its_entries() {
 
     assert_eq!(spine.reach(), 3);
     assert_eq!(spine.newest_local(), Some(4));
-    assert!(!spine.has_group());
     assert!(!spine.has_universe_meta());
 
     // Rewriting the one entry that reached past the spine and the newest local leaves the older local the newest.

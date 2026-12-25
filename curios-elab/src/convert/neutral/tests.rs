@@ -2,11 +2,12 @@
 
 use {
     crate::convert::test_support::*,
-    crate::*,
+    crate::{test_support::hold, *},
     curios_core::{
-        Build, DefinitionKind, Free, Intrinsic, RecGroup, RecMember, Term, Universes,
+        Build, Free, Intrinsic, RecGroup, RecMember, Recursion, Term, Universes,
         test_support::BuildMatch,
     },
+    std::rc::Rc,
 };
 
 /// A name opened again is read at its innermost type while that stands, and at the one before once it is closed.
@@ -73,16 +74,11 @@ fn a_slot_of_a_recursive_members_call_is_typed() {
     let pairs = nominal("Pairs");
     let group = RecGroup::closing(vec![RecMember {
         label: member,
-        type_: type_.clone(),
+        type_,
         body,
     }])
     .stating(true);
-    context.define_declaring(
-        &pairs,
-        &type_,
-        &Term::rec_proj(group, 0),
-        &DefinitionKind::Authored,
-    );
+    hold(&mut context, &Recursion::new(Rc::from([pairs]), group));
     let mut opened = Opened::default();
     opened.push(
         x,

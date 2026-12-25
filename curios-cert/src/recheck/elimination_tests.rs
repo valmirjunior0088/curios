@@ -425,8 +425,8 @@ fn no_type_position_admits_a_lying_goal() {
             "let /probe: (b: #BoolType) -> {} =\n    (b: #BoolType) =>\n        let y: ${lying} = 0;\n        ();",
         ),
         (
-            "a rec member's declared type",
-            "let /probe: (b: #BoolType) -> {} =\n    (b: #BoolType) =>\n        #{node = Rec, descends = true}\n        (let y: ${lying} = 0;\n        ());",
+            "a recursive member's declared type",
+            "#{node = Rec}\nlet /probe: (b: #BoolType) -> ${lying} =\n    (b: #BoolType) => /probe(b);",
         ),
     ] {
         let verdicts = text_refusals(&fill!(text, lying));

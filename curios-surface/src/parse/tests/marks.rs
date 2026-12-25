@@ -180,7 +180,7 @@ fn a_structures_pattern_writes_a_hidden_field_under_its_mark() {
     else {
         panic!("expected a let");
     };
-    let Pattern::Struct(StructPattern { fields, .. }) = &let_.groups[0].members[0].binder else {
+    let Pattern::Struct(StructPattern { fields, .. }) = &let_.bindings[0].binder else {
         panic!("expected a struct pattern");
     };
     assert_eq!(

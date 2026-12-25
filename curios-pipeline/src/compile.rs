@@ -11,7 +11,7 @@ use {
         About, Candidates, Kind, Location, Qualifier, Report, Said, Style, SyntaxRegistry, recurse,
     },
     curios_core::{
-        Build, Entry, Free, Func, FuncType, Global, Intrinsic, Let, Notation, Places, Program, Rec,
+        Build, Entry, Free, Func, FuncType, Global, Intrinsic, Let, Notation, Places, Program,
         Shaped, Subterm, Term, foreign_produced, wire_term,
     },
     curios_elab::{
@@ -519,7 +519,7 @@ fn reported(
 ) -> CompileError {
     match &verdict.error {
         curios_cert::Error::NoValue { member, type_ } => {
-            let owner = member.or(verdict.name);
+            let owner = Some(*member);
             let reader = Reading {
                 definitions,
                 kept: None,
@@ -536,19 +536,7 @@ fn reported(
                 witnesses: Rc::default(),
                 locals: Rc::default(),
             });
-            let recursion = match (member, verdict.name) {
-                (Some(member), _) => format!("`{}`", reader.symbol(member)),
-                (None, Some(name @ Global::Authored(_))) => {
-                    format!("a recursion in `{}`", reader.symbol(&name))
-                }
-                // A witness is named by the type it is declared at, and the closing term by none.
-                (None, Some(Global::Witness(_)) | None) => format!(
-                    "a recursion in {}",
-                    verdict
-                        .named(definitions, &reader)
-                        .unwrap_or_else(|| unnamed.to_string())
-                ),
-            };
+            let recursion = format!("`{}`", reader.symbol(member));
 
             no_value(&recursion, type_, &reader, Declared { anchors, owner })
         }
@@ -769,12 +757,6 @@ fn executed(term: &Lowered, syntax: &SyntaxRegistry) -> Lowered {
             block.tail().map_body(|tail| executed(tail, syntax)),
         ))),
         // A block whose tail selects a member is that member's occurrence: one term, and so a tail.
-        Node::Core(Subterm::Rec(block)) if block.as_proj().is_none() => {
-            Lowered::from(Subterm::Rec(Rec::new(
-                block.group().clone(),
-                block.tail().map_body(|tail| executed(tail, syntax)),
-            )))
-        }
         Node::Transient(Transient::Bang(bang)) => {
             Lowered::bang(bang.action.clone(), closing(&bang.continuation, syntax))
         }

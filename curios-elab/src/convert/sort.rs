@@ -368,14 +368,12 @@ fn classify_under(
         // A type-valued match (`Lt = match _ | ..` at `Prop`): its sort is its goal — `Prop` when the arms are propositions.
         Subterm::Match(m) => sort_from_universe(context, &m.goal)?,
         // A neutral type (a `Prop` hypothesis, a stuck family application, or a group forcing kept whole, its own tail the stuck form): its synthesized type is its sort, and one whose head has no type in hand is read none.
-        Subterm::Var(_)
-        | Subterm::Instance(_)
-        | Subterm::Apply(_)
-        | Subterm::Proj(_)
-        | Subterm::Rec(_) => match synth_neutral(context, binders, opened, &reduced)? {
-            Some(sort) => sort_from_universe(context, &sort)?,
-            None => return Err(NoSort::Untyped),
-        },
+        Subterm::Var(_) | Subterm::Instance(_) | Subterm::Apply(_) | Subterm::Proj(_) => {
+            match synth_neutral(context, binders, opened, &reduced)? {
+                Some(sort) => sort_from_universe(context, &sort)?,
+                None => return Err(NoSort::Untyped),
+            }
+        }
         Subterm::Sort(Sort { level, .. }) => {
             Sort::type_at(level.succ().map_err(ReduceError::Universe)?)
         }

@@ -8,7 +8,7 @@
 //!
 //! **A judgment that reads the scope lives as long as what it read.** A sort rests on what a reduct does: on the equations in force, which decide what a type reduces to, and on the type each local stands at, since a neutral's sort is read off its binder. So the scoped sorts are cleared where the local-bearing reducts are; and each is filed besides with the binders it rests on — a [`Prefix`] — and answers only while they stand: a name handed in from outside can be assumed again, at another type, once its first binder is closed. Where no equation is in force, a sort rests on the binders its type names and on no other, every question its reading puts to the scope being one of a local it names, so it is filed with them, as far as the innermost of them: a spine whose every level's type names a local of the declaration is classified once, and not again at each reading that opens a scope of its own, as erasure's does. A binder opened since is either minted for the walk, and named by no type read before it, or a name assumed again, which clears the scoped tables where it shadows one standing; and no key names a local bound to a value, a type being filed by value. The erased half of a position at a type is its sort read once more, and filed as the sort is. A local-free type's sort is the declaration's only where no case equation is in force. Classifying one opens binders and reduces what stands beneath them, and an equation answers a term the certifier's conversion holds equal to its scrutinee, which a term naming only a proof the classification opened can be: `g(x)` under the equation of `g(p)`, two proofs of one proposition. So a sort read under an equation is filed with the scope's answers, whatever its type names.
 //!
-//! An inferred type and a check read the same things and are filed the same way: a term naming a local is typed off the binders in scope, under the equations in force. A local-free term typed while a case equation is in force is filed with the scope's answers and not the declaration's, as its sort is — the table declined such a term outright before it kept anything read off the scope, and the stricter filing costs one typing per arm. A typing that closed a group that does not descend is filed so too, whatever its term names: the value such a group stands on is looked for among the locals in scope. And one refusal is theirs alone: a term naming a member of a group whose body is being checked is neither filed nor answered, for the reason [`Certifier::infer_hit`](super::Certifier::infer_hit) gives. And both go where a walk's positions are taken back, refused or aside, and where a read ends, since a hit records none inside its term ([`Memos::discard_typings`]). A comparison's verdict is filed as a typing is, by its type and its two sides, and only where it was reached with no goal in progress assumed.
+//! An inferred type and a check read the same things and are filed the same way: a term naming a local is typed off the binders in scope, under the equations in force. A local-free term typed while a case equation is in force is filed with the scope's answers and not the declaration's, as its sort is — the table declined such a term outright before it kept anything read off the scope, and the stricter filing costs one typing per arm. One refusal is theirs alone: a term naming a member of a group whose body is being checked is neither filed nor answered, for the reason [`Certifier::infer_hit`](super::Certifier::infer_hit) gives. And both go where a walk's positions are taken back, refused or aside, and where a read ends, since a hit records none inside its term ([`Memos::discard_typings`]). A comparison's verdict is filed as a typing is, by its type and its two sides, and only where it was reached with no goal in progress assumed.
 //!
 //! **Each of the two reductions keeps its own answers.** A judgment's reduction may ask the certifier's conversion which terms are one, and plain reduction asks it nothing (`ByValue::plainly`). A term that names a local therefore has a reduct under each, and whatever is read through a reduct — the sort of a type, the verdict of a comparison — is filed by the reduction that read it: each of those tables is a pair, and which of the two answers is chosen here, on the lookup as on the store. A sort and a verdict over local-free terms are filed the same way, since classifying or comparing them opens binders and what is reduced beneath names them. A local-free term's reduct is one table: nothing is asked of a term that names no local, so it is one function of the definition store under both. The typing tables and the erased halves are a judgment's alone, nothing being typed under plain reduction.
 //!
@@ -22,7 +22,7 @@ use {
     super::{Prefix, Sort},
     curios_analysis::{By, Classification, Erased, HeldHeads},
     curios_common::Keyed,
-    curios_core::{Bound, ClosedMemo, RecGroup, Sharing, Term},
+    curios_core::{Bound, ClosedMemo, RecursionAt, Sharing, Term},
     std::{collections::HashMap, hash::Hash, mem, rc::Rc},
 };
 
@@ -51,7 +51,7 @@ impl<K: Eq + Hash, V: Clone> Lives<K, V> {
         }
     }
 
-    /// The remembered answer at `key` under `life`, with the binders it was read under where it was read off the scope: a question whose terms make it the declaration's is asked of the scope's answers as well, where one that read more than its terms is filed ([`filed`]).
+    /// The remembered answer at `key` under `life`, with the binders it was read under where it was read off the scope: a question whose terms make it the declaration's is asked of the scope's answers as well.
     fn get(&self, key: &K, life: Life) -> Option<(Option<Prefix>, V)> {
         let standing = match life {
             Life::Declaration => self.declaration.get(key).map(|value| (None, value.clone())),
@@ -99,8 +99,8 @@ pub struct Aside {
     local_forced: [HashMap<Term, Term>; 2],
     sorts: [HashMap<Term, (Prefix, Sort)>; 2],
     halves: HashMap<Term, (Prefix, Option<Erased>)>,
-    types: HashMap<Term, (Prefix, (Term, bool))>,
-    checked: HashMap<Checked, (Prefix, bool)>,
+    types: HashMap<Term, (Prefix, Term)>,
+    checked: HashMap<Checked, (Prefix, ())>,
     converted: [HashMap<Compared, (Prefix, Converted)>; 2],
     classified: HashMap<Term, Rc<Classification>>,
 }
@@ -129,10 +129,10 @@ pub trait Memo {
     fn store_classification(&mut self, term: Term, classification: Classification);
 
     /// What a climb of `group` found, where it is remembered: `Some(None)` where the group's unfolding is not read.
-    fn held(&self, group: &RecGroup) -> Option<Option<HeldHeads>>;
+    fn held(&self, recursion: &RecursionAt) -> Option<Option<HeldHeads>>;
 
-    /// Remember what a climb of `group`, a group naming no local and holding no metavariable, found, for the rest of the declaration.
-    fn store_held(&mut self, group: RecGroup, held: Option<HeldHeads>);
+    /// Remember what a climb of `recursion`, one naming no local and holding no metavariable, found, for the rest of the declaration.
+    fn store_held(&mut self, recursion: RecursionAt, held: Option<HeldHeads>);
 
     /// The remembered weak-head reduct of `term` at the given entry point, as plain reduction took it where `plain` and as a judgment's did otherwise.
     fn whnf(&self, term: &Term, forced: bool, plain: bool) -> Option<Term>;
@@ -153,24 +153,16 @@ pub trait Memo {
     fn store_half(&mut self, type_: Term, in_arm: bool, prefix: Prefix, half: Option<Erased>);
 
     /// The remembered type of `term`, `in_arm` saying whether a case equation is in force, as [`Memo::sort`] hands back a sort.
-    fn infer(&self, term: &Term, in_arm: bool) -> Option<(Option<Prefix>, (Term, bool))>;
+    fn infer(&self, term: &Term, in_arm: bool) -> Option<(Option<Prefix>, Term)>;
 
     /// Remember `term`'s type, in the table [`Memo::infer`] reads it from under the same `in_arm`.
-    fn store_infer(&mut self, term: Term, in_arm: bool, prefix: Prefix, typed: (Term, bool));
+    fn store_infer(&mut self, term: Term, in_arm: bool, prefix: Prefix, type_: Term);
 
     /// Whether `term` is remembered to check at `expected`: `Some`, with the binders that was read under where it was read off the scope.
-    fn checked(&self, term: &Term, expected: &Term, in_arm: bool)
-    -> Option<(Option<Prefix>, bool)>;
+    fn checked(&self, term: &Term, expected: &Term, in_arm: bool) -> Option<(Option<Prefix>, ())>;
 
-    /// Remember that `term` checks at `expected`, and whether its check closed a group that does not descend.
-    fn store_checked(
-        &mut self,
-        term: &Term,
-        expected: &Term,
-        in_arm: bool,
-        prefix: Prefix,
-        closed: bool,
-    );
+    /// Remember that `term` checks at `expected`.
+    fn store_checked(&mut self, term: &Term, expected: &Term, in_arm: bool, prefix: Prefix);
 
     /// The remembered verdict of comparing `this` with `that` by `by`, as [`Memo::infer`] hands back a type: the one plain reduction reached where `plain`, and a judgment's otherwise.
     fn converted(
@@ -215,8 +207,8 @@ pub trait Memo {
     /// Put back what [`Memo::set_aside`] set aside, where the settlement restores the equations it narrowed: what was remembered under the narrowed ones goes.
     fn hand_back(&mut self, aside: Aside);
 
-    /// Discard the typings read off the scope, and nothing else. Called wherever what the enclosing arms established for the call recorder changes: a group typed inside a term closes under it, so a type or a check remembered on one side of that change does not answer on the other. A reduct and a sort read none of it. Called too where an arm binds a `let`-bound local again: a typing of a term naming it read what it stood for, and a reduct, a sort and a verdict are keyed by value and name none.
-    fn begin_sizes(&mut self);
+    /// Discard the typings read off the scope, and nothing else. Called where an arm binds a `let`-bound local again: a typing of a term naming it read what it stood for, and a reduct, a sort and a verdict are keyed by value and name none.
+    fn begin_binding(&mut self);
 
     /// Discard every remembered type and check, the declaration's and the scope's, and nothing else. Called where a walk's records are taken back (`Certifier::withdraw`), a refused walk's and a walk aside's, and where a read ends (`Certifier::read`), whose typings recorded none: a hit records the position it answers and none inside its term, which the typing it stands for recorded, so a typing remembered there would answer for positions nothing recorded. A reduct, a sort, an erased half and a verdict record nothing.
     ///
@@ -225,7 +217,7 @@ pub trait Memo {
 }
 
 pub struct Memos {
-    /// Weak-head reducts of local-free terms, per entry point: plain, and rec-forced. Free on a hit, and cleared at every declaration boundary — see the module documentation for why those two go together, and for why `whnf` reaches this at every level rather than only at the crate's edge.
+    /// Weak-head reducts of local-free terms, per entry point: plain, and forced. Free on a hit, and cleared at every declaration boundary — see the module documentation for why those two go together, and for why `whnf` reaches this at every level rather than only at the crate's edge.
     whnf: HashMap<Term, Term>,
     forced: HashMap<Term, Term>,
     /// The same two tables for *local-bearing* terms, whose reducts are a function of the definition store **and the case equations in force**. The key cannot carry the second, so the tables live only as long as that set does: [`Memos::begin_equations`] clears them wherever an equation is assumed or retracted, a settlement sets them aside while it withholds some ([`Memos::set_aside`]), and [`Memos::begin_declaration`] clears them with the rest. Within one such span a term's reduct is as fixed as a closed term's is within a declaration, and the web of definitions the index inversion forces at `Eq()(top(n), 0)` — each naming the one before it twice, a local in every one — would be re-derived `2^n` times without exactly this.
@@ -237,10 +229,10 @@ pub struct Memos {
     sorts: [Lives<Term, Sort>; 2],
     /// Which erased half a position at each type belongs to — a type, a proof, or neither — which is its sort read once more: what `Certifier::record_checked` asks at every position it records, so that the question costs one answer per type and not one per position.
     halves: Lives<Term, Option<Erased>>,
-    /// The type inferred for each term: `infer`'s own answer, remembered as the reducts are. A reduct is a graph whose tree can be exponential in its depth, and so is a body read by value, its `let`s unfolded — every line a term over the function's parameters; typing walks what it meets, and remembered by term a subterm shared across that tree is typed once. Free on a hit, as every table's is — see [`Certifier::infer_hit`](super::Certifier::infer_hit) for the terms it is refused. Beside it, whether the typing closed a group that does not descend, which a hit counts again: filed with the typing, it lives as long as the entry does.
-    types: Lives<Term, (Term, bool)>,
-    /// Each term checked, beside the type it was checked at. The rules that introduce a function and a record, and the one that descends a `let`, check a term without inferring it, so a tuple whose two fields are one node is checked against its record once per path unless the check itself is remembered. Only that a term checked is kept, and whether its check closed a group that does not descend: a refusal ends its item's check.
-    checked: Lives<Checked, bool>,
+    /// The type inferred for each term: `infer`'s own answer, remembered as the reducts are. A reduct is a graph whose tree can be exponential in its depth, and so is a body read by value, its `let`s unfolded — every line a term over the function's parameters; typing walks what it meets, and remembered by term a subterm shared across that tree is typed once. Free on a hit, as every table's is — see [`Certifier::infer_hit`](super::Certifier::infer_hit) for the terms it is refused.
+    types: Lives<Term, Term>,
+    /// Each term checked, beside the type it was checked at. The rules that introduce a function and a record, and the one that descends a `let`, check a term without inferring it, so a tuple whose two fields are one node is checked against its record once per path unless the check itself is remembered. Only that a term checked is kept: a refusal ends its item's check.
+    checked: Lives<Checked, ()>,
     /// The verdict of each comparison decided with no pair of heads left apart inside its own unfolding, at its type, with the pairs its derivation unfolded ([`Converted`]): `convert`'s own answer, both ways. Two terms that are equal graphs built apart are compared along every path that reaches a pair of their nodes, and remembered by pair each is compared once. A verdict that left a pair of heads apart is true of the path it was reached on, and is not kept — see `convert`'s `Pairs`. One for each of the two reductions, as the sorts have: a comparison reduces its sides, so a verdict plain reduction reached is not the verdict of a judgment's, which may have asked.
     converted: [Lives<Compared, Converted>; 2],
     /// What the closed machine's runs have answered ([`ClosedMemo`]): a closed term's value is a function of the definition store, as a local-free reduct is, and lives the declaration with them. A memo that remembers nothing keeps one for a run ([`Memo::begin_closed_run`]), which the machine cannot do without: a fold over a neutral accumulator is linear by it.
@@ -249,7 +241,7 @@ pub struct Memos {
     classifications: HashMap<Term, Rc<Classification>>,
     classified: HashMap<Term, Rc<Classification>>,
     /// What a climb of each recursive group found, the group naming no local and holding no metavariable, by the group as generalized (`curios_analysis::held_pairs`): plain reduction of such a group reads the definition store alone, as a local-free reduct does, and lives the declaration with them. Free on a hit, so two instances of a group compared again read the levels the first comparison climbed.
-    held: HashMap<Keyed<RecGroup>, Option<HeldHeads>>,
+    held: HashMap<RecursionAt, Option<HeldHeads>>,
     /// The canonical node of each local-free key the declaration's tables file and ask by ([`Memos::key`]).
     keys: Sharing,
 }
@@ -299,12 +291,12 @@ impl Memo for Memos {
         table.insert(term, Rc::new(classification));
     }
 
-    fn held(&self, group: &RecGroup) -> Option<Option<HeldHeads>> {
-        self.held.get(&Keyed::new(group.clone())).cloned()
+    fn held(&self, recursion: &RecursionAt) -> Option<Option<HeldHeads>> {
+        self.held.get(recursion).cloned()
     }
 
-    fn store_held(&mut self, group: RecGroup, held: Option<HeldHeads>) {
-        self.held.insert(Keyed::new(group), held);
+    fn store_held(&mut self, recursion: RecursionAt, held: Option<HeldHeads>) {
+        self.held.insert(recursion, held);
     }
 
     fn whnf(&self, term: &Term, forced: bool, plain: bool) -> Option<Term> {
@@ -352,45 +344,33 @@ impl Memo for Memos {
         }
     }
 
-    fn infer(&self, term: &Term, in_arm: bool) -> Option<(Option<Prefix>, (Term, bool))> {
+    fn infer(&self, term: &Term, in_arm: bool) -> Option<(Option<Prefix>, Term)> {
         let life = judged(&[term], in_arm)?;
 
         self.types.get(&self.key(term), life)
     }
 
-    fn store_infer(&mut self, term: Term, in_arm: bool, prefix: Prefix, typed: (Term, bool)) {
-        if let Some(life) = filed(judged(&[&term], in_arm), typed.1) {
+    fn store_infer(&mut self, term: Term, in_arm: bool, prefix: Prefix, type_: Term) {
+        if let Some(life) = judged(&[&term], in_arm) {
             let term = self.key(&term);
-            self.types.insert(term, life, prefix, typed);
+            self.types.insert(term, life, prefix, type_);
         }
     }
 
-    fn checked(
-        &self,
-        term: &Term,
-        expected: &Term,
-        in_arm: bool,
-    ) -> Option<(Option<Prefix>, bool)> {
+    fn checked(&self, term: &Term, expected: &Term, in_arm: bool) -> Option<(Option<Prefix>, ())> {
         let life = judged(&[term, expected], in_arm)?;
 
         self.checked
             .get(&Keyed::new((term.clone(), expected.clone())), life)
     }
 
-    fn store_checked(
-        &mut self,
-        term: &Term,
-        expected: &Term,
-        in_arm: bool,
-        prefix: Prefix,
-        closed: bool,
-    ) {
-        if let Some(life) = filed(judged(&[term, expected], in_arm), closed) {
+    fn store_checked(&mut self, term: &Term, expected: &Term, in_arm: bool, prefix: Prefix) {
+        if let Some(life) = judged(&[term, expected], in_arm) {
             self.checked.insert(
                 Keyed::new((term.clone(), expected.clone())),
                 life,
                 prefix,
-                closed,
+                (),
             );
         }
     }
@@ -510,7 +490,7 @@ impl Memo for Memos {
         }
     }
 
-    fn begin_sizes(&mut self) {
+    fn begin_binding(&mut self) {
         self.types.begin_equations();
         self.checked.begin_equations();
     }
@@ -541,14 +521,6 @@ fn judged(terms: &[&Term], in_arm: bool) -> Option<Life> {
             false => Life::Scope,
         },
     )
-}
-
-/// The life a typing is filed under, its terms' ([`judged`]) and `closed` saying whether it closed a group that does not descend: the scope's where it did. Such a group stands on a value of what it answers, which is looked for among the locals in scope ([`witness()`](super::witness())), so its typing read the binders around it whatever its terms name.
-fn filed(life: Option<Life>, closed: bool) -> Option<Life> {
-    match closed {
-        true => life.map(|_| Life::Scope),
-        false => life,
-    }
 }
 
 /// The reductions whose scoped tables a narrowing reaches: plain reduction's alone inside a span of it, and both otherwise.

@@ -6,8 +6,8 @@ use {
     crate::*,
     curios_common::{SyntaxRegistry, test_support::*},
     curios_core::{
-        Applications, Free, Global, InductDecl, Polarity, RecGroup, ReduceError, StructDecl, Term,
-        Variance,
+        Applications, Free, Global, InductDecl, Member, Polarity, RecursionAt, ReduceError,
+        StructDecl, Term, Universes, Variance,
     },
     std::{collections::BTreeMap, convert::Infallible},
 };
@@ -40,6 +40,10 @@ impl Driver for Scope {
 
     fn force_graded(&mut self, term: &Term) -> Result<Term, Self::Error> {
         Ok(term.clone())
+    }
+
+    fn member(&self, _: &Global, _: &Universes) -> Option<Member> {
+        None
     }
 
     fn syntax(&self) -> SyntaxRegistry {
@@ -94,11 +98,11 @@ impl Driver for Scope {
         0
     }
 
-    fn held_kept(&self, _: &RecGroup) -> Option<Option<HeldHeads>> {
+    fn held_kept(&self, _: &RecursionAt) -> Option<Option<HeldHeads>> {
         None
     }
 
-    fn keep_held(&mut self, _: RecGroup, _: Option<HeldHeads>) {}
+    fn keep_held(&mut self, _: RecursionAt, _: Option<HeldHeads>) {}
 
     fn variance(&self, name: &Global, index: usize) -> Variance {
         self.induct_decl(name)
@@ -116,9 +120,9 @@ impl Driver for Scope {
 pub struct Chain(LastCalls);
 
 impl Chain {
-    /// Take `call` for the last unfolded in `group`.
-    pub fn enter(&mut self, group: RecGroup, call: Term) {
-        self.0.enter(group, call);
+    /// Take `call` for the last unfolded in `member`'s recursion.
+    pub fn enter(&mut self, member: &Member, call: Term) {
+        self.0.enter(member, call);
     }
 
     /// Take the step from `call` to the `body` it unfolds to, at its weak-head form.
@@ -132,7 +136,7 @@ impl Chain {
     }
 
     /// The form the chain is left at where it ends on the neutral `value`.
-    pub fn keep(self, value: Term) -> Term {
-        self.0.keep(value)
+    pub fn keep(self, host: &impl WeakHeadHost, value: Term) -> Term {
+        self.0.keep(host, value)
     }
 }

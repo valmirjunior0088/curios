@@ -13,16 +13,16 @@ const SPENT_BESIDE_AN_ALIASED_PAYLOAD: &str = r#"
 let /Alias: Type =
     #{node = InductType} /Good();
 
+#{node = Rec, descends = true}
+let /x: (n: #NatType) -> Type =
+    (n2: #NatType) =>
+        #{goal = Type}
+        match n2
+        | 0 => #NatType
+        | k + 1 => /x(k)
+        end;
 let /Spin: Type =
-    #{node = Rec, descends = true}
-    (let x: (n: #NatType) -> Type =
-        (n2: #NatType) =>
-            #{goal = Type}
-            match n2
-            | 0 => #NatType
-            | k + 1 => x(k)
-            end;
-    x(1000000000));
+    /x(1000000000);
 
 let /spent: /Spin =
     0;
@@ -220,7 +220,7 @@ fn a_group_accepted_states_its_proofs_as_a_larger_budget_does() {
             verdicts.len() == 1
                 && refuses(&verdicts, Some("past"), |error| matches!(
                     error,
-                    Error::NotTotal { erased: Erased::Proof, reached: Some(reached) }
+                    Error::NotTotal { erased: Erased::Proof, reached }
                         if *reached == global("spin")
                 )),
             "{budget}: {verdicts:?}"

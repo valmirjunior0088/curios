@@ -328,13 +328,9 @@ impl FlatItem {
             FlatItem::Let(_) | FlatItem::Rec(_) | FlatItem::Nominal(_) => None,
         };
         let kept = kept.into_iter().flat_map(|rec| {
-            rec.exports()
-                .iter()
-                .enumerate()
-                .map(move |(member, definition)| {
-                    let type_ = rec.group().member_type(member);
-                    (definition.name, definition.kind.declared(&type_))
-                })
+            rec.definitions()
+                .into_iter()
+                .map(|definition| (definition.name, definition.kind.declared(&definition.type_)))
         });
 
         self.lets()

@@ -10,11 +10,11 @@ use {
     curios_num::Binary,
     curios_surface::{
         Apply, Arm, Blank, BytesSegment, EntryLabel, Field, FieldLabel, FuncParam, FuncSignature,
-        FuncTypeParam, Hiding, Intrinsic, Label, Let, LetBinding, LetGroup, LetSignature,
-        ListEntry, Literal, Lowered, LoweredPattern, Matrix, Name, Node, NumLit, Numeral, Pattern,
-        PatternField, ProofLiteral, Row, StructEntry, StructLit, StructLitEntry, StructPattern,
-        Subpattern, Subterm, Term, TupleField, TuplePattern, VariantPattern, WrittenAt,
-        WrittenPlace, embed, func_sugar_params, func_sugar_type_params, str_literal,
+        FuncTypeParam, Hiding, Intrinsic, Label, Let, LetBinding, LetSignature, ListEntry, Literal,
+        Lowered, LoweredPattern, Matrix, Name, Node, NumLit, Numeral, Pattern, PatternField,
+        ProofLiteral, Row, StructEntry, StructLit, StructLitEntry, StructPattern, Subpattern,
+        Subterm, Term, TupleField, TuplePattern, VariantPattern, WrittenAt, WrittenPlace, embed,
+        func_sugar_params, func_sugar_type_params, str_literal,
     },
     std::{
         cell::{Cell, RefCell},
@@ -966,7 +966,7 @@ impl<'a, 'b> Lowerer<'a, 'b> {
                 MatchCompiler::new(self).headless(headless, MatchCompiler::term)?
             }
             // A `let` block: each statement is in scope for the statements after it and the tail, and not for itself ([`Self::lower_binding`]).
-            Subterm::Let(let_) => self.lower_let(&let_.groups, &let_.tail)?,
+            Subterm::Let(let_) => self.lower_let(&let_.bindings, &let_.tail)?,
             // An annotation's expression is checked at its own expected type. A bang there still needs a monadic expectation; it never floats into the value whose annotation it is.
             Subterm::Bang(_) => self.region(&Term::from(term.clone()))?,
         })
@@ -996,7 +996,7 @@ impl<'a, 'b> Lowerer<'a, 'b> {
     fn region_root(&self, term: &Term) -> Result<Lowered, Error> {
         match term.as_subterm() {
             // A `let`'s bound expression evaluates in place (its bangs hoist to this region); the tail continues the same region (a bang there hoists after `x` is bound, not above the `let`).
-            Subterm::Let(let_) => self.lower_let_region(&let_.groups, &let_.tail),
+            Subterm::Let(let_) => self.lower_let_region(&let_.bindings, &let_.tail),
             // The scrutinee evaluates before branching (its bangs hoist here); each arm is its own region (branch-local effects).
             Subterm::Match(match_) => {
                 let mut binds = Vec::new();
@@ -1019,16 +1019,16 @@ impl<'a, 'b> Lowerer<'a, 'b> {
     }
 
     /// Closes a run of value bindings and its tail as one sequencing region. Nested blocks use the same collector, so the position of a statement cannot introduce a region.
-    pub fn lower_let_region(&self, groups: &[LetGroup], tail: &Term) -> Result<Lowered, Error> {
+    pub fn lower_let_region(&self, bindings: &[LetBinding], tail: &Term) -> Result<Lowered, Error> {
         let mut frames = Vec::new();
-        let value = self.collect_let(groups, tail, &mut frames, true)?;
+        let value = self.collect_let(bindings, tail, &mut frames, true)?;
         self.wrap(frames, value)
     }
 
     /// A block in a type keeps each initializer in place; written functions inside it lower their bodies as value regions.
-    fn lower_let(&self, groups: &[LetGroup], tail: &Term) -> Result<Lowered, Error> {
+    fn lower_let(&self, bindings: &[LetBinding], tail: &Term) -> Result<Lowered, Error> {
         let mut frames = Vec::new();
-        let value = self.collect_let(groups, tail, &mut frames, false)?;
+        let value = self.collect_let(bindings, tail, &mut frames, false)?;
         self.wrap(frames, value)
     }
 
@@ -1037,16 +1037,16 @@ impl<'a, 'b> Lowerer<'a, 'b> {
     /// A `let` standing as the tail continues the block: `let x = a; (let y = x; t)` is `let x = a; let y = x; t` written in parentheses, and read as one block it is closed once. Lowered as a block of its own, the tail would be merged into this one, every binding in it shifted past this block's binders, once for each block around it.
     fn collect_let(
         &self,
-        groups: &[LetGroup],
+        bindings: &[LetBinding],
         tail: &Term,
         frames: &mut Vec<RegionFrame>,
         region: bool,
     ) -> Result<Lowered, Error> {
         let mark = self.scope.borrow().len();
         let lowered = (|| {
-            let (mut groups, mut tail) = (groups, tail);
+            let (mut bindings, mut tail) = (bindings, tail);
             loop {
-                for binding in groups.iter().flat_map(|LetGroup { members }| members) {
+                for binding in bindings {
                     let lowered = self.lower_binding(binding, |term, frames| match region {
                         true => self.collect(term, frames),
                         false => self.term(term),
@@ -1057,7 +1057,7 @@ impl<'a, 'b> Lowerer<'a, 'b> {
                 let Subterm::Let(inner) = tail.as_subterm() else {
                     break;
                 };
-                (groups, tail) = (&inner.groups, &inner.tail);
+                (bindings, tail) = (&inner.bindings, &inner.tail);
             }
             match region {
                 true => self.collect(tail, frames),
@@ -1236,7 +1236,7 @@ impl<'a, 'b> Lowerer<'a, 'b> {
     /// A nested block contributes the context its actions need to the enclosing region. Pure bindings after its last action stay inside the expression: in particular, a proof bound in an argument must remain in that proof position.
     pub fn build_let(&self, let_: &Let, binds: &mut Vec<RegionFrame>) -> Result<Lowered, Error> {
         let mut frames = Vec::new();
-        let body = self.collect_let(&let_.groups, &let_.tail, &mut frames, true)?;
+        let body = self.collect_let(&let_.bindings, &let_.tail, &mut frames, true)?;
         let past = frames
             .iter()
             .rposition(|frame| matches!(frame, RegionFrame::Bang { .. }))

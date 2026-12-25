@@ -4,13 +4,13 @@
 
 use {
     crate::{
-        Certifier, Filed, Globals, Rechecked, Refusal, certify_definitions,
+        Certifier, Error, Filed, Globals, Rechecked, Refusal, certify_definitions, check_rec_group,
         recheck::{CertifiedBaseline, Changed, refusals_from, verdicts_visiting},
     },
     curios_common::{Candidates, SyntaxRegistry, fill, grown, test_support::*},
     curios_core::{
-        Build, Certification, Definitions, Entry, Entrypoint, Free, Global, Item, Places, Subterm,
-        Term, Universes,
+        Build, Certification, Definitions, Entry, Entrypoint, Free, Global, Item, Places,
+        Recursion, Subterm, Term, UniverseContext, Universes,
     },
     curios_surface::{CoreFile, FormScope, ReadError, to_core, to_core_at},
     std::{cell::RefCell, collections::BTreeSet},
@@ -180,6 +180,39 @@ pub fn closing(text: &str) -> Term {
     entry.expect("a term's text closes with it").body
 }
 
+/// Declare the members of `recursion` to `certifier` under their names, as its walk declares one it accepted.
+pub fn hold(certifier: &mut Certifier, recursion: &Recursion) {
+    let universes = UniverseContext::default();
+    for index in 0..recursion.names().len() {
+        certifier
+            .define_member(
+                recursion.definition(index, universes.identity_instance()),
+                &universes,
+            )
+            .expect("a name is declared once");
+    }
+}
+
+/// What `certifier`'s check answers of the recursion `text` writes, Curios/Core read with nothing in scope, its members declared where it stands.
+///
+/// # Panics
+///
+/// Where the text does not read, or writes other than one recursion.
+pub fn checked(certifier: &mut Certifier, text: &str) -> Result<(), Error> {
+    let definitions = read_module(text);
+    let items = definitions.items.iter().collect::<Vec<_>>();
+    let [Item::Rec(rec)] = items.as_slice() else {
+        panic!("one recursion")
+    };
+    let members = rec
+        .exports()
+        .iter()
+        .map(|export| (export.name, &export.kind))
+        .collect::<Vec<_>>();
+
+    check_rec_group(certifier, &members, rec.group(), rec.universe_context()).map(|_| ())
+}
+
 /// Declare in `certifier` what `text` declares, Curios/Core read with nothing in scope, judging none of it: each family's and record's entry, and each definition, a family's constructors among them, at its type with its body, a recursive item's member as its group's projection, as the module's check defines one (`define_as_stated`). What a suite below the walk reads its declarations from.
 ///
 /// # Panics
@@ -203,14 +236,9 @@ pub fn declared(certifier: &mut Certifier, text: &str) {
         }
         match item {
             Item::Rec(rec) => {
-                for (index, export) in rec.exports().iter().enumerate() {
+                for index in 0..rec.exports().len() {
                     certifier
-                        .define(
-                            &export.name,
-                            &rec.group().member_type(index),
-                            &Term::rec_proj(rec.group().clone(), index),
-                            rec.universe_context(),
-                        )
+                        .define_member(rec.member(index), rec.universe_context())
                         .expect("a name is declared once");
                 }
             }

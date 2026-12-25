@@ -6,12 +6,12 @@ use {
         parse_numbered_binder, parse_parens, parse_pattern, parse_premise, parse_prop,
         parse_qualified_name, parse_slot, parse_struct_lit, parse_terminator, parse_tuple,
         parse_tuple_type, parse_type, parse_unreadable_binder, parse_usize_raw,
-        parse_written_word_raw, refused, slot_of, sugar,
+        parse_written_word_raw, refused, sugar,
     },
     crate::{
-        Apply, Argument, Dialect, Field, FuncSignature, FuncSugarParam, Infix, Label,
-        LambdaSignature, Let, LetBinding, LetGroup, LetSignature, Name, Pattern, Proj, Subterm,
-        Term, Tuple, bound, parse_identifier_raw, parse_whitespace,
+        Apply, Argument, Dialect, Field, FuncSignature, FuncSugarParam, Infix, LambdaSignature,
+        Let, LetBinding, LetSignature, Name, Pattern, Proj, Subterm, Term, Tuple,
+        parse_identifier_raw, parse_whitespace,
     },
     curios_common::{InfixOp, Keyword, Plicity, Span, Standing, is_identifier_char, recurse},
     curios_parse::{
@@ -19,7 +19,6 @@ use {
         mark, memoize, not_ahead, placed, preceded_by_space, pure, sep_by0_trailing, shown,
         spanned, take_eof, take_exact, take_n, take_while, trivia, unseen,
     },
-    std::iter,
 };
 
 /// What refuses a definition with parameters and no result.
@@ -28,34 +27,13 @@ const DEFINITION_STATES_ITS_RESULT: &[&str] = &[
     "write `let double(n: Nat) -> Nat => …`",
 ];
 
-// A plain-label binding with a mandatory type: a member of a group in a block of Curios/Core after the first, whose name binds.
-pub fn parse_binding<'a, D: Grammar>(
-    state: ParserState<'a>,
-) -> Parsed<'a, (Label, LetSignature<D>)> {
-    bound(parse_member_signature).parse(state)
-}
-
-// One `let` statement: `let pattern (: T)? = e;`, or in Curios/Core the group `let f … and g … and h …;`, whose later members are plain labels with mandatory types.
-fn parse_let_group<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, LetGroup<D>> {
+// One `let` statement: `let pattern (: T)? = e;`.
+fn parse_let_binding<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, LetBinding<D>> {
     parse_keyword(Keyword::Let)
         .and_keep(parse_let_member::<D>)
-        .map(|(binder, signature)| LetBinding { binder, signature })
-        .and(many0(|| {
-            let join = match D::JOINS {
-                true => parse_keyword(Keyword::And).boxed(),
-                false => fail("a program joins no definitions").boxed(),
-            };
-            join.and_keep(commit(D::parse_fields.and(parse_binding)))
-                .map(|(core, (label, signature))| LetBinding {
-                    binder: slot_of(core, label).into(),
-                    signature,
-                })
-        }))
         .and_drop(parse_terminator("a `let`"))
         .and_drop(parse_whitespace)
-        .map(|(first, rest)| LetGroup {
-            members: iter::once(first).chain(rest).collect(),
-        })
+        .map(|(binder, signature)| LetBinding { binder, signature })
         .parse(state)
 }
 
@@ -148,31 +126,19 @@ fn parse_local_lambda_signature<'a, D: Grammar>(
     .parse(state)
 }
 
-/// Where a `let` that states its type stands, which decides what its value is read as: at the top level, a body, and after `and` in a block of Curios/Core, a term, as every value of a block is.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Placed {
-    Top,
-    Member,
-}
-
 // The plain `: T = value` form with a mandatory type.
 fn parse_required_name_signature<'a, D: Grammar>(
-    placed: Placed,
-) -> impl Parser<'a, LetSignature<D>> {
-    move |state: ParserState<'a>| {
-        parse_literal(":")
-            .and_keep(parse_term::<D>)
-            .and_drop(parse_literal("="))
-            .and(match placed {
-                Placed::Top => body(true).boxed(),
-                Placed::Member => commit(parse_term::<D>).boxed(),
-            })
-            .map(|(type_, body)| LetSignature::Name {
-                type_: D::stated(type_),
-                body,
-            })
-            .parse(state)
-    }
+    state: ParserState<'a>,
+) -> Parsed<'a, LetSignature<D>> {
+    parse_literal(":")
+        .and_keep(parse_term::<D>)
+        .and_drop(parse_literal("="))
+        .and(body(true))
+        .map(|(type_, body)| LetSignature::Name {
+            type_: D::stated(type_),
+            body,
+        })
+        .parse(state)
 }
 
 /// A definition's body, committed when the signature before it could have been nothing but a declaration's: past `let name : T =` or `let name(params) -> T =>` the local reading is the same text failing the same way, so a mistake in the body is the item's own diagnosis rather than a reason to try the tail — which is what lets the item loop recover past it. A local `let` keeps its body recoverable, since the term grammar around it decides its diagnoses.
@@ -201,31 +167,19 @@ pub fn parse_optional_name_signature<'a, D: Grammar>(
 //
 // The local spelling, `= body` with no type, is refused by the rule rather than by the token: both forms above fail at the `=` without consuming it, so the report would be the sugar's, which expects a `(`: it names one of the two tokens that would have served and reads as a demand for a parameter list. The `=` is consumed before the failure so this arm is the furthest and wins [`Parser::or`]'s tie-break, as `refuse_declaration_head` does, and read raw so the caret underlines the `=` alone.
 pub fn parse_let_signature<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, LetSignature<D>> {
-    stated::<D>(Placed::Top).parse(state)
-}
-
-// `parse_let_signature` for a member after `and` in a block of Curios/Core: a function's body is a body as anywhere, and a value is a term, as every value of a block is.
-fn parse_member_signature<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, LetSignature<D>> {
-    stated::<D>(Placed::Member).parse(state)
-}
-
-// A signature that states its type, at `placed`.
-fn stated<'a, D: Grammar>(placed: Placed) -> impl Parser<'a, LetSignature<D>> {
-    move |state: ParserState<'a>| {
-        parse_func_let_signature(true)
-            .or(parse_required_name_signature(placed))
-            .or(mark().and_drop(take_exact("=")).flat_map(|start| {
-                fail_from(
-                    &start,
-                    &[
-                        "this definition states no type",
-                        "a top-level `let` states its own, `: T = …` or `(params) -> T => …`",
-                        "only a local `let` may leave its type out",
-                    ],
-                )
-            }))
-            .parse(state)
-    }
+    parse_func_let_signature(true)
+        .or(parse_required_name_signature)
+        .or(mark().and_drop(take_exact("=")).flat_map(|start| {
+            fail_from(
+                &start,
+                &[
+                    "this definition states no type",
+                    "a top-level `let` states its own, `: T = …` or `(params) -> T => …`",
+                    "only a local `let` may leave its type out",
+                ],
+            )
+        }))
+        .parse(state)
 }
 
 // A local `let`'s first member: a name and a function, or a pattern and the plain form, whose type may be omitted. The two share the prefix `name(…)`, a function's parameters or a constructor's payloads, and are told apart at the `=>` a function's body follows, which never follows a pattern: `let f() -> Nat => …` and `let f(n) => …` define `f`, and `let refl() = p;` holds `p` to the case `refl`.
@@ -245,9 +199,9 @@ fn parse_let_member<'a, D: Grammar>(
 pub fn parse_let<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Term<D>> {
     // With room to recurse: a member's body opens a chain again, through no memoized nonterminal.
     recurse(|| {
-        placed(many1(|| parse_let_group).and(parse_body::<D>))
-            .map(|(span, (groups, tail))| {
-                Term::from(Subterm::Let(Let { groups, tail })).with_span(span)
+        placed(many1(|| parse_let_binding).and(parse_body::<D>))
+            .map(|(span, (bindings, tail))| {
+                Term::from(Subterm::Let(Let { bindings, tail })).with_span(span)
             })
             .parse(state)
     })

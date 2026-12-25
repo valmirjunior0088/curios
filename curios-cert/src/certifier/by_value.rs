@@ -20,8 +20,8 @@ use {
     curios_common::{SyntaxRegistry, recurse},
     curios_core::{
         Advance, Applications, Build, ClosedMemo, Cost, Free, Global, Hearing, InductDecl,
-        Intrinsic, Polarity, Probe, RecGroup, ReduceError, Reducer, StructDecl, Subterm, Term,
-        Variance,
+        Intrinsic, Member, Polarity, Probe, RecursionAt, ReduceError, Reducer, StructDecl, Subterm,
+        Term, Universes, Variance,
     },
     curios_tracing::profile,
     std::{mem, ops::Deref, rc::Rc},
@@ -203,6 +203,10 @@ pub fn binds_a_value(certifier: &mut Certifier, type_: &Term) -> Result<bool, Er
 
 /// The doors to reduction, for typing and for a shared analysis typing started: each term read by value, then reduced in a reading, by [`ByValue`]'s `Reducer`.
 impl Reducer for Certifier<'_> {
+    fn member(&self, name: &Global, universes: &Universes) -> Option<Member> {
+        self.member_at(name, universes)
+    }
+
     fn unfold_kept(&mut self, term: Term) -> Result<Term, ReduceError> {
         self.read_by_value([&term], |certifier, [term]| {
             unfold_kept_call(certifier, term)
@@ -607,6 +611,10 @@ impl ByValue<'_, '_> {
 
 /// What a shared analysis a reading started may ask of it: the certifier's answers, and reduction that trusts what it is handed.
 impl Driver for ByValue<'_, '_> {
+    fn member(&self, name: &Global, universes: &Universes) -> Option<Member> {
+        self.member_at(name, universes)
+    }
+
     type Error = Error;
 
     /// Plain reduction, as the seam asks, over this reading, a call the main loop kept unfolded to the stuck `match` its unfolding is, the form every analysis reads a type in.
@@ -678,12 +686,12 @@ impl Driver for ByValue<'_, '_> {
         Driver::universe_floor(&**self)
     }
 
-    fn held_kept(&self, group: &RecGroup) -> Option<Option<HeldHeads>> {
-        Driver::held_kept(&**self, group)
+    fn held_kept(&self, recursion: &RecursionAt) -> Option<Option<HeldHeads>> {
+        Driver::held_kept(&**self, recursion)
     }
 
-    fn keep_held(&mut self, group: RecGroup, held: Option<HeldHeads>) {
-        Driver::keep_held(&mut *self.certifier, group, held);
+    fn keep_held(&mut self, recursion: RecursionAt, held: Option<HeldHeads>) {
+        Driver::keep_held(&mut *self.certifier, recursion, held);
     }
 }
 
@@ -698,6 +706,10 @@ impl ReadsProofs for ByValue<'_, '_> {
 
 /// The certifier's side of the shared-analysis seam, for an analysis typing started: its reduction a door ([`ByValue`]).
 impl Driver for Certifier<'_> {
+    fn member(&self, name: &Global, universes: &Universes) -> Option<Member> {
+        self.member_at(name, universes)
+    }
+
     type Error = Error;
 
     /// Plain reduction, as the seam asks: a shared analysis borrows no opinion of the certifier's conversion through the term it reads. A door, so the term is read by value, in a reading whose reduction is plain.
@@ -790,12 +802,12 @@ impl Driver for Certifier<'_> {
     }
 
     /// A climb this declaration made of the group, filed as a local-free reduct is (`Memos`).
-    fn held_kept(&self, group: &RecGroup) -> Option<Option<HeldHeads>> {
-        self.memos.held(group)
+    fn held_kept(&self, recursion: &RecursionAt) -> Option<Option<HeldHeads>> {
+        self.memos.held(recursion)
     }
 
-    fn keep_held(&mut self, group: RecGroup, held: Option<HeldHeads>) {
-        self.memos.store_held(group, held);
+    fn keep_held(&mut self, recursion: RecursionAt, held: Option<HeldHeads>) {
+        self.memos.store_held(recursion, held);
     }
 }
 

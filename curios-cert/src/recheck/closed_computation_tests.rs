@@ -698,10 +698,10 @@ fn a_ruled_out_arm_of_a_closed_match_on_data_is_reached_by_no_reduction() {
         matches!(
             &verdicts[..],
             [
-                Refusal { name: Some(looped), error: Error::NoValue { member: Some(member), .. } },
-                Refusal { name: Some(forged), error: Error::NotTotal { reached: Some(first), .. } },
+                Refusal { name: Some(looped), error: Error::NoValue { member, .. } },
+                Refusal { name: Some(forged), error: Error::NotTotal { reached: first, .. } },
                 Refusal { name: Some(typed), error: Error::Mismatch { .. } },
-                Refusal { name: None, error: Error::NotTotal { reached: Some(third), .. } },
+                Refusal { name: None, error: Error::NotTotal { reached: third, .. } },
             ] if *looped == global("loop")
                 && *member == global("loop")
                 && *forged == global("forged")

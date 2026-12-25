@@ -17,10 +17,8 @@ end
 
 /// `sink`, which does not terminate, and `reaches : (Nat) -> Nat`, which calls it: a library one of whose definitions reaches a partial one.
 const LIBRARY: &str = r#"
-let /sink: (n: #NatType) -> #NatType =
-    #{node = Rec}
-    (let x: (n: #NatType) -> #NatType = (n2: #NatType) => x(n2);
-    x);
+#{node = Rec}
+let /sink: (n: #NatType) -> #NatType = (n2: #NatType) => /sink(n2);
 
 let /reaches: (m: #NatType) -> #NatType =
     (m: #NatType) => /sink(m);
@@ -84,7 +82,7 @@ fn refuses_the_proof_reaching_partiality(verdicts: &[Refusal]) -> bool {
                 &verdict.error,
                 Error::NotTotal {
                     erased: Erased::Proof,
-                    reached: Some(name),
+                    reached: name,
                 } if *name == sink()
             )
     })
@@ -214,15 +212,11 @@ fn a_proof_reaching_two_partial_definitions_names_the_first_written() {
     for (first, second) in [("zeta", "alpha"), ("alpha", "zeta")] {
         let verdicts = text_refusals(&fill!(
             r#"${VOUCHED}
-let /${first}: (n: #NatType) -> #NatType =
-    #{node = Rec}
-    (let x: (n: #NatType) -> #NatType = (n2: #NatType) => x(n2);
-    x);
+#{node = Rec}
+let /${first}: (n: #NatType) -> #NatType = (n2: #NatType) => /${first}(n2);
 
-let /${second}: (n: #NatType) -> #NatType =
-    #{node = Rec}
-    (let x: (n: #NatType) -> #NatType = (n2: #NatType) => x(n2);
-    x);
+#{node = Rec}
+let /${second}: (n: #NatType) -> #NatType = (n2: #NatType) => /${second}(n2);
 
 let /keep: (g: (n: #NatType) -> #NatType, h: (n: #NatType) -> #NatType) ->
     #{node = InductType}
@@ -242,7 +236,7 @@ let /held: #{node = InductType} /Vouched() = /keep(/${first}, /${second});
                 error,
                 Error::NotTotal {
                     erased: Erased::Proof,
-                    reached: Some(name),
+                    reached: name,
                 } if *name == global(first)
             )),
             "a proof reaching `{first}` and then `{second}` was not refused by `{first}`: {verdicts:?}",
@@ -287,10 +281,8 @@ let /early: #NatType =
 
 /// `late`, a definition whose recursion does not descend.
 const LATE: &str = r#"
-let /late: #NatType =
-    #{node = Rec, descends = true}
-    (let x: #NatType = x;
-    x);
+#{node = Rec}
+let /late: #NatType = /late;
 "#;
 
 /// Whether `verdicts` refuse the declaration `name` at the root, or the closing term where it is `None`, as one naming `missing`, for which no declaration is registered.
@@ -430,8 +422,7 @@ fn a_familys_former_and_constructors_are_recorded_total() {
 
 /// `other`, and `either`, which answers `sink` or a function calling `other` twice over, an arm no reduction contracts to `other` and so none unfolds.
 const A_NAME_LEFT_UNDER_A_BINDER: &str = r#"
-let /other: (n: #NatType) -> #NatType =
-    ${other};
+${other}
 
 let /either: (b: #BoolType) -> (n: #NatType) -> #NatType =
     (b: #BoolType) =>
@@ -455,9 +446,11 @@ fn a_proof_is_judged_again_where_a_name_its_reduction_leaves_unread_loses_its_ve
             held = "\nlet /held: #{node = InductType} /Vouched() = /keep(/either(true));\n"
         ))
     };
-    let baseline = walked(&module("(n: #NatType) => n"));
+    let baseline = walked(&module(
+        "let /other: (n: #NatType) -> #NatType = (n: #NatType) => n;",
+    ));
     let edited = module(
-        "#{node = Rec}\n    (let x: (n: #NatType) -> #NatType = (n2: #NatType) => x(n2);\n    x)",
+        "#{node = Rec}\nlet /other: (n: #NatType) -> #NatType = (n: #NatType) => /other(n);",
     );
     let reaches_other = |verdicts: &[Refusal]| {
         verdicts.len() == 1
@@ -466,7 +459,7 @@ fn a_proof_is_judged_again_where_a_name_its_reduction_leaves_unread_loses_its_ve
                     error,
                     Error::NotTotal {
                         erased: Erased::Proof,
-                        reached: Some(reached),
+                        reached,
                     } if *reached == global("other")
                 )
             })

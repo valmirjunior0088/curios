@@ -12,8 +12,8 @@ use {
     curios_common::{SyntaxRegistry, recurse},
     curios_core::{
         Apply, Atom, Bound, Build, Cases, Cost, Declaration, Free, Func, Global, Hearing, Instance,
-        Intrinsic, Keys, Match, Mention, Nat, Operands, ReduceError, Reducer, Subterm, Telescope,
-        Term, Variant, int_has_stuck_product, int_terms, value_former,
+        Intrinsic, Keys, Match, Member, Mention, Nat, Operands, ReduceError, Reducer, Subterm,
+        Telescope, Term, Universes, Variant, int_has_stuck_product, int_terms, value_former,
     },
     curios_num::Integer,
     curios_tracing::profile,
@@ -733,6 +733,10 @@ fn stuck_product(term: &Term) -> bool {
 struct Reduced<'a, D>(&'a mut D);
 
 impl<D: IntrinsicDriver> Reducer for Reduced<'_, D> {
+    fn member(&self, name: &Global, universes: &Universes) -> Option<Member> {
+        self.0.member(name, universes)
+    }
+
     fn unfold_kept(&mut self, term: Term) -> Result<Term, ReduceError> {
         Ok(term)
     }

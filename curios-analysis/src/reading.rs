@@ -5,17 +5,9 @@
 use {
     crate::Driver,
     curios_common::Keyed,
-    curios_core::{Arity, Build, Carrier, Cases, Match, Rec, Scope, Term},
+    curios_core::{Arity, Build, Carrier, Cases, Match, Scope, Term},
     std::{collections::HashMap, hash::Hash},
 };
-
-/// `rec`'s tail opened over its members: a binder operation, which mints nothing and unfolds no fixed point. Forcing keeps a block whole only where its own tail is the stuck form, since a tail that reaches a call that sticks is that call, and a reader that meets one reads it by this, so a member's call in the tail meets the member as a folded call does, and a stuck `match` there is read as one.
-pub fn opened_block(rec: &Rec) -> Term {
-    let members = rec.group().members();
-    let refs = members.iter().collect::<Vec<_>>();
-
-    rec.tail().open(&refs)
-}
 
 /// A stuck `match` opened for reading: its arms, what supplies their binders, and what annotates it.
 pub struct Opened {
