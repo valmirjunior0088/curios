@@ -103,25 +103,19 @@ fn direct_and_escaping_uses_coexist() {
 /// A returned closure the caller also captures keeps being a closure: absorbing the application would hand the capturing lambda the applied answer in the closure's place, and this program would trap inside the lambda with no argument and inside `mk` with three. The admission walk enters the lambda to see it.
 #[test]
 fn a_returned_closure_the_caller_also_captures_is_not_absorbed() {
+    let [raw, optimized] = compiled_both(UNCURRY_CAPTURED);
     for args in [&[][..], &["a", "b", "c"][..]] {
-        assert_eq!(run_raw(UNCURRY_CAPTURED, args), b"2 10", "raw, {args:?}");
-        assert_eq!(
-            run_binaryen(UNCURRY_CAPTURED, args),
-            b"2 10",
-            "optimized, {args:?}"
-        );
+        assert_eq!(run_with(&raw, args), b"2 10", "raw, {args:?}");
+        assert_eq!(run_with(&optimized, args), b"2 10", "optimized, {args:?}");
     }
 }
 
 /// A function one of whose arms returns through a call — a tail call through a closure — keeps returning a closure: absorbing the application would leave that arm handing back the closure its callers no longer apply, and this program would trap where `Parse`'s `chain` reads the `Result` the parser was meant to return, unoptimized as well as optimized.
 #[test]
 fn a_closure_one_arm_returns_through_a_call_is_not_absorbed() {
-    assert_eq!(run_raw(UNCURRY_THROUGH_A_CALL, &[]), b"+0.002579\n", "raw");
-    assert_eq!(
-        run_binaryen(UNCURRY_THROUGH_A_CALL, &[]),
-        b"+0.002579\n",
-        "optimized"
-    );
+    let [raw, optimized] = compiled_both(UNCURRY_THROUGH_A_CALL);
+    assert_eq!(run_with(&raw, &[]), b"+0.002579\n", "raw");
+    assert_eq!(run_with(&optimized, &[]), b"+0.002579\n", "optimized");
 }
 
 /// A recursive performance whose answer is dropped compiles: the recursion's own call stands in the innermost tail of the nest its `Io` makes, so the application it resumes into is rewritten after that nest's collapse removed the level it returned to, and it jumps where the collapsed function returns.

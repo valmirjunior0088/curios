@@ -46,6 +46,7 @@ fn reductions(text: &str) -> usize {
 fn a_body_written_at_two_leaves_is_emitted_once() {
     assert_eq!(reductions(&cps_optm(SHARED)), 40);
     assert_eq!(reductions(&wat(SHARED)), 40);
+    let raw = compiled_raw(SHARED);
     for (args, answer) in [
         (&[][..], "62984"),
         (&["a"][..], "61330"),
@@ -53,7 +54,7 @@ fn a_body_written_at_two_leaves_is_emitted_once() {
         (&["a", "b", "c", "d", "e"][..], "24"),
     ] {
         assert_eq!(
-            String::from_utf8(run_raw(SHARED, args)).unwrap().trim(),
+            String::from_utf8(run_with(&raw, args)).unwrap().trim(),
             answer,
             "{args:?}"
         );
@@ -65,6 +66,7 @@ fn a_body_written_at_two_leaves_is_emitted_once() {
 fn a_body_two_leaves_bind_apart_is_emitted_once() {
     assert_eq!(reductions(&cps_optm(ALTERNATIVES)), 40);
     assert_eq!(reductions(&wat(ALTERNATIVES)), 40);
+    let raw = compiled_raw(ALTERNATIVES);
     for (args, answer) in [
         (&[][..], "7"),
         (&["a"][..], "61330"),
@@ -72,9 +74,7 @@ fn a_body_two_leaves_bind_apart_is_emitted_once() {
         (&["a", "b", "c", "d", "e"][..], "24"),
     ] {
         assert_eq!(
-            String::from_utf8(run_raw(ALTERNATIVES, args))
-                .unwrap()
-                .trim(),
+            String::from_utf8(run_with(&raw, args)).unwrap().trim(),
             answer,
             "{args:?}"
         );
@@ -114,9 +114,10 @@ fn a_loop_two_arms_inline_answers_each_its_own() {
         (&alone, "small 77 of 5 and 123456", "none of 6 and 123457"),
         (&within, "small 77 of 5 and 123456", "78 of 6 and 123457"),
     ] {
+        let raw = compiled_raw(program);
         for (arguments, answer) in [(&[][..], none), (&["x"][..], one)] {
             assert_eq!(
-                String::from_utf8(run_raw(program, arguments)).unwrap(),
+                String::from_utf8(run_with(&raw, arguments)).unwrap(),
                 answer,
                 "{program}"
             );

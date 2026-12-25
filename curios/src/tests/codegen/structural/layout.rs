@@ -293,11 +293,10 @@ fn raw_wasm_validates_and_executes_without_binaryen() {
         ("stated-seeds", STATED_SEEDS),
     ] {
         let args = ["prog", "a", "b", "c"];
-        let raw = run_raw(source, &args);
+        let [raw, optimized] = compiled_both(source).map(|compiled| run_with(&compiled, &args));
         assert!(!raw.is_empty(), "{label} raw module produced output");
         assert_eq!(
-            raw,
-            run_binaryen(source, &args),
+            raw, optimized,
             "{label} raw output must match the Binaryen-optimized output",
         );
     }
@@ -879,9 +878,10 @@ fn a_constant_row_an_arm_no_run_takes_would_build_is_not_built() {
             "#,
             made
         );
-        assert_eq!(run(&source), b"3141", "{made}");
+        let [raw, optimized] = compiled_both(&source);
+        assert_eq!(run_with(&optimized, &[]), b"3141", "{made}");
         let given: &[u8] = if made == "4" { b"4132" } else { b"5132" };
-        assert_eq!(run_raw(&source, &["prog"]), given, "{made}");
+        assert_eq!(run_with(&raw, &["prog"]), given, "{made}");
     }
 
     for made in ["1", "n"] {
@@ -914,8 +914,9 @@ fn a_constant_row_an_arm_no_run_takes_would_build_is_not_built() {
             "#,
             made
         );
-        assert_eq!(run(&source), b"3340", "{made}");
-        assert_eq!(run_raw(&source, &["prog"]), b"4034", "{made}");
+        let [raw, optimized] = compiled_both(&source);
+        assert_eq!(run_with(&optimized, &[]), b"3340", "{made}");
+        assert_eq!(run_with(&raw, &["prog"]), b"4034", "{made}");
     }
 }
 
@@ -956,8 +957,9 @@ fn a_list_an_arm_no_run_takes_hands_to_a_flag_is_compiled() {
             reads,
             made
         );
-        assert_eq!(run(&source), b"711053", "{made_type}");
-        assert_eq!(run_raw(&source, &["prog"]), given, "{made_type}");
+        let [raw, optimized] = compiled_both(&source);
+        assert_eq!(run_with(&optimized, &[]), b"711053", "{made_type}");
+        assert_eq!(run_with(&raw, &["prog"]), given, "{made_type}");
     }
 }
 
@@ -1000,7 +1002,8 @@ fn a_number_matched_as_a_flag_in_an_arm_no_run_takes_is_compiled() {
             "#,
             tag
         );
-        assert_eq!(run(&source), given, "{tag}");
-        assert_eq!(run_raw(&source, &["prog"]), b"1", "{tag}");
+        let [raw, optimized] = compiled_both(&source);
+        assert_eq!(run_with(&optimized, &[]), given, "{tag}");
+        assert_eq!(run_with(&raw, &["prog"]), b"1", "{tag}");
     }
 }

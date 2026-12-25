@@ -1,6 +1,10 @@
 //! The filesystem through `/std/fs`: what is at a path, listing, making, moving and removing, and the whole-file twins, against a scripted tree — every call a `Try` over `Io`, so a failure the test does not expect ends the program with its name.
 
-use {crate::test_support::*, curios_common::fill, curios_native::test_support::*};
+use {
+    crate::test_support::*,
+    curios_common::fill,
+    curios_native::{ForeignBindings, test_support::*},
+};
 
 /// A scripted tree: two files under `data`, one of them a level down, so `data` and `data/sub` exist without being named.
 fn seeded() -> (MockHost, MockIo) {
@@ -194,12 +198,15 @@ fn a_temporary_file_and_directory_are_made_under_tmpdir_and_removed_with_their_s
 /// Where `TMPDIR` names nothing, or is empty, the temporaries are made under `/tmp`.
 #[test]
 fn a_temporary_is_made_under_tmp_where_tmpdir_names_nothing() {
+    let compiled = compile(&temporaries("run-")).expect("the program compiles");
     for env in [vec![], vec![("TMPDIR", "")]] {
         let (host, io) = MockHost::builder()
             .files([("/tmp/keep", "")])
             .env(env)
             .build();
-        run_text(&temporaries("run-"), host).expect("expected result");
+        compiled
+            .run(host, ForeignBindings::empty())
+            .expect("expected result");
         let output = String::from_utf8(io.output()).expect("text");
 
         assert!(output.starts_with("/tmp/run-"), "{output}");

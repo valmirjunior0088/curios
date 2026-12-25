@@ -2,7 +2,10 @@
 //!
 //! The host's tags are spelled as numbers, since this crate names no `curios-abi` constant: parity none is 0 and even 1, flow control none is 0 and hardware 1, and the controls DTR, RTS and the input discard are 0, 1 and 2.
 
-use {crate::test_support::*, curios_native::test_support::*};
+use {
+    crate::test_support::*,
+    curios_native::{ForeignBindings, test_support::*},
+};
 
 // `config` asks for the frame nearly every device speaks, and a written `Config` reaches the host setting for setting.
 #[test]
@@ -182,6 +185,7 @@ fn list_names_the_devices_the_host_has_and_is_empty_without_any() {
         entry()
         "#;
 
+    let compiled = compile(source).expect("the program compiles");
     let (system, io) = MockHost::builder()
         .serial([
             ("/dev/ttyS0", Vec::<&str>::new()),
@@ -191,13 +195,17 @@ fn list_names_the_devices_the_host_has_and_is_empty_without_any() {
             ),
         ])
         .build();
-    run_text(source, system).expect("expected result");
+    compiled
+        .run(system, ForeignBindings::empty())
+        .expect("expected result");
     assert_eq!(
         io.output(),
         b"/dev/serial/by-id/usb-Arduino_Uno_85-if00,/dev/ttyS0"
     );
 
     let (system, io) = MockHost::builder().build();
-    run_text(source, system).expect("expected result");
+    compiled
+        .run(system, ForeignBindings::empty())
+        .expect("expected result");
     assert_eq!(io.output(), b"");
 }

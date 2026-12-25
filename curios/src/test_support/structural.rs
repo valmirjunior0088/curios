@@ -782,32 +782,46 @@ pub fn indices(wat: &str, prefix: &str) -> BTreeSet<u32> {
     set
 }
 
-/// Run the raw (Binaryen-free) module: Cranelift-compile the raw bytes directly — validation, including control-flow well-formedness, happens here, so a module Binaryen would have had to repair fails — then execute it and return captured stdout. `args` seeds `/std/Proc/args()!`, which drives the taint.
-pub fn run_raw(source: &str, args: &[&str]) -> Vec<u8> {
-    let (module, foreigns) = compile_raw_program(source);
-    let engine = test_engine();
+/// The raw (Binaryen-free) `module` to run: the raw bytes Cranelift-compiled directly — validation, including control-flow well-formedness, happens here, so a module Binaryen would have had to repair fails.
+fn raw(module: &Module, foreigns: ForeignStore) -> Compiled {
     let code = curios_cranelift::compile(
-        engine,
-        &to_bytes(&module, Names::Written).expect("the module keeps to its engines' limits"),
+        test_engine(),
+        &to_bytes(module, Names::Written).expect("the module keeps to its engines' limits"),
     )
     .expect("raw module validates and Cranelift-compiles without Binaryen");
-    let compiled = Compiled::of(code, foreigns);
 
+    Compiled::of(code, foreigns)
+}
+
+/// `source` compiled once to its raw module, for a test that runs it at more than one input.
+pub fn compiled_raw(source: &str) -> Compiled {
+    let (module, foreigns) = compile_raw_program(source);
+
+    raw(&module, foreigns)
+}
+
+/// `source` compiled once and made to run both ways, its raw module and then the one Binaryen makes of it, which the raw one must agree with.
+pub fn compiled_both(source: &str) -> [Compiled; 2] {
+    let (module, foreigns) = compile_raw_program(source);
+
+    [
+        raw(&module, foreigns.clone()),
+        to_compiled(&module, foreigns).expect("binaryen path compiles"),
+    ]
+}
+
+/// One run of `compiled` at `args`, which it reads as `/std/Proc/args()!` and which drive the paths it takes: what it printed.
+#[track_caller]
+pub fn run_with(compiled: &Compiled, args: &[&str]) -> Vec<u8> {
     let (system, io) = MockHost::builder().args(named(args)).build();
     compiled
         .run(system, ForeignBindings::empty())
-        .expect("raw module executes");
+        .expect("the program runs");
+
     io.output()
 }
 
-/// Run the module through the ordinary Binaryen + Cranelift path, for the same input — the reference the raw path must agree with.
-pub fn run_binaryen(source: &str, args: &[&str]) -> Vec<u8> {
-    let (module, foreigns) = compile_raw_program(source);
-    let compiled = to_compiled(&module, foreigns).expect("binaryen path compiles");
-
-    let (system, io) = MockHost::builder().args(named(args)).build();
-    compiled
-        .run(system, ForeignBindings::empty())
-        .expect("optimized module executes");
-    io.output()
+/// [`run_with`] of the raw module of `source`, for a test that runs it once.
+pub fn run_raw(source: &str, args: &[&str]) -> Vec<u8> {
+    run_with(&compiled_raw(source), args)
 }

@@ -288,9 +288,10 @@ fn a_text_out_of_the_arguments_travels_as_its_window() {
         [Some(vec![FieldGroup { start: 1, width: 3 }])],
         "the text travels as its window: {module}"
     );
-    assert_eq!(run_raw(source, &["abc"]), b"294");
-    assert_eq!(run_raw(source, &["a\u{e9}"]), b"461");
-    assert_eq!(run_raw(source, &[]), b"0");
+    let raw = compiled_raw(source);
+    assert_eq!(run_with(&raw, &["abc"]), b"294");
+    assert_eq!(run_with(&raw, &["a\u{e9}"]), b"461");
+    assert_eq!(run_with(&raw, &[]), b"0");
 }
 
 /// `/std/Str/At/floor` counts down before it looks at a byte, and its text is a parameter's, which the parameter's type states: the loop `Str/trim` reaches travels its text as its window.
@@ -313,8 +314,9 @@ fn a_count_down_before_a_byte_travels_as_its_window() {
                 .all(|groups| groups == &Some(vec![FieldGroup { start: 0, width: 3 }])),
         "each copy of the loop travels its text as its window: {module}"
     );
-    assert_eq!(run_raw(source, &["  ab  "]), b"2");
-    assert_eq!(run_raw(source, &[""]), b"0");
+    let raw = compiled_raw(source);
+    assert_eq!(run_with(&raw, &["  ab  "]), b"2");
+    assert_eq!(run_with(&raw, &[""]), b"0");
 }
 
 /// A loop over a family that travels as its fields, testing the tag before it takes the text apart. The slot holds no text where the family's other constructor built the value, so a length read above the loop's entry stops the program before its first turn. The third family's other constructor writes nothing there, which explication pads with a filler.
@@ -382,13 +384,14 @@ fn a_slot_is_read_as_a_text_only_under_its_tag() {
         program()
         "#;
 
-    assert_eq!(run_raw(option, &[]), b"2");
-    assert_eq!(run_raw(option, &["long"]), b"8");
-    assert_eq!(run_raw(option, &["short"]), b"2");
-    assert_eq!(run_raw(sequence, &[]), b"2");
-    assert_eq!(run_raw(sequence, &["a", "b", "c", "d"]), b"10");
-    assert_eq!(run_raw(padded, &[]), b"3");
-    assert_eq!(run_raw(padded, &["ab"]), b"196");
+    let [option, sequence, padded] = [option, sequence, padded].map(compiled_raw);
+    assert_eq!(run_with(&option, &[]), b"2");
+    assert_eq!(run_with(&option, &["long"]), b"8");
+    assert_eq!(run_with(&option, &["short"]), b"2");
+    assert_eq!(run_with(&sequence, &[]), b"2");
+    assert_eq!(run_with(&sequence, &["a", "b", "c", "d"]), b"10");
+    assert_eq!(run_with(&padded, &[]), b"3");
+    assert_eq!(run_with(&padded, &["ab"]), b"196");
 }
 
 /// No slot here is left unwritten: the two constructors share one, a text's beside a number's, and a number past an i31 is boxed, so its length as a text is asked of a value of another kind.
@@ -425,6 +428,7 @@ fn a_slot_two_constructors_share_is_read_as_the_one_its_tag_names() {
         program()
         "#;
 
+    let raw = compiled_raw(source);
     for (arguments, answer) in [
         (["0", "0"], "0"),
         (["1", "0"], "10000"),
@@ -433,7 +437,7 @@ fn a_slot_two_constructors_share_is_read_as_the_one_its_tag_names() {
         (["2", "1"], "2010"),
     ] {
         assert_eq!(
-            run_raw(source, &arguments),
+            run_with(&raw, &arguments),
             answer.as_bytes(),
             "{arguments:?}"
         );
@@ -480,8 +484,9 @@ fn a_value_whose_type_another_decides_is_taken_apart_only_where_it_is_read() {
         ("Nat", "n + 100000000000000000000000"),
     ] {
         let source = program(other, made);
-        assert_eq!(run_raw(&source, &[]), b"3", "{other}");
-        assert_eq!(run_raw(&source, &["one"]), b"6", "{other}");
+        let raw = compiled_raw(&source);
+        assert_eq!(run_with(&raw, &[]), b"3", "{other}");
+        assert_eq!(run_with(&raw, &["one"]), b"6", "{other}");
     }
 }
 
@@ -552,8 +557,9 @@ fn a_text_a_join_carries_in_a_product_travels_as_its_window() {
             [Some(vec![FieldGroup { start: 1, width: 3 }])],
             "{kind}: the text travels as its window: {module}"
         );
-        assert_eq!(run_raw(&source, &["abc"]), b"294", "{kind}");
-        assert_eq!(run_raw(&source, &["a\u{e9}"]), b"461", "{kind}");
-        assert_eq!(run_raw(&source, &[]), b"0", "{kind}");
+        let raw = compiled_raw(&source);
+        assert_eq!(run_with(&raw, &["abc"]), b"294", "{kind}");
+        assert_eq!(run_with(&raw, &["a\u{e9}"]), b"461", "{kind}");
+        assert_eq!(run_with(&raw, &[]), b"0", "{kind}");
     }
 }

@@ -308,13 +308,14 @@ fn a_list_equality_a_conjunction_closes_is_a_loop_that_leaves_at_its_first_diffe
 /// The conjunction answers what its two operands decide on either arm, raw and through Binaryen alike.
 #[test]
 fn a_conjunction_with_a_call_answers_as_its_operands_decide() {
+    let [raw, optimized] = compiled_both(CONJUNCTION_CALL);
     for (args, answer) in [
         (&["prog", "a", "b", "c"][..], &b"true"[..]),
         (&["prog", "a", "b"][..], &b"false"[..]),
     ] {
-        assert_eq!(run_raw(CONJUNCTION_CALL, args), answer, "raw, {args:?}");
+        assert_eq!(run_with(&raw, args), answer, "raw, {args:?}");
         assert_eq!(
-            run_binaryen(CONJUNCTION_CALL, args),
+            run_with(&optimized, args),
             answer,
             "through Binaryen, {args:?}"
         );

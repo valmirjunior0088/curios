@@ -58,9 +58,9 @@ pub use structural::{
     FLOAT_LITERAL_LOOP, FUNCTION_ONLY, Function, HIGHER_ORDER, KNOWN_PARAMETER_SEED, LCG,
     LIST_EQUALITY, LOOPED_PICK, MUTUAL_RECURSION, PAIR_STEP, PARSED_FLOAT, SHARED_PAYLOAD,
     SPLIT_RETURN, STATED_SEEDS, STRING_WALK, TREES, UNCURRY, UNCURRY_CAPTURED,
-    UNCURRY_THROUGH_A_CALL, VARIANT_FILLER, compile_raw, compile_raw_program, function_with,
-    functions, in_heap_function, indices, loops_containing, row_declaration, run_binaryen, run_raw,
-    user_allocations, user_functions_with, wat,
+    UNCURRY_THROUGH_A_CALL, VARIANT_FILLER, compile_raw, compile_raw_program, compiled_both,
+    compiled_raw, function_with, functions, in_heap_function, indices, loops_containing,
+    row_declaration, run_raw, run_with, user_allocations, user_functions_with, wat,
 };
 
 use {

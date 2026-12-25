@@ -41,17 +41,22 @@ fn an_exchange_round_trips_a_scripted_endpoint() {
 // A name that resolves to two addresses is tried at each in turn: nothing listens at the first, and the exchange is with the second. Where nothing listens at either, the refusal of the last is the answer.
 #[test]
 fn a_name_of_two_addresses_connects_at_the_one_that_listens() {
+    let exchange = compile(EXCHANGE).expect("the exchange compiles");
     let (system, io) = MockHost::builder()
         .resolving("example.com", ["first.example", "second.example"])
         .net([("second.example:80", "HTTP/1.0 200 OK\r\n\r\nhello")])
         .build();
-    run_text(EXCHANGE, system).expect("expected result");
+    exchange
+        .run(system, ForeignBindings::empty())
+        .expect("expected result");
     assert_eq!(io.output(), b"HTTP/1.0 200 OK\r\n\r\nhello");
 
     let (system, io) = MockHost::builder()
         .resolving("example.com", ["first.example", "second.example"])
         .build();
-    run_text(EXCHANGE, system).expect("expected result");
+    exchange
+        .run(system, ForeignBindings::empty())
+        .expect("expected result");
     assert_eq!(io.output(), b"connection_refused");
 }
 
@@ -64,27 +69,35 @@ fn an_exchange_with_an_unscripted_endpoint_is_refused() {
 // A connect to a remote peer goes pending: the connect suspends on a watch of the socket's writability, `finish_connect` reads the outcome once the host's wait has reported it, and only then is the request sent. A refusal arrives the same way, deferred to the settle, and decodes to `connection_refused()` as a synchronous one does.
 #[test]
 fn a_pending_connect_is_awaited_before_the_request_is_sent() {
+    let exchange = compile(EXCHANGE).expect("the exchange compiles");
     let (system, io) = MockHost::builder()
         .net([("example.com:80", "pong")])
         .connect_pending()
         .build();
-    run_text(EXCHANGE, system).expect("expected result");
+    exchange
+        .run(system, ForeignBindings::empty())
+        .expect("expected result");
     assert_eq!(io.output(), b"pong");
 
     let (system, io) = MockHost::builder().connect_pending().build();
-    run_text(EXCHANGE, system).expect("expected result");
+    exchange
+        .run(system, ForeignBindings::empty())
+        .expect("expected result");
     assert_eq!(io.output(), b"connection_refused");
 }
 
 // `with` ends its socket's sending half once the body has answered and before the close, so the peer is told the stream is over rather than left to find it gone. A finish that waits, as a TLS stream's does behind its closure alert, is parked on.
 #[test]
 fn with_finishes_its_socket_before_it_closes_it() {
+    let exchange = compile(EXCHANGE).expect("the exchange compiles");
     for waits in [0, 2] {
         let (system, io) = MockHost::builder()
             .net([("example.com:80", "pong")])
             .pending_finishes(waits)
             .build();
-        run_text(EXCHANGE, system).expect("expected result");
+        exchange
+            .run(system, ForeignBindings::empty())
+            .expect("expected result");
         assert_eq!(io.output(), b"pong");
         assert_eq!(
             io.socket_events(),
@@ -102,12 +115,15 @@ fn with_finishes_its_socket_before_it_closes_it() {
 // A write is one host call where the host hands the message on whole, and is followed by a flush only where the host says it still holds some: one that waits, as a TLS stream's does while its records wait for the socket, is asked again until it drains. The flush ahead of the finish is the release's own, a connection's courtesy to its peer.
 #[test]
 fn a_write_is_flushed_only_where_the_host_still_holds_some() {
+    let exchange = compile(EXCHANGE).expect("the exchange compiles");
     for (waits, flushes) in [(0, 0), (2, 3)] {
         let (system, io) = MockHost::builder()
             .net([("example.com:80", "pong")])
             .pending_flushes(waits)
             .build();
-        run_text(EXCHANGE, system).expect("expected result");
+        exchange
+            .run(system, ForeignBindings::empty())
+            .expect("expected result");
         assert_eq!(io.output(), b"pong");
         assert_eq!(
             io.socket_events(),

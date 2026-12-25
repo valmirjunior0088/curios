@@ -1,6 +1,9 @@
 //! The controlling terminal through `/std/Tty`: opened, taken and measured against a scripted terminal, and refused where the host has none.
 
-use {crate::test_support::*, curios_native::test_support::*};
+use {
+    crate::test_support::*,
+    curios_native::{ForeignBindings, test_support::*},
+};
 
 // The size is the scripted pair on a host with a terminal, and `other(ENXIO)` on one without, from the open: the errno lane is how a program learns it has no controlling terminal, and the mock reports it as the native host does.
 #[test]
@@ -16,12 +19,17 @@ fn size_reads_the_scripted_dimensions_and_reports_no_terminal_otherwise() {
         entry()
         "#;
 
+    let compiled = compile(source).expect("the program compiles");
     let (system, io) = MockHost::builder().tty_size(80, 24).build();
-    run_text(source, system).expect("expected result");
+    compiled
+        .run(system, ForeignBindings::empty())
+        .expect("expected result");
     assert_eq!(io.output(), b"80x24");
 
     let (system, io) = MockHost::builder().build();
-    run_text(source, system).expect("expected result");
+    compiled
+        .run(system, ForeignBindings::empty())
+        .expect("expected result");
     assert_eq!(io.output(), b"other 6");
 }
 
@@ -89,13 +97,18 @@ fn raw_mode_is_restored_after_a_failing_body_and_refused_without_a_terminal() {
         entry()
         "#;
 
+    let compiled = compile(source).expect("the program compiles");
     let (system, io) = MockHost::builder().tty_size(80, 24).build();
-    run_text(source, system).expect("expected result");
+    compiled
+        .run(system, ForeignBindings::empty())
+        .expect("expected result");
     assert_eq!(io.output(), b"connection_refused");
     assert_eq!(io.raw_modes(), vec![true, false]);
 
     let (system, io) = MockHost::builder().build();
-    run_text(source, system).expect("expected result");
+    compiled
+        .run(system, ForeignBindings::empty())
+        .expect("expected result");
     assert_eq!(io.output(), b"other(6)");
     assert_eq!(io.raw_modes(), Vec::<bool>::new());
 }
