@@ -64,6 +64,7 @@ pub use uncurry::*;
 
 use {
     super::{Atom, Module, known_values},
+    curios_common::grown,
     curios_tracing::{profile, sample},
 };
 
@@ -105,8 +106,15 @@ pub const ROUND_LIMIT: usize = 1024;
 pub const CPS_OPTIMIZE: &str = "cps_optimize";
 
 /// Run the verifier-delimited, FIFO simplifier of Curios/CPS: its [`Rounds`] until one settles, between a verification at entry, of what a module holds before a round has run ([`Module::verify_unsettled`]), and one at exit, of the whole. What a pass reads off the module whole is the module's, filed with the generation it was read at (`Module::calls` and its siblings), so a fact asked again over a module no pass has written since is not built again, and nothing outlives a write.
+///
+/// The stage takes its first segment with [`grown`], as every stage does: what the passes walk is as deep as the program they are handed, and each reads the module's cycles anew, a guarded walk of its own from every block and every function.
 pub fn optimize(module: &mut Module) {
     profile!(CPS_OPTIMIZE);
+    grown(|| optimize_within(module));
+}
+
+/// [`optimize`], on the segment it took.
+fn optimize_within(module: &mut Module) {
     module
         .verify_unsettled()
         .expect("invalid high CPS before optimization");

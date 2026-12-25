@@ -6,8 +6,10 @@
 
 /// Native-stack headroom to keep in reserve before growing.
 ///
-/// The *trigger*, not a cap: when less than this remains, the next [`recurse`] allocates a fresh segment. It must exceed the deepest single frame any guarded walk can push, since the check happens between frames and not inside one. The deepest level read is a guarded reduction level, whose recipe and figures are `curios-core`'s `FRAME_UNITS`: 17 536 bytes at the most, which this clears about two hundred and forty times over.
-const RED_ZONE: usize = 4 * 1024 * 1024;
+/// The *trigger*, not a cap: when less than this remains, the next [`recurse`] allocates a fresh segment. It clears the frames between two checks, since a check happens between frames and not inside one: the deepest level read is a guarded reduction level, whose recipe and figures are `curios-core`'s `FRAME_UNITS`, 17 536 bytes at the most, and this holds some sixty of them.
+///
+/// It is less than any thread has to begin with, Rust's own at its default two mebibytes among them: a reserve a thread could never meet would map a segment, and give it back, around every outermost guarded walk it runs, a comparison of two terms or the drop of one, which costs more than most of those walks do.
+const RED_ZONE: usize = 1024 * 1024;
 
 /// How much stack to take when the reserve runs low.
 ///
@@ -17,15 +19,16 @@ const STACK_GROWTH: usize = 32 * 1024 * 1024;
 /// Run `walk` with room to recurse over data-shaped depth.
 ///
 /// Cheap enough to sit at the head of a hot recursive function: the common case is one comparison against the remaining stack. Guard the *entry point* of a recursive walk rather than each internal step — one check per level is the intent, and the segment is sized so that levels are rarely what triggers it.
-///
-/// That intent holds only where the thread has the reserve to begin with, which is what [`grown`] is for: on a thread smaller than `RED_ZONE` — every Rust test thread, at its default two mebibytes — the common case is not one comparison but a fresh segment mapped and unmapped around *every* outermost call, since the reserve can never be met on the thread itself, which costs re-erasing the standard library more than the walk does (`documentation/design/compilation/depth-is-bought-with-stack-not-with-hand-rolled-frames.md`).
 pub fn recurse<T>(walk: impl FnOnce() -> T) -> T {
     stacker::maybe_grow(RED_ZONE, STACK_GROWTH, walk)
 }
 
-/// Run a whole walk on a segment of its own, taken unconditionally — the bracket for the entry point of a stage, beneath which every [`recurse`] sees the reserve it expects whatever thread the caller happened to be on.
+/// Run a whole walk with a segment's worth of room, taken here unless the stack still has half of one: the bracket for the entry point of a stage, beneath which a walk goes that deep before any [`recurse`] takes another.
 ///
-/// One mapping per entry rather than one per guarded call, which is what a stage entered on a two-mebibyte test thread would otherwise pay (see [`recurse`]). A walk that genuinely outgrows the segment still grows further through `recurse`, so nothing here bounds depth; it only decides where the first segment is taken.
+/// One mapping for the stage, where a program nested past the thread's own stack would otherwise take a segment again and again, each time one of its walks reached that depth. A walk that outgrows it still grows further through `recurse`, so nothing here bounds depth; it only decides where the first segment is taken.
 pub fn grown<T>(walk: impl FnOnce() -> T) -> T {
-    stacker::grow(STACK_GROWTH, walk)
+    stacker::maybe_grow(STACK_GROWTH / 2, STACK_GROWTH, walk)
 }
+
+#[cfg(test)]
+mod tests;
