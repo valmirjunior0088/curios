@@ -601,7 +601,19 @@ fn a_heap_call_whose_closure_is_a_literal_is_refused() {
     );
 }
 
-/// A module holding one rebuild ahead of the minimal body: `built`, a `Pair`, rebuilt at `slots` into `rebuilt` as a `Pair` where `as_row` and as another row of its width otherwise, then a read of `built` where `read_after` and of `rebuilt` otherwise, each at the row it was made as.
+/// A read of `of`'s first slot at `row`, ahead of `next`.
+fn reading(module: &mut Module, of: ValueId, row: RowId, next: NodeId) -> NodeId {
+    let result = module.add_value(None);
+
+    module.add_node(Node::LetIntrinsic {
+        result,
+        op: Intrinsic::RowGet(row, 0),
+        args: vec![Atom::Value(of)],
+        next,
+    })
+}
+
+/// A module holding one rebuild ahead of the minimal body: `built`, a `Pair` read as one, rebuilt at `slots` into `rebuilt` as a `Pair` where `as_row` and as another row of its width otherwise, then a read of `built` where `read_after` and of `rebuilt` otherwise, each at the row it was made as.
 fn module_rebuilding(as_row: bool, slots: Vec<(usize, Atom)>, read_after: bool) -> Module {
     let mut module = minimal_module();
     let pair = module.add_row(Row {
@@ -639,10 +651,11 @@ fn module_rebuilding(as_row: bool, slots: Vec<(usize, Atom)>, read_after: bool) 
         },
         next: read,
     });
+    let known = reading(&mut module, built, pair, rebuild);
     let construction = module.add_node(Node::LetValue {
         result: built,
         value: ValueExpr::Row(pair, vec![Atom::Filler, Atom::Filler]),
-        next: rebuild,
+        next: known,
     });
     module[FunctionId(0)].body = construction;
     module
@@ -652,7 +665,7 @@ fn one() -> Atom {
     Atom::Literal(Literal::Nat(Natural::from(1u32)))
 }
 
-/// A rebuild of a value only its own row reaches, named by nothing after it, is the form the verifier admits.
+/// A rebuild of a value read at its own row before it, and named by nothing after it, is the form the verifier admits.
 #[test]
 fn verifier_admits_a_rebuild_of_a_value_of_its_row_read_nowhere_after() {
     module_rebuilding(true, vec![(0, one()), (1, one())], false)
@@ -660,36 +673,39 @@ fn verifier_admits_a_rebuild_of_a_value_of_its_row_read_nowhere_after() {
         .unwrap();
 }
 
-/// A rebuild writes a struct of its own row into memory a construction of another row holds: the cast it emits would trap.
+/// A rebuild at one row of a value read at another before it: the cast it emits would trap.
 #[test]
-fn verifier_rejects_a_rebuild_of_a_value_another_row_reaches() {
+fn verifier_rejects_a_rebuild_of_a_value_read_at_another_row() {
     let error = module_rebuilding(false, vec![(1, one())], false)
         .verify()
         .unwrap_err()
         .0;
     assert!(
-        error.contains("which no flow reaching it builds"),
+        error.contains("which no read before it finds it to be"),
         "{error}"
     );
 }
 
-/// A rebuild of what a filler's slot holds, which no flow reaches: no construction left standing builds the row for it.
-#[test]
-fn verifier_rejects_a_rebuild_of_a_value_no_flow_reaches() {
+/// Where a module reads the value it rebuilds, at the rebuild's row.
+#[derive(Debug, Clone, Copy)]
+enum Read {
+    Nowhere,
+    /// On the way to the rebuild.
+    Before,
+    /// In a continuation the rebuild does not stand in.
+    Beside,
+}
+
+/// A module that rebuilds as a `Pair` what a slot of the one `Pair` it builds holds, which is none it builds, that value read as `read` says.
+fn module_rebuilding_held(read: Read) -> Module {
     let mut module = minimal_module();
     let pair = module.add_row(Row {
         debug_name: Some("Pair".into()),
         slots: vec![Slot::Opaque, Slot::Opaque],
     });
-    let [built, held, rebuilt, field] =
-        ["built", "held", "rebuilt", "field"].map(|name| module.add_value(Some(name.into())));
-    let next = module.function(FunctionId(0)).unwrap().body;
-    let read = module.add_node(Node::LetIntrinsic {
-        result: field,
-        op: Intrinsic::RowGet(pair, 0),
-        args: vec![Atom::Value(rebuilt)],
-        next,
-    });
+    let [built, held, rebuilt] =
+        ["built", "held", "rebuilt"].map(|name| module.add_value(Some(name.into())));
+    let end = module.function(FunctionId(0)).unwrap().body;
     let rebuild = module.add_node(Node::LetValue {
         result: rebuilt,
         value: ValueExpr::Rebuilt {
@@ -697,13 +713,33 @@ fn verifier_rejects_a_rebuild_of_a_value_no_flow_reaches() {
             row: pair,
             slots: vec![(0, one())],
         },
-        next: read,
+        next: end,
     });
+    let next = match read {
+        Read::Nowhere => rebuild,
+        Read::Before => reading(&mut module, held, pair, rebuild),
+        Read::Beside => {
+            let halt = module.add_node(halt_zero());
+            let body = reading(&mut module, held, pair, halt);
+            let beside = module.add_continuation(Continuation {
+                lineage: None,
+                debug_name: None,
+                params: Vec::new(),
+                body,
+                terminates: false,
+            });
+
+            module.add_node(Node::LetCont {
+                continuations: vec![beside],
+                body: rebuild,
+            })
+        }
+    };
     let hold = module.add_node(Node::LetIntrinsic {
         result: held,
         op: Intrinsic::RowGet(pair, 1),
         args: vec![Atom::Value(built)],
-        next: rebuild,
+        next,
     });
     let construction = module.add_node(Node::LetValue {
         result: built,
@@ -711,12 +747,23 @@ fn verifier_rejects_a_rebuild_of_a_value_no_flow_reaches() {
         next: hold,
     });
     module[FunctionId(0)].body = construction;
+    module
+}
 
-    let error = module.verify().unwrap_err().to_string();
-    assert!(
-        error.contains("which no flow reaching it builds"),
-        "{error}"
-    );
+/// A rebuild is held to a read of its value at its row on the way to it: with no read, or one in a continuation beside it, nothing says that the value is of the row. That no construction of the module reaches the value is no matter, since a run that holds something else stops at the read.
+#[test]
+fn verifier_holds_a_rebuild_to_a_read_of_its_value_before_it() {
+    module_rebuilding_held(Read::Before).verify().unwrap();
+    for read in [Read::Nowhere, Read::Beside] {
+        let error = module_rebuilding_held(read)
+            .verify()
+            .unwrap_err()
+            .to_string();
+        assert!(
+            error.contains("which no read before it finds it to be"),
+            "{read:?}: {error}"
+        );
+    }
 }
 
 /// A read of the value a rebuild wrote into, after it, would see the new slots where the program asked for the old.

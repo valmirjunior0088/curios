@@ -245,7 +245,7 @@ pub fn lower(
 ) -> MachineModule {
     // Its rebuilds were held to the value flow before the frame bound, whose twins keep them.
     source
-        .verify_unflowed()
+        .verify_but_rebuilds()
         .expect("invalid high CPS at machine boundary");
     let defined = source
         .functions()

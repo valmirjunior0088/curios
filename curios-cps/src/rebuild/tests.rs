@@ -3600,9 +3600,9 @@ fn round_built_of_its_own(entered: bool) -> Module {
     module
 }
 
-/// A construction whose value holds its row only by what the construction itself hands back stays one: were it a rebuild, no flow would build the row. Where another construction hands the loop the row, it is rebuilt.
+/// A construction whose value holds its row only by what the construction itself hands back is a rebuild as any is: no flow builds the row, so no run reaches it, and the read before it holds it to the row.
 #[test]
-fn a_construction_only_its_own_rounds_reach_is_left_as_it_is() {
+fn a_construction_only_its_own_rounds_reach_is_rebuilt_too() {
     for entered in [false, true] {
         let mut module = round_built_of_its_own(entered);
         assert_eq!(
@@ -3624,10 +3624,6 @@ fn a_construction_only_its_own_rounds_reach_is_left_as_it_is() {
                 )
             })
             .count();
-        assert_eq!(
-            rebuilt,
-            usize::from(entered),
-            "entered: {entered}\n{module}"
-        );
+        assert_eq!(rebuilt, 1, "entered: {entered}\n{module}");
     }
 }

@@ -1871,7 +1871,7 @@ pub fn lower_from_anf(
     let mut cps_optm_module = cps_module;
     curios_cps::optimize(&mut cps_optm_module);
     curios_cps::rebuild_in_place(&mut cps_optm_module);
-    // One solve of the value flow over the module the rebuild left holds its rebuilds to the flow, reads the entry's turns and routes the frame bound's closure calls. After the rebuild, whose proof reads the native code exactly: putting a recursion's frames on the heap moves no read and adds no reader, so every rebuild it copies into a twin keeps the conditions it was proved under, and no value an entry returns changes.
+    // One solve of the value flow over the module the rebuild left reads the entry's turns and routes the frame bound's closure calls. After the rebuild, whose proof reads the native code exactly: putting a recursion's frames on the heap moves no read and adds no reader, so every rebuild it copies into a twin keeps the conditions it was proved under, and no value an entry returns changes.
     cps_optm_module
         .verify()
         .expect("invalid high CPS after the rebuild in place");

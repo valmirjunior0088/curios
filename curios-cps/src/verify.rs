@@ -3,7 +3,7 @@
 use {
     super::{
         Atom, Callee, ContinuationId, Edge, Function, FunctionId, Intrinsic, IntrinsicCall, Kind,
-        Module, Node, NodeId, Panic, ReturnArities, Scopes, ValueExpr, ValueId, atoms,
+        Module, Node, NodeId, Panic, ReturnArities, RowId, Scopes, ValueExpr, ValueId, atoms,
         function_nodes, operands,
     },
     curios_common::Sorted,
@@ -196,17 +196,17 @@ impl ScopeVerifier {
 
 impl Module {
     pub fn verify(&self) -> Result<(), VerifyError> {
-        self.verify_unflowed()?;
+        self.verify_but_rebuilds()?;
         self.verify_rebuilds()
     }
 
-    /// Every clause of [`Module::verify`] but the one a rebuild is held to by the value flow: what a module the frame bound rewrote is held to, its rebuilds verified over the module before it, which its twins keep, since a twin moves no read and adds no reader ([`bound_frames`](crate::bound_frames)).
-    pub fn verify_unflowed(&self) -> Result<(), VerifyError> {
+    /// Every clause of [`Module::verify`] but the ones a write in place is held to: what a module the frame bound rewrote is held to, its rebuilds verified over the module before it, which its twins keep, since a twin moves no read and adds no reader ([`bound_frames`](crate::bound_frames)).
+    pub fn verify_but_rebuilds(&self) -> Result<(), VerifyError> {
         self.verify_unsettled()?;
         self.verify_reads()
     }
 
-    /// What a module holds before a round has run: every clause of [`Module::verify_unflowed`] but that no value in view is held where it cannot stand, which holds of the settled module alone.
+    /// What a module holds before a round has run: every clause of [`Module::verify_but_rebuilds`] but that no value in view is held where it cannot stand, which holds of the settled module alone.
     pub fn verify_unsettled(&self) -> Result<(), VerifyError> {
         self.verify_structure()?;
         self.verify_rows()?;
@@ -419,39 +419,80 @@ impl Module {
         Ok(())
     }
 
-    /// A rebuild writes into a value nothing else reads: `of` names a value some flow reaching which builds the rebuild's row, its slots are in range and listed once each, in order, and no node a run can reach after the rebuild reads `of`, the rebuilt value going by the rebuild's result from there on, and so does an overwrite of a list. What the value flow cannot see into may be any row, and the emitted rebuild casts `of` to its row, which traps rather than writes where it is another; that nothing outside its function holds `of` is a fact of the whole module, which the judgment of [`in_place`](super::in_place) answers before the form is minted.
+    /// Each write in place is of a value nothing reads after it ([`Self::verify_write`]), asked of each node of a function's body with the values read as a row on the way to it: those whose read's result is in scope there, by the rule [`Self::scope_step`] states.
     fn verify_rebuilds(&self) -> Result<(), VerifyError> {
-        let mut flow = None;
-        for (function, _) in self.live_functions() {
-            for node_id in function_nodes(self, function) {
-                // An overwrite writes into the list it is handed, which goes by its result from there on.
-                if let Some(Node::LetIntrinsic {
-                    op: Intrinsic::ListOverwrite,
-                    args,
-                    next,
-                    ..
-                }) = self.node(node_id)
-                {
-                    let Some(Atom::Value(list)) = args.first() else {
-                        return Err(VerifyError(format!(
-                            "{function} node {node_id} overwrites an operand that is no value"
-                        )));
-                    };
-                    if self.read_after(*list, *next) {
-                        return Err(VerifyError(format!(
-                            "{function} node {node_id} overwrites {list}, which a run reads after it"
-                        )));
+        for (function, definition) in self.live_functions() {
+            let mut work = vec![(definition.body, InScope::default())];
+            while let Some((node_id, mut read)) = work.pop() {
+                self.verify_write(function, node_id, &read)?;
+                match &self[node_id] {
+                    Node::LetIntrinsic { op, args, next, .. } => {
+                        if let (Intrinsic::RowGet(row, _), Some(Atom::Value(of))) =
+                            (op, args.first())
+                        {
+                            read.insert((*of, *row));
+                        }
+                        work.push((*next, read));
                     }
-                    continue;
+                    Node::LetValue { next, .. } => work.push((*next, read)),
+                    Node::LetFun { body, .. } => work.push((*body, read)),
+                    Node::LetCont {
+                        continuations,
+                        body,
+                    } => {
+                        for continuation in continuations {
+                            work.push((self[*continuation].body, read.clone()));
+                        }
+                        work.push((*body, read));
+                    }
+                    Node::ApplyFun { .. }
+                    | Node::ApplyCont(_)
+                    | Node::Switch { .. }
+                    | Node::Foreign { .. }
+                    | Node::Cell { .. }
+                    | Node::Box { .. }
+                    | Node::Intrinsic { .. }
+                    | Node::Halt { .. }
+                    | Node::Panic(_)
+                    | Node::Unreachable => {}
                 }
-                let Some(Node::LetValue {
-                    value: ValueExpr::Rebuilt { of, row, slots },
-                    next,
-                    ..
-                }) = self.node(node_id)
-                else {
-                    continue;
+            }
+        }
+        Ok(())
+    }
+
+    /// A rebuild writes into a value of its row nothing else reads: `of` is among `read`, the values read as a row on the way to `node_id`, at the rebuild's own row, so a run that gets there has passed the read's cast; its slots are in range and listed once each, in order; and no node a run can reach after it reads `of`, the rebuilt value going by the rebuild's result from there on. An overwrite of a list is held to the last alone. That nothing outside its function holds `of` is a fact of the whole module, which the judgment of [`in_place`](super::in_place) answers before the form is minted.
+    fn verify_write(
+        &self,
+        function: FunctionId,
+        node_id: NodeId,
+        read: &InScope<(ValueId, RowId)>,
+    ) -> Result<(), VerifyError> {
+        match &self[node_id] {
+            // An overwrite writes into the list it is handed, which goes by its result from there on.
+            Node::LetIntrinsic {
+                op: Intrinsic::ListOverwrite,
+                args,
+                next,
+                ..
+            } => {
+                let Some(Atom::Value(list)) = args.first() else {
+                    return Err(VerifyError(format!(
+                        "{function} node {node_id} overwrites an operand that is no value"
+                    )));
                 };
+                if self.read_after(*list, *next) {
+                    return Err(VerifyError(format!(
+                        "{function} node {node_id} overwrites {list}, which a run reads after it"
+                    )));
+                }
+                Ok(())
+            }
+            Node::LetValue {
+                value: ValueExpr::Rebuilt { of, row, slots },
+                next,
+                ..
+            } => {
                 let Atom::Value(of) = of else {
                     return Err(VerifyError(format!(
                         "{function} node {node_id} rebuilds an operand that is no value"
@@ -473,10 +514,9 @@ impl Module {
                         definition.width(),
                     )));
                 }
-                let flow = flow.get_or_insert_with(|| self.value_flow());
-                if !flow.rows(*of).is_some_and(|rows| rows.may_be(*row)) {
+                if !read.contains(&(*of, *row)) {
                     return Err(VerifyError(format!(
-                        "{function} node {node_id} rebuilds {of} as {row}, which no flow reaching it builds"
+                        "{function} node {node_id} rebuilds {of} as {row}, which no read before it finds it to be"
                     )));
                 }
                 if self.read_after(*of, *next) {
@@ -484,9 +524,10 @@ impl Module {
                         "{function} node {node_id} rebuilds {of}, which a run reads after it"
                     )));
                 }
+                Ok(())
             }
+            _ => Ok(()),
         }
-        Ok(())
     }
 
     /// Whether a run can read `value` at `from` or past it before binding it again, inside a function defined on the way among it.
