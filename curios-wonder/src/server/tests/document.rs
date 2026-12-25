@@ -4,6 +4,7 @@ use {
     super::test_support::*,
     crate::server::*,
     lsp_types::{DocumentSymbol, Position, SymbolKind},
+    serde_json::{Value, from_str, json},
 };
 
 /// An outline as its names, each with the line its label stands on and the names under it.
@@ -182,6 +183,45 @@ fn a_selection_grows_through_each_term_around_a_position_to_its_declaration() {
         ),
         None
     );
+}
+
+/// A selection inside more terms than one is answered with grows through the innermost of them, and then to the declaration.
+#[test]
+fn a_selection_inside_many_terms_keeps_the_innermost_and_the_declaration() {
+    let depth = SELECTIONS * 2;
+    let declaration = format!(
+        "let deep: /std/Nat = {}0{};",
+        "next(".repeat(depth),
+        ")".repeat(depth)
+    );
+    let program =
+        format!("let next(n: /std/Nat) -> /std/Nat => n;\n{declaration}\n/std/print(\"\")\n");
+    let innermost = program.find("(0)").expect("the program writes it") + 1;
+
+    let answered = selected(
+        &Source::inline(&program),
+        &checked_program(&program),
+        innermost,
+    )
+    .expect("the program is checked");
+    // A reader at its default limit reads the message whole, and none a level deeper.
+    let message =
+        |result: Value| json!({ "jsonrpc": "2.0", "id": 1, "result": result }).to_string();
+    let read = |message: String| from_str::<Value>(&message);
+    let result = json!([answered]);
+    assert!(read(message(result.clone())).is_ok());
+    assert!(read(message(json!([result]))).is_err());
+
+    let mut grown = Vec::new();
+    let mut selection = Some(answered);
+    while let Some(range) = selection {
+        grown.push(covered(&program, &range.range));
+        selection = range.parent.map(|parent| *parent);
+    }
+
+    assert_eq!(grown.len(), SELECTIONS);
+    assert_eq!(&grown[..2], ["0", "next(0)"]);
+    assert_eq!(grown.last(), Some(&declaration));
 }
 
 /// A declaration written over several lines folds from its first line to its last, and one written on one line does not.

@@ -77,6 +77,7 @@ use {
     std::{
         collections::BTreeMap,
         io::{self, BufReader, Read, Write},
+        iter,
         panic::{AssertUnwindSafe, catch_unwind},
         path::{Path, PathBuf},
         str::FromStr,
@@ -994,7 +995,15 @@ fn answered_at(buffer: &str, checked: &Placed, offset: usize) -> Option<(Answer,
     })
 }
 
-/// The selection at `offset` of `buffer` and each one it grows to, by what the buffer's last check left: the terms of the text that holds the offset, innermost first, then the text itself. Nothing where no text stands there as it was checked.
+/// How many levels deep a message may nest for a reader held to the smallest limit any we know of states: `serde_json`'s, which refuses the 128th unless its caller lifts that. Neovim's reader stops at a thousand, and VS Code's client converts a level a call.
+const READ_LEVELS: usize = 127;
+
+/// The most ranges a position's selection is answered with, the declaration's among them.
+///
+/// The answer nests each range in the one before it, so whoever writes it, reads it or lets it go goes as deep as the chain is long, the client included, and one that reads no deeper than it is refuses the whole of it. Beside the chain a message nests four levels: itself and the list of its answers around it, and in the innermost its range and that one's ends.
+const SELECTIONS: usize = READ_LEVELS - 4;
+
+/// The selection at `offset` of `buffer` and each one it grows to, by what the buffer's last check left: the terms of the text that holds the offset, innermost first and no more than [`SELECTIONS`] with it, then the text itself. Nothing where no text stands there as it was checked.
 ///
 /// The terms come a term before the ones it holds (`Written::terms`), so the ones holding the offset run from the outermost in; a term beside the last one kept, as one starting where its sibling ends does at the offset they share, is passed over, so each range holds the next.
 fn selected(buffer: &Source, checked: &Placed, offset: usize) -> Option<SelectionRange> {
@@ -1009,16 +1018,18 @@ fn selected(buffer: &Source, checked: &Placed, offset: usize) -> Option<Selectio
             return None;
         }
 
-        let mut chain = vec![&written.text];
+        let mut terms = Vec::<&Span>::new();
         for term in &written.terms {
-            let innermost = chain.last().expect("the text heads the chain");
+            let innermost = terms.last().copied().unwrap_or(&written.text);
             if holds(term, at, at) && holds(innermost, term.start, term.end) {
-                chain.push(term);
+                terms.push(term);
             }
         }
+        // The outermost terms are the ones left out, and the text stays.
+        let left_out = terms.len().saturating_sub(SELECTIONS - 1);
 
-        chain
-            .into_iter()
+        iter::once(&written.text)
+            .chain(terms.into_iter().skip(left_out))
             .try_fold(None::<SelectionRange>, |parent, span| {
                 let range = Range {
                     start: position_of(buffer, span.start.checked_add_signed(moved)?),
