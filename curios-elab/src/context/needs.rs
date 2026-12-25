@@ -63,9 +63,9 @@ impl Needs {
         self.needed.get_mut().clear();
     }
 
-    /// A name the attempt under way declares, where it declares one: the entry's attempt declares none.
-    pub fn attempted(&self) -> Option<&Global> {
-        self.attempting.iter().next()
+    /// The names the attempt under way declares: none for the entry's.
+    pub fn attempting(&self) -> impl Iterator<Item = &Global> {
+        self.attempting.iter()
     }
 
     /// Whether the attempt under way declares `name`, and so reads it as its own.

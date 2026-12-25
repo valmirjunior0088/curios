@@ -373,17 +373,24 @@ pub fn written_intrinsic_former(sys: &str, term: &Lowered) -> Option<Lowered> {
     })
 }
 
-/// What elaboration writes for the declaration `name`, beside its type: the former it spells, or the declaration named where the context stands ([`declared`]) at the levels chosen here. A member of the group being elaborated stands at the group's own levels, which have no instance to choose. `None` for a name nothing declares, and for a member named before its own signature is.
+/// What elaboration writes for the declaration `name`, beside its type: the former it spells, or the declaration named where the context stands ([`declared`]) at the levels chosen here. A member of the group being elaborated stands at the group's own levels, which have no instance to choose. `None` for a name nothing declares, and for a member its own signature names; one another's signature names before it is settled is refused ([`Error::TypeNeedsItsRecursion`]).
 pub fn reference(
     context: &mut Context,
     name: Global,
     extent: Option<Extent>,
 ) -> Result<Option<(Term, Term)>, Error> {
     let assumed = match context.group_member(&name) {
-        Some(local) => context
-            .assumption(&local)
-            .cloned()
-            .map(|type_| (type_, Universes::default())),
+        Some(local) => {
+            let settled = context.assumption(&local).cloned();
+            if settled.is_none() && context.settles_another(&name) {
+                return Err(Error::TypeNeedsItsRecursion {
+                    member: name,
+                    witness: None,
+                });
+            }
+
+            settled.map(|type_| (type_, Universes::default()))
+        }
         None => context.instantiate_declaration(&name, extent)?,
     };
     let Some((type_, universes)) = assumed else {

@@ -11,10 +11,9 @@ use {
         Code, InfixOp, Note, Plicity, Qualifier, Report, Said, Span, SyntaxRegistry, variants,
     },
     curios_core::{
-        ArgumentSite, Atom, Build, CalleeId, Definition, DefinitionKind, Definitions, Exhaustion,
-        Extent, Free, Global, Item, Level, Lexicon, Mention, Nominal, Places, Polarity,
-        ReduceError, Shaped, Subterm, Term, UniverseConstraintOrigin, UniverseError, Unresolved,
-        WitnessKey, WitnessRole,
+        ArgumentSite, Atom, Build, CalleeId, DefinitionKind, Definitions, Exhaustion, Extent, Free,
+        Global, Item, Level, Lexicon, Mention, Places, Polarity, ReduceError, Shaped, Subterm,
+        Term, UniverseConstraintOrigin, UniverseError, Unresolved, WitnessKey, WitnessRole,
     },
     curios_surface::{
         Anchors, DisplayNames, FaithfulUniverse, Hiding, Islands, Lowered, Minted, ReaderNames,
@@ -203,6 +202,8 @@ impl Unreached {
 pub struct ReaderScope {
     witnesses: Rc<[Free]>,
     locals: Rc<[Free]>,
+    /// The member of a recursion whose frames these are, which the reader stands in, and not in whichever declaration the recursion is known by.
+    member: Option<Global>,
     frames: Option<HeldFrames>,
 }
 
@@ -212,6 +213,7 @@ impl ReaderScope {
         Self {
             witnesses: Rc::from(witnesses),
             locals: frames.locals().copied().collect(),
+            member: frames.member().copied(),
             frames: Some(frames),
         }
     }
@@ -220,19 +222,18 @@ impl ReaderScope {
     fn is_empty(&self) -> bool {
         self.witnesses.is_empty()
             && self.locals.is_empty()
+            && self.member.is_none()
             && self.frames.as_ref().is_none_or(HeldFrames::is_empty)
     }
 }
 
-/// One member of an [`Error::DeclarationCycle`] or an [`Error::GroupApart`], or the member an [`Error::MemberNotKnownToTerminate`] is read through: a declaration by its name, or a witness, which a reader knows by the type it is declared at and a report places by its identity.
+/// One member of an [`Error::DeclarationCycle`], or the member an [`Error::MemberNotKnownToTerminate`] is read through: a declaration by its name, or a witness, which a reader knows by the type it is declared at and a report places by its identity.
 #[derive(Debug, Clone)]
 pub enum CycleMember {
     /// A definition, by its name.
     Named(Global),
-    /// A type or a concept, by its former's name: what a group of formers declares, `struct … and …`.
+    /// A type or a concept, by its former's name.
     Former(Global),
-    /// A concept in a cycle, by its name: declared in a group as a type is, `concept … and …`, though no group admits a cycle through its `use` fields.
-    Concept(Global),
     Witness {
         name: Global,
         type_: Box<Reported>,
@@ -260,10 +261,7 @@ impl CycleMember {
         let formers = item
             .nominals()
             .into_iter()
-            .map(|(name, nominal)| match nominal {
-                Nominal::Concept { .. } => CycleMember::Concept(*name),
-                Nominal::Inductive(_) | Nominal::Struct(_) => CycleMember::Former(*name),
-            });
+            .map(|(name, _)| CycleMember::Former(*name));
 
         defined.chain(formers).collect()
     }
@@ -273,7 +271,6 @@ impl CycleMember {
         match self {
             CycleMember::Named(name)
             | CycleMember::Former(name)
-            | CycleMember::Concept(name)
             | CycleMember::Witness { name, .. }
             | CycleMember::WrittenWitness { name, .. } => name,
         }
@@ -283,7 +280,7 @@ impl CycleMember {
     fn spelled(&self, spelling: &Rc<Spelling>) -> String {
         let stated = self.stated(spelling);
         match self {
-            CycleMember::Named(_) | CycleMember::Former(_) | CycleMember::Concept(_) => stated,
+            CycleMember::Named(_) | CycleMember::Former(_) => stated,
             CycleMember::Witness { .. } | CycleMember::WrittenWitness { .. } => {
                 format!("the witness of {stated}")
             }
@@ -293,7 +290,7 @@ impl CycleMember {
     /// How a line that says what one needs of another names it: by its name, or by the type alone.
     fn stated(&self, spelling: &Rc<Spelling>) -> String {
         match self {
-            CycleMember::Named(name) | CycleMember::Former(name) | CycleMember::Concept(name) => {
+            CycleMember::Named(name) | CycleMember::Former(name) => {
                 format!("`{}`", spelling.symbol(name))
             }
             CycleMember::Witness { type_, .. } => Code(type_.spelled(spelling)).to_string(),
@@ -305,7 +302,7 @@ impl CycleMember {
 /// What one declaration of a cycle needs of the next, a line of its report.
 #[derive(Debug, Clone)]
 pub struct CycleNeed {
-    /// The names the declaration that needs declares: one, or a group's.
+    /// The names of what needs it: one declaration's, or a recursion's.
     by: Vec<CycleMember>,
     of: CycleMember,
     why: CycleReason,
@@ -327,13 +324,19 @@ pub enum CycleReason {
 }
 
 impl CycleNeed {
-    /// What `by` needs of `next`, by the name `name` the latter's declaration declares.
-    pub fn new(by: &Item<Lowered>, next: &Item<Lowered>, name: Global, why: CycleReason) -> Self {
+    /// What the declarations `by` need of `next`, by the name `name` one of the latter declares.
+    pub fn new<'a>(
+        by: impl IntoIterator<Item = &'a Item<Lowered>>,
+        next: impl IntoIterator<Item = &'a Item<Lowered>>,
+        name: Global,
+        why: CycleReason,
+    ) -> Self {
         Self {
-            by: CycleMember::declared_by(by),
+            by: by.into_iter().flat_map(CycleMember::declared_by).collect(),
             // A constructor and a concept's method are names of their own, and no members a cycle lists.
-            of: CycleMember::declared_by(next)
+            of: next
                 .into_iter()
+                .flat_map(CycleMember::declared_by)
                 .find(|member| *member.name() == name)
                 .unwrap_or(CycleMember::Named(name)),
             why,
@@ -1127,15 +1130,6 @@ macro_rules! parts {
                     }
                 }
             }
-            Self::GroupApart { parts } => {
-                for part in parts {
-                    for member in part {
-                        if let CycleMember::Witness { name: _, type_ } = member {
-                            $visit(Part::Term(type_));
-                        }
-                    }
-                }
-            }
             Self::Goal {
                 scope,
                 goal,
@@ -1325,6 +1319,10 @@ macro_rules! parts {
             | Self::HiddenMemberWithoutSlot { written: _ }
             | Self::EvaluatesItself { name: _ }
             | Self::IndexedByItsGroup { name: _, member: _ }
+            | Self::TypeNeedsItsRecursion {
+                member: _,
+                witness: _,
+            }
             | Self::DuplicateWitness {
                 concept: _,
                 key: _,
@@ -1873,15 +1871,11 @@ pub enum Error {
         /// Present when the goal's key holds an argument nothing inferred and a witness answers the key where it is known: the report names the argument. Boxed for the reason `shape` is.
         open: Option<Box<OpenKey>>,
     },
-    /// Declarations that need one another: each reads another of them before it can finish — by a name it writes, or by the witness a goal of its resolves to. A definition may name itself and a witness may recurse through its *own* table entry, each bound by the group it becomes, but a cycle through two has no order to elaborate them in. Refused at its first member in source order, naming every member and what each needs of the next, so the refusal is stated in the language's own terms with the way out named.
+    /// Declarations that need one another and can be no recursion: each reads another of them before it can finish, by a name it writes or by the witness a goal of its resolves to, and a type stands among them beside a definition or a type of another kind, which are no one item Core holds. Definitions that need one another are one recursion, and so are types of one kind, found and never written. Refused at its first member in source order, naming every member and what each needs of the next, so the refusal is stated in the language's own terms.
     DeclarationCycle {
         members: Vec<CycleMember>,
         /// What each needs of the next, from the first member round.
         needs: Vec<CycleNeed>,
-    },
-    /// A top-level group whose members do not all need one another: they fall into parts, each a cycle of what its members reach, and a declaration reads any other wherever it is written, so a group ties nothing but declarations that need one another. Refused at the group's first member, naming every member part by part in the order they are written, as [`Error::DeclarationCycle`] refuses the converse.
-    GroupApart {
-        parts: Vec<Vec<CycleMember>>,
     },
     /// A value of no parameters that reads itself outside a lambda, reached by a position erasure deletes: evaluating it evaluates itself as it is initialized, the evaluation cycle erasure refuses (`curios-erase`'s `EvaluationCycle`), so the refusal says that, in erasure's words and at the read, rather than that the value is not known to terminate.
     EvaluatesItself {
@@ -1891,6 +1885,12 @@ pub enum Error {
     IndexedByItsGroup {
         name: Global,
         member: Global,
+    },
+    /// A type that needs `member`, another declaration of its own recursion, before `member` can answer: the types of the recursion need one another, so no order settles them, or `member` is a witness, which a recursion offers its bodies and none of its types. Told as the cycle it is, since a declaration's name is in scope wherever it is written.
+    TypeNeedsItsRecursion {
+        member: Global,
+        /// Where `member` is a witness, the concept and the key it answers, which is how a reader knows it.
+        witness: Option<(Global, WitnessKey)>,
     },
     /// A written goal `?` reaching zonk — reported unconditionally, solved or not: writing `?` asks what elaboration determined there, so the report *is* the outcome and the program never compiles. Carries the display frozen at the goal's birth: the local scope in binding order, the goal's type, and the solution unification committed (if any). Each scope binder is a free `Var` term (not a raw string) so it runs through the same pretty-rename map as the types and solution, and the report spells every name consistently — an unnameable binder's line spelling `_` the way source does where no other term the report shows mentions it.
     ///
@@ -2138,9 +2138,9 @@ variants!(Error {
     NoHiddenParameter,
     NoWitness,
     DeclarationCycle,
-    GroupApart,
     EvaluatesItself,
     IndexedByItsGroup,
+    TypeNeedsItsRecursion,
     Goal,
     Goals,
     DuplicateWitness,
@@ -2191,6 +2191,7 @@ impl Error {
     pub fn declared_in(&self) -> Option<&Global> {
         match self {
             Error::InDeclaration { names, error } => error.declared_in().or(names.first()),
+            Error::InScope { scope, error } => error.declared_in().or(scope.member.as_ref()),
             error => error.context()?.declared_in(),
         }
     }
@@ -2942,44 +2943,6 @@ impl Error {
         }
     }
 
-    /// The top-level group `members`, typed `types`, falling into `parts`: each part the positions of its members among `members`, in the order they are written. A member is named as a cycle's is.
-    pub fn group_apart<T: Shaped>(
-        members: &[Definition<T>],
-        types: &[Term],
-        parts: &[Vec<usize>],
-    ) -> Self {
-        Self::GroupApart {
-            parts: parts
-                .iter()
-                .map(|part| {
-                    part.iter()
-                        .map(|&index| match members[index].kind {
-                            DefinitionKind::Witness => CycleMember::Witness {
-                                name: members[index].name,
-                                type_: Box::new(types[index].clone().into()),
-                            },
-                            _ => CycleMember::Named(members[index].name),
-                        })
-                        .collect()
-                })
-                .collect(),
-        }
-    }
-
-    /// [`Error::group_apart`] for a nominal declaration, whose members are each named.
-    pub fn names_apart(names: &[Global], parts: &[Vec<usize>]) -> Self {
-        Self::GroupApart {
-            parts: parts
-                .iter()
-                .map(|part| {
-                    part.iter()
-                        .map(|&index| CycleMember::Former(names[index]))
-                        .collect()
-                })
-                .collect(),
-        }
-    }
-
     pub fn goal(scope: Vec<(Term, Term)>, goal: Term, solution: Option<Term>) -> Self {
         Self::Goal {
             scope: scope
@@ -3547,19 +3510,6 @@ impl Error {
             )
             .into_iter()
             .collect(),
-            // Every part's first member but the first part's, which is where the report itself stands.
-            Self::GroupApart { parts } => parts
-                .iter()
-                .skip(1)
-                .filter_map(|part| {
-                    let first = part.first()?;
-
-                    note(
-                        Anchors::label(anchors, first.name()),
-                        format!("{} begins another part here", first.spelled(spelling)),
-                    )
-                })
-                .collect(),
             Self::EvaluatesItself { name } => note(
                 Anchors::label(anchors, name),
                 format!("`{}` is declared here", spelling.symbol(name)),
@@ -3573,6 +3523,15 @@ impl Error {
             Self::IndexedByItsGroup { member, .. } => note(
                 Anchors::label(anchors, member),
                 format!("`{}` is declared here", spelling.symbol(member)),
+            )
+            .into_iter()
+            .collect(),
+            Self::TypeNeedsItsRecursion { member, witness } => note(
+                Anchors::label(anchors, member),
+                match witness {
+                    Some(_) => "the witness is declared here".to_owned(),
+                    None => format!("`{}` is declared here", spelling.symbol(member)),
+                },
             )
             .into_iter()
             .collect(),

@@ -420,7 +420,7 @@ fn a_record_holding_itself_through_a_parameter_around_a_local_recursion_is_refus
 // **Whether a record holds itself does not follow the order its group is read in.** `B` and the record beside it each write the recursion that answers `B`, and two recursions written alike are one: what it reaches is said of it and not of the record it was first met in, so `B` is refused under its own field whether the other is named before it or after. The control's own recursion answers `Option(B)`, and stands. `curios-cert`'s `recheck::positivity_tests` puts the same records to the certifier under this name.
 #[test]
 fn a_record_holding_itself_through_a_recursion_another_record_wrote_is_refused() {
-    for other in ["A", "Z"] {
+    for (other, first) in [("A", "/A"), ("Z", "/B")] {
         control(
             &fill!(
                 r#"
@@ -443,9 +443,9 @@ fn a_record_holding_itself_through_a_recursion_another_record_wrote_is_refused()
             b"ok",
         )
         .refused(&[("| 0 => Option(B)", "| 0 => B")])
-        // Raised in the declaration of the two, which goes by its first, and of `B`.
+        // Raised in the recursion of the two, which goes by its first in the order of names, and of `B`.
         .by_elaborator_in(
-            &format!("/{other}"),
+            first,
             |error| matches!(error, Error::HoldsItself { name, .. } if *name == global("/B")),
         );
     }

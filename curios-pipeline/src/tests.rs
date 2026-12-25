@@ -20,6 +20,7 @@ mod incremental_agreement;
 mod incremental_dependency;
 mod incremental_edit;
 mod incremental_placement;
+mod incremental_recursion;
 mod inductive;
 mod inference;
 mod lint;

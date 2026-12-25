@@ -48,9 +48,16 @@ impl<'s> Context<'s> {
         self.typing.caches.begin_declaration();
     }
 
-    /// The module whose item is currently being elaborated (the qualifier prefix of its name; empty for the root), or `None` when no surface item is being elaborated — which suppresses the representation-privacy checks (see the field's invariant).
+    /// The module the declaration being elaborated is declared in (empty for the root): the one the member under way is, where a group elaborates, and otherwise the item's. `None` when no surface item is being elaborated — which suppresses the representation-privacy checks (see the field's invariant).
     pub(crate) fn island(&self) -> Option<&Qualifier> {
-        self.underway.posture.island()
+        let item = self.underway.posture.island()?;
+
+        Some(
+            self.typing
+                .frames
+                .member()
+                .map_or(item, |member| &member.island),
+        )
     }
 
     /// The module `name` is declared in, its island: what the unit's lowering recorded of a name of its own ([`Minted::island`]), what the unit in scope that declares it recorded of it, and where the name itself stands for one no lowering recorded ([`island_as_named`]). Asked of another declaration it is a read of what that declaration is ([`Question::Kind`]), which states where it stands.

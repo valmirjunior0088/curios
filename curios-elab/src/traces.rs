@@ -39,12 +39,12 @@ pub type Read = Option<Option<[u8; 32]>>;
 /// What a filing completes a declaration's trace with: what the declaration was made from, what each of its questions read and what it made. See the module documentation.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Made {
-    /// What the declaration was made from: the digest of its lowered items ([`declaration_input`](crate::declaration_input)).
+    /// What the declaration was made from: the digest of its lowered item, or of each of a recursion's ([`declaration_input`](crate::declaration_input)).
     pub input: Digest,
     /// What each question read, in the trace's order.
     pub reads: Vec<Read>,
-    /// What it made, each by its identity: its elaborated items in the order of its lowered ones.
-    pub outputs: Vec<Digest>,
+    /// What it made, by its identity: its elaborated item.
+    pub output: Digest,
 }
 
 /// What elaboration concluded of a declaration as it made it, beside its items: what a compile that keeps the declaration — over a baseline, or from a record a cabinet held — reads of it with nothing elaborated. Made where the declaration elaborates and held by its record, so a record shared, stored or taken from a cabinet carries it.
@@ -664,7 +664,7 @@ struct TabledTrace {
 struct TabledMade {
     input: [u8; 32],
     reads: Vec<Read>,
-    outputs: Vec<[u8; 32]>,
+    output: [u8; 32],
 }
 
 impl TabledTrace {
@@ -684,7 +684,7 @@ impl TabledTrace {
                 Ok::<_, String>(Made {
                     input: Digest::from_bytes(made.input),
                     reads: made.reads,
-                    outputs: made.outputs.into_iter().map(Digest::from_bytes).collect(),
+                    output: Digest::from_bytes(made.output),
                 })
             })
             .transpose()?;
@@ -837,11 +837,7 @@ impl TraceTable {
                 let made = made.map(|made| TabledMade {
                     input: *made.input.as_bytes(),
                     reads: made.reads.clone(),
-                    outputs: made
-                        .outputs
-                        .iter()
-                        .map(|output| *output.as_bytes())
-                        .collect(),
+                    output: *made.output.as_bytes(),
                 });
 
                 TabledTrace {

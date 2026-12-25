@@ -8,6 +8,9 @@ use own_method::*;
 mod recovery;
 use recovery::*;
 
+mod recursions;
+use recursions::*;
+
 #[cfg(test)]
 mod tests;
 
@@ -39,10 +42,7 @@ use {
     },
     curios_surface::{Lowered, Minted, Node, Transient},
     curios_tracing::{profile, sample},
-    std::{
-        collections::{BTreeMap, BTreeSet},
-        rc::Rc,
-    },
+    std::{collections::BTreeSet, rc::Rc},
 };
 
 /// Record what a declaration's domains impose on its result sort, each at the level typing read it at, one level to each domain: the first `uniform_count` are parameters, one rung above the result's level, and the rest must fit under it.
@@ -742,11 +742,7 @@ fn elaborate_module_nominal(
         }
     };
 
-    // A nominal item is one cycle of what its entries reach, and no former's domains name a member: read once the entries are elaborated, while each names its siblings by their locals, and before the item's levels close.
-    let parts = nominal_parts(&entries, &locals);
-    if parts.len() > 1 {
-        return Err(Error::names_apart(&names, &parts));
-    }
+    // No former's domains name a member: read once the entries are elaborated, while each names its siblings by their locals, and before the item's levels close.
     if let Some((indexed, member)) = indexed_by_its_group(&entries, &locals) {
         let (name, member) = (names[indexed], names[member]);
         return Err(Error::IndexedByItsGroup { name, member }.in_declaration([name]));
@@ -865,9 +861,10 @@ fn elaborate_entries(
     let mut signatures = Vec::with_capacity(locals.len());
     for ((name, lowered), local) in nominals.entries().iter().zip(locals) {
         let outer_site = context.set_checked_site(*name);
-        // A member's type is that member's own: a proof written in it credits the member's binders, not those of the member the item was entered at.
-        context.enter_declaration(Some(*name));
-        let (type_, levels) = check_former_type(context, &Made::former(*name, lowered).type_)?;
+        // A member's type is that member's own: a proof written in it credits the member's binders, and it is judged where the member is declared.
+        let (type_, levels) = context.within_member(name, |context| {
+            check_former_type(context, &Made::former(*name, lowered).type_)
+        })?;
         // In scope from its own signature on, at the type it elaborated to, as a group's member is.
         context.assume(local, &type_);
         context.restore_checked_site(outer_site);
@@ -878,25 +875,9 @@ fn elaborate_entries(
     let mut entries = Vec::with_capacity(locals.len());
     for ((name, lowered), (type_, levels)) in nominals.entries().iter().zip(&signatures) {
         let outer_site = context.set_checked_site(*name);
-        context.enter_declaration(Some(*name));
-        let entry = match &**lowered {
-            Nominal::Inductive(family) => {
-                // A family's first call is its indices where it takes no parameter.
-                let levels = &levels[..family.param_count().min(levels.len())];
-                Nominal::Inductive(elaborate_family(context, name, family, type_, levels)?)
-            }
-            Nominal::Struct(record) => {
-                Nominal::Struct(elaborate_record(context, name, record, type_, levels)?)
-            }
-            Nominal::Concept { record, .. } => {
-                let record = elaborate_record(context, name, record, type_, levels)?;
-                let concept = context
-                    .concept(name)
-                    .cloned()
-                    .expect("a concept's edges are registered before its item elaborates");
-                Nominal::Concept { concept, record }
-            }
-        };
+        let entry = context.within_member(name, |context| {
+            elaborate_entry_of(context, name, lowered, type_, levels)
+        })?;
         context.restore_checked_site(outer_site);
         entries.push(entry);
     }
@@ -1073,12 +1054,6 @@ fn elaborate_module_rec(
             elaborate_members(context, &defs, &locals)
         })
     })?;
-
-    // A top-level group is one cycle of what its members reach: read once their terms are elaborated, so a witness's resolutions count, and before the group's levels close, which a member outside the cycle would share.
-    let parts = group_parts(&defs, &locals, &types, &bodies);
-    if parts.len() > 1 {
-        return Err(Error::group_apart(&defs, &types, &parts));
-    }
 
     let names = defs.iter().map(|def| def.name).collect::<Vec<_>>();
     let universe_context = close_group_levels(context, &names, &types, &bodies, &unfolded)?;
@@ -1419,10 +1394,13 @@ fn elaborate_members(
 ) -> Result<ElaboratedMembers, Error> {
     let mut types = Vec::with_capacity(defs.len());
     for (def, local) in defs.iter().zip(locals) {
-        // A member's type is that member's own: a proof written in it credits the member's binders, not those of the member the item was entered at.
-        context.enter_declaration(Some(def.name));
-        let checked = check_is_sort(context, &def.type_);
-        let type_ = witness_head_checked(context, def, checked)?.0;
+        // A member's type is that member's own: a proof written in it credits the member's binders, and it is judged where the member is declared.
+        let type_ = context
+            .within_member(&def.name, |context| {
+                let checked = check_is_sort(context, &def.type_);
+                witness_head_checked(context, def, checked)
+            })?
+            .0;
         // In scope from its own signature on, at the type it elaborated to: a signature reads the members written before it, and no type is judged before it is elaborated.
         context.assume(local, &type_);
         types.push(type_);
@@ -1477,9 +1455,10 @@ fn elaborate_members(
     let mut bodies = Vec::with_capacity(defs.len());
     for (def, type_) in defs.iter().zip(&read) {
         let outer_site = context.set_checked_site(def.name);
-        context.enter_declaration(Some(def.name));
         context.enter_value(&def.kind);
-        let body = check(context, &def.body, type_.clone())?;
+        let body = context.within_member(&def.name, |context| {
+            check(context, &def.body, type_.clone())
+        })?;
         context.restore_checked_site(outer_site);
         bodies.push(body);
     }
@@ -1516,6 +1495,35 @@ fn elaborate_members(
     })
 }
 
+/// The entry of `name`, a member of a nominal item, from what it was lowered to, its former typed `type_` at `levels`.
+fn elaborate_entry_of(
+    context: &mut Context,
+    name: &Global,
+    lowered: &Nominal<Lowered>,
+    type_: &Term,
+    levels: &[Level],
+) -> Result<Nominal, Error> {
+    match lowered {
+        Nominal::Inductive(family) => {
+            // A family's first call is its indices where it takes no parameter.
+            let levels = &levels[..family.param_count().min(levels.len())];
+            elaborate_family(context, name, family, type_, levels).map(Nominal::Inductive)
+        }
+        Nominal::Struct(record) => {
+            elaborate_record(context, name, record, type_, levels).map(Nominal::Struct)
+        }
+        Nominal::Concept { record, .. } => {
+            let record = elaborate_record(context, name, record, type_, levels)?;
+            let concept = context
+                .concept(name)
+                .cloned()
+                .expect("a concept's edges are registered before its item elaborates");
+
+            Ok(Nominal::Concept { concept, record })
+        }
+    }
+}
+
 /// The first member of a nominal item whose former's domains, a family's parameters and indices or a record's or a concept's parameters, name a member of the item, beside the member they name, each by its position: read off the entries as they elaborated, where a member is named by its local, one of `locals` in step. Positivity walks no index binder type, which is sound only because nothing the item declares stands there, and a family indexed by a family it is declared with is induction-induction, which no decision admits ([`Error::IndexedByItsGroup`]).
 fn indexed_by_its_group(entries: &[Nominal], locals: &[Free]) -> Option<(usize, usize)> {
     entries.iter().enumerate().find_map(|(indexed, entry)| {
@@ -1525,102 +1533,6 @@ fn indexed_by_its_group(entries: &[Nominal], locals: &[Free]) -> Option<(usize, 
             .position(|local| domains.iter().any(|domain| domain.mentions_free(local)))
             .map(|member| (indexed, member))
     })
-}
-
-/// The parts a top-level group's members fall into by what each reaches of the others, through its type and its body — a sibling by its local, which the group's terms name it by: the cycles of that relation, each its members' positions in the order they are written, the parts in the order of their first members. One part where the group is one cycle.
-///
-/// A declaration reads any other wherever it is written, so a group ties nothing but declarations that need one another, and one part is all a group may be ([`Error::GroupApart`]).
-fn group_parts(
-    defs: &[Definition<Lowered>],
-    locals: &[Free],
-    types: &[Term],
-    bodies: &[Term],
-) -> Vec<Vec<usize>> {
-    let edges = types
-        .iter()
-        .zip(bodies)
-        .map(|(type_, body)| {
-            let mut reached = type_.reaches();
-            reached.extend(body.reaches());
-            let frees = [type_.mentions(), body.mentions()];
-            defs.iter()
-                .zip(locals)
-                .enumerate()
-                .filter(|(_, (other, local))| {
-                    reached.contains(&other.name) || frees.iter().any(|free| free.contains(*local))
-                })
-                .map(|(index, _)| index)
-                .collect::<Vec<_>>()
-        })
-        .collect::<Vec<_>>();
-
-    cycles(&edges)
-}
-
-/// The parts a nominal item's members fall into by what each one's entry holds of the others, as [`group_parts`] reads a group's: a sibling by its local, one of `locals` in step, which the item's entries name it by while it elaborates.
-fn nominal_parts(entries: &[Nominal], locals: &[Free]) -> Vec<Vec<usize>> {
-    let edges = entries
-        .iter()
-        .map(|entry| {
-            let held = match entry {
-                Nominal::Inductive(family) => {
-                    [family.arity().mentions(), family.result_sort().mentions()]
-                        .into_iter()
-                        .chain(family.signatures().map(|case| case.payload().mentions()))
-                        .collect::<Vec<_>>()
-                }
-                Nominal::Struct(record) | Nominal::Concept { record, .. } => {
-                    vec![record.arity.mentions(), record.result_sort.mentions()]
-                }
-            };
-            locals
-                .iter()
-                .enumerate()
-                .filter(|(_, local)| held.iter().any(|held| held.contains(*local)))
-                .map(|(index, _)| index)
-                .collect::<Vec<_>>()
-        })
-        .collect::<Vec<_>>();
-
-    cycles(&edges)
-}
-
-/// The cycles of the relation `edges` states over its positions, each its positions in order, the cycles in the order of their first positions.
-fn cycles(edges: &[Vec<usize>]) -> Vec<Vec<usize>> {
-    let count = edges.len();
-    let reach = (0..count)
-        .map(|start| {
-            let mut seen = BTreeSet::from([start]);
-            let mut stack = vec![start];
-            while let Some(at) = stack.pop() {
-                for &next in &edges[at] {
-                    if seen.insert(next) {
-                        stack.push(next);
-                    }
-                }
-            }
-            seen
-        })
-        .collect::<Vec<_>>();
-
-    let mut placed = vec![false; count];
-    let mut parts = Vec::new();
-    for member in 0..count {
-        if placed[member] {
-            continue;
-        }
-        let part = (member..count)
-            .filter(|&other| {
-                !placed[other] && reach[member].contains(&other) && reach[other].contains(&member)
-            })
-            .collect::<Vec<_>>();
-        for &other in &part {
-            placed[other] = true;
-        }
-        parts.push(part);
-    }
-
-    parts
 }
 
 /// The span the elaborator opens over each top-level item, grouped by the item.
@@ -1639,10 +1551,6 @@ fn elaborate_module_item(context: &mut Context, item: &Item<Lowered>) -> Result<
     profile!("elaborate_module_item");
     let declared = item.declared_names();
     let owner = declared.first();
-    // An item stands where its declaration is written, which every name it declares shares.
-    if let Some(name) = owner {
-        context.set_island(context.own_island(name));
-    }
 
     // One span per top-level item, aggregated per item rather than across all of them: the fixed prelude is over a thousand declarations whose costs differ by three orders of magnitude, and a single averaged row cannot say which one a pass is actually spending on.
     profile!(DECLARATION, group = &item.keyed());
@@ -1808,7 +1716,7 @@ fn vocabulary(context: &Context, declarations: &Declarations) -> BTreeSet<Global
         .entailment
         .targets(syntax.equality, syntax.conjunction, syntax.eql)
         .map(|name| Global::Authored(name.qualifier()))
-        .filter(|name| declarations.item(name).is_some())
+        .filter(|name| declarations.declaration(name).is_some())
         .collect()
 }
 
@@ -1827,7 +1735,7 @@ fn declared_witnesses(
                 spelled: definition.name.witness_key(),
                 module: context.own_island(&definition.name),
                 position: declarations
-                    .item(&definition.name)
+                    .declaration(&definition.name)
                     .expect("a name an item declares is placed"),
             };
 
@@ -1931,7 +1839,13 @@ fn elaborate_definitions_suffix<'s>(
     demand.note_abroad(established);
     let made = demand.made_names();
     let publisher = demand.publisher();
-    let (poison, mut survivors, traces, readers) = demand.into_parts();
+    let Walk {
+        poison,
+        mut survivors,
+        traces,
+        readers,
+        recursions,
+    } = demand.into_parts();
 
     context.set_island(Qualifier::empty());
     // A test program's tail is synthesized here rather than handed in: it lists the tests no refusal poisoned, known once the items have elaborated, since a test of a refused declaration is that refusal's dependent and is no longer in the module to schedule. The filter asks the poison rather than the survivors because a unit's tests are scheduled into the tail of the program compiled after it, whose own module declares none of them, so a filter over this module's survivors would drop every one. The unit's own written entry — the ordinary program — is not part of a test program and is neither checked nor kept.
@@ -2028,10 +1942,10 @@ fn elaborate_definitions_suffix<'s>(
                         &read
                     }
                 };
-                let waiting = awaiting_goals(declarations, readers, held);
+                let waiting = awaiting_goals(&recursions, readers, held);
                 let places = waiting
                     .iter()
-                    .filter_map(|name| declarations.item(name))
+                    .filter_map(|name| recursions.owner(name))
                     .collect();
                 survivors.hold_back(&places);
                 let asked = context.take_trace();
@@ -2102,31 +2016,25 @@ fn elaborate_definitions_suffix<'s>(
     })
 }
 
-/// Every name of a declaration whose obligations wait for a goal to be filled: each declaration that holds one, and each that asked anything of one that waits, as `readers` holds who asked what.
+/// Every name of a declaration whose obligations wait for a goal to be filled: each declaration that holds one, and each that asked anything of one that waits, as `readers` holds who asked what, a recursion waiting whole.
 fn awaiting_goals(
-    declarations: &Declarations,
+    recursions: &Recursions<'_>,
     readers: &Readers,
     held: &[Holding],
 ) -> BTreeSet<Global> {
-    let mut declared = BTreeMap::<usize, Vec<Global>>::new();
-    for name in declarations.names() {
-        if let Some(declaration) = declarations.declaration(name) {
-            declared.entry(declaration).or_default().push(*name);
-        }
-    }
     let mut waiting = BTreeSet::new();
     let mut reached = held
         .iter()
-        .flat_map(|holding| &holding.items)
-        .flat_map(|(item, _)| item.declared_names())
+        .flat_map(|holding| holding.item.declared_names())
         .collect::<Vec<_>>();
     while let Some(name) = reached.pop() {
-        let names = declarations
-            .declaration(&name)
-            .and_then(|declaration| declared.get(&declaration));
+        // One that is no declaration of the unit's reads nothing of it.
+        let names = recursions
+            .owner(&name)
+            .map(|declaration| recursions.names(declaration));
         for name in names.into_iter().flatten() {
-            if waiting.insert(*name) {
-                reached.extend(readers.of_name(name).iter().map(|(reader, _)| *reader));
+            if waiting.insert(name) {
+                reached.extend(readers.of_name(&name).iter().map(|(reader, _)| *reader));
             }
         }
     }
@@ -2305,29 +2213,25 @@ fn report_written_goals(
     held: Vec<Holding>,
     sites: &[GoalSite],
 ) -> Vec<GoalReport> {
-    /// Where `item` is written among the unit's items.
+    /// Where `item` is written among the unit's items, a recursion where its first member is.
     fn place(context: &Context, item: &Item) -> Option<usize> {
         item.declared_names()
-            .first()
-            .and_then(|name| context.written_at(name))
+            .iter()
+            .filter_map(|name| context.written_at(name))
+            .min()
     }
 
     let mut written = definitions.items.to_vec();
-    written.extend(
-        held.iter()
-            .flat_map(|holding| holding.items.iter().map(|(item, _)| item.clone())),
-    );
+    written.extend(held.iter().map(|holding| holding.item.clone()));
     written.sort_by_key(|item| place(context, item));
 
     let mut reports = Vec::new();
-    for Holding { state, items } in held {
+    for Holding { state, item, sites } in held {
         context.within(state, |context| {
-            for (item, sites) in &items {
-                reports.push((
-                    place(context, item),
-                    report_goals(context, sites, &written, entry),
-                ));
-            }
+            reports.push((
+                place(context, &item),
+                report_goals(context, &sites, &written, entry),
+            ));
         });
     }
     reports.sort_by_key(|(place, _)| *place);

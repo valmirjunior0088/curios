@@ -1,4 +1,4 @@
-use {super::*, crate::*, curios_common::Qualifier};
+use {super::*, crate::*, curios_common::Qualifier, std::collections::BTreeMap};
 
 fn name(path: &[&str]) -> Global {
     Global::Authored(Qualifier::from(path.iter().copied()))
@@ -52,7 +52,7 @@ fn definitions(items: Vec<Item>) -> Definitions {
     }
 }
 
-/// A declaration is one item with every name it declares: a family's former and its constructors, which no item of their own holds. A name is found at its item, which is its declaration, and the declarations are read back in the order their items stand.
+/// A declaration is one item with every name it declares: a family's former and its constructors, which no item of their own holds. A name is found at its item, which is its declaration.
 #[test]
 fn a_declaration_is_its_item_with_every_name_it_declares() {
     let declarations = Declarations::of(&definitions(vec![
@@ -60,31 +60,18 @@ fn a_declaration_is_its_item_with_every_name_it_declares() {
         written(&["length"]),
     ]));
 
-    assert_eq!(declarations.each().collect::<Vec<_>>(), [0, 1]);
-    assert_eq!(**declarations.items(0), [0]);
-    assert_eq!(**declarations.items(1), [1]);
-    assert_eq!(declarations.item(&name(&["Bit", "one"])), Some(0));
+    assert_eq!(declarations.declaration(&name(&["Bit"])), Some(0));
     assert_eq!(declarations.declaration(&name(&["Bit", "zero"])), Some(0));
+    assert_eq!(declarations.declaration(&name(&["Bit", "one"])), Some(0));
     assert_eq!(declarations.declaration(&name(&["length"])), Some(1));
     assert_eq!(declarations.declaration(&name(&["absent"])), None);
 }
 
-/// Every declaration of `definitions`, by its item's place, with its items and the declaration each name they declare is found in: what two tables are compared by.
-fn read(
-    declarations: &Declarations,
-    definitions: &Definitions,
-) -> Vec<(usize, Vec<usize>, Vec<Option<usize>>)> {
+/// Every name `declarations` holds, with the declaration it is found in: what two tables are compared by.
+fn read(declarations: &Declarations) -> BTreeMap<Global, Option<usize>> {
     declarations
-        .each()
-        .map(|declaration| {
-            let items = declarations.items(declaration).to_vec();
-            let found = items
-                .iter()
-                .flat_map(|item| definitions.items.names(*item))
-                .map(|name| declarations.declaration(&name))
-                .collect();
-            (declaration, items, found)
-        })
+        .names()
+        .map(|name| (*name, declarations.declaration(name)))
         .collect()
 }
 
@@ -122,7 +109,7 @@ fn a_revised_table_is_the_one_its_version_makes() {
     revised.revise(&version.items, &removed, &placed);
     let made = Declarations::of(&version);
 
-    assert_eq!(read(&revised, &version), read(&made, &version));
+    assert_eq!(read(&revised), read(&made));
     assert_eq!(revised.declaration(&name(&["gone"])), None);
     assert_eq!(revised.declaration(&name(&["Bit", "one"])), None);
     assert_eq!(

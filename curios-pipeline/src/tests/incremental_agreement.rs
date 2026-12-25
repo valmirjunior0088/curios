@@ -234,20 +234,20 @@ pub let y: /std/Nat = /lib/b/x;
     answers_as_the_whole_compile_does(&edited, &baseline);
 }
 
-/// An edit closes a cycle through a declaration its baseline trace read nothing of: `f` is made first, as nothing it read is marked, and asks for `g`, which asks for `f` again. The members are refused and `h`, which reads `g`, is withheld, as the whole compile refuses and withholds them.
+/// An edit closes a cycle no recursion holds, of a type and a definition, through a declaration its baseline trace read nothing of: `Alias` is made first, as nothing it read is marked, and asks for `Tree`, which asks for `Alias` again. The two are refused and `h`, which reads `Alias`, is withheld, as the whole compile refuses and withholds them.
 #[test]
-fn an_edit_closing_a_cycle_refuses_its_members_as_the_whole_compile_does() {
+fn an_edit_closing_a_cycle_no_recursion_holds_is_refused_as_the_whole_compile_refuses_it() {
     let base = "use /std/{Nat}
 
-pub let f(n: Nat) -> Nat => n;
+pub let Alias: Type = Nat;
 
-pub let g(n: Nat) -> Nat => f(n);
+pub induct Tree: pub Type | leaf() | node(Alias) end
 
-pub let h: Nat = g(1);
+pub let h: Alias = 1;
 
 pub let unrelated: Nat = 7;
 ";
-    let edited = base.replace("f(n: Nat) -> Nat => n;", "f(n: Nat) -> Nat => g(n);");
+    let edited = base.replace("Alias: Type = Nat;", "Alias: Type = Tree;");
     let baseline = unit_of(base);
 
     assert!(
@@ -259,48 +259,48 @@ pub let unrelated: Nat = 7;
 
 /// An edit closes a cycle through a declaration the baseline holds a trace of, which says what it read and not why: the report says what each member needs of the other as the whole compile's does.
 #[test]
-fn an_edit_closing_a_cycle_among_witnesses_says_what_each_needs_as_the_whole_compile_does() {
-    let base = "use /std/{Nat, Show}
+fn an_edit_closing_a_cycle_through_a_witness_says_what_each_needs_as_the_whole_compile_does() {
+    let base = "use /std/{Nat}
 
-pub induct P: pub Type | p(Nat) end
+pub struct Key: pub Type {}
 
-pub induct Q: pub Type | q(Nat) end
+pub concept Named(K: Type): pub Type { of: Type }
 
-satisfy Show(P) { show(x) => match x | p(n) => Show/show(Q/q(n)) end, }
+pub struct Tree: pub Type { held: Named/of(@Key) }
 
-satisfy Show(Q) { show(x) => match x | q(n) => Nat/to_str(n) end, }
+satisfy Named(Key) { of = Nat }
 ";
-    let edited = base.replace("Nat/to_str(n)", "Show/show(P/p(n))");
+    let edited = base.replace("of = Nat", "of = Tree");
     let baseline = unit_of(base);
 
     let Err(report) = recompile_over(&edited, &baseline) else {
         panic!("a cycle the edit closed was compiled");
     };
     assert!(
-        report.contains("`Show(P)` needs `Show(Q)`, needed by `Show/show`"),
+        report.contains("`Tree` needs `Named(Key)`, needed by `Named/of`"),
         "{report}"
     );
     answers_as_the_whole_compile_does(&edited, &baseline);
 }
 
-/// An edit closes a cycle through either of two declarations its reader names: the members refused are the whole compile's, the first written among the two, whichever of them the reader's elaboration read first.
+/// An edit closes such a cycle through either of two types its reader names: the members refused are the whole compile's, whichever of the two the reader's elaboration read first.
 #[test]
-fn an_edit_closing_two_cycles_refuses_the_one_the_whole_compile_does() {
-    for read in ["q(p(n))", "p(q(n))"] {
+fn an_edit_closing_two_such_cycles_refuses_what_the_whole_compile_does() {
+    for read in ["{P, Q}", "{Q, P}"] {
         let base = fill!(
             "use /std/{Nat}
 
-pub let p(n: Nat) -> Nat => e(n);
+pub induct P: pub Type | p(E) end
 
-pub let q(n: Nat) -> Nat => e(n);
+pub induct Q: pub Type | q(E) end
 
-pub let a(n: Nat) -> Nat => ${read};
+pub let A: Type = ${read};
 
-pub let e(n: Nat) -> Nat => n;
+pub let E: Type = Nat;
 ",
             read
         );
-        let edited = base.replace("e(n: Nat) -> Nat => n;", "e(n: Nat) -> Nat => a(n);");
+        let edited = base.replace("E: Type = Nat;", "E: Type = A;");
         let baseline = unit_of(&base);
 
         assert!(

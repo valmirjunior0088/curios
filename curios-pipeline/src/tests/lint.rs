@@ -169,15 +169,15 @@ let _bad: Nat = \"s\";
 
 /// `idle` and `ok` sit at one place among their own declarations' written binders, so a credit keyed by the wrong member would spare the first and report the second.
 #[test]
-fn a_proof_in_a_group_members_type_credits_that_member() {
+fn a_proof_in_a_recursion_members_type_credits_that_member() {
     let unit = unit_of(
         "use /std/{Nat, Eq}
 use /std/Bool/{Holds}
 
 pub let first(n: Nat, idle: Nat) -> Nat =>
     let _ = second;
-    n
-pub and second(n: Nat, ok: Holds(0 < n)) -> {Nat, Eq()(10 / n, 10 / n)} => (first(n, n), Eq/refl());
+    n;
+pub let second(n: Nat, ok: Holds(0 < n)) -> {Nat, Eq()(10 / n, 10 / n)} => (first(n, n), Eq/refl());
 ",
     );
 

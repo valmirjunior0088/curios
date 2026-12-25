@@ -153,37 +153,35 @@ fn an_informative_field_of_a_proposition_is_placed_at_its_type() {
 #[test]
 fn a_cycle_is_placed_at_its_first_members_name() {
     let source = r#"
-        use /std/{Nat}
+        struct Tree: Type { held: Forest }
 
-        let f(n : Nat) -> Nat => g(n);
-
-        let g(n : Nat) -> Nat => f(n);
+        let Forest: Type = Tree;
 
         /std/print("x")
     "#;
-    assert_eq!(placed(source), at("f"));
+    assert_eq!(placed(source), at("Tree"));
 }
 
 #[test]
 fn a_cycle_through_a_witness_is_placed_at_its_first_member() {
     let source = r#"
-        use /std/{Nat, Str, Show}
+        struct Key: Type {}
 
-        let shown: Str = Show/show(mine());
-
-        struct Mine: pub Type {
-            n: Nat,
+        concept Holding(K: Type): Type {
+            holding: Type,
         }
 
-        let mine() -> Mine => Mine { n = 1 };
+        let Forest: Type = Holding/holding(@Key);
 
-        satisfy Show(Mine) {
-            show(m) => shown,
+        struct Tree: Type { held: Forest }
+
+        satisfy Holding(Key) {
+            holding = Tree,
         }
 
         /std/print("x")
     "#;
-    assert_eq!(placed(source), at("shown"));
+    assert_eq!(placed(source), at("Forest"));
 }
 
 #[test]
@@ -317,22 +315,20 @@ fn a_re_export_through_a_private_module_is_placed_at_its_path() {
 #[test]
 fn a_cycle_notes_every_member_but_the_one_it_stands_at() {
     let source = r#"
-        use /std/{Nat}
+        struct A: Type { held: B }
 
-        let a(n: Nat) -> Nat => b(n);
+        let B: Type = C;
 
-        let b(n: Nat) -> Nat => c(n);
-
-        let c(n: Nat) -> Nat => a(n);
+        let C: Type = A;
 
         /std/print("x")
     "#;
-    assert_eq!(placed(source), at("a"));
+    assert_eq!(placed(source), at("A"));
     assert_eq!(
         noted(source),
         [
-            note("b", "`b` is declared here"),
-            note("c", "`c` is declared here"),
+            note("B", "`B` is declared here"),
+            note("C", "`C` is declared here"),
         ]
     );
 }
@@ -340,28 +336,31 @@ fn a_cycle_notes_every_member_but_the_one_it_stands_at() {
 #[test]
 fn a_cycle_through_a_witness_notes_where_the_witness_is_declared() {
     let source = r#"
-        use /std/{Nat, Str, Show}
+        struct Key: Type {}
 
-        let shown: Str = Show/show(mine());
-
-        struct Mine: pub Type {
-            n: Nat,
+        concept Holding(K: Type): Type {
+            holding: Type,
         }
 
-        let mine() -> Mine => Mine { n = 1 };
+        let Forest: Type = Holding/holding(@Key);
 
-        satisfy Show(Mine) {
-            show(m) => shown,
+        struct Tree: Type { held: Forest }
+
+        satisfy Holding(Key) {
+            holding = Tree,
         }
 
         /std/print("x")
     "#;
     assert_eq!(
         noted(source),
-        [note(
-            "Show(Mine)",
-            "the witness of `Show(Mine)` is declared here"
-        )]
+        [
+            note("Tree", "`Tree` is declared here"),
+            note(
+                "Holding(Key)",
+                "the witness of `Holding(Key)` is declared here"
+            ),
+        ]
     );
 }
 

@@ -43,18 +43,24 @@ fn a_definition_that_names_itself_lowers_to_a_group_of_one() {
     );
 }
 
-// A declared group is one item whose members name one another, whichever module each reference spells.
+/// The members of a written group are declarations like any other, each an item of its own: which of them need one another is the elaborator's to find.
 #[test]
-fn a_declared_group_is_one_item() {
+fn the_members_of_a_declared_group_are_items_of_their_own() {
+    let definitions = lowered_definitions(
+        r#"
+        pub let f : Type = g
+        and g : Type = f;
+        Type
+        "#,
+    );
+
     assert_eq!(
-        closed_group(
-            r#"
-            pub let f : Type = g
-            and g : Type = f;
-            Type
-            "#
-        ),
-        Some(vec!["/f".to_string(), "/g".to_string()])
+        definitions
+            .items
+            .iter()
+            .map(curios_core::Item::describe)
+            .collect::<Vec<_>>(),
+        ["/f", "/g"],
     );
 }
 

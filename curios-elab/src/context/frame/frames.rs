@@ -13,8 +13,8 @@
 use {
     super::{
         Binding, DefEntry, EntryAt, EntryName, Frame, HeldFrames, KeptView, KeptWindow, KeyHead,
-        Prefix, Probes, Recorded, Refined, ScrutineeEntry, Settled, SpelledAgain, Spelling, at,
-        refined_apart, refined_through, stand,
+        MemberUnderway, Prefix, Probes, Recorded, Refined, ScrutineeEntry, Settled, SpelledAgain,
+        Spelling, at, refined_apart, refined_through, stand,
     },
     crate::DefinedGroup,
     crate::{
@@ -357,6 +357,16 @@ impl<'s> Frames<'s> {
     /// Say that the frame being elaborated is a function's body. It leaves with the frame.
     pub fn open_body(&mut self) {
         self.innermost().body = true;
+    }
+
+    /// Say that the frame being elaborated is `member`'s, and so is every frame inside it. It leaves with the frame.
+    pub fn open_member(&mut self, member: MemberUnderway) {
+        self.innermost().member = Some(member);
+    }
+
+    /// The member of a group whose frame stands, where one does.
+    pub fn member(&self) -> Option<&MemberUnderway> {
+        self.top.as_ref().and_then(|top| top.member.as_ref())
     }
 
     /// Whether a frame that stands is a function's body.

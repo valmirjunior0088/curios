@@ -156,21 +156,22 @@ The first line is a tag: a few words that name the kind of thing reported, the s
 
 ```text
 declaration cycle
-│  `a` and `b` need one another
+│  `Tree` and `Forest` need one another
 │  each reads another before it can be elaborated, so none can be first
-│  `a` names `b`
-│  `b` names `a`
-│  declare definitions that call one another as one group, `let ... and ...`
+│  `Tree` names `Forest`
+│  `Forest` names `Tree`
+│  definitions may need one another, and so may types of one kind
+│  a type and a definition may not, and neither may types of two kinds
 │
-│  10 │ let b: Nat = a;
-│     │     ^
+│  10 │ let Forest: Type = Tree;
+│     │     ^^^^^^
 │
-├─ `b` is declared here; demo.crs:10:5
+├─ `Forest` is declared here; demo.crs:10:5
 │
-│   9 │ let a: Nat = b;
-│     │     ^
+│   9 │ induct Tree: Type | leaf() | node(Forest) end
+│     │        ^^^^
 │
-└─ [error] demo.crs:9:5
+└─ [error] demo.crs:9:8
 ```
 
 A goal's first line is its answer in place of a tag: what the compiler knows is wanted where it stands, `` `Nat` expected ``, or what it worked out stands there, `` `Nat` inferred ``; beneath it are the names in scope, each with its type, and each term the compiler found that fits, `? ≈ seed`. A text that is no form of the grammar is a `syntax error`, whose facts are what was `obtained:` there and what was `expected:` in its place, or the rule the text breaks and what to write. A build writes its reports on standard error after the tree, a blank line between; `wonder` and `check` write them on standard output, as their answer.

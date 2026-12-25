@@ -43,8 +43,8 @@ pub struct Same {
 }
 
 impl Same {
-    /// The parts of the definition at `member` of `made` that are those of `held`, the baseline's item under the same name, each beside what its elaboration concluded of the definition ([`Classified`]) and where the definition is declared. The registry entries the name keys are the caller's to compare ([`Same::keying`]).
-    pub fn of(made: Compared<'_>, held: Compared<'_>, member: usize) -> Self {
+    /// The parts of the definition `name` of `made` that are those of `held`, the baseline's item under the same name, each beside what its elaboration concluded of the definition ([`Classified`]) and where the definition is declared. The registry entries the name keys are the caller's to compare ([`Same::keying`]).
+    pub fn of(made: Compared<'_>, held: Compared<'_>, name: &Global) -> Self {
         // What is compared beside the items: each part an item does not hold, and of what the name is, where it stands.
         let classified = Self {
             kind: made.island == held.island,
@@ -56,9 +56,9 @@ impl Same {
         };
         match (made.item, held.item) {
             (Item::Let(made), Item::Let(held)) => Self::of_definition(made, held, classified),
-            (Item::Rec(made), Item::Rec(held)) => Self::of_member(made, held, member, classified),
+            (Item::Rec(made), Item::Rec(held)) => Self::of_member(made, held, name, classified),
             (Item::Nominal(_), Item::Nominal(_)) => {
-                Self::of_former(made.item, held.item, member, classified)
+                Self::of_former(made.item, held.item, name, classified)
             }
             _ => Self::default(),
         }
@@ -91,13 +91,15 @@ impl Same {
         }
     }
 
-    fn of_member(made: &RecItem, held: &RecItem, member: usize, classified: Self) -> Self {
-        let (Some(mine), Some(theirs)) = (made.exports().get(member), held.exports().get(member))
-        else {
+    fn of_member(made: &RecItem, held: &RecItem, name: &Global, classified: Self) -> Self {
+        let placed = |rec: &RecItem| rec.exports().iter().position(|member| member.name == *name);
+        let (Some(place), Some(stood)) = (placed(made), placed(held)) else {
             return Self::default();
         };
-        let kind = classified.kind && mine.name == theirs.name && mine.kind == theirs.kind;
-        let group = kind && groups_alike(made, held);
+        let (mine, theirs) = (&made.exports()[place], &held.exports()[stood]);
+        let kind = classified.kind && mine.kind == theirs.kind;
+        // A member is read by its place in the group, so a name that took another's reads another's terms.
+        let group = kind && place == stood && groups_alike(made, held);
         let totality = classified.totality;
 
         Self {
@@ -113,15 +115,12 @@ impl Same {
         }
     }
 
-    /// [`Same::of_definition`] for the former at `member` among those of `made`, a nominal declaration, and `held`'s, each as its entry makes it.
-    fn of_former(made: &Item, held: &Item, member: usize, classified: Self) -> Self {
-        let (Some(mine), Some(theirs)) = (
-            made.formers().into_iter().nth(member),
-            held.formers().into_iter().nth(member),
-        ) else {
+    /// [`Same::of_definition`] for the former `name` among those of `made`, a nominal declaration, and `held`'s, each as its entry makes it.
+    fn of_former(made: &Item, held: &Item, name: &Global, classified: Self) -> Self {
+        let (Some(mine), Some(theirs)) = (made.made(name), held.made(name)) else {
             return Self::default();
         };
-        let kind = classified.kind && mine.name == theirs.name && mine.made == theirs.made;
+        let kind = classified.kind && mine.made == theirs.made;
         let signature = kind
             && mine.universe_context == theirs.universe_context
             && spelled_alike(&mine.type_, &theirs.type_);

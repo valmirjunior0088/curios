@@ -15,7 +15,7 @@ use {
     },
 };
 
-/// What an attempt's items leave open, by key: each hole or goal, and each sort with what was written of it.
+/// What a declaration's item leaves open, by key: each hole or goal, and each sort with what was written of it.
 #[derive(Default)]
 struct Open {
     holes: BTreeSet<HoleKey>,
@@ -30,23 +30,14 @@ struct Minted {
 }
 
 impl Context<'_> {
-    /// `items`, the declaration under way's, with what their lowering left open minted in the attempt just begun ([`Context::attempt`]).
-    pub(crate) fn open_items<'i>(
-        &mut self,
-        items: impl IntoIterator<Item = &'i Item<Lowered>>,
-    ) -> Vec<Item<Lowered>> {
-        let items = items.into_iter().collect::<Vec<_>>();
+    /// `item`, the lowered item of the declaration under way or of one member of a recursion, with what its lowering left open minted in the attempt just begun ([`Context::attempt`]). Each member is opened apart from the others: a key means something within the declaration that numbers it.
+    pub(crate) fn open_item(&mut self, item: &Item<Lowered>) -> Item<Lowered> {
         let open = Rc::new(RefCell::new(Open::default()));
-        let mut visit = collecting(Rc::clone(&open));
-        for item in &items {
-            item.traverse(&mut visit);
-        }
-
-        let mut visit = self.opening(&open.borrow());
-        items.iter().map(|item| item.traverse(&mut visit)).collect()
+        item.traverse(&mut collecting(Rc::clone(&open)));
+        item.traverse(&mut self.opening(&open.borrow()))
     }
 
-    /// The entry, with what its lowering left open minted in the attempt just begun, as [`Context::open_items`] opens a declaration's items.
+    /// The entry, with what its lowering left open minted in the attempt just begun, as [`Context::open_item`] opens a declaration's items.
     pub(crate) fn open_entry(&mut self, entry: &Entrypoint<Lowered>) -> Entrypoint<Lowered> {
         let open = Rc::new(RefCell::new(Open::default()));
         entry.traverse(&mut collecting(Rc::clone(&open)));

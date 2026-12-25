@@ -253,23 +253,31 @@ fn the_concept_a_proof_crosses_to_an_equation_by_is_settled_before_the_lemmas_ar
     assert_eq!(*suffix.traces.before(), BTreeSet::from([crossing]));
 }
 
-/// Two items that read each other have no order to elaborate in: one report, at the first of them as written, naming both, and nothing from what reaches either.
+/// Two items that read each other are elaborated as one recursion, its members in the order of their names whichever is written first, and what reads either reads that item.
 #[test]
-fn two_items_that_read_each_other_are_refused_as_one_cycle() {
-    let definitions = definitions(vec![
-        let_item("a", nat(), mention("b")),
-        let_item("b", nat(), mention("a")),
-        let_item("c", nat(), mention("a")),
-        let_item("d", nat(), nat_lit(1)),
-    ]);
+fn two_items_that_read_each_other_elaborate_as_one_recursion() {
+    for written in [["a", "b"], ["b", "a"]] {
+        let [first, second] = written;
+        let definitions = definitions(vec![
+            let_item(first, nat(), mention(second)),
+            let_item(second, nat(), mention(first)),
+            let_item("c", nat(), mention("a")),
+        ]);
 
-    let reports = refusals(&mut context(), &definitions);
+        let elaborated =
+            elaborate_and_zonk_definitions(&mut context(), &definitions, &[], &Rc::default())
+                .expect("nothing was refused");
+        let names = elaborated
+            .items
+            .iter()
+            .map(Item::declared_names)
+            .collect::<Vec<_>>();
 
-    assert_eq!(reports.len(), 1, "{reports:?}");
-    assert!(
-        reports[0].starts_with("/a: declaration cycle\n  `/a` and `/b` need one another"),
-        "{reports:?}"
-    );
+        assert_eq!(
+            names,
+            [vec![nominal("a"), nominal("b")], vec![nominal("c")]]
+        );
+    }
 }
 
 #[test]

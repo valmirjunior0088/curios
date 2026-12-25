@@ -7,7 +7,6 @@ use {
     crate::UniverseSolver,
     curios_common::Entropy,
     curios_core::{Extent, MetavarId, Term},
-    curios_surface::Mints,
     std::collections::{BTreeMap, BTreeSet},
 };
 
@@ -28,7 +27,7 @@ pub struct Attempt {
 }
 
 impl Default for Attempt {
-    /// An attempt that has minted nothing: what a context holds before its first declaration, after one is set aside, and where an attempt begins, which then mints what its declaration's lowering left open ([`Context::open_items`](crate::Context::open_items)).
+    /// An attempt that has minted nothing: what a context holds before its first declaration, after one is set aside, and where an attempt begins, which then mints what its declaration's lowering left open ([`Context::open_item`](crate::Context::open_item)).
     fn default() -> Self {
         Self {
             solutions: Solutions::new(),
@@ -93,10 +92,10 @@ impl Attempted {
         (self.fresh_names, self.attempt)
     }
 
-    /// A state that has minted nothing, its binder identities above those `mints` says a lowering minted.
-    pub(super) fn above(mints: &Mints) -> Self {
+    /// A state that has minted nothing, its binder identities above the `binders` a lowering minted.
+    pub(super) fn above(binders: u64) -> Self {
         let fresh_names = Entropy::new();
-        fresh_names.seed(mints.binders);
+        fresh_names.seed(binders);
 
         Self {
             fresh_names,

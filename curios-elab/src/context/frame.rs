@@ -17,8 +17,8 @@ use {
     super::{BirthTelescope, Footing, Window},
     crate::DeadArm,
     curios_analysis::{Threshold, Thresholds},
-    curios_common::{Ordered, Persistent},
-    curios_core::{DefinitionKind, Free, HeadTag, MetavarSpine, Subterm, Term},
+    curios_common::{Ordered, Persistent, Qualifier},
+    curios_core::{DefinitionKind, Free, Global, HeadTag, MetavarSpine, Subterm, Term},
     std::{
         cell::RefCell,
         collections::{BTreeSet, HashMap, HashSet},
@@ -626,6 +626,13 @@ pub struct Refined {
     pub number: u64,
 }
 
+/// The member of a group being elaborated whose frame stands: the declaration, and the module it is declared in.
+#[derive(Debug, Clone, Copy)]
+pub struct MemberUnderway {
+    pub declaration: Global,
+    pub island: Qualifier,
+}
+
 /// One frame: what the scope it was entered for adds, and the scope through it. See the module documentation.
 #[derive(Clone)]
 pub struct Frame {
@@ -712,6 +719,8 @@ pub struct Frame {
     arm: Option<(Term, Term)>,
     /// Whether this frame or one beneath is a function's body, whose result type is the region a `!` within it sequences in. Known where the body opens, and read where a `!` there is refused, which may be a retry standing on the frame.
     body: bool,
+    /// The member this frame or the innermost beneath it that says so was entered for, where a group elaborates: whose written binders are counted, whose unbound names are asked about and whose module is stood in. The frame's, so that what waits in it is resumed as that member's, whichever member is under way by then.
+    member: Option<MemberUnderway>,
 }
 
 impl Frame {
@@ -757,6 +766,7 @@ impl Frame {
                 dead_arm: None,
                 arm: None,
                 body: false,
+                member: None,
             };
         };
 
@@ -803,6 +813,7 @@ impl Frame {
             dead_arm: beneath.dead_arm.clone(),
             arm: None,
             body: beneath.body,
+            member: beneath.member,
         }
     }
 
@@ -1152,6 +1163,13 @@ impl HeldFrames {
     /// The frames held that register a refinement, innermost first.
     pub(super) fn refined_frames(&self) -> impl Iterator<Item = &Frame> + Clone {
         refined_through(self.0.as_ref()).map(|frame| &**frame)
+    }
+
+    /// The declaration of the member of a group the frames held are of, where they are of one.
+    pub fn member(&self) -> Option<&Global> {
+        let member = self.0.as_ref()?.member.as_ref()?;
+
+        Some(&member.declaration)
     }
 
     /// Whether a frame held binds `name` as a local: whether it is a binder of the telescope a metavariable born where the frames were held is born over.

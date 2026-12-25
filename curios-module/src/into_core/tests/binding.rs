@@ -111,21 +111,6 @@ fn a_local_binding_that_names_itself_lowers_to_a_rec() {
     );
 }
 
-// A local `let … and …;` group is one core `rec`, whose members' bodies name one another.
-#[test]
-fn a_local_group_lowers_to_one_rec() {
-    assert_eq!(
-        closed_group(
-            r#"
-            let a(x : Type) -> Type => b(x)
-            and b(x : Type) -> Type => a(x);
-            a
-            "#
-        ),
-        Some(vec!["/a".to_string(), "/b".to_string()])
-    );
-}
-
 /// The blocks `src`'s one definition opens with, the outermost first: whether each is a group, and the names it binds.
 fn opening_blocks(src: &str) -> Vec<(bool, Vec<String>)> {
     let (definitions, _) = lowered(src);

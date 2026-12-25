@@ -1,29 +1,31 @@
 //! The order a unit's declarations elaborate in: each when it is asked for, after everything it reads.
 //!
-//! **The declaration is the unit of work.** A declaration is an item with every item the lowering generated from it — a type former with its constructors ([`Declarations`]). Its items share what one written declaration shares: the sorts of its written types, which the lowering keys once and copies and the attempt mints one level for, and the registry entry the former rebuilds and a constructor is finalized against. So they are attempted together, in item order, in one state, and are published together.
+//! **The declaration is the unit of work.** A declaration is one item: a type former with its constructors, a definition, a witness ([`Declarations`]). Several that need one another are one recursion ([`Recursions`]), attempted together as one item, in one state, and published together, and what is said here of a declaration is said of a recursion as of one declaration.
 //!
-//! **A declaration elaborates after what it reads, wherever each was written.** The walk asks for the declarations in the order they are written, which is the order the lowering hands them on in, and asking for one first asks for every declaration its items' lowered forms reach. What it turns out to read beyond that — the witness a goal resolves to, a registry entry no name it writes reaches — it meets while it elaborates: the read records the declaration it needed ([`Context::need`]), and an attempt that recorded one is void whatever it went on to conclude. A void attempt is undone as a refused item is, poisoning nothing; what it needed is elaborated; and the attempt is made again. No attempt is suspended to run another inside it, so one context serves them all.
+//! **A declaration elaborates after what it reads, wherever each was written.** The walk asks for the declarations in the order they are written, which is the order the lowering hands them on in, and asking for one first asks for every declaration its lowered form reaches. What it turns out to read beyond that — the witness a goal resolves to, a registry entry no name it writes reaches — it meets while it elaborates: the read records the declaration it needed ([`Context::need`]), and an attempt that recorded one is void whatever it went on to conclude. A void attempt is undone as a refused item is, poisoning nothing; what it needed is elaborated; and the attempt is made again. No attempt is suspended to run another inside it, so one context serves them all.
 //!
 //! **The prover's vocabulary is asked for first.** A proof the elaborator writes applies lemmas no declaration names, so nothing a declaration writes says it reads them. The walk therefore begins with the declarations of the vocabulary the unit declares, which brings in every declaration they read, with no lemma of the unit on offer; and only then offers them ([`Context::offer_lemmas`]) and asks for the rest. A declaration the vocabulary reads is thereby proved without it, every other finds all of it elaborated, and no proof makes one declaration wait on another.
 //!
 //! **Over a baseline, the walk visits what the edit reached and nothing else.** A unit compiled over an earlier text of itself marks the declarations its edit could reach, through who asked what of the baseline's traces ([`Readers`]), and holds those alone: every other declaration is kept from the start, the baseline answering which names it declares and where ([`Established::answer_but`]) and the context publishing it as it is first read or, a type former, named by what is published ([`Publisher`]), and its trace is the baseline's. A marked declaration is decided once every marked declaration it read is, kept where none of what it read moved and made otherwise; one asked for ahead of that asks again the questions its elaboration put, in the order it asked them ([`Traces`]), each after the declaration it is about has been asked for, and is kept where every one is answered as it was. A question about a declaration that was kept is answered as it was; one about a declaration elaborated again is answered as it was where the part asked came out equal, so an edit redoes what read the part it changed and nothing behind that.
 //!
-//! **A declaration to be made is first looked for in a cabinet.** Where the walk is handed what a cabinet holds of declarations elaborated before ([`Over::candidates`]), a declaration it would elaborate is taken from a record filed for what its items were lowered to, where every answer the record's elaboration was given is the walk's now and every part it read digests as it did ([`found`]); it is elaborated otherwise.
+//! **A declaration to be made is first looked for in a cabinet.** Where the walk is handed what a cabinet holds of declarations elaborated before ([`Over::candidates`]), a declaration it would elaborate is taken from a record filed for what it was lowered to, where every answer the record's elaboration was given is the walk's now and every part it read digests as it did ([`found`]); it is elaborated otherwise.
 //!
-//! **A cycle is refused by its members.** A declaration asked for while it is being asked for closes a cycle, through a name it wrote or a witness a goal of its resolves to alike. Every member is refused, the report is raised once, at the first member in source order, naming them all and saying what each needs of the next, and what reaches a member is withheld as a dependent of any refusal is.
+//! **A cycle is a recursion.** A declaration asked for while it is being asked for closes a cycle, through a name it wrote or a witness a goal of its resolves to alike. Every declaration on it stands back, and they are asked for again as one ([`Recursions::tie`]); one the baseline holds that a cycle meets is taken apart first and its members asked for alone, so what is found is what the text now makes and never what an earlier text made ([`Recursions::take_apart`]).
+//!
+//! **A cycle that can be no recursion is refused by its members.** Types of two kinds, and a type with a function, are no one item Core holds. Every member is refused, the report is raised once, at the first member in source order, naming them all and saying what each needs of the next, and what reaches a member is withheld as a dependent of any refusal is.
 //!
 //! **Whoever listens is told how far the walk has come** ([`Context::tell_walked`]): as each declaration is asked for and as each finishes, how many of the declarations the walk holds are finished and the one it is asking for. A declaration finishes once, however many of its attempts were voided, so the count only grows.
 
 use {
     super::{
-        Elaborated, Holding, ItemMark, ItemStamp, Poison, Survivors, elaborate_module_item,
-        withhold,
+        Elaborated, Holding, ItemMark, ItemStamp, Poison, Recursions, Survivors,
+        elaborate_module_item, withhold,
     },
     crate::{
         Answered, Compared, Concluded, Context, CycleNeed, CycleReason, Error, Established,
         GoalSite, HeldTrace, Made, Parts, Question, Read, Readers, Same, TraceRecord, Traced,
         Traces, Walked, callee, concepts_alike, declaration_input, entries_alike, found,
-        inducts_alike, item_part_digest, items_of, lowered_digest, part_digest, structs_alike,
+        inducts_alike, item_of, item_part_digest, lowered_digest, part_digest, structs_alike,
     },
     curios_common::{Candidates, Facet, part_bytes, recurse},
     curios_core::{
@@ -52,23 +54,26 @@ enum Standing {
     Finished,
 }
 
-/// The declarations a demand found on a cycle, by their written items' places, in the order they were asked for, each with what it needs of the next and the last of the first.
-pub struct Cycle(Vec<(usize, CycleNeed)>);
+/// The declarations a demand found on a cycle, in the order they were asked for.
+struct Cycle {
+    /// By their leaders.
+    members: Vec<usize>,
+    /// What each member needs of the next, and the last of the first, where it is a cycle Core holds no recursion for, whose every member is refused; `None` where it is a recursion.
+    refused: Option<Vec<CycleNeed>>,
+}
 
-/// What one attempt at a declaration made of each of its items, held until the attempt is known to stand.
+/// What one attempt at a declaration came to, held until the attempt is known to stand.
 enum Outcome {
     /// The item as it was published, with the erasure obligations it breaks.
     Kept(Item, Vec<Error>),
-    /// The item as it elaborated and where it holds the goals it wrote, which are reported in its place.
-    Held(Item, Vec<GoalSite>),
+    /// The item as it elaborated and where it holds the goals it wrote, which are reported in its place, and whether it is published by its types alone.
+    Held {
+        item: Item,
+        sites: Vec<GoalSite>,
+        published: bool,
+    },
     Refused(Error),
     Withheld,
-}
-
-/// One attempt at a declaration: what it made of each of its items, up to the first that read something unfinished, and what is poisoned where it stands.
-struct Attempt {
-    outcomes: Vec<Outcome>,
-    poison: Poison,
 }
 
 /// The baseline a unit is compiled over, as its walk reads it: an earlier text of the unit as it elaborated, what each of its declarations asked, and what the new text's lowering made again of it.
@@ -102,70 +107,43 @@ impl<'a> Over<'a> {
     }
 }
 
-/// What publishes a declaration a unit compiled over a baseline keeps, from the baseline, where the context has not published it yet: the walk's, before an attempt that reads it, once one needs it and, a type former, with what names it, and the entry's, whose attempt is made once the walk is done.
+/// What publishes a declaration a unit compiled over a baseline keeps, from the baseline, where the context has not published it yet: the walk's, before an attempt that reads it, once one needs it and, a type former, with what names it, and the entry's, whose attempt is made once the walk is done. It works by the baseline's items, each published whole, so which declarations are one recursion is nothing it asks.
 #[derive(Clone, Copy)]
 pub struct Publisher<'a> {
     over: Option<Over<'a>>,
-    definitions: &'a Definitions<Lowered>,
     declarations: &'a Declarations,
 }
 
 impl Publisher<'_> {
-    /// The names `declaration` declares, its items' in item order.
-    fn names(&self, declaration: usize) -> Vec<Global> {
-        let definitions = self.definitions;
-        self.declarations
-            .items(declaration)
-            .iter()
-            .flat_map(|item| definitions.items[*item].declared_names())
-            .collect()
-    }
-
-    /// Publish `declaration`, kept, from the baseline, where the context has not published it yet: each item the baseline holds of it, with what its record concluded of each definition, consed as every declaration a declaration reads is (`Context::publish_kept`). What a read of a kept declaration waits on, as a read of an unfinished one waits on its elaboration; nothing where the declaration is not kept, or is published already. The kept formers its stored form reaches are published with it ([`Publisher::publish_formers`]). Whether it published it.
-    fn publish_kept(&self, context: &mut Context, declaration: usize) -> bool {
-        let Some(reached) = self.publish_alone(context, declaration) else {
-            return false;
-        };
-        self.publish_formers(context, reached);
-
-        true
-    }
-
-    /// Publish `declaration` and nothing it names, answering the names its stored form reaches: `None` where it is not kept, or is published already.
-    fn publish_alone(&self, context: &mut Context, declaration: usize) -> Option<Vec<Global>> {
+    /// Publish the kept declaration of `name` and nothing its stored form names, answering the names that form reaches: `None` where the unit declares no such name, or its declaration is not kept, or is published already. The item is published with what its record concluded of each definition, consed as every declaration a declaration reads is (`Context::publish_kept`).
+    fn publish_alone(&self, context: &mut Context, name: &Global) -> Option<Vec<Global>> {
         let over = self.over?;
-        let names = self.names(declaration);
-        if !context.unpublished(&names[0]) {
+        self.declarations.declaration(name)?;
+        if !context.unpublished(name) {
             return None;
         }
         profile!("demand::publish_kept");
-        let items = names
+        let place = over
+            .places
+            .place(name)
+            .expect("a declaration kept is the baseline's");
+        let item = &over.baseline.items[place.item()];
+        let names = item.declared_names();
+        let classified = names
             .iter()
-            .filter_map(|name| over.places.place(name))
-            .map(|place| place.item())
-            .collect::<BTreeSet<_>>();
-        let mut reached = Vec::new();
-        for item in items {
-            let item = &over.baseline.items[item];
-            let classified = item
-                .declared_names()
-                .into_iter()
-                .filter_map(|name| Some((name, over.traces.classified(&name)?.clone())))
-                .collect::<Vec<_>>();
-            context.publish_kept(item, &classified);
-            reached.extend(
-                over.traces
-                    .order()
-                    .reach(&item.declared_names()[0])
-                    .expect("a baseline's order places every item it holds")
-                    .names
-                    .iter()
-                    .copied(),
-            );
-        }
+            .filter_map(|name| Some((*name, over.traces.classified(name)?.clone())))
+            .collect::<Vec<_>>();
+        context.publish_kept(item, &classified);
         context.published_kept(&names);
 
-        Some(reached)
+        Some(
+            over.traces
+                .order()
+                .reach(&names[0])
+                .expect("a baseline's order places every item it holds")
+                .names
+                .to_vec(),
+        )
     }
 
     /// Publish each kept type former among `names`, and through each the formers its stored form reaches. A published term hands a former's node on with nothing read of its record, so what publishes a declaration nothing elaborated, from the baseline or from a cabinet, publishes the formers it names: a term in hand then names only formers in hand, which a read of one's record rests on. A former is told by its place, which the baseline's outline states, so no item is read to ask, and the formers still to publish are a list, a tower of them being as deep as its data.
@@ -175,27 +153,25 @@ impl Publisher<'_> {
         };
         let mut pending = names.into_iter().collect::<Vec<_>>();
         while let Some(name) = pending.pop() {
-            if matches!(over.places.place(&name), Some(Place::Made { .. }))
-                && let Some(owner) = self.declarations.declaration(&name)
-            {
-                pending.extend(self.publish_alone(context, owner).into_iter().flatten());
+            if matches!(over.places.place(&name), Some(Place::Made { .. })) {
+                pending.extend(self.publish_alone(context, &name).into_iter().flatten());
             }
         }
     }
 
-    /// Publish each kept declaration among those declaring `names`, where the context has not published it yet (`Publisher::publish_kept`): what the entry names, before its first attempt, and what an attempt needed, before it is made again. Whether it published any.
+    /// Publish each kept declaration among those declaring `names`, where the context has not published it yet, with the kept formers its stored form reaches ([`Publisher::publish_formers`]): what the entry names, before its first attempt, and what an attempt needed, before it is made again, since a read of a kept declaration waits on this as a read of an unfinished one waits on its elaboration. Whether it published any.
     pub fn publish_needed(
         &self,
         context: &mut Context,
         names: impl IntoIterator<Item = Global>,
     ) -> bool {
-        let owners = names
-            .into_iter()
-            .filter_map(|name| self.declarations.declaration(&name))
-            .collect::<BTreeSet<_>>();
         let mut published = false;
-        for owner in owners {
-            published |= self.publish_kept(context, owner);
+        // In the names' order, so what is published first follows nothing of how they were gathered.
+        for name in names.into_iter().collect::<BTreeSet<_>>() {
+            if let Some(reached) = self.publish_alone(context, &name) {
+                self.publish_formers(context, reached);
+                published = true;
+            }
         }
 
         published
@@ -230,7 +206,7 @@ impl Held {
 
 /// The marked declarations a walk over a baseline is yet to take or to mark the readers of.
 struct Reached {
-    /// The marked declarations nothing undecided holds back, by their written items' places, the one written first taken first.
+    /// The marked declarations nothing undecided holds back, by their leaders, the one written first taken first.
     ready: BTreeSet<usize>,
     /// The marked declarations whose readers are still to be marked.
     frontier: Vec<usize>,
@@ -241,13 +217,16 @@ pub struct Demand<'a> {
     definitions: &'a Definitions<Lowered>,
     /// The names `definitions` declares as witnesses, read off its items once for every question the walk asks of one.
     witnesses: BTreeSet<Global>,
-    /// The declarations `definitions`' items make, by which a name is asked for.
+    /// The declarations `definitions`' items make.
     declarations: &'a Declarations,
-    /// The declarations the walk holds, by their written items' places: every one for a unit compiled whole, and for one compiled over a baseline whose edit reached the prover's vocabulary; over a baseline otherwise, the ones the edit could reach. A declaration of the unit the walk does not hold is kept as the baseline holds it, and stands finished from the start.
+    /// Which of them are one recursion, by which a name is asked for.
+    recursions: Recursions<'a>,
+    /// The declarations the walk holds, by the leaders of the recursions they stand in ([`Recursions::leader`]), which is a declaration's own place where it stands alone: every one for a unit compiled whole, and for one compiled over a baseline whose edit reached the prover's vocabulary; over a baseline otherwise, the ones the edit could reach. A declaration of the unit the walk does not hold is kept as the baseline holds it, and stands finished from the start.
     held: BTreeMap<usize, Held>,
     /// The declarations being asked for, outermost first.
     demanded: Vec<usize>,
-    /// How many of the declarations the walk holds are finished: what it tells whoever listens ([`Context::tell_walked`]).
+    /// How many declarations the walk holds, and how many of them are finished, each member of a recursion counted: what it tells whoever listens ([`Context::tell_walked`]).
+    holds: usize,
     done: usize,
     poison: Poison,
     survivors: Survivors,
@@ -273,6 +252,19 @@ pub struct Demand<'a> {
     now: RefCell<HashMap<Question, Option<Read>>>,
 }
 
+/// What a finished walk leaves.
+pub struct Walk<'a> {
+    /// What the refusals poisoned.
+    pub poison: Poison,
+    /// The declarations kept.
+    pub survivors: Survivors,
+    pub traces: Traces,
+    /// Who asked what, of `traces`: `None` for a unit compiled whole.
+    pub readers: Option<Readers>,
+    /// Which of the unit's declarations the walk found to be one recursion.
+    pub recursions: Recursions<'a>,
+}
+
 /// Whether the part `question` asks, of a declaration the unit does not hold, digests now to what the baseline recorded of it. A part the baseline recorded nothing of does not stand, and neither does one that will not digest.
 fn read_again(over: Over<'_>, question: &Question) -> bool {
     match (
@@ -285,9 +277,15 @@ fn read_again(over: Over<'_>, question: &Question) -> bool {
 }
 
 impl<'a> Demand<'a> {
-    /// What the finished walk leaves: what the refusals poisoned, the declarations kept, the traces, and who read them.
-    pub fn into_parts(self) -> (Poison, Survivors, Traces, Option<Readers>) {
-        (self.poison, self.survivors, self.traces, self.readers)
+    /// What the finished walk leaves.
+    pub fn into_parts(self) -> Walk<'a> {
+        Walk {
+            poison: self.poison,
+            survivors: self.survivors,
+            traces: self.traces,
+            readers: self.readers,
+            recursions: self.recursions,
+        }
     }
 
     /// The walk over `definitions`, whose items make `declarations`: holding every declaration where the unit is compiled whole, and none until it is told what an edit reached ([`Demand::reach`]) where it is compiled `over` a baseline.
@@ -298,18 +296,22 @@ impl<'a> Demand<'a> {
         survivors: Survivors,
         over: Option<Over<'a>>,
     ) -> Self {
-        let held = match over {
-            Some(_) => BTreeMap::new(),
-            None => declarations
-                .each()
-                .map(|declaration| (declaration, Held::PENDING))
-                .collect(),
-        };
+        let mut held = BTreeMap::new();
+        if over.is_none() {
+            held.extend(
+                definitions
+                    .items
+                    .places()
+                    .map(|declaration| (declaration, Held::PENDING)),
+            );
+        }
 
         Self {
             definitions,
             witnesses: definitions.witnesses().into_iter().collect(),
             declarations,
+            recursions: Recursions::new(definitions, declarations, over),
+            holds: held.len(),
             held,
             demanded: Vec::new(),
             done: 0,
@@ -330,11 +332,11 @@ impl<'a> Demand<'a> {
 
     /// The items of every declaration the walk holds, in the order the declarations are written: whose concepts the context registers and whose witnesses it declares, before anything is asked for.
     pub fn held_items(&self) -> impl Iterator<Item = &'a Item<Lowered>> + '_ {
-        let (definitions, declarations) = (self.definitions, self.declarations);
-        self.held
-            .keys()
-            .flat_map(move |declaration| declarations.items(*declaration).iter())
-            .map(move |item| &definitions.items[*item])
+        let definitions = self.definitions;
+
+        self.in_written_order()
+            .into_iter()
+            .map(move |declaration| &definitions.items[declaration])
     }
 
     /// Every name of a declaration the walk holds: the ones not finished when the walk begins.
@@ -351,7 +353,7 @@ impl<'a> Demand<'a> {
         self.held
             .iter()
             .filter(|(_, held)| !held.kept)
-            .flat_map(|(declaration, _)| self.names(*declaration))
+            .flat_map(|(declaration, _)| self.recursions.names(*declaration))
             .collect()
     }
 
@@ -387,7 +389,7 @@ impl<'a> Demand<'a> {
 
         let (mut read, mut dropped) = (Vec::new(), Vec::new());
         for declaration in made {
-            let names = self.names(declaration);
+            let names = self.recursions.names(declaration);
             for name in &names {
                 if let Some(earlier) = over.traces.of(name) {
                     dropped.extend(self.abroad_parts(earlier, scope));
@@ -438,7 +440,8 @@ impl<'a> Demand<'a> {
                 };
                 let name = part.subject()?;
 
-                (self.declarations.item(name).is_none() && scope.recorded(name)).then_some(part)
+                (self.declarations.declaration(name).is_none() && scope.recorded(name))
+                    .then_some(part)
             })
     }
 
@@ -471,7 +474,7 @@ impl<'a> Demand<'a> {
     ///
     /// **Over a baseline, what the edit reached is decided as what it read is, and nothing else is asked.** Each marked declaration is taken once what it read is decided ([`Held`]). The vocabulary reads what it read where the edit reached none of the declarations settled before the offer, so each declaration stands on its side of the offer and none is asked for ahead of it; where the edit reached one, the vocabulary is asked for as a walk over no baseline asks for it, and a declaration that falls out of what it reads is answered otherwise about the offer, and made.
     pub fn all(&mut self, context: &mut Context, vocabulary: &BTreeSet<Global>) {
-        let owners = self.owners(vocabulary.iter().copied(), usize::MAX);
+        let owners = self.declaring(vocabulary);
         let Some(over) = self.over else {
             for declaration in owners {
                 self.ask_for(context, declaration);
@@ -496,7 +499,7 @@ impl<'a> Demand<'a> {
             for name in over.traces.before() {
                 if !before.contains(name)
                     && over.readers.lemmas(name).is_some()
-                    && let Some(declaration) = self.owner(name)
+                    && let Some(declaration) = self.recursions.owner(name)
                 {
                     self.seed(declaration);
                 }
@@ -527,16 +530,23 @@ impl<'a> Demand<'a> {
 
     /// Ask for `declaration`, which nothing is being asked for ahead of: a cycle it closes is closed by itself.
     fn ask_for(&mut self, context: &mut Context, declaration: usize) {
-        let closed = self.declaration(context, declaration);
+        let closed = self.finished_with(context, declaration, None);
         assert!(
             closed.is_ok(),
             "a cycle is closed by the member asked for first, which nothing here asked for"
         );
     }
 
-    /// Every declaration the walk holds, in the order the declarations are written, which is their written items'.
+    /// Every declaration the walk holds, each member of a recursion among them, in the order the declarations are written, which is their written items'.
     fn in_written_order(&self) -> Vec<usize> {
-        self.held.keys().copied().collect()
+        let mut declarations = self
+            .held
+            .keys()
+            .flat_map(|leader| self.recursions.members(*leader))
+            .collect::<Vec<_>>();
+        declarations.sort_unstable();
+
+        declarations
     }
 
     /// The names the finished declarations the walk holds are written as.
@@ -544,20 +554,23 @@ impl<'a> Demand<'a> {
         self.held
             .iter()
             .filter(|(_, held)| held.standing == Standing::Finished)
-            .map(|(declaration, _)| self.names(*declaration)[0])
+            .map(|(declaration, _)| self.recursions.names(*declaration)[0])
             .collect()
     }
 
-    /// The declaration of the unit declaring `name`, by its written item's place.
-    fn owner(&self, name: &Global) -> Option<usize> {
-        self.declarations.declaration(name)
+    /// Where the declaration led by `leader` stands: one the walk does not hold is kept as the baseline holds it, and finished.
+    fn standing(&self, leader: usize) -> Standing {
+        self.held
+            .get(&leader)
+            .map_or(Standing::Finished, |held| held.standing)
     }
 
-    /// Where `declaration` stands: one the walk does not hold is kept as the baseline holds it, and finished.
-    fn standing(&self, declaration: usize) -> Standing {
-        self.held
-            .get(&declaration)
-            .map_or(Standing::Finished, |held| held.standing)
+    /// What the walk knows of `declaration`, holding it from here on where it did not.
+    fn hold(&mut self, declaration: usize) -> &mut Held {
+        self.held.entry(declaration).or_insert_with(|| {
+            self.holds += self.recursions.members(declaration).len();
+            Held::PENDING
+        })
     }
 
     /// What the walk knows of `declaration`, which it holds.
@@ -569,7 +582,11 @@ impl<'a> Demand<'a> {
 
     /// Whether a seed can reach `declaration`.
     fn is_marked(&self, declaration: usize) -> bool {
-        self.reached.is_some() && self.held.get(&declaration).is_some_and(|held| held.marked)
+        self.reached.is_some()
+            && self
+                .held
+                .get(&self.recursions.leader(declaration))
+                .is_some_and(|held| held.marked)
     }
 
     /// Mark what the edit could reach, holding each declaration marked: every declaration the lowering made again, every reader of an answer that moved, then every declaration that read a marked one. Where that reaches the prover's vocabulary, every declaration is held. The baseline answers which names every declaration not held declares and where, and every name it held that the unit no longer declares is withheld, from here on.
@@ -586,7 +603,23 @@ impl<'a> Demand<'a> {
 
         // A declaration the lowering made again: a name of it lowered anew, or new to the unit.
         for name in over.relowered {
-            if let Some(declaration) = self.owner(name) {
+            if let Some(declaration) = self.recursions.owner(name) {
+                self.seed(declaration);
+            }
+        }
+        // A recursion the baseline holds that lost a member, or holds one lowered anew, is none here: each declaration left of it is found again.
+        let broken = over
+            .relowered
+            .iter()
+            .chain(over.dropped)
+            .filter_map(|name| over.places.place(name))
+            .map(|place| place.item())
+            .collect::<BTreeSet<_>>();
+        for name in broken
+            .into_iter()
+            .flat_map(|item| over.baseline.items.names(item))
+        {
+            if let Some(declaration) = self.recursions.owner(&name) {
                 self.seed(declaration);
             }
         }
@@ -638,7 +671,8 @@ impl<'a> Demand<'a> {
                 .readers
                 .names()
                 .filter(|name| {
-                    self.declarations.item(name).is_none() && over.places.place(name).is_none()
+                    self.declarations.declaration(name).is_none()
+                        && over.places.place(name).is_none()
                 })
                 .copied()
                 .collect::<Vec<_>>();
@@ -697,15 +731,17 @@ impl<'a> Demand<'a> {
 
         self.vocabulary_reached = vocabulary
             .iter()
-            .any(|name| self.owner(name).is_some_and(|owner| self.is_marked(owner)))
+            .filter_map(|name| self.declarations.declaration(name))
+            .any(|declaration| self.is_marked(declaration))
             || over.traces.before().iter().any(|name| {
-                self.owner(name)
+                self.declarations
+                    .declaration(name)
                     .is_none_or(|declaration| self.is_marked(declaration))
             });
         // Where the vocabulary was reached, every declaration is held, as a walk over no baseline holds it, and the baseline answers for each from where the walk keeps it.
         if self.vocabulary_reached {
-            for declaration in self.declarations.each() {
-                self.held.entry(declaration).or_insert(Held::PENDING);
+            for declaration in self.definitions.items.places() {
+                self.hold(self.recursions.leader(declaration));
             }
         } else {
             let withheld = self.held_names();
@@ -716,18 +752,21 @@ impl<'a> Demand<'a> {
 
     /// Hold `declaration` to be made, and mark it.
     fn seed(&mut self, declaration: usize) {
-        let reached = self.reached.as_mut().expect("a seed is a recompile's");
-        let held = self.held.entry(declaration).or_insert(Held::PENDING);
+        let held = self.hold(declaration);
         held.moved = true;
         if !held.marked {
             held.marked = true;
-            reached.frontier.push(declaration);
+            self.reached
+                .as_mut()
+                .expect("a seed is a recompile's")
+                .frontier
+                .push(declaration);
         }
     }
 
     /// Hold the declaration written as `reader` to be made, where the unit declares it and it is undecided: an answer it read moved. Asked before the walk begins, where every declaration is undecided, or where it holds every one.
     fn flag(&mut self, reader: &Global) {
-        if let Some(declaration) = self.owner(reader)
+        if let Some(declaration) = self.recursions.owner(reader)
             && self
                 .held
                 .get(&declaration)
@@ -755,16 +794,16 @@ impl<'a> Demand<'a> {
         let mut marked = Vec::new();
         while let Some(declaration) = reached.frontier.pop() {
             marked.push(declaration);
-            for name in self.names(declaration) {
+            for name in self.recursions.names(declaration) {
                 for (reader, _) in over.readers.of_name(&name) {
-                    // A declaration does not wait on itself: what a group asks of its own members is decided with it.
-                    let Some(read) = self.owner(reader) else {
+                    // A declaration does not wait on itself: what a recursion asks of its own members is decided with it.
+                    let Some(read) = self.recursions.owner(reader) else {
                         continue;
                     };
                     if read == declaration {
                         continue;
                     }
-                    let held = self.held.entry(read).or_insert(Held::PENDING);
+                    let held = self.hold(read);
                     if held.standing != Standing::Pending {
                         continue;
                     }
@@ -793,10 +832,10 @@ impl<'a> Demand<'a> {
             return;
         };
         let counted = self.held[&declaration].marked;
-        for name in self.names(declaration) {
+        for name in self.recursions.names(declaration) {
             let moved = self.moved(&name, declaration);
             for (reader, read) in over.readers.of_name(&name) {
-                let Some(read_by) = self.owner(reader) else {
+                let Some(read_by) = self.recursions.owner(reader) else {
                     continue;
                 };
                 let Some(held) = self.held.get_mut(&read_by) else {
@@ -860,150 +899,227 @@ impl<'a> Demand<'a> {
         (held.waiting == 0).then_some(true)
     }
 
-    /// The names every item of `declaration` declares.
-    fn names(&self, declaration: usize) -> Vec<Global> {
-        self.publisher().names(declaration)
-    }
-
-    /// Ask for `declaration`: elaborate it unless it is finished, and hand back the cycle where it is already being asked for.
-    fn declaration(&mut self, context: &mut Context, declaration: usize) -> Result<(), Cycle> {
-        match self.standing(declaration) {
-            Standing::Finished => return Ok(()),
-            Standing::Demanded => return Err(self.cycle_through(context, declaration)),
-            Standing::Pending => {}
-        }
-
-        self.held_mut(declaration).standing = Standing::Demanded;
-        self.demanded.push(declaration);
-        self.tell(context);
-        let settled = recurse(|| self.settle(context, declaration));
-        self.demanded.pop();
-
-        self.close(context, declaration, settled)
-    }
-
-    /// Finish `declaration`, refusing it where what it asked for led back to it.
-    fn close(
+    /// Finish `declaration`: ask for the recursion it stands in, elaborating it unless it is finished, until the one it stands in is, since asking may take a recursion apart. Nothing is asked of one `within` led, which is being asked for already and is to be made whole.
+    fn finished_with(
         &mut self,
         context: &mut Context,
         declaration: usize,
-        settled: Result<(), Cycle>,
+        within: Option<usize>,
     ) -> Result<(), Cycle> {
-        let definitions = self.definitions;
-        let outcome = match settled {
-            Ok(()) => Ok(()),
-            Err(cycle) => {
-                // No attempt at it stands, so it concludes nothing: what the baseline recorded is of a text it was refused in place of.
-                let names = self.names(declaration);
-                self.unfile(&names);
-                for item in self.declarations.items(declaration).iter() {
-                    let item = &definitions.items[*item];
-                    withhold(context, item);
-                    self.poison.declare(item);
-                }
-                let places = cycle
-                    .0
-                    .iter()
-                    .map(|(member, _)| *member)
-                    .collect::<BTreeSet<_>>();
-                if places.first() == Some(&declaration) {
-                    let members = places
-                        .iter()
-                        .map(|member| &definitions.items[*member])
-                        .collect::<Vec<_>>();
-                    // From this member round, so the lines follow the cycle whichever of it was asked for first.
-                    let first = cycle
-                        .0
-                        .iter()
-                        .position(|(member, _)| *member == declaration)
-                        .expect("the first member written is on the cycle");
-                    let needs = cycle.0[first..]
-                        .iter()
-                        .chain(&cycle.0[..first])
-                        .map(|(_, need)| need.clone())
-                        .collect();
-                    let item = &definitions.items[declaration];
-                    // Placed at the first member's name, as any report with no position of its own is.
-                    let error = Error::declaration_cycle(&members, needs)
-                        .in_declaration(item.declared_names());
-                    self.survivors.refuse(ItemStamp(declaration), error);
-                }
-                // The cycle is closed by the member asked for first: what asked for that one reads a refusal, as it would any other.
-                match cycle.0.first() {
-                    Some((first, _)) if *first == declaration => Ok(()),
-                    _ => Err(cycle),
-                }
+        loop {
+            let leader = self.recursions.leader(declaration);
+            if Some(leader) == within || self.standing(leader) == Standing::Finished {
+                return Ok(());
             }
-        };
-        self.held_mut(declaration).standing = Standing::Finished;
-        self.done += 1;
-        context.finish(&self.names(declaration));
-        self.propagated(declaration);
-        self.tell(context);
+            self.demand(context, leader)?;
+        }
+    }
 
-        outcome
+    /// Ask for the declaration led by `leader`, which is not finished: elaborate it, and hand back the cycle where it is already being asked for.
+    ///
+    /// **A cycle that is a recursion is asked for again as one**, by the declaration of it that was asked for first: each of the others hands the cycle on, standing as it stood before it was asked for. Every pass ties declarations that stood apart or takes apart a recursion of the baseline's, of which there are only so many.
+    fn demand(&mut self, context: &mut Context, leader: usize) -> Result<(), Cycle> {
+        let mut leader = leader;
+        loop {
+            if self.standing(leader) == Standing::Demanded {
+                return Err(self.cycle_through(context, leader));
+            }
+            self.held_mut(leader).standing = Standing::Demanded;
+            self.demanded.push(leader);
+            self.tell(context);
+            let settled = recurse(|| self.settle(context, leader));
+            self.demanded.pop();
+
+            let Err(cycle) = settled else {
+                self.finish(context, leader);
+                return Ok(());
+            };
+            // A cycle is closed by the member asked for first: what asked for that one reads what became of it, as it would of any other.
+            let closes = cycle.members.first() == Some(&leader);
+            match &cycle.refused {
+                Some(needs) => {
+                    self.refuse(context, leader, &cycle.members, needs);
+                    self.finish(context, leader);
+                }
+                None => self.held_mut(leader).standing = Standing::Pending,
+            }
+            match (closes, cycle.refused.is_some()) {
+                (false, _) => return Err(cycle),
+                (true, true) => return Ok(()),
+                (true, false) => leader = self.join(leader, &cycle),
+            }
+        }
+    }
+
+    /// Make a recursion of `cycle`, closed by `leader`, answering what is to be asked for in its place. One of the baseline's on it is taken apart and nothing is joined: what held that one together may be gone, and what still needs what is found by asking again.
+    fn join(&mut self, leader: usize, cycle: &Cycle) -> usize {
+        let inherited = cycle
+            .members
+            .iter()
+            .copied()
+            .filter(|member| self.recursions.stands_inherited(*member))
+            .collect::<Vec<_>>();
+        if !inherited.is_empty() {
+            for recursion in inherited {
+                self.take_apart(recursion);
+            }
+            return leader;
+        }
+
+        let led = self.recursions.tie(&cycle.members);
+        sample!("demand::tied", self.recursions.members(led).len());
+        // What a member waited on is asked for as the recursion is made, and it is to be made: none of it stood as one before.
+        let marked = cycle
+            .members
+            .iter()
+            .filter_map(|member| self.held.remove(member))
+            .any(|held| held.marked);
+        self.held.insert(
+            led,
+            Held {
+                marked,
+                moved: true,
+                ..Held::PENDING
+            },
+        );
+
+        led
+    }
+
+    /// Take the recursion led by `leader`, the baseline's, apart, each of its members to be made and standing as the recursion stood.
+    fn take_apart(&mut self, leader: usize) {
+        let held = self
+            .held
+            .remove(&leader)
+            .expect("a recursion to be made is one the walk holds");
+        for member in self.recursions.take_apart(leader) {
+            self.held.insert(
+                member,
+                Held {
+                    standing: Standing::Pending,
+                    waiting: 0,
+                    moved: true,
+                    ..held
+                },
+            );
+            if held.marked
+                && let Some(reached) = &mut self.reached
+            {
+                reached.ready.insert(member);
+            }
+        }
+    }
+
+    /// Refuse the declaration led by `leader`, one of `members`, a cycle that is no recursion Core holds, each needing of the next what `needs` says.
+    fn refuse(
+        &mut self,
+        context: &mut Context,
+        leader: usize,
+        members: &[usize],
+        needs: &[CycleNeed],
+    ) {
+        // No attempt at it stands, so it concludes nothing: what the baseline recorded is of a text it was refused in place of.
+        let names = self.recursions.names(leader);
+        self.unfile(&names);
+        withhold(context, &names);
+        self.poison.declare(&names);
+        // The report is the first member's in source order, and placed at its name, as any report with no position of its own is.
+        if members.iter().min() == Some(&leader) {
+            let definitions = self.definitions;
+            // From this member round, so the lines follow the cycle whichever of it was asked for first.
+            let first = members
+                .iter()
+                .position(|member| *member == leader)
+                .expect("the member refused is on the cycle");
+            let needs = needs[first..]
+                .iter()
+                .chain(&needs[..first])
+                .cloned()
+                .collect();
+            let members = members
+                .iter()
+                .flat_map(|member| self.recursions.members(*member))
+                .collect::<BTreeSet<_>>()
+                .into_iter()
+                .map(|member| &definitions.items[member])
+                .collect::<Vec<_>>();
+            let error = Error::declaration_cycle(&members, needs)
+                .in_declaration(definitions.items[leader].declared_names());
+            self.survivors.refuse(ItemStamp(leader), error);
+        }
+    }
+
+    /// The declaration led by `leader` is kept, refused or withheld, and nothing waits on it any more.
+    fn finish(&mut self, context: &mut Context, leader: usize) {
+        self.held_mut(leader).standing = Standing::Finished;
+        self.done += self.recursions.members(leader).len();
+        context.finish(&self.recursions.names(leader));
+        self.propagated(leader);
+        self.tell(context);
     }
 
     /// Tell whoever listens how far the walk has come: how many of the declarations it holds are finished, and the one it is asking for, the innermost, by its first name. A voided attempt finishes nothing, so a declaration is counted once, when the attempt that stands ends.
     fn tell(&self, context: &mut Context) {
-        let on = self.demanded.last().map(|declaration| {
-            let item = self.declarations.items(*declaration)[0];
-            self.definitions.items[item].declared_names()[0]
-        });
+        let on = self
+            .demanded
+            .last()
+            .map(|leader| self.recursions.names(*leader)[0]);
 
         context.tell_walked(Walked {
             done: self.done,
-            of: self.held.len(),
+            of: self.holds,
             on: on.as_ref(),
         });
     }
 
-    /// The cycle a second demand of `declaration` closes: the declarations being asked for from its first demand on.
-    fn cycle_through(&self, context: &mut Context, declaration: usize) -> Cycle {
+    /// The declarations being asked for from the demand of the one led by `leader` on: the cycle a second demand of it closes.
+    ///
+    /// **One that meets a recursion of the baseline's is refused for nothing**, since what that recursion's members need now is not known: it is taken apart, and what its members make is judged when it is met again.
+    fn cycle_through(&self, context: &mut Context, leader: usize) -> Cycle {
         let from = self
             .demanded
             .iter()
-            .position(|demanded| *demanded == declaration)
+            .position(|demanded| *demanded == leader)
             .expect("a declaration being asked for is among those asked for");
-
-        let members = &self.demanded[from..];
-
-        Cycle(
+        let members = self.demanded[from..].to_vec();
+        let is_refused = !members
+            .iter()
+            .any(|member| self.recursions.stands_inherited(*member))
+            && !self.recursions.joinable(&members);
+        let refused = is_refused.then(|| {
             members
                 .iter()
                 .zip(members.iter().cycle().skip(1))
-                .map(|(member, next)| (*member, self.need_of(context, *member, *next)))
-                .collect(),
-        )
+                .map(|(member, next)| self.need_of(context, *member, *next))
+                .collect()
+        });
+
+        Cycle { members, refused }
     }
 
     /// What `member` of a cycle needs of `next`, the declaration it asked for: its name where `member` writes it, and otherwise what an attempt at `member` reads of it.
     ///
     /// **Attempted here, whichever way it asked.** A declaration asks for another by an attempt that read it or by the trace its baseline holds, which says what was read and not why. So each member is attempted once its cycle is closed and before any of it is withheld, whatever it asked for ahead of `next` having finished: a cycle an edit closes is told as a whole compile tells it, and no record keeps a reason. The attempt is void, as every one that reads something unfinished is.
     fn need_of(&self, context: &mut Context, member: usize, next: usize) -> CycleNeed {
-        let definitions = self.definitions;
-        let (names, sought) = (self.names(member), self.names(next));
-        let need = |name: &Global, why| {
-            CycleNeed::new(
-                &definitions.items[member],
-                &definitions.items[next],
-                *name,
-                why,
-            )
-        };
-        let written = self
-            .declarations
-            .items(member)
-            .iter()
-            .flat_map(|item| definitions.items[*item].reaches())
-            .collect::<BTreeSet<_>>();
-        if let Some(name) = sought.iter().find(|name| written.contains(*name)) {
-            return need(name, CycleReason::Names);
+        let recursions = &self.recursions;
+        let (names, sought) = (recursions.names(member), recursions.names(next));
+        // Of a recursion's members, the one that writes the name is the one that needs it.
+        for item in recursions.items(member) {
+            let written = item.reaches();
+            if let Some(name) = sought.iter().find(|name| written.contains(*name)) {
+                return CycleNeed::new([item], recursions.items(next), *name, CycleReason::Names);
+            }
         }
+        let need = |name: &Global, why| {
+            CycleNeed::new(recursions.items(member), recursions.items(next), *name, why)
+        };
 
         loop {
             let mark = ItemMark::begin(context);
-            self.attempt(context, member);
+            context.attempt(&names);
+            if !self.poisoned(member) {
+                self.attempted(context, member, mark);
+            }
             let needs = context.take_needs();
             sample!(DEMAND_VOID, needs.len());
             // Told before the void takes out what the member registered: a goal of a premise of its own witness names that witness, which is read off the table.
@@ -1015,7 +1131,7 @@ impl<'a> Demand<'a> {
 
                 Some(need(name, why))
             });
-            mark.void(context, definitions, &names);
+            mark.void(context, self.definitions, &names);
             if let Some(told) = told {
                 return told;
             }
@@ -1034,7 +1150,7 @@ impl<'a> Demand<'a> {
         origin: &WitnessOrigin,
     ) -> CycleReason {
         // What a slot of a concept is to the concept, it is to its witness, and to no declaration beside it.
-        let own = match (self.names(declaration).as_slice(), &origin.func) {
+        let own = match (self.recursions.names(declaration).as_slice(), &origin.func) {
             (
                 [witness],
                 CalleeId::Function(Mention::Declaration(named)) | CalleeId::Structure(named),
@@ -1052,66 +1168,55 @@ impl<'a> Demand<'a> {
         }
     }
 
-    /// The declarations declaring `names`, but for `declaration` itself, in the order they are written.
-    fn owners(&self, names: impl IntoIterator<Item = Global>, declaration: usize) -> Vec<usize> {
+    /// The unit's declarations declaring `names`, in the order they are written.
+    fn declaring<'n>(&self, names: impl IntoIterator<Item = &'n Global>) -> BTreeSet<usize> {
         names
             .into_iter()
-            .filter_map(|name| self.owner(&name))
-            .filter(|owner| *owner != declaration)
-            .collect::<BTreeSet<_>>()
-            .into_iter()
+            .filter_map(|name| self.declarations.declaration(name))
             .collect()
     }
 
-    /// Ask for the declaration declaring `name`, where the unit declares it in another declaration than `declaration`.
-    fn ask(
-        &mut self,
-        context: &mut Context,
-        name: &Global,
-        declaration: usize,
-    ) -> Result<(), Cycle> {
-        match self.owner(name) {
-            Some(owner) if owner != declaration => self.declaration(context, owner),
-            _ => Ok(()),
+    /// Ask for the declaration declaring `name`, where the unit declares it in another declaration than the one led by `leader`.
+    fn ask(&mut self, context: &mut Context, name: &Global, leader: usize) -> Result<(), Cycle> {
+        match self.declarations.declaration(name) {
+            Some(declaration) => self.finished_with(context, declaration, Some(leader)),
+            None => Ok(()),
         }
     }
 
-    /// Ask for every declaration the lowered forms of `declaration`'s items reach, in the order they are written.
-    fn reached(&mut self, context: &mut Context, declaration: usize) -> Result<(), Cycle> {
-        let definitions = self.definitions;
+    /// Ask for every declaration the lowered form of the one led by `leader` reaches, in the order they are written.
+    fn reached(&mut self, context: &mut Context, leader: usize) -> Result<(), Cycle> {
         let dependencies = {
             profile!("demand::reached");
-            let reached = self
-                .declarations
-                .items(declaration)
-                .iter()
-                .flat_map(|item| definitions.items[*item].reaches())
-                .collect::<Vec<_>>();
 
-            self.owners(reached, declaration)
+            self.declaring(&self.recursions.reaches(leader))
         };
         for dependency in dependencies {
-            self.declaration(context, dependency)?;
+            self.finished_with(context, dependency, Some(leader))?;
         }
 
         Ok(())
     }
 
-    /// What `declaration` asked where the baseline elaborated it, where the walk may keep it by that: the lowering kept every item of it, the baseline holds each under its name, nothing it reaches is refused, and a witness it declares is alone at its key.
+    /// Whether the baseline holds what `names` declare as one item that declares nothing else.
+    fn whole_in_baseline(over: Over<'_>, names: &[Global]) -> bool {
+        let Some(place) = over.places.place(&names[0]) else {
+            return false;
+        };
+        let held = over.baseline.items.names(place.item());
+
+        held.len() == names.len() && names.iter().all(|name| held.contains(name))
+    }
+
+    /// What `declaration` asked where the baseline elaborated it, where the walk may keep it by that: the lowering kept it, the baseline holds it as one item, nothing it reaches is refused, and a witness it declares is alone at its key.
     ///
     /// **A witness is kept where it would register.** A witness registers under its key as its signature elaborates, and the second to register at one key is refused; a kept one registers nothing, so it is asked here what registering would have: that it is the first the unit declares at its key, and that none stands there yet. One that is not is attempted, and refused where a whole compile refuses it.
     fn recorded(&self, context: &Context, declaration: usize) -> Option<HeldTrace> {
         let over = self.over?;
-        let definitions = self.definitions;
-        let names = self.names(declaration);
-        let kept = names
-            .iter()
-            .all(|name| !over.relowered.contains(name) && over.places.place(name).is_some());
-        let poisoned = self
-            .declarations
-            .items(declaration)
-            .iter()
-            .any(|item| self.poison.reaches(&definitions.items[*item]));
+        let names = self.recursions.names(declaration);
+        let kept = names.iter().all(|name| !over.relowered.contains(name))
+            && Self::whole_in_baseline(over, &names);
+        let poisoned = self.poisoned(declaration);
         let alone = names
             .iter()
             .all(|name| match context.spelled_witness(name) {
@@ -1127,6 +1232,13 @@ impl<'a> Demand<'a> {
         }
 
         over.traces.held(&names[0]).cloned()
+    }
+
+    /// Whether `declaration` reaches what a refused or withheld one declares, or declares a name of one, and is withheld for it.
+    fn poisoned(&self, declaration: usize) -> bool {
+        self.recursions
+            .items(declaration)
+            .any(|item| self.poison.reaches(item))
     }
 
     /// Whether every question of `trace`, `declaration`'s where the baseline elaborated it, is answered as it was, each asked after the declaration it is about: the first that is not ends the asking.
@@ -1190,7 +1302,7 @@ impl<'a> Demand<'a> {
             return false;
         };
 
-        let Some(owner) = self.owner(name) else {
+        let Some(owner) = self.recursions.owner(name) else {
             return over.places.place(name).is_none() && self.read_stands(over, name, question);
         };
         match self.held.get(&owner) {
@@ -1206,7 +1318,7 @@ impl<'a> Demand<'a> {
     /// Keep `declaration` as the baseline holds it: what the unit seeded for it is taken out, the baseline answers which names it declares and where from here on, and a read of any part of it publishes it first (`Publisher::publish_kept`); its trace is the baseline's own, which the walk's traces began with. No item is made for it: the unit takes the baseline's where it is assembled.
     fn keep(&mut self, context: &mut Context, declaration: usize) {
         let over = self.over.expect("a declaration is kept over a baseline");
-        let names = self.names(declaration);
+        let names = self.recursions.names(declaration);
         for name in &names {
             context.remove_induct(name);
             context.remove_struct(name);
@@ -1221,7 +1333,6 @@ impl<'a> Demand<'a> {
     pub fn publisher(&self) -> Publisher<'a> {
         Publisher {
             over: self.over,
-            definitions: self.definitions,
             declarations: self.declarations,
         }
     }
@@ -1255,11 +1366,10 @@ impl<'a> Demand<'a> {
             return;
         };
         // A constructor is no definition of the item's, so the definitions are compared without them, and each is noted below as its family's entry came out.
-        for (member, (name, _)) in made
+        for (name, _) in made
             .declared()
             .into_iter()
             .filter(|(_, declared)| *declared != curios_core::Declared::Constructor)
-            .enumerate()
         {
             let Some(place) = over.places.place(&name) else {
                 continue;
@@ -1280,7 +1390,7 @@ impl<'a> Demand<'a> {
                     ),
                     island: over.minted.island(&name),
                 },
-                member,
+                &name,
             )
             .keying(
                 entries_alike(
@@ -1320,29 +1430,25 @@ impl<'a> Demand<'a> {
         }
     }
 
-    /// Take `declaration`'s items from a record a cabinet holds for what its items were lowered to, where one stands ([`found`]): every answer its elaboration was given is the one the walk gives now, and every part it read digests as it did. Whether one was taken.
+    /// Take `declaration`'s item from a record a cabinet holds for what it was lowered to, where one stands ([`found`]): every answer its elaboration was given is the one the walk gives now, and every part it read digests as it did. A recursion is looked for by what all its members were lowered to, in its order. Whether one was taken.
     ///
     /// **Nothing is asked for to decide it.** A record's questions are answered of declarations finished and of other units alone, so a record that read a declaration not yet decided is passed over, and the declaration elaborated as it would have been: taking one closes no cycle and decides nothing ahead of the order its readers are counted in.
     ///
-    /// **Taken as elaborated.** Each item is published as its elaboration published it ([`Context::publish_adopted`]) and compared with the baseline's, and the record, which holds its binder lints as they were decided, is filed as the declaration's, complete as the cabinet held it, so the declarations that read it, the unit's record and a later filing find what they would have of an elaboration.
+    /// **Taken as elaborated.** The item is published as its elaboration published it ([`Context::publish_adopted`]) and compared with the baseline's, and the record, which holds its binder lints as they were decided, is filed as the declaration's, complete as the cabinet held it, so the declarations that read it, the unit's record and a later filing find what they would have of an elaboration.
     fn adopted(&mut self, context: &mut Context, declaration: usize) -> bool {
         let Some(candidates) = self.over.and_then(|over| over.candidates) else {
             return false;
         };
-        let definitions = self.definitions;
-        let positions = Rc::clone(self.declarations.items(declaration));
-        let names = self.names(declaration);
-        if names.iter().any(|name| self.witnesses.contains(name))
-            || positions
-                .iter()
-                .any(|position| self.poison.reaches(&definitions.items[*position]))
-        {
+        let names = self.recursions.names(declaration);
+        if names.iter().any(|name| self.witnesses.contains(name)) || self.poisoned(declaration) {
             return false;
         }
         profile!("demand::candidates");
-        let Ok(inputs) = positions
-            .iter()
-            .map(|position| lowered_digest(definitions, *position))
+        let Ok(inputs) = self
+            .recursions
+            .members(declaration)
+            .into_iter()
+            .map(|member| lowered_digest(self.definitions, member))
             .collect::<Result<Vec<_>, _>>()
         else {
             return false;
@@ -1353,28 +1459,22 @@ impl<'a> Demand<'a> {
             let Some(made) = record.made() else {
                 continue;
             };
-            if made.outputs.len() != positions.len()
-                || !self.reads_stand(context, &names, made, &record)
-            {
+            if !self.reads_stand(context, &names, made, &record) {
                 continue;
             }
-            let Some(items) = items_of(made, |identity| candidates.blob(identity)) else {
+            let Some(item) = candidates.blob(&made.output).and_then(item_of) else {
                 continue;
             };
-            let alike = positions.iter().zip(&items).all(|(position, item)| {
-                definitions.items[*position].declared_names() == item.declared_names()
-            });
-            if !alike {
+            if item.declared_names() != names {
                 continue;
             }
 
             sample!("demand::adopted", record.len());
-            for (position, item) in positions.iter().zip(items) {
-                context.publish_adopted(&item, &record.concluded().classified);
-                self.publisher().publish_formers(context, item.reaches());
-                self.compare(context, &item);
-                self.survivors.keep(ItemStamp(*position), item, Vec::new());
-            }
+            context.publish_adopted(&item, &record.concluded().classified);
+            self.publisher().publish_formers(context, item.reaches());
+            self.compare(context, &item);
+            self.survivors
+                .keep(ItemStamp(declaration), item, Vec::new());
             self.file(&names, Rc::clone(&record));
             return true;
         }
@@ -1433,7 +1533,7 @@ impl<'a> Demand<'a> {
             return *read;
         }
 
-        let digest = match self.owner(subject) {
+        let digest = match self.recursions.owner(subject) {
             Some(owner) => {
                 if self.standing(owner) != Standing::Finished || self.poison.holds(subject) {
                     return None;
@@ -1478,75 +1578,21 @@ impl<'a> Demand<'a> {
         read
     }
 
-    /// One attempt at every item of `declaration`, in one state. What it makes of each is held until it is known to stand: a void attempt refused nothing and poisoned nothing. The caller marks the context first, and takes what the attempt needed.
-    fn attempt(&self, context: &mut Context, declaration: usize) -> Attempt {
-        let definitions = self.definitions;
-        let items = self.declarations.items(declaration);
-        context.attempt(&self.names(declaration));
-        let opened = context.open_items(items.iter().map(|position| &definitions.items[*position]));
-        let mut poison = self.poison.clone();
-        let mut outcomes = Vec::with_capacity(items.len());
-        for item in &opened {
-            if poison.reaches(item) {
-                poison.declare(item);
-                outcomes.push(Outcome::Withheld);
-                continue;
-            }
-            let member = ItemMark::begin(context);
-            // Heard while the item is judged and no further: what follows settles a report and undoes a void attempt, and judges nothing of it.
-            context.open_hearing(&item.declared_names());
-            let elaborated = elaborate_module_item(context, item);
-            context.close_hearing();
-            match elaborated {
-                Ok(Elaborated::Published { item, obligations }) => {
-                    outcomes.push(Outcome::Kept(item, obligations));
-                }
-                Ok(Elaborated::Held {
-                    item: elaborated,
-                    sites,
-                    published,
-                }) => {
-                    // An item that could not be published by its types alone is taken out as a refused one is, and what reaches it is withheld.
-                    if !published && context.needs_nothing() {
-                        member.undo(context, &item.declared_names());
-                        poison.declare(item);
-                    }
-                    outcomes.push(Outcome::Held(elaborated, sites));
-                }
-                Err(error) => {
-                    // A refusal that stands is reported, so its report is built and settled for its reader here, before what its attempt wrote is undone; a void attempt's is thrown away unbuilt, and so is one whose report read a kept declaration not yet published.
-                    let error = match context.needs_nothing() {
-                        true => error.settled(context),
-                        false => error,
-                    };
-                    if context.needs_nothing() {
-                        member.undo(context, &item.declared_names());
-                        poison.declare(item);
-                    }
-                    outcomes.push(Outcome::Refused(error));
-                }
-            }
-            if !context.needs_nothing() {
-                break;
-            }
-        }
-
-        Attempt { outcomes, poison }
-    }
-
     /// Elaborate `declaration` after what it reads: kept as its baseline holds it where everything it asked there is answered as it was, and otherwise attempt by attempt, until one reads nothing unfinished.
     ///
     /// **Over a baseline, decided unasked where the walk knows how** ([`Demand::unasked`]): kept where no seed reaches it, or what it waited on is decided and none of it moved, and made where it is to be made. Only a declaration asked for ahead of what it waits on, or while the vocabulary is asked for, asks its trace again.
+    ///
+    /// **A recursion of the baseline's that is not kept is taken apart**, and what is asked for is its first member alone: the members are found again by what they need now, as a whole compile finds them.
     fn settle(&mut self, context: &mut Context, declaration: usize) -> Result<(), Cycle> {
-        let definitions = self.definitions;
-        let items = Rc::clone(self.declarations.items(declaration));
-        let names = self.names(declaration);
         let unasked = self.unasked(declaration);
         if unasked == Some(true) && self.recorded(context, declaration).is_some() {
             self.keep(context, declaration);
             return Ok(());
         }
-        // What its lowered forms reach is asked for first, in the order it is written, whether the declaration is then kept or made: the order a whole compile asks in, so a cycle closed through a name one of them writes has the members a whole compile names.
+        if unasked == Some(false) && self.recursions.stands_inherited(declaration) {
+            return self.settle_apart(context, declaration);
+        }
+        // What its lowered form reaches is asked for first, in the order it is written, whether the declaration is then kept or made: the order a whole compile asks in, so a cycle closed through a name it writes has the members a whole compile finds.
         self.reached(context, declaration)?;
 
         if unasked.is_none()
@@ -1557,38 +1603,56 @@ impl<'a> Demand<'a> {
             self.keep(context, declaration);
             return Ok(());
         }
+        if self.recursions.stands_inherited(declaration) {
+            return self.settle_apart(context, declaration);
+        }
         if self.adopted(context, declaration) {
             return Ok(());
         }
+
+        self.make(context, declaration)
+    }
+
+    /// Take the baseline's recursion led by `leader`, which is being asked for, apart, and settle the declaration that led it.
+    fn settle_apart(&mut self, context: &mut Context, leader: usize) -> Result<(), Cycle> {
+        self.take_apart(leader);
+        self.held_mut(leader).standing = Standing::Demanded;
+
+        self.settle(context, leader)
+    }
+
+    /// Elaborate `declaration`, attempt by attempt, until one reads nothing unfinished.
+    fn make(&mut self, context: &mut Context, declaration: usize) -> Result<(), Cycle> {
+        let names = self.recursions.names(declaration);
+        let written = self.recursions.written(declaration);
         // What the declaration will read, published ahead of its first attempt where it was kept, since each read unpublished would void an attempt: what its lowered form names, which a declaration the baseline never held, a test among them, has nothing else to go by, and what it read where the baseline elaborated it, the witness each of its questions found at a key among it, which the question names by its concept.
         if let Some(over) = self.over {
-            let mut read = items
-                .iter()
-                .flat_map(|item| definitions.items[*item].reaches())
-                .collect::<Vec<_>>();
+            let mut read = self.recursions.reaches(declaration);
             for (question, answered) in over.traces.of(&names[0]).map_or(&[][..], Trace::asked) {
                 read.extend(question.subject().copied());
                 if let Answered::Witness(Some(found)) = answered {
-                    read.push(*found);
+                    read.insert(*found);
                 }
             }
-            for owner in self.owners(read, declaration) {
-                self.publisher().publish_kept(context, owner);
-            }
+            self.publisher().publish_needed(context, read);
         }
 
         loop {
+            // What an attempt makes is held until it is known to stand: a void attempt refused nothing and poisoned nothing.
             let mark = ItemMark::begin(context);
-            let Attempt { outcomes, poison } = self.attempt(context, declaration);
+            context.attempt(&names);
+            let outcome = match self.poisoned(declaration) {
+                true => Outcome::Withheld,
+                false => self.attempted(context, declaration, mark),
+            };
+
             let needs = context.take_needs();
             // What each written binder was opened at, read before the lints take the sites; then the binder lints, decided before the trace is taken, so what deciding what each written site binds read is the declaration's too, and before the attempt is taken to stand, so what it read of a kept declaration not yet published voids the attempt as any other read of one does.
             let decided = needs.is_empty().then(|| {
                 let binders = context.binders_in(&names);
-                let stands = outcomes
-                    .iter()
-                    .all(|outcome| matches!(outcome, Outcome::Kept(..)));
+                let stands = matches!(outcome, Outcome::Kept(..));
 
-                (binders, context.lints_in(&names, stands))
+                (binders, context.lints_in(&names, &written, stands))
             });
             let needs = match decided {
                 Some(_) => context.take_needs(),
@@ -1603,15 +1667,14 @@ impl<'a> Demand<'a> {
                 let trace = context.take_trace();
                 sample!("demand::asked", trace.len());
                 // What elaboration concluded of each definition an item that stands made, filed with the record that keeps it.
-                let classified = outcomes
-                    .iter()
-                    .filter_map(|outcome| match outcome {
-                        Outcome::Kept(elaborated, _) => Some(elaborated.declared_names()),
-                        _ => None,
-                    })
-                    .flatten()
-                    .map(|name| (name, context.classified(&name)))
-                    .collect();
+                let classified = match &outcome {
+                    Outcome::Kept(elaborated, _) => elaborated
+                        .declared_names()
+                        .into_iter()
+                        .map(|name| (name, context.classified(&name)))
+                        .collect(),
+                    _ => Vec::new(),
+                };
                 let concluded = Concluded {
                     classified,
                     lints,
@@ -1623,44 +1686,104 @@ impl<'a> Demand<'a> {
                     &names,
                     Rc::new(TraceRecord::new(Traced::new(trace, concluded))),
                 );
-                self.poison = poison;
-                let mut holding = Vec::new();
-                for (position, outcome) in items.iter().zip(outcomes) {
-                    match outcome {
-                        Outcome::Kept(elaborated, obligations) => {
-                            self.compare(context, &elaborated);
-                            self.survivors
-                                .keep(ItemStamp(*position), elaborated, obligations);
-                        }
-                        Outcome::Held(elaborated, sites) => holding.push((elaborated, sites)),
-                        Outcome::Refused(error) => {
-                            self.survivors.refuse(ItemStamp(*position), error);
-                        }
-                        Outcome::Withheld => withhold(context, &definitions.items[*position]),
-                    }
-                }
-                // The goals are known in this attempt's state alone, which is kept for their report.
-                if !holding.is_empty() {
-                    self.survivors.hold(Holding {
-                        state: context.set_aside(),
-                        items: holding,
-                    });
-                }
+                self.stand(context, declaration, &names, outcome);
                 return Ok(());
             }
 
             sample!(DEMAND_VOID, needs.len());
-            mark.void(context, definitions, &names);
-            let dependencies = self.owners(needs.into_keys(), declaration);
+            mark.void(context, self.definitions, &names);
+            let dependencies = self
+                .declaring(needs.keys())
+                .into_iter()
+                .filter(|needed| self.recursions.leader(*needed) != declaration)
+                .collect::<Vec<_>>();
             assert!(
                 !dependencies.is_empty(),
                 "an attempt needs a declaration other than its own: {}",
-                definitions.items[items[0]].describe()
+                self.definitions.items[declaration].describe()
             );
             // What the attempt needed is elaborated where it has not finished, and published where it was kept: either way, read from the context next time.
             for dependency in dependencies {
-                self.declaration(context, dependency)?;
-                self.publisher().publish_kept(context, dependency);
+                self.finished_with(context, dependency, Some(declaration))?;
+            }
+            self.publisher().publish_needed(context, needs.into_keys());
+        }
+    }
+
+    /// Make one attempt at `declaration`, which nothing withholds, in the state just begun at `mark`.
+    fn attempted(&self, context: &mut Context, declaration: usize, mark: ItemMark) -> Outcome {
+        let item = self.recursions.opened(context, declaration);
+        let names = item.declared_names();
+        // Heard while the item is judged and no further: what follows settles a report and undoes a void attempt, and judges nothing of it.
+        context.open_hearing(&names);
+        let elaborated = elaborate_module_item(context, &item);
+        context.close_hearing();
+
+        match elaborated {
+            Ok(Elaborated::Published { item, obligations }) => Outcome::Kept(item, obligations),
+            Ok(Elaborated::Held {
+                item,
+                sites,
+                published,
+            }) => {
+                // An item that could not be published by its types alone is taken out as a refused one is, and what reaches it is withheld.
+                if !published && context.needs_nothing() {
+                    mark.undo(context, &names);
+                }
+                Outcome::Held {
+                    item,
+                    sites,
+                    published,
+                }
+            }
+            // A refusal that stands is reported, so its report is built and settled for its reader here, before what its attempt wrote is undone; a void attempt's is thrown away unbuilt, and so is one whose report read a kept declaration not yet published.
+            Err(error) if context.needs_nothing() => {
+                let error = error.settled(context);
+                if context.needs_nothing() {
+                    mark.undo(context, &names);
+                }
+                Outcome::Refused(error)
+            }
+            Err(error) => Outcome::Refused(error),
+        }
+    }
+
+    /// Take `outcome`, of the attempt at `declaration`, which declares `names`, that stands.
+    fn stand(
+        &mut self,
+        context: &mut Context,
+        declaration: usize,
+        names: &[Global],
+        outcome: Outcome,
+    ) {
+        match outcome {
+            Outcome::Kept(elaborated, obligations) => {
+                self.compare(context, &elaborated);
+                self.survivors
+                    .keep(ItemStamp(declaration), elaborated, obligations);
+            }
+            // The goals are known in this attempt's state alone, which is kept for their report.
+            Outcome::Held {
+                item,
+                sites,
+                published,
+            } => {
+                if !published {
+                    self.poison.declare(names);
+                }
+                self.survivors.hold(Holding {
+                    state: context.set_aside(),
+                    item,
+                    sites,
+                });
+            }
+            Outcome::Refused(error) => {
+                self.poison.declare(names);
+                self.survivors.refuse(ItemStamp(declaration), error);
+            }
+            Outcome::Withheld => {
+                self.poison.declare(names);
+                withhold(context, names);
             }
         }
     }

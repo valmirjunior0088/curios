@@ -1,0 +1,174 @@
+//! A recursion found over a baseline is the one a whole compile finds: an edit that makes one, breaks it, adds a member to it or takes one from it answers as the whole compile of the edited text does, and one that touches no member keeps it.
+
+use {
+    super::test_support::*,
+    curios_common::fill,
+    curios_core::{Item, RecMemberScopes},
+    curios_unit::Unit,
+    std::ptr,
+};
+
+/// Compile each of `texts` over each that compiles, and hold every answer to the whole compile's: the same definitions stored alike, or the same refusal.
+fn answers_alike_over_each_other(texts: &[(&str, String)]) {
+    let whole = texts
+        .iter()
+        .map(|(version, text)| (*version, text, compile_modules(&mounted("lib", text))))
+        .collect::<Vec<_>>();
+
+    for (from, _, baseline) in &whole {
+        let Ok(baseline) = baseline else {
+            continue;
+        };
+        for (to, text, expected) in &whole {
+            match (expected, recompile_over(text, baseline)) {
+                (Ok(expected), Ok(answered)) => {
+                    assert_definitions_agree(expected.core(), answered.core());
+                    assert_stored_alike(expected, &answered);
+                }
+                (Err(expected), Err(answered)) => {
+                    assert_eq!(*expected, answered, "`{to}` over `{from}`");
+                }
+                (expected, answered) => panic!(
+                    "`{to}` over `{from}`: the whole compile answers {:?}, and the recompile {:?}",
+                    expected.as_ref().err(),
+                    answered.err()
+                ),
+            }
+        }
+    }
+}
+
+/// `even`, `odd` and `third`, each returning what is given where its argument is a successor `p + 1`, beside a reader of `even`.
+fn three(even: &str, odd: &str, third: &str) -> String {
+    fill!(
+        "use /std/{Nat, Bool}
+
+pub let outside(n: Nat) -> Bool => even(n);
+
+pub let even(n: Nat) -> Bool => match n | 0 => true | p + 1 => ${even} end;
+
+pub let odd(n: Nat) -> Bool => match n | 0 => false | p + 1 => ${odd} end;
+
+pub let third(n: Nat) -> Bool => match n | 0 => false | p + 1 => ${third} end;
+",
+        even,
+        odd,
+        third
+    )
+}
+
+/// `text` with its declarations, each a paragraph, in the opposite order.
+fn turned(text: &str) -> String {
+    let (imports, declared) = text
+        .split_once("\n\n")
+        .expect("a text opens on its imports");
+    let mut paragraphs = declared.trim_end().split("\n\n").collect::<Vec<_>>();
+    paragraphs.reverse();
+
+    fill!(
+        "${imports}\n\n${declared}\n",
+        imports,
+        declared = paragraphs.join("\n\n")
+    )
+}
+
+#[test]
+fn definitions_whose_calls_an_edit_changes_answer_as_the_whole_compile_does() {
+    let pair = three("odd(p)", "even(p)", "true");
+
+    answers_alike_over_each_other(&[
+        ("apart", three("p == p", "p == p", "p == p")),
+        ("a chain", three("odd(p)", "third(p)", "p == p")),
+        ("a pair turned", turned(&pair)),
+        ("a pair", pair),
+        ("another pair", three("p == p", "third(p)", "odd(p)")),
+        ("all three", three("odd(p)", "third(p)", "even(p)")),
+        ("each its own", three("even(p)", "odd(p)", "third(p)")),
+        (
+            "a member refused",
+            three("odd(p)", "even(p) && 4", "even(p)"),
+        ),
+    ]);
+}
+
+#[test]
+fn types_whose_cases_an_edit_changes_answer_as_the_whole_compile_does() {
+    let two = |tree: &str, forest: &str| {
+        fill!(
+            "use /std/{Nat}
+
+pub let holds(t: Tree) -> Nat => 1;
+
+pub induct Tree: pub Type | leaf() | node(${tree}) end
+
+pub induct Forest: pub Type | none() | more(${forest}) end
+",
+            tree,
+            forest
+        )
+    };
+    let pair = two("Forest", "Tree, Forest");
+
+    answers_alike_over_each_other(&[
+        ("apart", two("Nat", "Nat")),
+        ("a chain", two("Forest", "Nat")),
+        ("a pair turned", turned(&pair)),
+        ("a pair", pair),
+        ("each its own", two("Tree", "Forest")),
+    ]);
+}
+
+/// A definition and the witness it reads through an operator become one recursion, and stop being one, as the definition is written to add by name and through the witness.
+#[test]
+fn a_definition_and_the_witness_it_reads_answer_as_the_whole_compile_does() {
+    let num = |step: &str, method: &str| {
+        fill!(
+            "use /std/ops/{Add}
+
+pub induct Num: pub Type | zero() | succ(Num) end
+
+pub let two: Num = Num/succ(Num/zero()) + Num/succ(Num/zero());
+
+pub let add(a: Num, b: Num) -> Num => match a | zero() => b | succ(n) => ${step} end;
+
+satisfy Add(Num) { ${method} }
+",
+            step,
+            method
+        )
+    };
+    let through = num("Num/succ(n + b)", "add = add");
+
+    answers_alike_over_each_other(&[
+        ("by name", num("Num/succ(add(n, b))", "add = add")),
+        ("through the witness, turned", turned(&through)),
+        ("through the witness", through),
+        ("apart", num("b", "add(a, b) => a")),
+    ]);
+}
+
+/// The recursion `unit` holds the pair of `three` as, by where its first member lies.
+fn pair_of(unit: &Unit) -> *const RecMemberScopes {
+    unit.core()
+        .items
+        .iter()
+        .find_map(|item| match item {
+            Item::Rec(rec) if rec.exports().len() == 2 => {
+                rec.group().iter().next().map(ptr::from_ref)
+            }
+            _ => None,
+        })
+        .expect("the unit holds the pair as one recursion")
+}
+
+/// An edit beside a recursion keeps the item the baseline holds, and one inside it makes the item again.
+#[test]
+fn an_edit_beside_a_recursion_keeps_it() {
+    let baseline = unit_of(&three("odd(p)", "even(p)", "true"));
+
+    let beside = recompile_over(&three("odd(p)", "even(p)", "false"), &baseline).unwrap();
+    let inside = recompile_over(&three("odd(p)", "even(p) && true", "true"), &baseline).unwrap();
+
+    assert_eq!(pair_of(&baseline), pair_of(&beside));
+    assert_ne!(pair_of(&baseline), pair_of(&inside));
+}

@@ -89,12 +89,7 @@ fn input(unit: &Unit, name: &str) -> Digest {
         .declaration(&named(name))
         .expect("the unit declares the name");
 
-    declaration_input(
-        declarations
-            .items(declaration)
-            .iter()
-            .map(|item| lowered_digest(lowered, *item).expect("a lowered item archives")),
-    )
+    declaration_input([lowered_digest(lowered, declaration).expect("a lowered item archives")])
 }
 
 const FIRST: &str = "use /std/{Nat}\n\npub let base: Nat = 1;\n\npub let next: Nat = base;\n";
@@ -222,6 +217,35 @@ fn an_edit_undone_takes_what_it_made_from_the_cabinet() {
             form(&first, "base"),
             form(&first, "next")
         ]
+    );
+}
+
+/// A recursion is filed whole and taken whole: an edit of one member undone finds what the two were made into, by what both were lowered to, and elaborates neither.
+#[test]
+fn a_recursion_put_back_is_taken_from_the_cabinet() {
+    let pair = |base: &str| {
+        fill!(
+            "use /std/{Nat, Bool}
+
+pub let odd(n: Nat) -> Bool => match n | 0 => false | p + 1 => even(p) end;
+
+pub let even(n: Nat) -> Bool => match n | 0 => ${base} | p + 1 => odd(p) end;
+",
+            base
+        )
+    };
+    let first = unit_of(&pair("true"));
+    let mut cabinet = Filings::default();
+    cabinet.file(&first);
+    let edited = recompile_over(&pair("true || false"), &first).expect("the edit compiles");
+    cabinet.file(&edited);
+
+    let undone = recompile_from(&pair("true"), &edited, &cabinet);
+
+    assert_stored_alike(&first, &undone);
+    assert!(
+        cabinet.read().contains(&identity(&first, "even")),
+        "the pair is taken from the cabinet"
     );
 }
 

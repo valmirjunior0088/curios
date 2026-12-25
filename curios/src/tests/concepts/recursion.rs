@@ -156,100 +156,83 @@ fn a_witness_naming_a_later_witness_is_ordered_not_refused() {
     assert_eq!(run(source), b"4");
 }
 
-// Two witnesses resolving each other have no order to elaborate in: each needs the other before it can finish. Refused once, at the first of them as written, naming both and the way out — where the certifier would have said `unbound name /witness~1` about an id the reader cannot find in their own program.
+// Two witnesses that resolve each other are one recursion, found through the goals they answer: neither writes the other's name.
 #[test]
-fn two_witnesses_resolving_each_other_are_refused_with_the_way_out() {
+fn two_witnesses_that_resolve_each_other_are_one_recursion() {
     let source = r#"
         use /std/{Nat, Str, Show}
-        induct A : pub Type | a(Nat) | ab(B) and B : pub Type | b(Nat) | ba(A) end
+        induct A : pub Type | a(Nat) | ab(B) end
+        induct B : pub Type | b(Nat) | ba(A) end
         satisfy Show(A) { show(x) => match x | a(n) => Nat/to_str(n) | ab(y) => Show/show(y) end, }
         satisfy Show(B) { show(x) => match x | b(n) => Nat/to_str(n) | ba(y) => Show/show(y) end, }
         /std/print(Show/show(A/ab(B/ba(A/a(5)))))
         "#;
 
-    let report = error(source);
-    assert!(
-        report.contains("the witness of `Show(A)` and the witness of `Show(B)` need one another"),
-        "expected the cycle named by its two concept applications:\n{report}"
-    );
-    assert!(
-        report.contains(
-            "declare witnesses that resolve through one another as one group, `satisfy ... and ...`"
-        ),
-        "expected the report to name the way out:\n{report}"
-    );
-    assert_eq!(
-        report.matches("need one another").count(),
-        1,
-        "expected one report for the cycle, at its first member:\n{report}"
-    );
+    assert_eq!(run(source), b"5");
 }
 
-/// A witness that reads another through its own entry, at another type, is told by that entry: the attempt that says so is void, and the entry is named as it stood in it.
+/// A type that reads a witness through another's premise needs both, and is told by the entry the premise stood in: the attempt that says so is void, and the entry is named as it stood in it.
 #[test]
-fn a_cycle_through_a_member_s_own_premise_names_the_witness_it_is_a_premise_of() {
+fn a_cycle_through_a_witness_s_premise_names_the_witness_it_is_a_premise_of() {
     let report = error(
         r#"
-        use /std/{Nat, Str, Show}
+        struct Key: pub Type {}
         struct Box(A: Type): pub Type { value: A }
-        induct Q: pub Type | q(Nat) | inner(Box(Q)) end
-        satisfy (@A: Type, use Show(A)) -> Show(Box(A)) {
-            show(x) => Str/concat(Show/show(x.value), Show/show(Box { value = Q/q(1) })),
-        }
-        satisfy Show(Q) { show(x) => match x | q(n) => Nat/to_str(n) | inner(b) => Show/show(b) end, }
-        /std/print(Show/show(Q/q(5)))
+        concept Named(K: Type): pub Type { of: Type }
+        satisfy (@A: Type, use Named(A)) -> Named(Box(A)) { of = Named/of(@A) }
+        struct Tree: pub Type { held: Named/of(@Box(Key)) }
+        satisfy Named(Key) { of = Tree }
+        /std/print("")
         "#,
     );
     assert!(report.contains("need one another"), "{report}");
     assert!(
-        report.contains("needed by the witness of `Show` for head `Box` for its 1st `use` premise"),
+        report
+            .contains("needed by the witness of `Named` for head `Box` for its 1st `use` premise"),
         "{report}"
     );
 }
 
-/// A cycle of three witnesses says what each needs of the next, in the same words whatever order the three are written in, and beside a fourth declaration each of them reads as well.
+/// A cycle of three declarations that is no recursion says what each needs of the next, in the same words whatever order the three are written in.
 #[test]
-fn a_cycle_of_three_witnesses_says_what_each_needs_in_any_order() {
-    let witnesses = [
-        "satisfy Show(A) { show(x) => match x | a(n) => tag(n) | ab(y) => Show/show(y) end, }",
-        "satisfy Show(B) { show(x) => match x | b(n) => tag(n) | bc(y) => Show/show(y) end, }",
-        "satisfy Show(C) { show(x) => match x | c(n) => tag(n) | ca(y) => Show/show(y) end, }",
-        "let tag(n: Nat) -> Str => Nat/to_str(n);",
+fn a_cycle_of_three_declarations_says_what_each_needs_in_any_order() {
+    let members = [
+        "struct Tree: pub Type { held: Named/of(@Key) }",
+        "satisfy Named(Key) { of = Alias }",
+        "let Alias: Type = Tree;",
     ];
 
     for order in [
-        [0, 1, 2, 3],
-        [0, 2, 1, 3],
-        [3, 1, 0, 2],
-        [1, 3, 2, 0],
-        [2, 0, 3, 1],
-        [3, 2, 1, 0],
+        [0, 1, 2],
+        [0, 2, 1],
+        [1, 0, 2],
+        [1, 2, 0],
+        [2, 0, 1],
+        [2, 1, 0],
     ] {
-        let written = order.map(|at| witnesses[at]).join("\n");
+        let written = order.map(|at| members[at]).join("\n");
         let report = error(&fill!(
             r#"
-            use /std/{Nat, Str, Show}
-            induct A : pub Type | a(Nat) | ab(B)
-            and B : pub Type | b(Nat) | bc(C)
-            and C : pub Type | c(Nat) | ca(A)
-            end
+            struct Key: pub Type {}
+            concept Named(K: Type): pub Type { of: Type }
             ${written}
-            /std/print(Show/show(A/a(5)))
+            /std/print("")
             "#,
             written
         ));
-        for (needs, needed) in [("A", "B"), ("B", "C"), ("C", "A")] {
-            let line = format!(
-                "│  `Show({needs})` needs `Show({needed})`, needed by `Show/show` for its 1st `use` premise\n"
-            );
-            assert_eq!(report.matches(&line).count(), 1, "{order:?}: {report}");
+        for line in [
+            "│  `Tree` needs `Named(Key)`, needed by `Named/of` for its 1st `use` premise\n",
+            "│  `Named(Key)` names `Alias`\n",
+            "│  `Alias` names `Tree`\n",
+        ] {
+            assert_eq!(report.matches(line).count(), 1, "{order:?}: {report}");
         }
     }
 }
 
-// A definition and the witness it resolves to, each needing the other, are a cycle like two witnesses': `describe`'s goal resolves to `Show(Box)`, whose `show` calls `describe`. Refused by name in either order they are written in — where the elaborator once accepted both and certifier refusal `/describe` for ``unbound name `/witness~0` ``.
+// A definition and the witness it resolves to, each needing the other, are one recursion as two witnesses are: `describe`'s goal resolves to `Show(Box)`, whose `show` calls `describe`.
 #[test]
-fn a_definition_and_the_witness_it_resolves_to_are_refused_as_a_cycle_in_either_order() {
+fn a_definition_and_the_witness_it_resolves_to_are_one_recursion_in_either_order() {
     let describe = "let describe(b: Box) -> Str => Show/show(b);";
     let witness = r#"satisfy Show(Box) { show(b) => match b.value | 0 => "empty" | _ => describe(Box { value = 0 }) end }"#;
     let program = |first: &str, second: &str| {
@@ -267,31 +250,7 @@ fn a_definition_and_the_witness_it_resolves_to_are_refused_as_a_cycle_in_either_
     };
 
     for source in [program(describe, witness), program(witness, describe)] {
-        let report = error(&source);
-        assert!(
-            report.contains("need one another"),
-            "expected a cycle, by name:\n{report}"
-        );
-        assert!(
-            report.contains("`describe`") && report.contains("the witness of `Show(Box)`"),
-            "expected both members named:\n{report}"
-        );
-        assert!(
-            report.contains("│  `Show(Box)` names `describe`\n")
-                && report.contains(
-                    "│  `describe` needs `Show(Box)`, needed by `Show/show` for its 1st `use` premise\n"
-                ),
-            "expected what each needs of the other:\n{report}"
-        );
-        assert!(
-            !report.contains("unbound name"),
-            "the certifier was left to refuse the cycle:\n{report}"
-        );
-        assert!(
-            report.contains("no group holds a definition beside a witness")
-                && !report.contains("`let ... and ...`"),
-            "expected the way out a definition and a witness have, not a group neither fits:\n{report}"
-        );
+        assert_eq!(run(&source), b"empty");
     }
 }
 
@@ -405,7 +364,7 @@ fn a_read_through_a_member_not_known_to_terminate_is_refused_naming_the_member()
     assert!(
         report.contains("read through a member not known to terminate")
             && report.contains(
-                "the witness of `Law(Forest)` is read here, and its recursion is not known to descend, so it stands for nothing"
+                "the witness of `Law(Tree)` is read here, and its recursion is not known to descend, so it stands for nothing"
             )
             && report.contains("its recursion is here")
             && report.contains("├─ this call hands `f` at most `f`; "),

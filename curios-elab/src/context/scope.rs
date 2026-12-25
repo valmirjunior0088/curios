@@ -1,14 +1,17 @@
 //! The context's doors to the frames: binders entered and left, arms opened and ruled out, what is assumed and defined in scope, and the refinements an arm installs.
 
 use {
-    super::{Bracket, DefEntry, EntryName, Frames, Height, KeptView, KeptWindow, Withheld},
+    super::{
+        Bracket, DefEntry, EntryName, Frames, Height, KeptView, KeptWindow, MemberUnderway,
+        Withheld,
+    },
     crate::DefinedGroup,
     crate::{
-        Context, DeadArm, HeldFrames, KeyHead, Question, ScrutineeEntry, at_one_instance,
+        Context, DeadArm, Error, HeldFrames, KeyHead, Question, ScrutineeEntry, at_one_instance,
         hold_at_one_instance, key_spelling, may_be_at_one_instance, zonk_solved_term_metas,
     },
     curios_analysis::{recorded_as_written, recorded_equation, records_case_equation, retyped},
-    curios_common::Plicity,
+    curios_common::{Plicity, Qualifier},
     curios_core::{
         Advance, Build, DefinitionKind, Free, Global, Label, Mention, RecGroup, Subterm, Term,
         Universes,
@@ -33,7 +36,7 @@ impl<'s> Context<'s> {
         if let Some(written) = written_place(label) {
             self.underway
                 .credits
-                .open(local, self.underway.declaration, written);
+                .open(local, self.declaration(), written);
         }
         local
     }
@@ -101,6 +104,14 @@ impl<'s> Context<'s> {
             .map(|(_, local)| *local)
     }
 
+    /// Whether what is elaborated is of a member of the group being elaborated, and `name` is another of them.
+    pub(crate) fn settles_another(&self, name: &Global) -> bool {
+        let underway = self.typing.frames.member();
+
+        self.group_member(name).is_some()
+            && underway.is_some_and(|member| member.declaration != *name)
+    }
+
     /// The members of the group being elaborated, each beside the local it is named by ([`Context::within_group`]). Empty outside one.
     pub(crate) fn group_members(&self) -> &[(Global, Free)] {
         &self.underway.group
@@ -120,6 +131,35 @@ impl<'s> Context<'s> {
         self.leave_frame();
 
         result
+    }
+
+    /// Run `f` in a frame of `name`'s, a member of the group being elaborated ([`Frames::open_member`](super::Frames::open_member)): what it elaborates, and what it leaves to be resumed later, is that member's, standing in the module the member is declared in, and so is a refusal of it.
+    pub(crate) fn within_member<R>(
+        &mut self,
+        name: &Global,
+        f: impl FnOnce(&mut Self) -> Result<R, Error>,
+    ) -> Result<R, Error> {
+        let member = MemberUnderway {
+            declaration: *name,
+            island: self.own_island(name),
+        };
+        let enclosing = self.island().copied();
+        let (result, stood) = self.with_frame(|context| {
+            context.typing.frames.open_member(member);
+            context.stood_elsewhere(enclosing);
+
+            (f(context), context.island().copied())
+        });
+        self.stood_elsewhere(stood);
+
+        result.map_err(|error| error.in_declaration([*name]))
+    }
+
+    /// Say that the module stood in was `before`: what was elaborated in it answers nothing where another is stood in now.
+    pub(super) fn stood_elsewhere(&mut self, before: Option<Qualifier>) {
+        if self.island().copied() != before {
+            self.typing.caches.invalidate_for_island_change();
+        }
     }
 
     /// Say that the arm whose frame is being elaborated is never taken: its case is of type `case` and its scrutinee of type `scrutinee`, one family at indices that clash. The reason stands for that frame and every frame inside it, and an error raised there is reported with it: by the arm where the error propagates ([`Error::in_dead_arm`](crate::Error::in_dead_arm)), and by the record of an implicit minted there where one nothing solved is reported once the arm has closed.

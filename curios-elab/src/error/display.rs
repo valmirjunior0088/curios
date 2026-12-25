@@ -7,9 +7,9 @@ mod tests;
 
 use {
     super::{
-        BinderSite, Callee, CycleMember, CycleNeed, CycleReason, DeadArm, Declined, ErasedSite,
-        Error, Followed, GoalReport, Need, Parted, PatternShape, RecordKeyword, Reported,
-        ShapeDiagnosis, TypeGiven, Underivable, Watched, Whose, WrittenLiteral,
+        BinderSite, Callee, CycleNeed, CycleReason, DeadArm, Declined, ErasedSite, Error, Followed,
+        GoalReport, Need, Parted, PatternShape, RecordKeyword, Reported, ShapeDiagnosis, TypeGiven,
+        Underivable, Watched, Whose, WrittenLiteral,
     },
     crate::{Answer, Conclusion, Origin, Refusal, ordinal, premise_label},
     curios_analysis::{
@@ -2577,89 +2577,14 @@ impl Displayed<'_> {
                     .iter()
                     .map(|member| member.spelled(spelling))
                     .collect::<Vec<_>>();
-                // The way out is the group the kinds in the cycle can be declared as; neither group's spelling holds a definition beside a witness, so a cycle through both is pointed at the two ways out it does have.
-                let holds = |kind: fn(&CycleMember) -> bool| members.iter().any(kind);
-                let definitions = holds(|member| matches!(member, CycleMember::Named(_)));
-                let formers = holds(|member| {
-                    matches!(member, CycleMember::Former(_) | CycleMember::Concept(_))
-                });
-                let concepts = holds(|member| matches!(member, CycleMember::Concept(_)));
-                let witnesses =
-                    holds(|member| matches!(member, CycleMember::WrittenWitness { .. }));
                 f.text("declaration cycle");
-                match named.len() > 1 {
-                    true => {
-                        f.stating(format_args!("{} need one another", series(&named, "and")));
-                        f.stating(
-                            "each reads another before it can be elaborated, so none can be first",
-                        );
-                        for need in needs {
-                            f.stating(need.said(spelling));
-                        }
-                        if definitions && witnesses {
-                            f.stating("no group holds a definition beside a witness");
-                            f.stating("let the definition call by its name the function it means, the witness delegating to it");
-                            f.stating(
-                                "or write its body in the witness, which may read its own methods",
-                            );
-                        } else {
-                            if definitions {
-                                f.stating("declare definitions that call one another as one group, `let ... and ...`");
-                            }
-                            if formers {
-                                f.stating("declare types and concepts that name one another as one group, `struct ... and ...` or `concept ... and ...`");
-                            }
-                            // Whether the cycle runs through `use` fields is the concepts' own elaboration to find, which a cycle keeps from running: both facts are said.
-                            if concepts {
-                                f.stating("a concept's `use` fields form no cycle, grouped or not");
-                            }
-                            if witnesses {
-                                f.stating("declare witnesses that resolve through one another as one group, `satisfy ... and ...`");
-                            }
-                        }
-                    }
-                    false => {
-                        f.stating(format_args!(
-                            "{} needs itself before it can be read",
-                            series(&named, "and")
-                        ));
-                        f.stating("what its signature reads leads back to it");
-                    }
+                f.stating(format_args!("{} need one another", series(&named, "and")));
+                f.stating("each reads another before it can be elaborated, so none can be first");
+                for need in needs {
+                    f.stating(need.said(spelling));
                 }
-            }
-            Error::GroupApart { parts } => {
-                let grouped = series(
-                    &parts
-                        .iter()
-                        .flatten()
-                        .map(|member| member.spelled(spelling))
-                        .collect::<Vec<_>>(),
-                    "and",
-                );
-                let each = parts
-                    .iter()
-                    .map(|part| match part.as_slice() {
-                        [alone] => format!("{} alone", alone.spelled(spelling)),
-                        _ => format!(
-                            "{} as one group",
-                            series(
-                                &part
-                                    .iter()
-                                    .map(|member| member.spelled(spelling))
-                                    .collect::<Vec<_>>(),
-                                "and"
-                            )
-                        ),
-                    })
-                    .collect::<Vec<_>>();
-                let each = series(&each, "and");
-                f.text("needless group");
-                f.stating(format_args!(
-                    "{grouped} are grouped, and do not all need one another"
-                ));
-                f.stating("a group ties declarations that each read another of them before they can finish");
-                f.stating("a declaration reads any other wherever it is written");
-                f.stating(format_args!("declare each part on its own: {each}"));
+                f.stating("definitions may need one another, and so may types of one kind");
+                f.stating("a type and a definition may not, and neither may types of two kinds");
             }
             // Erasure's words for the same cycle (`curios-erase`'s `EvaluationCycle`), so the rule reads alike whichever stage meets it first.
             Error::EvaluatesItself { name } => {
@@ -2679,6 +2604,31 @@ impl Displayed<'_> {
                     spelling.symbol(member)
                 ));
                 f.stating("a family's parameters and indices, and a record's parameters, name only declarations outside their group");
+            }
+            Error::TypeNeedsItsRecursion { member, witness } => {
+                f.text("declaration cycle");
+                match witness {
+                    Some((concept, key)) => {
+                        f.stating(format_args!(
+                            "this type needs the witness of `{}` for the {} `{}`",
+                            spelling.symbol(concept),
+                            key_noun(key),
+                            key.spelled(spelling)
+                        ));
+                        f.stating("that witness needs the declaration this type is written for");
+                        f.stating("a type may not need a witness that needs its declaration");
+                    }
+                    None => {
+                        f.stating(format_args!(
+                            "this type needs `{}`, whose own type is not settled before it",
+                            spelling.symbol(member)
+                        ));
+                        f.stating(
+                            "the types of their recursion need one another, so none can be first",
+                        );
+                        f.stating("declarations may need one another, and their types may not");
+                    }
+                }
             }
             // A key an open argument holds, a witness standing where the argument would key it: the argument is what is owed, said as an uninferred one is.
             Error::NoWitness {

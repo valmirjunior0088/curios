@@ -1,18 +1,20 @@
-//! A nominal declaration's item as its entries make it: one cycle of what its members' entries reach, as a group of definitions is one cycle of what their terms reach.
+//! A nominal declaration's item as its entries make it: one cycle of what its members' entries reach, which elaboration finds, as a recursion of definitions is.
 //!
-//! The rule is `documentation/language.md`'s *Recursive groups*: a top-level group whose members do not all reach one another is refused, naming the parts it falls into, and every member is declared before anything of the group is checked, so inside the item a member is the item's binder at its signature and nothing there reads its cases or its fields.
+//! The rule is `documentation/language.md`'s *Recursive groups*: every member is declared before anything of the group is checked, so inside the item a member is the item's binder at its signature and nothing there reads its cases or its fields.
 
 use {super::test_support::*, curios_elab::Error};
 
-// `A` and `B` hold each other through their payloads, so they are one group; the refusal drops `B`'s reach of `A`, and the two fall apart, each to be declared alone.
+// `A` and `B` hold each other through their payloads, so they are one item, found where neither is joined to the other; where a definition stands on the way back, there is no item to hold the two.
 #[test]
-fn a_nominal_group_whose_members_do_not_all_reach_one_another_is_refused() {
+fn types_that_reach_one_another_are_one_item_and_a_type_and_a_definition_are_none() {
     control(
         r#"
         induct A: pub Type
         | a(b: B)
         | none()
-        and B: pub Type
+        end
+
+        induct B: pub Type
         | b(a: A)
         | nothing()
         end
@@ -21,8 +23,13 @@ fn a_nominal_group_whose_members_do_not_all_reach_one_another_is_refused() {
         "#,
         b"ok",
     )
-    .refused(&[("| b(a: A)\n", "")])
-    .by_elaborator_in("/A", |error| matches!(error, Error::GroupApart { .. }));
+    .refused(&[
+        ("| b(a: A)\n", "| b(a: Alias)\n"),
+        ("induct B:", "let Alias: Type = A;\n\n        induct B:"),
+    ])
+    .by_elaborator_in("/A", |error| {
+        matches!(error, Error::DeclarationCycle { .. })
+    });
 }
 
 // A former's name is typed as its entry spells it: `Box`, a record of one parameter, is a function from a type to a type, which `boxing` is declared at; the refusal claims it is a type.
@@ -127,10 +134,11 @@ fn a_members_cases_are_read_by_no_sibling_wherever_each_is_written() {
         b"ok",
     );
 
-    for (written, first) in [(read_ahead, "/A"), (read_behind, "/B")] {
+    // The two are one recursion, which goes by its first in the order of names.
+    for written in [read_ahead, read_behind] {
         written
             .refused(&[("y: Nat", "y: match b | b0() => Nat | b1(_) => Bool end")])
-            .by_elaborator_in(first, |error| matches!(error, Error::NotAInductType { .. }))
+            .by_elaborator_in("/A", |error| matches!(error, Error::NotAInductType { .. }))
             .of_a_member_being_declared();
     }
 }

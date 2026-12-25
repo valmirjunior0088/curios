@@ -13,7 +13,7 @@ use {
     std::collections::{BTreeSet, HashMap},
 };
 
-/// A top-level item's position in its module's order, with the entry after the last item: what an item is kept and a refusal filed under, so both come back in item order whatever order the items elaborated in.
+/// Where a declaration is written in its module, by its item's place, a recursion where its first member is, with the entry after the last item: what an item is kept and a refusal filed under, so both come back in item order whatever order the items elaborated in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub struct ItemStamp(pub usize);
 
@@ -29,9 +29,9 @@ impl Poison {
         Self { names }
     }
 
-    /// Poison every name `item` declares.
-    pub fn declare(&mut self, item: &Item<Lowered>) {
-        self.names.extend(item.declared_names());
+    /// Poison every one of `names`, what one declaration declares.
+    pub fn declare(&mut self, names: &[Global]) {
+        self.names.extend(names);
     }
 
     fn any(&self, names: &BTreeSet<Global>) -> bool {
@@ -61,11 +61,11 @@ impl Poison {
     }
 }
 
-/// Take a withheld item out, as [`withdraw`] takes a refused one: it never elaborates, so what is taken is what the unit seeded for it, a concept's edges and a witness's declared key.
+/// Take a withheld declaration, declaring `names`, out, as [`withdraw`] takes a refused one: it never elaborates, so what is taken is what the unit seeded for it, a concept's edges and a witness's declared key.
 ///
 /// **A withheld witness poisons the key it is spelled at.** It registers nothing, so no table entry stands under its name to poison in its place, and every consumer would report `no witness of C(T) found`: a second record for one mistake, at a declaration with nothing wrong with it. The key is known all the same, since a witness is declared under the key its signature spells before anything elaborates, and [`withdraw`] poisons that.
-pub fn withhold(context: &mut Context, item: &Item<Lowered>) {
-    withdraw(context, &item.declared_names());
+pub fn withhold(context: &mut Context, names: &[Global]) {
+    withdraw(context, names);
 }
 
 /// Take `declared` out of every store another item could read: the witness table, poisoning each key a witness held; the witnesses the unit declares and has not elaborated, poisoning the key each was spelled at; the registries; what was recorded of each definition; and the declarations. Asked for a refused item, whose entries its own elaboration registered, and for a withheld one, of which the unit seeded a concept's edges alone.
@@ -83,7 +83,8 @@ pub fn withdraw(context: &mut Context, declared: &[Global]) {
     }
 }
 
-/// Where an attempt at an item began, so what it wrote can be taken back when it is refused or void.
+/// Where an attempt at an item began, so what it wrote can be taken back when it is refused or void, or refused and then found void.
+#[derive(Clone, Copy)]
 pub struct ItemMark {
     checked: usize,
     resolved: usize,
@@ -166,10 +167,11 @@ impl ItemMark {
     }
 }
 
-/// A declaration that wrote goals: the state it elaborated in, which alone knows them, and each of its items that holds one, as it elaborated, with where.
+/// A declaration that wrote goals: the state it elaborated in, which alone knows them, and its item as it elaborated, with where it holds them.
 pub struct Holding {
     pub state: Attempted,
-    pub items: Vec<(Item, Vec<GoalSite>)>,
+    pub item: Item,
+    pub sites: Vec<GoalSite>,
 }
 
 /// What a unit's walk came to, in item order ([`Survivors::into_parts`]).

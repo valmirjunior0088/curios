@@ -1,36 +1,99 @@
-//! The refusals that carry the rule: a cycle the source did not declare, one through a registry entry, a declared group that is no cycle, a value that reads itself, and a rebinding that shadows into a self-reference.
+//! Declarations that need one another are one recursion, found wherever each is written, and the refusals that bound it: a type beside a definition, a value that reads itself, and a rebinding that shadows into a self-reference.
 
 use {crate::test_support::*, curios_common::fill};
 
+/// Definitions that call one another are one recursion, wherever each is written and whatever stands between them: `far` is reached through `near`, which is of the recursion, and `beside` calls it from outside.
 #[test]
-fn an_undeclared_cycle_is_refused_with_the_way_out() {
-    let source = r#"
-        use /std/{Nat}
-        let f(n : Nat) -> Nat => g(n);
-        let g(n : Nat) -> Nat => f(n);
-        /std/print("unreachable")
-        "#;
+fn definitions_that_need_one_another_are_one_recursion_in_any_order() {
+    let near = "let near(n: Nat) -> Nat => match n | 0 => 0 | p + 1 => far(p) + 1 end;";
+    let far = "let far(n: Nat) -> Nat => match n | 0 => 10 | p + 1 => back(p) + 1 end;";
+    let back = "let back(n: Nat) -> Nat => match n | 0 => 20 | p + 1 => near(p) + 1 end;";
+    let beside = "let beside: Nat = near(4);";
 
-    let report = error(source);
-    assert!(
-        report.contains("`f` and `g` need one another") && report.contains("`let ... and ...`"),
-        "expected the cycle named with its way out:\n{report}"
-    );
-    // Placed at the first member's name: a cycle is about its declarations as wholes, and holds no position of its own.
-    assert!(
-        report.contains("let f(n : Nat) -> Nat => g(n);"),
-        "expected the snippet at `f`'s declaration:\n{report}"
-    );
-    assert_eq!(
-        report.matches("need one another").count(),
-        1,
-        "expected the cycle reported once:\n{report}"
-    );
+    for order in [
+        [near, far, back, beside],
+        [beside, back, far, near],
+        [far, beside, near, back],
+    ] {
+        let source = fill!(
+            r#"
+            use /std/{Nat}
+            ${declared}
+            /std/print(Nat/to_str(beside))
+            "#,
+            declared = order.join("\n")
+        );
+
+        assert_eq!(run(&source), b"14", "{source}");
+    }
 }
 
-/// A cycle through a family's constructor and one through a record's field are cycles as one through two bodies is: a registry entry reaches what its payload and field types name, so each is refused by name, with the way out, by the one place that refuses any.
+/// Each member of a recursion is numbered by its own lowering, so what two of them leave to be inferred is inferred apart: `f`'s list is of `Nat` and `g`'s of `Bool`, and each binder a lambda leaves untyped is of its own list's.
 #[test]
-fn a_cycle_through_a_registry_entry_is_refused_by_name() {
+fn what_two_members_leave_to_be_inferred_is_inferred_apart() {
+    let source = r#"
+        use /std/{Nat, Bool, List}
+        let f(n: Nat) -> Nat =>
+            match n
+            | 0 => 0
+            | p + 1 => let xs = []; let ys: List(Nat) = xs; List/length(List/map([true], (b) => g(p) + List/length(ys)))
+            end;
+        let g(n: Nat) -> Nat =>
+            match n
+            | 0 => 0
+            | p + 1 => let xs = []; let ys: List(Bool) = xs; List/length(List/map([1], (k) => k + f(p) + List/length(ys)))
+            end;
+        /std/print(Nat/to_str(f(3)))
+        "#;
+
+    assert_eq!(run(source), b"1");
+}
+
+/// A recursion across two modules is judged a member at a time, each in the module it is written in: `f` reads the private field of a structure of its own module, whichever of the two modules is first by name, and `g`, of the other, does not.
+#[test]
+fn a_member_of_a_recursion_reads_what_is_private_to_its_own_module() {
+    let program = |own: &str, reads: &str| {
+        fill!(
+            r#"
+            mod ${own} {
+                use /std/{Nat}
+                use /m/{g}
+                pub struct Secret: Type { n: Nat }
+                pub let make(n: Nat) -> Secret => Secret { n = n };
+                pub let f(n: Nat) -> Nat => match n | 0 => make(7).n | p + 1 => g(p) end;
+            }
+            mod m {
+                use /std/{Nat}
+                use /${own}/{f, make}
+                pub let g(n: Nat) -> Nat => match n | 0 => ${reads} | p + 1 => f(p) end;
+            }
+            /std/print(/std/Nat/to_str(/${own}/f(2)))
+            "#,
+            own,
+            reads
+        )
+    };
+
+    for own in ["a", "z"] {
+        assert_eq!(
+            run(&program(own, "f(0)")),
+            b"7",
+            "`{own}` reads a field of its own"
+        );
+
+        let report = error(&program(own, "make(2).n"));
+        assert!(
+            report.contains(&format!(
+                "`n` of `/{own}/Secret` is private to its declaring module"
+            )),
+            "expected `g` refused, and spelled for its own module:\n{report}"
+        );
+    }
+}
+
+/// A type and a definition that need one another are no recursion Core holds, whether through a family's constructor or a record's field: a registry entry reaches what its payload and field types name, so each is refused by name, once.
+#[test]
+fn a_type_and_a_definition_that_need_one_another_are_refused_by_name() {
     let through_a_family = r#"
         induct Tree : pub Type | leaf() | node(Forest) end
         let Forest : Type = Tree;
@@ -46,21 +109,84 @@ fn a_cycle_through_a_registry_entry_is_refused_by_name() {
         let report = error(source);
         assert!(
             report.contains("`Tree` and `Forest` need one another")
-                && report.contains("`let ... and ...`"),
-            "expected the cycle named with its way out:\n{report}"
+                && report.contains("a type and a definition may not"),
+            "expected the cycle named with the rule it breaks:\n{report}"
         );
         assert_eq!(
-            report.matches("need one another").count(),
+            report.matches("`Tree` and `Forest` need").count(),
             1,
             "expected the cycle reported once:\n{report}"
         );
     }
 }
 
-/// A top-level group ties declarations that need one another and nothing else, a declaration reading any other wherever it is written: one whose members fall into parts is refused once, at its first member, naming each part, whether it groups definitions, families or witnesses, and each is accepted declared part by part. A witness's resolutions count as what its member reaches.
+/// The types of a recursion are settled one after another, so two that need one another are refused, whichever is written or named first: `get(x)` is the number `x`'s type states, so between them `a` and `b` would answer a number equal to its own successor. One that needs the other is settled after it, and is accepted.
 #[test]
-fn a_top_level_group_that_is_no_cycle_is_refused_naming_its_parts() {
-    let cases = [
+fn two_types_of_a_recursion_that_need_one_another_are_refused() {
+    let program = |[first, second]: [&str; 2]| {
+        fill!(
+            r#"
+            use /std/{Nat}
+            induct Is: (Nat) -> Type | is(n: Nat): (n) end
+            let get(@k: Nat, x: Is(k)) -> Nat => match x | is(n) => n end;
+            ${first}
+            ${second}
+            /std/print("ok")
+            "#,
+            first,
+            second
+        )
+    };
+    let of_five = "let a(u: {}) -> Is(5) => a(u);";
+    let of_the_other = "let a(u: {}) -> Is(get(b(())) + 1) => a(u);";
+    let beside = "let b(u: {}) -> Is(get(a(()))) => b(u);";
+
+    for order in [[of_five, beside], [beside, of_five]] {
+        assert_eq!(run(&program(order)), b"ok");
+    }
+    for order in [[of_the_other, beside], [beside, of_the_other]] {
+        let report = error(&program(order));
+        assert!(
+            report.contains("this type needs `b`, whose own type is not settled before it"),
+            "expected the type that is asked for too early named:\n{report}"
+        );
+    }
+}
+
+/// A recursion's witnesses answer its bodies and none of its types, whichever of their names is first: `value`'s body calls the witness that calls it back, and its type may not.
+#[test]
+fn a_type_needs_no_witness_that_needs_its_declaration() {
+    let program = |name: &str, held: &str| {
+        fill!(
+            r#"
+            use /std/{Nat, Eq}
+            struct Key: Type {}
+            concept Gives(T: Type): Type { give: (Nat) -> Nat }
+            let ${name}(n: Nat, p: Eq()(${held}, ${held})) -> Nat =>
+                match n | 0 => 1 | m + 1 => Gives/give(@Key, m) end;
+            satisfy Gives(Key) { give(n) => match n | 0 => 7 | m + 1 => ${name}(m, Eq/refl()) end }
+            /std/print(Nat/to_str(${name}(4, Eq/refl())))
+            "#,
+            name,
+            held
+        )
+    };
+
+    for name in ["a", "zz"] {
+        assert_eq!(run(&program(name, "3")), b"1", "`{name}`");
+
+        let report = error(&program(name, "Gives/give(@Key, 0)"));
+        assert!(
+            report.contains("this type needs the witness of `Gives` for the head `Key`"),
+            "expected `{name}`'s type refused for the witness:\n{report}"
+        );
+    }
+}
+
+/// Which declarations are one recursion is found and never read off how they are written: members joined by `and` that do not all need one another are what they are apart, definitions, families and witnesses alike.
+#[test]
+fn members_joined_that_do_not_need_one_another_are_what_they_are_apart() {
+    for (source, printed) in [
         (
             r#"
             use /std/{Nat}
@@ -68,13 +194,7 @@ fn a_top_level_group_that_is_no_cycle_is_refused_naming_its_parts() {
             and generic(A: Type, n: Nat) -> Nat => alone(n);
             /std/print(Nat/to_str(generic(Nat, 1)))
             "#,
-            r#"
-            use /std/{Nat}
-            let alone(n: Nat) -> Nat => n;
-            let generic(A: Type, n: Nat) -> Nat => alone(n);
-            /std/print(Nat/to_str(generic(Nat, 1)))
-            "#,
-            "`alone` alone and `generic` alone",
+            b"1",
         ),
         (
             r#"
@@ -84,19 +204,9 @@ fn a_top_level_group_that_is_no_cycle_is_refused_naming_its_parts() {
             | done(A)
             | step(pause: Pause)
             end
-            /std/print("1")
+            /std/print("2")
             "#,
-            r#"
-            induct Pause: pub Type
-            | yield_now()
-            end
-            induct Step(A: Type): pub Type
-            | done(A)
-            | step(pause: Pause)
-            end
-            /std/print("1")
-            "#,
-            "`Pause` alone and `Step` alone",
+            b"2",
         ),
         (
             r#"
@@ -104,46 +214,17 @@ fn a_top_level_group_that_is_no_cycle_is_refused_naming_its_parts() {
             induct A: pub Type | a() end
             induct B: pub Type | b() end
             satisfy Show(A) {
-                show(_) => "1",
+                show(_) => "3",
             }
             and Show(B) {
                 show(_) => Show/show(A/a()),
             }
             /std/print(Show/show(B/b()))
             "#,
-            r#"
-            use /std/{Show}
-            induct A: pub Type | a() end
-            induct B: pub Type | b() end
-            satisfy Show(A) {
-                show(_) => "1",
-            }
-            satisfy Show(B) {
-                show(_) => Show/show(A/a()),
-            }
-            /std/print(Show/show(B/b()))
-            "#,
-            "the witness of `Show(A)` alone and the witness of `Show(B)` alone",
+            b"3",
         ),
-    ];
-
-    for (grouped, apart, parts) in cases {
-        let report = error(grouped);
-        assert!(
-            report.contains("are grouped, and do not all need one another")
-                && report.contains(&format!("declare each part on its own: {parts}")),
-            "expected the group refused, naming its parts:\n{report}"
-        );
-        assert_eq!(
-            report.matches("do not all need one another").count(),
-            1,
-            "expected the group refused once:\n{report}"
-        );
-        assert_eq!(
-            run(apart),
-            b"1",
-            "declared part by part, the group is accepted"
-        );
+    ] {
+        assert_eq!(run(source), printed, "{source}");
     }
 }
 

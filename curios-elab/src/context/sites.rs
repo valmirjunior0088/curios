@@ -118,7 +118,7 @@ impl Context<'_> {
                 .mentions()
                 .locals()
                 .any(|name| self.is_recursive_member(name));
-        let declaration = self.underway.declaration;
+        let declaration = self.declaration();
         let frames = self.typing.frames.watch_above(held);
         self.underway.lone_arms.push(LoneArm {
             declaration,
@@ -178,7 +178,7 @@ impl Context<'_> {
             self.underway
                 .sites
                 .patterns
-                .insert((self.underway.declaration, place));
+                .insert((self.declaration(), place));
         }
     }
 
@@ -188,7 +188,7 @@ impl Context<'_> {
             self.underway
                 .sites
                 .patterns
-                .contains(&(self.underway.declaration, place))
+                .contains(&(self.declaration(), place))
         }) {
             true => Binding::Slot,
             false => Binding::Let(region.cloned()),
@@ -228,7 +228,7 @@ impl Context<'_> {
             return;
         };
         self.underway.sites.opened.push(Opened {
-            declaration: self.underway.declaration,
+            declaration: self.declaration(),
             place,
             type_: type_.clone(),
             binding,
@@ -350,25 +350,34 @@ impl Context<'_> {
         resolved
     }
 
-    /// The lints of the declaration `names` names, its attempt over: those the lowering decided, and where every item of it `stands`, those its elaboration decides. What a written binder is read by rests on every proof the declaration holds having been read, so one refused, withheld or held with a goal is told of no binder: it was not read whole, and a binder nothing reads in it may be one its mended text does, as a `_` that binds `{}` in it may bind another type there.
-    pub(crate) fn lints_in(&mut self, names: &[Global], stands: bool) -> Vec<Lint> {
+    /// The lints of the declaration declaring `names`, its attempt over, `written` being the name it, or each member of a recursion, is written as: those the lowering decided, and where it `stands`, those its elaboration decides. What a written binder is read by rests on every proof the declaration holds having been read, so one refused, withheld or held with a goal is told of no binder: it was not read whole, and a binder nothing reads in it may be one its mended text does, as a `_` that binds `{}` in it may bind another type there.
+    pub(crate) fn lints_in(
+        &mut self,
+        names: &[Global],
+        written: &[Global],
+        stands: bool,
+    ) -> Vec<Lint> {
         let classes = self
             .classes_in(names)
             .into_iter()
             .map(|(name, place, class)| ((name, place), class))
             .collect::<BTreeMap<_, _>>();
         let credited = self.credited_in(names).into_iter().collect::<BTreeSet<_>>();
-        // A declaration's names share what it minted, so its first holds the sites of every one.
+        // A declaration's names share what it minted, so the one it is written as holds the sites of every one.
         let minted = Rc::clone(&self.underway.minted);
-        let mints = names.first().map(|name| minted.of(name));
-        let sites = mints.map_or(&[][..], |mints| mints.unread.as_slice());
-        let lowered = mints.map_or(&[][..], |mints| mints.lints.as_slice());
+        let sites = written
+            .iter()
+            .flat_map(|name| minted.of(name).unread.iter().cloned())
+            .collect::<Vec<_>>();
+        let lowered = written
+            .iter()
+            .flat_map(|name| minted.of(name).lints.iter().cloned());
         let lone = self.take_lone_arms(|declaration| {
             declaration.is_some_and(|declaration| names.contains(&declaration))
         });
 
         let lints = site_lints(
-            sites,
+            &sites,
             &lone,
             |arm| {
                 self.typing.frames.read_any(&arm.frames)
@@ -383,7 +392,7 @@ impl Context<'_> {
         )
         .into_iter()
         .filter(|_| stands)
-        .chain(lowered.iter().cloned())
+        .chain(lowered)
         .collect();
         self.forget_watched_once_decided();
 

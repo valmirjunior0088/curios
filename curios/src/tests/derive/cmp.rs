@@ -60,9 +60,9 @@ fn a_derived_comparison_reads_a_written_order() {
     assert_eq!(run(&source), b"true false true false ");
 }
 
-/// A derived `Cmp` reads its key's `Ord`, which holds that `Cmp`, so the two are declared as one group: declared apart each needs the other first, and either alone is refused for the one it lacks.
+/// A derived `Cmp` reads its key's `Ord`, which holds that `Cmp`, so the two are one recursion wherever each is declared, and either alone is refused for the one it lacks.
 #[test]
-fn a_derived_comparison_and_its_order_are_one_group() {
+fn a_derived_comparison_and_its_order_are_one_recursion() {
     let program = |witnesses: &str| {
         fill!(
             r#"${TWO}
@@ -74,23 +74,12 @@ fn a_derived_comparison_and_its_order_are_one_group() {
         )
     };
 
-    assert_eq!(
-        run(&program("satisfy Cmp(Two) { .. } and Ord(Two) { .. }")),
-        b"true"
-    );
-
-    let apart = error(&program("satisfy Cmp(Two) { .. } satisfy Ord(Two) { .. }"));
-    assert!(
-        apart.contains("the witness of `Cmp(Two)` and the witness of `Ord(Two)` need one another")
-            && apart.contains("as one group, `satisfy ... and ...`"),
-        "{apart}"
-    );
-    // What each needs of the other is said, from the first written round, in whichever order the two are.
-    let of_cmp = "│  `Cmp(Two)` needs `Ord(Two)` for its derived body, which reads `Ord/ord`\n";
-    let of_ord = "│  `Ord(Two)` needs `Cmp(Two)` for its `Cmp` superclass\n";
-    let turned = error(&program("satisfy Ord(Two) { .. } satisfy Cmp(Two) { .. }"));
-    assert!(apart.contains(&format!("{of_cmp}{of_ord}")), "{apart}");
-    assert!(turned.contains(&format!("{of_ord}{of_cmp}")), "{turned}");
+    for witnesses in [
+        "satisfy Cmp(Two) { .. } satisfy Ord(Two) { .. }",
+        "satisfy Ord(Two) { .. } satisfy Cmp(Two) { .. }",
+    ] {
+        assert_eq!(run(&program(witnesses)), b"true");
+    }
 
     // The order is read by the body a derivation wrote, so its lack is told of that body and never as an argument of a call the reader wrote.
     let unordered = error(&program("satisfy Cmp(Two) { .. }"));

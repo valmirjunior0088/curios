@@ -34,7 +34,7 @@ fn unfolds_alike(made: &Item, held: &Item) -> (bool, bool) {
         classified: &total,
         island: Qualifier::empty(),
     };
-    let same = Same::of(compared(made), compared(held), 0);
+    let same = Same::of(compared(made), compared(held), &name());
 
     (
         same.answers(&Question::Body(name())),
@@ -150,8 +150,7 @@ fn a_member_that_takes_anothers_place_is_another_part() {
 
         item_part_digest(item, place, &total, Qualifier::empty(), question).expect("a part digests")
     };
-    // `T` is the second of the members that changed names.
-    let same = Same::of(compared(&turned), compared(&held), 1);
+    let same = Same::of(compared(&turned), compared(&held), &named("T"));
 
     for question in [Question::Signature(named("T")), Question::Body(named("T"))] {
         assert!(!same.answers(&question));

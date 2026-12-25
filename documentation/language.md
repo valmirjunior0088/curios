@@ -942,7 +942,7 @@ pub let map(@A: Type, @B: Type, value: Option(A), f: (A) -> B) -> Option(B) =>
     end;
 ```
 
-A top-level definition is in scope of its own body, and definitions that name one another are one group, joined by `and` ([Recursive groups](#recursive-groups)).
+A top-level definition is in scope of its own body and of every other's, and definitions that need one another are one recursion ([Recursive groups](#recursive-groups)).
 
 ### Test declarations
 
@@ -1018,9 +1018,9 @@ A public interface mentions only what its consumers reach. Why: [Privacy is scop
 
 ## Recursive groups
 
-A declaration is in scope of its own body, so it may call itself with nothing said. Declarations that name one another are one group, joined by `and`, all of whose members are declared before any body is checked; two that name each other without being grouped are refused, naming both.
+A declaration is in scope of its own body and of every other's, wherever each is written, so it may call itself with nothing said, and declarations that need one another, through the names they write or the witnesses they resolve to, are one recursion, which the compiler finds. Definitions and witnesses recurse together, and so do families, structures or concepts among themselves; a type and a definition that need each other are refused, naming both, and so are types of two kinds. Members need one another in their bodies: two whose signatures need each other are refused, as is a signature that needs a witness that needs its declaration. Why: [A declaration is a function of what it reads](design/compilation/a-declaration-is-a-function-of-what-it-reads.md).
 
-A top-level group holds nothing else: a top-level declaration may name any other wherever it is written, so a top-level group whose members do not all reach one another, through the names they write or the witnesses they resolve to, is refused, naming the parts it falls into, each to be declared alone. A local group may hold a member the others do not reach: `and` says which bindings can name which and nothing more, so one that reaches itself through none of them is the binding it would be in a `let` of its own, computed at once, and each recursion the rest make ends or not by itself.
+`and` joins declarations of one kind in one text, and says nothing of whether they recurse: a top-level group is its members, each what it is declared alone. A local group may hold a member the others do not reach: `and` says which bindings can name which and nothing more, so one that reaches itself through none of them is the binding it would be in a `let` of its own, computed at once, and each recursion the rest make ends or not by itself.
 
 One rule has five spellings, which differ in what a later member carries and what closes the group:
 
@@ -1097,7 +1097,7 @@ end
 
 The outer `pub` exports the family's name. The inner one exports its constructors and every way of taking it apart; without it, building and matching it are kept to the declaring module's subtree.
 
-Inductives that name one another are one group, joined by `and` and closed by one `end` ([Recursive groups](#recursive-groups)).
+Inductives may name one another ([Recursive groups](#recursive-groups)).
 
 ## Structure declarations
 
@@ -1143,7 +1143,7 @@ pub struct Batch: pub Type {
 
 A field takes no `use` member, since a structure's premise is a `use` parameter, and a tuple type's field takes no mark.
 
-Structures whose fields name one another are one group, joined by `and`; a lone structure may name itself in its fields with nothing said ([Recursive groups](#recursive-groups)). Either holds itself through a family, as `Node` below holds `Edge` through an `Option`: a structure that reaches itself through its fields, its tuples' components and, declared at `Type`, its functions' results alone is refused, and is declared as an `induct` ([Strict positivity modulo polarity](design/theory/strict-positivity-modulo-polarity.md)).
+Structures may name one another in their fields, and a structure itself ([Recursive groups](#recursive-groups)), each holding itself through a family, as `Node` below holds `Edge` through an `Option`: a structure that reaches itself through its fields, its tuples' components and, declared at `Type`, its functions' results alone is refused, and is declared as an `induct` ([Strict positivity modulo polarity](design/theory/strict-positivity-modulo-polarity.md)).
 
 ```crs
 use /std/{Nat, Option}
@@ -1221,7 +1221,7 @@ A method's call takes the concept's parameters and the witness in one parameter 
 
 A field that is no function is reached by the call that gives the witness, `Held/Carrier(@Nat)`, and a method named where a function is expected is its field of the witness its type resolves: `List/map(xs, Show/show)`. A method is a field of its concept, and no definition of its own.
 
-Concepts whose methods' types name one another's dictionaries are one group, joined by `and` ([Recursive groups](#recursive-groups)), and hold one another through a family, as a structure group does ([Structure declarations](#structure-declarations)). A superclass cycle — `use B(A)` in `A` and `use A(B)` in `B` — is refused, grouped or not.
+Concepts may name one another's dictionaries in their methods' types ([Recursive groups](#recursive-groups)), and hold one another through a family, as structures do ([Structure declarations](#structure-declarations)). A superclass cycle — `use B(A)` in `A` and `use A(B)` in `B` — is refused.
 
 The fields are a telescope: a field's type may name the fields before it. In a method's call such a name is the matching field of the resolved witness, so the call's type constrains that witness's own implementations.
 
@@ -1301,7 +1301,7 @@ satisfy (@A: Type, use Show(A)) -> Show(Bag(A)) {
 
 A witness is keyed by its concept and by the head of each of the concept's arguments, which its signature spells: an inductive, a structure, an intrinsic type or a tuple type's shape, applied or not, or a family applied in part, written as a lambda, `(A: Type) => State(S, A)`. A function type has no key, and a dictionary the concept takes is no part of one ([A type declared under a premise](#a-type-declared-under-a-premise)). One witness at most stands at a key in a whole program, declared where its concept or a head of its key is, and its `use` premises are smaller than its own application, a dictionary weighed in neither. Why: [Concepts resolve with global coherence](design/surface/concepts-resolve-with-global-coherence.md).
 
-Witnesses that resolve through one another are one group, joined by `and` ([Recursive groups](#recursive-groups)). A lone witness may resolve through its own key with nothing said, and its superclasses read through that key as the registered witnesses once its recursion is known to descend, as a group's members' do ([Concepts resolve with global coherence](design/surface/concepts-resolve-with-global-coherence.md)). A method written by another method of its witness — `le(a, b) = Bool/not(b < a)` — reads that method alone, so only a method that reaches itself makes its witness recursive.
+Witnesses may resolve through one another, and a witness through its own key ([Recursive groups](#recursive-groups)); the superclasses of each read through its key as the registered witnesses once the recursion is known to descend ([Concepts resolve with global coherence](design/surface/concepts-resolve-with-global-coherence.md)). A method written by another method of its witness — `le(a, b) = Bool/not(b < a)` — reads that method alone, so only a method that reaches itself makes its witness recursive.
 
 ```crs
 use /std/{Nat, Show, Str}
@@ -1350,7 +1350,7 @@ pub let descending(values: List(Nat)) -> List(Nat) =>
 
 ### Derived witnesses
 
-A witness whose body is `..` alone is derived: the compiler writes its body from the declaration of the type in its key. `satisfy Spell(Point) { .. }` derives one, and so does `satisfy (@A: Type, use Spell(A)) -> Spell(Tree(A)) { .. }` under a telescope; either may stand in an `and` group beside written witnesses. The dots are no entry — nothing stands beside them and they take no comma — so a body is written whole or derived whole. The signature is the author's, and registers, keys and meets the orphan and sealing rules as a written witness does. Why: [A witness body may be written by the compiler](design/surface/a-witness-body-may-be-written-by-the-compiler.md).
+A witness whose body is `..` alone is derived: the compiler writes its body from the declaration of the type in its key. `satisfy Spell(Point) { .. }` derives one, and so does `satisfy (@A: Type, use Spell(A)) -> Spell(Tree(A)) { .. }` under a telescope; either may recurse with written witnesses. The dots are no entry — nothing stands beside them and they take no comma — so a body is written whole or derived whole. The signature is the author's, and registers, keys and meets the orphan and sealing rules as a written witness does. Why: [A witness body may be written by the compiler](design/surface/a-witness-body-may-be-written-by-the-compiler.md).
 
 `Spell`, `Eql`, `Eql/Lawful`, `Cmp`, `Ord`, `Ord/Lawful`, `Hash` and `Hash/Key` derive; every other concept refuses the form by name, and a written witness stays the norm. A derived `Eql/Lawful` proves its laws of the comparison a derivation writes, so it is derived beside an `Eql` that computes it, derived or written. A derived `Cmp` reads the `Ord` of its own key, which holds it, so the two are declared as one group, and a derived `Ord/Lawful` proves its laws of the order a derivation writes, beside an `Ord` that computes it. A derived `Hash/Key` proves its law of the order and the encoding a derivation writes, so it is derived beside a derived `Ord` and `Hash`, and its type keys a `Map` and fills a `Set`. `Eql`, `Eql/Lawful`, `Ord`, `Ord/Lawful` and `Hash/Key` compare two values, so each refuses a payload whose type reads an earlier one that the two need not share. They share one that an index of their type fixes.
 

@@ -44,9 +44,9 @@ pub(super) fn lower_declaration(
         TopItem::Broken(_) | TopItem::Mod(_) | TopItem::Use(_) => {
             unreachable!("a head stands where its item does")
         }
-        // A `let` item is a group of one or more definitions. It lowers to a `rec` item when it is a declared group or when its one member names itself — read off the lowered terms, so a definition's own name is in scope of its type and body without anything said in the source — and to a plain `let` item otherwise. The certifier needs the distinction and the programmer does not: a `Rec` binds its members' names, a `Let` leaves a self-reference unbound.
+        // Each member of a `let` item is a declaration of its own, whatever it was written beside: which of them need one another is what elaboration finds. One that names itself lowers to a `rec` item of one — read off the lowered terms, so a definition's own name is in scope of its type and body without anything said in the source — and any other to a plain `let` item. The certifier needs the distinction and the programmer does not: a `Rec` binds its member's name, a `Let` does not, so a self-reference lowered as a `Let` would reach the trusted base as a definition that has not been declared.
         TopItem::Let(ls) => {
-            let mut items = ls
+            let items = ls
                 .iter()
                 .map(|let_item| {
                     let name = curios_core::Global::Authored(context.prefixed(&let_item.label));
@@ -67,11 +67,12 @@ pub(super) fn lower_declaration(
                 })
                 .collect::<Result<Vec<_>, Error>>()?;
 
-            let recursive = items.len() > 1 || items.iter().any(|let_| let_.mentions_itself());
-            lowered.items.push(match recursive {
-                true => FlatItem::Rec(items),
-                false => FlatItem::Let(items.pop().expect("a `let` item has a member")),
-            });
+            lowered
+                .items
+                .extend(items.into_iter().map(|let_| match let_.mentions_itself() {
+                    true => FlatItem::Rec(vec![let_]),
+                    false => FlatItem::Let(let_),
+                }));
         }
         // A test takes no parameters, so it is not function sugar — but it lowers to a `() -> Test({})` thunk, because the runner a test program's tail is holds the whole schedule and must force only the one it selected. The output is emitted as core directly off the registry slot, since a synthesized `Var` carries the resolved identity and nothing here depends on the declaration being importable.
         TopItem::Test(test) => {
@@ -279,10 +280,14 @@ pub(super) fn lower_declaration(
                 })
                 .collect::<Result<Vec<_>, Error>>()?;
 
-            lowered.items.push(FlatItem::Nominal(nominals));
+            lowered.items.extend(
+                nominals
+                    .into_iter()
+                    .map(|nominal| FlatItem::Nominal(vec![nominal])),
+            );
         }
         // A struct lowers to its registry entry, which its former is made of — no value-constructor binding (the literal elaborates directly) and no indices.
-        // A group of structures lowers to one nominal item, as an `induct` group does, so each member's fields may name the others.
+        // Each member of a group of structures is a declaration of its own, as an `induct` group's is.
         TopItem::Struct(group) => {
             // A structure's lowering is its signature throughout: parameters and fields.
             context.sorts_stand_in(SortSite::Signature);
@@ -389,10 +394,14 @@ pub(super) fn lower_declaration(
                         .collect(),
                 });
             }
-            lowered.items.push(FlatItem::Nominal(nominals));
+            lowered.items.extend(
+                nominals
+                    .into_iter()
+                    .map(|nominal| FlatItem::Nominal(vec![nominal])),
+            );
         }
         // A concept lowers to a nominal `StructDecl`, its representation public or private as its sort is marked, which its former is made of, beside a concept-registry entry, its superclass edges, filled where its fields are elaborated.
-        // A concept group lowers to one nominal item as a struct group does; its methods are its fields, which no item declares.
+        // Each member of a concept group is a declaration of its own, as a struct group's is; its methods are its fields, which no item declares.
         TopItem::Concept(group) => {
             context.sorts_stand_in(SortSite::Concept);
             let mut nominals = Vec::with_capacity(group.len());
@@ -503,13 +512,17 @@ pub(super) fn lower_declaration(
                     fields: Vec::new(),
                 });
             }
-            lowered.items.push(FlatItem::Nominal(nominals));
+            lowered.items.extend(
+                nominals
+                    .into_iter()
+                    .map(|nominal| FlatItem::Nominal(vec![nominal])),
+            );
         }
         // A witness desugars to an anonymous top-level definition satisfy (tele) -> C(args) = C { f = e, … }; and marks it for registration in the program-wide witness table. It gets an *identity*, not a manufactured name: a `satisfy` block has no name a programmer wrote, and the module a diagnostic reports for it comes from `Definition::island`. The identity it is lowered under is its place in its module; the one it keeps is what its signature spells, read once every item is lowered (`witness_names`).
-        // A group `satisfy … and …` lowers to one `rec` item, so its members' anonymous names are bound in one another; a lone witness stays a `let` item, and may still resolve through its own entry — that repair is elaboration's, since a witness references itself by resolution rather than by name.
+        // Each member of a `satisfy` group is a declaration of its own, a `let` item, which may still resolve through its own entry or another's: a witness references a witness by resolution rather than by name, so which recursion it stands in is elaboration's to find.
         TopItem::Witness(group) => {
             context.sorts_stand_in(SortSite::Witness);
-            let mut items = group
+            let items = group
                 .iter()
                 .map(|witness| {
                     let name = curios_core::Global::Witness(context.fresh_witness());
@@ -601,10 +614,7 @@ pub(super) fn lower_declaration(
                 })
                 .collect::<Result<Vec<_>, Error>>()?;
 
-            lowered.items.push(match items.len() {
-                1 => FlatItem::Let(items.pop().expect("a `satisfy` item has a member")),
-                _ => FlatItem::Rec(items),
-            });
+            lowered.items.extend(items.into_iter().map(FlatItem::Let));
         }
     }
 

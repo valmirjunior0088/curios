@@ -61,9 +61,13 @@ impl<'s> Context<'s> {
             self.typing.frames.forget_spellings_naming(&name);
         }
 
+        let enclosing = self.island().copied();
         let aside = self.typing.frames.stand_on(held);
+        self.stood_elsewhere(enclosing);
         let result = self.with_frame(work);
+        let stood = self.island().copied();
         self.typing.frames.stand_back(aside);
+        self.stood_elsewhere(stood);
 
         match windowed {
             true => {

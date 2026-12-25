@@ -801,6 +801,15 @@ pub fn resolve_witness(
         if context.witness_unfinished(&concept_name, &key, why) {
             return Err(Error::Unfinished);
         }
+        // A recursion's witnesses register once every type of it is settled, so one the attempt declares is missing only where one of those types is read.
+        if let Some(member) = context.witness_pending(&concept_name, &key)
+            && context.settles_another(&member)
+        {
+            return Err(Error::TypeNeedsItsRecursion {
+                member,
+                witness: Some((concept_name, key)),
+            });
+        }
         return Ok(match context.is_poisoned_witness(&concept_name, &key) {
             true => Resolution::Poisoned,
             false => Resolution::NoMatch,

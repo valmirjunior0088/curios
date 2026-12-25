@@ -1,12 +1,14 @@
 //! A declaration's elaboration as a cabinet keeps it to be found by what the declaration was lowered to: its trace, completed where it is filed with what the declaration was made from, the digest of every part it read and what it made ([`Candidating`], [`Made`]).
 //!
-//! **Found by what it was made from.** A completed record is named by the digest of the declaration's lowered items ([`declaration_input`]) and then by what it holds ([`curios_common::candidate_name`]), so a cabinet holds every record filed for one lowering together, whichever unit filed each ([`found`]).
+//! **Found by what it was made from.** A completed record is named by the digest of the declaration's lowered item, or of each of a recursion's in the order it holds them ([`declaration_input`]), and then by what it holds ([`curios_common::candidate_name`]), so a cabinet holds every record filed for one lowering together, whichever unit filed each ([`found`]).
 //!
-//! **Taken where every part it read digests as it did.** A declaration is [a function of what it reads](../../documentation/design/compilation/a-declaration-is-a-function-of-what-it-reads.md), so one lowered to the items a record was made from, every answer it was given standing and every part it read digesting as it did, elaborates to the record's items, and a walk over a baseline takes them in place of elaborating. A part of the unit's own is answered in a trace by the unit the trace is kept with, so a completed record holds a digest of each, which no later unit moves; a part of a fixed unit is the compiler's, which a cabinet's address names, and is recorded nowhere.
+//! **Taken where every part it read digests as it did.** A declaration is [a function of what it reads](../../documentation/design/compilation/a-declaration-is-a-function-of-what-it-reads.md), so one lowered to what a record was made from, every answer it was given standing and every part it read digesting as it did, elaborates to the record's item, and a walk over a baseline takes it in place of elaborating. A part of the unit's own is answered in a trace by the unit the trace is kept with, so a completed record holds a digest of each, which no later unit moves; a part of a fixed unit is the compiler's, which a cabinet's address names, and is recorded nowhere.
 //!
 //! **What a filing completes again is what it completed.** A part's digest is of the part as it is compared, under no position ([`part_digest`]), so a declaration kept over a baseline, which read each part as it was, holds the record its baseline filed, and a unit compiled whole completes it again alike.
 //!
-//! **A witness is elaborated, never taken.** It registers at its key as its signature elaborates, which nothing here replays.
+//! **A recursion is filed whole**, under the name of its first member, which is the one its trace is filed under. Which declarations it is made of is read off the item they elaborated to: nothing the lowering hands on says so.
+//!
+//! **A witness is elaborated, never taken**, and so is a recursion that holds one. It registers at its key as its signature elaborates, which nothing here replays.
 
 use {
     crate::{
@@ -20,7 +22,7 @@ use {
     std::{cell::RefCell, collections::HashMap, rc::Rc},
 };
 
-/// What the declaration whose lowered items digest to `items`, in their order, was made from: the digest its elaboration's record is found by.
+/// What the declaration whose lowered item digests to the one of `items`, or the recursion whose members' do, in the order it holds them, was made from: the digest its elaboration's record is found by.
 pub fn declaration_input(items: impl IntoIterator<Item = Digest>) -> Digest {
     let mut bytes = Vec::new();
     for item in items {
@@ -84,7 +86,7 @@ impl<'a> Candidating<'a> {
     /// Complete the record of each declaration that no filing has: what the declaration made and read, or nothing for one no record can be completed of — a witness, or one that read a part that will not digest, or of another unit that the unit records nothing of.
     pub fn complete(&self) -> Result<(), String> {
         profile!("elaborations::complete");
-        for declaration in self.lowered.declarations.each() {
+        for declaration in self.lowered.definitions.items.places() {
             // Asked of what each place declares, which a stored module knows without its item: a filing over a cabinet completes what its edit made and restores nothing else.
             let Some(first) = self
                 .lowered
@@ -102,43 +104,33 @@ impl<'a> Candidating<'a> {
             if held.completed() {
                 continue;
             }
-            held.complete(self.made(declaration, held)?);
+            held.complete(self.made(&first, held));
         }
 
         Ok(())
     }
 
-    /// What `declaration`, whose trace is `held`, made and read: `None` where no record of it can be completed.
-    fn made(&self, declaration: usize, held: &TraceRecord) -> Result<Option<Made>, String> {
-        let positions = self.lowered.declarations.items(declaration);
-        let names = positions
+    /// What the declaration filed as `first`, whose trace is `held`, made and read: `None` where no record of it can be completed.
+    fn made(&self, first: &Global, held: &TraceRecord) -> Option<Made> {
+        // The item its elaboration made says which declarations it is: one, or each member of a recursion.
+        let made = self.places.place(first)?.item();
+        let declared = self.definitions.items.declared(made);
+        if declared
             .iter()
-            .flat_map(|position| self.lowered.definitions.items.names(*position))
-            .collect::<Vec<_>>();
-        if positions.iter().any(|position| {
-            self.lowered
-                .definitions
-                .items
-                .declared(*position)
-                .iter()
-                .any(|(_, declared)| *declared == Declared::Witness)
-        }) {
-            return Ok(None);
+            .any(|(_, declared)| *declared == Declared::Witness)
+        {
+            return None;
         }
-        let mut outputs = Vec::with_capacity(positions.len());
-        for position in positions.iter() {
-            let made = self
-                .lowered
-                .definitions
-                .items
-                .names(*position)
-                .first()
-                .and_then(|name| self.places.place(name));
-            let Some(made) = made.and_then(|made| self.items.get(&made.item())) else {
-                return Ok(None);
-            };
-            outputs.push(*made);
-        }
+        let output = *self.items.get(&made)?;
+        let names = declared.iter().map(|(name, _)| *name).collect::<Vec<_>>();
+        let inputs = declared
+            .iter()
+            .filter(|(_, declared)| *declared != Declared::Constructor)
+            .map(|(name, _)| {
+                let written = self.lowered.declarations.declaration(name)?;
+                self.inputs.get(&written).copied()
+            })
+            .collect::<Option<Vec<_>>>()?;
 
         let mut reads = Vec::with_capacity(held.len());
         for (question, answered) in held.asked() {
@@ -151,24 +143,14 @@ impl<'a> Candidating<'a> {
                 }
                 (part, _) => self.read(&names, part),
             };
-            let Some(read) = read else {
-                return Ok(None);
-            };
-            reads.push(read);
+            reads.push(read?);
         }
-        let Some(inputs) = positions
-            .iter()
-            .map(|position| self.inputs.get(position).copied())
-            .collect::<Option<Vec<_>>>()
-        else {
-            return Ok(None);
-        };
 
-        Ok(Some(Made {
+        Some(Made {
             input: declaration_input(inputs),
             reads,
-            outputs,
-        }))
+            output,
+        })
     }
 
     /// What the declaration declaring `names` read of the part `question` asks, as a completed record holds it ([`Read`]): nothing of a part of its own, or of a fixed unit's, which the unit records nothing of; and `None` where the part will not digest.
@@ -235,28 +217,12 @@ pub fn found(
         .collect()
 }
 
-/// The items `made` names, read out of the blobs `blob` finds by their identities, each run checked once: `None` where one is not found.
-pub fn items_of(made: &Made, blob: impl Fn(&Digest) -> Option<Blob>) -> Option<Vec<Item>> {
-    let mut runs = Vec::<(Blob, Vec<(usize, u32)>)>::new();
-    for (at, identity) in made.outputs.iter().enumerate() {
-        let found = blob(identity)?;
-        let member = found.member.filter(|member| member.kind == ItemRun::KIND)?;
-        match runs
-            .iter_mut()
-            .find(|(run, _)| run.bytes.as_slice().as_ptr() == found.bytes.as_slice().as_ptr())
-        {
-            Some((_, members)) => members.push((at, member.index)),
-            None => runs.push((found, vec![(at, member.index)])),
-        }
-    }
-    let mut items = vec![None; made.outputs.len()];
-    for (run, members) in runs {
-        let indices = members.iter().map(|(_, index)| *index).collect::<Vec<_>>();
-        let read = ItemRun::members(run.bytes.as_slice(), &indices).ok()?;
-        for ((at, _), item) in members.into_iter().zip(read) {
-            items[at] = Some(item);
-        }
-    }
+/// The item `blob` holds, a member of the run it is stored in: `None` where it is no item's, or does not read back.
+pub fn item_of(blob: Blob) -> Option<Item> {
+    let member = blob.member.filter(|member| member.kind == ItemRun::KIND)?;
 
-    items.into_iter().collect()
+    ItemRun::members(blob.bytes.as_slice(), &[member.index])
+        .ok()?
+        .into_iter()
+        .next()
 }

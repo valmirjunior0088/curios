@@ -183,6 +183,113 @@ fn a_recursion_takes_no_value_naming_a_group_being_checked_around_it() {
     });
 }
 
+// Nor where the call comes back through a declaration of its own, by the name it is written under or by the witness a goal resolves to: `f` and what it calls are one recursion, found, so what the value names is still being checked.
+#[test]
+fn a_recursion_takes_no_value_naming_a_recursion_found_around_it() {
+    let control = control(
+        r#"
+        use /std/{Nat}
+
+        induct Empty : Type end
+
+        let E(n : Nat) -> Type => match n | 0 => Nat | _ + 1 => Empty end;
+
+        induct Tag(x : Nat, v : E(x)) : Type | tag() end
+        induct Ap : (Type) -> Type | ap(g : (n : Nat) -> E(n), x : Nat) : (Tag(x, g(x))) end
+        induct Packed(x : Nat, v : E(x)) : Type | packed(h : (Ap(Tag(x, v))) -> E(x + 1)) end
+
+        let mk(x : Nat, v : E(x)) -> Packed(x, v) =>
+            Packed/packed((a) => match a | ap(g, _) => g(x + 1) end);
+
+        struct Key : Type {}
+        concept Gives(K : Type) : Type { give : (n : Nat) -> E(n) }
+
+        pub let f(n : Nat, u : (n : Nat) -> E(n)) -> E(n) =>
+            match n
+            | 0 => 0
+            | m + 1 =>
+                match mk(m, u(m))
+                | packed(_h) =>
+                    let spin(k : Nat) -> E(m + 1) => spin(k);
+                    spin(0)
+                end
+            end;
+
+        /std/print("f")
+        "#,
+        b"f",
+    );
+
+    // A recursion goes by its first member in the order of names.
+    for (call, beside, first) in [
+        ("back(m)", "pub let back(n : Nat) -> E(n) => f(n);", "/back"),
+        (
+            "Gives/give(@Key, m)",
+            "satisfy Gives(Key) { give = f }",
+            "/f",
+        ),
+    ] {
+        control
+            .refused(&[
+                (", u : (n : Nat) -> E(n))", ")"),
+                ("u(m)", call),
+                (
+                    "/std/print(\"f\")",
+                    &format!("{beside}\n\n        /std/print(\"f\")"),
+                ),
+            ])
+            .by_certifier_in(first, |error| {
+                matches!(error, curios_cert::Error::NoValue { member: None, .. })
+            });
+    }
+}
+
+// Nor is it let out by being a declaration of its own, handed what it read around it: `spin`'s type names `f`, which calls it, so the two are one recursion, which does not end, and `f` itself owes a value of `E(n)`, which has none at a successor.
+#[test]
+fn a_function_is_one_recursion_with_a_loop_whose_type_names_it() {
+    control(
+        r#"
+        use /std/{Nat}
+
+        induct Empty : Type end
+
+        let E(n : Nat) -> Type => match n | 0 => Nat | _ + 1 => Empty end;
+
+        induct Tag(x : Nat, v : E(x)) : Type | tag() end
+        induct Ap : (Type) -> Type | ap(g : (n : Nat) -> E(n), x : Nat) : (Tag(x, g(x))) end
+        induct Packed(x : Nat, v : E(x)) : Type | packed(h : (Ap(Tag(x, v))) -> E(x + 1)) end
+
+        let mk(x : Nat, v : E(x)) -> Packed(x, v) =>
+            Packed/packed((a) => match a | ap(g, _) => g(x + 1) end);
+
+        pub let f(n : Nat, u : (n : Nat) -> E(n)) -> E(n) =>
+            match n
+            | 0 => 0
+            | m + 1 => match mk(m, u(m)) | packed(h) => spin(m, u, h, 0) end
+            end;
+
+        let spin(m : Nat, u : (n : Nat) -> E(n), h : (Ap(Tag(m, u(m)))) -> E(m + 1), k : Nat) -> E(m + 1) =>
+            spin(m, u, h, k);
+
+        /std/print("f")
+        "#,
+        b"f",
+    )
+    .refused(&[
+        (", u : (n : Nat) -> E(n)) -> E(n)", ") -> E(n)"),
+        ("mk(m, u(m))", "mk(m, f(m))"),
+        ("spin(m, u, h, 0)", "spin(m, h, 0)"),
+        ("spin(m : Nat, u : (n : Nat) -> E(n), h : (Ap(Tag(m, u(m)))) ", "spin(m : Nat, h : (Ap(Tag(m, f(m)))) "),
+        ("spin(m, u, h, k)", "spin(m, h, k)"),
+    ])
+    .by_elaborator_in("/f", |error| {
+        matches!(error, curios_elab::Error::PartialInErasedPosition { .. })
+    })
+    .by_certifier_in("/f", |error| {
+        matches!(error, curios_cert::Error::NoValue { member: Some(member), .. } if *member == global("/f"))
+    });
+}
+
 // The same value read off a type whose index is the call itself, which the search forces to the group's own selection: a term that names no member, and whose typing judges the group again, where the recursion inside is refused as here.
 #[test]
 fn a_recursion_takes_no_value_spelling_the_group_being_checked_around_it() {

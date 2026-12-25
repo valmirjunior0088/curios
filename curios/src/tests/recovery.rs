@@ -174,32 +174,31 @@ fn a_user_between_two_refused_witnesses_reports_nothing_of_its_own() {
     assert!(!report.contains("no witness"), "{report}");
 }
 
-/// A witness still to come that reads what stands between it and a refused one closes a cycle with it, and the cycle is told, as it is where the refused one is not written.
+/// A witness still to come that reads what stands between it and a refused one is one recursion with it, as it is where the refused one is not written: the refused one is told, and nothing of the two.
 #[test]
-fn a_witness_that_reads_its_user_beside_a_refused_one_is_told_their_cycle() {
-    let between = r#"
-        let spelled(o: One) -> Str => Show/show(o);
-        satisfy Show(One) { show(x) => spelled(x) }
-        "#;
-
-    for refused in ["", "satisfy Show(One) { show(x) => 3 }"] {
-        let report = error(&fill!(
+fn a_witness_that_reads_its_user_beside_a_refused_one_is_one_recursion_with_it() {
+    let program = |refused: &str| {
+        fill!(
             r#"
             use /std/{Nat, Str, Show}
 
             struct One: pub Type { value: Nat }
 
             ${refused}
-            ${between}
+            let spelled(o: One) -> Str => Show/show(o);
+            satisfy Show(One) { show(x) => spelled(x) }
 
-            /std/print("unreachable")
+            /std/print("reached")
             "#,
-            refused,
-            between
-        ));
+            refused
+        )
+    };
 
-        assert!(report.contains("declaration cycle"), "{report}");
-    }
+    assert_eq!(run(&program("")), b"reached");
+
+    let report = error(&program("satisfy Show(One) { show(x) => 3 }"));
+    assert!(report.contains("show(x) => 3"), "{report}");
+    assert_eq!(report.matches("[error]").count(), 1, "{report}");
 }
 
 /// The limit of that silence: a witness refused in its signature never reached the table, so nothing records the key it would have held, and its user reports the miss it can see.

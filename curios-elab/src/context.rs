@@ -96,7 +96,7 @@ use {
     super::{Error, UniverseMark},
     crate::{Classified, Established, Published, Witness, ZonkPass, zonk, zonk_solved_term_metas},
     curios_analysis::Erased,
-    curios_common::SyntaxRegistry,
+    curios_common::{Qualifier, SyntaxRegistry},
     curios_core::{
         Bound, Build, DEFAULT_BUDGET, Declarations, DefinitionKind, Extent, Free, Global, Item,
         MetavarSpine, Nominal, Subterm, Term, Universes, WrittenBinder,
@@ -251,7 +251,7 @@ impl<'s> Context<'s> {
             return true;
         };
 
-        writes(island, self.underway.declaration.as_ref(), declaration)
+        writes(island, self.declaration().as_ref(), declaration)
     }
 
     /// The table [`Context::set_imports`] installed.
@@ -357,15 +357,18 @@ impl<'s> Context<'s> {
             && !self.underway.needs.attempts(name)
     }
 
-    /// Replace what one declaration's elaboration mints and solves with a state no other declaration wrote: its binder identities, counting from what the declaration's own lowering minted ([`Minted`](curios_surface::Minted)), and its metavariables and their solutions and its universe levels with the solver that settles them, counting from zero ([`Context::open_items`]). What a declaration elaborates to then follows nothing of the declarations elaborated before it — neither how many there were nor what they left solved — and the identities it mints are the ones it would mint elaborated alone. Every other declaration is read as it was published ([`Context::publish`]), which holds none of these.
+    /// Replace what one declaration's elaboration mints and solves with a state no other declaration wrote: its binder identities, counting from what the declaration's own lowering minted ([`Minted`](curios_surface::Minted)), and its metavariables and their solutions and its universe levels with the solver that settles them, counting from zero ([`Context::open_item`]). What a declaration elaborates to then follows nothing of the declarations elaborated before it — neither how many there were nor what they left solved — and the identities it mints are the ones it would mint elaborated alone. Every other declaration is read as it was published ([`Context::publish`]), which holds none of these.
     fn begin_state(&mut self) {
         let minted = Rc::clone(&self.underway.minted);
-        // The items of one declaration were lowered in one space, so any name the attempt declares says which; an attempt that declares none is the entry's.
-        let mints = match self.underway.needs.attempted() {
-            Some(name) => minted.of(name),
-            None => &minted.entry,
-        };
-        self.exchange(Attempted::above(mints));
+        // Above what every declaration attempted minted, each in a space of its own; an attempt that declares no name is the entry's.
+        let floor = self
+            .underway
+            .needs
+            .attempting()
+            .map(|name| minted.of(name).binders)
+            .max()
+            .unwrap_or(minted.entry.binders);
+        self.exchange(Attempted::above(floor));
     }
 
     /// The refusal of `term`, a variable nothing binds, with the reason the lowering filed for it where it is a name the lowering could not resolve. Read off what the declaration under way minted, as its state is ([`Context::begin_state`]): a binder's identity is that declaration's, and so is what was filed under it.
@@ -377,15 +380,13 @@ impl<'s> Context<'s> {
             _ => None,
         };
         if declared.is_some_and(|name| {
-            self.underway.declarations.item(name).is_some() && !self.underway.needs.attempts(name)
+            self.underway.declarations.declaration(name).is_some()
+                && !self.underway.needs.attempts(name)
         }) {
             return Error::Poisoned;
         }
 
-        let mints = match self.underway.needs.attempted() {
-            Some(name) => self.underway.minted.of(name),
-            None => &self.underway.minted.entry,
-        };
+        let mints = self.mints();
         let why = match &*term {
             Subterm::Var(var) => var.as_free().and_then(|free| mints.unbound.get(free)),
             _ => None,
@@ -416,7 +417,7 @@ impl<'s> Context<'s> {
 
     /// Take the state the attempt that just stood elaborated in, leaving one that has minted nothing: a declaration that wrote goals keeps its own until they are reported.
     pub(crate) fn set_aside(&mut self) -> Attempted {
-        self.exchange(Attempted::above(&Mints::default()))
+        self.exchange(Attempted::above(0))
     }
 
     /// Run `run` in `state`, the one a finished declaration elaborated in, then put the context's own back.
@@ -818,7 +819,10 @@ impl<'s> Context<'s> {
         self.underway.credits.begin_item();
         self.underway.attempt.universe_solver.open_scheme();
         self.underway.performed = false;
-        self.enter_declaration(declaration);
+        self.underway.declaration = declaration;
+        // An item stands where its declaration is written, and a member of a group where that member is ([`Context::within_member`]).
+        let island = declaration.map_or_else(Qualifier::empty, |name| self.own_island(&name));
+        self.set_island(island);
     }
 
     /// Elaborate the value of a declaration of `kind` from here on: a test's body is a function's ([`Context::sequences`]).
@@ -832,9 +836,21 @@ impl<'s> Context<'s> {
         self.underway.performed = true;
     }
 
-    /// Elaborate `declaration`, a member of the item being elaborated, from here on: whose written binders the locals opened next count among.
-    pub(crate) fn enter_declaration(&mut self, declaration: Option<Global>) {
-        self.underway.declaration = declaration;
+    /// The declaration being elaborated: the member of a group whose frame stands ([`Context::within_member`]), and otherwise the item's. `None` for an entry's final term.
+    pub(crate) fn declaration(&self) -> Option<Global> {
+        self.typing
+            .frames
+            .member()
+            .map(|member| member.declaration)
+            .or(self.underway.declaration)
+    }
+
+    /// What the lowering of the declaration being elaborated minted: what its binders and its unbound names, each numbered within it, are found in.
+    fn mints(&self) -> &Mints {
+        match self.declaration() {
+            Some(name) => self.underway.minted.of(&name),
+            None => &self.underway.minted.entry,
+        }
     }
 
     /// [`Credits::written_of`].
@@ -850,17 +866,12 @@ impl<'s> Context<'s> {
 
     /// Where the declaration under way writes its binder at `ordinal` among its written binders, as its lowering filed the place ([`Mints::written`]): what a refusal about the binder stands on.
     pub(crate) fn refused_binder(&self, ordinal: u32) -> Option<Extent> {
-        let declaration = self.underway.declaration;
-        let mints = match self.underway.needs.attempted() {
-            Some(name) => self.underway.minted.of(name),
-            None => &self.underway.minted.entry,
-        };
         let binder = WrittenBinder {
-            declaration,
+            declaration: self.declaration(),
             ordinal,
         };
 
-        mints
+        self.mints()
             .written
             .iter()
             .find(|(written, _, _)| *written == binder)

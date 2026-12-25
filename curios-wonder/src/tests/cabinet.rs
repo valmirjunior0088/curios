@@ -505,7 +505,7 @@ fn a_kept_unit_is_asked_again_what_it_read_of_a_changed_predecessor() {
 #[test]
 fn a_cycle_an_edit_closes_is_told_with_no_lint_of_the_text_before() {
     let root = mounted_project("session-cycle");
-    let module = "use /std/{Nat}\n\npub let f(n: Nat, m: Nat) -> Nat =>\n    n;\n\npub let g(n: Nat) -> Nat =>\n    f(n, 1);\n";
+    let module = "use /std/{Nat}\n\npub let f(n: Nat, m: Nat) -> Nat =>\n    n;\n\npub let g: Nat =\n    f(1, 1);\n";
     write(&root, "b/lib.crs", module);
     let session = Session::default();
     let before = checked(&root, &Overlay::default(), &session);
@@ -513,7 +513,7 @@ fn a_cycle_an_edit_closes_is_told_with_no_lint_of_the_text_before() {
 
     let closed = Overlay::of(BTreeMap::from([(
         root.join("b/lib.crs"),
-        module.replace("=>\n    n;", "=>\n    g(m);"),
+        module.replace("=>\n    n;", "=>\n    n + g + m;"),
     )]));
     let after = checked(&root, &closed, &session);
 
