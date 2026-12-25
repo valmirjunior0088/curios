@@ -742,27 +742,26 @@ fn a_family_classified_while_another_of_its_group_is_holds_what_that_one_holds()
     }
 }
 
-/// `/Rose` holds a `/Forest` and `/Forest` a `/Rose`, and neither holds a type. `/G` takes one of each, written as `parameters` orders them, and holds a function out of a family indexed by its `/Forest`; `/W` hands `/G` the `/Forest` its parameter `h` makes of `T`, as `arguments` orders the two; `/Good` holds a `/W` of itself.
-fn a_group_no_family_of_which_holds_a_type(parameters: &str, arguments: &str) -> String {
+/// `/G` takes a value of two families of `group`, written as `parameters` orders them, and holds a function out of a family indexed by its `d`, a `datum`; `/W` hands `/G` the one its parameter `h` makes of `T`, as `arguments` orders the two; `/Good` holds a `/W` of itself, whose `h` makes `held` of anything.
+fn a_datum_made_of_a_parameter(
+    group: &str,
+    [datum, held]: [&str; 2],
+    parameters: &str,
+    arguments: &str,
+) -> String {
     fill!(
         r#"
-induct /Rose(T: Type): pub Type
-| node(x: T, kids: #{node = InductType} /Forest(T))
-end
-and induct /Forest(U: Type): pub Type
-| nil()
-| cons(r: #{node = InductType} /Rose(U), rest: #{node = InductType} /Forest(U))
-end
+${group}
 
-induct /Ix: (d: #{node = InductType} /Forest(#NatType)) -> pub Type
-| at(): (#{node = Variant} /Forest/nil(@#NatType))
+induct /Ix: (d: ${datum}) -> pub Type
+| at(): (${held})
 end
 
 induct /G(${parameters}): pub Type
 | mk(f: (x: #{node = InductType} /Ix()(d)) -> #NatType)
 end
 
-induct /W(T: Type, h: (X: Type) -> #{node = InductType} /Forest(#NatType)): pub Type
+induct /W(T: Type, h: (X: Type) -> ${datum}): pub Type
 | mk(g: #{node = InductType} /G(${arguments}))
 end
 
@@ -770,44 +769,83 @@ induct /Good: pub Type
 | c(
     w: #{node = InductType} /W(
         #{node = InductType} /Good(),
-        (X: Type) => #{node = Variant} /Forest/nil(@#NatType)))
+        (X: Type) => ${held}))
 end
 
 /std/Bool/True/qed()
 "#,
+        group,
+        datum,
+        held,
         parameters,
         arguments
     )
 }
 
-// A family classified while another of its group is keeps its answer where that one comes to need no more than was assumed of it: `/Rose` and `/Forest` hold no type, so a `/Forest(#NatType)` is a datum whichever of the two `/G`'s parameters put first, `/W`'s `T` inside the one `h` makes of it is read past, and `/Good` is admitted.
+// A family's answer does not turn on which of its group is classified first, so `d` is a datum whichever of the two `/G`'s parameters put first, `/W`'s `T` inside the one `h` makes of it is read past, and `/Good` is admitted. `/Rose` and `/Forest` hold each other and no type. `/A` and `/B` hold each other too, and hold a `T` alone: `/B` meets `/A` at `#NatType` in place of `U`, so neither needs `U`, and `d` is an `/A` whose `U` is a universe.
 #[test]
-fn a_group_that_holds_no_type_is_data_whichever_family_is_classified_first() {
-    let rose = "#{node = InductType} /Rose(#NatType)";
-    let forest = "#{node = InductType} /Forest(#NatType)";
-    let a_rose =
-        "#{node = Variant} /Rose/node(@#NatType, 0, #{node = Variant} /Forest/nil(@#NatType))";
-    let a_forest = "h(T)";
+fn a_datum_is_one_whichever_family_of_its_group_is_classified_first() {
+    let trees = r#"
+induct /Rose(T: Type): pub Type
+| node(x: T, kids: #{node = InductType} /Forest(T))
+end
+and induct /Forest(U: Type): pub Type
+| nil()
+| cons(r: #{node = InductType} /Rose(U), rest: #{node = InductType} /Forest(U))
+end
+"#;
+    let unneeded = r#"
+induct /A(T: Type, U: #{level = 1} Type): pub #{level = 1} Type
+| a(x: #{node = InductType} /B(T, U))
+| z()
+end
+and induct /B(T: Type, U: #{level = 1} Type): pub #{level = 1} Type
+| b(x: T)
+| c(y: #{node = InductType} /A(T, #NatType))
+| e()
+end
+"#;
 
-    for (parameters, arguments) in [
+    for (group, datum, held, [beside, a_beside]) in [
         (
-            format!("a: {rose}, d: {forest}"),
-            format!("{a_rose}, {a_forest}"),
+            trees,
+            "#{node = InductType} /Forest(#NatType)",
+            "#{node = Variant} /Forest/nil(@#NatType)",
+            [
+                "#{node = InductType} /Rose(#NatType)",
+                "#{node = Variant} /Rose/node(@#NatType, 0, #{node = Variant} /Forest/nil(@#NatType))",
+            ],
         ),
         (
-            format!("d: {forest}, a: {rose}"),
-            format!("{a_forest}, {a_rose}"),
+            unneeded,
+            "#{node = InductType} /A(#NatType, Type)",
+            "#{node = Variant} /A/z(@#NatType, @Type)",
+            [
+                "#{node = InductType} /B(#NatType, #NatType)",
+                "#{node = Variant} /B/e(@#NatType, @#NatType)",
+            ],
         ),
     ] {
-        let module = a_group_no_family_of_which_holds_a_type(&parameters, &arguments);
-        let verdicts =
-            core_text_refusals(&fill!("${PROPOSITIONS}\n${module}", PROPOSITIONS, module));
+        for (parameters, arguments) in [
+            (
+                format!("a: {beside}, d: {datum}"),
+                format!("{a_beside}, h(T)"),
+            ),
+            (
+                format!("d: {datum}, a: {beside}"),
+                format!("h(T), {a_beside}"),
+            ),
+        ] {
+            let module = a_datum_made_of_a_parameter(group, [datum, held], &parameters, &arguments);
+            let verdicts =
+                core_text_refusals(&fill!("${PROPOSITIONS}\n${module}", PROPOSITIONS, module));
 
-        // The closing term proves `True` and not `False`, so it is all that is refused.
-        assert!(
-            verdicts.iter().all(|verdict| verdict.name.is_none()),
-            "with `/G({parameters})`: {verdicts:?}"
-        );
+            // The closing term proves `True` and not `False`, so it is all that is refused.
+            assert!(
+                verdicts.iter().all(|verdict| verdict.name.is_none()),
+                "with `/G({parameters})`: {verdicts:?}"
+            );
+        }
     }
 }
 
