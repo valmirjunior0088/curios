@@ -1115,11 +1115,6 @@ fn singleton_eliminable(
     Ok(wholly_pinned(&binders, &terminal))
 }
 
-/// A nominal elimination with its scrutinee and its result resolved: the family the scrutinee's type is an instance of, at its parameters and its indices, and the result each arm is typed at a case of.
-///
-/// The intrinsic eliminator's typing rule. Arm binders are typed directly from the constructor's registry telescope instantiated at the scrutinee type's parameters — no projections from a stuck payload — and each arm's written binders are aligned to that telescope's marks, a hidden payload left out bound all the same.
-///
-/// Each arm checks against the goal at *that case's* target indices, its variable indices and scrutinee standing for the case, the whole match types at the goal itself, and a catch-all default — which binds nothing and refines no index — checks at the goal too.
 /// A scrutinee bound once more at the type it has where its match stands ([`NominalSplit::second_name`]), as a reader's `let` binds one: its arm types the scrutinee as its case, and this name keeps what the type it was declared at states.
 pub struct SecondName {
     pub binder: Free,
@@ -1129,6 +1124,11 @@ pub struct SecondName {
     pub value: Term,
 }
 
+/// A nominal elimination with its scrutinee and its result resolved: the family the scrutinee's type is an instance of, at its parameters and its indices, and the result each arm is typed at a case of.
+///
+/// The intrinsic eliminator's typing rule. Arm binders are typed directly from the constructor's registry telescope instantiated at the scrutinee type's parameters — no projections from a stuck payload — and each arm's written binders are aligned to that telescope's marks, a hidden payload left out bound all the same.
+///
+/// Each arm checks against the goal at *that case's* target indices, its variable indices and scrutinee standing for the case, the whole match types at the goal itself, and a catch-all default — which binds nothing and refines no index — checks at the goal too.
 pub struct NominalSplit {
     head: Term,
     /// What the rebuilt match stands over ([`Scrutinee`]).
@@ -1412,12 +1412,12 @@ impl NominalSplit {
         }
     }
 
-    /// The payload of `tag`'s case, at the scrutinee's parameters and universes: that one constructor of the family instantiated.
     /// The constructor `tag` names, declared beside the family it constructs: what a pattern written with the tag names.
     pub fn constructor(&self, tag: &Atom) -> Option<Global> {
         Some(Global::Authored(self.name.qualifier()?.with(tag.as_str())))
     }
 
+    /// The payload of `tag`'s case, at the scrutinee's parameters and universes: that one constructor of the family instantiated.
     pub fn payload(&self, context: &Context, tag: &Atom) -> Result<Telescope<Vec<Term>>, Error> {
         self.family(context)
             .at(&self.universes)

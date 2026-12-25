@@ -160,7 +160,6 @@ fn a_level_holding_an_unsolved_universe_metavariable_is_refused() {
     }
 }
 
-/// One position a universe context is assumed from: what to call it, the declaration a refusal there is named against, and how to build the program that carries the context.
 /// Every position a universe context is assumed from refuses a set with no instance in the naturals.
 ///
 /// `curios-cert/src/satisfy.rs` states what an unsatisfiable set buys once assumed: `entails` starts proving whatever it is asked, `check_instance` stops discharging anything, and the universe discipline that keeps the paradox out stops applying. So the clause has to cover every position, not the one it was written for. [`an_unsatisfiable_universe_context_is_refused`] above covers a definition's; these are the rest, each carrying the loop `param 0 + 1 ≤ param 0` and nothing else wrong, and each refused by name:

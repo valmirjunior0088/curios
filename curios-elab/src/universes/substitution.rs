@@ -37,9 +37,6 @@ pub fn settle_qualities<B: Bound>(context: &Context, value: &B) -> B {
     }
 }
 
-/// Replace every solved universe metavariable under `value`'s binders by its recursively zonked solution, shifting each solution past the binders it crosses.
-///
-/// Lives here rather than beside the scoped-rewrite traversals it calls: those are representation, while [`UniverseSolver`] is elaboration state.
 /// The level metavariables `value` holds, read by the walk [`substitute_universe_metas`] substitutes them by, which visits a node many terms share once.
 fn held_universe_metas<B: Bound>(value: &B) -> BTreeSet<UniverseMetaId> {
     let metas = Rc::new(RefCell::new(BTreeSet::new()));
@@ -53,6 +50,9 @@ fn held_universe_metas<B: Bound>(value: &B) -> BTreeSet<UniverseMetaId> {
         .into_inner()
 }
 
+/// Replace every solved universe metavariable under `value`'s binders by its recursively zonked solution, shifting each solution past the binders it crosses.
+///
+/// Lives here rather than beside the scoped-rewrite traversals it calls: those are representation, while [`UniverseSolver`] is elaboration state.
 pub fn zonk_universe_levels<B: Bound>(
     value: &B,
     solver: &UniverseSolver,

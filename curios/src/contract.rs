@@ -843,6 +843,7 @@ impl Contract {
     }
 
     /// What `subject` rewrites, and within which format: every file a package or program it names declares, a file itself whatever declares it — formatting reads no unit, so placement is not its question — or what standard input holds. A file takes the format of the package that governs it, and `settings`, the command line's, reach only a file no package governs and standard input ([`FormatSettings::format_under`]).
+    ///
     /// Standard input is read as Curios/Core where `stdin` says so, which is refused beside any other subject.
     pub fn admit_files(
         &self,

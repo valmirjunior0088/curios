@@ -487,7 +487,6 @@ fn member_noun(keyword: RecordKeyword) -> &'static str {
     }
 }
 
-/// Whether `type_`, a reduct, is headed by what a reader writes — a former, a sort, an intrinsic type, a tuple or a function type — rather than stuck on a variable or a match: a reduct a report may show in place of the type it reduces from.
 /// `written`, a type whose shape a refusal read, as the refusal states it: as written, and `` , which reduces to `X` `` where the head it read, `reduced`, is a former spelled otherwise. A head stuck on what a definition computes is that definition's body, which nobody wrote, and says nothing the type as written does not.
 fn reducing(written: &Reported, reduced: &Reported, spelling: &Rc<Spelling>) -> String {
     match reduct_said(written, reduced, spelling) {
@@ -506,6 +505,7 @@ fn reduct_said(written: &Reported, reduced: &Reported, spelling: &Rc<Spelling>) 
     (readable(reduced.held()) && read != written.spelled(spelling).to_string()).then_some(read)
 }
 
+/// Whether `type_`, a reduct, is headed by what a reader writes — a former, a sort, an intrinsic type, a tuple or a function type — rather than stuck on a variable or a match: a reduct a report may show in place of the type it reduces from.
 fn readable(type_: &Term) -> bool {
     matches!(
         &**type_,

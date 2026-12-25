@@ -210,7 +210,6 @@ fn goals_are_gathered_once_per_node() {
     assert_eq!(sites.len(), 1);
 }
 
-/// A value's universes are validated once per node of its graph, not once per path: a level at the base of sixty levels that each sum the one below with itself is checked in the graph's size.
 /// The strict zonk splices a solution once per node of a graph, not once per path: a solved hole at the base of sixty levels that each sum the one below with itself is zonked in the graph's size, and the result stays a graph.
 #[test]
 fn a_shared_graph_is_zonked_once_per_node() {

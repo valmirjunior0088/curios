@@ -765,8 +765,7 @@ impl Printer<'_, '_, '_, '_> {
 
     // === Spellings ===========================================================
 
-    /// A binder. A hintless value nothing reads is spelled `_`, which is what it is; a hinted one keeps its hint however dead it is.
-    /// A binding position, followed by what its type states where it states something: `:flt`, `:word`, `:bytes` or `:list`.
+    /// A binding position, followed by what its type states where it states something: `:flt`, `:word`, `:bytes` or `:list`. A hintless value nothing reads is spelled `_`, which is what it is; a hinted one keeps its hint however dead it is.
     fn binder(&self, id: ValueId) -> String {
         let Some(definition) = self.module.value(id) else {
             return format!("{id}");

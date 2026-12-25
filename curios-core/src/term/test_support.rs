@@ -11,7 +11,6 @@ use {
     },
 };
 
-/// A declaration's name, from the path a test writes. Fixture-only.
 /// An extent of the entry's text from `start`, one byte long: a position for a fixture that needs one and no text behind it.
 pub fn written_at(start: u32) -> Extent {
     Extent {
@@ -22,6 +21,7 @@ pub fn written_at(start: u32) -> Extent {
     }
 }
 
+/// A declaration's name, from the path a test writes. Fixture-only.
 pub fn nominal(path: &str) -> Global {
     Global::Authored(Qualifier::from([path]))
 }
