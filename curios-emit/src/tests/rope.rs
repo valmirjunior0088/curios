@@ -96,15 +96,9 @@ fn a_read_outside_every_loop_keeps_no_run() {
     }
 }
 
-/// A consumer of a forced payload bounds its walk by the run's `len` and never by its array's length, which a flattened payload may hold room past: equality, the pointwise combiners, a map, the host's deep and scalar forms and the write a force fills its payload by read no `array.len` at all, and a force reads one, the capacity of its first piece's payload, where it claims that piece's room.
+/// A consumer of a forced payload bounds its walk by the run's `len` and never by its array's length, which a flattened payload may hold room past: equality, a map, the host's deep and scalar forms and the write a force fills its payload by read no `array.len` at all, and a force reads one, the capacity of its first piece's payload, where it claims that piece's room.
 #[test]
 fn a_consumer_of_a_forced_payload_reads_the_runs_length() {
-    let packed = |op: curios_cps::Intrinsic| {
-        wat(&intrinsic_main(
-            op,
-            vec![bytes_lit(vec![1, 2, 3, 4]), bytes_lit(vec![5, 6, 7, 8])],
-        ))
-    };
     let host = wat(&foreign_call_to(row(
         "both",
         vec![
@@ -113,13 +107,14 @@ fn a_consumer_of_a_forced_payload_reads_the_runs_length() {
         ],
         WireResults::single(WireType::Nat),
     )));
-    let eql = packed(curios_cps::Intrinsic::BytesEql);
-    let and = packed(curios_cps::Intrinsic::BytesAnd);
+    let eql = wat(&intrinsic_main(
+        curios_cps::Intrinsic::BytesEql,
+        vec![bytes_lit(vec![1, 2, 3, 4]), bytes_lit(vec![5, 6, 7, 8])],
+    ));
     let map = wat(&list_map());
 
     for (wat, helper) in [
         (&eql, "$bytes/eql"),
-        (&and, "$bytes/and"),
         (&map, "$list/map"),
         (&host, "$list/bytes/force"),
         (&host, "$list/nat/to_longs"),
@@ -128,11 +123,7 @@ fn a_consumer_of_a_forced_payload_reads_the_runs_length() {
     ] {
         assert_absent(func(wat, helper), "array.len");
     }
-    for (wat, force) in [
-        (&eql, "$bytes/force"),
-        (&and, "$bytes/force"),
-        (&map, "$list/force"),
-    ] {
+    for (wat, force) in [(&eql, "$bytes/force"), (&map, "$list/force")] {
         assert_eq!(count(func(wat, force), "array.len"), 1, "{force}");
     }
 }
@@ -270,7 +261,7 @@ fn bytes_concat_joins_two_immediates_by_arithmetic_ahead_of_the_node() {
     assert_eq!(count(&triple, "block $bytes_concat_rope"), 2);
 }
 
-/// A packed operand a lowering reads more than once is boxed once, since a box of an immediate is a fresh leaf: a concatenation's rope arm boxes each operand once for its empty tests, its length sum and its node, a pointwise combiner its left operand once for its force and its two lengths, and a suffix its carrier once for its window and its length.
+/// A packed operand a lowering reads more than once is boxed once, since a box of an immediate is a fresh leaf: a concatenation's rope arm boxes each operand once for its empty tests, its length sum and its node, and a suffix its carrier once for its window and its length.
 #[test]
 fn a_packed_operand_is_boxed_once_however_often_it_is_read() {
     let boxes = |op: curios_cps::Intrinsic, args| {
@@ -283,13 +274,6 @@ fn a_packed_operand_is_boxed_once_however_often_it_is_read() {
     assert_eq!(
         boxes(
             curios_cps::Intrinsic::BytesConcat(2),
-            vec![bytes_lit(vec![1, 2]), bytes_lit(vec![3, 4])]
-        ),
-        2
-    );
-    assert_eq!(
-        boxes(
-            curios_cps::Intrinsic::BytesAnd,
             vec![bytes_lit(vec![1, 2]), bytes_lit(vec![3, 4])]
         ),
         2

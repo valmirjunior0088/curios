@@ -214,7 +214,7 @@ fn a_length_and_a_window_do_not_depend_on_grouping() {
 
 #[test]
 fn a_pointwise_operation_over_runs_past_the_fusion_cap_is_the_operation_over_their_bytes() {
-    // Runs past the fusion cap concatenate to a node rather than one literal, and the pointwise folds read that node's bytes, so the claim over two such runs is decided as the claim over the one run they spell, by both checkers.
+    // Runs past the fusion cap concatenate to a node rather than one literal, and `not` takes that node apart a byte at a time, so the claim over two such runs is decided as the claim over the one run they spell, by both checkers.
     let source = r#"
         use /std/{Str, Bool, Bytes, Io}
         use /std/Bool/{True, Holds}

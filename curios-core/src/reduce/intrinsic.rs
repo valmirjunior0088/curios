@@ -34,44 +34,6 @@ use {
     curios_num::{Binary, Floating, Integer, Natural},
 };
 
-/// The three pointwise rows fold by one rule: two wholly literal operands of one length combine in the packed representation, and anything else keeps the node it was written as.
-///
-/// **A concatenation of runs is wholly literal.** [`FUSION_CAP`] keeps the node of one whose runs are long rather than recopying them, and that node is the same closed value as the run it would have fused to; every other fold a closed concatenation reaches reads its spine, and this one reads its bytes, fused here (`bytes_run`). Both operands are measured before either is fused, so a fold that declines spends nothing on the operand it could read.
-///
-/// **Two literals of different lengths decline to fold rather than trapping.** The bound in the type is what forbids the pair, and the checker is what enforces it; a reducer that answered here would be deciding a proposition it may not construct — the defect `Intrinsic::signature`'s module documentation records the bound fields as existing to remove — and one that panicked would turn an ill-typed term into a crash instead of a report. Declining costs reductions and never an answer, which is `FreeMonoid::single_generator`'s trade at a different seam.
-fn reduce_bytes_pointwise(
-    reducer: &mut impl Reducer,
-    left: &Term,
-    right: &Term,
-    same_length: &Term,
-    combine: impl Fn(&Binary, &Binary) -> Binary,
-    rebuild: impl FnOnce(Term, Term, Term) -> Intrinsic,
-) -> Result<Subterm, ReduceError> {
-    let left = reducer.reduce_forced(left.clone())?;
-    let right = reducer.reduce_forced(right.clone())?;
-
-    if let Some(length) = FreeMonoid::Bytes.literal_length(&left)
-        && FreeMonoid::Bytes.literal_length(&right).as_ref() == Some(&length)
-    {
-        // A lone run is read as it stands; only a concatenation is fused, and pays for it.
-        let run_left = bytes_run(reducer, &left, &length)?;
-        let run_right = bytes_run(reducer, &right, &length)?;
-
-        // Three payloads: each operand normalizes into a buffer of its own, and the combined run collects into a third.
-        reducer.spend(Cost::packed_bytes(run_left.len() as u64).saturating_mul(3))?;
-
-        return Ok(Subterm::Intrinsic(Intrinsic::Bytes(combine(
-            &run_left, &run_right,
-        ))));
-    }
-
-    Ok(Subterm::Intrinsic(rebuild(
-        left,
-        right,
-        same_length.clone(),
-    )))
-}
-
 /// How many symbolic summands a reduced `Nat` holds over its floor.
 fn nat_summands(term: &Term) -> usize {
     Nat::summands(&Nat::decompose(term).1).len()
@@ -981,42 +943,6 @@ pub fn reduce_intrinsic(
 
             Ok(Subterm::Intrinsic(Intrinsic::bytes_replicate(count, atom)))
         }
-        Intrinsic::BytesAnd {
-            left,
-            right,
-            same_length,
-        } => reduce_bytes_pointwise(
-            reducer,
-            left,
-            right,
-            same_length,
-            Binary::and,
-            Intrinsic::bytes_and,
-        ),
-        Intrinsic::BytesOr {
-            left,
-            right,
-            same_length,
-        } => reduce_bytes_pointwise(
-            reducer,
-            left,
-            right,
-            same_length,
-            Binary::or,
-            Intrinsic::bytes_or,
-        ),
-        Intrinsic::BytesXor {
-            left,
-            right,
-            same_length,
-        } => reduce_bytes_pointwise(
-            reducer,
-            left,
-            right,
-            same_length,
-            Binary::xor,
-            Intrinsic::bytes_xor,
-        ),
         // A type former is its own weak-head form, as a nominal family's application is: its operand is a term of its own, reduced where something reads it, so a type is held as it was written, `List(Names())`.
         Intrinsic::ListType(elem) => Ok(Subterm::Intrinsic(Intrinsic::ListType(elem.clone()))),
         Intrinsic::List {

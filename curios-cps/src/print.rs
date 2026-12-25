@@ -1059,9 +1059,6 @@ fn intrinsic_name(op: &Intrinsic) -> String {
         Intrinsic::BytesConcat(_) => "Bytes/concat",
         Intrinsic::BytesChunk(_) => "Bytes/chunk",
         Intrinsic::BytesReplicate => "Bytes/replicate",
-        Intrinsic::BytesAnd => "Bytes/and",
-        Intrinsic::BytesOr => "Bytes/or",
-        Intrinsic::BytesXor => "Bytes/xor",
         // Reached only through `Printer::intrinsic`'s projection arms with the wrong operand count, which a verified module does not produce.
         Intrinsic::RowGet(row, index) => return format!("Row/get({row}, {index})"),
         Intrinsic::TupleGet(index) => return format!("Tuple/get({index})"),

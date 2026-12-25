@@ -209,15 +209,6 @@ pub fn sequence_explication(
         curios_anf::SequenceOp::BytesReplicate => {
             SequenceExplication::Intrinsic(curios_cps::Intrinsic::BytesReplicate)
         }
-        curios_anf::SequenceOp::BytesAnd => {
-            SequenceExplication::Intrinsic(curios_cps::Intrinsic::BytesAnd)
-        }
-        curios_anf::SequenceOp::BytesOr => {
-            SequenceExplication::Intrinsic(curios_cps::Intrinsic::BytesOr)
-        }
-        curios_anf::SequenceOp::BytesXor => {
-            SequenceExplication::Intrinsic(curios_cps::Intrinsic::BytesXor)
-        }
         curios_anf::SequenceOp::ListLen => {
             SequenceExplication::Intrinsic(curios_cps::Intrinsic::ListLen)
         }

@@ -588,47 +588,6 @@ fn bytes_ops(syntax: &SyntaxRegistry) -> Vec<Decl> {
             ),
         ),
         documented(
-            &[
-                "The conjunction of `a` and `b` element by element, under the evidence that they are the same length.",
-            ],
-            operation(
-                "and",
-                &["a", "b", "same"],
-                syntax,
-                Intrinsic::BytesAnd {
-                    left: name("a"),
-                    right: name("b"),
-                    same_length: name("same"),
-                },
-            ),
-        ),
-        documented(
-            &["The disjunction, under the same evidence."],
-            operation(
-                "or",
-                &["a", "b", "same"],
-                syntax,
-                Intrinsic::BytesOr {
-                    left: name("a"),
-                    right: name("b"),
-                    same_length: name("same"),
-                },
-            ),
-        ),
-        documented(
-            &["The difference, under the same evidence."],
-            operation(
-                "xor",
-                &["a", "b", "same"],
-                syntax,
-                Intrinsic::BytesXor {
-                    left: name("a"),
-                    right: name("b"),
-                    same_length: name("same"),
-                },
-            ),
-        ),
-        documented(
             &["`b` with `x` added after its last element."],
             operation(
                 "append",

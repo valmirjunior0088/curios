@@ -164,11 +164,6 @@ impl FreeMonoid {
         .of(value)
     }
 
-    /// How many generators an already-reduced value of literal runs carries, `None` where a part of it is none.
-    pub(crate) fn literal_length(self, value: &Term) -> Option<Natural> {
-        Lengths::of_runs(self).of(value)
-    }
-
     /// The parts a `count`-long window at `start` spans, each already narrowed to its overlap — the pieces whose concatenation *is* the window. `None` when the value is not literal runs throughout; `Err` carries the measured total when the window runs past the end.
     ///
     /// The point of returning pieces rather than a value: a part the window covers whole, a run or a concatenation, is handed back untouched and shares its payload, and only the two runs at the edges are narrowed. A window therefore costs a count of the value and the operands met on the way to its two edges, where peeling one generator at a time costs a walk of the whole spine per generator read.
@@ -344,7 +339,7 @@ pub struct Holding<'a> {
 ///
 /// So the corpus fuses little, and what it does fuse is one to seven generators; the pathological case is unbounded. Any cap of eight or more leaves every normal form the rest of the corpus reaches untouched, and this one clears the observed maximum by nine times while stopping the accumulation within a handful of steps: the five tests that accumulate (`tests::reduction`'s two, `tests::numeric::bound`' two and `tests::runtime`'s `accumulation_loops_are_linear_by_construction`) fuse no operand past 60, and `bytes_growing(800)` at the cap fuses seven times a walk. The last row is the whole defect in one line: operands of 10, 20, 30 … 7990, the accumulator recopied every step.
 ///
-/// **What declining to fuse costs is completeness, not soundness.** It removes a normalization step rather than adding an equation, so the risk is a proof that would close by literal equality failing to close. It does not: [`fronts`] reads a value a stretch at a time, so a capped spelling and the literal it would have fused to are read as the same generators. The folds that read bytes rather than the spine — `Bytes/and`, `Bytes/or` and `Bytes/xor` — fuse a capped spelling's runs where they combine them (`reduce::intrinsic`'s `reduce_bytes_pointwise`), so they answer it as they answer the literal. `curios-core`'s `spine` tests state that per carrier, `curios`'s `tests::aggregates::monoid::a_literal_run_is_the_same_value_however_it_is_grouped` states it where both checkers see it, and a workspace build — which elaborates, erases and certifies the whole standard library — is the detector for anything they miss.
+/// **What declining to fuse costs is completeness, not soundness.** It removes a normalization step rather than adding an equation, so the risk is a proof that would close by literal equality failing to close. It does not: [`fronts`] reads a value a stretch at a time, so a capped spelling and the literal it would have fused to are read as the same generators. `curios-core`'s `spine` tests state that per carrier, `curios`'s `tests::aggregates::monoid::a_literal_run_is_the_same_value_however_it_is_grouped` states it where both checkers see it, and a workspace build — which elaborates, erases and certifies the whole standard library — is the detector for anything they miss.
 pub const FUSION_CAP: usize = 64;
 
 /// The literal run a normalized concatenation inspects — each carrier's own representation of a generator sequence (`Binary` for `Bytes`, the element vector for `List`), exposing only the emptiness [`normalize_concat`] drops.

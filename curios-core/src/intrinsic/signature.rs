@@ -374,20 +374,6 @@ impl Intrinsic {
                 vec![Operand::At(nat_type()), Operand::At(byte_type())],
                 bytes_type(),
             ),
-            // The three pointwise rows are one rule at three operators. See [`Intrinsic::BytesAnd`] for why the equal length is stated rather than extended away.
-            Self::BytesAnd { left, right, .. }
-            | Self::BytesOr { left, right, .. }
-            | Self::BytesXor { left, right, .. } => sig(
-                vec![
-                    Operand::At(bytes_type()),
-                    Operand::At(bytes_type()),
-                    Operand::At(holds(Self::NatEql(
-                        bytes_len(left.clone()),
-                        bytes_len(right.clone()),
-                    ))),
-                ],
-                bytes_type(),
-            ),
             // `List`. Every operation carries its element type as an operand, which is what lets it be typed without inventing anything — `[]` included, which has no element to read a type from.
             Self::List { element, items } => sig(
                 std::iter::once(Operand::IsType)

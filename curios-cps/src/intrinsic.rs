@@ -81,12 +81,6 @@ pub enum Intrinsic {
     BytesConcat(usize),
     /// `(count, element) -> bytes`: one flat leaf of `count` copies of `element`. The size is an operand's value rather than an operand's extent, which is what separates it from every other construction here.
     BytesReplicate,
-    /// `(a, b) -> bytes`: the element-wise conjunction of two binaries the type has already held to one length. Total — the bound is discharged above erasure and nothing here can fail it.
-    BytesAnd,
-    /// `(a, b) -> bytes`: the element-wise disjunction, as [`Intrinsic::BytesAnd`].
-    BytesOr,
-    /// `(a, b) -> bytes`: the element-wise difference, as [`Intrinsic::BytesAnd`].
-    BytesXor,
     /// `(element…) -> bytes`: one flat leaf holding exactly these elements — the fused form of an append chain, minted only by the optimizer's `fuse_append_chains` and never by explication. The arity is the element count, one per payload byte.
     BytesChunk(usize),
     ListLen,
@@ -155,8 +149,6 @@ impl Intrinsic {
             (Self::BytesGet | Self::BytesSlice | Self::BytesRest, _) => Repr::Length,
             // An appended element is one packed byte.
             (Self::BytesAppend, _) => Repr::Nat,
-            // Both operands of a pointwise combination are ropes, which is what separates it from every other sequence row here — there is no position among them.
-            (Self::BytesAnd | Self::BytesOr | Self::BytesXor, _) => Repr::Bytes,
             // A fill takes a count and an element, and neither is a rope: the count is a length, as a slice's is, and the element rides the `Nat` carrier as an append's does.
             (Self::BytesReplicate, 0) => Repr::Length,
             (Self::BytesReplicate, _) => Repr::Nat,
@@ -413,10 +405,7 @@ impl Intrinsic {
             | Self::BytesAppend
             | Self::BytesConcat(_)
             | Self::BytesChunk(_)
-            | Self::BytesReplicate
-            | Self::BytesAnd
-            | Self::BytesOr
-            | Self::BytesXor => Repr::Bytes,
+            | Self::BytesReplicate => Repr::Bytes,
             Self::FltToLeBytes => Repr::Bytes,
             Self::ListSlice
             | Self::ListSet
@@ -514,9 +503,6 @@ impl Intrinsic {
             | Self::FltCopysign
             | Self::BytesSlice
             | Self::BytesRest
-            | Self::BytesAnd
-            | Self::BytesOr
-            | Self::BytesXor
             | Self::ListLen
             | Self::ListSlice
             | Self::ListSet
@@ -622,9 +608,6 @@ impl Intrinsic {
             | Self::BytesRest
             | Self::BytesAppend
             | Self::BytesReplicate
-            | Self::BytesAnd
-            | Self::BytesOr
-            | Self::BytesXor
             | Self::ListGet
             | Self::ListRest
             | Self::ListAppend => 2,
@@ -681,9 +664,6 @@ impl Intrinsic {
             | Self::ListSettle
             | Self::ListFlat(_)
             | Self::BytesReplicate
-            | Self::BytesAnd
-            | Self::BytesOr
-            | Self::BytesXor
             | Self::FltToLeBytes => IntrinsicEffect::Allocates,
 
             Self::NatEql
@@ -821,9 +801,6 @@ impl Intrinsic {
             | Self::BytesAppend
             | Self::BytesConcat(_)
             | Self::BytesReplicate
-            | Self::BytesAnd
-            | Self::BytesOr
-            | Self::BytesXor
             | Self::BytesChunk(_)
             | Self::ListLen
             | Self::ListSlice

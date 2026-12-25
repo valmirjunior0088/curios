@@ -893,9 +893,6 @@ fn solve(
                         | Intrinsic::BytesAppend
                         | Intrinsic::BytesConcat(_)
                         | Intrinsic::BytesReplicate
-                        | Intrinsic::BytesAnd
-                        | Intrinsic::BytesOr
-                        | Intrinsic::BytesXor
                         | Intrinsic::BytesChunk(_)
                         | Intrinsic::ListLen
                         | Intrinsic::ListSlice

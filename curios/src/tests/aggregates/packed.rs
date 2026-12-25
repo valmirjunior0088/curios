@@ -161,7 +161,9 @@ fn a_run_whose_payload_holds_room_crosses_to_a_host_as_its_run() {
 
         let settled(run: Bytes) -> Bytes =>
             let filled = Bytes/replicate/length(Bytes/length(run), 0x00);
-            Bytes/xor(run, Bytes/replicate(Bytes/length(run), 0x00));
+            let copy = Bytes/xor(run, Bytes/replicate(Bytes/length(run), 0x00));
+            -- The comparison flattens both where they stand, and its answer is read.
+            match copy == run | true => copy | false => 0x[] end;
 
         let main() -> Io({}) =>
             let arrived = Try/run(Io/read(Proc/stdin, 64))!;

@@ -329,9 +329,6 @@ impl Eraser<'_> {
             curios_core::Intrinsic::BytesReplicate { .. } => {
                 seq!(curios_anf::SequenceOp::BytesReplicate)
             }
-            curios_core::Intrinsic::BytesAnd { .. } => seq!(curios_anf::SequenceOp::BytesAnd),
-            curios_core::Intrinsic::BytesOr { .. } => seq!(curios_anf::SequenceOp::BytesOr),
-            curios_core::Intrinsic::BytesXor { .. } => seq!(curios_anf::SequenceOp::BytesXor),
             curios_core::Intrinsic::BytesConcat { .. } => seq!(curios_anf::SequenceOp::BytesConcat),
 
             curios_core::Intrinsic::List { .. } => seq!(curios_anf::SequenceOp::ListBuild),

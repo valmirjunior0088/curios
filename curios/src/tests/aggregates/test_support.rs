@@ -5,7 +5,7 @@ use curios_common::fill;
 /// The chunk of standard input the program reads its leaf from: forty bytes, past an immediate's envelope and long enough for a window of twenty.
 pub const ARRIVAL: &str = "0123456789abcdefghijklmnopqrstuvwxyzABCD";
 
-/// How one carrier spells the program's holes: its type, the bracket that opens a concatenation, its length and window, one element read as a number, the leaf made of the bytes that arrived, and the run settled into a fresh flat payload.
+/// How one carrier spells the program's holes: its type, the bracket that opens a concatenation, its length and window, one element read as a number, the leaf made of the bytes that arrived, and the run settled into a fresh flat payload: a list's by a map, and a packed run's by building it again a byte at a time and comparing the two, which flattens the run where it stands.
 pub struct Carrier {
     pub run: &'static str,
     pub open: &'static str,
@@ -23,7 +23,7 @@ pub const BYTES: Carrier = Carrier {
     slice: "Bytes/slice",
     at: "match Bytes/try_get(run, i) | some(byte) => Byte/to_nat(byte) + 1 | none() => 0 end",
     leaf: "l",
-    settled: "let filled = Bytes/replicate/length(Bytes/length(run), 0x00);\n        Bytes/xor(run, Bytes/replicate(Bytes/length(run), 0x00))",
+    settled: "let filled = Bytes/replicate/length(Bytes/length(run), 0x00);\n        let copy = Bytes/xor(run, Bytes/replicate(Bytes/length(run), 0x00));\n        match copy == run | true => copy | false => 0x[] end",
 };
 
 pub const LIST: Carrier = Carrier {

@@ -167,30 +167,3 @@ fn bytes_order_as_the_language_orders_them() {
     assert!(model(vec![2]) > model(vec![1, 9]));
     assert!(model(vec![]) < model(vec![0]));
 }
-
-/// Pointwise combination agrees with the byte model at every pair of short operands, a window among them.
-#[test]
-fn pointwise_operations_agree_with_the_byte_model() {
-    let alphabet = [0x00, 0x0F, 0xF0, 0xFF];
-    for left in alphabet {
-        for right in alphabet {
-            let (l, r) = (
-                framed(&[left, right]),
-                Binary::from_bytes(vec![right, left]),
-            );
-
-            assert_eq!(
-                l.and(&r),
-                Binary::from_bytes(vec![left & right, right & left])
-            );
-            assert_eq!(
-                l.or(&r),
-                Binary::from_bytes(vec![left | right, right | left])
-            );
-            assert_eq!(
-                l.xor(&r),
-                Binary::from_bytes(vec![left ^ right, right ^ left])
-            );
-        }
-    }
-}

@@ -527,10 +527,6 @@ pub struct Table<'a> {
     bytes_resolve: OnceCell<curios_wasm::FuncName>,
     list_resolve: OnceCell<curios_wasm::FuncName>,
     bytes_eql: OnceCell<curios_wasm::FuncName>,
-    // The pointwise trio takes forced payloads.
-    bytes_and: OnceCell<curios_wasm::FuncName>,
-    bytes_or: OnceCell<curios_wasm::FuncName>,
-    bytes_xor: OnceCell<curios_wasm::FuncName>,
     bytes_replicate: OnceCell<curios_wasm::FuncName>,
     list_map: OnceCell<curios_wasm::FuncName>,
     // The foreign functions the emitted code calls, keyed by the minted internal name (see `host_func`). Lazy used-tracking: the first call-site reference during emission records the function's row, and `emit_sys_imports` then declares exactly the recorded set (in minted-name order — wasmtime links by name, so import order is cosmetic).
@@ -649,9 +645,6 @@ impl<'a> Table<'a> {
             bytes_resolve: OnceCell::new(),
             list_resolve: OnceCell::new(),
             bytes_eql: OnceCell::new(),
-            bytes_and: OnceCell::new(),
-            bytes_or: OnceCell::new(),
-            bytes_xor: OnceCell::new(),
             bytes_replicate: OnceCell::new(),
             list_map: OnceCell::new(),
             host_funcs: RefCell::new(BTreeMap::new()),
@@ -1415,41 +1408,6 @@ impl<'a> Table<'a> {
 
     pub fn bytes_eql_used(&self) -> bool {
         self.bytes_eql.get().is_some()
-    }
-
-    /// `$bytes/and (ref null $bytes, ref null $bytes, i32) -> (ref $rope/bytes)`: two forced payloads combined byte for byte, sealed at the length the caller supplies.
-    ///
-    /// The operands arrive forced, so this is a walk over two byte arrays.
-    pub fn bytes_and_func(&self) -> curios_wasm::FuncName {
-        self.bytes_and
-            .get_or_init(|| curios_wasm::FuncName::from("bytes/and"))
-            .clone()
-    }
-
-    pub fn bytes_and_used(&self) -> bool {
-        self.bytes_and.get().is_some()
-    }
-
-    /// The disjunction, as [`bytes_and_func`](Self::bytes_and_func).
-    pub fn bytes_or_func(&self) -> curios_wasm::FuncName {
-        self.bytes_or
-            .get_or_init(|| curios_wasm::FuncName::from("bytes/or"))
-            .clone()
-    }
-
-    pub fn bytes_or_used(&self) -> bool {
-        self.bytes_or.get().is_some()
-    }
-
-    /// The exclusive disjunction, as [`bytes_and_func`](Self::bytes_and_func).
-    pub fn bytes_xor_func(&self) -> curios_wasm::FuncName {
-        self.bytes_xor
-            .get_or_init(|| curios_wasm::FuncName::from("bytes/xor"))
-            .clone()
-    }
-
-    pub fn bytes_xor_used(&self) -> bool {
-        self.bytes_xor.get().is_some()
     }
 
     /// `$bytes/replicate (i32 count, i32 atom) -> (ref $rope/bytes)`: `count` copies of one byte, as one flat leaf.

@@ -1,0 +1,35 @@
+use /std/{Bytes, Byte, Nat, Eq}
+use /std/Bool/{Holds}
+
+-- The equal lengths are asked for and not made: cutting the longer run and padding the shorter are both total, and they disagree, so either would be a choice no caller made.
+--- `f` of the bytes two runs of one length hold at each place, in order.
+pub let combine(
+    a: Bytes,
+    b: Bytes,
+    f: (Byte, Byte) -> Byte,
+    @same: Holds(Bytes/length(a) == Bytes/length(b)),
+) -> Bytes =>
+    match a
+    | 0x[] => 0x[]
+    | 0x[x, ..s] =>
+        match b
+        | 0x[] => match same end
+        | 0x[y, ..t] => 0x[f(x, y), ..combine(s, t, f)]
+        end
+    end;
+
+--- Two runs combined are as long as each: `length(combine(a, b, f))` is `length(a)`.
+pub let length(
+    a: Bytes,
+    b: Bytes,
+    f: (Byte, Byte) -> Byte,
+    @same: Holds(Bytes/length(a) == Bytes/length(b)),
+) -> Eq()(Bytes/length(combine(a, b, f)), Bytes/length(a)) =>
+    match a
+    | 0x[] => Eq/refl()
+    | 0x[_, ..s] =>
+        match b
+        | 0x[] => match same end
+        | 0x[_, ..t] => Eq/cong((n: Nat) => n + 1, length(s, t, f))
+        end
+    end;

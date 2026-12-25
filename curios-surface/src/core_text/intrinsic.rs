@@ -352,42 +352,6 @@ pub fn intrinsic_written<T: Printable, D: Rendered>(
             "BytesReplicate",
             vec![value(sub(count, frame)), value(sub(atom, frame))],
         ),
-        Intrinsic::BytesAnd {
-            left,
-            right,
-            same_length,
-        } => called(
-            "BytesAnd",
-            vec![
-                value(sub(left, frame)),
-                value(sub(right, frame)),
-                value(sub(same_length, frame)),
-            ],
-        ),
-        Intrinsic::BytesOr {
-            left,
-            right,
-            same_length,
-        } => called(
-            "BytesOr",
-            vec![
-                value(sub(left, frame)),
-                value(sub(right, frame)),
-                value(sub(same_length, frame)),
-            ],
-        ),
-        Intrinsic::BytesXor {
-            left,
-            right,
-            same_length,
-        } => called(
-            "BytesXor",
-            vec![
-                value(sub(left, frame)),
-                value(sub(right, frame)),
-                value(sub(same_length, frame)),
-            ],
-        ),
         Intrinsic::ListType(operand0) => called("ListType", vec![value(sub(operand0, frame))]),
         Intrinsic::List { element, items } => called(
             "List",
@@ -1047,30 +1011,6 @@ pub fn intrinsic_read(
             Intrinsic::BytesReplicate {
                 count: term(count, reader)?,
                 atom: term(atom, reader)?,
-            }
-        }
-        "BytesAnd" => {
-            let [left, right, same_length] = operands(intrinsic, span)?;
-            Intrinsic::BytesAnd {
-                left: term(left, reader)?,
-                right: term(right, reader)?,
-                same_length: term(same_length, reader)?,
-            }
-        }
-        "BytesOr" => {
-            let [left, right, same_length] = operands(intrinsic, span)?;
-            Intrinsic::BytesOr {
-                left: term(left, reader)?,
-                right: term(right, reader)?,
-                same_length: term(same_length, reader)?,
-            }
-        }
-        "BytesXor" => {
-            let [left, right, same_length] = operands(intrinsic, span)?;
-            Intrinsic::BytesXor {
-                left: term(left, reader)?,
-                right: term(right, reader)?,
-                same_length: term(same_length, reader)?,
             }
         }
         "ListType" => {

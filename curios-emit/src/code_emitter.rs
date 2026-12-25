@@ -1635,37 +1635,6 @@ impl<'a, 'b, 'c> CodeEmitter<'a, 'b, 'c> {
         });
     }
 
-    /// Force both operands and hand their payloads, with the run's own length, to the shared combiner.
-    ///
-    /// **The forcing is here rather than inside the helper**, which is what keeps the helper a walk over two byte arrays: a pair of calls is a straight-line sequence, and straight-line is exactly what a call site may inline. The loop, which it may not, stays in `rope_emitter`. The length comes off the left operand's run because a payload's extent is not the run's: a payload may hold room past the run.
-    fn emit_bytes_pointwise(
-        &mut self,
-        left: &'a EmissionValueName,
-        right: &'a EmissionValueName,
-        combine: curios_wasm::FuncName,
-    ) {
-        let force = self.context.table().bytes_force_func();
-        let norm = self.context.table().bytes_norm_func();
-        let rope = self.context.table().bytes_rope();
-
-        // The left operand is loaded once: its load boxes an immediate, and the length would box it again.
-        let loaded = self
-            .context
-            .push_local("pointwise_left", concrete_val(rope.base.clone(), false));
-
-        self.emit_instrs(self.context.load_value_instrs(left, LoadAs::Bytes));
-        self.emit_instrs([tee(&loaded)]);
-        self.emit_instr(curios_wasm::Instr::Call {
-            func_name: force.clone(),
-        });
-        self.emit_instrs(self.context.load_value_instrs(right, LoadAs::Bytes));
-        self.emit_instr(curios_wasm::Instr::Call { func_name: force });
-        self.emit_instrs([get(&loaded), Self::rope_get(&rope, &rope.len_field)]);
-        self.emit_instr(curios_wasm::Instr::Call { func_name: combine });
-        // Back to canonical form. Every other packed producer norms — `BytesConcat` and `BytesSlice` through their own lowering, `BytesChunk` by building the immediate outright — so a short run left as a rope is a shape nothing else in the program hands out, and the equality fast path is entitled to have assumed it away.
-        self.emit_instr(curios_wasm::Instr::Call { func_name: norm });
-    }
-
     /// Lower a packed concatenation with the immediate split, pair by pair from the left. Two immediates whose lengths together fit the envelope join by arithmetic — the right payload shifted past the left's elements, the two lengths summed — with no box, no node and no normalisation; every other pair is the rope's: a node over its boxed operands, a side that is empty answering the other, normalised since that answer may be a boxed immediate. Fewer than two operands join nothing and take the rope's lowering whole.
     ///
     /// **The split is here for what a cons costs.** `0x[h, ..t]` is a chunk of one concatenated with `t`, so a short run built from the front is this lowering once an element; without the arithmetic arm each step boxes both operands, allocates their node and gathers it back into the immediate it was always going to be.
@@ -2627,29 +2596,8 @@ impl<'a, 'b, 'c> CodeEmitter<'a, 'b, 'c> {
                 self.emit_instr(curios_wasm::Instr::Call {
                     func_name: replicate,
                 });
-                // A fill short enough to be an immediate has to come back as one, for `emit_bytes_pointwise`'s reason.
+                // A fill short enough to be an immediate has to come back as one. Every other packed producer norms — `BytesConcat` and `BytesSlice` through their own lowering, `BytesChunk` by building the immediate outright — so a short run left as a rope is a shape nothing else in the program hands out, and the equality fast path is entitled to have assumed it away.
                 self.emit_instr(curios_wasm::Instr::Call { func_name: norm });
-                self.emit_instr(curios_wasm::Instr::LocalSet {
-                    local_name: result_local.clone(),
-                });
-            }
-            curios_cps::Intrinsic::BytesAnd => {
-                let combine = self.context.table().bytes_and_func();
-                self.emit_bytes_pointwise(&args[0], &args[1], combine);
-                self.emit_instr(curios_wasm::Instr::LocalSet {
-                    local_name: result_local.clone(),
-                });
-            }
-            curios_cps::Intrinsic::BytesOr => {
-                let combine = self.context.table().bytes_or_func();
-                self.emit_bytes_pointwise(&args[0], &args[1], combine);
-                self.emit_instr(curios_wasm::Instr::LocalSet {
-                    local_name: result_local.clone(),
-                });
-            }
-            curios_cps::Intrinsic::BytesXor => {
-                let combine = self.context.table().bytes_xor_func();
-                self.emit_bytes_pointwise(&args[0], &args[1], combine);
                 self.emit_instr(curios_wasm::Instr::LocalSet {
                     local_name: result_local.clone(),
                 });

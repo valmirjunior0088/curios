@@ -840,10 +840,7 @@ fn interpret_list(
         | SequenceOp::BytesAppend
         | SequenceOp::BytesConcat
         | SequenceOp::BytesEql
-        | SequenceOp::BytesReplicate
-        | SequenceOp::BytesAnd
-        | SequenceOp::BytesOr
-        | SequenceOp::BytesXor => {
+        | SequenceOp::BytesReplicate => {
             unreachable!("packed-binary operations fold through the semantic contract")
         }
     }

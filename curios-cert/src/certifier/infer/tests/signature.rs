@@ -155,9 +155,6 @@ fn inside() -> Vec<Term> {
         "#BytesAppend(0x[0xA5, 0xA5], #Byte(90))".to_string(),
         "#BytesConcat([0x[0xA5, 0xA5], 0x[0xA5]])".to_string(),
         "#BytesReplicate(3, #Byte(90))".to_string(),
-        proved("#BytesAnd(0x[0xA5, 0xA5], 0x[0xA5, 0xA5], ${qed})"),
-        proved("#BytesOr(0x[0xA5, 0xA5], 0x[0xA5, 0xA5], ${qed})"),
-        proved("#BytesXor(0x[0xA5, 0xA5], 0x[0xA5, 0xA5], ${qed})"),
         "#ListLen(#NatType, #List(#NatType, [4, 5]))".to_string(),
         proved("#ListGet(#NatType, #List(#NatType, [4, 5]), 1, ${qed})"),
         proved("#ListSlice(#NatType, #List(#NatType, [4, 5]), 1, 1, ${qed})"),
@@ -198,9 +195,6 @@ fn outside() -> Vec<Term> {
         proved("#ListSlice(#NatType, #List(#NatType, [4, 5]), 1, 2, ${qed})"),
         proved("#BytesGet(0x[0xA5, 0xA5], 2, ${qed})"),
         proved("#BytesSlice(0x[0xA5, 0xA5], 1, 2, ${qed})"),
-        proved("#BytesAnd(0x[0xA5, 0xA5], 0x[0xA5], ${qed})"),
-        proved("#BytesOr(0x[0xA5, 0xA5], 0x[0xA5], ${qed})"),
-        proved("#BytesXor(0x[0xA5, 0xA5], 0x[0xA5], ${qed})"),
     ];
 
     rows.iter().map(|row| term(row)).collect()

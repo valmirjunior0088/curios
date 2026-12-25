@@ -1,4 +1,4 @@
-//! The packed carrier's shared vocabulary: the `/sys` fill and pointwise combinations, the `/std` `not` derived over them, and a rotation written over `drop` and `slice`.
+//! The packed carrier's shared vocabulary: the `/sys` fill, the `/std` pointwise combinations and the `not` derived over them, and a rotation written over `drop` and `slice`.
 
 use super::test_support::*;
 

@@ -1,5 +1,5 @@
 -- Packed atom splices, the folds that sum a sequence, and a packed value shown.
-use /std/{Str, Nat, Byte, Bytes, Bool, Eq, List, Option, Ordering, Show, Test}
+use /std/{Str, Nat, Byte, Bytes, Bool, Eq, List, Option, Ordering, Show, Test, prove}
 use /std/ops/{Ord}
 use /std/Bool/{Holds}
 
@@ -119,3 +119,34 @@ let _two_runs_of_one_length_and_one_number_are_one(
     e: Eq()(Bytes/to_nat(a), Bytes/to_nat(b)),
 ) -> Eq()(a, b) =>
     Bytes/to_nat_inj(a, b, same, e);
+
+-- Two runs that open with a byte combine as those bytes do and the rests after them, by the definition, and the answer is as long as either: `xor` stands for the three, each `combine` at its byte's operation.
+let _an_xor_takes_a_byte_of_each_run(
+    x: Byte,
+    y: Byte,
+    s: Bytes,
+    t: Bytes,
+    @same: Holds(Bytes/length(s) == Bytes/length(t)),
+) -> Eq()(Bytes/xor(0x[x, ..s], 0x[y, ..t]), 0x[Byte/xor(x, y), ..Bytes/xor(s, t)]) =>
+    Eq/refl();
+
+let _an_xor_is_as_long_as_its_runs(
+    a: Bytes,
+    b: Bytes,
+    @same: Holds(Bytes/length(a) == Bytes/length(b)),
+) -> Holds(Bytes/length(Bytes/xor(a, b)) == Bytes/length(a)) =>
+    let kept = Bytes/combine/length(a, b, Byte/xor);
+    prove();
+
+let _a_run_flipped_is_as_long_as_it_was(
+    b: Bytes,
+) -> Holds(Bytes/length(Bytes/not(b)) == Bytes/length(b)) =>
+    let kept = Bytes/not/length(b);
+    prove();
+
+test two_runs_of_one_length_combine_byte_by_byte =>
+    Test/all([
+        Test/equal(Bytes/and(0x[0xF0, 0x0F], 0x[0x3C, 0xFF]), 0x[0x30, 0x0F]),
+        Test/equal(Bytes/or(0x[0xF0, 0x0F], 0x[0x0C, 0x30]), 0x[0xFC, 0x3F]),
+        Test/equal(Bytes/xor(0x[0xF0, 0x0F], 0x[0xFF, 0x0F]), 0x[0x0F, 0x00]),
+        Test/equal(Bytes/not(0x[0xF0, 0x0F]), 0x[0x0F, 0xF0])]);

@@ -111,21 +111,6 @@ const EDGES: &[Edge] = &[
         inside: "let edge: List(Nat) = List/slice([7], 1, 0);",
         outside: "let edge: List(Nat) = List/slice([7], 1, 1);",
     },
-    Edge {
-        operation: "Bytes/and",
-        inside: "let edge: Bytes = Bytes/and(0x[7], 0x[7]);",
-        outside: "let edge: Bytes = Bytes/and(0x[7], 0x[7, 7]);",
-    },
-    Edge {
-        operation: "Bytes/or",
-        inside: "let edge: Bytes = Bytes/or(0x[7], 0x[7]);",
-        outside: "let edge: Bytes = Bytes/or(0x[7, 7], 0x[7]);",
-    },
-    Edge {
-        operation: "Bytes/xor",
-        inside: "let edge: Bytes = Bytes/xor(0x[], 0x[]);",
-        outside: "let edge: Bytes = Bytes/xor(0x[], 0x[7]);",
-    },
 ];
 
 fn program(declaration: &str) -> String {

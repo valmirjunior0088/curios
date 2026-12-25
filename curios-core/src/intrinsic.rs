@@ -286,26 +286,6 @@ pub enum Intrinsic<T = Term> {
         count: T,
         atom: T,
     },
-    /// `same_length` proves `len(left) == len(right)`, which is the one bound a pointwise operation has.
-    ///
-    /// Stated rather than extended, because no extension is forced: truncating to the shorter and padding to the longer are both total, and they disagree — a padded bit is absorbing for `and` where it is transparent for `or`, so the structure picks neither and a choice would be the author's. That is the test `documentation/design/arithmetic/a-partial-primitive-is-totalized-by-a-canonical-extension-or-it-states-its-domain.md` sets, and the same one that put `NatToByte`'s bound in its type rather than masking to eight bits.
-    BytesAnd {
-        left: T,
-        right: T,
-        same_length: T,
-    },
-    /// See [`Intrinsic::BytesAnd`] for why the length is a stated bound.
-    BytesOr {
-        left: T,
-        right: T,
-        same_length: T,
-    },
-    /// See [`Intrinsic::BytesAnd`] for why the length is a stated bound.
-    BytesXor {
-        left: T,
-        right: T,
-        same_length: T,
-    },
     ListType(T),
     /// A list literal, carrying its element type: the one value form whose elements alone cannot name it — `[]` has nothing to read a type from.
     List {
@@ -589,48 +569,6 @@ impl Intrinsic {
         Self::BytesReplicate {
             count: count.into(),
             atom: atom.into(),
-        }
-    }
-
-    /// A `BytesAnd` node from two term-shaped runs and the proof their lengths agree.
-    pub fn bytes_and<L, R, P>(left: L, right: R, same_length: P) -> Self
-    where
-        L: Into<Term>,
-        R: Into<Term>,
-        P: Into<Term>,
-    {
-        Self::BytesAnd {
-            left: left.into(),
-            right: right.into(),
-            same_length: same_length.into(),
-        }
-    }
-
-    /// A `BytesOr` node, as [`Intrinsic::bytes_and`].
-    pub fn bytes_or<L, R, P>(left: L, right: R, same_length: P) -> Self
-    where
-        L: Into<Term>,
-        R: Into<Term>,
-        P: Into<Term>,
-    {
-        Self::BytesOr {
-            left: left.into(),
-            right: right.into(),
-            same_length: same_length.into(),
-        }
-    }
-
-    /// A `BytesXor` node, as [`Intrinsic::bytes_and`].
-    pub fn bytes_xor<L, R, P>(left: L, right: R, same_length: P) -> Self
-    where
-        L: Into<Term>,
-        R: Into<Term>,
-        P: Into<Term>,
-    {
-        Self::BytesXor {
-            left: left.into(),
-            right: right.into(),
-            same_length: same_length.into(),
         }
     }
 
@@ -1090,21 +1028,6 @@ impl<T: Shaped> Intrinsic<T> {
                 bytes: a,
                 index: b,
                 in_range: p,
-            }
-            | Intrinsic::BytesAnd {
-                left: a,
-                right: b,
-                same_length: p,
-            }
-            | Intrinsic::BytesOr {
-                left: a,
-                right: b,
-                same_length: p,
-            }
-            | Intrinsic::BytesXor {
-                left: a,
-                right: b,
-                same_length: p,
             } => {
                 visit(a);
                 visit(b);
@@ -1406,33 +1329,6 @@ impl<T> Intrinsic<T> {
                     Intrinsic::BytesReplicate { count, atom }
                 })?
             }
-            Intrinsic::BytesAnd {
-                left,
-                right,
-                same_length,
-            } => Intrinsic::BytesAnd {
-                left: operand(left)?,
-                right: operand(right)?,
-                same_length: operand(same_length)?,
-            },
-            Intrinsic::BytesOr {
-                left,
-                right,
-                same_length,
-            } => Intrinsic::BytesOr {
-                left: operand(left)?,
-                right: operand(right)?,
-                same_length: operand(same_length)?,
-            },
-            Intrinsic::BytesXor {
-                left,
-                right,
-                same_length,
-            } => Intrinsic::BytesXor {
-                left: operand(left)?,
-                right: operand(right)?,
-                same_length: operand(same_length)?,
-            },
             Intrinsic::ListType(elem) => Intrinsic::ListType(operand(elem)?),
             Intrinsic::List {
                 element: elem,

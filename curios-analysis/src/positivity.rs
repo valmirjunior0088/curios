@@ -2003,9 +2003,6 @@ impl<'a, 'd, D: Driver> Walk<'a, 'd, D> {
             | Intrinsic::BytesAppend { .. }
             | Intrinsic::BytesConcat { .. }
             | Intrinsic::BytesReplicate { .. }
-            | Intrinsic::BytesAnd { .. }
-            | Intrinsic::BytesOr { .. }
-            | Intrinsic::BytesXor { .. }
             | Intrinsic::List { .. }
             | Intrinsic::ListLen { .. }
             | Intrinsic::ListGet { .. }

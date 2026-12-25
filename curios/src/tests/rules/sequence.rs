@@ -4,7 +4,7 @@ use {
     super::test_support::*,
     crate::test_support::*,
     curios_cert::Refusal,
-    curios_common::Qualifier,
+    curios_common::{Qualifier, fill},
     curios_core::{Build, Global, Intrinsic, Item, Nat, Subterm, Term},
     curios_module::RootSource,
     curios_num::Binary,
@@ -189,6 +189,26 @@ fn a_pointwise_operation_answers_the_bytes_its_runs_spell_wherever_they_split() 
     .by_elaborator_in("/claimed", |error| matches!(error, curios_elab::Error::TypeMismatch { .. }));
 }
 
+// Two runs combine byte by byte only where they are as long as each other: the shorter is not padded and the longer is not cut.
+#[test]
+fn two_runs_of_two_lengths_do_not_combine() {
+    control(
+        r#"
+        use /std/{Bytes}
+        let combined : Bytes = Bytes/xor(0x[7, 7], 0x[1, 2]);
+        /std/print("ok")
+        "#,
+        b"ok",
+    )
+    .refused(&[(
+        "Bytes/xor(0x[7, 7], 0x[1, 2])",
+        "Bytes/xor(0x[7], 0x[1, 2])",
+    )])
+    .by_elaborator_in("/combined", |error| {
+        matches!(error, curios_elab::Error::UndischargedBound { .. })
+    });
+}
+
 // Runs past the fusion cap stay a concatenation, and two such values are compared by the bytes they spell, not by the node that holds them: `0x[..run, 0x01]` and `0x[..run, 0x02]` share 65 bytes and part at the last. Held one value, `merged` would carry a decided equality of the two to its negation. The control equates the run with the same bytes grouped otherwise.
 #[test]
 fn runs_past_the_fusion_cap_that_part_at_their_last_byte_are_two_values() {
@@ -229,19 +249,25 @@ fn two_runs_whose_sampled_bytes_agree_are_still_two_values() {
         "the two runs hash alike, which is the case the program puts",
     );
 
+    // Written out, since a run spelled past the fusion cap by anything but a literal is a concatenation and no one run.
+    let marked = format!("0x[0x00, 0x01{rest}]", rest = ", 0x00".repeat(98));
+
     control(
+        &fill!(
         r#"
         use /std/{Bytes, Nat, Byte, Eq}
         use /std/Bool/{True, Holds}
 
         let zeros : Bytes = Bytes/replicate(100, 0x00);
-        let marked : Bytes = Bytes/xor(zeros, 0x[..0x[0x00, 0x01], ..Bytes/replicate(98, 0x00)]);
+        let marked : Bytes = ${marked};
         let sum(z: Bytes) -> Nat => Bytes/fold(z, 0, (h: Byte, acc: Nat) => acc + Byte/to_nat(h));
 
         let conflated : Eq()(sum(zeros) + sum(marked), 1) = Eq/refl();
 
         /std/print(Nat/to_str(sum(zeros) + sum(marked)))
         "#,
+        marked
+        ),
         b"1",
     )
     .refused(&[

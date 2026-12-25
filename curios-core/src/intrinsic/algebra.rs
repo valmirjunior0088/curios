@@ -295,9 +295,6 @@ impl Intrinsic {
             | Intrinsic::BytesAppend { .. }
             | Intrinsic::BytesConcat { .. }
             | Intrinsic::BytesReplicate { .. }
-            | Intrinsic::BytesAnd { .. }
-            | Intrinsic::BytesOr { .. }
-            | Intrinsic::BytesXor { .. }
             | Intrinsic::ListType { .. }
             | Intrinsic::List { .. }
             | Intrinsic::ListLen { .. }

@@ -300,9 +300,7 @@ impl Semantics {
         }
     }
 
-    /// The behavior of a sequence operation. Indexing may trap out of bounds; slicing may trap and allocates a view; append, concat, build, replicate, and the pointwise combinations allocate; length and equality are total.
-    ///
-    /// The pointwise rows do not trap. Their one bound is that the operands share a length, and that is stated in the type and discharged before erasure — nothing survives to this stage that could fail it, so treating them as fallible would keep a dead-result elimination from removing one whose result nothing reads.
+    /// The behavior of a sequence operation. Indexing may trap out of bounds; slicing may trap and allocates a view; append, concat, build and replicate allocate; length and equality are total.
     pub fn sequence(operation: SequenceOp) -> LocalBehavior {
         match operation {
             SequenceOp::BytesGet
@@ -313,9 +311,6 @@ impl Semantics {
             SequenceOp::BytesAppend
             | SequenceOp::BytesConcat
             | SequenceOp::BytesReplicate
-            | SequenceOp::BytesAnd
-            | SequenceOp::BytesOr
-            | SequenceOp::BytesXor
             | SequenceOp::ListAppend
             | SequenceOp::ListConcat
             | SequenceOp::ListBuild
@@ -597,19 +592,6 @@ impl Semantics {
                     let count = run_within(usize::try_from(nat(0)?).ok(), allowance)?;
                     Constant::Bytes(Binary::replicate(byte(1)?, count))
                 }
-                // Two literals of different lengths decline to fold rather than answering, exactly as the Core reducer declines them: the length is the type's to hold and the checker's to enforce, and a folder that decided it here would be answering for a run that is neither operand's.
-                SequenceOp::BytesAnd => {
-                    let (left, right) = (bytes(0)?, bytes(1)?);
-                    (left.len() == right.len()).then(|| Constant::Bytes(left.and(right)))?
-                }
-                SequenceOp::BytesOr => {
-                    let (left, right) = (bytes(0)?, bytes(1)?);
-                    (left.len() == right.len()).then(|| Constant::Bytes(left.or(right)))?
-                }
-                SequenceOp::BytesXor => {
-                    let (left, right) = (bytes(0)?, bytes(1)?);
-                    (left.len() == right.len()).then(|| Constant::Bytes(left.xor(right)))?
-                }
                 SequenceOp::ListLen
                 | SequenceOp::ListGet
                 | SequenceOp::ListSlice
@@ -698,7 +680,7 @@ impl Semantics {
         }
     }
 
-    /// The part a sequence operation plays in its grain's free monoid, where it plays one. That monoid's identity is the empty sequence, and it does not commute. A packed run's pointwise operations need their operands' lengths to agree, and a list built from elements is the generators themselves, no product of sequences.
+    /// The part a sequence operation plays in its grain's free monoid, where it plays one. That monoid's identity is the empty sequence, and it does not commute. A list built from elements is the generators themselves, no product of sequences.
     pub fn free_monoid_part(operation: SequenceOp) -> Option<(SequenceGrain, FreeMonoidPart)> {
         match operation {
             SequenceOp::ListConcat => Some((SequenceGrain::List, FreeMonoidPart::Product)),
@@ -710,9 +692,6 @@ impl Semantics {
             | SequenceOp::BytesGet
             | SequenceOp::BytesSlice
             | SequenceOp::BytesReplicate
-            | SequenceOp::BytesAnd
-            | SequenceOp::BytesOr
-            | SequenceOp::BytesXor
             | SequenceOp::ListBuild
             | SequenceOp::ListLen
             | SequenceOp::ListGet

@@ -81,39 +81,6 @@ impl Binary {
         Self::from_bytes(bytes)
     }
 
-    /// The pointwise conjunction of two runs of one length.
-    pub fn and(&self, other: &Self) -> Self {
-        self.pointwise(other, |left, right| left & right)
-    }
-
-    /// The pointwise disjunction.
-    pub fn or(&self, other: &Self) -> Self {
-        self.pointwise(other, |left, right| left | right)
-    }
-
-    /// The pointwise difference.
-    pub fn xor(&self, other: &Self) -> Self {
-        self.pointwise(other, |left, right| left ^ right)
-    }
-
-    /// Two runs combined a byte at a time.
-    ///
-    /// Equal lengths are the caller's to establish rather than this function's to accommodate: `/sys` states the bound in the type and every reduction reaches here through it, so a mismatch is a broken invariant, not an input. Asserted rather than debug-asserted, because a pointwise result over two lengths is not a near miss but a run that is neither operand's, and it should say so where it breaks rather than downstream of a wrong length.
-    fn pointwise(&self, other: &Self, combine: impl Fn(u8, u8) -> u8) -> Self {
-        assert_eq!(
-            self.length, other.length,
-            "a pointwise operation needs two runs of one length"
-        );
-
-        Self::from_bytes(
-            self.as_bytes()
-                .iter()
-                .zip(other.as_bytes())
-                .map(|(left, right)| combine(*left, *right))
-                .collect::<Vec<_>>(),
-        )
-    }
-
     pub fn append_byte(&self, byte: u8) -> Self {
         let mut bytes = self.to_bytes();
         bytes.push(byte);

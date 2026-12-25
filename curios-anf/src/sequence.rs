@@ -20,12 +20,6 @@ pub enum SequenceOp {
     BytesConcat,
     /// `(count, element) -> bytes`: `count` copies of one element.
     BytesReplicate,
-    /// `(a, b) -> bytes`: the element-wise conjunction of two binaries of one length.
-    BytesAnd,
-    /// `(a, b) -> bytes`: the element-wise disjunction, as [`SequenceOp::BytesAnd`].
-    BytesOr,
-    /// `(a, b) -> bytes`: the element-wise difference, as [`SequenceOp::BytesAnd`].
-    BytesXor,
     /// `(elements…) -> list`: build a list from any number of elements.
     ListBuild,
     /// `(list) -> Nat`: the element count.
@@ -60,9 +54,6 @@ impl SequenceOp {
             | Self::BytesGet
             | Self::BytesAppend
             | Self::BytesReplicate
-            | Self::BytesAnd
-            | Self::BytesOr
-            | Self::BytesXor
             | Self::ListGet
             | Self::ListAppend => SequenceArity::Exactly(2),
             Self::BytesSlice | Self::ListSlice | Self::ListSet => SequenceArity::Exactly(3),

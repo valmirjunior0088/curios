@@ -1647,21 +1647,6 @@ fn operated_form<T: IntrinsicOperand>(
             implicits: vec![],
             explicits: vec![count, atom],
         },
-        Intrinsic::BytesAnd {
-            left,
-            right,
-            same_length,
-        } => bounded("Bytes/and", vec![], vec![left, right], same_length),
-        Intrinsic::BytesOr {
-            left,
-            right,
-            same_length,
-        } => bounded("Bytes/or", vec![], vec![left, right], same_length),
-        Intrinsic::BytesXor {
-            left,
-            right,
-            same_length,
-        } => bounded("Bytes/xor", vec![], vec![left, right], same_length),
         // A parameterized type former is applied as its `/sys` global is, `List(Nat)` and never `List Nat`: the same type reaches a report as the intrinsic node and as that global applied, and a reader shown the two spelled apart is told two types where there is one.
         Intrinsic::ListType(elem) => IntrinsicForm::Call {
             path: "List".into(),

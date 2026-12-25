@@ -358,21 +358,22 @@ fn the_proof_of_a_bound_is_not_run() {
     );
 }
 
-/// An operation that does not fold keeps the proof of its bound as it was written: a pointwise operation, the fold that rebuilds its node over a proof, hands it on unreduced.
+/// An operation that does not fold keeps the proof of its bound as it was written: a read and a window of a run nothing is known of each rebuild their node over the proof, handed on unreduced.
 #[test]
 fn an_operation_that_does_not_fold_keeps_its_proof_as_written() {
     let mut host = MachineHost::new(100_000);
-    let (left, right) = (binder(92, "left"), binder(93, "right"));
+    let (run, at) = (binder(92, "run"), binder(93, "at"));
     let stuck = [
-        Intrinsic::BytesAnd {
-            left: Term::free_var(&left),
-            right: Term::free_var(&right),
-            same_length: spinning(),
+        Intrinsic::BytesGet {
+            bytes: Term::free_var(&run),
+            index: Term::free_var(&at),
+            in_range: spinning(),
         },
-        Intrinsic::BytesXor {
-            left: Term::free_var(&left),
-            right: Term::free_var(&right),
-            same_length: spinning(),
+        Intrinsic::BytesSlice {
+            bytes: Term::free_var(&run),
+            start: Term::free_var(&at),
+            length: Term::free_var(&at),
+            within: spinning(),
         },
     ];
 

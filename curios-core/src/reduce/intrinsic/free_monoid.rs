@@ -1,4 +1,4 @@
-//! Reading a free-monoid value for the folds that take it apart: the pieces of a window over a value measured whole, the one run a closed value is, and one generator read out of a run or into one.
+//! Reading a free-monoid value for the folds that take it apart: the pieces of a window over a value measured whole, and one generator read out of a run or into one.
 //!
 //! **Two readers here stay one per carrier, for reasons that are not drift.** [`bytes_piece`] and [`list_piece`] differ in what they need from outside the value: [`bytes_piece`] needs nothing, while a `List`'s element type is a *term* [`FreeMonoid`] does not carry, and every narrowed piece has to restate it.
 
@@ -24,34 +24,6 @@ pub fn bytes_piece(piece: Piece<'_>) -> Term {
             _ => unreachable!("a window narrows literal runs alone"),
         },
     }
-}
-
-/// The one run a reduced `Bytes` value of `length` literal bytes is ([`FreeMonoid::literal_length`]): the value itself where it is one, and otherwise the runs of its concatenation, which [`crate::FUSION_CAP`] leaves standing, fused here. Charged by that length before a run is looked for, since a value that names one part twice at every level holds as many runs as it has paths.
-pub fn bytes_run(
-    reducer: &mut impl Reducer,
-    value: &Term,
-    length: &Natural,
-) -> Result<Binary, ReduceError> {
-    if let Subterm::Intrinsic(Intrinsic::Bytes(run)) = &**value {
-        return Ok(run.clone());
-    }
-    // A length past the word is charged as the longest the word holds, as every cost past it is.
-    charge_fused(reducer, u64::try_from(length).unwrap_or(u64::MAX))?;
-
-    let mut runs = Vec::new();
-    let mut pending = vec![value];
-    while let Some(part) = pending.pop() {
-        match &**part {
-            Subterm::Intrinsic(Intrinsic::Bytes(run)) => runs.push(run),
-            // Pushed in reverse, so they come back off left to right.
-            Subterm::Intrinsic(Intrinsic::BytesConcat { operands }) => {
-                pending.extend(operands.iter().rev());
-            }
-            _ => unreachable!("a value of a literal length is runs and their concatenations"),
-        }
-    }
-
-    Ok(Binary::concat(runs))
 }
 
 /// One run holding `runs` in order, charged before it is built.

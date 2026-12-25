@@ -250,7 +250,6 @@ fn every_intrinsic_holding_a_proof_reads_back_with_it() {
     const DIVISOR: &str =
         "g: (Nat) -> Nat, h: (m: Nat) -> Bool/Holds(g(m) != 0), n: Nat, m: Nat, z: Nat";
     const FINITE: &str = "g: (Nat) -> Flt, h: (m: Nat) -> Bool/Holds(Flt/lt(-inf.0, g(m)) && Flt/lt(g(m), +inf.0)), m: Nat";
-    const SAME: &str = "g: (Nat) -> Bytes, k: (Nat) -> Bytes, h: (m: Nat) -> Bool/Holds(Bytes/length(g(m)) == Bytes/length(k(m))), m: Nat, z: Bytes";
     // A statement's parameters, and the operation as a program writes it over them.
     let cases = [
         (DIVISOR.to_string(), "Nat/div(n, g(m), @h(m))"),
@@ -295,9 +294,6 @@ fn every_intrinsic_holding_a_proof_reads_back_with_it() {
             "g: (Nat) -> Bytes, h: (m: Nat) -> Bool/Holds(m + m <= Bytes/length(g(m))), m: Nat, z: Bytes".to_string(),
             "Bytes/slice(g(m), m, m, @h(m))",
         ),
-        (SAME.to_string(), "Bytes/and(g(m), k(m), @h(m))"),
-        (SAME.to_string(), "Bytes/or(g(m), k(m), @h(m))"),
-        (SAME.to_string(), "Bytes/xor(g(m), k(m), @h(m))"),
         (
             "g: (Nat) -> List(Nat), h: (m: Nat) -> Bool/Holds(m < List/length(g(m))), m: Nat, z: Nat".to_string(),
             "List/get(g(m), m, @h(m))",

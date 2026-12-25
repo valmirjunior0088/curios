@@ -884,18 +884,6 @@ impl<'a, 'b> ModuleEmitter<'a, 'b> {
             );
         }
 
-        if self.table.bytes_and_used() {
-            ropes.emit_pointwise_func(self.table.bytes_and_func(), curios_wasm::Instr::I32And);
-        }
-
-        if self.table.bytes_or_used() {
-            ropes.emit_pointwise_func(self.table.bytes_or_func(), curios_wasm::Instr::I32Or);
-        }
-
-        if self.table.bytes_xor_used() {
-            ropes.emit_pointwise_func(self.table.bytes_xor_func(), curios_wasm::Instr::I32Xor);
-        }
-
         if self.table.bytes_replicate_used() {
             ropes.emit_replicate_func(self.table.bytes_replicate_func());
         }
