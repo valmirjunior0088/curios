@@ -138,7 +138,7 @@ cd curios
 cargo xtask distribution build
 ```
 
-The resulting CLI is `target/release/curios`. The build has two stages — a slim runtime launcher, then the compiler that embeds it — and `cargo xtask distribution build` runs both in order. The documentation a release ships is built the same way: `cargo xtask docs build` renders the crates' own under `target/doc`. The standard library's pages come from the compiler itself: `curios document --std site` writes them under `site`, read off the prelude it embeds.
+The resulting CLI is `target/release/curios`. The build has three stages — a slim runtime launcher, the standard library made by the compiler's own front end, then the compiler that embeds both — and `cargo xtask distribution build` runs them in order. The documentation a release ships is built the same way: `cargo xtask docs build` renders the crates' own under `target/doc`. The standard library's pages come from the compiler itself: `curios document --std site` writes them under `site`, read off the prelude it embeds.
 
 ## Go deeper
 

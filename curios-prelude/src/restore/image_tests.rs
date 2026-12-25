@@ -82,7 +82,7 @@ fn a_place_in_the_image_is_spelled_by_its_sources_name() {
     });
 }
 
-/// `/sys` is supplied whole by the build script — no file is read and nothing precedes it — so its record says so, which is what keeps a source tree from ever claiming to be the one it came from.
+/// `/sys` is supplied whole by the maker — no file is read and nothing precedes it — so its record says so, which is what keeps a source tree from ever claiming to be the one it came from.
 #[test]
 fn the_sys_image_records_no_reads_and_no_predecessor() {
     let [sys, _] = records();

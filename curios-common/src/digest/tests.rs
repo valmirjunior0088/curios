@@ -123,3 +123,21 @@ fn a_part_whose_digest_does_not_read_is_no_absent_part() {
     assert_eq!(part_bytes(None), Some(None));
     assert_eq!(part_bytes(Some("not a digest")), None);
 }
+
+/// What was made from some files stands while each holds what it did: the first that does not is named, one that cannot be read any more among them.
+#[test]
+fn the_first_file_that_holds_something_else_is_the_one_named() {
+    let made_from =
+        ["one", "two", "three"].map(|text| (PathBuf::from(text), digest(text.as_bytes())));
+
+    let holding = |changed: &str, now: Option<&str>| {
+        first_changed(&made_from, |path| match path == Path::new(changed) {
+            true => now.map(|now| digest(now.as_bytes())),
+            false => Some(digest(path.as_os_str().as_encoded_bytes())),
+        })
+    };
+
+    assert_eq!(holding("two", Some("two")), None);
+    assert_eq!(holding("two", Some("three")), Some(Path::new("two")));
+    assert_eq!(holding("three", None), Some(Path::new("three")));
+}

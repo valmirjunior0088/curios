@@ -1004,7 +1004,6 @@ dependencies = [
  "curios-surface",
  "curios-unicode",
  "curios-unit",
- "toml",
 ]
 
 [[package]]

@@ -14,9 +14,9 @@ The compilation unit: what one unit hands its successors — one opaque artifact
 
 **Decision.** What a stored unit is — the `Record` of what it was compiled from, the framing that puts it ahead of the unit's index in one file, the reading of the two apart, the two halves an index is, the blobs it names and the pack they are kept in (`Pack`, `packed`, `repacked`) — is this crate's; what verifies a record, where an object is addressed and where its packs are kept stay in `curios-verdict` and `curios-package`.
 
-**Rationale.** Two producers write the format and neither may depend on the other: the cabinet files a unit from above the pipeline, and the prelude's build script images `/sys` and `/std` from below every cabinet. One statement below both lets the prelude image carry the record an object does, framing a certified unit as an object does, with one pack of its blobs beside it where an object has its address's packs.
+**Rationale.** Two producers write the format and neither may depend on the other: the cabinet files a unit from above the pipeline, and the program that makes the prelude images `/sys` and `/std` from below every cabinet. One statement below both lets the prelude image carry the record an object does, framing a certified unit as an object does, with one pack of its blobs beside it where an object has its address's packs.
 
-**Rejected.** A crate of its own for one struct and two functions; the prelude's crate depending on `curios-verdict`, which pulls the package layer and the pipeline under the prelude's build script.
+**Rejected.** A crate of its own for one struct and two functions; the prelude's crate depending on `curios-verdict`, which pulls the package layer and the pipeline beneath the prelude.
 
 ### A unit is certified by construction
 

@@ -2,7 +2,10 @@
 
 use {
     crate::*,
-    std::{collections::BTreeSet, fs},
+    std::{
+        collections::{BTreeMap, BTreeSet},
+        fs, iter,
+    },
     xtask::{Instruction, Item, Name, Piece, Step, Tool, Word, dotted, schedule, spelled},
 };
 
@@ -272,10 +275,138 @@ fn every_step_that_builds_no_product_shares_the_workspace_s_one_build() {
     for name in ["curios", "xboard", "xbench"] {
         assert_eq!(
             config["alias"][name].as_str(),
-            Some(format!("run --bin {name} --all-features --").as_str()),
+            Some(
+                format!("run --bin prelude --all-features -- run --bin {name} --all-features --")
+                    .as_str()
+            ),
             "`cargo {name}`"
         );
     }
+}
+
+/// Every command that compiles `curios-prelude` runs once the standard library's images are made: by `compiler prelude`, whose images its step consumes, or by the maker run ahead of it in the step, under the step's own flags. The crate refuses to compile on any others, so a step that forgot them fails on the first tree that holds none.
+///
+/// Two are excused by name, which go on past what they cannot compile and have the rest to say: behind the images they would be silent over a checker that does not compile, or that refuses the library, where they lint and document it all the same.
+#[test]
+fn every_step_that_builds_the_prelude_makes_its_images_first() {
+    let tree = tree();
+    let maker = vec!["compiler".to_string(), "prelude".to_string()];
+    let maker = tree.steps.iter().find(|step| step.name == maker).unwrap();
+    let [images] = maker.produces.as_slice() else {
+        panic!("`compiler prelude` files one thing: {:?}", maker.produces);
+    };
+    let mut held = 0;
+
+    for group in tree.groups.keys().filter(|name| name.len() == 1) {
+        let mut made = BTreeSet::new();
+        for (step, words) in commands_of(&tree, &group[0]) {
+            let named = |flag: &str| {
+                words
+                    .windows(2)
+                    .find(|pair| pair[0] == flag)
+                    .map(|pair| pair[1].as_str())
+            };
+            if named("--bin") == Some("prelude") {
+                made.insert(&step.name);
+                continue;
+            }
+            let builds = words.iter().any(|word| word == "--workspace")
+                || matches!(named("--bin"), Some("curios" | "xboard" | "xbench"))
+                || matches!(named("--package"), Some("curios" | "curios-js"));
+            if !builds {
+                continue;
+            }
+            held += 1;
+            if matches!(
+                dotted(&step.name).as_str(),
+                "compiler.lint.clippy" | "docs.build"
+            ) {
+                assert!(words.iter().any(|word| word == "--keep-going"), "{words:?}");
+                continue;
+            }
+            assert!(
+                step.consumes.contains(images) || made.contains(&step.name),
+                "{}: {words:?}",
+                dotted(&step.name)
+            );
+        }
+    }
+
+    assert!(held > 12, "{held} commands were read");
+}
+
+/// Each member of the workspace by its name, with the members its `[dependencies]` name and the ones its `[build-dependencies]` do, a `target` table's among them.
+fn members() -> BTreeMap<String, [BTreeSet<String>; 2]> {
+    let root = checkout().unwrap().root;
+    let workspace = MANIFEST.parse::<toml_edit::DocumentMut>().unwrap();
+    let manifests = workspace["workspace"]["members"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|member| {
+            let text = fs::read_to_string(root.join(member.as_str().unwrap()).join("Cargo.toml"));
+            let manifest = text.unwrap().parse::<toml_edit::DocumentMut>().unwrap();
+
+            (
+                manifest["package"]["name"].as_str().unwrap().to_string(),
+                manifest,
+            )
+        })
+        .collect::<BTreeMap<_, _>>();
+
+    manifests
+        .iter()
+        .map(|(name, manifest)| {
+            let named = ["dependencies", "build-dependencies"].map(|table| {
+                let targets = manifest
+                    .get("target")
+                    .and_then(|targets| targets.as_table_like())
+                    .into_iter()
+                    .flat_map(|targets| targets.iter().map(|(_, target)| target));
+
+                iter::once(manifest.as_item())
+                    .chain(targets)
+                    .filter_map(|holder| holder.get(table)?.as_table_like())
+                    .flat_map(|rows| rows.iter().map(|(row, _)| row.to_string()))
+                    .filter(|row| manifests.contains_key(row))
+                    .collect()
+            });
+
+            (name.clone(), named)
+        })
+        .collect()
+}
+
+/// No build script of the workspace links the front end, which `curios-core` is the foot of. Cargo resolves a script's dependencies apart from the program's, and keeps apart again what Clippy's wrapper compiles, so a script that reached it would compile the whole front end a second time in every build and a third in every lint.
+#[test]
+fn no_build_script_links_the_front_end() {
+    let members = members();
+    let reached = |from: &BTreeSet<String>| {
+        let mut reached = from.clone();
+        let mut pending = from.iter().cloned().collect::<Vec<_>>();
+        while let Some(name) = pending.pop() {
+            for next in members[&name].iter().flatten() {
+                if reached.insert(next.clone()) {
+                    pending.push(next.clone());
+                }
+            }
+        }
+
+        reached
+    };
+
+    for (name, [_, build]) in &members {
+        let reached = reached(build);
+        assert!(
+            !reached.contains("curios-core"),
+            "`{name}`'s build script links {reached:?}"
+        );
+    }
+
+    // The walk finds the front end where it is linked, and the script that once linked it still takes crates of ours.
+    let [library, _] = &members["curios-prelude-build"];
+    let [_, script] = &members["curios-prelude"];
+    assert!(reached(library).contains("curios-core") && !script.is_empty());
 }
 
 /// A lint goes on past a crate that fails, so one run reports every crate's errors rather than the first's.

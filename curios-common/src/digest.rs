@@ -8,7 +8,12 @@ mod tests;
 use {
     curios_archive::Bytes,
     sha2::Sha256,
-    std::{fmt, hash::Hasher, io},
+    std::{
+        fmt,
+        hash::Hasher,
+        io,
+        path::{Path, PathBuf},
+    },
 };
 
 /// The digest of `bytes`, for a caller checking one thing against a record of it.
@@ -42,6 +47,19 @@ impl io::Write for Unframed {
     fn flush(&mut self) -> io::Result<()> {
         Ok(())
     }
+}
+
+/// The first of `files`, each beside the digest of what it held when something was made from it, that no longer holds that; `None` where each still does, so what was made stands.
+///
+/// `held` answers the digest of what a file holds now, and nothing for one that cannot be read: a file that has since vanished is a change like any other.
+pub fn first_changed(
+    files: &[(PathBuf, String)],
+    held: impl Fn(&Path) -> Option<String>,
+) -> Option<&Path> {
+    files
+        .iter()
+        .find(|(path, recorded)| held(path).as_ref() != Some(recorded))
+        .map(|(path, _)| path.as_path())
 }
 
 /// The digest of some bytes as its thirty-two bytes, for a caller that keeps many and compares them: what [`digest`] spells in hex, and what a cabinet names a blob by.

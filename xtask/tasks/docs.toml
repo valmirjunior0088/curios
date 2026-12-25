@@ -10,6 +10,7 @@ scripts.links = "xtask/tasks/docs/links.sh"
 [build]
 what = "Build the workspace's Rust documentation, over private items and every feature; alone runs rustdoc, where a broken intra-doc link fails"
 # Private items, because these crates state their invariants on `pub(crate)` ones; past a crate that fails, so one run reports every crate's broken links. `target/doc/` has no landing page of its own, and the redirect written there is what makes it a site.
+# Not behind the library's images, as `compiler lint clippy` is not: every crate beneath them is documented where they cannot be made.
 consumes = [".compiler.launcher.produces.binary"]
 run = [
     ["cargo", "doc", "--workspace", "--no-deps", "--document-private-items", "--all-features", "--keep-going"],

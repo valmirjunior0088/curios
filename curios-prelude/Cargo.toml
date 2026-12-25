@@ -11,7 +11,7 @@ workspace = true
 
 [features]
 # `test_support`: the scope a root is certified over and the items the roots hold, which this crate's suites and the bench's measurements of the prelude read. A feature rather than `#[cfg(test)]` because that cfg is set only while this crate is its own test harness. **Never add this to `default`.**
-test-support = ["dep:curios-cert", "dep:curios-core", "curios-prelude-build/test-support"]
+test-support = ["dep:curios-cert", "dep:curios-core"]
 
 [dependencies]
 curios-archive = { workspace = true }
@@ -23,10 +23,9 @@ curios-unit = { workspace = true }
 curios-cert = { workspace = true, optional = true }
 curios-core = { workspace = true, optional = true }
 
-# The prelude's one build: `/sys` and `/std` lowered, elaborated, certified and erased by `curios-prelude-build`, each root imaged as the certified unit the crate restores. `curios-package` names the manifest beside `/std`, which the script watches.
+# The digests the script holds the images and their sources to, and nothing of the front end that makes them, which would be compiled again for the script and once more for Clippy.
 [build-dependencies]
-curios-prelude-build = { workspace = true }
-curios-package = { workspace = true }
+curios-common = { workspace = true }
 
 # The library's claims compile through the whole pipeline and run under the mock host, so its suite depends on the compiler the library is a part of. Cargo admits the cycle because it runs through a dev-dependency, and the build script, which reads its build-dependencies alone, never sees it.
 [dev-dependencies]

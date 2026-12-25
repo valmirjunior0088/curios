@@ -22,14 +22,14 @@ cargo xtask profile query --sql "select count(*) as calls from slice where name 
 
 The task files fetch `trace_processor_shell` at Perfetto's v58.2, the release whose schema the recorder's messages are generated from, which a test holds it to. It reads a stream cut inside a packet as the test decoder does, up to its last whole packet, the cut one dropped without a word, and a span the dropped packet would have ended left unfinished.
 
-The prelude is built by a build script, the compiler run over the standard library, and a build script takes no flag, so it records nothing. Its work is a crate's, `curios-prelude-build`, which a measurement of the bench's, `prelude_build_measurements`, takes again under the recorder. `cargo xbench sit` takes it once and writes the trace of that taking where it is told, which a query asks as it asks any:
+The prelude is made by a program of its own, the compiler run over the standard library, which every step runs for the images and which records nothing. Its work is a crate's, `curios-prelude-build`, which a measurement of the bench's, `prelude_build_measurements`, takes again under the recorder. `cargo xbench sit` takes it once and writes the trace of that taking where it is told, which a query asks as it asks any:
 
 ```sh
 cargo xbench sit prelude_build_measurements --profile prelude.pftrace
 cargo xtask profile query --stream prelude.pftrace
 ```
 
-The stream holds each root's lowering, elaboration, certification and erasure. The measurement is the bench's rather than a program of the build's crate because the prelude's image key reads every crate that crate's tables reach, and a recorder among them would elaborate `/std` again at every edit to it.
+The stream holds each root's lowering, elaboration, certification and erasure. The measurement is the bench's rather than a program of the build's crate because an edit to a crate that crate links makes the prelude again, and a recorder among them would elaborate `/std` at every edit to it.
 
 ## Design
 

@@ -8,22 +8,13 @@ description = "The fixed prelude's build: /std as authored, the /sys roster, and
 [lints]
 workspace = true
 
-# What the work needs: this crate is `curios-prelude`'s build-dependency alone, so none of it reaches a crate above the prelude, and no recorder reaches the prelude's image key.
-[features]
-# The test support of every crate this one stands on, which `curios-prelude`'s own asks for: its build script and its suites then ask those crates alike, and each is compiled for the script once.
-test-support = [
-    "curios-cert/test-support",
-    "curios-common/test-support",
-    "curios-core/test-support",
-    "curios-elab/test-support",
-    "curios-erase/test-support",
-    "curios-module/test-support",
-    "curios-num/test-support",
-    "curios-package/test-support",
-    "curios-unicode/test-support",
-    "curios-unit/test-support",
-]
+# The program that makes the images where the ones the checkout keeps are of another state of their sources, by the name the steps and the aliases run it by. Its work is the library's, whose suite holds it: a harness of its own would link the whole front end again for no test.
+[[bin]]
+name = "prelude"
+path = "src/main.rs"
+test = false
 
+# What the work needs. None of it reaches a crate above the prelude, which embeds what the program files and links nothing of this crate, and no recorder is among it, since an edit to a crate the program links makes the images again.
 [dependencies]
 curios-abi = { workspace = true }
 curios-num = { workspace = true }
@@ -39,11 +30,9 @@ curios-module = { workspace = true }
 curios-surface = { workspace = true }
 curios-unit = { workspace = true }
 curios-common = { workspace = true }
-# The images' key reads the crates the build links off the manifests.
-toml = { workspace = true }
 
 [dev-dependencies]
 # `curios_module::test_support::unresolved`, the refusal the roster's suite reads off what a lowering filed as resolving to nothing.
 curios-module = { workspace = true, features = ["test-support"] }
-# The temporary directories the images' suite writes its workspaces in.
+# The temporary directories the maker's suites write their workspaces in.
 curios-common = { workspace = true, features = ["test-support"] }

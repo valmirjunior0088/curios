@@ -85,7 +85,9 @@ mod recurse;
 pub use recurse::{grown, recurse};
 
 mod digest;
-pub use digest::{Blob, Digest, Fingerprint, Member, Unfed, digest, digest_from, part_bytes};
+pub use digest::{
+    Blob, Digest, Fingerprint, Member, Unfed, digest, digest_from, first_changed, part_bytes,
+};
 
 mod recorded;
 pub use recorded::{Filed, Recorded, Records};

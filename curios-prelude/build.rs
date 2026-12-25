@@ -1,110 +1,111 @@
-//! The fixed prelude's build, as Cargo runs it: the work is `curios-prelude-build`'s `compile`, filed where the library that embeds the images reads them, and done once a state of the sources the build links, a run under any other configuration of the same state copying them from the images the checkout keeps (`curios_prelude_build::Images`).
+//! Hands the library the prelude's images to embed, where they are of the sources as they stand, and refuses the build where they are not.
 //!
-//! The compiled crate is the verdict: the build panics on the first refusal of any stage, the certifier's among them, and images are filed only once the work is done, so the crate compiles only if the certifier accepted the whole prelude, and nothing can reach the prelude except through a crate that compiled.
+//! `curios-prelude-build`'s `prelude` makes them, as a program Cargo builds of the libraries the compiler is built of. This script makes none and links nothing of the compiler, whose front half would be compiled again for it, and once more for Clippy. What it asks is what the maker asks: whether every file on the images' list still holds what the list says, the images among them.
 
 use {
-    curios_package::MANIFEST,
-    curios_prelude_build::{
-        Built, Images, Settled, compile, image_files, key, prelude_roots, std_directory,
-    },
+    curios_common::{digest, first_changed},
     std::{
         env,
+        fs::{self, File},
         path::{Path, PathBuf},
-        process::Command,
     },
 };
 
-/// The flags Cargo hands the compiler beside a profile's, as it shows them to a build script: part of how the script was built, which the images' key holds.
+/// The flags Cargo hands the compiler beside a profile's, as it shows them to a build script: they name the directory the maker they were handed to files its images in.
 const FLAGS: &str = "CARGO_ENCODED_RUSTFLAGS";
 
 fn main() {
-    // `curios-prelude-build`, the work, is a build-dependency, so an edit of it runs this script again as an edit of any crate it links does.
     println!("cargo:rerun-if-changed=build.rs");
     println!("cargo:rerun-if-env-changed={FLAGS}");
 
-    // The restorer includes each root's image, pack and documentation record by the names the build files them under, and names each root by its word, every one read off what the prelude's build answers, by the root's place in the fold, so the restorer spells none of them.
-    let mut files = Vec::new();
-    for (place, root) in prelude_roots().into_iter().enumerate() {
-        let [image, pack, documentation] = image_files(root);
-        println!("cargo:rustc-env=CURIOS_PRELUDE_ROOT_{place}={root}");
-        println!("cargo:rustc-env=CURIOS_PRELUDE_IMAGE_{place}={image}");
-        println!("cargo:rustc-env=CURIOS_PRELUDE_PACK_{place}={pack}");
-        println!("cargo:rustc-env=CURIOS_PRELUDE_DOCUMENTATION_{place}={documentation}");
-        files.extend([image, pack, documentation]);
+    if let Err(refusal) = taken() {
+        // `cargo::error` needs the *two*-colon form: `cargo:error` is an unknown metadata key, discarded without a word.
+        println!(
+            "cargo::error=the standard library's images {refusal}: run `cargo xtask compiler prelude`, or a program by `cargo curios`, which makes them first"
+        );
     }
+}
 
-    // Filed under `OUT_DIR`, where Cargo keeps a build script's outputs, because the library that includes them is their one reader: nothing outside the build opens an image.
-    let out = PathBuf::from(
-        env::var_os("OUT_DIR").expect("Cargo runs a build script with `OUT_DIR` set"),
-    );
-    let prelude = PathBuf::from(
-        env::var_os("CARGO_MANIFEST_DIR")
-            .expect("Cargo runs a build script with `CARGO_MANIFEST_DIR` set"),
-    );
+/// Copy the images into `OUT_DIR` and name each for the library, or say what stands against it.
+fn taken() -> Result<(), String> {
+    let asked = |name: &str| {
+        env::var_os(name).unwrap_or_else(|| panic!("Cargo runs a build script with `{name}` set"))
+    };
+    let prelude = PathBuf::from(asked("CARGO_MANIFEST_DIR"));
     let workspace = prelude
         .parent()
         .expect("the prelude's crate sits at the workspace's root");
-    let images = prelude.join(".artifacts");
-    // Held until the images are in `out` and filed: a unit of another profile may run beside this one, and it waits for these images rather than making its own.
-    let kept = Images::open(images.clone());
-    let rustc = rustc_identity();
-    let flags = env::var(FLAGS).unwrap_or_default();
-    let built = Built::here(&rustc, &flags);
-    let state = key(workspace, &prelude, &built);
+    let filed = Path::new(".artifacts").join(digest(asked(FLAGS).as_encoded_bytes()));
+    let directory = prelude.join(&filed);
+    let out = PathBuf::from(asked("OUT_DIR"));
+    let list = directory.join("list");
+    // Cargo is told to watch each file by its path from this crate, where it looks for one that is not absolute. It keeps what it is told in the target directory, and a checkout that took its own from another, or shares it, would go on watching the other's files by their whole paths.
+    println!("cargo:rerun-if-changed={}", filed.join("list").display());
 
-    // Every configuration takes the kept images where they are its state's and it built this script as the run that made them did, whatever else its profile says, since the same sources built alike make the same bytes.
-    let reads = match kept.reuse(&state, &out) {
-        Some(reads) => {
-            println!("the prelude's images reused from {}", images.display());
-            reads
-        }
-        None => {
-            let reads = made(&out);
-            let again = key(workspace, &prelude, &built);
-            match kept.settle(&state, &again, &out, &files, &reads) {
-                Settled::Filed => {
-                    println!("the prelude's images filed in {}", images.display())
-                }
-                Settled::Moved => println!(
-                    "cargo:warning=a source the prelude's build links changed while it ran, so its images are not filed"
-                ),
-            }
-            reads
-        }
-    };
+    // Held until the images are in `out`: a maker at work holds it alone, and what it makes is waited for.
+    let lock = directory.join("lock");
+    let _held = File::options()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(&lock)
+        .and_then(|lock| lock.lock_shared().map(|()| lock))
+        .map_err(|_| "are not made".to_owned())?;
+    let text = fs::read_to_string(&list).map_err(|_| "are not made".to_owned())?;
+    // Its last line says that it ends, so one cut short, or empty, is none.
+    let listed = text
+        .strip_suffix("\nend\n")
+        .and_then(|files| {
+            files
+                .lines()
+                .map(|line| {
+                    let (digest, path) = line.split_once(' ')?;
 
-    // Each file the lowering read, rather than the directory: the read set is closed — a module joins `/std` only through a `mod` in a header that is itself a read, so the edit that adds a file changes a file already watched, and the rerun then records the new one. Watching the directory would also rerun this build for anything else written under it, and a question asked about a `/std` module writes its cabinet's memo there. The kept images name each under `std/`, so images taken from another checkout watch this one's.
-    let std = std_directory();
-    for read in &reads {
-        println!("cargo:rerun-if-changed={}", std.join(read).display());
+                    Some((PathBuf::from(path), digest.to_owned()))
+                })
+                .collect::<Option<Vec<_>>>()
+        })
+        .ok_or("have no list that can be read")?;
+    // Every file on it, an image among them, so an edit of any runs this again and is refused.
+    for (path, _) in &listed {
+        println!(
+            "cargo:rerun-if-changed={}",
+            Path::new("..").join(path).display()
+        );
     }
 
-    // The library's manifest is read beside its files, as a package's is: what it names, describes and says its modules answer is part of what the unit is made from.
-    println!("cargo:rerun-if-changed={}", std.join(MANIFEST).display());
-}
+    let held = |path: &Path| Some(digest(&fs::read(workspace.join(path)).ok()?));
+    if let Some(changed) = first_changed(&listed, held) {
+        return Err(format!("were made before `{}` changed", changed.display()));
+    }
 
-/// Make the prelude's images in `out`, answering the files the lowering read, named under `std/`.
-fn made(out: &Path) -> Vec<PathBuf> {
-    let std = std_directory();
-    compile(out)
-        .into_iter()
-        .map(|path| {
-            path.strip_prefix(&std)
-                .unwrap_or_else(|_| panic!("{} is not under {}", path.display(), std.display()))
-                .to_path_buf()
-        })
-        .collect()
-}
+    // The images are the files listed from their own directory, three a root in the order of the fold: its unit, its pack and its documentation record. The library includes each by the name given here and names each root by its unit's, so it spells none of them.
+    let images = listed
+        .iter()
+        .map(|(path, _)| workspace.join(path))
+        .filter(|path| path.starts_with(&directory))
+        .collect::<Vec<_>>();
+    for (place, root) in images.chunks(3).enumerate() {
+        for (image, part) in root.iter().zip(["IMAGE", "PACK", "DOCUMENTATION"]) {
+            let name = image
+                .file_name()
+                .expect("an image is a file of its directory");
+            fs::copy(image, out.join(name))
+                .map_err(|error| format!("cannot be copied, {}: {error}", image.display()))?;
+            println!(
+                "cargo:rustc-env=CURIOS_PRELUDE_{part}_{place}={}",
+                name.display()
+            );
+        }
+        println!(
+            "cargo:rustc-env=CURIOS_PRELUDE_ROOT_{place}={}",
+            root[0]
+                .file_stem()
+                .expect("a root's unit is named by it")
+                .display()
+        );
+    }
 
-/// What the compiler Cargo builds with says of itself, `rustc -vV`: its release, its commit and its host. Where the probe fails, the compiler's name, so an unidentified compiler reads a key of its own rather than another's.
-fn rustc_identity() -> String {
-    let rustc = env::var("RUSTC").unwrap_or_else(|_| "rustc".to_owned());
-
-    Command::new(&rustc)
-        .arg("-vV")
-        .output()
-        .ok()
-        .filter(|probe| probe.status.success())
-        .and_then(|probe| String::from_utf8(probe.stdout).ok())
-        .unwrap_or_else(|| format!("unidentified {rustc}"))
+    Ok(())
 }

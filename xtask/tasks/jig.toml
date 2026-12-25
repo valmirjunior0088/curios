@@ -14,8 +14,8 @@ run = [
 
 [test]
 what = "Run the jig's tests out of the workspace's one build: these task files held to the command line and the check workflow, the runner's own, the bench's and the board's"
-# The workspace's build is `curios`'s too, which embeds the launcher.
-consumes = [".compiler.launcher.produces.binary"]
+# The workspace's build is `curios`'s too, which embeds the launcher and the library's images.
+consumes = [".compiler.launcher.produces.binary", ".compiler.prelude.produces.images"]
 run = [
     ["{.tools.cargo-nextest}", "nextest", "run", "--workspace", "--all-targets", "--all-features", "--no-fail-fast", "--filterset", "package(x*)"],
 ]

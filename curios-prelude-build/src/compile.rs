@@ -1,6 +1,6 @@
 //! The fixed prelude's build: `/sys` and `/std` lowered, elaborated, certified and erased through the certifier that certified them, each imaged as the certified unit the compiler restores.
 //!
-//! Two programs run it. `curios-prelude`'s build script is the one Cargo runs, into that crate's `OUT_DIR`; the bench's `prelude_build_measurements` runs the same work under a recorder for whoever asks, into a directory of its own.
+//! Two programs run it. This crate's own, `prelude`, makes the images the compiler embeds; the bench's `prelude_build_measurements` runs the same work under a recorder for whoever asks, into a directory of its own.
 
 use {
     crate::{std_source, sys_source},
@@ -41,8 +41,8 @@ pub fn image_files(root: &str) -> [String; 3] {
     ]
 }
 
-/// Compile the prelude's two roots and file their images, each with its documentation record, in `out`. Answers each source file the lowering of `/std` read: what a build that ran this is run again for.
-pub fn compile(out: &Path) -> Vec<PathBuf> {
+/// Compile the prelude's two roots and file their images, each with its documentation record, in `out`, once both are certified and erased. Answers each source file the lowering of `/std` read, beside the digest of the text it read there: what the images are made of. The set is closed, a module joining `/std` only through a `mod` in a header that is itself a read, so the edit that adds a file changes one already in it.
+pub fn compile(out: &Path) -> Vec<(PathBuf, String)> {
     let sys_modules = sys_source();
     let std_modules = std_source();
     let [sys_root, std_root] = prelude_roots();
@@ -82,7 +82,7 @@ pub fn compile(out: &Path) -> Vec<PathBuf> {
     std_modules
         .reads()
         .into_iter()
-        .map(|(path, _)| path)
+        .map(|(path, source)| (path, digest(source.text().as_bytes())))
         .collect()
 }
 
@@ -223,8 +223,8 @@ fn unit(
     // `anf` is deliberately not included: an erased form is flat, index-addressed arenas with no shared pointers to collapse, and it already interns its constants by value.
     let sharing = Sharing::new();
     let core = core.shared(&sharing);
-    // Plain stdout, not `cargo:warning=`: this is a metric nobody acts on during a build, and a line that shouts on every build of every consumer teaches readers to skim `warning:` — which is the habit that loses a real one later. Cargo captures it to `target/<profile>/build/<pkg>-<hash>/output`, where `-vv` or a reader who went looking will find it.
-    println!(
+    // On standard error, as every line this walk says of itself: the program that runs it hands standard output to the one that runs next.
+    eprintln!(
         "/{root} hash-consed to {} distinct structures",
         sharing.structures()
     );
@@ -278,8 +278,8 @@ fn certified(
             );
         }
     };
-    // Plain stdout rather than `cargo:warning=`, as for the hash-consing metric — and because the verdict is not this line. The panic above is: a refusal fails the build, so a build that finished has certified. What this adds is the count, which changes only when the prelude does.
-    println!(
+    // The verdict is not this line but the panic above, since a refusal ends the walk before an image is written. What this adds is the count, which changes only when the prelude does.
+    eprintln!(
         "/{root} certified: {} items accepted by the certifier",
         core.items.len()
     );
@@ -325,7 +325,7 @@ fn certified(
 
 /// Serialize one certified unit, as the fixed prelude images one ([`Unit::imaged`]), to the first of `root`'s [`image_files`], framed as a stored unit is — its record, of `reads` and of what each root before it contained, `after`, ahead of its index — and the blobs its index names to the second, one pack as a cabinet keeps beside an object's unit file, serializing the unit twice and refusing a serializer that does not agree with itself. Hands back the digest of the unit's index, which is what the next root's record names it by.
 ///
-/// The image carries no version and is no stable interchange format: it is made again, or taken from the images the checkout keeps under the same key (`images.rs`), whenever what the build links changes — the sources, this script, or any crate whose representation it serializes — so two incompatible images can never meet, and a schema beside the bytes could only ever compare one state of the sources against itself.
+/// The image carries no version and is no stable interchange format: it is made again whenever a file it was made from changes — the sources, this module, or any crate whose representation it serializes — so two incompatible images can never meet, and a schema beside the bytes could only ever compare one state of the sources against itself.
 ///
 /// The record is the compiler's own account of the tree the root was built from: each file by the name the package `std` gives it, with the digest of its text, the same bytes wherever the tree stood. A checkout claiming `/std` holds the tree the archive came from exactly when its files hold those texts.
 fn write_image(
@@ -362,7 +362,7 @@ fn write_image(
 
     let [image_file, pack_file, _] = image_files(root);
     let path = directory.join(image_file);
-    println!(
+    eprintln!(
         "/{root} archived to {} bytes, its blobs to {}",
         first.index().len(),
         blobs.len()
@@ -392,7 +392,7 @@ fn write_documentation(directory: &Path, root: &str, record: &Documentation) {
 
     let [_, _, file] = image_files(root);
     let path = directory.join(file);
-    println!("/{root} documentation archived to {} bytes", first.len());
+    eprintln!("/{root} documentation archived to {} bytes", first.len());
     fs::write(&path, &first)
         .unwrap_or_else(|error| panic!("failed to write {}: {error}", path.display()));
 }

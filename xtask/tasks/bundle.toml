@@ -2,6 +2,8 @@ what = "The browser bundle"
 
 [build]
 what = "Build the browser bundle for wasm32-unknown-unknown, generate its bindings and set its entry beside them"
+# Built under no flag of its own, so the images it embeds are the ones every step but the release takes: what they are taken by names no profile and no target.
+consumes = [".compiler.prelude.produces.images"]
 produces.bindings = "curios-js/.artifacts/wasm32-unknown-unknown"
 run = [
     ["cargo", "build", "--release", "--package", "curios-js", "--target", "wasm32-unknown-unknown", "--keep-going"],

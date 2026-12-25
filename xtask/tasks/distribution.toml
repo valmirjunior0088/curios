@@ -4,9 +4,14 @@ remapped = ["--remap-path-prefix={!cargo_target_dir}=target", "--remap-path-pref
 
 [build]
 what = "Build the compiler as it is released, the one build of it with no crate's test support, which alone refuses what only that support reads or carries; handing rustc the target directory, Cargo's home and the toolchain's root remapped, so no directory of the machine it is built on is in it"
+# The images are made first by the front end built under the same flags, which are part of the state they are of.
 consumes = [".compiler.launcher.produces.binary"]
 produces.binary = "{!cargo_target_dir}/release/curios"
 run = [
+    {
+        env = { CARGO_ENCODED_RUSTFLAGS = "{.distribution.remapped[\u001F]}" },
+        do = ["cargo", "run", "--release", "--package", "curios-prelude-build", "--bin", "prelude"],
+    },
     {
         env = { CARGO_ENCODED_RUSTFLAGS = "{.distribution.remapped[\u001F]}" },
         do = ["cargo", "build", "--release", "--package", "curios", "--keep-going"],

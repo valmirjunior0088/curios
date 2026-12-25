@@ -22,6 +22,7 @@ use {
     crate::{Opened, Packs, entry_address, keep, mounted_address, opened, replace, set_aside},
     curios_common::{
         Blob, Candidates, Digest, Facet, Qualifier, Source, SourceName, candidate_prefix, digest,
+        first_changed,
     },
     curios_module::{Compiled, Overlay, PackageRoot, UnitSource},
     curios_package::{Cabinet, Unidentified, compiler},
@@ -664,7 +665,7 @@ impl Verdicts {
             contents(&reach(source, before), before).ok_or_else(|| skipped(AFTER_UNPLACED))?
         };
 
-        // The rule a stored unit is checked against, at the second seam a unit is written — the first being the prelude's build script. An identity meaningful only in the compilation that made it has no safe direction to degrade in: restored beside a unit whose own counters hand out the same index, it aliases silently rather than failing, which admits. Storing nothing is always safe, so a unit that would carry one is skipped rather than refused: the compilation it came from is correct, and only the record is withheld.
+        // The rule a stored unit is checked against, at the second seam a unit is written — the first being the program that makes the prelude's images. An identity meaningful only in the compilation that made it has no safe direction to degrade in: restored beside a unit whose own counters hand out the same index, it aliases silently rather than failing, which admits. Storing nothing is always safe, so a unit that would carry one is skipped rather than refused: the compilation it came from is correct, and only the record is withheld.
         curios_core::validate_stored_identities(unit.core(), unit.mounts()).map_err(|carried| {
             skipped(format_args!(
                 "no other compilation could read it: {carried}"
@@ -869,10 +870,11 @@ fn intact(contained: &str, index: &[u8]) -> bool {
 ///
 /// A file that has since vanished, changed, or become unreadable is a disagreement like any other.
 pub fn unchanged(reads: &[(PathBuf, String)], overlay: Option<&Overlay>) -> bool {
-    reads.iter().all(
-        |(path, recorded)| match overlay.and_then(|overlay| overlay.get(path)) {
-            Some(text) => &digest(text.as_bytes()) == recorded,
-            None => fs::read(path).is_ok_and(|bytes| &digest(&bytes) == recorded),
-        },
-    )
+    first_changed(reads, |path| {
+        match overlay.and_then(|overlay| overlay.get(path)) {
+            Some(text) => Some(digest(text.as_bytes())),
+            None => fs::read(path).ok().map(|bytes| digest(&bytes)),
+        }
+    })
+    .is_none()
 }

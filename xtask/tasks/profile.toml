@@ -11,7 +11,7 @@ sql.else = "select s.name, count(*) as calls, round(sum(s.dur - coalesce((select
 [debug]
 what = "Run one program under a recorder with the compiler in debug, the build iterating already has, so a question asked of a change costs the change; then ask what it filed"
 # The question is a pass of its own over the filed stream: a stream is worth reading exactly when the run did not finish, and such a run never reaches its last step.
-consumes = [".compiler.launcher.produces.binary"]
+consumes = [".compiler.launcher.produces.binary", ".compiler.prelude.produces.images"]
 run = [
     ["cargo", "run", "--bin", "curios", "--all-features", "--", "--profile", "{.profile.stream}", "run", "{.profile.program}"],
     ["{.tools.trace_processor_shell}", "--query-string", "{.profile.sql}", "{.profile.stream}"],
@@ -19,7 +19,7 @@ run = [
 
 [release]
 what = "Run one program under a recorder with the compiler in release, the shipped compiler's, whose timings a specification quotes; then ask what it filed"
-consumes = [".compiler.launcher.produces.binary"]
+consumes = [".compiler.launcher.produces.binary", ".compiler.prelude.produces.images"]
 run = [
     ["cargo", "run", "--release", "--package", "curios", "--", "--profile", "{.profile.stream}", "run", "{.profile.program}"],
     ["{.tools.trace_processor_shell}", "--query-string", "{.profile.sql}", "{.profile.stream}"],

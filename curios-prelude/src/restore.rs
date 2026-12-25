@@ -1,4 +1,4 @@
-//! One-time validation and per-thread restoration of the generated images: two units, `/sys` then `/std`, each framed by the build script as the cabinet frames a unit — a record of what the root was compiled from, ahead of the index of the certified [`Unit`] — beside one pack of the blobs the index names, as a cabinet keeps them beside an object.
+//! One-time validation and per-thread restoration of the generated images: two units, `/sys` then `/std`, each framed by the maker as the cabinet frames a unit — a record of what the root was compiled from, ahead of the index of the certified [`Unit`] — beside one pack of the blobs the index names, as a cabinet keeps them beside an object.
 
 use {
     curios_archive::{Bytes, parted},
@@ -11,7 +11,7 @@ use {
 
 // Every image is a `static`, never a `const`: the crate's metadata, kept beside its `rlib` and again inside it, holds a `const`'s value several times over and a `static`'s bytes once, and a workspace builds this crate once for each set of features it meets.
 //
-// From `OUT_DIR`, where the build script files them, by the names it sets for each root's place in the fold (`curios_prelude_build::image_files`).
+// From `OUT_DIR`, where the build script copies them, by the names it sets for each root's place in the fold (`curios_prelude_build::image_files`).
 //
 // Two images rather than one paired file, because each is framed as a unit the cabinet keeps is: a pair would be a second framing beside the one `curios-unit` defines, and the fold that consumes these wants them separately anyway.
 static SYS_BYTES: &[u8] = include_bytes!(concat!(
@@ -45,7 +45,7 @@ static DOCUMENTATION: [&[u8]; 2] = [
     )),
 ];
 
-/// The prelude's roots in dependency order, as the build script folded them, each by the word the build script names it by (`curios_prelude_build::prelude_roots`): `/sys` is lowered against nothing and `/std` against `/sys`, so restoring them in any other order would hand a successor a scope its own names were never resolved in.
+/// The prelude's roots in dependency order, as the maker folded them, each by the word the build script names it by (`curios_prelude_build::prelude_roots`): `/sys` is lowered against nothing and `/std` against `/sys`, so restoring them in any other order would hand a successor a scope its own names were never resolved in.
 static ROOTS: [(&str, &[u8], &[u8]); 2] = [
     (env!("CURIOS_PRELUDE_ROOT_0"), SYS_BYTES, SYS_PACK),
     (env!("CURIOS_PRELUDE_ROOT_1"), STD_BYTES, STD_PACK),
@@ -68,7 +68,7 @@ fn validate_archives() -> [Validated; 2] {
 
 /// Validate through the zero-copy view — bytecheck for structural validity — without deserializing the image, whose full restoration is per-thread and on demand. The image is framed as a stored unit is, so it is split at the one framing `curios-unit` states before its unit is checked.
 ///
-/// There is deliberately no content-digest check. The archive reaches this function through `include_bytes!`, so it is a constant in the executable's own read-only data, and a digest computed by `build.rs` would be another constant from the same build: hashing one to compare it against the other could not fail except under corruption of our own image, and would cover only the prelude rather than any of the compiler's code. It could not detect a stale or substituted archive, because there is no runtime file to be stale or substituted. Bytecheck is what does real work here — it is what makes handing out references into these bytes sound. Nor is there an image of other sources to reject: the bytes are made, or taken from the images the checkout keeps under their key, by the build of the sources that compiles this line, so a schema or source fingerprint beside them could only ever compare those sources against themselves.
+/// There is deliberately no content-digest check. The archive reaches this function through `include_bytes!`, so it is a constant in the executable's own read-only data, and a digest computed by `build.rs` would be another constant from the same build: hashing one to compare it against the other could not fail except under corruption of our own image, and would cover only the prelude rather than any of the compiler's code. It could not detect a stale or substituted archive, because there is no runtime file to be stale or substituted. Bytecheck is what does real work here — it is what makes handing out references into these bytes sound. Nor is there an image of other sources to reject: the bytes are the ones made of the sources as they stand, or this crate does not compile, so a schema or source fingerprint beside them could only ever compare those sources against themselves.
 ///
 /// The record ahead of the unit is not read, for the same reason: nothing in this process is about to believe a verdict on its strength. It is carried because the image is framed exactly as an object is, and this crate's tests hold it to the tree.
 fn validate_bytes(root: &str, bytes: &'static [u8], pack: &'static [u8]) -> Validated {

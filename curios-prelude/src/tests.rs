@@ -24,7 +24,7 @@ use {
 
 /// Every `.crs` file `/std` is authored in, in the one tree `curios-prelude-build` holds, its modules of tests among them.
 ///
-/// Walked rather than listed, for the reason the build script discovers its inputs rather than naming them: a module added without being registered is a mistake `the_std_record_names_every_authored_source_and_no_other` catches against this walk.
+/// Walked rather than listed, for the reason the maker reads its inputs off Cargo's record rather than naming them: a module added without being registered is a mistake `the_std_record_names_every_authored_source_and_no_other` catches against this walk.
 pub fn authored() -> Vec<PathBuf> {
     let mut sources = Vec::new();
     let mut pending = Vec::from([std_directory()]);
@@ -50,7 +50,7 @@ pub fn authored() -> Vec<PathBuf> {
 /// The lints are exact and always on, so the honest test of them is the largest corpus in the tree: an import nothing resolves through, a binder nothing reads or a private declaration nothing reaches in `/std` is a finding to fix there, not a rule to relax. The lowering's lints are this lowering's, and the binder lints are what the build's elaboration filed with each declaration's record, the test modules', which the build does not elaborate, being `tests/std.rs`'s to hold (`every_test_module_lints_clean`). Lowering and restoring are the whole cost, so this belongs in the ordinary suite. A failure renders each lint as `curios check` would.
 #[test]
 fn every_authored_source_is_lint_clean() {
-    // Both roots, in the order the build script folds them: `/std`'s imports resolve only against a lowered `/sys`, and an unresolved import is not a lint but a lowering failure.
+    // Both roots, in the order the maker folds them: `/std`'s imports resolve only against a lowered `/sys`, and an unresolved import is not a lint but a lowering failure.
     let sys = prepare_prelude(&sys_source(), &[], &SYNTAX)
         .unwrap_or_else(|error| panic!("/sys failed to lower: {}", error.format()));
     let std = prepare_prelude(&std_source().tested(), &[&sys], &SYNTAX)

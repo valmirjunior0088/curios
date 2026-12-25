@@ -80,7 +80,7 @@ What the compiler knows about a program, handed out as records: the `wonder` eng
 
 The bench takes the figures its records hold, `reopen_measurements` and `keystroke_measurements` (`xbench/src/measurements/reopen.rs`), each session a server in the bench's process over a pipe each way. A session by hand speaks the same protocol to the binary:
 
-**The binary.** `cargo xtask compiler launcher`, then `cargo build --release -p curios`: without `--profile` it measures wall clock, with `--profile <PATH>` it files a trace of every span. A rebuilt binary has a new digest, which no record in the cabinet names, so refile a package measured as built with the same binary first — `target/release/curios test <lib.crs>`.
+**The binary.** `cargo xtask compiler launcher` and `cargo xtask compiler prelude`, then `cargo build --release -p curios`: without `--profile` it measures wall clock, with `--profile <PATH>` it files a trace of every span. A rebuilt binary has a new digest, which no record in the cabinet names, so refile a package measured as built with the same binary first — `target/release/curios test <lib.crs>`.
 
 **A session.** Start `target/release/curios [--profile <PATH>] wonder --server` and speak the protocol over its standard streams, each message JSON behind a `Content-Length` header. Send `initialize` with `workspaceFolders` naming the package root — a folder no manifest governs warms nothing — wait for its response, and send `initialized`. One fresh server per scenario, so the first check carries the one-time costs.
 
