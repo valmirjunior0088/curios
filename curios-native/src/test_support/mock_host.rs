@@ -1204,6 +1204,19 @@ impl HostOps for MockHost {
     }
 
     fn handle_finish(&self, io: Handle) -> Result<(), Failure> {
+        match standard(&io) {
+            Some(_) if self.closed(&io) => return Err(Failure::Closed),
+            // Input has no sending half.
+            Some(0) => return Err(Failure::NotFound),
+            // An output is ended by being closed, as the native host ends one.
+            Some(_) => {
+                self.handle_close(io);
+
+                return Ok(());
+            }
+            None => {}
+        }
+
         found(&io, |resource| {
             let stream = match resource {
                 Some(MockResource::Inbound(conn)) => &mut conn.bytes,

@@ -1,8 +1,12 @@
 //! Streams and their readiness: pipes, FIFOs, the null device and the standard streams, a read and a write within what was asked, and a reply to come.
 
 use {
-    super::test_support::*, super::*, crate::*, curios_abi::ErrnoCodes,
+    super::test_support::*,
+    super::*,
+    crate::*,
+    curios_abi::ErrnoCodes,
     curios_common::test_support::*,
+    rustix::process::{Resource, Rlimit, getrlimit, setrlimit},
 };
 
 /// The stdin gate, exercised on a pipe of its own: an empty pipe is not readable, a written byte makes it readable, and so does the writer's close, since a read then answers the end of the stream at once.
@@ -395,7 +399,7 @@ fn a_closed_standard_stream_names_nothing() {
     }
 }
 
-/// A host handed its standard streams reads and writes through them and through none of the process's own, and lets go of one the program closes: the far end of the output it closed reads what was written there, then the end, while the host still runs, and the process's descriptors 0 to 2 are the files they were.
+/// A host handed its standard streams reads and writes through them and through none of the process's own, and lets go of one the program closes or finishes: the far end of each reads what was written there, then the end, while the host still runs, and the process's descriptors 0 to 2 are the files they were.
 #[test]
 fn a_host_handed_its_standard_streams_moves_bytes_through_them_alone() {
     let identity = |fd| {
@@ -427,13 +431,77 @@ fn a_host_handed_its_standard_streams_moves_bytes_through_them_alone() {
     let mut out = Vec::new();
     output.read_to_end(&mut out).expect("the output ends");
     assert_eq!(out, b"out");
-    let mut err = [0; 3];
-    error
-        .read_exact(&mut err)
-        .expect("the error holds what was written");
-    assert_eq!(&err, b"err");
+    assert_eq!(host.handle_finish(Handle::Stderr), Ok(()));
+    let mut err = Vec::new();
+    error.read_to_end(&mut err).expect("the error ends");
+    assert_eq!(err, b"err");
     assert_eq!([stdin(), stdout(), stderr()].map(identity), before);
     drop(host);
+}
+
+/// What the child half of [`a_standard_output_the_system_will_not_let_go_of_is_not_finished`] runs under, named by the variable its parent sets.
+const FINISHED_OUTPUT: &str = "CURIOS_TEST_FINISHED_OUTPUT";
+
+/// A finish of a standard output in a process that can open nothing more answers why, and the stream is as it was: written again, and finished once the process can open again, its reader then reading the end while the process still runs. A finish ends the process's own stream, and the limit is the process's, so the child is this test's own binary run again, and it ends when its input does.
+#[test]
+fn a_standard_output_the_system_will_not_let_go_of_is_not_finished() {
+    if env::var_os(FINISHED_OUTPUT).is_some() {
+        let host = OsHost::with_args(vec![]);
+        let write = |text: &[u8]| host.handle_write(Handle::Stderr, Box::from(text));
+        let room = getrlimit(Resource::Nofile);
+        // Every number past the three standard ones is refused.
+        let full = Rlimit {
+            current: Some(3),
+            maximum: room.maximum,
+        };
+        assert_eq!(write(b"one"), Ok(()));
+
+        setrlimit(Resource::Nofile, full).expect("the limit is lowered");
+        assert_eq!(
+            host.handle_finish(Handle::Stderr),
+            Err(Failure::Other(
+                rustix::io::Errno::MFILE.raw_os_error() as u32
+            ))
+        );
+        assert_eq!(write(b"two"), Ok(()));
+
+        setrlimit(Resource::Nofile, room).expect("the limit is raised again");
+        assert_eq!(host.handle_finish(Handle::Stderr), Ok(()));
+        assert_eq!(write(b"lost"), Err(Failure::Closed));
+        assert_eq!(host.handle_finish(Handle::Stderr), Err(Failure::Closed));
+        std::io::stdin()
+            .read_to_end(&mut Vec::new())
+            .expect("the input ends");
+
+        return;
+    }
+
+    let mut child = std::process::Command::new(env::current_exe().unwrap())
+        .args([
+            "--exact",
+            "os_host::stream_tests::a_standard_output_the_system_will_not_let_go_of_is_not_finished",
+            "--nocapture",
+        ])
+        .env(FINISHED_OUTPUT, "1")
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .expect("the test runs again as a child");
+    let mut output = child.stderr.take().expect("the child's error is piped");
+    let (told, heard) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let mut written = Vec::new();
+        output.read_to_end(&mut written).expect("the output ends");
+        told.send(written)
+    });
+    let written = heard.recv_timeout(std::time::Duration::from_secs(10));
+    drop(child.stdin.take());
+    let status = child.wait().expect("the child is waited on");
+
+    let written = written.expect("the output ends before the process does");
+    assert_eq!(String::from_utf8_lossy(&written), "onetwo");
+    assert!(status.success());
 }
 
 /// A closed handle is the same reference with nothing behind it: every row that would reach its resource answers `Closed`, a watch of it is ready at once, so its waiter learns why, and closing it again is nothing.

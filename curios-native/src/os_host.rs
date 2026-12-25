@@ -853,35 +853,39 @@ impl OsHost {
         *self.fifos[place].get_or_init(|| fifo(fd))
     }
 
-    /// Close the standard stream at `place`, which `io` names. A terminal the program switched raw is restored first, while the descriptor still reaches it. Then the stream is let go of — its reader reads the end, its writer meets a broken pipe, once nothing else holds it: one the host was handed is dropped, once every wait polling it has woken; the process's own is replaced by the null device at its number, which keeps the number from whatever is opened next, so nothing is ever read or written through it by mistake. A null device the system refuses leaves the process's stream held until the process exits, its handle naming nothing all the same.
+    /// Close the standard stream at `place`, which `io` names, to the program: its handle names nothing from here on, and a terminal the program switched raw is restored, through the descriptor its record holds.
     fn close_standard(&self, io: &Handle, place: usize) {
-        if self.closed[place].swap(true, Ordering::AcqRel) {
-            return;
-        }
+        self.closed[place].store(true, Ordering::Release);
 
         let mut records = records(&self.taken);
         if let Some(index) = records.iter().position(|taken| taken.handle == *io) {
             let _ = give_back(&records.remove(index));
         }
-        drop(records);
+    }
 
+    /// Let go of the standard stream at `place`: its reader reads the end, its writer meets a broken pipe, once nothing else holds it. One the host was handed is dropped, once every wait polling it has woken; the process's own is replaced by the null device at its number, which keeps the number from whatever is opened next, so nothing is ever read or written through it by mistake. Where the system refuses that, as it refuses the null device to a process that can open nothing more, the stream is as it was.
+    fn let_go_standard(&self, place: usize) -> Result<(), rustix::io::Errno> {
         match &self.streams {
-            Streams::Handed(handed) => drop(held_stream(&handed[place]).take()),
+            Streams::Handed(handed) => {
+                drop(held_stream(&handed[place]).take());
+
+                Ok(())
+            }
             Streams::Process => {
                 let access = match place {
                     0 => rustix::fs::OFlags::RDONLY,
                     _ => rustix::fs::OFlags::WRONLY,
                 };
-                if let Ok(null) = rustix::fs::open(
+                let null = rustix::fs::open(
                     "/dev/null",
                     access | rustix::fs::OFlags::CLOEXEC,
                     rustix::fs::Mode::empty(),
-                ) {
-                    let _ = match place {
-                        0 => dup2_stdin(&null),
-                        1 => dup2_stdout(&null),
-                        _ => dup2_stderr(&null),
-                    };
+                )?;
+
+                match place {
+                    0 => dup2_stdin(&null),
+                    1 => dup2_stdout(&null),
+                    _ => dup2_stderr(&null),
                 }
             }
         }
@@ -1516,11 +1520,14 @@ impl HostOps for OsHost {
 
     fn handle_close(&self, io: Handle) {
         match standard(&io) {
+            Some(_) if self.closed(&io) => {}
             Some(place) => {
                 if let Some(stream) = place.checked_sub(1) {
                     *self.outbound(stream) = VecDeque::new();
                 }
                 self.close_standard(&io, place);
+                // A close answers no failure: a stream the system will not let go of is held until the process exits, its handle naming nothing all the same.
+                let _ = self.let_go_standard(place);
             }
             None => {
                 // A terminal still taken is given back while its descriptor still reaches it.
@@ -1680,6 +1687,24 @@ impl HostOps for OsHost {
     }
 
     fn handle_finish(&self, io: Handle) -> Result<(), Failure> {
+        match standard(&io) {
+            Some(_) if self.closed(&io) => return Err(Failure::Closed),
+            // Input has no sending half.
+            Some(0) => return Err(Failure::NotFound),
+            // Let go of before it is closed to the program, so one the system refuses is still the program's to write and to finish again.
+            Some(place) => {
+                let stream = place - 1;
+                let mut held = self.outbound(stream);
+                self.standard_handed_on(stream, &mut held)?;
+                self.let_go_standard(place)
+                    .map_err(|errno| failure_from_error(std::io::Error::from(errno)))?;
+                self.close_standard(&io, place);
+
+                return Ok(());
+            }
+            None => {}
+        }
+
         found(&io, |held| {
             // Only a connected stream has a sending half of its own, and only once what is held of its writes is handed on is it ended.
             let finishes = matches!(

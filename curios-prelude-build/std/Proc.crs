@@ -186,13 +186,8 @@ satisfy Io/Close(Output) {
     close(o) => Io/close(o.0),
 }
 
-let ended(o: Output) -> Try(Io, Io/Error, {}) =>
-    let () = Io/flush(o)!;
-    let () = Io/close(o)!;
-    Try/pure(());
-
---- The reader at the other end reads the end of the stream: what the stream still holds of its writes is handed on, and the stream is closed, which is the one way a standard stream tells its reader it has ended. Writing it after answers `closed`, as a closed handle does.
+--- The reader at the other end reads the end of the stream: what the stream still holds of its writes is handed on, and the stream is closed, which is the one way a standard stream tells its reader it has ended. Writing it after answers `closed`, as a closed handle does. Where the system will not let go of the stream, as where the process can open nothing more, the failure is answered and the stream is as it was.
 satisfy Io/Finish(Output) {
     On(A) => Io(A),
-    finish(o) => ended(o),
+    finish(o) => Io/finish(o.0),
 }

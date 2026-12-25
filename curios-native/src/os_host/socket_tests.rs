@@ -252,13 +252,13 @@ fn read_to_the_end(host: &OsHost, handle: &Handle) -> Vec<u8> {
     }
 }
 
-/// A finish ends the sending half alone: the peer reads the end of the stream, and what the peer sends afterwards is still read. A kind with no sending half of its own — a standard stream, a listener — and an unknown handle are `NotFound`.
+/// A finish ends the sending half alone: the peer reads the end of the stream, and what the peer sends afterwards is still read. A kind with no sending half of its own — standard input, a listener — and an unknown handle are `NotFound`.
 #[test]
 fn a_finished_socket_ends_for_its_peer_and_still_reads() {
     let host = OsHost::with_args(vec![]);
     let (listener, client, server) = loopback_pair(&host);
 
-    assert_eq!(host.handle_finish(Handle::Stdout), Err(Failure::NotFound));
+    assert_eq!(host.handle_finish(Handle::Stdin), Err(Failure::NotFound));
     assert_eq!(host.handle_finish(listener.clone()), Err(Failure::NotFound));
     assert_eq!(
         host.handle_finish(Handle::Held(Arc::new(()))),

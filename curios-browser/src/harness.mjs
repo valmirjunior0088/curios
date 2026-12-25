@@ -276,11 +276,19 @@ export async function run(config) {
 
       return standard.has(handle) ? status.OK : status.NOT_FOUND;
     },
-    // No stream here has a sending half of its own to end: the standard streams are not sockets, and no other handle names a stream.
+    // An output stream is ended by being closed, every write having been delivered as it was made. Standard input has no sending half to end, and no other handle names a stream.
     handle_finish: (handle) => {
-      handled(handle);
+      if (closed.has(handled(handle))) {
+        return status.CLOSED;
+      }
 
-      return status.NOT_FOUND;
+      if (handle !== STDOUT && handle !== STDERR) {
+        return status.NOT_FOUND;
+      }
+
+      closed.add(handle);
+
+      return status.OK;
     },
     // Seconds floored and the nanoseconds past them, so a clock before 1970 reads as itself: its seconds below zero, its nanoseconds counting forward.
     clock_wall: () => {

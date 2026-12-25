@@ -211,7 +211,7 @@ fn a_scripted_flush_waits_then_drains() {
     );
 }
 
-/// A scripted finish waits as a TLS stream's does while its closure alert waits for the socket, then ends the sending half, which is recorded; a standard stream and an unknown handle have none to end.
+/// A scripted finish waits as a TLS stream's does while its closure alert waits for the socket, then ends the sending half, which is recorded; standard input and an unknown handle have none to end.
 #[test]
 fn a_scripted_finish_waits_then_ends_the_sending_half() {
     let (host, io) = MockHost::builder()
@@ -224,7 +224,7 @@ fn a_scripted_finish_waits_then_ends_the_sending_half() {
         Ok(())
     );
 
-    assert_eq!(host.handle_finish(Handle::Stdout), Err(Failure::NotFound));
+    assert_eq!(host.handle_finish(Handle::Stdin), Err(Failure::NotFound));
     assert_eq!(
         host.handle_finish(Handle::Held(Arc::new(()))),
         Err(Failure::NotFound)
@@ -396,7 +396,7 @@ fn a_watch_is_ready_for_what_it_asks() {
     assert_eq!(host.handle_ready(watches), [1]);
 }
 
-/// A standard stream the program closed names nothing, as a closed handle does: a read, a write and a flush answer `Closed`, a watch of it is ready so a waiter wakes into the call that says why, and the streams left open answer as before.
+/// A standard stream the program closed names nothing, as a closed handle does: a read, a write and a flush answer `Closed`, a watch of it is ready so a waiter wakes into the call that says why, and the streams left open answer as before. An output is finished by being closed.
 #[test]
 fn a_closed_standard_stream_names_nothing() {
     let (host, io) = MockHost::builder().stdin_lines(["unread"]).build();
@@ -417,5 +417,11 @@ fn a_closed_standard_stream_names_nothing() {
         host.handle_write(Handle::Stderr, Box::from(*b"kept")),
         Ok(())
     );
+    assert_eq!(host.handle_finish(Handle::Stderr), Ok(()));
+    assert_eq!(
+        host.handle_write(Handle::Stderr, Box::from(*b"lost")),
+        Err(Failure::Closed)
+    );
+    assert_eq!(host.handle_finish(Handle::Stderr), Err(Failure::Closed));
     assert_eq!(io.output(), b"kept");
 }

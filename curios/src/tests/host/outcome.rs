@@ -112,6 +112,10 @@ fn a_stream_row_s_failure_is_the_error_it_names() {
             "Monad/lift(Io/flush(/std/Proc/stdout))",
             denying(bare(), HostOp::HandleFlush),
         ),
+        (
+            "Monad/lift(Io/finish(/std/Proc/stdout))",
+            denying(bare(), HostOp::HandleFinish),
+        ),
     ]);
 }
 
