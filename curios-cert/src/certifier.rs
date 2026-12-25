@@ -53,8 +53,8 @@ mod scope;
 use scope::*;
 
 mod sort;
+pub use sort::Sort;
 use sort::*;
-pub use sort::{Sort, declared_into_prop};
 
 mod spend;
 use spend::*;
@@ -1442,7 +1442,7 @@ impl<'s> Certifier<'s> {
 
     /// Record `term` as an erased position if the type it was judged at makes it one: a term at a `Prop`-sorted type is a proof, and one at a sort is a type.
     ///
-    /// Called from both `check` and `infer`, because a term's type is its type however the judgment reached it. The half is asked of the one door that remembers it ([`erased_half`]), which classifies in a reading and so records no position of its own; a classification that could not be decided is kept to surface with the drain ([`Positions::settle`]).
+    /// Called from both `check` and `infer`, because a term's type is its type however the judgment reached it. The half is read off the type's sort ([`erased_half`]), in a reading, which records no position of its own; a classification that could not be decided is kept to surface with the drain ([`Positions::settle`]).
     pub(crate) fn record_checked(&mut self, term: &Term, type_: &Term) {
         if self.positions.suppressed() {
             return;

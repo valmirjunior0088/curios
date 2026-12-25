@@ -95,7 +95,7 @@ impl<'s> Reader<'_, 's> {
         infer(self.certifier, term)
     }
 
-    /// Which half a value of `type_` is in — a proof, a type, or neither, `None` — as the erasure obligations classify a position, remembered beside the certifier's sorts (`erased_half`).
+    /// Which half a value of `type_` is in — a proof, a type, or neither, `None` — as the erasure obligations classify a position, off the type's sort (`erased_half`).
     pub fn erased(&mut self, type_: &Term) -> Result<Option<Erased>, Error> {
         erased_half(self.certifier, type_)
     }

@@ -4,7 +4,7 @@
 
 use {
     super::*,
-    curios_analysis::{By, Classification, Erased, HeldHeads},
+    curios_analysis::{By, Classification, HeldHeads},
     curios_common::SyntaxRegistry,
     curios_core::{ClosedMemo, Consumption, RecursionAt, Term},
     std::{mem, rc::Rc},
@@ -37,12 +37,6 @@ impl Memo for Uncached {
     }
 
     fn store_sort(&mut self, _: Term, _: bool, _: bool, _: Prefix, _: Sort) {}
-
-    fn half(&self, _: &Term, _: bool) -> Option<(Option<Prefix>, Option<Erased>)> {
-        None
-    }
-
-    fn store_half(&mut self, _: Term, _: bool, _: Prefix, _: Option<Erased>) {}
 
     fn infer(&self, _: &Term, _: bool) -> Option<(Option<Prefix>, Term)> {
         None

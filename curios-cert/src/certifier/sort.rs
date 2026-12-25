@@ -200,7 +200,7 @@ impl Sort {
 /// **Only a declaration's word is taken.** The head is a name this certifier defined, whose type it checked the body against before it stored either. A member of the group being checked is a binder assumed at the type it declares, a claim nothing here has checked yet: it is classified by what it reduces to, and [`Sort::classify`]'s neutral arm reads such a claim only where reduction leaves the spine standing.
 ///
 /// **Only `Prop` is answered.** A head declared into `Type` says its application is no proposition, no proposition standing where a `Type` is declared, and says nothing more: which type it is, and at which level, is its reduct's to say, so such a type is reduced as before.
-pub fn declared_into_prop(certifier: &mut ByValue, type_: &Term) -> Result<Option<Level>, Error> {
+fn declared_into_prop(certifier: &mut ByValue, type_: &Term) -> Result<Option<Level>, Error> {
     if let Some(Sort::Prop(level)) = published(certifier, type_)? {
         return Ok(Some(level));
     }

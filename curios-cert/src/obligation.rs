@@ -13,7 +13,7 @@
 //! A compile judges only the unit's own items, so the classification of what is already in scope arrives rather than being recomputed — as the certifier's own record, filed with each unit by the walk that judged it ([`Certification`](curios_core::Certification)). Trusting it is trusting a verdict this crate already reached about those exact terms, the same structure as the rest of the archive-verdict pattern, and the record answers for every name its unit holds ([`Filed`](crate::Filed)). No [`Definition`](curios_core::Definition) carries elaboration's totality, judged or carried, so every verdict here is this crate's own.
 
 use {
-    super::{ByValue, Certifier, Error, Globals, ItemPositions, declared_into_prop},
+    super::{ByValue, Certifier, Error, Globals, ItemPositions},
     curios_analysis::{Erased, reached_as_reduced},
     curios_core::{Global, Item, Reducer, Subterm, Term, Totality},
     curios_tracing::profile,
@@ -213,18 +213,18 @@ impl ByValue<'_, '_> {
     /// The erased half a term judged at `type_` belongs to, or `None` when the type is relevant and the obligations have nothing to say about it.
     ///
     /// Decided where the position is recorded, while the binders its type mentions are still assumed. A failure propagates rather than reading as "unconstrained": everywhere else in this crate an exhausted budget refuses the item, and this is not the place to make a resource limit read as a pass.
+    ///
+    /// **Read off the type's sort, which is remembered** ([`ByValue::sort_of`]): a proposition known by its head is answered with nothing run, and a type met again costs what looking its sort up does.
     pub(crate) fn erased_half(&mut self, type_: &Term) -> Result<Option<Erased>, Error> {
-        // A proposition known by its head is recorded with nothing run ([`declared_into_prop`]); no proposition is a sort, so the test below has nothing to say about it.
-        if declared_into_prop(self, type_)?.is_some() {
+        // A term at a sort is a type, and erasure deletes it wholesale. This is the one question the structural test answers — what the *runtime* observes — and it is not the question [`carries_information`](crate::carries_information) asks, which is what *conversion* observes and where a type counts in full. Reading the two as one predicate would certify a closed inhabitant of `False`.
+        let is_a_sort = |type_: &Term| matches!(&**type_, Subterm::Sort(_));
+        if is_a_sort(type_) {
+            return Ok(Some(Erased::Type));
+        }
+        if self.sort_of(type_)?.is_prop() {
             return Ok(Some(Erased::Proof));
         }
 
-        let reduced = self.reduce_forced(type_.clone())?;
-        // A term at a sort is a type, and erasure deletes it wholesale. This is the one question the structural test answers — what the *runtime* observes — and it is not the question [`carries_information`](crate::carries_information) asks, which is what *conversion* observes and where a type counts in full. Reading the two as one predicate would certify a closed inhabitant of `False`.
-        if matches!(&*reduced, Subterm::Sort(_)) {
-            return Ok(Some(Erased::Type));
-        }
-
-        Ok(self.sort_of(type_)?.is_prop().then_some(Erased::Proof))
+        Ok(is_a_sort(&self.reduce_forced(type_.clone())?).then_some(Erased::Type))
     }
 }

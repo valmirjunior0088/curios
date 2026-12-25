@@ -701,7 +701,7 @@ let /d: (g: (x: #NatType) -> #BoolType, n: #NatType) -> #NatType =
 let /l: (m: #NatType) -> #NatType = (m2: #NatType) => /l(m2);
 "#;
 
-// A position's erased half is remembered by its one door (`erased_half`) under the equations in force where it was classified, and goes where they do: the `true` arm classifies `T(g(n))` again, as a sort, and its term, a type reaching a recursion that does not descend, is refused by type totality, with the memos on as off. Answered from the `false` arm, the term would be classified relevant and pass unconstrained.
+// A position's erased half is read off its type's sort (`erased_half`), which is remembered under the equations in force where it was read, and goes where they do: the `true` arm classifies `T(g(n))` again, as a sort, and its term, a type reaching a recursion that does not descend, is refused by type totality, with the memos on as off. Answered from the `false` arm, the term would be classified relevant and pass unconstrained.
 #[test]
 fn an_erased_half_read_under_one_arm_answers_nothing_under_its_sibling() {
     let definitions = core_text_module(AN_ERASED_HALF_UNDER_EACH_ARM);

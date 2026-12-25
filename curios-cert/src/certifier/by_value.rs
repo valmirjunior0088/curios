@@ -165,24 +165,9 @@ pub fn carries_information(certifier: &mut Certifier, type_: &Term) -> Result<bo
     Ok(!Sort::of(certifier, type_)?.is_prop())
 }
 
-/// The erased half a term judged at `type_` belongs to, `type_` read by value ([`ByValue::erased_half`]), remembered beside the certifier's sorts: the one door a recorded position (`Certifier::record_checked`) and erasure's [`Reader::erased`](super::Reader::erased) ask.
-///
-/// **Filed under the type by value, as its sort is**, and under the lives a sort has (`Memos`). A classification that failed is asked again where the type is met next: remembered, its `None` would read as a type no erased half holds, and the failure would go with whichever walk met it first — a refused one takes it back.
+/// The erased half a term judged at `type_` belongs to, `type_` read by value ([`ByValue::erased_half`]): what a recorded position (`Certifier::record_checked`) and erasure's [`Reader::erased`](super::Reader::erased) ask.
 pub fn erased_half(certifier: &mut Certifier, type_: &Term) -> Result<Option<Erased>, Error> {
-    certifier.read_by_value([type_], |certifier, [type_]| {
-        let in_arm = certifier.has_refinements();
-        if let Some(erased) = certifier.standing(certifier.memos.half(&type_, in_arm)) {
-            return Ok(erased);
-        }
-        let erased = certifier.erased_half(&type_)?;
-        let prefix = certifier.scope.sort_prefix(&type_);
-        certifier
-            .certifier
-            .memos
-            .store_half(type_, in_arm, prefix, erased);
-
-        Ok(erased)
-    })
+    certifier.read_by_value([type_], |certifier, [type_]| certifier.erased_half(&type_))
 }
 
 /// Whether a `let` at `type_` binds a value the program computes before its tail, `type_` read by value: neither a proof nor a type, which erasure deletes, nor a function, whose applications may not return. A type reduction refuses answers no, and the local is read by value; a budget that runs out refuses the declaration for it.
