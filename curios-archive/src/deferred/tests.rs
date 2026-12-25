@@ -31,7 +31,7 @@ fn a_part_is_a_run_of_the_buffer_it_was_read_from() {
         panic!("bytes read for a value are a run of their buffer")
     };
 
-    assert!(std::rc::Rc::ptr_eq(whole, part));
+    assert!(Arc::ptr_eq(whole, part));
     assert_eq!(&whole[run.clone()], b"three");
 }
 

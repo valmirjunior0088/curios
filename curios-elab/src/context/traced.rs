@@ -96,6 +96,20 @@ impl<N, K> Question<N, K> {
     }
 }
 
+impl Question {
+    /// The declaration whoever asked waited for to be answered `answered`: the one a part is read of, and the witness a goal found, which reads nothing of the concept it is keyed under. `None` where it waited for none, as whether a witness is declared at a key and whether lemmas are on offer are answered of a unit as it stands.
+    pub fn awaited<'a>(&'a self, answered: &'a Answered) -> Option<&'a Global> {
+        match (self, answered) {
+            (Question::Lemmas | Question::WitnessDeclared(..), _) => None,
+            (Question::Witness(..), Answered::Witness(found)) => found.as_ref(),
+            (Question::Witness(..), _) => {
+                unreachable!("a goal is answered by a witness or by none")
+            }
+            (part, _) => part.subject(),
+        }
+    }
+}
+
 /// What a [`Question`] was answered.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[curios_archive::archived]

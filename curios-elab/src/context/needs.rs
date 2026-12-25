@@ -7,7 +7,7 @@
 use {
     curios_core::{Global, WitnessOrigin},
     std::{
-        cell::RefCell,
+        cell::{Cell, RefCell},
         collections::{BTreeMap, BTreeSet},
         mem,
     },
@@ -28,6 +28,8 @@ pub struct Needs {
     attempting: BTreeSet<Global>,
     /// The declarations the attempt under way read before they finished, or before they were published where they were kept, each by a name it declares, beside the slot whose goal read it where a goal did. **The reason kept is the first**, in the order the attempt reads its own text, whatever reads the name again: a cycle is told by it (`CycleNeed`), so it follows what the declaration writes and not where another is written. A `RefCell` because a lookup records through a shared borrow.
     needed: RefCell<BTreeMap<Global, Option<WitnessOrigin>>>,
+    /// The first name of [`Needs::needed`] the attempt read: up to that read, the attempt is the one that will stand.
+    first: Cell<Option<Global>>,
 }
 
 impl Needs {
@@ -61,6 +63,7 @@ impl Needs {
     pub fn attempt(&mut self, names: &[Global]) {
         self.attempting = names.iter().copied().collect();
         self.needed.get_mut().clear();
+        self.first.set(None);
     }
 
     /// The names the attempt under way declares: none for the entry's.
@@ -83,6 +86,9 @@ impl Needs {
 
     /// Record that the attempt under way read the declaration declaring `name` before it finished, `why` the slot whose goal read it and `None` where no goal did. The attempt is void whatever it goes on to conclude, and is made again once that declaration has elaborated.
     pub fn need(&self, name: Global, why: Option<&WitnessOrigin>) {
+        if self.first.get().is_none() {
+            self.first.set(Some(name));
+        }
         self.needed
             .borrow_mut()
             .entry(name)
@@ -94,8 +100,16 @@ impl Needs {
         mem::take(self.needed.get_mut())
     }
 
+    /// The first declaration the attempt under way needed, by the name it read.
+    pub fn first(&self) -> Option<Global> {
+        self.first.get()
+    }
+
     /// Put back what the attempt under way had needed, `needed` as [`Needs::take`] took it. Of what was needed since, by a judgment run beside the attempt, a declaration that has not finished is dropped, since such a judgment reads nothing on the attempt's behalf, and a kept declaration not yet published stays: what the judgment answered without it is not what it answers once it is published, so the attempt is void as for any other read of one.
     pub fn put_back(&mut self, needed: BTreeMap<Global, Option<WitnessOrigin>>) {
+        if needed.is_empty() {
+            self.first.set(None);
+        }
         let since = mem::replace(self.needed.get_mut(), needed);
         for (name, why) in since {
             if self.unpublished(&name) {

@@ -21,9 +21,19 @@ pub struct Judging {
     pub budget: u64,
     /// The declaration whose judgments are written into the run's recording, where one is asked ([`Judgments`]).
     pub judgments: Option<Judgments>,
+    /// How many threads may finish a unit's declarations ahead of the walk over them (`curios_unit::with_helpers`): the product's to say, and no part of what any declaration is judged to be.
+    pub helpers: usize,
 }
 
 impl Judging {
+    /// How many helpers a whole compile of a unit may start. None where a declaration's judgments are written, which the walk alone writes.
+    pub fn helping(&self) -> usize {
+        match self.judgments {
+            Some(_) => 0,
+            None => self.helpers,
+        }
+    }
+
     /// The hearing the certifier is handed, where a declaration's judgments are asked for: its questions written in Curios/Core, as `syntax` spells it.
     pub fn hearing(&self, syntax: &SyntaxRegistry) -> Option<Rc<Hearing>> {
         self.spelled_hearing(syntax).map(|spelled| spelled.hearing)
@@ -47,11 +57,12 @@ impl Judging {
 }
 
 impl Default for Judging {
-    /// The default budget, [`DEFAULT_BUDGET`], and no judgment written.
+    /// The default budget, [`DEFAULT_BUDGET`], no judgment written, and no helper.
     fn default() -> Self {
         Self {
             budget: DEFAULT_BUDGET,
             judgments: None,
+            helpers: 0,
         }
     }
 }

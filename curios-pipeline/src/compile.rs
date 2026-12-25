@@ -32,7 +32,7 @@ use {
         Spellings, Transient, embed, spell,
     },
     curios_tracing::profile,
-    curios_unit::{Predecessors, Unit},
+    curios_unit::{Predecessors, Unit, with_helpers},
     std::{
         cell::{LazyCell, OnceCell},
         collections::BTreeSet,
@@ -1993,29 +1993,45 @@ pub fn compile_lowered(
             candidates,
         },
     );
-    let (walked, mut observed) = elaborating(judging, syntax, &lowered, predecessors, |context| {
-        listened(context, listening);
-        match tail {
-            Some(tail) => elaborate_and_zonk_entry(
-                context,
-                &established,
-                recompile,
-                lowered.core(),
-                lowered.mounts(),
-                lowered.minted(),
-                tail,
-            ),
-            None => elaborate_and_zonk_unit(
-                context,
-                &established,
-                recompile,
-                lowered.core(),
-                lowered.mounts(),
-                lowered.minted(),
-            )
-            .map(|elaborated| (elaborated, None)),
-        }
-    });
+    // A recompile finds what its edit reached as its walk goes, so it is the walk's alone.
+    let helpers = match over {
+        None => judging.helping(),
+        Some(_) => 0,
+    };
+    let (walked, mut observed) = with_helpers(
+        helpers,
+        predecessors,
+        &lowered,
+        (judging.budget, *syntax),
+        |ahead| {
+            elaborating(judging, syntax, &lowered, predecessors, |context| {
+                listened(context, listening);
+                if let Some(ahead) = ahead {
+                    context.beside(ahead);
+                }
+                match tail {
+                    Some(tail) => elaborate_and_zonk_entry(
+                        context,
+                        &established,
+                        recompile,
+                        lowered.core(),
+                        lowered.mounts(),
+                        lowered.minted(),
+                        tail,
+                    ),
+                    None => elaborate_and_zonk_unit(
+                        context,
+                        &established,
+                        recompile,
+                        lowered.core(),
+                        lowered.mounts(),
+                        lowered.minted(),
+                    )
+                    .map(|elaborated| (elaborated, None)),
+                }
+            })
+        },
+    );
     let walked = with_broken(
         lowered.broken(),
         walked.map_err(|error| {

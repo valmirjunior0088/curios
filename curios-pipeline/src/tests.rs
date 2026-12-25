@@ -14,6 +14,7 @@ mod elaborated;
 mod erasure;
 mod foreign;
 mod goal;
+mod helpers;
 mod identity;
 mod implicit;
 mod incremental_agreement;

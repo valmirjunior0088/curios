@@ -94,7 +94,9 @@ mod tests;
 
 use {
     super::{Error, UniverseMark},
-    crate::{Classified, Established, Published, Witness, ZonkPass, zonk, zonk_solved_term_metas},
+    crate::{
+        Ahead, Classified, Established, Published, Witness, ZonkPass, zonk, zonk_solved_term_metas,
+    },
     curios_analysis::Erased,
     curios_common::{Qualifier, SyntaxRegistry},
     curios_core::{
@@ -234,6 +236,16 @@ impl<'s> Context<'s> {
     /// Install what the unit's reader writes ([`ReaderWrites`]): the driver's answer, made of the tables a report spells a name by, which the driver holds once the unit is lowered and a report reads only after its sides are reduced.
     pub fn set_reader(&mut self, writes: ReaderWrites<'s>) {
         self.underway.reader = Reader(Some(writes));
+    }
+
+    /// Hold `ahead` as the shelf helpers finish the unit's declarations on: a driver that started any.
+    pub fn beside(&mut self, ahead: &'s Ahead) {
+        self.underway.ahead = Some(ahead);
+    }
+
+    /// The shelf helpers finish the unit's declarations on, where there are any.
+    pub(crate) fn ahead(&self) -> Option<&'s Ahead> {
+        self.underway.ahead
     }
 
     /// Install whoever is told how far the walk over the unit's declarations has come ([`WalkListener`]): a driver that reports a check as it runs.
@@ -680,7 +692,18 @@ impl<'s> Context<'s> {
                     .expect("a kept concept is registered where it is published");
             }
         }
-        // A witness enters the table at its key as its signature elaborates; a kept one enters it here, at the signature its baseline elaborated, which publishing replaces with the one consed.
+        self.register_witnesses(item);
+        self.publish_adopted(item, classified);
+    }
+
+    /// Publish `item`, which another thread finished, with what its elaboration concluded of each of its definitions: as an item taken from a cabinet is, and each witness it declares entered at its key.
+    pub(crate) fn publish_crossed(&mut self, item: &Item, classified: &[(Global, Classified)]) {
+        self.register_witnesses(item);
+        self.publish_adopted(item, classified);
+    }
+
+    /// Enter each witness `item` declares at its key, where nothing here elaborated its signature: at the signature `item` holds, which publishing replaces with the one consed.
+    fn register_witnesses(&mut self, item: &Item) {
         let witnesses = match item {
             Item::Let(definition) => vec![(
                 definition.name,
@@ -706,7 +729,7 @@ impl<'s> Context<'s> {
                 continue;
             };
             self.mark_witness_declaration(&name);
-            self.insert_witness(
+            let standing = self.insert_witness(
                 concept,
                 key,
                 Witness {
@@ -716,8 +739,11 @@ impl<'s> Context<'s> {
                     signature,
                 },
             );
+            assert_eq!(
+                standing, None,
+                "a witness is published where none stands at its key"
+            );
         }
-        self.publish_adopted(item, classified);
     }
 
     /// Bind each name of `item`, published and classified, to nothing where its verdict is `Unfounded`, as a proof's is: from here on no reduction unfolds a definition whose item's recursion does not descend.

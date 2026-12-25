@@ -48,6 +48,11 @@ impl<'s> Context<'s> {
         self.underway.needs.need(name, why);
     }
 
+    /// [`Needs::first`](super::Needs::first).
+    pub(crate) fn first_need(&self) -> Option<Global> {
+        self.underway.needs.first()
+    }
+
     /// What the attempt under way needed, taken: empty for an attempt that read nothing unfinished, the one whose outcome stands.
     pub(crate) fn take_needs(&mut self) -> BTreeMap<Global, Option<WitnessOrigin>> {
         self.underway.needs.take()

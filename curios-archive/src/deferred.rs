@@ -15,7 +15,7 @@ use {
         ser::allocator::ArenaHandle,
         util::AlignedVec,
     },
-    std::{borrow::Cow, cell::OnceCell, ops::Range, rc::Rc},
+    std::{borrow::Cow, cell::OnceCell, ops::Range, sync::Arc},
 };
 
 /// The bytes a value was stored as, held as what they were read from allows: a constant of the executable, or a run of a buffer read for it, which every value read from that buffer shares.
@@ -23,7 +23,7 @@ use {
 pub enum Bytes {
     Constant(&'static [u8]),
     Run {
-        buffer: Rc<Vec<u8>>,
+        buffer: Arc<Vec<u8>>,
         run: Range<usize>,
     },
 }
@@ -45,7 +45,7 @@ impl Bytes {
                 let end = held.start.checked_add(run.end)?;
 
                 (start <= end && end <= held.end).then(|| Bytes::Run {
-                    buffer: Rc::clone(buffer),
+                    buffer: Arc::clone(buffer),
                     run: start..end,
                 })
             }
@@ -64,7 +64,7 @@ impl From<Vec<u8>> for Bytes {
         let run = 0..bytes.len();
 
         Bytes::Run {
-            buffer: Rc::new(bytes),
+            buffer: Arc::new(bytes),
             run,
         }
     }

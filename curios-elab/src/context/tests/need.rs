@@ -365,6 +365,26 @@ fn an_attempt_begins_with_nothing_needed() {
     assert!(context.take_needs().is_empty());
 }
 
+/// The first need is the one the attempt read first, whatever the names' order, and a judgment run beside the attempt leaves it as it was, where the attempt had one and where it had none: up to its first need an attempt is the one that will stand, so what is asked for by it alone follows no schedule.
+#[test]
+fn an_attempts_first_need_is_the_one_it_read_first() {
+    let mut context = context();
+    let [a, b] = unit_of_two(&mut context);
+    context.attempt(&[named("user")]);
+    assert_eq!(context.first_need(), None);
+
+    context.reporting(|context| context.need(a, None));
+    assert_eq!(context.first_need(), None);
+
+    context.need(b, None);
+    context.need(a, None);
+    context.reporting(|context| context.need(a, None));
+    assert_eq!(context.first_need(), Some(b));
+
+    context.attempt(&[named("user")]);
+    assert_eq!(context.first_need(), None);
+}
+
 /// A proof the elaborator writes applies no name of its own unit until the unit's walk offers them, and then every one that elaborated, wherever each is written.
 #[test]
 fn a_proof_applies_a_name_of_its_unit_once_the_walk_offers_them() {
@@ -483,6 +503,36 @@ fn of_two_witnesses_spelled_alike_a_goal_needs_the_first_as_written() {
 
     assert!(context.witness_unfinished(&named("Show"), &WitnessKey::from([HeadKey::Nat]), None));
     assert_eq!(needed(&mut context), BTreeSet::from([first]));
+}
+
+/// A part is asked after its declaration, and a goal after the witness it found, reading nothing of the concept it is keyed under. Whether a witness is declared at a key and whether lemmas are on offer are asked of the unit as it stands, whatever has finished.
+#[test]
+fn a_question_waits_for_what_its_answer_read() {
+    let [read, concept, witness] = ["read", "Show", "shown"].map(named);
+    let key = WitnessKey::from([HeadKey::Nat]);
+    let found = |found| (Question::Witness(concept, key), Answered::Witness(found));
+
+    for ((question, answered), awaited) in [
+        ((Question::Signature(read), Answered::Part), Some(read)),
+        ((Question::Body(read), Answered::Part), Some(read)),
+        ((Question::Concept(concept), Answered::Part), Some(concept)),
+        (found(Some(witness)), Some(witness)),
+        (found(None), None),
+        (
+            (
+                Question::WitnessDeclared(concept, key),
+                Answered::Whether(true),
+            ),
+            None,
+        ),
+        ((Question::Lemmas, Answered::Whether(true)), None),
+    ] {
+        assert_eq!(
+            question.awaited(&answered),
+            awaited.as_ref(),
+            "{question:?}"
+        );
+    }
 }
 
 /// A refused or withheld witness leaves its key poisoned whether or not it had registered, declared there still, and a finished one leaves it to the table.

@@ -1,6 +1,6 @@
 mod demand;
-pub use demand::DEMAND_VOID;
 use demand::*;
+pub use demand::{Ahead, DEMAND_TAKEN, DEMAND_VOID};
 
 mod own_method;
 use own_method::*;
@@ -1740,23 +1740,15 @@ struct ElaboratedSuffix {
     readers: Option<Readers>,
 }
 
-/// Elaborate a unit's [`Definitions`] against an already-elaborated scope, returning what it added. Each top-level item is checked and defined *cumulatively among the declarations*, which no frame holds, so every definition stays in scope for later items, the entrypoint's body and the type it states. Returns the rebuilt suffix, its entry stating the type its body was judged at, reduced through the accumulated definitions.
-///
-/// Elaboration is authoritative: the returned module — not the lowered input — is what `erase` reads, each item zonked where it was published ([`zonk_published`]).
-///
-/// **One protocol serves both entry points**, and that is the point. `established` is [`Established::nothing`] for a from-scratch elaboration and the units in scope otherwise; every step below degenerates to the whole-module reading when it is empty, so there is no second implementation to keep in agreement by reading — the shape of a configuration-dependent defect, a rule correct in the configuration its author was looking at and wrong in the other one.
-///
-/// A scope is read through and nothing of it is elaborated ([`Context::read_through`]): a declaration of it is consed in the table the unit publishes through as it is first read ([`Established::published`]). Nor is a declaration a unit compiled `over` a baseline keeps: `established` holds the baseline as its last layer ([`Established::keeping`]), answering for every declaration the walk does not hold, and for each it holds from where the walk keeps it. `declarations` are the ones `definitions`' items make, by which the walk asks for one.
-fn elaborate_definitions_suffix<'s>(
+/// The walk over the declarations of `definitions`, ready to ask for the first: the scope read through, the unit's mounts, concepts and witnesses in `context`, and beside it the prover's vocabulary as far as the unit declares it. What the walk and each of its helpers begin with.
+fn begun<'d, 's: 'd>(
     context: &mut Context<'s>,
     established: &'s Established<'_>,
-    over: Option<Over<'_>>,
-    (definitions, mounts): (&Definitions<Lowered>, &[Mount]),
-    declarations: &Declarations,
+    over: Option<Over<'d>>,
+    (definitions, mounts): (&'d Definitions<Lowered>, &[Mount]),
+    declarations: &'d Declarations,
     minted: &Rc<Minted>,
-    tail: Option<Tail<'_>>,
-) -> Result<ElaboratedSuffix, Error> {
-    profile!("elaborate_definitions_suffix");
+) -> Result<(Demand<'d>, BTreeSet<Global>), Error> {
     // The scope is read through, and nothing of it goes in but each unit's mounts, which a privilege question is answered out of and which the unit's own items may ask while they elaborate. `register_*` rejects a key the scope holds, and the unit declares only its own, so the two cannot collide: a baseline answers for no name before the walk keeps its declaration.
     established.coherent()?;
     context.read_through(established);
@@ -1775,14 +1767,18 @@ fn elaborate_definitions_suffix<'s>(
     // Every item, because `definitions` carries only its own: the prefix arrived as scope through the replay above rather than as a run of leading items to skip. Each elaborates when it is asked for, after what it reads, which is `demand`'s; over a baseline, the walk holds what the edit could reach, and every other declaration is kept, published from the baseline where it is read or named (`Publisher`).
     //
     // A refused item is reported, undone and poisoned, and the other items are elaborated as if it had never been written; an item that reaches a poisoned name is withheld and reports nothing of its own. What is undone, what is left and why a dependent is silent is `recovery`'s.
-    let entry_stamp = ItemStamp(definitions.items.len());
     let mut demand = Demand::new(
         definitions,
         declarations,
         Poison::seeded(context.take_broken()),
         Survivors::default(),
         over,
-    );
+    )
+    .beside(match over {
+        None => context.ahead(),
+        // What an edit reached is found as the walk goes, and no shelf holds it.
+        Some(_) => None,
+    });
     demand.reach(context, &vocabulary);
     let held_items = demand.held_items().collect::<Vec<_>>();
 
@@ -1806,6 +1802,59 @@ fn elaborate_definitions_suffix<'s>(
         context.declare_witness(name, declared);
     }
     context.begin_unit(declarations.clone(), demand.held_names());
+
+    Ok((demand, vocabulary))
+}
+
+/// Finish declarations of a unit ahead of the walk that `ahead` is shared with, until it closes the shelf: what a helper does, on a thread and in a `context` of its own, over the scope and the lowering that walk is handed, each its own copy. A unit whose walk cannot begin is the walk's to refuse.
+pub fn elaborate_ahead<'s>(
+    context: &mut Context<'s>,
+    established: &'s Established<'_>,
+    definitions: &Definitions<Lowered>,
+    mounts: &[Mount],
+    minted: &Rc<Minted>,
+    ahead: &Ahead,
+) {
+    profile!("elaborate_ahead");
+    let declarations = Declarations::of(definitions);
+    if let Ok((mut demand, vocabulary)) = begun(
+        context,
+        established,
+        None,
+        (definitions, mounts),
+        &declarations,
+        minted,
+    ) {
+        demand.help(context, &vocabulary, ahead);
+    }
+}
+
+/// Elaborate a unit's [`Definitions`] against an already-elaborated scope, returning what it added. Each top-level item is checked and defined *cumulatively among the declarations*, which no frame holds, so every definition stays in scope for later items, the entrypoint's body and the type it states. Returns the rebuilt suffix, its entry stating the type its body was judged at, reduced through the accumulated definitions.
+///
+/// Elaboration is authoritative: the returned module — not the lowered input — is what `erase` reads, each item zonked where it was published ([`zonk_published`]).
+///
+/// **One protocol serves both entry points**, and that is the point. `established` is [`Established::nothing`] for a from-scratch elaboration and the units in scope otherwise; every step below degenerates to the whole-module reading when it is empty, so there is no second implementation to keep in agreement by reading — the shape of a configuration-dependent defect, a rule correct in the configuration its author was looking at and wrong in the other one.
+///
+/// A scope is read through and nothing of it is elaborated ([`Context::read_through`]): a declaration of it is consed in the table the unit publishes through as it is first read ([`Established::published`]). Nor is a declaration a unit compiled `over` a baseline keeps: `established` holds the baseline as its last layer ([`Established::keeping`]), answering for every declaration the walk does not hold, and for each it holds from where the walk keeps it. `declarations` are the ones `definitions`' items make, by which the walk asks for one.
+fn elaborate_definitions_suffix<'s>(
+    context: &mut Context<'s>,
+    established: &'s Established<'_>,
+    over: Option<Over<'_>>,
+    (definitions, mounts): (&Definitions<Lowered>, &[Mount]),
+    declarations: &Declarations,
+    minted: &Rc<Minted>,
+    tail: Option<Tail<'_>>,
+) -> Result<ElaboratedSuffix, Error> {
+    profile!("elaborate_definitions_suffix");
+    let entry_stamp = ItemStamp(definitions.items.len());
+    let (mut demand, vocabulary) = begun(
+        context,
+        established,
+        over,
+        (definitions, mounts),
+        declarations,
+        minted,
+    )?;
     {
         profile!("demand::all");
         demand.all(context, &vocabulary);

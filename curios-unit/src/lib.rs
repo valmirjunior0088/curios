@@ -16,6 +16,9 @@ pub use predecessors::Predecessors;
 mod unit;
 pub use unit::{ArchivedUnit, Unit};
 
+mod helpers;
+pub use helpers::with_helpers;
+
 mod stored;
 use stored::*;
 pub use stored::{

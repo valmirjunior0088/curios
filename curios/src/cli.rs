@@ -127,6 +127,7 @@ impl Elaboration {
         Judging {
             budget: self.budget,
             judgments: judgments.cloned(),
+            ..Judging::default()
         }
     }
 }

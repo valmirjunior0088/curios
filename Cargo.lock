@@ -1061,6 +1061,7 @@ dependencies = [
  "curios-erase",
  "curios-module",
  "curios-surface",
+ "curios-tracing",
 ]
 
 [[package]]
