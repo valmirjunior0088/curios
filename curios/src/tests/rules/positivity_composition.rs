@@ -534,3 +534,34 @@ fn a_negative_occurrence_a_derived_witness_selects_is_rejected() {
         )
     });
 }
+
+// A datum is read as one value at every type, which a function assumed to decide every type denies: `F` is filed as reading no `A`, so `Bad` holds it at itself, and the assumption is refuted. No program can supply one, so nothing closed comes of it. A function that decides every proposition, its answer data, is refuted the same way.
+#[test]
+fn a_function_that_decides_every_type_is_refuted() {
+    for sort in ["Type", "Prop"] {
+        let source = r#"
+        use /std/{Eq, Bool}
+        use /std/Bool/{False}
+
+        induct Dec(T: SORT): pub Type | yes(T) | no((T) -> False) end
+
+        let said(@T: SORT, d: Dec(T)) -> Bool => match d | yes(_) => true | no(_) => false end;
+
+        struct F(dec: (T: SORT) -> Dec(T), A: SORT): pub SORT { ok: Eq()(said(dec(A)), false) }
+
+        induct Bad(dec: (T: SORT) -> Dec(T)): pub SORT | c(v: F(dec, Bad(dec))) end
+
+        let clash(e: Eq()(true, false)) -> False => match e end;
+
+        let absurd(dec: (T: SORT) -> Dec(T)) -> False =>
+            match dec(Bad(dec))
+            | no(n) => n(Bad/c(F { ok = Eq/refl() }))
+            | yes(b) => match b | c(v) => clash(v.ok) end
+            end;
+
+        /std/print("refuted")
+        "#
+        .replace("SORT", sort);
+        assert_eq!(run(&source), b"refuted", "{sort}");
+    }
+}

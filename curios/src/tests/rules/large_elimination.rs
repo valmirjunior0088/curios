@@ -509,3 +509,32 @@ fn an_arm_the_facts_close_is_an_arm_to_the_guard() {
         |error| matches!(error, Error::LargeElimOfProp { name } if *name == global("/Le")),
     );
 }
+
+// That every proposition holds or fails may be assumed, and proves what it proves elsewhere; which side it gives is told to no datum, which is what keeps it from the refutation of a function that decides every type (`positivity_composition`).
+#[test]
+fn a_proposition_held_or_refuted_tells_no_datum_which() {
+    control(
+        r#"
+        use /std/{Bool}
+        use /std/Bool/{False}
+
+        induct Or(P: Prop, Q: Prop): pub Prop | left(P) | right(Q) end
+
+        let not_not(em: (P: Prop) -> Or(P, (P) -> False), P: Prop, h: ((P) -> False) -> False) -> P =>
+            match em(P) | left(p) => p | right(n) => match h(n) end end;
+
+        let _held(b: Bool) -> Bool => b;
+
+        /std/print("ok")
+        "#,
+        b"ok",
+    )
+    .refused(&[(
+        "let _held(b: Bool) -> Bool => b;",
+        "let _held(@P: Prop, d: Or(P, (P) -> False)) -> Bool => match d | left(_) => true | right(_) => false end;",
+    )])
+    .by_elaborator_in(
+        "/_held",
+        |error| matches!(error, Error::LargeElimOfProp { name } if *name == global("/Or")),
+    );
+}
