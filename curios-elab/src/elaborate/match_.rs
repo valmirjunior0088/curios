@@ -1131,6 +1131,20 @@ impl BoolSplit {
         Ok(Self { head, stands, goal })
     }
 
+    /// This split where the binders `names` of its scrutinee are `stands` and its result is `goal`: the split of a row typed once, opened at a leaf the row reaches.
+    pub fn opened(&self, names: &[Free], stands: &[Term], goal: Term) -> Self {
+        let names = names.iter().collect::<Vec<_>>();
+        let stands = stands.iter().collect::<Vec<_>>();
+        let opened =
+            |term: &Term| Scope::close(Many(names.len()), &names, term.clone()).open(&stands);
+
+        Self {
+            head: opened(&self.head),
+            stands: opened(&self.stands),
+            goal,
+        }
+    }
+
     /// The case at `value`: `body` is handed the type the arm is typed at, in the frame it is typed in, and answers the arm.
     pub fn arm(
         &self,

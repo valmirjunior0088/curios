@@ -158,6 +158,51 @@ fn a_guarded_arm_typed_once_for_several_places_falls_through_at_each() {
     assert_eq!(run(source), b"902");
 }
 
+// A lone condition's failure is a fact at every place its arm reaches, an arm typed once for several among them: with `n < 3` in hand nothing fails `n < 5`, and two conditions that cover every `n` between them leave no value. Each control leaves one, and is refused where it stands. The arm is read once whatever it reaches, so a goal in its condition is told once.
+#[test]
+fn a_lone_conditions_failure_is_a_fact_at_each_place_an_arm_typed_once_reaches() {
+    let held = |bound: &str| {
+        fill!(
+            r#"
+            use /std/{Nat}
+            use /std/Bool/{True, Holds}
+            let f(a: Nat, b: Nat, n: Nat, p: Holds(n < ${bound})) -> Nat =>
+                match (a, b) | (0, 0) => 1 | (_, _), n < 5 => 2 end;
+            /std/print(Nat/to_str(f(0, 0, 1, True/qed()) * 100 + f(4, 0, 1, True/qed()) * 10 + f(0, 4, 1, True/qed())))
+            "#,
+            bound
+        )
+    };
+    let covered = |second: &str| {
+        fill!(
+            r#"
+            use /std/{Nat}
+            let f(a: Nat, b: Nat, n: Nat) -> Nat =>
+                match (a, b) | (0, 0) => 0 | (_, _), n < 5 => 1 | (_, _), ${second} => 2 end;
+            /std/print(Nat/to_str(f(0, 0, 9) * 100 + f(4, 0, 4) * 10 + f(0, 4, 5)))
+            "#,
+            second
+        )
+    };
+
+    assert_eq!(run(&held("3")), b"122");
+    assert_eq!(run(&covered("5 <= n")), b"12");
+    for refused in [held("9"), covered("6 <= n")] {
+        let report = error(&refused);
+        assert!(report.contains("no arm matches"), "{report}");
+    }
+
+    let goal = error(
+        r#"
+        use /std/{Nat}
+        let f(a: Nat, b: Nat, n: Nat) -> Nat =>
+            match (a, b) | (0, 0) => 0 | (_, _), n < ? => 1 | _ => 2 end;
+        /std/print(Nat/to_str(f(0, 0, 9)))
+        "#,
+    );
+    assert_eq!(goal.matches("`Nat` expected").count(), 1, "{goal}");
+}
+
 // A bind whose pattern takes nothing apart matches every value: such a binding is a `let` of the arm's body, and is refused as a guard.
 #[test]
 fn a_bind_guard_that_cannot_fail_is_refused() {
