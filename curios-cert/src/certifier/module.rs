@@ -24,8 +24,8 @@ use {
     crate::bears_proof,
     curios_analysis::{blocker, group_totality, yields_a_sort_where},
     curios_core::{
-        Bound, Build, DefinitionKind, Entry, Free, Global, InductDecl, Probe, Quality, RecGroup,
-        Recursion, RecursionAt, Reducer, StructDecl, Subterm, Telescope, Term, UniverseContext,
+        Bound, Build, DefinitionKind, Entry, Free, Global, InductDecl, Level, Probe, Quality,
+        RecGroup, Recursion, RecursionAt, StructDecl, Subterm, Telescope, Term, UniverseContext,
         Universes, instantiate_qualities,
     },
     curios_tracing::profile,
@@ -467,7 +467,7 @@ pub fn state_rec_group(
 pub fn check_induct_decl(certifier: &mut Certifier, declaration: &InductDecl) -> Result<(), Error> {
     profile!("check_induct_decl");
     check_case_counts(declaration)?;
-    check_declared_sort(declaration.result_sort())?;
+    let sort = check_declared_sort(declaration.result_sort())?;
 
     at_every_sort(
         certifier,
@@ -489,7 +489,7 @@ pub fn check_induct_decl(certifier: &mut Certifier, declaration: &InductDecl) ->
                     certifier,
                     &declaration.signature(constructor),
                     declaration.param_count(),
-                    declaration.result_sort(),
+                    sort.level(),
                     |certifier, entries, targets| {
                         check_constructed(certifier, declaration, entries, targets)
                     },
@@ -501,25 +501,18 @@ pub fn check_induct_decl(certifier: &mut Certifier, declaration: &InductDecl) ->
     )
 }
 
-/// The declared result sort is a *literal* sort, not a term that reduces to one.
+/// The declared result sort, which is a *literal* sort and not a term that reduces to one: read here once, and handed to the clauses that ask what it is.
 ///
-/// Every other consumer of this field reduces before reading it — `Sort::of` through `as_sort`, `check_signature` and `check_non_informative` through `Reducer::reduce_forced` — and exactly one does not: the `Prop`-valued index guard in [`invert_indices`](curios_analysis::invert_indices) matches `Subterm::Sort(curios_core::Sort { quality: Quality::Prop, level: _ })` on the nose. So a `result_sort` that unfolds to `Prop` would make the family a proposition to every reader but that one, which is the reader whose silence is unsound: inversion would tell a proposition's constructors apart, and the arm it excused as impossible would be reachable. Requiring the field to be literal is what makes that syntactic match correct rather than lucky; teaching each reader to reduce would instead leave the next syntactic reader to rediscover the same hole.
+/// The typing rules reduce this field before reading it, `Sort::of` through `as_sort`, and exactly one reader does not: the `Prop`-valued index guard in [`invert_indices`](curios_analysis::invert_indices) matches `Subterm::Sort(curios_core::Sort { quality: Quality::Prop, level: _ })` on the nose. So a `result_sort` that unfolds to `Prop` would make the family a proposition to every reader but that one, which is the reader whose silence is unsound: inversion would tell a proposition's constructors apart, and the arm it excused as impossible would be reachable. Requiring the field to be literal is what makes that syntactic match correct rather than lucky; teaching each reader to reduce would instead leave the next syntactic reader to rediscover the same hole.
 ///
 /// Nothing legitimate is refused: the surface grammar admits only the keywords `Type` and `Prop` after a declaration's `:`, so an entry the elaborator builds satisfies this by construction.
-fn check_declared_sort(result_sort: &Term) -> Result<(), Error> {
-    match &**result_sort {
-        Subterm::Sort(curios_core::Sort {
-            quality: Quality::Prop | Quality::Type,
-            level: _,
-        }) => Ok(()),
-        Subterm::Sort(curios_core::Sort {
-            quality: Quality::Param(_) | Quality::Meta(_),
-            level: _,
-        }) => Err(Error::OpenSort(result_sort.clone())),
-        // A node only elaboration builds is elaboration's before it is anything else, as inference refuses it.
-        Subterm::Metavar(_) => Err(Error::NotCore(result_sort.clone())),
-        _ => Err(Error::NotASort(result_sort.clone())),
+fn check_declared_sort(result_sort: &Term) -> Result<Sort, Error> {
+    // A node only elaboration builds is elaboration's before it is anything else, as inference refuses it.
+    if let Subterm::Metavar(_) = &**result_sort {
+        return Err(Error::NotCore(result_sort.clone()));
     }
+
+    Sort::written(result_sort)
 }
 
 /// Every domain of the declaration's arity is a type: its parameters, and the index telescope they terminate in.
@@ -616,7 +609,7 @@ fn check_constructed(
 /// One that leaves a sort to its caller is read as [`check_induct_decl`] reads an `induct`'s: its own sort off the entry as stated, and its telescopes at every assignment.
 pub fn check_struct_decl(certifier: &mut Certifier, declaration: &StructDecl) -> Result<(), Error> {
     profile!("check_struct_decl");
-    check_declared_sort(&declaration.result_sort)?;
+    let sort = check_declared_sort(&declaration.result_sort)?;
 
     at_every_sort(
         certifier,
@@ -631,40 +624,30 @@ pub fn check_struct_decl(certifier: &mut Certifier, declaration: &StructDecl) ->
                 }
             };
 
-            check_non_informative(certifier, declaration)?;
+            if sort.is_prop() {
+                check_non_informative(certifier, declaration)?;
+            }
 
             // The parameters, then the fields they terminate in — the second walk runs inside the first's scope, so a field domain sees every parameter. Parameters get the extra rung of slack; fields do not.
             check_signature(
                 certifier,
                 &declaration.arity,
                 declaration.param_count(),
-                &declaration.result_sort,
+                sort.level(),
                 |certifier, _, fields| {
-                    check_signature(certifier, fields, 0, &declaration.result_sort, |_, _, _| {
-                        Ok(())
-                    })
+                    check_signature(certifier, fields, 0, sort.level(), |_, _, _| Ok(()))
                 },
             )
         },
     )
 }
 
-/// A `Prop`-sorted structure's fields must all be non-informative, which means every one of them is a proof.
+/// A `Prop`-sorted structure's fields must all be non-informative, which means every one of them is a proof. Asked of a `Prop`-sorted one alone.
 ///
 /// Proof irrelevance makes any two inhabitants of a proposition definitionally equal, and a structure's payload is read back by *projection*, which is not an elimination and so meets no large-elimination guard. A `Prop` structure carrying a `Nat` therefore hands the same field two convertible inhabitants with different values, and `Eq` plus congruence turns that into `False`. A field carrying a *type* does the same thing one level up — the two convertible inhabitants hand the projection two different types — so being erased buys it no exemption; see [`carries_information`].
 ///
 /// Parameters are skipped: they are the family's arguments rather than stored payload, so a proposition may be indexed by data without carrying any. Inductives are deliberately not subject to this — `induct Box : Prop | mk(n : Nat)` is a legal declaration whose *elimination* the singleton rung guards instead.
 fn check_non_informative(certifier: &mut Certifier, declaration: &StructDecl) -> Result<(), Error> {
-    if !matches!(
-        &*certifier.reduce_forced(declaration.result_sort.clone())?,
-        Subterm::Sort(curios_core::Sort {
-            quality: Quality::Prop,
-            level: _
-        })
-    ) {
-        return Ok(());
-    }
-
     // The parameters are skipped rather than counted past: they are the arity's own binders, and the fields it terminates in are exactly the stored payload this rule is about.
     walk_arity(
         certifier,
@@ -679,49 +662,35 @@ fn check_non_informative(certifier: &mut Certifier, declaration: &StructDecl) ->
     )
 }
 
-/// Walk one declaration telescope, typing each domain and requiring each to sit at or below the declared result level — one rung higher for the leading `uniform` binders, which are the declaration's parameters.
+/// Walk one declaration telescope, typing each domain and requiring each to sit at or below `bound`, the level the declaration's own sort is at — one rung higher for the leading `uniform` binders, which are the declaration's parameters.
 ///
 /// A `Prop`-sorted result bounds its telescope as a `Type`-sorted one does, and a `Prop`-sorted domain counts at its own level, whichever sort the result is. The size order reads an application of a payload as a child of its constructor, which holds only of a payload that cannot be applied at the family holding it: a payload quantifying over the sort its family sits in can, and hands back the value it was given.
 ///
-/// **Typing the domain is a separate clause from sizing it.** The size test reads a domain only where the result reduces to a sort, and nothing else covers the domains: `check_arity` reaches an `induct`'s parameters and indices but not its constructor telescopes, a `struct` has no `check_arity`, and `check_non_informative` only *classifies* each field with `Sort::of`, so a field type that lies about its own sort would stand unexamined; see `recheck::proposition_tests::a_proposition_may_not_carry_a_computed_relevant_field`.
+/// **Typing the domain is a separate clause from sizing it.** Nothing else covers the domains: `check_arity` reaches an `induct`'s parameters and indices but not its constructor telescopes, a `struct` has no `check_arity`, and `check_non_informative` only *classifies* each field with `Sort::of`, so a field type that lies about its own sort would stand unexamined; see `recheck::proposition_tests::a_proposition_may_not_carry_a_computed_relevant_field`.
 fn check_signature<B: Bound + Clone>(
     certifier: &mut Certifier,
     telescope: &Telescope<B>,
     uniform: usize,
-    result_sort: &Term,
+    bound: &Level,
     terminal: impl FnOnce(&mut Certifier, &[(Free, Term)], &B) -> Result<(), Error>,
 ) -> Result<(), Error> {
     certifier.scoped(|certifier| {
-        let result = certifier.reduce_forced(result_sort.clone())?;
-        // A result that is no sort imposes no size condition, but the walk still runs: the terminal clause below is owed whatever the result is.
-        let sized = match &*result {
-            Subterm::Sort(curios_core::Sort {
-                quality: _,
-                level: bound,
-            }) => Some((bound.clone(), bound.checked_add(1)?)),
-            _ => None,
-        };
+        let raised = bound.checked_add(1)?;
 
         let mut entries: Vec<(Free, Term)> = Vec::new();
         let mut cursor = telescope.cursor();
 
         while let Some(Entry { domain, .. }) = cursor.entry() {
-            let sort = infer_type(certifier, &domain)?;
-
-            if let Some((bound, raised)) = &sized {
-                let (Sort::Type(level) | Sort::Prop(level)) = sort;
-                let upper = if entries.len() < uniform {
-                    raised
-                } else {
-                    bound
-                };
-
-                if !certifier.level_leq(&level, upper) {
-                    return Err(Error::Oversized {
-                        domain: level,
-                        bound: upper.clone(),
-                    });
-                }
+            let (Sort::Type(level) | Sort::Prop(level)) = infer_type(certifier, &domain)?;
+            let upper = match entries.len() < uniform {
+                true => &raised,
+                false => bound,
+            };
+            if !certifier.level_leq(&level, upper) {
+                return Err(Error::Oversized {
+                    domain: level,
+                    bound: upper.clone(),
+                });
             }
 
             let binder = certifier.advance_assumed(&mut cursor, &domain);

@@ -49,6 +49,32 @@ impl Sort {
         }
     }
 
+    /// The sort `universe` writes, with nothing reduced: what a universe standing reduced, or held to be literal, names.
+    pub fn written(universe: &Term) -> Result<Sort, Error> {
+        match &**universe {
+            Subterm::Sort(curios_core::Sort {
+                quality: Quality::Prop,
+                level,
+            }) => Ok(Sort::Prop(level.clone())),
+            Subterm::Sort(curios_core::Sort {
+                quality: Quality::Type,
+                level,
+            }) => Ok(Sort::Type(level.clone())),
+            Subterm::Sort(curios_core::Sort {
+                quality: Quality::Param(_) | Quality::Meta(_),
+                level: _,
+            }) => Err(Error::OpenSort(universe.clone())),
+            _ => Err(Error::NotASort(universe.clone())),
+        }
+    }
+
+    /// The level this sort is at, whichever of the two it is.
+    pub fn level(&self) -> &Level {
+        let (Sort::Type(level) | Sort::Prop(level)) = self;
+
+        level
+    }
+
     /// Whether this is a strict proposition — the question proof irrelevance turns on.
     pub fn is_prop(&self) -> bool {
         matches!(self, Sort::Prop(_))
@@ -74,23 +100,7 @@ impl ByValue<'_, '_> {
     ///
     /// Distinct from [`ByValue::sort_of`], which classifies an arbitrary type: `as_sort(Prop u)` is `Prop u`, whereas `Sort::of(Prop u)` is `Type (u + 1)`, since the universe `Prop u` is itself `Type`-sorted.
     pub(crate) fn as_sort(&mut self, universe: &Term) -> Result<Sort, Error> {
-        let reduced = self.reduce_forced(universe.clone())?;
-
-        match &*reduced {
-            Subterm::Sort(curios_core::Sort {
-                quality: Quality::Prop,
-                level,
-            }) => Ok(Sort::Prop(level.clone())),
-            Subterm::Sort(curios_core::Sort {
-                quality: Quality::Type,
-                level,
-            }) => Ok(Sort::Type(level.clone())),
-            Subterm::Sort(curios_core::Sort {
-                quality: Quality::Param(_) | Quality::Meta(_),
-                level: _,
-            }) => Err(Error::OpenSort(reduced.clone())),
-            _ => Err(Error::NotASort(reduced.clone())),
-        }
+        Sort::written(&self.reduce_forced(universe.clone())?)
     }
 
     /// Classify `type_`, which the caller must already have checked to be a type — the **lookup** of the two roles the module header separates, never a judgment.
