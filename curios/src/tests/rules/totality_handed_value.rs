@@ -110,6 +110,31 @@ fn a_function_a_retained_let_binds_reads_a_computed_local_by_name() {
     );
 }
 
+// What a match stands over is computed before its guards are asked, whether or not an arm names it, so a call no guard holds back never ends. Written in the arm the guard lets through, it does. A proof that takes what the call answers apart is what tells the two: it reaches a recursion not known to terminate in the first and none in the second.
+#[test]
+fn a_call_matched_beside_a_guard_runs_whether_or_not_the_guard_holds() {
+    let program = control(
+        r#"
+    use /std/{Nat, Eq, print}
+
+    let down(n : Nat) -> Nat =>
+        match | 0 < n => down(n - 1) * 0 + 1 | _ => 0 end;
+
+    let counted : Eq()(Nat, Nat) = match down(3) | 0 => Eq/refl() | _ => Eq/refl() end;
+
+    print(Nat/to_str(down(3)))
+    "#,
+        b"1",
+    );
+    refused_as_reaching_loop(
+        &program.refused(&[(
+            "match | 0 < n => down(n - 1) * 0 + 1 | _ => 0 end",
+            "match down(n - 1) | _, 0 < n => 1 | _ => 0 end",
+        )]),
+        "/counted",
+    );
+}
+
 // A proof an arm takes of a scrutinee that computes is a field of a value computed ahead of the arm, so it reaches nothing, as through a `let`. Read off the call where the proof stands, it reaches the recursion.
 #[test]
 fn a_proof_an_arm_takes_of_a_computed_scrutinee_is_read_by_name() {

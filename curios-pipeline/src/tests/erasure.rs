@@ -258,7 +258,7 @@ fn calls_of_f(declared: &str, body: &str) -> usize {
         .count()
 }
 
-/// A scrutinee that computes is computed once, whatever its arms read of it: a name for the whole beside a case or under a guard, a field, a string, a guard's own pattern. The first two rows read it once with no `let` of the compiler's.
+/// A scrutinee that computes is computed once, whatever its arms read of it, and so is each value of a tuple written in place: a name for the whole beside a case or under a guard, a field, a string, a guard's own pattern. The first two rows read it once with no `let` of the compiler's.
 #[test]
 fn a_scrutinee_that_computes_is_computed_once_whatever_its_arms_read() {
     let number = "let f(n: Nat) -> Nat => n + 1;";
@@ -291,6 +291,31 @@ fn a_scrutinee_that_computes_is_computed_once_whatever_its_arms_read() {
         (structure, "match f(n) | P {} => 1 end"),
         (character, "match f(n) | 'a' => 1 | c => Char/to_nat(c) end"),
         (wrapped, "let wrap(k) = f(n); k * k"),
+        (
+            number,
+            "match (f(n), n) | (0, _) => 1 | (m, _) => m + 1 end",
+        ),
+        (number, "match (f(n), n) | (0, _) => 1 | p => p.0 + 1 end"),
+        (
+            number,
+            "match (f(n), n) | (m, _), m > 5 => m | (m, _) => m + 1 end",
+        ),
+        (
+            number,
+            "match (n, f(n)) | (0, _) => 1 | (_ + 1, 0) => 2 | (_ + 1, m) => m end",
+        ),
+        (
+            number,
+            "match ((f(n), n), n) | ((0, _), _) => 1 | ((m, _), _) => m end",
+        ),
+        (
+            number,
+            "match (x = f(n), y = n) | (x = 0, y = _) => 1 | (x = m, y = _) => m end",
+        ),
+        (
+            pair,
+            "match (f(n), n) | ((a, b), 0) => a | ((a, b), _) => a + b end",
+        ),
         (
             text,
             r#"Str/length(match f(n) | "a" => "c" | other => other end)"#,

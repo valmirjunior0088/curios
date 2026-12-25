@@ -62,39 +62,77 @@ pub fn elaborate_matrix(
     Compiler::over(context, matrix, term, mode.clone()).whole(context, mode)
 }
 
-/// The match `term` holds, over its scrutinee computed ahead of it: a `let` of no name around the match on what it binds. A column is a term, which the dispatch, each name and each field read of it write again, so a scrutinee that computes is bound where an arm names it or takes it apart into its fields, none among them. `None` where nothing reads it a second time, where it is a read already ([`is_read`]), and where it is a tuple written in place, whose values are columns of their own, each read where the cases before it stand.
+/// The match `term` holds, over its scrutinee computed ahead of it: a `let` of no name for each value that computes, around the match on what they bind. A column is a term, which the dispatch, each name and each field read of it write again, so a scrutinee that computes is bound where an arm names it, takes it apart into its fields, none among them, or has a guard, and each value of a tuple written in place wherever it computes, from the left, whatever the arms read of it. `None` where nothing is bound: where nothing reads the scrutinee a second time, and where it is a read already ([`is_read`]), or a tuple of them.
 fn computed_once(context: &mut Context, matrix: &Matrix, term: &Lowered) -> Option<Lowered> {
     let rows = matrix.rows().collect::<Vec<_>>();
     let read_again = match rows.as_slice() {
         // A lone name is the one `let` the match comes to.
         [row] if row.guards().is_empty() => takes_its_fields(row.pattern()),
         rows => rows.iter().any(|row| {
-            matches!(Shape::of(row.pattern()), Shape::Binder) || takes_its_fields(row.pattern())
+            matches!(Shape::of(row.pattern()), Shape::Binder)
+                || takes_its_fields(row.pattern())
+                || !row.guards().is_empty()
         }),
     };
-    let head = &matrix.head;
-    if !read_again || is_read(head) || tuple_literal(head).is_some() {
+    if !read_again && tuple_literal(&matrix.head).is_none() {
         return None;
     }
 
-    let placed = |bound: Lowered, written: &Lowered| match written.extent() {
-        Some(extent) => bound.with_extent(extent),
-        None => bound,
-    };
-    let name = context.fresh_written(None);
+    let mut computed = Vec::new();
+    let head = read_off(context, &matrix.head, &mut computed);
+    if computed.is_empty() {
+        return None;
+    }
     let over = Matrix {
-        head: placed(Lowered::free_var(&name.0), head),
+        head,
         arms: matrix.arms.clone(),
     };
-    let hole = Lowered::hole(context.mint_metavar());
-    let bound = Lowered::let_(
-        &name,
-        hole,
-        head.clone(),
+    let bound = computed.into_iter().rev().fold(
         placed(Lowered::matrix(over), term),
+        |tail, (name, value)| {
+            let hole = Lowered::hole(context.mint_metavar());
+
+            placed(Lowered::let_(&name, hole, value, tail), term)
+        },
     );
 
-    Some(placed(bound, term))
+    Some(bound)
+}
+
+/// `head` as a match reads it once what computes in it is bound: itself where it is a read, a tuple written in place with each of its values so, its labels kept, and otherwise a local of no name, filed in `computed` beside the value it stands for, in the order the values are written.
+fn read_off(
+    context: &mut Context,
+    head: &Lowered,
+    computed: &mut Vec<((Free, WrittenPlace), Lowered)>,
+) -> Lowered {
+    if is_read(head) {
+        return head.clone();
+    }
+    if let Some(TupleLiteral { fields, names }) = tuple_literal(head) {
+        let fields = fields
+            .iter()
+            .enumerate()
+            .map(|(at, field)| {
+                let field = recurse(|| read_off(context, field, computed));
+                (names.get(at).cloned().flatten(), field)
+            })
+            .collect::<Vec<_>>();
+
+        return placed(Lowered::tuple_named(fields), head);
+    }
+    let name = context.fresh_written(None);
+    let local = placed(Lowered::free_var(&name.0), head);
+    computed.push((name, head.clone()));
+
+    local
+}
+
+/// `term` at the place `written` was written.
+fn placed(term: Lowered, written: &Lowered) -> Lowered {
+    match written.extent() {
+        Some(extent) => term.with_extent(extent),
+        None => term,
+    }
 }
 
 /// Whether `pattern` takes the value it matches apart into its fields: a tuple or a structure, one of no fields among them, whose value is computed as any other's is.

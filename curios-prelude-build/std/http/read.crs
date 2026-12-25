@@ -214,19 +214,22 @@ let size_from(
         | false => size_from(limits, content, i + 1, byte == '\r', held)
         | true =>
             let at = i - 1;
-            match (at <= limits.chunk_line, chunk_size(Bytes/slice(held, 0, at)))
-            | (false, _) =>
-                Reader/Step/refused(Refusal/malformed("a chunk's size line is too long"))
-            | (true, none()) =>
-                Reader/Step/refused(
-                    Refusal/malformed("a chunk states its size in hexadecimal digits"))
-            | (true, some(size)) =>
-                match size
-                | 0 => trailers_from(limits, content, at, i + 1, i + 1, false, held)
-                | _ =>
-                    match Bytes/length(content) + size <= limits.content
-                    | false => Reader/Step/refused(Refusal/content_too_large())
-                    | true => data_from(limits, content, at, size, held)
+            -- The line's bound is asked first: its peer chooses how long it is, and a match computes all it matches.
+            match at <= limits.chunk_line
+            | false => Reader/Step/refused(Refusal/malformed("a chunk's size line is too long"))
+            | true =>
+                match chunk_size(Bytes/slice(held, 0, at))
+                | none() =>
+                    Reader/Step/refused(
+                        Refusal/malformed("a chunk states its size in hexadecimal digits"))
+                | some(size) =>
+                    match size
+                    | 0 => trailers_from(limits, content, at, i + 1, i + 1, false, held)
+                    | _ =>
+                        match Bytes/length(content) + size <= limits.content
+                        | false => Reader/Step/refused(Refusal/content_too_large())
+                        | true => data_from(limits, content, at, size, held)
+                        end
                     end
                 end
             end

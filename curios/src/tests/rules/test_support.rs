@@ -395,6 +395,9 @@ impl fmt::Display for Refusals {
                     write!(formatter, "\n  parted: {this} and {that}")?;
                 }
             }
+            if let Some(kept) = folded(error) {
+                write!(formatter, "\n  kept folded: {}", kept.definition.faithful())?;
+            }
             writeln!(formatter)?;
         }
         if !self.judged {

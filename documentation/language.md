@@ -654,7 +654,7 @@ pub let first_or_zero(value: Option(List(Nat))) -> Nat =>
 
 A tuple pattern `(p, q)` and a structure pattern `Point { x, y = q }` take a value apart field by field, each field a pattern of its own, written as the [irrefutable binder patterns](#irrefutable-binder-patterns) of a `let` are. A structure pattern names the structure its scrutinee is.
 
-A tuple written as the scrutinee, `match (left, right)`, is matched column by column, from the left, each of its values a scrutinee of its own.
+A tuple written as the scrutinee, `match (left, right)`, is matched column by column, from the left, each of its values a scrutinee of its own. Each value is computed before an arm is taken, as a `let`'s is, so a call that has to wait for another value is written in a match of the arm's own: a function `g` whose body is `match (n, g(n - 1)) | (0, _) => 1 | (_, m) => m + 1 end` never ends, `g` running at `0` too.
 
 ```crs
 use /std/{Nat, Option}
@@ -847,7 +847,7 @@ Alternatives stand at the top of an arm, and no pattern holds them: `some('a' | 
 
 ### Guards
 
-An arm may write guards after its patterns, each after a comma: a `Bool` term, which passes where it is `true`, or `let pattern = term`, which passes where the term's value matches the pattern. An arm is taken by a value its pattern matches where every guard passes. Its guards run from the left, each only where the ones before it passed, and the names a bind guard binds are in scope in the guards after it and in the body. The value matched is computed before any guard runs, a tuple written in place apart, each of whose values is computed where an arm reads it.
+An arm may write guards after its patterns, each after a comma: a `Bool` term, which passes where it is `true`, or `let pattern = term`, which passes where the term's value matches the pattern. An arm is taken by a value its pattern matches where every guard passes. Its guards run from the left, each only where the ones before it passed, and the names a bind guard binds are in scope in the guards after it and in the body. The value matched is computed before any guard runs, each value of a tuple written in place among them.
 
 ```crs
 use /std/{Nat, Option}
