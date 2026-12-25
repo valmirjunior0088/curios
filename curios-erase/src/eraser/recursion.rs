@@ -1,4 +1,4 @@
-//! Recursive groups — local `rec` blocks, the member selections that are one more `rec` block apiece, and the top-level recursive items.
+//! Recursions, each erased as one item: declarations that need one another, or one that needs itself.
 //!
 //! Members are classified syntactically: a member whose body is a lambda is a function member (a reserved arena function), anything else is an eagerly computed member (a value with an initializer block). Every member is pre-bound before any body is erased, so mutual references resolve; a computed member is forced by need downstream, so source order is spelling and nothing more. An all-function group erases to a `Functions` statement, a mixed or value-only group to a recursive group — and the representation's verifier owns the rejection of the recursion the language does not admit (a computed member evaluating itself, directly or through the functions it applies), so no diagnostic is re-derived here.
 
@@ -26,7 +26,7 @@ impl Eraser<'_> {
         let names = rec
             .exports()
             .iter()
-            .map(|definition| curios_core::Mention::Declaration(definition.name))
+            .map(|definition| definition.name)
             .collect::<Vec<_>>();
         let occurrences = rec
             .exports()
@@ -34,11 +34,6 @@ impl Eraser<'_> {
             .map(|definition| curios_core::Term::instance(definition.name, universes.clone()))
             .collect::<Vec<_>>();
         let occurrences = occurrences.iter().collect::<Vec<_>>();
-        let hints = rec
-            .exports()
-            .iter()
-            .map(|definition| Some(definition.name.faithful().to_string()))
-            .collect::<Vec<_>>();
         let members = rec
             .group()
             .iter()
@@ -49,40 +44,33 @@ impl Eraser<'_> {
                 )
             })
             .collect::<Vec<_>>();
-        self.emit_group(context, &names, &hints, &members)
+        self.emit_group(context, &names, &members)
     }
 
     /// Pre-bind every member, erase function bodies and computed initializers, and emit the group statement (`Functions` when every member is a function, a recursive group otherwise). Statement emission falls through to the top-level item list when no block is open.
     ///
-    /// A member a path names is a declaration of its own, so its functions are minted for it, its own first, across the two stretches it is erased in; a local member's are the enclosing declaration's.
+    /// A member is a declaration of its own, so its functions are minted for it, its own first, across the two stretches it is erased in.
     fn emit_group(
         &mut self,
         context: &mut Reader,
-        names: &[curios_core::Mention],
-        hints: &[Option<String>],
+        names: &[curios_core::Global],
         members: &[(curios_core::Term, curios_core::Term)],
     ) -> Result<(), Error> {
         let classified = names
             .iter()
-            .zip(hints)
             .zip(members)
-            .map(|((name, hint), (_, body))| {
-                let declaring = match name {
-                    curios_core::Mention::Declaration(global) => {
-                        Some(curios_anf::Declaring::of(global.qualifier().copied()))
-                    }
-                    curios_core::Mention::Local(_) => None,
-                };
+            .map(|(name, (_, body))| {
+                let declaring = Some(curios_anf::Declaring::of(name.qualifier().copied()));
                 let (member, declaring) = match &**body {
                     curios_core::Subterm::Func(_) => {
                         let (function, declaring) =
                             self.minting(declaring, |lowering| lowering.builder.reserve_function());
-                        self.names.functions.insert(function, *name);
+                        self.names.functions.insert(function, (*name).into());
                         (Member::Function(function), declaring)
                     }
                     _ => {
-                        let value = self.builder.value(hint.clone());
-                        self.names.values.insert(value, *name);
+                        let value = self.builder.value(Some(name.faithful().to_string()));
+                        self.names.values.insert(value, (*name).into());
                         // Where the verifier's refusal of this member is framed, should it refuse it: the initializer, since no extent of the binder reaches this far.
                         if let Some(extent) = body.extent() {
                             self.extents.insert(value, extent);
@@ -101,8 +89,8 @@ impl Eraser<'_> {
 
         let mut functions = Vec::new();
         let mut values = Vec::new();
-        for ((member, declaring), ((type_, body), hint)) in
-            classified.into_iter().zip(members.iter().zip(hints))
+        for ((member, declaring), ((type_, body), name)) in
+            classified.into_iter().zip(members.iter().zip(names))
         {
             let (erased, _) = self.minting(declaring, |lowering| {
                 match member {
@@ -110,22 +98,10 @@ impl Eraser<'_> {
                         let curios_core::Subterm::Func(func) = &**body else {
                             unreachable!("erase: a function member's body is a lambda")
                         };
-                        // A member the group named keeps that name; one it did not takes its owner's, the same way an argument-position lambda does.
-                        match hint.clone().or_else(|| lowering.derived_hint()) {
-                            Some(name) => {
-                                let named = name.clone();
-                                lowering.with_owner(name, |lowering| {
-                                    lowering.define_lambda(
-                                        context,
-                                        function,
-                                        func,
-                                        type_,
-                                        Some(&named),
-                                    )
-                                })?;
-                            }
-                            None => lowering.define_lambda(context, function, func, type_, None)?,
-                        }
+                        let named = name.faithful().to_string();
+                        lowering.with_owner(named.clone(), |lowering| {
+                            lowering.define_lambda(context, function, func, type_, Some(&named))
+                        })?;
                         functions.push(function);
                     }
                     Member::Computed(value) => {
