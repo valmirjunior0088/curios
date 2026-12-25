@@ -373,7 +373,7 @@ pub fn validate_universes_in(definitions: &Definitions, places: &Places, items: 
     validate_definitions_instance_arities(definitions, places, items);
 }
 
-/// [`validate_universes`] for a program's entry: its body and the type it states are under no scheme, and every instance in them is held to the one `definitions` declares for the name it instantiates.
+/// `validate_universes` for a program's entry: its body and the type it states are under no scheme, and every instance in them is held to the one `definitions` declares for the name it instantiates.
 pub fn validate_entry_universes(definitions: &Definitions, entry: &Entrypoint) {
     let schemes = Schemes::of(definitions);
     validate_bound_universes(&entry.body, 0, "module body");

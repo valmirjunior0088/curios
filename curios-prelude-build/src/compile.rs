@@ -11,7 +11,7 @@ use {
         validate_stored_identities,
     },
     curios_document::Documentation,
-    curios_elab::{Context, Established, Reading, elaborate_and_zonk_unit, validate_universes},
+    curios_elab::{Context, Established, Reading, elaborate_and_zonk_unit},
     curios_erase::{ErasedUnit, Erasures, erase_unit},
     curios_module::{PreparedText, RootSource, SYNTAX, UnitSource, document_unit, prepare_prelude},
     curios_surface::{Anchors, Lowered, Spelling},
@@ -205,10 +205,7 @@ fn unit(
     // What the elaboration observed of the sites no declaration's record holds, as the pipeline hands a unit it makes: the one caller that elaborates a unit itself.
     let observed = context.observed();
 
-    // Every universe invariant the archive is trusted to satisfy is asserted here, on the value about to be serialized, and nowhere else. Restoration reads exactly the bytes written from this value — a constant of the same build, whose structure bytecheck confirms — so re-deriving the invariants per compilation only re-answers a question already settled.
-    validate_universes(&core);
-
-    // This is the seam a unit is stored at, so it is where the rule about what a stored unit may carry is enforced: no identity meaningful only in the compilation that assigned it. Two calls rather than one, because the universe half of that rule is what the line above already refuses — an unsolved universe metavariable, named as such — and a rule stated twice is a copy rather than a second opinion.
+    // This is the seam a unit is stored at, so it is where the rule about what a stored unit may carry is enforced: no identity meaningful only in the compilation that assigned it. The universe half of that rule, an unsolved universe metavariable, is no part of it: elaboration holds every module it hands out to its universes' schemes, and a rule stated twice is a copy rather than a second opinion. Nor is either asked again of what a compilation restores, which is exactly the bytes written from this value, a constant of the same build whose structure bytecheck confirms.
     validate_stored_identities(&core, prepared.mounts()).unwrap_or_else(|found| {
         panic!("elaborated /{root} carries a positional identity: {found}")
     });
