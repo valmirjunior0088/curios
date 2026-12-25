@@ -175,7 +175,7 @@ fn forms(term: &Term) -> Vec<&'static str> {
     }
 }
 
-/// The position-coverage differential: `Walk::walk` visits every child position `Subterm::any_child_term` reports, minus a named whitelist.
+/// The position-coverage differential: `Walk::walk` visits every child position `Subterm::any_child_term` reports but a metavariable's spine, which the elaborator's strict zonk refuses before this pass runs.
 ///
 /// This matters more here than anywhere else on the soundness board because this is the only analysis whose blindness *admits*. Every other one refuses when it cannot see — positivity answers `Mixed` at an out-of-set name, `whnf` goes stuck, inversion derives nothing at a `Prop`-valued position, an under-applied call is graded `CallMatrix::unknown` — while a call site the walk never visits contributes no edge, and a group with no edges is `Total`. A projected inner group left unwalked is exactly that: `rec f(n) -> False = (rec g(m) -> False = f(m); g)(n)` would close to no call whatsoever, both groups would classify `Total`, and `f(0)` would diverge through `g` while proof totality read the verdict.
 ///
@@ -185,11 +185,11 @@ fn forms(term: &Term) -> Vec<&'static str> {
 ///
 /// **What that does and does not hold.** A term-bearing field added to a form whose specimen is a struct literal is a compile error at that literal, and the marker that repairs it is planted with no further edit. `Func`, `FuncType`, `TupleType`, `Let` and `Rec` are built through `Term`'s constructors, their fields being private, so a field added behind one of those is held only by whoever extends the constructor.
 ///
-/// **The whitelist is three mechanisms.** A `Metavar`'s spine, which the elaborator's strict zonk refuses before this pass runs. A group member's declared type, in the one spelling a group is reached by, a nested `Rec`. And the one the fold cannot show, because it is not a child position but a peel: a group's parts take the member body's *leading* lambdas, and each lambda field of the record literal under them, and keep their domain annotations apart, where no walk reads them, so a call planted there is invisible while the same lambda as an argument is walked — which is why every row is wrapped in an application of a variable no member is, and why the spellings are asserted against each other at the end.
+/// **A part's own lambdas are walked apart.** A part takes the member body's *leading* lambdas, and each lambda field of the record literal under them, and keeps their domains beside it (`Part::domains`), which the walk that decides descent reads after what runs. So every row is wrapped in an application of a variable no member is, which leaves nothing to peel, and the peeled spellings are asserted beside it at the end.
 ///
-/// All three are type positions, and the argument that they are safe is the audit's: a call in one is consumed by β or read only by typing, never reduced, and an edge the engine misses is dangerous only where it can complete a reduction cycle. That argument is not what this test checks.
+/// A member's declared type is no child of a term and is left out too: every signature is typed before the certifier's recorder opens (`Certifier::open_group`), so a call in one is recorded nowhere either.
 #[test]
-fn the_walk_reaches_every_child_position_but_the_three_it_documents() {
+fn the_walk_reaches_every_child_position_but_a_metavariables_spine() {
     let name = || Global::Authored(Qualifier::from(["N"]));
     let binder = |index: u32| Free::local(500 + u64::from(index), None);
     let call = || Term::free_var(&planted());
@@ -424,7 +424,7 @@ fn the_walk_reaches_every_child_position_but_the_three_it_documents() {
                 .iter()
                 .find(|(marker, _)| marker == child)
                 .map(|(_, mechanism)| *mechanism);
-            // Handed to a variable no member is, so the member body is neither a lambda nor a record of one: a part peels a *leading* lambda, or a record's lambda field, and discards its domain annotations, which is the third mechanism and has its own spellings below, and leaving it in the way would hide what `Walk::step` does with every other position.
+            // Handed to a variable no member is, so the member body is neither a lambda nor a record of one: a part peels a *leading* lambda, or a record's lambda field, and its domains are walked by another way, which has its own spellings below.
             assert_eq!(
                 call_is_seen(argument_of_another(plant)),
                 mechanism.is_none(),
@@ -439,15 +439,15 @@ fn the_walk_reaches_every_child_position_but_the_three_it_documents() {
         }
     }
 
-    // The third mechanism, stated as the spellings that separate it from `Walk::step`: the same lambda is invisible at the top of a member body and as a field of the record a member body is, both parts the walk peels, and visited as an argument.
+    // The spellings of a lambda's domain, each walked by its own way: at the top of a member body and as a field of the record a member body is, both parts the walk peels, and as an argument.
     let lambda = || Term::func([(binder(1), call())], Term::type_ground());
     assert!(
-        !call_is_seen(lambda()),
-        "a peeled lambda domain: the walk reached the planted self-call",
+        call_is_seen(lambda()),
+        "a peeled lambda domain: the walk missed the planted self-call",
     );
     assert!(
-        !call_is_seen(Term::tuple([lambda()])),
-        "a peeled field lambda's domain: the walk reached the planted self-call",
+        call_is_seen(Term::tuple([lambda()])),
+        "a peeled field lambda's domain: the walk missed the planted self-call",
     );
     assert!(
         call_is_seen(argument_of_another(lambda())),

@@ -293,6 +293,8 @@ pub(super) struct Part {
     pub marks: Vec<Plicity>,
     /// The declared types of the member's leading lambdas' parameters, the first of `params`: a field lambda's own parameters, and a held part's, have none here.
     pub types: Vec<Term>,
+    /// The types of the parameters the part's own lambdas bind, a member's leading lambdas or a field lambda, and none for a held or a stored part, whose lambdas another definition or member writes.
+    pub domains: Vec<Term>,
     pub runs: Vec<Term>,
     /// The definitions a field of the record the leading lambdas answer holds, each applied to every argument its leading lambdas take, which they answer held, their parts this member's ([`Held`]).
     pub answers: Vec<(Global, Vec<Term>)>,
@@ -570,6 +572,7 @@ impl Opening {
         let body = &body;
         let owner = self.opened.parts.len();
         self.opened.parts.push(Part {
+            domains: types.clone(),
             types,
             shape: PartShape {
                 member,
@@ -616,7 +619,9 @@ impl Opening {
                     params.extend(own.params);
                     let mut marks = self.opened.parts[owner].marks.clone();
                     marks.extend(own.marks);
+                    let part = self.opened.parts.len();
                     self.push_under(owner, at, params, marks, vec![own.body], None);
+                    self.opened.parts[part].domains = own.types;
                 }
                 Subterm::Struct(_) | Subterm::Tuple(_) => {
                     self.record(driver, members, owner, &at, field)
@@ -808,6 +813,7 @@ impl Opening {
             params,
             marks,
             types: self.opened.parts[owner].types.clone(),
+            domains: Vec::new(),
             runs,
             answers: Vec::new(),
             held,

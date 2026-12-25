@@ -1116,3 +1116,53 @@ fn a_deep_value_is_graded_on_a_stack_that_grows() {
         b"0",
     );
 }
+
+/// A call written in a type is a call the recursion owes a descent for, on a member's own parameter and on a field lambda's. The certifier's typing records each, so the walk both checkers share counts it too, and the refusal is the elaborator's, which names the recursion. Each control makes the same call at something smaller.
+#[test]
+fn a_call_in_a_type_a_body_writes_is_one_the_recursion_owes_a_descent_for() {
+    for (source, prints, edit) in [
+        (
+            r#"
+            use /std/{Nat}
+            let T(_x: Nat) -> Type => Nat;
+            let a(n: Nat) -> Nat => match n | 0 => 0 | m + 1 => b(m, 0) end;
+            let b(n: Nat, p: T(a(n))) -> Nat => p;
+            /std/print(Nat/to_str(a(3)))
+            "#,
+            b"0".as_slice(),
+            ("b(m, 0)", "b(m + 1, 0)"),
+        ),
+        (
+            r#"
+            use /std/{Nat}
+            let T(_x: Nat) -> Type => Nat;
+            let a(n: Nat) -> Nat => (w(n)).0(0, 0);
+            let w(n: Nat) -> {(Nat, T(match n | 0 => 0 | m + 1 => a(m) end)) -> Nat, Nat} => ((_, p) => p, n);
+            /std/print("ok")
+            "#,
+            b"ok".as_slice(),
+            ("T(match n | 0 => 0 | m + 1 => a(m) end)", "T(a(n))"),
+        ),
+    ] {
+        control(source, prints)
+            .refused(&[edit])
+            .by_elaborator_in("/a", |error| {
+                matches!(
+                    error,
+                    curios_elab::Error::PartialInErasedPosition {
+                        erased: Erased::Type,
+                        ..
+                    }
+                )
+            })
+            .by_certifier_in("/a", |error| {
+                matches!(
+                    error,
+                    curios_cert::Error::NotTotal {
+                        erased: Erased::Type,
+                        ..
+                    }
+                )
+            });
+    }
+}

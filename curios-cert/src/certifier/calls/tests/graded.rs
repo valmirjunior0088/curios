@@ -80,14 +80,14 @@ fn a_lambda_applied_to_a_let_bound_local_stands_for_what_the_let_stands_for() {
     assert!(checked(&mut certifier(), &group(&body)).is_ok(), "{body}");
 }
 
-/// A self-call the closure cannot read as a square matrix does not descend: `t(n, n)` in `m`'s type is typed before `m` is bound, so it is graded against `n` alone, one row short of `t`'s two parameters, and a cycle through it is one `decide` reads as `Partial` rather than passes.
+/// A self-call in the type of a member's own parameter owes a descent as one in its body does: `t(n, n)` in `m`'s type hands `n` back whole.
 #[test]
-fn a_self_call_graded_short_in_a_leading_binders_type_does_not_descend() {
+fn a_self_call_in_a_leading_binders_type_does_not_descend() {
     let group = "#{rec = /t}\nlet /t: (n: #NatType, m: #NatType) -> Type = (n: #NatType, m: ((y: Type) => #NatType)(/t(n, n))) => #NatType;";
 
     assert!(matches!(
         checked(&mut certifier(), group),
-        Err(Error::DescentUnseen { .. }),
+        Err(Error::NotDescending { .. }),
     ));
 }
 
