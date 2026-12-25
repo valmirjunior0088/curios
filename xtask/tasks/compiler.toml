@@ -9,7 +9,7 @@ sources.run = ["git", "ls-files", "--", "*.crs", ":!editors/**", ":!xboard/archi
 # The programs the tree ships, each loose, compiled against `/std` alone: the measurement corpus and the conformance programs.
 programs.run = ["git", "ls-files", "--", "programs/*.crs", "xtask/tasks/conformance/*.crs"]
 # Every step that builds no product of the workspace selects all of it with every feature, so the steps, `cargo curios` and the suites share one build: a package named to cargo is a feature set of its own, and all it stands on is compiled again for it.
-package.flag = "The packages whose tests run, one flag each; every member named `curios…` when omitted, the jig's left to the jig's step. The whole workspace is built either way"
+package.flag = "The packages whose tests run, one flag each, but for the jig's programs, whose tests `jig test` alone builds; every member named `curios…` when omitted"
 package.else = ["curios*"]
 filterset.flag = "Which of those packages' tests run, one expression, as `test(~name)`, several joined by `|`; every one when omitted"
 filterset.else = ["all()"]
@@ -76,5 +76,6 @@ run = [
 what = "Run the compiler's tests out of the workspace's one build; alone reaches the back end, through the cross-stage corpus, renders the standard library's pages end to end and runs an executable the compiler wrote"
 consumes = [".compiler.launcher.produces.binary", ".compiler.prelude.produces.images"]
 run = [
-    ["{.tools.cargo-nextest}", "nextest", "run", "--workspace", "--all-targets", "--all-features", "--no-fail-fast", "--no-tests=warn", "--filterset", "(package({.compiler.package[) | package(]})) & ({.compiler.filterset[ | ]})", ["--partition", "{.compiler.partition[]}"]],
+    # The targets by their kinds rather than `--all-targets`: the jig's programs, `xbench` and `xboard`, link the whole compiler, and only the jig's step runs their tests. The packages stay all, so the build is the one every step shares.
+    ["{.tools.cargo-nextest}", "nextest", "run", "--workspace", "--lib", "--test", "*", "--bin", "curios*", "--all-features", "--no-fail-fast", "--no-tests=warn", "--filterset", "(package({.compiler.package[) | package(]})) & ({.compiler.filterset[ | ]})", ["--partition", "{.compiler.partition[]}"]],
 ]

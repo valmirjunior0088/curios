@@ -5,6 +5,7 @@ use {
     std::{
         collections::{BTreeMap, BTreeSet},
         fs, iter,
+        path::{Path, PathBuf},
     },
     xtask::{Instruction, Item, Name, Piece, Step, Tool, Word, dotted, schedule, spelled},
 };
@@ -164,6 +165,113 @@ fn every_member_is_tested_by_the_compiler_s_step_or_the_jig_s_alone() {
     }
 }
 
+/// The binaries the manifest `own` of the member at `directory` builds, each by its name with its root file: the ones a `[[bin]]` states, and the ones Cargo finds, `src/main.rs` under the package's name and each file or directory of `src/bin`.
+fn binaries(directory: &Path, own: &toml_edit::DocumentMut) -> Vec<(String, PathBuf)> {
+    let package = own["package"]["name"].as_str().unwrap();
+    let mut binaries = own
+        .get("bin")
+        .and_then(|stated| stated.as_array_of_tables())
+        .into_iter()
+        .flatten()
+        .map(|stated| {
+            (
+                stated["name"].as_str().unwrap().to_string(),
+                directory.join(stated["path"].as_str().unwrap()),
+            )
+        })
+        .collect::<Vec<_>>();
+    let found = fs::read_dir(directory.join("src/bin"))
+        .into_iter()
+        .flatten()
+        .map(|entry| entry.unwrap().path())
+        .map(|entry| {
+            let name = entry.file_stem().unwrap().to_str().unwrap().to_string();
+
+            (
+                name,
+                if entry.is_dir() {
+                    entry.join("main.rs")
+                } else {
+                    entry
+                },
+            )
+        })
+        .chain([(package.to_string(), directory.join("src/main.rs"))]);
+    for (name, root) in found {
+        if root.is_file() && binaries.iter().all(|(_, stated)| *stated != root) {
+            binaries.push((name, root));
+        }
+    }
+
+    binaries
+}
+
+/// Whether `file`, whose modules stand in the directory `beneath`, or one of them at any depth, holds a `#[test]`: whether the harness of the target it is the root of has one to run.
+fn holds_a_test(file: &Path, beneath: &Path) -> bool {
+    let text =
+        fs::read_to_string(file).unwrap_or_else(|error| panic!("{}: {error}", file.display()));
+
+    text.contains("#[test]")
+        || text
+            .lines()
+            .filter_map(|line| {
+                let (before, module) = line.trim().strip_suffix(';')?.split_once("mod ")?;
+
+                (before.is_empty() || before.starts_with("pub")).then(|| beneath.join(module))
+            })
+            .any(|module| holds_a_test(&module.with_extension("rs"), &module))
+}
+
+/// Every binary of a member the compiler's step tests is one its command names, where the binary's own files hold a test. The command names its targets, so that the jig's programs are built by the step that runs their tests alone, and the tests of a binary it left out would be run by nothing.
+#[test]
+fn every_binary_that_holds_a_test_is_named_by_the_step_that_runs_it() {
+    let tree = tree();
+    let tested = tree.given[&vec!["compiler".to_string(), "package".to_string()]]
+        .else_
+        .iter()
+        .flatten()
+        .map(shown)
+        .collect::<Vec<_>>();
+    let named = commands_of(&tree, "compiler")
+        .into_iter()
+        .filter(|(_, words)| words.iter().any(|word| word == "nextest"))
+        .flat_map(|(_, words)| {
+            words
+                .windows(2)
+                .filter(|pair| pair[0] == "--bin")
+                .map(|pair| pair[1].clone())
+                .collect::<Vec<_>>()
+        })
+        .collect::<Vec<_>>();
+    let root = checkout().unwrap().root;
+    let manifest = MANIFEST.parse::<toml_edit::DocumentMut>().unwrap();
+    let mut held = 0;
+
+    for member in manifest["workspace"]["members"].as_array().unwrap() {
+        let directory = root.join(member.as_str().unwrap());
+        let own = fs::read_to_string(directory.join("Cargo.toml"))
+            .unwrap()
+            .parse::<toml_edit::DocumentMut>()
+            .unwrap();
+        let package = own["package"]["name"].as_str().unwrap();
+        if !tested.iter().any(|pattern| names(pattern, package)) {
+            continue;
+        }
+        for (binary, root) in binaries(&directory, &own) {
+            // A target's root declares its modules beside it, whatever its name, and any other file in the directory named after it.
+            if holds_a_test(&root, root.parent().unwrap()) {
+                held += 1;
+                assert!(
+                    named.iter().any(|pattern| names(pattern, &binary)),
+                    "`{binary}` of `{package}` holds tests, and the step names {named:?}"
+                );
+            }
+        }
+    }
+
+    assert!(held > 0, "`curios` holds tests of its own");
+}
+
 /// Every line of the check workflow that runs this program is a command the parser reads, and together they run every step the handoff runs: a step added to a subject and to no job fails here, and so does a job left spelling a task that is gone.
 #[test]
 fn every_step_the_handoff_runs_has_a_job() {
@@ -262,7 +370,7 @@ fn every_step_that_builds_no_product_shares_the_workspace_s_one_build() {
             }
             held += 1;
             assert!(
-                has("--all-features") && !has("--package") && has("--workspace") != has("--bin"),
+                has("--all-features") && !has("--package") && (has("--workspace") || has("--bin")),
                 "{}: {words:?}",
                 dotted(&step.name)
             );
