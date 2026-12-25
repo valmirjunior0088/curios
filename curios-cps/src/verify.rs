@@ -419,7 +419,7 @@ impl Module {
         Ok(())
     }
 
-    /// A rebuild writes into a value nothing else reads: `of` names a value some flow reaching which builds the rebuild's row, or one no flow reaches, its slots are in range and listed once each, in order, and no node a run can reach after the rebuild reads `of`, the rebuilt value going by the rebuild's result from there on, and so does an overwrite of a list. What the value flow cannot see into may be any row, and the emitted rebuild casts `of` to its row, which traps rather than writes where it is another; that nothing outside its function holds `of` is a fact of the whole module, which the judgment of [`in_place`](super::in_place) answers before the form is minted.
+    /// A rebuild writes into a value nothing else reads: `of` names a value some flow reaching which builds the rebuild's row, its slots are in range and listed once each, in order, and no node a run can reach after the rebuild reads `of`, the rebuilt value going by the rebuild's result from there on, and so does an overwrite of a list. What the value flow cannot see into may be any row, and the emitted rebuild casts `of` to its row, which traps rather than writes where it is another; that nothing outside its function holds `of` is a fact of the whole module, which the judgment of [`in_place`](super::in_place) answers before the form is minted.
     fn verify_rebuilds(&self) -> Result<(), VerifyError> {
         let mut flow = None;
         for (function, _) in self.live_functions() {
@@ -474,11 +474,7 @@ impl Module {
                     )));
                 }
                 let flow = flow.get_or_insert_with(|| self.value_flow());
-                // A value no flow reaches is held by no run, so a rebuild of it stands where no run goes and casts nothing: where every construction of a row was itself rewritten into a rebuild, none is left for the flow to start from.
-                if !flow
-                    .rows(*of)
-                    .is_none_or(|rows| rows.is_nothing() || rows.may_be(*row))
-                {
+                if !flow.rows(*of).is_some_and(|rows| rows.may_be(*row)) {
                     return Err(VerifyError(format!(
                         "{function} node {node_id} rebuilds {of} as {row}, which no flow reaching it builds"
                     )));

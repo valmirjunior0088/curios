@@ -3485,3 +3485,149 @@ fn a_part_read_through_an_accessor_on_two_rounds_is_one_object() {
         }
     }
 }
+
+/// `main` enters a loop with an `Answer` nothing else holds. Each round tests its parameter for a `Suspension`: where it is one, the round reads its slot and enters the next with a `Suspension` built of it, and otherwise it hands the `Answer` on to be read. No round is handed a `Suspension` but by the arm that already holds one. Where `entered`, `main` enters the loop with a `Suspension` of its own on one side of a test.
+fn round_built_of_its_own(entered: bool) -> Module {
+    let mut module = Module::new();
+    let [answer, suspension] = ["Answer", "Suspension"].map(|name| {
+        module.add_row(Row {
+            debug_name: Some(name.into()),
+            slots: vec![Slot::Tag, Slot::Opaque],
+        })
+    });
+    let main = module.reserve_function();
+    let main_return = module.reserve_continuation();
+    let [v, start, p, is, x, n, a] =
+        ["v", "start", "p", "is", "x", "n", "a"].map(|name| module.add_value(Some(name.into())));
+    let [round, done, again, tell] = [(); 4].map(|()| module.reserve_continuation());
+    let to = |target, args| Edge { target, args };
+    let block = |params, body| Continuation {
+        lineage: None,
+        debug_name: None,
+        params,
+        body,
+        terminates: false,
+    };
+
+    let next = module.add_node(Node::ApplyCont(to(round, vec![Atom::Value(n)])));
+    let build = module.add_node(Node::LetValue {
+        result: n,
+        value: ValueExpr::Row(suspension, vec![nat(1), Atom::Value(x)]),
+        next,
+    });
+    let read = module.add_node(Node::LetIntrinsic {
+        result: x,
+        op: Intrinsic::RowGet(suspension, 1),
+        args: vec![Atom::Value(p)],
+        next: build,
+    });
+    module.define_continuation(again, block(vec![], read));
+    let told = halt_on_slot(&mut module, answer, a);
+    module.define_continuation(tell, block(vec![a], told));
+    let hand = module.add_node(Node::ApplyCont(to(tell, vec![Atom::Value(p)])));
+    module.define_continuation(done, block(vec![], hand));
+    let pick = module.add_node(Node::Switch {
+        scrutinee: Atom::Value(is),
+        cases: std::collections::BTreeMap::from([(0, to(done, vec![]))]),
+        default: Some(to(again, vec![])),
+    });
+    let arms = module.add_node(Node::LetCont {
+        continuations: vec![done, again],
+        body: pick,
+    });
+    let test = module.add_node(Node::LetIntrinsic {
+        result: is,
+        op: Intrinsic::IsRow(suspension),
+        args: vec![Atom::Value(p)],
+        next: arms,
+    });
+    module.define_continuation(round, block(vec![p], test));
+
+    let enter = module.add_node(Node::ApplyCont(to(round, vec![Atom::Value(start)])));
+    let enter = match entered {
+        false => enter,
+        true => {
+            let first = module.add_value(Some("first".into()));
+            let [begin, otherwise] = [(); 2].map(|()| module.reserve_continuation());
+            let begins = module.add_node(Node::ApplyCont(to(round, vec![Atom::Value(first)])));
+            let built = module.add_node(Node::LetValue {
+                result: first,
+                value: ValueExpr::Row(suspension, vec![nat(1), Atom::Value(v)]),
+                next: begins,
+            });
+            module.define_continuation(begin, block(vec![], built));
+            module.define_continuation(otherwise, block(vec![], enter));
+            let pick = module.add_node(Node::Switch {
+                scrutinee: Atom::Value(v),
+                cases: std::collections::BTreeMap::from([(0, to(begin, vec![]))]),
+                default: Some(to(otherwise, vec![])),
+            });
+            module.add_node(Node::LetCont {
+                continuations: vec![begin, otherwise],
+                body: pick,
+            })
+        }
+    };
+    let scope = module.add_node(Node::LetCont {
+        continuations: vec![tell, round],
+        body: enter,
+    });
+    let holder = module.add_node(Node::LetValue {
+        result: start,
+        value: ValueExpr::Row(answer, vec![nat(1), Atom::Value(v)]),
+        next: scope,
+    });
+    let body = module.add_node(Node::LetIntrinsic {
+        result: v,
+        op: Intrinsic::NatAdd,
+        args: vec![nat(3), nat(4)],
+        next: holder,
+    });
+    module.define_function(
+        main,
+        Function {
+            lineage: None,
+            debug_name: Some("main".into()),
+            params: vec![],
+            return_cont: main_return,
+            body,
+            droppable: Droppable::Never,
+            terminates: false,
+        },
+    );
+    module.set_entry(main);
+    module.verify().unwrap();
+    module
+}
+
+/// A construction whose value holds its row only by what the construction itself hands back stays one: were it a rebuild, no flow would build the row. Where another construction hands the loop the row, it is rebuilt.
+#[test]
+fn a_construction_only_its_own_rounds_reach_is_left_as_it_is() {
+    for entered in [false, true] {
+        let mut module = round_built_of_its_own(entered);
+        assert_eq!(
+            in_place(&module).rows.len(),
+            1,
+            "entered: {entered}\n{module}"
+        );
+        rebuild_in_place(&mut module);
+        module.verify().unwrap();
+        let rebuilt = module
+            .live_nodes()
+            .filter(|(_, node)| {
+                matches!(
+                    node,
+                    Node::LetValue {
+                        value: ValueExpr::Rebuilt { .. },
+                        ..
+                    }
+                )
+            })
+            .count();
+        assert_eq!(
+            rebuilt,
+            usize::from(entered),
+            "entered: {entered}\n{module}"
+        );
+    }
+}

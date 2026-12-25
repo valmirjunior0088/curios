@@ -673,9 +673,9 @@ fn verifier_rejects_a_rebuild_of_a_value_another_row_reaches() {
     );
 }
 
-/// A rebuild of what a filler's slot holds, which no flow reaches and no run holds, as where every construction of a row was itself rewritten into a rebuild.
+/// A rebuild of what a filler's slot holds, which no flow reaches: no construction left standing builds the row for it.
 #[test]
-fn verifier_admits_a_rebuild_of_a_value_no_flow_reaches() {
+fn verifier_rejects_a_rebuild_of_a_value_no_flow_reaches() {
     let mut module = minimal_module();
     let pair = module.add_row(Row {
         debug_name: Some("Pair".into()),
@@ -712,7 +712,11 @@ fn verifier_admits_a_rebuild_of_a_value_no_flow_reaches() {
     });
     module[FunctionId(0)].body = construction;
 
-    module.verify().unwrap();
+    let error = module.verify().unwrap_err().to_string();
+    assert!(
+        error.contains("which no flow reaching it builds"),
+        "{error}"
+    );
 }
 
 /// A read of the value a rebuild wrote into, after it, would see the new slots where the program asked for the old.

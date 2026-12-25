@@ -3,11 +3,14 @@
 use {
     super::{
         Atom, Callee, Copies, CopyBudget, CopyPlan, FunctionId, InPlace, Intrinsic, Module, Node,
-        NodeId, Plan, REBUILD_CLONE_WEIGHT_LIMIT, REBUILD_COPY_WEIGHT_LIMIT, ValueExpr, World,
-        copy_bodies, function_nodes, in_place, planned,
+        NodeId, Plan, REBUILD_CLONE_WEIGHT_LIMIT, REBUILD_COPY_WEIGHT_LIMIT, RowId, ValueExpr,
+        ValueId, World, copy_bodies, function_nodes, in_place, planned,
     },
     curios_tracing::profile,
-    std::collections::{BTreeMap, BTreeSet},
+    std::{
+        collections::{BTreeMap, BTreeSet},
+        mem,
+    },
 };
 
 /// Copy the functions worth a reuse version within their allowance, then make the writes that stand — after the optimizer and before the representation is decided, so no pass that copies, moves or merges a computation meets one.
@@ -26,23 +29,25 @@ pub fn rebuild_in_place(module: &mut Module) {
     write_in_place(module, written);
 }
 
-/// Make each of the writes `written` names, and keep what refused each it was refused.
+/// Make each of the writes `written` names but the rebuilds of a value no flow builds the row for once all are made, and keep what refused each it was refused.
 pub fn write_in_place(module: &mut Module, written: InPlace) {
-    // A rebuild writes its value as a row some flow reaching the value builds, which is what the verifier holds it to; one that no flow builds the row for stands in an arm no run takes, behind a row test that flow rules out.
-    let flow = module.value_flow();
+    let mut made = Vec::new();
     for rebuild in written.rows {
-        if !flow
-            .rows(rebuild.of)
-            .is_some_and(|rows| rows.may_be(rebuild.row))
-        {
-            continue;
-        }
         if let Some(Node::LetValue { value, .. }) = module.node_mut(rebuild.node) {
-            *value = ValueExpr::Rebuilt {
-                of: Atom::Value(rebuild.of),
+            let built = mem::replace(
+                value,
+                ValueExpr::Rebuilt {
+                    of: Atom::Value(rebuild.of),
+                    row: rebuild.row,
+                    slots: rebuild.slots,
+                },
+            );
+            made.push(Made {
+                node: rebuild.node,
+                of: rebuild.of,
                 row: rebuild.row,
-                slots: rebuild.slots,
-            };
+                built,
+            });
         }
     }
     for (node, refused) in written.refused {
@@ -57,6 +62,30 @@ pub fn write_in_place(module: &mut Module, written: InPlace) {
             *op = Intrinsic::ListOverwrite;
         }
     }
+    // A rebuild builds nothing, it hands on the object it writes into: where every construction of a row reaching a value was made one, no flow is left to start the row from. No run reaches such a rebuild, a checked read of its value at the row standing before it, and it goes back to the construction it was. One put back only adds flows, so every rebuild kept stays of a value some flow builds its row for, which is what the verifier holds it to.
+    let flow = module.value_flow();
+    for Made {
+        node,
+        of,
+        row,
+        built,
+    } in made
+    {
+        if flow.rows(of).is_some_and(|rows| rows.may_be(row)) {
+            continue;
+        }
+        if let Some(Node::LetValue { value, .. }) = module.node_mut(node) {
+            *value = built;
+        }
+    }
+}
+
+/// A rebuild made, and the construction it stands in place of.
+struct Made {
+    node: NodeId,
+    of: ValueId,
+    row: RowId,
+    built: ValueExpr,
 }
 
 /// One reuse version made: the copy, all that was copied for it, and the nodes of the original's own body.

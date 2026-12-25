@@ -363,7 +363,7 @@ fn an_insert_into_a_trie_of_listed_twigs_writes_every_level_in_place() {
     assert_eq!(run(&module, "300"), run(&kept, "300"));
 }
 
-/// A node holding its twigs in a structure the program takes apart and puts back but never builds: every construction of the structure is rewritten into a rebuild, which leaves the flow none to start from, and the program compiles and answers as the same program building one twig structure does.
+/// A node holding its twigs in a structure the program takes apart and puts back but never builds: with every construction of the structure a rebuild, the flow has none to start from, so each stays a construction, and the program answers as the same program building one twig structure does.
 #[test]
 fn a_structure_the_program_only_rebuilds_compiles_and_answers() {
     let twigs = r#"
@@ -398,13 +398,39 @@ fn a_structure_the_program_only_rebuilds_compiles_and_answers() {
     "#;
     let result = "match walk(n, Option/none()) | none() => 0 | some(t) => fold(t, 0) end";
     let (_, module) = modules(&program(twigs, result));
+    assert_eq!(rebuilds_of(&module, "/T"), 0, "{module}");
     let built = twigs.replace(
         "N/leaf(k, v);",
         "N/branch(T { c0 = N/leaf(k, v), c1 = N/empty() });",
     );
     let (_, building) = modules(&program(&built, result));
+    assert!(rebuilds_of(&building, "/T") > 0, "{building}");
     for n in ["0", "1", "7"] {
         assert_eq!(run(&module, n), run(&building, n), "{n}");
+    }
+}
+
+/// A record built only of one read out of a list that starts empty is held by no run, in a loop or out of one. The elements of every list are one key of the flow, so the program's other lists still reach the read, and none of what they hold is such a record: its construction stays one. Started on a list of one record, the loop rebuilds each round's of the last round's.
+#[test]
+fn a_record_built_only_of_another_is_rebuilt_where_a_list_starts_on_one() {
+    let bumps = r#"
+        struct T: Type { a: Nat, b: Nat }
+        let bump(l: List(T), k: Nat) -> List(T) =>
+            match List/try_get(l, 0) | none() => l | some(t) => [T { ..t, a = t.a + k }] end;
+        let loop(l: List(T), n: Nat) -> List(T) => match n | 0 => l | k + 1 => loop(bump(l, k), k) end;
+        let sum(l: List(T)) -> Nat => match List/try_get(l, 0) | none() => 0 | some(t) => t.a + t.b end;
+    "#;
+    let [once, empty] = ["sum(bump([], n))", "sum(loop([], n))"].map(|result| {
+        let (_, module) = modules(&program(bumps, result));
+        assert_eq!(rebuilds_of(&module, "/T"), 0, "{result}\n{module}");
+        module
+    });
+    let (_, started) = modules(&program(bumps, "sum(loop([T { a = n, b = 1 }], n))"));
+    assert!(rebuilds_of(&started, "/T") > 0, "{started}");
+    for (n, sum) in [("0", "1\n"), ("1", "2\n"), ("7", "29\n")] {
+        assert_eq!(run(&once, n), (0, b"0\n".to_vec()), "{n}");
+        assert_eq!(run(&empty, n), (0, b"0\n".to_vec()), "{n}");
+        assert_eq!(run(&started, n), (0, sum.into()), "{n}");
     }
 }
 
