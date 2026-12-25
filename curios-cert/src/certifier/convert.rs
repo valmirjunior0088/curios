@@ -1009,7 +1009,7 @@ fn structural(
 
 /// Two parameter vectors at the types a declaration's outer telescope assigns them, each opened at the left side's preceding actuals because a later domain may name an earlier parameter.
 ///
-/// `None` for the telescope leaves each pair to a lookup: a declaration the registry seeding refused has no types to compare at, and inventing some would be worse than the concession. Shared by the three nominal shapes that carry parameters — a struct type, a struct literal and a constructor value — which reach it from `StructDecl::arity`'s outer half and `InductDecl::arity`'s, the same halves `induct_type_args` walks for a family.
+/// `None` for the telescope leaves each pair to a lookup: a declaration whose levels do not instantiate has no types to compare at, and inventing some would be worse than the concession. Shared by the three nominal shapes that carry parameters — a struct type, a struct literal and a constructor value — which reach it from `StructDecl::arity`'s outer half and `InductDecl::arity`'s, the same halves `induct_type_args` walks for a family.
 fn params_at<B: Bound>(
     certifier: &mut ByValue,
     pairs: &mut Pairs,
@@ -1039,17 +1039,15 @@ fn params_at<B: Bound>(
     Ok(true)
 }
 
-/// A struct declaration's parameter telescope at `universes`, or `None` where the declaration is absent or its levels do not instantiate. Read as a probe ([`Probe::probed`]), as every telescope conversion reads off a declaration is: a pair no telescope types is compared by a lookup, and a spent budget is handed on.
+/// A struct declaration's parameter telescope at `universes`, or `None` where its levels do not instantiate, and a refusal by its name where nothing declares it: a comparison may stand ahead of the typing that would refuse the name, in an arm no rule types. Read as a probe ([`Probe::probed`]), as every telescope conversion reads off a declaration is: a pair no telescope types is compared by a lookup, and a spent budget is handed on.
 fn struct_params(
     certifier: &Certifier,
     name: &Global,
     universes: &Universes,
 ) -> Result<Option<Telescope<()>>, Error> {
-    let Some(declaration) = certifier.struct_decl(name) else {
-        return Ok(None);
-    };
-
-    declaration
+    certifier
+        .struct_decl(name)
+        .ok_or(Error::Undeclared(*name))?
         .at(universes)
         .parameters()
         .map_err(Error::from)
@@ -1062,9 +1060,9 @@ fn induct_params(
     name: &Global,
     universes: &Universes,
 ) -> Result<Option<Telescope<Telescope<()>>>, Error> {
-    let Some(declaration) = certifier.induct_decl(name) else {
-        return Ok(None);
-    };
+    let declaration = certifier
+        .induct_decl(name)
+        .ok_or(Error::Undeclared(*name))?;
 
     instantiate_universes(declaration.arity(), universes)
         .map_err(Error::from)
@@ -1112,17 +1110,10 @@ fn induct_type_args(
         return Ok(false);
     }
 
-    let arity = match certifier.induct_decl(name) {
-        Some(declaration) => declaration.arity().clone(),
-        // A declaration the registry seeding refused: compare by a lookup rather than inventing types.
-        None => {
-            return Ok(
-                compare_each(certifier, pairs, left_params.iter(), right_params.iter())?
-                    && compare_each(certifier, pairs, left_indices.iter(), right_indices.iter())?,
-            );
-        }
-    };
-    let arity = instantiate_universes(&arity, universes)?;
+    let declaration = certifier
+        .induct_decl(name)
+        .ok_or(Error::Undeclared(*name))?;
+    let arity = instantiate_universes(declaration.arity(), universes)?;
 
     // The parameters, against the outer telescope; each one opens what follows, because a later domain may name it.
     let mut cursor = arity.cursor();
