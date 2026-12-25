@@ -8,9 +8,9 @@
 //!
 //! **Why not a fingerprint over chosen sources.** That is a list somebody maintains, and the failure of forgetting an entry is silent admission. There is nothing to forget here.
 //!
-//! **Why it is memoized.** Digesting a compiler binary, hundreds of megabytes in a debug build, costs more per compile than the certification it saves, which a language server would pay on every keystroke, so the digest is recorded in the cabinet against a stamp of the binary, and recomputed only when the stamp moves. The common path is one `stat`.
+//! **Why it is memoized.** Digesting a compiler binary, hundreds of megabytes in a debug build, costs more per compile than the certification it saves, which a language server would pay on every keystroke, so the digest is recorded in the cabinet against a stamp of the binary, and recomputed only when the stamp moves. The common path is one `stat` and one page read.
 //!
-//! **What the stamp identifies, and why size and modification time are not enough.** Those two alone are what `sccache` uses, and they are forgeable by the ordinary means of moving a binary about: `cp -p`, `rsync -a`, `tar -x` and a restored artifact cache all preserve a modification time, so two builds that happen to agree on length would share a stamp and the second would be handed the first's digest — a verdict believed on behalf of a compiler that never reached it, which is the one direction that admits. The stamp therefore also carries the inode and the *status change* time, which the kernel writes on every modification and no copying tool can set. What is identified is the file this compiler is running from, not merely how large it is and when someone says it was written.
+//! **What the stamp identifies, and why size and modification time are not enough.** Those two alone are what `sccache` uses, and they are forgeable by the ordinary means of moving a binary about: `cp -p`, `rsync -a`, `tar -x` and a restored artifact cache all preserve a modification time, so two builds that happen to agree on length would share a stamp and the second would be handed the first's digest — a verdict believed on behalf of a compiler that never reached it, which is the one direction that admits. The stamp therefore also carries the inode and the *status change* time, which the kernel writes on every modification and no copying tool can set. A read-only image keeps no such time: squashfs answers the modification time for it, and an image of a system's files may hold both at nought for every file, as ostree's composefs does, so there two compilers of one length could agree in all five. So it carries a digest of the file's first page as well, where the headers state the size of each part and a linker writes the identifier it gives a build. What is identified is the file this compiler is running from, not merely how large it is and when someone says it was written.
 //!
 //! **Why the file is noted as the process starts.** A process knows the file it runs from by a path, and a build or an upgrade puts another compiler at that path while a language server started before it goes on running. The path is therefore stamped once, at the start ([`note_running`]), and names the compiler only while the file there has that stamp. Asked for its stamp anew at each question, it would name the replacement, and what the old certifier reached would be believed as the new one's.
 
@@ -22,7 +22,7 @@ use {
     curios_common::{Fingerprint, write_whole},
     std::{
         fmt,
-        fs::{self, File},
+        fs::{self, File, Metadata},
         hash::Hasher,
         io::{self, Read},
         os::unix::fs::MetadataExt,
@@ -126,12 +126,25 @@ fn identity(running: &Running, cabinet: &Cabinet) -> Result<String, Unidentified
     Ok(digest)
 }
 
-/// What tells the file at `path` from every other and from itself once written again: its length, modification time, device, inode and status-change time.
+/// How much of a file its stamp reads, from the start: the headers of an ELF file and the note its linker writes the build's identifier in, or the load commands of a Mach-O file, which hold its own.
+const HEAD: u64 = 4096;
+
+/// What tells the file at `path` from every other and from itself once written again: its length, modification time, device, inode and status-change time, and a digest of its first page.
 fn stamp(path: &Path) -> io::Result<String> {
-    let metadata = fs::metadata(path)?;
+    let file = File::open(path)?;
+
+    stamped(&file.metadata()?, file)
+}
+
+/// The stamp of the file `metadata` is of, which holds `contents`.
+fn stamped(metadata: &Metadata, contents: impl Read) -> io::Result<String> {
+    let mut head = Vec::new();
+    contents.take(HEAD).read_to_end(&mut head)?;
+    let mut fingerprint = Fingerprint::new();
+    fingerprint.write(&head);
 
     Ok(format!(
-        "{} {} {} {} {}.{}",
+        "{} {} {} {} {}.{} {}",
         metadata.len(),
         metadata
             .modified()?
@@ -142,6 +155,7 @@ fn stamp(path: &Path) -> io::Result<String> {
         metadata.ino(),
         metadata.ctime(),
         metadata.ctime_nsec(),
+        fingerprint.hex(),
     ))
 }
 

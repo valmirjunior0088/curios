@@ -11,7 +11,7 @@ fn cabinet(name: &str) -> (Temporary, Cabinet) {
     (root, cabinet)
 }
 
-/// One compiler, one identity — and asking twice costs a `stat` the second time, because the digest is memoized against the binary's stamp.
+/// One compiler, one identity — and asking twice costs a `stat` and a page the second time, because the digest is memoized against the binary's stamp.
 #[test]
 fn a_compiler_identifies_itself_the_same_way_twice() {
     let (_root, cabinet) = cabinet("compiler-stable");
@@ -82,6 +82,19 @@ fn a_compiler_replaced_while_it_runs_has_no_identity() {
             .unwrap()
             .ends_with(&own)
     );
+}
+
+/// Two builds a read-only image gives one length and one time are told apart by how their files open: such an image keeps no time of its own, so what the system says of the two may be one. The control is one build asked twice.
+#[test]
+fn two_builds_the_system_says_one_thing_of_have_two_stamps() {
+    let root = Temporary::new("compiler", "compiler-head");
+    fs::create_dir_all(&root).unwrap();
+    fs::write(root.join("one"), b"one build").unwrap();
+    let said = fs::metadata(root.join("one")).unwrap();
+
+    let of = |contents: &[u8]| stamped(&said, contents).unwrap();
+    assert_ne!(of(b"one build"), of(b"two build"));
+    assert_eq!(of(b"one build"), of(b"one build"));
 }
 
 /// The digest is of the contents, so two different files never share one — which is what lets a reproducible rebuild keep its cache while a behaviourally different compiler loses it.
