@@ -111,6 +111,14 @@ impl<'s> Context<'s> {
             .record_definition_totality(name, totality);
     }
 
+    /// File what the definition `name` was judged: its totality, or, where it was given none, that its verdict waits on a goal.
+    pub(crate) fn file_totality(&mut self, name: &Global, totality: Option<Totality>) {
+        match totality {
+            Some(totality) => self.record_definition_totality(name, totality),
+            None => self.typing.program.record_waiting(name),
+        }
+    }
+
     /// [`Program::record_unfilled`](crate::Program::record_unfilled).
     pub(crate) fn record_unfilled(&mut self, name: &Global) {
         self.typing.program.record_unfilled(name);
@@ -136,7 +144,21 @@ impl<'s> Context<'s> {
         self.typing.program.definition_cause(name)
     }
 
-    pub(crate) fn definition_totality(&self, name: &Global) -> Option<Totality> {
+    /// The totality of the definition `name`, which a term in hand names, for a judgment to conclude by, and `None` where its verdict waits on a goal. A name of which neither is filed is one the attempt under way waits on, or a fault of the order declarations elaborate in, told apart as [`Self::in_hand`] tells them, and is never read as total.
+    pub(crate) fn definition_totality(&self, name: &Global) -> Result<Option<Totality>, Error> {
+        let filed = self.filed_totality(name);
+        if filed.is_none() {
+            if self.typing.program.waits(name) {
+                return Ok(None);
+            }
+            self.reads_entry(name);
+        }
+
+        self.in_hand(filed).map(Some)
+    }
+
+    /// The totality filed of the definition `name`, where one is: what a report looks for a definition to blame by, and one with none filed is not blamed.
+    pub(crate) fn filed_totality(&self, name: &Global) -> Option<Totality> {
         self.asks(name, Question::Totality);
         self.typing.program.definition_totality(name)
     }
@@ -169,7 +191,7 @@ impl<'s> Context<'s> {
         type_: &Term,
         classified: &Classified,
     ) {
-        self.record_definition_totality(name, classified.totality);
+        self.file_totality(name, classified.totality);
         self.record_definition_cause(name, classified.cause.as_deref().cloned());
         self.record_definition_applications(name, classified.applications.clone());
         self.record_vectors(name, type_, &classified.vectors);

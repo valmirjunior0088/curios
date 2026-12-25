@@ -31,25 +31,111 @@ use {
     },
 };
 
-/// Classify one definition against the verdicts already recorded, and record it, by the rule `classify_totality` states, a proof by its mentions, since nothing has marked it yet, while its declaration is still elaborating: what the rest of that declaration reads it by, so a bound that names it is refused by name before it is reduced. The verdict every other declaration reads is the one `classify_totality` records as the item is published.
+/// The verdict of each definition of one item ([`verdicts`]).
+struct Verdicts {
+    /// Each one's totality, and `None` for one whose verdict waits on a goal.
+    totalities: BTreeMap<Global, Option<Totality>>,
+    /// What raised each verdict to `Partial` by reaching, as it was raised: a definition filed not known to terminate before it, so the reasons a report follows end.
+    reached: BTreeMap<Global, Global>,
+}
+
+/// The verdict of each of `definitions`, one item's, whose own recursion comes to `group`, by the declarations `named` gives of each.
 ///
-/// Everything a definition mentions outside its own group has finished, so it is already classified and a single pass suffices. A name with no verdict is a member of the group currently elaborating, which [`group_totality`] settles for the group as a whole, or one published by its types alone, whose verdict waits on its goal.
-pub fn record_definition_totality(
-    context: &mut Context,
-    definition: &Definition,
+/// One is `Unfounded` where the recursion does not descend, and short of that `Partial` where it names anything not known to terminate, a sibling among them. Short of both it waits where it names one whose verdict waits, since what fills the goal may not terminate; one that is partial already is so whatever fills it. Everything named outside the item has finished, so each such name has a verdict or waits, and the siblings are iterated, since each may name the others.
+fn verdicts(
+    context: &Context,
+    definitions: &[Definition],
     group: Totality,
-) -> Totality {
-    let reaches_partial = definition.mentions().iter().any(|name| {
-        context
-            .definition_totality(name)
-            .is_some_and(|totality| !totality.is_total())
-    });
-    let totality = match (group, reaches_partial) {
-        (Totality::Total, true) => Totality::Partial,
-        (own, _) => own,
-    };
-    context.record_definition_totality(&definition.name, totality);
-    totality
+    named: impl Fn(&Definition) -> BTreeSet<Global>,
+) -> Result<Verdicts, Error> {
+    let own = definitions
+        .iter()
+        .map(|definition| definition.name)
+        .collect::<BTreeSet<_>>();
+    let unfounded = !group.is_total();
+    let mut totalities = BTreeMap::new();
+    let mut reached = BTreeMap::new();
+    let mut mentions = Vec::with_capacity(definitions.len());
+    for definition in definitions {
+        let named = named(definition);
+        let (mut partial, mut waits) = (false, false);
+        for name in named.difference(&own) {
+            match context.definition_totality(name)? {
+                Some(totality) if totality.is_total() => {}
+                Some(_) => {
+                    partial = true;
+                    break;
+                }
+                None => waits = true,
+            }
+        }
+        if !unfounded && partial {
+            let not_total = |name: &Global| {
+                !own.contains(name)
+                    && context
+                        .filed_totality(name)
+                        .is_some_and(|totality| !totality.is_total())
+            };
+            reached.extend(first_written(definition, not_total).map(|to| (definition.name, to)));
+        }
+        let totality = match (unfounded, partial, waits) {
+            (true, _, _) => Some(Totality::Unfounded),
+            (false, true, _) => Some(Totality::Partial),
+            (false, false, true) => None,
+            (false, false, false) => Some(Totality::Total),
+        };
+        totalities.insert(definition.name, totality);
+        mentions.push((definition, named));
+    }
+    loop {
+        let mut changed = false;
+        for (definition, named) in &mentions {
+            let held = totalities[&definition.name];
+            let not_total = |other: &Global| {
+                totalities
+                    .get(other)
+                    .is_some_and(|other| other.is_some_and(|other| !other.is_total()))
+            };
+            let waits = |other: &Global| totalities.get(other).is_some_and(Option::is_none);
+            // A sibling not known to terminate raises a verdict short of `Partial`, and one that waits a verdict that does not yet.
+            let short = held.is_none_or(Totality::is_total);
+            let raised = if short && named.iter().any(not_total) {
+                let to = first_written(definition, not_total);
+                reached.extend(to.map(|to| (definition.name, to)));
+                Some(Totality::Partial)
+            } else if short && held.is_some() && named.iter().any(waits) {
+                None
+            } else {
+                continue;
+            };
+            totalities.insert(definition.name, raised);
+            changed = true;
+        }
+        if !changed {
+            break;
+        }
+    }
+
+    Ok(Verdicts {
+        totalities,
+        reached,
+    })
+}
+
+/// Record a verdict of each of `definitions`, one item's, as it is defined, `group` being what its recursion comes to, by the rule [`classify_totality`] states, a proof by its mentions, since nothing has marked it yet: what the rest of the item's elaboration reads it by, so a bound that names one is refused by name before it is reduced. The verdict every other declaration reads is the one [`classify_totality`] records as the item is published.
+///
+/// All at once, since each may name the others: taken one after another, one would be read before it had a verdict.
+pub fn record_definition_totalities(
+    context: &mut Context,
+    definitions: &[Definition],
+    group: Totality,
+) -> Result<(), Error> {
+    let Verdicts { totalities, .. } = verdicts(context, definitions, group, Definition::mentions)?;
+    for (name, totality) in totalities {
+        context.file_totality(&name, totality);
+    }
+
+    Ok(())
 }
 
 /// Where `term` names `name`: the first occurrence that kept a position, outermost first, each node of its graph visited once, and the term's own position where no occurrence kept one. An occurrence at universe levels is its instance, which carries the position the name was written at.
@@ -153,11 +239,11 @@ fn reads_itself(context: &Context, name: &Global) -> bool {
     found.is_break()
 }
 
-/// The first declaration `term` references whose recorded totality is not total, first as written ([`Term::first_declaration`]): the name a bound's refusal is re-read by.
+/// The first declaration `term` references that is filed as not total, first as written ([`Term::first_declaration`]): the name a bound's refusal is re-read by. One whose verdict waits on a goal is blamed for nothing.
 fn partial_offender(context: &Context, term: &Term) -> Option<Global> {
     term.first_declaration(|name| {
         context
-            .definition_totality(name)
+            .filed_totality(name)
             .is_some_and(|totality| !totality.is_total())
     })
 }
@@ -189,7 +275,7 @@ pub fn bound_over_a_loop(context: &Context, reduced: &Term, site: ErasedSite) ->
 ///
 /// The item's own recursion is one verdict: where its group does not descend, every definition it holds is `Unfounded`, a sibling reaching the loop by the name of the member it calls. Short of that, a definition is `Partial` if it is closed over anything not known to terminate ([`Definition::closed_over`]): everything it mentions, and nothing for a proof, which its own check answers for unless it `refused` the item. That is a transitive closure, and it is what makes the verdict a usable summary across declarations and across units: "this definition is partial" means something partial is in its closure, so a value mentioning it inherits the same.
 ///
-/// Runs as the item is published, where its terms are final and meta-free, so no metavariable can be solved to a partial term after the fact. Everything the item mentions outside itself has finished, a declaration elaborating after what it reads, so its verdict is recorded and is a closure already, and the walk stops there: at a predecessor unit's definition, which is why the standard library is not analyzed again on every compilation, and at an earlier declaration's of this unit alike. Among the members of one group the closure is iterated, since each may mention the others. A name with no verdict is a declaration that holds a written goal, published by its types alone: it is taken as total, and no obligation of what reads it is told until the goal is filled.
+/// Runs as the item is published, where its terms are final and meta-free, so no metavariable can be solved to a partial term after the fact. Everything the item mentions outside itself has finished, a declaration elaborating after what it reads, so its verdict is recorded and is a closure already, and the walk stops there: at a predecessor unit's definition, which is why the standard library is not analyzed again on every compilation, and at an earlier declaration's of this unit alike. Among the members of one group the closure is iterated, since each may mention the others. A declaration that holds a written goal is published by its types alone, and its verdict waits: what reads it waits with it, unless it is partial already, and no obligation of either is told until the goal is filled.
 pub fn classify_totality(context: &mut Context, item: &Item, refused: bool) -> Result<(), Error> {
     profile!("classify_totality");
     let group = match item {
@@ -197,55 +283,13 @@ pub fn classify_totality(context: &mut Context, item: &Item, refused: bool) -> R
         Item::Rec(rec) => group_totality(context, rec.group())?,
     };
     let definitions = item.definitions();
-    let own = definitions
-        .iter()
-        .map(|definition| definition.name)
-        .collect::<BTreeSet<_>>();
-    let unfounded = !group.is_total();
-    let mut verdicts = BTreeMap::new();
-    // What raised each verdict to `Partial` by reaching, as it was raised: a definition filed not known to terminate before it, so the reasons a report follows end.
-    let mut reached = BTreeMap::new();
-    let mut mentions = Vec::with_capacity(definitions.len());
-    for definition in &definitions {
-        let named = match refused {
-            true => definition.mentions(),
-            false => definition.closed_over(),
-        };
-        let not_total = |name: &Global| {
-            !own.contains(name)
-                && context
-                    .definition_totality(name)
-                    .is_some_and(|totality| !totality.is_total())
-        };
-        let reaches_partial = named.iter().any(not_total);
-        if !unfounded && reaches_partial {
-            reached.extend(first_written(definition, not_total).map(|to| (definition.name, to)));
-        }
-        let verdict = match (unfounded, reaches_partial) {
-            (true, _) => Totality::Unfounded,
-            (false, true) => Totality::Partial,
-            (false, false) => Totality::Total,
-        };
-        verdicts.insert(definition.name, verdict);
-        mentions.push((definition, named));
-    }
-    loop {
-        let mut changed = false;
-        for (definition, named) in &mentions {
-            let not_total =
-                |other: &Global| verdicts.get(other).is_some_and(|other| !other.is_total());
-            let reaches = named.iter().any(not_total);
-            if reaches && verdicts[&definition.name].is_total() {
-                reached
-                    .extend(first_written(definition, not_total).map(|to| (definition.name, to)));
-                verdicts.insert(definition.name, Totality::Partial);
-                changed = true;
-            }
-        }
-        if !changed {
-            break;
-        }
-    }
+    let Verdicts {
+        totalities,
+        reached,
+    } = verdicts(context, &definitions, group, |definition| match refused {
+        true => definition.mentions(),
+        false => definition.closed_over(),
+    })?;
 
     // Why each is not total, for a report to follow: a judgment of its own, on a budget restored for it, which files no cause where the budget is spent first.
     context.restore_budget();
@@ -268,8 +312,8 @@ pub fn classify_totality(context: &mut Context, item: &Item, refused: bool) -> R
         };
         causes.insert(definition.name, cause);
     }
-    for (name, totality) in verdicts {
-        context.record_definition_totality(&name, totality);
+    for (name, totality) in totalities {
+        context.file_totality(&name, totality);
         context.record_definition_cause(&name, causes.remove(&name).flatten());
     }
 
@@ -305,10 +349,10 @@ fn faults(
     reaches: &dyn Fn(&Global, Totality) -> bool,
 ) -> Result<Vec<(Global, usize)>, Error> {
     sample!("totality::faults_positions", positions.len());
-    let held = |context: &Context, name: &Global| {
-        context
-            .definition_totality(name)
-            .is_some_and(|totality| reaches(name, totality))
+    let held = |context: &Context, name: &Global| match context.definition_totality(name) {
+        Ok(Some(totality)) => reaches(name, totality),
+        // A verdict that waits is no fault yet, and what reaches it is told nothing until the goal is filled (`awaiting_goals`). A name not in hand yet voids the attempt, whatever is answered here.
+        Ok(None) | Err(_) => false,
     };
     // In the order the positions reach them: a definition a type names at the position that first names it, and one a proof reaches at each that reaches it, since which of them is told is [`report`]'s to choose.
     let mut named = Vec::<(Global, usize)>::new();
@@ -400,7 +444,7 @@ pub fn check_type_totality(
         .flat_map(Item::declared_names)
         .filter(|name| {
             context
-                .definition_totality(name)
+                .filed_totality(name)
                 .is_some_and(Totality::is_unfounded)
         })
         .collect::<BTreeSet<_>>();

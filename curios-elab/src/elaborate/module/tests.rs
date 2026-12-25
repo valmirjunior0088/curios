@@ -377,7 +377,7 @@ fn an_undone_attempt_takes_back_what_it_recorded_of_a_definition() {
         context.attempt(&[name]);
         context.record_definition_totality(&name, Totality::Total);
         context.record_definition_applications(&name, Applications::new(vec![part]));
-        assert!(context.definition_totality(&name).is_some());
+        assert!(context.filed_totality(&name).is_some());
         assert!(context.definition_applications(&name).is_some());
 
         mark
@@ -385,12 +385,12 @@ fn an_undone_attempt_takes_back_what_it_recorded_of_a_definition() {
 
     let mut voided = context();
     recorded(&mut voided).void(&mut voided, &definitions, &[name]);
-    assert_eq!(voided.definition_totality(&name), None);
+    assert_eq!(voided.filed_totality(&name), None);
     assert!(voided.definition_applications(&name).is_none());
 
     let mut refused = context();
     recorded(&mut refused).undo(&mut refused, &[name]);
-    assert_eq!(refused.definition_totality(&name), None);
+    assert_eq!(refused.filed_totality(&name), None);
     assert!(refused.definition_applications(&name).is_none());
 }
 

@@ -197,8 +197,8 @@ pub struct Traces {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 #[curios_archive::archived]
 pub struct Classified {
-    /// Whether the definition terminates on every input, together with everything it is closed over ([`curios_core::Definition::closed_over`]): `Partial` where something partial is in its closure, so a declaration that mentions it inherits the verdict rather than analysing what it reaches again. What the elaborator's gates read: a written type or a proof that reaches a partial definition is refused by name. `Partial` where nothing was concluded, so a definition no one classified fails closed.
-    pub totality: Totality,
+    /// Whether the definition terminates on every input, together with everything it is closed over ([`curios_core::Definition::closed_over`]): `Partial` where something partial is in its closure, so a declaration that mentions it inherits the verdict rather than analysing what it reaches again. What the elaborator's gates read: a written type or a proof that reaches a partial definition is refused by name. `None` where its verdict waits on a goal, which is so in no stored unit's record: a unit that holds a goal is refused.
+    pub totality: Option<Totality>,
     /// How the definition applies its parameters, where it applies one every use of which is seen ([`Applications`]): what a recursion through a callback it is handed is graded by.
     pub applications: Applications,
     /// Where the definition's universe parameters reach its value ([`Vectors`]).

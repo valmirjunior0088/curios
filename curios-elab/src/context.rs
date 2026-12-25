@@ -726,7 +726,7 @@ impl<'s> Context<'s> {
     pub(crate) fn withhold_unfounded(&mut self, item: &Item) {
         let unfounded = |context: &Self, name: &Global| {
             context
-                .definition_totality(name)
+                .filed_totality(name)
                 .is_some_and(curios_core::Totality::is_unfounded)
         };
         match item {

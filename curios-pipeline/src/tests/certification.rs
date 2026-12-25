@@ -140,7 +140,7 @@ fn an_item_whose_recursion_does_not_descend_is_unfounded_in_both_records() {
     let elaborated = |symbol: &str| {
         unit.traces()
             .classified(&named(&unit, symbol))
-            .map(|classified| classified.totality)
+            .and_then(|classified| classified.totality)
     };
 
     for (symbol, totality) in [

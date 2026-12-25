@@ -21,7 +21,7 @@ pub struct Defined<'a> {
     /// The recursion it is a member of and its position there, where it is one that unfolds: a call of it stands under its name ([`curios_core::Member`]).
     pub recursion: Option<(&'a Recursion, usize)>,
     pub universe_context: &'a UniverseContext,
-    /// What its unit's elaboration concluded of it as it published it ([`crate::Classified::totality`]), `Partial` where it filed nothing: elaboration's own conclusion, and the only answer this checker has. The certifier reads the certifier's record of the unit instead, which is what makes its verdict a second one ([`curios-cert`'s README](../../../curios-cert/README.md)).
+    /// What its unit's elaboration concluded of it as it published it ([`crate::Classified::totality`]): elaboration's own conclusion, and the only answer this checker has. The certifier reads the certifier's record of the unit instead, which is what makes its verdict a second one ([`curios-cert`'s README](../../../curios-cert/README.md)).
     pub totality: Totality,
     /// How it applies its parameters, where its publication filed that ([`crate::Classified::applications`]).
     pub applications: Option<&'a Applications>,

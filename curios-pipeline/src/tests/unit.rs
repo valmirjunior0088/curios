@@ -351,7 +351,7 @@ fn a_unit_compiled_after_another_restores_none_of_its_records() {
         unit_after("after", "pub let four: /std/Nat = /lib/twice(2);", &[after])
             .classifications()
             .classified(&Global::Authored(Qualifier::from(["after", "four"])))
-            .map(|classified| classified.totality)
+            .and_then(|classified| classified.totality)
     };
 
     assert_eq!(totality(&earlier), Some(Totality::Total));

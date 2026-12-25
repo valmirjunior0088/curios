@@ -25,8 +25,10 @@ pub struct Program<'s> {
     concepts: BTreeMap<Global, ConceptDecl>,
     /// The program-wide witness table: one witness per (concept, parameter-head tuple) key — global coherence, checked at registration.
     witness_table: BTreeMap<(Global, WitnessKey), Witness>,
-    /// Each definition's totality: recorded as it is defined, for the rest of its own declaration to read, and again over its final terms as its item is published, which is the verdict every other declaration reads and the unit files ([`Classified`]). Kept here so a type position can be refused *before* it is reduced, which is the only point at which a non-productive type-level loop can still be diagnosed rather than run.
+    /// Each definition's totality: recorded as it is defined, for the rest of its own declaration to read, and again over its final terms as its item is published, which is the verdict every other declaration reads and the unit files ([`Classified`]). Kept here so a definition whose recursion does not descend is withheld before another declaration reads it, and a refusal can name it.
     totality: BTreeMap<Global, Totality>,
+    /// The definitions of the unit whose verdict waits on a goal: each published by its type alone, and each that reads one of these and nothing filed not to be total.
+    waiting: BTreeSet<Global>,
     /// The definitions of the unit published by their types alone, each holding a written goal: bound to nothing, so nothing unfolds one, which a refusal that rests on one says.
     unfilled: BTreeSet<Global>,
     /// Why each definition of the unit is not total, where elaboration found why ([`Cause`]), filed beside its verdict as its item is published.
@@ -298,12 +300,24 @@ impl<'s> Program<'s> {
     /// A declaration elaborates after what it reads, so everything a definition mentions outside its own group is already classified and one pass per definition suffices.
     pub fn record_definition_totality(&mut self, name: &Global, totality: Totality) {
         self.unfilled.remove(name);
+        self.waiting.remove(name);
         self.totality.insert(*name, totality);
     }
 
-    /// Record that `name` is published by its type alone, a goal standing in it, and take out the totality recorded as it was defined, which its unfinished body gave it.
-    pub fn record_unfilled(&mut self, name: &Global) {
+    /// Record that the verdict of `name` waits on a goal, and take out the totality recorded as it was defined.
+    pub fn record_waiting(&mut self, name: &Global) {
         self.totality.remove(name);
+        self.waiting.insert(*name);
+    }
+
+    /// Whether the verdict of `name` waits on a goal.
+    pub fn waits(&self, name: &Global) -> bool {
+        self.waiting.contains(name)
+    }
+
+    /// Record that `name` is published by its type alone, a goal standing in it, so its verdict waits on the goal ([`Self::record_waiting`]).
+    pub fn record_unfilled(&mut self, name: &Global) {
+        self.record_waiting(name);
         self.unfilled.insert(*name);
     }
 
@@ -316,6 +330,7 @@ impl<'s> Program<'s> {
     pub fn forget_definition(&mut self, name: &Global) {
         self.totality.remove(name);
         self.unfilled.remove(name);
+        self.waiting.remove(name);
         self.causes.remove(name);
         self.applications.remove(name);
         self.variances.remove(name);
@@ -359,14 +374,18 @@ impl<'s> Program<'s> {
         self.record_parameter_field(name, vectors.parameter_field, arity);
     }
 
-    /// What this unit's elaboration concluded of its definition `name`: the totality recorded of it as it was published, and each of its vectors that says something.
+    /// What this unit's elaboration concluded of its definition `name`: the totality recorded of it as it was published, or none where its verdict waits on a goal, and each of its vectors that says something.
     pub fn classified(&self, name: &Global) -> Classified {
         Classified {
-            totality: self
-                .totality
-                .get(name)
-                .copied()
-                .expect("a declaration the unit made was classified as it was published"),
+            totality: match self.waits(name) {
+                true => None,
+                false => Some(
+                    self.totality
+                        .get(name)
+                        .copied()
+                        .expect("a declaration the unit made was classified as it was published"),
+                ),
+            },
             applications: self.applications.get(name).cloned().unwrap_or_default(),
             vectors: Vectors {
                 variances: self
@@ -471,7 +490,7 @@ impl<'s> Program<'s> {
             .or_else(|| self.scope?.definition(name)?.cause)
     }
 
-    /// A definition's recorded totality, or `None` for a name not yet classified — a member of the group currently elaborating, which `group_totality` settles for the group as a whole, or one published by its types alone, whose verdict waits on its goal.
+    /// The totality filed of a definition, or `None` where none is: a member of the group being elaborated, which is judged with its group, or a definition whose verdict waits on a goal ([`Self::waits`]).
     pub fn definition_totality(&self, name: &Global) -> Option<Totality> {
         self.totality
             .get(name)

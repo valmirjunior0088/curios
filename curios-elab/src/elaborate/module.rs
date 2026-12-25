@@ -25,7 +25,7 @@ use {
         check_type_totality, classify_totality, compared_levels, decide_polarities,
         definition_variances, field_variances, finalize_definition, goal_sites, group_levels,
         hold_prop, hold_variances, member_variances, parameter_field, premise_answering,
-        record_definition_totality, record_superclasses, record_variances, reduce_with,
+        record_definition_totalities, record_superclasses, record_variances, reduce_with,
         register_witness, report_goals, result_sort_only_metas, sort_family_levels,
         state_proof_binders, superclass_targets, test_program_tail, validate_entry_universes,
         validate_universes, zonk, zonk_arity, zonk_entry, zonk_published, zonk_solved_term_metas,
@@ -627,11 +627,8 @@ fn elaborate_module_let(
         context.update_witness_scheme(&def.name, universe_context, type_);
         context.restore_checked_site(outer_site);
 
-        let mut unfounded = false;
-        for definition in rec.definitions() {
-            unfounded |= record_definition_totality(context, &definition, verdict).is_unfounded();
-        }
-        record_applications(context, &rec, unfounded)?;
+        record_definition_totalities(context, &rec.definitions(), verdict)?;
+        record_applications(context, &rec, verdict.is_unfounded())?;
 
         let vectors = member_vectors(context, &rec, verdict)?;
         return Ok((Item::Rec(rec), vectors));
@@ -664,7 +661,7 @@ fn elaborate_module_let(
     };
 
     // Classify now, so a later item's *written* type can be refused before it is reduced. A `let` is its own group, hence total as far as the group verdict is concerned.
-    record_definition_totality(context, &definition, Totality::Total);
+    record_definition_totalities(context, std::slice::from_ref(&definition), Totality::Total)?;
     // How it applies its parameters, as a group's member files it, so a call through it is graded where it applies them; a reading that fails leaves it summarizing nothing, as a group's does, and a budget that runs out refuses the declaration for it.
     if let Some(Some(applications)) = definition_applications(context, &definition.body).probed()? {
         context.record_definition_applications(&definition.name, applications);
@@ -1110,11 +1107,8 @@ fn elaborate_module_rec(
         }
     }
 
-    let mut unfounded = false;
-    for definition in rec.definitions() {
-        unfounded |= record_definition_totality(context, &definition, group).is_unfounded();
-    }
-    record_applications(context, &rec, unfounded)?;
+    record_definition_totalities(context, &rec.definitions(), group)?;
+    record_applications(context, &rec, group.is_unfounded())?;
 
     let vectors = member_vectors(context, &rec, group)?;
     Ok((rec, vectors))

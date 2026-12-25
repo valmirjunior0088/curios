@@ -668,7 +668,8 @@ fn every_let_of_the_library_reads_back_as_a_report_prints_it(part: usize) {
                         let total = std
                             .traces()
                             .classified(&name)
-                            .is_some_and(|classified| classified.totality.is_total());
+                            .and_then(|classified| classified.totality)
+                            .is_some_and(|totality| totality.is_total());
                         let (stated, by) = match total {
                             true => (
                                 parsed(&format!("/std/Eq/Eq()({label}, {printed})"), name),

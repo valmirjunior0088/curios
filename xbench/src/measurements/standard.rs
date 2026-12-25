@@ -425,7 +425,7 @@ fn differences(
             let totality = |traces: &Traces| {
                 traces
                     .classified(&this.name)
-                    .map(|classified| classified.totality)
+                    .and_then(|classified| classified.totality)
             };
             if totality(whole_traces) != totality(replayed_traces) {
                 parts.push("its totality".to_string());

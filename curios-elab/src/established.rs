@@ -157,8 +157,8 @@ impl<'a> Standing<'a> {
         // Of a definition alone: a former and a constructor are total by construction, below.
         let totality = || {
             classified
+                .and_then(|classified| classified.totality)
                 .expect("a unit files a verdict of each definition it holds")
-                .totality
         };
         let applications = classified
             .map(|classified| &classified.applications)

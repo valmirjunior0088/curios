@@ -81,7 +81,7 @@ pub fn qed() -> Term {
 #[cfg(test)]
 pub fn total() -> Classified {
     Classified {
-        totality: Totality::Total,
+        totality: Some(Totality::Total),
         ..Classified::default()
     }
 }
@@ -92,7 +92,7 @@ pub fn filed(verdicts: &[(Global, Totality)]) -> Classifications {
     let mut traces = Traces::default();
     for (name, totality) in verdicts {
         let classified = Classified {
-            totality: *totality,
+            totality: Some(*totality),
             ..Classified::default()
         };
         traces.share(
