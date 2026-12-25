@@ -23,6 +23,9 @@ const INT_MAX = 2n ** 63n - 1n;
 /** The longest a timer holds, in milliseconds: `setTimeout` keeps its delay in 32 signed bits, and one past them fires at once. */
 const TIMER_MAX = 2 ** 31 - 1;
 
+/** The longest a program runs on over waits that end with no timer, in nanoseconds, before the page is given a turn: a frame at sixty a second. */
+const TURN_MAX = 16_000_000n;
+
 /** A value as a refusal names it. */
 const describe = (value) => {
   if (typeof value === "bigint") {
@@ -664,6 +667,9 @@ export async function run(config) {
   // What ends the sleep of the wait in force, where one is.
   let wake;
 
+  // When a timer of this run last fired, which is a turn the page had: the clock's origin where none has.
+  let turned = 0n;
+
   // The controllers of the hooks' promises still pending. A trap ends the run with no cancel, so what is left here is aborted where the run ends, as a host drops with its store what it was still waiting on.
   const awaited = new Set();
 
@@ -806,7 +812,7 @@ export async function run(config) {
       handled(bridge.list_get(list, i)),
     );
 
-  // Hold out until a handle of `on` is ready: at once where one is, and otherwise until the soonest of its deadlines or the first of its hooks' promises to settle, the things here that become ready with time — asking again after each, since a timer may fire before the clock has reached the instant, holds less than a long sleep asks, and is ended by a reply this wait is not on. A wait on neither could never end, and is refused.
+  // Hold out until a handle of `on` is ready, and give the page a turn where it has had none for `TURN_MAX`, since a wait already over, or ended by a promise that settled at once, runs on with no task between. Ready is at once where a handle is, and otherwise at the soonest of its deadlines or at the first of its hooks' promises to settle, the things here that become ready with time — asking again after each, since a timer may fire before the clock has reached the instant, holds less than a long sleep asks, and is ended by a reply this wait is not on. A wait on neither could never end, and is refused.
   const waited = async (on) => {
     while (!on.some(ready)) {
       const entries = on
@@ -835,11 +841,24 @@ export async function run(config) {
           const [soonest] = instants.sort((a, b) => Number(a - b));
           const left = Number(soonest - monotonic()) / 1_000_000;
 
-          timeout = setTimeout(resolve, Math.min(Math.max(0, left), TIMER_MAX));
+          timeout = setTimeout(
+            () => {
+              turned = monotonic();
+              resolve();
+            },
+            Math.min(Math.max(0, left), TIMER_MAX),
+          );
         }
       });
       wake = undefined;
       clearTimeout(timeout);
+    }
+
+    if (monotonic() - turned >= TURN_MAX) {
+      await new Promise((resolve) => {
+        setTimeout(resolve, 0);
+      });
+      turned = monotonic();
     }
   };
 

@@ -914,8 +914,53 @@ main()
     );
 
     set.mock.restore();
-    assert.deepEqual([stdout, delays.length], ["came", 1]);
-    assert.ok(delays[0] >= shortest && delays[0] <= longest, `${delays[0]}`);
+    // A turn given to the page is a timer of nothing, and no part of the wait.
+    const held = delays.filter((delay) => delay > 0);
+    assert.deepEqual([stdout, held.length], ["came", 1]);
+    assert.ok(held[0] >= shortest && held[0] <= longest, `${held[0]}`);
+  }
+});
+
+test("a wait already over, or ended by a promise that settles at once, still lets the page run", async () => {
+  for (const [again, answered] of [
+    ["Io/bind(Io/sleep(Duration/of_millis(0)), (_) => poll())", (on) => on],
+    ["poll()", async (on) => on],
+  ]) {
+    let on = false;
+    const began = performance.now();
+    setTimeout(() => {
+      on = true;
+    }, 40);
+
+    const { stdout, trap } = await execute(
+      `
+foreign ready() -> Bool;
+use /std/{Io, print}
+use /std/time/{Duration}
+let poll() -> Io({}) =>
+    let r = ready()!;
+    match r
+    | true => print("ready")
+    | false => ${again}
+    end;
+let main() -> Io({}) => poll();
+main()
+`,
+      {
+        foreign: {
+          "/ready": () => {
+            // Ends a run whose page never has a turn, which would otherwise go on for ever.
+            if (performance.now() - began > 5000) {
+              throw new Error("the page had no turn in five seconds");
+            }
+
+            return answered(on);
+          },
+        },
+      },
+    );
+
+    assert.deepEqual([stdout, trap], ["ready", null]);
   }
 });
 
