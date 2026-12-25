@@ -6,7 +6,11 @@ use {
     curios_common::Qualifier,
     curios_core::{Cost, Global, ReduceError, Trace},
     curios_surface::{Minted, island_as_named},
-    std::{mem, rc::Rc},
+    std::{
+        mem,
+        rc::Rc,
+        sync::{Arc, atomic::AtomicBool},
+    },
 };
 
 impl<'s> Context<'s> {
@@ -31,6 +35,16 @@ impl<'s> Context<'s> {
     /// [`Spend::spend`](super::Spend::spend).
     pub(crate) fn spend(&self, cost: Cost) -> Result<(), ReduceError> {
         self.typing.spend.spend(cost)
+    }
+
+    /// [`Spend::race`](super::Spend::race).
+    pub(crate) fn race(&mut self, overtaken: Option<Arc<AtomicBool>>) {
+        self.typing.spend.race(overtaken);
+    }
+
+    /// [`Spend::is_cut`](super::Spend::is_cut).
+    pub(crate) fn is_cut_short(&self) -> bool {
+        self.typing.spend.is_cut()
     }
 
     /// [`Spend::enter_level`](super::Spend::enter_level).

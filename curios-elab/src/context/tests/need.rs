@@ -5,12 +5,18 @@ use {
     crate::*,
     curios_common::{ConceptField, InfixOp, Qualifier, SyntaxName},
     curios_core::{
-        Build, CalleeId, ConceptDecl, Constructors, DefinitionKind, Free, Global, HeadKey,
+        Build, CalleeId, ConceptDecl, Constructors, Cost, DefinitionKind, Free, Global, HeadKey,
         InductDecl, Intrinsic, StructDecl, Telescope, Term, UniverseContext, Universes, WitnessKey,
         WitnessOrigin, WitnessRole,
     },
     curios_surface::{Lowered, embed},
-    std::collections::{BTreeMap, BTreeSet},
+    std::{
+        collections::{BTreeMap, BTreeSet},
+        sync::{
+            Arc,
+            atomic::{AtomicBool, Ordering},
+        },
+    },
 };
 
 /// The names of the declarations the attempt under way needed, taken.
@@ -383,6 +389,31 @@ fn an_attempts_first_need_is_the_one_it_read_first() {
 
     context.attempt(&[named("user")]);
     assert_eq!(context.first_need(), None);
+}
+
+/// An attempt another overtook affords nothing from then on, on a budget restored for a judgment of its own too, and may not stand though it needed nothing. The next begins as any does.
+#[test]
+fn an_overtaken_attempt_is_cut_short_and_does_not_stand() {
+    let mut context = context();
+    let [a, _] = unit_of_two(&mut context);
+    let overtaken = Arc::new(AtomicBool::new(false));
+    context.attempt(&[a]);
+    context.race(Some(Arc::clone(&overtaken)));
+    assert!(context.spend(Cost::STEP).is_ok());
+    assert!(context.needs_nothing());
+
+    overtaken.store(true, Ordering::Relaxed);
+    assert!(context.needs_nothing(), "it stands until it is cut short");
+    assert!(context.spend(Cost::STEP).is_err());
+    context.restore_budget();
+    assert!(context.spend(Cost::STEP).is_err());
+    assert!(!context.needs_nothing());
+    assert_eq!(context.first_need(), None);
+
+    context.race(None);
+    context.restore_budget();
+    assert!(context.spend(Cost::STEP).is_ok());
+    assert!(context.needs_nothing());
 }
 
 /// A proof the elaborator writes applies no name of its own unit until the unit's walk offers them, and then every one that elaborated, wherever each is written.

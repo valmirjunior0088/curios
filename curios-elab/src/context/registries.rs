@@ -29,9 +29,9 @@ impl<'s> Context<'s> {
         self.underway.declarations.declaration(name)
     }
 
-    /// Whether the attempt under way has read nothing unfinished so far.
+    /// Whether the attempt under way may stand so far: it has read nothing unfinished, and was not cut short.
     pub(crate) fn needs_nothing(&self) -> bool {
-        self.underway.needs.nothing()
+        self.underway.needs.nothing() && !self.is_cut_short()
     }
 
     /// `record`, what one of this context's lookups answered for a declaration a term in hand names. Such a term names only declarations in scope, so a lookup answers none only where the attempt under way waits on a declaration it has not been handed, that one among them: [`Error::Unfinished`], which cuts the attempt short, and it is made again once the declaration is there. With nothing waited on the record is lost, which is a stop.

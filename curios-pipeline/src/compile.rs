@@ -2003,11 +2003,11 @@ pub fn compile_lowered(
         predecessors,
         &lowered,
         (judging.budget, *syntax),
-        |ahead| {
+        |helping| {
             elaborating(judging, syntax, &lowered, predecessors, |context| {
                 listened(context, listening);
-                if let Some(ahead) = ahead {
-                    context.beside(ahead);
+                if let Some(helping) = helping {
+                    context.beside(helping);
                 }
                 match tail {
                     Some(tail) => elaborate_and_zonk_entry(

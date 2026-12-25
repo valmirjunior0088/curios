@@ -18,7 +18,7 @@
 
 mod ahead;
 use ahead::*;
-pub use ahead::{Ahead, DEMAND_TAKEN};
+pub use ahead::{Ahead, DEMAND_OVERTAKEN, DEMAND_TAKEN, Helping};
 
 use {
     super::{
@@ -90,7 +90,14 @@ struct Stood {
     mark: ItemMark,
 }
 
-/// What an attempt that did not stand read before it was there to read.
+/// Why an attempt did not stand.
+enum Void {
+    /// Another finished the declaration first, and this attempt was cut short.
+    Overtaken,
+    Needs(Needed),
+}
+
+/// What an attempt read before it was there to read.
 struct Needed {
     /// The first name of a declaration that has not finished, or that the baseline keeps and the context has not published.
     first: Global,
@@ -272,8 +279,8 @@ pub struct Demand<'a> {
     gained: Vec<Global>,
     /// What each part a record read of a finished declaration, or of another unit, digests to now: asked once, however many records read it. `None` where it will not digest.
     now: RefCell<HashMap<Question, Option<Read>>>,
-    /// The declarations helpers finish ahead of the walk, where any do.
-    ahead: Option<&'a Ahead>,
+    /// The helpers that may finish declarations ahead of the walk, where it has any.
+    helping: Option<Helping<'a>>,
 }
 
 /// What a finished walk leaves.
@@ -365,13 +372,13 @@ impl<'a> Demand<'a> {
             readers: over.map(|over| over.readers.clone()),
             gained: Vec::new(),
             now: RefCell::new(HashMap::new()),
-            ahead: None,
+            helping: None,
         }
     }
 
-    /// This walk with `ahead` as the shelf its helpers finish declarations on.
-    pub fn beside(self, ahead: Option<&'a Ahead>) -> Self {
-        Self { ahead, ..self }
+    /// This walk with the helpers `helping` names, where it is given any.
+    pub fn beside(self, helping: Option<Helping<'a>>) -> Self {
+        Self { helping, ..self }
     }
 
     /// The items of every declaration the walk holds, in the order the declarations are written: whose concepts the context registers and whose witnesses it declares, before anything is asked for.
@@ -520,7 +527,7 @@ impl<'a> Demand<'a> {
     pub fn all(&mut self, context: &mut Context, vocabulary: &BTreeSet<Global>) {
         let owners = self.declaring(vocabulary);
         let Some(over) = self.over else {
-            if let Some(ahead) = self.ahead {
+            if let Some(Helping { ahead, .. }) = self.helping {
                 ahead.begin(owners.iter().copied());
             }
             for declaration in &owners {
@@ -528,7 +535,7 @@ impl<'a> Demand<'a> {
             }
             self.traces.settle_before(self.finished());
             context.offer_lemmas();
-            if let Some(ahead) = self.ahead {
+            if let Some(Helping { ahead, .. }) = self.helping {
                 ahead.offer(owners, self.in_written_order());
             }
             for declaration in self.in_written_order() {
@@ -1117,11 +1124,16 @@ impl<'a> Demand<'a> {
             .last()
             .map(|leader| self.recursions.names(*leader)[0]);
 
-        context.tell_walked(Walked {
+        context.tell_walked(self.walked(on.as_ref()));
+    }
+
+    /// How far the walk has come, `on` the declaration it is asking for.
+    fn walked<'n>(&self, on: Option<&'n Global>) -> Walked<'n> {
+        Walked {
             done: self.done,
             of: self.holds,
-            on: on.as_ref(),
-        });
+            on,
+        }
     }
 
     /// The declarations being asked for from the demand of the one led by `leader` on: the cycle a second demand of it closes.
@@ -1669,19 +1681,29 @@ impl<'a> Demand<'a> {
             self.publisher().publish_needed(context, read);
         }
 
-        let claimed = match self.claim(context, declaration)? {
+        let mut claims = match self.claim(context, declaration)? {
             Asked::Taken => return Ok(()),
-            Asked::Make(claimed) => claimed,
+            Asked::Make(claims) => claims,
         };
 
         loop {
-            let needed = match self.stood(context, declaration) {
+            context.race(overtaken(&claims));
+            let stood = self.stood(context, declaration);
+            context.race(None);
+            let needed = match stood {
                 Ok(stood) => {
-                    self.hand_over(context, declaration, claimed, &stood);
+                    self.hand_over(context, declaration, claims, &stood);
                     self.stand(context, declaration, &names, stood);
                     return Ok(());
                 }
-                Err(needed) => needed,
+                Err(Void::Overtaken) => {
+                    claims = match self.claim(context, declaration)? {
+                        Asked::Taken => return Ok(()),
+                        Asked::Make(claims) => claims,
+                    };
+                    continue;
+                }
+                Err(Void::Needs(needed)) => needed,
             };
             // The declaration first needed is elaborated where it has not finished, and each that was kept is published: either way, read from the context next time.
             let first = self
@@ -1693,10 +1715,10 @@ impl<'a> Demand<'a> {
         }
     }
 
-    /// One attempt at `declaration`, in a state of its own: what stood of it where it read nothing unfinished, and otherwise, the attempt undone, what it needed.
+    /// One attempt at `declaration`, in a state of its own: what stood of it where it read nothing unfinished and nobody overtook it, and otherwise, the attempt undone, why it is void.
     ///
     /// **Whoever makes the attempt again asks for the declaration it needed first, and for no other.** An attempt goes on past a read it was not answered, so what it needs after that the attempt that stands may never read. Asked for, such a declaration would be settled before the unit's lemmas are on offer, or close a cycle and be tied into a recursion it is no part of, and which one is would follow what had finished when. Up to its first need an attempt is the one that will stand.
-    fn stood(&self, context: &mut Context, declaration: usize) -> Result<Stood, Needed> {
+    fn stood(&self, context: &mut Context, declaration: usize) -> Result<Stood, Void> {
         let names = self.recursions.names(declaration);
         let written = self.recursions.written(declaration);
         // What an attempt makes is held until it is known to stand: a void attempt refused nothing and poisoned nothing.
@@ -1716,14 +1738,21 @@ impl<'a> Demand<'a> {
         });
         let first = context.first_need();
         let needs = context.take_needs();
+        // Cut short anywhere, it was answered from there on as one that may do nothing more, whatever it read.
+        if context.is_cut_short() {
+            sample!(DEMAND_OVERTAKEN, 1u64);
+            mark.void(context, self.definitions, &names);
+
+            return Err(Void::Overtaken);
+        }
         if let Some(first) = first {
             sample!(DEMAND_VOID, needs.len());
             mark.void(context, self.definitions, &names);
 
-            return Err(Needed {
+            return Err(Void::Needs(Needed {
                 first,
                 names: needs.into_keys().collect(),
-            });
+            }));
         }
         let (binders, lints) = decided.expect("an attempt that needed nothing is decided of");
         let settled = context.take_settled();

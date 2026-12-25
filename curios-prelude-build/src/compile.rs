@@ -15,7 +15,7 @@ use {
     curios_erase::{ErasedUnit, Erasures, erase_unit},
     curios_module::{PreparedText, RootSource, SYNTAX, UnitSource, document_unit, prepare_prelude},
     curios_surface::{Anchors, Lowered, Spelling},
-    curios_unit::{Record, Unit, framed, packed, recorded},
+    curios_unit::{Predecessors, Record, Unit, framed, packed, recorded, with_helpers},
     std::{
         collections::BTreeSet,
         fs,
@@ -41,7 +41,7 @@ pub fn image_files(root: &str) -> [String; 3] {
 }
 
 /// Compile the prelude's two roots and file their images, each with its documentation record, in `out`, once both are certified and erased. Answers each source file the lowering of `/std` read, beside the digest of the text it read there: what the images are made of. The set is closed, a module joining `/std` only through a `mod` in a header that is itself a read, so the edit that adds a file changes one already in it.
-pub fn compile(out: &Path) -> Vec<(PathBuf, String)> {
+pub fn compile(out: &Path, helpers: usize) -> Vec<(PathBuf, String)> {
     let sys_modules = sys_source();
     let std_modules = std_source();
     let [sys_root, std_root] = prelude_roots();
@@ -52,13 +52,14 @@ pub fn compile(out: &Path) -> Vec<(PathBuf, String)> {
     validate_syntax_targets(&[(sys_root, sys_text.core()), (std_root, std_text.core())]);
 
     // The fold: `/sys` against nothing, `/std` against what `/sys` established. Each root is certified as it is made and its image framed as every unit the cabinet keeps is, holding the certified unit, so the prelude the crate restores is a fold of two units and not a shape of its own.
-    let sys = unit(sys_root, sys_text, &Established::nothing(), &[]);
+    let sys = unit(sys_root, sys_text, &Established::nothing(), &[], helpers);
     let std = unit(
         std_root,
         std_text,
         // Every root before this one is the compiler's own, of which no read is recorded.
         &Established::placed(&[sys.preceding()]).fixed(&[true]),
         &[&sys],
+        helpers,
     );
 
     // The records `document --std` renders, made once each root is checked, since a page says which declarations are proven total, and filed each as an image of its own beside its root's: nothing that compiles reads one, so neither unit holds one. `/sys` first, because `/std` adopts its intrinsic declarations out of that record.
@@ -153,24 +154,39 @@ fn unit(
     prepared: PreparedText,
     established: &Established<'_>,
     predecessors: &[&Unit],
+    helpers: usize,
 ) -> Unit {
     let predecessors_core = predecessors
         .iter()
         .map(|unit| unit.core())
         .collect::<Vec<_>>();
     let lowered = prepared.core().clone();
-    let mut context = Context::with_default_budget(SYNTAX);
-    // An item the parser could not read is absent from `lowered`, so what names it is withheld as a refused item's dependent is, rather than reported unbound once per mention: the seeding the compile pipeline does before it elaborates a unit.
-    context.set_broken(prepared.broken_names());
-    let elaborated = elaborate_and_zonk_unit(
-        &mut context,
-        established,
-        None,
-        &lowered,
-        prepared.mounts(),
-        prepared.minted(),
-    )
-    .map(|elaborated| (elaborated.definitions, elaborated.traces));
+    // What the walk concluded, beside what it observed of the sites no declaration's record holds, as the pipeline hands a unit it makes: the one caller that elaborates a unit itself.
+    let (elaborated, observed) = with_helpers(
+        helpers,
+        Predecessors::over(predecessors),
+        &prepared,
+        (DEFAULT_BUDGET, SYNTAX),
+        |helping| {
+            let mut context = Context::with_default_budget(SYNTAX);
+            if let Some(helping) = helping {
+                context.beside(helping);
+            }
+            // An item the parser could not read is absent from `lowered`, so what names it is withheld as a refused item's dependent is, rather than reported unbound once per mention: the report beside it is the one that says why.
+            context.set_broken(prepared.broken_names());
+            let elaborated = elaborate_and_zonk_unit(
+                &mut context,
+                established,
+                None,
+                &lowered,
+                prepared.mounts(),
+                prepared.minted(),
+            )
+            .map(|elaborated| (elaborated.definitions, elaborated.traces));
+
+            (elaborated, context.observed())
+        },
+    );
     // A broken item refuses the root whatever elaboration said of the rest, and its parse report comes first, with elaboration's beside it in the same build — the pipeline's `with_broken`, for the one unit it does not compile.
     let broken = prepared.broken();
     if !broken.is_empty() {
@@ -202,9 +218,6 @@ fn unit(
             )
         )
     });
-    // What the elaboration observed of the sites no declaration's record holds, as the pipeline hands a unit it makes: the one caller that elaborates a unit itself.
-    let observed = context.observed();
-
     // This is the seam a unit is stored at, so it is where the rule about what a stored unit may carry is enforced: no identity meaningful only in the compilation that assigned it. The universe half of that rule, an unsolved universe metavariable, is no part of it: elaboration holds every module it hands out to its universes' schemes, and a rule stated twice is a copy rather than a second opinion. Nor is either asked again of what a compilation restores, which is exactly the bytes written from this value, a constant of the same build whose structure bytecheck confirms.
     validate_stored_identities(&core, prepared.mounts()).unwrap_or_else(|found| {
         panic!("elaborated /{root} carries a positional identity: {found}")

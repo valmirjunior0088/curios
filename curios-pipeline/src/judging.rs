@@ -5,6 +5,7 @@ use {
     curios_core::{DEFAULT_BUDGET, Global, Hearing},
     curios_elab::SpelledHearing,
     curios_surface::Spelling,
+    curios_unit::helpers_here,
     std::{
         rc::Rc,
         sync::{
@@ -26,6 +27,14 @@ pub struct Judging {
 }
 
 impl Judging {
+    /// This judging with as many helpers as the machine has room for ([`helpers_here`]): what a product that runs on one asks for.
+    pub fn with_helpers(self) -> Self {
+        Self {
+            helpers: helpers_here(),
+            ..self
+        }
+    }
+
     /// How many helpers a whole compile of a unit may start. None where a declaration's judgments are written, which the walk alone writes.
     pub fn helping(&self) -> usize {
         match self.judgments {

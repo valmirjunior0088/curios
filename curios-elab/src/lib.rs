@@ -107,9 +107,10 @@ pub use candidate::{Candidating, LoweredUnit, declaration_input, lowered_digest}
 mod elaborate;
 use elaborate::*;
 pub use elaborate::{
-    Ahead, DECLARATION, DEMAND_TAKEN, DEMAND_VOID, ELABORATE_AND_ZONK, ElaboratedUnit,
-    FinalizedProgram, Recompile, Recompiled, Tail, elaborate_ahead, elaborate_and_zonk_entry,
-    elaborate_and_zonk_program, elaborate_and_zonk_program_reporting, elaborate_and_zonk_unit,
+    Ahead, DECLARATION, DEMAND_OVERTAKEN, DEMAND_TAKEN, DEMAND_VOID, ELABORATE_AND_ZONK,
+    ElaboratedUnit, FinalizedProgram, Helping, Recompile, Recompiled, Tail, elaborate_ahead,
+    elaborate_and_zonk_entry, elaborate_and_zonk_program, elaborate_and_zonk_program_reporting,
+    elaborate_and_zonk_unit,
 };
 
 #[cfg(test)]

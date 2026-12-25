@@ -1,6 +1,6 @@
 mod demand;
 use demand::*;
-pub use demand::{Ahead, DEMAND_TAKEN, DEMAND_VOID};
+pub use demand::{Ahead, DEMAND_OVERTAKEN, DEMAND_TAKEN, DEMAND_VOID, Helping};
 
 mod own_method;
 use own_method::*;
@@ -1775,7 +1775,7 @@ fn begun<'d, 's: 'd>(
         over,
     )
     .beside(match over {
-        None => context.ahead(),
+        None => context.helping(),
         // What an edit reached is found as the walk goes, and no shelf holds it.
         Some(_) => None,
     });

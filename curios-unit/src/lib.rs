@@ -17,7 +17,7 @@ mod unit;
 pub use unit::{ArchivedUnit, Unit};
 
 mod helpers;
-pub use helpers::with_helpers;
+pub use helpers::{HELPER, helpers_here, with_helpers};
 
 mod stored;
 use stored::*;

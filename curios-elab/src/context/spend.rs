@@ -5,7 +5,13 @@
 use {
     curios_core::{BUDGET_CONSUMED, BUDGET_DEPTH, Consumption, Cost, ReduceError, TERM_LOOKS},
     curios_tracing::sample,
-    std::cell::Cell,
+    std::{
+        cell::Cell,
+        sync::{
+            Arc,
+            atomic::{AtomicBool, Ordering},
+        },
+    },
 };
 
 /// One context's budget and what its judgments have drawn from it.
@@ -18,6 +24,9 @@ pub struct Spend {
     /// How many guarded reduction levels are live, and the deepest this declaration has reached. `Cell` for `remaining`'s reason; see [`Spend::enter_level`].
     depth: Cell<usize>,
     peak_depth: Cell<usize>,
+    /// Raised where another finished the declaration being elaborated first ([`Spend::race`]), and whether this one was cut short for it.
+    overtaken: Option<Arc<AtomicBool>>,
+    cut: Cell<bool>,
     /// The look count where the declaration being elaborated began, which its [`TERM_LOOKS`] sample is read from ([`Spend::restore`]).
     looked: Cell<u64>,
 }
@@ -30,8 +39,21 @@ impl Spend {
             remaining: Cell::new(budget),
             depth: Cell::new(0),
             peak_depth: Cell::new(0),
+            overtaken: None,
+            cut: Cell::new(false),
             looked: Cell::new(curios_core::looks()),
         }
+    }
+
+    /// Spend for an attempt that another may overtake, which `overtaken` is raised by: from then on nothing more is afforded, so the attempt ends at its next step. `None` for an attempt nobody else makes.
+    pub fn race(&mut self, overtaken: Option<Arc<AtomicBool>>) {
+        self.overtaken = overtaken;
+        self.cut.set(false);
+    }
+
+    /// Whether the attempt under way was cut short: what it concludes is no conclusion of its declaration.
+    pub fn is_cut(&self) -> bool {
+        self.cut.get()
     }
 
     /// Charge `cost` against the current declaration's budget, failing when it cannot be afforded.
@@ -42,6 +64,13 @@ impl Spend {
     pub fn spend(&self, cost: Cost) -> Result<(), ReduceError> {
         if cost.is_refused() {
             return Err(ReduceError::exhausted(self.remaining.get(), cost));
+        }
+
+        if let Some(overtaken) = &self.overtaken
+            && overtaken.load(Ordering::Relaxed)
+        {
+            self.cut.set(true);
+            self.remaining.set(0);
         }
 
         match self.remaining.get().checked_sub(cost.get()) {

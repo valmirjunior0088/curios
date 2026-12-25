@@ -1,8 +1,9 @@
 //! Whether the standard library compiles to one unit however it is compiled: whole twice in one process, from two floors of its binder counters, restored out of what it stores, over its archived unit under an edit, with an edit undone over a cabinet's candidates, and with a lemma of the prover's vocabulary made to read a declaration. Each compiles the library whole at least once, minutes a sitting, so a sitting of the bench takes it, and no suite and no step does.
 
 use {
-    crate::{Measure, read},
+    crate::{Measure, phase, read},
     curios_common::Qualifier,
+    curios_elab::DEMAND_TAKEN,
     curios_erase::test_support::*,
     curios_module::{Overlay, UnitSource},
     curios_pipeline::{Judging, complete_records, test_support::*},
@@ -12,7 +13,10 @@ use {
     std::fs,
 };
 
-/// Whether the standard library compiles to one unit: its tree compiled whole twice in one process, and the two stored units compared byte for byte. A sitting stops where they differ, naming the parts and the items that do: a second unit is the fault it is here to name, a record vouching for the bytes each unit its own could have read contained (`curios-unit/README.md`). So a record filed is a library that compiled to one unit twice.
+/// How many helpers the second of the two compiles is given.
+const HELPERS: usize = 3;
+
+/// Whether the standard library compiles to one unit: its tree compiled whole twice in one process, by the walk alone and then with helpers, and the two stored units compared byte for byte. The second is known to have taken some of what its helpers finished, without which it would be the first again. A sitting stops where they differ, naming the parts and the items that do: a second unit is the fault it is here to name, a record vouching for the bytes each unit its own could have read contained (`curios-unit/README.md`). So a record filed is a library that compiled to one unit twice.
 ///
 /// # How to take it
 ///
@@ -28,13 +32,28 @@ pub fn std_unit_reproduction() {
         };
         let roots = [*sys];
         let predecessors = Predecessors::over(&roots);
-        let compiled = || {
+        let compiled = |helpers| {
             let source = std_source();
             let unit = UnitSource::mounted(&source).seeing(vec![Qualifier::from(["sys"])]);
 
-            compiled_whole(&Judging::default(), predecessors, &unit).expect("the library compiles")
+            let judging = Judging {
+                helpers,
+                ..Judging::default()
+            };
+
+            compiled_whole(&judging, predecessors, &unit).expect("the library compiles")
         };
-        let (first, second) = (compiled(), compiled());
+        let first = compiled(0);
+        let helped = phase(&[], || compiled(HELPERS));
+        assert!(
+            helped
+                .profile
+                .samples
+                .iter()
+                .any(|sample| sample.name == DEMAND_TAKEN),
+            "the walk took none of what its helpers finished"
+        );
+        let second = helped.answer;
 
         macro_rules! stored {
             ($value:expr) => {

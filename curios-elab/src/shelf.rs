@@ -2,7 +2,7 @@
 //!
 //! A walk makes tasks one after another, each after the ones it needs. Threads beside it, its *helpers*, make tasks ahead of it and leave them here, finished, for the walk to take instead of making them. The walk decides: a task no helper finished is the walk's to make, whatever the reason, so what a helper does moves when a task is made and never what the walk concludes.
 //!
-//! **A helper waits for work and for no task.** It is handed a task whose stated needs are all finished. Where making it shows another need, it says so ([`Claimed::needs`]) and the task waits here behind that one, held by nobody. The walk alone waits for a task, and only for one a helper is making ([`Shelf::claim`]). So a wait ends with what the helper is doing, and no two wait on each other.
+//! **Nobody waits for a task.** A helper is handed one whose stated needs are all finished. Where making it shows another need, it says so ([`Claimed::needs`]) and the task waits here behind that one, held by nobody. The walk makes a task a helper is making as well, and is told where the helper finishes it first ([`Claimed::overtaken`]): the first finished stands. So no wait can close a cycle, and what no helper can finish costs the walk nothing beside its own making of it.
 //!
 //! **A task claimed is always given back.** [`Claimed`] leaves its task to the walk where it is dropped before it is finished, a panic included.
 //!
@@ -14,7 +14,10 @@ mod tests;
 use std::{
     collections::BTreeSet,
     mem,
-    sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError},
+    sync::{
+        Arc, Condvar, Mutex, MutexGuard, PoisonError,
+        atomic::{AtomicBool, Ordering},
+    },
 };
 
 /// How a task stands.
@@ -36,6 +39,8 @@ enum Stand<T> {
 #[derive(Debug)]
 struct Task<T> {
     stand: Stand<T>,
+    /// Raised as the task is finished, for whoever else is making it, and as the shelf is closed.
+    over: Arc<AtomicBool>,
     /// What it is known to need, by the tasks' own numbers: what was stated of it, and what making it showed.
     needs: BTreeSet<usize>,
     /// The tasks held back by this one, each once however often it was asked for.
@@ -83,6 +88,7 @@ impl<T> Shelf<T> {
                     .into_iter()
                     .map(|needs| Task {
                         stand: Stand::Unasked,
+                        over: Arc::default(),
                         needs,
                         behind: BTreeSet::new(),
                     })
@@ -118,20 +124,16 @@ impl<T> Shelf<T> {
         }
     }
 
-    /// `task` for the walk: finished, or the walk's to make. Waited for where a helper is making it.
+    /// `task` for the walk: finished, or the walk's to make, whether a helper is making it too or not.
     pub fn claim(&self, task: usize) -> Claim<'_, T> {
         let mut state = self.lock();
-        loop {
-            match &state.tasks[task].stand {
-                Stand::Claimed => state = self.wait(state),
-                Stand::Finished(made) => return Claim::Finished(Arc::clone(made)),
-                Stand::Unasked | Stand::Waiting(_) | Stand::Ready | Stand::Left => {
-                    state.ready.remove(&task);
-                    state.tasks[task].stand = Stand::Claimed;
-                    return Claim::Yours(self.claimed(task));
-                }
-            }
+        if let Stand::Finished(made) = &state.tasks[task].stand {
+            return Claim::Finished(Arc::clone(made));
         }
+        state.ready.remove(&task);
+        state.tasks[task].stand = Stand::Claimed;
+
+        Claim::Yours(self.claimed(task))
     }
 
     /// What `task` was finished as, where it is.
@@ -144,9 +146,14 @@ impl<T> Shelf<T> {
         }
     }
 
-    /// Send every helper home: the walk has ended.
+    /// Send every helper home, whatever it is making: the walk has ended, or goes on alone.
     pub fn close(&self) {
-        self.lock().closed = true;
+        let mut state = self.lock();
+        state.closed = true;
+        for task in &state.tasks {
+            task.over.store(true, Ordering::Relaxed);
+        }
+        drop(state);
         self.moved.notify_all();
     }
 
@@ -181,11 +188,21 @@ impl<T> Claimed<'_, T> {
         self.shelf.lock().tasks[self.task].needs.clone()
     }
 
+    /// What is raised once making the task is no more use: another who was making it finished it first, or the shelf was closed. `None` where it is closed already, when a helper has nothing to make and the walk makes what it makes alone.
+    pub fn overtaken(&self) -> Option<Arc<AtomicBool>> {
+        let state = self.shelf.lock();
+
+        (!state.closed).then(|| Arc::clone(&state.tasks[self.task].over))
+    }
+
     /// The task is finished as `made`.
     pub fn finish(mut self, made: impl Into<Arc<T>>) {
         let made = made.into();
         self.settle(|state, task| {
+            // Another who was making it may have put it back.
+            state.ready.remove(&task);
             state.tasks[task].stand = Stand::Finished(made);
+            state.tasks[task].over.store(true, Ordering::Relaxed);
             state.release(task);
         });
     }
@@ -199,9 +216,14 @@ impl<T> Claimed<'_, T> {
         });
     }
 
+    /// Settle the task by `change`, unless another who was making it finished it first, which stands.
     fn settle(&mut self, change: impl FnOnce(&mut State<T>, usize)) {
         self.settled = true;
-        change(&mut self.shelf.lock(), self.task);
+        let mut state = self.shelf.lock();
+        if !matches!(state.tasks[self.task].stand, Stand::Finished(_)) {
+            change(&mut state, self.task);
+        }
+        drop(state);
         self.shelf.moved.notify_all();
     }
 }

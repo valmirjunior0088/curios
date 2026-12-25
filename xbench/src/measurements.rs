@@ -381,6 +381,11 @@ const MEASUREMENTS: &[Measurement] = &[
         take: prelude_build_measurements,
     },
     Measurement {
+        name: "helped_build_measurements",
+        spread: Spread::Moves,
+        take: helped_build_measurements,
+    },
+    Measurement {
         name: "certifier_disagreements",
         spread: Spread::Repeats,
         take: certifier_disagreements,

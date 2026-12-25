@@ -1,16 +1,16 @@
 //! A declaration finished ahead of the walk: what it crosses from one thread to another as, what a helper makes, and how the walk takes it.
 //!
-//! **The walk stays the authority.** It asks for each declaration as it does alone, and where it is about to make one it asks the shelf first ([`Demand::claim`]). What a helper finished is taken where everything it read stands here as it stood there; whatever a helper did not finish — a refusal, a goal, a cycle, an obligation broken — the walk makes as if no helper had tried, so every report is its own.
+//! **The walk stays the authority.** It asks for each declaration as it does alone, and where it is about to make one it asks the shelf first ([`Demand::claim`]), and makes it itself where a helper has not finished it, until one does. What a helper finished is taken where everything it read stands here as it stood there; whatever a helper did not finish — a refusal, a goal, a cycle, an obligation broken — the walk makes as if no helper had tried, so every report is its own.
 //!
 //! **A helper elaborates in a context of its own and shares nothing.** What it reads of another declaration it takes from the shelf as the walk does, and what it finishes it leaves there as bytes ([`Crossing`]). A read of a declaration that has not finished voids its attempt, as it voids the walk's, and the declaration waits on the shelf behind what it needed.
 //!
 //! **The prover's vocabulary is finished before anything is made with it on offer.** The walk lets helpers take the vocabulary and what it reads, and every other declaration only once it has offered the lemmas ([`Ahead::offer`]).
 
 use {
-    super::{Cycle, Demand, ItemStamp, Outcome, Standing, Stood, registers},
+    super::{Cycle, Demand, ItemStamp, Outcome, Standing, Stood, Void, registers},
     crate::{
         Answered, Claim, Claimed, Context, HeldTrace, Question, Shelf, TraceRecord, TraceTable,
-        Traced,
+        Traced, Walked,
     },
     curios_common::strongly_connected,
     curios_core::{Declarations, Definitions, Global, Item, Trace},
@@ -18,6 +18,7 @@ use {
     curios_tracing::{profile, sample},
     std::{
         collections::BTreeSet,
+        fmt,
         rc::Rc,
         sync::{
             Arc,
@@ -28,6 +29,9 @@ use {
 
 /// How much a declaration taken from the shelf wrote there, a sample a declaration.
 pub const DEMAND_TAKEN: &str = "demand::taken";
+
+/// An attempt of the walk's that a helper's overtook, a sample an attempt.
+pub const DEMAND_OVERTAKEN: &str = "demand::overtaken";
 
 /// What is said of bytes this process wrote and will not read back.
 const WRITTEN: &str = "a finished declaration is read back as it was written";
@@ -143,6 +147,20 @@ impl Ahead {
     }
 }
 
+/// A walk's helpers as the walk knows them. Whether any starts, and when, is their host's to decide, and no part of what the walk concludes.
+#[derive(Clone, Copy)]
+pub struct Helping<'a> {
+    pub ahead: &'a Ahead,
+    /// Told how far the walk has come each time it is about to make a declaration.
+    pub making: &'a dyn Fn(Walked<'_>),
+}
+
+impl fmt::Debug for Helping<'_> {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.debug_struct("Helping").finish_non_exhaustive()
+    }
+}
+
 /// What the walk is to do about a declaration it was about to make.
 pub(super) enum Asked<'a> {
     /// Nothing: a helper finished it, and the walk holds it.
@@ -173,9 +191,10 @@ impl<'a> Demand<'a> {
         context: &mut Context,
         declaration: usize,
     ) -> Result<Asked<'a>, Cycle> {
-        let Some(ahead) = self.ahead else {
+        let Some(Helping { ahead, making }) = self.helping else {
             return Ok(Asked::Make(Vec::new()));
         };
+        making(self.walked(Some(&self.recursions.names(declaration)[0])));
 
         let members = self
             .recursions
@@ -245,7 +264,7 @@ impl<'a> Demand<'a> {
         claims: Vec<Claimed<'a, Crossing>>,
         stood: &Stood,
     ) {
-        if let Some(ahead) = self.ahead
+        if let Some(Helping { ahead, .. }) = self.helping
             && !claims.is_empty()
             && let Some(crossing) = self.crossing(context, ahead, declaration, stood)
         {
@@ -332,7 +351,14 @@ impl<'a> Demand<'a> {
             self.publish_finished(context, ahead, ahead.members[need][0]);
         }
         loop {
-            let needed = match self.stood(context, declaration) {
+            // The shelf was closed: the walk has no use for what would be made here.
+            let Some(overtaken) = claimed.overtaken() else {
+                return;
+            };
+            context.race(Some(overtaken));
+            let stood = self.stood(context, declaration);
+            context.race(None);
+            let needed = match stood {
                 Ok(stood) => {
                     match self.crossing(context, ahead, declaration, &stood) {
                         Some(crossing) => {
@@ -348,7 +374,9 @@ impl<'a> Demand<'a> {
                     }
                     return;
                 }
-                Err(needed) => needed.first,
+                Err(Void::Needs(needed)) => needed.first,
+                // The walk finished it meanwhile, which stands, or has ended.
+                Err(Void::Overtaken) => return,
             };
             let needed = self
                 .declarations
@@ -397,6 +425,14 @@ impl<'a> Demand<'a> {
     fn stands_finished(&mut self, context: &mut Context, leader: usize) {
         self.held_mut(leader).standing = Standing::Finished;
         context.finish(&self.recursions.names(leader));
+    }
+}
+
+/// What tells the walk that a helper finished what it holds `claims` to: nothing for a recursion of several tasks, of which no helper finishes one.
+pub(super) fn overtaken(claims: &[Claimed<'_, Crossing>]) -> Option<Arc<AtomicBool>> {
+    match claims {
+        [claimed] => claimed.overtaken(),
+        [] | [_, _, ..] => None,
     }
 }
 

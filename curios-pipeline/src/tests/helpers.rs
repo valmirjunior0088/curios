@@ -11,15 +11,10 @@ use {
     std::{thread, time::Duration},
 };
 
-/// `source` compiled whole as the unit `/lib` with up to `helpers` helpers, or the report it is refused with, positions and all, and beside it how many declarations the walk took from them. The walk stops for `pause` as it asks for its first declaration, once helpers may take any.
+/// `source` compiled whole as the unit `/lib` with up to `helpers` helpers, or the report it is refused with, positions and all, and beside it how many declarations the walk took from them. The walk stops for `pause` each time it says how far it has come, so helpers join it and get ahead.
 fn helped(source: &str, helpers: usize, pause: Duration) -> (Result<Unit, String>, usize) {
     let modules = mounted("lib", source);
-    let mut pause = Some(pause);
-    let mut walked = |_: Walked<'_>| {
-        if let Some(pause) = pause.take() {
-            thread::sleep(pause);
-        }
-    };
+    let mut walked = |_: Walked<'_>| thread::sleep(pause);
     let capture = Capture::default();
     let compiled = trace(capture.clone(), Recorded::Costs(&[]), || {
         with_prelude(|prelude| {
@@ -53,16 +48,16 @@ fn alone(source: &str) -> Result<Unit, String> {
     compiled
 }
 
-/// What `source` comes to with one helper and with several: racing the walk, and with the walk stopped for as long as it takes them to finish a declaration it then takes, so that what is compared is made of theirs.
+/// What `source` comes to with one helper and with several: at the walk's own pace, where a unit this small is done before any joins, and with the walk slowed until they finish a declaration it then takes, so that what is compared is made of theirs.
 fn with_helpers(source: &str) -> Vec<(String, Result<Unit, String>)> {
-    let longest = Duration::from_secs(60);
+    let longest = Duration::from_secs(2);
     let mut compiled = Vec::new();
     for helpers in [1, 4, 9] {
         compiled.push((
-            format!("{helpers} racing"),
+            format!("{helpers} at the walk's own pace"),
             helped(source, helpers, Duration::ZERO).0,
         ));
-        let mut pause = Duration::from_millis(100);
+        let mut pause = Duration::from_millis(4);
         loop {
             let (trailed, taken) = helped(source, helpers, pause);
             if taken > 0 {
@@ -196,6 +191,9 @@ fn a_refusal_of_erasure_is_reported_alike() {
         pub struct P: pub Prop {
             n: Nat,
         }
+        pub let twice(n: Nat) -> Nat => n + n;
+        pub let four: Nat = twice(sound);
+        pub let eight: Nat = twice(four);
         "#,
         "Nat",
     );

@@ -95,7 +95,8 @@ mod tests;
 use {
     super::{Error, UniverseMark},
     crate::{
-        Ahead, Classified, Established, Published, Witness, ZonkPass, zonk, zonk_solved_term_metas,
+        Classified, Established, Helping, Published, Witness, ZonkPass, zonk,
+        zonk_solved_term_metas,
     },
     curios_analysis::Erased,
     curios_common::{Qualifier, SyntaxRegistry},
@@ -238,14 +239,14 @@ impl<'s> Context<'s> {
         self.underway.reader = Reader(Some(writes));
     }
 
-    /// Hold `ahead` as the shelf helpers finish the unit's declarations on: a driver that started any.
-    pub fn beside(&mut self, ahead: &'s Ahead) {
-        self.underway.ahead = Some(ahead);
+    /// Give the walk over the unit's declarations the helpers `helping` names: a driver that may start any.
+    pub fn beside(&mut self, helping: Helping<'s>) {
+        self.underway.helping = Some(helping);
     }
 
-    /// The shelf helpers finish the unit's declarations on, where there are any.
-    pub(crate) fn ahead(&self) -> Option<&'s Ahead> {
-        self.underway.ahead
+    /// The helpers the walk over the unit's declarations was given, where it was given any.
+    pub(crate) fn helping(&self) -> Option<Helping<'s>> {
+        self.underway.helping
     }
 
     /// Install whoever is told how far the walk over the unit's declarations has come ([`WalkListener`]): a driver that reports a check as it runs.

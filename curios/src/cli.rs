@@ -122,13 +122,14 @@ pub struct Elaboration {
 }
 
 impl Elaboration {
-    /// How each declaration the command compiles is judged, as the line asked: within its budget, writing the `judgments` the run asks for.
+    /// How each declaration the command compiles is judged, as the line asked: within its budget, writing the `judgments` the run asks for, with as many helpers as the machine has room for.
     pub fn judging(&self, judgments: Option<&Judgments>) -> Judging {
         Judging {
             budget: self.budget,
             judgments: judgments.cloned(),
             ..Judging::default()
         }
+        .with_helpers()
     }
 }
 

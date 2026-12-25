@@ -110,23 +110,83 @@ fn tasks_that_need_each_other_are_the_walks() {
     assert!(matches!(shelf.claim(0), Claim::Yours(_)));
 }
 
+/// The walk waits for no helper: it makes the task too, and the one who finishes it second is told and changes nothing, whichever of the two it is.
 #[test]
-fn the_walk_waits_for_a_task_a_helper_is_making() {
-    let shelf = shelf(&[&[]]);
-    shelf.ask([0]);
-    let claimed = shelf.next().expect("the task asked for");
+fn a_task_two_are_making_is_what_the_first_finished() {
+    let told = |claimed: &Claimed<'_, usize>| {
+        claimed
+            .overtaken()
+            .expect("the shelf is open")
+            .load(Ordering::Relaxed)
+    };
+    for walk_first in [true, false] {
+        let shelf = shelf(&[&[], &[0]]);
+        shelf.ask([1]);
+        let helper = ready(&shelf).expect("what the task asked for needs");
+        let walk = yours(shelf.claim(0));
+        assert!(!told(&helper) && !told(&walk));
 
-    thread::scope(|scope| {
-        let walk = scope.spawn(|| match shelf.claim(0) {
-            Claim::Finished(made) => *made,
-            Claim::Yours(_) => panic!("a helper is making it"),
-        });
-        claimed.finish(7);
-        assert_eq!(walk.join().expect("the walk ends"), 7);
-    });
+        let [first, second] = match walk_first {
+            true => [walk, helper],
+            false => [helper, walk],
+        };
+        first.finish(1);
+        assert!(told(&second));
+        second.finish(2);
+
+        assert_eq!(shelf.finished(0).as_deref(), Some(&1));
+        assert_eq!(ready(&shelf).expect("what needed it").task(), 1);
+        assert!(ready(&shelf).is_none(), "it is released once");
+    }
 }
 
-/// However the threads interleave, the walk ends with every task made once and after what it needs.
+/// A helper that could not finish the task, or found another need, leaves the walk's making of it as it was, and one that comes late with either changes nothing finished.
+#[test]
+fn a_helper_that_gives_a_task_back_takes_nothing_from_the_walk() {
+    for finds_a_need in [true, false] {
+        for walk_first in [true, false] {
+            let shelf = shelf(&[&[], &[]]);
+            shelf.ask([0]);
+            let helper = ready(&shelf).expect("the task asked for");
+            let walk = yours(shelf.claim(0));
+            let give_back = |helper: Claimed<'_, usize>| match finds_a_need {
+                true => helper.needs([1]),
+                false => drop(helper),
+            };
+
+            match walk_first {
+                true => {
+                    walk.finish(1);
+                    give_back(helper);
+                }
+                false => {
+                    give_back(helper);
+                    walk.finish(1);
+                }
+            }
+
+            assert_eq!(shelf.finished(0).as_deref(), Some(&1));
+        }
+    }
+}
+
+/// Closing the shelf ends whatever a helper is making, and tells one that has yet to begin.
+#[test]
+fn a_closed_shelf_has_no_use_for_what_a_helper_makes() {
+    let shelf = shelf(&[&[], &[]]);
+    shelf.ask([0, 1]);
+    let begun = ready(&shelf).expect("a task asked for");
+    let yet = ready(&shelf).expect("the other");
+    let overtaken = begun.overtaken().expect("the shelf is open");
+
+    shelf.close();
+
+    assert!(overtaken.load(Ordering::Relaxed));
+    assert!(yet.overtaken().is_none());
+    assert!(shelf.next().is_none());
+}
+
+/// However the threads interleave, the walk ends with every task finished, each made after what it needs.
 #[test]
 fn a_walk_with_helpers_makes_every_task_after_its_needs() {
     // Each task needs the ones at half and at a third of its number, and shows the second only once it is made.
@@ -169,4 +229,20 @@ fn a_walk_with_helpers_makes_every_task_after_its_needs() {
         let made = |task| *shelf.finished(task).expect("every task is finished");
         assert_eq!(made(task), 1 + made(task / 2).max(made(task / 3)));
     }
+}
+
+/// A task somebody is making as well may be put back by a helper that found another need. Finished meanwhile, it is handed out to nobody again, whichever claim finished it.
+#[test]
+fn a_finished_task_is_handed_out_to_nobody() {
+    let shelf = shelf(&[&[], &[]]);
+    shelf.ask([0]);
+    let helper = ready(&shelf).expect("the task asked for");
+    let walk = yours(shelf.claim(0));
+    helper.needs([1]);
+    yours(shelf.claim(1)).finish(1);
+
+    walk.finish(0);
+
+    assert!(ready(&shelf).is_none());
+    assert_eq!(shelf.finished(0).as_deref(), Some(&0));
 }

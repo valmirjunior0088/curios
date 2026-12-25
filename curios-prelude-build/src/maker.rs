@@ -13,6 +13,7 @@ use images::*;
 use {
     crate::{compile, image_files, prelude_roots, std_directory},
     curios_package::MANIFEST,
+    curios_unit::helpers_here,
     std::{env, ffi::OsString, os::unix::process::CommandExt, path::Path, process::Command},
 };
 
@@ -52,7 +53,7 @@ pub fn with_images(next: Vec<OsString>) -> Result<(), String> {
         }
         images.make(sources, |directory| {
             eprintln!("making the standard library's images, for the sources as they stand");
-            let read = compile(directory);
+            let read = compile(directory, helpers_here());
             let made = prelude_roots().into_iter().flat_map(image_files).collect();
 
             Made { read, made }
