@@ -15,6 +15,20 @@ use {
 
 const CONTENT: &[u8] = b"a pinned file\n";
 
+/// The wait of a download that is answered or never tried, too long to end one.
+const LONG: Duration = Duration::from_secs(60);
+
+/// The wait of a download nothing is to come of.
+const SHORT: Duration = Duration::from_millis(50);
+
+/// A download's wait of `wait`, as a file of the test's own states it.
+fn waiting(wait: Duration) -> Patience {
+    Patience {
+        wait,
+        stated: "a line".to_string(),
+    }
+}
+
 /// A directory of this test's own under the system's temporary one, empty: nextest runs each test in a process of its own, so the process's id and the test's name keep two apart.
 fn directory(name: &str) -> PathBuf {
     let directory = env::temp_dir().join(format!("runner-{}-{name}", process::id()));
@@ -51,6 +65,20 @@ fn unanswered() -> String {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let address = listener.local_addr().unwrap();
     drop(listener);
+    format!("http://{address}/pinned")
+}
+
+/// An address on loopback that takes a connection and sends `sent` and nothing after it, as long as the test runs.
+fn stalled(sent: &'static [u8]) -> String {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = listener.local_addr().unwrap();
+    thread::spawn(move || {
+        let (mut stream, _) = listener.accept().unwrap();
+        stream.write_all(sent).unwrap();
+        loop {
+            thread::park();
+        }
+    });
     format!("http://{address}/pinned")
 }
 
@@ -95,7 +123,7 @@ fn a_copy_at_the_place_is_read_without_a_download() {
         sha256: &sha256_hex(CONTENT),
         place: &place,
     }
-    .bytes()
+    .bytes(&waiting(LONG))
     .unwrap();
 
     assert_eq!(read, CONTENT);
@@ -116,7 +144,7 @@ fn a_copy_whose_digest_differs_refuses_with_where_to_place_one() {
         sha256: &sha256_hex(CONTENT),
         place: &place,
     }
-    .bytes()
+    .bytes(&waiting(LONG))
     .expect_err("a differing copy is refused")
     .to_string();
 
@@ -149,7 +177,7 @@ fn a_download_that_checks_is_handed_back_and_stored_nowhere() {
         sha256: &sha256_hex(CONTENT),
         place: &place,
     }
-    .bytes()
+    .bytes(&waiting(LONG))
     .unwrap();
 
     assert_eq!(downloaded, CONTENT);
@@ -173,7 +201,7 @@ fn a_download_whose_digest_differs_is_refused() {
         sha256: &sha256_hex(CONTENT),
         place: &place,
     }
-    .bytes()
+    .bytes(&waiting(LONG))
     .expect_err("a differing download is refused")
     .to_string();
 
@@ -186,6 +214,34 @@ fn a_download_whose_digest_differs_is_refused() {
         )
     );
     let _ = fs::remove_dir_all(&directory);
+}
+
+// A server that takes the connection and never answers would hold the run for good: the refusal says what was waited for, how long, and what sets that.
+#[test]
+fn a_server_that_never_answers_is_refused_by_the_wait_it_outlasted() {
+    let url = stalled(b"");
+
+    let refused = download(&url, &waiting(SHORT)).expect_err("nothing was answered");
+
+    assert_eq!(
+        refused,
+        format!("GET {url} failed: timeout: receive response, after 50ms, which a line sets")
+    );
+}
+
+// So would one that stops inside its answer.
+#[test]
+fn an_answer_that_stops_midway_is_refused_by_the_wait_it_outlasted() {
+    let url = stalled(b"HTTP/1.1 200 OK\r\ncontent-length: 14\r\n\r\na pinned");
+
+    let refused = download(&url, &waiting(SHORT)).expect_err("a part was answered");
+
+    assert_eq!(
+        refused,
+        format!(
+            "reading the response from {url} failed: no more of it came, after 50ms, which a line sets"
+        )
+    );
 }
 
 // A release's tarball holds one top directory named for its version; unpacked, its contents stand in the directory asked for, each entry with the permissions it was archived with.
@@ -344,7 +400,7 @@ fn an_archive_s_directory_whose_files_check_is_kept_alone() {
         placed: &placed,
         place: &place,
     }
-    .kept()
+    .kept(&waiting(LONG))
     .unwrap();
 
     assert_eq!(fs::read(place.join("deeper/two.json")).unwrap(), b"[2]");
@@ -378,7 +434,7 @@ fn what_a_dead_run_left_beside_the_place_is_cleared() {
         placed: &placed,
         place: &place,
     }
-    .kept()
+    .kept(&waiting(LONG))
     .unwrap();
 
     assert_eq!(fs::read(place.join("one.json")).unwrap(), b"[1]");
@@ -403,7 +459,7 @@ fn an_archive_s_directory_whose_files_differ_is_refused_and_not_kept() {
         placed: &placed,
         place: &place,
     }
-    .kept()
+    .kept(&waiting(LONG))
     .expect_err("a directory that does not check is refused")
     .to_string();
 
@@ -448,7 +504,7 @@ fn an_archive_that_holds_no_such_directory_is_refused_by_the_copy_it_was_read_fr
             placed: &placed,
             place: &place,
         }
-        .kept()
+        .kept(&waiting(LONG))
         .expect_err("an archive without the directory is refused")
         .to_string();
 
@@ -480,7 +536,7 @@ fn files_published_one_by_one_are_gathered_placed_or_downloaded_and_kept_once_th
         placed: &placed,
         place: &place,
     }
-    .kept()
+    .kept(&waiting(LONG))
     .unwrap();
 
     assert_eq!(fs::read(place.join("one.txt")).unwrap(), b"one");
@@ -514,7 +570,7 @@ fn gathered_files_that_differ_are_refused_and_not_kept() {
         placed: &placed,
         place: &place,
     }
-    .kept()
+    .kept(&waiting(LONG))
     .expect_err("files that do not check are refused")
     .to_string();
 
@@ -561,7 +617,7 @@ fn an_archive_kept_whole_holds_all_its_files_once_they_check() {
         placed: &placed,
         place: &place,
     }
-    .kept()
+    .kept(&waiting(LONG))
     .unwrap();
 
     assert_eq!(

@@ -206,7 +206,7 @@ fn gathered(
                 placed: &placed,
                 place: &kept,
             }
-            .kept()
+            .kept(&read.patience)
         }
         Form::Files(files) => {
             // Files placed by hand stand beside where the directory is kept, each at its path, under the directory's name with `.placed` after it.
@@ -227,7 +227,7 @@ fn gathered(
                 placed: &placed,
                 place: &kept,
             }
-            .kept()
+            .kept(&read.patience)
         }
     }
     .map_err(|unobtained| unobtained.to_string())
@@ -266,7 +266,7 @@ fn obtained(
         sha256: &published.sha256,
         place: &placed,
     }
-    .bytes()
+    .bytes(&fetched.patience)
     .map_err(|unobtained| unobtained.to_string())?;
 
     let failed = |error: std::io::Error| format!("keep {}: {error}", kept.display());

@@ -12,7 +12,7 @@ use {
 fn tree_of(setting: &Setting, tools: &str, run: &str) -> Tree {
     tree_in(
         setting,
-        &format!("what = \"The top\"\n{tools}"),
+        &format!("{TOP}{tools}"),
         &[(
             "a",
             &format!("what = \"A\"\n[s]\nwhat = \"S\"\nrun = [{run}]\n"),

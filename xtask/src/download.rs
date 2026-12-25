@@ -15,11 +15,27 @@ use {
         os::unix,
         path::{Path, PathBuf},
         process,
-        sync::Arc,
+        sync::{Arc, mpsc},
+        thread,
+        time::Duration,
     },
     tar::Archive,
-    ureq::{Agent, tls::TlsConfig},
+    ureq::{Agent, Error, tls::TlsConfig},
 };
+
+/// How long a download waits for anything to come.
+#[derive(Debug, Clone)]
+pub struct Patience {
+    pub wait: Duration,
+    /// Where that is stated, as a refusal names it: "`config.download_timeout` in `tasks.toml`".
+    pub stated: String,
+}
+
+impl fmt::Display for Patience {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "{:?}, which {} sets", self.wait, self.stated)
+    }
+}
 
 /// A file a run pins: what it is, where it is published, the digest it must have, and where a run looks for a copy before it downloads one.
 pub struct Download<'a> {
@@ -53,10 +69,10 @@ impl fmt::Display for Unobtained {
 }
 
 impl Download<'_> {
-    /// The file's bytes, checked against its digest: the copy at [`place`](Self::place), or else a download, which is not stored.
-    pub fn bytes(&self) -> Result<Vec<u8>, Unobtained> {
+    /// The file's bytes, checked against its digest: the copy at [`place`](Self::place), or else a download, which waits as `patience` says and is not stored.
+    pub fn bytes(&self, patience: &Patience) -> Result<Vec<u8>, Unobtained> {
         let Obtained { bytes, origin } =
-            obtained(self.place, self.url).map_err(|cause| self.unobtained(cause))?;
+            obtained(self.place, self.url, patience).map_err(|cause| self.unobtained(cause))?;
 
         let actual = sha256_hex(&bytes);
         if actual != self.sha256 {
@@ -102,9 +118,9 @@ pub struct Unpacked<'a> {
 
 impl Unpacked<'_> {
     /// Keep the directory at [`place`](Self::place), where it is not kept already ([`keep_directory`]): the archive placed by hand, or else a download, unpacked. The rest of the archive, and the archive itself, are not kept.
-    pub fn kept(&self) -> Result<(), Unobtained> {
+    pub fn kept(&self, patience: &Patience) -> Result<(), Unobtained> {
         keep_directory(self.place, self.digest, |partial| {
-            let Obtained { bytes, origin } = obtained(self.placed, self.url)?;
+            let Obtained { bytes, origin } = obtained(self.placed, self.url, patience)?;
             unpack(&bytes, partial).map_err(|error| format!("unpack {origin}: {error}"))?;
 
             let directory = partial.join(self.directory);
@@ -160,13 +176,13 @@ pub struct Gathered<'a> {
 
 impl Gathered<'_> {
     /// Keep the directory at [`place`](Self::place), where it is not kept already ([`keep_directory`]): each file a hand placed, or else a download.
-    pub fn kept(&self) -> Result<(), Unobtained> {
+    pub fn kept(&self, patience: &Patience) -> Result<(), Unobtained> {
         keep_directory(self.place, self.digest, |partial| {
             let mut by_hand = Vec::new();
             for file in self.files {
                 let placed = self.placed.join(file);
                 let url = format!("{}/{file}", self.url);
-                let Obtained { bytes, origin } = obtained(&placed, &url)?;
+                let Obtained { bytes, origin } = obtained(&placed, &url, patience)?;
                 if let Origin::Placed(copy) = origin {
                     by_hand.push(copy.display().to_string());
                 }
@@ -233,14 +249,18 @@ struct Obtained<'a> {
 }
 
 /// The bytes a hand placed at `placed`, or else what `url` answers.
-fn obtained<'a>(placed: &'a Path, url: &'a str) -> Result<Obtained<'a>, String> {
+fn obtained<'a>(
+    placed: &'a Path,
+    url: &'a str,
+    patience: &Patience,
+) -> Result<Obtained<'a>, String> {
     match fs::read(placed) {
         Ok(bytes) => Ok(Obtained {
             bytes,
             origin: Origin::Placed(placed),
         }),
         Err(error) if error.kind() == ErrorKind::NotFound => Ok(Obtained {
-            bytes: download(url)?,
+            bytes: download(url, patience)?,
             origin: Origin::Downloaded(url),
         }),
         Err(error) => Err(format!("read {}: {error}", placed.display())),
@@ -388,27 +408,59 @@ fn partial(place: &Path) -> PathBuf {
     place.with_file_name(name)
 }
 
-fn download(url: &str) -> Result<Vec<u8>, String> {
+/// The most of a body read at once, in bytes.
+const PIECE: usize = 64 * 1024;
+
+/// What `url` answers, nothing waited for past `patience`: the host's address, a connection, the head of the answer, or more of its body.
+fn download(url: &str, patience: &Patience) -> Result<Vec<u8>, String> {
     let agent = Agent::config_builder()
         .tls_config(
             TlsConfig::builder()
                 .unversioned_rustls_crypto_provider(Arc::new(aws_lc_rs::default_provider()))
                 .build(),
         )
+        .timeout_resolve(Some(patience.wait))
+        .timeout_connect(Some(patience.wait))
+        .timeout_recv_response(Some(patience.wait))
         .build()
         .new_agent();
-    let response = agent
-        .get(url)
-        .call()
-        .map_err(|error| format!("GET {url} failed: {error}"))?;
-    let mut bytes = Vec::new();
-    response
-        .into_body()
-        .into_reader()
-        .read_to_end(&mut bytes)
-        .map_err(|error| format!("reading the response from {url} failed: {error}"))?;
+    let response = agent.get(url).call().map_err(|error| match error {
+        Error::Timeout(_) => format!("GET {url} failed: {error}, after {patience}"),
+        _ => format!("GET {url} failed: {error}"),
+    })?;
+    let failed = |why: &dyn fmt::Display| format!("reading the response from {url} failed: {why}");
 
-    Ok(bytes)
+    // On a thread of its own, since the client limits the whole of a body and no one read of it, and a limit on the whole would refuse a slow network a large file. Given up on, it is left waiting and ends with the run, which the refusal ends.
+    let mut body = response.into_body().into_reader();
+    let (pieces, arriving) = mpsc::channel();
+    thread::spawn(move || {
+        loop {
+            let mut piece = vec![0; PIECE];
+            let read = match body.read(&mut piece) {
+                Err(error) if error.kind() == ErrorKind::Interrupted => continue,
+                read => read.map(|length| piece[..length].to_vec()),
+            };
+            let last = !matches!(&read, Ok(piece) if !piece.is_empty());
+            if pieces.send(read).is_err() || last {
+                return;
+            }
+        }
+    });
+
+    let mut bytes = Vec::new();
+    loop {
+        match arriving.recv_timeout(patience.wait) {
+            Ok(Ok(piece)) if piece.is_empty() => return Ok(bytes),
+            Ok(Ok(piece)) => bytes.extend(piece),
+            Ok(Err(error)) => return Err(failed(&error)),
+            Err(mpsc::RecvTimeoutError::Timeout) => {
+                return Err(failed(&format!("no more of it came, after {patience}")));
+            }
+            Err(mpsc::RecvTimeoutError::Disconnected) => {
+                unreachable!("the reading ends by a last piece or an error, and sends either");
+            }
+        }
+    }
 }
 
 #[cfg(test)]

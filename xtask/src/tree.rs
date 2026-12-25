@@ -1,6 +1,6 @@
 //! The task files read into one tree, and every refusal reading them can make.
 //!
-//! **A file is a group, and a key's meaning is where it sits.** The top's file is the group every other file belongs to, each a group under the name it is handed with. A file's top level holds `what`, its values and its steps and groups, and the top's holds `tools` and `data` beside them: a table that states its `what` is a task, and every other key a value — words, a command's output (`run` and its `else`), a key of another file (`read` and `key`), or a flag the command line gives (`flag`, its help, and its `else`) — or a table of values, each named by its path, `.app.scripts.check`. A group holds its `what` and its steps and groups; a step holds `what`, `requires`, `consumes`, `produces` and `run`, and no table of its own. So whether a key is an attribute, a value or a child is read off where it sits, and one out of place is refused rather than guessed at.
+//! **A file is a group, and a key's meaning is where it sits.** The top's file is the group every other file belongs to, each a group under the name it is handed with. A file's top level holds `what`, its values and its steps and groups, and the top's holds `config`, `tools` and `data` beside them: a table that states its `what` is a task, and every other key a value — words, a command's output (`run` and its `else`), a key of another file (`read` and `key`), or a flag the command line gives (`flag`, its help, and its `else`) — or a table of values, each named by its path, `.app.scripts.check`. A group holds its `what` and its steps and groups; a step holds `what`, `requires`, `consumes`, `produces` and `run`, and no table of its own. So whether a key is an attribute, a value or a child is read off where it sits, and one out of place is refused rather than guessed at.
 //!
 //! **A name is the path to where it is declared, written from the top with a leading `.`, and it names one thing.** Each segment is a key, read from the top one projection at a time: a step or a group is its tables, `.app.lint.style`; a value sits at its file's top, `.app.edition`; a tool under the top's `tools`, `.tools.engine`, and its version beneath it, `.tools.engine.version`; data under the top's `data`, `.data.cases`; and a produced file under its step's `produces`, `.app.build.produces.binary`. So a name reads the same wherever it is written, and says where to find what it names. `requires` names steps and groups, `consumes` produced files, and the braces in a command a variable, a tool, data or a produced file, or, with a `!` where the `.` stands, a value the runner fills, one the [`Setting`] states. Each resolves as the tree is read, so a name that names nothing, one written without its `.`, or one naming the wrong kind of thing, is refused before anything runs, and so is a command that reads a file its step does not consume, which would run without the edge that orders it.
 //!
@@ -9,11 +9,12 @@
 //! **A value is a list of words, and a command says where each word goes.** A command's items are strings and lists ([`Item`]). A string is one word: in it `{.x}` is the one word `x` is, and `{.x[, ]}` every word of `x` with what the brackets hold between each two. A list is written once for each word of the one value it marks, `{.x[]}`, which it may name more than once beside other values, so `["--package", "{.app.package[]}"]` is the option before each package and nothing where there is none. A form means the same alone and beside other text, and braces change nothing outside them. Where the files say how many words a value is, a `{.x}` of any other number is refused as they are read, and otherwise as the run fills it ([`values`](mod@crate::values)); a mark outside a list, a list that marks no value or two, and a list inside a list are refused here.
 
 use {
-    crate::{Refusal, Setting},
+    crate::{Patience, Refusal, Setting},
     std::{
         collections::{BTreeMap, BTreeSet},
         fs,
         ops::Range,
+        time::Duration,
     },
     toml_edit::{Array, Document, TableLike},
 };
@@ -259,6 +260,8 @@ pub struct Fetched {
     pub downloads: BTreeMap<String, Published>,
     /// Where the executable sits in a download kept as a directory: the tool's own name where the files write none.
     pub path: String,
+    /// How long its download waits.
+    pub patience: Patience,
 }
 
 /// Where a host fetches a tool from, the digest its download has, and how it is kept.
@@ -282,6 +285,8 @@ pub struct Data {
     pub sha256: String,
     /// The directory whose build reads it, from the root: the data is kept beside it, in its directory of kept things, `<directory>/<kept>/<name>-<version>`, where its build finds it as it finds everything it keeps. `None` where a step's command reads it, and it is kept with the runner's own, under `data`.
     pub beside: Option<String>,
+    /// How long its download waits.
+    pub patience: Patience,
 }
 
 /// How data is published and what of it is kept, as its table states it: an archive, whole or the `path` of one directory of it, or `files`.
@@ -302,6 +307,11 @@ pub enum Shape {
     Tarball,
     Gzipped,
     Bare,
+}
+
+/// Where the runner's own settings are stated: once, at the top of the top's file, `top`.
+fn config_at_the_top(top: &str) -> String {
+    format!("`config` belongs at the top of `{top}`, where the runner's settings are stated")
 }
 
 /// Where a tool is declared: once, at the top of the top's file, `top`, where every tool the steps run stands together.
@@ -539,6 +549,7 @@ impl Tree {
         let mut written = Vec::new();
         let mut tools = Vec::new();
         let mut data = Vec::new();
+        let mut patience = None;
 
         // The first pass declares every name, so the second resolves against the whole tree whatever order its files come in.
         for (index, (file, document)) in files.iter().zip(&documents).enumerate() {
@@ -549,6 +560,12 @@ impl Tree {
                 let span = top.key(key).and_then(|key| key.span());
                 match key {
                     "what" => description = Some(text_of(file, item, "what")?),
+                    "config" => {
+                        if !file.scope.is_empty() {
+                            return Err(file.refuse(span, config_at_the_top(file.top)));
+                        }
+                        patience = Some(patience_of(file, item)?);
+                    }
                     "tools" => {
                         if !file.scope.is_empty() {
                             return Err(file.refuse(span, tools_at_the_top(file.top)));
@@ -708,13 +725,36 @@ impl Tree {
             }
         }
 
+        let waiting = |written: &Written<'_>| {
+            patience.as_ref().ok_or_else(|| {
+                files[written.file].refuse(
+                    written.span.clone(),
+                    format!(
+                        "`{}` is downloaded, and no `config.download_timeout` says how many seconds a download may stay silent",
+                        from_top(&written.name)
+                    ),
+                )
+            })
+        };
         for tool in &tools {
-            let read = tool_of(&files[tool.file], tool, &kinds, &tree.variables)?;
+            let read = tool_of(
+                &files[tool.file],
+                tool,
+                waiting(tool)?,
+                &kinds,
+                &tree.variables,
+            )?;
             tree.tools.insert(tool.name.clone(), read);
         }
         tree.refuse_tools(&files, &tools)?;
         for written in &data {
-            let read = data_of(&files[written.file], written, &kinds, &tree.variables)?;
+            let read = data_of(
+                &files[written.file],
+                written,
+                waiting(written)?,
+                &kinds,
+                &tree.variables,
+            )?;
             tree.data.insert(written.name.clone(), read);
         }
 
@@ -1298,10 +1338,49 @@ fn words_of(file: &File<'_>, list: &Array) -> Result<Vec<String>, Refusal> {
         .collect()
 }
 
+/// How long the top's `config`, `item`, has a download wait: the one setting it holds.
+fn patience_of(file: &File<'_>, item: &toml_edit::Item) -> Result<Patience, Refusal> {
+    let table = item.as_table_like().ok_or_else(|| {
+        file.refuse(
+            item.span(),
+            "`config` is a table of the runner's settings: its `download_timeout`".to_string(),
+        )
+    })?;
+    if let Some((other, _)) = table.iter().find(|(key, _)| *key != "download_timeout") {
+        return Err(file.refuse(
+            table.key(other).and_then(|key| key.span()),
+            format!("`{other}` is no key of `config`, which holds `download_timeout`"),
+        ));
+    }
+    let stated = table.get("download_timeout").ok_or_else(|| {
+        file.refuse(
+            item.span(),
+            "`config` states its `download_timeout`".to_string(),
+        )
+    })?;
+    let seconds = stated
+        .as_integer()
+        .and_then(|seconds| u64::try_from(seconds).ok())
+        .filter(|&seconds| seconds > 0)
+        .ok_or_else(|| {
+            file.refuse(
+                stated.span(),
+                "`download_timeout` is how many seconds a download may stay silent, a whole number above zero"
+                    .to_string(),
+            )
+        })?;
+
+    Ok(Patience {
+        wait: Duration::from_secs(seconds),
+        stated: format!("`config.download_timeout` in `{}`", file.path),
+    })
+}
+
 /// The tool `written` declares, its URLs resolved against every declaration.
 fn tool_of(
     file: &File<'_>,
     written: &Written<'_>,
+    patience: &Patience,
     kinds: &BTreeMap<Name, Kind>,
     variables: &BTreeMap<Name, Variable>,
 ) -> Result<Tool, Refusal> {
@@ -1417,6 +1496,7 @@ fn tool_of(
         version: text_of(file, version, "version")?,
         downloads,
         path: path.unwrap_or_else(|| key.clone()),
+        patience: patience.clone(),
     }))
 }
 
@@ -1424,6 +1504,7 @@ fn tool_of(
 fn data_of(
     file: &File<'_>,
     written: &Written<'_>,
+    patience: &Patience,
     kinds: &BTreeMap<Name, Kind>,
     variables: &BTreeMap<Name, Variable>,
 ) -> Result<Data, Refusal> {
@@ -1531,6 +1612,7 @@ fn data_of(
         form,
         sha256,
         beside,
+        patience: patience.clone(),
     })
 }
 

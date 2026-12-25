@@ -11,7 +11,7 @@ const DIGEST: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789
 fn with_tool(table: &str) -> Result<Tree, Refusal> {
     tree_in(
         &setting(),
-        &format!("what = \"The top\"\n[tools.t]\n{table}\n"),
+        &format!("{TOP}[tools.t]\n{table}\n"),
         &[(
             "a",
             "what = \"A\"\n[s]\nwhat = \"S\"\nrun = [[\"{.tools.t}\", \"go\"]]\n",
@@ -152,5 +152,51 @@ fn tools_below_a_file_s_top_are_refused() {
             "what = \"A\"\n[s]\nwhat = \"S\"\nrun = [[\"true\"]]\ntools.t = { version = \"1\" }\n"
         )])
         .contains(&format!("belongs at the top of `{TOP_PATH}`"))
+    );
+}
+
+/// Every download waits as the top's `config` says, each naming where that is stated, and a file that declares one and states no wait is refused, as nobody would have chosen it.
+#[test]
+fn a_download_waits_as_the_top_says() {
+    let tree = with_tool(&fetched("t")).unwrap();
+    let patience = &tool(&tree).patience;
+    assert_eq!(patience.wait.as_secs(), 60);
+    assert_eq!(
+        patience.stated,
+        format!("`config.download_timeout` in `{TOP_PATH}`")
+    );
+
+    let declared = format!("what = \"The top\"\n[tools.t]\n{}\n", fetched("t"));
+    let refused = tree_in(&setting(), &declared, &[]).unwrap_err().headline;
+    assert!(
+        refused.contains("`.tools.t` is downloaded, and no `config.download_timeout` says"),
+        "{refused}"
+    );
+}
+
+/// The top's `config` holds the one setting, a whole number of seconds above zero, and stands nowhere else.
+#[test]
+fn a_config_of_another_key_value_or_place_is_refused() {
+    for (config, reason) in [
+        ("config.download_timeout = 0", "a whole number above zero"),
+        ("config.download_timeout = -1", "a whole number above zero"),
+        (
+            "config.download_timeout = \"30s\"",
+            "a whole number above zero",
+        ),
+        ("config.timeout = 30", "`timeout` is no key of `config`"),
+        ("config = 30", "`config` is a table"),
+        ("config = {}", "`config` states its `download_timeout`"),
+    ] {
+        let refused = tree_in(&setting(), &format!("what = \"The top\"\n{config}\n"), &[])
+            .unwrap_err()
+            .headline;
+        assert!(refused.contains(reason), "{config}: {refused}");
+    }
+
+    let below = refused(&[("a", "what = \"A\"\nconfig.download_timeout = 60\n")]);
+    assert!(
+        below.contains(&format!("`config` belongs at the top of `{TOP_PATH}`")),
+        "{below}"
     );
 }

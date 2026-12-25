@@ -1,11 +1,12 @@
-//! What the suites of the reader, the scheduler and the command line share: task files of a test's own, read in a setting of the test's own under a top holding nothing of its own, so a test holds the runner's rules and no step a repository's files hold.
+//! What the suites of the reader, the scheduler and the command line share: task files of a test's own, read in a setting of the test's own under a top holding nothing of its own but how long a download waits, so a test holds the runner's rules and no step a repository's files hold.
 
 use {super::*, crate::test_support::*};
 
 /// Where a test's top file is read from, as a refusal names it.
 pub const TOP_PATH: &str = "plan.toml";
 
-pub const TOP: &str = "what = \"The top\"\n";
+/// A top holding nothing of its own but the wait a file that declares a download states.
+pub const TOP: &str = "what = \"The top\"\nconfig.download_timeout = 60\n";
 
 /// Where a test's group `name` is read from, as a refusal names it.
 pub fn group_path(name: &str) -> String {
@@ -27,7 +28,7 @@ pub fn tree_in(setting: &Setting, top: &str, files: &[(&str, &str)]) -> Result<T
     Tree::parse(setting, (TOP_PATH, top), &groups)
 }
 
-/// The tree the groups `(name, text)` make, under a top holding nothing of its own, read in a setting rooted nowhere.
+/// The tree the groups `(name, text)` make under [`TOP`], read in a setting rooted nowhere.
 pub fn tree(files: &[(&str, &str)]) -> Result<Tree, Refusal> {
     tree_in(&setting(), TOP, files)
 }

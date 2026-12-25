@@ -106,8 +106,7 @@ fn a_step_runs_with_its_tools_directories_first_on_its_path() {
     let tree = tree_in(
         &setting,
         &format!(
-            r#"what = "The top"
-[tools.shelf]
+            r#"{TOP}[tools.shelf]
 version = "1.0"
 url.{HOST} = "https://example.org/shelf.tar.gz"
 sha256.{HOST} = "{digest}"

@@ -9,6 +9,11 @@ version.flag = "The version the release's tag names after `release/`"
 repository.read = "Cargo.toml"
 repository.key = "workspace.package.repository"
 
+# The runner's own settings.
+[config]
+# How many seconds a download may stay silent, before its host answers or midway through a file, before the run gives it up. A longer wait is stated here, and a file is placed by hand where none is long enough.
+download_timeout = 30
+
 # The tools the steps run beside the Rust toolchain, which `rust-toolchain.toml` pins: each fetched at its digest for the host a run is on before the run's first step, and kept as `xtask/.artifacts/tools/<name>-<version>`.
 
 # A process to a test, as every test step runs the suite.

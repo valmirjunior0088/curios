@@ -18,6 +18,7 @@ mod refusal;
 pub use refusal::{Place, Refusal};
 
 mod download;
+pub use download::Patience;
 use download::*;
 
 mod tree;
