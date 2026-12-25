@@ -44,7 +44,7 @@ use {
 
 /// The type of `term`.
 ///
-/// A child position is checked by descending into it. `check` is `infer` followed by `subsumes`, so each link of a right-nested chain costs the native frames of `infer` and of `check`, and a `Str` literal's UTF-8 derivation is one such link per byte — depth as a function of the *data* rather than of what anyone wrote. [`recurse`] is what makes that affordable; a budget cannot, since a budget bounds steps and depth is not steps.
+/// A child position is checked by descending into it. `check` is `infer` followed by `subsumes`, so each link of a right-nested chain costs the native frames of `infer` and of `check`, and a generated program's chain is as long as its data — depth nobody wrote by hand. [`recurse`] is what makes that affordable; a budget cannot, since a budget bounds steps and depth is not steps.
 ///
 /// Deferring children onto an explicit worklist instead would change the *rule*: a deferred child is inferred and subsumed, which skips the three checked rules `check` dispatches first — let-descent, Π-introduction, Σ-introduction — and the deferred positions are exactly arguments, constructor payloads and record fields, so a lambda or a dependent tuple in argument position would take the inferred route and manufacture the non-dependent type those rules exist to avoid.
 ///

@@ -350,7 +350,7 @@ impl<'s> Context<'s> {
     ///
     /// Whether reduction is plain is part of the key too ([`Context::plainly`]). A question reduction puts to conversion writes nothing, so a run that rests on one is as pure as one that asked nothing, and plain reduction, which asks nothing, would refuse it.
     ///
-    /// Without this cache, elaboration tree-walks DAG-shaped lowered terms: a string literal's UTF-8 derivation shares every scan-state chain by `Rc`, so re-elaborating the chain at each link would cost O(N²) work and the chain's depth in native stack; with it, each shared node elaborates once, at O(1) additional depth.
+    /// Without this cache, elaboration walks a shared term as a tree, a node once for each occurrence; with it, a shared subterm the gate admits elaborates once. No program is known to need it: the ones measured take as long without it.
     ///
     /// Probe, compute under the stamp snapshot, record — the one way in, used by every `elaborate_subterm` dispatch. The halves are split out as [`Context::probe_elaborated`] and [`Context::record_elaborated`] because this method is exactly the two of them with the `compute` call spliced in; nothing else calls them.
     pub(crate) fn get_or_init_elaborated<E>(

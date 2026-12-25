@@ -48,7 +48,7 @@ fn validate_instance_arities<B: Bound>(value: &B, schemes: &Schemes, owner: &str
     let owner = owner.to_string();
     let error = Rc::new(RefCell::new(None));
     let found = Rc::clone(&error);
-    // Inspection only — the hook always returns `None` and the rebuilt value is discarded. Memoized on node identity so a structurally shared term is checked once per distinct node rather than once per occurrence: an unmemoized rewrite here would rebuild, and immediately drop, one node per occurrence, which on a lowered string literal is O(n^2) of pure garbage.
+    // Inspection only — the hook always returns `None` and the rebuilt value is discarded. Memoized on node identity so a structurally shared term is checked once per distinct node rather than once per occurrence: an unmemoized rewrite here would rebuild, and immediately drop, one node per occurrence, all of it garbage.
     let mut visit = Visit::rewriting_shared(Box::new(move |_, term| {
         if found.borrow().is_some() {
             return None;

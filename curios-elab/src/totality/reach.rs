@@ -100,7 +100,7 @@ fn entries<B: Bound>(
 
 /// Walk a term and mark every type written inside it: binder annotations, match goals, `let` declared types, nominal and intrinsic type formers.
 fn annotations(term: &Term, site: &Rc<ErasedSite>, positions: &mut Vec<Position>) {
-    // On the shared `Term::walk` driver, deduplicated on node identity, for one reason each. A string literal's UTF-8 derivation threads its scanner state forwards, so link `i` carries a `step(bᵢ₋₁, … step(b₀, lead))` of depth `i`: the chain is `O(n)` distinct nodes but `O(n²)` *paths* through them, and a walk that revisits shared nodes pays the square while recursing one native frame per link.
+    // On the shared `Term::walk` driver, deduplicated on node identity, for one reason each. Where each link of a chain holds the one before it as well as being held by the next, the chain is `O(n)` distinct nodes and `O(n²)` *paths* or more through them, so a walk that revisits shared nodes pays for the paths; and a chain is as deep as it is long, which a native recursion would pay a frame a link for.
     //
     // Deduplicating is site-preserving because `site` is fixed for the whole walk: every position this pushes carries the site it was called with, so a node reached twice would only ever push the same position twice.
     let mut state = (HashSet::<Term>::new(), positions);
