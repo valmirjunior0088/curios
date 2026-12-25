@@ -48,6 +48,18 @@ fn an_item_kept_as_it_was_stored_archives_again_to_its_stored_bytes() {
     });
 }
 
+/// Each root's documentation record archives again to the bytes its image holds, so nothing in one is written in an order, or by an address, of the run that wrote it. No unit holds a record, so what the pipeline's suite holds of two units compiled apart (`assert_stored_alike`) never sees one; and these are the library's own, every kind of declaration a page shows among them, where that suite's units are small.
+#[test]
+fn a_documentation_record_archives_again_to_its_stored_bytes() {
+    let stored = ROOTS.into_iter().zip(DOCUMENTATION);
+    for (record, ((root, ..), stored)) in documentation().iter().zip(stored) {
+        assert!(
+            curios_archive::to_bytes(record).is_ok_and(|made| *made == *stored),
+            "/{root}'s record archives again to the bytes it was stored as"
+        );
+    }
+}
+
 #[test]
 fn embedded_archives_validate() {
     for archived in validate_archives() {

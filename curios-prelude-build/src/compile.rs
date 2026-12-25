@@ -15,7 +15,7 @@ use {
     curios_erase::{ErasedUnit, Erasures, erase_unit},
     curios_module::{PreparedText, RootSource, SYNTAX, UnitSource, document_unit, prepare_prelude},
     curios_surface::{Anchors, Lowered, Spelling},
-    curios_unit::{Indexed, Record, Unit, framed, packed, recorded},
+    curios_unit::{Record, Unit, framed, packed, recorded},
     std::{
         collections::BTreeSet,
         fs,
@@ -210,11 +210,9 @@ fn unit(
         panic!("elaborated /{root} carries a positional identity: {found}")
     });
 
-    // Hash-cons the elaborated module, so each structure it spells is one allocation. Elaboration builds the same types, telescopes, and proof spines independently in definition after definition and nothing deduplicates them, because `Rc` sharing only ever arises from cloning: two definitions that build the same type build it twice. rkyv shares by pointer address, so collapsing them here is also what lets the archive store each distinct structure once.
+    // Hash-cons the elaborated module, so each structure it spells is one allocation in the walks after this one. Elaboration builds the same types, telescopes, and proof spines independently in definition after definition and nothing deduplicates them, because `Rc` sharing only ever arises from cloning: two definitions that build the same type build it twice. The image owes this nothing: the items it stores are consed as they are written, in a table of their own (`ItemRun::of`).
     //
     // The lowered module is left as it was built: a consed node sits under no position and a lint or a report is located in the lowered module, so there is nothing of it a table could share and keep.
-    //
-    // One table per image, not one across both: rkyv shares by pointer address *within* a single image, so a structure collapsed across the two would still be written into each of them — a shared table would buy nothing and would report a distinct-structure count no image actually has.
     //
     // `anf` is deliberately not included: an erased form is flat, index-addressed arenas with no shared pointers to collapse, and it already interns its constants by value.
     let sharing = Sharing::new();
@@ -234,7 +232,7 @@ fn unit(
 
 /// The certifier's walk over one root's module as it is imaged, against the roots before it with the records their walks left, and the root erased through the certifier that walked it: the module as the certifier stated it with the record of its definitions, and its items' erased forms, or a panic at the first refusal, since a prelude the certifier does not accept or erasure cannot erase is no prelude.
 ///
-/// The module judged is the hash-consed one the image holds, and certified before it is imaged as a cabinet's unit is: what a compilation restores is these bytes, which the image's own determinism check holds to one serialization.
+/// The module judged is the hash-consed one the image holds, and certified before it is imaged as a cabinet's unit is: what a compilation restores is these bytes.
 fn certified(
     root: &str,
     core: &Definitions,
@@ -319,11 +317,13 @@ fn certified(
     (stated, anf)
 }
 
-/// Serialize one certified unit, as the fixed prelude images one ([`Unit::imaged`]), to the first of `root`'s [`image_files`], framed as a stored unit is — its record, of `reads` and of what each root before it contained, `after`, ahead of its index — and the blobs its index names to the second, one pack as a cabinet keeps beside an object's unit file, serializing the unit twice and refusing a serializer that does not agree with itself. Hands back the digest of the unit's index, which is what the next root's record names it by.
+/// Serialize one certified unit, as the fixed prelude images one ([`Unit::imaged`]), to the first of `root`'s [`image_files`], framed as a stored unit is — its record, of `reads` and of what each root before it contained, `after`, ahead of its index — and the blobs its index names to the second, one pack as a cabinet keeps beside an object's unit file. Hands back the digest of the unit's index, which is what the next root's record names it by.
 ///
 /// The image carries no version and is no stable interchange format: it is made again whenever a file it was made from changes — the sources, this module, or any crate whose representation it serializes — so two incompatible images can never meet, and a schema beside the bytes could only ever compare one state of the sources against itself.
 ///
 /// The record is the compiler's own account of the tree the root was built from: each file by the name the package `std` gives it, with the digest of its text, the same bytes wherever the tree stood. A checkout claiming `/std` holds the tree the archive came from exactly when its files hold those texts.
+///
+/// One module is one run of bytes, whenever it is written: the pipeline's suite holds it of units compiled apart (`assert_stored_alike`).
 fn write_image(
     directory: &Path,
     root: &str,
@@ -331,28 +331,17 @@ fn write_image(
     reads: Vec<(PathBuf, Arc<Source>)>,
     after: Vec<(String, String)>,
 ) -> String {
-    let pack = |stored: &Indexed| {
-        let blobs = stored
-            .blobs(|_| true)
-            .unwrap_or_else(|error| panic!("/{root} blobs serialization failed: {error}"));
-
-        packed(&blobs)
-    };
-    let first = image
+    let stored = image
         .imaged()
         .unwrap_or_else(|error| panic!("/{root} archive serialization failed: {error}"));
-    let second = image
-        .imaged()
-        .unwrap_or_else(|error| panic!("/{root} archive repeat serialization failed: {error}"));
-    let blobs = pack(&first);
-    assert!(
-        first.index() == second.index() && blobs == pack(&second),
-        "/{root} archive is not deterministic"
-    );
+    let blobs = stored
+        .blobs(|_| true)
+        .unwrap_or_else(|error| panic!("/{root} blobs serialization failed: {error}"));
+    let blobs = packed(&blobs);
 
     // The compiler's own library is no package's, and no manifest claims a declaration of it: its rows are the host's to answer.
     let reads = recorded(&reads).unwrap_or_else(|| panic!("/{root} reads a file for no package"));
-    let record = Record::of(reads, after, Vec::new(), digest(first.index()));
+    let record = Record::of(reads, after, Vec::new(), digest(stored.index()));
     let recorded = curios_archive::to_bytes(&record)
         .unwrap_or_else(|error| panic!("/{root} record serialization failed: {error}"));
 
@@ -360,10 +349,10 @@ fn write_image(
     let path = directory.join(image_file);
     eprintln!(
         "/{root} archived to {} bytes, its blobs to {}",
-        first.index().len(),
+        stored.index().len(),
         blobs.len()
     );
-    fs::write(&path, framed(&recorded, first.index()))
+    fs::write(&path, framed(&recorded, stored.index()))
         .unwrap_or_else(|error| panic!("failed to write {}: {error}", path.display()));
     let path = directory.join(pack_file);
     fs::write(&path, blobs)
@@ -372,24 +361,17 @@ fn write_image(
     record.unit
 }
 
-/// Serialize `root`'s documentation record to the last of its [`image_files`], twice, refusing a serializer that does not agree with itself.
+/// Serialize `root`'s documentation record to the last of its [`image_files`].
 ///
-/// Unframed, where a root's image is framed as a unit the cabinet keeps is: a record is no unit, nothing compiles against one, and no object holds one.
+/// Unframed, where a root's image is framed as a unit the cabinet keeps is: a record is no unit, nothing compiles against one, and no object holds one. So what is held of a unit's bytes says nothing of a record's, which `curios-prelude`'s suite holds by itself (`a_documentation_record_archives_again_to_its_stored_bytes`).
 fn write_documentation(directory: &Path, root: &str, record: &Documentation) {
-    let first = curios_archive::to_bytes(record)
+    let stored = curios_archive::to_bytes(record)
         .unwrap_or_else(|error| panic!("/{root} documentation serialization failed: {error}"));
-    let second = curios_archive::to_bytes(record).unwrap_or_else(|error| {
-        panic!("/{root} documentation repeat serialization failed: {error}")
-    });
-    assert_eq!(
-        &*first, &*second,
-        "/{root} documentation is not deterministic"
-    );
 
     let [_, _, file] = image_files(root);
     let path = directory.join(file);
-    eprintln!("/{root} documentation archived to {} bytes", first.len());
-    fs::write(&path, &first)
+    eprintln!("/{root} documentation archived to {} bytes", stored.len());
+    fs::write(&path, &stored)
         .unwrap_or_else(|error| panic!("failed to write {}: {error}", path.display()));
 }
 
