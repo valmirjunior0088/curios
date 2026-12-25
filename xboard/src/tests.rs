@@ -1,6 +1,6 @@
 //! The board, held by the suite as `cargo xboard report` holds it.
 
-use {super::*, curios_common::test_support::Temporary};
+use {super::*, curios_common::test_support::Temporary, std::env};
 
 /// The suite fails where `cargo xboard report` would: a record the loader refuses, or a ticket that does not stand.
 #[test]
@@ -56,4 +56,15 @@ fn a_ticket_is_probed_by_its_record_and_the_texts_beside_it() {
     assert!(
         matches!(&ticket.witnesses[..], [witness] if matches!(&witness.proof, Proof::Program(text) if text == "/std/Bool/True/qed()"))
     );
+}
+
+/// A record named by its file alone is read in the directory the command runs in, and what is wrong there is said of a path: the crate's own directory holds no ticket.
+#[test]
+fn a_record_named_by_its_file_alone_is_read_where_the_command_runs() {
+    let here = env::current_dir().expect("the tests run in a directory");
+    let Err(why) = candidate_at(Path::new(METADATA)) else {
+        panic!("no ticket stands in the crate's directory");
+    };
+
+    assert!(why.starts_with(&*here.to_string_lossy()), "{why}");
 }

@@ -36,7 +36,7 @@ use {
     std::{
         collections::BTreeMap,
         fs,
-        path::{Path, PathBuf},
+        path::{self, Path, PathBuf},
         process::ExitCode,
     },
 };
@@ -150,6 +150,8 @@ enum Candidate {
 
 /// The candidate at `path`: a program where its name ends in `.crs`, Curios/Core where it ends in `.crsc`, and a ticket where it is a `metadata.toml`, read with the texts beside it as the board reads one it embeds.
 fn candidate_at(path: &Path) -> Result<Candidate, String> {
+    // A file named alone stands in the directory the command runs in, which its path does not say.
+    let path = &path::absolute(path).map_err(|why| format!("{}: {why}", path.display()))?;
     let text = || fs::read_to_string(path).map_err(|why| format!("{}: {why}", path.display()));
     if path.file_name().is_some_and(|name| name == METADATA) {
         let directory = path.parent().ok_or_else(|| {
