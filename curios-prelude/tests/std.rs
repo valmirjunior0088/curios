@@ -55,6 +55,7 @@ claims! {
     int => ["Int"],
     flt => ["Flt"],
     bytes => ["Bytes"],
+    bytes_sized => ["Bytes", "Sized"],
     list => ["List"],
     list_sized => ["List", "Sized"],
     io => ["Io"],

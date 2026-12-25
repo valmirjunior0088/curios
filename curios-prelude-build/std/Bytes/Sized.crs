@@ -1,0 +1,81 @@
+mod tests
+
+use /std/{Nat, Bytes, Option, Ordering, Eq, Hash, Show, Spell, Fmt, prove}
+use /std/ops/{Cmp, Ord, Eql}
+use /std/Bool/{Holds}
+
+--- A run of exactly `n` bytes. The count is a bound: a literal at a stated length, and every operation below, has it discharged by the elaborator, and what reads plain bytes under a bound, as `Bytes/get` does, reads these under one on `n`.
+pub struct Sized(n: Nat): pub Type {
+    --- The bytes themselves.
+    bytes: Bytes,
+    --- That there are exactly `n` of them.
+    @counted: Holds(Bytes/length(bytes) == n),
+}
+
+--- `b` at the length it turns out to have.
+pub let of_bytes(b: Bytes) -> Sized(Bytes/length(b)) =>
+    Sized { bytes = b };
+
+--- `b` as a run of `n` bytes, or `none` where it holds another count of them.
+pub let try_of_bytes(n: Nat, b: Bytes) -> Option(Sized(n)) =>
+    match Bytes/length(b) == n
+    | true => Option/some(Sized { bytes = b })
+    | false => Option/none()
+    end;
+
+--- Two of equal bytes are equal, since the count is a proof and proofs do not differ.
+pub let eq_of_bytes(@n: Nat, a: Sized(n), b: Sized(n), p: Eq()(a.bytes, b.bytes)) -> Eq()(a, b) =>
+    let refl() = p;
+    Eq/refl();
+
+--- `a` then `b`.
+pub let append(@n: Nat, @m: Nat, a: Sized(n), b: Sized(m)) -> Sized(n + m) =>
+    let sum = Bytes/concat/length(a.bytes, b.bytes);
+    Sized { bytes = 0x[..a.bytes, ..b.bytes] };
+
+satisfy (@n: Nat) -> Eql(Sized(n)) {
+    eql(a, b) => a.bytes == b.bytes,
+}
+
+satisfy (@n: Nat) -> Eql/Lawful(Sized(n)) {
+    eq(a, b, h) => eq_of_bytes(a, b, prove()),
+    refl(a) => Eql/Lawful/refl(a.bytes),
+}
+
+satisfy (@n: Nat) -> Cmp(Sized(n)) {
+    lt(a, b) => Ordering/is_lt(Bytes/ord(a.bytes, b.bytes)),
+    le(a, b) => Ordering/is_le(Bytes/ord(a.bytes, b.bytes)),
+}
+
+--- The order of their bytes.
+satisfy (@n: Nat) -> Ord(Sized(n)) {
+    ord(a, b) => Bytes/ord(a.bytes, b.bytes),
+}
+
+satisfy (@n: Nat) -> Ord/Lawful(Sized(n)) {
+    flips(a, b) => Ord/Lawful/flips(a.bytes, b.bytes),
+    trans(a, b, c, p, q) => Ord/Lawful/trans(a.bytes, b.bytes, c.bytes, p, q),
+    eq(a, b, h) => eq_of_bytes(a, b, Ord/Lawful/eq(a.bytes, b.bytes, h)),
+    is_lt(_, _) => Eq/refl(),
+    is_le(_, _) => Eq/refl(),
+}
+
+--- The bytes themselves.
+satisfy (@n: Nat) -> Hash(Sized(n)) {
+    hash(a) => a.bytes,
+}
+
+--- The bytes themselves, whose order is theirs.
+satisfy (@n: Nat) -> Hash/Key(Sized(n)) {
+    mono(_, _) => Eq/refl(),
+}
+
+--- Hexadecimal, two digits per byte.
+satisfy (@n: Nat) -> Show(Sized(n)) {
+    show(a) => Show/show(a.bytes),
+}
+
+--- As the call over its bytes that makes it: `Sized/of_bytes(0x[145, 145, …])`.
+satisfy (@n: Nat) -> Spell(Sized(n)) {
+    spell(a) => Fmt/render("Sized/of_bytes(#)")(a.bytes),
+}

@@ -39,6 +39,10 @@ pub use to_nat/{let to_nat}
 pub mod ord
 pub use ord/{let ord}
 
+--- A run of bytes that carries its length in its type.
+pub mod Sized
+pub use Sized/{let Sized}
+
 use /std/{List, Nat, Byte, Bool, Option, Eq, Str, Show, Spell, Fmt, Hash, prove}
 use /std/ops/{Eql}
 use /std/Bool/{True, False, Holds}
