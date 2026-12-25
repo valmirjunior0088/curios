@@ -1995,28 +1995,36 @@ pub fn refine_case(
     let mut refined = solutions.to_vec();
     let mut moving = solutions.to_vec();
     moving.extend(scrutinee_solution(&*context, head, &case));
-    let mut scrutinee = head.clone();
-    // Read to what the certifier, which reads the scrutinee by value, matches on: through a `let` to what it stands for, and through a variable an arm around this one solved to its solution. Neither is solved here, each being read through what it already stands for.
-    while let Some(name) = solved_local(context, &scrutinee) {
-        let read = context
-            .definition_body(&name)
-            .or_else(|| context.refinement_of(&name))
-            .cloned();
-        let Some(read) = read else {
+    // A `let` and a variable an arm around this one solved are not solved here, each being read through what it already stands for.
+    let scrutinee = matched_on(context, head);
+    match solved_local(context, &scrutinee) {
+        Some(name) => {
             refined.push((name, case.clone()));
             if !moving.iter().any(|(moved, _)| *moved == name) {
                 moving.push((name, case));
             }
-            context.solve(&refined, &moving);
-
-            return Ok(());
-        };
-        scrutinee = read;
+        }
+        None => refine_head(context, &scrutinee, value)?,
     }
-    refine_head(context, &scrutinee, value)?;
     context.solve(&refined, &moving);
 
     Ok(())
+}
+
+/// What the certifier, which reads a match's scrutinee by value, matches on in place of `scrutinee`: a local read through a `let` to what it stands for, and through a variable an arm around solved to its solution. Asked before an arm records its case, past which the local reads as that.
+fn matched_on(context: &Context, scrutinee: &Term) -> Term {
+    let mut matched = scrutinee.clone();
+    while let Subterm::Var(var) = &*matched
+        && let Some(name) = var.as_free()
+        && let Some(read) = context
+            .definition_body(name)
+            .or_else(|| context.refinement_of(name))
+            .cloned()
+    {
+        matched = read;
+    }
+
+    matched
 }
 
 /// The local `scrutinee` is, where its case is recorded ([`records_case_equation`]).
@@ -2095,7 +2103,7 @@ pub struct EnteredCase {
 ///
 /// The index equations are the most-general solution of the actual indices against the case's targets over the arm's binders and the outer variables, by the certifier's own function ([`solve_case_indices`]), asked before the scrutinee is recorded as its case. A definite clash solves nothing. Refinements never justify the typing, which is the goal at the case: they are convertibility aids, so the body's occurrences of a solved variable reduce at the arm's indices.
 ///
-/// The scrutinee, where it is a local, is typed as its case is, at the case's targets under the solution, which is the type the certifier binds it at. An index equation the unifier leaves standing keeps that type apart from the declared one, so an occurrence typed at the declared one is a term the certifier refuses; what the declared type states is read through a second name (`NominalSplit::second_name`). A family with no index has one type for both, and nothing is assumed.
+/// The local the certifier matches on ([`matched_on`]) is typed as its case is, at the case's targets under the solution, which is the type the certifier binds it at. A name that stands for it, a `let`'s or one an arm around solved to it, keeps the type it was declared at in both checkers. An index equation the unifier leaves standing keeps that type apart from the declared one, so an occurrence typed at the declared one is a term the certifier refuses; what the declared type states is read through a second name (`NominalSplit::second_name`). A family with no index has one type for both, and nothing is assumed.
 pub fn enter_induct_case(
     context: &mut Context,
     head: &Term,
@@ -2130,6 +2138,7 @@ pub fn enter_induct_case(
         Invert::Impossible => (Vec::new(), Vec::new(), true),
     };
 
+    let matched = matched_on(context, head);
     match assumed {
         ScrutineeCase::Whole | ScrutineeCase::Value => {
             context.open_arm(head, value);
@@ -2144,9 +2153,10 @@ pub fn enter_induct_case(
     }
     if assumed != ScrutineeCase::Value
         && !family.actual_indices.is_empty()
-        && let Some((name, _)) = scrutinee_solution(&*context, head, value)
+        && let Subterm::Var(var) = &*matched
+        && let Some(name) = var.as_free()
     {
-        context.assume(&name, &type_.substitute(&solutions));
+        context.assume(name, &type_.substitute(&solutions));
     }
     for (read, value) in &fields {
         refine_head(context, read, value)?;

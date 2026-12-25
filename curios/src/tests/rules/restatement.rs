@@ -848,3 +848,26 @@ fn a_guard_on_a_definition_over_a_let_of_a_matched_variable_answers_after_the_se
     .refused(&[("Eq()(f(x), v + 1)", "Eq()(f(x), v + 2)")])
     .by_elaborator_in("/lemma", mismatched);
 }
+
+// The arm types the variable both names stand for at its case, as the certifier does, and leaves each name the type it was declared at: either answers `Is(dec(k))`, and the variable, which the arm holds to be `Is(dec(m))`, does not.
+#[test]
+fn a_match_on_one_of_two_variables_an_equation_made_one_types_what_both_stand_for() {
+    let answered = control(
+        r#"
+        use /std/{Nat, Eq}
+
+        let dec(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => k end;
+        induct Is: (n: Nat) -> Type | is(m: Nat): (dec(m)) end
+        let read(k: Nat, i: Is(dec(k)), j: Is(dec(k)), e: Eq()(i, j)) -> Is(dec(k)) =>
+            match e | refl(@z) => match i | is(_) => j end end;
+
+        /std/print("ok")
+        "#,
+        b"ok",
+    );
+
+    answered.edited(&[("is(_) => j", "is(_) => i")], b"ok");
+    answered
+        .refused(&[("is(_) => j", "is(_) => z")])
+        .by_elaborator_in("/read", mismatched);
+}
