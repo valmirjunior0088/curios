@@ -55,10 +55,7 @@ fn a_case_equation_answers_at_another_instance_of_an_irrelevant_level() {
         context.with_frame(|context| {
             let registered = at(family, 0, &asked.a, &asked.b);
             let key = key_spelling(context, &registered);
-            context.refine_scrutinee_spellings(
-                vec![(key.clone(), registered.clone(), false)],
-                &nat(1),
-            );
+            context.refine_scrutinee_spellings(vec![(key.clone(), registered.clone())], &nat(1));
             assert_eq!(reduce(context, registered), Ok(nat(1)));
 
             let lifted = at(family, 1, &asked.a, &asked.b);
@@ -133,7 +130,7 @@ fn a_guard_answers_a_term_the_readers_hold_equal_to_it() {
 
     let canonical = key_spelling(&context, &guard);
     context.refine_scrutinee_spellings(
-        vec![(canonical, guard, false)],
+        vec![(canonical, guard)],
         &Term::intrinsic(Intrinsic::Bool(true)),
     );
 
@@ -231,7 +228,7 @@ impl Asked {
             let guard = self.guard();
             let canonical = key_spelling(context, &guard);
             context.refine_scrutinee_spellings(
-                vec![(canonical, guard, false)],
+                vec![(canonical, guard)],
                 &Term::intrinsic(Intrinsic::Bool(true)),
             );
             inside(context)
@@ -258,7 +255,7 @@ fn a_guard_answers_a_term_conversion_holds_equal_to_it() {
     context.with_frame(|context| {
         let scrutinee = asked.call(&asked.a, &asked.b);
         let canonical = key_spelling(context, &scrutinee);
-        context.refine_scrutinee_spellings(vec![(canonical, scrutinee, false)], &nat(0));
+        context.refine_scrutinee_spellings(vec![(canonical, scrutinee)], &nat(0));
 
         assert_eq!(reduce(context, asked.call(&asked.b, &asked.a)), Ok(nat(0)));
         let other = asked.call(&asked.a, &asked.c);
@@ -299,7 +296,7 @@ fn a_question_is_answered_by_reduction_that_asks_nothing() {
         let guard = asked.over_flag(asked.guard());
         let canonical = key_spelling(context, &guard);
         context.refine_scrutinee_spellings(
-            vec![(canonical, guard, false)],
+            vec![(canonical, guard)],
             &Term::intrinsic(Intrinsic::Bool(true)),
         );
 
@@ -369,7 +366,7 @@ fn assumed<T>(
 ) -> T {
     context.with_frame(|context| {
         let canonical = key_spelling(context, &scrutinee);
-        context.refine_scrutinee_spellings(vec![(canonical, scrutinee, false)], &value);
+        context.refine_scrutinee_spellings(vec![(canonical, scrutinee)], &value);
         inside(context)
     })
 }
@@ -519,7 +516,7 @@ fn a_reduced_spelling_is_settled_by_the_reduction_that_asks_for_it() {
             context.with_frame(|context| {
                 let canonical = key_spelling(context, &inner);
                 context.refine_scrutinee_spellings(
-                    vec![(canonical, inner.clone(), false)],
+                    vec![(canonical, inner.clone())],
                     &Term::intrinsic(Intrinsic::Bool(true)),
                 );
                 inside(context)
@@ -669,7 +666,7 @@ fn a_guard_over_a_local_definition_answers_a_term_over_its_value() {
         );
         let guard = over(Term::free_var(&n));
         let key = key_spelling(context, &guard);
-        context.refine_scrutinee_spellings(vec![(key, guard, false)], &truth);
+        context.refine_scrutinee_spellings(vec![(key, guard)], &truth);
 
         let by_value = over(Term::free_var(&asked.a));
         assert_eq!(
@@ -808,7 +805,7 @@ fn a_reduct_taken_across_a_question_a_hole_stood_between_is_taken_again() {
 
     context.with_frame(|context| {
         let key = key_spelling(context, &scrutinee);
-        context.refine_scrutinee_spellings(vec![(key, scrutinee.clone(), false)], &nat(0));
+        context.refine_scrutinee_spellings(vec![(key, scrutinee.clone())], &nat(0));
 
         assert_eq!(
             reduce(context, respelled.clone()),
@@ -829,7 +826,7 @@ fn a_reduct_taken_by_a_join_goes_with_the_scope_that_held_it() {
 
     context.with_frame(|context| {
         let key = key_spelling(context, &scrutinee);
-        context.refine_scrutinee_spellings(vec![(key, scrutinee.clone(), false)], &nat(0));
+        context.refine_scrutinee_spellings(vec![(key, scrutinee.clone())], &nat(0));
 
         let before = context.universes().state_token();
         let mark = context.solution_mark();
@@ -903,12 +900,12 @@ fn a_clash_of_sorts_leaves_a_spelling_beside_the_solvers_state_standing() {
 
     context.with_frame(|context| {
         let key = key_spelling(context, &scrutinee);
-        context.refine_scrutinee_spellings(vec![(key, scrutinee.clone(), false)], &nat(0));
+        context.refine_scrutinee_spellings(vec![(key, scrutinee.clone())], &nat(0));
 
         context.with_frame(|context| {
             let key = key_spelling(context, &guard);
             context.refine_scrutinee_spellings(
-                vec![(key.clone(), guard.clone(), false)],
+                vec![(key.clone(), guard.clone())],
                 &Term::intrinsic(Intrinsic::Bool(true)),
             );
             let entry = context
@@ -972,12 +969,12 @@ fn an_equation_whose_sorts_clash_keeps_no_other_from_answering() {
 
     context.with_frame(|context| {
         let key = key_spelling(context, &scrutinee);
-        context.refine_scrutinee_spellings(vec![(key, scrutinee.clone(), false)], &nat(0));
+        context.refine_scrutinee_spellings(vec![(key, scrutinee.clone())], &nat(0));
 
         context.with_frame(|context| {
             for (guard, value) in [(&older, &falsity), (&newer, &truth)] {
                 let key = key_spelling(context, guard);
-                context.refine_scrutinee_spellings(vec![(key, guard.clone(), false)], value);
+                context.refine_scrutinee_spellings(vec![(key, guard.clone())], value);
             }
             reduce(context, call(&probed, a, a)).expect("reduces");
             for guard in [&older, &newer] {

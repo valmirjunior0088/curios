@@ -26,8 +26,8 @@ use {
     super::{decision_of, global, in_scope, is_empty, stated},
     crate::{
         Binders, Context, Error, LinearForm, LinearView, LinearViews, Reported, answers_guard,
-        asked_of_atoms, classing_among, distributed, open_layer, ordered, reduce_with,
-        synth_neutral, unfolded_with, zonk_solved_term_metas,
+        arm_spelling, asked_of_atoms, classing_among, distributed, open_layer, ordered,
+        reduce_with, synth_neutral, unfolded_with, zonk_solved_term_metas,
     },
     curios_algebra::{Integral, Monomial, Operation},
     curios_analysis::{
@@ -707,11 +707,13 @@ impl<'a> Reader<'a> {
             .collect::<Vec<_>>();
 
         let mut read = Vec::<(usize, usize, Term)>::new();
-        for (name, written, value) in entries {
+        for (name, original, value) in entries {
             let Subterm::Intrinsic(Intrinsic::Bool(case)) = &*value else {
                 continue;
             };
             let case = *case;
+            // Read here, since the view the guard is settled in withholds what the arm solved.
+            let written = arm_spelling(context, &original);
             let own = context.own_bound(&name);
             let (opened, spelled, matched) = context.settling(&name, own, |context| {
                 Ok::<_, Error>((
@@ -733,7 +735,7 @@ impl<'a> Reader<'a> {
             }
             read.push(spelling);
             let origin = Origin::Guard {
-                written: written.clone().into(),
+                written: original.into(),
                 case,
                 reduct: spelled.clone().into(),
             };
@@ -1689,10 +1691,11 @@ pub fn guard_conjuncts(
         .map(|(name, entry)| (name, entry.original.clone(), entry.value.clone()))
         .collect::<Vec<_>>();
     let mut found = Vec::new();
-    for (name, written, value) in entries {
+    for (name, original, value) in entries {
         if !matches!(&*value, Subterm::Intrinsic(Intrinsic::Bool(true))) {
             continue;
         }
+        let written = arm_spelling(context, &original);
         let own = context.own_bound(&name);
         let (conjuncts_of, matched) = context.settling(&name, own, |context| {
             Ok::<_, Error>((
@@ -1721,7 +1724,7 @@ pub fn guard_conjuncts(
             stated,
             proof,
             origin: Origin::Guard {
-                written: written.into(),
+                written: original.into(),
                 case: true,
                 reduct: conjunction.into(),
             },

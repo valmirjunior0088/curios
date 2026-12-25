@@ -39,7 +39,7 @@ pub struct DefEntry {
     withheld: bool,
     /// The depth of the frame that defines the name: what a settlement reading the definition rests on ([`Frames::begin_reads`](super::Frames::begin_reads)). No part of what the definition is, so two definitions alike in all else are one.
     depth: usize,
-    /// What a local definition's term is by value, read where the name was defined ([`Context::by_value`](crate::Context::by_value)): its solved metavariables materialized and each local definition it names replaced by what that one is by value, read in place of the term wherever the certifier's spelling of a term is asked, so a chain of definitions is read once, where each link is made, and not again at every spelling. `None` for a published item's name, which is never read by value here. Derived from the term and the definitions it names, so no part of what the definition is either.
+    /// What a local definition's term is by value, read where the name was defined ([`Context::by_value`](crate::Context::by_value)): its solved metavariables materialized and each local definition it names replaced by what that one is by value, read in place of the term wherever the certifier's spelling of a term is asked, so a chain of definitions is read once, where each link is made, and not again at every spelling. `None` for a published item's name, which is never read by value here, and for a group's member while its bodies are checked, which is read by value as its name ([`Context::define_slot`](crate::Context::define_slot)). Derived from the term and the definitions it names, so no part of what the definition is either.
     by_value: Option<Term>,
     /// What a proof position reads a local definition's term as, read where the name was defined ([`Context::recorded`](crate::Context::recorded)): as `by_value` reads it, but for each local the program computes before it, kept by its name, a value, and the name itself where the program computes this one ([`Context::define_computed`](crate::Context::define_computed)). `None` where `by_value` is. Derived as `by_value` is, so no part of what the definition is either.
     recorded: Option<Term>,
@@ -135,16 +135,17 @@ impl DefEntry {
     }
 }
 
-/// One stuck-application refinement: the key it is held under, the scrutinee as *written*, and the arm's value.
+/// One stuck-application refinement: the key it is held under, which its reduced spelling is settled from, the scrutinee as *written*, and the arm's value.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ScrutineeEntry {
     /// The spelling the entry is held under (`reduce`'s `key_spelling`), its levels and sorts as written: its own spelling's where it was registered, the spelling of the entry it sets aside where it withholds or restates one outside ([`Frame`]'s `entries_aside`), and where the frame held another spelling of its equation under a key it was one with then, that one's ([`Equations`]).
     pub key: Term,
+    /// The scrutinee as written, a local definition under its name and a variable an arm solved as its solution: what a report prints and what the reader of facts reads.
     pub original: Term,
     pub value: Term,
     /// The scrutinee and its case as the arm wrote them, at every solution since: what a restatement starts from and a report on the arm names. `original` and `value` where the equation is recorded under the scrutinee, and apart from them where it is recorded under another term (`curios_analysis::recorded_equation`).
     pub written: (Term, Term),
-    /// Whether this spelling is an alias of an equation recorded under another: the certifier's spelling of a guard written over local definitions, which an occurrence reached by unfolding a definition presents exactly, or the scrutinee of an equation recorded under another term. The exact lookup reads it; settlement skips it, which leaves a reduct over the definitions' values unanswered — `typing`'s registration states the case.
+    /// Whether this spelling is an alias of an equation recorded under another: the scrutinee of an equation recorded under another term. The exact lookup reads it, and settlement skips it.
     pub alias: bool,
     /// Whether this entry withholds an equation rather than recording one: an arm that solves a variable leaves it under the key of every equation outside whose instance is spelled otherwise, and in place of each its own frame recorded and has restated or left naming no local (`Context::restate_equations`, `Context::withhold_closed_equations`). It keeps the equation as the arm wrote it, which a report on the arm names.
     pub withheld: bool,
@@ -690,7 +691,7 @@ pub struct Frame {
     refinements: Recorded<Free, Term>,
     /// Every variable the local frames through this one refine, at its innermost refinement — or, for the base frame, each of its own: carried as the definitions are, so what a variable is refined to is asked of the innermost frame in view and of the base frame, whatever the depth of the scope. Written with `refinements`, by [`Frame::refine`] alone.
     refined_variables: Persistent<Free, Refined>,
-    /// Counterfactual refinements of every scrutinee that is no variable — a stuck application (`classify(c)`, `Nat/in_range(...)`) or a projection (`p.0`). Held under the scrutinee as written, its solved metavariables materialized (`reduce`'s `key_spelling`), and found by its hash up to its levels ([`Equations`]); an occurrence that surfaces spelled differently is met at the entry's reduced spelling (`scrutinee_spellings`). The term-keyed analogue of the store above, suppressed by the same flag.
+    /// Counterfactual refinements of every scrutinee that is no variable — a stuck application (`classify(c)`, `Nat/in_range(...)`) or a projection (`p.0`). Held under the scrutinee by value, nothing of it reduced (`reduce`'s `key_spelling`), and found by its hash up to its levels ([`Equations`]); an occurrence that surfaces spelled differently is met at the entry's reduced spelling (`scrutinee_spellings`). The term-keyed analogue of the store above, suppressed by the same flag.
     refinement_scrutinees: Equations,
     /// Each scrutinee with its case, as its arm wrote them, that the local frames through this one assumed and recorded nothing of, the two being one term already or the case always read through the scrutinee (`curios_analysis::recorded_equation`). Shared with the frame beneath as the scope is. No reader of an equation asks them: a report on an arm does ([`HeldFrames::unrecorded`]).
     unrecorded: Rc<[(Term, Term)]>,

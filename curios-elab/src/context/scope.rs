@@ -340,6 +340,14 @@ impl<'s> Context<'s> {
         );
     }
 
+    /// Define `name`, a member of a group whose bodies are being checked, as its slot, which is what reduction reads it as. By value it is its name, as the bodies hold it and as the certifier, which assumes each member there, reads it: spelled as the slot, a guard on a recursive call would be a key with no head, which no lookup asks for.
+    pub(crate) fn define_slot(&mut self, name: &Free, slot: &Term, kind: Option<&DefinitionKind>) {
+        self.fresh_or_redefined(self.typing.frames.is_defined(name), Mention::Local(*name));
+        self.typing
+            .frames
+            .define(*name, DefEntry::new(slot.clone(), kind.cloned()));
+    }
+
     /// Define the declaration `name` as `term`, as it is defined while its item elaborates: [`Context::define`] for a declaration.
     pub(crate) fn define_declaration(&mut self, name: &Global, term: &Term, kind: &DefinitionKind) {
         self.define_declaration_entry(name, DefEntry::new(term.clone(), Some(kind.clone())));
@@ -457,7 +465,7 @@ impl<'s> Context<'s> {
     ///
     /// **The certifier's `Scope::restate`, in the elaborator's store.** The certifier reads the arm it checks with a case's solution substituted and assumes each equation in force again at that instance, the recorded one stepping aside. The elaborator keeps the variable spelled and refines it, so an equation recorded outside the arm still names it, and a fact written at the case value — `0 < List/length(xs)` under `match i < List/length(xs)` and then `match i | 0` — meets no key: the entry's reduced spelling is settled with the arm's frame withheld, and names the variable still. The instance is the same hypothesis read where the arm reads it, since what holds of the scrutinee at every value of the variable holds at the one the case fixes.
     ///
-    /// **The recorded equation steps aside, as the certifier's does**, so an equation stands once however deep the arms go: kept beside its instance it would double at every nested match on a variable it names. A term in the arm that still names the variable meets the instance because a key and a probe are spelled as the arm spells them ([`Context::spelled_as_refined`]).
+    /// **The recorded equation steps aside, as the certifier's does**, so an equation stands once however deep the arms go: kept beside its instance it would double at every nested match on a variable it names. A term in the arm that still names the variable meets the instance because a key and a probe are spelled as the certifier spells them ([`key_spelling`]).
     ///
     /// **Every equation, as the certifier's**, and not those that would read the solution. The arm re-types locals, and what an equation settles to may read any of them: through its scrutinee, a type, a definition, or the value another equation answers it with. Settled in the arm and kept past it, such a spelling is false outside. An equation the solution changes nothing of is restated as it stands: its instance at the solution is its own spelling, one with its key now ([`at_one_instance`]), so it is registered under that key in the arm's frame, standing in for the recorded entry there ([`ScrutineeEntry::restates`]) rather than withholding it under a key it would share.
     ///
@@ -520,21 +528,6 @@ impl<'s> Context<'s> {
                         ..entry.clone()
                     });
                 }
-            }
-            // One held under another term until now has the spelling its arm wrote alone: the certifier's is held beside it, as where an arm records one.
-            let certified = held.first().cloned().map(|first| ScrutineeEntry {
-                key: key.clone(),
-                written: (key.clone(), first.value.clone()),
-                original: key.clone(),
-                alias: true,
-                restates: false,
-                ..first
-            });
-            if !held
-                .iter()
-                .any(|entry| at_one_instance(self, &entry.key, &key).unwrap_or(false))
-            {
-                held.extend(certified);
             }
             instances.push((written, ends.filter(|_| !as_written), held));
         }
@@ -632,11 +625,11 @@ impl<'s> Context<'s> {
         recorded_as_written(&scrutinee, value, same).then_some(scrutinee)
     }
 
-    /// Register an equation the arm wrote as `written` under the term it is recorded under instead, a spelling of the certifier's, and beside it under the scrutinee ([`Context::scrutinee_beside`]), as the arm and as the certifier spell it: aliases, so a settlement reads the first alone. The caller clears the caches first.
+    /// Register an equation the arm wrote as `written` under the term it is recorded under instead, a spelling of the certifier's, and beside it under the scrutinee ([`Context::scrutinee_beside`]), an alias, so a settlement reads the first alone. The caller clears the caches first.
     fn register_turned(&mut self, (original, value): (Term, Term), written: (Term, Term)) {
         let mut spellings = vec![(original, false)];
-        if let Some(scrutinee) = self.scrutinee_beside(&written.0, &value) {
-            spellings.extend([(written.0.clone(), true), (scrutinee, true)]);
+        if self.scrutinee_beside(&written.0, &value).is_some() {
+            spellings.push((written.0.clone(), true));
         }
 
         let equation = self.typing.frames.next_equation();
@@ -789,23 +782,23 @@ impl<'s> Context<'s> {
         self.typing.frames.member_at(name, universes)
     }
 
-    /// Record one guard's equation under every spelling it is met by — each `(key, original, alias)` — with the refinement cache protocol run once for all of them rather than once per spelling. Each is registered under the key of an entry of the same equation the frame holds that it is one with now, where it holds one ([`Context::registered_key`]).
+    /// Record one guard's equation under every spelling it is met by — each `(key, original)` — with the refinement cache protocol run once for all of them rather than once per spelling. Each is registered under the key of an entry of the same equation the frame holds that it is one with now, where it holds one ([`Context::registered_key`]).
     pub(crate) fn refine_scrutinee_spellings(
         &mut self,
-        spellings: Vec<(Term, Term, bool)>,
+        spellings: Vec<(Term, Term)>,
         value: &Term,
     ) {
         self.typing.caches.invalidate_for_refinement();
         // One equation under every spelling: the view its spelling is settled again in withholds them all.
         let equation = self.typing.frames.next_equation();
-        for (key, original, alias) in spellings {
+        for (key, original) in spellings {
             let key = self.registered_key(key, equation);
             self.typing.frames.refine_scrutinee(ScrutineeEntry {
                 key,
                 written: (original.clone(), value.clone()),
                 original,
                 value: value.clone(),
-                alias,
+                alias: false,
                 withheld: false,
                 restates: false,
                 equation,
@@ -827,9 +820,8 @@ impl<'s> Context<'s> {
     ///
     /// A universe error declines. That is the direction the whole read moves in — fewer refinements fire, never more — so it can cost a reduction and never admit one.
     pub(crate) fn scrutinee_reduct(&mut self, key: &Term) -> Option<Term> {
-        for (original, value) in self.typing.frames.scrutinee_candidates(key) {
-            let original = key_spelling(self, &original);
-            if hold_at_one_instance(self, key, &original).unwrap_or(false) {
+        for (held, value) in self.typing.frames.scrutinee_candidates(key) {
+            if hold_at_one_instance(self, key, &held).unwrap_or(false) {
                 return Some(value);
             }
         }
@@ -837,7 +829,7 @@ impl<'s> Context<'s> {
         None
     }
 
-    /// What the arms in force refine, each as a term naming the refined term's locals beside its value: each variable an arm refines, and each scrutinee equation in force under its key and its spelling as written ([`curios_analysis::Driver::refined`]).
+    /// What the arms in force refine, each as a term naming the refined term's locals beside its value: each variable an arm refines, and each scrutinee equation in force under its key ([`curios_analysis::Driver::refined`]).
     pub(crate) fn in_force_refinements(&self) -> Vec<(Term, Term)> {
         let frames = &self.typing.frames;
         let variables = frames
@@ -847,12 +839,7 @@ impl<'s> Context<'s> {
         let scrutinees = frames
             .scrutinee_equations()
             .into_iter()
-            .flat_map(|(_, entry)| {
-                [
-                    (entry.key, entry.value.clone()),
-                    (entry.original, entry.value),
-                ]
-            });
+            .map(|(_, entry)| (entry.key, entry.value));
 
         variables.chain(scrutinees).collect()
     }

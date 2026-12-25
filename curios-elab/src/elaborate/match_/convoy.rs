@@ -15,7 +15,7 @@
 use {
     super::{NominalSplit, converts_uncommitted, open_payload},
     crate::{
-        Context, Error, KeyHead, abstract_occurrences, check_is_sort, is_prop, key_spelling,
+        Context, Error, KeyHead, abstract_occurrences, arm_spelling, check_is_sort, is_prop,
         reduce_with, refine_head, solve_case_indices,
     },
     curios_analysis::Invert,
@@ -61,7 +61,7 @@ impl Convoy {
         else {
             unreachable!("an equation has two sides");
         };
-        let goal = key_spelling(context, &split.goal);
+        let goal = arm_spelling(context, &split.goal);
         let Some(mut moving) = Moving::of(context, right, written_right)? else {
             return Ok(None);
         };
@@ -211,7 +211,7 @@ impl Moving {
         }
         let mut spellings = Vec::new();
         for spelling in [side, written].into_iter().chain(&reduced) {
-            let spelling = key_spelling(context, spelling);
+            let spelling = arm_spelling(context, spelling);
             if !spellings.contains(&spelling) {
                 spellings.push(spelling);
             }

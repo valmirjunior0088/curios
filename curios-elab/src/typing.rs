@@ -1940,7 +1940,7 @@ fn retry_checking(
 /// Register a counterfactual match-arm refinement of a scrutinee, so a context hypothesis whose type mentions it reduces at the arm's value. The frame holding the refinement is scoped to the arm, so the (counterfactual) assumption does not leak. Two keyings, by head shape:
 ///
 /// - a `Var` reduces to the value (`refine`), and a local `let` is refined through its definition alone: the certifier reads a scrutinee by value, so the definition is what it matches on, and a name refined beside it could come to disagree with it;
-/// - any other head — a stuck application like `classify(c)` / `Nat/in_range(...)`, or a projection, which a `Bool`/`Nat` match on a tuple field, a character's code or a string's bytes scrutinizes — is recorded as written in the term-keyed scrutinee store (`refine_scrutinee`), and beside it as the certifier spells it over the values of the local definitions it names. An occurrence spelled otherwise is met at the entry's reduced spelling. Where it already stands for another term, or its case does, the equation is recorded between the two ends instead (`Context::record_unless_as_written`).
+/// - any other head — a stuck application like `classify(c)` / `Nat/in_range(...)`, or a projection, which a `Bool`/`Nat` match on a tuple field, a character's code or a string's bytes scrutinizes — is recorded in the term-keyed scrutinee store (`refine_scrutinee`) under its key, which reads the local definitions it names by value (`key_spelling`). An occurrence spelled otherwise is met at the entry's reduced spelling. Where it already stands for another term, or its case does, the equation is recorded between the two ends instead (`Context::record_unless_as_written`).
 ///
 /// A scrutinee's *indices* are not refined here: an arm solves their equations with `curios_analysis::solve_indices`, the certifier's own function, and records the variables it solves. Keying a non-variable index — a constructor, a stuck application — as an equation on the index itself would record the reverse of what the inverter pins, or a fact the certifier does not have.
 ///
@@ -1965,26 +1965,8 @@ pub fn refine_head(context: &mut Context, head: &Term, value: &Term) -> Result<(
                 return Ok(());
             }
 
-            let mut spellings = scrutinee_spellings(context, head)?
-                .into_iter()
-                .map(|(key, original)| (key, original, false))
-                .collect::<Vec<_>>();
-
-            // The certifier reads a term by value where reduction is entered, so an occurrence reached by unfolding a definition spells the values the guard's local definitions stand for, where one written in the guard's own scope spells their names. The certifier's spelling is recorded beside the written one, as an alias, where the two are not one now, a universe error reading as two: the exact lookup meets it, and settlement never reduces it.
-            let unfolded = context.by_value(head);
-            if unfolded != *head {
-                for (key, original) in scrutinee_spellings(context, &unfolded)? {
-                    if !spellings.iter().any(|(written, _, _)| {
-                        at_one_instance(context, written, &key).unwrap_or(false)
-                    }) {
-                        spellings.push((key, original, true));
-                    }
-                }
-            }
-
-            spellings.retain(|(_, original, _)| {
-                records_case_equation(&context.certifier_spelling(original))
-            });
+            let mut spellings = scrutinee_spellings(context, head)?;
+            spellings.retain(|(key, _)| records_case_equation(key));
             context.refine_scrutinee_spellings(spellings, value);
         }
     }
@@ -2267,7 +2249,7 @@ pub fn overruled_guard(context: &mut Context) -> Option<DeadArm> {
 
 /// The spellings a scrutinee that is no variable is met by, each with the term it was registered from: as written, and resolved through a concept dispatch where it has one.
 fn scrutinee_spellings(context: &mut Context, head: &Term) -> Result<Vec<(Term, Term)>, Error> {
-    // Registered on the *cheap* key: the scrutinee as written, with its solved metavariables materialized. Reducing it here would make a guard cost its operand's evaluation before any use of the fact — see `key_spelling`. An occurrence this spelling does not meet is met at the stuck form reduction leaves it as, against the entry's reduced spelling (`reduce`'s `refined_reduct`), which is settled when a probe first needs it rather than at every site that records one.
+    // Registered on the *cheap* key: the scrutinee by value, with nothing of it reduced. Reducing it here would make a guard cost its operand's evaluation before any use of the fact — see `key_spelling`. An occurrence this spelling does not meet is met at the stuck form reduction leaves it as, against the entry's reduced spelling (`reduce`'s `refined_reduct`), which is settled when a probe first needs it rather than at every site that records one.
     let canonical = key_spelling(context, head);
 
     // A concept-dispatched scrutinee (`a <= hi`) elaborates to the method projected out of the witness — `(?w).1(a, hi)` — which is not the shape the reducer probes: by then it has become the intrinsic normal form `NatLe(a, hi)`. Registering only the verbatim key leaves the arm unrefined, silently, while the equivalent `Nat/le(a, hi)` spelling refines. Register the probed form alongside it so both spellings agree.
@@ -2285,7 +2267,7 @@ fn scrutinee_spellings(context: &mut Context, head: &Term) -> Result<Vec<(Term, 
         resolved => resolved,
     };
 
-    // The operands disagree the same way and are deliberately *not* re-registered here. Their spellings differ by a fold and by an unfolded local as well as by a wrapper, so bringing them together is reduction — and reduction at registration is what would make a guard cost its subject's evaluation before any use of the fact, which is the whole reason `key_spelling` records the written form. `reduce`'s `settle` does it at the first probe that needs it instead, under a ceiling and once per entry, from the spelling stored beside the key.
+    // The operands disagree the same way and are deliberately *not* re-registered here. Their spellings differ by a fold and by an unfolded local as well as by a wrapper, so bringing them together is reduction — and reduction at registration is what would make a guard cost its subject's evaluation before any use of the fact, which is the whole reason `key_spelling` reduces nothing. `reduce`'s `settle` does it at the first probe that needs it instead, under a ceiling and once per entry, from the key.
     let mut spellings = vec![(canonical, head.clone())];
     spellings.extend(resolved);
     Ok(spellings)

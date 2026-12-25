@@ -76,7 +76,7 @@ fn a_frames_guards_are_read_back_newest_first() {
     let newest_first = guards.iter().rev().cloned().collect::<Vec<_>>();
     context.with_frame(|context| {
         for guard in &guards {
-            context.refine_scrutinee_spellings(vec![(guard.clone(), guard.clone(), false)], &truth);
+            context.refine_scrutinee_spellings(vec![(guard.clone(), guard.clone())], &truth);
         }
         assert_eq!(recorded(context), newest_first);
 
@@ -210,7 +210,7 @@ fn an_equation_a_refinement_closes_is_withheld_for_the_arm() {
         context.assume(&n, &nat());
         context.assume(&m, &nat());
         for guard in [&closing, &open] {
-            context.refine_scrutinee_spellings(vec![(guard.clone(), guard.clone(), false)], &truth);
+            context.refine_scrutinee_spellings(vec![(guard.clone(), guard.clone())], &truth);
         }
         assert_eq!(context.scrutinee_reduct(&closing), Some(truth.clone()));
 
@@ -278,7 +278,7 @@ fn an_equation_an_arm_restates_under_its_own_key_stands_in_for_the_recorded_one(
     context.with_frame(|context| {
         context.assume(&n, &nat());
         context.assume(&bound, &bounded);
-        context.refine_scrutinee_spellings(vec![(guard.clone(), guard.clone(), false)], &truth);
+        context.refine_scrutinee_spellings(vec![(guard.clone(), guard.clone())], &truth);
         assert_eq!(in_view(context), vec![(guard.clone(), false)]);
 
         context.with_frame(|context| {
@@ -318,7 +318,7 @@ fn an_arm_that_records_under_a_key_it_withheld_keeps_it_aside() {
 
     context.with_frame(|context| {
         context.assume(&n, &nat());
-        context.refine_scrutinee_spellings(vec![(guard.clone(), guard.clone(), false)], &truth);
+        context.refine_scrutinee_spellings(vec![(guard.clone(), guard.clone())], &truth);
         let recorded = depths(context);
         assert_eq!(recorded.len(), 1);
 
@@ -326,7 +326,7 @@ fn an_arm_that_records_under_a_key_it_withheld_keeps_it_aside() {
             context.refine(&n, &literal(5));
             assert_eq!(depths(context), Vec::<usize>::new(), "the arm withholds it");
 
-            context.refine_scrutinee_spellings(vec![(guard.clone(), guard.clone(), false)], &truth);
+            context.refine_scrutinee_spellings(vec![(guard.clone(), guard.clone())], &truth);
             let in_view = depths(context);
             assert_eq!(in_view.len(), 1, "{in_view:?}");
             assert!(in_view[0] > recorded[0], "{in_view:?}");
@@ -359,13 +359,13 @@ fn an_instance_spelled_as_a_restated_equation_leaves_that_one_aside() {
     context.with_frame(|context| {
         context.assume(&n, &nat());
         context.assume(&bound, &bounded);
-        context.refine_scrutinee_spellings(vec![(outer.clone(), outer.clone(), false)], &truth);
+        context.refine_scrutinee_spellings(vec![(outer.clone(), outer.clone())], &truth);
         let recorded = depths(context);
         assert_eq!(recorded.len(), 1);
 
         context.with_frame(|context| {
             let other = Term::intrinsic(Intrinsic::Bool(false));
-            context.refine_scrutinee_spellings(vec![(inner.clone(), inner.clone(), false)], &other);
+            context.refine_scrutinee_spellings(vec![(inner.clone(), inner.clone())], &other);
 
             context.with_frame(|context| {
                 context.refine(&n, &literal(3));
@@ -394,7 +394,7 @@ fn a_withheld_equation_stays_withheld_where_its_frames_are_stood_on() {
 
     let (outside, inside) = context.with_frame(|context| {
         context.assume(&n, &nat());
-        context.refine_scrutinee_spellings(vec![(guard.clone(), guard.clone(), false)], &truth);
+        context.refine_scrutinee_spellings(vec![(guard.clone(), guard.clone())], &truth);
         let outside = context.hold_frames();
 
         let inside = context.with_frame(|context| {
@@ -431,9 +431,9 @@ fn an_arms_restated_equations_are_numbered_outermost_frame_first() {
     context.with_frame(|context| {
         context.assume(&n, &nat());
         context.assume(&m, &nat());
-        context.refine_scrutinee_spellings(vec![(outer.clone(), outer.clone(), false)], &truth);
+        context.refine_scrutinee_spellings(vec![(outer.clone(), outer.clone())], &truth);
         context.with_frame(|context| {
-            context.refine_scrutinee_spellings(vec![(inner.clone(), inner.clone(), false)], &truth);
+            context.refine_scrutinee_spellings(vec![(inner.clone(), inner.clone())], &truth);
             context.with_frame(|context| {
                 context.refine(&n, &literal(5));
 
@@ -472,11 +472,11 @@ fn a_refused_bound_is_woken_by_what_its_scope_holds() {
         ("a guard", |context, name, blank| {
             let guard = Term::apply(Term::free_var(name), [blank]);
             let truth = Term::intrinsic(Intrinsic::Bool(true));
-            context.refine_scrutinee_spellings(vec![(guard.clone(), guard, false)], &truth);
+            context.refine_scrutinee_spellings(vec![(guard.clone(), guard)], &truth);
         }),
         ("a guard's case", |context, name, blank| {
             let guard = Term::apply(Term::free_var(name), [nat()]);
-            context.refine_scrutinee_spellings(vec![(guard.clone(), guard, false)], &blank);
+            context.refine_scrutinee_spellings(vec![(guard.clone(), guard)], &blank);
         }),
     ];
 
@@ -539,12 +539,12 @@ fn an_equation_answers_nothing_where_a_local_is_bound_again_at_another_type() {
 
     context.with_frame(|context| {
         context.assume(&p, &nat());
-        context.refine_scrutinee_spellings(vec![(guard.clone(), guard.clone(), false)], &truth);
+        context.refine_scrutinee_spellings(vec![(guard.clone(), guard.clone())], &truth);
 
         for (type_, answered) in [(nat(), Some(truth.clone())), (bool_type(), None)] {
             context.with_frame(|context| {
                 context.assume(&p, &type_);
-                context.refine_scrutinee_spellings(vec![(own.clone(), own.clone(), false)], &truth);
+                context.refine_scrutinee_spellings(vec![(own.clone(), own.clone())], &truth);
                 assert_eq!(context.scrutinee_reduct(&guard), answered);
                 assert_eq!(context.scrutinee_reduct(&own), Some(truth.clone()));
 

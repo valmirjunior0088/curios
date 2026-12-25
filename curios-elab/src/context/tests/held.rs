@@ -59,10 +59,9 @@ fn a_retry_reads_each_guard_in_the_frame_it_was_registered_in() {
     let (outer, inner) = (guard(&mut context, 0), guard(&mut context, 1));
 
     let held = context.with_frame(|context| {
-        context.refine_scrutinee_spellings(vec![(outer.clone(), outer.clone(), false)], &truth());
+        context.refine_scrutinee_spellings(vec![(outer.clone(), outer.clone())], &truth());
         context.with_frame(|context| {
-            context
-                .refine_scrutinee_spellings(vec![(inner.clone(), inner.clone(), false)], &truth());
+            context.refine_scrutinee_spellings(vec![(inner.clone(), inner.clone())], &truth());
             context.hold_frames()
         })
     });
@@ -98,7 +97,7 @@ fn a_settled_spelling_is_read_wherever_its_frame_is_held() {
     };
 
     let held = context.with_frame(|context| {
-        context.refine_scrutinee_spellings(vec![(guard.clone(), guard.clone(), false)], &truth());
+        context.refine_scrutinee_spellings(vec![(guard.clone(), guard.clone())], &truth());
         let entry = entry(context);
         let footing = context.footing(false, None, false, false);
         context.record_settled_key(&entry, Some(settled), footing);
@@ -200,7 +199,7 @@ fn a_judgment_on_held_frames_reads_their_equations_from_within_the_filters_view(
     let in_view = |context: &mut Context| context.visible_scrutinee_entries().count();
 
     context.with_frame(|context| {
-        context.refine_scrutinee_spellings(vec![(guard.clone(), guard.clone(), false)], &truth());
+        context.refine_scrutinee_spellings(vec![(guard.clone(), guard.clone())], &truth());
         let held = context.hold_frames();
         assert_eq!(in_view(context), 1);
 
@@ -231,7 +230,7 @@ fn a_judgment_of_a_birth_reads_its_equations_from_within_the_filters_view() {
     let in_view = |context: &mut Context| context.visible_scrutinee_entries().count();
 
     context.with_frame(|context| {
-        context.refine_scrutinee_spellings(vec![(guard.clone(), guard.clone(), false)], &truth());
+        context.refine_scrutinee_spellings(vec![(guard.clone(), guard.clone())], &truth());
         let born = context.hold_frames();
 
         let seen = context.with_every_equation_withheld(|context| {
@@ -251,7 +250,7 @@ fn a_head_is_refined_wherever_a_frame_that_registers_a_key_of_it_is_in_force() {
     let record = Term::free_var(&context.fresh(Some("r")));
     let (first, second) = (Term::proj(record.clone(), 0), Term::proj(record, 1));
     let register = |context: &mut Context, key: &Term| {
-        context.refine_scrutinee_spellings(vec![(key.clone(), key.clone(), false)], &truth());
+        context.refine_scrutinee_spellings(vec![(key.clone(), key.clone())], &truth());
     };
     let refined = |context: &mut Context| {
         [&based, &outer, &first, &second, &absent].map(|key| {
@@ -288,8 +287,7 @@ fn the_gate_before_a_written_lookup_looks_at_no_key() {
 
         context.with_frame(|context| {
             for key in keys {
-                context
-                    .refine_scrutinee_spellings(vec![(key.clone(), key.clone(), false)], &truth());
+                context.refine_scrutinee_spellings(vec![(key.clone(), key.clone())], &truth());
             }
             let head = KeyHead::of(&absent).expect("a guard is told apart");
             let before = looks();

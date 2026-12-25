@@ -629,7 +629,7 @@ pub fn reduce_forced(context: &mut Context, term: Term) -> Result<Term, ReduceEr
     force_rec(context, reduced)
 }
 
-/// The *cheap* refinement key: `term` with its metavariable solutions materialized, and every argument, level and sort left exactly as written.
+/// The *cheap* refinement key: `term` as the certifier is handed it ([`Context::certifier_spelling`]), its metavariable solutions materialized, each local definition it names read by value and each variable an arm in force refined read as its value, with every argument, level and sort otherwise left as written.
 ///
 /// Nothing is reduced to record a guard or to ask its key: reducing each argument would make *recording* a refinement cost whatever its operands cost to evaluate, so a guard over an expensive operand would pay for the very computation it was written to avoid, when the arm is entered and before any probe happens; `10 <= Bytes/length(built)` would force `built` to register a fact about it. An occurrence spelled otherwise than the guard was is met where the certifier meets it, at the stuck form reduction leaves it as, against the entry's reduced spelling ([`refined_reduct`]).
 ///
@@ -639,8 +639,13 @@ pub fn reduce_forced(context: &mut Context, term: Term) -> Result<Term, ReduceEr
 ///
 /// The asymmetry with the certifier is *when*, not what. The rule is not in dispute — identify only terms already definitionally equal — and the certifier states it exactly because it judges a module whose levels are settled. This key is computed while they are still being solved: an arm records it on entry and it is then probed for as long as the arm stands, with metavariables solved in between. So "concrete levels kept apart, open ones held together" cannot be a property of a key at all; it is a property of a *comparison*, and the only step that happens after solving is the read. `Context::scrutinee_reduct` makes it there, by committing a hit's two spellings to one instance and declining the hit where they cannot be: the two then close together or the declaration is refused where its levels close, and a term the elaborator refined is one the certifier's key answers.
 ///
-/// **Spelled as the arm spells it.** A variable an arm in force refined is read as its value ([`Context::spelled_as_refined`]), at a registration and at a probe alike: the certifier reads its arm with a case's solution substituted, an equation the arm restates is keyed at that instance ([`Context::restate_equations`]), and a term here may still name the variable.
+/// **By value, at a registration and at a probe alike.** The certifier reads a guard and a question with a `let`'s value for its name and a case's solution for its variable, so two names of one scrutinee are one key, and of two equations over it the inner answers whichever name each was written under. An equation an arm restates is keyed again there ([`Context::restate_equations`]).
 pub fn key_spelling(context: &Context, term: &Term) -> Term {
+    context.certifier_spelled(term)
+}
+
+/// `term` as the arm in view writes it: its metavariable solutions materialized and each variable an arm in force refined read as its value, a local definition kept under its name. What a goal is read in, and a guard's facts, which are stated over the names a proof is written with.
+pub fn arm_spelling(context: &Context, term: &Term) -> Term {
     context.spelled_as_refined(&zonk_solved_term_metas(context, term))
 }
 
@@ -760,7 +765,7 @@ fn unread_payload(
 ///
 /// **A form is asked about again where reduction stops at it**, since a step can end on a key it did not begin on, and a step that stops is not taken round the loop to the first point. `Le(s + l, len b)` instantiated at a call is `NatLe(0 + n, len b)`, whose sum folds to `n` only inside `reduce_intrinsic`, and every window bound in the language has that shape.
 ///
-/// **The written keys alone.** A guard is recorded as written ([`key_spelling`]), so `10 <= Bytes/length(b)` registers `10 <= /sys/Bytes/length(b)`, and a term in that spelling is answered here for one hash. Where a form is another spelling of the guard — its `/sys` global unfolded to an intrinsic, a sum cancelled — nothing here reduces a key to find out: it is met where reduction stops, against each entry's reduced spelling ([`refined_reduct`]), as the certifier meets it.
+/// **The keys alone.** A guard is recorded with nothing of it reduced ([`key_spelling`]), so `10 <= Bytes/length(b)` registers `10 <= /sys/Bytes/length(b)`, and a term in that spelling is answered here for one hash. Where a form is another spelling of the guard — its `/sys` global unfolded to an intrinsic, a sum cancelled — nothing here reduces a key to find out: it is met where reduction stops, against each entry's reduced spelling ([`refined_reduct`]), as the certifier meets it.
 ///
 /// **A key a frame set aside registers stands as it is spelled**, its value being out of view, as a `Var` key already stands: a spelling committed where the guard is set aside (`solve_at_birth`'s) stays a term the guard can fire on where it stands, the registered form and never the unfolded body. What stands is the probe as spelled and never the key, which is spelled at instances of its own.
 fn refined_written(context: &mut Context, term: &Term) -> RefinedWritten {
@@ -813,8 +818,7 @@ fn refined_reduct(context: &mut Context, value: &Term) -> Result<Option<Term>, R
     profile!(REDUCE_REFINED_REDUCT);
 
     let probe = reduct_spelling(context, value)?;
-    let spelled = context.certifier_spelled(&probe);
-    if locals_outside_spines(&spelled).is_empty() {
+    if locals_outside_spines(&probe).is_empty() {
         return Ok(None);
     }
     // The binders the form names that are proofs, which the filter in front of every entry passes over.
@@ -824,7 +828,6 @@ fn refined_reduct(context: &mut Context, value: &Term) -> Result<Option<Term>, R
     // What a settled spelling's threshold must be for the shared rule to be asked of it.
     let thresholds = probe_thresholds(&mut Reading(&mut *context), &probe)?;
     let form = Form {
-        value,
         probe: &probe,
         thresholds: &thresholds,
     };
@@ -849,9 +852,7 @@ fn refined_reduct(context: &mut Context, value: &Term) -> Result<Option<Term>, R
 
 /// A stuck form as a probe puts it to the entries in view.
 struct Form<'f> {
-    /// The form as reduction left it.
-    value: &'f Term,
-    /// Its spelling ([`reduct_spelling`]).
+    /// The form's spelling ([`reduct_spelling`]).
     probe: &'f Term,
     /// The thresholds it meets a settled spelling at (`curios_analysis::probe_thresholds`).
     thresholds: &'f Thresholds,
@@ -861,8 +862,8 @@ struct Form<'f> {
 struct InView {
     /// The entry, as the frames name it.
     name: EntryName,
-    /// The scrutinee it was recorded on.
-    original: Term,
+    /// The key it is held under, which its reduced spelling is settled from.
+    key: Term,
     /// The value its arm assumes.
     value: Term,
 }
@@ -873,7 +874,7 @@ fn entries_in_view(context: &Context) -> Vec<InView> {
         .visible_scrutinee_entries()
         .map(|(name, entry)| InView {
             name,
-            original: entry.original.clone(),
+            key: entry.key.clone(),
             value: entry.value.clone(),
         })
         .collect()
@@ -897,7 +898,7 @@ fn put_to_spellings(
     };
     for entry in unsettled {
         if context.settled_key(&entry.name).is_none() {
-            settle(context, &entry.name, &entry.original)?;
+            settle(context, &entry.name, &entry.key)?;
         }
         let Some(Some(settled)) = context.settled_key(&entry.name) else {
             continue;
@@ -972,15 +973,10 @@ fn answered(
     entry: &InView,
     settled: &Settled,
 ) -> Result<Option<Term>, ReduceError> {
-    let Form {
-        value,
-        probe,
-        thresholds,
-        ..
-    } = *form;
+    let Form { probe, thresholds } = *form;
     let key = &settled.reduct;
     if !thresholds.meet(settled.threshold.as_ref())
-        || levels_clash_to_conversion(context, value, key)?
+        || levels_clash_to_conversion(context, probe, key)?
     {
         return Ok(None);
     }
@@ -1023,31 +1019,31 @@ pub fn answers_guard(context: &mut Context, term: &Term, key: &Term) -> Result<b
     )
 }
 
-/// The entries in view `probe` could be the term of (`curios_analysis::could_answer`), by their places in `in_view`, each asked once a probe by plain reduction: the scrutinee recorded as an entry's original and the probe both read as the certifier spells them ([`Context::certifier_spelling`]), as the certifier's own filter reads its own. A solved metavariable stands over a spine of every local in scope where it was born — a guard written through a concept holds its witness as one — so left standing it reads as naming them all, and the filter would pass what the certifier's does not. A local definition left named reads the other way, on either side: under `let n = m + 0`, a guard over `n` names no `m`, and a form over `m` would be put to no equation, and a form over `n` names no `m` where the guard is read over it, where the certifier, which holds both by value, answers each.
+/// The entries in view `probe` could be the term of (`curios_analysis::could_answer`), by their places in `in_view`, each asked once a probe by plain reduction: an entry's key and the probe both read as the certifier spells them ([`Context::certifier_spelling`]), as the certifier's own filter reads its own. A solved metavariable stands over a spine of every local in scope where it was born — a guard written through a concept holds its witness as one — so left standing it reads as naming them all, and the filter would pass what the certifier's does not. A local definition left named reads the other way, on either side: under `let n = m + 0`, a guard over `n` names no `m`, and a form over `m` would be put to no equation, and a form over `n` names no `m` where the guard is read over it, where the certifier, which holds both by value, answers each.
 fn admitted(
     context: &mut Context,
     probe: &Term,
     proofs: &[Free],
     in_view: &[InView],
 ) -> Result<Vec<usize>, ReduceError> {
-    let originals = in_view.iter().map(|entry| entry.original.clone()).collect();
+    let keys = in_view.iter().map(|entry| entry.key.clone()).collect();
 
-    admitted_among(context, probe, proofs, originals)
+    admitted_among(context, probe, proofs, keys)
 }
 
-/// [`admitted`] among the entries recorded on `originals` alone, by their places, read in the view [`admitted`] reads every entry in: every equation withheld, and each variable an arm in view refines as it refines it.
+/// [`admitted`] among the entries held under `keys` alone, by their places, read in the view [`admitted`] reads every entry in: every equation withheld, and each variable an arm in view refines as it refines it.
 fn admitted_among(
     context: &mut Context,
     probe: &Term,
     proofs: &[Free],
-    originals: Vec<Term>,
+    keys: Vec<Term>,
 ) -> Result<Vec<usize>, ReduceError> {
     if !context.shows_an_equation() {
         return Ok(Vec::new());
     }
-    let keys = originals
+    let keys = keys
         .iter()
-        .map(|original| context.certifier_spelled(original))
+        .map(|key| context.certifier_spelled(key))
         .collect::<Vec<_>>();
     let candidate = context.certifier_spelled(probe);
     // Read with every equation withheld and asking nothing, as the certifier reads it: a part the filter reduces is a reduction no probe interrupts, so probes do not nest as deep as the form goes.
@@ -1251,7 +1247,7 @@ fn settled_pass<'e>(
     Ok(Pass::Unsettled(unsettled))
 }
 
-/// Settle the reduced spelling of `entry` at the height in view ([`Context::scrutinee_height`]), brought to [`reduct_spelling`]'s form. Its own spelling, up to its own bound ([`Context::own_bound`]), is its spelling as written reduced with its frame's equations from its own on, and every frame inside it, withheld; past it, its spelling again is its own reduced on with its equation alone withheld ([`Context::settling`]), its own settled first where no probe has asked for it.
+/// Settle the reduced spelling of `entry` at the height in view ([`Context::scrutinee_height`]), brought to [`reduct_spelling`]'s form. Its own spelling, up to its own bound ([`Context::own_bound`]), is its key reduced with its frame's equations from its own on, and every frame inside it, withheld; past it, its spelling again is its own reduced on with its equation alone withheld ([`Context::settling`]), its own settled first where no probe has asked for it.
 ///
 /// **Settled again from its own spelling, never from its key**, as the certifier settles one. Its own spelling is what its key reduces to with nothing of the arms inside in view, so reducing it on with them in view is the key's settlement there, and where their equations answer no stuck part of it, one walk of a term already stuck. From the key, a proof would unfold every guard again at every arm inside it.
 ///
@@ -1262,20 +1258,20 @@ fn settled_pass<'e>(
 /// **Kept, not reduced, one height up from a spelling again the height moves nothing of** ([`kept_spelling`]), as the certifier keeps one: a match settles each entry above its arms once past its own spelling, and again only where an arm's equation reaches it.
 ///
 /// **To count settlements.** Under `profile` each call opens a `reduce::settle` span carrying its key, its frame and its height. In the trace `cargo xbench sit prelude_build_measurements --profile <PATH>` writes, a span is nested where another `reduce::settle` span is open on its thread as it opens, and one inside a `declaration` span is a repeat where an earlier one in that span carried its frame and key.
-fn settle(context: &mut Context, entry: &EntryName, original: &Term) -> Result<(), ReduceError> {
+fn settle(context: &mut Context, entry: &EntryName, key: &Term) -> Result<(), ReduceError> {
     let own = context.own_bound(entry);
     let height = context.scrutinee_height();
     if height <= own {
-        return settle_at(context, entry, original, own);
+        return settle_at(context, entry, key, own);
     }
-    settle_again(context, entry, original, height)
+    settle_again(context, entry, key, height)
 }
 
 /// [`settle`] past the entry's own height: kept from the spelling one height down where the height moves nothing of it ([`kept_spelling`]), and otherwise its own spelling reduced on in the view of `height`, its own settled first where no probe has asked for it.
 fn settle_again(
     context: &mut Context,
     entry: &EntryName,
-    original: &Term,
+    key: &Term,
     height: Height,
 ) -> Result<(), ReduceError> {
     recurse(|| {
@@ -1285,13 +1281,13 @@ fn settle_again(
         }
         let own = context.own_bound(entry);
         if context.settled_own_key(entry).is_none() {
-            settle_at(context, entry, original, own)?;
+            settle_at(context, entry, key, own)?;
         }
         match context.settled_own_key(entry) {
             Some(Some(spelled)) => settle_at(context, entry, &spelled.reduct, height),
             _ => {
                 // Its own spelling refused, so there is nothing to reduce on from, and its spelling again refuses with it.
-                let footing = context.footing(false, None, original.has_universe_meta(), false);
+                let footing = context.footing(false, None, key.has_universe_meta(), false);
                 let unchanged = spelled_below(context, entry, height) == Some(None);
                 context.record_settled_key_again(
                     entry.clone(),
@@ -1382,14 +1378,11 @@ fn answers_a_probe(
             context,
             &stuck.probe,
             &proofs,
-            added
-                .iter()
-                .map(|(_, entry)| entry.original.clone())
-                .collect(),
+            added.iter().map(|(_, entry)| entry.key.clone()).collect(),
         )?;
         for (name, entry) in admitted.iter().map(|at| &added[*at]) {
             if context.settled_key(name).is_none() {
-                settle(context, name, &entry.original)?;
+                settle(context, name, &entry.key)?;
             }
             let Some(Some(settled)) = context.settled_key(name) else {
                 continue;
@@ -1521,8 +1514,8 @@ fn settle_at(
 fn reduct_spelling(context: &mut Context, term: &Term) -> Result<Term, ReduceError> {
     let spelled = canonical_operands(context, term)?;
 
-    // A variable an arm in force refined is spelled as its value, as a key is ([`key_spelling`]): reduction reads one through its refinement only where it meets it at a head.
-    Ok(context.spelled_as_refined(&zonk_solved_term_metas(context, &spelled)))
+    // Spelled as a key is ([`key_spelling`]): reduction reads a local definition or a refinement only where it meets one at a head.
+    Ok(key_spelling(context, &spelled))
 }
 
 /// Reduce `term` until its head constructor is stable.

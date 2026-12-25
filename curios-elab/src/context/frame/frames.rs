@@ -737,7 +737,7 @@ impl<'s> Frames<'s> {
         *frame.filter_windows.borrow_mut() = Default::default();
     }
 
-    /// Register a counterfactual refinement of a scrutinee that is no variable (`refine_head`). The entry's `key` is the cheap key (as written, its solved metavariables materialized); `original` is the spelling a settlement reduces; `value` is what the key stands for. Sound for the same reason `refine` is — the arm is reached only when the scrutinee equals `value` — and non-cyclic because an equation is recorded between the ends of its two sides (`curios_analysis::recorded_equation`). The façade clears the caches first.
+    /// Register a counterfactual refinement of a scrutinee that is no variable (`refine_head`). The entry's `key` is the cheap key (by value, nothing of it reduced), which a settlement reduces; `original` is the scrutinee as written; `value` is what the key stands for. Sound for the same reason `refine` is — the arm is reached only when the scrutinee equals `value` — and non-cyclic because an equation is recorded between the ends of its two sides (`curios_analysis::recorded_equation`). The façade clears the caches first.
     pub fn refine_scrutinee(&mut self, entry: ScrutineeEntry) {
         let frame = self.innermost();
         let place = register(frame, entry);
@@ -943,7 +943,7 @@ impl<'s> Frames<'s> {
                 .any(|top| top.heads.get(&head).is_some())
     }
 
-    /// The entries in force a probe keyed `key` may hit, each as the scrutinee it was registered on beside its arm's value: those held under a key of `key`'s hash up to its levels ([`Equations::candidates`](super::Equations::candidates)), from the frames no settlement withholds, innermost frame first and, within a frame, newest equation first, an entry that withholds one outside or that an arm inside sets aside passed over.
+    /// The entries in force a probe keyed `key` may hit, each as its key beside its arm's value: those held under a key of `key`'s hash up to its levels ([`Equations::candidates`](super::Equations::candidates)), from the frames no settlement withholds, innermost frame first and, within a frame, newest equation first, an entry that withholds one outside or that an arm inside sets aside passed over.
     ///
     /// Candidates and never an answer: the hash is blind to the levels and sorts a hit turns on, so [`Context::scrutinee_reduct`](crate::Context) holds each candidate's spelling and the probe's to one instance in turn, and takes the first that can be.
     pub fn scrutinee_candidates(&self, key: &Term) -> Vec<(Term, Term)> {
@@ -962,7 +962,7 @@ impl<'s> Frames<'s> {
 
                 entries.into_iter().map(|(_, entry)| {
                     self.mark(frame.number);
-                    (entry.original.clone(), entry.value.clone())
+                    (entry.key.clone(), entry.value.clone())
                 })
             })
             .collect()

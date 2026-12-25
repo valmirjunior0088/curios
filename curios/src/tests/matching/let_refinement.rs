@@ -153,7 +153,7 @@ fn a_guard_meets_itself_through_a_definition_that_binds_its_operand() {
     );
 }
 
-// A guard written over the arm's own `let` meets the same guard reached through a definition that spells the value. The arm binds `n` to `Byte/to_nat(c)` and guards on `Bool/not(Nat/in_range(n, lo, hi))`; `outside` spells that guard over `Byte/to_nat(c)` itself. The certifier substitutes `n` before it records the arm's equation, and the elaborator records the equation under the certifier's spelling too: recorded over the name alone, its lookup filter would never let the probe, which names `c`, reach the key, and a settlement of the key would unfold `n` only where reduction touched it, leaving it named inside the branch `Bool/not`'s match keeps.
+// A guard written over the arm's own `let` meets the same guard reached through a definition that spells the value. The arm binds `n` to `Byte/to_nat(c)` and guards on `Bool/not(Nat/in_range(n, lo, hi))`; `outside` spells that guard over `Byte/to_nat(c)` itself. The certifier substitutes `n` before it records the arm's equation, and the elaborator keys the equation by that spelling.
 #[test]
 fn a_guard_over_a_let_meets_itself_spelled_over_the_value() {
     assert_eq!(
@@ -173,7 +173,7 @@ fn a_guard_over_a_let_meets_itself_spelled_over_the_value() {
     );
 }
 
-// Both sides of the guard spelled over a `let`: the arm's own, and the one inside `outside`, which is how `/std/Str/utf8/step` binds the byte it reads and how a proof walking its guards names it. Each side's `let` is met the way the certifier meets it — the definition's by substitution, the arm's by the equation's recorded certifier spelling — so they meet.
+// Both sides of the guard spelled over a `let`: the arm's own, and the one inside `outside`, which is how `/std/Str/utf8/step` binds the byte it reads and how a proof walking its guards names it. Each side's `let` is met the way the certifier meets it — the definition's by substitution, the arm's by the equation's key — so they meet.
 #[test]
 fn a_guard_over_a_let_meets_a_definition_that_binds_its_own() {
     assert_eq!(
@@ -194,7 +194,7 @@ fn a_guard_over_a_let_meets_a_definition_that_binds_its_own() {
     );
 }
 
-// A guard over a local definition answers a term written over the definition's value. The certifier reads the guard by value, so `Nat/in_range(m, 240, 244)` is its scrutinee as the certifier holds it; the elaborator's key names `n`, and it meets the term at the guard's reduced spelling, where the filter in front of the equation reads the guard as the certifier spells it. The control is the guard written over `m` itself. `curios-elab`'s `reduce::question_tests` holds the filter under this name.
+// A guard over a local definition answers a term written over the definition's value. The certifier reads the guard by value, so `Nat/in_range(m, 240, 244)` is its scrutinee as the certifier holds it; the elaborator's key is that spelling, and it meets the term at the guard's reduced spelling. The control is the guard written over `m` itself. `curios-elab`'s `reduce::question_tests` holds the filter under this name.
 #[test]
 fn a_guard_over_a_local_definition_answers_a_term_over_its_value() {
     for guard in [
@@ -255,4 +255,139 @@ fn a_nested_projection_of_a_let_bound_scrutinee_is_refined_through_its_definitio
             "#),
         b"0"
     );
+}
+
+/// An arm on what a `let` names moves a guard over the `let` with it: the guard is held by value, so the case's solution reaches it.
+#[test]
+fn an_arm_on_what_a_let_names_moves_a_guard_over_the_let() {
+    let source = r#"
+        use /std/{Nat, Bool, List}
+        use /std/Bool/{Holds}
+
+        let told(b: Bool, @_: Holds(b)) -> Nat => 1;
+        let number(m: Nat) -> Nat =>
+            let x = m;
+            match x < 3 | true => match m | 0 => 1 | _ + 1 => told(m < 4) end | false => 0 end;
+        let list(xs: List(Nat), i: Nat) -> Nat =>
+            let n = List/length(xs);
+            match i < n
+            | true => match xs | [] => 0 | [_, ..t] => told(i < List/length(t) + 2) end
+            | false => 0
+            end;
+        /std/print(Nat/to_str(number(2) + list([7, 8], 1)))
+        "#;
+    assert_eq!(run(source), b"2");
+}
+
+/// Of two equations over one term the inner answers, whichever name of the term each match and the question are written under: a `let` is no second term. The outer's case is refused by the elaborator, as the certifier would refuse it.
+#[test]
+fn the_inner_of_two_equations_answers_under_either_name_of_a_let() {
+    // A function for each way to name the outer match, the inner one and the question.
+    let program = |case: &str| {
+        let mut functions = String::new();
+        let mut calls = Vec::new();
+        for (outer, inner) in [("t", "x"), ("x", "t"), ("x", "x"), ("t", "t")] {
+            for asked in ["t", "x"] {
+                let at = format!("at_{outer}{inner}{asked}");
+                calls.push(format!("{at}((n) => n, 3)"));
+                functions.push_str(&fill!(
+                    r#"
+                    let ${at}(f: (Nat) -> Nat, x: Nat) -> Nat =>
+                        let t = x;
+                        match f(${outer})
+                        | 0 => 0
+                        | u + 1 =>
+                            match f(${inner})
+                            | 0 => 0
+                            | w + 1 => let _p: Eq()(f(${asked}), ${case} + 1) = Eq/refl(); 1
+                            end
+                        end;
+                    "#,
+                    at,
+                    outer,
+                    inner,
+                    asked,
+                    case
+                ));
+            }
+        }
+        let calls = calls.join(" + ");
+
+        fill!(
+            r#"
+            use /std/{Nat, Eq}
+            ${functions}
+            /std/print(Nat/to_str(${calls}))
+            "#,
+            functions,
+            calls
+        )
+    };
+
+    assert_eq!(run(&program("w")), b"8");
+    let error = error(&program("u"));
+    assert!(
+        error.matches("type mismatch").count() == 8 && !error.contains("certifier refusal"),
+        "expected the elaborator to refuse each of the eight, got: {error}"
+    );
+}
+
+/// A guard on a recursive call answers in its arm, the member standing in it by its name while its own body is checked. The control claims a bound the guard does not give.
+#[test]
+fn a_guard_on_a_recursive_call_answers_in_its_arm() {
+    let program = |claimed: &str| {
+        fill!(
+            r#"
+            use /std/{Nat}
+            use /std/Bool/{Holds, True}
+            let down(n: Nat) -> Nat =>
+                match n
+                | 0 => 0
+                | k + 1 =>
+                    match down(k) < 3
+                    | true => let _p: Holds(${claimed}) = True/qed(); 1
+                    | false => 2
+                    end
+                end;
+            /std/print(Nat/to_str(down(2)))
+            "#,
+            claimed
+        )
+    };
+
+    assert_eq!(run(&program("down(k) < 3")), b"1");
+    let error = error(&program("down(k) < 2"));
+    assert!(
+        error.contains("type mismatch") && !error.contains("certifier refusal"),
+        "expected the elaborator to refuse the claim, got: {error}"
+    );
+}
+
+/// A case of a `let` bound to a call is the call's, and moves no guard over the `let`: the guard stands for `p(g(y))`, which names no `w`, in both checkers.
+#[test]
+fn a_case_of_a_let_bound_to_a_call_moves_no_guard_over_it() {
+    let program = |claimed: &str| {
+        fill!(
+            r#"
+            use /std/{Bool, Nat, Option}
+            use /std/Bool/{Holds, True}
+            let at(g: (Nat) -> Option(Nat), p: (Option(Nat)) -> Bool, y: Nat) -> Nat =>
+                let t = g(y);
+                match p(t)
+                | false => 0
+                | true =>
+                    match t
+                    | none() => 0
+                    | some(w) => let _p: Holds(p(${claimed})) = True/qed(); 1
+                    end
+                end;
+            /std/print(Nat/to_str(at((n) => Option/some(n), (_) => true, 3)))
+            "#,
+            claimed
+        )
+    };
+
+    assert_eq!(run(&program("t")), b"1");
+    let error = error(&program("Option/some(w)"));
+    assert!(!error.contains("certifier refusal"), "{error}");
 }

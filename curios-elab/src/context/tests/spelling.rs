@@ -93,3 +93,21 @@ fn a_refined_variable_is_spelled_as_its_value_outside_a_metavariables_occurrence
         });
     });
 }
+
+/// `F(f, 1)`, where `f` is a member of a group whose bodies are being checked, spells itself though `f` is defined as its slot: the bodies hold the name, and the certifier assumes it there.
+#[test]
+fn a_member_of_a_group_being_checked_is_spelled_by_its_name() {
+    let mut context = context();
+    let family = family(&mut context);
+    let member = context.fresh(Some("f"));
+
+    context.with_frame(|context| {
+        context.assume(&member, &nat_type());
+        let (_, slot) = context.fresh_rec_slot(&member, nat_type());
+        context.define_slot(&member, &slot, None);
+        let named = Term::apply(Term::free_var(&family), [Term::free_var(&member), nat(1)]);
+
+        assert_eq!(context.certifier_spelling(&named), named);
+        assert_eq!(context.definition_body(&member), Some(&slot));
+    });
+}

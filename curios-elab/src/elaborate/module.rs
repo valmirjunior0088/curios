@@ -560,7 +560,7 @@ fn elaborate_module_let(
         Some(own) => context.with_frame(|context| {
             context.assume(&own, &type_);
             let (slot, read) = context.fresh_rec_slot(&own, type_.clone());
-            context.define(&own, &read, Some(&def.kind));
+            context.define_slot(&own, &read, Some(&def.kind));
             let settling = Settling {
                 names: vec![own],
                 types: vec![type_.clone()],
@@ -1400,7 +1400,7 @@ fn elaborate_members(
     let mut through = Vec::with_capacity(defs.len());
     for ((def, local), type_) in defs.iter().zip(locals).zip(&types) {
         let (id, slot) = context.fresh_rec_slot(local, type_.clone());
-        context.define(local, &slot, Some(&def.kind));
+        context.define_slot(local, &slot, Some(&def.kind));
         slots.push(id);
         through.push((*local, slot));
     }

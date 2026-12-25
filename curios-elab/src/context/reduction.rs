@@ -153,7 +153,7 @@ impl<'s> Context<'s> {
             .sort_insert(type_, self.typing.asking.plain(), sort);
     }
 
-    /// [`Context::certifier_spelling`] of a recorded scrutinee, remembered where no metavariable in it is left unsolved ([`Caches::certifier_spellings`](super::Caches::certifier_spellings)).
+    /// [`Context::certifier_spelling`], remembered where no metavariable in it is left unsolved ([`Caches::certifier_spellings`](super::Caches::certifier_spellings)).
     pub(crate) fn certifier_spelled(&self, term: &Term) -> Term {
         if let Some(known) = self.typing.caches.certifier_spelling_get(term) {
             return known;
