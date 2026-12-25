@@ -1035,13 +1035,15 @@ impl<'a> Demand<'a> {
                 .iter()
                 .chain(&needs[..first])
                 .cloned()
-                .collect();
+                .collect::<Vec<_>>();
+            // A recursion the cycle passes through is told by the members it passes through: one beside the way needs none of the others to be on it, and was tied to them before the cycle closed or after, as the declarations are written.
             let members = members
                 .iter()
                 .flat_map(|member| self.recursions.members(*member))
                 .collect::<BTreeSet<_>>()
                 .into_iter()
                 .map(|member| &definitions.items[member])
+                .filter(|item| needs.iter().any(|need| need.names(item)))
                 .collect::<Vec<_>>();
             let error = Error::declaration_cycle(&members, needs)
                 .in_declaration(definitions.items[leader].declared_names());

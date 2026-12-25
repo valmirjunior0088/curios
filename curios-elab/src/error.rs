@@ -342,6 +342,16 @@ impl CycleNeed {
             why,
         }
     }
+
+    /// Whether what this says names a declaration of `item`.
+    pub fn names(&self, item: &Item<Lowered>) -> bool {
+        let declared = CycleMember::declared_by(item);
+
+        self.by
+            .iter()
+            .chain([&self.of])
+            .any(|told| declared.iter().any(|member| member.name() == told.name()))
+    }
 }
 
 /// What a pattern takes apart, as a report on a column whose patterns disagree names it.

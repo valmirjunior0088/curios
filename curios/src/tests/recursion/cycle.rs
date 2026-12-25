@@ -120,6 +120,31 @@ fn a_type_and_a_definition_that_need_one_another_are_refused_by_name() {
     }
 }
 
+/// A cycle is told by the declarations it passes through, in whatever order they are written: `F` and `G` are one recursion, and only `F` stands on the cycle with the family `A`.
+#[test]
+fn a_cycle_names_the_declarations_it_passes_through_whatever_their_order() {
+    let family = "induct A: pub Type | mk(F(0)) end";
+    let through = "let F(n: /std/Nat) -> Type => match n | 0 => /std/Nat | _ => {A, G(0)} end;";
+    let beside = "let G(n: /std/Nat) -> Type => F(n);";
+
+    for order in [
+        [family, through, beside],
+        [through, beside, family],
+        [beside, through, family],
+        [beside, family, through],
+    ] {
+        let report = error(&format!(
+            "{}\n/std/print(\"unreachable\")",
+            order.join("\n")
+        ));
+        assert!(
+            report.contains("`A` and `F` need one another")
+                || report.contains("`F` and `A` need one another"),
+            "{order:?}:\n{report}"
+        );
+    }
+}
+
 /// The types of a recursion are settled one after another, so two that need one another are refused, whichever is written or named first: `get(x)` is the number `x`'s type states, so between them `a` and `b` would answer a number equal to its own successor. One that needs the other is settled after it, and is accepted.
 #[test]
 fn two_types_of_a_recursion_that_need_one_another_are_refused() {
