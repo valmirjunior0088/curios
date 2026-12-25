@@ -71,6 +71,14 @@ test("a module carries its names where they are asked for, and none where they a
   assert.equal(nameSections(compile(program, { names: true }).program), 1);
 });
 
+test("a source that is no text is thrown as a TypeError, before anything is compiled", () => {
+  for (const source of [undefined, 5, [program], '/std/print("\ud800")\n']) {
+    assert.throws(() => compile(source), TypeError);
+  }
+  // Both halves are one character.
+  assert.ok(compile('/std/print("\ud83d\ude00")\n').program);
+});
+
 test("options the entry does not know are thrown as a TypeError, before anything is compiled", () => {
   for (const options of [
     { names: "no" },

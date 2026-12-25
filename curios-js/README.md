@@ -20,7 +20,7 @@ The Curios compiler in the browser: the wasm-bindgen export of the pure compile 
 
 ### A module carries its names where its caller asks for them
 
-**Decision.** `compile` takes, after the source, an options object whose one option is `names`: `true` writes the module's name and its functions' into its name section, which a browser's developer tools read in a stack trace, a profile or the debugger, and `false`, or the option left out, writes no name section. Options of another kind, and an option the entry does not know, are thrown as a `TypeError` before anything is compiled.
+**Decision.** `compile` takes, after the source, an options object whose one option is `names`: `true` writes the module's name and its functions' into its name section, which a browser's developer tools read in a stack trace, a profile or the debugger, and `false`, or the option left out, writes no name section. Options of another kind, an option the entry does not know, and a source that is no string or holds half of a surrogate pair are thrown as a `TypeError` before anything is compiled.
 
 **Rationale.** A page's own report of a run quotes no stack, so the names serve whoever opens the developer tools, and any other compile would carry bytes nothing reads: the caller who wants them says so. The options are read in the bundle's entry, since a mistake in them is the caller's and no verdict on a program, and the entry tells a refusal from a stop by what is thrown; the bindings' `compile` takes the one boolean.
 

@@ -17,8 +17,9 @@ export default init;
 // Whether the instance was stopped and no fresh one has started since.
 let spent = false;
 
-/** Compile `source` as the bindings' `compile` does, on an instance no stop has left mid-step, by `options`: `names`, `true` where the module is to carry its own name and its functions', which a browser's developer tools read, and none where it is `false` or left out. Options of another kind, or an option this entry does not know, are thrown as a `TypeError` before anything is compiled. A refusal is thrown as the runs of its report, as theirs throws it; the compiler's own panic, which its hook throws as `{ panicked, at }` before the trap, as the runs of the report `faulted` renders; and anything else, the engine stopping the compiler, as the runs of the report `stopped` renders, quoting what the engine threw. Either of the last two is rendered on the fresh instance that replaces the one it stopped. */
+/** Compile `source` as the bindings' `compile` does, on an instance no stop has left mid-step, by `options`: `names`, `true` where the module is to carry its own name and its functions', which a browser's developer tools read, and none where it is `false` or left out. A source that is no string or holds half of a surrogate pair, options of another kind, and an option this entry does not know are thrown as a `TypeError` before anything is compiled. A refusal is thrown as the runs of its report, as theirs throws it; the compiler's own panic, which its hook throws as `{ panicked, at }` before the trap, as the runs of the report `faulted` renders; and anything else, the engine stopping the compiler, as the runs of the report `stopped` renders, quoting what the engine threw. Either of the last two is rendered on the fresh instance that replaces the one it stopped. */
 export function compile(source, options = {}) {
+  assertText(source);
   const names = named(options);
   if (spent) {
     __wbg_reset_state();
@@ -36,6 +37,16 @@ export function compile(source, options = {}) {
     throw panicked(thrown)
       ? faulted(thrown.panicked, thrown.at)
       : stopped(String(thrown));
+  }
+}
+
+/** That `source`, `compile`'s, is a text, or a `TypeError`: a value that is no string would be told as the compiler stopping, and half of a surrogate pair is written to the compiler as U+FFFD, so another text would be compiled. */
+function assertText(source) {
+  if (typeof source !== "string") {
+    throw new TypeError("compile's source is a string");
+  }
+  if (!source.isWellFormed()) {
+    throw new TypeError("compile's source holds half of a surrogate pair");
   }
 }
 
