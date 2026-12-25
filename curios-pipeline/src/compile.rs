@@ -756,7 +756,6 @@ fn executed(term: &Lowered, syntax: &SyntaxRegistry) -> Lowered {
             block.bindings().to_vec(),
             block.tail().map_body(|tail| executed(tail, syntax)),
         ))),
-        // A block whose tail selects a member is that member's occurrence: one term, and so a tail.
         Node::Transient(Transient::Bang(bang)) => {
             Lowered::bang(bang.action.clone(), closing(&bang.continuation, syntax))
         }

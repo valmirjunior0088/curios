@@ -33,7 +33,7 @@ pub fn identify_universe_levels(
     that: &Term,
     curried: Curried,
 ) -> Result<Identification, ReduceError> {
-    // Two projections of one member of a recursive group are told apart only at the positions the least fixpoint of its unfolding holds ([`held_pairs`]), as the certifier's `rec_instances` compares them.
+    // Two instances of one member of a recursion are told apart only at the positions the least fixpoint of its unfolding holds ([`held_pairs`]), as the certifier's `rec_instances` compares them.
     let held = match (member_named(context, this), member_named(context, that)) {
         (Some(_), Some(_)) if this != that => held_pairs(context, this, that),
         _ => None,
@@ -194,7 +194,7 @@ pub fn levels_clash_to_conversion(
 ///
 /// A curried pair that still differs once zonked outranks a pending commitment, never a refusal: nothing can be committed for a pair whose question is still open, while two unequal ground levels at a compared position decide against the fast path whatever a curried head turns out to be.
 ///
-/// `held`, where the caller has it, is the pairs two projections of one group are told apart at ([`held_pairs`]): a compared pair outside it is set apart with the irrelevant ones, two instances apart there alone being one.
+/// `held`, where the caller has it, is the pairs two instances of one member of a recursion are told apart at ([`held_pairs`]): a compared pair outside it is set apart with the irrelevant ones, two instances apart there alone being one.
 fn align_universe_levels(
     context: &Context,
     this: &Term,

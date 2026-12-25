@@ -488,7 +488,7 @@ impl<D: Driver> Walk<'_, D> {
         self.tracked.is_some() && self.params.iter().any(|param| term.mentions_free(param))
     }
 
-    /// The member of the group walked that `term` is, where it is one: the name the member stands for, never a projection of a group, the walked one standing for its names alone.
+    /// The member of the group walked that `term` is, where it is one, by the name the member stands for.
     fn member(&self, term: &Term) -> Option<usize> {
         member_named(self.members, term)
     }

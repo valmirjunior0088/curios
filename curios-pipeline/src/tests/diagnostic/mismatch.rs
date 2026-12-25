@@ -353,7 +353,7 @@ fn a_mismatch_marks_an_implicit_struct_parameter() {
 
 #[test]
 fn a_stuck_call_under_a_constructor_is_spelled_by_its_name() {
-    // The first induction over a declared type: reducing `add(N/s(k), N/z())` fires the successor arm, and the call the arm built stands in the constructor's payload, headed by the group's projection. It is the call `add(k, N/z())` wherever it stands, where a head normalized alone spelled it as the member's body applied on one side and as that body's stuck `match` on the other, beside the name the author wrote; each side is shown as it was written, and the pair they part on is that call against `k`.
+    // The first induction over a declared type: reducing `add(N/s(k), N/z())` fires the successor arm, and the call the arm built stands in the constructor's payload, headed by the member's name. It is the call `add(k, N/z())` wherever it stands, where a head normalized alone spelled it as the member's body applied on one side and as that body's stuck `match` on the other, beside the name the author wrote; each side is shown as it was written, and the pair they part on is that call against `k`.
     let source = r#"
         use /std/{Eq, Io}
 

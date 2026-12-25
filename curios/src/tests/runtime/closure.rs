@@ -1,4 +1,4 @@
-//! Closures and local recursion surviving erasure and codegen, including the shapes a knot builds.
+//! Closures and recursion surviving erasure and codegen, including the shapes a knot builds.
 
 use {
     crate::test_support::*,

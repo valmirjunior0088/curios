@@ -267,7 +267,7 @@ fn decide(
         return at_type(certifier, pairs, &type_, this, that).map(Decided::Answered);
     }
 
-    // Two projections of one recursive group at two universe instances are a verdict, not a comparison: unfolding either reproduces the pair one level down, so their levels decide here, before `reduce_forced` opens a function member into its lambda.
+    // Two instances of one member of a recursion are a verdict, not a comparison: unfolding either reproduces the pair one level down, so their levels decide here, before `reduce_forced` opens a function member into its lambda.
     if let Some(verdict) = rec_instances(certifier, this, that) {
         return Ok(Decided::Answered(verdict));
     }
@@ -565,7 +565,7 @@ fn fields_inhabited_once(
 ///
 /// Only heads that would unfold qualify, because a head with nothing to unfold reaches the same spine comparison in [`structural`] anyway, and asking twice would double the cost of every mismatch.
 ///
-/// **A call's path is its spine** (`Subterm::inward`), wherever it ends: a field read off a call is compared through the call, the slot one on both sides, since two calls that are one have one field at each slot, so a method read off a call of a witness keeps the call folded, applied or not. Two calls of a recursive witness apart in a level reach the head rule through it as two projections of one group, which [`rec_instances`] tells apart only at the levels the group's unfolding holds.
+/// **A call's path is its spine** (`Subterm::inward`), wherever it ends: a field read off a call is compared through the call, the slot one on both sides, since two calls that are one have one field at each slot, so a method read off a call of a witness keeps the call folded, applied or not. Two calls of a recursive witness apart in a level reach the head rule through it as two instances of one member, which [`rec_instances`] tells apart only at the levels the group's unfolding holds.
 ///
 /// **A field step reaches the group's rule where it ends, and no other.** A method of a recursive witness of no parameter is a field read off the group's member itself, which the arms of an unfolded call hold, so two such fields are one where [`rec_instances`] says their members are, or, where the two groups differ beyond their levels, where they are one as binders ([`two_groups`]): two groups apart only in a proof a member's body holds are one, and a call of each is the head of a call, compared by its structure alone, wherever a member is curried or read from. A field read off a global is no call of a definition: it is forced, the global unfolding to its value, and two of them are compared by what they reduce to, so a method of a witness that takes no parameter, `Add`'s at `Nat` among them, costs no spine comparison before it is forced.
 fn one_definition_by_its_spines(

@@ -322,17 +322,12 @@ fn a_proposition_holding_a_payload_at_its_callers_sort_is_not_taken_apart_into_a
     );
 }
 
-/// A proof or a type reaching a definition not known to terminate, at each position the elaborator checks one: a `let` at a proposition, a structure's field, a case's payload, an implicit argument, a witness's method, a test's body, the type a definition states, a local group's tail, and the term the module closes with. `spin` hands back a `Box` it never builds, so its field is a `False` wherever a position takes one in, and the certifier refuses it besides, of a `Box` building no value; `decide` hands back a `Bool` it never decides, and `h` in the tail a `Kept`, a record of a `True` of which a value is built, as a group standing in a term.
+/// A proof or a type reaching a definition not known to terminate, at each position the elaborator checks one: a `let` at a proposition, a structure's field, a case's payload, an implicit argument, a witness's method, a test's body, the type a definition states, and the term the module closes with. `spin` hands back a `Box` it never builds, so its field is a `False` wherever a position takes one in, and the certifier refuses it besides, of a `Box` building no value; `decide` hands back a `Bool` it never decides.
 const A_PROOF_OR_TYPE_AT_EACH_POSITION: &str = r#"
 struct /Box: pub Type {
     p:
         #{node = InductType}
         /std/Bool/False()
-}
-struct /Kept: pub Type {
-    p:
-        #{node = InductType}
-        /std/Bool/True()
 }
 #{rec = /spin}
 let /spin : (u: {}) ->

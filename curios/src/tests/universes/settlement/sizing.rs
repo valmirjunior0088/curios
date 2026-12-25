@@ -319,7 +319,7 @@ fn a_recursive_group_holds_the_levels_its_unfolding_holds() {
     }
 }
 
-// **A recursive member that answers no type holds no level of its group in what it answers.** `every` is `/std/List/all`'s shape: a recursion over a list answering a `Bool`, so its projection mentions its group's levels and its answer holds none. Read off its group's body as written beneath its own binders, where its call to itself is the group's own local and carries no level — the least fixpoint of the group's unfolding conversion reads two projections by, with nothing reduced — its vector claims each level irrelevant, so `every_cons`, which names `every` at two levels, settles them at their least values and declares no more parameters than `every` does. Read as written, the projection held every level of its group, and `every_cons` kept both.
+// **A recursive member that answers no type holds no level of its group in what it answers.** `every` is `/std/List/all`'s shape: a recursion over a list answering a `Bool`, so its body mentions its group's levels and its answer holds none. Read off its group's body as written beneath its own binders, where its call to itself is the group's own local and carries no level — the least fixpoint of the group's unfolding conversion reads two instances by, with nothing reduced — its vector claims each level irrelevant, so `every_cons`, which names `every` at two levels, settles them at their least values and declares no more parameters than `every` does. Read as written, the projection held every level of its group, and `every_cons` kept both.
 #[test]
 fn a_recursive_member_answering_no_type_holds_no_level_of_its_group() {
     let source = r#"

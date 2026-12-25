@@ -916,7 +916,7 @@ fn a_dead_case_of_an_applied_lambdas_binder_is_no_descent() {
     assert_eq!(control, Vec::new());
 }
 
-/// `q` calls itself at `n` from the body of a group inside its own body: an outer member's call made through an inner group.
+/// `q` calls itself at `n` through `g`, which hands back the `n` it was handed and counts its own `m` down.
 const A_CALL_THROUGH_AN_INNER_GROUP: &str = r#"
 #{rec = /q}
 let /q: (n: #NatType) -> /std/Bool/False =
@@ -929,7 +929,7 @@ let /through_inner : /std/Bool/False = /q(0);
 /std/Bool/False
 "#;
 
-// A call an outer member's name makes from an inner group's body is recorded against the outer member and graded under its parameters: `q(n)` at `n` does not descend, whatever the inner group does.
+// A loop through two members does not descend because one of them does on its own: round it `q` is called at the `n` it was given, whatever `g` counts down.
 #[test]
 fn a_call_an_inner_group_makes_to_an_outer_member_does_not_descend() {
     let verdicts = core_text_refusals(&fill!(
@@ -1051,7 +1051,7 @@ fn a_proof_read_off_a_group_at_a_record_holding_one_is_refused_for_the_groups_re
     );
 }
 
-/// `/f(n)` answers a type through a local group of two members applied in its tail, and `/same` binds a value at `/f(n)` under `n`, where the call re-sticks.
+/// `/f(n)` answers a type through a call of a recursion of two members, and `/same` binds a value at `/f(n)` under `n`, where the call re-sticks.
 const A_BINDER_TYPED_BY_A_BLOCK: &str = r#"
 #{rec = /a, universe_context = {parameter_count = 2, constraints = [v + 1 <= u]}}
 let /a: (k: #NatType) -> #{level = u} Type =
@@ -1073,7 +1073,7 @@ let /same : (n: #NatType, x: (#{universes = {levels = [2, 0]}} /f)(n)) -> (#{uni
 /std/Bool/True/qed()
 "#;
 
-// A group whose tail reaches a call that sticks forces to that call, and is classified as it is: the call is neutral as a projection's is, and its sort is read off the member's type, so `/same`, whose binder is typed by one, stands. Read by no rule, the block was refused as a type whose sort cannot be determined.
+// A definition that answers a call that sticks forces to that call, and is classified as it is: the call is neutral, and its sort is read off the member's type, so `/same`, whose binder is typed by one, stands. Read by no rule, it was refused as a type whose sort cannot be determined.
 #[test]
 fn a_binder_typed_by_a_group_applied_in_its_tail_is_classified() {
     let verdicts = core_text_refusals(&fill!(

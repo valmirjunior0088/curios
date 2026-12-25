@@ -579,7 +579,7 @@ fn step_match(forced: Term, goal: Term, cases: Cases) -> Step {
 ///
 /// **Which group is asked is no part of the rule.** The chain may pass through any number of them before it sticks, and the one it sticks on need be neither the forced term's nor the last it entered: a method that hands its match to another recursive function sticks in that function's answer, on its own recursion. A rule that gave the forced term's group a test of its own would hand back the first call of the chain with every arm taken since discarded, and one that asked each call only of its own next unfolding would do so in that case. Unfolding the kept call anew follows the same chain to the same end, which is why it comes back itself.
 ///
-/// The closed machine keeps the same call, by a guard a call. A block is kept where its own tail is the neutral form; where the tail reaches a call that sticks, that call is kept.
+/// The closed machine keeps the same call, by a guard a call.
 ///
 /// A non-productive group still spins until the budget runs out, as long as something demands its value — every outcome here is idempotent, so this decides which reducts survive, never whether the walk stops.
 ///

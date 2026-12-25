@@ -339,7 +339,7 @@ pub struct Function {
     ///
     /// **Carried, because below Core there is nothing to derive it from.** Termination is decided by the certifier's walk and filed as its record, and it is already load-bearing above: the obligations that let erasure delete a proof or a type rest on it. A second derivation down here would be a second opinion about a question the trusted base has already answered, and two answers is how the stages come to disagree.
     ///
-    /// **Every function of the definition's evaluation, nested ones included.** A record classifies a definition `Total` only where every recursive group its term encloses descends, and closed over everything it mentions, so what the verdict says of the definition it says of each function its evaluation runs: its lambdas and local groups at any depth, the loops erasure builds to compute its intrinsics, and the closures computing it produced. A proof is the exception: its verdict is its check's, closed over nothing, and its function holds a stand-in, which calls nothing. It says nothing of a [`Role::Performance`] or of [`Role::Machinery`]: a description of an effect that runs forever is a total value.
+    /// **Every function of the definition's evaluation, nested ones included.** A record classifies a definition `Total` only where its own recursion ends, and closed over everything it mentions, so what the verdict says of the definition it says of each function its evaluation runs: its lambdas at any depth, the loops erasure builds to compute its intrinsics, and the closures computing it produced. A proof is the exception: its verdict is its check's, closed over nothing, and its function holds a stand-in, which calls nothing. It says nothing of a [`Role::Performance`] or of [`Role::Machinery`]: a description of an effect that runs forever is a total value.
     ///
     /// **Marked on the sealed program, never by erasure.** Erasure leaves every flag false, so an erased form a unit files or the prelude archives carries none; the marks are made once, where the program the back half lowers meets the record of every unit it was erased from and of its entry, by [`Module::mark_total`](crate::Module::mark_total). Nothing reads the flag before then.
     ///
@@ -351,7 +351,7 @@ pub struct Function {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[curios_archive::archived]
 pub enum Role {
-    /// Part of computing the value of the definition it was erased from: its lambdas and local groups, the loops erasure builds for its intrinsics, and the closures computing it produced.
+    /// Part of computing the value of the definition it was erased from: its lambdas, the loops erasure builds for its intrinsics, and the closures computing it produced.
     Evaluation,
     /// An erased effect description's performance — stamped where descriptions are born, the erasure's `thunk` and `description`, and read by the closed evaluator, which names rather than copies the continuation a replacement holding one names, and declines a copy that leads back to the candidate's function: what a description runs after its performance is the program's own code. The recursion rules read it too: handing one on runs nothing.
     Performance,

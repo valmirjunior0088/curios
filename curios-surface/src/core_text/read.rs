@@ -677,7 +677,7 @@ fn form_read(
     }
 }
 
-/// The node `node` names, filled by `operand`'s form: a nominal node by the call of its declaration's definition, and a local group by its `let`.
+/// The node `node` names, filled by `operand`'s form, a nominal node by the call of its declaration's definition.
 fn node_read(
     node: &CoreValue,
     operand: &Term<CoreText>,

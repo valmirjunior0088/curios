@@ -104,11 +104,11 @@ fn whnf_keeps_a_recursive_application_folded() {
     assert_eq!(reduce_closed(&mut host, call, Demand::Forced), Ok(nat(0)));
 }
 
-/// A forced *bare* member selection must not answer a later plain probe for the same selection: the run-scoped value memo is keyed on the term alone, so a value recorded under a `rec` projection was served back whatever demand asked for it, and at [`Demand::Whnf`] a projection's value is the folded spelling itself. [`Frame::Memo`]'s guard does not reach this — it tests the recorded *value* for a folded spelling, and here it is the *key* that is one.
+/// A forced *bare* member selection must not answer a later plain probe for the same selection: the run-scoped value memo is keyed on the term alone, so a value recorded under a member's bare name was served back whatever demand asked for it, and at [`Demand::Whnf`] that name's value is the folded spelling itself. [`Frame::Memo`]'s guard does not reach this — it tests the recorded *value* for a folded spelling, and here it is the *key* that is one.
 ///
 /// The two probes are in one run because the memo is run-scoped. The `let` value is an intrinsic operand, which the machine evaluates at [`Demand::Forced`], so the bare selection takes the member-body path that records; the tail is an ordinary application at the run's plain demand, which must come back folded.
 ///
-/// Served, it would return `0` — the machine taking the recorded member body for the projection's plain value, beta-reducing the recursive call and running the whole fold — where the recursive strategy returns `go(0x[0x01, 0x02, 0x03])` unopened. `curios-cert`'s `the_closed_machine_agrees_with_the_strategy` carries the same term and asks both demands of the strategy itself.
+/// Served, it would return `0` — the machine taking the recorded member body for the name's plain value, beta-reducing the recursive call and running the whole fold — where the recursive strategy returns `go(0x[0x01, 0x02, 0x03])` unopened. `curios-cert`'s `the_closed_machine_agrees_with_the_strategy` carries the same term and asks both demands of the strategy itself.
 ///
 /// The forced probe on the same term is the control: answering a projection from its shape at *every* demand, or declining the machine for `rec` altogether, would pass the probe above and fail here, because the member's body still has to be stepped into when a value is what was asked for.
 #[test]
@@ -156,7 +156,7 @@ fn a_forced_bare_selection_does_not_answer_a_plain_probe() {
     // The same term at a demand for its value still computes one: the machine withholds the member's body from a plain probe, not from the eliminator.
     assert_eq!(reduce_closed(&mut host, term, Demand::Forced), Ok(nat(0)));
 
-    // The control, on the branch the memo guard touches rather than on a call that reaches the member through an application: a *bare* name is the folded spelling at a plain demand and the member's value at a forced one. Answering a projection from its shape at every demand would pass the probe above and fail the second of these.
+    // The control, on the branch the memo guard touches rather than on a call that reaches the member through an application: a *bare* name is the folded spelling at a plain demand and the member's value at a forced one. Answering a bare name from its shape at every demand would pass the probe above and fail the second of these.
     let v = binder(7, "v");
     let (recursion, selection) = recursing(
         "value",

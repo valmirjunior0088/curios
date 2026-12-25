@@ -287,7 +287,7 @@ fn one_reduction_costs_both_reducers_the_same() {
     }
 }
 
-// Of the calls a force unfolds, both reducers keep the last whose group the stuck form names, whichever group it is: a block whose tail reaches another group's call forces to that call, and one whose tail reaches its own sibling's to the sibling's. Unfolded, either would be its body at the call's argument, which a reader would read again on every path that reaches it. Each caller takes a parameter it leaves unread, so its body is no η-redex its reduction would contract to the callee alone.
+// Of the calls a force unfolds, both reducers keep the last whose group the stuck form names, whichever group it is: a member whose body reaches another recursion's call forces to that call, and one whose body reaches its own sibling's to the sibling's. Unfolded, either would be its body at the call's argument, which a reader would read again on every path that reaches it. Each caller takes a parameter it leaves unread, so its body is no η-redex its reduction would contract to the callee alone.
 #[test]
 fn forcing_keeps_the_last_call_its_stuck_form_names_whichever_group_it_is_of() {
     let mut context = context();

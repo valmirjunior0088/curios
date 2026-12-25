@@ -264,11 +264,9 @@ fn a_proof_at_a_concept_method_head_is_rejected() {
     });
 }
 
-// A call back into a group from inside another group's projected member. `Walk::walk` gives a *member reference* — a `rec` node whose tail selects one member — an arm above the general `rec` one, so that a self-reference cannot send the walk into the bodies it is already inside; `RecGroup::member_body` materializes each self-reference as a projection carrying the whole group, so descending would regenerate those bodies without end. That arm answers for a projection of *this* group alone: a projection of a different group falls to the general arm, because an inner group is classified on its own but its bodies may still call this group, and such a call is a real edge of this group's call graph.
-//
-// Answered by the member-reference arm instead, the call back into `f` from inside the projected `g` would be invisible, and so would `g`'s own call site inside `f`: each group would close to no call at all and be classified `Total` while `f(0)` diverges through `g`, a closed inhabitant of `False` where `f` states it — `f`'s declared type is a proposition, so proof totality is the whole defence and it reads the engine's verdict. The same loop with the inner group removed, `rec f(n : Nat) -> False = f(n);`, is refused either way, which places the rule in the walk rather than in the obligation. Its own control's `g` answers at once.
+// A call made in the body of a local function is a call of the recursion around it, however the function is reached: `g` is what a lambda applied on the spot answers, applied in its turn, so no path in `f` names it. Were the call missed, `f` would close to no call at all and be known to terminate while `f(0)` diverges through `g`, and a proposition `f` states would be proved by nothing, proof totality reading that verdict alone. The control's `g` answers at once.
 #[test]
-fn a_proof_looping_through_a_projected_inner_group_is_rejected() {
+fn a_proof_looping_through_a_local_function_is_rejected() {
     control(
         r#"
         use /std/{Nat, Str}
@@ -307,9 +305,9 @@ fn a_proof_looping_through_a_projected_inner_group_is_rejected() {
     });
 }
 
-// The accepting side of that same descent, and the reason the rule is not "a group whose body mentions a projection is partial". `outer` descends on its own parameter, and its arm projects a foreign group whose bodies the walk enters. Nothing in `keep` calls back, so entering it must find no edge and leave both groups total — `outer` by its own `outer(p)`, `keep` by having no recursive call at all. Both types are propositions, so a spurious edge in either is a rejection rather than a silent loss of precision.
+// The accepting side: `outer` descends by its own `outer(p)`, which it hands a local function reached the same way, and nothing in `keep` calls back, so walking `keep`'s body finds no call. `outer` answers a proposition, so a call found where there is none would refuse it.
 #[test]
-fn a_proof_projecting_an_inner_group_that_does_not_call_back_is_accepted() {
+fn a_proof_through_a_local_function_that_does_not_call_back_is_accepted() {
     let source = r#"
         use /std/{Nat}
         use /std/Bool/{True}

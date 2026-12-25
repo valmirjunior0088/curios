@@ -514,7 +514,7 @@ fn a_level_a_group_in_a_payload_holds_is_invariant() {
     }
 }
 
-/// `Held.{u}(n : Nat) : ${sort}`, carrying `variances`, holds a local group whose own tail is a match stuck on `n`, its member stating `u` only in a parameter's type and its tail's successor arm being `arm`; and the identity from `Held.{0}(3)` to `Held.{1}(3)`.
+/// `Held.{u}(n : Nat) : ${sort}`, carrying `variances`, holds a match stuck on `n` whose successor arm is `arm`, beside `/m`, a recursion that states `u` only in a parameter's type; and the identity from `Held.{0}(3)` to `Held.{1}(3)`.
 fn stuck_tail(variances: &[&str], sort: &str, arm: &str) -> String {
     let carried = carried(variances);
     fill!(
@@ -547,7 +547,7 @@ end
     ) + &coercion("InductType", "Held", "(3)", "0", "1")
 }
 
-// A block forcing keeps whole is read by its tail opened over its members, so a level only a member's parameter states, which no unfolding holds, is irrelevant, and the two instances are one type; one an arm of the tail holds is invariant.
+// A level only a member's parameter states, which no unfolding holds, is irrelevant where the arm of a stuck match calls the member, and the two instances are one type; one the arm itself holds is invariant.
 #[test]
 fn a_level_a_block_whose_tail_is_stuck_does_not_hold_is_irrelevant() {
     let unheld = stuck_tail(

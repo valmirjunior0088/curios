@@ -1120,7 +1120,7 @@ fn elaborate_module_rec(
     Ok((rec, vectors))
 }
 
-/// Each member's vectors, read off its value as a `let`'s are off its body: its value is its name, which the variance walk reads by the least fixpoint of the group's unfolding where the group terminates, read once for the group with nothing reduced ([`group_levels`]) for a member that answers no type; a group not known to terminate is read as written. Two instances of a member apart in a level only its parameters' types state are then one before either unfolds, as the certifier finds the two projections they unfold to.
+/// Each member's vectors, read off its value as a `let`'s are off its body: its value is its name, which the variance walk reads by the least fixpoint of the group's unfolding where the group terminates, read once for the group with nothing reduced ([`group_levels`]) for a member that answers no type; a group not known to terminate is read as written. Two instances of a member apart in a level only its parameters' types state are then one before either unfolds, as the certifier finds them.
 fn member_vectors(
     context: &mut Context,
     rec: &RecItem,

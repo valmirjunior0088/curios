@@ -34,7 +34,7 @@ The key must reduce to a registered `induct` or `struct`, transparent at the dec
 - **Refusing a derived key to a type whose text or bytes part is not its last**: a rule a program's author meets as a refusal about the order of its fields.
 - **`;` in the block's place** (`satisfy Spell(Point);`). It is the one witness that takes a terminator.
 - **An empty block**, Swift's `extension Token: Hashable {}`. `{}` is the written body of a concept with no fields of its own, so one text would say that nothing is to be written and that everything is.
-- **A `derive` word**, in the block or on the head as GHC's and Lean's `deriving instance` is. It costs a contextual word where `..` is already the language's spelling of the rest, and on the head a mixed group's members would differ in their keyword.
+- **A `derive` word**, in the block or on the head as GHC's and Lean's `deriving instance` is. It costs a contextual word where `..` is already the language's spelling of the rest.
 - **Refusing a derivation wherever its two operations are not shown to be one**, by a comparison that joins no levels, or by one that reads an unknown term as a difference. Each takes what is still open for an answer.
 - **Levels erased from the two operations a derivation compares.** Two that no levels make one would agree, and the proof written of one would be refused for a level where the other is what departs.
 - **Entries beside the dots**, the rest derived. A derivation writes a body whole, each method over the one comparison it wrote and each law's proof of the method it wrote, and a written entry beside the rest would part them from it.

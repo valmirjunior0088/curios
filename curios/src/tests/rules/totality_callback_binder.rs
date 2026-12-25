@@ -631,9 +631,9 @@ fn a_callback_handed_through_two_callees_is_bounded_by_each_call() {
     }
 }
 
-// A callback handed inside an inner group's body runs within the enclosing member's invocation, so its binders stand to that member's parameters too, as a call of the enclosing member from the inner body is graded against them: `scan`, local to `has_zero`, hands `List/any` the lambda over `children`, below `t`, so the lambda's `c` is below `t` wherever `any` applies it, and so is what the member `bare`, handed itself, is applied to. The refusals hand the callback the tree rebuilt around the same children, which is `t` again.
+// A callback a member hands on is graded against that member's own parameters, and the loop through two members descends by both: `has_zero` hands `scan` the `children` of `t`, and `scan` hands `List/any` the lambda over them, so the lambda's `c` is below `children`, and round the loop below `t`, and so is what the member `bare`, handed itself, is applied to. The refusals hand the callback the tree rebuilt around the same children, which is `t` again.
 #[test]
-fn a_callback_handed_inside_an_inner_group_stands_to_the_enclosing_members_parameters() {
+fn a_callback_a_sibling_hands_on_descends_round_the_loop_through_both() {
     let program = control(
         r#"
         use /std/{Nat, Bool, List}
