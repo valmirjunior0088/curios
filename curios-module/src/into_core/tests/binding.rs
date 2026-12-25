@@ -90,29 +90,6 @@ fn allows_pub_on_root_items() {
     "#);
 }
 
-// An unannotated local binding pinned through a *type alias* — `let Slot : Type = Box(Job);` — whose bare written `Type` mints a generalizable level while its value sits at one fixed level.
-#[test]
-fn an_unannotated_local_let_is_pinned_through_a_type_alias() {
-    let definitions = elaborate_source(
-        "induct Box(A : Type) : Type | empty() | wrap(A) end \
-         induct Job : Type | job() end \
-         let Slot : Type = Box(Job); \
-         let outer(@A : Type, x : A) -> A => \
-             let slot = Box/empty(); \
-             let force(b : Slot) -> {} => (); \
-             let _ = force(slot); \
-             x; \
-         outer",
-    );
-    assert!(
-        definitions
-            .items
-            .iter()
-            .any(|item| matches!(item, curios_core::Item::Let(d) if d.name.faithful().to_string() == "/outer")),
-        "outer elaborated"
-    );
-}
-
 // A local binding is in scope of its own value: one that names itself lowers to a core `rec`, and a lone binding that does not lowers to a `let`.
 #[test]
 fn a_local_binding_that_names_itself_lowers_to_a_rec() {

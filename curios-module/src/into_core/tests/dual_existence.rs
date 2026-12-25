@@ -21,32 +21,6 @@ fn use_of_dual_existence_registers_both() {
 }
 
 #[test]
-fn module_member_is_not_classified_as_a_generated_nominal_member() {
-    let definitions = elaborate_source(
-        r#"
-        struct Foo(A : Type, B : Type) : pub Type { a : A, b : B }
-        pub mod Foo {
-            pub let bar : Type = Type;
-        }
-        Type
-    "#,
-    );
-    let bar = definitions
-        .items
-        .iter()
-        .find_map(|item| match item {
-            curios_core::Item::Let(definition)
-                if definition.name.faithful().to_string() == "/Foo/bar" =>
-            {
-                Some(definition)
-            }
-            _ => None,
-        })
-        .expect("module member definition");
-    assert_eq!(bar.kind, curios_core::DefinitionKind::Authored);
-}
-
-#[test]
 fn dual_use_lets_bare_name_resolve_to_binding() {
     run(r#"
         pub mod Foo {

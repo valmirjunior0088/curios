@@ -62,6 +62,9 @@ pub use imports::{
 mod lint;
 pub use lint::{ArchivedLint, ArchivedLintKind, Lint, LintKind};
 
+mod binder_lints;
+pub use binder_lints::{ArchivedSiteClass, SiteClass, binder_lints};
+
 mod minted;
 pub use minted::{
     ArchivedHiding, ArchivedIslands, ArchivedMints, Hiding, Islands, Minted, Mints, island_as_named,

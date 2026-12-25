@@ -7,7 +7,7 @@ use {
     curios_common::{Mount, Qualifier, SyntaxRegistry, test_support::*},
     curios_surface::{
         Anchors, Entrypoint, Lint, Lowered, LoweredSort, Minted, Node, Rewrite, SortKey, SortPlace,
-        Transient,
+        Transient, binder_lints,
     },
     std::{
         cell::RefCell,
@@ -70,7 +70,7 @@ fn reported(src: &str, say: impl Fn(&Lint, &Anchors) -> String) -> Vec<String> {
         .filter(|(_, mints)| read.insert(ptr::from_ref(*mints)))
         .flat_map(|(_, mints)| &mints.unread)
         .chain(&minted.entry.unread);
-    let binders = curios_elab::binder_lints(unread, &[], |_| false, |_| false, |_| None);
+    let binders = binder_lints(unread, &BTreeSet::new(), |_| false, |_| None);
 
     Lint::ordered(
         text.lints().iter().cloned().chain(binders).collect(),
@@ -184,77 +184,6 @@ pub fn sorts_in(walk: impl FnOnce(&mut Noting)) -> Vec<LoweredSort> {
 /// The visit [`sorts_in`] hands its walk: one that notes each node and rewrites none.
 pub type Noting = Rewrite<'static>;
 
-/// `src` lowered and elaborated as a program against `established`, its entry inferred.
-fn elaborate_program(
-    src: &str,
-    established: &curios_elab::Established<'_>,
-) -> curios_core::Program {
-    let (program, minted, _, mounts) = into_core(
-        &src.parse::<Entrypoint>().unwrap(),
-        &fixture_loader(),
-        syntax(),
-    )
-    .unwrap();
-    let (definitions, entry) = curios_elab::elaborate_and_zonk_program(
-        &mut curios_elab::Context::with_default_budget(*syntax()),
-        established,
-        &program.definitions,
-        &mounts,
-        &minted,
-        curios_elab::Tail::Entry(&program.entrypoint),
-    )
-    .unwrap();
-
-    curios_core::Program {
-        definitions,
-        entrypoint: entry.expect("nothing here fails to parse, so nothing withholds the entry"),
-    }
-}
-
-/// `src` elaborated with nothing in scope, and the term it closes with.
-pub fn elaborate_source_program(src: &str) -> curios_core::Program {
-    elaborate_program(src, &curios_elab::Established::nothing())
-}
-
-/// The module `src` elaborates to with nothing in scope.
-pub fn elaborate_source(src: &str) -> curios_core::Definitions {
-    elaborate_source_program(src).definitions
-}
-
-pub fn elaboration_paths(src: &str) -> (curios_core::Program, curios_core::Program) {
-    let (lowered, minted, _, mounts) = into_core(
-        &src.parse::<Entrypoint>().unwrap(),
-        &fixture_loader(),
-        syntax(),
-    )
-    .unwrap();
-    assert!(lowered.definitions.items.len() >= 2);
-
-    let mut lowered_prefix = lowered.definitions.clone();
-    lowered_prefix.items = lowered_prefix.items.iter().take(1).cloned().collect();
-    let nothing = curios_elab::Established::nothing();
-    let curios_elab::ElaboratedUnit {
-        definitions: prelude,
-        traces,
-        ..
-    } = curios_elab::elaborate_and_zonk_unit(
-        &mut curios_elab::Context::with_default_budget(*syntax()),
-        &nothing,
-        None,
-        &lowered_prefix,
-        &mounts,
-        &minted,
-    )
-    .unwrap();
-
-    let full = elaborate_program(src, &nothing);
-    let cached = elaborate_program(
-        src,
-        &curios_elab::Established::over(&[(&prelude, &mounts, &traces.classifications())]),
-    );
-    (full, cached)
-}
-
 /// What stops `src` compiling, as its lowering knows it: the refusal it raised, or, where it raised none, every name it filed as resolving to nothing, each as elaboration reports it of the declaration that wrote it. A name written in a declaration refuses that declaration and not the lowering, so a fixture about a name reads both.
 pub fn run_err(src: &str) -> String {
     let entrypoint = src.parse::<Entrypoint>().unwrap();
@@ -291,35 +220,6 @@ pub fn write_module(base: &Path, path: &str, source: &str) {
     let path = base.join(path);
     fs::create_dir_all(path.parent().unwrap()).unwrap();
     fs::write(path, source).unwrap();
-}
-
-pub fn universe_parameters(definitions: &curios_core::Definitions, name: &str) -> usize {
-    definitions
-        .items
-        .iter()
-        .find_map(|item| match item {
-            curios_core::Item::Let(definition)
-                if definition.name.faithful().to_string() == name =>
-            {
-                Some(definition.universe_context.parameter_count)
-            }
-            curios_core::Item::Rec(rec) => rec
-                .definitions()
-                .iter()
-                .find(|definition| definition.name.faithful().to_string() == name)
-                .map(|definition| definition.universe_context.parameter_count),
-            // A former or a constructor is made of its declaration's entry, at the entry's scheme.
-            curios_core::Item::Nominal(nominals)
-                if item
-                    .declared_names()
-                    .iter()
-                    .any(|declared| declared.faithful().to_string() == name) =>
-            {
-                Some(nominals.universe_context().parameter_count)
-            }
-            _ => None,
-        })
-        .unwrap_or_else(|| panic!("{name} is declared"))
 }
 
 /// What [`into_core`] lowers an entry to: the program, the counters its lowering minted from, its `foreign` rows and the prefixes its unit claims.

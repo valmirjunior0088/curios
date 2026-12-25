@@ -26,7 +26,5 @@ curios-num = { workspace = true }
 curios-surface = { workspace = true }
 
 [dev-dependencies]
-# The elaborator the lowering suites run their output through: `into_core/test_support.rs` checks what a lowering produced. A dev-dependency, because the lowering itself builds terms with `curios-core`'s constructors and never names the elaborator.
-curios-elab = { workspace = true }
 # The directory of its own every suite here works in, canonical and removed however the test ends, and the registry the lowering's suites lower through.
 curios-common = { workspace = true, features = ["test-support"] }

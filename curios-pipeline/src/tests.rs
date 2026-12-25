@@ -4,6 +4,7 @@
 
 pub mod test_support;
 
+mod alone;
 mod baseline;
 mod budget;
 mod candidate;

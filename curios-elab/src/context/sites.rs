@@ -1,4 +1,4 @@
-//! The written sites an elaboration opened, each with the type it was opened at: what is classified where the site's declaration files its record, which the binder lints it is filed with are worded by ([`SiteClass`], [`binder_lints`]).
+//! The written sites an elaboration opened, each with the type it was opened at: what is classified where the site's declaration files its record, which the binder lints it is filed with are worded by ([`SiteClass`], [`site_lints`]).
 //!
 //! **A class is a lint's question, which never changes a verdict.** It is decided under an allowance of its own ([`LINT_ALLOWANCE`]), separate from the declaration's budget, which it leaves as it found it; whatever it solves is rolled back and nothing is credited; and an allowance run out is no class. What it reads of other declarations — a struct's fields, whether a monad is one — joins the declaration's trace, so a record a recompile keeps is still true of what it read.
 //!
@@ -7,13 +7,13 @@
 use {
     super::Spend,
     crate::{
-        Context, HeldFrames, LINT_ALLOWANCE, Mode, Resolved, SettledPlace, SiteClass, Traces,
-        binder_lints, elaborate, recorded, reduce_with, zonk_solved_term_metas,
+        Context, HeldFrames, LINT_ALLOWANCE, Mode, Resolved, SettledPlace, Traces, elaborate,
+        recorded, reduce_with, site_lints, zonk_solved_term_metas,
     },
     curios_core::{
         Bound, Definitions, Extent, Global, HeadKey, Subterm, Term, WitnessKey, WrittenBinder,
     },
-    curios_surface::{FieldLabel, Lint, Lowered, WrittenAt},
+    curios_surface::{FieldLabel, Lint, Lowered, SiteClass, WrittenAt},
     curios_tracing::sample,
     std::{
         collections::{BTreeMap, BTreeSet},
@@ -30,7 +30,7 @@ pub struct Observed {
     pub elaborated: Option<(Definitions, Traces)>,
 }
 
-/// The row of a match of one arm, its one alternative, which takes something apart and has no guard, as elaboration reached its body: what [`binder_lints`] asks whether the body read the case the row states, by its frames and its binders.
+/// The row of a match of one arm, its one alternative, which takes something apart and has no guard, as elaboration reached its body: what `site_lints` asks whether the body read the case the row states, by its frames and its binders.
 #[derive(Debug, Clone)]
 pub struct LoneArm {
     /// Its declaration, `None` for an entry's final term.
@@ -367,7 +367,7 @@ impl Context<'_> {
             declaration.is_some_and(|declaration| names.contains(&declaration))
         });
 
-        let lints = binder_lints(
+        let lints = site_lints(
             sites,
             &lone,
             |arm| {
@@ -415,7 +415,7 @@ impl Context<'_> {
         let minted = Rc::clone(&self.underway.minted);
         let lone = self.take_lone_arms(Option::is_none);
 
-        binder_lints(
+        site_lints(
             &minted.entry.unread,
             &lone,
             |arm| self.typing.frames.read_any(&arm.frames),

@@ -871,7 +871,6 @@ dependencies = [
  "curios-common",
  "curios-core",
  "curios-document",
- "curios-elab",
  "curios-num",
  "curios-parse",
  "curios-print",

@@ -52,7 +52,7 @@ pub struct Made {
 pub struct Concluded {
     /// What elaboration concluded of each definition the declaration made, by the definition's name ([`Classified`]), its items holding none: what a declaration reads of the definition besides its terms, in this unit, over it as a baseline, or in a unit compiled after it.
     pub classified: Vec<(Global, Classified)>,
-    /// The binder lints of its written sites, decided as it is filed ([`binder_lints`](crate::binder_lints)): each site the lowering found no written name reads, less every binder a proof it wrote read, worded by what each site binds. Placed by the extents of its text, which a record is reused only beside, since a lowered item's digest holds them and a declaration lowered again is elaborated again.
+    /// The binder lints of its written sites, decided as it is filed (`site_lints`): each site the lowering found no written name reads, less every binder a proof it wrote read, worded by what each site binds. Placed by the extents of its text, which a record is reused only beside, since a lowered item's digest holds them and a declaration lowered again is elaborated again.
     pub lints: Vec<Lint>,
     /// The type each written place of its text settled at, one a place, with the written binder a local there reads ([`SettledPlace`]): what a question about a place answers a term with, as `recorded` writes it. Placed as `lints` are.
     pub settled: Vec<SettledPlace>,
@@ -109,16 +109,6 @@ pub struct SettledPlace {
     pub at: Extent,
     pub type_: Term,
     pub local: Option<WrittenBinder>,
-}
-
-/// What a written site binds, as far as a lint's wording reads it: decided off the type the site was opened at, reduced at its declaration's close, and absent where that type was left a metavariable, the reduction ran out of its allowance, or it is neither.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[curios_archive::archived]
-pub enum SiteClass {
-    /// `{}`, which `()` names and checks.
-    Unit,
-    /// An action: a value a `!` would run where the site stands — one whose type reduces to `Io`, to a struct of one field holding an action, or to an application of the monad of the region a `let` stands in.
-    Action,
 }
 
 /// What elaborating a declaration read, as its record holds it: what it asked, and what elaboration concluded of it.
