@@ -1138,9 +1138,37 @@ fn misplaced(rows: &[&Row], filled: bool) -> Vec<String> {
     verdicts(all, filled)
 }
 
+/// `programs` as one, each a module of it: every program here opens with its own imports and closes with the same term, which the one closes with once.
+fn together(programs: &[String]) -> String {
+    let modules = programs
+        .iter()
+        .enumerate()
+        .map(|(at, program)| {
+            let items = program
+                .strip_suffix("Io/pure(())")
+                .expect("every program closes with the term that does nothing");
+
+            fill!("mod at${at} {\n${items}\n}\n", at, items)
+        })
+        .collect::<String>();
+
+    format!("{modules}/std/Io/pure(())")
+}
+
 /// Every one of `programs` the compiler puts on the other side than `filled` says: refused where it should compile, or compiled — or refused for anything but its bound — where it should be refused for its bound.
+///
+/// Programs that should compile are put to it as one ([`together`]), which it takes only where it takes each. Each is asked alone where it refuses that, so what is reported is of the programs that moved, each with its own refusal; and one that takes each alone and refuses them together is reported as that.
 fn verdicts(programs: impl IntoIterator<Item = String>, filled: bool) -> Vec<String> {
-    programs
+    let programs = programs.into_iter().collect::<Vec<_>>();
+    let refused = match filled {
+        true => match typecheck(&together(&programs)) {
+            Ok(()) => return Vec::new(),
+            Err(error) => Some(error),
+        },
+        false => None,
+    };
+
+    let moved = programs
         .into_iter()
         .filter_map(|program| match (typecheck(&program), filled) {
             (Ok(()), true) => None,
@@ -1148,7 +1176,15 @@ fn verdicts(programs: impl IntoIterator<Item = String>, filled: bool) -> Vec<Str
             (Ok(()), false) => Some(format!("filled, but stated as refused:\n{program}")),
             (Err(error), _) => Some(format!("{error}\n{program}")),
         })
-        .collect()
+        .collect::<Vec<_>>();
+    match refused {
+        Some(error) if moved.is_empty() => {
+            vec![format!(
+                "each is taken alone, and together they are refused:\n{error}"
+            )]
+        }
+        _ => moved,
+    }
 }
 
 #[test]
