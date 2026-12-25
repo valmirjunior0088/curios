@@ -2,8 +2,8 @@
 
 use {
     crate::{
-        RESOLVED_SPELLING_LAYERS, ReductionDriver, expose_rec_tail, forced_group, read_scrutinee,
-        tested_dispatch, unfold_rec, unfold_rec_apply, unfold_rec_proj,
+        Driver, RESOLVED_SPELLING_LAYERS, ReductionDriver, expose_rec_tail, forced_group,
+        read_scrutinee, tested_dispatch, unfold_rec, unfold_rec_apply, unfold_rec_proj,
     },
     curios_common::Keyed,
     curios_core::{
@@ -15,7 +15,7 @@ use {
 };
 
 /// What the weak-head loop asks of the checker it runs for.
-pub trait WeakHeadHost: ReductionDriver {
+pub trait WeakHeadHost: ReductionDriver + Driver {
     /// What a case equation in force says of `term` by a spelling it was recorded under.
     fn refined_written(&mut self, term: &Term) -> RefinedWritten;
     /// What a case equation in force says the stuck form `value` is, by a reduced spelling.
@@ -232,12 +232,19 @@ impl EquationRun {
     }
 
     /// What an equation says the stuck form `value` is, by a reduced spelling.
+    ///
+    /// **A type former is put to none.** It is its own weak-head form, read as what it is. Put to the equations, one that names no local a key does not would have the key reduced whole to be compared with it, so a proof beside a match would pay for the value the match is on.
     fn reduced(
         &mut self,
         host: &mut impl WeakHeadHost,
         value: &Term,
     ) -> Result<Option<Term>, ReduceError> {
-        if self.reduced || self.round {
+        // What names no local is put to no equation either, and is asked first: the mark is kept, where a former is told by its signature.
+        if self.reduced
+            || self.round
+            || !value.has_local_free()
+            || value.is_type_former(&host.syntax())
+        {
             return Ok(None);
         }
         let refined = host.refined_reduct(value)?;

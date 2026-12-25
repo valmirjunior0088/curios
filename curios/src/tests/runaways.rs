@@ -331,6 +331,30 @@ fn a_term_compared_with_itself_is_computed_by_neither_checker() {
     assert_eq!(typecheck_within(25_000, source), Ok(()));
 }
 
+/// A proof in an arm is judged inside a small budget beside a value a hundred million steps from its answer, in both checkers, whether it says nothing of the value or states it equal to itself: its type names what the value does, and a type is put to no equation of the arm, which would compute the value to compare it with a type.
+#[test]
+fn a_proof_in_an_arm_computes_no_matched_value_its_type_does_not_ask_for() {
+    for proved in ["x", "a"] {
+        let source = fill!(
+            r#"
+            use /std/{Eq, Io, Nat}
+            let slow(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => slow(k) end;
+            let same(n: Nat) -> Eq()(n, n) => Eq/refl();
+            pub let at(x: Nat) -> Nat =>
+                let a = slow(100000000) + x;
+                match a
+                | 0 => 0
+                | v + 1 => let _p: Eq()(${proved}, ${proved}) = same(${proved}); 1
+                end;
+            Io/pure(())
+            "#,
+            proved
+        );
+
+        assert_eq!(typecheck_within(100_000, &source), Ok(()), "{proved}");
+    }
+}
+
 /// A clash the budget cannot finish is not concluded, at any budget. `countdown(2000)` is `0`, so `Eq()(countdown(2000), 0)` is inhabited — and `zero` proves it by induction without running the recursion, a cheap proof of an expensive equation. The arm of `match h end` may be left out only where the two forcings of `refl`'s binder definitely clash; they never do, because the two sides are one number. A budget that cannot reduce the recursion leaves them undecided and one that can holds them one, so the program is refused at every budget, below for exhaustion and above for the arm.
 ///
 /// What an acceptance between the two would be: the arm excused at an equation `zero(2000)` inhabits, and `_absurd(zero(2000))` a closed inhabitant of `False`. The three budgets are the three refusals the sweep finds — reduction out of steps, conversion out of steps, and the arm demanded — so an acceptance window opening anywhere between them fails here.

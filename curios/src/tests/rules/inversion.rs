@@ -1420,6 +1420,29 @@ fn fields_that_are_types_are_equated_with_each_other() {
     );
 }
 
+// A type stands as what it is written as, and is put to no equation in force, so a field learned to be one type is not read as the other it later comes to: `p.0` is learned to be `At(y)` and then `p` to be `(At(x), 0)`, and `v: At(x)` is no `At(y)` for it. The proof that equates the two carries one to the other, which is the control.
+#[test]
+fn a_type_a_field_came_to_is_not_the_one_the_field_was_learned_to_be() {
+    control(
+        r#"
+        use /std/{Nat, Eq}
+
+        induct At: (Nat) -> Type | at(n: Nat): (n) end
+
+        pub let read(p: {Type, Nat}, x: Nat, y: Nat, e: Eq(@Type)(p.0, At(y)), g: Eq()(p, (At(x), 0)), v: At(x)) -> At(y) =>
+            match g | refl() => Eq/subst((T: Type) => T, e, v) end;
+
+        /std/print("ok")
+        "#,
+        b"ok",
+    )
+    .refused(&[(
+        "match g | refl() => Eq/subst((T: Type) => T, e, v) end",
+        "match e | refl() => match g | refl() => v end end",
+    )])
+    .by_elaborator_in("/read", |error| matches!(error, Error::TypeMismatch { .. }));
+}
+
 // What an arm records at the term its scrutinee stands for goes with the arm, though the equation it was read through stands outside: `life` claims the case again after the match; `held` a guard's answer the case decided there; `leak` a type equated in an arm. Each control makes the claim inside alone.
 #[test]
 fn a_case_recorded_at_another_term_answers_nothing_past_its_arm() {
