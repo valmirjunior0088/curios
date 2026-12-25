@@ -831,10 +831,14 @@ pub fn resolves(context: &mut Context, goal: &Term, origin: &Lowered) -> Result<
 ///
 /// [`HeadKey::of_whnf`] reads a function's body as it stands, since weak-head reduction stops at a binder, and the body spells its former only where it was written as one. One that reaches the former through a definition, `(A) => f(Nat, A)`, names the definition; and one a closed run built, which evaluates what it substitutes, applies the former's value and names nothing, where the same function built by substitution names the former. Read at its own weak-head form beneath the binders, the body gives the key conversion holds the goal to, whichever reduction spelled the function.
 ///
+/// A type of the item being declared is the item's local there, which spells no key, and is keyed as the declaration it will be ([`member_applied`]): a witness declared at it is found unfinished, and the two are told as the cycle they are. A definition of its group is keyed so as well, and no witness is declared at one.
+///
 /// Asked only where no witness stands at the key the goal spells, so a goal that names its former reads the table and nothing more.
 fn key_beneath(context: &mut Context, head: &Term) -> Result<Option<HeadKey>, Error> {
     let Subterm::Func(func) = &**head else {
-        return Ok(HeadKey::of_whnf(head));
+        return Ok(HeadKey::of_whnf(head).or_else(|| {
+            member_applied(context.group_members(), head).map(|(name, _)| HeadKey::Nominal(*name))
+        }));
     };
 
     context.with_frame(|context| {

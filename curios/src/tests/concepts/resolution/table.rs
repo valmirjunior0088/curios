@@ -2,7 +2,7 @@
 
 use {
     crate::test_support::*,
-    curios_common::Qualifier,
+    curios_common::{Qualifier, fill},
     curios_core::{Field, Global, Item, Proj, Subterm},
     curios_module::RootSource,
     curios_pipeline::{Judging, test_support::*},
@@ -237,6 +237,65 @@ fn a_constructor_a_goal_computes_is_keyed_by_the_former_it_computes() {
         "#;
 
     assert_eq!(run(source), b"3");
+}
+
+// Inside the item that declares it a type is the item's local, and a goal at it is keyed as the declaration it will be: a field that asks for the witness declared at its own type, at that type applied, at the constructor or at its group's other type is told that the two need one another, as one that asks at `List` of the type is. A type no witness is declared at and a parameter have no witness.
+#[test]
+fn a_type_is_keyed_inside_its_own_item_as_the_declaration_it_will_be() {
+    let report = |types: &str, witness: &str| {
+        error(&fill!(
+            r#"
+            use /std/{Nat, List, Option}
+            concept Named(K: Type): Type { of: Type }
+            concept Shaped(F: (Type) -> Type): Type { of: Type }
+            ${types}
+            ${witness}
+            /std/print("unreachable")
+            "#,
+            types,
+            witness
+        ))
+    };
+
+    for (types, witness) in [
+        (
+            "struct Tree: Type { held: Named/of(@List(Tree)) }",
+            "satisfy Named(List(Tree)) { of = Nat }",
+        ),
+        (
+            "struct Tree: Type { held: Named/of(@Tree) }",
+            "satisfy Named(Tree) { of = Nat }",
+        ),
+        (
+            "induct Tree(A: Type): Type | leaf(A) | held(Named/of(@Tree(A))) end",
+            "satisfy (@A: Type) -> Named(Tree(A)) { of = Nat }",
+        ),
+        (
+            "struct Tree(A: Type): Type { item: A, held: Shaped/of(@Tree) }",
+            "satisfy Shaped(Tree) { of = Nat }",
+        ),
+        (
+            "struct Tree: Type { fruit: Option(Fruit), held: Named/of(@Fruit) } and Fruit: Type { tree: Option(Tree) }",
+            "satisfy Named(Fruit) { of = Nat }",
+        ),
+    ] {
+        let report = report(types, witness);
+        assert!(
+            report.contains("need one another") && !report.contains("no witness"),
+            "expected `{types}` told the cycle:\n{report}"
+        );
+    }
+
+    for types in [
+        "struct Tree: Type { held: Named/of(@Tree) }",
+        "struct Tree(K: Type): Type { held: Named/of(@K) }",
+    ] {
+        let report = report(types, "satisfy Named(Nat) { of = Nat }");
+        assert!(
+            report.contains("no witness") && !report.contains("need one another"),
+            "expected `{types}` told no witness is declared:\n{report}"
+        );
+    }
 }
 
 // A method named by its path is its concept's field: its call elaborates to the projection off the witness resolution finds, as an operator's does, and names no definition.
