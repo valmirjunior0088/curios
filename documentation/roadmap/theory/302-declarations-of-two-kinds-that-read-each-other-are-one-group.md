@@ -1,8 +1,8 @@
 # Declarations of two kinds that read each other are one group
 
-**Not refined yet, and not designed.** An `induct`, a `struct` and a `concept`, any two of which hold each other, are refused as a cycle: Core holds a declaration to one kind. Every program met so far can be written another way, so this is a capability. It may be worth having, and it is not a priority (the types were added on 2026-12-17, under what the user decided on 2026-12-01 of a definition and its witness). How such declarations are found with nothing written, the report of a cycle that names a way out no program can take, and a definition beside the witness it reads are [Only a declaration recurses, and the compiler finds which](../surface/101-only-a-declaration-recurses-and-the-compiler-finds-which.md)'s. What follows is what the tree shows, and no part of a design.
+**Not refined yet, and not designed.** An `induct`, a `struct` and a `concept`, any two of which hold each other, are refused as a cycle: Core holds a declaration to one kind. Every program met so far can be written another way, so this is a capability. It may be worth having, and it is not a priority (the types were added on 2026-12-17, under what the user decided on 2026-12-01 of a definition and its witness). Declarations of one kind that need one another are found with nothing written, as [A declaration is a function of what it reads](../../design/compilation/a-declaration-is-a-function-of-what-it-reads.md) states. What follows is what the tree shows, and no part of a design.
 
-**Its next step is a bounded investigation.** Which pairs of types are one group, and what does Core hold of one? It ends in a theory decision with its stages, or in the reason each refusal stays. Its delivery waits on that specification's first stage, by which the compiler finds what recurses.
+**Its next step is a bounded investigation.** Which pairs of types are one group, and what does Core hold of one? It ends in a theory decision with its stages, or in the reason each refusal stays.
 
 ## What is missing
 
@@ -27,7 +27,7 @@ So for a type and a concept that name each other, nothing is known that keeps th
 
 - **Core refuses a declaration of two kinds, and no reason is stated.** `Nominals` holds its entries to one kind by an assertion (`Nominals::held`, `curios-core/src/definitions.rs`), beside the one that they share a scheme. [A nominal declaration is held as its entries](../../../curios-core/README.md#a-nominal-declaration-is-held-as-its-entries) argues for the scheme and says nothing of the kind.
 
-- **Curios/Core's text keeps the kinds apart.** `CoreNominals` is a list of one kind, with a test that holds a group of two kinds to be no production (`a_group_of_two_kinds_is_no_production`, `curios-surface/src/parse/tests/core_text.rs`).
+- **Curios/Core's text keeps the kinds apart.** A recursion whose members are of two kinds is refused at the member that departs from its first (`recursion_read`, `curios-surface/src/core_text/item.rs`), with a test that holds it (`a_recursion_is_the_declarations_that_name_it_together`, `curios-surface/src/core_text/tests/reading.rs`).
 
 - **The elaborator reads each entry by its own kind.** `elaborate_module_nominal` (`curios-elab/src/elaborate/module.rs`) puts every member in scope at its signature, elaborates each entry, and matches each on whether it is a family or a record; its cycle, its refusal of a family indexed by its group and its universe levels are read over all the entries together. This is read, and not run, since no text reaches it with entries of two kinds. Whether positivity and variance hold over such a declaration in both checkers is not read.
 
