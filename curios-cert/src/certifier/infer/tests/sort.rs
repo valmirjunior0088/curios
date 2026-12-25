@@ -181,7 +181,7 @@ fn a_type_subsumes_itself_without_being_reduced() {
         let mut certifier = Certifier::new(BUDGET, SYNTAX);
         declared(
             &mut certifier,
-            "#{node = Rec, descends = true}\nlet /member: (n: #NatType) -> Type = (n: #NatType) => #{goal = Type} match n | 0 => #NatType | pred + 1 => /member(pred) end;",
+            "#{rec = /member}\nlet /member: (n: #NatType) -> Type = (n: #NatType) => #{goal = Type} match n | 0 => #NatType | pred + 1 => /member(pred) end;",
         );
 
         certifier

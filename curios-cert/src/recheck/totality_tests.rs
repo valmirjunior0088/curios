@@ -17,7 +17,7 @@ end
 
 /// `sink`, which does not terminate, and `reaches : (Nat) -> Nat`, which calls it: a library one of whose definitions reaches a partial one.
 const LIBRARY: &str = r#"
-#{node = Rec}
+#{rec = /sink}
 let /sink: (n: #NatType) -> #NatType = (n2: #NatType) => /sink(n2);
 
 let /reaches: (m: #NatType) -> #NatType =
@@ -212,10 +212,10 @@ fn a_proof_reaching_two_partial_definitions_names_the_first_written() {
     for (first, second) in [("zeta", "alpha"), ("alpha", "zeta")] {
         let verdicts = text_refusals(&fill!(
             r#"${VOUCHED}
-#{node = Rec}
+#{rec = /${first}}
 let /${first}: (n: #NatType) -> #NatType = (n2: #NatType) => /${first}(n2);
 
-#{node = Rec}
+#{rec = /${second}}
 let /${second}: (n: #NatType) -> #NatType = (n2: #NatType) => /${second}(n2);
 
 let /keep: (g: (n: #NatType) -> #NatType, h: (n: #NatType) -> #NatType) ->
@@ -281,7 +281,7 @@ let /early: #NatType =
 
 /// `late`, a definition whose recursion does not descend.
 const LATE: &str = r#"
-#{node = Rec}
+#{rec = /late}
 let /late: #NatType = /late;
 "#;
 
@@ -450,7 +450,7 @@ fn a_proof_is_judged_again_where_a_name_its_reduction_leaves_unread_loses_its_ve
         "let /other: (n: #NatType) -> #NatType = (n: #NatType) => n;",
     ));
     let edited = module(
-        "#{node = Rec}\nlet /other: (n: #NatType) -> #NatType = (n: #NatType) => /other(n);",
+        "#{rec = /other}\nlet /other: (n: #NatType) -> #NatType = (n: #NatType) => /other(n);",
     );
     let reaches_other = |verdicts: &[Refusal]| {
         verdicts.len() == 1

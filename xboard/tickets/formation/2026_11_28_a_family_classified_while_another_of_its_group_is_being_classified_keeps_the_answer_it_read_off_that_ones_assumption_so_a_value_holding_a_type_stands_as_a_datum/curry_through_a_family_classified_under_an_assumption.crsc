@@ -2,12 +2,15 @@
 induct /E: pub Type
 end
 
+#{rec = /Mix}
 induct /Mix(T: Type): pub #{level = 1} Type
 | base(x: T)
 | hold(o: #{node = InductType} /Other(T))
 | ty(t: Type)
 end
-and induct /Other(U: Type): pub #{level = 1} Type
+
+#{rec = /Mix}
+induct /Other(U: Type): pub #{level = 1} Type
 | wrap(m: #{node = InductType} /Mix(U))
 end
 

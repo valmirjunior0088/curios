@@ -38,7 +38,7 @@ let /f: (x: #NatType) -> #{node = InductType} /E() =
 
 /// `carrier.{u} : Type (u + 2)`, which is `stated.{u}`, a recursion of one whose body is `Type (u + 1)`, behind a `let`, and `reads : ${declared} = ${value}`, declared at `u ≤ 0`, reading `carrier` at the instance `5`.
 const STORED: &str = r#"
-#{universe_context = {parameter_count = 1}, node = Rec, descends = true}
+#{rec = /stated, universe_context = {parameter_count = 1}}
 let /stated: #{level = u + 2} Type = #{level = u + 1} Type;
 #{universe_context = {parameter_count = 1}}
 let /carrier: #{level = u + 2} Type =
@@ -187,7 +187,7 @@ fn every_position_a_universe_context_is_assumed_from_refuses_a_loop() {
         (
             "a top-level `rec` group",
             "held",
-            "#{node = Rec, descends = true, universe_context = {parameter_count = 1${constraints}}}\nlet /held: #NatType = 0;",
+            "#{rec = /held, universe_context = {parameter_count = 1${constraints}}}\nlet /held: #NatType = 0;",
         ),
         (
             "a definition leaving a sort open",
@@ -549,7 +549,7 @@ fn a_declared_type_that_is_a_recursions_member_is_read_at_its_instances_levels()
     let module = |claimed: &str| {
         text_refusals(&fill!(
             r#"
-#{universe_context = {parameter_count = 1}, node = Rec, descends = true}
+#{rec = /stated, universe_context = {parameter_count = 1}}
 let /stated: #{level = u + 2} Type = #{level = u + 1} Type;
 #{universe_context = {parameter_count = 1}}
 let /carrier:
@@ -586,7 +586,7 @@ fn an_exported_member_type_is_read_at_the_occurrences_instance() {
     let module = |claimed: &str| {
         text_refusals(&fill!(
             r#"
-#{node = Rec, descends = true, universe_context = {parameter_count = 1}}
+#{rec = /carrier, universe_context = {parameter_count = 1}}
 let /carrier: #{level = u + 1} Type =
     #{level = u} Type;
 
@@ -644,7 +644,7 @@ fn a_published_value_sort_is_the_sort_its_instance_reaches() {
     for said in [2, 7] {
         let rechecked = text_certified(&fill!(
             r#"
-#{universe_context = {parameter_count = 1}, node = Rec, descends = true}
+#{rec = /stated, universe_context = {parameter_count = 1}}
 let /stated: #{level = u + 2} Type = #{level = u + 1} Type;
 #{universe_context = {parameter_count = 1}}
 let /carrier: #{level = u + 2} Type =
@@ -681,7 +681,7 @@ fn a_registry_field_type_is_read_at_the_occurrences_instance() {
     let module = |claimed: &str| {
         text_refusals(&fill!(
             r#"
-#{universe_context = {parameter_count = 1}, node = Rec, descends = true}
+#{rec = /stated, universe_context = {parameter_count = 1}}
 let /stated: #{level = u + 2} Type = #{level = u + 1} Type;
 #{universe_context = {parameter_count = 1}}
 struct /R: pub #{level = u + 2} Type {
@@ -724,7 +724,7 @@ fn a_group_members_level_names_only_its_items_universe_parameters() {
     let module = |parameters: usize, instance: &str, claimed: &str| {
         text_refusals(&fill!(
             r#"
-#{node = Rec, descends = true, universe_context = {parameter_count = ${parameters}}}
+#{rec = /held, universe_context = {parameter_count = ${parameters}}}
 let /held: #{level = v + 2} Type =
     #{level = v + 1} Type;
 
@@ -882,16 +882,16 @@ fn a_verdict_under_one_declarations_constraints_is_no_answer_under_anothers() {
 
 /// `Nested@{u}` stores a recursion whose body names another, and `Goal@{u}` one a match's goal names; forced, each is `Type (u + 1)`. Each reader pins its own level at zero, the level a reading under its constraints would hand the recursion, and states `{5}`.
 const RECURSIONS_IN_A_RECURSION_AND_A_GOAL: &str = r#"
-#{universe_context = {parameter_count = 1}, node = Rec, descends = true}
+#{rec = /inner, universe_context = {parameter_count = 1}}
 let /inner: #{level = u + 2} Type =
     #{level = u + 1}
     Type;
-#{universe_context = {parameter_count = 1}, node = Rec, descends = true}
+#{rec = /outer, universe_context = {parameter_count = 1}}
 let /outer: #{level = u + 2} Type = #{universes = {levels = [u]}} /inner;
 #{universe_context = {parameter_count = 1}}
 let /Nested : #{level = u + 2} Type =
     #{universes = {levels = [u]}} /outer;
-#{universe_context = {parameter_count = 1}, node = Rec, descends = true}
+#{rec = /goal, universe_context = {parameter_count = 1}}
 let /goal: #{level = u + 2} Type =
     #{level = u + 1}
     Type;
@@ -959,15 +959,16 @@ fn a_recursion_named_by_a_recursion_or_by_a_goal_is_read_at_its_instances_levels
 
 /// A group of two members, `/a` and `/b`, whose `/b` names its sibling by its declaration at level 0 where the group stands at `u`: the reader keeps an instance of a member at another instance as the global, so `b`'s arm calls `/a.{0}`, a group member called below its declaration's level, which no group binds a universe to state.
 const A_MEMBER_NAMED_AT_ANOTHER_INSTANCE: &str = r#"
-#{descends = true, universe_context = {parameter_count = 1}}
+#{rec = /a, universe_context = {parameter_count = 1}}
 let /a: (k: #NatType) -> #{level = u + 1} Type =
     (k: #NatType) =>
         #{goal = #{level = u + 1} Type}
         match k
         | 0 => #NatType
         | s + 1 => (#{universes = {levels = [u]}} /b)(s)
-        end
-and /b: (k: #NatType) -> #{level = u + 1} Type =
+        end;
+#{rec = /a, universe_context = {parameter_count = 1}}
+let /b: (k: #NatType) -> #{level = u + 1} Type =
     (k: #NatType) =>
         #{goal = #{level = u + 1} Type}
         match k
@@ -977,7 +978,7 @@ and /b: (k: #NatType) -> #{level = u + 1} Type =
 /std/Bool/True/qed()
 "#;
 
-// A member's levels are its declaration's: naming a sibling by its declaration at another instance is a call of a name the group is still defining, so the group is refused for it, though the calls it does make of itself descend, as it states.
+// A member's levels are its declaration's: naming a sibling by its declaration at another instance is a call of a name the group is still defining, so the group is refused for it, though the calls it does make of itself descend.
 #[test]
 fn a_member_naming_its_siblings_declaration_at_another_instance_is_refused() {
     let verdicts = core_text_refusals(&fill!(

@@ -124,13 +124,15 @@ pub fn skipped(path: &Path) -> bool {
     ) || path.ends_with("xboard/archive")
 }
 
-/// Every form Curios/Core writes beyond a program's, in the layout the program's printer gives it: a decorator beside its operand where the two fit their line and above it otherwise, a declaration under its absolute name, a group of nominal declarations of one kind and one of definitions, each joined by `and`, items a blank line apart, and the entry's type on the line beneath it.
+/// Every form Curios/Core writes beyond a program's, in the layout the program's printer gives it: a decorator beside its operand where the two fit their line and above it otherwise, a declaration under its absolute name, a recursion of nominal declarations and one of definitions, each member naming it, items a blank line apart, and the entry's type on the line beneath it.
 pub const EVERY_FORM: &str = "\
+#{rec = /Box}
 induct /Box(A: Type): pub Type
 | mk(x: A)
 end
-#{polarities = [Pos]}
-and induct /Crate(A: Type): pub Type
+
+#{rec = /Box, polarities = [Pos]}
+induct /Crate(A: Type): pub Type
 | crate(x: A)
 end
 
@@ -139,9 +141,12 @@ struct /Pair(A: Type): pub Type {
     snd: A,
 }
 
+#{rec = /f}
 let /f: (n: #NatType) -> #NatType =
-    (n: #NatType) => #NatAdd(n, 1)
-and /g: #NatType =
+    (n: #NatType) => #NatAdd(n, 1);
+
+#{rec = /f}
+let /g: #NatType =
     /f(0);
 
 #{universe_context = {parameter_count = 1, constraints = [u + 1 <= w]}}

@@ -400,7 +400,7 @@ fn a_keyword_expected_at_punctuation_names_both() {
 
 /// A keyword mismatch is reported against the word, not against wherever the whitespace after it ended.
 ///
-/// `end` and `and` are habitually written line-final, so reading the word *and* its trailing whitespace before failing put the caret on the next line — the innocent declaration below, or the blank line past the end of the file.
+/// `end` is habitually written line-final, so reading the word *and* its trailing whitespace before failing put the caret on the next line — the innocent declaration below, or the blank line past the end of the file.
 #[test]
 fn a_misspelled_keyword_is_reported_against_the_word() {
     let source = "pub let f : /std/Nat =\n    match n\n    | 0 => 0\n    | p + 1 => p\n    ends\n\npub let g : /std/Nat = 1;\n";

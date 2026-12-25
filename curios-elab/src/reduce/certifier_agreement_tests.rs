@@ -53,7 +53,7 @@ fn agree(term: Term) {
 fn agree_over<const N: usize>(recursions: [&Recursion; N], term: Term) {
     let mut context = context();
     for recursion in recursions {
-        hold(&mut context, recursion);
+        hold(&mut context, recursion, true);
     }
     let mut certifier = certifier_over(recursions);
 
@@ -222,7 +222,7 @@ fn recursion_agrees_to_a_literal_and_stays_folded_otherwise() {
         body,
     }];
 
-    let (recursion, countdown) = recursing("fixture", true, group, Term::free_var(&countdown));
+    let (recursion, countdown) = recursing("fixture", group, Term::free_var(&countdown));
     agree_over([&recursion], Term::apply(countdown.clone(), [nat(4)]));
     agree_over([&recursion], Term::apply(countdown, [Term::free_var(&x)]));
 }
@@ -251,7 +251,7 @@ fn one_reduction_costs_both_reducers_the_same() {
             ),
         ),
     }];
-    let (recursion, countdown) = recursing("fixture", true, group, Term::free_var(&countdown));
+    let (recursion, countdown) = recursing("fixture", group, Term::free_var(&countdown));
     let call = |argument: Term| Term::apply(countdown.clone(), [argument]);
 
     for (named, term) in [
@@ -274,7 +274,7 @@ fn one_reduction_costs_both_reducers_the_same() {
         ),
     ] {
         let (mut elaborator, mut certifier) = (self::context(), certifier_over([&recursion]));
-        hold(&mut elaborator, &recursion);
+        hold(&mut elaborator, &recursion, true);
         let elaborated = super::reduce_forced(&mut elaborator, term.clone());
         let checked = certifier.reduce_forced(term);
 
@@ -324,7 +324,6 @@ fn forcing_keeps_the_last_call_its_stuck_form_names_whichever_group_it_is_of() {
 
     let (inner_recursion, inner) = recursing(
         "inner",
-        true,
         [RecMember {
             label: countdown,
             type_: arrow.clone(),
@@ -334,7 +333,6 @@ fn forcing_keeps_the_last_call_its_stuck_form_names_whichever_group_it_is_of() {
     );
     let (outer_recursion, reaching) = recursing(
         "outer",
-        true,
         [RecMember {
             label: outer,
             type_: caller.clone(),
@@ -363,7 +361,6 @@ fn forcing_keeps_the_last_call_its_stuck_form_names_whichever_group_it_is_of() {
     ];
     let (recursion, members) = recursing(
         "siblings",
-        true,
         siblings,
         Term::tuple([Term::free_var(&first), Term::free_var(&countdown)]),
     );
@@ -403,7 +400,6 @@ fn a_call_that_takes_its_arms_is_kept_where_they_leave_it() {
 
     let (function_recursion, function) = recursing(
         "function",
-        true,
         [RecMember {
             label: moving,
             type_: Term::func_type(
@@ -416,7 +412,6 @@ fn a_call_that_takes_its_arms_is_kept_where_they_leave_it() {
     );
     let (method_recursion, witness) = recursing(
         "method",
-        true,
         [RecMember {
             label: moving,
             type_: Term::struct_type(mover, Vec::<Term>::new()),
@@ -453,7 +448,7 @@ fn a_call_that_takes_its_arms_is_kept_where_they_leave_it() {
 fn agreed_over<const N: usize>(recursions: [&Recursion; N], term: Term) -> Term {
     let mut context = context();
     for recursion in recursions {
-        hold(&mut context, recursion);
+        hold(&mut context, recursion, true);
     }
     let mut certifier = certifier_over(recursions);
 
@@ -485,7 +480,6 @@ fn a_recursion_stuck_in_another_groups_answer_keeps_its_own_last_call() {
     );
     let (picks_recursion, picks) = recursing(
         "picks",
-        true,
         [RecMember {
             label: pick,
             type_: pick_type,
@@ -507,7 +501,6 @@ fn a_recursion_stuck_in_another_groups_answer_keeps_its_own_last_call() {
     );
     let (calling, recursion) = recursing(
         "calling",
-        true,
         [RecMember {
             label: through,
             type_: Term::func_type([(n, nat_type.clone())], nat_type.clone()),
@@ -556,7 +549,6 @@ fn of_several_groups_a_stuck_form_names_the_last_entered_keeps_its_call() {
     );
     let (eaches_recursion, eaches) = recursing(
         "eaches",
-        true,
         [RecMember {
             label: each,
             type_: each_type,
@@ -581,7 +573,6 @@ fn of_several_groups_a_stuck_form_names_the_last_entered_keeps_its_call() {
     );
     let (calling, recursion) = recursing(
         "calling",
-        true,
         [RecMember {
             label: both,
             type_: arrow,
@@ -637,7 +628,6 @@ fn a_call_nothing_unfolds_is_kept_over_the_one_that_reached_it() {
     ];
     let (recursion, members) = recursing(
         "fixture",
-        true,
         members,
         Term::tuple([Term::free_var(&down), Term::free_var(&held)]),
     );
@@ -692,7 +682,6 @@ fn recursion_through_a_field_agrees_to_a_literal_and_stays_folded_otherwise() {
 
     let (recursion, calls) = recursing(
         "fixture",
-        true,
         group,
         Term::tuple([
             call(nat(4)),

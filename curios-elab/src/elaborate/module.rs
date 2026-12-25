@@ -609,7 +609,7 @@ fn elaborate_module_let(
     }
 
     if let Some(own) = own.filter(|_| recursive) {
-        // The witness is a recursive group of one, closed over the local it named itself by; its name is defined as the group's projection, so a later item reducing it meets the fold rather than a free name the certifier would refuse.
+        // The witness is a recursive group of one, closed over the local it named itself by; its name is a member's, so a later item reducing a call of it meets the call and not a free name the certifier would refuse.
         let definition = Definition {
             name: def.name,
             kind: def.kind.clone(),
@@ -621,8 +621,8 @@ fn elaborate_module_let(
         };
         let rec = RecItem::try_new(vec![(own, definition)]).map_err(Error::from)?;
         // Classified as the group it now is, not assumed total the way a `let` may be: a witness that evaluates itself descends on nothing, and the erasure obligations are entitled to know.
-        let (rec, verdict) = stating_descent(context, rec)?;
-        context.define_member(rec.member(0), &def.kind);
+        let verdict = group_totality(context, rec.group())?;
+        context.define_member(rec.member(0), &def.kind, !verdict.is_total());
         context.set_universe_context(&name, universe_context.clone());
         context.update_witness_scheme(&def.name, universe_context, type_);
         context.restore_checked_site(outer_site);
@@ -664,13 +664,9 @@ fn elaborate_module_let(
     };
 
     // Classify now, so a later item's *written* type can be refused before it is reduced. A `let` is its own group, hence total as far as the group verdict is concerned.
-    let verdict = record_definition_totality(context, &definition, Totality::Total);
+    record_definition_totality(context, &definition, Totality::Total);
     // How it applies its parameters, as a group's member files it, so a call through it is graded where it applies them; a reading that fails leaves it summarizing nothing, as a group's does, and a budget that runs out refuses the declaration for it.
-    // One that encloses a group that does not descend states nothing either ([`record_applications`]).
-    if !verdict.is_unfounded()
-        && let Some(Some(applications)) =
-            definition_applications(context, &definition.body).probed()?
-    {
+    if let Some(Some(applications)) = definition_applications(context, &definition.body).probed()? {
         context.record_definition_applications(&definition.name, applications);
     }
     Ok((Item::Let(Box::new(definition)), vec![(def.name, vectors)]))
@@ -1100,14 +1096,14 @@ fn elaborate_module_rec(
         })
         .collect::<Vec<_>>();
     let rec = RecItem::try_new(locals.into_iter().zip(definitions).collect())?;
-    // Classified whole, and before a member is defined: its members may mention each other, so no member's verdict is settled until the group's descent is, and a member is read as its projection out of the group, which unfolds where the group states that it descends.
-    let (rec, group) = stating_descent(context, rec)?;
+    // Classified whole, and before a member is defined: its members may mention each other, so no member's verdict is settled until the group's descent is, and one of a group that does not descend is defined with nothing to unfold to.
+    let group = group_totality(context, rec.group())?;
 
     for (index, definition) in rec.exports().iter().enumerate() {
         let name = definition.name;
         let member = rec.member(index);
         let type_ = member.type_.clone();
-        context.define_member(member, &definition.kind);
+        context.define_member(member, &definition.kind, !group.is_total());
         context.set_universe_context(&name, universe_context.clone());
         if context.is_witness_declaration(&definition.name) {
             context.update_witness_scheme(&definition.name, universe_context.clone(), type_);
@@ -1124,15 +1120,7 @@ fn elaborate_module_rec(
     Ok((rec, vectors))
 }
 
-/// `rec` with its group stating whether it descends, beside the verdict it was read off.
-fn stating_descent(context: &mut Context, rec: RecItem) -> Result<(RecItem, Totality), Error> {
-    let verdict = group_totality(context, rec.group())?;
-    let group = rec.group().clone().stating(verdict.is_total());
-
-    Ok((rec.with_group(group), verdict))
-}
-
-/// Each member's vectors, read off its value as a `let`'s are off its body: the member is its group's projection, which the variance walk reads by the least fixpoint of the group's unfolding where the group terminates, read once for the group with nothing reduced ([`group_levels`]) for a member that answers no type; a group not known to terminate is read as written. Two instances of a member apart in a level only its parameters' types state are then one before either unfolds, as the certifier finds the two projections they unfold to.
+/// Each member's vectors, read off its value as a `let`'s are off its body: its value is its name, which the variance walk reads by the least fixpoint of the group's unfolding where the group terminates, read once for the group with nothing reduced ([`group_levels`]) for a member that answers no type; a group not known to terminate is read as written. Two instances of a member apart in a level only its parameters' types state are then one before either unfolds, as the certifier finds the two projections they unfold to.
 fn member_vectors(
     context: &mut Context,
     rec: &RecItem,
@@ -1413,7 +1401,7 @@ fn elaborate_members(
         }
     }
 
-    // A member is read through its slot, which reads through once every body is in and the group descends, as `elaborate_rec` states.
+    // Each member's name is defined as its slot while the bodies are checked, so a body reads a sibling through one. A slot reads through once every body is in and the recursion ends ([`Settling`]): a reading of a member parks on it until then, and waits for good where the recursion does not end.
     let mut slots = Vec::with_capacity(defs.len());
     let mut through = Vec::with_capacity(defs.len());
     for ((def, local), type_) in defs.iter().zip(locals).zip(&types) {

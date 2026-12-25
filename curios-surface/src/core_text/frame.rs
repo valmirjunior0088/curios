@@ -77,11 +77,7 @@ impl<'a, D: Rendered> Frame<'a, D> {
 
     /// A declaration as this render names it ([`Spelling::symbol`]): a witness by its identity where it is spelled so, and every other name as the path it is spelled by.
     pub fn global(&self, name: &Global) -> crate::Term<D> {
-        let spelled = self.spelling.symbol(name);
-        match name {
-            Global::Witness(id) if spelled == id.to_string() => core_form(CoreForm::Witness(*id)),
-            _ => word(spelled),
-        }
+        named(self.spelling, name)
     }
 
     /// A variable by the word its binder is printed under.
@@ -153,6 +149,15 @@ pub fn word<D: Rendered>(text: impl Into<String>) -> crate::Term<D> {
             Some(leave) => verbatim(leave, text),
             None => panic!("Curios/Core names `{text}`, which no reader reads as a name"),
         },
+    }
+}
+
+/// A declaration as `spelling` names it. See [`Frame::global`].
+pub fn named<D: Rendered>(spelling: &Spelling, name: &Global) -> crate::Term<D> {
+    let spelled = spelling.symbol(name);
+    match name {
+        Global::Witness(id) if spelled == id.to_string() => core_form(CoreForm::Witness(*id)),
+        _ => word(spelled),
     }
 }
 

@@ -265,7 +265,7 @@ fn a_solution_holding_a_call_of_a_recursive_function_names_the_function() {
         )),
         "{row}"
     );
-    assert!(!row.contains("node = Rec"), "{row}");
+    assert!(!row.contains("rec = "), "{row}");
 }
 
 /// A solution met against a projection off a local definition is that projection: `Eq/refl`'s implicit is solved to `p.a`, as the row states it, where reducing it opens the definition into the match `make`'s body is and projects off that, which a report would print and the certifier receive.

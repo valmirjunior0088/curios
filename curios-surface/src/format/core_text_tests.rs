@@ -25,16 +25,19 @@ fn core_formatted(text: &str) -> String {
 #[test]
 fn every_form_of_core_text_is_laid_out_by_the_programs_printer() {
     let written = "\
+#{rec = /Box}
 induct /Box(A: Type): pub Type
 | mk(x: A)
 end
-#{polarities = [Pos]}
-and induct /Crate(A: Type): pub Type
+#{rec = /Box, polarities = [Pos]}
+induct /Crate(A: Type): pub Type
 | crate(x: A)
 end
 struct /Pair(A: Type): pub Type { fst: A, snd: A }
-let /f : (n: #NatType) -> #NatType = (n: #NatType) => #NatAdd(n, 1)
-and /g : #NatType = /f(0);
+#{rec = /f}
+let /f : (n: #NatType) -> #NatType = (n: #NatType) => #NatAdd(n, 1);
+#{rec = /f}
+let /g : #NatType = /f(0);
 #{universe_context = {parameter_count = 1, constraints = [u + 1 <= w]}}
 let /p : #{level = u} Type = (#{universes = {levels = [u]}} /f)(2);
 test /held => 1;

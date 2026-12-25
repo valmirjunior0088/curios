@@ -51,18 +51,15 @@ impl<K: Eq + Hash, V: Clone> Lives<K, V> {
         }
     }
 
-    /// The remembered answer at `key` under `life`, with the binders it was read under where it was read off the scope: a question whose terms make it the declaration's is asked of the scope's answers as well.
+    /// The remembered answer at `key` under `life`, with the binders it was read under where it was read off the scope.
     fn get(&self, key: &K, life: Life) -> Option<(Option<Prefix>, V)> {
-        let standing = match life {
+        match life {
             Life::Declaration => self.declaration.get(key).map(|value| (None, value.clone())),
-            Life::Scope => None,
-        };
-
-        standing.or_else(|| {
-            self.scope
+            Life::Scope => self
+                .scope
                 .get(key)
-                .map(|(prefix, value)| (Some(*prefix), value.clone()))
-        })
+                .map(|(prefix, value)| (Some(*prefix), value.clone())),
+        }
     }
 
     /// Remember the answer at `key`, in the table [`Lives::get`] reads it from under the same `life`, read under the binders `prefix` holds.
@@ -128,11 +125,11 @@ pub trait Memo {
     /// Remember what classifying the stuck operation `term` found, for as long as what it read stands.
     fn store_classification(&mut self, term: Term, classification: Classification);
 
-    /// What a climb of `group` found, where it is remembered: `Some(None)` where the group's unfolding is not read.
-    fn held(&self, recursion: &RecursionAt) -> Option<Option<HeldHeads>>;
+    /// What a climb of `recursion` found, where it is remembered.
+    fn held(&self, recursion: &RecursionAt) -> Option<HeldHeads>;
 
     /// Remember what a climb of `recursion`, one naming no local and holding no metavariable, found, for the rest of the declaration.
-    fn store_held(&mut self, recursion: RecursionAt, held: Option<HeldHeads>);
+    fn store_held(&mut self, recursion: RecursionAt, held: HeldHeads);
 
     /// The remembered weak-head reduct of `term` at the given entry point, as plain reduction took it where `plain` and as a judgment's did otherwise.
     fn whnf(&self, term: &Term, forced: bool, plain: bool) -> Option<Term>;
@@ -196,7 +193,7 @@ pub trait Memo {
     /// Discard every remembered reduct, sort, type, check and verdict. Called wherever the budget is restored, which is what makes a hit on them free rather than order-dependent.
     fn begin_declaration(&mut self);
 
-    /// Discard what was read off the scope: the local-bearing reducts, the classifications the certifier's conversion classed, and the scoped sorts, types, checks and verdicts. Called wherever the set of case equations in force changes, or what an arm's restated ones settled to is forgotten; wherever a local is re-typed, by an arm or by the bracket that closes it; and wherever a group's members begin or cease to be read by value: what each is a function of, besides the definition store.
+    /// Discard what was read off the scope: the local-bearing reducts, the classifications the certifier's conversion classed, and the scoped sorts, types, checks and verdicts. Called wherever the set of case equations in force changes, or what an arm's restated ones settled to is forgotten; wherever a local is re-typed, by an arm or by the bracket that closes it; and wherever a recursion's members begin to be read by value in its bodies: what each is a function of, besides the definition store.
     fn begin_equations(&mut self);
 
     /// A settlement narrows the equations in force: the answers read off the scope under the ones it withholds are set aside, of the reductions it reaches — plain reduction's alone inside a span of it, since nothing else runs there, and every scoped table otherwise, as [`Memo::begin_equations`] reaches them — and the settlement starts from none.
@@ -240,8 +237,8 @@ pub struct Memos {
     /// What classifying each stuck operation found (`curios_analysis::Classification`), by the operation as reduction left it, for the stuck fold above it to extend rather than walk the operation again. One no conversion class entered reads the operation alone — its walk reduces nothing and asks nothing — so it lives the declaration, local-bearing as the operation is; one the certifier's conversion classed rests on what that question read, the equations in force and the types the locals stand at, as a local-bearing reduct does, and lives as long as they ([`Memos::begin_equations`]). Only a judgment's reduction takes a stuck fold again, so there is no table for plain reduction.
     classifications: HashMap<Term, Rc<Classification>>,
     classified: HashMap<Term, Rc<Classification>>,
-    /// What a climb of each recursive group found, the group naming no local and holding no metavariable, by the group as generalized (`curios_analysis::held_pairs`): plain reduction of such a group reads the definition store alone, as a local-free reduct does, and lives the declaration with them. Free on a hit, so two instances of a group compared again read the levels the first comparison climbed.
-    held: HashMap<RecursionAt, Option<HeldHeads>>,
+    /// What a climb of each recursion found, by the recursion at the levels it was generalized to, which name no local and hold no metavariable (`curios_analysis::held_pairs`): plain reduction of one reads the definition store alone, as a local-free reduct does, and lives the declaration with them. Free on a hit, so two instances of a recursion compared again read the levels the first comparison climbed.
+    held: HashMap<RecursionAt, HeldHeads>,
     /// The canonical node of each local-free key the declaration's tables file and ask by ([`Memos::key`]).
     keys: Sharing,
 }
@@ -291,11 +288,11 @@ impl Memo for Memos {
         table.insert(term, Rc::new(classification));
     }
 
-    fn held(&self, recursion: &RecursionAt) -> Option<Option<HeldHeads>> {
+    fn held(&self, recursion: &RecursionAt) -> Option<HeldHeads> {
         self.held.get(recursion).cloned()
     }
 
-    fn store_held(&mut self, recursion: RecursionAt, held: Option<HeldHeads>) {
+    fn store_held(&mut self, recursion: RecursionAt, held: HeldHeads) {
         self.held.insert(recursion, held);
     }
 

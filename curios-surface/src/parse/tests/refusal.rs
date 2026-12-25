@@ -260,22 +260,16 @@ fn a_refusal_stands_at_the_word_it_is_about() {
         assert!(error.format().contains(words), "{}", error.format());
     }
 
-    for (source, at, words) in [
-        (
-            "let f: #NatType = 1;\n",
-            "f",
-            "a declaration of Curios/Core is named by its absolute path",
-        ),
-        (
-            "let /f: #NatType = 1;\nand /g: #NatType = 2;\n",
-            "and",
-            "`and` joins a declaration to the group before it",
-        ),
-    ] {
-        let error = source.parse::<CoreFile>().unwrap_err();
-        assert_eq!(underlined(&error), at, "{source}\n{}", error.format());
-        assert!(error.format().contains(words), "{}", error.format());
-    }
+    let source = "let f: #NatType = 1;\n";
+    let error = source.parse::<CoreFile>().unwrap_err();
+    assert_eq!(underlined(&error), "f", "{source}\n{}", error.format());
+    assert!(
+        error
+            .format()
+            .contains("a declaration of Curios/Core is named by its absolute path"),
+        "{}",
+        error.format()
+    );
 }
 
 /// A family refused at a case's target has declared its name, so the item is kept under it, and what names the family is not refused for that.

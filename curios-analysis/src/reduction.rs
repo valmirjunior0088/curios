@@ -19,7 +19,7 @@ pub trait ReductionDriver: Reducer {
     fn force_rec(&mut self, term: Term) -> Result<Term, ReduceError>;
 }
 
-/// Unfold one folded recursive application. A reduction's loop does not call it: an eliminator and conversion do, where the folded call's result shape is demanded or is compared with a term of another shape. `None` where the application is of no folded call, of one whose group does not state that it descends, or of one applied to another number of arguments than it binds.
+/// Unfold one folded recursive application. A reduction's loop does not call it: an eliminator and conversion do, where the folded call's result shape is demanded or is compared with a term of another shape. `None` where the application is of no folded call, or of one applied to another number of arguments than it binds.
 pub fn unfold_rec_apply(
     driver: &mut impl ReductionDriver,
     apply: Apply,
@@ -31,10 +31,7 @@ pub fn unfold_rec_apply(
     // A member's name stands in plain reduction, so its body is what it unfolds to; a head of any other kind is reduced already.
     let body = match member_named(driver, &head) {
         Some(member) => {
-            let Some(body) = member.unfolding() else {
-                return Ok(None);
-            };
-            let body = driver.whnf(body)?;
+            let body = driver.whnf(member.unfolding())?;
 
             driver.force_rec(body)?
         }
@@ -80,7 +77,7 @@ pub fn unfold_rec_apply(
     Ok(Some(telescope.open(&refs)))
 }
 
-/// Unfold one folded call projected by a field: the call unfolded one step, and the field of the record it becomes. `None` where the projection is of no folded call, of one whose group does not state that it descends, or the step exposes no record that holds the field.
+/// Unfold one folded call projected by a field: the call unfolded one step, and the field of the record it becomes. `None` where the projection is of no folded call, or the step exposes no record that holds the field.
 pub fn unfold_rec_proj(
     driver: &mut impl ReductionDriver,
     proj: Proj,
@@ -89,10 +86,7 @@ pub fn unfold_rec_proj(
     let head = driver.whnf(head)?;
 
     let unfolded = match member_named(driver, &head) {
-        Some(member) => match member.unfolding() {
-            Some(body) => driver.whnf(body)?,
-            None => return Ok(None),
-        },
+        Some(member) => driver.whnf(member.unfolding())?,
         None => {
             let step = match Term::unwrap_or_clone(head) {
                 Subterm::Apply(inner) => recurse(|| unfold_rec_apply(driver, inner))?,

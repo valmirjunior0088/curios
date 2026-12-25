@@ -249,7 +249,7 @@ fn a_goals_type_is_read_forced() {
         declared(
             &mut certifier,
             &fill!(
-                "#{descends = true}\nlet /First${place}: Type = ${body}\nand /Second${place}: Type = {};",
+                "#{rec = /First${place}}\nlet /First${place}: Type = ${body};\n#{rec = /First${place}}\nlet /Second${place}: Type = {};",
                 place,
                 body
             ),

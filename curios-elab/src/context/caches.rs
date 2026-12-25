@@ -162,8 +162,8 @@ pub struct Caches {
     /// What classifying each stuck operation found (`curios_analysis::Classification`), by the operation as reduction left it, for the stuck fold above it to extend rather than walk the operation again. One no conversion class entered reads the operation alone — its walk reduces nothing and asks nothing — so it stands for the declaration and goes with every table at [`Caches::begin_declaration`]; one the elaborator's conversion classed rests on what that question read, as a judgment's reduct does, and goes wherever the reducts go. Only a judgment's reduction takes a stuck fold again, so there is no table for plain reduction.
     classifications: HashMap<Term, Rc<Classification>>,
     classified: HashMap<Term, Rc<Classification>>,
-    /// What a climb of each recursive group found, the group naming no local and holding no metavariable, by the group as generalized (`curios_analysis::held_pairs`): plain reduction of such a group reads the definitions alone, so it lives as a lasting reduct does, cleared with them.
-    held: HashMap<RecursionAt, Option<HeldHeads>>,
+    /// What a climb of each recursion found, by the recursion at the levels it was generalized to, which name no local and hold no metavariable (`curios_analysis::held_pairs`): plain reduction of one reads the definitions alone, so it lives as a lasting reduct does, cleared with them.
+    held: HashMap<RecursionAt, HeldHeads>,
     /// The sort of each type classified since the context was last written to — `sort_of_in`'s own answer, remembered so that a type whose graph shares a field is classified once per node where the walk alone classifies it once per path.
     ///
     /// **Valid for a quiet stretch, and that is as long as it needs to be.** A sort is derived by reduction and reads more besides: the type a local is assumed at, what a metavariable is solved to and has for a type, a declaration's sort, the levels the universe solver holds. Each of those changes by a stamped write, by a frame's exit — which closes binders and stamps nothing — or where a reduct is cleared, so the table is emptied at the first probe after either stamp has moved, wherever a frame is left, and wherever the reducts are. One classification does none of the three: it opens its binders beside the context rather than in it, which is why `sort_of_in` threads them, and it is the classification that is per path without the table.
@@ -478,13 +478,13 @@ impl Caches {
         );
     }
 
-    /// What a climb of `group` found, where it is remembered: `Some(None)` where the group's unfolding is not read.
-    pub fn held_kept(&self, recursion: &RecursionAt) -> Option<Option<HeldHeads>> {
+    /// What a climb of `recursion` found, where it is remembered.
+    pub fn held_kept(&self, recursion: &RecursionAt) -> Option<HeldHeads> {
         self.held.get(recursion).cloned()
     }
 
-    /// Remember what a climb of `group`, a group naming no local and holding no metavariable, found, for as long as the lasting reducts stand.
-    pub fn keep_held(&mut self, recursion: RecursionAt, held: Option<HeldHeads>) {
+    /// Remember what a climb of `recursion`, one naming no local and holding no metavariable, found, for as long as the lasting reducts stand.
+    pub fn keep_held(&mut self, recursion: RecursionAt, held: HeldHeads) {
         self.held.insert(recursion, held);
     }
 

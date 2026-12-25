@@ -264,6 +264,46 @@ fn a_stores_verdict_that_read_a_part_since_moved_is_passed_over() {
     );
 }
 
+/// A cabinet's verdict that compared two recursions whole is passed over where a sibling of a member it named has changed: `same` was filed where `f2` was `f1`, and written again beside a `g2` that answers otherwise it is judged, and refused, as a walk with no cabinet refuses it. Beside the recursions it was filed with it is accepted.
+#[test]
+fn a_stores_verdict_that_compared_two_recursions_is_passed_over_where_a_sibling_has_changed() {
+    let recursions = |zero: &str| fill!(TWO_RECURSIONS_OF_ONE_SHAPE, zero);
+    let module = |zero: &str| {
+        let recursions = recursions(zero);
+        core_text_module(&fill!(
+            "${recursions}${ONE_FUNCTION}",
+            recursions,
+            ONE_FUNCTION
+        ))
+    };
+    let filed = module("0");
+    let store = Shelf::filed(&filed, walked(&filed).certification());
+    let refused = |zero: &str| {
+        let baseline = core_text_module(&recursions(zero));
+        let certification = walked(&baseline).certification().clone();
+        let now = module(zero);
+        let place = Places::of(&now)
+            .place(&global("same"))
+            .expect("the module declares the name")
+            .item();
+        let identity = ItemRun::identity(&now.items[place]).expect("an item archives");
+        assert_eq!(
+            store.candidates(Facet::Judgment, &identity).len(),
+            1,
+            "the cabinet holds a verdict of the item",
+        );
+
+        walked_among(&now, &baseline, &certification, Some(&store))
+            .refusals()
+            .iter()
+            .map(|refusal| refusal.name)
+            .collect::<Vec<_>>()
+    };
+
+    assert_eq!(refused("0"), Vec::new());
+    assert_eq!(refused("1"), vec![Some(global("same"))]);
+}
+
 /// A cabinet's verdict that read a name nothing in scope holds is passed over: no part of that name can be held to what the record read, so `five`, written back, is judged as a walk with no cabinet judges it.
 #[test]
 fn a_stores_verdict_that_read_a_name_nothing_holds_is_passed_over() {
@@ -390,6 +430,80 @@ fn a_reader_of_a_moved_value_sort_is_judged_again() {
     );
 }
 
+/// Whoever is handed a member of a recursion is handed the recursion, so what a read of the member's body digests is the recursion whole: its members' names, types and bodies. What a read of its signature digests holds none of a sibling.
+#[test]
+fn a_read_of_a_members_body_digests_its_whole_recursion() {
+    let digest = |text: &str, body: bool| {
+        let definitions = core_text_module(text);
+        let places = Places::of(&definitions);
+
+        held_digest(
+            &definitions,
+            &places,
+            &global("f2"),
+            (Totality::Total, None, None, None),
+            body,
+        )
+        .expect("a member digests")
+        .expect("the module declares it")
+    };
+    let written = fill!(TWO_RECURSIONS_OF_ONE_SHAPE, zero = "0");
+    let siblings_body = fill!(TWO_RECURSIONS_OF_ONE_SHAPE, zero = "1");
+    let siblings_type = written.replace(
+        "let /g2: (n: #NatType)",
+        "let /g2: (n: ((T: Type) => T)(#NatType))",
+    );
+    let another_recursion = written.replace("let /g1: (n: #NatType)", "let /g1: (m: #NatType)");
+    assert_ne!(written, siblings_type);
+    assert_ne!(written, another_recursion);
+
+    for (text, moves) in [
+        (&siblings_body, true),
+        (&siblings_type, true),
+        (&another_recursion, false),
+    ] {
+        assert_eq!(
+            digest(text, true) != digest(&written, true),
+            moves,
+            "{text}"
+        );
+        assert_eq!(digest(text, false), digest(&written, false), "{text}");
+    }
+}
+
+/// A sibling under another name is another recursion, though the member's own body names no sibling: which names a recursion holds decides which call a stuck form of it is kept as.
+#[test]
+fn a_read_of_a_members_body_digests_its_siblings_names() {
+    let recursion = |sibling: &str| {
+        fill!(
+            r#"
+#{rec = /f}
+let /f: (n: #NatType) -> #NatType =
+    (n: #NatType) => #{goal = #NatType} match n | 0 => 0 | k + 1 => /f(k) end;
+#{rec = /f}
+let /${sibling}: (n: #NatType) -> #NatType =
+    (n: #NatType) => /f(n);
+"#,
+            sibling
+        )
+    };
+    let digest = |sibling: &str| {
+        let definitions = core_text_module(&recursion(sibling));
+        let places = Places::of(&definitions);
+
+        held_digest(
+            &definitions,
+            &places,
+            &global("f"),
+            (Totality::Total, None, None, None),
+            true,
+        )
+        .expect("a member digests")
+    };
+
+    assert_ne!(digest("g"), digest("h"));
+}
+
 /// The sort the walk states a definition's value inhabits ([`Answered::definitions`]), where it states one.
 fn stated_value_sort(rechecked: &Rechecked<Definitions>, name: &str) -> Option<Term> {
     let place = Places::of(rechecked.definitions())
@@ -448,7 +562,7 @@ fn a_later_walk_states_an_alias_the_sort_its_value_inhabits() {
 
 /// `Spin`, a group descending to `Nat`, `Kept`, a type over one of its values, and `slow`, whose type costs three thousand of its unfoldings to read.
 const A_TYPE_COSTLY_TO_READ: &str = r#"
-#{node = Rec, descends = true}
+#{rec = /Spin}
 let /Spin: (n: #NatType) -> Type =
     (n: #NatType) =>
         #{goal = Type}

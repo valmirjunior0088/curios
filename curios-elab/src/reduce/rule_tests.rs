@@ -119,11 +119,11 @@ fn a_stuck_form_is_walked_once_however_many_groups_its_chain_entered() {
                 label: member,
                 type_: type_.clone(),
                 body,
-            }])
-            .stating(true);
+            }]);
             hold(
                 &mut context,
                 &Recursion::new(Rc::from([passing(at)]), group),
+                true,
             );
         }
         context.assume(&tip, &nat_type);

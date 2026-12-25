@@ -14,8 +14,6 @@ pub enum Standing {
     Reserved,
     /// A word at an item's head, and a name anywhere else.
     ItemHead,
-    /// A word between the members of a group, and a name anywhere else.
-    GroupJoin,
     /// A sort where a term stands, so it names no binder, which only a term reads; a path segment or a field's label elsewhere.
     Sort,
 }
@@ -77,7 +75,6 @@ keywords! {
     Concept => "concept", ItemHead, Keyword;
     Satisfy => "satisfy", ItemHead, Keyword;
     Test => "test", ItemHead, Keyword;
-    And => "and", GroupJoin, Keyword;
     Type => "Type", Sort, Sort;
     Prop => "Prop", Sort, Sort;
     Sort => "Sort", Sort, Sort;

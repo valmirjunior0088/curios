@@ -51,9 +51,6 @@ pub trait Grammar: Dialect {
     /// Whether a `use` member is written with the word its binder is read by: in Curios/Core, where a witness binder is a variable, and not in a program, where resolution reaches it.
     const NAMES_WITNESSES: bool;
 
-    /// Whether `and` joins a definition to the one before it: in Curios/Core, and not in a program, where it is a name as any other.
-    const JOINS: bool;
-
     /// An operand only this dialect writes, a call chain and all.
     fn parse_form<'a>(state: ParserState<'a>) -> Parsed<'a, Term<Self>>;
 
@@ -63,7 +60,7 @@ pub trait Grammar: Dialect {
     /// The sort a nominal declaration's head lands in.
     fn parse_result_sort<'a>(state: ParserState<'a>) -> Parsed<'a, Term<Self>>;
 
-    /// What a decorator states before a declaration's word, before a group's `and`, or before a case.
+    /// What a decorator states before a declaration's word, or before a case.
     fn parse_fields<'a>(state: ParserState<'a>) -> Parsed<'a, Self::Fields>;
 
     /// A pattern only this dialect writes, and none in a program.
@@ -78,8 +75,6 @@ pub trait Grammar: Dialect {
 
 impl Grammar for Program {
     const NAMES_WITNESSES: bool = false;
-
-    const JOINS: bool = false;
 
     fn parse_form<'a>(state: ParserState<'a>) -> Parsed<'a, Term> {
         fail("a program writes no form of Curios/Core").parse(state)
@@ -578,7 +573,7 @@ fn parse_qualified_name<'a>(state: ParserState<'a>) -> Parsed<'a, Name> {
         .parse(state)
 }
 
-// The word is read *raw* and the whitespace after it consumed only once it matched, so a mismatch is reported against the word rather than wherever that whitespace ended — which for a line-final keyword is the next line, or past the end of the file. `end` and `and` are habitually written line-final, so reading the whitespace first would put a misspelled one's caret on the innocent declaration below it. `parse_top_item` reads its head raw for the same reason.
+// The word is read *raw* and the whitespace after it consumed only once it matched, so a mismatch is reported against the word rather than wherever that whitespace ended — which for a line-final keyword is the next line, or past the end of the file. `end` is habitually written line-final, so reading the whitespace first would put a misspelled one's caret on the innocent declaration below it. `parse_top_item` reads its head raw for the same reason.
 //
 // Commitment is unchanged: `parse_identifier_raw` rejects an empty run, so a mismatch has consumed at least one character and stays fatal past the choice point, while the empty case fails *at* the choice point either way.
 //

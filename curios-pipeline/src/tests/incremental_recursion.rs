@@ -161,6 +161,26 @@ fn pair_of(unit: &Unit) -> *const RecMemberScopes {
         .expect("the unit holds the pair as one recursion")
 }
 
+/// A sibling renamed is another recursion to whoever reads the member beside it, though its own text names no sibling: `measured` reads `T` alone, and what `T` answers names the sibling.
+#[test]
+fn a_renamed_sibling_reaches_what_reads_the_member_beside_it() {
+    let text = |sibling: &str| {
+        fill!(
+            "use /std/{Nat, List}
+
+pub let T(n: Nat) -> Type => match n | 0 => Nat | k + 1 => List(${sibling}(k)) end;
+
+pub let ${sibling}(n: Nat) -> Type => match n | 0 => Nat | k + 1 => List(T(k)) end;
+
+pub let measured(n: Nat, x: T(n + 1)) -> Nat => List/length(x);
+",
+            sibling
+        )
+    };
+
+    answers_alike_over_each_other(&[("U", text("U")), ("V", text("V"))]);
+}
+
 /// An edit beside a recursion keeps the item the baseline holds, and one inside it makes the item again.
 #[test]
 fn an_edit_beside_a_recursion_keeps_it() {

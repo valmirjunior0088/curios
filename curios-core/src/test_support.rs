@@ -17,10 +17,9 @@ use {
     },
 };
 
-/// The recursion of `members`, declared under names of `module` as their labels hint them and stating that it descends where `descends`, as elaboration writes one whose recursion does; and `tail` with each member's label read as its name. What a fixture that unfolds a member is built with: the names mean something once its checker holds the recursion.
+/// The recursion of `members`, declared under names of `module` as their labels hint them and `tail` with each member's label read as its name. What a fixture that unfolds a member is built with: the names mean something once its checker holds the recursion, as one that ends.
 pub fn recursing(
     module: &str,
-    descends: bool,
     members: impl IntoIterator<Item = RecMember<Free, Term>>,
     tail: impl Into<Term>,
 ) -> (Recursion, Term) {
@@ -41,7 +40,7 @@ pub fn recursing(
         .zip(names.iter())
         .map(|(member, name)| (member.label, Term::instance(*name, Universes::default())))
         .collect::<Vec<_>>();
-    let recursion = Recursion::new(names, RecGroup::closing(members).stating(descends));
+    let recursion = Recursion::new(names, RecGroup::closing(members));
 
     (recursion, tail.into().substitute(&named))
 }

@@ -278,7 +278,7 @@ fn a_binder_set_is_not_opened_at_a_count_the_term_supplied() {
         (
             "a recursive application short of its binders",
             r#"
-#{node = Rec, descends = true}
+#{rec = /f}
 let /f: (a: #NatType, b: #NatType) -> Type = (a2: #NatType, b2: #NatType) => #NatType;
 let /held: /f(3) =
     3;

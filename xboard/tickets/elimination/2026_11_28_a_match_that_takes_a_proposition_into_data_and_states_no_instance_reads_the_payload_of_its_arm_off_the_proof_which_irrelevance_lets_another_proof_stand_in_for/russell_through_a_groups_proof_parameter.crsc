@@ -7,7 +7,7 @@ induct /TEq: (a: #{level = u} Type, b: #{level = u} Type) -> pub #{level = u + 1
 | trefl(@c: #{level = u} Type): (c, c)
 end
 
-#{universe_context = {parameter_count = 2, constraints = [u + 1 <= v]}, node = Rec, descends = true}
+#{rec = /g, universe_context = {parameter_count = 2, constraints = [u + 1 <= v]}}
 let /g: (
     q:
         #{node = InductType, universes = {levels = [v]}}

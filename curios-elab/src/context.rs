@@ -710,15 +710,6 @@ impl<'s> Context<'s> {
                 .is_some_and(curios_core::Totality::is_unfounded)
         };
         match item {
-            Item::Let(definition) => {
-                if unfounded(self, &definition.name) {
-                    self.withhold_published(&definition.name, &definition.kind);
-                    // The sort a value inhabits goes with the value, as a proof's does (`curios_core::Definition::published`).
-                    self.typing
-                        .program
-                        .record_definition_value_sort(&definition.name, None);
-                }
-            }
             Item::Rec(rec) => {
                 for definition in rec.exports() {
                     if unfounded(self, &definition.name) {
@@ -726,7 +717,7 @@ impl<'s> Context<'s> {
                     }
                 }
             }
-            Item::Nominal(_) => {}
+            Item::Let(_) | Item::Nominal(_) => {}
         }
     }
 

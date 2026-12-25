@@ -62,10 +62,10 @@
       "match": "/(?:[\\p{L}\\p{N}_]+/)*witness~(?:[0-9]+|/[\\p{L}\\p{N}_]+(?:/[\\p{L}\\p{N}_]+)*\\([^)]*\\)(?:#[0-9]+)?)"
     },
     "declaration": {
-      "comment": "A declaration named by its absolute path, after its keyword or the `and` that joins it to a group; a witness's name, which runs on past `witness~`, is the witness pattern's.",
+      "comment": "A declaration named by its absolute path, after its keyword; a witness's name, which runs on past `witness~`, is the witness pattern's.",
       "patterns": [
         {
-          "match": "\\b(induct|struct|and\\s+induct|and\\s+struct)\\s+(/(?:[\\p{L}\\p{N}_]+/)*)([\\p{L}\\p{N}_]+)(?![~/\\p{L}\\p{N}_])",
+          "match": "\\b(induct|struct)\\s+(/(?:[\\p{L}\\p{N}_]+/)*)([\\p{L}\\p{N}_]+)(?![~/\\p{L}\\p{N}_])",
           "captures": {
             "1": {
               "name": "keyword.control.curios"
@@ -88,7 +88,7 @@
           }
         },
         {
-          "match": "\\b(concept|and\\s+concept)\\s+(/(?:[\\p{L}\\p{N}_]+/)*)([\\p{L}\\p{N}_]+)(?![~/\\p{L}\\p{N}_])",
+          "match": "\\b(concept)\\s+(/(?:[\\p{L}\\p{N}_]+/)*)([\\p{L}\\p{N}_]+)(?![~/\\p{L}\\p{N}_])",
           "captures": {
             "1": {
               "name": "keyword.control.curios"
@@ -111,7 +111,7 @@
           }
         },
         {
-          "match": "\\b(let|foreign|test|and)\\s+(/(?:[\\p{L}\\p{N}_]+/)*)([\\p{L}\\p{N}_]+)(?![~/\\p{L}\\p{N}_])",
+          "match": "\\b(let|foreign|test)\\s+(/(?:[\\p{L}\\p{N}_]+/)*)([\\p{L}\\p{N}_]+)(?![~/\\p{L}\\p{N}_])",
           "captures": {
             "1": {
               "name": "keyword.control.curios"
@@ -224,14 +224,6 @@
         {
           "name": "keyword.other.curios",
           "match": "(?<![\\w/])(concept)(?=\\s)"
-        },
-        {
-          "match": "(?<![\\w/.])(and)(?=\\s+(?:[\\p{L}\\p{N}_]+\\s*[(:]|\\())",
-          "captures": {
-            "1": {
-              "name": "keyword.control.curios"
-            }
-          }
         }
       ]
     },

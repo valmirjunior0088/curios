@@ -443,7 +443,7 @@ let /lowered: #{level = 1} Type =
 
 /// `Held@{u}(n)`'s payload is a group's member applied to the family's parameter, a recursion stuck on `n` whose base case is `Type u`, so the level reaches the payload only through a group no reduction opens; `Lied` is the same family carrying that level as irrelevant; `Dropped@{u}(n)`'s group states `u` in its member's type and its body is `#NatType`. `lowered` claims a `Held` at level 1 one at level 0, and `moved` a `Dropped`.
 const LEVELS_A_GROUP_HOLDS: &str = r#"
-#{universe_context = {parameter_count = 1}, node = Rec, descends = true}
+#{rec = /m, universe_context = {parameter_count = 1}}
 let /m: (k: #NatType) -> #{level = u + 1} Type =
     (k: #NatType) =>
         #{goal = #{level = u + 1} Type}
@@ -459,7 +459,7 @@ induct /Held(n: #NatType): pub #{level = u + 2} Type
 | held(
     x: (#{universes = {levels = [u]}} /m)(n))
 end
-#{universe_context = {parameter_count = 1}, node = Rec, descends = true}
+#{rec = /lied_m, universe_context = {parameter_count = 1}}
 let /lied_m: (k: #NatType) -> #{level = u + 1} Type =
     (k: #NatType) =>
         #{goal = #{level = u + 1} Type}
@@ -475,7 +475,7 @@ induct /Lied(n: #NatType): pub #{level = u + 2} Type
 | lied(
     x: (#{universes = {levels = [u]}} /lied_m)(n))
 end
-#{universe_context = {parameter_count = 1}, node = Rec, descends = true}
+#{rec = /dropped_m, universe_context = {parameter_count = 1}}
 let /dropped_m: (k: #NatType) -> #{level = u + 1} Type =
     (k: #NatType) =>
         #NatType;
@@ -519,7 +519,7 @@ fn stuck_tail(variances: &[&str], sort: &str, arm: &str) -> String {
     let carried = carried(variances);
     fill!(
         r#"
-#{universe_context = {parameter_count = 1}, node = Rec, descends = true}
+#{rec = /m, universe_context = {parameter_count = 1}}
 let /m: (B: #{level = u} Type, k: #NatType) -> Type =
     (B: #{level = u} Type, k: #NatType) =>
         #{goal = Type}
@@ -570,7 +570,7 @@ fn a_level_a_block_whose_tail_is_stuck_does_not_hold_is_irrelevant() {
 
 /// `f.{u, v}(A : Type v, n : Nat) : Type (u + 1)` is a group's member applied, a recursion stuck on `n` whose zero arm answers `Type u` and which states `v` only in its parameter's type, which no unfolding holds; `same` checks a value of one instance at another apart in `v` alone, and `held` at one apart in `u`, at two ground levels.
 const A_GROUP_AT_TWO_INSTANCES: &str = r#"
-#{universe_context = {parameter_count = 2}, node = Rec, descends = true}
+#{rec = /m, universe_context = {parameter_count = 2}}
 let /m: (B: #{level = v} Type, k: #NatType) -> #{level = u + 1} Type =
     (B: #{level = v} Type, k: #NatType) =>
         #{goal = #{level = u + 1} Type}
@@ -681,12 +681,13 @@ end
 let /Pick: #{level = u + 1} Type =
     #{level = u} Type;
 
-#{universe_context = {parameter_count = 2, constraints = [v + 2 <= u]}, descends = true}
+#{rec = /sibling_a, universe_context = {parameter_count = 2, constraints = [v + 2 <= u]}}
 let /sibling_a: (k: #NatType) -> #{level = u} Type =
     (k2: #NatType) =>
         #{goal = #{level = u} Type}
-        match k2 | 0 => #NatType | s + 1 => (#{universes = {levels = [u, v]}} /sibling_b)(s) end
-and /sibling_b: (k3: #NatType) -> #{level = u} Type =
+        match k2 | 0 => #NatType | s + 1 => (#{universes = {levels = [u, v]}} /sibling_b)(s) end;
+#{rec = /sibling_a, universe_context = {parameter_count = 2, constraints = [v + 2 <= u]}}
+let /sibling_b: (k3: #NatType) -> #{level = u} Type =
     (k4: #NatType) =>
         #{goal = #{level = u} Type}
         match k4 | 0 => #{level = v} Type | s2 + 1 => (#{universes = {levels = [u, v]}} /sibling_a)(s2) end;
@@ -695,7 +696,7 @@ let /by_sibling: (n: #NatType) -> #{level = u} Type =
     (n: #NatType) =>
         (#{universes = {levels = [u, v]}} /sibling_a)(n);
 
-#{universe_context = {parameter_count = 2, constraints = [v + 2 <= u]}, node = Rec, descends = true}
+#{rec = /by_argument_from, universe_context = {parameter_count = 2, constraints = [v + 2 <= u]}}
 let /by_argument_from: (T: #{level = v + 1} Type, k: #NatType) -> #{level = u} Type =
     (T: #{level = v + 1} Type, k: #NatType) =>
         #{goal = #{level = u} Type}
@@ -708,7 +709,7 @@ let /by_argument: (n: #NatType) -> #{level = u} Type =
     (n: #NatType) =>
         (#{universes = {levels = [u, v]}} /by_argument_from)(#NatType, n);
 
-#{universe_context = {parameter_count = 2, constraints = [v + 2 <= u]}, node = Rec, descends = true}
+#{rec = /by_nested_inner, universe_context = {parameter_count = 2, constraints = [v + 2 <= u]}}
 let /by_nested_inner: (l: #NatType) -> #{level = u} Type =
     (l: #NatType) =>
         #{goal = #{level = u} Type}
@@ -716,7 +717,7 @@ let /by_nested_inner: (l: #NatType) -> #{level = u} Type =
         | 0 => #{level = v} Type
         | h + 1 => (#{universes = {levels = [u, v]}} /by_nested_inner)(h)
         end;
-#{universe_context = {parameter_count = 2, constraints = [v + 2 <= u]}, node = Rec, descends = true}
+#{rec = /by_nested_from, universe_context = {parameter_count = 2, constraints = [v + 2 <= u]}}
 let /by_nested_from: (k: #NatType) -> #{level = u} Type =
     (k: #NatType) =>
         #{goal = #{level = u} Type}
@@ -730,7 +731,7 @@ let /by_nested: (n: #NatType) -> #{level = u} Type =
     (n: #NatType) =>
         (#{universes = {levels = [u, v]}} /by_nested_from)(n);
 
-#{universe_context = {parameter_count = 2, constraints = [v + 2 <= u]}, node = Rec, descends = true}
+#{rec = /by_family_from, universe_context = {parameter_count = 2, constraints = [v + 2 <= u]}}
 let /by_family_from: (k: #NatType) -> #{level = u} Type =
     (k: #NatType) =>
         #{goal = #{level = u} Type}
@@ -743,7 +744,7 @@ let /by_family: (n: #NatType) -> #{level = u} Type =
     (n: #NatType) =>
         (#{universes = {levels = [u, v]}} /by_family_from)(n);
 
-#{universe_context = {parameter_count = 2, constraints = [v + 2 <= u]}, node = Rec, descends = true}
+#{rec = /by_value_from, universe_context = {parameter_count = 2, constraints = [v + 2 <= u]}}
 let /by_value_from: (k: #NatType) -> #{level = u} Type =
     (k: #NatType) =>
         #{goal = #{level = u} Type}
@@ -756,7 +757,7 @@ let /by_value: (n: #NatType) -> #{level = u} Type =
     (n: #NatType) =>
         (#{universes = {levels = [u, v]}} /by_value_from)(n);
 
-#{universe_context = {parameter_count = 2, constraints = [v + 2 <= u]}, node = Rec, descends = true}
+#{rec = /by_definition_from, universe_context = {parameter_count = 2, constraints = [v + 2 <= u]}}
 let /by_definition_from: (k: #NatType) -> #{level = u} Type =
     (k: #NatType) =>
         #{goal = #{level = u} Type}
@@ -831,7 +832,7 @@ induct /Box: pub #{level = u + 1} Type
 | box(T: #{level = u} Type)
 end
 
-#{universe_context = {parameter_count = 2, constraints = [u + 2 <= v]}, node = Rec, descends = true}
+#{rec = /m, universe_context = {parameter_count = 2, constraints = [u + 2 <= v]}}
 let /m: (j: #NatType) -> #{level = v} Type = (j: #NatType) => #{goal = #{level = v} Type} match j | 0 => #{node = InductType, universes = {levels = [u]}} /Box() | i + 1 => (#{universes = {levels = [u, v]}} /m)(i) end;
 
 #{universe_context = {parameter_count = 2, constraints = [u + 2 <= v]}}
@@ -857,7 +858,7 @@ induct /Is(k: #NatType): pub Type
 | yes()
 end
 
-#{universe_context = {parameter_count = 1}, node = Rec}
+#{rec = /m, universe_context = {parameter_count = 1}}
 let /m: (B: #{level = u} Type, k: #NatType) -> #NatType = (B: #{level = u} Type, k: #NatType) => (#{universes = {levels = [u]}} /m)(B, k);
 
 let /same : (n: #NatType, p: #{node = InductType} /Is((#{universes = {levels = [0]}} /m)(#NatType, n))) -> #{node = InductType} /Is((#{universes = {levels = [1]}} /m)(#NatType, n)) =
@@ -899,7 +900,7 @@ let /g: (b: #BoolType) -> #{node = InductType, universes = {levels = [5]}} /Wrap
         | true => #{node = Variant, universes = {levels = [5]}} /Wrap/wrap(#{level = u} Type)
         end;
 
-#{universe_context = {parameter_count = 1, constraints = [u + 1 <= 5]}, node = Rec, descends = true}
+#{rec = /m, universe_context = {parameter_count = 1, constraints = [u + 1 <= 5]}}
 let /m: (x: #BoolType, k: #NatType) -> #{level = 5} Type =
     (x: #BoolType, k: #NatType) =>
         #{goal = #{level = 5} Type, cases = {family = /Wrap}}

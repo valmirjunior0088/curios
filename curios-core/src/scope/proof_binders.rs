@@ -352,7 +352,7 @@ impl RecGroup {
             .collect();
 
         match changed {
-            true => RecGroup::from_scopes(members, self.descends()),
+            true => RecGroup::from_scopes(members),
             false => self.clone(),
         }
     }

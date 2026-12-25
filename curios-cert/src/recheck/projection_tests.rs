@@ -12,7 +12,7 @@ induct /Bad: pub Prop
 | c(r: #{node = StructType} /Fn())
 end
 
-#{node = Rec, descends = true}
+#{rec = /bad}
 let /bad: (b: #{node = InductType} /Bad()) -> /std/Bool/False =
     (b2: #{node = InductType} /Bad()) =>
         #{goal = /std/Bool/False, cases = {family = /Bad}}
@@ -39,7 +39,7 @@ fn a_field_applied_at_its_holders_family_is_not_below_the_holder() {
     assert!(
         refuses(&verdicts, Some("bad"), |error| matches!(
             error,
-            Error::StatesDescent { .. }
+            Error::NoValue { .. }
         )),
         "a recursion on what a field applied returns was graded below the record holding it: {verdicts:?}",
     );

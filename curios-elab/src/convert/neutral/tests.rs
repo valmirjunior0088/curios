@@ -76,9 +76,12 @@ fn a_slot_of_a_recursive_members_call_is_typed() {
         label: member,
         type_,
         body,
-    }])
-    .stating(true);
-    hold(&mut context, &Recursion::new(Rc::from([pairs]), group));
+    }]);
+    hold(
+        &mut context,
+        &Recursion::new(Rc::from([pairs]), group),
+        true,
+    );
     let mut opened = Opened::default();
     opened.push(
         x,

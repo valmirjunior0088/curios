@@ -278,7 +278,7 @@ fn a_parameter_a_sort_left_to_a_caller_would_uncover_is_read_where_the_arm_puts_
     );
 }
 
-// A field whose type a self-calling type-level `rec` computes. The walk forces the `rec` head, reads the stuck `match` it exposes through its arms, descends into the arm holding the recursive call, opens that arm against a fresh binder — and forces the same node again, one level deeper, forever. `RecGroup::member_body` substitutes `Term::rec_proj` for every recursive occurrence, so each unfolding hands the walk a structurally identical group; nothing but a guard keyed on that group stops the descent, and `unfolded` cannot be it because an inline group has no name to key on.
+// A field whose type a self-calling type-level recursion computes. The walk forces the call, reads the stuck `match` it exposes through its arms, descends into the arm holding the recursive call, opens that arm against a fresh binder — and forces the same node again, one level deeper, forever. A member's body calls the recursion by its name, so each unfolding hands the walk another call of the one it is in, and nothing but a guard keyed on the recursion stops the descent.
 #[test]
 fn a_field_type_a_self_calling_rec_computes_is_admitted() {
     let source = r#"

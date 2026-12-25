@@ -151,7 +151,7 @@ fn a_slot_of_a_recursive_members_call_is_typed() {
         declared(
             &mut certifier,
             &fill!(
-                "#{node = Rec, descends = true}\nlet /${name}: (n: #NatType) -> Type = (n: #NatType) => #{goal = Type} match n | 0 => ${former} | pred + 1 => /${name}(pred) end;",
+                "#{rec = /${name}}\nlet /${name}: (n: #NatType) -> Type = (n: #NatType) => #{goal = Type} match n | 0 => ${former} | pred + 1 => /${name}(pred) end;",
                 name,
                 former
             ),
@@ -286,7 +286,7 @@ fn an_application_of_a_declaration_into_a_computed_prop_is_a_proposition_unreduc
     declared(&mut certifier, BASES);
     declared(
         &mut certifier,
-        "#{node = Rec, descends = true}\nlet /L: (n: #NatType) -> #{level = 1} Type = (n: #NatType) => #{goal = #{level = 1} Type} match n | 0 => Prop | pred + 1 => /L(pred) end;",
+        "#{rec = /L}\nlet /L: (n: #NatType) -> #{level = 1} Type = (n: #NatType) => #{goal = #{level = 1} Type} match n | 0 => Prop | pred + 1 => /L(pred) end;",
     );
     declared(
         &mut certifier,
@@ -350,10 +350,7 @@ fn a_tower_of_negations_is_classified_on_the_default_stack() {
 #[test]
 fn a_type_that_unfolds_to_a_list_of_itself_runs_the_budget_out() {
     let mut certifier = certifier();
-    declared(
-        &mut certifier,
-        "#{node = Rec, descends = true}\nlet /B: Type = #ListType(/B);",
-    );
+    declared(&mut certifier, "#{rec = /B}\nlet /B: Type = #ListType(/B);");
 
     assert!(matches!(
         Sort::of(&mut certifier, &term("/B")),

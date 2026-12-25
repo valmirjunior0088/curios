@@ -204,7 +204,7 @@ induct /Vouched: pub Prop
 | qed(u: {})
 end
 
-#{node = Rec, descends = true}
+#{rec = /lemma}
 let /lemma: #{node = InductType} /Vouched() =
     #{node = Variant} /Vouched/qed(());
 
@@ -214,7 +214,7 @@ let /corollary: #{node = InductType} /Vouched() =
 
 /// The group of one member `lemma : Nat = 2`, marked a proof.
 const A_GROUP_MARKED_A_PROOF_AT_NAT: &str = r#"
-#{node = Rec, descends = true, proof = true}
+#{rec = /lemma, proof = true}
 let /lemma: #NatType =
     2;
 "#;
@@ -334,12 +334,12 @@ struct /Kept: pub Type {
         #{node = InductType}
         /std/Bool/True()
 }
-#{node = Rec}
+#{rec = /spin}
 let /spin : (u: {}) ->
     #{node = StructType}
     /Box() =
     (u: {}) => /spin(u);
-#{node = Rec}
+#{rec = /decide}
 let /decide : (u: {}) -> #BoolType =
     (u: {}) => /decide(u);
 induct /Wit: pub Type
@@ -506,7 +506,7 @@ induct /Accessible(
 end
 let /R : (y: #NatType, x: #NatType) -> Prop =
     (y: #NatType, x: #NatType) => /std/Bool/Holds(#NatLe(#NatAdd(x, 1), y));
-#{node = Rec, descends = true}
+#{rec = /f}
 let /f : (
     n: #NatType,
     lt: (k: #NatType) -> /std/Bool/Holds(#NatLe(#NatAdd(k, 1), #NatAdd(k, 1))),
@@ -561,7 +561,7 @@ end
 
 /// A dictionary whose method calls the dictionary's own: a group of one data member that does not descend.
 const A_DICTIONARY_CALLING_ITSELF: &str = r#"
-#{node = Rec}
+#{rec = /w}
 let /w :
     #{node = StructType}
     /Top(#NatType) =
@@ -575,13 +575,14 @@ let /w :
 
 /// [`A_DICTIONARY_CALLING_ITSELF`] beside a natural of its group that hands a proof of `True` read off the dictionary to a function.
 const A_SIBLING_READING_THE_DICTIONARY: &str = r#"
-#{node = Rec}
+#{rec = /n}
 let /n : #NatType =
     ((p:
         #{node = InductType}
         /std/Bool/True()) => 0)((#{field = Struct(/Top, 0)}
-    /w.0)(0))
-and /w :
+    /w.0)(0));
+#{rec = /n}
+let /w :
     #{node = StructType}
     /Top(#NatType) =
     /Top(#NatType) {
@@ -594,11 +595,12 @@ and /w :
 
 /// A data member that does not descend, and a sibling whose type reads it, a function taking an index of the loop's answer.
 const A_SIGNATURE_READING_ITS_SIBLING: &str = r#"
-#{node = Rec}
+#{rec = /d}
 let /d : (n: #NatType) -> #NatType =
     (n: #NatType) =>
-        /d(n)
-and /v :
+        /d(n);
+#{rec = /d}
+let /v :
     (i:
         #{node = InductType}
         /Index()(/d(0))) -> #NatType =
@@ -641,9 +643,10 @@ induct /E(a: #NatType): (#NatType) -> pub Prop
 | refl(): (a)
 end
 
-#{node = Rec}
-let /f: (m: #NatType) -> #NatType = (m: #NatType) => #NatAdd(/f(m), 1)
-and /h: (p: ${parameter}) -> #NatType = (p: ${parameter}) => 0;
+#{rec = /f}
+let /f: (m: #NatType) -> #NatType = (m: #NatType) => #NatAdd(/f(m), 1);
+#{rec = /f}
+let /h: (p: ${parameter}) -> #NatType = (p: ${parameter}) => 0;
 /std/Bool/False
 "#;
 
@@ -681,7 +684,7 @@ const AN_ERASED_HALF_UNDER_EACH_ARM: &str = r#"
 let /T: (b: #BoolType) -> #{level = 1} Type =
     (b2: #BoolType) => #{goal = #{level = 1} Type} match b2 | false => #NatType | true => Type end;
 
-#{node = Rec}
+#{rec = /d}
 let /d: (g: (x: #NatType) -> #BoolType, n: #NatType) -> #NatType =
     (g2: (x: #NatType) -> #BoolType, n2: #NatType) =>
         #{goal = #NatType}
@@ -698,8 +701,9 @@ let /d: (g: (x: #NatType) -> #BoolType, n: #NatType) -> #NatType =
                 | k + 1 => #NatType
                 end;
             1
-        end
-and /l: (m: #NatType) -> #NatType = (m2: #NatType) => /l(m2);
+        end;
+#{rec = /d}
+let /l: (m: #NatType) -> #NatType = (m2: #NatType) => /l(m2);
 "#;
 
 // A position's erased half is remembered by its one door (`erased_half`) under the equations in force where it was classified, and goes where they do: the `true` arm classifies `T(g(n))` again, as a sort, and its term, a type reaching a recursion that does not descend, is refused by type totality, with the memos on as off. Answered from the `false` arm, the term would be classified relevant and pass unconstrained.

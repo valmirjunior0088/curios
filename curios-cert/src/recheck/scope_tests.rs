@@ -212,9 +212,11 @@ fn a_definition_under_a_name_the_environment_declares_a_family_by_is_refused() {
 
 /// One group of two constants, `shadowed` and `fresh`: the first under a name [`JUDGED_ENVIRONMENT`] holds, the second under none.
 const GROUP_HELD_IN_PART: &str = r#"
+#{rec = /shadowed}
 let /shadowed: #NatType =
-    0
-and /fresh: #NatType =
+    0;
+#{rec = /shadowed}
+let /fresh: #NatType =
     0;
 "#;
 
@@ -261,9 +263,11 @@ let /p: Prop =
 
 /// One group of two constants, both named `shadowed`.
 const A_GROUP_NAMING_A_MEMBER_TWICE: &str = r#"
+#{rec = /shadowed}
 let /shadowed: #NatType =
-    0
-and /shadowed: #NatType =
+    0;
+#{rec = /shadowed}
+let /shadowed: #NatType =
     0;
 "#;
 

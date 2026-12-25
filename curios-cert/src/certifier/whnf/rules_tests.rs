@@ -256,7 +256,7 @@ fn a_recursive_application_stays_folded_until_forced() {
     let mut certifier = certifier();
     declared(
         &mut certifier,
-        "#{node = Rec, descends = true}\nlet /countdown: (n: #NatType) -> #NatType = (n: #NatType) => #{goal = #NatType} match n | 0 => 0 | pred + 1 => /countdown(pred) end;",
+        "#{rec = /countdown}\nlet /countdown: (n: #NatType) -> #NatType = (n: #NatType) => #{goal = #NatType} match n | 0 => 0 | pred + 1 => /countdown(pred) end;",
     );
 
     for call in ["/countdown(x)", "/countdown(3)"] {
@@ -276,7 +276,7 @@ fn a_recursive_call_applied_past_its_parameters_unfolds_when_forced() {
     let mut certifier = certifier();
     declared(
         &mut certifier,
-        "#{node = Rec, descends = true}\nlet /f: (n: #NatType) -> (x: #NatType) -> #NatType = (n: #NatType) => #{goal = (x: #NatType) -> #NatType} match n | 0 => (x: #NatType) => x | pred + 1 => (x: #NatType) => /f(pred)(x) end;",
+        "#{rec = /f}\nlet /f: (n: #NatType) -> (x: #NatType) -> #NatType = (n: #NatType) => #{goal = (x: #NatType) -> #NatType} match n | 0 => (x: #NatType) => x | pred + 1 => (x: #NatType) => /f(pred)(x) end;",
     );
     let [y, applied] = under(&mut certifier, "y: #NatType", "y, /f(2)(y)");
 

@@ -72,7 +72,7 @@ fn a_registry_index_target_of_a_real_term_is_accepted() {
 fn a_partial_proof_in_a_registry_index_target_is_refused() {
     let verdicts = text_refusals(&fill!(
         INDEXED_BY_PROOF,
-        node = "#{node = Rec}\n",
+        node = "#{rec = /p}\n",
         proof = "/p"
     ));
 
@@ -132,7 +132,7 @@ induct /Held: pub Prop
 | qed()
 end
 
-#{node = Rec}
+#{rec = /spin}
 let /spin: (n: #NatType) -> #{node = InductType} /Held() = (n: #NatType) => /spin(n);
 "#;
 

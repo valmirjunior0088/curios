@@ -512,7 +512,7 @@ impl Solutions {
 
     /// The member name a *filled* recursive slot stands for, which is what substitution must put in its place.
     ///
-    /// Only once filled. While a slot is unsolved it is deliberately a blocking dependency — `elaborate_rec` records that a dependency on a later member parks on the unsolved slot — and spelling it as a name would let a conversion commit where it must still wait. Nothing is lost by waiting: the cycle needs substitution to expand a slot into a body, so refusing to do that at all is enough however early the slot leaked.
+    /// Only once filled. While a slot is unsolved it is deliberately a blocking dependency, on which a reading of a later member parks, and spelling it as a name would let a conversion commit where it must still wait. Nothing is lost by waiting: the cycle needs substitution to expand a slot into a body, so refusing to do that at all is enough however early the slot leaked.
     pub fn rec_slot_name(&self, id: MetavarId) -> Option<&Free> {
         match self.solution(id).is_some() {
             true => self.rec_slot_names.get(&id),

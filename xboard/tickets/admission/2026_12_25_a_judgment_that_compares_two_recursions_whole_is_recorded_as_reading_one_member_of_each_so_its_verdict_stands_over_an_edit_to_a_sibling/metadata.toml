@@ -1,0 +1,22 @@
+title = "A judgment that compares two recursions whole is recorded as reading one member of each, so its verdict stands over an edit to a sibling"
+status = "fixed"
+
+[[witness]]
+what = "`same : Same(f2)` proved by a constructor aimed at `f1`, kept where the unit is compiled again with the zero arm of `f2`'s sibling edited"
+step = [
+    { mount = "/p", source = "one_unit_before.crsc" },
+    { mount = "/p", source = "one_unit_after.crsc" },
+    { source = "one_unit_proof.crsc" },
+]
+refused = [{ by = "certifier", error = "Mismatch", within = "/p/same" }]
+
+[[witness]]
+what = "the same, the recursions in a unit of their own, which is compiled again with the edit before the unit that reads them is"
+step = [
+    { mount = "/a", source = "recursions_before.crsc" },
+    { mount = "/b", source = "reader.crsc" },
+    { mount = "/a", source = "recursions_after.crsc" },
+    { mount = "/b", source = "reader.crsc" },
+    { source = "across_units_proof.crsc" },
+]
+refused = [{ by = "certifier", error = "Mismatch", within = "/b/same" }]

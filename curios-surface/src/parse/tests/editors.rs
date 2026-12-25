@@ -81,11 +81,6 @@ fn words(wanted: impl Fn(Standing) -> bool) -> BTreeSet<String> {
         .collect()
 }
 
-/// The words a program writes: every one but that which joins a group.
-fn program_words() -> BTreeSet<String> {
-    words(|standing| standing != Standing::GroupJoin)
-}
-
 /// The words of `class`.
 fn words_of(class: Class) -> BTreeSet<String> {
     Keyword::ALL
@@ -234,7 +229,7 @@ fn backticked(text: &str) -> BTreeSet<String> {
 #[test]
 fn a_tree_sitter_grammar_reads_only_the_words_and_the_programs_reads_every_one() {
     let [program, core] = TREE_SITTER;
-    assert_eq!(tree_sitter_words(program), program_words(), "{program}");
+    assert_eq!(tree_sitter_words(program), words(|_| true), "{program}");
 
     let read = tree_sitter_words(core);
     assert!(
@@ -247,7 +242,7 @@ fn a_tree_sitter_grammar_reads_only_the_words_and_the_programs_reads_every_one()
 #[test]
 fn a_textmate_grammar_paints_only_the_words_and_the_programs_paints_every_one() {
     let program = textmate_words(&json(TEXTMATE));
-    assert_eq!(program, program_words(), "{TEXTMATE}");
+    assert_eq!(program, words(|_| true), "{TEXTMATE}");
 
     let core = textmate_words(&json(TEXTMATE_CORE));
     assert!(

@@ -4,7 +4,7 @@
 //!
 //! **Graded when recorded.** A call is graded by the shared [`grade`] once its arguments are typed, against every parameter of the caller's part as the member's leading lambdas bind them — one typed in a binder's type, before the binders after it, hands those nothing it is graded against, so the shared walk's grading of the call is its own — under a [`SizeContext`] the arms enclosing the call built: each arm's own case, where it scrutinizes a binder, its binders below the value it scrutinizes, where it scrutinizes an expression, and nothing its index inversion solved ([`Certifier::assume_arm`]), whose solutions are typed recording no call ([`Certifier::unrecorded`]) — its payload binders, the scrutinee a boolean arm took with its case, the nonzero fact a switch's default arm establishes, and, where a lambda is applied on the spot, each of its binders standing for its argument. The context lives in the certifier's scope brackets: `Certifier::scoped` marks it and retracts it with the binders, so an arm's knowledge leaves with the arm on every path.
 //!
-//! **Closed per group.** When `check_group` has checked every body, the group's calls close to an answer through the shared [`decide`], and what the group states of its descent is held to it: a group that states it descends and whose typed calls do not close to a descent is refused (`Certifier::close_group`). So a group past its check descends where it states it does, and the statement is what reduction, type totality and proof totality read of it.
+//! **Closed per group.** When `check_group` has checked every body, the group's calls close to an answer through the shared [`decide`], beside the one the shared walk gave before any was checked: a group that walk shows to end and whose typed calls do not close to a descent is refused (`Certifier::close_group`). So a group whose members unfold past its check is one both show to end.
 
 #[cfg(test)]
 mod tests;
@@ -12,10 +12,9 @@ mod tests;
 use {
     super::{Arm, Certifier, Error},
     curios_analysis::{
-        Answer, Applied, Call, FieldPlace, GroupParts, PartShape, Segment, SizeContext, Standing,
-        Stored, base_part, binder_bounds, call_path, decide, grade, group_parts, handed,
-        handed_member, handed_within, part_calls, refined_by_arm, relevance, ruled_out,
-        stored_calls,
+        Answer, Applied, Call, FieldPlace, GroupParts, PartShape, Segment, SizeContext, Stored,
+        base_part, binder_bounds, call_path, decide, grade, group_parts, handed, handed_member,
+        handed_within, part_calls, refined_by_arm, relevance, ruled_out, stored_calls,
     },
     curios_core::{Build, Carrier, Free, Global, Intrinsic, Nat, RecGroup, Subterm, Term},
     curios_num::Natural,
@@ -26,24 +25,24 @@ use {
 pub struct Calls {
     /// What the arms enclosing the position being typed have established.
     context: SizeContext,
-    /// The groups whose bodies are being checked, innermost last.
-    frames: Vec<Frame>,
+    /// The recursion whose bodies are being checked. One at a time, since only a declaration recurses.
+    frame: Option<Frame>,
     /// Whether the next judgment types the head of an application spine, which is part of the call the spine makes rather than a call of its own.
     spine_head: bool,
     /// Whether the lambdas the next check opens are a member body's leading lambdas, whose binders are the member's parameters.
     parameters: bool,
     /// What the lambda or the record literal the next check opens is handed where its callee applies it ([`handed`]): taken by that check alone, as `parameters` is.
-    assumed: Option<Handed>,
+    assumed: Option<Applied>,
     /// The path rooted at a member local the next typing of that term is handed where its callee applies it — the member bare, applied to its own arguments, or a field projected after them — with what the callee hands it ([`handed`]): calls graded through each in place of ones claiming nothing. Keyed by the term, as `within` is, so no other typing takes it: a call of the same member among the path's own arguments is another term.
-    handed: Option<(Term, Handed)>,
+    handed: Option<(Term, Applied)>,
     /// The application of a definition to its leading lambdas' arguments the next typing of that term is handed where its callee applies it ([`handed`]): what its own arguments are handed in turn ([`handed_within`]). Keyed by the term, so no other application's typing takes it.
-    within: Option<(Term, Handed)>,
+    within: Option<(Term, Applied)>,
     /// What the record literal the next judgment types is handed, which its rule hands each field by its slot. Taken by that judgment alone, as `record` is.
-    literal: Option<Handed>,
+    literal: Option<Applied>,
     /// The steps after the application whose head the next judgment types, nearest first — the argument lists of a curried spine, and the fields a path projects between them — which its head reads whole, as the elaborator's walk does. Taken by that judgment alone, as `spine_head` is.
     later: Vec<Segment>,
     /// What a spine's head handed the argument lists after its own, nearest first, left for the application around it to take its share of once its head is typed.
-    rest_handed: Vec<Option<Handed>>,
+    rest_handed: Vec<Option<Applied>>,
     /// Whether the record literal the next judgment types is what a member's leading lambdas answer, or a record held at a field of one, so its fields are checked as the parts they are ([`Certifier::enter_field`]). Taken by that judgment alone, as `parameters` is.
     record: bool,
     /// How many judgments under way type a term no body states, whose calls are none a group makes ([`Certifier::unrecorded`]).
@@ -52,17 +51,6 @@ pub struct Calls {
     held: Option<Term>,
     /// The field that stores a member whose typing is about to run, which records no call of its own path: its check records the calls it makes ([`Certifier::record_stored`]). Keyed by the term, so no other path's typing takes it, and a typing that takes no mark records the path as it records any other, beside them.
     stored: Option<Term>,
-}
-
-/// What a call hands one argument where its callee applies it ([`handed`]), once for each frame whose body is being checked: the frame, and the callee's applications of the argument and of its fields graded against that frame's caller. A lambda handed inside an inner group's body runs within the enclosing member's invocation too, so its binders stand to every caller whose body holds it, as a call of an enclosing member is graded against that member's parameters ([`Certifier::record_call`]).
-pub type Handed = Vec<(usize, Applied)>;
-
-/// What the field at `slot` of a record literal handed `handed` is handed: each frame's applications of that field and of each path under it.
-pub fn field_handed(handed: &Handed, slot: usize) -> Handed {
-    handed
-        .iter()
-        .map(|(frame, applied)| (*frame, applied.field(slot)))
-        .collect()
 }
 
 /// What [`Certifier::enter_field`] replaced, for [`Certifier::leave_field`] to put back: the part whose body was being checked, with its parameters, and where in its member's record the check stood.
@@ -81,27 +69,26 @@ struct Frame {
     held: Vec<FieldPlace>,
     /// The fields of its members' records that store a member ([`GroupParts`]).
     stored: Vec<Stored>,
-    /// The part whose body is being checked, and the parameters its lambdas have bound so far. `None` before the bodies and after them: a member named in a signature or in the group's tail is not a call from a body.
+    /// The part whose body is being checked, and the parameters its lambdas have bound so far. `None` before the bodies and after them: a member named in a signature is not a call from a body.
     caller: Option<(usize, Vec<Free>)>,
     /// Where in the record its member's leading lambdas answer the check stands: empty but while a field of it is checked.
     path: Vec<usize>,
     calls: Vec<Call>,
     /// What reduction unfolds each member's local to while the bodies of a group that descends are checked, its name ([`Calls::member_value`]). Empty for any other group, whose members stand for nothing.
     values: Vec<Term>,
-    /// Whether the group's check has ended ([`Certifier::close_group`]): the frame stands on through the group's tail, where a member is a function like any other.
-    closed: bool,
 }
 
 /// Where the recorder stood when a scope bracket opened, for [`Calls::retract`] to return to.
 pub struct CallsMark {
     context: usize,
-    frames: usize,
+    /// Whether a recursion's bodies were being checked.
+    open: bool,
 }
 
 /// What the recorder held when a walk that may be refused began, for [`Calls::take_back`] to return to.
 pub struct Recorded {
-    /// For each frame open then, how many calls it held and how many parameters its caller had bound.
-    frames: Vec<(usize, usize)>,
+    /// How many calls the open frame held and how many parameters its caller had bound, where one was open.
+    frame: Option<(usize, usize)>,
     spine_head: bool,
     parameters: bool,
 }
@@ -110,35 +97,33 @@ impl Calls {
     pub fn mark(&self) -> CallsMark {
         CallsMark {
             context: self.context.depth(),
-            frames: self.frames.len(),
+            open: self.frame.is_some(),
         }
     }
 
-    /// Close whatever the bracket `mark` opened: the arm knowledge entered and the groups opened within it.
+    /// Close whatever the bracket `mark` opened: the arm knowledge entered and the group opened within it.
     pub fn retract(&mut self, mark: CallsMark) {
         self.context.exit_to(mark.context);
-        self.frames.truncate(mark.frames);
+        if !mark.open {
+            self.frame = None;
+        }
     }
 
     /// What the recorder holds now, for a walk that may be taken back.
     pub fn recorded(&self) -> Recorded {
         Recorded {
-            frames: self
-                .frames
-                .iter()
-                .map(|frame| {
-                    let bound = frame.caller.as_ref().map_or(0, |(_, bound)| bound.len());
-                    (frame.calls.len(), bound)
-                })
-                .collect(),
+            frame: self.frame.as_ref().map(|frame| {
+                let bound = frame.caller.as_ref().map_or(0, |(_, bound)| bound.len());
+                (frame.calls.len(), bound)
+            }),
             spine_head: self.spine_head,
             parameters: self.parameters,
         }
     }
 
-    /// Take back what a walk recorded since `recorded`: the calls it added to the frames that stood open, the parameters it bound, and the two flags, which a refusal leaves as the judgment it interrupted had set them. Asked once the walk's bracket has closed the frames the walk opened ([`Calls::retract`]), so the frames left are the ones `recorded` counted.
+    /// Take back what a walk recorded since `recorded`: the calls it added to the frame that stood open, the parameters it bound, and the two flags, which a refusal leaves as the judgment it interrupted had set them. Asked once the walk's bracket has closed a frame the walk opened ([`Calls::retract`]), so a frame left is the one `recorded` counted.
     pub fn take_back(&mut self, recorded: Recorded) {
-        for (frame, (calls, bound)) in self.frames.iter_mut().zip(recorded.frames) {
+        if let Some((frame, (calls, bound))) = self.frame.as_mut().zip(recorded.frame) {
             frame.calls.truncate(calls);
             if let Some((_, parameters)) = &mut frame.caller {
                 parameters.truncate(bound);
@@ -165,7 +150,7 @@ impl Calls {
 
     /// Whether what the body being checked answers is its member's record, or a record held at a field of one: the body is the leading lambdas', where a field lambda answers a record of its own call, whose fields are no parts.
     pub fn answers_member_record(&self) -> bool {
-        self.frames.last().is_some_and(|frame| {
+        self.frame.as_ref().is_some_and(|frame| {
             frame
                 .caller
                 .as_ref()
@@ -189,12 +174,12 @@ impl Calls {
     }
 
     /// What the head just typed handed the argument lists after its own, clearing it: empty where it handed nothing, a memo's answer among them.
-    pub fn take_rest_handed(&mut self) -> Vec<Option<Handed>> {
+    pub fn take_rest_handed(&mut self) -> Vec<Option<Applied>> {
         mem::take(&mut self.rest_handed)
     }
 
     /// Leave the application around the one just typed what its spine's head handed the lists after this one.
-    pub fn leave_rest_handed(&mut self, rest: Vec<Option<Handed>>) {
+    pub fn leave_rest_handed(&mut self, rest: Vec<Option<Applied>>) {
         self.rest_handed = rest;
     }
 
@@ -209,12 +194,12 @@ impl Calls {
     }
 
     /// What the lambda the check about to run opens is handed, clearing it for the ones after it.
-    pub fn take_assumed(&mut self) -> Option<Handed> {
+    pub fn take_assumed(&mut self) -> Option<Applied> {
         self.assumed.take()
     }
 
     /// The calls the typing of `term`, a path rooted at a member, makes where its callee applies it, clearing them: `None` for any other term.
-    pub fn take_handed(&mut self, term: &Term) -> Option<Handed> {
+    pub fn take_handed(&mut self, term: &Term) -> Option<Applied> {
         match &self.handed {
             Some((path, _)) if path == term => self.handed.take().map(|(_, handed)| handed),
             _ => None,
@@ -222,7 +207,7 @@ impl Calls {
     }
 
     /// The applications the typing of the application `term` about to run is handed where its callee applies it, clearing them: `None` for any other term.
-    pub fn take_within(&mut self, term: &Term) -> Option<Handed> {
+    pub fn take_within(&mut self, term: &Term) -> Option<Applied> {
         match &self.within {
             Some((application, _)) if application == term => {
                 self.within.take().map(|(_, handed)| handed)
@@ -232,7 +217,7 @@ impl Calls {
     }
 
     /// Hand the argument whose check is about to run what its callee applies it with, `handed`: a lambda takes it as its binders' bounds, a record literal hands each field its own, a member local, bare or applied to its own arguments, takes it as the calls it makes, and a definition applied to one list of arguments hands them what its parts apply of them.
-    pub fn hand(&mut self, argument: &Term, handed: Handed) {
+    pub fn hand(&mut self, argument: &Term, handed: Applied) {
         match &**argument {
             Subterm::Func(_) | Subterm::Struct(_) | Subterm::Tuple(_) => {
                 self.assumed = Some(handed)
@@ -253,11 +238,9 @@ impl Calls {
                     .collect::<Option<Vec<_>>>();
                 match (&*root, steps.as_slice(), path) {
                     (Subterm::Var(var), _, Some(path)) => {
-                        let handed = handed
-                            .into_iter()
-                            .map(|(frame, applied)| (frame, applied.under(&path)))
-                            .collect();
-                        self.handed = var.as_free().map(|_| (argument.clone(), handed));
+                        self.handed = var
+                            .as_free()
+                            .map(|_| (argument.clone(), handed.under(&path)));
                     }
                     (Subterm::Instance(_), [Segment::Arguments(_)], _) => {
                         self.within = Some((argument.clone(), handed));
@@ -280,7 +263,7 @@ impl Calls {
 
     /// The field at `slot` of the record being checked, its member's or one held at a field of it, among those the group's parts say store a member ([`GroupParts`]), by its place there.
     pub fn stores_member(&self, slot: usize) -> Option<usize> {
-        let frame = self.frames.last()?;
+        let frame = self.frame.as_ref()?;
         let (caller, _) = frame.caller.as_ref()?;
         frame.stored.iter().position(|stored| {
             stored.holder == *caller
@@ -303,7 +286,7 @@ impl Calls {
 
     /// Whether the field at `slot` of the record being checked, its member's or one held at a field of it, holds a definition, as the group's parts say ([`GroupParts`]).
     pub fn holds_definition(&self, slot: usize) -> bool {
-        self.frames.last().is_some_and(|frame| {
+        self.frame.as_ref().is_some_and(|frame| {
             frame.caller.as_ref().is_some_and(|(caller, _)| {
                 let member = frame.parts[*caller].member;
                 frame.held.iter().any(|field| {
@@ -328,27 +311,36 @@ impl Calls {
     }
 
     /// Hand the record literal the next judgment types what `handed` says its callee applies it with.
-    pub fn set_literal(&mut self, handed: Handed) {
+    pub fn set_literal(&mut self, handed: Applied) {
         self.literal = Some(handed);
     }
 
     /// What the record literal about to be typed is handed, clearing it for the judgments after it.
-    pub fn take_literal(&mut self) -> Option<Handed> {
+    pub fn take_literal(&mut self) -> Option<Applied> {
         self.literal.take()
     }
 
     /// What the local `name` unfolds to in reduction: where it names a member of a group that descends, whose bodies are being checked, its declaration's name ([`Certifier::read_members`]), and nothing otherwise.
     pub fn member_value(&self, name: &Free) -> Option<Term> {
-        self.frames.iter().rev().find_map(|frame| {
-            let index = frame.members.iter().position(|member| member == name)?;
-            frame.values.get(index).cloned()
-        })
+        let frame = self.frame.as_ref()?;
+        let index = frame.members.iter().position(|member| member == name)?;
+
+        frame.values.get(index).cloned()
+    }
+
+    /// Add `calls` to those the group being checked makes.
+    fn record(&mut self, calls: impl IntoIterator<Item = Call>) {
+        self.frame
+            .as_mut()
+            .expect("a call is recorded of the group open")
+            .calls
+            .extend(calls);
     }
 
     /// Whether `term` names a member of a group whose body is being checked. Such a term may hold a call, which is recorded where it is typed and graded against the member whose body states it, so no judgment about it is remembered: [`Certifier::infer_hit`](super::Certifier::infer_hit).
     pub fn names_member(&self, term: &Term) -> bool {
         term.has_local_free()
-            && self.frames.iter().any(|frame| {
+            && self.frame.as_ref().is_some_and(|frame| {
                 frame.caller.is_some()
                     && frame
                         .members
@@ -359,12 +351,16 @@ impl Calls {
 }
 
 impl Certifier<'_> {
-    /// The members of every group whose check has not ended, outermost first.
+    /// The group being checked, of a judgment only its bodies reach.
+    fn frame(&self) -> &Frame {
+        self.calls.frame.as_ref().expect("a group is open")
+    }
+
+    /// The members of the group being checked, none where none is.
     pub(super) fn members_being_checked(&self) -> Vec<Free> {
         self.calls
-            .frames
+            .frame
             .iter()
-            .filter(|frame| !frame.closed)
             .flat_map(|frame| frame.members.iter().copied())
             .collect()
     }
@@ -376,7 +372,11 @@ impl Certifier<'_> {
             held,
             stored,
         } = group_parts(self, group);
-        self.calls.frames.push(Frame {
+        assert!(
+            self.calls.frame.is_none(),
+            "no recursion is checked inside another's bodies"
+        );
+        self.calls.frame = Some(Frame {
             members: members.to_vec(),
             parts: shapes,
             held,
@@ -385,15 +385,14 @@ impl Certifier<'_> {
             path: Vec::new(),
             calls: Vec::new(),
             values: Vec::new(),
-            closed: false,
         });
     }
 
-    /// Read the innermost group's members by value in its bodies, each as its selection in `values` ([`Calls::member_value`]), the group having been held to the descent it states.
+    /// Read the group's members by value in its bodies, each as its declaration's name in `values` ([`Calls::member_value`]), the group having been found to end.
     ///
-    /// What the scope's tables hold of a term naming a member was read while it stood for nothing, so reading it by value discards them, as a local re-typed does; [`Certifier::close_group`] discards them again where the reading ends.
+    /// What the scope's tables hold of a term naming a member was read while it stood for nothing, so reading it by value discards them, as a local re-typed does. The reading ends with the scope the members were assumed in, past which nothing names them.
     pub(super) fn read_members(&mut self, values: Vec<Term>) {
-        let Some(frame) = self.calls.frames.last_mut() else {
+        let Some(frame) = self.calls.frame.as_mut() else {
             return;
         };
         frame.values = values;
@@ -402,7 +401,7 @@ impl Certifier<'_> {
 
     /// Begin checking member `index`'s body: its leading lambdas bind its parameters, and the calls inside are its own.
     pub(super) fn begin_member(&mut self, index: usize) {
-        if let Some(frame) = self.calls.frames.last_mut() {
+        if let Some(frame) = self.calls.frame.as_mut() {
             frame.caller = Some((base_part(&frame.parts, index), Vec::new()));
             frame.path = Vec::new();
         }
@@ -411,7 +410,7 @@ impl Certifier<'_> {
 
     /// Begin checking field `slot` of the record a member's leading lambdas answer, or of a record held at the field being checked: where a part lies there, the calls the field's lambda makes are that part's, graded against the member's parameters and the lambda's after them, which the lambda binds as the member's leading lambdas bind theirs. What it replaces, for [`Certifier::leave_field`] to put back.
     pub(super) fn enter_field(&mut self, slot: usize) -> Option<Entered> {
-        let frame = self.calls.frames.last_mut()?;
+        let frame = self.calls.frame.as_mut()?;
         let (current, params) = frame.caller.clone()?;
         let member = frame.parts[current].member;
         let mut path = frame.path.clone();
@@ -448,7 +447,7 @@ impl Certifier<'_> {
 
     /// End checking the field [`Certifier::enter_field`] began, putting back what it replaced.
     pub(super) fn leave_field(&mut self, saved: Option<Entered>) {
-        if let (Some(saved), Some(frame)) = (saved, self.calls.frames.last_mut()) {
+        if let (Some(saved), Some(frame)) = (saved, self.calls.frame.as_mut()) {
             frame.caller = saved.caller;
             frame.path = saved.path;
         }
@@ -459,58 +458,43 @@ impl Certifier<'_> {
         if let Some(Frame {
             caller: Some((_, params)),
             ..
-        }) = self.calls.frames.last_mut()
+        }) = self.calls.frame.as_mut()
         {
             params.push(*binder);
         }
     }
 
-    /// Close the innermost group, answering whether what it states holds of the calls typing recorded: one that states it descends is held to them, and one that states nothing holds whatever they are.
+    /// Close the group, answering whether the calls typing recorded close to a descent.
     ///
-    /// A group's calls are found twice: by typing, here, and by the walk both checkers share, which its check asks before it types a body. A group that states it descends is accepted only where both close to a descent, so a call either discovery misses is one the other still grades.
-    pub(super) fn close_group(&mut self, group: &RecGroup) -> bool {
-        let Some(frame) = self.calls.frames.last_mut() else {
-            return false;
-        };
-        frame.caller = None;
-        frame.closed = true;
-        let read_by_value = !mem::take(&mut frame.values).is_empty();
-        let typed = decide(mem::take(&mut frame.calls));
-        // Past its bodies a member stands for nothing again until the tail binds it, so what the scope's tables read through its value goes.
-        if read_by_value {
-            self.memos.begin_equations();
-        }
+    /// A group's calls are found twice: by typing, here, and by the walk both checkers share, which its check asks before it types a body. A group unfolds past its check only where both close to a descent, so a call either discovery misses is one the other still grades.
+    pub(super) fn close_group(&mut self) -> bool {
+        let frame = self.calls.frame.take().expect("a group is open");
 
-        !group.descends() || typed.is_total()
+        decide(frame.calls).is_total()
     }
 
     /// Record the call a path rooted at `head` makes, its `steps` read as [`part_calls`] reads them, when `head` is a member of a group whose body is being checked: each part the path reaches, with the arguments it hands that part.
     ///
     /// Not while a reader reads: its judgments are no item's check, deciding a position's erased half among them, which may read a member — `T(n)`, a sibling computing the type — without that being a call any body makes. Nor while a term no body states is typed ([`Certifier::unrecorded`]).
     pub(super) fn record_call(&mut self, head: &Free, steps: &[Segment]) -> Result<(), Error> {
-        if self.calls.frames.is_empty() || self.positions.suppressed() || self.calls.unrecorded > 0
-        {
+        if self.positions.suppressed() || self.calls.unrecorded > 0 {
             return Ok(());
         }
-        let Some((frame, callee)) =
-            self.calls
-                .frames
-                .iter()
-                .enumerate()
-                .rev()
-                .find_map(|(frame, open)| {
-                    let callee = open.members.iter().position(|member| member == head)?;
-                    Some((frame, callee))
-                })
-        else {
+        let Some(frame) = &self.calls.frame else {
             return Ok(());
         };
-        let Some((caller, params)) = self.calls.frames[frame].caller.clone() else {
+        let (Some(callee), Some((caller, params))) = (
+            frame.members.iter().position(|member| member == head),
+            frame.caller.clone(),
+        ) else {
             return Ok(());
         };
-        let rows = self.calls.frames[frame].parts[caller].arity;
-        for (callee, arguments) in part_calls(&self.calls.frames[frame].parts, callee, steps) {
-            let arity = self.calls.frames[frame].parts[callee].arity;
+        let rows = frame.parts[caller].arity;
+        let calls = part_calls(&frame.parts, callee, steps)
+            .into_iter()
+            .map(|(callee, arguments)| (callee, frame.parts[callee].arity, arguments))
+            .collect::<Vec<_>>();
+        for (callee, arity, arguments) in calls {
             // A call is graded on what it passes, and a `let`-bound local passes what it stands for; a variable an arm's index inversion solved passes itself, since the size order reads nothing an inversion concluded, as the elaborator's discovery walk grades it.
             let arguments = arguments
                 .iter()
@@ -523,34 +507,33 @@ impl Certifier<'_> {
             self.calls.context = context;
             let call = call?;
             // Graded against the parameters the caller part had bound where the call stands, and read over every parameter of the part: a call typed in the type of one of the part's own binders stands before the binders after it, which it hands nothing it is graded against, and the shared walk grades it against all of them, so the two checkers close one set of calls and the closure composes it with the part's other calls.
-            self.calls.frames[frame].calls.push(Call {
+            self.calls.record([Call {
                 matrix: call.matrix.over(rows),
                 ..call
-            });
+            }]);
         }
         Ok(())
     }
 
-    /// What a call of `callee` along `steps`, typed in a body being checked, hands each argument the steps apply, in order, for every member whose body holds it: what the parts the call runs apply of the argument as their summaries state, graded against that member's parameters ([`Certifier::handed_for`]). `None` at every position outside a body, and at a position where any of those members is handed nothing, so a slot speaks for every one of them or for none.
+    /// What a call of `callee` along `steps`, typed in a body being checked, hands each argument the steps apply, in order: what the parts the call runs apply of the argument as their summaries state, graded against the parameters of the member whose body holds it ([`Certifier::handed_for`]). `None` at every position outside a body, and at a position handed nothing.
     ///
-    /// `within` is the call's first list of arguments with what the definition the application is handed to applies of it, for each member, where it is handed to one ([`Calls::hand`]).
+    /// `within` is the call's first list of arguments with what the definition the application is handed to applies of it, where it is handed to one ([`Calls::hand`]).
     pub(super) fn handed_to(
         &mut self,
         callee: &Global,
         steps: &[Segment],
-        within: Option<(&[Term], &Handed)>,
-    ) -> Result<Vec<Option<Handed>>, Error> {
+        within: Option<(&[Term], &Applied)>,
+    ) -> Result<Vec<Option<Applied>>, Error> {
         let count = steps.iter().flat_map(Segment::arguments).count();
-        let callers = self
+        let caller = self
             .calls
-            .frames
-            .iter()
-            .enumerate()
-            .filter_map(|(frame, open)| Some((frame, open.caller.clone()?.1)))
-            .collect::<Vec<_>>();
-        if callers.is_empty() || self.positions.suppressed() {
+            .frame
+            .as_ref()
+            .and_then(|frame| frame.caller.clone())
+            .filter(|_| !self.positions.suppressed());
+        let Some((_, params)) = caller else {
             return Ok(vec![None; count]);
-        }
+        };
         // Asked first and of the record alone, since grading what a call hands reads each argument whole, and most calls are of a definition that summarizes nothing.
         let summarized = self
             .globals
@@ -572,41 +555,24 @@ impl Certifier<'_> {
                 Segment::Field(slot) => Segment::Field(*slot),
             })
             .collect::<Vec<_>>();
-        let within = within.map(|(given, handed)| {
+        let within = within.map(|(given, applied)| {
             let given = given
                 .iter()
                 .map(|argument| self.graded(argument))
                 .collect::<Vec<_>>();
-            (given, handed)
+            (given, applied)
         });
+        let stated = within
+            .as_ref()
+            .map(|(given, applied)| (given.as_slice(), *applied));
         let context = mem::take(&mut self.calls.context);
-        let mut by_position = vec![Some(Handed::new()); count];
-        let mut graded = Ok(());
-        for (frame, params) in &callers {
-            let stated = within.as_ref().and_then(|(given, handed)| {
-                let (_, applied) = handed.iter().find(|(graded, _)| graded == frame)?;
-                Some((given.as_slice(), applied))
-            });
-            match self.handed_for(&context, params, callee, &steps, stated) {
-                Ok(positions) => {
-                    for (slot, applied) in by_position.iter_mut().zip(positions) {
-                        match (slot.as_mut(), applied) {
-                            (Some(held), Some(applied)) => held.push((*frame, applied)),
-                            _ => *slot = None,
-                        }
-                    }
-                }
-                Err(error) => {
-                    graded = Err(error);
-                    break;
-                }
-            }
-        }
+        let handed = self.handed_for(&context, &params, callee, &steps, stated);
         self.calls.context = context;
-        graded.map(|()| by_position)
+
+        handed
     }
 
-    /// What a call of `callee` along `steps` hands each argument for the one member whose parameters are `params`.
+    /// What a call of `callee` along `steps` hands each argument, graded against `params`, the parameters of the member whose body holds it.
     ///
     /// **What the call answers escapes, unless something states which of its parts are called.** `stated` is the call's first list of arguments with what the definition the application is handed to applies of it for this member. Where that states the parts the application reaches ([`handed_within`]), each of those arguments is handed the leading lambdas' own applications beside those parts' ([`Applied::by_both`]), and a later list's nothing. Anywhere else the call is read with its answer escaping, any part of it called at anything ([`Answer::Escapes`]), as the elaborator's walk reads an application nothing speaks of: where the application is handed to nothing, and where what it is handed to says nothing of its parts, as one that applies the answer itself does.
     fn handed_for(
@@ -633,71 +599,53 @@ impl Certifier<'_> {
         handed(self, context, params, callee, steps, Answer::Escapes)
     }
 
-    /// Within the current bracket, each of `binders`, a lambda's handed where its callee applies it as `handed` grades, stands to the parameters of each member whose body holds it as [`binder_bounds`] reads them, one standing naming them all.
-    pub(super) fn assume_handed(&mut self, binders: &[Free], handed: &Handed) {
-        if !self.recording() {
+    /// Within the current bracket, each of `binders`, a lambda's handed where its callee applies it as `handed` grades, stands to the parameters of the member whose body holds it as [`binder_bounds`] reads them.
+    pub(super) fn assume_handed(&mut self, binders: &[Free], handed: &Applied) {
+        let Some((_, params)) = self
+            .calls
+            .frame
+            .as_ref()
+            .and_then(|frame| frame.caller.as_ref())
+        else {
             return;
-        }
-        let mut bounds: Vec<(Free, Standing)> = Vec::new();
-        for (frame, applied) in handed {
-            let Some((_, params)) = self
-                .calls
-                .frames
-                .get(*frame)
-                .and_then(|open| open.caller.clone())
-            else {
-                continue;
-            };
-            for (binder, standing) in binder_bounds(&applied.itself, &params, binders) {
-                match bounds.iter_mut().find(|(seen, _)| *seen == binder) {
-                    Some((_, merged)) => merged.extend(standing),
-                    None => bounds.push((binder, standing)),
-                }
-            }
-        }
+        };
+        let bounds = binder_bounds(&handed.itself, params, binders);
         if bounds.is_empty() {
             return;
         }
         self.calls.context.assume(bounds);
     }
 
-    /// Record the calls a `member` local makes where its callee applies it as `handed` grades, named bare where `given` is `None` and applied to its own arguments `given` otherwise: the calls of its parts each application reaches ([`handed_member`]), graded against the caller of the member's own group as a call of it is ([`Certifier::record_call`]).
+    /// Record the calls a `member` local makes where its callee applies it as `handed` grades, named bare where `given` is `None` and applied to its own arguments `given` otherwise: the calls of its parts each application reaches ([`handed_member`]), graded against the group's caller as a call of the member is ([`Certifier::record_call`]).
     pub(super) fn record_handed(
         &mut self,
         member: &Free,
         given: Option<&[Term]>,
-        handed: &Handed,
+        handed: &Applied,
     ) -> Result<(), Error> {
         let steps = given
             .map(|given| vec![Segment::Arguments(given.to_vec())])
             .unwrap_or_default();
-        let callee = self
+        let frame = self
             .calls
-            .frames
-            .iter()
-            .enumerate()
-            .rev()
-            .find_map(|(frame, open)| {
-                let callee = open
-                    .members
-                    .iter()
-                    .position(|candidate| candidate == member)?;
-                Some((frame, callee))
-            });
-        let Some((frame, callee)) =
-            callee.filter(|_| !self.positions.suppressed() && self.calls.unrecorded == 0)
-        else {
+            .frame
+            .as_ref()
+            .filter(|_| !self.positions.suppressed() && self.calls.unrecorded == 0);
+        let Some(frame) = frame else {
             return self.record_call(member, &steps);
         };
-        let Some((caller, params)) = self.calls.frames[frame].caller.clone() else {
+        let (Some(callee), Some((caller, params))) = (
+            frame
+                .members
+                .iter()
+                .position(|candidate| candidate == member),
+            frame.caller.clone(),
+        ) else {
             return self.record_call(member, &steps);
         };
-        let Some((_, applied)) = handed.iter().find(|(graded, _)| *graded == frame) else {
-            return self.record_call(member, &steps);
-        };
-        let base = base_part(&self.calls.frames[frame].parts, callee);
-        let arity = self.calls.frames[frame].parts[base].arity;
-        let rows = self.calls.frames[frame].parts[caller].arity;
+        let base = base_part(&frame.parts, callee);
+        let arity = frame.parts[base].arity;
+        let rows = frame.parts[caller].arity;
         let graded = match given {
             None => None,
             Some(given) if given.len() == arity => {
@@ -713,10 +661,10 @@ impl Certifier<'_> {
             }
             Some(_) => return self.record_call(member, &steps),
         };
-        let open = &mut self.calls.frames[frame];
-        let calls = handed_member(&open.parts, callee, rows, graded.as_ref(), applied);
-        open.calls
-            .extend(calls.into_iter().map(|(part, matrix)| Call {
+        let parts = &self.frame().parts;
+        let calls = handed_member(parts, callee, rows, graded.as_ref(), handed);
+        self.calls
+            .record(calls.into_iter().map(|(part, matrix)| Call {
                 caller,
                 callee: part,
                 matrix,
@@ -724,18 +672,19 @@ impl Certifier<'_> {
         Ok(())
     }
 
-    /// Record the calls the field at `place` among the innermost group's that store a member makes ([`stored_calls`]), once `field` is checked, what it applies the member to graded as a call's arguments are ([`Certifier::record_call`]).
+    /// Record the calls the field at `place` among the group's that store a member makes ([`stored_calls`]), once `field` is checked, what it applies the member to graded as a call's arguments are ([`Certifier::record_call`]).
     ///
     /// Asked by the field's check whatever its typing recorded, so no field that stores a member goes unrecorded: its typing leaves out its path's own call only where it takes the mark ([`Calls::take_stored`]), and records it beside these where it does not, a call of each of the member's parts claiming nothing.
     pub(super) fn record_stored(&mut self, place: usize, field: &Term) -> Result<(), Error> {
         if self.positions.suppressed() || self.calls.unrecorded > 0 {
             return Ok(());
         }
-        let frame = self.calls.frames.len() - 1;
-        let stored = self.calls.frames[frame].stored[place].clone();
-        let Some((caller, params)) = self.calls.frames[frame].caller.clone() else {
+        let frame = self.frame();
+        let stored = frame.stored[place].clone();
+        let Some((caller, params)) = frame.caller.clone() else {
             return Ok(());
         };
+        let rows = frame.parts[caller].arity;
         let (_, steps) = call_path(field);
         // Graded on what each argument passes, as a call is.
         let arguments = steps
@@ -744,7 +693,6 @@ impl Certifier<'_> {
             .map(|argument| self.graded(argument))
             .collect::<Vec<_>>();
         let columns = stored.given.len();
-        let rows = self.calls.frames[frame].parts[caller].arity;
         let context = mem::take(&mut self.calls.context);
         let call = grade(
             self,
@@ -757,19 +705,21 @@ impl Certifier<'_> {
         );
         self.calls.context = context;
         let given = call?.matrix.over(rows);
-        let open = &mut self.calls.frames[frame];
-        let calls = stored_calls(&open.parts, &stored, &given);
-        open.calls.extend(calls);
+        let calls = stored_calls(&self.frame().parts, &stored, &given);
+        self.calls.record(calls);
         Ok(())
     }
 
     /// Whether some group's body is being checked, so that what an arm establishes may grade a call.
     ///
-    /// **Outside every body it decides nothing, so it is not read there.** What an arm establishes of a size compares an argument with a parameter of the caller, and a frame has a caller only while one of its bodies is checked. An arm around a whole group is no exception: a group that states it descends is graded first by the shared walk, which starts with nothing established ([`group_totality`](curios_analysis::group_totality)), so a descent only the arms around the group would show is refused there, inside a recursive function and outside one alike, and what its bodies establish is entered while they are checked.
+    /// **Outside every body it decides nothing, so it is not read there.** What an arm establishes of a size compares an argument with a parameter of the caller, and a frame has a caller only while one of its bodies is checked.
     ///
-    /// What is left out is work: reading an arm's value or a comparison as a size forces it, and typing a lambda applied on the spot through its binders passes the memo by. The tail a group scopes over is outside every body too, typed while its frame is still open: a recursive `let` opens one over the whole rest of a program.
+    /// What is left out is work: reading an arm's value or a comparison as a size forces it, and typing a lambda applied on the spot through its binders passes the memo by.
     pub(super) fn recording(&self) -> bool {
-        self.calls.frames.iter().any(|frame| frame.caller.is_some())
+        self.calls
+            .frame
+            .as_ref()
+            .is_some_and(|frame| frame.caller.is_some())
     }
 
     /// Run `judge` recording no call: what it types is a term no body of a group states, an arm's index solution, which the size order reads nothing of, as the shared walk reads the arm as written and its solved variable as a binder. The members it names still keep its typing out of the memo ([`Calls::names_member`]), so a body's own typing of the same term records its calls.

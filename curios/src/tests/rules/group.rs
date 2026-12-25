@@ -1,6 +1,6 @@
-//! A recursion's members as its bodies and what reads it read them, and as the reading that grades the recursion does: by value where it descends, and standing for nothing where it does not. The elaborator settles a recursion once its last body is in, a read of a member waiting until then, and states on it whether it descends; the certifier holds it to the statement before it reads a body.
+//! A recursion's members as its bodies and what reads it read them, and as the reading that grades the recursion does: by value where it descends, and standing for nothing where it does not. The elaborator settles a recursion once its last body is in, a read of a member waiting until then; the certifier grades it before it reads a body.
 //!
-//! The rule is `curios-cert`'s README, *A group states whether it descends, and is unfolded only where it does*. The certifier's half is `curios_cert`'s `recheck::recursion_tests`, under the same names.
+//! The rule is `curios-cert`'s README, *A recursion unfolds only where the certifier finds that it ends*. The certifier's half is `curios_cert`'s `recheck::recursion_tests`, under the same names.
 
 use {super::test_support::*, crate::test_support::*, curios_common::fill, curios_elab::Error};
 

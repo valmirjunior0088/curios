@@ -19,11 +19,11 @@ use {
     std::rc::Rc,
 };
 
-/// `tail` over the recursion of `members`, declared to `context` as its elaboration declares one, stating that it descends where `descends`: each member's label in `tail` is the name it is declared under, in a module no recursion declared before it stands in.
+/// `tail` over the recursion of `members`, declared to `context` as its elaboration declares one, which it unfolds where it `ends`: each member's label in `tail` is the name it is declared under, in a module no recursion declared before it stands in.
 #[cfg(test)]
 pub fn recursion(
     context: &mut Context,
-    descends: bool,
+    ends: bool,
     members: impl IntoIterator<Item = RecMember<Free, Term>>,
     tail: impl Into<Term>,
 ) -> Term {
@@ -40,20 +40,21 @@ pub fn recursion(
                 .is_none()
         })
         .expect("some module holds none");
-    let (recursion, tail) = recursing(&module, descends, members, tail);
-    hold(context, &recursion);
+    let (recursion, tail) = recursing(&module, members, tail);
+    hold(context, &recursion, ends);
 
     tail
 }
 
-/// Declare the members of `recursion` to `context` under their names, as the elaboration of its declarations does.
+/// Declare the members of `recursion` to `context` under their names, as the elaboration of its declarations does, unfolding where it `ends`.
 #[cfg(test)]
-pub fn hold(context: &mut Context, recursion: &Recursion) {
+pub fn hold(context: &mut Context, recursion: &Recursion, ends: bool) {
     let universes = UniverseContext::default();
     for (index, name) in recursion.names().iter().enumerate() {
         context.define_member(
             recursion.definition(index, universes.identity_instance()),
             &DefinitionKind::Authored,
+            !ends,
         );
         context.set_universe_context(name, universes.clone());
     }

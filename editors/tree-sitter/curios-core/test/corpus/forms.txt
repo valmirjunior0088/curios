@@ -60,13 +60,15 @@ A decorator above the node it decorates, and an intrinsic over its operands
                     (identifier)))))))))))
 
 ================================================================================
-Declarations by their absolute names, a group joined by `and`, and the entry's type
+Declarations by their absolute names, a recursion named by its members, and the entry's type
 ================================================================================
 
+#{rec = /Wit}
 induct /Wit: pub Prop
 | base()
 end
-and induct /Box: pub Type
+#{rec = /Wit}
+induct /Box: pub Type
 | box(x: #{node = InductType} /Wit())
 end
 #{universe_context = {parameter_count = 1, constraints = [u + 1 <= w]}}
@@ -80,13 +82,24 @@ test /held => 1;
 --------------------------------------------------------------------------------
 
 (source_file
-  (group
+  (declaration
+    (decorator
+      (decorator_field
+        (identifier)
+        (path
+          (identifier))))
     (induct_body
       (path
         (identifier))
       (sort)
       (constructor
-        (identifier)))
+        (identifier))))
+  (declaration
+    (decorator
+      (decorator_field
+        (identifier)
+        (path
+          (identifier))))
     (induct_body
       (path
         (identifier))
@@ -105,7 +118,7 @@ test /held => 1;
               (path
                 (identifier))
               (arguments)))))))
-  (group
+  (declaration
     (decorator
       (decorator_field
         (identifier)
@@ -160,7 +173,7 @@ let /m/witness~/std/ops/Add(Nat)#1 : (use w: /C()) -> #BoolType = /m/witness~3;
 --------------------------------------------------------------------------------
 
 (source_file
-  (group
+  (declaration
     (concept_member
       (path
         (identifier))
@@ -183,7 +196,7 @@ let /m/witness~/std/ops/Add(Nat)#1 : (use w: /C()) -> #BoolType = /m/witness~3;
             (argument
               (path
                 (identifier))))))))
-  (group
+  (declaration
     (let_member
       (witness_name)
       (function_type

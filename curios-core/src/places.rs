@@ -85,7 +85,7 @@ impl Place {
     }
 }
 
-/// Where a module holds a name, and what it is read by where the item holds it as no definition of its own: a group's member by its type and its projection out of the group, and a family's former or constructor by the definition its family's entry makes, each made the first time the name is read.
+/// Where a module holds a name, and what it is read by where the item holds it as no definition of its own: a recursion's member by its type and its body, each other member's name in them, and a family's former or constructor by the definition its family's entry makes, each made the first time the name is read.
 #[derive(Debug, Clone)]
 struct Held {
     place: Place,

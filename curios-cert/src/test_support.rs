@@ -213,7 +213,7 @@ pub fn checked(certifier: &mut Certifier, text: &str) -> Result<(), Error> {
     check_rec_group(certifier, &members, rec.group(), rec.universe_context()).map(|_| ())
 }
 
-/// Declare in `certifier` what `text` declares, Curios/Core read with nothing in scope, judging none of it: each family's and record's entry, and each definition, a family's constructors among them, at its type with its body, a recursive item's member as its group's projection, as the module's check defines one (`define_as_stated`). What a suite below the walk reads its declarations from.
+/// Declare in `certifier` what `text` declares, Curios/Core read with nothing in scope, judging none of it: each family's and record's entry, and each definition, a family's constructors among them, at its type with its body, a recursion's member as one of a recursion that ends, which a judgment would have to find ([`checked`]), as the module's check defines each (`define_as_stated`). What a suite below the walk reads its declarations from.
 ///
 /// # Panics
 ///

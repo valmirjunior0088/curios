@@ -502,13 +502,13 @@ impl<'s> Context<'s> {
         self.typing.asking.plain()
     }
 
-    /// What a climb of `group` found earlier in this declaration, where the caches keep it: the group named no local and held no metavariable (`curios_analysis::held_pairs`).
-    pub(crate) fn held_kept(&self, recursion: &RecursionAt) -> Option<Option<HeldHeads>> {
+    /// What a climb of `recursion` found earlier in this declaration, where the caches keep it: it named no local and held no metavariable (`curios_analysis::held_pairs`).
+    pub(crate) fn held_kept(&self, recursion: &RecursionAt) -> Option<HeldHeads> {
         self.typing.caches.held_kept(recursion)
     }
 
-    /// Keep what a climb of `group`, a group naming no local and holding no metavariable, found, for as long as the lasting reducts stand.
-    pub(crate) fn keep_held(&mut self, recursion: RecursionAt, held: Option<HeldHeads>) {
+    /// Keep what a climb of `recursion`, one naming no local and holding no metavariable, found, for as long as the lasting reducts stand.
+    pub(crate) fn keep_held(&mut self, recursion: RecursionAt, held: HeldHeads) {
         self.typing.caches.keep_held(recursion, held);
     }
 

@@ -22,12 +22,14 @@ const PLACES: &[(&str, Option<&str>, &str)] = &[
     (
         "a group member's type",
         Some("f"),
-        "let /f : ${residue} = 0\nand /g : #NatType = 0;\n0",
+        "#{rec = /f}
+let /f : ${residue} = 0;\n#{rec = /f}\nlet /g : #NatType = 0;\n0",
     ),
     (
         "a group member's body",
         Some("f"),
-        "let /f : #NatType = ${residue}\nand /g : #NatType = 0;\n0",
+        "#{rec = /f}
+let /f : #NatType = ${residue};\n#{rec = /f}\nlet /g : #NatType = 0;\n0",
     ),
     (
         "a family's parameter",

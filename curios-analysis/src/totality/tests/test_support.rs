@@ -98,11 +98,11 @@ impl Driver for Unreducing {
         0
     }
 
-    fn held_kept(&self, _: &RecursionAt) -> Option<Option<HeldHeads>> {
+    fn held_kept(&self, _: &RecursionAt) -> Option<HeldHeads> {
         None
     }
 
-    fn keep_held(&mut self, _: RecursionAt, _: Option<HeldHeads>) {}
+    fn keep_held(&mut self, _: RecursionAt, _: HeldHeads) {}
 }
 
 /// One graded call, from member `caller` to member `callee`.

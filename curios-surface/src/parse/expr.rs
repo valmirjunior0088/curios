@@ -163,7 +163,7 @@ pub fn parse_optional_name_signature<'a, D: Grammar>(
         .parse(state)
 }
 
-// Parses the part of a `let` binding after its name where a type is **required**: the function sugar, or the `: T = body` form. Used for a top-level `let`, whose type is never inferred, and in Curios/Core for every member after `and`.
+// Parses the part of a `let` binding after its name where a type is **required**: the function sugar, or the `: T = body` form. Used for a top-level `let`, whose type is never inferred.
 //
 // The local spelling, `= body` with no type, is refused by the rule rather than by the token: both forms above fail at the `=` without consuming it, so the report would be the sugar's, which expects a `(`: it names one of the two tokens that would have served and reads as a demand for a parameter list. The `=` is consumed before the failure so this arm is the furthest and wins [`Parser::or`]'s tie-break, as `refuse_declaration_head` does, and read raw so the caret underlines the `=` alone.
 pub fn parse_let_signature<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, LetSignature<D>> {
@@ -528,7 +528,7 @@ const TERMS_SIDE_BY_SIDE: &[&str] = &[
 //
 // **Committed, because nothing else can be meant.** Two terms side by side are no form wherever they stand, so no alternative has a better reading to offer; and left recoverable, the refusal is dropped wherever a term is one of a list — an argument, a tuple's field — whose closer then complains where the first term began.
 //
-// **What is left alone.** A term on a later line is a sequence, which the enclosing form words: the `;` an item owes, a program's end. An `and` joins a definition to the one before it in Curios/Core, and is a name in a program. A `/` opening an absolute path is what a missing `end` looks like, which the enclosing form names as [`refuse_asymmetric_operator`] leaves it to. A `(` never reaches here, being a call's own list wherever it stands, and a sign glued to a literal is that probe's too.
+// **What is left alone.** A term on a later line is a sequence, which the enclosing form words: the `;` an item owes, a program's end. A `/` opening an absolute path is what a missing `end` looks like, which the enclosing form names as [`refuse_asymmetric_operator`] leaves it to. A `(` never reaches here, being a call's own list wherever it stands, and a sign glued to a literal is that probe's too.
 //
 fn refuse_juxtaposed_term<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, ()> {
     // A zero-width span: the term's own parser has consumed the whitespace after it, so the probe stands where the next token begins and reads back what was skipped.
@@ -550,7 +550,6 @@ fn refuse_juxtaposed_term<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, 
                     .next()
                     .is_some_and(|char| matches!(char, '[' | '"' | '\'')),
                 word => match Keyword::read(word) {
-                    Some(Keyword::And) => !D::JOINS,
                     Some(keyword) => {
                         keyword.standing() != Standing::Reserved
                             || matches!(keyword, Keyword::True | Keyword::False | Keyword::Match)

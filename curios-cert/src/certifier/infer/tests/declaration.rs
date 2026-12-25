@@ -126,21 +126,13 @@ fn an_instance_must_satisfy_its_schemes_constraints() {
     ));
 }
 
-/// The equi-recursive route, `rec Bad : Type = Bad`: a type-yielding member must descend, since typing reads a type's value, and `Bad = Bad` has a self-call that decreases on nothing. Stating nothing, the group is refused for owing what it does not state; stating that it descends, for the statement.
+/// The equi-recursive route, `let Bad : Type = Bad`: a type-yielding member must descend, since typing reads a type's value, and `Bad = Bad` has a self-call that decreases on nothing.
 #[test]
 fn a_recursive_type_that_does_not_descend_is_refused() {
-    let refused = |descends: &str| {
-        checked(
-            &mut certifier(),
-            &fill!(
-                "#{node = Rec, descends = ${descends}}\nlet /Bad: Type = /Bad;",
-                descends
-            ),
-        )
-    };
-
-    assert!(matches!(refused("false"), Err(Error::NotDescending { .. }),));
-    assert!(matches!(refused("true"), Err(Error::StatesDescent { .. })));
+    assert!(matches!(
+        checked(&mut certifier(), "#{rec = /Bad}\nlet /Bad: Type = /Bad;"),
+        Err(Error::NotDescending { .. }),
+    ));
 }
 
 /// A *value* recursion that does not descend is not an error: `rec` is general recursion by design, and a program that loops is only a program that loops.
@@ -149,7 +141,7 @@ fn a_recursive_value_needs_no_descent() {
     assert_eq!(
         checked(
             &mut certifier(),
-            "#{node = Rec}\nlet /f: (n: #NatType) -> #NatType = (n: #NatType) => /f(n);"
+            "#{rec = /f}\nlet /f: (n: #NatType) -> #NatType = (n: #NatType) => /f(n);"
         ),
         Ok(())
     );

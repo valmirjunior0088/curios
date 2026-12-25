@@ -197,6 +197,32 @@ fn a_member_named_at_its_instance_inside_its_group_reads_back_apart_from_its_bin
     }
 }
 
+/// A recursion is named as its first member is, so one a witness leads is named by the witness's identity, which no path of words spells, and its text reads back.
+#[test]
+fn a_recursion_a_witness_leads_is_named_by_the_witness_and_reads_back() {
+    let text = "\
+#{rec = /m/witness~/C(/m/T), kind = Witness}
+let /m/witness~/C(/m/T): (n: #NatType) -> #NatType =
+    (n: #NatType) => /m/f(n);
+
+#{rec = /m/witness~/C(/m/T)}
+let /m/f: (n: #NatType) -> #NatType =
+    (n: #NatType) => /m/witness~/C(/m/T)(n);
+";
+    let file = text.parse::<CoreFile>().expect("the text parses");
+    let (definitions, _) = to_core(&file, &FormScope::over(SYNTAX, [])).expect("the text reads");
+
+    assert!(
+        definitions
+            .faithful(&SYNTAX)
+            .to_string()
+            .contains("#{rec = /m/witness~/C(/m/T)}"),
+        "{}",
+        definitions.faithful(&SYNTAX)
+    );
+    assert_eq!(module_read_back(&definitions), definitions);
+}
+
 /// A local no binder in the text binds is written whole by its identity and read back as that local, which a reader's own binders are minted apart from; a report names it by its word alone.
 #[test]
 fn a_local_no_binder_binds_reads_back_as_itself() {
@@ -300,23 +326,81 @@ fn a_dispatch_key_out_of_order_is_refused_where_its_arm_stands() {
     }
 }
 
-/// A definition's decorator names one node, the group a lone member makes: any other is refused at the word, where `nodes`, a field no node holds, is refused at its own.
+/// A declaration that names a recursion in its decorator is a member of it, alone or beside the others: the members stand together under their first's name, each a declaration of one kind under one scheme, and each way a text departs from that is refused where it does.
 #[test]
-fn a_node_no_definition_makes_is_refused_at_the_word() {
+fn a_recursion_is_the_declarations_that_name_it_together() {
     let read = |text: &str| {
         let file = text
             .parse::<CoreFile>()
             .unwrap_or_else(|error| panic!("{text}\n{}", error.format()));
         to_core(&file, &FormScope::over(SYNTAX, []))
-            .map(|(definitions, _)| matches!(definitions.items[0], Item::Rec(_)))
-            .map_err(|error| (error.refusal, error.span.map(|span| span.start)))
+            .map(|(definitions, _)| {
+                definitions
+                    .items
+                    .iter()
+                    .map(|item| (matches!(item, Item::Rec(_)), item.declared_names().len()))
+                    .collect::<Vec<_>>()
+            })
+            .map_err(|error| {
+                let at = error
+                    .span
+                    .map(|span| text[span.start..span.end].to_string());
+                (error.refusal, at)
+            })
     };
+    let f = "#{rec = /f}\nlet /f: #NatType = 1;\n";
+    let g = "#{rec = /f}\nlet /g: #NatType = 2;\n";
+    let h = "let /h: #NatType = 3;\n";
 
-    assert_eq!(read("let /f: #NatType = 1;\n"), Ok(false));
-    assert_eq!(read("#{node = Rec}\nlet /f: #NatType = 1;\n"), Ok(true));
+    assert_eq!(read(h), Ok(vec![(false, 1)]));
+    assert_eq!(read(f), Ok(vec![(true, 1)]));
+    assert_eq!(read(&[f, g, h].concat()), Ok(vec![(true, 2), (false, 1)]));
+    assert_eq!(
+        read("#{rec = /A}\ninduct /A: Type\nend\n#{rec = /A}\ninduct /B: Type\nend\n"),
+        Ok(vec![(false, 2)])
+    );
+
+    assert_eq!(
+        read(&[f, h, g].concat()),
+        Err((
+            Refusal::PartedRecursion("/f".to_string()),
+            Some("/f".to_string())
+        ))
+    );
+    assert_eq!(
+        read(g),
+        Err((
+            Refusal::Malformed("a recursion's name, its first member's"),
+            Some("/f".to_string())
+        ))
+    );
+    assert_eq!(
+        read("#{rec = /A}\ninduct /A: Type\nend\n#{rec = /A}\nlet /b: #NatType = 1;\n"),
+        Err((Refusal::MixedRecursion, Some("/b".to_string())))
+    );
+    assert_eq!(
+        read("#{rec = /b}\nlet /b: #NatType = 1;\n#{rec = /b}\ninduct /A: Type\nend\n"),
+        Err((Refusal::MixedRecursion, Some("/A".to_string())))
+    );
+    assert_eq!(
+        read(
+            &[
+                f,
+                "#{rec = /f, universe_context = {parameter_count = 1}}\nlet /g: #NatType = 2;\n"
+            ]
+            .concat()
+        ),
+        Err((
+            Refusal::Malformed("one scheme over a recursion, which each of its members states"),
+            Some("/g".to_string())
+        ))
+    );
     assert_eq!(
         read("#{node = Foo}\nlet /f: #NatType = 1;\n"),
-        Err((Refusal::UnknownNode("Foo".to_string()), Some(9)))
+        Err((
+            Refusal::UnknownField("node".to_string()),
+            Some("node".to_string())
+        ))
     );
 }
 
@@ -374,15 +458,15 @@ fn a_scheme_counting_more_than_its_text_is_long_is_refused_at_the_count() {
 
     assert_eq!(
         refused(
-            "#{universe_context = {parameter_count = 9000000000000000000}}\nlet /a: #NatType = 1\nand /b: #NatType = 2;\n"
+            "#{rec = /a, universe_context = {parameter_count = 9000000000000000000}}\nlet /a: #NatType = 1;\n#{rec = /a, universe_context = {parameter_count = 9000000000000000000}}\nlet /b: #NatType = 2;\n"
         ),
-        (Refusal::CountPastText(count), Some(40)),
+        (Refusal::CountPastText(count), Some(50)),
     );
     assert_eq!(
         refused(
-            "#{universe_context = {quality_count = 9000000000000000000}}\nlet /a: #NatType = 1\nand /b: #NatType = 2;\n"
+            "#{rec = /a, universe_context = {quality_count = 9000000000000000000}}\nlet /a: #NatType = 1;\n#{rec = /a, universe_context = {quality_count = 9000000000000000000}}\nlet /b: #NatType = 2;\n"
         ),
-        (Refusal::CountPastText(count), Some(38)),
+        (Refusal::CountPastText(count), Some(48)),
     );
 }
 
@@ -401,10 +485,10 @@ fn a_scheme_counting_as_many_as_its_text_is_long_is_read() {
             })
             .map_err(|error| error.refusal)
     };
-    let at = "#{universe_context = {parameter_count = 88}}\nlet /a: #NatType = 1\nand /b: #NatType = 2;\n";
-    let past = "#{universe_context = {parameter_count = 89}}\nlet /a: #NatType = 1\nand /b: #NatType = 2;\n";
+    let at = "#{rec = /a, universe_context = {parameter_count = 156}}\nlet /a: #NatType = 1;\n#{rec = /a, universe_context = {parameter_count = 156}}\nlet /b: #NatType = 2;\n";
+    let past = "#{rec = /a, universe_context = {parameter_count = 157}}\nlet /a: #NatType = 1;\n#{rec = /a, universe_context = {parameter_count = 157}}\nlet /b: #NatType = 2;\n";
 
-    assert_eq!((at.len(), past.len()), (88, 88));
-    assert_eq!(read(at), Ok(88));
-    assert_eq!(read(past), Err(Refusal::CountPastText(89)));
+    assert_eq!((at.len(), past.len()), (156, 156));
+    assert_eq!(read(at), Ok(156));
+    assert_eq!(read(past), Err(Refusal::CountPastText(157)));
 }

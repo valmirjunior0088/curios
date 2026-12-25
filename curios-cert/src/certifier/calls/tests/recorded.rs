@@ -24,7 +24,7 @@ fn a_call_in_a_nominal_values_parameter_is_recorded() {
 
     assert!(matches!(
         checked(&mut certifier, &group(body)),
-        Err(Error::StatesDescent { .. }),
+        Err(Error::NotDescending { .. }),
     ));
 }
 
@@ -34,13 +34,13 @@ fn a_call_is_recorded_in_every_body_that_states_it() {
     assert!(matches!(
         checked(
             &mut certifier(),
-            "#{descends = true}\nlet /a: Prop = /b\nand /b: Prop = /b;"
+            "#{rec = /a}\nlet /a: Prop = /b;\n#{rec = /a}\nlet /b: Prop = /b;"
         ),
-        Err(Error::StatesDescent { .. }),
+        Err(Error::NotDescending { .. }),
     ));
 }
 
-/// A walk refused inside [`Certifier::tried`] leaves the recorder as it found it: the call it graded before the refusal is taken back, and the group closes on the calls of the walks that stood. The call is the control's, `f` at its caller's own argument, so the group that keeps it does not descend as it states, as the same walk in an ordinary bracket leaves it.
+/// A walk refused inside [`Certifier::tried`] leaves the recorder as it found it: the call it graded before the refusal is taken back, and the group closes on the calls of the walks that stood. The call is the control's, `f` at its caller's own argument, so the group that keeps it does not descend, as the same walk in an ordinary bracket leaves it.
 #[test]
 fn a_refused_walk_takes_back_the_calls_it_recorded() {
     let closes = |tried: bool| {
@@ -63,7 +63,7 @@ fn a_refused_walk_takes_back_the_calls_it_recorded() {
         };
         assert!(outcome.is_err());
 
-        certifier.close_group(rec.group())
+        certifier.close_group()
     };
 
     assert!(closes(true));
@@ -75,7 +75,7 @@ fn a_refused_walk_takes_back_the_calls_it_recorded() {
 fn an_arm_no_reduction_takes_records_no_call() {
     let closed = |argument: &str| {
         let rec = written(&fill!(
-            "#{node = Rec, descends = true}\nlet /f: (n: #NatType) -> #NatType = (n: #NatType) => #{goal = #NatType} match ((c: #BoolType) => #{goal = #BoolType} match c | false => true | true => false end)(${argument}) | false => 0 | true => #NatAdd(/f(n), 0(0)) end;",
+            "#{rec = /f}\nlet /f: (n: #NatType) -> #NatType = (n: #NatType) => #{goal = #NatType} match ((c: #BoolType) => #{goal = #BoolType} match c | false => true | true => false end)(${argument}) | false => 0 | true => #NatAdd(/f(n), 0(0)) end;",
             argument
         ));
         let group = rec.group();
@@ -90,29 +90,24 @@ fn an_arm_no_reduction_takes_records_no_call() {
 
         let outcome = check(&mut certifier, &body, &type_);
 
-        (outcome.is_ok(), certifier.calls.frames[0].calls.is_empty())
+        (outcome.is_ok(), certifier.frame().calls.is_empty())
     };
 
     assert_eq!(closed("true"), (true, true));
     assert!(!closed("false").0);
 }
 
-// A group that states nothing closes whatever its typed calls close to, and one that states it descends closes where they do. Closed with no call typed, which closes to a descent.
+// A group none of whose calls was typed closes to a descent, having no circuit.
 #[test]
-fn a_group_with_no_call_closes_whatever_it_states() {
-    let closes = |descends: bool| {
-        let mut certifier = certifier();
-        let rec = written(&group("#NatType"));
-        let group = rec.group().clone().stating(descends);
-        let f = certifier.fresh(Some("f"));
+fn a_group_with_no_call_closes_to_a_descent() {
+    let mut certifier = certifier();
+    let rec = written(&group("#NatType"));
+    let f = certifier.fresh(Some("f"));
 
-        certifier.assume(&f, &rec.member(0).type_);
-        certifier.open_group(&group, &[f]);
-        certifier.close_group(&group)
-    };
+    certifier.assume(&f, &rec.member(0).type_);
+    certifier.open_group(rec.group(), &[f]);
 
-    assert!(closes(true));
-    assert!(closes(false));
+    assert!(certifier.close_group());
 }
 
 /// A carrier's element type is typed where the match states it, so a call standing there is recorded: `f(n)` sits in the element type of a split over `id(l)`, which no reduction reads past conversion and no variable's solution types.
@@ -128,7 +123,7 @@ fn a_call_in_a_carriers_element_type_is_recorded() {
 
     assert!(matches!(
         checked(&mut certifier, &group(body)),
-        Err(Error::StatesDescent { .. }),
+        Err(Error::NotDescending { .. }),
     ));
 }
 
@@ -142,7 +137,7 @@ fn a_call_in_a_matchs_stated_instance_is_recorded() {
 
     assert!(matches!(
         checked(&mut certifier, &group(body)),
-        Err(Error::StatesDescent { .. }),
+        Err(Error::NotDescending { .. }),
     ));
 }
 
@@ -162,7 +157,7 @@ fn a_call_in_a_proof_argument_is_recorded() {
 
     assert!(matches!(
         checked(&mut certifier, &group(body)),
-        Err(Error::StatesDescent { .. }),
+        Err(Error::NotDescending { .. }),
     ));
 }
 
@@ -173,7 +168,7 @@ fn a_call_in_a_list_literals_element_type_is_recorded() {
 
     assert!(matches!(
         checked(&mut certifier(), &group(body)),
-        Err(Error::StatesDescent { .. }),
+        Err(Error::NotDescending { .. }),
     ));
 }
 
@@ -182,7 +177,7 @@ fn a_call_in_a_list_literals_element_type_is_recorded() {
 fn a_stored_field_records_its_calls_whatever_its_typing_recorded() {
     let closed = |marked: bool| {
         let rec = written(
-            "#{descends = true}\nlet /less: {(#NatType) -> #NatType} = ((n: #NatType) => /order.1(n),)\nand /order: {{(#NatType) -> #NatType}, (#NatType) -> #NatType} = (/less, (n: #NatType) => n);",
+            "#{rec = /less}\nlet /less: {(#NatType) -> #NatType} = ((n: #NatType) => /order.1(n),);\n#{rec = /less}\nlet /order: {{(#NatType) -> #NatType}, (#NatType) -> #NatType} = (/less, (n: #NatType) => n);",
         );
         let group = rec.group();
         let mut certifier = certifier();
@@ -221,12 +216,13 @@ fn a_stored_field_records_its_calls_whatever_its_typing_recorded() {
             .record_stored(place, &stored)
             .expect("the calls are graded");
 
-        let calls = certifier.calls.frames[0]
+        let calls = certifier
+            .frame()
             .calls
             .iter()
             .map(|call| (call.caller, call.callee))
             .collect::<Vec<_>>();
-        (calls, certifier.close_group(group))
+        (calls, certifier.close_group())
     };
 
     let (marked, descends) = closed(true);

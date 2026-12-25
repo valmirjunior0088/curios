@@ -13,7 +13,7 @@ induct /S: pub Type
 | more(rest: (u: {}) -> #{node = InductType} /S())
 end
 
-#{node = Rec}
+#{rec = /loop}
 let /loop : (k: #NatType) -> ${answer} =
     (k: #NatType) => /loop(k);
 /std/Bool/True/qed()

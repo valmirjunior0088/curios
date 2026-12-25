@@ -9,6 +9,7 @@ use {
 
 /// `A` and `B` are one group, each with a parameter named `n`, a `Nat` in one and a `Bool` in the other. `mkA`'s payload states `n == 1` of its own family's `n`, so an `A(0)` holds a `Holds(0 == 1)`; read at the sibling's parameter, or at another instance's, the `qed` it is built with would fit, and the match would hand it on at `False`.
 const A_CASE_OF_A_FAMILY_IN_A_GROUP: &str = r#"
+#{rec = /A}
 induct /A(n: #NatType): pub Type
 | mkA(
     h: /std/Bool/Holds(#NatEql(n, 1)),
@@ -17,7 +18,8 @@ induct /A(n: #NatType): pub Type
         /B(true)
 )
 end
-and induct /B(n: #BoolType): pub Type
+#{rec = /A}
+induct /B(n: #BoolType): pub Type
 | mkB(
     h: /std/Bool/Holds(n),
     other:
@@ -888,7 +890,7 @@ induct /Q: (i: #{node = InductType} /Wit()) -> pub Prop
     inner: #{node = InductType} /Q()(v)
 ): (/Wit/s(v))
 end
-#{node = Rec, descends = true, proof = true}
+#{rec = /drain, proof = true}
 let /drain : (
     v: #{node = InductType} /Wit(),
     q: #{node = InductType} /Q()(/Wit/s(v))
@@ -945,11 +947,13 @@ induct /High: pub
 | ha()
 | hb()
 end
+#{rec = /G}
 induct /G: pub Prop
 | ga()
 | gb(x: #{node = InductType} /G2())
 end
-and induct /G2: pub Prop
+#{rec = /G}
+induct /G2: pub Prop
 | c(y: #{node = InductType} /G())
 | d()
 end
@@ -983,49 +987,49 @@ let /Alias : (i: #{node = InductType} /Wit()) -> Prop =
 
 /// A recursion on each `P*`'s own case at `step`'s target, every arm recursing and `base`'s omitted, closing at `False` on `base`.
 const RECURSIONS_OMITTING_BASE: &str = r#"
-#{node = Rec, descends = true, proof = true}
+#{rec = /fbox, proof = true}
 let /fbox : (p: #{node = InductType} /Pbox()(/Box/box(/Wit/b()))) -> #{node = InductType} /std/Bool/False() =
     (p: #{node = InductType} /Pbox()(/Box/box(/Wit/b()))) =>
         #{goal = #{node = InductType} /std/Bool/False(), cases = {family = /Pbox}}
         match p
         | step(q) => /fbox(q)
         end;
-#{node = Rec, descends = true, proof = true}
+#{rec = /ftuple, proof = true}
 let /ftuple : (p: #{node = InductType} /Ptuple()((/Wit/b(), /Wit/b()))) -> #{node = InductType} /std/Bool/False() =
     (p: #{node = InductType} /Ptuple()((/Wit/b(), /Wit/b()))) =>
         #{goal = #{node = InductType} /std/Bool/False(), cases = {family = /Ptuple}}
         match p
         | step(q) => /ftuple(q)
         end;
-#{node = Rec, descends = true, proof = true}
+#{rec = /fopt, proof = true}
 let /fopt : (p: #{node = InductType} /Popt()(/Opt/some(@#{node = InductType} /Wit(), /Wit/b()))) -> #{node = InductType} /std/Bool/False() =
     (p: #{node = InductType} /Popt()(/Opt/some(@#{node = InductType} /Wit(), /Wit/b()))) =>
         #{goal = #{node = InductType} /std/Bool/False(), cases = {family = /Popt}}
         match p
         | step(q) => /fopt(q)
         end;
-#{node = Rec, descends = true, proof = true}
+#{rec = /fhigh, proof = true}
 let /fhigh : (p: #{node = InductType} /Phigh()(/High/hb())) -> #{node = InductType} /std/Bool/False() =
     (p: #{node = InductType} /Phigh()(/High/hb())) =>
         #{goal = #{node = InductType} /std/Bool/False(), cases = {family = /Phigh}}
         match p
         | step(q) => /fhigh(q)
         end;
-#{node = Rec, descends = true, proof = true}
+#{rec = /fgroup, proof = true}
 let /fgroup : (p: #{node = InductType} /Pgroup()(/G/gb(/G2/d()))) -> #{node = InductType} /std/Bool/False() =
     (p: #{node = InductType} /Pgroup()(/G/gb(/G2/d()))) =>
         #{goal = #{node = InductType} /std/Bool/False(), cases = {family = /Pgroup}}
         match p
         | step(q) => /fgroup(q)
         end;
-#{node = Rec, descends = true, proof = true}
+#{rec = /fstated, proof = true}
 let /fstated : (p: #{node = InductType} /Pwit()(/Wit/b())) -> #{node = InductType} /std/Bool/False() =
     (p: #{node = InductType} /Pwit()(/Wit/b())) =>
         #{goal = #{node = InductType} /std/Bool/False(), cases = {family = /Pwit, stated = #{node = InductType} /Pwit()(/Wit/a())}}
         match p
         | step(q) => /fstated(q)
         end;
-#{node = Rec, descends = true, proof = true}
+#{rec = /falias, proof = true}
 let /falias : (p: /Alias(/Wit/b())) -> #{node = InductType} /std/Bool/False() =
     (p: /Alias(/Wit/b())) =>
         #{goal = #{node = InductType} /std/Bool/False(), cases = {family = /Pwit}}
@@ -1037,7 +1041,7 @@ let /falias : (p: /Alias(/Wit/b())) -> #{node = InductType} /std/Bool/False() =
 
 /// The same recursions with `base`'s arm written, at `True`.
 const RECURSIONS_WRITING_BASE: &str = r#"
-#{node = Rec, descends = true, proof = true}
+#{rec = /fbox, proof = true}
 let /fbox : (p: #{node = InductType} /Pbox()(/Box/box(/Wit/b()))) -> #{node = InductType} /std/Bool/True() =
     (p: #{node = InductType} /Pbox()(/Box/box(/Wit/b()))) =>
         #{goal = #{node = InductType} /std/Bool/True(), cases = {family = /Pbox}}
@@ -1045,7 +1049,7 @@ let /fbox : (p: #{node = InductType} /Pbox()(/Box/box(/Wit/b()))) -> #{node = In
         | base() => /std/Bool/True/qed()
         | step(q) => /fbox(q)
         end;
-#{node = Rec, descends = true, proof = true}
+#{rec = /ftuple, proof = true}
 let /ftuple : (p: #{node = InductType} /Ptuple()((/Wit/b(), /Wit/b()))) -> #{node = InductType} /std/Bool/True() =
     (p: #{node = InductType} /Ptuple()((/Wit/b(), /Wit/b()))) =>
         #{goal = #{node = InductType} /std/Bool/True(), cases = {family = /Ptuple}}
@@ -1053,7 +1057,7 @@ let /ftuple : (p: #{node = InductType} /Ptuple()((/Wit/b(), /Wit/b()))) -> #{nod
         | base() => /std/Bool/True/qed()
         | step(q) => /ftuple(q)
         end;
-#{node = Rec, descends = true, proof = true}
+#{rec = /fopt, proof = true}
 let /fopt : (p: #{node = InductType} /Popt()(/Opt/some(@#{node = InductType} /Wit(), /Wit/b()))) -> #{node = InductType} /std/Bool/True() =
     (p: #{node = InductType} /Popt()(/Opt/some(@#{node = InductType} /Wit(), /Wit/b()))) =>
         #{goal = #{node = InductType} /std/Bool/True(), cases = {family = /Popt}}
@@ -1061,7 +1065,7 @@ let /fopt : (p: #{node = InductType} /Popt()(/Opt/some(@#{node = InductType} /Wi
         | base() => /std/Bool/True/qed()
         | step(q) => /fopt(q)
         end;
-#{node = Rec, descends = true, proof = true}
+#{rec = /fhigh, proof = true}
 let /fhigh : (p: #{node = InductType} /Phigh()(/High/hb())) -> #{node = InductType} /std/Bool/True() =
     (p: #{node = InductType} /Phigh()(/High/hb())) =>
         #{goal = #{node = InductType} /std/Bool/True(), cases = {family = /Phigh}}
@@ -1069,7 +1073,7 @@ let /fhigh : (p: #{node = InductType} /Phigh()(/High/hb())) -> #{node = InductTy
         | base() => /std/Bool/True/qed()
         | step(q) => /fhigh(q)
         end;
-#{node = Rec, descends = true, proof = true}
+#{rec = /fgroup, proof = true}
 let /fgroup : (p: #{node = InductType} /Pgroup()(/G/gb(/G2/d()))) -> #{node = InductType} /std/Bool/True() =
     (p: #{node = InductType} /Pgroup()(/G/gb(/G2/d()))) =>
         #{goal = #{node = InductType} /std/Bool/True(), cases = {family = /Pgroup}}
@@ -1077,7 +1081,7 @@ let /fgroup : (p: #{node = InductType} /Pgroup()(/G/gb(/G2/d()))) -> #{node = In
         | base() => /std/Bool/True/qed()
         | step(q) => /fgroup(q)
         end;
-#{node = Rec, descends = true, proof = true}
+#{rec = /fstated, proof = true}
 let /fstated : (p: #{node = InductType} /Pwit()(/Wit/b())) -> #{node = InductType} /std/Bool/True() =
     (p: #{node = InductType} /Pwit()(/Wit/b())) =>
         #{goal = #{node = InductType} /std/Bool/True(), cases = {family = /Pwit, stated = #{node = InductType} /Pwit()(/Wit/a())}}
@@ -1085,7 +1089,7 @@ let /fstated : (p: #{node = InductType} /Pwit()(/Wit/b())) -> #{node = InductTyp
         | base() => /std/Bool/True/qed()
         | step(q) => /fstated(q)
         end;
-#{node = Rec, descends = true, proof = true}
+#{rec = /falias, proof = true}
 let /falias : (p: /Alias(/Wit/b())) -> #{node = InductType} /std/Bool/True() =
     (p: /Alias(/Wit/b())) =>
         #{goal = #{node = InductType} /std/Bool/True(), cases = {family = /Pwit}}

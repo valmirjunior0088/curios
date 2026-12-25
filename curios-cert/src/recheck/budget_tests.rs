@@ -13,7 +13,7 @@ const SPENT_BESIDE_AN_ALIASED_PAYLOAD: &str = r#"
 let /Alias: Type =
     #{node = InductType} /Good();
 
-#{node = Rec, descends = true}
+#{rec = /x}
 let /x: (n: #NatType) -> Type =
     (n2: #NatType) =>
         #{goal = Type}
@@ -50,7 +50,7 @@ induct /Vouched: pub Prop
 | qed(u: {})
 end
 
-#{node = Rec, descends = ${descends}}
+#{rec = /bad}
 let /bad: #{node = InductType} /Vouched() =
     /bad;
 "#;
@@ -145,33 +145,26 @@ fn no_budget_accepts_a_proof_typed_group_that_does_not_descend() {
             }
         )
     };
-    let stated = |error: &Error| matches!(error, Error::StatesDescent { .. });
-    for (descends, rule) in [
-        ("false", &owed as &dyn Fn(&Error) -> bool),
-        ("true", &stated),
-    ] {
-        let module = fill!(PROOF_TYPED_NULLARY_GROUP, descends);
-        let mut by_the_rule = 0;
-        for budget in [1, 2, 10, 100, 1_000, 10_000, 1_000_000] {
-            let verdicts = text_certified_within(&module, budget).into_refusals();
-            assert!(
-                !verdicts.is_empty(),
-                "stating `{descends}`, at a budget of {budget} the walk found nothing to refuse: {verdicts:?}",
-            );
-            if verdicts.iter().any(|verdict| rule(&verdict.error)) {
-                by_the_rule += 1;
-            }
-        }
+    let mut by_the_rule = 0;
+    for budget in [1, 2, 10, 100, 1_000, 10_000, 1_000_000] {
+        let verdicts = text_certified_within(PROOF_TYPED_NULLARY_GROUP, budget).into_refusals();
         assert!(
-            by_the_rule > 0,
-            "stating `{descends}`, no budget in the sweep reached the rule's own refusal, so the sweep says nothing about it",
+            !verdicts.is_empty(),
+            "at a budget of {budget} the walk found nothing to refuse: {verdicts:?}",
         );
+        if verdicts.iter().any(|verdict| owed(&verdict.error)) {
+            by_the_rule += 1;
+        }
     }
+    assert!(
+        by_the_rule > 0,
+        "no budget in the sweep reached the rule's own refusal, so the sweep says nothing about it",
+    );
 }
 
 /// `lemma` at a recursion that does not descend, as a proof.
 const THE_PROOF_PAST_A_RECURSION: &str = r#"
-#{node = Rec, descends = false}
+#{rec = /spin}
 let /spin: (u: {}) -> #NatType =
     (u2: {}) => /spin(u2);
 

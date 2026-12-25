@@ -705,16 +705,15 @@ pub struct RecMember<N, T = Term> {
 ///
 /// **A group binds no universe.** Its members' level and quality parameters are the enclosing declaration's, positionally, so an instance of that declaration substitutes them with every other level it binds and every reader of a member reads one thing. A group that bound its own would be a second reading of the same index — the one the certifier admitted Hurkens' paradox through, `xboard/archive/formation/2026_11_02_a_group_met_as_a_bare_projection_is_checked_under_the_enclosing_declarations_constraints_and_read_under_the_readers/` — since a scope walk shadows what a positional reader substitutes. `check_group` therefore checks a member's terms as written, under the constraints the declaration holding the group assumed.
 ///
-/// **A group states whether it descends**, and a member unfolds only out of one that does ([`Member::unfolding`](crate::Member::unfolding)). The statement is a claim of whoever built the group, and the certifier's `check_group` refuses one that does not hold. It stands on the node, so it goes wherever the node does: a group substituted into a type, returned by a function or held in a record is read there as it is where it was written. A group that states nothing is a loop as far as any reduction is concerned, its members standing for nothing; so is one no checker has judged, a lowering's among them.
+/// **A group states nothing of whether it ends.** That is each checker's answer, read off the calls its members make, and a member unfolds only where the checker found it to: one that does not is held under its name with nothing to unfold to.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 #[curios_archive::archived]
 pub struct RecGroup<T: Shaped = Term> {
     members: Rc<Vec<RecMemberScopes<T>>>,
-    descends: bool,
 }
 
 impl<T: Shaped> RecGroup<T> {
-    /// A group of `members`, every type and body closed over every member's label in order, which does not state that it descends.
+    /// A group of `members`, every type and body closed over every member's label in order.
     ///
     /// **The door, and why there is one.** A member scope's arity is a fact about the members the group holds, and `member_type` and `member_body` open a scope over one term per member. Taking the binders here makes the arity *be* the member count rather than a second number to agree with, so the disagreement cannot be written; the traversals that rebuild a group in place go through `RecGroup::from_scopes`, which holds them to it.
     pub fn closing<N: Labelled<T::Place>>(members: Vec<RecMember<N, T>>) -> Self {
@@ -734,22 +733,11 @@ impl<T: Shaped> RecGroup<T> {
                     })
                     .collect(),
             ),
-            descends: false,
         }
     }
 
-    /// This group, stating that it descends where `descends`.
-    pub fn stating(self, descends: bool) -> Self {
-        Self { descends, ..self }
-    }
-
-    /// Whether this group states that it descends.
-    pub fn descends(&self) -> bool {
-        self.descends
-    }
-
-    /// A group of scopes already closed, each binding one binder per member, stating what `descends` says: what the traversals that rebuild a group in place hand back, which preserve every arity because they reopen nothing.
-    pub(crate) fn from_scopes(items: Vec<RecMemberScopes<T>>, descends: bool) -> Self {
+    /// A group of scopes already closed, each binding one binder per member: what the traversals that rebuild a group in place hand back, which preserve every arity because they reopen nothing.
+    pub(crate) fn from_scopes(items: Vec<RecMemberScopes<T>>) -> Self {
         assert!(
             items.iter().all(|member| {
                 member.type_.arity() == items.len() && member.body.arity() == items.len()
@@ -758,7 +746,6 @@ impl<T: Shaped> RecGroup<T> {
         );
         Self {
             members: Rc::new(items),
-            descends,
         }
     }
 
@@ -775,7 +762,6 @@ impl<T: Shaped> RecGroup<T> {
                     })
                     .collect::<Result<_, E>>()?,
             ),
-            descends: self.descends,
         })
     }
 
@@ -793,7 +779,6 @@ impl<T: Shaped> RecGroup<T> {
                     body: member.body.map_body(&mut map),
                 })
                 .collect(),
-            self.descends,
         )
     }
 
@@ -806,7 +791,6 @@ impl<T: Shaped> RecGroup<T> {
                     body: member.body.clone().with_proofs(proofs),
                 })
                 .collect(),
-            self.descends,
         )
     }
 
@@ -834,7 +818,6 @@ where
                     body: visit.scope(&member.body),
                 })
                 .collect(),
-            self.descends,
         )
     }
 }
@@ -1053,7 +1036,7 @@ pub struct Foreign<T = Term> {
 pub struct Instance {
     /// The declaration this occurrence instantiates. A global, as a family's and a constructor's name is, so that a binder no scheme governs — a local, a bound variable, a `let` — has no spelling here; the nominal normal forms carry their instance in their own universe vectors instead (see `Term::stamp_declaration_node`).
     ///
-    /// A projection out of a recursive group is no such name, and there is no other shape one can take. A group binds no universe ([`RecGroup`]), so a member has no scheme for an instance to satisfy and its levels are the enclosing declaration's, settled by the instance of *that* declaration; an instance that named a member would be a second binder over the same indices, which is the reading `xboard/archive/formation/2026_11_02_a_group_met_as_a_bare_projection_is_checked_under_the_enclosing_declarations_constraints_and_read_under_the_readers/` admitted Hurkens' paradox through.
+    /// A recursion's member is such a name. Its levels are its declaration's, and a group binds none of its own ([`RecGroup`]), so one instance states every level the member is read at.
     pub name: Global,
     pub universes: Universes,
 }

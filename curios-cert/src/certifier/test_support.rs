@@ -20,11 +20,11 @@ impl Memo for Uncached {
 
     fn store_classification(&mut self, _: Term, _: Classification) {}
 
-    fn held(&self, _: &RecursionAt) -> Option<Option<HeldHeads>> {
+    fn held(&self, _: &RecursionAt) -> Option<HeldHeads> {
         None
     }
 
-    fn store_held(&mut self, _: RecursionAt, _: Option<HeldHeads>) {}
+    fn store_held(&mut self, _: RecursionAt, _: HeldHeads) {}
 
     fn whnf(&self, _: &Term, _: bool, _: bool) -> Option<Term> {
         None

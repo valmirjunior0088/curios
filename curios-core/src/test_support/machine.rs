@@ -161,7 +161,6 @@ pub fn non_tail(
 
     let (recursion, call) = recursing(
         "fold",
-        true,
         [RecMember {
             label: count,
             type_: Term::func_type([(b, bytes_type())], nat_type()),
@@ -202,7 +201,6 @@ pub fn tail_fold(
 
     let (recursion, call) = recursing(
         "fold",
-        true,
         [RecMember {
             label: go,
             type_: Term::func_type([(acc, nat_type()), (b, bytes_type())], nat_type()),

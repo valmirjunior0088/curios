@@ -334,11 +334,11 @@ impl Driver for Context<'_> {
             .unwrap_or(0)
     }
 
-    fn held_kept(&self, recursion: &RecursionAt) -> Option<Option<HeldHeads>> {
+    fn held_kept(&self, recursion: &RecursionAt) -> Option<HeldHeads> {
         Context::held_kept(self, recursion)
     }
 
-    fn keep_held(&mut self, recursion: RecursionAt, held: Option<HeldHeads>) {
+    fn keep_held(&mut self, recursion: RecursionAt, held: HeldHeads) {
         Context::keep_held(self, recursion, held);
     }
 

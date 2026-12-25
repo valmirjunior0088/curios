@@ -99,7 +99,7 @@ pub fn parse_test_member<'a, D: Grammar>(fields: D::Fields) -> impl Parser<'a, T
     }
 }
 
-/// A `let` past its word, or in Curios/Core past the `and` of a group's later member: its name and its signature.
+/// A `let` past its word: its name and its signature.
 pub fn parse_let_member<'a, D: Grammar>(
     doc: Option<Doc>,
     fields: D::Fields,

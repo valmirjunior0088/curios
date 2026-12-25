@@ -1,6 +1,6 @@
 //! The productions only Curios/Core has: an operand under a decorator and the values a decorator states, a witness named by its identity, an intrinsic node, a declaration named by its absolute name, and the file a `.crsc` is.
 //!
-//! **A file is items, then the entry a program closes with.** An item is a `test`, a `foreign` row, or a group: definitions joined by `and`, or nominal declarations of one kind, each written as its own keyword writes it — a `let` member after `and` by its name alone, as a program's group writes one — and closed by the `;` a `let` owes where its last member is one. The entry states its type on the line beneath it, `: T`.
+//! **A file is items, then the entry a program closes with.** An item is one declaration, written as its own keyword writes it in a program, under a decorator that states what else Core holds of it. The entry states its type on the line beneath it, `: T`.
 
 use {
     super::{
@@ -10,9 +10,9 @@ use {
         parse_terminator, parse_test_member, parse_top_induct_body, with_span,
     },
     crate::{
-        CoreEntry, CoreFile, CoreForm, CoreHead, CoreIntrinsic, CoreItem, CoreNominals, CoreText,
-        CoreValue, Decorated, DecoratorField, Label, LevelPart, MatchPattern, Operand, Subterm,
-        Term, TopConcept, TopInduct, TopLet, TopStruct, parameter_index, parse_whitespace,
+        CoreEntry, CoreFile, CoreForm, CoreHead, CoreIntrinsic, CoreItem, CoreText, CoreValue,
+        Decorated, DecoratorField, Label, LevelPart, MatchPattern, Operand, Subterm, Term,
+        parameter_index, parse_whitespace,
     },
     curios_common::{Keyword, Qualifier, Source, Span, is_identifier_char},
     curios_core::{Global, HeadKey, LevelHead, UniverseMetaId, UniverseParam, WitnessId},
@@ -26,8 +26,6 @@ use {
 
 impl Grammar for CoreText {
     const NAMES_WITNESSES: bool = true;
-
-    const JOINS: bool = true;
 
     fn parse_form<'a>(state: ParserState<'a>) -> Parsed<'a, Term<CoreText>> {
         parse_decorated(state)
@@ -465,87 +463,38 @@ fn parse_declaring_path<'a>(state: ParserState<'a>) -> Parsed<'a, (Global, Label
         .parse(state)
 }
 
-/// What refuses an `and` where an item of a file begins.
-const AND_JOINS_NO_GROUP: &[&str] = &[
-    "`and` joins a declaration to the group before it, and no group is open here",
-    "a group of definitions ends at its `;`, and any other holds declarations of one kind alone",
-];
-
-/// One item of a file, past the decorator before it. An `and` begins none, and no term either, the entry a file closes with naming nothing but what the file or a binder of its own declares, so it is refused here; any other word may begin that entry.
+/// One item of a file, past the decorator before it. Any other word may begin the entry a file closes with.
 fn parse_core_item<'a>(state: ParserState<'a>) -> Parsed<'a, CoreItem> {
     CoreText::parse_fields
-        .and(placed(parse_identifier_raw).and_drop(parse_whitespace))
-        .flat_map(|(fields, (span, word))| match Keyword::read(word) {
+        .and(parse_identifier_raw.and_drop(parse_whitespace))
+        .flat_map(|(fields, word)| match Keyword::read(word) {
             Some(Keyword::Test) => commit(parse_test_member(fields))
                 .map(CoreItem::Test)
                 .boxed(),
             Some(Keyword::Foreign) => commit(parse_foreign_member(None, fields, false))
                 .map(CoreItem::Foreign)
                 .boxed(),
-            Some(Keyword::Let) => commit(parse_lets(fields)).map(CoreItem::Lets).boxed(),
-            Some(Keyword::Induct) => commit(parse_nominals(fields, Keyword::Induct, induct_form))
-                .map(|forms| CoreItem::Nominals(CoreNominals::Induct(forms)))
+            Some(Keyword::Let) => commit(
+                parse_let_member(None, fields, false)
+                    .and_drop(parse_terminator("a `let`"))
+                    .and_drop(parse_whitespace),
+            )
+            .map(CoreItem::Let)
+            .boxed(),
+            Some(Keyword::Induct) => commit(
+                parse_top_induct_body(None, fields, false).and_drop(parse_keyword(Keyword::End)),
+            )
+            .map(CoreItem::Induct)
+            .boxed(),
+            Some(Keyword::Struct) => commit(parse_struct_member(None, fields, false))
+                .map(CoreItem::Struct)
                 .boxed(),
-            Some(Keyword::Struct) => commit(parse_nominals(fields, Keyword::Struct, struct_form))
-                .map(|forms| CoreItem::Nominals(CoreNominals::Struct(forms)))
+            Some(Keyword::Concept) => commit(parse_concept_member(None, fields, false))
+                .map(CoreItem::Concept)
                 .boxed(),
-            Some(Keyword::Concept) => {
-                commit(parse_nominals(fields, Keyword::Concept, concept_form))
-                    .map(|forms| CoreItem::Nominals(CoreNominals::Concept(forms)))
-                    .boxed()
-            }
-            Some(Keyword::And) => commit(fail_at(&span, AND_JOINS_NO_GROUP)).boxed(),
             _ => fail("expected: an item of Curios/Core").boxed(),
         })
         .parse(state)
-}
-
-/// What the decorator of a group's later member states, read past the `and` after it.
-fn parse_joined<'a>(state: ParserState<'a>) -> Parsed<'a, Vec<DecoratorField>> {
-    CoreText::parse_fields
-        .and_drop(parse_keyword(Keyword::And))
-        .parse(state)
-}
-
-/// A group of definitions from its first, read past its `let`: each later one after its decorator and `and`, by its name alone, then the `;` the last owes.
-fn parse_lets<'a>(fields: Vec<DecoratorField>) -> impl Parser<'a, Vec<TopLet<CoreText>>> {
-    parse_let_member(None, fields, false)
-        .and(many0(|| {
-            parse_joined.flat_map(|fields| parse_let_member(None, fields, false))
-        }))
-        .and_drop(parse_terminator("a `let`"))
-        .and_drop(parse_whitespace)
-        .map(|(first, rest)| std::iter::once(first).chain(rest).collect())
-}
-
-/// A group of nominal declarations of one kind from its first, read past its `keyword`: each later one after its decorator, `and` and the same `keyword`, read by `form`.
-fn parse_nominals<'a, T: 'a>(
-    fields: Vec<DecoratorField>,
-    keyword: Keyword,
-    form: fn(Vec<DecoratorField>) -> curios_parse::Boxed<'a, T>,
-) -> impl Parser<'a, Vec<T>> {
-    form(fields)
-        .and(many0(move || {
-            parse_joined.and_drop(parse_keyword(keyword)).flat_map(form)
-        }))
-        .map(|(first, rest)| std::iter::once(first).chain(rest).collect())
-}
-
-/// A family's form past its `induct`, closed by its `end`.
-fn induct_form<'a>(fields: Vec<DecoratorField>) -> curios_parse::Boxed<'a, TopInduct<CoreText>> {
-    parse_top_induct_body(None, fields, false)
-        .and_drop(parse_keyword(Keyword::End))
-        .boxed()
-}
-
-/// A record's form past its `struct`, closed by its brace.
-fn struct_form<'a>(fields: Vec<DecoratorField>) -> curios_parse::Boxed<'a, TopStruct<CoreText>> {
-    parse_struct_member(None, fields, false).boxed()
-}
-
-/// A concept's form past its `concept`, closed by its brace.
-fn concept_form<'a>(fields: Vec<DecoratorField>) -> curios_parse::Boxed<'a, TopConcept<CoreText>> {
-    parse_concept_member(None, fields, false).boxed()
 }
 
 /// The entry a program closes with and the type it states on the line beneath it, where the file closes with one.

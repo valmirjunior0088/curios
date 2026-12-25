@@ -26,7 +26,7 @@ let /same : (@A: Sort, x: A, y: A, G: (z: A) -> Prop, g: G(x)) -> G(y) =
 
 /// `/same` again, as a top-level group.
 const TWO_VALUES_ONE_BY_A_GROUP: &str = r#"
-#{universe_context = {quality_count = 1}, node = Rec, descends = true}
+#{rec = /same, universe_context = {quality_count = 1}}
 let /same : (@A: Sort, x: A, y: A, G: (z: A) -> Prop, g: G(x)) -> G(y) =
     (@A: Sort, x: A, y: A, G: (z: A) -> Prop, g: G(x)) => g;
 (
@@ -186,7 +186,7 @@ induct /Same(@A: Sort): (x: A, y: A) -> pub Prop
 end
 #{universe_context = {quality_count = 1}}
 let /id : (@A: Sort, a: A) -> A = (@A: Sort, a: A) => a;
-#{universe_context = {quality_count = 1}, node = Rec, descends = true}
+#{rec = /in_a_member, universe_context = {quality_count = 1}}
 let /in_a_member : (@A: Sort, n: #NatType) -> #NatType =
     (@A: Sort, n: #NatType) => ((X: #{quality = Param(1)} Sort) => n)(#BoolType);
 #{universe_context = {quality_count = 1}}
@@ -219,7 +219,7 @@ let /in_an_instance : (@A: Sort, a: A) -> A =
 
 /// `/spin`, a recursion that leaves a sort, answers `A`, of which `a` is a value, a proof where the caller states `Prop`, and it does not descend; used at `Prop` at `True`, it is a proof of `True` by a recursion that never ends.
 const A_RECURSION_LEAVING_A_SORT: &str = r#"
-#{universe_context = {quality_count = 1}, node = Rec}
+#{rec = /spin, universe_context = {quality_count = 1}}
 let /spin : (@A: Sort, a: A, n: #NatType) -> A =
     (@A: Sort, a: A, n: #NatType) => (#{universes = {qualities = [Param(0)]}} /spin)(@A, a, n);
 (

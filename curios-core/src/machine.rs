@@ -541,13 +541,10 @@ impl Machine {
         if let Subterm::Instance(Instance { name, universes }) = &*term
             && let Some(member) = host.member(name, universes)
         {
-            let body = match demand {
-                Demand::Whnf => None,
-                Demand::Forced => member.unfolding(),
-            };
-            let Some(body) = body else {
+            if let Demand::Whnf = demand {
                 return Ok(Step::Value(term));
-            };
+            }
+            let body = member.unfolding();
             let key = term.clone();
             self.push(
                 host,
@@ -763,9 +760,7 @@ impl Machine {
                                 head: value,
                                 arguments,
                             }));
-                            let Some(body) = member.unfolding() else {
-                                return Ok(Step::Value(folded));
-                            };
+                            let body = member.unfolding();
                             self.push(
                                 host,
                                 Frame::RecBody {

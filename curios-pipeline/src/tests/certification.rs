@@ -201,8 +201,11 @@ fn the_prelude_reads_along_the_graph_its_definitions_reach() {
         let mut graph: BTreeMap<Global, BTreeSet<Global>> = BTreeMap::new();
         for unit in prelude {
             for item in &unit.core().items {
-                let reaches = item.reaches();
-                for name in item.declared_names() {
+                // A member of a recursion reaches its siblings, which its own text names as what the recursion binds and whoever unfolds it reads by name.
+                let declared = item.declared_names();
+                let mut reaches = item.reaches();
+                reaches.extend(&declared);
+                for name in declared {
                     graph.insert(name, reaches.clone());
                 }
             }

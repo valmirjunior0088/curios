@@ -7,14 +7,14 @@ use {
 };
 
 /// `rec f(h, a, b, n) -> Type`, its successor arm calling `f` at `match ${left} - ${right} == 0 | false => n | true => pred end`.
-const ASKED_ARGUMENT: &str = "#{node = Rec, descends = true}\nlet /f: (h: (x: #NatType) -> #NatType, a: #NatType, b: #NatType, n: #NatType) -> Type = (h2: (x: #NatType) -> #NatType, a2: #NatType, b2: #NatType, n2: #NatType) => #{goal = Type} match n2 | 0 => #NatType | pred + 1 => /f(h2, a2, b2, #{goal = #NatType} match #NatEql(#NatSub(${left}, ${right}), 0) | false => n2 | true => pred end) end;";
+const ASKED_ARGUMENT: &str = "#{rec = /f}\nlet /f: (h: (x: #NatType) -> #NatType, a: #NatType, b: #NatType, n: #NatType) -> Type = (h2: (x: #NatType) -> #NatType, a2: #NatType, b2: #NatType, n2: #NatType) => #{goal = Type} match n2 | 0 => #NatType | pred + 1 => /f(h2, a2, b2, #{goal = #NatType} match #NatEql(#NatSub(${left}, ${right}), 0) | false => n2 | true => pred end) end;";
 
 /// The control every accepting fixture below is read against: a call at the caller's own argument is a cycle with nothing decreasing, and the gate refuses it.
 #[test]
 fn a_type_calling_itself_at_its_own_argument_is_refused() {
     assert!(matches!(
         checked(&mut certifier(), &group("/f(n)")),
-        Err(Error::StatesDescent { .. }),
+        Err(Error::NotDescending { .. }),
     ));
 }
 
@@ -83,11 +83,11 @@ fn a_lambda_applied_to_a_let_bound_local_stands_for_what_the_let_stands_for() {
 /// A self-call the closure cannot read as a square matrix does not descend: `t(n, n)` in `m`'s type is typed before `m` is bound, so it is graded against `n` alone, one row short of `t`'s two parameters, and a cycle through it is one `decide` reads as `Partial` rather than passes.
 #[test]
 fn a_self_call_graded_short_in_a_leading_binders_type_does_not_descend() {
-    let group = "#{node = Rec, descends = true}\nlet /t: (n: #NatType, m: #NatType) -> Type = (n: #NatType, m: ((y: Type) => #NatType)(/t(n, n))) => #NatType;";
+    let group = "#{rec = /t}\nlet /t: (n: #NatType, m: #NatType) -> Type = (n: #NatType, m: ((y: Type) => #NatType)(/t(n, n))) => #NatType;";
 
     assert!(matches!(
         checked(&mut certifier(), group),
-        Err(Error::StatesDescent { .. }),
+        Err(Error::DescentUnseen { .. }),
     ));
 }
 
@@ -109,7 +109,7 @@ fn a_call_below_its_caller_only_to_a_question_descends_on_nothing() {
             &mut certifier(),
             &group("h2(#NatAdd(a2, b2))", "h2(#NatAdd(b2, a2))")
         ),
-        Err(Error::StatesDescent { .. }),
+        Err(Error::NotDescending { .. }),
     ));
 }
 
@@ -120,7 +120,7 @@ fn zero_ruled_out_of_a_binder_standing_for_a_successor_is_ruled_out_of_no_parame
 
     assert!(matches!(
         checked(&mut certifier(), &group(body)),
-        Err(Error::StatesDescent { .. }),
+        Err(Error::NotDescending { .. }),
     ));
 }
 
@@ -136,7 +136,7 @@ fn what_an_arm_establishes_of_an_applied_lambdas_binder_leaves_with_the_arm() {
         assert!(
             matches!(
                 checked(&mut certifier(), &group(&body)),
-                Err(Error::StatesDescent { .. }),
+                Err(Error::NotDescending { .. }),
             ),
             "{body}"
         );
@@ -151,7 +151,7 @@ fn a_curried_spine_binds_its_later_list_to_the_lambda_its_head_answers() {
             &mut certifier(),
             &group("((x: #NatType) => (y: #NatType) => /f(y))(0)(n)")
         ),
-        Err(Error::StatesDescent { .. }),
+        Err(Error::NotDescending { .. }),
     ));
 
     let body = fill!(
@@ -168,18 +168,18 @@ fn a_member_handed_in_a_later_list_is_a_call_of_unknown_grade() {
 
     assert!(matches!(
         checked(&mut certifier(), &group(body)),
-        Err(Error::StatesDescent { .. }),
+        Err(Error::NotDescending { .. }),
     ));
 }
 
 /// A member called across two argument lists makes one call of its two leading lambdas: `t(n)(m)` hands `t` both its parameters back, and the gate refuses it.
 #[test]
 fn a_member_called_across_two_lists_is_one_call_of_both_its_parameters() {
-    let group = "#{node = Rec, descends = true}\nlet /t: (n: #NatType) -> (m: #NatType) -> Type = (n: #NatType) => (m: #NatType) => /t(n)(m);";
+    let group = "#{rec = /t}\nlet /t: (n: #NatType) -> (m: #NatType) -> Type = (n: #NatType) => (m: #NatType) => /t(n)(m);";
 
     assert!(matches!(
         checked(&mut certifier(), group),
-        Err(Error::StatesDescent { .. }),
+        Err(Error::NotDescending { .. }),
     ));
 }
 
@@ -191,7 +191,7 @@ fn an_arm_after_an_inversion_takes_apart_the_variable_a_call_names() {
         &mut certifier,
         "induct /Q: (i: #NatType) -> pub Type\n| c(k: #NatType): (k)\nend",
     );
-    let group = "#{node = Rec, descends = true}\nlet /d: (t: #NatType, q: #{node = InductType} /Q()(t)) -> Type = (t: #NatType, q: #{node = InductType} /Q()(t)) => #{goal = Type, cases = {family = /Q}} match q | c(k) => #{goal = Type} match t | 0 => #NatType | pred + 1 => /d(pred, #{node = Variant} /Q/c(pred)) end end;";
+    let group = "#{rec = /d}\nlet /d: (t: #NatType, q: #{node = InductType} /Q()(t)) -> Type = (t: #NatType, q: #{node = InductType} /Q()(t)) => #{goal = Type, cases = {family = /Q}} match q | c(k) => #{goal = Type} match t | 0 => #NatType | pred + 1 => /d(pred, #{node = Variant} /Q/c(pred)) end end;";
 
     assert!(checked(&mut certifier, group).is_ok());
 }
@@ -204,7 +204,7 @@ fn a_guard_after_an_inversion_rules_zero_out_of_the_variable_a_call_names() {
         &mut certifier,
         "induct /Q: (i: #NatType) -> pub Type\n| c(k: #NatType): (k)\nend",
     );
-    let group = "#{node = Rec, descends = true}\nlet /d: (t: #NatType, q: #{node = InductType} /Q()(t)) -> Type = (t: #NatType, q: #{node = InductType} /Q()(t)) => #{goal = Type, cases = {family = /Q}} match q | c(k) => #{goal = Type} match #NatEql(t, 0) | false => /d(#NatSub(t, 1), #{node = Variant} /Q/c(#NatSub(t, 1))) | true => #NatType end end;";
+    let group = "#{rec = /d}\nlet /d: (t: #NatType, q: #{node = InductType} /Q()(t)) -> Type = (t: #NatType, q: #{node = InductType} /Q()(t)) => #{goal = Type, cases = {family = /Q}} match q | c(k) => #{goal = Type} match #NatEql(t, 0) | false => /d(#NatSub(t, 1), #{node = Variant} /Q/c(#NatSub(t, 1))) | true => #NatType end end;";
 
     assert!(checked(&mut certifier, group).is_ok());
 }
@@ -219,7 +219,7 @@ fn a_case_on_a_field_takes_apart_what_is_below_the_record() {
     );
     let group = |call: &str| {
         fill!(
-            "#{node = Rec, descends = true}\nlet /f: (x: #{node = StructType} /S()) -> Type = (x: #{node = StructType} /S()) => #{goal = Type, cases = {family = /Opt}} match #{field = Struct(/S, 0)} x.0 | none() => #NatType | some(y) => ${call} end;",
+            "#{rec = /f}\nlet /f: (x: #{node = StructType} /S()) -> Type = (x: #{node = StructType} /S()) => #{goal = Type, cases = {family = /Opt}} match #{field = Struct(/S, 0)} x.0 | none() => #NatType | some(y) => ${call} end;",
             call
         )
     };
@@ -227,7 +227,7 @@ fn a_case_on_a_field_takes_apart_what_is_below_the_record() {
     assert!(checked(&mut certifier, &group("/f(y)")).is_ok());
     assert!(matches!(
         checked(&mut certifier, &group("/f(x)")),
-        Err(Error::StatesDescent { .. }),
+        Err(Error::NotDescending { .. }),
     ));
 }
 
@@ -255,7 +255,7 @@ fn a_field_read_an_inversion_equated_is_no_descent() {
     let read = "#{field = Struct(/P, 0)} p.0";
     let group = |call: &str| {
         fill!(
-            "#{node = Rec, descends = true}\nlet /d: (n: #NatType, p: #{node = StructType} /P(), w: (m: #NatType) -> #{node = InductType} /B()(${read}, m)) -> Type = (n: #NatType, p: #{node = StructType} /P(), w: (m: #NatType) -> #{node = InductType} /B()(${read}, m)) => #{goal = Type} match #NatEql(n, 0) | false => #{goal = Type, cases = {family = /B}} match w(#NatSub(n, 1)) | b(k) => ${call} end | true => #NatType end;",
+            "#{rec = /d}\nlet /d: (n: #NatType, p: #{node = StructType} /P(), w: (m: #NatType) -> #{node = InductType} /B()(${read}, m)) -> Type = (n: #NatType, p: #{node = StructType} /P(), w: (m: #NatType) -> #{node = InductType} /B()(${read}, m)) => #{goal = Type} match #NatEql(n, 0) | false => #{goal = Type, cases = {family = /B}} match w(#NatSub(n, 1)) | b(k) => ${call} end | true => #NatType end;",
             read,
             call
         )
@@ -267,6 +267,6 @@ fn a_field_read_an_inversion_equated_is_no_descent() {
             &mut certifier,
             &group(&fill!("/d(/id(${read}), p, w)", read))
         ),
-        Err(Error::StatesDescent { .. }),
+        Err(Error::NotDescending { .. }),
     ));
 }

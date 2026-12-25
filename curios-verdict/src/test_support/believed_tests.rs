@@ -233,7 +233,7 @@ fn verdict_moved(looping: bool) -> String {
 "
         }
         true => {
-            r"#{node = Rec}
+            r"#{rec = /lib/w}
 let /lib/w : (n: #NatType) ->
     #{node = InductType, universes = {levels = [0]}}
     /lib/Box(/lib/Q) =

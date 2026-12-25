@@ -16,7 +16,7 @@
 //!
 //! A value standing where data is expected is a datum ([`crate::Data`]): an index of a family occurrence, or one a constructor targets, at its index telescope's type, a value parameter of a family or record occurrence at its parameter telescope's, the head of a `match` whose cases state a data carrier, and a `match` whose goal is data. A datum is the same value at every instance of the declaration's type parameters — no part of it is a type, and no term computes on one — so no type parameter is read inside it ([`answers_a_type`]); a value parameter and a declaration are read there as anywhere, a datum being free to compute on the one and to take apart a value of the other.
 //!
-//! A recursive call reduction leaves folded — stuck, no unfolding of it getting anywhere — and a member the walk meets again on its own path, a call read as reduction reads one ([`curios_core::Reducer::called_member`]), are not forced further, which would expose the same node one level deeper forever. Each is read by the least fixpoint of its group's unfolding ([`Summary`]): the polarity each of its parameters stands at in its body, and every other target the body reaches, its type read as an annotation, computed for the group's members together from `Unused` ([`crate::Climbs`]) and kept for the reading of one declaration, since a group may close over the binders it was opened at. Only a group that terminates is read so ([`RecursionAt::descends`]): one that may not is read as written, at `Mixed`, its unfolding being one neither checker makes.
+//! A recursive call reduction leaves folded — stuck, no unfolding of it getting anywhere — and a member the walk meets again on its own path, a call read as reduction reads one ([`curios_core::Reducer::called_member`]), are not forced further, which would expose the same node one level deeper forever. Each is read by the least fixpoint of its group's unfolding ([`Summary`]): the polarity each of its parameters stands at in its body, and every other target the body reaches, its type read as an annotation, computed for the group's members together from `Unused` ([`crate::Climbs`]) and kept for the reading of one declaration, since a group may close over the binders it was opened at. Only a group that terminates is read so, a driver answering for no member of another ([`curios_core::Reducer::member`]): one that may not is read as written, at `Mixed`, its unfolding being one neither checker makes.
 //!
 //! A term that names nothing a verdict reads is not walked ([`Walk::names_a_target`]): no parameter or local of the walk, no metavariable, no family of the set or one its driver has not judged, and no declaration or local definition reaching one through what it unfolds to, read off the bodies the driver holds without reducing them. A declaration judged before the set cannot mention it, so forcing such a term exposes sinks alone, which record nothing the diagonal reads, while it would spend what every definition it unfolds holds: `Holds(ok(s))` over `Str/to_lower` forces each case of the library's tables.
 //!
@@ -228,9 +228,9 @@ pub fn positivity_vectors<D: Driver>(
 
 /// What each structure holds through record fields and function results alone, read off its declaration where the walk first meets it: the second formation rule, that no structure reaches itself so.
 ///
-/// A position is field-only where every step to it is a field of a structure, a component of a tuple, or, in the walk of a structure declared at `Type`, the result of a function. A parameter at one is held; a structure at one is met, and an argument it is given at a parameter it holds continues the position; a recursive call reduction left folded is read by what its member's body holds, an argument at a parameter held there continuing the position, and a binder around the group the body holds, or a structure it meets, being held or met here; anything else — a family, a function's domain, an intrinsic, another stuck form — ends it. A family between ends a path because a case of a variable is stuck where a projection of one reduces, and an applied field is read no further (the `Subterm::Proj` arm of totality's `Grader::shape_read`), so it is fields alone that the size order reads below a binder without end. A function's result continues one because eta by the goal's type projects a structure's fields and applies a function, so two neutrals at a structure that reaches itself through those positions pose their goal again without end; a family ends that too, conversion comparing two neutrals at one by their heads. The step is taken at `Type` alone, where eta is asked: at a proposition two terms convert unread, and a path out of a structure declared at `Type` never comes back through one, every field of a `Prop` structure being a proposition.
+/// A position is field-only where every step to it is a field of a structure, a component of a tuple, or, in the walk of a structure declared at `Type`, the result of a function. A parameter at one is held; a structure at one is met, and an argument it is given at a parameter it holds continues the position; a recursive call reduction left folded is read by what its member's body holds, an argument at a parameter held there continuing the position, and a structure the body meets being met here; anything else — a family, a function's domain, an intrinsic, another stuck form — ends it. A family between ends a path because a case of a variable is stuck where a projection of one reduces, and an applied field is read no further (the `Subterm::Proj` arm of totality's `Grader::shape_read`), so it is fields alone that the size order reads below a binder without end. A function's result continues one because eta by the goal's type projects a structure's fields and applies a function, so two neutrals at a structure that reaches itself through those positions pose their goal again without end; a family ends that too, conversion comparing two neutrals at one by their heads. The step is taken at `Type` alone, where eta is asked: at a proposition two terms convert unread, and a path out of a structure declared at `Type` never comes back through one, every field of a `Prop` structure being a proposition.
 ///
-/// A structure is climbed as a recursive group is ([`climb`]), each of its fields and each of the group's members finding what it holds under what the others are known to hold so far, which is nothing at first: so a structure holds itself where the structures its finding names lead back to it, each by its own finding, whichever of the set is read first and whatever a member no field calls would hold. What a finding names is finite, a structure of the program or a binder that stands for the whole climb, a parameter of the structure or of a member around the one read; an arm's binder is new at each step, and is none. A structure outside the set is read off its declaration as the driver holds it. One judged earlier names none of the set but in the arguments it is handed, so it is read for the parameters it holds alone, and not at all where it is handed none; one not judged yet ([`Driver::judged`]) may name one of the set, so what it leads to is followed as it is of one of the set.
+/// A structure is climbed as a recursive group is ([`climb`]), each of its fields and each of the group's members finding what it holds under what the others are known to hold so far, which is nothing at first: so a structure holds itself where the structures its finding names lead back to it, each by its own finding, whichever of the set is read first and whatever a member no field calls would hold. What a finding names is finite, a structure of the program or a binder that stands for the whole climb, a parameter of the structure or of the member read; an arm's binder is new at each step, and is none. A structure outside the set is read off its declaration as the driver holds it. One judged earlier names none of the set but in the arguments it is handed, so it is read for the parameters it holds alone, and not at all where it is handed none; one not judged yet ([`Driver::judged`]) may name one of the set, so what it leads to is followed as it is of one of the set.
 ///
 /// A node one field's walk has entered is not entered again, told apart by its address and held so the address stays the node's, as the strict-positivity walk's [`Entered`] is: a node a second path reaches holds what it held on the first, and a field typed by a tower of tuples, each level naming the one below twice, is walked in its size and not in its paths.
 struct Holding<'d, 'e, D: Driver> {
@@ -238,7 +238,7 @@ struct Holding<'d, 'e, D: Driver> {
     declarations: Declarations<'d>,
     /// What each structure's fields hold, and each group's members, in declaration order.
     climbs: Climbs<Holder, Vec<Held>>,
-    /// Each structure climbed, opened once, as is each group's members and each form a position reads as: a group written under a binder names it, so opened anew at each climb it would be another group each time, and nothing found of it would be known at the next.
+    /// Each structure climbed, opened once, as is each recursion's members and each form a position reads as: each step of a climb walks the same nodes, so what a position reads as is forced once and not at every step.
     structures: BTreeMap<Global, Rc<OpenedStructure>>,
     members: HashMap<Keyed<RecursionAt>, Rc<Vec<Peeled>>>,
     forms: HashMap<Term, Rc<Form>>,
@@ -261,8 +261,6 @@ enum Holder {
 struct Held {
     /// Which of the structure's parameters, or of the member's leading lambdas'.
     params: Vec<bool>,
-    /// The parameters around the member's group: of the structure whose field holds the group, and of each member it is nested in.
-    around: BTreeSet<Free>,
     /// The structures met that may lead back to the set, of it or not judged yet: what each leads to is its own fields' to say.
     structures: BTreeSet<Global>,
 }
@@ -272,17 +270,15 @@ impl Held {
     fn nothing(params: usize) -> Self {
         Self {
             params: vec![false; params],
-            around: BTreeSet::new(),
             structures: BTreeSet::new(),
         }
     }
 
-    /// Join in what `reach` found, its binders told apart by which are `params`. Each step joins what it reads with the estimate it read under, so the estimates only climb.
-    fn join(&mut self, mut reach: Reach, params: &[Free]) {
+    /// Join in what `reach` found, each of `params` it met. Each step joins what it reads with the estimate it read under, so the estimates only climb.
+    fn join(&mut self, reach: Reach, params: &[Free]) {
         for (held, param) in self.params.iter_mut().zip(params) {
-            *held |= reach.held.remove(param);
+            *held |= reach.held.contains(param);
         }
-        self.around.extend(reach.held);
         self.structures.extend(reach.structures);
     }
 }
@@ -439,18 +435,14 @@ impl<D: Driver> Holding<'_, '_, D> {
         })
     }
 
-    /// What each member of `group` holds, met on the walk `reach`: each body walked as a structure's field is, under what the others are known to hold, recording the member's own leading lambdas' parameters beside the binders `reach` records. `None` for a group not read by its unfolding ([`RecursionAt::descends`]), which states nothing of what it makes of an argument: each is then read as held, as positivity's walk reads each at `Mixed`.
-    fn members_hold(&mut self, recursion: &RecursionAt, reach: &Reach) -> Option<Vec<Held>> {
-        if !recursion.descends() {
-            return None;
-        }
-        let relevant = reach.relevant;
+    /// What each member of `recursion` holds, met where a function's result is a position if it is `relevant`: each body walked as a structure's field is, under what the others are known to hold, recording the member's own leading lambdas' parameters.
+    fn members_hold(&mut self, recursion: &RecursionAt, relevant: bool) -> Vec<Held> {
         let key = Keyed::new(Holder::Group {
             recursion: recursion.clone(),
             relevant,
         });
         if let Some(members) = self.climbs.known(&key) {
-            return Some(members);
+            return members;
         }
         let unfolded = Keyed::new(recursion.clone());
         let members = match self.members.get(&unfolded) {
@@ -470,16 +462,15 @@ impl<D: Driver> Holding<'_, '_, D> {
             .map(|Peeled { params, .. }| Held::nothing(params.len()))
             .collect();
 
-        Some(climb(self, key, seed, |holding, estimates: &Vec<Held>| {
+        climb(self, key, seed, |holding, estimates: &Vec<Held>| {
             let mut climbed = estimates.clone();
             for (Peeled { params, body, .. }, member) in members.iter().zip(&mut climbed) {
-                let binders = reach.binders.iter().chain(params).copied().collect();
-                let mut reach = Reach::over(binders, relevant);
+                let mut reach = Reach::over(params.clone(), relevant);
                 holding.position(body, &mut reach);
                 member.join(reach, params);
             }
             climbed
-        }))
+        })
     }
 
     /// What the position `type_` reads as, a reduction the driver refuses kept and answered by nothing.
@@ -552,21 +543,16 @@ impl<D: Driver> Holding<'_, '_, D> {
             return;
         };
         let Form { type_, parts } = &*form;
-        // A recursive call reduction left folded, stuck on what it is handed, answers what its body answers at some instance: what the body holds of the binders around it and meets is held and met here, and an argument at a parameter the body holds continues the path, as an argument at a parameter a structure holds does. An argument past the member's leading lambdas, or a field's own past a field ([`placed`]), is read as held, nothing stating what is made of it, as positivity's walk reads it at `Mixed`.
+        // A recursive call reduction left folded, stuck on what it is handed, answers what its body answers at some instance: a structure the body meets is met here, and an argument at a parameter the body holds continues the path, as an argument at a parameter a structure holds does. An argument past the member's leading lambdas, or a field's own past a field ([`placed`]), is read as held, nothing stating what is made of it, as positivity's walk reads it at `Mixed`.
         if let Some(called) = rec_member(self.driver, type_) {
-            let members = self.members_hold(called.recursion(), reach);
-            let member = members.as_ref().map(|members| &members[called.index()]);
-            if let Some(member) = member {
-                reach.held.extend(&member.around);
-                reach.structures.extend(&member.structures);
-            }
+            let members = self.members_hold(called.recursion(), reach.relevant);
+            let member = &members[called.index()];
+            reach.structures.extend(&member.structures);
             let (_, steps) = call_path(type_);
             for (place, argument) in placed(&steps) {
-                let continues = member.is_none_or(|member| {
-                    place
-                        .and_then(|place| member.params.get(place).copied())
-                        .unwrap_or(true)
-                });
+                let continues = place
+                    .and_then(|place| member.params.get(place).copied())
+                    .unwrap_or(true);
                 if continues {
                     self.position(argument, reach);
                 }
@@ -581,7 +567,7 @@ impl<D: Driver> Holding<'_, '_, D> {
                     reach.held.insert(*free);
                 }
             }
-            // Of a function, the result eta applies both sides to fresh binders at, its domain no part of either. A stuck `match` is the arms it reduces to, as the walk for positivity reads one: every instance of the record's parameters takes one of them. A block forcing kept whole is its tail opened over its members, as that walk reads one too: a member's call there is a stuck call of the member, which the path continues through.
+            // Of a function, the result eta applies both sides to fresh binders at, its domain no part of either. A stuck `match` is the arms it reduces to, as the walk for positivity reads one: every instance of the record's parameters takes one of them.
             Subterm::TupleType(_) => self.positions(parts, reach),
             Subterm::FuncType(_) if reach.relevant => self.positions(parts, reach),
             Subterm::Match(_) if type_.reach() == 0 => self.positions(parts, reach),
@@ -1600,11 +1586,7 @@ impl<'a, 'd, D: Driver> Walk<'a, 'd, D> {
 
     /// A recursive member met again on its own path, read through its [`Summary`]: each argument at the polarity its parameter stands at in the member's body composed with where the call stands, and as an annotation too where that parameter stands where a parameter is passed over, as the unfolding would read what the argument names there; an argument past the member's parameters at `Mixed`, and every other target its unfolding reaches at where the call stands composed with its own.
     fn meet(&mut self, term: &Term, member: &Member, polarity: Polarity) {
-        // A group not read by its unfolding is read as written ([`RecursionAt::descends`]).
-        let Some(summaries) = self.summaries(member.recursion()) else {
-            self.opaque(term);
-            return;
-        };
+        let summaries = self.summaries(member.recursion());
         let summary = &summaries[member.index()];
         // The member's own arguments are the path's before its first field; a field's own, past it, are read at `Mixed`, as an argument past the member's parameters is.
         let (_, steps) = call_path(term);
@@ -1625,14 +1607,11 @@ impl<'a, 'd, D: Driver> Walk<'a, 'd, D> {
         }
     }
 
-    /// The summary of each of `group`'s members, as the reading of the declaration knows them ([`Climbs::known`]) or by a climb of the group: every member's body walked at `Strict` under the others' current summaries, from every parameter `Unused` and nothing found, each step's reading joined with the estimate it read under, so the estimates only climb. `None` for a group not read by its unfolding.
-    fn summaries(&mut self, recursion: &RecursionAt) -> Option<Vec<Summary>> {
-        if !recursion.descends() {
-            return None;
-        }
+    /// The summary of each of `group`'s members, as the reading of the declaration knows them ([`Climbs::known`]) or by a climb of the group: every member's body walked at `Strict` under the others' current summaries, from every parameter `Unused` and nothing found, each step's reading joined with the estimate it read under, so the estimates only climb.
+    fn summaries(&mut self, recursion: &RecursionAt) -> Vec<Summary> {
         let key = Keyed::new(recursion.clone());
         if let Some(summaries) = self.climbs.known(&key) {
-            return Some(summaries);
+            return summaries;
         }
         let members = (0..recursion.length())
             .map(|index| self.opened_member(recursion, index))
@@ -1646,13 +1625,13 @@ impl<'a, 'd, D: Driver> Walk<'a, 'd, D> {
             })
             .collect::<Vec<_>>();
 
-        Some(climb(self, key, seed, |walk, estimates| {
+        climb(self, key, seed, |walk, estimates| {
             let mut climbed = estimates.clone();
             for (member, summary) in members.iter().zip(&mut climbed) {
                 walk.summarize(recursion, member, summary);
             }
             climbed
-        }))
+        })
     }
 
     /// `group`'s member at `index`, opened at its parameters: its leading lambdas', as totality counts them ([`peel`]).

@@ -497,8 +497,8 @@ fn two_recursive_values_whose_bodies_convert_are_one() {
     assert_eq!(conv(&mut context, &this, &other), Ok(false));
 }
 
-/// `g(n, m) = match m | 0 => n | pred + 1 => g(n, pred)`, a group that descends, stating so where `descends`.
-fn handing_on(context: &mut Context, descends: bool) -> Term {
+/// `g(n, m) = match m | 0 => n | pred + 1 => g(n, pred)`, a recursion that ends, held as one that does where `ends`.
+fn handing_on(context: &mut Context, ends: bool) -> Term {
     let member = context.fresh(Some("g"));
     let n = context.fresh(Some("n"));
     let m = context.fresh(Some("m"));
@@ -522,12 +522,12 @@ fn handing_on(context: &mut Context, descends: bool) -> Term {
         ),
     }];
 
-    recursion(context, descends, items, Term::free_var(&member))
+    recursion(context, ends, items, Term::free_var(&member))
 }
 
-/// A group unfolds where it states that it descends and nowhere else, whatever carried its node here: `f(x)` and `f(x) + 1` are one term by one unfolding of `f(n) = f(n) + 1`, which equates a number with its successor. The control is [`handing_on`], whose call at `1` is its argument by its unfoldings where the group states its descent, and stands where it does not. The certifier's twin shares the name.
+/// A recursion unfolds where it was found to end and nowhere else: `f(x)` and `f(x) + 1` are one term by one unfolding of `f(n) = f(n) + 1`, which equates a number with its successor. The control is [`handing_on`], whose call at `1` is its argument by its unfoldings where the recursion is held as one that ends, and stands where it is not. The certifier's twin shares the name.
 #[test]
-fn a_group_that_states_no_descent_is_unfolded_nowhere() {
+fn a_recursion_not_shown_to_end_is_unfolded_nowhere() {
     let mut context = context();
     let x = context.fresh(Some("x"));
     context.assume(&x, &nat_type());
@@ -555,9 +555,9 @@ fn a_group_that_states_no_descent_is_unfolded_nowhere() {
     let successor = Term::intrinsic(Intrinsic::nat_add(call.clone(), nat(1)));
     assert_eq!(conv(&mut context, &call, &successor), Ok(false));
 
-    for descends in [true, false] {
-        let call = Term::apply(handing_on(&mut context, descends), [x.clone(), nat(1)]);
-        assert_eq!(conv(&mut context, &call, &x), Ok(descends));
+    for ends in [true, false] {
+        let call = Term::apply(handing_on(&mut context, ends), [x.clone(), nat(1)]);
+        assert_eq!(conv(&mut context, &call, &x), Ok(ends));
     }
 }
 
@@ -710,11 +710,11 @@ fn polymorphic_fold<const N: usize>(context: &mut Context, levels: [Level; N]) -
         label: f,
         type_: Term::func_type(parameters, nat_type()),
         body,
-    }])
-    .stating(true);
+    }]);
     context.define_member(
         Recursion::new(Rc::from([name]), group).definition(0, scheme.identity_instance()),
         &DefinitionKind::Authored,
+        false,
     );
     context.set_universe_context(&name, scheme);
 

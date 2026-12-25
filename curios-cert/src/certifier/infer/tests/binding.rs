@@ -175,22 +175,18 @@ fn a_recorded_position_is_stated_by_value() {
     }
 }
 
-/// `/countdown`, descending from its argument, whose step at `pred` is `${step}`, stating that it descends where `${descends}`.
-const COUNTDOWN: &str = "#{node = Rec, descends = ${descends}}\nlet /countdown: (n: #NatType) -> #NatType = (n: #NatType) => #{goal = #NatType} match n | 0 => 0 | pred + 1 => ${step} end;";
+/// `/countdown`, descending from its argument, whose step at `pred` is `${step}`.
+const COUNTDOWN: &str = "#{rec = /countdown}\nlet /countdown: (n: #NatType) -> #NatType = (n: #NatType) => #{goal = #NatType} match n | 0 => 0 | pred + 1 => ${step} end;";
 
 /// A call is graded on what it passes: `k` stands for the predecessor, so `/countdown(k)` descends as `/countdown(pred)` does.
 #[test]
 fn a_call_through_a_let_bound_argument_is_graded_by_value() {
-    let recursion = fill!(
-        COUNTDOWN,
-        descends = "true",
-        step = "(let k: #NatType = pred; /countdown(k))"
-    );
+    let recursion = fill!(COUNTDOWN, step = "(let k: #NatType = pred; /countdown(k))");
 
     assert_eq!(checked(&mut certifier(), &recursion), Ok(()));
 }
 
-/// A member of a recursion that does not descend stands for nothing in its own bodies: `/countdown` calls itself at `3`, nothing below its argument, so it states no descent, and there `/countdown(3) == 0` is a `Bool` that never arrives, and a type stated over it is stuck. The control reads a recursion that descends and is declared before it, whose call computes, so the same type is the one it reduces to.
+/// A member of a recursion that does not descend stands for nothing in its own bodies: `/countdown` calls itself at `3`, nothing below its argument, so it does not descend, and there `/countdown(3) == 0` is a `Bool` that never arrives, and a type stated over it is stuck. The control reads a recursion that descends and is declared before it, whose call computes, so the same type is the one it reduces to.
 #[test]
 fn a_member_not_known_to_terminate_stands_for_nothing_in_its_bodies() {
     // (n) => match n | 0 => 0 | pred + 1 => let y : family(${callee}(3) == 0) = 7; /countdown(pred) end
@@ -198,14 +194,13 @@ fn a_member_not_known_to_terminate_stands_for_nothing_in_its_bodies() {
         let mut certifier = certifier();
         declared(
             &mut certifier,
-            "#{node = Rec, descends = true}\nlet /down: (n: #NatType) -> #NatType = (n: #NatType) => #{goal = #NatType} match n | 0 => 0 | pred + 1 => /down(pred) end;",
+            "#{rec = /down}\nlet /down: (n: #NatType) -> #NatType = (n: #NatType) => #{goal = #NatType} match n | 0 => 0 | pred + 1 => /down(pred) end;",
         );
 
         checked(
             &mut certifier,
             &fill!(
                 COUNTDOWN,
-                descends = "false",
                 step = fill!(
                     "(let y: ${family} = 7; /countdown(pred))",
                     family = family(&fill!("#NatEql(${callee}(3), 0)", callee))

@@ -92,15 +92,15 @@ fn bytes(data: &[u8]) -> String {
 
 /// The recursions the differential fixture calls: `/walk`, over a `Bytes` to its end; `/count`, whose cons arm combines the call at the tail; `/fold`, which threads an accumulator; `/countdown`, over a number; and `/past`, whose result is a function.
 const RECURSIONS: &str = "
-#{node = Rec, descends = true}
+#{rec = /walk}
 let /walk: (b: #BytesType) -> #NatType = (b: #BytesType) => #{goal = #NatType} match b | 0x[] => 0 | 0x[h, ..t] => /walk(t) end;
-#{node = Rec, descends = true}
+#{rec = /count}
 let /count: (b: #BytesType) -> #NatType = (b: #BytesType) => #{goal = #NatType} match b | 0x[] => 0 | 0x[h, ..t] => #NatAdd(/count(t), 1) end;
-#{node = Rec, descends = true}
+#{rec = /fold}
 let /fold: (acc: #NatType, b: #BytesType) -> #NatType = (acc: #NatType, b: #BytesType) => #{goal = #NatType} match b | 0x[] => acc | 0x[h, ..t] => /fold(#NatAdd(acc, #ByteToNat(h)), t) end;
-#{node = Rec, descends = true}
+#{rec = /countdown}
 let /countdown: (n: #NatType) -> #NatType = (n: #NatType) => #{goal = #NatType} match n | 0 => 0 | pred + 1 => /countdown(pred) end;
-#{node = Rec, descends = true}
+#{rec = /past}
 let /past: (n: #NatType) -> (x: #NatType) -> #NatType = (n: #NatType) => #{goal = (x: #NatType) -> #NatType} match n | 0 => (x: #NatType) => x | pred + 1 => (x: #NatType) => /past(pred)(x) end;
 ";
 
@@ -216,7 +216,7 @@ fn the_closed_machine_reads_runs_past_the_fusion_cap_as_the_strategy_does() {
     let holding = |mut certifier: Certifier<'static>| {
         declared(
             &mut certifier,
-            "#{node = Rec, descends = true}\nlet /sum: (b: #BytesType) -> #NatType = (b: #BytesType) => #{goal = #NatType} match b | 0x[] => 0 | 0x[h, ..t] => #NatAdd(#ByteToNat(h), /sum(t)) end;",
+            "#{rec = /sum}\nlet /sum: (b: #BytesType) -> #NatType = (b: #BytesType) => #{goal = #NatType} match b | 0x[] => 0 | 0x[h, ..t] => #NatAdd(#ByteToNat(h), /sum(t)) end;",
         );
 
         certifier
@@ -271,7 +271,7 @@ fn declare_g(certifier: &mut Certifier) {
 }
 
 /// `/member`, which descends from `n` to its zero case, answering `${zero}` at `${result}` there and `${step}` at each successor over `pred`.
-const DESCENT: &str = "#{node = Rec, descends = true}\nlet /member: (n: #NatType) -> ${result} = (n: #NatType) => #{goal = ${result}} match n | 0 => ${zero} | pred + 1 => ${step} end;";
+const DESCENT: &str = "#{rec = /member}\nlet /member: (n: #NatType) -> ${result} = (n: #NatType) => #{goal = ${result}} match n | 0 => ${zero} | pred + 1 => ${step} end;";
 
 /// `/member` ([`DESCENT`]) at `Nat`, answering `0` at zero and `step` at each successor.
 fn descending(step: &str) -> String {
@@ -374,7 +374,7 @@ fn the_closed_machine_keeps_the_last_call_its_stuck_form_names_as_the_strategy_d
         declare_g(certifier);
         declared(
             certifier,
-            "#{node = Rec, descends = true}\nlet /pick: (n: #NatType, value: #NatType) -> #NatType = (n: #NatType, value: #NatType) => #{goal = #NatType} match n | 0 => value | pred + 1 => /pick(pred, value) end;",
+            "#{rec = /pick}\nlet /pick: (n: #NatType, value: #NatType) -> #NatType = (n: #NatType, value: #NatType) => #{goal = #NatType} match n | 0 => value | pred + 1 => /pick(pred, value) end;",
         );
     };
     let straight = "#{goal = #NatType} match n | 0 => #{goal = #NatType} match /g(0) | 0 => 0 | pred + 1 => /member(pred) end | pred + 1 => /member(pred) end";
@@ -395,7 +395,7 @@ fn the_closed_machine_keeps_the_last_call_its_stuck_form_names_as_the_strategy_d
             declared(
                 certifier,
                 &fill!(
-                    "#{node = Rec, descends = true}\nlet /member: (n: #NatType) -> #NatType = (n: #NatType) => ${body};",
+                    "#{rec = /member}\nlet /member: (n: #NatType) -> #NatType = (n: #NatType) => ${body};",
                     body
                 ),
             );

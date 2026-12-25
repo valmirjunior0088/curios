@@ -236,7 +236,7 @@ pub fn held_levels<D: Driver>(driver: &mut D, parts: &[Term]) -> HeldLevels<D::E
     }
 }
 
-/// The level pairs two projections of one member of a recursive group, apart in levels alone, are told apart at: those at the positions the least fixpoint of the group's unfolding holds (`group_held`), the group generalized over the positions the two differ at, a parameter above every one either names and every one the checker's scope names ([`Driver::universe_floor`]) standing at each (`Term::generalized_levels`), so no equation in force and no hypothesis of the declaration speaks of one. `None` where the two are not two projections of one member apart in levels alone. A reduction the driver refuses holds every position, and so does a group not read by its unfolding (`RecGroup::descends`).
+/// The level pairs two projections of one member of a recursive group, apart in levels alone, are told apart at: those at the positions the least fixpoint of the group's unfolding holds (`group_held`), the group generalized over the positions the two differ at, a parameter above every one either names and every one the checker's scope names ([`Driver::universe_floor`]) standing at each (`Term::generalized_levels`), so no equation in force and no hypothesis of the declaration speaks of one. `None` where the two are not two projections of one member apart in levels alone. A reduction the driver refuses holds every position.
 ///
 /// Two instances apart only at positions no unfolding holds unfold to terms apart only there, again and again, so they are one; what conversion compares of them is the rest.
 pub fn held_pairs<D: Driver>(
@@ -264,12 +264,8 @@ pub fn held_pairs<D: Driver>(
         generalized
             .positions
             .into_iter()
-            .filter(|(placeholder, _, _)| match &held {
-                Some(held) => {
-                    held.exhausted.is_some()
-                        || placeholder.atoms().any(|(head, _)| held.holds(head))
-                }
-                None => true,
+            .filter(|(placeholder, _, _)| {
+                held.exhausted.is_some() || placeholder.atoms().any(|(head, _)| held.holds(head))
             })
             .map(|(_, this_level, that_level)| (this_level, that_level))
             .collect(),
@@ -283,28 +279,28 @@ pub struct HeldHeads {
     pub every: bool,
 }
 
-/// [`group_held`] of `group`, `term` its projection as generalized, asked of the driver first and kept by it where the group is [`lasting`] and its climb was refused nothing.
+/// [`group_held`] of `group`, `term` its member's name as generalized, asked of the driver first and kept by it where the group is [`lasting`] and its climb was refused nothing.
 ///
 /// **A lasting group's climb reads the definitions alone.** [`Driver::force`] is plain reduction in both checkers, which puts no question to conversion, and an equation in force answers only a spelling that names a local, which no unfolding of a group naming none holds. So what one climb of the group found is what every climb would, for as long as the definitions stand, and a second comparison of two of its instances apart at the same positions reads it. A group that names a local, which a refinement in scope may move, or holds a metavariable, which a solution or a rollback may, climbs each time.
 fn held_by_group<D: Driver>(
     driver: &mut D,
     term: &Term,
     recursion: &RecursionAt,
-) -> Option<HeldLevels<D::Error>> {
+) -> HeldLevels<D::Error> {
     let keeps = lasting(term);
-    if keeps && let Some(kept) = driver.held_kept(recursion) {
-        return kept.map(|HeldHeads { heads, every }| HeldLevels {
+    if keeps && let Some(HeldHeads { heads, every }) = driver.held_kept(recursion) {
+        return HeldLevels {
             heads,
             every,
             exhausted: None,
-        });
+        };
     }
     let held = group_held(driver, recursion);
-    if keeps && held.as_ref().is_none_or(|held| held.exhausted.is_none()) {
-        let kept = held.as_ref().map(|held| HeldHeads {
+    if keeps && held.exhausted.is_none() {
+        let kept = HeldHeads {
             heads: held.heads.clone(),
             every: held.every,
-        });
+        };
         driver.keep_held(recursion.clone(), kept);
     }
     held
@@ -352,23 +348,20 @@ struct Walk<'a, D: Driver> {
 /// The span each climb of a group's held levels opens: the group a reading starts at, and each it climbs into.
 pub const GROUP_HELD: &str = "group_held";
 
-/// The levels two instances of `group` are told apart by: what its members' unfoldings hold where conversion compares them, the least fixpoint over its members from none, a member met again contributing what the fixpoint holds so far. Each member's body is read under its leading lambdas, opened at fresh binders ([`peel`]), and its type is not read, as no parameter's type is. A reduction the driver refuses is kept, and holds every level. `None` for a group not read by its unfolding ([`RecursionAt::descends`]), which the caller reads as written.
-pub fn group_held<D: Driver>(
-    driver: &mut D,
-    recursion: &RecursionAt,
-) -> Option<HeldLevels<D::Error>> {
+/// The levels two instances of `group` are told apart by: what its members' unfoldings hold where conversion compares them, the least fixpoint over its members from none, a member met again contributing what the fixpoint holds so far. Each member's body is read under its leading lambdas, opened at fresh binders ([`peel`]), and its type is not read, as no parameter's type is. A reduction the driver refuses is kept, and holds every level.
+pub fn group_held<D: Driver>(driver: &mut D, recursion: &RecursionAt) -> HeldLevels<D::Error> {
     let vectors = Vectors {
         computed: BTreeMap::new(),
     };
     let mut climbs = Climbs::default();
     let mut walk = Walk::over(driver, &mut climbs, &vectors);
-    let marked = walk.group_marks(recursion)?;
+    let marked = walk.group_marks(recursion);
 
-    Some(HeldLevels {
+    HeldLevels {
         heads: marked.heads,
         every: marked.every,
         exhausted: walk.refused,
-    })
+    }
 }
 
 /// A node as a walk entered it, inside the recursive members of its path. Told apart by the node's address, and holding the node, so the address is the node's for as long as the walk keys by it: the walk forces and opens what it reads and drops what it made, and a node met later could take a freed one's address.
@@ -438,10 +431,7 @@ impl<'a, D: Driver> Walk<'a, D> {
 
     /// A call of a member of `group`, read by the levels its group's unfolding holds ([`group_held`]), and its arguments as every term is: the call's path is totality's ([`call_path`]). A group not read by its unfolding is read as written, the call with it.
     fn call(&mut self, term: &Term, recursion: &RecursionAt) {
-        let Some(held) = self.group_marks(recursion) else {
-            self.everything(term);
-            return;
-        };
+        let held = self.group_marks(recursion);
         self.marked.heads.extend(held.heads);
         self.marked.every |= held.every;
         let (_, steps) = call_path(term);
@@ -450,14 +440,11 @@ impl<'a, D: Driver> Walk<'a, D> {
         }
     }
 
-    /// The levels `group`'s unfolding holds, as its reading knows them ([`Climbs::known`]) or by a climb of it, a reduction refused there holding every level. `None` for a group not read by its unfolding.
-    fn group_marks(&mut self, recursion: &RecursionAt) -> Option<Marked> {
-        if !recursion.descends() {
-            return None;
-        }
+    /// The levels `group`'s unfolding holds, as its reading knows them ([`Climbs::known`]) or by a climb of it, a reduction refused there holding every level.
+    fn group_marks(&mut self, recursion: &RecursionAt) -> Marked {
         let key = Keyed::new(recursion.clone());
         if let Some(marked) = self.climbs.known(&key) {
-            return Some(marked);
+            return marked;
         }
 
         profile!(GROUP_HELD);
@@ -468,7 +455,7 @@ impl<'a, D: Driver> Walk<'a, D> {
             computed: BTreeMap::new(),
         };
 
-        Some(climb(self, key, Marked::default(), |walk, estimate| {
+        climb(self, key, Marked::default(), |walk, estimate| {
             let mut step = Walk {
                 forcing: (0..recursion.length())
                     .map(|member| recursion.member(member))
@@ -485,7 +472,7 @@ impl<'a, D: Driver> Walk<'a, D> {
                 walk.refused = refused;
             }
             marked
-        }))
+        })
     }
 
     /// A nominal occurrence's instance: its levels at the family's invariant positions, and nothing at an irrelevant one.

@@ -120,11 +120,6 @@ impl RecursionAt {
         self.recursion.names.len()
     }
 
-    /// Whether its group states that it descends, and a call of it unfolds.
-    pub fn descends(&self) -> bool {
-        self.recursion.group.descends()
-    }
-
     /// Its member `index`.
     pub fn member(&self, index: usize) -> Member {
         assert!(index < self.length(), "recursive member index in bounds");
@@ -190,7 +185,7 @@ impl RecursionAt {
 /// What every [`RecursionAt`] is made under ([`Recursion::at`]).
 const STATED_WHOLE: &str = "a recursion is named at levels that state its scheme whole";
 
-/// A member of a declared recursion at the levels a term names it at.
+/// A member of a declared recursion at the levels a term names it at, where the recursion was found to end: a checker answers for no other ([`Reducer::member`](crate::Reducer::member)).
 ///
 /// A call of one is its own weak-head normal form, whatever its arguments: plain reduction leaves it under its name, and only a demand for its value opens it ([`Member::unfolding`]). What it opens to calls the members by their names, so no reduct holds a copy of the recursion.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -210,11 +205,9 @@ impl Member {
         self.index
     }
 
-    /// What it unfolds to: its body, where the group states that it descends, and nothing otherwise.
-    pub fn unfolding(&self) -> Option<Term> {
-        self.recursion
-            .descends()
-            .then(|| self.recursion.member_body(self.index))
+    /// What it unfolds to: its body.
+    pub fn unfolding(&self) -> Term {
+        self.recursion.member_body(self.index)
     }
 
     /// Its type.

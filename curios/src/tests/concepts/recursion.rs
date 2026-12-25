@@ -8,7 +8,7 @@
 
 use {crate::test_support::*, curios_common::fill};
 
-/// The head of the declaration of `name` in `elaborated`, with the decorator standing above it where it has one: what says whether a witness is a definition or a group of one, a group of one being declared under `#{node = Rec}`. A decorator begins at the line's start, and a block it opens continues on indented lines down to the head.
+/// The head of the declaration of `name` in `elaborated`, with the decorator standing above it where it has one: what says whether a witness is a definition or a group of one, a recursion naming itself, `#{rec = …}`, above each member. A decorator begins at the line's start, and a block it opens continues on indented lines down to the head.
 fn declaration(elaborated: &str, name: &str) -> String {
     let lines = elaborated.lines().collect::<Vec<_>>();
     let head = lines
@@ -46,7 +46,7 @@ fn a_witness_reading_another_of_its_methods_is_no_group() {
     assert_eq!(run(source), b"true");
     let elaborated = core_elab(source);
     assert!(
-        !declaration(&elaborated, "/witness~/Same(/Box)").contains("node = Rec"),
+        !declaration(&elaborated, "/witness~/Same(/Box)").contains("rec = "),
         "expected the witness as a definition, not a group of one:\n{elaborated}"
     );
 }
@@ -69,7 +69,7 @@ fn a_parameterized_witness_reading_another_of_its_methods_is_no_group() {
     assert_eq!(run(source), b"false");
     let elaborated = core_elab(source);
     assert!(
-        !declaration(&elaborated, "/witness~/Same(/Wrap)").contains("node = Rec"),
+        !declaration(&elaborated, "/witness~/Same(/Wrap)").contains("rec = "),
         "expected the witness as a definition, not a group of one:\n{elaborated}"
     );
 }
@@ -97,7 +97,7 @@ fn a_method_reading_one_that_recurses_stays_in_its_group() {
     assert_eq!(run(source), b"true");
     let elaborated = core_elab(source);
     assert!(
-        declaration(&elaborated, "/witness~/Same(/Chain)").contains("node = Rec"),
+        declaration(&elaborated, "/witness~/Same(/Chain)").contains("rec = "),
         "expected the witness as a group of one:\n{elaborated}"
     );
 }

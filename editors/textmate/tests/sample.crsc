@@ -1,8 +1,10 @@
 -- A witness's reasoning, at its head: `#{` and `#Name` in a comment are text.
+#{rec = /Wit}
 induct /Wit: pub Prop
 | base()
 end
-and induct /Box: pub Type
+#{rec = /Wit}
+induct /Box: pub Type
 | box(x: #{node = InductType} /Wit())
 end
 #{

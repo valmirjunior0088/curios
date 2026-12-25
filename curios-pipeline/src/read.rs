@@ -15,7 +15,7 @@ use {
     },
     curios_erase::{Erasures, erase_unit},
     curios_module::Compiled,
-    curios_surface::{Anchors, CoreFile, CoreItem, CoreNominals, FormScope, ReadError, to_core_at},
+    curios_surface::{Anchors, CoreFile, CoreItem, FormScope, ReadError, to_core_at},
     curios_unit::{Predecessors, Unit},
     std::sync::Arc,
 };
@@ -65,24 +65,19 @@ pub fn read_core_text(source: &Arc<Source>, scope: &FormScope, at: &Term) -> Res
     })
 }
 
-/// Where `file`'s text writes each declaration, each item a text anchored by the first name it declares and each name it declares labelled where it is written, and the term it closes with, as a lowering anchors a program's ([`Anchors`]): what a report about the module it reads to is placed by. `spans` is each item's span, in the order of the items.
+/// Where `file`'s text writes each declaration, each declaration a text anchored by its name and labelled where that is written, and the term it closes with, as a lowering anchors a program's ([`Anchors`]): what a report about the module it reads to is placed by. `spans` is each item's span, in the order of the items.
 fn anchored(file: &CoreFile, spans: &[Span]) -> Anchors {
     let mut anchors = Anchors::default();
     for (item, span) in file.items.iter().zip(spans) {
-        let heads = heads(item);
-        let Some((first, _)) = heads.first() else {
-            continue;
-        };
+        let (name, label) = head(item);
         // A witness is named by its identity, under no path a declaration's anchor could take.
-        let anchored = match first.qualifier() {
+        let anchored = match name.qualifier() {
             Some(path) => Anchored::Declaration(*path),
             None => Anchored::Unnamed(Qualifier::empty()),
         };
         let within = anchors.site(Anchor::of(anchored), span);
-        for (name, label) in heads {
-            if let Some(label) = within.extent(label.unwrap_or(span)) {
-                anchors.name(name, label);
-            }
+        if let Some(label) = within.extent(label.unwrap_or(span)) {
+            anchors.name(name, label);
         }
     }
     if let Some(span) = file.entry.as_ref().and_then(|entry| entry.body.span()) {
@@ -92,27 +87,15 @@ fn anchored(file: &CoreFile, spans: &[Span]) -> Anchors {
     anchors
 }
 
-/// Each name `item` declares by a head of its own, beside where its label is written: a group's members, a nominal group's declarations, a foreign row and a test.
-fn heads(item: &CoreItem) -> Vec<(Global, Option<&Span>)> {
+/// The name `item` declares, beside where its label is written.
+fn head(item: &CoreItem) -> (Global, Option<&Span>) {
     match item {
-        CoreItem::Lets(members) => members
-            .iter()
-            .map(|member| (member.core.name, member.label.span()))
-            .collect(),
-        CoreItem::Nominals(CoreNominals::Induct(families)) => families
-            .iter()
-            .map(|family| (family.core.name, family.label.span()))
-            .collect(),
-        CoreItem::Nominals(CoreNominals::Struct(records)) => records
-            .iter()
-            .map(|record| (record.core.name, record.label.span()))
-            .collect(),
-        CoreItem::Nominals(CoreNominals::Concept(concepts)) => concepts
-            .iter()
-            .map(|concept| (concept.core.name, concept.label.span()))
-            .collect(),
-        CoreItem::Foreign(row) => vec![(row.core.name, row.label.span())],
-        CoreItem::Test(test) => vec![(test.core.name, test.label.span())],
+        CoreItem::Let(definition) => (definition.core.name, definition.label.span()),
+        CoreItem::Induct(family) => (family.core.name, family.label.span()),
+        CoreItem::Struct(record) => (record.core.name, record.label.span()),
+        CoreItem::Concept(concept) => (concept.core.name, concept.label.span()),
+        CoreItem::Foreign(row) => (row.core.name, row.label.span()),
+        CoreItem::Test(test) => (test.core.name, test.label.span()),
     }
 }
 

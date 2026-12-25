@@ -28,10 +28,10 @@ mod tests;
 
 use {
     super::{
-        Certifier, Counted, Error, Handed, Sort, as_sort, binds_a_value, concluded, convert,
-        field_handed, infer_sort, synth_neutral, typed,
+        Certifier, Counted, Error, Sort, as_sort, binds_a_value, concluded, convert, infer_sort,
+        synth_neutral, typed,
     },
-    curios_analysis::{Segment, call_path},
+    curios_analysis::{Applied, Segment, call_path},
     curios_common::recurse,
     curios_core::{
         Bound, Build, Carrier, Cases, Cost, Entry, Field, Foreign, Free, Func, FuncType, Hearing,
@@ -928,7 +928,7 @@ fn check_rules(
     term: &Term,
     expected: &Term,
     parameters: bool,
-    assumed: Option<Handed>,
+    assumed: Option<Applied>,
 ) -> Result<(), Error> {
     // A `let` carries no type of its own — the tail's type is the whole term's — so the expectation descends through it: the same binding validation as inference, with only the tail's mode changed. Without this, a dependent tuple or lambda under a `let` reaches the checked rules below as an inference and manufactures the non-dependent type they exist to avoid.
     if let Subterm::Let(block) = &**term {
@@ -999,7 +999,7 @@ fn check_lambda(
     lambda: Telescope<Term>,
     against: Telescope<Term>,
     parameters: bool,
-    assumed: Option<&Handed>,
+    assumed: Option<&Applied>,
 ) -> Result<(), Error> {
     let mut walk = Lockstep::new(&lambda, &against);
     let mut binders = Vec::new();
@@ -1030,8 +1030,7 @@ fn check_lambda(
                 }
                 // A lambda its callee applies nowhere, every use of it seen, runs nowhere through the call, so its body records no call there, as the shared walk reads it ([`curios_analysis::handed`]).
                 if let Some(handed) = assumed
-                    && !handed.is_empty()
-                    && handed.iter().all(|(_, applied)| applied.itself.is_empty())
+                    && handed.itself.is_empty()
                 {
                     return certifier.unrecorded(|certifier| check(certifier, &body, &codomain));
                 }
@@ -1045,19 +1044,17 @@ fn check_lambda(
     }
 }
 
-/// Check `field`, slot `slot` of a record literal, at `type_`; where `record` says the literal is what a member's leading lambdas answer, or a record held at a field of one, as the part the field is ([`Certifier::enter_field`]), so the calls its lambda makes are that part's; and where the literal is `handed` where its callee applies it, with what the field's own path is applied with ([`field_handed`]).
+/// Check `field`, slot `slot` of a record literal, at `type_`; where `record` says the literal is what a member's leading lambdas answer, or a record held at a field of one, as the part the field is ([`Certifier::enter_field`]), so the calls its lambda makes are that part's; and where the literal is `handed` where its callee applies it, with what the field's own path is applied with ([`Applied::field`]).
 fn check_field(
     certifier: &mut Certifier,
     slot: usize,
     field: &Term,
     type_: &Term,
     record: bool,
-    handed: Option<&Handed>,
+    handed: Option<&Applied>,
 ) -> Result<(), Error> {
-    if let Some(handed) = handed.map(|handed| field_handed(handed, slot))
-        && !handed.is_empty()
-    {
-        certifier.calls.hand(field, handed);
+    if let Some(handed) = handed {
+        certifier.calls.hand(field, handed.field(slot));
     }
     let stored = record
         .then(|| certifier.calls.stores_member(slot))
@@ -1091,7 +1088,7 @@ fn check_fields(
     fields: &[Term],
     telescope: &Telescope<()>,
     record: bool,
-    handed: Option<&Handed>,
+    handed: Option<&Applied>,
 ) -> Result<(), Error> {
     if telescope.len() != fields.len() {
         return Err(Error::Arity {

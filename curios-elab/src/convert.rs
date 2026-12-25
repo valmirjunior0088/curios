@@ -3910,22 +3910,11 @@ impl Convert {
                 match decided {
                     Some(decided) => decided,
                     None if nested => false,
-                    None => match (this_member.unfolding(), that_member.unfolding()) {
-                        (None, None) => false,
-                        (this_body, that_body) => {
-                            self.unfolded(
-                                context,
-                                this_body.as_ref().map(|_| &this_term),
-                                that_body.as_ref().map(|_| &that_term),
-                            );
-                            self.enqueue(
-                                by,
-                                this_body.unwrap_or(this_term),
-                                that_body.unwrap_or(that_term),
-                            );
-                            true
-                        }
-                    },
+                    None => {
+                        self.unfolded(context, Some(&this_term), Some(&that_term));
+                        self.enqueue(by, this_member.unfolding(), that_member.unfolding());
+                        true
+                    }
                 }
             }
             (Subterm::Instance(this), Subterm::Instance(that)) => {
@@ -3960,7 +3949,7 @@ impl Convert {
                 .then(|| raw_problem(&problem.by));
                 let this_head = member_named(context, &this_a.head);
                 let that_head = member_named(context, &that_a.head);
-                // Two calls through paths whose roots are two members of one group, as two witnesses of one `and` group call each other's method, each a field of its member applied ([`curios_core::Subterm::inward`]): siblings, opened one step as two functions' calls are. A method's call met against any other application is compared as the application it is, since every operator is a method of a witness that reads its own entry, and a refusal is the common answer where conversion is the elaborator's search.
+                // Two calls through paths whose roots are two members of one group, as two witnesses of one recursion call each other's method, each a field of its member applied ([`curios_core::Subterm::inward`]): siblings, opened one step as two functions' calls are. A method's call met against any other application is compared as the application it is, since every operator is a method of a witness that reads its own entry, and a refusal is the common answer where conversion is the elaborator's search.
                 let siblings = this_head.is_none()
                     && that_head.is_none()
                     && matches!(
@@ -4140,7 +4129,7 @@ impl Convert {
             }
             // A member named bare against anything that is none steps to its body.
             (Subterm::Instance(head), other) if members[0].is_some() => {
-                match members[0].as_ref().and_then(Member::unfolding) {
+                match members[0].as_ref().map(Member::unfolding) {
                     Some(body) => {
                         self.unfolded(context, Some(&Subterm::Instance(head).into()), None);
                         self.enqueue(by, body, other.into());
@@ -4150,7 +4139,7 @@ impl Convert {
                 }
             }
             (other, Subterm::Instance(head)) if members[1].is_some() => {
-                match members[1].as_ref().and_then(Member::unfolding) {
+                match members[1].as_ref().map(Member::unfolding) {
                     Some(body) => {
                         self.unfolded(context, None, Some(&Subterm::Instance(head).into()));
                         self.enqueue(by, other.into(), body);

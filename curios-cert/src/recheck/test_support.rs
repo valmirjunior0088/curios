@@ -9,7 +9,7 @@ use {
     curios_common::{Candidates, Qualifier, SyntaxRegistry, fill, test_support::*},
     curios_core::{
         Abroad, Certification, Certified, Definitions, Entrypoint, Global, Item, Places, Program,
-        Reads, Term,
+        Reads, Term, Totality,
     },
     std::collections::BTreeSet,
 };
@@ -212,6 +212,11 @@ pub fn text_certified_over(text: &str, globals: &Globals) -> Rechecked<Definitio
     .module(&definitions, entry.as_ref())
 }
 
+/// Whether the walk of the module `text` writes finds that the recursion `name` is a member of does not end, and files it so ([`Totality::Unfounded`]): what is asked of one at a relevant type, which is a program all the same.
+pub fn does_not_end(text: &str, name: &str) -> bool {
+    text_certified(text).certification().totality(&global(name)) == Some(Totality::Unfounded)
+}
+
 /// The verdicts of [`text_certified`].
 pub fn text_refusals(text: &str) -> Vec<Refusal> {
     text_certified(text).into_refusals()
@@ -251,6 +256,31 @@ pub fn core_text_module(text: &str) -> Definitions {
 
     definitions
 }
+
+/// Two recursions of one shape, `f1` with `g1` and `f2` with `g2`, each member handing its predecessor to its sibling, `g2` answering `${zero}` at 0 where every other member answers 0.
+pub const TWO_RECURSIONS_OF_ONE_SHAPE: &str = r#"
+#{rec = /f1}
+let /f1: (n: #NatType) -> #NatType =
+    (n: #NatType) => #{goal = #NatType} match n | 0 => 0 | k + 1 => /g1(k) end;
+#{rec = /f1}
+let /g1: (n: #NatType) -> #NatType =
+    (n: #NatType) => #{goal = #NatType} match n | 0 => 0 | k + 1 => /f1(k) end;
+#{rec = /f2}
+let /f2: (n: #NatType) -> #NatType =
+    (n: #NatType) => #{goal = #NatType} match n | 0 => 0 | k + 1 => /g2(k) end;
+#{rec = /f2}
+let /g2: (n: #NatType) -> #NatType =
+    (n: #NatType) => #{goal = #NatType} match n | 0 => ${zero} | k + 1 => /f2(k) end;
+"#;
+
+/// `same`, which holds where `f1` and `f2` are one function, and names no sibling of either.
+pub const ONE_FUNCTION: &str = r#"
+induct /Same: (f: (#NatType) -> #NatType) -> pub Prop
+| mk(): (/f1)
+end
+let /same: #{node = InductType} /Same()(/f2) =
+    #{node = Variant} /Same/mk();
+"#;
 
 /// What the certifier says of `text`, Curios/Core read with nothing in scope and closing with a term it states no type for, put at `False` as the registry this crate's suites judge under names it, over `globals`.
 pub fn core_text_refusals_over(text: &str, globals: &Globals) -> Vec<Refusal> {
@@ -429,16 +459,18 @@ induct /Seven: (i: #NatType) -> pub Prop
 | seven(): (7)
 end
 
-#{node = Rec, descends = true}
+#{rec = /count}
 let /count: (n: #NatType) -> #NatType =
     (n: #NatType) => #{goal = #NatType} match n | 0 => 7 | k + 1 => /count(k) end;
 
-#{node = Rec, descends = true}
+#{rec = /P}
 let /P: (n: #NatType) -> Prop =
-    (n: #NatType) => #{node = InductType} /Q()(0)
-and /lemma: (n: #NatType) -> /P(n) =
-    (n: #NatType) => #{node = Variant} /Q/q()
-and /pad: #{node = InductType} /Seven()(/count(20000)) =
+    (n: #NatType) => #{node = InductType} /Q()(0);
+#{rec = /P}
+let /lemma: (n: #NatType) -> /P(n) =
+    (n: #NatType) => #{node = Variant} /Q/q();
+#{rec = /P}
+let /pad: #{node = InductType} /Seven()(/count(20000)) =
     #{node = Variant} /Seven/seven();
 "#;
 

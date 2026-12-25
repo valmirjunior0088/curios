@@ -49,7 +49,7 @@ struct Consed {
     items: OnceMap<usize, Item>,
     /// The formers and constructors read, each as its item's entry makes it.
     made: OnceMap<Global, Made>,
-    /// The members of groups read, each by its type and its projection out of its group.
+    /// The members of groups read, each by its type and its body.
     members: OnceMap<Global, MemberDefinition>,
 }
 
@@ -175,11 +175,8 @@ impl<'a> Standing<'a> {
 
                 Some(Defined {
                     type_: &definition.type_,
-                    // What a proof's mark withholds, and what a verdict of `Unfounded` withholds besides.
-                    body: definition
-                        .published()
-                        .0
-                        .filter(|_| !totality.is_unfounded()),
+                    // What a proof's mark withholds. One that recurses is a recursion's member, below.
+                    body: definition.published().0,
                     recursion: None,
                     universe_context: &definition.universe_context,
                     totality,
@@ -188,10 +185,7 @@ impl<'a> Standing<'a> {
                     variances,
                     field_variances,
                     parameter_field,
-                    value_sort: definition
-                        .published()
-                        .1
-                        .filter(|_| !totality.is_unfounded()),
+                    value_sort: definition.published().1,
                 })
             }
             Place::Member { group, member } => {

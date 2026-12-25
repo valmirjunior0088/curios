@@ -5,10 +5,9 @@
 ((comment) @comment.doc
   (#match? @comment.doc "^---"))
 
-; Keywords, including the contextual ones — the grammar only lexes `concept`, `test` and `and` as keywords in their positions. Curios/Core writes no `mod` and no `satisfy`: a module is a path's prefix, and a witness a definition named by its identity.
+; Keywords, including the contextual ones — the grammar only lexes `concept` and `test` as keywords in their positions. Curios/Core writes no `mod` and no `satisfy`: a module is a path's prefix, and a witness a definition named by its identity.
 [
   "let"
-  "and"
   "use"
   "pub"
   "end"

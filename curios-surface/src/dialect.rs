@@ -2,7 +2,7 @@
 //!
 //! **One tree and one grammar, marked by the dialect.** Every node a program writes is a node Curios/Core writes too, so the tree and the parser are written once, generic over a [`Dialect`], and a dialect states each form only one of them writes as a type: Curios/Core's a node it reads, a program's one no value inhabits. So a program's tree holds no decorator and no declared path, and its grammar has no production for one: what Curios/Core writes and a program does not is refused in a program as the token the grammar did not expect.
 //!
-//! **What Curios/Core writes beyond a program.** An operand under a decorator, `#{field = value, …} operand`, a witness named by its identity and an intrinsic node by its variant ([`CoreForm`]); a declaration's head, the decorator before it and the absolute name it declares ([`CoreHead`]); the decorator before a case, and before a binder's word ([`Binder`](crate::Binder)); a `use` binder's word, where a program's witness binder has none; and the file a `.crsc` is ([`CoreFile`]), whose items are joined into groups by `and` whatever their kinds, and whose entry states its type.
+//! **What Curios/Core writes beyond a program.** An operand under a decorator, `#{field = value, …} operand`, a witness named by its identity and an intrinsic node by its variant ([`CoreForm`]); a declaration's head, the decorator before it and the absolute name it declares ([`CoreHead`]); the decorator before a case, and before a binder's word ([`Binder`](crate::Binder)); a `use` binder's word, where a program's witness binder has none; and the file a `.crsc` is ([`CoreFile`]), whose declarations each say which recursion they are a member of, and whose entry states its type.
 //!
 //! **What a print shows and no grammar reads back is a dialect too**, [`Shown`]: Curios/Core's forms over its own terms, and the forms only a bounded print or a reader's spelling writes ([`ShownForm`]). A dump, a certifier's refusal and a report's term are shown, since each may elide; a tree no parser makes a shown one, so none is ever read as Curios/Core.
 //!
@@ -65,7 +65,7 @@ pub trait Dialect: Clone + fmt::Debug + PartialEq + 'static {
     type PatternForm: Clone + fmt::Debug + PartialEq;
     /// What a declaration's head writes beside its label.
     type Head: Clone + fmt::Debug + PartialEq;
-    /// What a decorator states: before a case, a declaration's word, a group's `and`, or a binder's word. None where nothing is written.
+    /// What a decorator states: before a case, a declaration's word, or a binder's word. None where nothing is written.
     type Fields: Clone + fmt::Debug + PartialEq + Default;
     /// A form only a program writes, around what it holds: that in a program and in a shown tree, and no value in Curios/Core, which spells Core and nothing a program leaves to lowering.
     type Sugar<T: Clone + fmt::Debug + PartialEq>: Clone + fmt::Debug + PartialEq;
@@ -442,7 +442,7 @@ impl PartialEq for LevelPart {
 /// What Curios/Core writes in a declaration's head: the decorator before it, and the name it declares, which is absolute.
 #[derive(Debug, Clone, PartialEq)]
 pub struct CoreHead<D: Dialect = CoreText> {
-    /// What the decorator before the declaration states of it: before its declaring word for a group's first member, before `and` for a later one.
+    /// What the decorator before the declaration states of it.
     pub fields: Vec<DecoratorField<D>>,
     /// The name declared, by its path or a witness's identity; the member's label is the path's last segment, or the identity as written.
     pub name: Global,
@@ -462,21 +462,13 @@ pub struct CoreEntry<D: Dialect = CoreText> {
     pub type_: Option<Term<D>>,
 }
 
-/// One item of Curios/Core. A group holds definitions or nominal declarations of one kind, so a group of two kinds is no item.
+/// One declaration of Curios/Core. The members of a recursion stand together, each a declaration whose decorator names the recursion, `#{rec = /even}`, and are one item of the module a file writes.
 #[derive(Debug, Clone, PartialEq)]
 pub enum CoreItem<D: Dialect = CoreText> {
-    /// One definition, or a group of them joined by `and`.
-    Lets(Vec<TopLet<D>>),
-    /// One nominal declaration, or a group of them joined by `and`.
-    Nominals(CoreNominals<D>),
+    Let(TopLet<D>),
+    Induct(TopInduct<D>),
+    Struct(TopStruct<D>),
+    Concept(TopConcept<D>),
     Foreign(TopForeign<D>),
     Test(TopTest<D>),
-}
-
-/// The forms of a nominal declaration, in the order they are written: families, records or concepts, never two kinds at once.
-#[derive(Debug, Clone, PartialEq)]
-pub enum CoreNominals<D: Dialect = CoreText> {
-    Induct(Vec<TopInduct<D>>),
-    Struct(Vec<TopStruct<D>>),
-    Concept(Vec<TopConcept<D>>),
 }

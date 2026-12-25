@@ -569,6 +569,37 @@
     }
   },
   {
+    "type": "declaration",
+    "named": true,
+    "fields": {},
+    "children": {
+      "multiple": true,
+      "required": true,
+      "types": [
+        {
+          "type": "concept_member",
+          "named": true
+        },
+        {
+          "type": "decorator",
+          "named": true
+        },
+        {
+          "type": "induct_body",
+          "named": true
+        },
+        {
+          "type": "let_member",
+          "named": true
+        },
+        {
+          "type": "struct_member",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
     "type": "decorated",
     "named": true,
     "fields": {
@@ -1420,37 +1451,6 @@
     }
   },
   {
-    "type": "group",
-    "named": true,
-    "fields": {},
-    "children": {
-      "multiple": true,
-      "required": true,
-      "types": [
-        {
-          "type": "concept_member",
-          "named": true
-        },
-        {
-          "type": "decorator",
-          "named": true
-        },
-        {
-          "type": "induct_body",
-          "named": true
-        },
-        {
-          "type": "let_member",
-          "named": true
-        },
-        {
-          "type": "struct_member",
-          "named": true
-        }
-      ]
-    }
-  },
-  {
     "type": "index",
     "named": true,
     "fields": {
@@ -2028,16 +2028,6 @@
           }
         ]
       }
-    },
-    "children": {
-      "multiple": true,
-      "required": false,
-      "types": [
-        {
-          "type": "let_member",
-          "named": true
-        }
-      ]
     }
   },
   {
@@ -2226,16 +2216,6 @@
           }
         ]
       }
-    },
-    "children": {
-      "multiple": false,
-      "required": false,
-      "types": [
-        {
-          "type": "decorator",
-          "named": true
-        }
-      ]
     }
   },
   {
@@ -3110,15 +3090,15 @@
       "required": false,
       "types": [
         {
+          "type": "declaration",
+          "named": true
+        },
+        {
           "type": "entry",
           "named": true
         },
         {
           "type": "foreign_item",
-          "named": true
-        },
-        {
-          "type": "group",
           "named": true
         },
         {
@@ -3938,10 +3918,6 @@
   },
   {
     "type": "]",
-    "named": false
-  },
-  {
-    "type": "and",
     "named": false
   },
   {

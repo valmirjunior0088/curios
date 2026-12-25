@@ -3,7 +3,7 @@
 //! **`let x: T = v; tail` builds a block**, and consecutive `let`s one block of them all, as Core holds them; a block whose tail is a block of its own writes it between parentheses, since a run of statements reads as one.
 
 use {
-    super::{Fields, LabelRead, ReadError, Reader, core_read, stated_proofs, tree, value_bool},
+    super::{LabelRead, ReadError, Reader, core_read, stated_proofs, tree},
     crate::{
         CoreText, DecoratorField, Frame, Label, LetBinding, LetSignature, Pattern, Printable,
         Rendered, Slot, label_terms, sub,
@@ -63,15 +63,6 @@ pub fn let_read(
     reader: &mut Reader<'_>,
 ) -> Result<Term, ReadError> {
     block_read(bindings, &mut Vec::new(), tail, reader)
-}
-
-/// Whether a group's decorator states that it descends: `#{descends = true}`.
-pub fn descends_read(fields: &mut Fields<'_>) -> Result<bool, ReadError> {
-    Ok(fields
-        .take("descends")
-        .map(value_bool)
-        .transpose()?
-        .unwrap_or(false))
 }
 
 /// A block's bindings from `bindings` on, each type and value read under the bindings before it, which `read` holds; then what follows the block under all of them.

@@ -2396,7 +2396,7 @@ impl Displayed<'_> {
                         guarded(f, "call");
                         f.stating(format_args!("{or}supply it explicitly"));
                     }
-                    // A head the program gave no name to: a computed function, or a projection out of a recursive group. There is nothing to quote, so the advice names the place rather than a callee it cannot spell.
+                    // A head the program gave no name to: a computed function. There is nothing to quote, so the advice names the place rather than a callee it cannot spell.
                     Callee::Anonymous => {
                         guarded(f, "call");
                         f.stating(format_args!("{or}supply it explicitly at the call site"));

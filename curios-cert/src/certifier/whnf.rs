@@ -124,14 +124,12 @@ impl WeakHeadHost for ByValue<'_, '_> {
     }
 
     fn stands_for(&self, name: &Term) -> Option<Term> {
-        // A member of a group that descends unfolds in the group's bodies to its declaration's name (`check_group`), read by value as the scope stands here, since an arm inside a body may since have bound a local the selection names. Every other local is a neutral: a reading names no `let`-bound one, its door having unfolded each ([`ByValue`]).
+        // A member of a group that descends unfolds in the group's bodies to its declaration's name (`check_group`). Every other local is a neutral: a reading names no `let`-bound one, its door having unfolded each ([`ByValue`]).
         let Subterm::Var(var) = &**name else {
             return None;
         };
 
-        self.calls
-            .member_value(var.as_free()?)
-            .map(|member| self.scope.by_value(&member))
+        self.calls.member_value(var.as_free()?)
     }
 
     fn declared_value(&self, name: &Global, universes: &Universes) -> Option<Term> {
@@ -241,7 +239,7 @@ fn whnf_within(certifier: &mut ByValue, term: Term) -> Result<Term, ReduceError>
 
     // **The memo is consulted here, at every level, and not only where something outside reduction asks for one.**
     //
-    // Probing only at the two `Reducer` methods would leave every internal call below — a scrutinee, an application's head, each turn of `force`'s loop, `expose_rec_tail`, `unfold_spelling` — re-deriving what the table already holds. Reaching every level is safe because the table a term belongs to is decided inside [`Memos`](super::Memos), on the lookup as well as the store: a local-free term by the tables that live for the declaration, a local-bearing one by the tables that live only as long as the equations in force.
+    // Probing only at the two `Reducer` methods would leave every internal call below — a scrutinee, an application's head, each turn of `force`'s loop, `unfold_spelling` — re-deriving what the table already holds. Reaching every level is safe because the table a term belongs to is decided inside [`Memos`](super::Memos), on the lookup as well as the store: a local-free term by the tables that live for the declaration, a local-bearing one by the tables that live only as long as the equations in force.
     //
     // **The memo is asked before the case equations below, and that order rests on the recording rule.** A term the declaration-lived tables answer is local-free, and no equation is recorded under a local-free spelling (`curios_analysis::records_case_equation`), so no entry there can stand in for an answer an equation in force would give; a local-bearing entry is cleared wherever the equations in force change. `a_remembered_closed_term_answers_inside_an_arm_as_an_uncached_certifier_does` holds the first half, and fails once a local-free equation is recorded with this order kept; `a_remembered_reduct_does_not_outlive_the_equations_it_was_taken_under` holds the second.
     if let Some(remembered) = certifier.whnf_hit(&term, false) {

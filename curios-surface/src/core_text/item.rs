@@ -1,18 +1,18 @@
 //! A file of Curios/Core read back into the module it writes, and the entry a program closes with.
 //!
-//! **Each item stands where it is written.** A group's members, a test and a foreign row's definition each make the item the text writes at its place. A nominal declaration's forms make the item that holds their entries, and its formers and a family's constructors are what those entries make of them ([`Item::made`]), so a module neither lacks one nor holds one apart from its declaration, and a definition is never declared one.
+//! **Each item stands where it is written.** A declaration, a test and a foreign row's definition each make the item the text writes at its place, and the declarations of one recursion, which stand together and each state its name, `#{rec = /even}`, the one item that holds them. A nominal declaration's formers and a family's constructors are what its entries make of them ([`Item::made`]), so a module neither lacks one nor holds one apart from its declaration, and a definition is never declared one.
 //!
-//! **A group's members name one another by their paths at the group's own instance**, as a group opened to be written names them ([`RecItem::definitions`]); each such reference is the group's own binder again where the group is made.
+//! **A recursion's members name one another by their paths at its own instance**, as a group opened to be written names them ([`RecItem::definitions`]); each such reference is the group's own binder again where the group is made.
 
 use {
     super::{
-        Fields, ReadError, Reader, Refusal, concept_entry_read, core_read, descends_read,
-        family_entry_read, malformed, record_entry_read, universe_context_read, value_bool,
-        value_global, value_list, value_span, value_term, value_text, value_variant, value_word,
+        Fields, ReadError, Reader, Refusal, concept_entry_read, core_read, family_entry_read,
+        malformed, record_entry_read, universe_context_read, value_bool, value_global, value_list,
+        value_span, value_term, value_text, value_variant,
     },
     crate::{
-        CoreFile, CoreHead, CoreItem, CoreNominals, CoreText, CoreValue, FormScope, LetSignature,
-        Spellable, Spelling, TopConcept, TopForeign, TopLet, TopTest, concept_supers_read_off,
+        CoreFile, CoreHead, CoreItem, CoreText, CoreValue, FormScope, LetSignature, Spellable,
+        Spelling, TopConcept, TopForeign, TopLet, TopTest, concept_supers_read_off,
     },
     curios_abi::ForeignFunction,
     curios_common::{Qualifier, Span, SyntaxRegistry},
@@ -20,7 +20,7 @@ use {
         Build, ConceptDecl, Definition, DefinitionKind, Definitions, Entrypoint, Global, Item,
         Nominal, Nominals, RecItem, Term, UniverseContext,
     },
-    std::{collections::BTreeSet, rc::Rc, sync::Arc},
+    std::{collections::BTreeSet, mem, rc::Rc, sync::Arc},
 };
 
 /// The module `file` writes, and the entry it closes with where it is a program's: read over `scope`, which a test's and a foreign row's forms are made against and a call across the wire is made through.
@@ -44,12 +44,38 @@ pub fn to_core(
         }
     }
     let mut written = Vec::new();
+    // The recursions read so far, each a run of declarations that ended where another began.
+    let mut ended = BTreeSet::new();
     let mut items = file.items.iter().peekable();
     while let Some(item) = items.next() {
+        if let Some((name, stated)) = recursion_stated(item)? {
+            if !ended.insert(name) {
+                return Err(ReadError::at(
+                    Refusal::PartedRecursion(name.faithful().to_string()),
+                    value_span(stated),
+                ));
+            }
+            let mut members = vec![item];
+            while let Some(next) = items.peek() {
+                match recursion_stated(next)? {
+                    Some((other, _)) if other == name => members.push(next),
+                    _ => break,
+                }
+                items.next();
+            }
+            if declared_by(item) != Some(name) {
+                return Err(malformed("a recursion's name, its first member's", stated));
+            }
+            written.push(recursion_read(&members, &mut reader)?);
+            continue;
+        }
         match item {
-            CoreItem::Lets(members) => written.push(group_read(members, &mut reader)?),
-            CoreItem::Nominals(nominals) => {
-                written.push(Item::Nominal(nominals_read(nominals, &mut reader)?))
+            CoreItem::Let(definition) => {
+                let definition = definition_read(definition, &mut reader)?;
+                written.push(Item::Let(Box::new(definition)));
+            }
+            CoreItem::Induct(_) | CoreItem::Struct(_) | CoreItem::Concept(_) => {
+                written.push(Item::Nominal(nominals_read(&[item], &mut reader)?))
             }
             CoreItem::Test(test) => {
                 written.push(Item::Let(Box::new(test_read(test, &mut reader)?)))
@@ -58,8 +84,7 @@ pub fn to_core(
                 // The definition the row implies stands in its place, where the text writes no other under its name beside it.
                 let stated = matches!(
                     items.peek(),
-                    Some(CoreItem::Lets(members))
-                        if matches!(members.as_slice(), [member] if member.core.name == row.core.name)
+                    Some(CoreItem::Let(definition)) if definition.core.name == row.core.name
                 );
                 if let Some(definition) = foreign_definition_read(row, stated, &mut reader)? {
                     written.push(Item::Let(Box::new(definition)));
@@ -181,54 +206,100 @@ fn test_read(test: &TopTest<CoreText>, reader: &mut Reader<'_>) -> Result<Defini
     Ok(Definition::test(test.core.name, value, family, declaration))
 }
 
-/// What a group's member makes: its definition, and what the decorator states of its item.
-struct Member {
-    definition: Definition,
-    /// Whether the decorator's `node` states that the member, though alone, is a group.
-    grouped: bool,
-    /// Whether the decorator states that the group this member is the first of descends.
-    descends: bool,
+/// The recursion `item` states it is a member of, by the name `#{rec = /even}` gives it, beside where that is stated: a definition's or a nominal declaration's, nothing else being a member of one.
+fn recursion_stated(item: &CoreItem) -> Result<Option<(Global, &CoreValue)>, ReadError> {
+    let core = match item {
+        CoreItem::Let(definition) => &definition.core,
+        CoreItem::Induct(family) => &family.core,
+        CoreItem::Struct(record) => &record.core,
+        CoreItem::Concept(concept) => &concept.core,
+        CoreItem::Foreign(_) | CoreItem::Test(_) => return Ok(None),
+    };
+
+    core.fields
+        .iter()
+        .find(|field| field.label.as_str() == RECURSION)
+        .map(|field| Ok((value_global(&field.value)?, &field.value)))
+        .transpose()
 }
 
-/// A group of definitions as the item it writes: a lone one a `let` unless its decorator's `node` says it is a group, and several a group.
-fn group_read(members: &[TopLet<CoreText>], reader: &mut Reader<'_>) -> Result<Item, ReadError> {
-    let mut scheme = None;
-    let (mut read, held) = reader.grouped(|reader| {
+/// The field a declaration's decorator names its recursion under.
+const RECURSION: &str = "rec";
+
+/// The name `item` declares, where it is a member of a recursion.
+fn declared_by(item: &CoreItem) -> Option<Global> {
+    match item {
+        CoreItem::Let(definition) => Some(definition.core.name),
+        CoreItem::Induct(family) => Some(family.core.name),
+        CoreItem::Struct(record) => Some(record.core.name),
+        CoreItem::Concept(concept) => Some(concept.core.name),
+        CoreItem::Foreign(_) | CoreItem::Test(_) => None,
+    }
+}
+
+/// The recursion whose members are `members`, of one kind: definitions, or nominal declarations written under one word.
+fn recursion_read(members: &[&CoreItem], reader: &mut Reader<'_>) -> Result<Item, ReadError> {
+    let kind = mem::discriminant(members[0]);
+    if let Some(other) = members
+        .iter()
+        .find(|member| mem::discriminant(**member) != kind)
+    {
+        return Err(ReadError::at(Refusal::MixedRecursion, written_at(other)));
+    }
+
+    match members[0] {
+        CoreItem::Let(_) => definitions_read(members, reader),
+        _ => Ok(Item::Nominal(nominals_read(members, reader)?)),
+    }
+}
+
+/// Refuse a recursion whose members, read under `schemes`, do not all state its first's: a member's levels and sorts are the recursion's, positionally.
+fn one_scheme<'c>(
+    members: &[&CoreItem],
+    mut schemes: impl Iterator<Item = &'c UniverseContext>,
+) -> Result<(), ReadError> {
+    let first = schemes.next().expect("a recursion has a member");
+    match schemes.position(|scheme| scheme != first) {
+        Some(past) => Err(ReadError::at(
+            Refusal::Malformed("one scheme over a recursion, which each of its members states"),
+            written_at(members[past + 1]),
+        )),
+        None => Ok(()),
+    }
+}
+
+/// A recursion of definitions as the item it writes.
+fn definitions_read(members: &[&CoreItem], reader: &mut Reader<'_>) -> Result<Item, ReadError> {
+    let (read, held) = reader.grouped(|reader| {
         members
             .iter()
-            .enumerate()
-            .map(|(index, member)| member_read(member, index, &mut scheme, reader))
+            .map(|member| match member {
+                CoreItem::Let(definition) => definition_read(definition, reader),
+                _ => unreachable!("a recursion of definitions holds no other kind"),
+            })
             .collect::<Result<Vec<_>, _>>()
     })?;
+    one_scheme(
+        members,
+        read.iter().map(|definition| &definition.universe_context),
+    )?;
     // What a member names of another by an instance is the global, put back once the group has bound what it names by its path.
     let instances = |term: &Term| {
         held.iter().fold(term.clone(), |term, (local, instance)| {
             term.replace_term(&Term::free_var(local), instance)
         })
     };
-    let grouped = match read.as_slice() {
-        [lone] => lone.grouped,
-        _ => true,
-    };
-    if !grouped {
-        let mut lone = read.pop().expect("a group has a member").definition;
-        lone.type_ = instances(&lone.type_);
-        lone.body = instances(&lone.body);
-        return Ok(Item::Let(Box::new(lone)));
-    }
-    let descends = read.first().is_some_and(|member| member.descends);
-    let context = scheme.unwrap_or_default();
-    let instance = context.identity_instance();
     let locals = read
         .iter()
-        .map(|member| reader.fresh(Some(&member.definition.name.faithful().to_string())))
+        .map(|definition| reader.fresh(Some(&definition.name.faithful().to_string())))
         .collect::<Vec<_>>();
     let references = read
         .iter()
         .zip(&locals)
-        .map(|(member, local)| {
+        .map(|(definition, local)| {
+            let instance = definition.universe_context.identity_instance();
             (
-                Term::instance(member.definition.name, instance.clone()),
+                Term::instance(definition.name, instance),
                 Term::free_var(local),
             )
         })
@@ -236,127 +307,90 @@ fn group_read(members: &[TopLet<CoreText>], reader: &mut Reader<'_>) -> Result<I
     let grouped = read
         .into_iter()
         .zip(locals)
-        .map(|(member, local)| {
-            let mut definition = member.definition;
+        .map(|(mut definition, local)| {
             for (reference, binder) in &references {
                 definition.type_ = definition.type_.replace_term(reference, binder);
                 definition.body = definition.body.replace_term(reference, binder);
             }
             definition.type_ = instances(&definition.type_);
             definition.body = instances(&definition.body);
-            definition.universe_context = context.clone();
             (local, definition)
         })
         .collect();
-    let item = RecItem::try_new(grouped).map_err(|_| {
-        ReadError::at(
-            Refusal::Malformed("one scheme over a group, stated by its first member"),
-            members.first().and_then(|member| member.label.span()),
-        )
-    })?;
 
-    let group = item.group().clone().stating(descends);
-    Ok(Item::Rec(item.with_group(group)))
+    Ok(Item::Rec(
+        RecItem::try_new(grouped).expect("the members state one scheme"),
+    ))
 }
 
-/// A nominal declaration's forms as the item holding their entries, each form's read under the scheme its group's first form states.
-fn nominals_read(nominals: &CoreNominals, reader: &mut Reader<'_>) -> Result<Nominals, ReadError> {
-    let mut scheme = None;
-    let entries = match nominals {
-        CoreNominals::Induct(forms) => forms
-            .iter()
-            .enumerate()
-            .map(|(index, form)| {
-                entry_read(
-                    &form.core,
-                    form.label.span(),
-                    index,
-                    &mut scheme,
-                    |scheme, fields| {
-                        family_entry_read(form, scheme, fields, reader).map(Nominal::Inductive)
-                    },
-                )
-            })
-            .collect::<Result<Vec<_>, _>>()?,
-        CoreNominals::Struct(forms) => forms
-            .iter()
-            .enumerate()
-            .map(|(index, form)| {
-                entry_read(
-                    &form.core,
-                    form.label.span(),
-                    index,
-                    &mut scheme,
-                    |scheme, fields| {
-                        record_entry_read(form, scheme, fields, reader).map(Nominal::Struct)
-                    },
-                )
-            })
-            .collect::<Result<Vec<_>, _>>()?,
-        CoreNominals::Concept(forms) => forms
-            .iter()
-            .enumerate()
-            .map(|(index, form)| {
-                entry_read(
-                    &form.core,
-                    form.label.span(),
-                    index,
-                    &mut scheme,
-                    |scheme, fields| concept_read(form, scheme, fields, reader),
-                )
-            })
-            .collect::<Result<Vec<_>, _>>()?,
-    };
+/// Nominal declarations of one kind as the item holding their entries: one that no other needs, or a recursion's members.
+fn nominals_read(forms: &[&CoreItem], reader: &mut Reader<'_>) -> Result<Nominals, ReadError> {
+    let entries = forms
+        .iter()
+        .map(|form| match form {
+            CoreItem::Induct(form) => {
+                entry_read(&form.core, form.label.span(), |scheme, fields| {
+                    family_entry_read(form, scheme, fields, reader).map(Nominal::Inductive)
+                })
+            }
+            CoreItem::Struct(form) => {
+                entry_read(&form.core, form.label.span(), |scheme, fields| {
+                    record_entry_read(form, scheme, fields, reader).map(Nominal::Struct)
+                })
+            }
+            CoreItem::Concept(form) => {
+                entry_read(&form.core, form.label.span(), |scheme, fields| {
+                    concept_read(form, scheme, fields, reader)
+                })
+            }
+            CoreItem::Let(_) | CoreItem::Foreign(_) | CoreItem::Test(_) => {
+                unreachable!("a nominal declaration's form")
+            }
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    one_scheme(
+        forms,
+        entries.iter().map(|(_, entry)| entry.universe_context()),
+    )?;
 
     Ok(Nominals::new(entries))
 }
 
-/// A nominal declaration's form, headed by `core` and written at `span`, as the name it declares and its entry, which `read` reads of it: under the scheme `scheme` its group shares, which its first member states. A former is made of its entry, so its decorator states nothing of one.
+/// Where the name `item` declares is written.
+fn written_at(item: &CoreItem) -> Option<&Span> {
+    match item {
+        CoreItem::Let(definition) => definition.label.span(),
+        CoreItem::Induct(family) => family.label.span(),
+        CoreItem::Struct(record) => record.label.span(),
+        CoreItem::Concept(concept) => concept.label.span(),
+        CoreItem::Foreign(row) => row.label.span(),
+        CoreItem::Test(test) => test.label.span(),
+    }
+}
+
+/// A nominal declaration's form, headed by `core` and written at `span`, as the name it declares and its entry, which `read` reads of it under the scheme its decorator states. A former is made of its entry, so its decorator states nothing of one.
 fn entry_read(
     core: &CoreHead,
     span: Option<&Span>,
-    index: usize,
-    scheme: &mut Option<UniverseContext>,
     read: impl FnOnce(&UniverseContext, &mut Fields<'_>) -> Result<Nominal, ReadError>,
 ) -> Result<(Global, Nominal), ReadError> {
     let mut fields = Fields::of(&core.fields, span)?;
-    let scheme = group_scheme(&mut fields, index, scheme)?;
+    fields.take(RECURSION);
+    let scheme = scheme_read(&mut fields)?;
     let entry = read(&scheme, &mut fields)?;
     fields.finish()?;
 
     Ok((core.name, entry))
 }
 
-/// One definition of a group under its decorator, by its name, type and body. `scheme` is the group's, which its first member states.
-fn member_read(
-    member: &TopLet<CoreText>,
-    index: usize,
-    scheme: &mut Option<UniverseContext>,
+/// One definition under its decorator, by its name, type and body.
+fn definition_read(
+    written: &TopLet<CoreText>,
     reader: &mut Reader<'_>,
-) -> Result<Member, ReadError> {
-    let (core, span) = (&member.core, member.label.span());
-    let name = core.name;
-    let mut fields = Fields::of(&core.fields, span)?;
-    let grouped = match index {
-        0 => match fields.take("node") {
-            None => false,
-            Some(node) => match value_word(node)? {
-                "Rec" => true,
-                other => {
-                    return Err(ReadError::at(
-                        Refusal::UnknownNode(other.to_string()),
-                        value_span(node).or(span),
-                    ));
-                }
-            },
-        },
-        _ => false,
-    };
-    let descends = match index {
-        0 => descends_read(&mut fields)?,
-        _ => false,
-    };
-    let context = group_scheme(&mut fields, index, scheme)?;
+) -> Result<Definition, ReadError> {
+    let mut fields = Fields::of(&written.core.fields, written.label.span())?;
+    fields.take(RECURSION);
+    let universe_context = scheme_read(&mut fields)?;
     let kind = fields.take("kind").map(kind_read).transpose()?;
     let proof = fields
         .take("proof")
@@ -367,14 +401,14 @@ fn member_read(
         .take("value_sort")
         .map(|value| core_read(&value_term(value)?, reader))
         .transpose()?;
-    let (type_, body) = match &member.signature {
+    let (type_, body) = match &written.signature {
         LetSignature::Name { type_, body } => (type_, body),
         LetSignature::Func(never) | LetSignature::Lambda(never) => match *never {},
     };
     let definition = Definition {
-        name,
+        name: written.core.name,
         kind: kind.unwrap_or(DefinitionKind::Authored),
-        universe_context: context,
+        universe_context,
         proof,
         value_sort,
         type_: core_read(type_, reader)?,
@@ -382,32 +416,14 @@ fn member_read(
     };
     fields.finish()?;
 
-    Ok(Member {
-        definition,
-        grouped,
-        descends,
-    })
+    Ok(definition)
 }
 
-/// The scheme the member at `index` of a group is read under: the one its decorator states where it is the first, which `scheme` keeps for the rest, each of which states none.
-fn group_scheme(
-    fields: &mut Fields<'_>,
-    index: usize,
-    scheme: &mut Option<UniverseContext>,
-) -> Result<UniverseContext, ReadError> {
-    let context = match (index, fields.take("universe_context")) {
-        (0, Some(value)) => universe_context_read(value)?,
-        (0, None) => UniverseContext::empty(),
-        (_, Some(value)) => {
-            return Err(malformed("a scheme its group's first member states", value));
-        }
-        (_, None) => scheme.clone().unwrap_or_default(),
-    };
-    if index == 0 {
-        *scheme = Some(context.clone());
-    }
-
-    Ok(context)
+/// The scheme a declaration is read under: the one its decorator states, and an empty one where it states none.
+fn scheme_read(fields: &mut Fields<'_>) -> Result<UniverseContext, ReadError> {
+    fields
+        .take("universe_context")
+        .map_or(Ok(UniverseContext::empty()), universe_context_read)
 }
 
 /// A concept's entry from its form: its record, and its superclass edges read off the record where its `concept` decorator states none.

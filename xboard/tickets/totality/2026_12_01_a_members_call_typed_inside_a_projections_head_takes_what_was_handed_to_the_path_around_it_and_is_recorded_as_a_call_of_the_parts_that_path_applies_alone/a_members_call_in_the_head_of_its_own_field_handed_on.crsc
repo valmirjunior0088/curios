@@ -10,7 +10,7 @@ let /at: (h: (u: #NatType) -> #BoolType) -> #BoolType =
 let /base: /Two =
     /Two { (u: #NatType) => true, (u: #NatType) => true };
 
-#{node = Rec, descends = true}
+#{rec = /m}
 let /m: (x: /Two, c: #BoolType) -> /Two =
     (x: /Two, c: #BoolType) =>
         /Two {

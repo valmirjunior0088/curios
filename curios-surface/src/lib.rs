@@ -16,9 +16,9 @@ pub use intrinsic::{BytesSegment, Intrinsic, ListEntry, Literal};
 mod dialect;
 use dialect::*;
 pub use dialect::{
-    CoreEntry, CoreFile, CoreForm, CoreHead, CoreIntrinsic, CoreItem, CoreNominals, CoreText,
-    CoreValue, Decorated, DecoratorField, Dialect, LevelPart, Operand, Program, Rendered,
-    Unwritable, WrittenIn,
+    CoreEntry, CoreFile, CoreForm, CoreHead, CoreIntrinsic, CoreItem, CoreText, CoreValue,
+    Decorated, DecoratorField, Dialect, LevelPart, Operand, Program, Rendered, Unwritable,
+    WrittenIn,
 };
 
 mod term;

@@ -475,7 +475,6 @@ fn a_type_a_self_calling_recursion_computes_leaves_the_walk_terminating() {
 
     let (recursion, count) = recursing(
         "fixture",
-        true,
         [RecMember {
             label: count,
             type_: Term::func_type([(n, nat())], Term::type_ground()),

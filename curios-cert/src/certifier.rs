@@ -212,8 +212,8 @@ pub enum Error {
     NotDescending { type_: Box<Term> },
     /// A recursion not shown to end answers a type of which the certifier built no value: what a proof concludes of it would hold of no function that returns. `member` is the member's name.
     NoValue { member: Global, type_: Box<Term> },
-    /// A recursive group that states it descends, and does not: `type_` is its first member's. Reduction unfolds a member out of every group that states it, so the statement is held to the calls the group makes before anything reads a member by value.
-    StatesDescent { type_: Box<Term> },
+    /// A recursion the walk both checkers share shows to end, and whose calls, as typing found them, do not descend: `type_` is its first member's. Its bodies were typed over members that unfold, so nothing of it stands.
+    DescentUnseen { type_: Box<Term> },
     /// A declaration that is not strictly positive: `part` of `name` reaches back to `name` at a non-accepting polarity. Without this gate, `induct Bad | c(f : (Bad) -> False) end` inhabits `False` in four lines with no recursion at all.
     NotPositive {
         name: Global,
@@ -273,7 +273,7 @@ variants!(Error {
     MissingArm,
     NotDescending,
     NoValue,
-    StatesDescent,
+    DescentUnseen,
     NotPositive,
     ReadsRefused,
     HoldsItself,
@@ -526,11 +526,11 @@ impl fmt::Display for Displayed<'_> {
                     "a recursion not shown to end answers `{type_}`, of which no value was found",
                 )
             }
-            Error::StatesDescent { type_ } => {
+            Error::DescentUnseen { type_ } => {
                 let type_ = notation.term(type_);
                 write!(
                     formatter,
-                    "a recursive group states that it descends, and its member at `{type_}` does not",
+                    "a call found while typing the recursion at `{type_}` does not descend, though the recursion was shown to end",
                 )
             }
             Error::UntypedEntry => {
@@ -1143,7 +1143,7 @@ impl<'s> Certifier<'s> {
 
     /// Open a `let`'s binder: [`Certifier::assume`] for a local that stands for `value`, which the caller has checked at `type_`.
     ///
-    /// **Binding over a local that stood for nothing reads it again wherever the scope named it.** An arm binds each variable its case solves over the binder that opened it, and the tail of a recursive group that descends binds each member over the local its bodies were checked over; what the scope already holds of other locals — a type, a `let`'s value — was taken while the local stood for nothing, and may name it. Every local whose type names it is assumed again at that type with the value substituted, and every `let` whose value names it bound again ([`Certifier::read_again`]), here rather than by a caller, so no binding leaves the scope holding a term that hands reduction a `let`-bound name, which reduction refuses to meet.
+    /// **Binding over a local that stood for nothing reads it again wherever the scope named it.** An arm binds each variable its case solves over the binder that opened it; what the scope already holds of other locals — a type, a `let`'s value — was taken while the local stood for nothing, and may name it. Every local whose type names it is assumed again at that type with the value substituted, and every `let` whose value names it bound again ([`Certifier::read_again`]), here rather than by a caller, so no binding leaves the scope holding a term that hands reduction a `let`-bound name, which reduction refuses to meet.
     ///
     /// **A `let` is bound for typing and read by value by everything else.** The tail is typed over the binder, so a value named twice is typed once; a variable is typed by the binder's type. Whatever reads a term for more than its type is handed the term with the name unfolded ([`Certifier::by_value`]), which is the term a substituted `let` leaves, so reduction's tables, an arm's equations, the recorded positions and the graded calls are keyed and read as they are where a `let` is substituted. The local stands for one value for as long as its opening does, so what the typing tables remember of a term naming it stays true while its binder stands — the life they have.
     pub(crate) fn bind(&mut self, name: &Free, type_: &Term, value: &Term) {

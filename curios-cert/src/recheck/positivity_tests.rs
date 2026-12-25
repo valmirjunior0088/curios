@@ -268,11 +268,13 @@ fn a_record_reaching_itself_through_its_own_parameter_is_refused() {
 
 /// `/S` is indexed by `/W`, whose `wrap` holds an `/S`, the two declared as one group; `/A` and `/Z` are the same pair declared apart, `/A` before the family that holds it and `/Z` after; `/Box`'s parameter is a `/Tag`, whose `boxed` holds a `/Box`. `/Is`, indexed by `/Two`, which names nothing of it, is the control.
 const INDEXED_BY_WHAT_HOLDS_IT: &str = r#"
+#{rec = /W}
 induct /W: pub Prop
 | base()
 | wrap(x: #{node = InductType} /W(), s: #{node = InductType} /S()(x))
 end
-and induct /S: (w: #{node = InductType} /W()) -> pub Prop
+#{rec = /W}
+induct /S: (w: #{node = InductType} /W()) -> pub Prop
 | mk(v: #{node = InductType} /W()): (v)
 end
 induct /A: (v: #{node = InductType} /V()) -> pub Prop
@@ -478,7 +480,7 @@ fn a_head_carrying_a_type_into_an_arm_is_read_at_mixed() {
 
 /// `/size` takes a `/T` apart and is placed before it, and `/T`'s `node` holds a `/Zero` indexed by `/size(u)`: a datum computed by taking apart a value of the family that holds it.
 const A_DATUM_TAKING_ITS_FAMILY_APART: &str = r#"
-#{node = Rec, descends = true}
+#{rec = /size}
 let /size : (t: #{node = InductType} /T()) -> #NatType =
     (t: #{node = InductType} /T()) =>
         #{goal = #NatType, cases = {family = /T}}
@@ -534,7 +536,7 @@ induct /Opt(A: Type): pub Type
 | some(x: A)
 end
 
-#{node = Rec, descends = true}
+#{rec = /R}
 let /R: (X: Type, k: #NatType) -> Type =
     (X: Type, k2: #NatType) =>
         #{goal = Type}
@@ -575,7 +577,7 @@ fn a_recursion_handed_the_declarations_parameter_is_read_by_its_unfolding() {
 
 /// `/D(n)` is `{}` at zero and `(x: /B) -> /D(k)` past it, a recursive definition placed before both families; `/A` holds a `/D(n)` and `/B` holds an `/A`. Each unfolding of `/D` puts `/B` left of an arrow, so `/A` reaches `/B` negatively, and the two, declared apart, reach each other through a definition neither declares.
 const A_DEFINITION_BEFORE_BOTH: &str = r#"
-#{node = Rec, descends = true}
+#{rec = /D}
 let /D : (n: #NatType) -> Type =
     (n: #NatType) =>
         #{goal = Type}
@@ -622,7 +624,7 @@ let /G: (x: #{node = InductType} /F()(0), A: Type) -> Type =
     (x: #{node = InductType} /F()(0), A: Type) =>
         #{goal = Type, cases = {family = /F}} match x | c() => A end;
 
-#{node = Rec}
+#{rec = /loop}
 let /loop: (u: {}) -> #{node = InductType} /F()(0) =
     (u: {}) => /loop(u);
 
@@ -668,12 +670,14 @@ fn a_group_one_family_of_which_holds_a_type(parameters: &str, arguments: &str) -
 induct /E: pub Type
 end
 
+#{rec = /Mix}
 induct /Mix(T: Type): pub #{level = 1} Type
 | base(x: T)
 | hold(o: #{node = InductType} /Other(T))
 | ty(t: Type)
 end
-and induct /Other(U: Type): pub #{level = 1} Type
+#{rec = /Mix}
+induct /Other(U: Type): pub #{level = 1} Type
 | wrap(m: #{node = InductType} /Mix(U))
 end
 
@@ -786,20 +790,24 @@ end
 #[test]
 fn a_datum_is_one_whichever_family_of_its_group_is_classified_first() {
     let trees = r#"
+#{rec = /Rose}
 induct /Rose(T: Type): pub Type
 | node(x: T, kids: #{node = InductType} /Forest(T))
 end
-and induct /Forest(U: Type): pub Type
+#{rec = /Rose}
+induct /Forest(U: Type): pub Type
 | nil()
 | cons(r: #{node = InductType} /Rose(U), rest: #{node = InductType} /Forest(U))
 end
 "#;
     let unneeded = r#"
+#{rec = /A}
 induct /A(T: Type, U: #{level = 1} Type): pub #{level = 1} Type
 | a(x: #{node = InductType} /B(T, U))
 | z()
 end
-and induct /B(T: Type, U: #{level = 1} Type): pub #{level = 1} Type
+#{rec = /A}
+induct /B(T: Type, U: #{level = 1} Type): pub #{level = 1} Type
 | b(x: T)
 | c(y: #{node = InductType} /A(T, #NatType))
 | e()
@@ -1036,7 +1044,7 @@ fn a_rotating_recursion(moved: &str) -> String {
 induct /Void: pub Type
 end
 
-#{node = Rec, descends = true}
+#{rec = /R}
 let /R: (A: Type, B: Type, C: Type, n: #NatType) -> Type =
     (A: Type, B: Type, C: Type, n: #NatType) =>
         #{goal = Type}
@@ -1085,15 +1093,16 @@ fn a_recursion_leading_back(answered: &str) -> String {
 induct /Void: pub Type
 end
 
-#{descends = true}
+#{rec = /Outer}
 let /Outer: (X: Type, n: #NatType) -> Type =
     (X: Type, n: #NatType) =>
         #{goal = Type}
         match n
         | 0 => ${answered}
         | m + 1 => {#NatType, /Inner(X, m, m)}
-        end
-and /Inner: (X: Type, m: #NatType, k: #NatType) -> Type =
+        end;
+#{rec = /Outer}
+let /Inner: (X: Type, m: #NatType, k: #NatType) -> Type =
     (X: Type, m: #NatType, k2: #NatType) =>
         #{goal = Type}
         match k2 | 0 => /Outer(X, m) | j + 1 => {#NatType, /Inner(X, m, j)} end;
@@ -1139,7 +1148,7 @@ const A_DEFINITION_NAMING_ITS_FAMILY_IN_ITS_OWN_CALL: &str = r#"
 induct /Void: pub Type
 end
 
-#{node = Rec, descends = true}
+#{rec = /D}
 let /D: (Z: Type, n: #NatType) -> Type =
     (Z: Type, n: #NatType) =>
         #{goal = Type}
@@ -1179,7 +1188,7 @@ fn a_definition_before_its_family_naming_it_in_its_own_recursive_calls_argument_
 
 /// `/Outer(X, n)` hands its parameters to `/Inner`, a recursion that answers `X`, and `/Good` holds an `/Outer` of itself, which the recursion puts under tuples alone.
 const A_DEFINITION_HANDING_ITS_PARAMETER_ON: &str = r#"
-#{node = Rec, descends = true}
+#{rec = /Inner}
 let /Inner: (X: Type, k: #NatType) -> Type =
     (X: Type, k2: #NatType) =>
         #{goal = Type}
@@ -1292,10 +1301,12 @@ const A_TARGET_THAT_NAMES_A_FAMILY_BARE: &str = r#"
 induct /Never: pub Prop
 end
 
+#{rec = /Aimed}
 induct /Aimed: (f: (t: Prop) -> Prop) -> pub Prop
 | c(): (/Held)
 end
-and induct /Held: (t: Prop) -> pub Prop
+#{rec = /Aimed}
+induct /Held: (t: Prop) -> pub Prop
 | held(held: ${held}): (${held})
 end
 "#;
@@ -1312,7 +1323,7 @@ fn a_family_a_target_names_bare_is_an_occurrence() {
 
 /// `/S`, whose field is a call of `/Wind` stuck on `/S`'s parameter and handed `/S` itself, where `/Wind` recurs down to `${answer}`.
 const HELD_THROUGH_A_RECURSIVE_FUNCTION: &str = r#"
-#{node = Rec, descends = true, universe_context = {parameter_count = 1}}
+#{rec = /Wind, universe_context = {parameter_count = 1}}
 let /Wind: (n: #NatType, X: #{level = u} Type) -> #{level = u} Type =
     (n: #NatType, X: #{level = u} Type) =>
         #{goal = #{level = u} Type}
@@ -1355,7 +1366,7 @@ fn a_record_held_through_a_recursive_function_of_types_is_refused() {
 
 /// `/S`, whose field is a call of `/Turn` stuck on `/S`'s parameter and handed a list of `/S` second and `/S` itself third, where `/Turn` answers its second argument at nought and hands `${passed}` on to its own call.
 const HELD_THROUGH_A_MEMBERS_OWN_CALL: &str = r#"
-#{node = Rec, descends = true, universe_context = {parameter_count = 1}}
+#{rec = /Turn, universe_context = {parameter_count = 1}}
 let /Turn: (n: #NatType, X: #{level = u} Type, Y: #{level = u} Type) -> #{level = u} Type =
     (n: #NatType, X: #{level = u} Type, Y: #{level = u} Type) =>
         #{goal = #{level = u} Type}
@@ -1425,7 +1436,7 @@ fn holding_themselves(records: &str) -> Vec<Global> {
 
 /// `/S`'s field is a call of `/R`, handed `/S`'s parameter, which answers `${answered}` at nought, naming what it is handed or not, and `/T` hands `/S` itself there.
 const HELD_THROUGH_A_PARAMETER: &str = r#"
-#{node = Rec, descends = true}
+#{rec = /R}
 let /R: (X: Type, k: #NatType) -> Type =
     (X: Type, k2: #NatType) =>
         #{goal = Type} match k2 | 0 => ${answered} | j + 1 => {#NatType, /R(X, j)} end;
@@ -1451,14 +1462,16 @@ fn a_record_holding_itself_through_a_parameter_a_recursion_hands_on_is_refused()
 
 /// `/${other}` and `/B`, one recursion, each holding a call of `/R`, which answers what it is handed at nought: `/B`, and in `/B` itself `${handed}`.
 const HELD_THROUGH_ONE_RECURSION: &str = r#"
-#{node = Rec, descends = true}
+#{rec = /R}
 let /R: (X: Type, k: #NatType) -> Type =
     (X: Type, k2: #NatType) => #{goal = Type} match k2 | 0 => X | j + 1 => /R(X, j) end;
+#{rec = /${other}}
 struct /${other}: pub Type {
     n: #NatType,
     f: /R(#{node = StructType} /B(), n),
 }
-and struct /B: pub Type {
+#{rec = /${other}}
+struct /B: pub Type {
     n: #NatType,
     back: #{node = InductType} /Opt(#{node = StructType} /${other}()),
     g: /R(${handed}, n),
@@ -1503,11 +1516,12 @@ fn a_record_holding_one_member_of_a_recursion_is_read_by_that_member() {
 
 /// `/R1(X, k)` and `/R2(X, k)`: `/R1` answers `${answered}` past nought, `X` what it is handed, and `/R2` answers `/R1` under a family alone.
 const TWO_MEMBERS: &str = r#"
-#{descends = true}
+#{rec = /R1}
 let /R1: (X: Type, k: #NatType) -> Type =
     (X: Type, k2: #NatType) =>
-        #{goal = Type} match k2 | 0 => {} | j + 1 => ${answered} end
-and /R2: (X: Type, k3: #NatType) -> Type =
+        #{goal = Type} match k2 | 0 => {} | j + 1 => ${answered} end;
+#{rec = /R1}
+let /R2: (X: Type, k3: #NatType) -> Type =
     (X: Type, k4: #NatType) =>
         #{goal = Type} match k4 | 0 => {} | j2 + 1 => #{node = InductType} /Opt(/R1(X, j2)) end;
 "#;
@@ -1522,14 +1536,14 @@ fn holding_calls_that_name_each_other(count: usize, held: &str) -> String {
                 .collect::<Vec<_>>()
                 .join(", ");
             fill!(
-                "struct /S${own}(X: Type): pub Type {\n    n: #NatType,\n    g: /${held}({${others}}, n),\n}",
+                "#{rec = /S0}\nstruct /S${own}(X: Type): pub Type {\n    n: #NatType,\n    g: /${held}({${others}}, n),\n}",
                 own,
                 held,
                 others
             )
         })
         .collect::<Vec<_>>()
-        .join("\nand ")
+        .join("\n")
 }
 
 // Records that each lead to every other are read together, each climbed again only where what is known of another rose, and not once inside each climb of each other: twenty are judged, held to nothing where what they call names no record, and refused where it names them all. `curios`'s `tests::rules::eta` puts the same records to the elaborator under this name. Rename both or neither.

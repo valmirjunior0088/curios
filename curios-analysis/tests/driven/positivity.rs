@@ -431,15 +431,19 @@ fn a_tower_of_negations_is_analysed_on_the_default_stack() {
     );
 }
 
-/// `/f` is a group whose call on `s(p)` hands its member `s(p)` again, so it does not terminate, under a definition whose addition forces it, and `/W`'s payload is indexed by `/f(k)`, a call the walk meets folded on `k`.
-const A_PAYLOAD_INDEXED_BY_A_RECURSION_THAT_MAY_NOT_TERMINATE: &str = r#"
+/// A family to recurse on, and a definition whose addition forces what it is handed.
+const A_FAMILY_TO_RECURSE_ON: &str = r#"
 induct /N: pub Type
 | z()
 | s(p: #{node = InductType} /N())
 end
 let /next : (a: #NatType) -> #NatType =
     (a: #NatType) => #NatAdd(a, 1);
-#{node = Rec}
+"#;
+
+/// A recursion over [`A_FAMILY_TO_RECURSE_ON`] whose call on `s(p)` hands itself `s(p)` again, so it does not terminate, under the definition whose addition forces it.
+const A_RECURSION_THAT_MAY_NOT_TERMINATE: &str = r#"
+#{rec = /m}
 let /m: (k: #{node = InductType} /N()) -> #NatType =
     (k2: #{node = InductType} /N()) =>
         #{goal = #NatType, cases = {family = /N}}
@@ -447,6 +451,10 @@ let /m: (k: #{node = InductType} /N()) -> #NatType =
         | z() => 0
         | s(p) => /next(/m(/N/s(p)))
         end;
+"#;
+
+/// `/W`'s payload is indexed by `/f(k)`, a call of [`A_RECURSION_THAT_MAY_NOT_TERMINATE`] the walk meets folded on `k`.
+const A_PAYLOAD_INDEXED_BY_IT: &str = r#"
 let /f : (k: #{node = InductType} /N()) -> #NatType =
     /m;
 induct /Zero: (n: #NatType) -> pub Type
@@ -461,10 +469,9 @@ end
 #[test]
 fn a_group_that_may_not_terminate_is_read_as_written() {
     let mut certifier = certifier();
-    declared(
-        &mut certifier,
-        A_PAYLOAD_INDEXED_BY_A_RECURSION_THAT_MAY_NOT_TERMINATE,
-    );
+    declared(&mut certifier, A_FAMILY_TO_RECURSE_ON);
+    checked(&mut certifier, A_RECURSION_THAT_MAY_NOT_TERMINATE).expect("a number need not end");
+    declared(&mut certifier, A_PAYLOAD_INDEXED_BY_IT);
     // The three families are one set, since a family outside it the driver has not judged reaches back at `Mixed`.
     let inducts = ["N", "Zero", "W"]
         .map(|name| {

@@ -520,7 +520,7 @@ pub struct UniverseConstraint {
 #[curios_archive::archived]
 pub struct UniverseContext {
     pub parameter_count: usize,
-    /// How many sorts the declaration leaves to its caller: its quality parameters, which only a top-level declaration binds — a definition, a recursive group, a nominal declaration. A group standing inside a term binds none: a quality parameter there is the enclosing declaration's, and a walk that states a declaration's qualities states them through every group it passes.
+    /// How many sorts the declaration leaves to its caller: its quality parameters, which only a top-level declaration binds — a definition, a recursive group, a nominal declaration.
     pub quality_count: usize,
     pub constraints: Vec<UniverseConstraint>,
 }

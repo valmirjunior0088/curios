@@ -64,6 +64,7 @@ fn a_members_cases_are_read_by_no_payload_of_its_own_item() {
 
 /// `/A` and `/B` are one item, each holding the other, and `/A` states a field's type by a match on the `/B` it holds; `/D` and `/C` are the same pair with the one that reads written second.
 const CASES_READ_BY_A_SIBLING: &str = r#"
+#{rec = /A}
 induct /A: pub Type
 | a0()
 | a1(
@@ -72,15 +73,18 @@ induct /A: pub Type
         #{goal = Type, cases = {family = /B}}
         match b | b0() => #NatType | b1(x0) => #BoolType end)
 end
-and induct /B: pub Type
+#{rec = /A}
+induct /B: pub Type
 | b0()
 | b1(a: #{node = InductType} /A())
 end
+#{rec = /D}
 induct /D: pub Type
 | d0()
 | d1(c: #{node = InductType} /C())
 end
-and induct /C: pub Type
+#{rec = /D}
+induct /C: pub Type
 | c0()
 | c1(
     d: #{node = InductType} /D(),

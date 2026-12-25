@@ -19,7 +19,7 @@ let /g: (b: #BoolType) -> #{node = InductType, universes = {levels = [5]}} /Wrap
         | true => #{node = Variant, universes = {levels = [5]}} /Wrap/wrap(#{level = u} Type)
         end;
 
-#{universe_context = {parameter_count = 1, constraints = [u + 1 <= 5]}, node = Rec, descends = true}
+#{rec = /m, universe_context = {parameter_count = 1, constraints = [u + 1 <= 5]}}
 let /m: (x: #BoolType, k: #NatType) -> #{level = 5} Type =
     (x: #BoolType, k: #NatType) =>
         #{goal = #{level = 5} Type, cases = {family = /Wrap}}

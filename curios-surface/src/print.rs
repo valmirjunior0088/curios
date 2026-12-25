@@ -13,17 +13,16 @@ mod list_layout_tests;
 use {
     super::{
         Alternative, Apply, Argument, Binder, Blank, BytesSegment, CasePayloadParam, CharLit,
-        ConceptField, CoreEntry, CoreForm, CoreHead, CoreIntrinsic, CoreItem, CoreNominals,
-        CoreText, CoreValue, Decorated, DecoratorField, Dialect, Doc, Elements, Field, FltLit,
-        Func, FuncParam, FuncSignature, FuncSugarParam, FuncType, FuncTypeParam, GroupItem, Guard,
-        HeadlessArm, HeadlessMatch, InductIndex, Infix, Intrinsic, IntrinsicForm, Label,
-        LambdaSignature, Let, LetSignature, ListEntry, Literal, Match, MatchPattern,
-        MatchPatternField, Name, NatLiteral, Nested, NumLit, Operand, Pattern, PatternField,
-        Program, Proj, ProofLiteral, Radix, Shown, ShownForm, Slot, StrLit, StructField, StructLit,
-        StructLitEntry, StructMatchPattern, StructPattern, Subterm, Term, TopCase, TopConcept,
-        TopForeign, TopInduct, TopItem, TopLet, TopMod, TopStruct, TopTest, TopUse, TopWitness,
-        Tuple, TupleField, TuplePattern, TupleType, TupleTypeParam, UseGroup, VariantPattern,
-        WitnessField, intrinsic_form, intrinsic_path,
+        ConceptField, CoreEntry, CoreForm, CoreHead, CoreIntrinsic, CoreItem, CoreText, CoreValue,
+        Decorated, DecoratorField, Dialect, Doc, Elements, Field, FltLit, Func, FuncParam,
+        FuncSignature, FuncSugarParam, FuncType, FuncTypeParam, GroupItem, Guard, HeadlessArm,
+        HeadlessMatch, InductIndex, Infix, Intrinsic, IntrinsicForm, Label, LambdaSignature, Let,
+        LetSignature, ListEntry, Literal, Match, MatchPattern, MatchPatternField, Name, NatLiteral,
+        Nested, NumLit, Operand, Pattern, PatternField, Program, Proj, ProofLiteral, Radix, Shown,
+        ShownForm, Slot, StrLit, StructField, StructLit, StructLitEntry, StructMatchPattern,
+        StructPattern, Subterm, Term, TopCase, TopConcept, TopForeign, TopInduct, TopItem, TopLet,
+        TopMod, TopStruct, TopTest, TopUse, TopWitness, Tuple, TupleField, TuplePattern, TupleType,
+        TupleTypeParam, UseGroup, VariantPattern, WitnessField, intrinsic_form, intrinsic_path,
     },
     crate::{
         ELIDED, Entrypoint, FlatMatch, LetBinding, Module, Writer, level_parts_text, op_precedence,
@@ -809,7 +808,7 @@ trait Layout: Dialect {
     /// A binder's word under the decorator before it, which states the rest of the label Core keeps for the binder: beside the word, which it is read with.
     fn bound(printer: TreePrinter<Self>, fields: Self::Fields, word: Printer) -> Printer;
 
-    /// A declaration under the decorator its head states, before its declaring word or the `and` of a group's later member.
+    /// A declaration under the decorator its head states, before its declaring word.
     fn headed(printer: TreePrinter<Self>, head: &Self::Head, member: Printer) -> Printer;
 
     /// The name a declaration declares, after its declaring word.
@@ -1590,8 +1589,8 @@ impl<D: Layout> TreePrinter<D> {
         )
     }
 
-    /// A `let` under `words`, `let` or, in Curios/Core, `and` for a later member of a group: its body, and not the `;` it owes.
-    fn let_member(self, item: TopLet<D>, words: &[Keyword]) -> Printer {
+    /// A `let`'s body, and not the `;` it owes.
+    fn let_member(self, item: TopLet<D>) -> Printer {
         flat([
             print_doc(item.doc),
             D::headed(
@@ -1599,7 +1598,7 @@ impl<D: Layout> TreePrinter<D> {
                 &item.core,
                 flat([
                     print_pub(item.vis_pub),
-                    lead(words),
+                    lead(&[Keyword::Let]),
                     D::declared(&item.core, item.label),
                     self.let_signature(item.signature, true),
                 ]),
@@ -1608,11 +1607,7 @@ impl<D: Layout> TreePrinter<D> {
     }
 
     fn top_let(self, item: TopLet<D>) -> Printer {
-        flat([
-            self.let_member(item, &[Keyword::Let]),
-            indent(ends()),
-            pure(";"),
-        ])
+        flat([self.let_member(item), indent(ends()), pure(";")])
     }
 
     fn top_foreign(self, item: TopForeign<D>) -> Printer {
@@ -1716,8 +1711,8 @@ impl<D: Layout> TreePrinter<D> {
         ])
     }
 
-    /// A family under `words`, `induct` or, in Curios/Core, `and induct` for a later member of a group, and not the `end` it owes.
-    fn induct_member(self, item: TopInduct<D>, words: &[Keyword]) -> Printer {
+    /// A family, and not the `end` it owes.
+    fn induct_member(self, item: TopInduct<D>) -> Printer {
         flat([
             print_doc(item.doc),
             D::headed(
@@ -1725,7 +1720,7 @@ impl<D: Layout> TreePrinter<D> {
                 &item.core,
                 flat([
                     print_pub(item.vis_pub),
-                    lead(words),
+                    lead(&[Keyword::Induct]),
                     D::declared(&item.core, item.label),
                     self.top_induct_params(item.params),
                     self.top_induct_arity(item.indices, item.rep_pub, item.result_sort),
@@ -1741,27 +1736,20 @@ impl<D: Layout> TreePrinter<D> {
     }
 
     fn top_induct(self, item: TopInduct<D>) -> Printer {
-        flat([
-            self.induct_member(item, &[Keyword::Induct]),
-            hard_line(),
-            keyword(Keyword::End),
-        ])
+        flat([self.induct_member(item), hard_line(), keyword(Keyword::End)])
     }
 
     fn top_struct(self, mut item: TopStruct<D>) -> Printer {
-        flat([
-            print_doc(item.doc.take()),
-            self.struct_member(item, &[Keyword::Struct]),
-        ])
+        flat([print_doc(item.doc.take()), self.struct_member(item)])
     }
 
-    fn struct_member(self, item: TopStruct<D>, words: &[Keyword]) -> Printer {
+    fn struct_member(self, item: TopStruct<D>) -> Printer {
         D::headed(
             self,
             &item.core,
             flat([
                 print_pub(item.vis_pub),
-                lead(words),
+                lead(&[Keyword::Struct]),
                 D::declared(&item.core, item.label),
                 self.top_induct_params(item.params),
                 pure(": "),
@@ -1836,19 +1824,16 @@ impl<D: Layout> TreePrinter<D> {
     }
 
     fn top_concept(self, mut item: TopConcept<D>) -> Printer {
-        flat([
-            print_doc(item.doc.take()),
-            self.concept_member(item, &[Keyword::Concept]),
-        ])
+        flat([print_doc(item.doc.take()), self.concept_member(item)])
     }
 
-    fn concept_member(self, item: TopConcept<D>, words: &[Keyword]) -> Printer {
+    fn concept_member(self, item: TopConcept<D>) -> Printer {
         D::headed(
             self,
             &item.core,
             flat([
                 print_pub(item.vis_pub),
-                lead(words),
+                lead(&[Keyword::Concept]),
                 D::declared(&item.core, item.label),
                 self.top_induct_params(item.params),
                 pure(": "),
@@ -2172,74 +2157,16 @@ impl<D: CoreWritten> TreePrinter<D> {
         }
     }
 
-    /// One item of Curios/Core: a group of definitions, the first under `let` and a later one after `and`, closed by the `;` the last owes; a nominal group, each form under its own word and a later one after `and` too, a family closed by its own `end`; a foreign row; or a test. A group's members stand a line apart.
+    /// One declaration of Curios/Core, closed as a program's is: a `let` by its `;` and a family by its `end`.
     fn core_item(self, item: CoreItem<D>) -> Printer {
-        let words = |own: Keyword, index: usize| match index {
-            0 => vec![own],
-            _ => vec![Keyword::And, own],
-        };
-        let members: Vec<Printer> = match item {
-            CoreItem::Lets(members) => {
-                let last = members.len() - 1;
-                members
-                    .into_iter()
-                    .enumerate()
-                    .map(|(index, member)| {
-                        let words = match index {
-                            0 => [Keyword::Let],
-                            _ => [Keyword::And],
-                        };
-                        let member = self.let_member(member, &words);
-                        match index == last {
-                            true => flat([member, indent(ends()), pure(";")]),
-                            false => member,
-                        }
-                    })
-                    .collect()
-            }
-            CoreItem::Nominals(CoreNominals::Induct(forms)) => forms
-                .into_iter()
-                .enumerate()
-                .map(|(index, form)| {
-                    flat([
-                        self.induct_member(form, &words(Keyword::Induct, index)),
-                        hard_line(),
-                        keyword(Keyword::End),
-                    ])
-                })
-                .collect(),
-            CoreItem::Nominals(CoreNominals::Struct(forms)) => forms
-                .into_iter()
-                .enumerate()
-                .map(|(index, mut form)| {
-                    flat([
-                        print_doc(form.doc.take()),
-                        self.struct_member(form, &words(Keyword::Struct, index)),
-                    ])
-                })
-                .collect(),
-            CoreItem::Nominals(CoreNominals::Concept(forms)) => forms
-                .into_iter()
-                .enumerate()
-                .map(|(index, mut form)| {
-                    flat([
-                        print_doc(form.doc.take()),
-                        self.concept_member(form, &words(Keyword::Concept, index)),
-                    ])
-                })
-                .collect(),
-            CoreItem::Foreign(item) => return self.top_foreign(item),
-            CoreItem::Test(item) => return self.top_test(item),
-        };
-
-        let mut parts = Vec::new();
-        for (index, member) in members.into_iter().enumerate() {
-            if index > 0 {
-                parts.push(hard_line());
-            }
-            parts.push(member);
+        match item {
+            CoreItem::Let(item) => self.top_let(item),
+            CoreItem::Induct(item) => self.top_induct(item),
+            CoreItem::Struct(item) => self.top_struct(item),
+            CoreItem::Concept(item) => self.top_concept(item),
+            CoreItem::Foreign(item) => self.top_foreign(item),
+            CoreItem::Test(item) => self.top_test(item),
         }
-        flat(parts)
     }
 
     /// The term a program closes with, and the type it states on the line beneath it.
@@ -2678,7 +2605,7 @@ pub fn print_induct_block(item: &TopInduct, sys: &'static str) -> Printer {
     }
 
     flat([
-        program(FlatMatch::DEFAULT, sys).induct_member(item, &[Keyword::Induct]),
+        program(FlatMatch::DEFAULT, sys).induct_member(item),
         hard_line(),
         keyword(Keyword::End),
     ])
@@ -2705,7 +2632,7 @@ pub fn print_struct_block(item: &TopStruct, sys: &'static str) -> Printer {
         field.doc = None;
     }
 
-    program(FlatMatch::DEFAULT, sys).struct_member(item, &[Keyword::Struct])
+    program(FlatMatch::DEFAULT, sys).struct_member(item)
 }
 
 /// A `concept` member as a page shows it whole, as the formatter writes it with its documentation comments left out: its head and its fields, each written as a [`part`] — a superclass as `use T`, a method as written, sugar included — in braces.
@@ -2715,7 +2642,7 @@ pub fn print_concept_block(item: &TopConcept, sys: &'static str) -> Printer {
         field.doc = None;
     }
 
-    program(FlatMatch::DEFAULT, sys).concept_member(item, &[Keyword::Concept])
+    program(FlatMatch::DEFAULT, sys).concept_member(item)
 }
 
 /// The line by which a module exposes the member `name` of the declaration it writes `owner`, as the formatter writes a `pub use`, by the printer it writes one with: what a page shows of a constructor or a method a module exposes beside its owner, the owner and each member set apart as names.

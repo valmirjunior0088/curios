@@ -291,7 +291,7 @@ fn a_question_that_outruns_its_budget_is_refused_and_leaves_the_readers_own() {
     let mut certifier = Certifier::new(20_000, SYNTAX);
     declared(
         &mut certifier,
-        "#{node = Rec, descends = true}\nlet /down: (n: #NatType) -> #BoolType = (n: #NatType) => #{goal = #BoolType} match n | 0 => false | pred + 1 => /down(pred) end;",
+        "#{rec = /down}\nlet /down: (n: #NatType) -> #BoolType = (n: #NatType) => #{goal = #BoolType} match n | 0 => false | pred + 1 => /down(pred) end;",
     );
     let counted = term("/down(50000)");
     let (goal, other) = (term("#NatType"), term("true"));

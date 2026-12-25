@@ -368,8 +368,13 @@ impl<'s> Context<'s> {
         self.define_declaration(name, term, kind);
     }
 
-    /// Declare and define `member` under the name its recursion gives it, as it is defined while its item elaborates.
-    pub(crate) fn define_member(&mut self, member: MemberDefinition, kind: &DefinitionKind) {
+    /// Declare and define `member` under the name its recursion gives it, as it is defined while its item elaborates: with nothing to unfold to where it is `withheld`, a member of a recursion not shown to end.
+    pub(crate) fn define_member(
+        &mut self,
+        member: MemberDefinition,
+        kind: &DefinitionKind,
+        withheld: bool,
+    ) {
         let MemberDefinition {
             type_,
             body,
@@ -380,7 +385,12 @@ impl<'s> Context<'s> {
         self.declare(&name, &type_);
         self.define_declaration_entry(
             &name,
-            DefEntry::new(body, Some(kind.clone())).of_member(Some((recursion, index))),
+            match withheld {
+                true => DefEntry::published(body, Some(kind.clone()), true),
+                false => {
+                    DefEntry::new(body, Some(kind.clone())).of_member(Some((recursion, index)))
+                }
+            },
         );
     }
 

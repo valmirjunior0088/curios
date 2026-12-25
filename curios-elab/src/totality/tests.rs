@@ -2,7 +2,7 @@ use {
     super::*,
     crate::{test_support::filed, *},
     curios_common::{Qualifier, test_support::*},
-    curios_core::{Build, DefinitionKind, Intrinsic, Trace, UniverseContext, Universes},
+    curios_core::{Build, DefinitionKind, Intrinsic, RecItem, Trace, UniverseContext, Universes},
     std::rc::Rc,
 };
 
@@ -99,8 +99,20 @@ fn a_filed_verdict_is_what_a_later_unit_reads_back() {
 #[test]
 fn an_unfounded_definition_of_another_unit_unfolds_to_nothing() {
     // A unit's filed verdicts are what a later unit reads its definitions by: one filed `Unfounded` is defined with no value to unfold to, as a proof is, which is what keeps a loop of the prelude folded in a user unit, and one filed `Partial` keeps its value.
+    let looping = Free::local(0, Some("looping"));
+    let Item::Let(definition) = mentioning("looping", "looping") else {
+        panic!("a mention is a `let`");
+    };
+    let recursion = RecItem::try_new(vec![(
+        looping,
+        Definition {
+            body: Term::free_var(&looping),
+            ..*definition
+        },
+    )])
+    .expect("one member states one scheme");
     let module = definitions(vec![
-        mentioning("looping", "elsewhere"),
+        Item::Rec(recursion),
         mentioning("reaching", "elsewhere"),
     ]);
     let classifications = filed(&[

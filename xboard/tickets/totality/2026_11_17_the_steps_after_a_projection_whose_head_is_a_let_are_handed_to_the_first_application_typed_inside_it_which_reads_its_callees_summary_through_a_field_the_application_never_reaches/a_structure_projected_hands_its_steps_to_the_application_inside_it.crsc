@@ -21,7 +21,7 @@ let /g: (
                     #{goal = #NatType, cases = {family = /sys/Bool/False}} match f(k) end
                 end);
 
-#{node = Rec, descends = true, proof = true}
+#{rec = /spin, proof = true}
 let /spin: (n: #NatType) -> #{node = InductType} /sys/Bool/False() =
     (n: #NatType) =>
         (

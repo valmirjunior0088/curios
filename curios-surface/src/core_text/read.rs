@@ -63,6 +63,10 @@ pub enum Refusal {
     RelativeName(String),
     /// A declaration a form implies from, which the text and its scope do not hold.
     Undeclared(String),
+    /// A recursion's name met again past the end of its members.
+    PartedRecursion(String),
+    /// A recursion whose members are not declared by one word.
+    MixedRecursion,
     /// A closing term the text states a type for other than the one its question puts it at, spelled here.
     PutElsewhere(String),
 }
@@ -95,6 +99,14 @@ impl fmt::Display for ReadError {
                     "a row before this one has the host name `{name}`"
                 )
             }
+            Refusal::PartedRecursion(name) => write!(
+                formatter,
+                "the recursion `{name}` ended before this declaration, and a recursion's members stand together"
+            ),
+            Refusal::MixedRecursion => write!(
+                formatter,
+                "a recursion holds declarations of one kind, and this one is of another than its first"
+            ),
             Refusal::UnnamedRow => write!(
                 formatter,
                 "a row under a witness's name states the name its host answers, `#{{name = \"…\"}}`"

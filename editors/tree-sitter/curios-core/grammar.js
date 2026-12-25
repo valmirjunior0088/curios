@@ -1,4 +1,4 @@
-// Curios/Core, the `.crsc` language: Core spelled in the program's words with nothing left to an elaborator (`curios-surface`'s README), mirrored from `curios-surface/src/parse/core_text.rs` and from what its dialect leaves of the program's parser. It extends the program's grammar, as the compiler reads both by one grammar under a dialect. What only Curios/Core writes is added: a decorator and the values its fields hold, a level, an intrinsic, a witness by its identity, a declaration by its absolute name, nominal declarations each under its own word in a group, and the type the entry states. What only a program writes is taken out, each rule that held it restated without it: an operator, a `!`, a guard, a later alternative, a match with no head, a text, a character or a list as a term, a spread, a label where a tuple, a literal or a projection is positional, a signature in the place of a function's type, a type left unstated, and a pattern that is no binder. Looser than the compiler where a highlighter would not notice, as the program's grammar is.
+// Curios/Core, the `.crsc` language: Core spelled in the program's words with nothing left to an elaborator (`curios-surface`'s README), mirrored from `curios-surface/src/parse/core_text.rs` and from what its dialect leaves of the program's parser. It extends the program's grammar, as the compiler reads both by one grammar under a dialect. What only Curios/Core writes is added: a decorator and the values its fields hold, a level, an intrinsic, a witness by its identity, a declaration by its absolute name, and the type the entry states. What only a program writes is taken out, each rule that held it restated without it: an operator, a `!`, a guard, a later alternative, a match with no head, a text, a character or a list as a term, a spread, a label where a tuple, a literal or a projection is positional, a signature in the place of a function's type, a type left unstated, and a pattern that is no binder. Looser than the compiler where a highlighter would not notice, as the program's grammar is.
 
 const curios = require("../curios/grammar");
 const { IDENTIFIER, PRECEDENCE, commaList } = require("../common");
@@ -6,20 +6,13 @@ const { IDENTIFIER, PRECEDENCE, commaList } = require("../common");
 // A witness's name is one token: its module's path, `witness~`, and its identity — the concept and the key's heads, with its place where it is not the first at them, `/m/witness~/C(K)#1`, or its place alone, `/m/witness~3`.
 const SEGMENT = IDENTIFIER.source;
 
-// Nominal declarations of one kind joined by `and`, each written as `form` writes it, under the decorator before it and before the `and` that opens it.
-const nominals = ($, form) =>
-  seq(
-    optional($.decorator),
-    form,
-    repeat(seq(optional($.decorator), "and", form)),
-  );
 const WITNESS = new RegExp(
   `/(${SEGMENT}/)*witness~([0-9]+|/${SEGMENT}(/${SEGMENT})*\\([^)]*\\)(#[0-9]+)?)`,
   "u",
 );
 
-// The words a group, a field's label and a level are read by, each a name anywhere else: the lexer hands a word that is also a name as the word wherever the word may stand, so a name position takes each back as the name it is.
-const CORE_WORDS = ["and", "level", "levels", "constraints", "max"];
+// The words a field's label and a level are read by, each a name anywhere else: the lexer hands a word that is also a name as the word wherever the word may stand, so a name position takes each back as the name it is.
+const CORE_WORDS = ["level", "levels", "constraints", "max"];
 
 // A mark before a member: `@` for a hidden one, `use` for a witness.
 const mark = () => optional(choice("@", "use"));
@@ -35,8 +28,6 @@ module.exports = grammar(curios, {
         [$.decorator_struct, $.tuple_type],
         // A head's `(…)` is its indices where an arrow follows, and otherwise the sort it lands in.
         [$.index, $.parenthesized],
-        // A decorator after a member opens the group's next one where `and` follows it, and the next item or the entry where anything else does; an `and` there is the group's, never a path the entry begins with.
-        [$.group],
         // A word before a brace names a variant where a labelled field follows the brace, and heads a structure's literal otherwise.
         [$.variant_value, $._path_head],
         // A parenthesized list of binders at their types is a function type's or a lambda's; the arrow after it decides.
@@ -57,34 +48,25 @@ module.exports = grammar(curios, {
     entry: ($) =>
       seq(field("body", $._term), optional(seq(":", field("type", $._term)))),
 
-    _core_item: ($) => choice($.test_item, $.foreign_item, $.group),
+    _core_item: ($) => choice($.test_item, $.foreign_item, $.declaration),
 
-    // Definitions joined by `and`, a later one by its name alone, closed by the `;` the last owes; or nominal declarations of one kind joined by `and`, each under its own word. A decorator stands before a member, and before the `and` that opens one.
-    group: ($) =>
-      choice(
-        seq(
-          optional($.decorator),
-          "let",
-          $.let_member,
-          repeat(seq(optional($.decorator), "and", $.let_member)),
-          ";",
+    // A definition closed by the `;` it owes, or a nominal declaration under its own word. The members of one recursion stand together, each naming it in its decorator.
+    declaration: ($) =>
+      seq(
+        optional($.decorator),
+        choice(
+          seq("let", $.let_member, ";"),
+          seq("induct", $.induct_body, "end"),
+          seq("struct", $.struct_member),
+          seq("concept", $.concept_member),
         ),
-        nominals($, $._induct_form),
-        nominals($, $._struct_form),
-        nominals($, $._concept_form),
       ),
-
-    _induct_form: ($) => seq("induct", $.induct_body, "end"),
-
-    _struct_form: ($) => seq("struct", $.struct_member),
-
-    _concept_form: ($) => seq("concept", $.concept_member),
 
     test_item: ($, original) => seq(optional($.decorator), original),
 
     foreign_item: ($, original) => seq(optional($.decorator), original),
 
-    // A declaration is named by its absolute path, a witness by its identity; a local `and` member keeps its word.
+    // A declaration is named by its absolute path, a witness by its identity.
     _declared_name: ($) => choice($.path, $.witness_name, $._name),
 
     // The sort a head lands in, under its decorator, or a term between parentheses.
@@ -94,19 +76,6 @@ module.exports = grammar(curios, {
     // A definition states its type and its value: a function is a lambda at a function type.
     _signature: ($) =>
       seq(":", field("type", $._term), "=", field("body", $._body)),
-
-    // A local group's later member, its word under its binder's decorator.
-    let_member: ($, original) => seq(optional($.decorator), original),
-
-    local_member: ($) =>
-      seq(
-        optional($.decorator),
-        field("name", $._declared_name),
-        ":",
-        field("type", $._term),
-        "=",
-        field("body", $._term),
-      ),
 
     // A field under its label, its type stated as a type.
     _labelled_field: ($) =>
@@ -147,7 +116,6 @@ module.exports = grammar(curios, {
         field("type", $._term),
         "=",
         field("value", $._term),
-        repeat(seq("and", alias($.local_member, $.let_member))),
         ";",
       ),
 

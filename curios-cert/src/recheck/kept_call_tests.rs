@@ -11,7 +11,7 @@ end
 
 /// Recursions that answer a call of their own: `moving` adds its arguments by an accumulator, `less` compares two numbers, `less_through` does by way of `pick`, `even` and `odd` are one group, and `spin` never ends.
 const CALLS: &str = r#"
-#{node = Rec, descends = true}
+#{rec = /moving}
 let /moving: (n: #NatType, acc: #NatType) -> #NatType =
     (n: #NatType, acc: #NatType) =>
         #{goal = #NatType}
@@ -19,7 +19,7 @@ let /moving: (n: #NatType, acc: #NatType) -> #NatType =
         | 0 => acc
         | pred + 1 => /moving(pred, #NatAdd(acc, 1))
         end;
-#{node = Rec, descends = true}
+#{rec = /less}
 let /less: (n: #NatType, m: #NatType) -> #BoolType =
     (n: #NatType, m: #NatType) =>
         #{goal = #BoolType}
@@ -37,7 +37,7 @@ let /less: (n: #NatType, m: #NatType) -> #BoolType =
             | q + 1 => /less(p, q)
             end
         end;
-#{node = Rec, descends = true}
+#{rec = /pick}
 let /pick: (n: #NatType, value: #BoolType) -> #BoolType =
     (n: #NatType, value: #BoolType) =>
         #{goal = #BoolType}
@@ -45,7 +45,7 @@ let /pick: (n: #NatType, value: #BoolType) -> #BoolType =
         | 0 => value
         | pred + 1 => /pick(pred, value)
         end;
-#{node = Rec, descends = true}
+#{rec = /less_through}
 let /less_through: (n: #NatType, m: #NatType) -> #BoolType =
     (n: #NatType, m: #NatType) =>
         /pick(
@@ -65,15 +65,16 @@ let /less_through: (n: #NatType, m: #NatType) -> #BoolType =
                 | q + 1 => /less_through(p, q)
                 end
             end);
-#{node = Rec, descends = true}
+#{rec = /even}
 let /even: (n: #NatType) -> #BoolType =
     (n: #NatType) =>
         #{goal = #BoolType}
         match n
         | 0 => true
         | pred + 1 => /odd(pred)
-        end
-and /odd: (n: #NatType) -> #BoolType =
+        end;
+#{rec = /even}
+let /odd: (n: #NatType) -> #BoolType =
     (n: #NatType) =>
         #{goal = #BoolType}
         match n
@@ -221,7 +222,7 @@ fn a_recursion_that_never_ends_is_unfolded_by_no_step_and_proves_nothing() {
     let module = |step: &str, reached: &str| {
         fill!(
             r#"${PROPOSITIONS}${EQUATION}
-#{node = Rec, descends = true}
+#{rec = /flip}
 let /flip: (n: #NatType) -> #BoolType =
     (n: #NatType) =>
         #{goal = #BoolType}

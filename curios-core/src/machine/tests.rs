@@ -92,7 +92,6 @@ fn whnf_keeps_a_recursive_application_folded() {
 
     let (recursion, call) = recursing(
         "fixture",
-        true,
         group,
         Term::apply(Term::free_var(&go), [bytes(vec![1, 2, 3])]),
     );
@@ -136,7 +135,6 @@ fn a_forced_bare_selection_does_not_answer_a_plain_probe() {
 
     let (recursion, term) = recursing(
         "fixture",
-        true,
         group,
         Term::let_(
             &x,
@@ -162,7 +160,6 @@ fn a_forced_bare_selection_does_not_answer_a_plain_probe() {
     let v = binder(7, "v");
     let (recursion, selection) = recursing(
         "value",
-        true,
         [RecMember {
             label: v,
             type_: nat_type(),
@@ -233,7 +230,6 @@ fn a_non_productive_recursion_exhausts_the_budget() {
     );
     let (recursion, term) = recursing(
         "fixture",
-        true,
         [RecMember {
             label: loop_,
             type_: Term::func_type([(n, nat_type())], nat_type()),
@@ -300,7 +296,6 @@ fn spinning(host: &mut MachineHost) -> Term {
 
     let (recursion, call) = recursing(
         "spinning",
-        true,
         [RecMember {
             label: loop_,
             type_: Term::func_type([(n, nat_type())], nat_type()),

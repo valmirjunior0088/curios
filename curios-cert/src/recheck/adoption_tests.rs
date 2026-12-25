@@ -282,7 +282,7 @@ let /apart: #NatType =
 fn chained_definitions(partial: bool) -> Definitions {
     let base = match partial {
         true => {
-            "#{node = Rec}\nlet /base: (n: #NatType) -> #NatType = (n2: #NatType) => /base(n2);"
+            "#{rec = /base}\nlet /base: (n: #NatType) -> #NatType = (n2: #NatType) => /base(n2);"
         }
         false => "let /base: (n: #NatType) -> #NatType = (n: #NatType) => n;",
     };
@@ -586,7 +586,7 @@ fn a_carried_variance_the_walk_denies_is_refused_over_its_baseline_as_over_none(
 
 /// `A.{u, v} : Type v = Type u` as a one-member group, its context stating `${constraints}`, the scheme [`SCHEME`] declares as a `let`: its body inhabits `Type (u + 1)`, so it fits the declared type only where the declaration assumes `u + 1 <= v`.
 const GROUPED: &str = r#"
-#{node = Rec, descends = true, universe_context = {parameter_count = 2${constraints}}}
+#{rec = /A, universe_context = {parameter_count = 2${constraints}}}
 let /A: #{level = v} Type =
     #{level = u} Type;
 "#;
@@ -614,7 +614,7 @@ fn a_groups_universe_context_dropped_is_judged_again_as_a_whole_compile_judges_i
 ///
 /// The declaration is that ticket's `carrier`, a `let` there and a group here: a group's context is what [`Filed::holds`] does not read, and a `let`'s is. `u + 1 <= w`, `v <= w`, `v + 1 <= x` and `w + 1 <= x` are the cumulativity the four products need.
 const CARRIER: &str = r#"
-#{node = Rec, descends = true, universe_context = {parameter_count = 4${constraints}}}
+#{rec = /carrier, universe_context = {parameter_count = 4${constraints}}}
 let /carrier:
     {
         bottom: #{level = w} Type,
@@ -914,5 +914,62 @@ fn a_read_of_a_unit_nothing_was_said_of_is_asked_again() {
     };
 
     assert_eq!(refused(&now), vec![Some(global("three"))]);
+    assert_eq!(refused(&then), Vec::new());
+}
+
+/// Two recursions are compared whole, every member of both, so an edit to a sibling of the member a judgment named reaches that judgment: `same` compares `f1` with `f2`, and is refused where `g2` alone has changed, as a walk over every declaration refuses it.
+#[test]
+fn a_judgment_that_compared_two_recursions_is_made_again_where_a_sibling_has_changed() {
+    let module = |zero: &str| {
+        let recursions = fill!(TWO_RECURSIONS_OF_ONE_SHAPE, zero);
+        core_text_module(&fill!(
+            "${recursions}${ONE_FUNCTION}",
+            recursions,
+            ONE_FUNCTION
+        ))
+    };
+    let baseline = module("0");
+    let certification = walked(&baseline).certification().clone();
+    let edited = module("1");
+
+    let whole = walked_whole(&edited);
+    assert!(
+        refuses(whole.refusals(), Some("same"), |error| matches!(
+            error,
+            Error::Mismatch { .. }
+        )),
+        "{:?}",
+        whole.refusals()
+    );
+    assert_eq!(
+        walked_over(&edited, &baseline, &certification).refusals(),
+        whole.refusals()
+    );
+}
+
+/// The same where the two recursions are another unit's, each read of which is held to the digest the walk recorded of it.
+#[test]
+fn a_judgment_that_compared_two_recursions_of_another_unit_is_made_again_where_a_sibling_has_changed()
+ {
+    let scope =
+        |zero: &str| already_judged(&core_text_module(&fill!(TWO_RECURSIONS_OF_ONE_SHAPE, zero)));
+    let (then, now) = (scope("0"), scope("1"));
+    let module = versioned(core_text_module(ONE_FUNCTION));
+    let certification = fixture_certified(&module, BUDGET, &then.globals(), SYNTAX)
+        .certification()
+        .clone();
+    let refused = |scope: &AlreadyJudged| {
+        crate::test_support::Put {
+            globals: Some(&scope.globals()),
+            ..put()
+        }
+        .over(&module, &module, &certification, None)
+        .refusals()
+        .iter()
+        .map(|refusal| refusal.name)
+        .collect::<Vec<_>>()
+    };
+
+    assert_eq!(refused(&now), vec![Some(global("same"))]);
     assert_eq!(refused(&then), Vec::new());
 }

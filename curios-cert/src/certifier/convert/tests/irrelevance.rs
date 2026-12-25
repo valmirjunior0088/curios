@@ -154,7 +154,7 @@ fn two_neutrals_converge_where_a_lookup_gives_them_a_type_with_one_inhabitant() 
     // `/F(0)` unfolds to the unit, and `/F(1)` to a record of it.
     declared(
         &mut certifier,
-        "#{node = Rec, descends = true}\nlet /F: (n: #NatType) -> Type = (n: #NatType) => #{goal = Type} match n | 0 => {} | pred + 1 => {a: /F(pred)} end;",
+        "#{rec = /F}\nlet /F: (n: #NatType) -> Type = (n: #NatType) => #{goal = Type} match n | 0 => {} | pred + 1 => {a: /F(pred)} end;",
     );
     let hypotheses = fill!(
         "p: ${proposition}, q: ${proposition}, r: ${another}, u: {}, v: {}, s: #{node = StructType} /U(), t: #{node = StructType} /U(), x: {a: #NatType, b: {}}, y: {a: #NatType, b: {}}, f: (x: #NatType) -> {}, g: (x: #NatType) -> {}, a: #NatType, b: #NatType, c: {a: {}, b: {}}, d: {a: {}, b: {}}, w: #{node = StructType} /W(), z: #{node = StructType} /W(), h: /F(0), k: /F(0), i: /F(1), j: /F(1)",
@@ -716,7 +716,7 @@ fn an_elimination_of_a_recursions_stuck_call_opens_its_binders_at_their_types() 
         declared(
             &mut certifier,
             &fill!(
-                "induct /Pair: pub Type\n| two(a: ${held}, b: ${held})\nend\n#{node = Rec, descends = true}\nlet /handed: (t: #{node = InductType} /Pair(), k: #NatType) -> #{node = InductType} /Pair() = (t: #{node = InductType} /Pair(), k: #NatType) => #{goal = #{node = InductType} /Pair()} match k | 0 => t | pred + 1 => /handed(t, pred) end;",
+                "induct /Pair: pub Type\n| two(a: ${held}, b: ${held})\nend\n#{rec = /handed}\nlet /handed: (t: #{node = InductType} /Pair(), k: #NatType) -> #{node = InductType} /Pair() = (t: #{node = InductType} /Pair(), k: #NatType) => #{goal = #{node = InductType} /Pair()} match k | 0 => t | pred + 1 => /handed(t, pred) end;",
                 held
             ),
         );
@@ -791,7 +791,7 @@ fn a_pair_at_a_computed_universe_is_decided_by_the_universe_the_call_comes_to() 
         declared(
             &mut certifier,
             &fill!(
-                "#{node = Rec, descends = true}\nlet /L: (n: #NatType) -> #{level = 1} Type = (n: #NatType) => #{goal = #{level = 1} Type} match n | 0 => ${universe} | pred + 1 => /L(pred) end;",
+                "#{rec = /L}\nlet /L: (n: #NatType) -> #{level = 1} Type = (n: #NatType) => #{goal = #{level = 1} Type} match n | 0 => ${universe} | pred + 1 => /L(pred) end;",
                 universe
             ),
         );

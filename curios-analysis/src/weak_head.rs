@@ -596,10 +596,7 @@ pub fn force(host: &mut impl WeakHeadHost, term: Term) -> Result<Term, ReduceErr
 
         // A member named bare steps to its body.
         if let Some(member) = member_named(host, &term) {
-            let Some(body) = member.unfolding() else {
-                return Ok(calls.keep(host, term));
-            };
-            term = host.whnf(body)?;
+            term = host.whnf(member.unfolding())?;
             continue;
         }
 
@@ -734,7 +731,7 @@ pub fn unfold_kept_call(host: &mut impl WeakHeadHost, mut term: Term) -> Result<
 
 /// What the main loop hands back for a `call` it unfolded to `value` since it last made progress: `call` itself where `value` is the stuck `match` its unfolding ends on, and `value` otherwise — [`force`]'s rule for a recursive member's call, for every definition, so what reduction hands back of a call follows neither whether its definition names itself nor whether the call was reached at the root, past a field or an arm, or as an operand a fold forces. The call kept is the first one unfolded since the last arm, field or answer.
 ///
-/// A recursive item's member is defined as its group's projection, so a call of it steps to the member's call, a normal form here, and never to the `match` its body is stuck on: the member's rule keeps it ([`force`]).
+/// A call of a recursion's member stands under its name, a normal form here, and never steps to the `match` its body is stuck on: the member's rule keeps it ([`force`]).
 fn kept_call(call: Option<&Term>, value: Term) -> Term {
     match (call, &*value) {
         (Some(call), Subterm::Match(_)) => call.clone(),
@@ -742,7 +739,7 @@ fn kept_call(call: Option<&Term>, value: Term) -> Term {
     }
 }
 
-/// The one definitional unfolding [`force`] withholds: a folded recursive spelling — a member named, or applied — stepped to the weak-head form of its body. `None` for every other shape, and for a member of a group that does not state it descends.
+/// The one definitional unfolding [`force`] withholds: a folded recursive spelling — a member named, or applied — stepped to the weak-head form of its body. `None` for every other shape.
 ///
 /// `force` keeps the folded spelling as a recursive call's normal form, while the same call reached by unfolding is the member's body at the argument, a match stuck where the argument is a variable; conversion consults this to see the two spellings as one.
 pub fn unfold_spelling(
@@ -750,10 +747,7 @@ pub fn unfold_spelling(
     term: &Term,
 ) -> Result<Option<Term>, ReduceError> {
     if let Some(member) = member_named(host, term) {
-        return match member.unfolding() {
-            Some(body) => Ok(Some(host.whnf(body)?)),
-            None => Ok(None),
-        };
+        return Ok(Some(host.whnf(member.unfolding())?));
     }
 
     let unfolded = match &**term {

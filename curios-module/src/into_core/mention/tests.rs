@@ -155,7 +155,7 @@ fn answers(marked: &str, baseline: Option<&PreparedText>) -> PreparedText {
         let silenced = silent.iter().any(|held| held.contains(&start));
         // Each segment before the last that reaches a declaration's namespace names the declaration over itself, and the last names its declaration over the whole path.
         let mut expected = Vec::new();
-        if matches!(path, "satisfy" | "and")
+        if path == "satisfy"
             && let Some((_, witness)) = declarations
                 .range(end..)
                 .next()

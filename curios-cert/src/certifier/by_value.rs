@@ -686,11 +686,11 @@ impl Driver for ByValue<'_, '_> {
         Driver::universe_floor(&**self)
     }
 
-    fn held_kept(&self, recursion: &RecursionAt) -> Option<Option<HeldHeads>> {
+    fn held_kept(&self, recursion: &RecursionAt) -> Option<HeldHeads> {
         Driver::held_kept(&**self, recursion)
     }
 
-    fn keep_held(&mut self, recursion: RecursionAt, held: Option<HeldHeads>) {
+    fn keep_held(&mut self, recursion: RecursionAt, held: HeldHeads) {
         Driver::keep_held(&mut *self.certifier, recursion, held);
     }
 }
@@ -802,11 +802,11 @@ impl Driver for Certifier<'_> {
     }
 
     /// A climb this declaration made of the group, filed as a local-free reduct is (`Memos`).
-    fn held_kept(&self, recursion: &RecursionAt) -> Option<Option<HeldHeads>> {
+    fn held_kept(&self, recursion: &RecursionAt) -> Option<HeldHeads> {
         self.memos.held(recursion)
     }
 
-    fn keep_held(&mut self, recursion: RecursionAt, held: Option<HeldHeads>) {
+    fn keep_held(&mut self, recursion: RecursionAt, held: HeldHeads) {
         self.memos.store_held(recursion, held);
     }
 }

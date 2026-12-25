@@ -2,13 +2,13 @@
 
 use {
     crate::{
-        CoreEntry, CoreFile, CoreHead, CoreItem, CoreNominals, CoreText, CoreValue, Decoration,
-        DecoratorField, FlatMatch, Frame, Islands, LetSignature, Lowered, Node, Printable,
-        Rendered, Shown, ShownOptions, Spellings, TopForeign, TopLet, TopTest, WordAt, bracketed,
-        core_written, decoration_fields, family_declared, from_core, level_spelled, nested,
+        CoreEntry, CoreFile, CoreHead, CoreItem, CoreText, CoreValue, Decoration, DecoratorField,
+        FlatMatch, Frame, Islands, LetSignature, Lowered, Node, Printable, Rendered, Shown,
+        ShownOptions, Spellings, TopForeign, TopLet, TopTest, WordAt, bracketed, core_written,
+        decoration_fields, family_declared, from_core, level_spelled, named, nested,
         print_core_entry, print_core_item, print_core_term, print_shown, print_shown_entry,
         print_shown_item, print_term, reader_level, record_declared, spellings_reaching,
-        text_value, tree, truth_value, universe_context_written, value, word_value,
+        text_value, tree, universe_context_written, value, word_value,
     },
     curios_abi::{ForeignFunction, StdioCodes},
     curios_common::{InfixOp, MAX_LINE_WIDTH, Plicity, Qualifier, Symbol, SyntaxRegistry},
@@ -16,7 +16,7 @@ use {
         Arity, Atom, Bound, Build, Cursor, Definition, DefinitionKind, Definitions, Entry, Free,
         Func, Global, HeadKey, InductArm, Instance, Intrinsic, Item, Label, Level, Lexicon, Marks,
         Members, Mention, Nat, Nominal, Notation, Program, Scope, Shaped, StructDecl, Subterm,
-        Symbols, Term, UniverseContext, UniverseError, WitnessKey, inconsistent_sort, suffixes_of,
+        Symbols, Term, UniverseError, WitnessKey, inconsistent_sort, suffixes_of,
     },
     curios_num::{Binary, Floating, Integer, Natural, Rounding},
     curios_print::{Printer, run_printer, run_printer_within},
@@ -2184,14 +2184,11 @@ fn items_written<T: Printable, D: Rendered>(
                     definition,
                     proof: definition.proof,
                     value_sort: definition.value_sort.as_ref(),
-                    universe_context: Some(&definition.universe_context),
-                    group: None,
-                    descends: false,
+                    recursion: None,
                 };
-                each(CoreItem::Lets(vec![member.written(spelling)]))?;
+                each(CoreItem::Let(member.written(spelling)))?;
             }
             Item::Rec(rec) => {
-                let mut context = Some(rec.universe_context());
                 // Each member's scopes opened at a local of its own, past every identity a module holds, so what the group binds is told from an instance of a member.
                 let locals = (0..rec.exports().len())
                     .map(|index| Free::local(GROUPED + index as u64, None))
@@ -2204,34 +2201,25 @@ fn items_written<T: Printable, D: Rendered>(
                         universes: universes.clone(),
                     }),
                 )));
-                let members = definitions
-                    .iter()
-                    .zip(rec.exports())
-                    .enumerate()
-                    .map(|(index, (definition, held))| {
-                        Member {
-                            definition,
-                            proof: held.proof,
-                            value_sort: None,
-                            universe_context: context.take(),
-                            group: Some((index, rec.exports().len())),
-                            descends: rec.group().descends(),
-                        }
-                        .written(spelling)
-                    })
-                    .collect();
-                each(CoreItem::Lets(members))?;
+                for (definition, held) in definitions.iter().zip(rec.exports()) {
+                    let member = Member {
+                        definition,
+                        proof: held.proof,
+                        value_sort: None,
+                        recursion: Some(&rec.exports()[0].name),
+                    };
+                    each(CoreItem::Let(member.written(spelling)))?;
+                }
             }
             Item::Nominal(nominals) => {
-                // The scheme its entries share, stated by its first form as a group's first member states the group's.
-                let mut scheme = Some(nominals.universe_context());
-                let forms = nominals
-                    .entries()
-                    .iter()
-                    .map(|(name, entry)| nominal_written(*name, entry, scheme.take(), spelling))
-                    .reduce(joined)
-                    .expect("a declaration declares a name");
-                each(CoreItem::Nominals(forms))?;
+                // One that no other needs names itself with nothing written, as in a program.
+                let recursion = match nominals.entries() {
+                    [_] => None,
+                    entries => entries.first().map(|(name, _)| name),
+                };
+                for (name, entry) in nominals.entries() {
+                    each(nominal_written(*name, entry, recursion, spelling))?;
+                }
             }
         }
     }
@@ -2341,16 +2329,13 @@ fn declared_label(name: &Global) -> crate::Label {
     })
 }
 
-/// One definition of an item, as Curios/Core declares it: with what its item holds beside it, and its place in a group where it is a member of one, with the group's size.
+/// One definition of an item, as Curios/Core declares it: with what its item holds beside it.
 struct Member<'a, T: Shaped> {
     definition: &'a Definition<T>,
     proof: bool,
     value_sort: Option<&'a T>,
-    /// The scheme it states: its own, or its group's where it is a group's first member, and none for a later one.
-    universe_context: Option<&'a UniverseContext>,
-    group: Option<(usize, usize)>,
-    /// Whether its group states that it descends, which the first member writes.
-    descends: bool,
+    /// The recursion it is a member of, by its first member's name.
+    recursion: Option<&'a Global>,
 }
 
 impl<T: Printable> Member<'_, T> {
@@ -2361,15 +2346,11 @@ impl<T: Printable> Member<'_, T> {
             &definition.kind,
             self.proof,
             self.value_sort,
-            self.universe_context.and_then(universe_context_written),
+            universe_context_written(&definition.universe_context),
             spelling,
         );
-        // A group of one member is written as a `let` is, so it says it is a group.
-        if self.descends && matches!(self.group, Some((0, _))) {
-            fields.insert(0, ("descends", truth_value(true)));
-        }
-        if let Some((_, 1)) = self.group {
-            fields.insert(0, ("node", word_value("Rec")));
+        if let Some(recursion) = self.recursion {
+            fields.insert(0, ("rec", value(named(spelling, recursion))));
         }
         let written = |term: &T| written_term(term.clone(), &spelling.with_words(term));
 
@@ -2389,72 +2370,59 @@ impl<T: Printable> Member<'_, T> {
     }
 }
 
-/// `nominals`' forms followed by `more`'s, which are of their kind, as a declaration's entries are.
-fn joined<D: Rendered>(nominals: CoreNominals<D>, more: CoreNominals<D>) -> CoreNominals<D> {
-    match (nominals, more) {
-        (CoreNominals::Induct(mut forms), CoreNominals::Induct(more)) => {
-            forms.extend(more);
-            CoreNominals::Induct(forms)
-        }
-        (CoreNominals::Struct(mut forms), CoreNominals::Struct(more)) => {
-            forms.extend(more);
-            CoreNominals::Struct(forms)
-        }
-        (CoreNominals::Concept(mut forms), CoreNominals::Concept(more)) => {
-            forms.extend(more);
-            CoreNominals::Concept(forms)
-        }
-        _ => unreachable!("a declaration's entries are of one kind"),
-    }
-}
-
 /// The nominal declaration `name`, whose entry is `nominal`, in its form, stating `scheme` where it is its group's first: its binders' words read off the terms it writes, so none reads like a name they mention.
 fn nominal_written<T: Printable, D: Rendered>(
     name: Global,
     nominal: &Nominal<T>,
-    scheme: Option<&UniverseContext>,
+    recursion: Option<&Global>,
     spelling: &Rc<Spelling>,
-) -> CoreNominals<D> {
+) -> CoreItem<D> {
     let terms = declaration_terms(nominal);
     let words = spelling.with_words_of(&terms, |frame| {
-        nominal_declared::<T, Shown>(name, nominal, scheme, frame)
+        nominal_declared::<T, Shown>(name, nominal, recursion, frame)
     });
     let mint = Minting::default();
     mint.allow_all(&terms);
 
-    nominal_declared(name, nominal, scheme, Frame::new(&words, &mint))
+    nominal_declared(name, nominal, recursion, Frame::new(&words, &mint))
 }
 
-/// The nominal declaration `name`, whose entry is `nominal`, in its form under `frame`, its decorator stating `scheme`, where it is handed one, and what else of the entry differs from what the form builds. A former is made of its entry, so nothing of one is written.
+/// The nominal declaration `name`, whose entry is `nominal`, in its form under `frame`, its decorator stating `recursion`, the one it is a member of, its scheme, and what else of the entry differs from what the form builds. A former is made of its entry, so nothing of one is written.
 fn nominal_declared<T: Printable, D: Rendered>(
     name: Global,
     nominal: &Nominal<T>,
-    scheme: Option<&UniverseContext>,
+    recursion: Option<&Global>,
     frame: Frame<'_, D>,
-) -> CoreNominals<D> {
+) -> CoreItem<D> {
     let mut form = match nominal {
         Nominal::Inductive(declaration) => {
-            CoreNominals::Induct(vec![family_declared(&name, declaration, frame)])
+            CoreItem::Induct(family_declared(&name, declaration, frame))
         }
         Nominal::Struct(record) => {
-            CoreNominals::Struct(vec![record_declared(record, frame).structure(&name)])
+            CoreItem::Struct(record_declared(record, frame).structure(&name))
         }
         Nominal::Concept { record, .. } => {
-            CoreNominals::Concept(vec![record_declared(record, frame).concept(&name)])
+            CoreItem::Concept(record_declared(record, frame).concept(&name))
         }
     };
 
     let mut fields = Vec::<Decoration<D>>::new();
-    if let Some(context) = scheme.and_then(universe_context_written) {
+    if let Some(recursion) = recursion {
+        fields.push(("rec", value(frame.global(recursion))));
+    }
+    if let Some(context) = universe_context_written(nominal.universe_context()) {
         fields.push(("universe_context", context));
     }
     fields.extend(entry_fields(nominal, frame));
 
     let fields = decorated_fields(frame.spelling, fields);
     match &mut form {
-        CoreNominals::Induct(forms) => forms[0].core.fields = fields,
-        CoreNominals::Struct(forms) => forms[0].core.fields = fields,
-        CoreNominals::Concept(forms) => forms[0].core.fields = fields,
+        CoreItem::Induct(form) => form.core.fields = fields,
+        CoreItem::Struct(form) => form.core.fields = fields,
+        CoreItem::Concept(form) => form.core.fields = fields,
+        CoreItem::Let(_) | CoreItem::Foreign(_) | CoreItem::Test(_) => {
+            unreachable!("a nominal declaration's form")
+        }
     }
 
     form

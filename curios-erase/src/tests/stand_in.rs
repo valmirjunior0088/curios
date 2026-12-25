@@ -102,7 +102,6 @@ fn decided_bound() -> ([curios_core::Item; 2], curios_core::Term, curios_core::T
             ),
         },
     )]);
-    let walks = walks.with_group(walks.group().clone().stating(true));
     let subject = curios_core::Term::apply(reference("walk"), [nat_lit(200_000)]);
     let holds = definition(
         "H",
