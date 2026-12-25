@@ -8,12 +8,12 @@ use convoy::*;
 use {
     super::{Expectation, Fill, Misaligned, Mode, align, elaborate, stands_at},
     crate::{
-        BinderSite, Context, DeadArm, EnteredCase, Error, InductCase, ParkedMark, ScrutineeCase,
-        SolutionMark, SortReader, check_as, check_is_sort, contradicted_guard, decided_sort_of,
-        enter_catch_all, enter_induct_case, expect, hold_prop, is_prop, mismatch, pending,
-        quality_of, read_through_unnamed, reduce_with, refine_case, refuted_guard,
-        resolved_for_display, same_uncommitted, solve_case_indices, stuck_on_metavar,
-        zonk_solved_term_metas,
+        BinderSite, Context, DEAD_ARM_ALLOWANCE, DeadArm, EnteredCase, Error, InductCase,
+        ParkedMark, ScrutineeCase, SolutionMark, SortReader, check_as, check_is_sort,
+        contradicted_guard, decided_sort_of, enter_catch_all, enter_induct_case, expect, hold_prop,
+        is_prop, mismatch, pending, quality_of, read_through_unnamed, reduce_with, refine_case,
+        refuted_guard, resolved_for_display, same_uncommitted, solve_case_indices,
+        stuck_on_metavar, zonk_solved_term_metas,
     },
     curios_analysis::{Invert, scrutinee_solution, wholly_pinned},
     curios_common::Plicity,
@@ -255,7 +255,9 @@ fn in_arm<R>(
         let answered = body(context, &mut ruled_out);
         if answered.is_err() && ruled_out.is_none() {
             let arm = context.hold_frames();
-            contradicted = contradicted_guard(context, &arm);
+            contradicted = context.aside(DEAD_ARM_ALLOWANCE, |context| {
+                contradicted_guard(context, &arm)
+            });
         }
 
         answered
@@ -263,7 +265,10 @@ fn in_arm<R>(
 
     answered.map_err(|error| {
         let dead = ruled_out.or_else(|| {
-            refuted_guard(context, head, value)
+            context
+                .aside(DEAD_ARM_ALLOWANCE, |context| {
+                    refuted_guard(context, head, value)
+                })
                 .or(contradicted)
                 .map(Rc::new)
         });

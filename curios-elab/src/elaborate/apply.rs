@@ -1,11 +1,12 @@
 use {
     super::{Fill, Misaligned, Trivial, align, method_call, park_checking, trivially_inhabited},
     crate::{
-        BoundAt, Context, Entailed, ErasedSite, Error, Expectation, FunctionTyped, HeldFrames,
-        Mode, ParkedWork, attempt_witness_goal, blocked_on_metavar, bound_over_a_loop, callee,
-        check_as, check_is_sort, contradicted_guard, elaborate, entail, exhausted_bound,
-        expect_elaborated, is_prop, pending, reduce_with, refuted_guard, resolve_witness_goal,
-        resolved_for_display, stuck_on_metavar, transitively_ground, zonk_solved_term_metas,
+        BoundAt, Context, DEAD_ARM_ALLOWANCE, Entailed, ErasedSite, Error, Expectation,
+        FunctionTyped, HeldFrames, Mode, ParkedWork, attempt_witness_goal, blocked_on_metavar,
+        bound_over_a_loop, callee, check_as, check_is_sort, contradicted_guard, elaborate, entail,
+        exhausted_bound, expect_elaborated, is_prop, pending, reduce_with, refuted_guard,
+        resolve_witness_goal, resolved_for_display, stuck_on_metavar, transitively_ground,
+        zonk_solved_term_metas,
     },
     curios_common::{Plicity, Symbol},
     curios_core::{
@@ -379,13 +380,15 @@ fn note_dead_guard(context: &mut Context, slot: MetavarId) {
     }
 
     for (arm, guard, case) in entry.frames().arms() {
-        let dead = context
-            .standing_alone_on(&arm.outside(), |context| {
-                refuted_guard(context, &guard, &case)
-            })
-            .or_else(|| {
-                context.standing_alone_on(&arm, |context| contradicted_guard(context, &arm))
-            });
+        let dead = context.aside(DEAD_ARM_ALLOWANCE, |context| {
+            context
+                .standing_alone_on(&arm.outside(), |context| {
+                    refuted_guard(context, &guard, &case)
+                })
+                .or_else(|| {
+                    context.standing_alone_on(&arm, |context| contradicted_guard(context, &arm))
+                })
+        });
         if let Some(dead) = dead {
             context.note_dead_arm(slot, dead);
             return;

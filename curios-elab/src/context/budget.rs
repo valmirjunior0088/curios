@@ -1,11 +1,12 @@
 //! The context's doors to the budget a judgment spends, the trace of what it asks, and the posture it stands in.
 
 use {
+    super::Spend,
     crate::{Answered, Context, Question},
     curios_common::Qualifier,
     curios_core::{Cost, Global, ReduceError, Trace},
     curios_surface::{Minted, island_as_named},
-    std::rc::Rc,
+    std::{mem, rc::Rc},
 };
 
 impl<'s> Context<'s> {
@@ -46,6 +47,15 @@ impl<'s> Context<'s> {
     pub(crate) fn restore_budget(&mut self) {
         self.typing.spend.restore();
         self.typing.caches.begin_declaration();
+    }
+
+    /// `ask` on an `allowance` of its own, the declaration's budget set aside and after it what it was: for a question whose answer is no verdict, a lint's or a report's, so what it takes is taken from no judgment.
+    pub(crate) fn aside<R>(&mut self, allowance: u64, ask: impl FnOnce(&mut Self) -> R) -> R {
+        let budget = mem::replace(&mut self.typing.spend, Spend::new(allowance));
+        let answered = ask(self);
+        self.typing.spend = budget;
+
+        answered
     }
 
     /// The module the declaration being elaborated is declared in (empty for the root): the one the member under way is, where a group elaborates, and otherwise the item's. `None` when no surface item is being elaborated — which suppresses the representation-privacy checks (see the field's invariant).

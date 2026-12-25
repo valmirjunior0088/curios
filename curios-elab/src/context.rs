@@ -114,6 +114,9 @@ use {
 /// The least power of ten above the most a site of `/std`, `programs/` and `language.md`'s examples spends, which the bench's `classification_allowance_measurements` counts and holds.
 pub const LINT_ALLOWANCE: u64 = 100_000;
 
+/// What asking whether a guard says that the arm around a refusal is never taken may spend, apart from its declaration's budget as a lint's question is: as much, and one run out says nothing of the arm. A guard may compute for as long as the program likes, and a report that computed it first would tell a spent budget in place of what is wrong.
+pub const DEAD_ARM_ALLOWANCE: u64 = LINT_ALLOWANCE;
+
 /// The identity spine over a [`BirthTelescope`] — one `Var::free` per binder — shared with the scope as the telescope is.
 type SharedSpine = MetavarSpine;
 

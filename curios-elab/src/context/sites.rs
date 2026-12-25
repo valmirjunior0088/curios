@@ -5,7 +5,6 @@
 //! **Where a site is opened.** A `let`'s binder where `elaborate_let` binds it, against the region its block is checked at; a lambda's parameter where its type is checked; a match pattern's binder where the matrix compiler binds it, by a `let` of its own, as a slot ([`Context::note_pattern_site`]); and a match pattern's `_` where the matrix compiler reads the column it stands at, at the type the column carries off the one it was taken out of, and otherwise at its type inferred under the allowance as a class is decided ([`Context::open_column_site`]). An arm's whole `_` holds no place and opens nothing.
 
 use {
-    super::Spend,
     crate::{
         Context, HeldFrames, LINT_ALLOWANCE, Mode, Resolved, SettledPlace, Traces, elaborate,
         recorded, reduce_with, site_lints, zonk_solved_term_metas,
@@ -204,18 +203,16 @@ impl Context<'_> {
     ) {
         let typed = match carried {
             Some(type_) => Ok(zonk_solved_term_metas(self, type_)),
-            None => {
-                let budget = std::mem::replace(&mut self.typing.spend, Spend::new(LINT_ALLOWANCE));
-                let mark = self.solution_mark();
-                let typed = elaborate(self, column, Mode::Infer)
-                    .map(|(_, type_)| zonk_solved_term_metas(self, &type_));
-                self.rollback_solutions(mark);
-                self.end_solutions(mark);
-                sample!(SITES_COLUMN, self.typing.spend.consumed().units());
-                self.typing.spend = budget;
+            None => self.aside(LINT_ALLOWANCE, |context| {
+                let mark = context.solution_mark();
+                let typed = elaborate(context, column, Mode::Infer)
+                    .map(|(_, type_)| zonk_solved_term_metas(context, &type_));
+                context.rollback_solutions(mark);
+                context.end_solutions(mark);
+                sample!(SITES_COLUMN, context.typing.spend.consumed().units());
 
                 typed
-            }
+            }),
         };
         if let Ok(type_) = typed {
             self.open_site(Some(place), &type_, Binding::Slot);
@@ -496,17 +493,17 @@ impl Context<'_> {
 
     /// The class of a site opened at `type_`, decided under [`LINT_ALLOWANCE`] with the declaration's budget set aside, and whatever it solved rolled back.
     fn class_of(&mut self, type_: &Term, region: Option<&Term>) -> Option<SiteClass> {
-        let budget = std::mem::replace(&mut self.typing.spend, Spend::new(LINT_ALLOWANCE));
-        let mark = self.solution_mark();
-        let type_ = zonk_solved_term_metas(self, type_);
-        let region = region.map(|region| zonk_solved_term_metas(self, region));
-        let class = self.classify(&type_, region.as_ref(), STRUCT_DEPTH);
-        self.rollback_solutions(mark);
-        self.end_solutions(mark);
-        sample!(SITES_CLASSIFY, self.typing.spend.consumed().units());
-        self.typing.spend = budget;
+        self.aside(LINT_ALLOWANCE, |context| {
+            let mark = context.solution_mark();
+            let type_ = zonk_solved_term_metas(context, type_);
+            let region = region.map(|region| zonk_solved_term_metas(context, region));
+            let class = context.classify(&type_, region.as_ref(), STRUCT_DEPTH);
+            context.rollback_solutions(mark);
+            context.end_solutions(mark);
+            sample!(SITES_CLASSIFY, context.typing.spend.consumed().units());
 
-        class
+            class
+        })
     }
 
     /// What a slot of `type_` is to a lint: `{}` where it is written so, and nothing else asked of it.

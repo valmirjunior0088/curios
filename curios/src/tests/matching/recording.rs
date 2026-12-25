@@ -36,6 +36,35 @@ fn a_bound_given_up_in_a_dead_arm_says_the_arm_is_never_taken() {
     );
 }
 
+/// A guard that is long to compute is no part of what a report under it costs: whether the arm is ever taken is asked on an allowance of its own, so the report names what is wrong and not a spent budget, and the declaration goes on with the budget it had. The control asks no bound under the same guard.
+#[test]
+fn a_bound_given_up_under_a_guard_long_to_compute_is_told_as_the_bound() {
+    let under = |divided: &str| {
+        fill!(
+            r#"
+        use /std/{Nat, print}
+
+        let slow(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => slow(k) end;
+        let asked(n: Nat) -> Nat =>
+            match slow(20000000)
+            | 0 => let q = ${divided}; q + 1
+            | _ + 1 => 0
+            end;
+
+        print(Nat/to_str(asked(1)))
+        "#,
+            divided
+        )
+    };
+
+    assert_eq!(typecheck(&under("n + 3")), Ok(()));
+    let error = error(&under("10 / n"));
+    assert!(
+        error.contains("undischarged bound") && !error.contains("budget"),
+        "expected the report to be of the division, got: {error}"
+    );
+}
+
 /// The report of `dead`, whose parameters are `binders` and whose body is `body`, over functions that ignore what they are handed, a family indexed by a natural, and a bound that is never proved.
 fn told(binders: &str, body: &str) -> String {
     error(&fill!(
