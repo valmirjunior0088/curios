@@ -445,7 +445,7 @@ impl Shaped for Lowered {
     }
 
     fn shifted<B: Bound<Lowered>>(value: &B, amount: usize) -> B {
-        value.traverse(&mut Rebind::new(None, |depth, var| {
+        value.traverse(&mut Rebind::new(None, &mut |depth, var| {
             var.as_bound()
                 .filter(|&index| index >= depth)
                 .map(|index| Lowered::from(Subterm::Var(Var::bound(index + amount))))
@@ -458,7 +458,7 @@ impl Shaped for Lowered {
         oldest: u64,
         place: impl Fn(&Free) -> Option<usize>,
     ) -> B {
-        value.traverse(&mut Rebind::new(Some(oldest), |depth, var| {
+        value.traverse(&mut Rebind::new(Some(oldest), &mut |depth, var| {
             var.as_free()
                 .and_then(&place)
                 .map(|index| Var::bound(depth + index))
@@ -476,7 +476,7 @@ impl Shaped for Lowered {
         count: usize,
         mut term: impl FnMut(usize) -> Self,
     ) -> B {
-        value.traverse(&mut Rebind::new(None, |depth, var| {
+        value.traverse(&mut Rebind::new(None, &mut |depth, var| {
             var.as_bound().and_then(|index| {
                 index.checked_sub(depth).map(|delta| match delta < count {
                     true => term(delta).shift(depth),
@@ -566,17 +566,22 @@ impl Storable for Lowered {
 }
 
 /// A walk of a lowered term that replaces its variables, standing at the depth of the binders it has entered: what shifting, capturing and instantiating are. A variable is replaced at its node, by a lowered term of any form, the occurrence keeping its extent. A subterm the walk cannot change is handed back whole — one whose reach its depth covers, holding no local as new as the oldest binder a capture binds — and a node it rebuilt at one depth is rebuilt there once, since a replacement is a function of the variable and the depth alone.
-struct Rebind<F> {
+///
+/// **One type for every caller, its hook behind a pointer**, as Core's walk is ([`curios_core::Visit`]): one generic over the hook is compiled whole again for each kind of value shifted, captured or instantiated.
+struct Rebind<'f> {
     depth: usize,
     /// The oldest binder a capture binds, a local no older than which it replaces.
     oldest: Option<u64>,
-    var: F,
+    var: VariableRewrite<'f>,
     /// Each node rebuilt, by its address and the depth it was rebuilt at, held beside its rebuild so the address names it for as long as the walk does.
     rebuilt: HashMap<(usize, usize), (Lowered, Lowered)>,
 }
 
-impl<F: FnMut(usize, &Var) -> Option<Lowered>> Rebind<F> {
-    fn new(oldest: Option<u64>, var: F) -> Self {
+/// What replaces a variable at the depth a [`Rebind`] stands at, or `None` where it stands.
+type VariableRewrite<'f> = &'f mut (dyn FnMut(usize, &Var) -> Option<Lowered> + 'f);
+
+impl<'f> Rebind<'f> {
+    fn new(oldest: Option<u64>, var: VariableRewrite<'f>) -> Self {
         Self {
             depth: 0,
             oldest,
@@ -594,10 +599,7 @@ impl<F: FnMut(usize, &Var) -> Option<Lowered>> Rebind<F> {
     }
 }
 
-impl<F> Visitor<Lowered> for Rebind<F>
-where
-    F: FnMut(usize, &Var) -> Option<Lowered>,
-{
+impl Visitor<Lowered> for Rebind<'_> {
     fn term(&mut self, term: &Lowered) -> Lowered {
         if self.passes_over(term) {
             return term.clone();
