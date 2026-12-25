@@ -39,7 +39,7 @@ Lean 4 lifts by a coercion reached only where the action's type has failed to un
 
 ## What it does not take
 
-- **An action that names no monad**, refused where a function takes it through an embedding, is its own entry in [surface's findings](000-findings.md): which monad an open action takes is what `!` answers by its region already, and no stage changes that. Stage 1 keeps it so: an action whose monad is still a hole is not apart from its region's.
+- **An action that names no monad** is one of its region's monad at a `!`, and of the monad it is embedded into in an embedding written out, as [the decision on `Try` and lifting](../../design/prelude/a-fallible-operation-returns-try-and-bang-lifts-along-declared-edges.md) states, and no stage changes that. Stage 1 keeps it so: an action whose monad is still a hole is not apart from its region's.
 - **A lift anywhere but at a `!`**, a region's tail among them, stays written out, as the decision states.
 - **What a lint takes for an action.** `classify` (`curios-elab/src/context/sites.rs`) takes a type for an action of its region where one former heads both and a `Monad` witness is declared at it; it guesses no value slot and inserts nothing, and what it asks stays.
 

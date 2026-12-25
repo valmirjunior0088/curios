@@ -4,9 +4,9 @@ mod tests;
 use {
     super::{
         AwaitId, Beside, Binders, Context, DeadArm, Error, Expectation, HeldConversion, HeldFrames,
-        Mode, Opened, Outcome, ParkedChoice, ParkedConversion, ParkedProblem, ParkedWork, Problem,
-        Reporting, ShapedLiteral, SortReader, Spines, Unfit, Unread, Waiting, Watched, Whose,
-        align, answer_witness, callee, compare_answers, convert_outcome, elaborate,
+        Mode, OpenEmbedding, Opened, Outcome, ParkedChoice, ParkedConversion, ParkedProblem,
+        ParkedWork, Problem, Reporting, ShapedLiteral, SortReader, Spines, Unfit, Unread, Waiting,
+        Watched, Whose, align, answer_witness, callee, compare_answers, convert_outcome, elaborate,
         elaborate_func_settle, escaped, hold_spines, mismatch, no_witness_error, numeral_default,
         obligation_shown, pending, problem_outcome, reduce_forced, reduces_to_false,
         resolved_for_display, retry_discharge, retry_witness, subsume_outcome, synth_neutral,
@@ -1080,13 +1080,94 @@ impl Context<'_> {
         Ok(answered)
     }
 
+    /// Take the monad an embedding embeds into for the one it embeds from ([`OpenEmbedding::name_source`]), in every goal that waits for its source alone, and answer whether one was. `taken` holds the slot of each goal it was taken in, so one that waits for something else as well is asked once.
+    ///
+    /// **A goal waits alone** where no other contends with it ([`OpenEmbedding::contends`]) and no check still to be read may name what it would settle ([`OpenEmbedding::may_be_named_by`]). A `!` region whose own monad is open is such a check: a use inside it decides as one outside it does, whichever is read first.
+    ///
+    /// **One round names them all, and nothing they wake is read before it ends**, so the order they were written in decides nothing: which goals wait alone follows from what waits, two that do share nothing either would settle, and the next round begins from what all of them left.
+    ///
+    /// Asked of the drain alone, where the item is read whole: taken as a term completes, it would decide for `let a = through(Monad/pure(1));` what a use of `a` below it names.
+    fn name_source(&mut self, taken: &mut BTreeSet<MetavarId>) -> Result<bool, Error> {
+        let mut open = Vec::new();
+        for slot in self.witnesses_awaited_by(None) {
+            let Some(ParkedProblem {
+                work:
+                    ParkedWork::Witness {
+                        slot,
+                        goal,
+                        provenance,
+                    },
+                origin,
+                frames,
+                ..
+            }) = self.take_witness(slot)
+            else {
+                continue;
+            };
+            let embedding =
+                self.standing_on(&frames, |context| OpenEmbedding::of(context, &goal))?;
+            open.extend(
+                embedding.map(|embedding| (slot, embedding, origin.clone(), frames.clone())),
+            );
+            self.repark(
+                ParkedWork::Witness {
+                    slot,
+                    goal,
+                    provenance,
+                },
+                origin,
+                frames,
+            );
+        }
+
+        let unread = self.uses_to_be_read();
+        let mut named = false;
+        for (slot, embedding, origin, frames) in &open {
+            let alone = !open.iter().any(|(_, other, ..)| embedding.contends(other))
+                && !unread
+                    .iter()
+                    .any(|(waits, uses)| embedding.may_be_named_by(waits, uses));
+            if !alone || taken.contains(slot) {
+                continue;
+            }
+            if self.standing_on(frames, |context| embedding.name_source(context, origin))? {
+                taken.insert(*slot);
+                named = true;
+            }
+        }
+
+        Ok(named)
+    }
+
+    /// What each check that waits is waiting for, beside what its term uses that is open still: every metavariable in the type of a local the term names. The term has not been read, so what it says of them is not known.
+    fn uses_to_be_read(&mut self) -> Vec<(BTreeSet<MetavarId>, BTreeSet<MetavarId>)> {
+        self.waiting_checks()
+            .into_iter()
+            .map(|(term, frames, watching)| {
+                self.standing_on(&frames, |context| {
+                    let named = term
+                        .mentions()
+                        .locals()
+                        .filter_map(|name| context.assumption(name))
+                        .flat_map(Term::metavars)
+                        .collect::<Vec<_>>();
+
+                    (
+                        context.unsolved_among(watching),
+                        context.unsolved_among(named),
+                    )
+                })
+            })
+            .collect()
+    }
+
     /// Drain the parked store ([`Context::drain_store`]), then hold each product a literal shaped to the sort its metavariable was declared at ([`Context::hold_shapes`]). Run after each top-level item and after the entrypoint body, so an unresolvable constraint is attributed to the definition that produced it and held frames do not pile up.
     pub(crate) fn drain_parked(&mut self) -> Result<(), Error> {
         self.drain_store()?;
         self.hold_shapes()
     }
 
-    /// Retry everything parked to a fixpoint, taking what no term awaited as a term's completion takes its own, then report any survivor as a mismatch at its origin.
+    /// Retry everything parked to a fixpoint, taking what no term awaited as a term's completion takes its own and then the source of an embedding nothing named ([`Context::name_source`]), then report any survivor as a mismatch at its origin.
     fn drain_store(&mut self) -> Result<(), Error> {
         profile!("typing::drain_store");
         let mut taken = BTreeSet::new();
@@ -1107,7 +1188,7 @@ impl Context<'_> {
             // No progress in a full sweep: the rest can never resolve. A conversion held up by written goals alone is not an error but the goals' own report — the batch at module end names each `?`, and this obligation goes with it as what the hole must make true; the program never compiles with a goal in it, so the dropped constraint is never unchecked. Anything else reports the first survivor at its origin.
             if self.parked_len() >= before && !self.has_newly_solved() {
                 // What no term awaits is the item's to answer, by the ranks a term completes by ([`Context::complete`]), before anything is reported.
-                if self.take_choice(None, &mut taken)? {
+                if self.take_choice(None, &mut taken)? || self.name_source(&mut taken)? {
                     continue;
                 }
 

@@ -686,6 +686,19 @@ impl Solutions {
         }
     }
 
+    /// The checks that wait, in the order they were parked, each its term, the frames it holds and what it watches: what of the program is still to be read.
+    pub fn waiting_checks(&self) -> Vec<(Lowered, HeldFrames, BTreeSet<MetavarId>)> {
+        self.parked
+            .problems()
+            .filter_map(|parked| match &parked.work {
+                ParkedWork::Checking { term, .. } => {
+                    Some((term.clone(), parked.frames.clone(), parked.watching.clone()))
+                }
+                _ => None,
+            })
+            .collect()
+    }
+
     /// The `use` slots nothing has solved whose goals `term` awaits, in the order the goals were parked. `None` asks for what no standing term awaits, which is the item's.
     pub fn witnesses_awaited_by(&self, term: Option<AwaitId>) -> Vec<MetavarId> {
         self.parked

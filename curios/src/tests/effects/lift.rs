@@ -643,3 +643,256 @@ fn an_action_of_another_monad_where_no_bang_runs_it_is_refused() {
         );
     }
 }
+
+/// An action that names no monad of its own is one of the monad it is embedded into, through a written `Monad/lift` and through a function that takes the embedding, as it is under a `!`: in `Io`, in a `Try`, in a `Try` whose base alone is unnamed, and in a scope's monad, where two actions go into one scope.
+#[test]
+fn an_action_that_names_no_monad_is_one_of_the_monad_it_is_embedded_into() {
+    let source = r#"
+        use /std/{Nat, Str, Io, Option, Try, print}
+        use /std/ops/{Monad}
+        pub let in_io() -> Io(Nat) =>
+            Monad/lift(Monad/pure(1));
+        pub let in_a_try() -> Try(Io, Str, Nat) =>
+            Monad/lift(Monad/pure(2));
+        pub let raised() -> Try(Io, Str, Nat) =>
+            Monad/lift(Try/raise("three"));
+        pub let in_a_scope() -> Io(Nat) =>
+            Io/scope((s) =>
+                let one = Io/Scope/spawn(s, Monad/pure(4))!;
+                let another = Io/Scope/spawn(s, Monad/pure(5))!;
+                let four = Io/Scope/Task/join(one)!;
+                let five = Io/Scope/Task/join(another)!;
+                Monad/pure(Option/unwrap_or(four, 0) + Option/unwrap_or(five, 0)));
+        let answered(t: Try(Io, Str, Nat)) -> Io(Nat) =>
+            let outcome = Try/run(t)!;
+            match outcome
+            | success(n) => Io/pure(n)
+            | failure(e) => Io/pure(Str/length(e) + 10)
+            end;
+        let entry() -> Io({}) =>
+            let a = in_io()!;
+            let b = answered(in_a_try())!;
+            let c = answered(raised())!;
+            let d = in_a_scope()!;
+            print(Str/concat(Str/concat(Nat/to_str(a), Nat/to_str(b)), Str/concat(Nat/to_str(c), Nat/to_str(d))));
+        entry()
+        "#;
+
+    assert_eq!(run(source), b"12159");
+}
+
+/// The monad an open action takes is seen where its witnesses answer differently: the one it is embedded into, as under a `!`, unless the call names another or a later use of the action does, since the choice is made once the declaration is read whole.
+#[test]
+fn a_monad_named_anywhere_in_the_declaration_is_the_one_an_embedding_takes() {
+    let source = r#"
+        use /std/{Nat, Str, Io, print}
+        use /std/ops/{Monad}
+        pub struct On(A: Type): pub Type {
+            Io(A),
+        }
+        satisfy Monad(On) {
+            pure(a) => On { Io/pure(a) },
+            bind(on, next) => On { Io/bind(on.0, (a) => next(a).0) },
+        }
+        satisfy Monad/Lift(On, Io) {
+            lift(on) => on.0,
+        }
+        pub concept Named(M: (Type) -> Type): pub Type {
+            named(Nat) -> M(Str),
+        }
+        satisfy Named(Io) {
+            named(_) => Io/pure("Io "),
+        }
+        satisfy Named(On) {
+            named(_) => On { Io/pure("On ") },
+        }
+        pub let through(@N: (Type) -> Type, @A: Type, use Monad/Lift(N, Io), action: N(A)) -> {N(A), Io(A)} =>
+            (action, Monad/lift(action));
+        pub let sequenced() -> Io(Str) =>
+            let name = Named/named(0)!;
+            Monad/pure(name);
+        pub let unnamed() -> Io(Str) =>
+            through(Named/named(0)).1;
+        pub let written() -> Io(Str) =>
+            through(@On, Named/named(0)).1;
+        pub let used_later() -> Io(Str) =>
+            let both = through(Named/named(0));
+            let kept: On(Str) = both.0;
+            let _ = kept.0!;
+            both.1;
+        let entry() -> Io({}) =>
+            let a = sequenced()!;
+            let b = unnamed()!;
+            let c = written()!;
+            let d = used_later()!;
+            print(Str/concat(Str/concat(a, b), Str/concat(c, d)));
+        entry()
+        "#;
+
+    assert_eq!(run(source), b"Io Io On On ");
+}
+
+/// A `!` region whose monad nothing else says is one of the monad the function it is handed to embeds it into, and its actions are lifted into that one.
+#[test]
+fn a_region_whose_monad_nothing_says_is_one_of_the_monad_it_is_embedded_into() {
+    let source = r#"
+        use /std/{Nat, Io, print}
+        use /std/ops/{Monad}
+        pub let served(@N: (Type) -> Type, use Monad/Lift(N, Io), handler: (Nat) -> N(Nat)) -> Io(Nat) =>
+            Monad/lift(handler(1));
+        let entry() -> Io({}) =>
+            let n = served((k) =>
+                let _ = print("in ")!;
+                Monad/pure(k))!;
+            print(Nat/to_str(n));
+        entry()
+        "#;
+
+    assert_eq!(run(source), b"in 1");
+}
+
+/// One action that names no monad and goes into two embeddings takes neither's, whichever of the two is written first: into two monads, and into one by two routes that would each name it otherwise. Named where it is bound it goes into both, and two embeddings alike are one.
+#[test]
+fn an_action_that_goes_into_two_embeddings_is_refused_whichever_is_written_first() {
+    let source = |bound: &str, uses: [&str; 2]| {
+        fill!(
+            r#"
+            use /std/{Nat, Str, Io, Try, Result}
+            use /std/ops/{Monad}
+            pub struct On(A: Type): pub Type {
+                Io(A),
+            }
+            satisfy Monad(On) {
+                pure(a) => On { Io/pure(a) },
+                bind(on, next) => On { Io/bind(on.0, (a) => next(a).0) },
+            }
+            satisfy Monad/Lift(Io, On) {
+                lift(action) => On { action },
+            }
+            satisfy Monad/Lift(On, On) {
+                lift(on) => on,
+            }
+            pub let within(@M: (Type) -> Type, @A: Type, use Monad(M), action: M(A)) -> Try(M, Str, A) =>
+                Try/attempt(Monad/bind(action, (a) => Monad/pure(Result/success(a))));
+            pub let twice() -> Io(Nat) =>
+                ${bound} = Monad/pure(1);
+                ${first};
+                ${second};
+                Io/pure(2);
+            Io/pure(())
+            "#,
+            bound,
+            first = uses[0],
+            second = uses[1]
+        )
+    };
+    let into_io = "let x: Io(Nat) = Monad/lift(a)";
+    let into_a_try = "let x: Try(Io, Str, Nat) = Monad/lift(a)";
+
+    for [one, another] in [
+        [into_io, "let y: On(Nat) = Monad/lift(a)"],
+        [
+            into_a_try,
+            "let y: Try(Io, Str, Nat) = Monad/lift(within(a))",
+        ],
+    ] {
+        for uses in [[one, another], [another, one]] {
+            typecheck(&source("let a: Io(Nat)", uses)).expect("an action of `Io` goes into both");
+            let error = typecheck(&source("let a", uses)).expect_err("nothing names its monad");
+            assert!(error.contains("was not inferred"), "{uses:?}: {error}");
+        }
+    }
+    typecheck(&source(
+        "let a",
+        [into_io, "let y: Io(Nat) = Monad/lift(a)"],
+    ))
+    .expect("two embeddings alike are one");
+}
+
+/// A use inside a `!` region whose own monad is still open counts as one outside it, whichever is written first. A lift there is another embedding, so the action takes neither's and is refused; an annotation there names the action's monad, and the embedding beside it follows. Named where it is bound, the action is what it says: the lifts are accepted, and the annotation that says otherwise is refused.
+#[test]
+fn a_use_inside_a_region_still_to_be_read_counts_as_one_outside_it() {
+    let source = |bound: &str, uses: [&str; 2]| {
+        fill!(
+            r#"
+            use /std/{Nat, Io, print}
+            use /std/ops/{Monad}
+            pub struct On(A: Type): pub Type {
+                Io(A),
+            }
+            satisfy Monad(On) {
+                pure(a) => On { Io/pure(a) },
+                bind(on, next) => On { Io/bind(on.0, (a) => next(a).0) },
+            }
+            satisfy Monad/Lift(Io, On) {
+                lift(action) => On { action },
+            }
+            satisfy Monad/Lift(On, On) {
+                lift(on) => on,
+            }
+            satisfy Monad/Lift(On, Io) {
+                lift(on) => on.0,
+            }
+            pub let served(@N: (Type) -> Type, use Monad/Lift(N, On), handler: (Nat) -> N(Nat)) -> On(Nat) =>
+                Monad/lift(handler(1));
+            pub let both() -> Io(Nat) =>
+                ${bound} = Monad/pure(1);
+                ${first};
+                ${second};
+                x;
+            Io/pure(())
+            "#,
+            bound,
+            first = uses[0],
+            second = uses[1]
+        )
+    };
+    let outside = "let x: Io(Nat) = Monad/lift(a)";
+    let lifted = "let y = served((_) => let _ = print(\"\")!; Monad/lift(a))";
+    let annotated = "let y = served((_) => let _ = print(\"\")!; let kept: On(Nat) = a; kept)";
+
+    for uses in [[outside, lifted], [lifted, outside]] {
+        typecheck(&source("let a: Io(Nat)", uses)).expect("an action of `Io` goes into both");
+        let error = typecheck(&source("let a", uses)).expect_err("nothing names its monad");
+        assert!(error.contains("was not inferred"), "{uses:?}: {error}");
+    }
+    for uses in [[outside, annotated], [annotated, outside]] {
+        typecheck(&source("let a", uses)).expect("the annotation names its monad");
+        typecheck(&source("let a: Io(Nat)", uses)).expect_err("an action of `Io` is none of `On`");
+    }
+}
+
+/// A monad with no embedding in itself is none an open action is taken to be of: the source is reported as what nothing gave, never as a witness the writer did not ask for.
+#[test]
+fn an_action_that_names_no_monad_is_refused_where_its_target_has_no_embedding_in_itself() {
+    let source = |action: &str| {
+        fill!(
+            r#"
+            use /std/{Nat, Io}
+            use /std/ops/{Monad}
+            pub struct Job(A: Type): pub Type {
+                Io(A),
+            }
+            satisfy Monad(Job) {
+                pure(a) => Job { Io/pure(a) },
+                bind(job, next) => Job { Io/bind(job.0, (a) => next(a).0) },
+            }
+            satisfy Monad/Lift(Io, Job) {
+                lift(action) => Job { action },
+            }
+            pub let job() -> Job(Nat) =>
+                Monad/lift(${action});
+            Io/pure(())
+            "#,
+            action = action,
+        )
+    };
+
+    typecheck(&source("Io/pure(1)")).expect("an action of `Io` has an embedding in `Job`");
+    let error = typecheck(&source("Monad/pure(1)")).expect_err("nothing names the action's monad");
+    assert!(
+        error.contains("the 1st argument of the witness wanted")
+            && error.contains("was not inferred"),
+        "expected the source to be the argument nothing gave, got: {error}"
+    );
+}

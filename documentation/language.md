@@ -597,7 +597,7 @@ pub let job() -> Job({}) =>
     Monad/pure(());
 ```
 
-`Monad/lift(action)` names the same embedding, its target monad read from where it stands. A lift is inserted only where `!` is written: an action of another monad anywhere else, a region's tail or an argument, is written `Monad/lift(action)`. So is a `Try` over an outer scope in a `Try` region over an inner one, which `!` takes for the region's own monad.
+`Monad/lift(action)` names the same embedding, its target monad read from where it stands. An action that names no monad of its own, a `Monad/pure` by itself, is one of the monad it is embedded into, as it is one of its region's under a `!`: in a written `Monad/lift`, and in a function that takes its action, or a handler of one, through a `use Monad/Lift(N, M)`. Nothing else in the declaration may name its monad, it may go into no other embedding, and the monad it goes into must have an embedding in itself, as `Io`, `Test`, the monad of an `Io` scope and a `Try` over any of these have; otherwise the monad is written, `Monad/lift(@Io, action)`. A lift is inserted only where `!` is written: an action of another monad anywhere else, a region's tail or an argument, is written `Monad/lift(action)`. So is a `Try` over an outer scope in a `Try` region over an inner one, which `!` takes for the region's own monad.
 
 Embeddings never chain: an action of `Io` sequences in a `Sched` region only where `Monad/Lift(Io, Sched)` is declared. Why: [A fallible operation returns `Try`, and `!` lifts along declared edges](design/prelude/a-fallible-operation-returns-try-and-bang-lifts-along-declared-edges.md).
 

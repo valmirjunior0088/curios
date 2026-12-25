@@ -35,7 +35,7 @@ satisfy Monad(Io) {
     bind = bind,
 }
 
---- The identity edge, for a witness whose premise is `Monad/Lift(Io, M)` at `M = Io`.
+--- The identity edge, for a witness whose premise is `Monad/Lift(Io, M)` at `M = Io`, and for an action that names no monad embedded into `Io`.
 satisfy Monad/Lift(Io, Io) {
     lift(@_, m) => m,
 }

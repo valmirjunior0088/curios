@@ -169,6 +169,11 @@ impl<'s> Context<'s> {
         self.underway.attempt.solutions.drop_conversions(at);
     }
 
+    /// [`Solutions::waiting_checks`](super::Solutions::waiting_checks).
+    pub(crate) fn waiting_checks(&self) -> Vec<(Lowered, HeldFrames, BTreeSet<MetavarId>)> {
+        self.underway.attempt.solutions.waiting_checks()
+    }
+
     /// [`Solutions::witnesses_awaited_by`](super::Solutions::witnesses_awaited_by).
     pub(crate) fn witnesses_awaited_by(&self, term: Option<AwaitId>) -> Vec<MetavarId> {
         self.underway.attempt.solutions.witnesses_awaited_by(term)

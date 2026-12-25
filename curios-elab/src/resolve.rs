@@ -3,7 +3,7 @@
 //! 1. **Local scope, direct** — the `use` binders in Γ, innermost-first; first match wins (shadowing, like names).
 //! 2. **Local scope, superclass projection** — projections of local `use` binders through the (acyclic) superclass graph, breadth-first by depth; two matches at the same minimal depth are ambiguous.
 //! 3. **Global table** — pure lookup by `(concept, tuple of the rigid heads of every parameter)`; a hit instantiates the witness's telescope (fresh metavariables for `@` binders, recursive goals for `use` premises) and unifies its result type against the goal. No projections here.
-//! 4. **Flex head** — any parameter still headed by a metavariable, or reduced as far as one lets it be, parks the goal, woken when a watched metavariable solves.
+//! 4. **Flex head** — any parameter still headed by a metavariable, or reduced as far as one lets it be, parks the goal, woken when a watched metavariable solves. The source of an embedding that no part of the item names is its target ([`OpenEmbedding`]), asked once the item is read whole.
 //!
 //! **A premise that cannot be decided yet parks the goal where it is asked.** Its type may wait on a metavariable though the goal's does not, `Key(Pick(?b))` against `Key(Nat)`, and may come to be the goal's once that solves. What stands after it answers only where it does not, so an answer taken meanwhile would move with the order a call's arguments are written in.
 //!
@@ -23,8 +23,8 @@ use {
     crate::{SlotPositions, is_prop, member_applied, stuck_on_metavar},
     curios_common::{Mount, Plicity, Qualifier, Symbol, SyntaxName},
     curios_core::{
-        Advance, ArgumentSite, Build, CalleeId, ConceptDecl, Enter, Entry, Extent, Field, Free,
-        Global, HeadKey, Instance, Intrinsic, Mention, Metavar, MetavarId, Proj, StructType,
+        Advance, ArgumentSite, Bound, Build, CalleeId, ConceptDecl, Enter, Entry, Extent, Field,
+        Free, Global, HeadKey, Instance, Intrinsic, Mention, Metavar, MetavarId, Proj, StructType,
         Subterm, Term, Traverse, UniverseContext, Universes, Visit, WitnessKey, WitnessOrigin,
         WitnessRole, project_literal,
     },
@@ -1317,6 +1317,72 @@ pub fn answer_witness(
                     .at_opt(origin.extent()),
             )
         }
+    }
+}
+
+/// An embedding a goal waits for with something of its source open, `Monad/Lift(?N, M)`: what the item's drain names the source of, once nothing else is left to.
+///
+/// **An action that names no monad is one of the monad it is embedded into**, as it is one of its region's under a `!`. A source that names some of its monad, `Try(?M, E)` into `Try(Io, E)`, is given the rest of it so, and one that names another is none.
+pub struct OpenEmbedding {
+    /// The goal, its two monads reduced and what is solved of them spelled.
+    goal: Term,
+    /// The target's embedding in itself, `Monad/Lift(M, M)`.
+    itself: Term,
+    /// What is open of the goal, its source's among it: what naming the source may settle.
+    settles: BTreeSet<MetavarId>,
+}
+
+impl OpenEmbedding {
+    /// The embedding `goal` waits for, where it is one and something of its source is open.
+    pub fn of(context: &mut Context, goal: &Term) -> Result<Option<Self>, Error> {
+        let goal = reduce_with(context, goal)?;
+        let Some((concept, universes, params)) = as_concept_app(context, &goal) else {
+            return Ok(None);
+        };
+        if concept != Global::Authored(context.syntax().lift.lift.concept.qualifier()) {
+            return Ok(None);
+        }
+        let monads = params
+            .iter()
+            .map(|monad| {
+                let reduced = reduce_with(context, monad)?;
+                Ok(zonk_solved_term_metas(context, &reduced))
+            })
+            .collect::<Result<Vec<_>, Error>>()?;
+        let [source, target] = monads.as_slice() else {
+            return Ok(None);
+        };
+        if !source.has_metavar() {
+            return Ok(None);
+        }
+        let itself = vec![target.clone(), target.clone()];
+        let goal = Term::struct_type_at(concept, universes.clone(), monads);
+
+        Ok(Some(Self {
+            itself: Term::struct_type_at(concept, universes, itself),
+            settles: goal.metavars(),
+            goal,
+        }))
+    }
+
+    /// Whether `other` is another embedding, and something this one may settle is open in it as well: the one named first would then decide what the other is, so neither is. Two alike up to their levels are one, and naming either names both.
+    pub fn contends(&self, other: &Self) -> bool {
+        !self.settles.is_disjoint(&other.settles)
+            && self
+                .goal
+                .level_differences(&other.goal, |_| false, &())
+                .is_none()
+    }
+
+    /// Whether a check still to be read may name something this embedding would settle: something it `uses`, open in the type of a local its term names, where it waits for nothing else of this embedding's. One that `waits` for this very embedding is read only once it is named, so it says nothing of it first.
+    pub fn may_be_named_by(&self, waits: &BTreeSet<MetavarId>, uses: &BTreeSet<MetavarId>) -> bool {
+        !self.settles.is_disjoint(uses) && self.settles.is_disjoint(waits)
+    }
+
+    /// Hold the embedding to its target's in itself, and answer whether it is one. Only where that one resolves: a monad that declares none, as `State` does, leaves the source unnamed, and the goal is reported as the argument nothing gave.
+    pub fn name_source(&self, context: &mut Context, origin: &Lowered) -> Result<bool, Error> {
+        Ok(resolves(context, &self.itself, origin)?
+            && matches!(commit_match(context, &self.itself, &self.goal)?, Probe::Yes))
     }
 }
 
