@@ -1030,19 +1030,38 @@ fn answer(binders: &str, cell: &Cell) -> Answer {
     }
 }
 
-/// The cells the compiler puts on another side than stated, each asked alone at the declared order of the binders and at its reverse.
+/// The cells the compiler puts on another side than stated, at the declared order of the binders and at its reverse: those stated held asked as one program, and each alone where that is refused, and every other alone.
 fn misplaced(cells: &[Cell]) -> Vec<String> {
+    let (held, others) = cells
+        .iter()
+        .partition::<Vec<_>, _>(|cell| cell.stated == Answer::Held);
     let mut misplaced = Vec::new();
     for binders in orders(BINDERS, 2) {
-        for cell in cells {
-            let answered = answer(&binders, cell);
-            if answered != cell.stated {
+        let apart = |cells: &[&Cell]| {
+            cells
+                .iter()
+                .filter_map(|cell| {
+                    let answered = answer(&binders, cell);
+
+                    (answered != cell.stated).then(|| {
+                        format!(
+                            "{}: stated {:?}, answered {answered:?}",
+                            cell.at, cell.stated
+                        )
+                    })
+                })
+                .collect::<Vec<_>>()
+        };
+        if let Err(error) = typecheck(&program(&binders, &held)) {
+            let moved = apart(&held);
+            if moved.is_empty() {
                 misplaced.push(format!(
-                    "{}: stated {:?}, answered {answered:?}",
-                    cell.at, cell.stated
+                    "each held cell holds alone, and together they are refused: {error}"
                 ));
             }
+            misplaced.extend(moved);
         }
+        misplaced.extend(apart(&others));
     }
     misplaced
 }
