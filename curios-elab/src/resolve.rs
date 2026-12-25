@@ -5,6 +5,8 @@
 //! 3. **Global table** — pure lookup by `(concept, tuple of the rigid heads of every parameter)`; a hit instantiates the witness's telescope (fresh metavariables for `@` binders, recursive goals for `use` premises) and unifies its result type against the goal. No projections here.
 //! 4. **Flex head** — any parameter still headed by a metavariable, or reduced as far as one lets it be, parks the goal, woken when a watched metavariable solves.
 //!
+//! **A premise that cannot be decided yet parks the goal where it is asked.** Its type may wait on a metavariable though the goal's does not, `Key(Pick(?b))` against `Key(Nat)`, and may come to be the goal's once that solves. What stands after it answers only where it does not, so an answer taken meanwhile would move with the order a call's arguments are written in.
+//!
 //! A rigid, keyable head with no table entry is asked of the witnesses the unit declares, each known before it elaborates by the key its signature is spelled at ([`Keying`](curios_surface::Keying)): where one is spelled there and has not elaborated, the attempt needs it and is void ([`Context::need`]); where none is, the goal has no witness, and says so where it stands.
 //!
 //! **A goal is attempted only while its slot is open.** The slot is a metavariable like any other, so unification may solve it first — against an expected type or an argument's type that names a dictionary, as a type declared under a `use` premise does — and that solution is the answer: a value built under one dictionary is read under the same one. Resolving the goal anyway would write the table's entry over it, which the elaborator would accept and the certifier refuse, the argument's type no longer converting with the parameter's. Every door that commits a resolution asks first: the first attempt and a parked retry.
@@ -670,8 +672,6 @@ pub fn resolve_witness(
         return Ok(Resolution::Flex);
     }
 
-    let mut saw_undecided = false;
-
     // Step 1: local `use` binders, innermost-first, first match wins.
     //
     // Binder names are globally fresh and unique, so a name that stands in the scope twice denotes the *same* binder; dedup by name (the retained occurrence is arbitrary but identical) to keep the superclass search from reporting a projection against itself as ambiguous.
@@ -681,17 +681,14 @@ pub fn resolve_witness(
     for (name, type_) in binders.iter().rev() {
         match commit_match(context, type_, &goal_whnf)? {
             Probe::Yes => return Ok(Resolution::Solved(Term::free_var(name))),
-            Probe::Undecided => saw_undecided = true,
+            Probe::Undecided => return Ok(Resolution::Flex),
             Probe::No => {}
         }
     }
 
     // Steps 2–3 need a concept goal; anything else has no projections and no table to consult.
     let Some((concept_name, _, params)) = concept_app else {
-        return Ok(match saw_undecided {
-            true => Resolution::Flex,
-            false => Resolution::NoMatch,
-        });
+        return Ok(Resolution::NoMatch);
     };
     // Step 2: superclass projections of local binders, breadth-first by depth. The graph is acyclic (checked at registration), so this is finite; two matches at the same minimal depth are ambiguous.
     let mut frontier: Vec<Reached> = Vec::new();
@@ -714,7 +711,7 @@ pub fn resolve_witness(
             for projection in superclass_projections(context, node)? {
                 match probe_match(context, &projection.type_, &goal_whnf)? {
                     Probe::Yes => matched.push(projection.clone()),
-                    Probe::Undecided => saw_undecided = true,
+                    Probe::Undecided => return Ok(Resolution::Flex),
                     Probe::No => {}
                 }
                 next.push(projection);
@@ -793,10 +790,7 @@ pub fn resolve_witness(
     }
     if heads.is_empty() {
         // A non-keyable parameter head, or a concept with nothing to key on.
-        return Ok(match saw_undecided {
-            true => Resolution::Flex,
-            false => Resolution::NoMatch,
-        });
+        return Ok(Resolution::NoMatch);
     }
     let key = WitnessKey::from(heads);
 

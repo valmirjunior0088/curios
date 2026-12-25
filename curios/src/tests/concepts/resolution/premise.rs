@@ -397,6 +397,39 @@ fn an_operator_under_a_local_premise_decides_nothing_the_carriers_witness_would(
     );
 }
 
+// A goal waits for a premise in scope it cannot be compared with yet, and asks nothing after it: `Key(Pick(b))` is stuck on `b` where `after`'s lambda is read, since `at` gives `b` after it, and is `Key(Nat)` where `before`'s is. Either lambda reads the dictionary it is handed, whether a witness is registered at the key or none is.
+#[test]
+fn a_goal_waits_for_a_premise_in_scope_that_a_later_argument_decides() {
+    for registered in ["satisfy Key(Nat) { same(a, b) => a == b }", ""] {
+        let source = fill!(
+            r#"
+            use /std/{Nat, Bool, Str, print}
+            pub concept Key(K: Type): pub Type {
+                same(K, K) -> Bool
+            }
+            ${registered}
+            let never: Key(Nat) = Key { same(a, b) => false };
+            let empty: Key(Str) = Key { same(a, b) => false };
+            let Pick(b: Bool) -> Type => match b | true => Nat | false => Str end;
+            let given(b: Bool) -> Key(Pick(b)) => match b | true => never | false => empty end;
+            induct Flag: (Bool) -> Type | flag(b: Bool): (b) end
+            let before(@b: Bool, at: Flag(b), body: (use Key(Pick(b))) -> Bool) -> Bool =>
+                body(use given(b));
+            let after(@b: Bool, body: (use Key(Pick(b))) -> Bool, at: Flag(b)) -> Bool =>
+                body(use given(b));
+            let two: Nat = 2;
+            print(Str/join([
+                Bool/to_str(before(Flag/flag(true), (use _) => Key/same(two, two))),
+                Bool/to_str(after((use _) => Key/same(two, two), Flag/flag(true))),
+            ], " "))
+            "#,
+            registered
+        );
+
+        assert_eq!(run(&source), b"false false", "`{registered}`");
+    }
+}
+
 // A witness whose annotation applies a type that is no concept is refused as naming none, at the annotation, rather than as a function applied; a concept that takes no parameter, applied, keeps the refusal its application meets, since its head is a concept.
 #[test]
 fn a_witness_applying_no_concept_is_refused_as_naming_none() {
