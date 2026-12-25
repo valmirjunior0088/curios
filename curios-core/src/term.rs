@@ -260,7 +260,7 @@ impl Term {
         self.scalars().has_universe_data
     }
 
-    /// Whether this term spells a level or a sort anywhere, ground ones and level zero included ([`Subterm::has_universes`]): every spelling of it up to its levels and sorts answers alike.
+    /// Whether this term spells a level or a sort anywhere: a sort, or a universe instance or vector that is not empty, ground ones and level zero included. Every spelling of it up to its levels and sorts answers alike, so a term spelling none is its own spelling up to them, which is what the rank reads off its structural hash ([`Term::rank`]).
     pub(crate) fn has_universes(&self) -> bool {
         self.scalars().has_universes
     }

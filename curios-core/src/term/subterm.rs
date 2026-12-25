@@ -5,10 +5,10 @@
 use {
     super::{Mentions, Union},
     crate::{
-        Apply, Argument, Bound, Carrier, Cases, Foreign, Free, Func, FuncType, Global, InductType,
-        Instance, Intrinsic, Let, LetBinding, Level, Match, Mention, Metavar, Nat, Proj, Quality,
-        Rec, RecGroup, Shaped, Sort, Struct, StructType, Term, Traverse, Tuple, TupleType,
-        UniverseMetaId, Var, Variant, Visitor,
+        Apply, Argument, Bound, Carrier, Cases, Folded, Foreign, Free, Func, FuncType, Global,
+        InductType, Instance, Intrinsic, Let, LetBinding, Level, Match, Mention, Metavar, Nat,
+        Proj, Quality, Rec, RecGroup, Shaped, Sort, Struct, StructType, Term, Traverse, Tuple,
+        TupleType, UniverseMetaId, Var, Variant, Visitor,
     },
     curios_common::SyntaxRegistry,
     curios_num::{Floating, Integer},
@@ -299,66 +299,74 @@ impl<T: Shaped> Subterm<T> {
         }
     }
 
-    /// The newest binder occurring free in this subterm, by its index, or `None` where it holds no free variable — the uncached spelling of [`Term::newest_local`], which supplies the per-node memoization.
-    pub(crate) fn newest_local(&self) -> Option<u64> {
-        match self {
-            Subterm::Var(var) => var.as_free().map(Free::index),
-            Subterm::Metavar(Metavar { spine, .. }) => spine.newest_local(),
-            _ => {
-                let mut newest = None;
-                self.any_child_term(&mut |child| {
-                    newest = newest.max(child.newest_local());
-                    false
-                });
-                newest
+    /// What a node's scalars keep of it beside its hash ([`Scalars`](crate::Scalars)): what it states itself, and what its children's own say, each child read once for every fact, over how far it reaches past its binders ([`Bound::reach`]).
+    ///
+    /// Two nodes are read without their children: a metavariable's facts are its spine's, which the spine keeps as it is built, and a list literal's are its buffer's fold, made once a buffer, so a rest read off it is no walk of what it holds.
+    pub(crate) fn facts(&self) -> Folded {
+        let mut facts = match self {
+            Subterm::Metavar(Metavar { spine, .. }) => {
+                return Folded {
+                    reach: spine.reach(),
+                    newest_local: spine.newest_local(),
+                    has_metavar: true,
+                    has_universe_meta: spine.has_universe_meta(),
+                    has_universe_data: spine.has_universe_data(),
+                    has_universes: spine.has_universes(),
+                    has_group: spine.has_group(),
+                };
             }
-        }
-    }
-
-    /// Whether a recursive group occurs in this subterm, as a `Rec` node — the uncached spelling of [`Term::has_group`], which supplies the per-node memoization.
-    pub(crate) fn has_group(&self) -> bool {
-        match self {
-            Subterm::Rec(_) => true,
-            Subterm::Metavar(Metavar { spine, .. }) => spine.has_group(),
-            _ => self.any_child_term(&mut |t| t.has_group()),
-        }
-    }
-
-    pub(crate) fn has_universe_data(&self) -> bool {
-        match self {
-            // An open quality is universe data as a level is: a walk that instantiates or solves one visits the node.
-            Subterm::Sort(Sort { quality, level }) => {
-                level != &Level::zero() || !quality.is_ground()
+            Subterm::Intrinsic(Intrinsic::List { element, items }) => {
+                return Folded::ahead(element, items.folded());
             }
-            Subterm::Instance(Instance { universes, .. }) => !universes.is_empty(),
-            Subterm::InductType(InductType { universes, .. })
+            Subterm::Var(var) => Folded {
+                newest_local: var.as_free().map(Free::index),
+                ..Folded::default()
+            },
+            Subterm::Sort(Sort { quality, level }) => Folded {
+                has_universe_meta: level.metas().next().is_some()
+                    || matches!(quality, Quality::Meta(_)),
+                // An open quality is universe data as a level is: a walk that instantiates or solves one visits the node.
+                has_universe_data: level != &Level::zero() || !quality.is_ground(),
+                has_universes: true,
+                ..Folded::default()
+            },
+            Subterm::Instance(Instance { universes, .. })
+            | Subterm::InductType(InductType { universes, .. })
             | Subterm::Variant(Variant { universes, .. })
             | Subterm::StructType(StructType { universes, .. })
-            | Subterm::Struct(Struct { universes, .. }) => {
-                !universes.is_empty() || self.any_child_term(&mut |term| term.has_universe_data())
-            }
-            Subterm::Metavar(Metavar { spine, .. }) => spine.has_universe_data(),
-            _ => self.any_child_term(&mut |term| term.has_universe_data()),
+            | Subterm::Struct(Struct { universes, .. }) => Folded {
+                has_universe_meta: universes.has_meta(),
+                has_universe_data: !universes.is_empty(),
+                has_universes: !universes.is_empty(),
+                ..Folded::default()
+            },
+            Subterm::Rec(_) => Folded {
+                has_group: true,
+                ..Folded::default()
+            },
+            Subterm::Intrinsic(_)
+            | Subterm::Foreign(_)
+            | Subterm::FuncType(_)
+            | Subterm::Func(_)
+            | Subterm::Apply(_)
+            | Subterm::TupleType(_)
+            | Subterm::Tuple(_)
+            | Subterm::Match(_)
+            | Subterm::Proj(_)
+            | Subterm::Let(_) => Folded::default(),
+        };
+        self.any_child_term(&mut |child| {
+            facts = Folded::ahead(child, facts);
+            false
+        });
+
+        Folded {
+            reach: Bound::reach(self),
+            ..facts
         }
     }
 
-    /// Whether this subterm spells a level or a sort anywhere: a sort, or a universe instance or vector that is not empty, ground ones and level zero included. Every spelling of a term up to its levels and sorts answers alike, so a term spelling none is its own spelling up to them, which is what the rank reads off its structural hash ([`Term::rank`]).
-    pub(crate) fn has_universes(&self) -> bool {
-        match self {
-            Subterm::Sort(_) => true,
-            Subterm::Instance(Instance { universes, .. }) => !universes.is_empty(),
-            Subterm::InductType(InductType { universes, .. })
-            | Subterm::Variant(Variant { universes, .. })
-            | Subterm::StructType(StructType { universes, .. })
-            | Subterm::Struct(Struct { universes, .. }) => {
-                !universes.is_empty() || self.any_child_term(&mut |term| term.has_universes())
-            }
-            Subterm::Metavar(Metavar { spine, .. }) => spine.has_universes(),
-            _ => self.any_child_term(&mut |term| term.has_universes()),
-        }
-    }
-
-    /// Whether any direct child `Term` of this subterm satisfies `pred`, short-circuiting on the first hit — the shared structural walk under the cached `has_local_free`/`has_metavar` bits, which pass a child's own memoized accessor as `pred` so shared subterms are never re-walked. `Term::any_metavar` recurses over it too, so the metavariables a walk can reach are exactly the ones the cached bit knows about. Scope bodies are visited closed: binder occurrences are bound indices there, so binder labels stay invisible to any free-variable predicate.
+    /// Whether any direct child `Term` of this subterm satisfies `pred`, short-circuiting on the first hit — the shared structural walk under a node's memoized facts (`Subterm::facts`), which reads each child's own memoized ones, so shared subterms are never re-walked. `Term::any_metavar` recurses over it too, so the metavariables a walk can reach are exactly the ones the cached bit knows about. Scope bodies are visited closed: binder occurrences are bound indices there, so binder labels stay invisible to any free-variable predicate.
     ///
     /// Also the descent `positivity` uses for the forms it cannot see through, with a `pred` that always returns `false` so the walk is exhaustive rather than short-circuiting. That reuse is deliberate: it is what keeps the positivity check from silently missing a recursive occurrence when a new term former is added.
     pub fn any_child_term(&self, pred: &mut dyn FnMut(&T) -> bool) -> bool {
@@ -434,32 +442,6 @@ impl<T: Shaped> Subterm<T> {
                     || pred(tail.body())
             }
             Subterm::Rec(block) => block.group().any_term(pred) || pred(block.tail().body()),
-        }
-    }
-
-    /// Whether any `Metavar` node occurs in this subterm — the uncached spelling of [`Term::has_metavar`], which supplies the per-node memoization.
-    pub(crate) fn has_metavar(&self) -> bool {
-        match self {
-            Subterm::Metavar(_) => true,
-            _ => self.any_child_term(&mut |t| t.has_metavar()),
-        }
-    }
-
-    pub(crate) fn has_universe_meta(&self) -> bool {
-        let level_has_meta = |level: &Level| level.metas().next().is_some();
-        match self {
-            Subterm::Sort(Sort { quality, level }) => {
-                level_has_meta(level) || matches!(quality, Quality::Meta(_))
-            }
-            Subterm::Instance(Instance { universes, .. })
-            | Subterm::InductType(InductType { universes, .. })
-            | Subterm::Variant(Variant { universes, .. })
-            | Subterm::StructType(StructType { universes, .. })
-            | Subterm::Struct(Struct { universes, .. }) => {
-                universes.has_meta() || self.any_child_term(&mut |term| term.has_universe_meta())
-            }
-            Subterm::Metavar(Metavar { spine, .. }) => spine.has_universe_meta(),
-            _ => self.any_child_term(&mut |term| term.has_universe_meta()),
         }
     }
 
@@ -769,11 +751,11 @@ impl<T: Shaped> Bound<T> for Subterm<T> {
     }
 
     fn has_metavar(&self) -> bool {
-        Subterm::has_metavar(self)
+        self.facts().has_metavar
     }
 
     fn has_universe_meta(&self) -> bool {
-        Subterm::has_universe_meta(self)
+        self.facts().has_universe_meta
     }
 
     fn mentions(&self) -> Mentions {

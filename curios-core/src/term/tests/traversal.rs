@@ -545,6 +545,62 @@ fn a_term_holds_a_group_where_a_rec_node_stands() {
     assert!(!nat.has_group());
 }
 
+/// A node keeps every fact each of its children states, wherever the child stands, and no fact none of them does: one walk reads the children for all of them, so it stops at no child that has answered one.
+#[test]
+fn a_node_keeps_what_each_of_its_children_states() {
+    let facts = |term: &Term| {
+        (
+            term.newest_local(),
+            [
+                term.has_metavar(),
+                term.has_universe_meta(),
+                term.has_universe_data(),
+                term.has_universes(),
+                term.has_group(),
+            ],
+        )
+    };
+    let f = Free::local(0, Some("f"));
+    let nat = Term::intrinsic(Intrinsic::NatType);
+    let group = Term::rec(
+        vec![RecMember {
+            label: f,
+            type_: nat.clone(),
+            body: Term::free_var(&f),
+        }],
+        Term::free_var(&f),
+    );
+    let stating = [
+        (
+            Term::free_var(&Free::local(7, Some("x"))),
+            (Some(7), [false; 5]),
+        ),
+        (Term::hole(1), (None, [true, false, false, false, false])),
+        (
+            Term::type_at(Level::meta(UniverseMetaId(0))),
+            (None, [false, true, true, true, false]),
+        ),
+        (
+            Term::type_ground(),
+            (None, [false, false, false, true, false]),
+        ),
+        (group, (None, [false, false, false, false, true])),
+    ];
+
+    assert_eq!(facts(&nat), (None, [false; 5]));
+    for (child, stated) in &stating {
+        assert_eq!(facts(child), *stated);
+        for at in 0..3 {
+            let mut fields = vec![nat.clone(); 3];
+            fields[at] = child.clone();
+            assert_eq!(facts(&Term::tuple(fields)), *stated, "the child at {at}");
+        }
+    }
+    let children = || stating.iter().map(|(child, _)| child.clone());
+    assert_eq!(facts(&Term::tuple(children())), (Some(7), [true; 5]));
+    assert_eq!(facts(&Term::tuple(children().rev())), (Some(7), [true; 5]));
+}
+
 /// Every parameter a term spells is read at its own index, inside a group as outside it: a group binds no universe, so no index is shifted by one standing above it.
 #[test]
 fn universe_params_are_read_at_their_own_index() {

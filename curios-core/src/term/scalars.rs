@@ -8,8 +8,8 @@
 mod tests;
 
 use {
-    super::{Bound, Subterm},
-    crate::{Intrinsic, Shaped},
+    super::Subterm,
+    crate::{Folded, Shaped},
     std::{
         cell::Cell,
         collections::hash_map::DefaultHasher,
@@ -37,30 +37,30 @@ impl Scalars {
         let mut hasher = DefaultHasher::new();
         subterm.hash(&mut hasher);
 
-        // A list literal reads its items' facts off its buffer's fold, once a buffer, so a rest read off it is not a walk of what it holds.
-        if let Subterm::Intrinsic(Intrinsic::List { element, items }) = subterm {
-            let folded = items.folded();
-            return Self {
-                reach: Bound::reach(element).max(folded.reach),
-                newest_local: element.newest_local().max(folded.newest_local),
-                has_metavar: Bound::has_metavar(element) || folded.has_metavar,
-                has_universe_meta: Bound::has_universe_meta(element) || folded.has_universe_meta,
-                has_universe_data: element.has_universe_data() || folded.has_universe_data,
-                has_universes: element.has_universes() || folded.has_universes,
-                has_group: element.has_group() || folded.has_group,
-                hash: hasher.finish(),
-            };
-        }
+        Self::over(subterm.facts(), hasher.finish())
+    }
+
+    /// The scalars of a node that holds `facts` and hashes to `hash`.
+    pub fn over(facts: Folded, hash: u64) -> Self {
+        let Folded {
+            reach,
+            newest_local,
+            has_metavar,
+            has_universe_meta,
+            has_universe_data,
+            has_universes,
+            has_group,
+        } = facts;
 
         Self {
-            reach: subterm.reach(),
-            newest_local: subterm.newest_local(),
-            has_metavar: subterm.has_metavar(),
-            has_universe_meta: subterm.has_universe_meta(),
-            has_universe_data: subterm.has_universe_data(),
-            has_universes: subterm.has_universes(),
-            has_group: subterm.has_group(),
-            hash: hasher.finish(),
+            reach,
+            newest_local,
+            has_metavar,
+            has_universe_meta,
+            has_universe_data,
+            has_universes,
+            has_group,
+            hash,
         }
     }
 }

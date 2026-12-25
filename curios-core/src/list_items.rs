@@ -19,7 +19,7 @@ use {
     },
 };
 
-/// What a run of items holds, folded: what a node holding them reads of them, each the fact a node's scalars keep of its children (`Scalars`).
+/// What a run of terms holds, folded: a list literal's items, or the children of a node, each fact one a node's scalars keep (`Scalars`).
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Folded {
     pub reach: usize,
@@ -33,7 +33,7 @@ pub struct Folded {
 
 impl Folded {
     /// `item` ahead of what `after` folds.
-    fn ahead<T: Shaped>(item: &T, after: Folded) -> Folded {
+    pub(crate) fn ahead<T: Shaped>(item: &T, after: Folded) -> Folded {
         Folded {
             reach: Bound::reach(item).max(after.reach),
             newest_local: item.newest_local().max(after.newest_local),
@@ -45,10 +45,10 @@ impl Folded {
         }
     }
 
-    fn over<T: Shaped>(items: &[T]) -> Folded {
+    /// What `items` hold, in whatever order they come: each fact is the most, or the either, of theirs.
+    pub fn over<'a, T: Shaped + 'a>(items: impl IntoIterator<Item = &'a T>) -> Folded {
         items
-            .iter()
-            .rev()
+            .into_iter()
             .fold(Folded::default(), |after, item| Folded::ahead(item, after))
     }
 }

@@ -35,7 +35,7 @@ mod tests;
 use {
     curios_common::recurse,
     curios_core::{
-        Apply, Bound, Extent, Free, FuncType, Global, Instance, Item, Mention, Mentions,
+        Apply, Bound, Extent, Folded, Free, FuncType, Global, Instance, Item, Mention, Mentions,
         MetavarSpine, Quality, QualityMetaId, ReadItem, Scalars, Shaped, Sort, Storable, Subterm,
         Term, Traverse, UniverseMetaId, Var, Visitor, looked,
     },
@@ -300,18 +300,14 @@ impl Lowered {
 fn transient_scalars(transient: &Transient<Lowered>) -> Scalars {
     let mut hasher = DefaultHasher::new();
     transient.hash(&mut hasher);
-    let children = || transient.subterms();
 
-    Scalars {
-        reach: transient.reach(),
-        newest_local: children().filter_map(Shaped::newest_local).max(),
-        has_metavar: children().any(Bound::has_metavar),
-        has_universe_meta: children().any(Bound::has_universe_meta),
-        has_universe_data: children().any(Shaped::has_universe_data),
-        has_universes: children().any(Shaped::has_universes),
-        has_group: children().any(Shaped::has_group),
-        hash: hasher.finish(),
-    }
+    Scalars::over(
+        Folded {
+            reach: transient.reach(),
+            ..Folded::over(transient.subterms())
+        },
+        hasher.finish(),
+    )
 }
 
 /// One of Core's shapes as a lowered node.
