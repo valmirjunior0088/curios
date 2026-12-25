@@ -2,7 +2,7 @@
 //!
 //! Like the erased positions, this is the certifier's *output*, collected during the typing walk because that is the only place the answer is available. A group's members are assumed under fresh locals while its bodies are checked (`check_group`), so a recursive call, as the certifier types it, is an application whose spine head is one of those locals, and every such application the walk types is a call it records. What the walk types is every position it accepts, which is what makes the set fail closed where a separate traversal fails open: a position that traversal never visits contributes no edge, and a group with no edges is accepted. A field that stores a member is the one path whose calls its check records rather than its typing, whatever the typing recorded ([`Certifier::record_stored`]), so it fails closed as the rest does.
 //!
-//! **Graded when recorded.** A call is graded by the shared [`grade`] once its arguments are typed, against every parameter of the caller's part as the member's leading lambdas bind them — one typed in a binder's type, before the binders after it, hands those nothing it is graded against, so the shared walk's grading of the call is its own — under a [`SizeContext`] the arms enclosing the call built: each arm's own case, where it scrutinizes a binder, its binders below the value it scrutinizes, where it scrutinizes an expression, and nothing its index inversion solved ([`Certifier::assume_arm`]), whose solutions are typed recording no call ([`Certifier::unrecorded`]) — its payload binders, the scrutinee a boolean arm took with its case, and the nonzero fact a switch's default arm establishes. A binder of a lambda applied on the spot is no part of it: a graded call reads the binder as its argument ([`Certifier::graded`]). The context lives in the certifier's scope brackets: `Certifier::scoped` marks it and retracts it with the binders, so an arm's knowledge leaves with the arm on every path.
+//! **Graded when recorded.** A call is graded by the shared [`grade`] once its arguments are typed, against every parameter of the caller's part as the member's leading lambdas bind them — one typed in a binder's type, before the binders after it, hands those nothing it is graded against, so the shared walk's grading of the call is its own — under a [`SizeContext`] the arms enclosing the call built: each arm's own case, where it scrutinizes a binder, its binders below the parameters the value it scrutinizes is at most, where it scrutinizes an expression, and nothing its index inversion solved ([`Certifier::assume_arm`]), whose solutions are typed recording no call ([`Certifier::unrecorded`]) — its payload binders, the scrutinee a boolean arm took with its case, and the nonzero fact a switch's default arm establishes. A binder of a lambda applied on the spot is no part of it: a graded call reads the binder as its argument ([`Certifier::graded`]). The context lives in the certifier's scope brackets: `Certifier::scoped` marks it and retracts it with the binders, so an arm's knowledge leaves with the arm on every path.
 //!
 //! **Closed per group.** When `check_group` has checked every body, the group's calls close to an answer through the shared [`decide`], beside the one the shared walk gave before any was checked: a group that walk shows to end and whose typed calls do not close to a descent is refused (`Certifier::close_group`). So a group whose members unfold past its check is one both show to end.
 
@@ -818,7 +818,7 @@ impl Certifier<'_> {
         }
     }
 
-    /// What an arm that scrutinizes `scrutinee` at `value`, opening `binders`, establishes, within its bracket: the scrutinee, where it is a binder, stands for `value`, the arm's own spelling of the case, and where it is an expression, each of `binders` stands below the expression's value ([`SizeContext::enter_below`]).
+    /// What an arm that scrutinizes `scrutinee` at `value`, opening `binders`, establishes, within its bracket: the scrutinee, where it is a binder, stands for `value`, the arm's own spelling of the case, and where it is an expression, each of `binders` stands below the parameters the expression is at most ([`SizeContext::enter_below`]).
     ///
     /// Nothing the arm's index inversion solved enters the size order, for the reason [`refined_by_arm`] states; what it solves still specializes the arm for typing, which `bind_solutions` binds.
     ///
@@ -834,15 +834,17 @@ impl Certifier<'_> {
         }
         match refined_by_arm(scrutinee) {
             Some(binder) => self.refine_size(&binder, value),
-            None if binders.is_empty() => Ok(()),
             None => self.below_size(scrutinee, binders),
         }
     }
 
-    /// Within the current bracket, each of `binders` stands below the value the expression `scrutinee` reads at, as [`Certifier::enter_size`] enters a refinement.
+    /// Within the current bracket, each of `binders` stands below every parameter the part being checked has bound so far that the expression `scrutinee` is at most, as [`Certifier::enter_size`] enters a refinement.
     fn below_size(&mut self, scrutinee: &Term, binders: &[Free]) -> Result<(), Error> {
+        let Some((_, params)) = self.frame().caller.clone() else {
+            return Ok(());
+        };
         let mut context = mem::take(&mut self.calls.context);
-        let entered = context.enter_below(self, scrutinee, binders);
+        let entered = context.enter_below(self, &params, scrutinee, binders);
         self.calls.context = context;
         entered
     }

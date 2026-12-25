@@ -267,6 +267,79 @@ fn a_case_on_a_field_takes_apart_what_is_below_the_record() {
     });
 }
 
+// The parts of a case on an expression stay below what the expression was read off, whichever an arm inside takes apart: `first` and `rest`, of a case on `n.kids`, are below `n` where a match on `rest` follows, so `visit` and `all` descend together, and a type counts by them. The refusal has `all` call itself at the whole list it was handed.
+#[test]
+fn a_part_of_a_case_on_a_field_stays_below_the_record_past_a_match_on_the_part() {
+    let counted = "let _two: Eq()(visit(Node { kids = [leaf, leaf] }), 2) = Eq/refl();";
+
+    control(
+        r#"
+        use /std/{Nat, List, Eq}
+
+        struct Node: pub Type { kids: List(Node) }
+
+        let visit(n: Node) -> Nat =>
+            match n.kids
+            | [] => 1
+            | [first, ..rest] =>
+                match rest | [] => visit(first) | [_, .._] => visit(first) + all(rest) end
+            end;
+        let all(kids: List(Node)) -> Nat =>
+            match kids | [] => 0 | [first, ..rest] => all(rest) + visit(first) end;
+
+        let leaf: Node = Node { kids = [] };
+        let _two: Eq()(visit(Node { kids = [leaf, leaf] }), 2) = Eq/refl();
+
+        let Small(n: Node) -> /std/Bool/True =>
+            match visit(n) == 0 | true => /std/Bool/True/qed() | false => /std/Bool/True/qed() end;
+
+        /std/print(Nat/to_str(visit(Node { kids = [leaf, leaf, leaf] })))
+        "#,
+        b"3",
+    )
+    .refused(&[
+        (counted, ""),
+        ("all(rest) + visit(first)", "all(kids) + visit(first)"),
+    ])
+    .by_elaborator_in("/Small", |error| {
+        matches!(error, curios_elab::Error::PartialInErasedPosition { .. })
+    })
+    .by_certifier_in("/Small", |error| {
+        matches!(error, curios_cert::Error::NotTotal { .. })
+    });
+}
+
+// The same past a match on the parameter: `k`, of a case on `a - 1`, is below `a` where a match on `a` follows, so `go` descends on it. The refusals hand `go` `a` itself where `k` stood, and `k` where the second parameter stands, which `k` is no part of: `go(3, 1)` is then `go(3, 1)` again.
+#[test]
+fn a_part_of_a_case_on_a_decrease_stays_below_the_parameter_past_a_match_on_it() {
+    let descends = control(
+        r#"
+        use /std/{Nat}
+        use /std/Bool/{True}
+
+        let go(a: Nat, b: Nat) -> True =>
+            match a - 1
+            | 0 => True/qed()
+            | k + 1 => match a | 0 => True/qed() | _ + 1 => go(k, b) end
+            end;
+
+        /std/print("ok")
+        "#,
+        b"ok",
+    );
+
+    for call in ["go(a, b)", "go(a, k)"] {
+        descends
+            .refused(&[("go(k, b)", call)])
+            .by_elaborator_in("/go", |error| {
+                matches!(error, curios_elab::Error::PartialInErasedPosition { .. })
+            })
+            .by_certifier_in("/go", |error| {
+                matches!(error, curios_cert::Error::NotTotal { .. })
+            });
+    }
+}
+
 // A structure that holds itself through its fields alone has no finite value, and a field of one reads strictly below it, so a recursion on its fields descends without end on the open value a type is reduced under: `F(x) = F(x.next)` over `struct S { next: S }` unfolds `x.next.next…` wherever `F(x)` stands in a type, until the budget refuses it. It is refused where it is declared, in each way a path back through fields alone is spelled: a field of its own type, a component of a tuple, a parameter another structure holds at a field, and its own declaration at arguments its field grows, which the walk meets on its first step. The control holds itself through a family at each of those places, and through a list beside them, and stands; the certifier's twin is `recheck::positivity_tests`'s test of this name.
 #[test]
 fn a_record_holding_itself_through_fields_alone_is_refused() {

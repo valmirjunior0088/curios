@@ -231,6 +231,41 @@ fn a_case_on_a_field_takes_apart_what_is_below_the_record() {
     ));
 }
 
+/// A part of a case on an expression stays below the parameter the expression is at most, whichever of the two an arm inside takes apart: `pred`, of a case on `n - 1`, is below `n` under a later match on `n` and under one on `pred`, whose own part is below it in turn. A call at `n` itself descends on nothing under the same arms, and neither does one at the part of a case on `n + 1`, which is `n`.
+#[test]
+fn a_part_of_a_case_on_an_expression_stays_below_past_a_later_arm() {
+    let body = |first: &str, second: &str, call: &str| {
+        let later = fill!(
+            "#{goal = Type} match ${second} | 0 => #NatType | inner + 1 => ${call} end",
+            second,
+            call
+        );
+
+        group(&split(first, &later))
+    };
+
+    for (second, call) in [
+        ("n", "/f(pred)"),
+        ("pred", "/f(pred)"),
+        ("pred", "/f(inner)"),
+    ] {
+        let group = body("#NatSub(n, 1)", second, call);
+
+        assert!(checked(&mut certifier(), &group).is_ok(), "{group}");
+    }
+    for (first, call) in [("#NatSub(n, 1)", "/f(n)"), ("#NatAdd(n, 1)", "/f(pred)")] {
+        let group = body(first, "n", call);
+
+        assert!(
+            matches!(
+                checked(&mut certifier(), &group),
+                Err(Error::NotDescending { .. }),
+            ),
+            "{group}"
+        );
+    }
+}
+
 /// A call's argument is read as it is written, and no equation an arm assumes answers it: under the arm where `n` is not zero, an arm on `n - 1` assumes it is `pred + 1`, and the call on `id(n - 1)`, which the size order unfolds, is below `n` there as it is outside.
 #[test]
 fn a_call_is_read_with_no_equation_an_arm_assumes() {

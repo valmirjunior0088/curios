@@ -968,30 +968,24 @@ impl<D: Driver> Walk<'_, D> {
         Ok(())
     }
 
-    /// What an arm whose case opens `binders` refines: the binder its scrutinee is, to the case's `shape`, or where the scrutinee `head` is an expression, each of `binders` to below the expression's value ([`below_scrutinee`]), read in the arm's own call.
-    fn arm_refines(
+    /// Walk `body`, an arm whose case opens `binders`, under what the case establishes: the binder its scrutinee is stands at the case's `shape`, and where the scrutinee `head` is an expression, each of `binders` stands below it ([`SizeContext::enter_below`]), read in the arm's own call. On a proposition `payloads` are the case's payloads too.
+    fn walk_case(
         &mut self,
         head: &Term,
         scrutinee: Option<Free>,
         shape: Shape,
         binders: &[Free],
-    ) -> Result<Vec<(Free, Shape)>, D::Error> {
-        if let Some(scrutinee) = scrutinee {
-            return Ok(vec![(scrutinee, shape)]);
+        payloads: Vec<Free>,
+        body: &Term,
+    ) -> Result<(), D::Error> {
+        if scrutinee.is_some() {
+            return self.scoped(refine(scrutinee, shape), None, payloads, body);
         }
-        if binders.is_empty() {
-            return Ok(Vec::new());
-        }
-        let below = below_scrutinee(&self.grader().shape_of(head)?);
-
-        Ok(below
-            .map(|below| {
-                binders
-                    .iter()
-                    .map(|binder| (*binder, below.clone()))
-                    .collect()
-            })
-            .unwrap_or_default())
+        self.context
+            .enter_below(self.driver, self.params, head, binders)?;
+        self.scoped(None, None, payloads, body)?;
+        self.context.exit();
+        Ok(())
     }
 
     /// Walk each of `terms`, in order.
@@ -1135,12 +1129,11 @@ impl<D: Driver> Walk<'_, D> {
                         Tag::Variant(tag.clone()),
                         binders.iter().map(|b| Shape::Atom(*b)),
                     );
-                    let refines = self.arm_refines(head, scrutinee, shape, &binders)?;
                     let payloads = match proposition {
-                        true => binders,
+                        true => binders.clone(),
                         false => Vec::new(),
                     };
-                    self.scoped(refines, None, payloads, &body)?;
+                    self.walk_case(head, scrutinee, shape, &binders, payloads, &body)?;
                 }
                 if let Some(default) = default {
                     self.walk_term(default)?;
@@ -1164,8 +1157,7 @@ impl<D: Driver> Walk<'_, D> {
                         let (binders, body) = self.open_one(cons_case);
                         let shape =
                             Shape::unary_run(Natural::from(1usize), Shape::Atom(binders[0]));
-                        let refines = self.arm_refines(head, scrutinee, shape, &binders)?;
-                        self.scoped(refines, None, Vec::new(), &body)?;
+                        self.walk_case(head, scrutinee, shape, &binders, Vec::new(), &body)?;
                     }
                 }
                 Carrier::Bytes {
@@ -1223,8 +1215,7 @@ impl<D: Driver> Walk<'_, D> {
             vec![Shape::Atom(binders[0])],
             Shape::Atom(binders[1]),
         );
-        let refines = self.arm_refines(head, scrutinee, shape, &binders)?;
-        self.scoped(refines, None, Vec::new(), &body)
+        self.walk_case(head, scrutinee, shape, &binders, Vec::new(), &body)
     }
 
     fn step(&mut self, term: &Term) -> Result<(), D::Error> {

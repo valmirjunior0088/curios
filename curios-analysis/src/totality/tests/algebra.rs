@@ -167,3 +167,43 @@ fn an_arithmetic_claim_is_inert_in_the_constructor_order() {
         assert!(!claim.proper_subterm_of(&run));
     }
 }
+
+#[test]
+fn a_part_of_a_case_on_an_expression_stays_below_past_a_later_arm() {
+    // A case on `n - 1` opens `k`, below `n`, and an arm inside takes apart the parameter, a match on `n` again, or the part, a match on `k`: `k` is below `n` under either, the claim being of the two values and of no shape either stands at. Past the arm that opened `k` nothing says it, and a case on `n + 1` says it nowhere.
+    let n = Free::local(1, Some("n"));
+    let k = Free::local(2, Some("k"));
+    let inner = Free::local(3, Some("inner"));
+    let one = || Term::intrinsic(Intrinsic::Nat(Nat::new(1usize)));
+    let less = Term::intrinsic(Intrinsic::nat_sub(Term::free_var(&n), one()));
+    let more = Term::intrinsic(Intrinsic::nat_add(Term::free_var(&n), one()));
+    let part = |context: &SizeContext| {
+        let argument = Term::free_var(&k);
+        let Ok(call) = grade(
+            &mut Unreducing::default(),
+            context,
+            0,
+            &[n],
+            0,
+            1,
+            slice::from_ref(&argument),
+        );
+        call.matrix.entry(0, 0)
+    };
+
+    for (scrutinee, size) in [(less, LESS), (more, NONE)] {
+        for apart in [n, k] {
+            let mut context = SizeContext::default();
+            let Ok(()) = context.enter_below(&mut Unreducing::default(), &[n], &scrutinee, &[k]);
+            assert_eq!(part(&context), size);
+
+            let successor = Shape::unary_run(Natural::from(1usize), Shape::Atom(inner));
+            context.open(Some((apart, successor)), None, Vec::new());
+            assert_eq!(part(&context), size);
+
+            context.exit();
+            context.exit();
+            assert_eq!(part(&context), NONE);
+        }
+    }
+}

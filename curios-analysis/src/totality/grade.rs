@@ -12,10 +12,13 @@ use {
     },
     curios_num::Natural,
     curios_tracing::profile,
-    std::collections::{BTreeMap, BTreeSet, HashMap},
+    std::{
+        collections::{BTreeMap, BTreeSet, HashMap},
+        slice,
+    },
 };
 
-/// How a binder stands to the parameters of the member whose body holds it, each parameter it is graded against beside the relation it bears to it: what a summary hands a lambda's binder ([`binder_bounds`]).
+/// How a binder stands to the parameters of the member whose body holds it, each parameter it is graded against beside the relation it bears to it: what a summary hands a lambda's binder ([`binder_bounds`]), and what a case on an expression opens each of its parts at ([`SizeContext::enter_below`]).
 pub type Standing = Vec<(Free, Size)>;
 
 /// How deep a refinement chain may be expanded.
@@ -23,7 +26,7 @@ pub type Standing = Vec<(Free, Size)>;
 /// Each nested `match` on a binder introduced by an outer arm adds one level, so this is generous. It exists only so a pathological or cyclic refinement map cannot loop.
 pub const EXPAND_FUEL: usize = 16;
 
-/// The binder an arm refines for the size order, read off its scrutinee: the arm's case stands for what a binder scrutinee is within the arm. Where the scrutinee is an expression no binder stands for the case, and the case's own binders stand below the expression's value instead (`below_scrutinee`).
+/// The binder an arm refines for the size order, read off its scrutinee: the arm's case stands for what a binder scrutinee is within the arm. Where the scrutinee is an expression no binder stands for the case, and the case's own binders stand below the expression instead ([`SizeContext::enter_below`]).
 ///
 /// **An index inversion's solutions are no part of it.** A solution is an equation conversion concluded — [`solve_indices`](crate::solve_indices) is the one analysis that borrows a driver's conversion — and at a `Prop`-sorted type conversion is proof irrelevance, which every proof of a proposition satisfies. A target holding a proposition's constructor is therefore one spelling of the scrutinee among all of them, and a payload read below the binder through it grades below a value no reduction took apart. The size order reads what reduction took apart and nothing conversion concluded, which is the line [`Driver::force`] already draws by reducing plainly.
 ///
@@ -69,18 +72,7 @@ fn written_layer(carrier: FreeMonoid, carriers: Carriers, term: &Term) -> Option
     }
 }
 
-/// The shape each binder an arm opens stands at where its scrutinee is an expression, the expression read as `scrutinee`: strictly below the value the expression reads at or below, a case's binders being its value's children. `None` where the expression reads at or below no value a call is measured against, and the binders stand for nothing.
-///
-/// A case of an expression takes apart the expression's value as a case of a binder takes apart the binder's, so its binders stand below that value as a binder's payloads stand below the binder: a payload of a case on `x.next` is below `x`. The expression is read as a graded call reads its arguments, so nothing an index inversion concluded enters through it.
-pub fn below_scrutinee(scrutinee: &Shape) -> Option<Shape> {
-    match scrutinee {
-        Shape::Atom(_) => Some(Shape::smaller(scrutinee.clone())),
-        Shape::Smaller(below) | Shape::AtMost(below) => Some(Shape::Smaller(below.clone())),
-        Shape::Node(..) | Shape::UnaryRun { .. } | Shape::ElemRun { .. } | Shape::Opaque => None,
-    }
-}
-
-/// What the arms enclosing a position have established about the binders in scope: what each has been refined to, which are known nonzero, which boolean arms enclose it, and which are constructor payloads.
+/// What the arms enclosing a position have established about the binders in scope: what each has been refined to, which are known nonzero, which boolean arms enclose it, which are constructor payloads, and how some stand to the caller's parameters.
 ///
 /// Built by whichever walk reaches the position — entered on the way into an arm and left on the way out, so knowledge never escapes the branch that established it — and read by [`grade`] at each call.
 #[derive(Default)]
@@ -97,7 +89,7 @@ pub struct SizeContext {
     ///
     /// An application whose head is one of these reads as the payload itself, which is what grades `below(y, r)` below the `intro(x, below)` an arm refined the scrutinee to. A head bound anywhere else — a parameter, a lambda binder, a payload of a datum, which general recursion may have built — is not in the set and reads as any other application does.
     payloads: BTreeSet<Free>,
-    /// The binders of a lambda a call hands a parameter its callee applies as a summary states ([`Applications`](curios_core::Applications)), each with how it stands to the caller's parameters it was graded against: what an application of the parameter hands it, wherever the callee applies it.
+    /// The binders whose standing to the caller's parameters is a claim and no shape, each with the parameters it was graded against: a lambda's, where a call hands the lambda a parameter its callee applies as a summary states ([`Applications`](curios_core::Applications)), which is what an application of the parameter hands it, wherever the callee applies it; and the parts of a case on an expression ([`SizeContext::enter_below`]).
     assumed: BTreeMap<Free, Standing>,
     /// One entry per scope [`SizeContext::enter`] has opened and [`SizeContext::exit`] has yet to close.
     scopes: Vec<Undo>,
@@ -160,23 +152,32 @@ impl SizeContext {
         Ok(())
     }
 
-    /// Enter an arm whose scrutinee is an expression: each of `binders`, the case's own, stands below the value `scrutinee` reads at or below (`below_scrutinee`), `scrutinee` read against the context as it stands before the arm. A read the budget refuses opens nothing, as [`SizeContext::enter`]'s does.
+    /// Enter an arm whose scrutinee is an expression: each of `binders`, the case's own, stands strictly below every one of `params`, the caller's, that `scrutinee` is at most, `scrutinee` graded as an argument is ([`grade`]) against the context as it stands before the arm.
+    ///
+    /// A case of an expression takes apart the expression's value as a case of a binder takes apart the binder's, so its binders stand below that value as a binder's payloads stand below the binder: a payload of a case on `x.next` is below `x`. The expression is read as a graded call reads its arguments, so nothing an index inversion concluded enters through it.
+    ///
+    /// **A claim about two values, and no shape of either.** An arm inside takes a part apart, `match rest` under a case on `n.kids`, or the parameter, `match n` under a case on `n - 1`, and gives the binder it refines another shape; the values are the ones they were, so the claim stands until this scope is left. Kept as the shape of the part, the first would take its place, and the second would leave it below a value the parameter no longer reads as.
+    ///
+    /// A read the budget refuses opens nothing, as [`SizeContext::enter`]'s does.
     pub fn enter_below<D: Driver>(
         &mut self,
         driver: &mut D,
+        params: &[Free],
         scrutinee: &Term,
         binders: &[Free],
     ) -> Result<(), D::Error> {
-        let shape = Grader::new(driver, self).shape_of(scrutinee)?;
-        let refines = below_scrutinee(&shape)
-            .map(|below| {
-                binders
-                    .iter()
-                    .map(|binder| (*binder, below.clone()))
-                    .collect::<Vec<_>>()
-            })
-            .unwrap_or_default();
-        self.open(refines, None, Vec::new());
+        let mut below = CallMatrix::unknown(params.len(), binders.len());
+        if !binders.is_empty() {
+            let stands = grade(driver, self, 0, params, 0, 1, slice::from_ref(scrutinee))?.matrix;
+            for row in 0..params.len() {
+                let size = Size::Less.compose(stands.entry(row, 0));
+                for column in 0..binders.len() {
+                    below.set(row, column, size);
+                }
+            }
+        }
+        self.assume(binder_bounds(&[below], params, binders));
+
         Ok(())
     }
 
@@ -220,7 +221,7 @@ impl SizeContext {
         });
     }
 
-    /// Open a scope in which each of `bounds`' binders stands to the caller's parameters as it states ([`binder_bounds`]): the body of a lambda handed where its callee applies it.
+    /// Open a scope in which each of `bounds`' binders stands to the caller's parameters as it states ([`binder_bounds`]): the body of a lambda handed where its callee applies it, or an arm of a case on an expression ([`SizeContext::enter_below`]).
     pub fn assume(&mut self, bounds: Vec<(Free, Standing)>) {
         let assumed = bounds
             .into_iter()
@@ -301,7 +302,7 @@ pub fn grade<D: Driver>(
         .iter()
         .map(|param| grader.expand(param, EXPAND_FUEL))
         .collect::<Vec<_>>();
-    // A binder a summary bounds is graded against as a parameter is, and what an argument is of it composes with where it stands to the caller's: `f(c)` with `c` below `t` is below `t`, and so is a payload an arm takes `c` apart into.
+    // A binder a summary or a case on an expression bounds is graded against as a parameter is, and what an argument is of it composes with where it stands to the caller's: `f(c)` with `c` below `t` is below `t`, and so is a payload an arm takes `c` apart into.
     let bounded = context
         .assumed
         .iter()
@@ -674,9 +675,8 @@ impl<'a, D: Driver> Grader<'a, D> {
         // With room to recurse: a shape is as deep as the value it was read off.
         recurse(|| match shape {
             Shape::Atom(var) => self.expand(var, fuel),
-            // Left as read: the value each holds was read where its operand stood, and a refinement made since is no part of that claim.
-            Shape::Smaller(_) | Shape::AtMost(_) => shape.clone(),
-            Shape::Opaque => Shape::Opaque,
+            // No binder is refined to a claim: an arm refines one to its case, a constructor over the arm's own binders.
+            Shape::Smaller(_) | Shape::AtMost(_) | Shape::Opaque => shape.clone(),
             Shape::Node(tag, kids) => Shape::node(
                 tag.clone(),
                 kids.iter().map(|kid| self.expand_shape(kid, fuel)),
@@ -759,10 +759,11 @@ impl<'a, D: Driver> Grader<'a, D> {
             ) => self.monoid_shape(FreeMonoid::List, term)?,
 
             // An element a list read hands out is one of the list's, below it as a case of the list hands one out; read out of a list literal it is whichever element the index picks, which nothing here reads.
-            Subterm::Intrinsic(Intrinsic::ListGet { list, .. }) => {
-                let list = self.shape_of(list)?;
-                below_scrutinee(&list).unwrap_or(Shape::Opaque)
-            }
+            Subterm::Intrinsic(Intrinsic::ListGet { list, .. }) => match self.shape_of(list)? {
+                atom @ Shape::Atom(_) => Shape::smaller(atom),
+                Shape::Smaller(below) => Shape::Smaller(below),
+                _ => Shape::Opaque,
+            },
 
             // Arithmetic descent. Both operations are monotone and floor-like on Core's unbounded `Nat` — `NatDiv` folds through `Natural` division and `NatSub` truncates at zero — so each is below its left operand whenever that operand is nonzero.
             Subterm::Intrinsic(Intrinsic::NatDiv {
