@@ -18,15 +18,17 @@ use {
     curios_analysis::{Invert, scrutinee_solution, wholly_pinned},
     curios_common::Plicity,
     curios_core::{
-        Advance, Atom, Build, Carrier, Cases, Entry, Exhaustion, Free, Global, InductArm,
-        InductDecl, InductType, Intrinsic, IntrinsicHead, Keys, Many, Match, Nat, One, Quality,
-        Scope, StructType, Subterm, Telescope, Term, Two, Universes, goal_at,
+        Advance, Atom, Build, Carrier, Cases, Entry, Exhaustion, Free, FreeMonoid, Global,
+        InductArm, InductDecl, InductType, Instance, Intrinsic, IntrinsicHead, Keys, Layer, Many,
+        Match, Nat, One, Quality, Scope, StructType, Subterm, Telescope, Term, Two, Universes,
+        goal_at,
     },
     curios_num::{Binary, Natural},
     curios_surface::{Lowered, Node, WrittenPlace, embed},
     std::{
         collections::{HashMap, HashSet},
         rc::Rc,
+        slice,
     },
 };
 
@@ -242,6 +244,62 @@ fn open_arm(context: &mut Context, head: &Term, value: &Term) -> Result<(), Erro
     refine_case(context, head, value, &[])
 }
 
+/// The parts a scrutinee is known to hold where its match stands, by the binders of the arm that takes it: `apart` reads them off `head` as the certifier is handed it, a local among them as what an arm around the match solved it to, and nothing is reduced. Such a match is its arm at the parts, which is what reduction makes of it whatever the other arms say, so the arm's names say of the parts what the parts say of themselves.
+///
+/// `None` where nothing is known, and where a part does not stand for itself ([`stands_for_itself`]). `None` as well where the case holds no part, `false` or `[]`: the arm takes the match's place for its names alone, which the certifier would type as variables of their own, and one that names nothing is typed alike in its match.
+fn known_parts(
+    context: &Context,
+    head: &Term,
+    apart: impl FnOnce(&Term) -> Option<Vec<Term>>,
+) -> Option<Vec<Term>> {
+    let parts = apart(&context.certifier_spelling(head))?;
+
+    (!parts.is_empty() && parts.iter().all(stands_for_itself)).then_some(parts)
+}
+
+/// Whether `part` may stand wherever an arm's name for it stood: a variable no arm around it solved, which a later match solves in the name's place, or a literal, which reading computes nothing of. An expression may not: over `pack(n: Nat, v: Vect(n))`, `n` read as `f(k)` is no variable a match on `v` solves, and what is written once would be computed at each place that reads it.
+fn stands_for_itself(part: &Term) -> bool {
+    match &**part {
+        Subterm::Var(var) => var.as_free().is_some(),
+        Subterm::Intrinsic(
+            Intrinsic::Bool(_)
+            | Intrinsic::Int(_)
+            | Intrinsic::Flt(_)
+            | Intrinsic::Byte(_)
+            | Intrinsic::Bytes(_),
+        ) => true,
+        Subterm::Intrinsic(Intrinsic::Nat(nat)) => nat.to_natural().is_some(),
+        _ => false,
+    }
+}
+
+/// Read each of `labels`, the binders of the arm a known scrutinee takes, as its part among `parts` ([`known_parts`]), in the arm's frame once it is open. A name the arm's index equations solved is left, and so is one a part was solved to, which is that part already.
+fn name_parts(context: &mut Context, labels: &[Free], parts: &[Term]) {
+    let named = labels
+        .iter()
+        .zip(parts)
+        .filter_map(|(label, part)| {
+            let name = Term::free_var(label);
+            let part = context.certifier_spelling(part);
+            let open = context.certifier_spelling(&name) == name;
+
+            (open && part != name).then_some((*label, part))
+        })
+        .collect::<Vec<_>>();
+    context.refine_solved(&named);
+}
+
+/// `body`, the arm typed under `labels`, at the parts its scrutinee is known to hold: what the match is rebuilt as.
+fn at_parts(body: &Term, labels: &[Free], parts: &[Term]) -> Term {
+    let named = labels
+        .iter()
+        .copied()
+        .zip(parts.iter().cloned())
+        .collect::<Vec<_>>();
+
+    body.substitute(&named)
+}
+
 /// The arm at `value` of a match on `head`, in a frame of its own: `body` opens it and answers it, and says in the reason it is handed where the scrutinee's indices rule the arm out. An error is reported as one in a dead arm where something says the arm is never taken. The arm's own guard is asked once the frame has closed, since the arm's equation answers for the guard inside it ([`refuted_guard`]); a guard around the arm is asked before, since what contradicts that one is what the arm solved ([`contradicted_guard`]).
 fn in_arm<R>(
     context: &mut Context,
@@ -380,6 +438,8 @@ pub struct NatSplit {
     head: Term,
     stands: Term,
     goal: Term,
+    /// The predecessor the scrutinee is known to be one past ([`known_parts`]).
+    known: Option<Vec<Term>>,
 }
 
 impl NatSplit {
@@ -394,7 +454,28 @@ impl NatSplit {
 
         let goal = resolve_goal(context, goal, mode)?;
 
-        Ok(Self { head, stands, goal })
+        let known = known_parts(context, &head, Self::predecessor);
+
+        Ok(Self {
+            known,
+            head,
+            stands,
+            goal,
+        })
+    }
+
+    /// What `natural` is one past, as it stands: a literal's predecessor, or what an arm's case adds one to.
+    fn predecessor(natural: &Term) -> Option<Vec<Term>> {
+        let predecessor = match &**natural {
+            Subterm::Intrinsic(Intrinsic::NatAdd(predecessor, one))
+                if Nat::peel_succ(one).is_some_and(|rest| Nat::is_zero(&rest)) =>
+            {
+                predecessor.clone()
+            }
+            _ => Nat::peel_succ(natural)?,
+        };
+
+        Some(vec![predecessor])
     }
 
     /// The value of the case `0`.
@@ -438,7 +519,13 @@ impl NatSplit {
             &self.goal,
             &value,
             &[(predecessor, &natural)],
-            body,
+            |context, expected| {
+                if let Some(parts) = &self.known {
+                    name_parts(context, slice::from_ref(predecessor), parts);
+                }
+
+                body(context, expected)
+            },
         )
     }
 
@@ -447,9 +534,13 @@ impl NatSplit {
         self.goal.clone()
     }
 
-    /// The match over the two arms, the second closed over the binder it was entered under.
+    /// The match over the two arms, the second closed over the binder it was entered under, or the second at the predecessor the scrutinee is known by.
     pub fn rebuild(&self, zero: Term, predecessor: &Free, successor: Term) -> (Term, Term) {
         let result_type = self.goal.clone();
+        if let Some(parts) = &self.known {
+            let taken = at_parts(&successor, slice::from_ref(predecessor), parts);
+            return (taken, result_type);
+        }
         let rebuilt = Subterm::Match(Match {
             head: self.stands.clone(),
             goal: self.goal.clone(),
@@ -527,6 +618,8 @@ pub struct SequenceSplit {
     head_type: Term,
     atoms: Atoms,
     goal: Term,
+    /// The first element and what follows it, where the scrutinee is known to hold them ([`known_parts`]).
+    known: Option<Vec<Term>>,
 }
 
 impl SequenceSplit {
@@ -581,7 +674,18 @@ impl SequenceSplit {
         };
         let goal = resolve_goal(context, goal, mode)?;
 
+        let known = known_parts(context, &head, |sequence| {
+            match FreeMonoid::List.uncons((**sequence).clone()) {
+                Layer::Cons {
+                    head: Some(first),
+                    tail,
+                } => Some(vec![first, tail]),
+                _ => None,
+            }
+        });
+
         Ok(Self {
+            known,
             head,
             stands,
             head_type,
@@ -665,7 +769,13 @@ impl SequenceSplit {
             &self.goal,
             &value,
             &[(atom, &atom_type), (tail, &self.head_type)],
-            body,
+            |context, expected| {
+                if let Some(parts) = &self.known {
+                    name_parts(context, binders, parts);
+                }
+
+                body(context, expected)
+            },
         )
     }
 
@@ -674,9 +784,13 @@ impl SequenceSplit {
         self.goal.clone()
     }
 
-    /// The match over the two arms, the second closed over the binders it was entered under.
-    pub fn rebuild(&self, empty: Term, [atom, tail]: &[Free; 2], cons: Term) -> (Term, Term) {
+    /// The match over the two arms, the second closed over the binders it was entered under, or the second at the parts the scrutinee is known to hold.
+    pub fn rebuild(&self, empty: Term, binders: &[Free; 2], cons: Term) -> (Term, Term) {
         let result_type = self.goal.clone();
+        if let Some(parts) = &self.known {
+            return (at_parts(&cons, binders, parts), result_type);
+        }
+        let [atom, tail] = binders;
         let cons_case = Scope::close(Two, &[atom, tail], cons);
         let carrier = match &self.atoms {
             Atoms::List { element } => Carrier::List {
@@ -1148,6 +1262,8 @@ pub struct NominalSplit {
     proposition: bool,
     /// Whether it is one whose one constructor has every payload pinned: the only kind a match may take into data once it has an arm, and the kind whose arms are written over what their equations state.
     pinned: bool,
+    /// The constructor the scrutinee is known to be a value of, with the parts it holds ([`NominalSplit::known_case`]).
+    known: Option<(Atom, Vec<Term>)>,
     /// The function the match is written as the body of, where it is ([`NominalSplit::written_as_a_function`]).
     convoy: Option<Convoy>,
 }
@@ -1209,7 +1325,7 @@ impl NominalSplit {
         let proposition = is_prop(context, &head_type)?;
         let pinned = proposition && singleton_eliminable(context, &name, &universes, &params)?;
 
-        Ok(Self {
+        let mut split = Self {
             head,
             stands,
             head_type,
@@ -1220,8 +1336,47 @@ impl NominalSplit {
             goal,
             proposition,
             pinned,
+            known: None,
             convoy: None,
-        })
+        };
+        split.known = split.known_case(context)?;
+
+        Ok(split)
+    }
+
+    /// The constructor the scrutinee is a value of where its match stands, with the parts it holds ([`known_parts`]): one an arm around the match solved it to, or a call of it written out. A call is told by its name, so no other function's body is read to learn that it builds nothing. `None` for a proposition, whose constructors no program tells apart.
+    fn known_case(&self, context: &Context) -> Result<Option<(Atom, Vec<Term>)>, Error> {
+        if self.proposition {
+            return Ok(None);
+        }
+        let spelled = context.certifier_spelling(&self.head);
+        let tag = match &*spelled {
+            Subterm::Variant(variant) => Some(variant.tag.clone()),
+            Subterm::Apply(apply) => match &*apply.head {
+                Subterm::Instance(Instance { name, .. }) => self
+                    .family(context)
+                    .constructor_order()
+                    .find(|tag| self.constructor(tag).as_ref() == Some(name))
+                    .cloned(),
+                _ => None,
+            },
+            _ => None,
+        };
+        let Some(tag) = tag else {
+            return Ok(None);
+        };
+        let arity = self.payload(context, &tag)?.len();
+        let parts = known_parts(context, &spelled, |value| match &**value {
+            Subterm::Variant(variant) => Some(variant.payload.clone()),
+            // A constructor takes its family's parameters ahead of its payload.
+            Subterm::Apply(apply) => {
+                let parameters = apply.arguments.len().checked_sub(arity)?;
+                Some(apply.params().skip(parameters).cloned().collect())
+            }
+            _ => None,
+        });
+
+        Ok(parts.map(|parts| (tag, parts)))
     }
 
     /// This match written as the body of a function of its equation's right side, where its goal names one its case leaves standing ([`Convoy::of`]), so that its arm reads that side as the left.
@@ -1492,6 +1647,12 @@ impl NominalSplit {
                 *ruled_out = Some(context.rule_out_arm(case, scrutinee));
             }
 
+            if let Some((known, parts)) = &self.known
+                && known == tag
+            {
+                name_parts(context, labels, parts);
+            }
+
             // The goal at this case: the case's targets and value substituted for its variable indices and scrutinee.
             let expected = goal_at(&goal, &head, &actual_indices, &ix_c, &ctor_val);
             // What the equations hold each payload binder to, kept for the arm that is rebuilt below.
@@ -1540,6 +1701,14 @@ impl NominalSplit {
     ) -> Result<(Term, Term), Error> {
         if undecided && !hold_prop(context, &self.goal, term.extent())? {
             return Err(eliminated_into_data(context, &self.name, &self.goal));
+        }
+
+        // A known scrutinee takes its arm whatever the others say, so the match is that arm at the parts it holds.
+        if let Some((known, parts)) = &self.known
+            && let Some((_, arm)) = cases.iter().find(|(tag, _)| tag == known)
+        {
+            let taken = arm.open(&parts.iter().collect::<Vec<_>>());
+            return Ok((taken, self.goal.clone()));
         }
 
         // A match with one arm over a proposition whose indices pin its payload states the instance it eliminates: reduction fires it on that instance and reads no binder's type, so what it is moves with the term and with nothing else.

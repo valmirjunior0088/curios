@@ -45,8 +45,8 @@ fn inductive_match_missing_arm_without_default_is_rejected() {
     assert!(elaborate(&mut context, &embed(&term), Mode::Infer).is_err());
 }
 
-// induct Tagged : Type | tag(@n : Nat, x : Nat) end — a hidden payload ahead of a plain one, the least telescope an arm's binders are aligned against.
-fn register_tagged(context: &mut Context) {
+// induct Tagged : Type | tag(@n : Nat, x : Nat) end — a hidden payload ahead of a plain one, the least telescope an arm's binders are aligned against — and a variable of it, the scrutinee: a match on a value written out would be the arm it takes.
+fn register_tagged(context: &mut Context) -> Free {
     let hidden = context.fresh(Some("n"));
     let plain = context.fresh(Some("x"));
     context
@@ -70,18 +70,20 @@ fn register_tagged(context: &mut Context) {
             ),
         )
         .unwrap();
+    let tagged = context.fresh(Some("t"));
+    context.assume(
+        &tagged,
+        &Term::induct_type(nominal("Tagged"), Vec::<Term>::new(), Vec::<Term>::new()),
+    );
+
+    tagged
 }
 
-// `#{goal = Nat, cases = {family = /Tagged}} match tag(3, 5) | tag(<binders>) => <body> end`, the arm's binders under the marks written.
-fn match_tagged(binders: &[(Plicity, &Free)], body: Term) -> Term {
+// `#{goal = Nat, cases = {family = /Tagged}} match <tagged> | tag(<binders>) => <body> end`, the arm's binders under the marks written.
+fn match_tagged(tagged: &Free, binders: &[(Plicity, &Free)], body: Term) -> Term {
     let names = binders.iter().map(|(_, name)| *name).collect::<Vec<_>>();
     Subterm::Match(Match {
-        head: Term::variant(
-            nominal("Tagged"),
-            Vec::<Term>::new(),
-            "tag",
-            [nat_lit(3), nat_lit(5)],
-        ),
+        head: Term::free_var(tagged),
         goal: nat(),
         cases: Cases::Induct {
             family: nominal("Tagged"),
@@ -115,9 +117,9 @@ fn arm_marks(term: &Term) -> Vec<Plicity> {
 #[test]
 fn an_arm_leaves_a_hidden_payload_out() {
     let mut context = context();
-    register_tagged(&mut context);
+    let tagged = register_tagged(&mut context);
     let x = context.fresh(Some("x"));
-    let term = match_tagged(&[(Plicity::Explicit, &x)], Term::free_var(&x));
+    let term = match_tagged(&tagged, &[(Plicity::Explicit, &x)], Term::free_var(&x));
 
     let (elaborated, type_) = elaborate(&mut context, &embed(&term), Mode::Infer).unwrap();
     assert_eq!(type_, nat());
@@ -134,10 +136,11 @@ fn an_arm_leaves_a_hidden_payload_out() {
 #[test]
 fn an_arm_names_a_hidden_payload_under_its_mark() {
     let mut context = context();
-    register_tagged(&mut context);
+    let tagged = register_tagged(&mut context);
     let n = context.fresh(Some("n"));
     let x = context.fresh(Some("x"));
     let term = match_tagged(
+        &tagged,
         &[(Plicity::Implicit, &n), (Plicity::Explicit, &x)],
         Term::free_var(&n),
     );
@@ -154,11 +157,11 @@ fn an_arm_names_a_hidden_payload_under_its_mark() {
 #[test]
 fn an_arm_that_misaligns_is_refused_as_a_lambda_is() {
     let mut context = context();
-    register_tagged(&mut context);
+    let tagged = register_tagged(&mut context);
     let n = context.fresh(Some("n"));
     let x = context.fresh(Some("x"));
     let mut refusal = |binders: &[(Plicity, &Free)]| {
-        let term = match_tagged(binders, nat_lit(0));
+        let term = match_tagged(&tagged, binders, nat_lit(0));
         elaborate(&mut context, &embed(&term), Mode::Infer).unwrap_err()
     };
 
@@ -274,7 +277,7 @@ fn truth(value: bool) -> Term {
     Term::intrinsic(Intrinsic::Bool(value))
 }
 
-// A match that states its goal is one elaboration built: an arm its scrutinee never takes is left as it stands, and one it takes, or may take, is refused. The arm refused is a truth value where a `Nat` is due.
+// A match that states its goal is one elaboration built: an arm its scrutinee never takes is left as it stands, and one it takes, or may take, is refused. The arm refused is a truth value where a `Nat` is due. A scrutinee whose parts are known leaves of the match the arm it takes, and the other is not refused for that.
 #[test]
 fn an_arm_of_a_built_match_is_left_where_its_scrutinee_is_another_case() {
     let mut context = context();
@@ -322,12 +325,12 @@ fn an_arm_of_a_built_match_is_left_where_its_scrutinee_is_another_case() {
 
     for never_taken in [
         on_bool(truth(false), nat()),
-        on_nat(3),
         on_opt("none", vec![]),
         on_list(vec![]),
     ] {
         assert_eq!(elaborated(&never_taken).unwrap().0, never_taken);
     }
+    assert_eq!(elaborated(&on_nat(3)).unwrap().0, nat_lit(1));
     for taken in [
         on_bool(truth(true), nat()),
         on_bool(Term::free_var(&flag), nat()),

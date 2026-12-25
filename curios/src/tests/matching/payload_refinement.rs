@@ -1,6 +1,6 @@
 //! What an arm learns from its scrutinee's payload: the value it carried, kept through arithmetic and a refinement key, and the equations it may not assume.
 
-use {crate::test_support::*, curios_native::test_support::*};
+use {crate::test_support::*, curios_common::fill, curios_native::test_support::*};
 
 // A refinement key is stored at the arm and probed wherever the scrutinee is mentioned again, so the two spellings have to compare equal. A scrutinee carrying an *inferred* metavariable is the hard case: `Pred/test(t, b)` elaborates to `(?w).0(t, b)`, and a second occurrence mints its own `?w'`, so two terms solved to the same witness would key differently and the arm would silently refine nothing. Solved metavariables are materialized into the key, which is what makes the two spellings one.
 //
@@ -167,4 +167,133 @@ fn an_error_in_an_arm_the_indices_rule_out_says_the_arm_may_be_left_out() {
         ) && variable.contains("the arm may be left out"),
         "{variable}"
     );
+}
+
+/// A match on a value whose constructor is known names what the value holds, so its names and the parts are one: a number, a list, an `Option` and an indexed family matched twice, a payload whose type names another, a constructor written out over a name and over a literal, and a local whose type names the value. The same claim of something else is refused.
+#[test]
+fn a_match_on_a_known_constructor_names_its_parts() {
+    let source = |matched: &str| {
+        fill!(
+            r#"
+            use /std/{Io, Nat, List, Option, Eq}
+            induct Vect: (Nat) -> Type
+            | nil(): (0)
+            | cons(k: Nat, r: Vect(k)): (k + 1)
+            end
+            induct Pack: Type
+            | pack(n: Nat, v: Vect(n))
+            end
+            induct Is: (o: Option(Nat)) -> Type
+            | is(o: Option(Nat)): (o)
+            end
+            let down(n: Nat) -> Nat => match n | 0 => 0 | m + 1 => m end;
+            ${matched}
+            Io/pure(())
+            "#,
+            matched
+        )
+    };
+
+    for (matched, held, another) in [
+        (
+            "let f(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => match n | 0 => 0 | j + 1 => CLAIM 1 end end;",
+            "let _: Eq()(j, k) = Eq/refl(); let _: Eq()(n, k + 1) = Eq/refl(); let _: Eq()(down(k + 1), j) = Eq/refl();",
+            "let _: Eq()(j, k + 1) = Eq/refl();",
+        ),
+        (
+            "let f(l: List(Nat)) -> Nat => match l | [] => 0 | [h, ..t] => match l | [] => 0 | [g, ..r] => CLAIM 1 end end;",
+            "let _: Eq()(g, h) = Eq/refl(); let _: Eq()(r, t) = Eq/refl();",
+            "let _: Eq()(g, h + 1) = Eq/refl();",
+        ),
+        (
+            "let f(o: Option(Nat)) -> Nat => match o | none() => 0 | some(w) => match o | none() => 0 | some(u) => CLAIM 1 end end;",
+            "let _: Eq()(u, w) = Eq/refl(); let _: Eq()(o, Option/some(u)) = Eq/refl();",
+            "let _: Eq()(u, w + 1) = Eq/refl();",
+        ),
+        (
+            "let f(n: Nat, v: Vect(n)) -> Nat => match v | nil() => 0 | cons(k, r) => match v | nil() => 0 | cons(j, q) => CLAIM 1 end end;",
+            "let _: Eq()(j, k) = Eq/refl(); let _: Eq(@Vect(k))(q, r) = Eq/refl();",
+            "let _: Eq()(j, k + 1) = Eq/refl();",
+        ),
+        (
+            "let f(p: Pack) -> Nat => match p | pack(n, v) => match p | pack(m, w) => CLAIM 1 end end;",
+            "let _: Eq()(m, n) = Eq/refl(); let _: Eq(@Vect(n))(w, v) = Eq/refl();",
+            "let _: Eq()(m, n + 1) = Eq/refl();",
+        ),
+        (
+            "let f(n: Nat) -> Nat => match Option/some(n) | none() => 0 | some(u) => CLAIM 1 end;",
+            "let _: Eq()(u, n) = Eq/refl();",
+            "let _: Eq()(u, n + 1) = Eq/refl();",
+        ),
+        (
+            "let f() -> Nat => match Option/some(3) | none() => 0 | some(u) => CLAIM 1 end;",
+            "let _: Eq()(u, 3) = Eq/refl();",
+            "let _: Eq()(u, 4) = Eq/refl();",
+        ),
+        (
+            "let f(x: Option(Nat)) -> Nat => match x | none() => 0 | some(a) => let go(z: Is(x)) -> Is(x) => match x | none() => z | some(b) => CLAIM z end; 1 end;",
+            "let _: Eq()(b, a) = Eq/refl();",
+            "let _: Eq()(b, a + 1) = Eq/refl();",
+        ),
+    ] {
+        typecheck(&source(&matched.replace("CLAIM", held)))
+            .unwrap_or_else(|error| panic!("{matched}: {error}"));
+        typecheck(&source(&matched.replace("CLAIM", another)))
+            .expect_err("a name is what the value holds and nothing else");
+    }
+}
+
+/// A part that is an expression leaves its match as it stands: its name stays a variable, which a match on a second payload that names it solves.
+#[test]
+fn a_part_that_is_an_expression_keeps_the_name_an_arm_gives_it() {
+    let source = |claim: &str| {
+        fill!(
+            r#"
+            use /std/{Io, Nat, Eq}
+            induct Vect: (Nat) -> Type
+            | nil(): (0)
+            | cons(k: Nat, r: Vect(k)): (k + 1)
+            end
+            induct Pack: Type
+            | pack(n: Nat, v: Vect(n))
+            end
+            let told(f: (Nat) -> Nat, k: Nat, v: Vect(f(k))) -> Nat =>
+                match Pack/pack(f(k), v)
+                | pack(n, w) =>
+                    match w
+                    | nil() => 0
+                    | cons(m, _) => let _: Eq()(n, ${claim}) = Eq/refl(); m
+                    end
+                end;
+            Io/pure(())
+            "#,
+            claim
+        )
+    };
+
+    typecheck(&source("m + 1")).expect("the index is solved for the name");
+    typecheck(&source("m + 2")).expect_err("the index is one past the payload");
+}
+
+/// A second match on a value runs as the first one's arm does: it answers what the value holds, and a recursion on its names descends as one on the first match's does.
+#[test]
+fn a_value_matched_twice_is_taken_apart_once() {
+    let source = r#"
+        use /std/{Nat, List, Str}
+
+        let sum(n: Nat) -> Nat =>
+            match n
+            | 0 => 0
+            | k + 1 => match n | 0 => 100 | j + 1 => k + 1 + sum(j) end
+            end;
+        let total(l: List(Nat)) -> Nat =>
+            match l
+            | [] => 0
+            | [h, ..t] => match l | [] => 100 | [g, ..r] => h + g + total(r) end
+            end;
+
+        /std/print(Str/concat(Nat/to_str(sum(4)), Str/concat(" ", Nat/to_str(total([1, 2, 3])))))
+        "#;
+
+    assert_eq!(run(source), b"10 12");
 }
