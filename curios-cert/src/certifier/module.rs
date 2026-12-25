@@ -328,6 +328,7 @@ fn check_group(
             certifier.begin_member(index);
             check(certifier, body, type_)?;
         }
+        // No program is known to reach this: each call typing records is one a body writes, read where the shared walk reads it and graded alike. It holds the two to one answer all the same.
         if !certifier.close_group() && ends {
             return Err(Error::DescentUnseen {
                 type_: Box::new(named.member_type(0)),

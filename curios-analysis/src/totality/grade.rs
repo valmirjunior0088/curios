@@ -376,6 +376,25 @@ impl Applied {
         }
     }
 
+    /// This over `rows` parameters where it is graded against fewer ([`CallMatrix::over`]): what a call in the type of one of a part's own parameters hands, which the parameters after that one claim nothing of.
+    pub fn over(self, rows: usize) -> Applied {
+        let over = |applied: Vec<CallMatrix>| {
+            applied
+                .into_iter()
+                .map(|matrix| matrix.over(rows))
+                .collect::<Vec<_>>()
+        };
+
+        Applied {
+            itself: over(self.itself),
+            fields: self
+                .fields
+                .into_iter()
+                .map(|(path, applied)| (path, over(applied)))
+                .collect(),
+        }
+    }
+
     /// Whether nothing applies the argument or any field of it.
     pub fn is_empty(&self) -> bool {
         self.itself.is_empty() && self.fields.iter().all(|(_, applied)| applied.is_empty())

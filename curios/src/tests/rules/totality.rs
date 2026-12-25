@@ -1219,3 +1219,26 @@ fn a_goal_that_names_a_recursive_result_makes_no_call_of_its_own() {
         matches!(error, curios_cert::Error::NotTotal { .. })
     });
 }
+
+/// A member handed on in the type of a parameter is graded against the parameters before it, and claims nothing of those after: `each` applies `a` below `n`, which `b` has bound where `p`'s type stands.
+#[test]
+fn a_member_handed_on_in_a_parameters_type_descends_as_it_is_applied() {
+    control(
+        r#"
+        use /std/{Nat}
+        let T(_x: Nat) -> Type => Nat;
+        let each(g: (Nat) -> Nat, n: Nat) -> Nat => match n | 0 => 0 | k + 1 => g(k) end;
+        let a(k: Nat) -> Nat => match k | 0 => 0 | m + 1 => b(m, 0) end;
+        let b(n: Nat, p: T(each(a, n))) -> Nat => p;
+        /std/print(Nat/to_str(a(3)))
+        "#,
+        b"0",
+    )
+    .refused(&[("each(a, n)", "a(n + 1)")])
+    .by_elaborator_in("/a", |error| {
+        matches!(error, curios_elab::Error::PartialInErasedPosition { .. })
+    })
+    .by_certifier_in("/a", |error| {
+        matches!(error, curios_cert::Error::NotTotal { .. })
+    });
+}

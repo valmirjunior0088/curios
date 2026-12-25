@@ -662,7 +662,9 @@ impl Certifier<'_> {
             Some(_) => return self.record_call(member, &steps),
         };
         let parts = &self.frame().parts;
-        let calls = handed_member(parts, callee, rows, graded.as_ref(), handed);
+        // What the callee applies is graded against the parameters bound where the call stands, as the member's own arguments are, and read over every parameter of the part.
+        let handed = handed.clone().over(rows);
+        let calls = handed_member(parts, callee, rows, graded.as_ref(), &handed);
         self.calls
             .record(calls.into_iter().map(|(part, matrix)| Call {
                 caller,
