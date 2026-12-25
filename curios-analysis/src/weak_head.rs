@@ -8,8 +8,8 @@ use {
     curios_common::Keyed,
     curios_core::{
         Apply, Atom, Bound, Build, Carrier, Cases, Cost, FreeMonoid, Func, Global, Instance, Layer,
-        Let, Match, Probe, Proj, RecGroup, ReduceError, Subterm, Term, Universes, Var, Variant,
-        Visit, eta_head, instantiate_universes, project_literal, reduce_intrinsic, switch_arm,
+        Let, Match, Probe, Proj, RecGroup, ReduceError, Subterm, Term, Universes, Variant, Visit,
+        eta_head, instantiate_universes, project_literal, reduce_intrinsic, switch_arm,
     },
     std::{collections::HashMap, ops::ControlFlow},
 };
@@ -260,7 +260,7 @@ pub fn canonical_operands(host: &mut impl WeakHeadHost, term: &Term) -> Result<T
         return Ok(term);
     };
 
-    let mut masking = Visit::masking(|_, _: &Var| None, Term::type_ground());
+    let mut masking = Visit::masking(Term::type_ground());
     intrinsic.traverse(&mut masking);
 
     let mut operands = Vec::new();
@@ -269,16 +269,13 @@ pub fn canonical_operands(host: &mut impl WeakHeadHost, term: &Term) -> Result<T
     }
 
     let mut operands = operands.into_iter();
-    let rebuilt = intrinsic.traverse(&mut Visit::rewriting(
-        |_, _: &Var| None,
-        Box::new(move |_, _| {
-            Some(
-                operands
-                    .next()
-                    .expect("a value for every operand of the node"),
-            )
-        }),
-    ));
+    let rebuilt = intrinsic.traverse(&mut Visit::rewriting(Box::new(move |_, _| {
+        Some(
+            operands
+                .next()
+                .expect("a value for every operand of the node"),
+        )
+    })));
 
     Ok(Subterm::Intrinsic(rebuilt).into())
 }

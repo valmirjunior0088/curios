@@ -216,11 +216,11 @@ impl MetavarSpine {
         &self,
         depth: usize,
         oldest: Option<u64>,
-        var: impl FnMut(usize, &Var) -> Option<Subterm>,
+        mut var: impl FnMut(usize, &Var) -> Option<Subterm>,
     ) -> Self {
         let mut visit = match oldest {
-            Some(oldest) => Visit::capturing(oldest, var),
-            None => Visit::pruning(var),
+            Some(oldest) => Visit::capturing(oldest, &mut var),
+            None => Visit::pruning(&mut var),
         };
         visit.enter_scope(depth);
 

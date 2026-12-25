@@ -68,15 +68,16 @@ pub struct Concluded {
 pub fn recorded<'t>(types: impl IntoIterator<Item = &'t Term>) -> Vec<Term> {
     let mut numbered = HashMap::<Free, Free>::new();
     // A variable in a metavariable's spine is asked of this hook alone, so each is numbered here. Memoized on node identity, every type being borrowed until the last is read: the first visit numbers a node's locals, and every later one would answer the same.
-    let mut visit = Visit::rewriting_shared(
-        move |_, var| {
-            let local = var.as_free()?;
-            let next = numbered.len() as u64;
-            let local = *numbered
-                .entry(*local)
-                .or_insert_with(|| local.numbered(next));
-            Some(Subterm::Var(Var::free(local)))
-        },
+    let mut number = |_: usize, var: &Var| {
+        let local = var.as_free()?;
+        let next = numbered.len() as u64;
+        let local = *numbered
+            .entry(*local)
+            .or_insert_with(|| local.numbered(next));
+        Some(Subterm::Var(Var::free(local)))
+    };
+    let mut visit = Visit::renaming_shared(
+        &mut number,
         Box::new(|_, term: &Term| (!term.has_local_free()).then(|| term.clone())),
     );
 

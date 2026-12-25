@@ -576,7 +576,7 @@ fn parents_of(term: &Term, marker: &Term, parents: &mut Vec<Term>) {
 
 /// The terms `term` holds directly, as Core's own masking stands them down.
 pub fn children_of(term: &Term) -> Vec<Term> {
-    let mut visit = Visit::masking(|_, _| None, Term::prop());
+    let mut visit = Visit::masking(Term::prop());
     let _ = (**term).traverse(&mut visit);
     visit.take_masked_children()
 }

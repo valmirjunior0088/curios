@@ -85,10 +85,9 @@ fn scrutinees_folded(context: &mut Context, term: &Term) -> Result<Term, ReduceE
         return Ok(term.clone());
     }
     // Memoized on node identity, as the contraction is and for its reason.
-    let mut visit = Visit::rewriting_shared(
-        |_, _| None,
-        Box::new(move |_, node: &Term| folded.get(&node.identity()).cloned()),
-    );
+    let mut visit = Visit::rewriting_shared(Box::new(move |_, node: &Term| {
+        folded.get(&node.identity()).cloned()
+    }));
 
     Ok(term.traverse(&mut visit))
 }
@@ -135,8 +134,7 @@ impl Contractions {
     /// `term` with each of its parts contracted.
     fn beneath(&self, term: &Term) -> Term {
         let parts = self.clone();
-        let mut visit =
-            Visit::rewriting(|_, _| None, Box::new(move |_, part| Some(parts.of(part))));
+        let mut visit = Visit::rewriting(Box::new(move |_, part| Some(parts.of(part))));
 
         term.rebuilt((**term).traverse(&mut visit))
     }
@@ -228,29 +226,23 @@ fn members_named(context: &Context, group: &RecGroup) -> Option<Vec<Term>> {
 fn named_with(table: &Rc<Vec<(RecGroup, Vec<Term>)>>, term: &Term) -> Term {
     let captured = Rc::clone(table);
     // Memoized on node identity, as the display's refold is and for its reason.
-    let mut visit = Visit::rewriting_shared(
-        |_, _| None,
-        Box::new(move |_, term| {
-            let Subterm::Rec(block) = &**term else {
-                return None;
-            };
-            let (group, tail) = (block.group(), block.tail());
-            let (_, members) = captured.iter().find(|(known, _)| known == group)?;
-            let refs = members.iter().collect::<Vec<_>>();
-            // The opened tail is named in turn, since a substituted node is not descended into.
-            Some(named_with(&captured, &tail.open(&refs)))
-        }),
-    );
+    let mut visit = Visit::rewriting_shared(Box::new(move |_, term| {
+        let Subterm::Rec(block) = &**term else {
+            return None;
+        };
+        let (group, tail) = (block.group(), block.tail());
+        let (_, members) = captured.iter().find(|(known, _)| known == group)?;
+        let refs = members.iter().collect::<Vec<_>>();
+        // The opened tail is named in turn, since a substituted node is not descended into.
+        Some(named_with(&captured, &tail.open(&refs)))
+    }));
     term.traverse(&mut visit)
 }
 
 fn refold_with(table: &Rc<Vec<(Term, Vec<Global>)>>, term: &Term) -> Term {
     let captured = Rc::clone(table);
     // Memoized on node identity: a refold reads the node and the fixed table alone, and a report can materialize a reduct, whose tree can be exponential in its depth.
-    let mut visit = Visit::rewriting_shared(
-        |_, _| None,
-        Box::new(move |_, term| refold_node(&captured, term)),
-    );
+    let mut visit = Visit::rewriting_shared(Box::new(move |_, term| refold_node(&captured, term)));
     term.traverse(&mut visit)
 }
 

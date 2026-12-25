@@ -164,21 +164,18 @@ fn fields_by_label<const N: usize>(
 
     let structure = *structure;
     // Memoized on node identity: what a node is shown as is read off the node and the fixed list of fields alone.
-    let mut visit = Visit::rewriting_shared(
-        |_, _| None,
-        Box::new(move |_, term: &Term| match &**term {
-            Subterm::Proj(Proj {
-                head,
-                field: Field::Struct(name, index),
-            }) if *name == structure => match &**head {
-                Subterm::Var(var) if var.as_free()?.hint().is_none() => {
-                    fields.get(*index).cloned().flatten()
-                }
-                _ => None,
-            },
+    let mut visit = Visit::rewriting_shared(Box::new(move |_, term: &Term| match &**term {
+        Subterm::Proj(Proj {
+            head,
+            field: Field::Struct(name, index),
+        }) if *name == structure => match &**head {
+            Subterm::Var(var) if var.as_free()?.hint().is_none() => {
+                fields.get(*index).cloned().flatten()
+            }
             _ => None,
-        }),
-    );
+        },
+        _ => None,
+    }));
     goals.map(|goal| goal.traverse(&mut visit))
 }
 

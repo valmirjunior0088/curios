@@ -424,7 +424,6 @@ pub fn rewrite_universe_levels<B: Bound, E: 'static>(
     let rewrite_for_visit = Rc::clone(&rewrite);
     let error_for_visit = Rc::clone(&error);
     let mut visit = Visit::rewriting_levels_shared(
-        |_, _| None,
         Box::new(move |level| {
             if error_for_visit.borrow().is_some() {
                 return level.clone();
@@ -446,9 +445,6 @@ pub fn rewrite_universe_levels<B: Bound, E: 'static>(
     }
 }
 
-/// The variable callback of a walk that rewrites levels and leaves every variable as it is.
-type Unchanged = fn(usize, &Var) -> Option<Subterm>;
-
 /// Every quality `value`'s sorts and instances carry through `rewrite`, its levels left as they are: for a hook whose answer is a function of the quality, a solver's answer read in or a check. A parameter the hook answers with is still its declaration's to bind.
 pub fn rewrite_universe_qualities<B: Bound, E: 'static>(
     value: &B,
@@ -457,9 +453,7 @@ pub fn rewrite_universe_qualities<B: Bound, E: 'static>(
     let mut rewrite = rewrite;
     let error = Rc::new(RefCell::new(None));
     let error_for_visit = Rc::clone(&error);
-    let unchanged: Unchanged = |_, _| None;
     let mut visit = Visit::rewriting_levels_shared(
-        unchanged,
         Box::new(|level| level.clone()),
         Qualities::Rewritten(Box::new(move |quality| {
             if error_for_visit.borrow().is_some() {
@@ -519,9 +513,7 @@ fn state_universes<B: Bound, E: 'static>(
     let (mut levels, mut qualities) = (levels, qualities);
     let error = Rc::new(RefCell::new(None));
     let (error_for_levels, error_for_qualities) = (Rc::clone(&error), Rc::clone(&error));
-    let unchanged: Unchanged = |_, _| None;
     let mut visit = Visit::rewriting_levels_shared(
-        unchanged,
         Box::new(move |level| {
             if error_for_levels.borrow().is_some() {
                 return level.clone();
@@ -626,10 +618,9 @@ pub fn stamp_declaration_instance<B: Bound>(
     }
     let names = names.clone();
     let universes = universes.clone();
-    let mut visit = Visit::restating_shared(
-        |_, _| None,
-        Box::new(move |term| term.stamp_declaration_node(&names, &universes)),
-    );
+    let mut visit = Visit::restating_shared(Box::new(move |term| {
+        term.stamp_declaration_node(&names, &universes)
+    }));
     value.traverse(&mut visit)
 }
 
@@ -1022,9 +1013,8 @@ impl Sharing {
     }
 
     /// The visit [`Sharing::share`] walks a value with: what a holder of several values walks them all with ([`Item::traverse`](crate::Item::traverse)).
-    pub fn visit(&self) -> Visit<Unchanged> {
-        let unchanged: Unchanged = |_, _| None;
-        Visit::sharing(unchanged, self.clone())
+    pub fn visit(&self) -> Visit<'static> {
+        Visit::sharing(self.clone())
     }
 
     /// Distinct nodes adopted so far — the census this pass is justified by.
@@ -1047,6 +1037,8 @@ impl Sharing {
     }
 }
 
+/// The variable hook of a [`Visit`]: what replaces a variable, at the depth the walk stands at, or `None` where it stands. Borrowed, since a capture and an instantiation answer from what their caller holds.
+type VariableRewrite<'f> = &'f mut (dyn FnMut(usize, &Var) -> Option<Subterm> + 'f);
 /// A term-level pre-hook for [`Visit`]: `Some(replacement)` substitutes the whole node at the current depth.
 type Rewrite = Box<dyn FnMut(usize, &Term) -> Option<Term>>;
 /// What a node is restated as over its own children, or `None` where it stands: a hook for [`Visit`].
@@ -1064,10 +1056,13 @@ enum Qualities {
     Rewritten(QualityRewrite),
 }
 
-/// The traversal driver threaded through [`Traverse::traverse`]: it owns the current binder depth (bumped and restored by [`Visitor::scope`] as scopes are crossed), the variable callback, and what the traversal does beyond rewriting variables (`Mode`).
-pub struct Visit<F> {
+/// The traversal driver threaded through [`Traverse::traverse`]: it owns the current binder depth (bumped and restored by [`Visitor::scope`] as scopes are crossed), the variable hook, and what the traversal does beyond rewriting variables (`Mode`).
+///
+/// **One type for every walk, its hooks behind pointers.** A walk reads every shape a term has, so it is much code, and one generic over a hook is compiled whole again for each closure, in each crate that writes one.
+pub struct Visit<'f> {
     term_depth: usize,
-    visit: F,
+    /// The variable hook, or `None` for a walk that leaves every variable as it is.
+    variable: Option<VariableRewrite<'f>>,
     mode: Mode,
     memo: Memo,
     /// The spines this visit rewrote, where it remembers them, by their entries' version and the binder depth it stood at, each held beside its rewrite since a version is an address: every metavariable born under one scope shares that scope's spine, and a codomain holding an operator a parameter mints a metavariable each, so a capture of it would otherwise rewrite the one spine once for each.
@@ -1087,7 +1082,7 @@ pub struct MaskedLevels {
 ///
 /// **The law.** Within one pass over an immutable DAG a node's answer is determined by the node and by whatever else the visit is parameterised on, so a revisit of the same key may be skipped. A reduct is a DAG whose *tree* expansion doubles per level — one substitution landing a term in two positions is enough — so a walk that rebuilds per occurrence is exponential in a term the node count, and therefore the unit budget, reads as linear.
 ///
-/// **When it is legal.** [`Memo::ByNode`] needs the variable callback and the rewrite hook pure in the node; [`Memo::ByNodeAndDepth`] needs them pure in the node and the depth. Purity is not the whole condition: a hook with an *effect* may still memoize when the effect is idempotent — a set insert, a first-error latch — and may not when it is not. A hook that serves operands by position, or that pushes each node it meets into a `Vec`, answers differently per occurrence, and [`Memo::None`] is the only correct choice for it.
+/// **When it is legal.** [`Memo::ByNode`] needs the variable hook and the rewrite hook pure in the node; [`Memo::ByNodeAndDepth`] needs them pure in the node and the depth. Purity is not the whole condition: a hook with an *effect* may still memoize when the effect is idempotent — a set insert, a first-error latch — and may not when it is not. A hook that serves operands by position, or that pushes each node it meets into a `Vec`, answers differently per occurrence, and [`Memo::None`] is the only correct choice for it.
 ///
 /// Every constructor takes one explicitly. There is no default, deliberately: neither defaulting direction is safe — a wrong `None` costs an exponent and a wrong memo costs a wrong answer.
 ///
@@ -1217,26 +1212,23 @@ enum Mode {
     },
 }
 
-impl<F> Visit<F>
-where
-    F: FnMut(usize, &Var) -> Option<Subterm>,
-{
+impl<'f> Visit<'f> {
     /// `capture`'s visit: memoized on node identity and binder depth together, since its effect depends on the depth and a depth-blind memo would hand a second occurrence the wrong indices — see [`Memo`] for when that is legal. `oldest` is the oldest binder being captured, which is what lets it pass over a subterm that holds only older locals.
-    pub(crate) fn capturing(oldest: u64, visit: F) -> Self {
+    pub(crate) fn capturing(oldest: u64, variable: VariableRewrite<'f>) -> Self {
         Self {
             term_depth: 0,
-            visit,
+            variable: Some(variable),
             mode: Mode::Capturing { oldest },
             memo: Memo::ByNodeAndDepth(HashMap::new()),
             spines: HashMap::new(),
         }
     }
 
-    /// Like `new`, but lets a `Term::traverse` impl skip (and structurally share) subtrees the visit provably leaves unchanged. Only sound for index-monotonic visits whose effect depends solely on bound indices `>= depth` — i.e. `shift` and `instantiate`. Must NOT be used for `capture`, which rewrites free names.
-    pub(crate) fn pruning(visit: F) -> Self {
+    /// `shift`'s and `instantiate`'s visit: it lets a `Term::traverse` impl skip (and structurally share) subtrees the visit provably leaves unchanged. Only sound for index-monotonic visits whose effect depends solely on bound indices `>= depth` — i.e. `shift` and `instantiate`. Must NOT be used for `capture`, which rewrites free names.
+    pub(crate) fn pruning(variable: VariableRewrite<'f>) -> Self {
         Self {
             term_depth: 0,
-            visit,
+            variable: Some(variable),
             mode: Mode::Pruning,
             // `shift` and `instantiate` are pure in the node and the depth, and the read `Scope::uses` rides on them latches, so a depth-keyed memo is legal. A closed subterm never reaches it — `reach` answers that one first — so it is asked only over an *open* shared term: a body under its binders that holds one node twice, which each walked once per path without it.
             memo: Memo::SharedByNodeAndDepth(HashMap::new()),
@@ -1244,11 +1236,11 @@ where
         }
     }
 
-    /// Like `new`, additionally carrying a term-level rewrite hook fired at every [`Term::traverse`] entry, including terms that are the direct body of a scope or telescope terminal.
-    pub fn rewriting(visit: F, rewrite: Rewrite) -> Self {
+    /// A visit carrying a term-level rewrite hook fired at every [`Term::traverse`] entry, including terms that are the direct body of a scope or telescope terminal.
+    pub fn rewriting(rewrite: Rewrite) -> Self {
         Self {
             term_depth: 0,
-            visit,
+            variable: None,
             mode: Mode::Rewriting(rewrite),
             // The unmemoized rewrite, for a hook whose answer differs per occurrence: one that serves operands by position, or pushes what it meets into a `Vec` — see [`Memo`].
             memo: Memo::None,
@@ -1257,10 +1249,10 @@ where
     }
 
     /// Stand every child term down to `placeholder`, keeping what was removed for [`Visit::take_masked_children`]. One visit masks any number of nodes: the placeholder is built once, and the children are taken between nodes.
-    pub fn masking(visit: F, placeholder: Term) -> Self {
+    pub fn masking(placeholder: Term) -> Self {
         Self {
             term_depth: 0,
-            visit,
+            variable: None,
             mode: Mode::Masking {
                 placeholder,
                 children: Vec::new(),
@@ -1273,10 +1265,10 @@ where
     }
 
     /// [`Visit::masking`], also keeping the labels of the scopes each node binds through for [`Visit::take_masked_labels`]: what a comparison of two texts reads, where a comparison of two terms does not.
-    pub(crate) fn masking_labels(visit: F, placeholder: Term) -> Self {
+    pub(crate) fn masking_labels(placeholder: Term) -> Self {
         Self {
             term_depth: 0,
-            visit,
+            variable: None,
             mode: Mode::Masking {
                 placeholder,
                 children: Vec::new(),
@@ -1291,24 +1283,32 @@ where
     ///
     /// A rebuilt node is a fresh allocation, so an unmemoized rewrite of a DAG materializes its expansion: a chain whose every link names the link before it and what that one names costs O(n²) nodes rebuilt unshared, for n links — which then makes every later pass over the term quadratic too.
     ///
-    /// Only sound when the hook and the variable callback are pure and depend on the node alone — not on binder depth, and not on how many times they have run. A memoized visit skips both, so a depth-sensitive rewrite would silently reuse a result computed at the wrong depth, and a stateful hook would see each shared node once rather than once per occurrence.
-    pub fn rewriting_shared(visit: F, rewrite: Rewrite) -> Self {
+    /// Only sound when the hook is pure and depends on the node alone — not on binder depth, and not on how many times it has run. A memoized visit skips it, so a depth-sensitive rewrite would silently reuse a result computed at the wrong depth, and a stateful hook would see each shared node once rather than once per occurrence.
+    pub fn rewriting_shared(rewrite: Rewrite) -> Self {
         Self {
             term_depth: 0,
-            visit,
+            variable: None,
             mode: Mode::Rewriting(rewrite),
             memo: Memo::ByNode(HashMap::new()),
             spines: HashMap::new(),
         }
     }
 
+    /// [`Visit::rewriting_shared`], also asking `variable` of each variable the rewrite leaves standing, and of one that is an entry of a metavariable's spine, of which the rewrite is not asked. Sound under the same condition: `variable` answers for a variable whatever the depth, and alike however often it is asked.
+    pub fn renaming_shared(variable: VariableRewrite<'f>, rewrite: Rewrite) -> Self {
+        Self {
+            variable: Some(variable),
+            ..Self::rewriting_shared(rewrite)
+        }
+    }
+
     /// A walk that states each node `restate` answers for otherwise, over the children the node holds, and walks those as it walks any: one visit a node, however many of the nodes above it are restated.
     ///
     /// **`restate` hands back the node's own children**, which the value walked keeps alive while the memo keys by their addresses; one that puts another term in a node's place is [`Visit::rewriting_shared`]'s.
-    fn restating_shared(visit: F, restate: Restate) -> Self {
+    fn restating_shared(restate: Restate) -> Self {
         Self {
             term_depth: 0,
-            visit,
+            variable: None,
             mode: Mode::Restating(restate),
             memo: Memo::ByNode(HashMap::new()),
             spines: HashMap::new(),
@@ -1316,10 +1316,10 @@ where
     }
 
     /// A level hook at every level of every node that carries universe data, and what the walk does with a quality beside it, memoized on node identity and the binder depth: for hooks each a function of what it is handed, or whose effect is idempotent.
-    fn rewriting_levels_shared(visit: F, levels: LevelRewrite, qualities: Qualities) -> Self {
+    fn rewriting_levels_shared(levels: LevelRewrite, qualities: Qualities) -> Self {
         Self {
             term_depth: 0,
-            visit,
+            variable: None,
             mode: Mode::RewritingLevels(levels, qualities),
             memo: Memo::ByNodeAndDepth(HashMap::new()),
             spines: HashMap::new(),
@@ -1327,10 +1327,10 @@ where
     }
 
     /// Like [`masking`](Self::masking), additionally standing the node's own levels down — see [`Mode::MaskingLevels`] — and its sorts beside them where `sorts` asks, for [`Visit::take_masked_levels`].
-    pub(crate) fn masking_levels(visit: F, placeholder: Term, sorts: bool) -> Self {
+    pub(crate) fn masking_levels(placeholder: Term, sorts: bool) -> Self {
         Self {
             term_depth: 0,
-            visit,
+            variable: None,
             mode: Mode::MaskingLevels {
                 placeholder,
                 children: Vec::new(),
@@ -1344,10 +1344,10 @@ where
     }
 
     /// A visit that rebuilds one node over `children` and `levels`, in the order [`Visit::masking_levels`] takes them out of it — see [`Mode::Filling`].
-    pub(crate) fn filling(visit: F, children: Vec<Term>, levels: Vec<Level>) -> Self {
+    pub(crate) fn filling(children: Vec<Term>, levels: Vec<Level>) -> Self {
         Self {
             term_depth: 0,
-            visit,
+            variable: None,
             mode: Mode::Filling {
                 children: children.into(),
                 levels: levels.into(),
@@ -1361,10 +1361,10 @@ where
     /// A hash-consing traversal: structure-preserving, every term coming back as the canonical node of its spelling.
     ///
     /// The rebuild is post-order — a node is built only after its children are traversed — so asking the table for the node just built canonicalizes bottom-up with no extra pass ([`Term::traverse`] takes a path of its own under this visit).
-    pub(crate) fn sharing(visit: F, table: Sharing) -> Self {
+    pub(crate) fn sharing(table: Sharing) -> Self {
         Self {
             term_depth: 0,
-            visit,
+            variable: None,
             mode: Mode::Sharing {
                 table,
                 crossed: Vec::new(),
@@ -1375,10 +1375,7 @@ where
     }
 }
 
-impl<F> Visit<F>
-where
-    F: FnMut(usize, &Var) -> Option<Subterm>,
-{
+impl Visit<'_> {
     /// What a visit that stands terms down answers for `term`, which it never looks inside: a masking visit its placeholder, keeping `term` among the children it removed, and a filling one the next child it was handed. `None` for every other visit.
     pub(crate) fn stood_down(&mut self, term: &Term) -> Option<Term> {
         match &mut self.mode {
@@ -1613,17 +1610,16 @@ where
     }
 }
 
-impl<F> Visitor for Visit<F>
-where
-    F: FnMut(usize, &Var) -> Option<Subterm>,
-{
+impl Visitor for Visit<'_> {
     fn term(&mut self, term: &Term) -> Term {
         term.visited(self)
     }
 
-    /// The underlying visit callback on a variable at the current depth.
+    /// What the variable hook answers for a variable at the current depth: nothing, for a visit without one.
     fn var(&mut self, var: &Var) -> Option<Subterm> {
-        (self.visit)(self.term_depth, var)
+        let variable = self.variable.as_deref_mut()?;
+
+        variable(self.term_depth, var)
     }
 
     /// The spine is ordinary term content: visiting it is what keeps the delayed substitution aligned through `close`/`open`. Spines are wide (one entry per birth binder) and overwhelmingly identity (bare variables a visit does not touch), so an untouched entry is kept as it stands and an entirely untouched spine is the spine itself, identity and all.

@@ -1309,10 +1309,9 @@ impl ClosedOver {
     fn occurrences<B: Bound>(self: &Rc<Self>, value: &B) -> B {
         let closed = Rc::clone(self);
 
-        value.traverse(&mut Visit::rewriting_shared(
-            |_, _| None,
-            Box::new(move |_, term| closed.declared(term)),
-        ))
+        value.traverse(&mut Visit::rewriting_shared(Box::new(move |_, term| {
+            closed.declared(term)
+        })))
     }
 
     /// The declaration of the member `term` is, by its local or by its filled slot.

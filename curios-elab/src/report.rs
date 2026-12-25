@@ -659,10 +659,9 @@ fn spelled_texts(reporting: &mut Reporting, term: &Term) -> Term {
     if values.is_empty() {
         return term.clone();
     }
-    let mut visit = Visit::rewriting_shared(
-        |_, _| None,
-        Box::new(move |_, node: &Term| values.get(&node.identity()).cloned()),
-    );
+    let mut visit = Visit::rewriting_shared(Box::new(move |_, node: &Term| {
+        values.get(&node.identity()).cloned()
+    }));
 
     term.traverse(&mut visit)
 }
@@ -744,13 +743,10 @@ fn numerals_at_their_default(context: &Context, term: &Term) -> Term {
         .iter()
         .map(|(id, literals)| (*id, numeral_default(context, literals)))
         .collect::<BTreeMap<_, _>>();
-    let mut visit = Visit::rewriting_shared(
-        |_, _| None,
-        Box::new(move |_, term: &Term| match &**term {
-            Subterm::Metavar(metavar) => defaults.get(&metavar.id).cloned(),
-            _ => None,
-        }),
-    );
+    let mut visit = Visit::rewriting_shared(Box::new(move |_, term: &Term| match &**term {
+        Subterm::Metavar(metavar) => defaults.get(&metavar.id).cloned(),
+        _ => None,
+    }));
 
     zonked.traverse(&mut visit)
 }
@@ -1028,12 +1024,9 @@ fn required_region_type(context: &mut Context, sequenced: &Term) -> Option<Term>
 
     let hole = Term::hole(context.mint_metavar());
     // Memoized on node identity: every metavariable blanks to the one hole, so a node's answer is the node's alone.
-    let mut visit = Visit::rewriting_shared(
-        |_, _| None,
-        Box::new(move |_, term: &Term| {
-            matches!(&**term, Subterm::Metavar(_)).then(|| hole.clone())
-        }),
-    );
+    let mut visit = Visit::rewriting_shared(Box::new(move |_, term: &Term| {
+        matches!(&**term, Subterm::Metavar(_)).then(|| hole.clone())
+    }));
 
     Some(sequenced.traverse(&mut visit))
 }

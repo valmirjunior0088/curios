@@ -26,8 +26,8 @@ use {
     curios_common::SyntaxRegistry,
     curios_core::{
         Build, Foreign, Hearing, Intrinsic, Nat, Operand, Probe, Produced, ReduceError, Reducer,
-        Subterm, Term, Var, Visit, foreign_operands, int_has_stuck_product, int_normalize,
-        int_same, peel_commutative, peel_monomial, peel_spine, sequence_parts,
+        Subterm, Term, Visit, foreign_operands, int_has_stuck_product, int_normalize, int_same,
+        peel_commutative, peel_monomial, peel_spine, sequence_parts,
     },
     curios_tracing::judged,
 };
@@ -455,7 +455,7 @@ fn literal(intrinsic: &Intrinsic) -> bool {
 
 /// Split an intrinsic into its shape — itself, with every term operand stood down to one placeholder — and those operands in traversal order. Both halves come from `Intrinsic::traverse`, the single definition of what an intrinsic's operands are, so nothing here enumerates operations and nothing can forget one.
 fn decompose(intrinsic: &Intrinsic) -> (Intrinsic, Vec<Term>) {
-    let mut visit = Visit::masking(|_, _: &Var| None, Term::type_ground());
+    let mut visit = Visit::masking(Term::type_ground());
     let shape = intrinsic.traverse(&mut visit);
 
     (shape, visit.take_masked_children())

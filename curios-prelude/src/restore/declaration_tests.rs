@@ -364,25 +364,22 @@ fn the_restored_prelude_pairs_every_arm_mark_with_its_binder() {
         let drifted = Rc::new(RefCell::new(Vec::new()));
         let inspected = Rc::new(Cell::new(0usize));
         let (sink, counter) = (Rc::clone(&drifted), Rc::clone(&inspected));
-        let mut visit = Visit::rewriting(
-            |_, _| None,
-            Box::new(move |_, term: &Term| {
-                if let Subterm::Match(Match {
-                    cases: Cases::Induct { cases, .. },
-                    ..
-                }) = &**term
+        let mut visit = Visit::rewriting(Box::new(move |_, term: &Term| {
+            if let Subterm::Match(Match {
+                cases: Cases::Induct { cases, .. },
+                ..
+            }) = &**term
+            {
+                counter.set(counter.get() + 1);
+                if !cases
+                    .iter()
+                    .all(|(_, arm)| arm.plicities().len() == arm.arity())
                 {
-                    counter.set(counter.get() + 1);
-                    if !cases
-                        .iter()
-                        .all(|(_, arm)| arm.plicities().len() == arm.arity())
-                    {
-                        sink.borrow_mut().push(term.clone());
-                    }
+                    sink.borrow_mut().push(term.clone());
                 }
-                None
-            }),
-        );
+            }
+            None
+        }));
 
         for definition in items(prelude).flat_map(Item::definitions) {
             definition.type_.traverse(&mut visit);
@@ -405,24 +402,21 @@ fn the_restored_prelude_marks_binders_and_none_at_a_sort() {
         let at_a_sort = Rc::new(RefCell::new(Vec::new()));
         let marked = Rc::new(Cell::new(0usize));
         let (sink, counter) = (Rc::clone(&at_a_sort), Rc::clone(&marked));
-        let mut visit = Visit::rewriting(
-            |_, _| None,
-            Box::new(move |_, term: &Term| {
-                if let Subterm::Func(function) = &**term {
-                    let mut telescope = &function.telescope;
-                    while let Telescope::Cons(_, type_, rest, ..) = telescope {
-                        if rest.binds_proof(0) {
-                            counter.set(counter.get() + 1);
-                            if matches!(&**type_, Subterm::Sort(_)) {
-                                sink.borrow_mut().push(term.clone());
-                            }
+        let mut visit = Visit::rewriting(Box::new(move |_, term: &Term| {
+            if let Subterm::Func(function) = &**term {
+                let mut telescope = &function.telescope;
+                while let Telescope::Cons(_, type_, rest, ..) = telescope {
+                    if rest.binds_proof(0) {
+                        counter.set(counter.get() + 1);
+                        if matches!(&**type_, Subterm::Sort(_)) {
+                            sink.borrow_mut().push(term.clone());
                         }
-                        telescope = rest.body();
                     }
+                    telescope = rest.body();
                 }
-                None
-            }),
-        );
+            }
+            None
+        }));
 
         for definition in items(prelude).flat_map(Item::definitions) {
             definition.type_.traverse(&mut visit);

@@ -1197,17 +1197,14 @@ pub fn metavar_origins(terms: &[&Term]) -> BTreeMap<MetavarId, Provenance> {
         Rc::new(RefCell::new(BTreeMap::new()));
     for term in terms {
         let sink = Rc::clone(&origins);
-        let mut visit = Visit::rewriting_shared(
-            |_, _| None,
-            Box::new(move |_, term: &Term| {
-                if let Subterm::Metavar(Metavar { id, origin, .. }) = &**term {
-                    sink.borrow_mut()
-                        .entry(*id)
-                        .or_insert_with(|| (origin.clone(), term.extent()));
-                }
-                None
-            }),
-        );
+        let mut visit = Visit::rewriting_shared(Box::new(move |_, term: &Term| {
+            if let Subterm::Metavar(Metavar { id, origin, .. }) = &**term {
+                sink.borrow_mut()
+                    .entry(*id)
+                    .or_insert_with(|| (origin.clone(), term.extent()));
+            }
+            None
+        }));
         let _: Term = term.traverse(&mut visit);
     }
     Rc::try_unwrap(origins)
@@ -1219,21 +1216,18 @@ pub fn metavar_origins(terms: &[&Term]) -> BTreeMap<MetavarId, Provenance> {
 pub fn metavar_spines(term: &Term, id: MetavarId) -> Vec<MetavarSpine> {
     let spines: Rc<RefCell<Vec<MetavarSpine>>> = Rc::new(RefCell::new(Vec::new()));
     let sink = Rc::clone(&spines);
-    let mut visit = Visit::rewriting_shared(
-        |_, _| None,
-        Box::new(move |_, term: &Term| {
-            if let Subterm::Metavar(Metavar {
-                id: occurring,
-                spine,
-                ..
-            }) = &**term
-                && *occurring == id
-            {
-                sink.borrow_mut().push(spine.clone());
-            }
-            None
-        }),
-    );
+    let mut visit = Visit::rewriting_shared(Box::new(move |_, term: &Term| {
+        if let Subterm::Metavar(Metavar {
+            id: occurring,
+            spine,
+            ..
+        }) = &**term
+            && *occurring == id
+        {
+            sink.borrow_mut().push(spine.clone());
+        }
+        None
+    }));
     let _: Term = term.traverse(&mut visit);
     Rc::try_unwrap(spines)
         .map(RefCell::into_inner)
@@ -1266,24 +1260,21 @@ pub fn read_outside_spines(term: &Term, values: &[(Free, Term)]) -> Term {
     let mut values = values.to_vec();
     values.sort_by_key(|(read, _)| *read);
     let names = Names::new(values.iter().map(|(read, _)| *read));
-    let mut visit = Visit::rewriting_shared(
-        |_, _| None,
-        Box::new(move |_, term: &Term| match &**term {
-            Subterm::Metavar(_) => Some(term.clone()),
-            Subterm::Var(var) => Some(
-                var.as_free()
-                    .and_then(|name| {
-                        let at = values.partition_point(|(read, _)| read < name);
-                        values.get(at).filter(|(read, _)| read == name)
-                    })
-                    .map_or_else(|| term.clone(), |(_, value)| value.clone()),
-            ),
-            _ => match term.mentions_any(&names) {
-                true => None,
-                false => Some(term.clone()),
-            },
-        }),
-    );
+    let mut visit = Visit::rewriting_shared(Box::new(move |_, term: &Term| match &**term {
+        Subterm::Metavar(_) => Some(term.clone()),
+        Subterm::Var(var) => Some(
+            var.as_free()
+                .and_then(|name| {
+                    let at = values.partition_point(|(read, _)| read < name);
+                    values.get(at).filter(|(read, _)| read == name)
+                })
+                .map_or_else(|| term.clone(), |(_, value)| value.clone()),
+        ),
+        _ => match term.mentions_any(&names) {
+            true => None,
+            false => Some(term.clone()),
+        },
+    }));
     term.traverse(&mut visit)
 }
 

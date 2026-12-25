@@ -13,7 +13,7 @@ use {
         Entrypoint, Func, FuncType, Global, InductDecl, InductType, Instance, Intrinsic, Item, Let,
         LetBinding, Match, Metavar, MetavarId, MetavarOrigin, MetavarSpine, NodeMemo, Nominal,
         Nominals, Proj, Rec, Sort, Struct, StructDecl, StructType, Subterm, Telescope, Term, Tuple,
-        TupleType, Universes, Var, Variant, Visit,
+        TupleType, Universes, Variant, Visit,
     },
     std::{
         cell::{Cell, RefCell},
@@ -597,7 +597,7 @@ impl<'a> Zonk<'a> {
 
     /// Zonk an intrinsic's term operands: collect them through the masking [`Visit`], substitute fallibly, and rebuild the node through the rewriting one. Both passes are [`Intrinsic::traverse`], the single definition of an intrinsic's operands — so the collection and the rebuild agree positionally by construction, and a new operation (or a new operand on an existing one) is covered the moment it is representable, with no per-operation arm to forget. Non-term payload (a literal, `Nat`'s spine floor) is preserved by the traversal's shape rebuild.
     fn zonk_intrinsic(&self, intrinsic: &Intrinsic) -> Result<Intrinsic, Error> {
-        let mut masking = Visit::masking(|_, _: &Var| None, Term::type_ground());
+        let mut masking = Visit::masking(Term::type_ground());
         intrinsic.traverse(&mut masking);
 
         let zonked = masking
@@ -607,10 +607,7 @@ impl<'a> Zonk<'a> {
             .collect::<Result<Vec<_>, Error>>()?;
 
         let mut ready = zonked.into_iter();
-        Ok(intrinsic.traverse(&mut Visit::rewriting(
-            |_, _: &Var| None,
-            Box::new(move |_, _| ready.next()),
-        )))
+        Ok(intrinsic.traverse(&mut Visit::rewriting(Box::new(move |_, _| ready.next()))))
     }
 
     /// Like [`Self::zonk_telescope`], for a constructor signature: the payload domains, and the index targets it terminates in.
@@ -728,71 +725,67 @@ pub fn zonk_solved_term_metas<B: Bound>(context: &Context, value: &B) -> B {
         let rewrite_solutions = Rc::clone(&solutions);
         let rewrite_active = Rc::clone(&active);
         // Memoized on node identity, so a graph is materialized once per node and stays a graph: the candidates `convert`'s solver materializes are reducts, whose trees can be exponential in their depth, and unmemoized this walk would pay the tree. The memo is sound because the hook answers from the node alone within one visit: it reads no depth, and the active set it consults is the same at every call, since each nested materialization restores it before returning. The memo is one walk's: a solution and each element of a spine are materialized by walks of their own, so a spine that held a term, where `Term::substitute` leaves it a bare variable, would be walked once for each path to it.
-        let mut visit = Visit::rewriting_shared(
-            |_, _| None,
-            Box::new(move |_, term| {
-                // A subterm that holds no metavariable materializes to itself, and is handed back unwalked: a body closed over a lambda that still holds one metavariable deep inside costs the path to it, where each enclosing close would otherwise walk all of it again.
-                if !term.has_metavar() {
-                    return Some(term.clone());
-                }
-                let Subterm::Metavar(Metavar { id, spine, origin }) = &**term else {
-                    return None;
-                };
-                if matches!(origin, MetavarOrigin::Goal) {
-                    return None;
-                }
-                // An unsolved occurrence whose spine holds no metavariable has nothing to materialize: kept as it stands rather than walked an entry per binder in scope.
-                let Some((labels, solution)) = rewrite_solutions.get(id) else {
-                    return (!spine.has_metavar()).then(|| term.clone());
-                };
-                assert_eq!(
-                    spine.len(),
-                    labels.len(),
-                    "a solved metavariable's occurrence carries its full spine"
-                );
-                if !rewrite_active.borrow_mut().insert(*id) {
-                    return None;
-                }
-                let resolved = materialize(
-                    solution,
-                    Rc::clone(&rewrite_solutions),
-                    Rc::clone(&rewrite_active),
-                );
-                // A solution that names no binder is the occurrence as it stands, its spine unread, as the strict zonk takes one; and so is one read through an identity spine, which reads every binder as itself.
-                if spine.is_identity() || !resolved.has_local_free() && resolved.reach() == 0 {
-                    rewrite_active.borrow_mut().remove(id);
-                    return Some(match term.extent() {
-                        Some(extent) => resolved.with_extent(extent),
-                        None => resolved,
-                    });
-                }
-                let spine = spine
-                    .iter()
-                    .map(|term| {
-                        materialize(
-                            term,
-                            Rc::clone(&rewrite_solutions),
-                            Rc::clone(&rewrite_active),
-                        )
-                    })
-                    .collect::<Vec<_>>();
+        let mut visit = Visit::rewriting_shared(Box::new(move |_, term| {
+            // A subterm that holds no metavariable materializes to itself, and is handed back unwalked: a body closed over a lambda that still holds one metavariable deep inside costs the path to it, where each enclosing close would otherwise walk all of it again.
+            if !term.has_metavar() {
+                return Some(term.clone());
+            }
+            let Subterm::Metavar(Metavar { id, spine, origin }) = &**term else {
+                return None;
+            };
+            if matches!(origin, MetavarOrigin::Goal) {
+                return None;
+            }
+            // An unsolved occurrence whose spine holds no metavariable has nothing to materialize: kept as it stands rather than walked an entry per binder in scope.
+            let Some((labels, solution)) = rewrite_solutions.get(id) else {
+                return (!spine.has_metavar()).then(|| term.clone());
+            };
+            assert_eq!(
+                spine.len(),
+                labels.len(),
+                "a solved metavariable's occurrence carries its full spine"
+            );
+            if !rewrite_active.borrow_mut().insert(*id) {
+                return None;
+            }
+            let resolved = materialize(
+                solution,
+                Rc::clone(&rewrite_solutions),
+                Rc::clone(&rewrite_active),
+            );
+            // A solution that names no binder is the occurrence as it stands, its spine unread, as the strict zonk takes one; and so is one read through an identity spine, which reads every binder as itself.
+            if spine.is_identity() || !resolved.has_local_free() && resolved.reach() == 0 {
                 rewrite_active.borrow_mut().remove(id);
-                let labels = labels.iter().map(|(name, _)| name).collect::<Vec<_>>();
-                let spine = spine.iter().collect::<Vec<_>>();
-                let zonked = resolved.capture(&labels).instantiate(&spine);
-                Some(match term.extent() {
-                    Some(extent) => zonked.with_extent(extent),
-                    None => zonked,
+                return Some(match term.extent() {
+                    Some(extent) => resolved.with_extent(extent),
+                    None => resolved,
+                });
+            }
+            let spine = spine
+                .iter()
+                .map(|term| {
+                    materialize(
+                        term,
+                        Rc::clone(&rewrite_solutions),
+                        Rc::clone(&rewrite_active),
+                    )
                 })
-            }),
-        );
+                .collect::<Vec<_>>();
+            rewrite_active.borrow_mut().remove(id);
+            let labels = labels.iter().map(|(name, _)| name).collect::<Vec<_>>();
+            let spine = spine.iter().collect::<Vec<_>>();
+            let zonked = resolved.capture(&labels).instantiate(&spine);
+            Some(match term.extent() {
+                Some(extent) => zonked.with_extent(extent),
+                None => zonked,
+            })
+        }));
         value.traverse(&mut visit)
     }
 
     let found = Rc::new(RefCell::new(BTreeSet::new()));
     let collected = Rc::clone(&found);
     let mut visit = Visit::rewriting(
-        |_, _| None,
         // An entry's `metavars` already covers everything under it, each shared node once, so the walk stops at the entries it is handed; asked again at every node below, it would be asked once per path.
         Box::new(move |_, term| {
             collected.borrow_mut().extend(term.metavars());
@@ -914,22 +907,19 @@ pub fn goal_sites(
         let referenced = Rc::clone(referenced);
         let owner = owner.cloned();
         // Memoized on node identity: a goal is latched by its first occurrence, which a memoized walk still reaches first, and the log of the rest is drained through `scanned`, so logging each node once rather than each path through it changes nothing it yields. A definition can hold a solution stored as a reduct, whose tree can be exponential in its depth.
-        let mut visit = Visit::rewriting_shared(
-            |_, _| None,
-            Box::new(move |_, term| {
-                if let Subterm::Metavar(Metavar { id, origin, .. }) = &**term {
-                    match origin {
-                        MetavarOrigin::Goal => {
-                            if seen_goals.borrow_mut().insert(*id) {
-                                goals.borrow_mut().push((*id, owner));
-                            }
+        let mut visit = Visit::rewriting_shared(Box::new(move |_, term| {
+            if let Subterm::Metavar(Metavar { id, origin, .. }) = &**term {
+                match origin {
+                    MetavarOrigin::Goal => {
+                        if seen_goals.borrow_mut().insert(*id) {
+                            goals.borrow_mut().push((*id, owner));
                         }
-                        _ => referenced.borrow_mut().push(*id),
                     }
+                    _ => referenced.borrow_mut().push(*id),
                 }
-                None
-            }),
-        );
+            }
+            None
+        }));
         let _: B = value.traverse(&mut visit);
     }
 

@@ -31,8 +31,7 @@ use {
     curios_common::{Ordered, Persistent, recurse},
     curios_core::{
         Build, Cost, Declaration, Free, Hearing, Intrinsic, Nat, Probe, ReduceError, Reducer,
-        Subterm, Term, Var, Visit, int_normalize, int_stuck_product, reduce_intrinsic,
-        value_former,
+        Subterm, Term, Visit, int_normalize, int_stuck_product, reduce_intrinsic, value_former,
     },
     curios_num::{Integer, Natural},
     curios_tracing::{judged, sample},
@@ -1248,7 +1247,7 @@ fn hashed(value: &(impl Hash + ?Sized)) -> u64 {
 
 /// An intrinsic's operands, in the order [`Intrinsic::traverse`] meets them: the one definition of what an intrinsic's operands are.
 fn children(intrinsic: &Intrinsic) -> Vec<Term> {
-    let mut masking = Visit::masking(|_, _: &Var| None, Term::type_ground());
+    let mut masking = Visit::masking(Term::type_ground());
     intrinsic.traverse(&mut masking);
     masking.take_masked_children()
 }
@@ -1589,16 +1588,13 @@ impl<'r, 'c, R: Reducer> Walk<'r, 'c, R> {
         }
         let rebuild = |operands: Vec<Term>| -> Term {
             let mut operands = operands.into_iter();
-            let rebuilt = intrinsic.traverse(&mut Visit::rewriting(
-                |_, _: &Var| None,
-                Box::new(move |_, _| {
-                    Some(
-                        operands
-                            .next()
-                            .expect("a result for every operand of the node"),
-                    )
-                }),
-            ));
+            let rebuilt = intrinsic.traverse(&mut Visit::rewriting(Box::new(move |_, _| {
+                Some(
+                    operands
+                        .next()
+                        .expect("a result for every operand of the node"),
+                )
+            })));
             Subterm::Intrinsic(rebuilt).into()
         };
         let key = match keyed {

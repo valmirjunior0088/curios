@@ -273,13 +273,10 @@ impl<E: ProofBinders> Marking<'_, E> {
     fn children(&mut self, term: &Term) -> Result<Term, E::Refusal> {
         let found = Rc::new(RefCell::new(Vec::new()));
         let sink = Rc::clone(&found);
-        let mut collect = Visit::rewriting(
-            |_, _| None,
-            Box::new(move |depth, child| {
-                sink.borrow_mut().push((depth, child.clone()));
-                Some(child.clone())
-            }),
-        );
+        let mut collect = Visit::rewriting(Box::new(move |depth, child| {
+            sink.borrow_mut().push((depth, child.clone()));
+            Some(child.clone())
+        }));
         let _: Subterm = (**term).traverse(&mut collect);
         let children = found.take();
 
@@ -304,10 +301,7 @@ impl<E: ProofBinders> Marking<'_, E> {
         }
 
         let walked = Rc::new(RefCell::new(walked));
-        let mut rebuild = Visit::rewriting(
-            |_, _| None,
-            Box::new(move |_, _| walked.borrow_mut().pop_front()),
-        );
+        let mut rebuild = Visit::rewriting(Box::new(move |_, _| walked.borrow_mut().pop_front()));
 
         Ok(term.respelled((**term).traverse(&mut rebuild)))
     }
@@ -536,10 +530,7 @@ impl Carrying {
         }
 
         let carried = Rc::new(RefCell::new(carried));
-        let mut rebuild = Visit::rewriting(
-            |_, _| None,
-            Box::new(move |_, _| carried.borrow_mut().pop_front()),
-        );
+        let mut rebuild = Visit::rewriting(Box::new(move |_, _| carried.borrow_mut().pop_front()));
 
         term.respelled((**term).traverse(&mut rebuild))
     }
@@ -549,13 +540,10 @@ impl Carrying {
 fn children_of(term: &Term) -> Vec<Term> {
     let found = Rc::new(RefCell::new(Vec::new()));
     let sink = Rc::clone(&found);
-    let mut collect = Visit::rewriting(
-        |_, _| None,
-        Box::new(move |_, child| {
-            sink.borrow_mut().push(child.clone());
-            Some(child.clone())
-        }),
-    );
+    let mut collect = Visit::rewriting(Box::new(move |_, child| {
+        sink.borrow_mut().push(child.clone());
+        Some(child.clone())
+    }));
     let _: Subterm = (**term).traverse(&mut collect);
 
     found.take()

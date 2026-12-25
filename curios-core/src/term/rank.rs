@@ -93,8 +93,7 @@ fn own(subterm: &Subterm) -> (u64, Option<(Identity, u64)>) {
             Some(((Kind::Metavariable, metavar.id.0 as u64), HERE)),
         ),
         _ => {
-            let masked =
-                subterm.traverse(&mut Visit::masking_levels(|_, _| None, Term::prop(), true));
+            let masked = subterm.traverse(&mut Visit::masking_levels(Term::prop(), true));
             (mix(&[NODE, hashed(&masked)]), None)
         }
     }

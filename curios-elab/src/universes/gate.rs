@@ -49,70 +49,65 @@ fn validate_instance_arities<B: Bound>(value: &B, schemes: &Schemes, owner: &str
     let error = Rc::new(RefCell::new(None));
     let found = Rc::clone(&error);
     // Inspection only — the hook always returns `None` and the rebuilt value is discarded. Memoized on node identity so a structurally shared term is checked once per distinct node rather than once per occurrence: an unmemoized rewrite here would rebuild, and immediately drop, one node per occurrence, which on a lowered string literal is O(n^2) of pure garbage.
-    let mut visit = Visit::rewriting_shared(
-        |_, _| None,
-        Box::new(move |_, term| {
-            if found.borrow().is_some() {
-                return None;
-            }
-            let mismatch = |kind: &str, name: &str, expected: usize, got: usize| {
-                (expected != got).then(|| {
+    let mut visit = Visit::rewriting_shared(Box::new(move |_, term| {
+        if found.borrow().is_some() {
+            return None;
+        }
+        let mismatch = |kind: &str, name: &str, expected: usize, got: usize| {
+            (expected != got).then(|| {
                     format!(
                         "{owner}: {kind} {name} has {got} universe arguments but its context expects {expected}"
                     )
                 })
-            };
-            let invalid = match &**term {
-                Subterm::Instance(instance) => {
-                    definitions.get(&instance.name).and_then(|expected| {
-                        mismatch(
-                            "definition instance",
-                            &instance.name.faithful().to_string(),
-                            *expected,
-                            instance.universes.levels.len(),
-                        )
-                    })
-                }
-                Subterm::InductType(induct) => inducts.get(&induct.name).and_then(|expected| {
-                    mismatch(
-                        "inductive occurrence",
-                        &induct.name.faithful().to_string(),
-                        *expected,
-                        induct.universes.levels.len(),
-                    )
-                }),
-                Subterm::Variant(variant) => inducts.get(&variant.name).and_then(|expected| {
-                    mismatch(
-                        "constructor occurrence",
-                        &variant.name.faithful().to_string(),
-                        *expected,
-                        variant.universes.levels.len(),
-                    )
-                }),
-                Subterm::StructType(struct_) => structs.get(&struct_.name).and_then(|expected| {
-                    mismatch(
-                        "structure occurrence",
-                        &struct_.name.faithful().to_string(),
-                        *expected,
-                        struct_.universes.levels.len(),
-                    )
-                }),
-                Subterm::Struct(struct_) => structs.get(&struct_.name).and_then(|expected| {
-                    mismatch(
-                        "structure value",
-                        &struct_.name.faithful().to_string(),
-                        *expected,
-                        struct_.universes.levels.len(),
-                    )
-                }),
-                _ => None,
-            };
-            if let Some(invalid) = invalid {
-                *found.borrow_mut() = Some(invalid);
-            }
-            None
-        }),
-    );
+        };
+        let invalid = match &**term {
+            Subterm::Instance(instance) => definitions.get(&instance.name).and_then(|expected| {
+                mismatch(
+                    "definition instance",
+                    &instance.name.faithful().to_string(),
+                    *expected,
+                    instance.universes.levels.len(),
+                )
+            }),
+            Subterm::InductType(induct) => inducts.get(&induct.name).and_then(|expected| {
+                mismatch(
+                    "inductive occurrence",
+                    &induct.name.faithful().to_string(),
+                    *expected,
+                    induct.universes.levels.len(),
+                )
+            }),
+            Subterm::Variant(variant) => inducts.get(&variant.name).and_then(|expected| {
+                mismatch(
+                    "constructor occurrence",
+                    &variant.name.faithful().to_string(),
+                    *expected,
+                    variant.universes.levels.len(),
+                )
+            }),
+            Subterm::StructType(struct_) => structs.get(&struct_.name).and_then(|expected| {
+                mismatch(
+                    "structure occurrence",
+                    &struct_.name.faithful().to_string(),
+                    *expected,
+                    struct_.universes.levels.len(),
+                )
+            }),
+            Subterm::Struct(struct_) => structs.get(&struct_.name).and_then(|expected| {
+                mismatch(
+                    "structure value",
+                    &struct_.name.faithful().to_string(),
+                    *expected,
+                    struct_.universes.levels.len(),
+                )
+            }),
+            _ => None,
+        };
+        if let Some(invalid) = invalid {
+            *found.borrow_mut() = Some(invalid);
+        }
+        None
+    }));
     let _: B = value.traverse(&mut visit);
     if let Some(error) = error.borrow_mut().take() {
         panic!("{error}");

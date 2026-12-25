@@ -639,7 +639,7 @@ impl PartialEq for Term {
             None => {}
         }
         // One visit for the whole comparison: the placeholder is allocated once, and each node's children are taken off it in turn.
-        let mut visit = Visit::masking(|_, _| None, Term::prop());
+        let mut visit = Visit::masking(Term::prop());
         // Entering as a `Subterm` is what keeps the node itself unmasked — the hook fires per `Term`, and the node being compared is not one.
         let mut mask = |subterm: &Subterm| {
             let masked = subterm.traverse(&mut visit);
@@ -728,7 +728,7 @@ impl Term {
         families: &impl Families,
     ) -> Option<LevelDifferences> {
         let pairs_sorts = families.pairs_sorts();
-        let mut visit = Visit::masking_levels(|_, _| None, Term::prop(), pairs_sorts);
+        let mut visit = Visit::masking_levels(Term::prop(), pairs_sorts);
         let mut mask = |subterm: &Subterm| {
             let masked = subterm.traverse(&mut visit);
             let MaskedLevels {
@@ -995,7 +995,7 @@ fn generalize(
         return Some(done.clone());
     }
 
-    let mut visit = Visit::masking_levels(|_, _| None, Term::prop(), false);
+    let mut visit = Visit::masking_levels(Term::prop(), false);
     let this_masked = this.look().traverse(&mut visit);
     let this_parts = visit.take_masked_levels();
     let that_masked = that.look().traverse(&mut visit);
@@ -1027,7 +1027,7 @@ fn generalize(
         })
         .collect();
 
-    let mut filling = Visit::filling(|_, _| None, children, levels);
+    let mut filling = Visit::filling(children, levels);
     let rebuilt = this.rebuilt(this.look().traverse(&mut filling));
     generalized.insert(key, rebuilt.clone());
 
@@ -1204,7 +1204,7 @@ impl Term {
     ///
     /// [`PartialEq`]'s masking walk with one read beside it, each node's binder names, which `PartialEq` leaves out since a name moves no judgment: it moves what is stored, a term elaborated from this one carrying its binders' names and so does a dependent handed its signature. Every other payload compares exactly, extents excepted as in `PartialEq`. A pair is settled first as `PartialEq` settles its roots, one allocation being one spelling and two hashes apart two structures, and two metavariables by their ids, origins and spines.
     pub fn equal_as_spelled(&self, other: &Term) -> bool {
-        let mut visit = Visit::masking_labels(|_, _| None, Term::prop());
+        let mut visit = Visit::masking_labels(Term::prop());
         let mut mask = |subterm: &Subterm| {
             let masked = subterm.traverse(&mut visit);
             (
@@ -1409,7 +1409,7 @@ impl Shaped for Term {
     }
 
     fn shifted<B: Bound>(value: &B, amount: usize) -> B {
-        value.traverse(&mut Visit::pruning(|depth, var| {
+        value.traverse(&mut Visit::pruning(&mut |depth, var| {
             var.as_bound()
                 .filter(|&index| index >= depth)
                 .map(|index| Subterm::Var(Var::bound(index + amount)))
@@ -1422,7 +1422,7 @@ impl Shaped for Term {
         oldest: u64,
         place: impl Fn(&Free) -> Option<usize>,
     ) -> B {
-        value.traverse(&mut Visit::capturing(oldest, |depth, var| {
+        value.traverse(&mut Visit::capturing(oldest, &mut |depth, var| {
             var.as_free()
                 .and_then(|name| place(name).map(|index| Subterm::Var(Var::bound(depth + index))))
                 .or_else(|| {
@@ -1434,7 +1434,7 @@ impl Shaped for Term {
     }
 
     fn instantiated<B: Bound>(value: &B, count: usize, mut term: impl FnMut(usize) -> Self) -> B {
-        value.traverse(&mut Visit::pruning(|depth, var| {
+        value.traverse(&mut Visit::pruning(&mut |depth, var| {
             var.as_bound().and_then(|index| {
                 index.checked_sub(depth).map(|delta| match delta < count {
                     // Shifted as a term, whose own reach passes a closed one over whole: as a bare subterm a metavariable would visit its spine, an entry for every binder it was born under.
@@ -1448,7 +1448,7 @@ impl Shaped for Term {
     /// A read riding on a pruning visit: a subterm whose `reach` is within the depth it stands at holds no index that could be the one asked for, the closed type a `let` states among them, and a node more than one owner holds is read once per depth. Rebuilding every occurrence to read it cost a shared body its tree.
     fn has_loose<B: Bound>(value: &B, index: usize) -> bool {
         let mut found = false;
-        value.traverse(&mut Visit::pruning(|depth, var: &Var| {
+        value.traverse(&mut Visit::pruning(&mut |depth, var| {
             if var.as_bound() == Some(index + depth) {
                 found = true;
             }
@@ -1503,10 +1503,7 @@ impl Bound for Term {
 
 impl Term {
     /// This term as `visit` rebuilds it: what [`Visit`] answers for a term a shape holds ([`Visitor::term`]).
-    pub(crate) fn visited<F>(&self, visit: &mut Visit<F>) -> Self
-    where
-        F: FnMut(usize, &Var) -> Option<Subterm>,
-    {
+    pub(crate) fn visited(&self, visit: &mut Visit<'_>) -> Self {
         // **Guarded per level, so a descent can chain stack segments.** Every child re-enters here, which makes this the one place a check per level lives — the intent [`recurse`] states. Without it a walk that starts inside a segment runs to that segment's end with no chance to map another: a `NatAdd` chain of a few thousand links, five debug frames per link, would exhaust the 32 MiB `grown` reserve where a `capture` of a whole normal form begins inside it, and die as a bare `SIGBUS` with nothing on stderr. The iterative spine path below is no substitute — it is gated on the rewriting modes, and `capture` is none.
         // Answered before the level is guarded or a table asked: a term the visit leaves as it is costs one comparison, and one it stands down is no level, the walk that masks being a loop over its own worklist — bracketed, each child of each node it compares maps a segment on a thread short of the reserve, every test thread among them.
         if visit.passes_over(self) {
@@ -1537,10 +1534,7 @@ impl Term {
     /// This term as the canonical node of its spelling in a consing visit's table, under no extent.
     ///
     /// **Built over its canonical children, never handed back as it was.** [`Term::rebuilt`] answers a payload equal to the node's own with the node, which holds the children it had — and under a consing visit every payload is equal to the node's own, since consing changes no structure. Taken through it, the first node met of a structure is adopted with every duplicate beneath it kept, and what the pass shares is whole terms that repeat. A node whose children are the canonical ones already, each under no extent, is the node a rebuild would make, and is adopted as itself: a term consed before — a restored image, a key asked again — costs no copy.
-    fn consed<F>(&self, visit: &mut Visit<F>) -> Self
-    where
-        F: FnMut(usize, &Var) -> Option<Subterm>,
-    {
+    fn consed(&self, visit: &mut Visit<'_>) -> Self {
         if let Some(canonical) = visit.met(self) {
             return canonical;
         }
@@ -1567,10 +1561,7 @@ impl Term {
         canonical
     }
 
-    fn traverse_unmemoized<F>(&self, visit: &mut Visit<F>) -> Self
-    where
-        F: FnMut(usize, &Var) -> Option<Subterm>,
-    {
+    fn traverse_unmemoized(&self, visit: &mut Visit<'_>) -> Self {
         if let Some(replacement) = visit.rewrite_term(self) {
             return replacement;
         }
@@ -1589,10 +1580,7 @@ impl Term {
         self.traverse_children(visit)
     }
 
-    fn traverse_children<F>(&self, visit: &mut Visit<F>) -> Self
-    where
-        F: FnMut(usize, &Var) -> Option<Subterm>,
-    {
+    fn traverse_children(&self, visit: &mut Visit<'_>) -> Self {
         self.rebuilt((**self).traverse(visit))
     }
 
@@ -1625,10 +1613,7 @@ impl Term {
     }
 
     /// Rewrite a potentially deep constructor/application spine without putting one native frame per link on the stack. Term hooks and universe-level rewrites are structurally local at these nodes: neither former changes binder depth, and every nested scope still delegates to ordinary traversal.
-    fn traverse_rewrite_spine<F>(&self, visit: &mut Visit<F>) -> Self
-    where
-        F: FnMut(usize, &Var) -> Option<Subterm>,
-    {
+    fn traverse_rewrite_spine(&self, visit: &mut Visit<'_>) -> Self {
         enum Work {
             Enter(Term, bool),
             Exit(Term, usize),
@@ -1907,10 +1892,9 @@ impl Term {
         let needle = needle.clone();
         let replacement = replacement.clone();
         // Memoized on node identity: the answer at a node is the node's alone, since `replacement` carries no loose index to shift.
-        self.traverse(&mut Visit::rewriting_shared(
-            |_, _| None,
-            Box::new(move |_, term: &Term| (*term == needle).then(|| replacement.clone())),
-        ))
+        self.traverse(&mut Visit::rewriting_shared(Box::new(
+            move |_, term: &Term| (*term == needle).then(|| replacement.clone()),
+        )))
     }
 
     /// This term with every solved variable replaced by its solution, simultaneously: parallel substitution of `solutions`, as one identity-memoized, free-vars-pruned traversal. A subtree mentioning no solved name is returned by reference, and a shared input node is rewritten once rather than once per occurrence, so sharing and warm memo cells survive it.
@@ -1931,26 +1915,23 @@ impl Term {
         let mut solutions = solutions.to_vec();
         solutions.sort_by_key(|(solved, _)| *solved);
         let names = Names::new(solutions.iter().map(|(solved, _)| *solved));
-        let mut visit = Visit::rewriting_shared(
-            |_, _| None,
-            Box::new(move |_, term| {
-                if let Subterm::Var(var) = &**term
-                    && let Some(name) = var.as_free()
+        let mut visit = Visit::rewriting_shared(Box::new(move |_, term| {
+            if let Subterm::Var(var) = &**term
+                && let Some(name) = var.as_free()
+            {
+                let at = solutions.partition_point(|(solved, _)| solved < name);
+                if let Some((solved, value)) = solutions.get(at)
+                    && solved == name
                 {
-                    let at = solutions.partition_point(|(solved, _)| solved < name);
-                    if let Some((solved, value)) = solutions.get(at)
-                        && solved == name
-                    {
-                        return Some(value.clone());
-                    }
+                    return Some(value.clone());
                 }
+            }
 
-                match term.mentions_any(&names) {
-                    true => None,
-                    false => Some(term.clone()),
-                }
-            }),
-        );
+            match term.mentions_any(&names) {
+                true => None,
+                false => Some(term.clone()),
+            }
+        }));
 
         self.traverse(&mut visit)
     }

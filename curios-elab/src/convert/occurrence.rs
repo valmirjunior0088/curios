@@ -14,15 +14,14 @@ pub fn abstract_occurrences(t: &Term, subjects: &[(Term, Free)]) -> Term {
     }
 
     let owned = subjects.to_vec();
-    t.traverse(&mut Visit::rewriting_shared(
-        |_, _| None,
-        Box::new(move |_, term: &Term| {
+    t.traverse(&mut Visit::rewriting_shared(Box::new(
+        move |_, term: &Term| {
             owned
                 .iter()
                 .find(|(s, _)| s == term)
                 .map(|(_, name)| Term::free_var(name))
-        }),
-    ))
+        },
+    )))
 }
 
 /// `Some(metavar)` iff `term` is an unsolved bare metavariable head. (`reduce` already resolves solved metavariables, so a metavariable surviving to weak-head normal form is necessarily unsolved.)

@@ -4,7 +4,7 @@ use {
     crate::certifier::infer::test_support::*,
     crate::{test_support::*, *},
     curios_common::fill,
-    curios_core::{Declaration, Intrinsic, Reducer, Subterm, Term, Var, Visit},
+    curios_core::{Declaration, Intrinsic, Reducer, Subterm, Term, Visit},
 };
 
 /// The vocabulary a bound is stated in, defined as `/sys` defines it — `True` with its one proof, a proposition with none, and `Holds(b)` reducing to one or the other — so a bound is discharged by its decision reducing, as a program's is, rather than assumed.
@@ -350,7 +350,7 @@ fn the_operands_an_operation_is_declared_over_are_the_first_its_traversal_meets(
         let Declaration::Operation { operands, .. } = intrinsic.algebra() else {
             continue;
         };
-        let mut masking = Visit::masking(|_, _: &Var| None, term("Type"));
+        let mut masking = Visit::masking(term("Type"));
         intrinsic.traverse(&mut masking);
         let children = masking.take_masked_children();
         let declared = operands

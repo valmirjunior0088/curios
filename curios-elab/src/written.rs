@@ -1594,10 +1594,9 @@ fn meets(context: &mut Context, member: &Term, domain: &Term) -> Option<bool> {
 /// `term` with every occurrence of `operand` in it standing as `hole`.
 fn replaced(term: &Term, operand: &Term, hole: &Term) -> Term {
     let (operand, hole) = (operand.clone(), hole.clone());
-    let mut visit = Visit::rewriting_shared(
-        |_, _| None,
-        Box::new(move |_, term: &Term| (*term == operand).then(|| hole.clone())),
-    );
+    let mut visit = Visit::rewriting_shared(Box::new(move |_, term: &Term| {
+        (*term == operand).then(|| hole.clone())
+    }));
 
     term.traverse(&mut visit)
 }

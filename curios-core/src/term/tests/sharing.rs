@@ -14,10 +14,7 @@ fn a_memoized_rewrite_keeps_a_shared_subterm_shared() {
     let shared = Term::apply(Term::free_var(&f), [Term::free_var(&x)]);
     let term = Term::tuple([shared.clone(), shared]);
 
-    let rewritten: Term = term.traverse(&mut Visit::rewriting_shared(
-        |_, _| None,
-        Box::new(|_, _| None),
-    ));
+    let rewritten: Term = term.traverse(&mut Visit::rewriting_shared(Box::new(|_, _| None)));
 
     let Subterm::Tuple(tuple) = rewritten.as_ref() else {
         panic!("the rewrite changed the term's shape");
@@ -49,19 +46,17 @@ fn a_memoized_walk_keeps_each_occurrence_s_extent() {
     assert_eq!(extents(&term.capture(&[&x])), (extent(0), extent(2)));
 
     let needle = shared.clone();
-    let spanned_by_occurrence: Term = term.traverse(&mut Visit::rewriting_shared(
-        |_, _| None,
-        Box::new(move |_, node: &Term| {
+    let spanned_by_occurrence: Term = term.traverse(&mut Visit::rewriting_shared(Box::new(
+        move |_, node: &Term| {
             (*node == needle).then(|| Term::free_var(&f).occurring_at(node.extent()))
-        }),
-    ));
+        },
+    )));
     assert_eq!(extents(&spanned_by_occurrence), (extent(0), extent(2)));
 
     let replacement = Term::free_var(&x).occurring_at(extent(4));
-    let spanned_by_hook: Term = term.traverse(&mut Visit::rewriting_shared(
-        |_, _| None,
-        Box::new(move |_, node: &Term| (*node == shared).then(|| replacement.clone())),
-    ));
+    let spanned_by_hook: Term = term.traverse(&mut Visit::rewriting_shared(Box::new(
+        move |_, node: &Term| (*node == shared).then(|| replacement.clone()),
+    )));
     assert_eq!(extents(&spanned_by_hook), (extent(4), extent(4)));
 }
 
@@ -84,10 +79,7 @@ fn a_memoized_rewrite_keeps_a_shared_chain_linear() {
         "the fixture itself is not shared, so the test proves nothing"
     );
 
-    let rewritten: Term = chain.traverse(&mut Visit::rewriting_shared(
-        |_, _| None,
-        Box::new(|_, _| None),
-    ));
+    let rewritten: Term = chain.traverse(&mut Visit::rewriting_shared(Box::new(|_, _| None)));
 
     assert_eq!(
         distinct_nodes(&rewritten),
