@@ -30,6 +30,7 @@ use {
     },
     tungstenite::{
         Message, WebSocket,
+        error::CapacityError,
         handshake::server::{create_response, write_response},
         http::Version,
         protocol::{CloseFrame, Role, WebSocketConfig, frame::coding::CloseCode},
@@ -45,7 +46,7 @@ const HEAD: usize = 16 * 1024;
 /// The most headers a request's head may state before it is refused: far past any a browser sends.
 const HEADERS: usize = 64;
 
-/// The most an outcome a runner sends may hold before its socket is refused: past any output a test writes.
+/// The most a message a runner sends may hold before the run is ended for it: a write arrives in pieces far under it, and an outcome holds the records of one test's failed checks.
 const OUTCOME: usize = 16 * 1024 * 1024;
 
 /// A page held to serve: every file of it by its page path.
@@ -65,6 +66,22 @@ impl Site<'_> {
         match self {
             Site::Page(_) => false,
             Site::Run(run) => run.in_hand().is_none(),
+        }
+    }
+
+    /// How a serve that is done ended: a run is refused where a page of it sent more in one message than a run takes.
+    fn ending(&self) -> Result<(), Box<Report>> {
+        match self {
+            Site::Page(_) => Ok(()),
+            Site::Run(run) => match run.state().refused {
+                None => Ok(()),
+                Some(size) => Err(Refused::of("message too large")
+                    .stating(format_args!(
+                        "a page of the run sent {size} bytes in one message, and a run takes {OUTCOME}"
+                    ))
+                    .stating("a write is sent in pieces, so it is what a test's failed checks hold")
+                    .about_named("--target browser")),
+            },
         }
     }
 }
@@ -99,6 +116,8 @@ struct State<'a> {
     driven: bool,
     /// Whether the report was told the step in hand began: a step handed over again is the one test still, begun once.
     begun: bool,
+    /// What the message that ended the run held, where one was past [`OUTCOME`]: no step is in hand from then on.
+    refused: Option<usize>,
     report: Box<dyn Reporting + Send + 'a>,
 }
 
@@ -116,6 +135,7 @@ impl<'a> Run<'a> {
                 test: 0,
                 driven: false,
                 begun: false,
+                refused: None,
                 report: Box::new(report),
             }),
         }
@@ -149,6 +169,11 @@ impl<'a> Run<'a> {
         state.driven = true;
 
         Some(Held(self))
+    }
+
+    /// End the run at a message of `size` bytes, more than one takes: the rest of it stands unread on its socket, so nothing after it can be read.
+    fn refuse(&self, size: usize) {
+        self.state().refused = Some(size);
     }
 
     /// What the test of the step in hand wrote on `stream`, told as it arrives.
@@ -196,9 +221,9 @@ impl Drop for Held<'_, '_> {
     }
 }
 
-/// The step `state` is at, or none past the last of `pages` pages.
+/// The step `state` is at, or none past the last of `pages` pages and in a run ended before it.
 fn step_of(state: &State<'_>, pages: usize) -> Option<Step> {
-    (state.page < pages).then_some(Step {
+    (state.refused.is_none() && state.page < pages).then_some(Step {
         subject: state.page,
         test: state.test,
     })
@@ -297,7 +322,7 @@ fn serve(listener: &TcpListener, site: &Site<'_>) -> Result<(), Box<Report>> {
         answering.ended();
     });
 
-    Ok(())
+    site.ending()
 }
 
 /// The threads a site's connections are answered on, each joined, so a scope finds no panic of theirs to raise as one of its own: the first one joined that panicked is raised again as itself, which no hook hears.
@@ -424,7 +449,14 @@ fn drive(
     socket.send(said(&reply))?;
 
     while reply.next.is_some() {
-        let read = match socket.read()? {
+        let read = match socket.read() {
+            Err(tungstenite::Error::Capacity(CapacityError::MessageTooLong { size, .. })) => {
+                run.refuse(size);
+                break;
+            }
+            read => read?,
+        };
+        let read = match read {
             Message::Text(text) => Sent::parse(text.as_bytes()),
             Message::Binary(_) => Err("a message of the run is text".to_string()),
             Message::Close(_) => return Ok(()),
@@ -453,11 +485,11 @@ fn drive(
         }
     }
 
-    socket.close(None)?;
+    let closed = socket.close(None);
     // The accept is blocked until a connection arrives: this one is it, and the loop ends on it without answering it.
     let _ = TcpStream::connect((Ipv4Addr::LOCALHOST, port));
 
-    Ok(())
+    closed
 }
 
 /// `reply` as the socket carries it.

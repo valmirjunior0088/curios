@@ -4,10 +4,12 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   NEVER_STARTED,
+  PIECE,
   admitted,
   decoded,
   encoded,
   following,
+  pieces,
   posted,
   wrote,
 } from "./runner.mjs";
@@ -61,6 +63,22 @@ test("a write is sent as it was made, in base64, and an outcome as the page post
     decoded(encoded(new Uint8Array([0, 255, 128]))),
     new Uint8Array([0, 255, 128]),
   );
+});
+
+test("a write is sent in pieces that make it up, in order, and a short one whole", () => {
+  const bytes = Uint8Array.from(
+    { length: 2 * PIECE + 3 },
+    (_, index) => index % 251,
+  );
+  const sent = pieces(bytes);
+
+  assert.deepEqual(
+    sent.map((piece) => piece.length),
+    [PIECE, PIECE, 3],
+  );
+  assert.deepEqual(new Uint8Array(Buffer.concat(sent)), bytes);
+  assert.deepEqual(pieces(bytes.subarray(0, 3)), [bytes.subarray(0, 3)]);
+  assert.deepEqual(pieces(new Uint8Array()), []);
 });
 
 test("the page follows what is appended while its reader stands at its end, and stays where they scrolled back to", () => {

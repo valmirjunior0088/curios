@@ -30,6 +30,15 @@ export const decoded = (text) =>
 export const wrote = (stream, bytes) =>
   JSON.stringify({ wrote: { stream, bytes: encoded(bytes) } });
 
+/** The most of one write a message carries, well under what the command takes of one. */
+export const PIECE = 1024 * 1024;
+
+/** `bytes` in as many pieces of at most `PIECE` as they take, in order: the command appends each as it arrives, so a write is as long as its test makes it. */
+export const pieces = (bytes) =>
+  Array.from({ length: Math.ceil(bytes.length / PIECE) }, (_, index) =>
+    bytes.subarray(index * PIECE, (index + 1) * PIECE),
+  );
+
 /** `outcome` as the socket carries it to the command: how the test ended, as its page posted it, and each record its test reported where its program returned, in base64. */
 export const posted = (outcome) =>
   JSON.stringify({
@@ -121,9 +130,11 @@ export const main = () => {
 
     socket.send(
       posted(
-        await ran(reply.next, run.argument, frame, (stream, bytes) =>
-          socket.send(wrote(stream, bytes)),
-        ),
+        await ran(reply.next, run.argument, frame, (stream, bytes) => {
+          for (const piece of pieces(bytes)) {
+            socket.send(wrote(stream, piece));
+          }
+        }),
       ),
     );
   });

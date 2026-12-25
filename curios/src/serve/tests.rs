@@ -455,6 +455,24 @@ fn the_socket_is_sent_the_report_so_far_and_the_step_in_hand_and_drives_the_run_
     assert!(TcpStream::connect((Ipv4Addr::LOCALHOST, port)).is_err());
 }
 
+/// A message past what a run takes ends the run and is told by what it held, where it once closed its socket with nothing said and left the command waiting.
+#[test]
+fn a_message_past_what_a_run_takes_ends_the_run_and_is_told() {
+    let (port, served) = running();
+    let mut socket = socket(port).expect("the run's socket opens");
+    reply(&mut socket);
+    // The run hangs up at the message's head, so what is left of it may find nobody to take it.
+    let _ = socket.send(wrote(&"a".repeat(OUTCOME)));
+
+    let refused = served
+        .join()
+        .unwrap()
+        .expect_err("a run is refused for a message it cannot take")
+        .render();
+    assert!(refused.contains("message too large"), "{refused}");
+    assert!(TcpStream::connect((Ipv4Addr::LOCALHOST, port)).is_err());
+}
+
 #[test]
 fn a_second_socket_is_refused_while_one_drives_and_the_next_resumes_at_the_step_in_hand_sent_the_whole_report()
  {
