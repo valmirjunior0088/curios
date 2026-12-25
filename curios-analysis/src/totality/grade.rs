@@ -35,7 +35,7 @@ pub fn refined_by_arm(scrutinee: &Term) -> Option<Free> {
     }
 }
 
-/// The case the scrutinee `head` already is where it stands. A nominal match reads it as a value of its family as written ([`constructed`]), a binder standing for its argument read as that argument ([`SizeContext::stand`]), and only at a family whose constructors a value tells apart: at a proposition, irrelevance makes every case one value, and the certifier types each arm of a proposition's match. A binder an enclosing arm refined is read so by no nominal match, since a shape keeps no family to ask that of. Every other match reads it as the size context does ([`SizeContext::standing_case`]).
+/// The case the scrutinee `head` already is where it stands. A nominal match reads it as a value of its family as written ([`constructed`]), and only at a family whose constructors a value tells apart: at a proposition, irrelevance makes every case one value, and the certifier types each arm of a proposition's match. A binder an enclosing arm refined is read so by no nominal match, since a shape keeps no family to ask that of. Every other match reads it as the size context does ([`SizeContext::standing_case`]).
 pub fn standing<D: Driver>(
     driver: &D,
     context: &SizeContext,
@@ -45,7 +45,7 @@ pub fn standing<D: Driver>(
     if !nominal {
         return context.standing_case(head);
     }
-    let (family, tag) = constructed(driver, context.argument_of(head))?;
+    let (family, tag) = constructed(driver, head)?;
 
     (relevance(driver, &family) == Some(true)).then_some(Case::Tag(Tag::Variant(tag)))
 }
@@ -97,8 +97,6 @@ pub struct SizeContext {
     ///
     /// An application whose head is one of these reads as the payload itself, which is what grades `below(y, r)` below the `intro(x, below)` an arm refined the scrutinee to. A head bound anywhere else — a parameter, a lambda binder, a payload of a datum, which general recursion may have built — is not in the set and reads as any other application does.
     payloads: BTreeSet<Free>,
-    /// What each binder of a lambda applied on the spot stands for, where a checker types the body with the binder in place rather than substituting the argument, as the certifier does: the argument as written, which a nominal match reads its scrutinee through (`standing`).
-    arguments: BTreeMap<Free, Term>,
     /// The binders of a lambda a call hands a parameter its callee applies as a summary states ([`Applications`](curios_core::Applications)), each with how it stands to the caller's parameters it was graded against: what an application of the parameter hands it, wherever the callee applies it.
     assumed: BTreeMap<Free, Standing>,
     /// One entry per scope [`SizeContext::enter`] has opened and [`SizeContext::exit`] has yet to close.
@@ -111,32 +109,21 @@ pub struct SizeContext {
 pub struct Undo {
     /// The refined binders, each with what it stood for before, empty when the scope refined nothing.
     refined: Vec<(Free, Option<Shape>)>,
-    /// The binders this scope added to `nonzero`, empty when it added none — an already-known binder included.
-    nonzero: Vec<Free>,
+    /// The binder this scope added to `nonzero`, `None` when it added none — an already-known binder included.
+    nonzero: Option<Free>,
     /// Whether this scope pushed a boolean arm onto `guards`.
     guarded: bool,
     /// The binders this scope added to `payloads`, empty when it added none.
     payloads: Vec<Free>,
     /// The binders this scope assumed bounds of, each with what it stood for before.
     assumed: Vec<(Free, Option<Standing>)>,
-    /// The binders this scope said stand for an argument, each with what it stood for before.
-    arguments: Vec<(Free, Option<Term>)>,
 }
 
 impl SizeContext {
-    /// The case `term` already is where it stands, read without reducing: a binder as the arms, the `let`s and the redexes around it left it standing, the binders it stands for followed and nothing beneath its head read, and a constructed value or a literal by its head as written. A term that computes its case shows none, as the certifier's rule for an arm never taken computes none.
+    /// The case `term` already is where it stands, read without reducing: a binder as the arms around it left it standing, nothing beneath its head read, and a constructed value or a literal by its head as written. A term that computes its case shows none, as the certifier's rule for an arm never taken computes none.
     pub(super) fn standing_case(&self, term: &Term) -> Option<Case> {
         match &**term {
-            Subterm::Var(var) => {
-                let mut binder = var.as_free()?;
-                for _ in 0..EXPAND_FUEL {
-                    match self.refined.get(binder)? {
-                        Shape::Atom(next) => binder = next,
-                        shape => return shape.case(),
-                    }
-                }
-                None
-            }
+            Subterm::Var(var) => self.refined.get(var.as_free()?)?.case(),
             Subterm::Variant(Variant { tag, .. }) => Some(Case::Tag(Tag::Variant(tag.clone()))),
             Subterm::Intrinsic(Intrinsic::Bool(value)) => Some(Case::Tag(Tag::Bool(*value))),
             Subterm::Intrinsic(Intrinsic::Nat(_)) => {
@@ -173,34 +160,6 @@ impl SizeContext {
         Ok(())
     }
 
-    /// Enter a lambda's binder applied on the spot to `argument`: refined to the argument's shape as [`SizeContext::enter`] refines it, and standing for the argument as written (`SizeContext::argument_of`).
-    pub fn stand<D: Driver>(
-        &mut self,
-        driver: &mut D,
-        binder: Free,
-        argument: &Term,
-    ) -> Result<(), D::Error> {
-        self.enter(driver, Some((binder, argument)), None, Vec::new())?;
-        let previous = self.arguments.insert(binder, argument.clone());
-        self.scopes
-            .last_mut()
-            .expect("the entry above opened a scope")
-            .arguments
-            .push((binder, previous));
-        Ok(())
-    }
-
-    /// `term`, or where it is a binder standing for an argument ([`SizeContext::stand`]), that argument, followed to the end.
-    pub(super) fn argument_of<'t>(&'t self, term: &'t Term) -> &'t Term {
-        let mut at = term;
-        while let Subterm::Var(var) = &**at
-            && let Some(argument) = var.as_free().and_then(|free| self.arguments.get(free))
-        {
-            at = argument;
-        }
-        at
-    }
-
     /// Enter an arm whose scrutinee is an expression: each of `binders`, the case's own, stands below the value `scrutinee` reads at or below (`below_scrutinee`), `scrutinee` read against the context as it stands before the arm. A read the budget refuses opens nothing, as [`SizeContext::enter`]'s does.
     pub fn enter_below<D: Driver>(
         &mut self,
@@ -230,41 +189,11 @@ impl SizeContext {
         nonzero: Option<Free>,
         payloads: Vec<Free>,
     ) {
-        // A binder that stands for another, bare — a lambda's binder applied on the spot to it — is one value with it wherever the lambda's body runs, so a case refining the one refines the other in the same bracket.
-        let mut refined = Vec::new();
-        for (binder, shape) in refines {
-            let mut next = Some(binder);
-            while let Some(binder) = next.take() {
-                next = match self.refined.get(&binder) {
-                    Some(Shape::Atom(stood_for))
-                        if *stood_for != binder
-                            && !refined.iter().any(|(seen, _)| seen == stood_for) =>
-                    {
-                        Some(*stood_for)
-                    }
-                    _ => None,
-                };
-                let previous = self.refined.insert(binder, shape.clone());
-                refined.push((binder, previous));
-            }
-        }
-        // Zero ruled out of a binder is ruled out of what it stands for bare, in the same bracket, for the reason a case refining the one refines the other.
-        let mut ruled = Vec::new();
-        let mut next = nonzero;
-        while let Some(atom) = next.take() {
-            if self.nonzero.insert(atom) {
-                ruled.push(atom);
-            }
-            next = match self.refined.get(&atom) {
-                Some(Shape::Atom(stood_for))
-                    if *stood_for != atom && !ruled.contains(stood_for) =>
-                {
-                    Some(*stood_for)
-                }
-                _ => None,
-            };
-        }
-        let nonzero = ruled;
+        let refined = refines
+            .into_iter()
+            .map(|(binder, shape)| (binder, self.refined.insert(binder, shape)))
+            .collect();
+        let nonzero = nonzero.filter(|binder| self.nonzero.insert(*binder));
         let payloads = payloads
             .into_iter()
             .filter(|binder| self.payloads.insert(*binder))
@@ -276,7 +205,6 @@ impl SizeContext {
             guarded: false,
             payloads,
             assumed: Vec::new(),
-            arguments: Vec::new(),
         });
     }
 
@@ -285,11 +213,10 @@ impl SizeContext {
         self.guards.push((scrutinee.clone(), taken));
         self.scopes.push(Undo {
             refined: Vec::new(),
-            nonzero: Vec::new(),
+            nonzero: None,
             guarded: true,
             payloads: Vec::new(),
             assumed: Vec::new(),
-            arguments: Vec::new(),
         });
     }
 
@@ -301,11 +228,10 @@ impl SizeContext {
             .collect();
         self.scopes.push(Undo {
             refined: Vec::new(),
-            nonzero: Vec::new(),
+            nonzero: None,
             guarded: false,
             payloads: Vec::new(),
             assumed,
-            arguments: Vec::new(),
         });
     }
 
@@ -322,20 +248,14 @@ impl SizeContext {
                 None => self.refined.remove(&binder),
             };
         }
-        for atom in undo.nonzero {
-            self.nonzero.remove(&atom);
+        if let Some(binder) = undo.nonzero {
+            self.nonzero.remove(&binder);
         }
         if undo.guarded {
             self.guards.pop();
         }
         for binder in undo.payloads {
             self.payloads.remove(&binder);
-        }
-        for (binder, previous) in undo.arguments.into_iter().rev() {
-            match previous {
-                Some(previous) => self.arguments.insert(binder, previous),
-                None => self.arguments.remove(&binder),
-            };
         }
         for (binder, previous) in undo.assumed.into_iter().rev() {
             match previous {
@@ -975,7 +895,7 @@ impl<'a, D: Driver> Grader<'a, D> {
 
     /// Whether the arms enclosing the position rule zero out of `atom`, the operand of a decrease: a `switch`'s default arm whose keys named zero, or a boolean arm whose scrutinee, `atom` put to zero, computes the case the arm did not take. Were `atom` zero in such an arm, its scrutinee would be that value, which is not the arm's case; so it is not zero there, whatever else the arm holds.
     ///
-    /// A binder standing bare for `atom` is the same value, so zero is put for it too. Asked by reduction alone, through the same [`Probe`] [`Grader::shape_of`] reads a size through, and no relation is read off the scrutinee's spelling: the false arm of `n < 10` and of `n == 0`, the true arm of `n != 0`, of `n > 0` and of `i < n` for `n`, and a guard a definition of the program computes are read alike. It is asked only here, of an operand its operation holds at `Nat`, which is what makes zero a value of its type; a scrutinee whose value at zero is stuck rules nothing out.
+    /// Asked by reduction alone, through the same [`Probe`] [`Grader::shape_of`] reads a size through, and no relation is read off the scrutinee's spelling: the false arm of `n < 10` and of `n == 0`, the true arm of `n != 0`, of `n > 0` and of `i < n` for `n`, and a guard a definition of the program computes are read alike. It is asked only here, of an operand its operation holds at `Nat`, which is what makes zero a value of its type; a scrutinee whose value at zero is stuck rules nothing out.
     fn nonzero(&mut self, atom: &Free) -> Result<bool, D::Error> {
         let context = self.context;
         if context.nonzero.contains(atom) {
@@ -983,19 +903,10 @@ impl<'a, D: Driver> Grader<'a, D> {
         }
         let zero = Term::intrinsic(Intrinsic::Nat(Nat::Zero));
         for (scrutinee, taken) in context.guards.iter().rev() {
-            let same: Vec<(Free, Term)> = scrutinee
-                .mentions()
-                .locals()
-                .filter(|binder| {
-                    *binder == atom
-                        || matches!(self.expand(binder, EXPAND_FUEL), Shape::Atom(stood) if stood == *atom)
-                })
-                .map(|binder| (*binder, zero.clone()))
-                .collect();
-            if same.is_empty() {
+            if !scrutinee.mentions_free(atom) {
                 continue;
             }
-            let at_zero = scrutinee.substitute(&same);
+            let at_zero = scrutinee.substitute(&[(*atom, zero.clone())]);
             // Not [`forceable`]'s gate, which reads an intrinsic as weak-head normal, as a builder leaves one: zero put for an operand makes a redex no builder folded, `NatEql(0, 0)`, so the scrutinee is forced whatever its head, where it is closed enough to reduce.
             if at_zero.reach() != 0 {
                 continue;

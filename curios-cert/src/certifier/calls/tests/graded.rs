@@ -270,3 +270,21 @@ fn a_field_read_an_inversion_equated_is_no_descent() {
         Err(Error::NotDescending { .. }),
     ));
 }
+
+/// An applied lambda's argument is read where a call names its binder, under every arm around the call: in `((x) => match n | 0 => … | pred + 1 => f(x) end)(n - 1)` the arm makes `n` a successor, so the call on `x`, which is `n - 1`, is below `n`, and not at most `n` as where the lambda is applied. The control hands `n` on.
+#[test]
+fn an_applied_lambdas_argument_is_read_where_a_call_names_its_binder() {
+    let group = |argument: &str| {
+        group(&fill!(
+            "((x: #NatType) => ${split})(${argument})",
+            argument,
+            split = split("n", "/f(x)")
+        ))
+    };
+
+    assert!(checked(&mut certifier(), &group("#NatSub(n, 1)")).is_ok());
+    assert!(matches!(
+        checked(&mut certifier(), &group("n")),
+        Err(Error::NotDescending { .. }),
+    ));
+}

@@ -196,3 +196,38 @@ fn a_guard_after_an_inversion_rules_zero_out_of_the_variable_a_call_names() {
         matches!(error, curios_cert::Error::NotTotal { .. })
     });
 }
+
+// A binder an arm types again goes on standing for its argument: `x` stands for `t`, and the arm on `t` solves `n`, which `x`'s type names, so `x` is assumed again at the arm's type before the match on it, whose `below` is `t`'s. The refusal hands `t` back.
+#[test]
+fn a_binder_an_arm_types_again_goes_on_standing_for_its_argument() {
+    control(
+        r#"
+        use /std/{Nat}
+
+        induct Tree: (Nat) -> Type
+        | leaf(): (0)
+        | node(n: Nat, below: Tree(n)): (n + 1)
+        end
+
+        let size(n: Nat, t: Tree(n)) -> Nat =>
+            ((x: Tree(n)) =>
+                match t
+                | leaf() => 0
+                | node(_, _) => match x | node(m, below) => size(m, below) + 1 end
+                end)(t);
+
+        let Size(n: Nat, t: Tree(n)) -> /std/Bool/True =>
+            match size(n, t) | 0 => /std/Bool/True/qed() | _ => /std/Bool/True/qed() end;
+
+        /std/print(Nat/to_str(size(1, Tree/node(0, Tree/leaf()))))
+        "#,
+        b"1",
+    )
+    .refused(&[("size(m, below) + 1", "size(n, t) + 1")])
+    .by_elaborator_in("/Size", |error| {
+        matches!(error, curios_elab::Error::PartialInErasedPosition { .. })
+    })
+    .by_certifier_in("/Size", |error| {
+        matches!(error, curios_cert::Error::NotTotal { .. })
+    });
+}

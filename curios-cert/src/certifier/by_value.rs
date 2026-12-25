@@ -1,6 +1,6 @@
 //! The certifier as its readers hold it: reduction, conversion and classification each read their terms by value, every `let`-bound local unfolded, behind doors that unfold what they are handed.
 //!
-//! **A reading is made only here, at a door.** [`ByValue`] holds the certifier mutably borrowed, so nothing binds while it lives, and it offers no typing, no binding and no recording: the certifier's lookups by shared reference, and by name each capability a reading mutates — the budget, the memo tables, a case equation's settlement, a fresh binder opened, a bracket, plain reduction, the closed machine's runs. Its fields are this module's, and every door enters by one function, which unfolds the terms the door is handed before it makes one ([`Certifier::read_by_value`]), but the size order's, which unfolds them as a graded call reads them, a variable an arm's index inversion solved standing as written ([`Certifier::read_graded`]); a bracket hands its walk the same reading. So a walk behind a door is handed only what its door unfolded, its own parts and reducts, binders it minted, and what the scope and the definitions hold, all by value but for such a variable, which reduction holds as it holds any other, and no binding can leave any of it naming a `let`-bound local while it reads.
+//! **A reading is made only here, at a door.** [`ByValue`] holds the certifier mutably borrowed, so nothing binds while it lives, and it offers no typing, no binding and no recording: the certifier's lookups by shared reference, and by name each capability a reading mutates — the budget, the memo tables, a case equation's settlement, a fresh binder opened, a bracket, plain reduction, the closed machine's runs. Its fields are this module's, and every door enters by one function, which unfolds the terms the door is handed before it makes one ([`Certifier::read_by_value`]), but the size order's, which unfolds them as a graded call reads them, a variable an arm's index inversion solved standing as written and a binder of a lambda applied on the spot read as its argument ([`Certifier::read_graded`]); a bracket hands its walk the same reading. So a walk behind a door is handed only what its door unfolded, its own parts and reducts, binders it minted, and what the scope and the definitions hold, all by value but for such a variable, which reduction holds as it holds any other, and no binding can leave any of it naming a `let`-bound local while it reads.
 //!
 //! **A door keeps the name and the signature it had**, so typing, erasure's [`Reader`](super::Reader), the suites and the crates that call the certifier read the same functions. Where a door and its walk share a name, the walk's entry is the reading's method of that name.
 //!
@@ -54,7 +54,7 @@ impl<'s> Certifier<'s> {
         self.read_unfolded(terms, read)
     }
 
-    /// Read `terms` as a graded call reads them ([`Certifier::graded`]): unfolded as [`Certifier::read_by_value`] unfolds them, but for a variable an arm's index inversion solved, which stands as written, so the size order reads nothing an inversion concluded. The size order's door ([`Driver::force_graded`]).
+    /// Read `terms` as a graded call reads them ([`Certifier::graded`]): unfolded as [`Certifier::read_by_value`] unfolds them, but for a variable an arm's index inversion solved, which stands as written, so the size order reads nothing an inversion concluded, and for a binder of a lambda applied on the spot, which is read as its argument. The size order's door ([`Driver::force_graded`]).
     fn read_graded<const N: usize, T>(
         &mut self,
         terms: [&Term; N],
@@ -723,7 +723,7 @@ impl Driver for Certifier<'_> {
         })?)
     }
 
-    /// Plain reduction of the term as a graded call reads it: a door, the term read by value but for a variable an arm's index inversion solved, and with every equation in force withheld (`ByValue::withholding`), so a guard's operand and a call's argument are read as they are written. What an arm establishes of a size reaches the size order through [`SizeContext`](curios_analysis::SizeContext) alone, as it does in the elaborator, which grades a finished body by a walk that assumes no arm's equation.
+    /// Plain reduction of the term as a graded call reads it: a door, the term read as `Certifier::graded` reads it, and with every equation in force withheld (`ByValue::withholding`), so a guard's operand and a call's argument are read as they are written. What an arm establishes of a size reaches the size order through [`SizeContext`](curios_analysis::SizeContext) alone, as it does in the elaborator, which grades a finished body by a walk that assumes no arm's equation.
     fn force_graded(&mut self, term: &Term) -> Result<Term, Self::Error> {
         let equations = self.has_refinements();
         Ok(self.read_graded([term], |certifier, [term]| {

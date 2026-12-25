@@ -1166,3 +1166,25 @@ fn a_call_in_a_type_a_body_writes_is_one_the_recursion_owes_a_descent_for() {
             });
     }
 }
+
+/// A lambda applied on the spot to `n - 1` descends where an arm in its body shows that `n` is no zero, as a `let` of it does: both checkers read the binder as the argument where the call stands.
+#[test]
+fn a_recursion_through_a_lambda_applied_on_the_spot_descends_as_its_argument_does() {
+    control(
+        r#"
+        use /std/{Nat}
+        use /std/Bool/{True}
+        let f(n: Nat) -> True => ((x: Nat) => match n | 0 => True/qed() | _ + 1 => f(x) end)(n - 1);
+        let _three: True = f(3);
+        /std/print("ok")
+        "#,
+        b"ok",
+    )
+    .refused(&[("(n - 1)", "(n)")])
+    .by_elaborator_in("/f", |error| {
+        matches!(error, curios_elab::Error::PartialInErasedPosition { .. })
+    })
+    .by_certifier_in("/f", |error| {
+        matches!(error, curios_cert::Error::NotTotal { .. })
+    });
+}

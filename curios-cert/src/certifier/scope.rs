@@ -155,7 +155,7 @@ struct Value {
     written: Term,
     /// The value by value: every `let`-bound local it names unfolded in turn. What [`Scope::by_value`] puts in the local's place.
     term: Term,
-    /// The value as a graded call reads it: every `let`-bound local it names unfolded in turn but one an arm's index inversion solved. What [`Scope::graded`] puts in the local's place.
+    /// The value as a graded call reads it: every `let`-bound local it names unfolded in turn but one an arm's index inversion solved, and each binder of a lambda applied on the spot read as its argument. What [`Scope::graded`] puts in the local's place.
     graded: Term,
     /// Whether an arm's index inversion bound it to its solution, which refines for typing alone: the size order reads nothing an inversion concluded, so a graded call reads the local as written.
     solved: bool,
@@ -184,6 +184,8 @@ struct Local {
     type_: Term,
     /// What a `let` bound it to — `None` for a binder that stands for nothing: a parameter, a payload, or a member under check, which reduction alone unfolds where its group descends (`Calls::member_value`). Typing walks a `let`'s tail over such a local; whatever reads a term for more than its type reads this in its place ([`Scope::by_value`]).
     value: Option<Value>,
+    /// What a lambda applied on the spot binds it to: the argument, as a graded call reads it. A graded call reads it in the binder's place ([`Scope::graded`]) and nothing else does, since typing types the lambda whatever it is applied to. An arm that types the binder again keeps it.
+    argument: Option<Term>,
     /// Where the binder of the same name this one shadows sits, for [`Scope::retract`] to put back.
     shadowed: Option<usize>,
     /// Which opening this is, counted over the whole walk — what a [`Prefix`] names.
@@ -192,13 +194,20 @@ struct Local {
     proof: Option<bool>,
 }
 
+impl Local {
+    /// Whether some reader reads another term in the binder's place.
+    fn stands_for_a_term(&self) -> bool {
+        self.value.is_some() || self.argument.is_some()
+    }
+}
+
 #[derive(Default)]
 pub struct Scope {
     /// Binders opened by the walk in progress, outermost first.
     locals: Vec<Local>,
     /// Where each name's innermost binder sits in `locals`. A `let` is a binder, so a chain of them is as deep a scope as it is long, and a lookup that scanned for its name would cost the chain at every variable.
     innermost: HashMap<Free, usize>,
-    /// How many of the binders in scope a `let` bound.
+    /// How many of the binders in scope a reader reads another term in the place of: a `let`'s, and those of a lambda applied on the spot.
     bound: usize,
     /// The case equations of the arms currently being checked, innermost last: within an arm, the scrutinee expression *is* the case's value, definitionally — the built-in face of the convoy pattern, which is how the elaborator's refinement store reads inside an arm. The reducer consults these at stuck heads.
     refinements: Vec<Refinement>,
@@ -232,6 +241,14 @@ impl Scope {
         self.open(name, type_, Some(value))
     }
 
+    /// Have the innermost local called `name`, the binder just opened of a lambda applied on the spot, stand for `argument` where a graded call reads it ([`Local::argument`]).
+    pub fn apply(&mut self, name: &Free, argument: &Term) {
+        let argument = self.graded(argument);
+        let at = self.innermost[name];
+        self.locals[at].argument = Some(argument);
+        self.bound += 1;
+    }
+
     /// Mark the innermost local called `name`, a `let` just bound, as one the program computes before the tail ([`Value::computed`]).
     pub fn compute(&mut self, name: &Free) {
         let at = self.innermost[name];
@@ -248,15 +265,17 @@ impl Scope {
             self.step_aside_from(self.locals[at].opening);
         }
         self.openings += 1;
-        self.bound += usize::from(value.is_some());
-        self.locals.push(Local {
+        let local = Local {
             name: *name,
             type_,
             value,
+            argument: shadowed.and_then(|at| self.locals[at].argument.clone()),
             shadowed,
             opening: self.openings,
             proof: None,
-        });
+        };
+        self.bound += usize::from(local.stands_for_a_term());
+        self.locals.push(local);
 
         shadowed.is_some()
     }
@@ -290,7 +309,7 @@ impl Scope {
         term.substitute(&values)
     }
 
-    /// `term` as a graded call reads it: [`Scope::by_value`] but for a local an arm's index inversion solved, which stays as written, since the size order reads nothing an inversion concluded. A `let` bound over one reads it as written too, its own graded value having kept it.
+    /// `term` as a graded call reads it: [`Scope::by_value`] but for a local an arm's index inversion solved, which stays as written, since the size order reads nothing an inversion concluded, and for a binder of a lambda applied on the spot, which is read as its argument, as the shared walk puts the one for the other. A `let` bound over either reads it so too, its own graded value having kept it.
     pub fn graded(&self, term: &Term) -> Term {
         if self.bound == 0 || !term.has_local_free() {
             return term.clone();
@@ -299,8 +318,13 @@ impl Scope {
             .mentions()
             .locals()
             .filter_map(|name| {
-                let value = self.local(name)?.value.as_ref()?;
-                (!value.solved).then(|| (*name, value.graded.clone()))
+                let local = self.local(name)?;
+                let read = match &local.value {
+                    Some(value) if !value.solved => &value.graded,
+                    _ => local.argument.as_ref()?,
+                };
+
+                Some((*name, read.clone()))
             })
             .collect::<Vec<_>>();
 
@@ -767,7 +791,7 @@ impl Scope {
         // Innermost first, so a name opened twice inside the bracket ends at the binder that stood before it.
         let mut retyped = false;
         for local in self.locals.drain(mark.locals..).rev() {
-            self.bound -= usize::from(local.value.is_some());
+            self.bound -= usize::from(local.stands_for_a_term());
             match local.shadowed {
                 Some(at) => {
                     // The shadow of a binder that stands for nothing is an arm's re-typing of it ([`Scope::assume`]), and a `let` bound again is read by value, so its type is read by no reduct.
