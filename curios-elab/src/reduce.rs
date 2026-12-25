@@ -40,10 +40,10 @@ use {
     curios_core::{
         Advance, Applications, Apply, Argument, Atom, Bound, Build, ClosedHost, ClosedMemo, Cost,
         Demand, Entry, Free, Func, FuncType, Global, Hearing, InductDecl, InductType, Intrinsic,
-        Member, Metavar, Operand, Polarity, Probe, Proj, Quality, RecursionAt, ReduceError,
-        Reducer, Sort, Struct, StructDecl, StructType, Subterm, Telescope, Term, Tuple, TupleType,
-        UniverseConstraintOrigin, UniverseParam, Universes, Variance, Variant, accelerable,
-        reduce_closed, universe_params, weak_head_value,
+        Member, Mention, Metavar, Operand, Polarity, Probe, Proj, Quality, RecursionAt,
+        ReduceError, Reducer, Sort, Struct, StructDecl, StructType, Subterm, Telescope, Term,
+        Tuple, TupleType, UniverseConstraintOrigin, UniverseParam, Universes, Variance, Variant,
+        accelerable, reduce_closed, universe_params, weak_head_value,
     },
     curios_surface::{
         IntrinsicForm, IntrinsicOperand, Spellable, Spelling, intrinsic_form, intrinsic_global,
@@ -1602,12 +1602,28 @@ pub fn normalize_whole(context: &mut Context, term: Term) -> Result<Term, Reduce
     normalize_known(context, &mut Known::folding(false), term)
 }
 
+/// `term` with each part that names `name` reduced as [`normalize_whole`] reduces one, and every other part as it is written: what is left of the name once what computes it away has run.
+pub fn normalize_past(
+    context: &mut Context,
+    term: Term,
+    name: &Mention,
+) -> Result<Term, ReduceError> {
+    let mut known = Known {
+        past: Some(*name),
+        ..Known::folding(false)
+    };
+
+    normalize_known(context, &mut known, term)
+}
+
 /// What one normalization holds as it walks.
 struct Known {
     /// The closed terms it has normalized, each beside its normal form.
     terms: HashMap<Term, Term>,
     /// Whether a name is kept where its unfolding says nothing a report's reader wrote ([`stalled_unfolding`], [`unwritten_unfolding`]).
     folds: bool,
+    /// The name whose parts alone are reduced ([`normalize_past`]), where one is.
+    past: Option<Mention>,
 }
 
 impl Known {
@@ -1615,6 +1631,7 @@ impl Known {
         Self {
             terms: HashMap::new(),
             folds,
+            past: None,
         }
     }
 }
@@ -1625,6 +1642,12 @@ fn normalize_known(
     known: &mut Known,
     term: Term,
 ) -> Result<Term, ReduceError> {
+    if let Some(name) = &known.past
+        && !term.mentions_name(name)
+    {
+        return Ok(term);
+    }
+
     // Only a closed term is kept: one with a loose index means what the binder around it makes it mean. None reaches here, a binder being opened before its scope is entered, so this states the rule where it is relied on.
     let kept = term.closed();
     if kept && let Some(normal) = known.terms.get(&term) {

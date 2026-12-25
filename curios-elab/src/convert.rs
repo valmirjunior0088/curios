@@ -30,10 +30,11 @@ mod test_support;
 mod tests;
 
 use {
-    super::{Context, applied_head, check, kept_unfolding, reduce, reduce_forced},
+    super::{Context, applied_head, check, kept_unfolding, normalize_past, reduce, reduce_forced},
     crate::{
-        Conversion, Converted, Declined, Error, Occurrence, Scoped, locals_outside_spines,
-        metavar_origins, metavar_spines, read_outside_spines, zonk_solved_term_metas,
+        Conversion, Converted, Declined, Error, HeldFrames, Occurrence, Scoped,
+        locals_outside_spines, metavar_origins, metavar_spines, read_outside_spines,
+        zonk_solved_term_metas,
     },
     curios_analysis::{
         By, ClassAsked, ClassFound, Classes, foreign_congruence, member_named, restuck,
@@ -678,6 +679,24 @@ fn by_value(context: &Context, metavar: &Metavar, mut candidate: Term) -> Term {
         }
         candidate = read;
     }
+}
+
+/// `candidate` past `name`, which the scope it would be solved in does not hold: each part that names it read as what it comes to where the metavariable was born, under the frames `born`, so `List(K(k))` is `List(Nat)` where `K` answers `Nat` whatever it is handed. `None` where a part names it still, and it is then the name that leaves its scope.
+///
+/// Asked only of a candidate the scope check would refuse, so every other solution stays the term the problem writes, and this one keeps as written each part that does not name it.
+fn past_name(
+    context: &mut Context,
+    born: &HeldFrames,
+    candidate: &Term,
+    name: &Mention,
+) -> Result<Option<Term>, ReduceError> {
+    let read = context
+        .at_birth(born, |context| {
+            normalize_past(context, candidate.clone(), name)
+        })
+        .probed()?;
+
+    Ok(read.filter(|read| !read.mentions_name(name)))
 }
 
 /// What a reading of two sides as two applications of one global definition came to.
@@ -2594,7 +2613,10 @@ impl Convert {
                 if context.stands_for(name, |local| born.binds_locally(local)) {
                     continue;
                 }
-                return Ok(Candidacy::out_of_scope(Solved::Failed, *name));
+                return match past_name(context, &born, t, name)? {
+                    Some(read) => self.solved(context, metavar, &read),
+                    None => Ok(Candidacy::out_of_scope(Solved::Failed, *name)),
+                };
             }
 
             t.clone()
@@ -2677,6 +2699,9 @@ impl Convert {
                 // A declaration is in scope everywhere and absent from Γ's spine by construction (Γ holds only local binders); a solution may mention one freely. This is what lets an item elaborate independently of the ambient prelude.
                 if context.stands_for(name, |local| allowed.contains(local)) {
                     continue;
+                }
+                if let Some(read) = past_name(context, &born, t, name)? {
+                    return self.solved(context, metavar, &read);
                 }
                 let mentioned =
                     entries.is_empty() || entries.iter().any(|entry| entry.mentions_name(name));

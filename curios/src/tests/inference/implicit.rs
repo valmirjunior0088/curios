@@ -1,6 +1,6 @@
 //! Solving an implicit argument from what the call site already fixes.
 
-use crate::test_support::*;
+use {crate::test_support::*, curios_common::fill};
 
 #[test]
 fn an_implicit_solves_against_a_reduction_through_a_let() {
@@ -529,4 +529,35 @@ fn a_candidate_rejected_where_its_implicit_was_born_is_reported_as_one() {
         "#);
 
     assert_eq!(output, b"0");
+}
+
+/// A type that names a binder only until it is computed carries nothing out of the binder's scope: `List(K(k))` is `List(Nat)` where `K` answers `Nat` for every `k`, and is what the implicit argument comes to. One whose computation waits on the binder is refused as the name that leaves its scope.
+#[test]
+fn an_implicit_solves_to_what_a_type_comes_to_past_a_binder() {
+    let source = |answer: &str, parameters: &str, handed: &str| {
+        fill!(
+            r#"
+            use /std/{Nat, Bool, List, print}
+
+            let K(k: Nat) -> Type => Nat;
+            let F(k: Nat) -> Type => match k | 0 => Nat | _ => Bool end;
+            let give(k: Nat) -> List(${answer}) => [];
+            let open(@A: Type, body: (k: Nat) -> A) -> A => body(0);
+            let entry(${parameters}) -> Nat => List/length(open((k) => give(k)));
+
+            print(Nat/to_str(entry(${handed})))
+            "#,
+            answer,
+            parameters,
+            handed
+        )
+    };
+
+    for [parameters, handed] in [["", ""], ["n: Nat", "1"]] {
+        for answer in ["K(k)", "Nat"] {
+            assert_eq!(run(&source(answer, parameters, handed)), b"0", "{answer}");
+        }
+        let refused = error(&source("F(k)", parameters, handed));
+        assert!(refused.contains("binder out of scope"), "{refused}");
+    }
 }
