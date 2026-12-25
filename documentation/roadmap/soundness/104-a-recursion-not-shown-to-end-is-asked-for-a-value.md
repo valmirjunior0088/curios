@@ -51,6 +51,15 @@ let g = (k: Nat) => loop(k); cast(same(g(n)), "looped")
 
 The first, with `struct Holder: Type { run: (Nat) -> Nat }`, compiles and prints `looped`; the second is refused. Control: with `loop` answering a family of no constructors both are refused, for having no value.
 
+In a type, which no run computes, the `let` decides the other way. Over the same `loop`, `let same(e: Nat) -> Eq()(e, e) => match e | 0 => Eq/refl() | _ => Eq/refl() end;` and `struct Held(n: Nat, p: Eq()(n, n)): pub Type { x: Nat }`:
+
+```crs
+let T(_u: {}) -> Type => let e: Nat = loop(0); Held(e, same(e));
+let T(_u: {}) -> Type => Held(loop(0), same(loop(0)));
+```
+
+The first is accepted and the second is refused, "a proof in `T` reaches `loop`".
+
 **6. A proof found over a library function.**
 
 ```crs
