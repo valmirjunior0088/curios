@@ -31,6 +31,7 @@ Each growth was read when its cost was filed, at the sizes given, and is not ret
 ### Certifying it
 
 - **A body of n `let`s**: the square of n, at 2,000 to 8,000, 2.6 s at the last, and no look counts it. Each binder is asked whether it holds a proof with every earlier binder assumed again (`Asking::proves`, `curios-cert/src/certifier/stating.rs`). Fix, in the trusted base: only the binders its type names are assumed.
+- **A call handed its arguments one list at a time, `g(a)(a)…`, where a `let` binds `a`**: near the square of n. At 5,000 its declaration takes 10.8 s to certify, and 1.5 s where `a` is a parameter and nothing is bound. Each call asks whether its head names a declaration by putting every `let` in scope through the whole of it, every call before it included, and reads its outermost form alone (`certifier.graded(&apply.head)`, `infer_within`, `curios-cert/src/certifier/infer.rs`). Fix, in the trusted base: a head written as a call or a field is read as it stands, and only a name is looked up.
 
 ### Generating its code
 
