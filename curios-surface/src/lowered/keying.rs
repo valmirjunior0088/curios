@@ -7,7 +7,7 @@ mod tests;
 
 use {
     crate::{Lowered, Node, Transient},
-    curios_common::Plicity,
+    curios_common::{Plicity, recurse},
     curios_core::{Declared, Func, Global, HeadKey, Shaped, Subterm, WitnessKey},
 };
 
@@ -132,7 +132,7 @@ impl Keying<'_> {
             KeyedAs::Former => Some(HeadKey::Nominal(name)),
             KeyedAs::Defined(body) if !seen.contains(&name) => {
                 seen.push(name);
-                self.applied(&body, applied, seen)
+                recurse(|| self.applied(&body, applied, seen))
             }
             KeyedAs::Defined(_) | KeyedAs::Opaque => None,
         }

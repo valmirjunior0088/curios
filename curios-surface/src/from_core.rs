@@ -815,7 +815,8 @@ fn parameter_types(
     let (output, named) = match plicity == Plicity::Witness {
         true => {
             let node = WitnessNode::new(label, frame);
-            let output = parameter_types(cursor, marks, frame.with_witness(&node), params)?;
+            let output =
+                recurse(|| parameter_types(cursor, marks, frame.with_witness(&node), params))?;
             // The grammar writes no name beside the witness mark, so a reference resolution would not restore has nothing to refer to.
             if node.used.get() {
                 return None;
@@ -823,7 +824,10 @@ fn parameter_types(
 
             (output, false)
         }
-        false => (parameter_types(cursor, marks, frame, params)?, named),
+        false => (
+            recurse(|| parameter_types(cursor, marks, frame, params))?,
+            named,
+        ),
     };
 
     params[slot] = Some(FuncTypeParam {
@@ -869,8 +873,9 @@ fn lambda_parameters(
     let (body, named) = match plicity == Plicity::Witness {
         true => {
             let node = WitnessNode::new(label, frame);
-            let body =
-                lambda_parameters(cursor, marks, frame.with_witness(&node), annotated, params)?;
+            let body = recurse(|| {
+                lambda_parameters(cursor, marks, frame.with_witness(&node), annotated, params)
+            })?;
             if node.used.get() {
                 return None;
             }
@@ -878,7 +883,7 @@ fn lambda_parameters(
             (body, false)
         }
         false => (
-            lambda_parameters(cursor, marks, frame, annotated, params)?,
+            recurse(|| lambda_parameters(cursor, marks, frame, annotated, params))?,
             named,
         ),
     };

@@ -11,7 +11,7 @@ use {
         CoreText, Frame, Pattern, Printable, Rendered, call_arguments, lambda_parameters,
         marked_arguments, parameter_types, sub,
     },
-    curios_common::Plicity,
+    curios_common::{Plicity, recurse},
     curios_core::{
         Apply, Bound, Build, Foreign, FormerEta, Free, Func, FuncType, Subterm, Telescope, Term,
         Universes, former_eta,
@@ -211,7 +211,7 @@ fn entries_read<R>(
     let type_ = core_read(type_, reader)?;
     reader.binding(&[*label], |reader, frees| {
         read.push((*mark, frees[0], type_));
-        entries_read(later, read, reader, rest)
+        recurse(|| entries_read(later, read, reader, rest))
     })
 }
 

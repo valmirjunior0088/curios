@@ -49,6 +49,23 @@ fn a_foreign_call_prints_as_a_call_of_its_declaration() {
     );
 }
 
+/// A sequence appended to an element at a time is as many links as it holds elements, and its written run is read a link at a time: read at a depth where each link's frame, held, is more than a test's stack.
+#[test]
+fn a_run_of_many_appends_is_read_without_overflowing() {
+    const DEEP: usize = 100_000;
+
+    let item = Term::free_var(&Free::local(0, None));
+    let mut run = Term::intrinsic(Intrinsic::Bytes(Binary::empty()));
+    for _ in 0..DEEP {
+        run = Term::intrinsic(Intrinsic::BytesAppend {
+            bytes: run,
+            element: item.clone(),
+        });
+    }
+
+    assert_eq!(packed_run(&run).map(|run| run.len()), Some(DEEP));
+}
+
 /// Building a document descends once per link, so this is what [`sub`]'s guard is for — and the depth a diagnostic's term can reach is the elaborator's, not the writer's. Deep enough that a regression is a stack overflow rather than a slow test. The other two walks over a document, running and freeing it, are fixtured in `curios-print` at the same depth.
 #[test]
 fn a_deep_term_is_printed_without_overflowing() {

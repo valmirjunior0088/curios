@@ -8,6 +8,7 @@ use {
         CoreText, DecoratorField, Frame, Label, LetBinding, LetSignature, Pattern, Printable,
         Rendered, Slot, label_terms, sub,
     },
+    curios_common::recurse,
     curios_core::{Free, Let, Many, Scope, Subterm, Term},
 };
 
@@ -81,7 +82,7 @@ fn block_read<'t>(
     let value = core_read(value, reader)?;
     reader.binding(&[label], |reader, frees| {
         read.push((frees[0], label, type_, value));
-        block_read(later, read, tail, reader)
+        recurse(|| block_read(later, read, tail, reader))
     })
 }
 

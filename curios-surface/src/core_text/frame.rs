@@ -400,7 +400,7 @@ pub fn parameter_types<T: Printable, D: Rendered>(
     });
     cursor.advance(T::free_var(&label));
 
-    let output = parameter_types(cursor, plicities, frame, params);
+    let output = recurse(|| parameter_types(cursor, plicities, frame, params));
 
     let word = named.then(|| frame.spelling.label(&label).into());
     params[slot].binder = member_binder(plicity, core, word);
@@ -438,7 +438,7 @@ pub fn lambda_parameters<T: Printable, D: Rendered>(
     });
     cursor.advance(T::free_var(&label));
 
-    let output = lambda_parameters(cursor, plicities, minting, params);
+    let output = recurse(|| lambda_parameters(cursor, plicities, minting, params));
     let named = match plicity == Plicity::Witness {
         true => used,
         false => named,

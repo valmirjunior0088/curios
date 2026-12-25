@@ -11,7 +11,7 @@ use {
         text_value, tree, universe_context_written, value, word_value,
     },
     curios_abi::{ForeignFunction, StdioCodes},
-    curios_common::{InfixOp, MAX_LINE_WIDTH, Plicity, Qualifier, Symbol, SyntaxRegistry},
+    curios_common::{InfixOp, MAX_LINE_WIDTH, Plicity, Qualifier, Symbol, SyntaxRegistry, recurse},
     curios_core::{
         Arity, Atom, Bound, Build, Cursor, Definition, DefinitionKind, Definitions, Entry, Free,
         Func, Global, HeadKey, InductArm, Instance, Intrinsic, Item, Label, Level, Lexicon, Marks,
@@ -1059,7 +1059,7 @@ fn list_entries<T: IntrinsicOperand>(operands: Vec<T>, entries: &mut Vec<Literal
             Some(run) if !run.is_empty() => entries.extend(run),
             _ => match operand.as_intrinsic() {
                 Some(Intrinsic::ListConcat { operands, .. }) if index == last => {
-                    list_entries(operands.clone(), entries);
+                    recurse(|| list_entries(operands.clone(), entries));
                 }
                 Some(Intrinsic::ListAppend { list, item, .. }) if index == last => {
                     entries.push(LiteralEntry::Spread(list.clone()));
@@ -1078,7 +1078,7 @@ fn list_run<T: IntrinsicOperand>(operand: &T) -> Option<Vec<LiteralEntry<T>>> {
             Some(items.iter().cloned().map(LiteralEntry::Item).collect())
         }
         Intrinsic::ListAppend { list, item, .. } => {
-            let mut run = list_run(list)?;
+            let mut run = recurse(|| list_run(list))?;
             run.push(LiteralEntry::Item(item.clone()));
             Some(run)
         }
@@ -1094,7 +1094,7 @@ fn packed_entries<T: IntrinsicOperand>(operands: Vec<T>, entries: &mut Vec<Liter
             Some(run) if !run.is_empty() => entries.extend(run),
             _ => match operand.as_intrinsic() {
                 Some(Intrinsic::BytesConcat { operands, .. }) if index == last => {
-                    packed_entries(operands.clone(), entries);
+                    recurse(|| packed_entries(operands.clone(), entries));
                 }
                 Some(Intrinsic::BytesAppend { bytes, element, .. }) if index == last => {
                     entries.push(LiteralEntry::Spread(bytes.clone()));
@@ -1111,7 +1111,7 @@ fn packed_run<T: IntrinsicOperand>(operand: &T) -> Option<Vec<LiteralEntry<T>>> 
     match operand.as_intrinsic()? {
         Intrinsic::Bytes(packed) => Some(packed_atoms(packed)),
         Intrinsic::BytesAppend { bytes, element } => {
-            let mut run = packed_run(bytes)?;
+            let mut run = recurse(|| packed_run(bytes))?;
             run.push(LiteralEntry::Item(element.clone()));
             Some(run)
         }
