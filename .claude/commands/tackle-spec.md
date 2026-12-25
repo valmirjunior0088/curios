@@ -116,7 +116,7 @@ Stop and report: the commits, by subject; what the specification became; what wa
 
 ## 8. Landing, on the user's word
 
-A bare "land it" means the checks [CLAUDE.md](../../CLAUDE.md#build-and-check) names between steps. The handoff is the leader's, run in the main checkout where the user asks for it, as [`/housekeeping`](housekeeping.md#the-handoff) says.
+A bare "land it" means the checks [CLAUDE.md](../../CLAUDE.md#build-and-check) names before a worktree lands. The handoff is the leader's, run in the main checkout where the user asks for it, as [`/housekeeping`](housekeeping.md#the-handoff) says.
 
 ### A second reader
 
