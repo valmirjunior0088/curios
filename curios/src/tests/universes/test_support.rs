@@ -1,10 +1,8 @@
 //! What a program's declarations elaborate to, read by more than one theme.
 
 use {
-    curios_core::{Global, Item, Program, Term, UniverseContext, Variance},
-    curios_elab::{
-        Context, DEFAULT_BUDGET, ElaboratedUnit, Established, Tail, elaborate_and_zonk_entry,
-    },
+    curios_core::{DEFAULT_BUDGET, Global, Item, Program, Term, UniverseContext, Variance},
+    curios_elab::{Context, ElaboratedUnit, Established, Tail, elaborate_and_zonk_entry},
     curios_module::{RootSource, SYNTAX, UnitSource, into_core_entry},
     curios_pipeline::{Judging, test_support::*},
     curios_prelude::with_prelude,

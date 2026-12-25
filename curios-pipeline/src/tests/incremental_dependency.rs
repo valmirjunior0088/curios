@@ -3,8 +3,7 @@
 use {
     super::test_support::*,
     crate::test_support::*,
-    curios_core::Definitions,
-    curios_elab::DEFAULT_BUDGET,
+    curios_core::{DEFAULT_BUDGET, Definitions},
     curios_module::SYNTAX,
     curios_prelude::with_prelude,
     curios_unit::{Predecessors, Unit},

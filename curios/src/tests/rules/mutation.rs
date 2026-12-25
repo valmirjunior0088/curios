@@ -96,7 +96,7 @@ fn every_body_replaced_by_a_foreign_term_is_refused() {
             "{description}: the subject carries an erasure obligation, so it is the wrong control",
         );
         assert!(
-            recheck(&program, curios_elab::DEFAULT_BUDGET).is_empty(),
+            recheck(&program, curios_core::DEFAULT_BUDGET).is_empty(),
             "{description}: the unmutated subject must be accepted, or every mutant passes for the wrong reason",
         );
 
@@ -112,7 +112,7 @@ fn every_body_replaced_by_a_foreign_term_is_refused() {
             target.body = foreign_body();
 
             assert!(
-                !recheck(&mutant, curios_elab::DEFAULT_BUDGET).is_empty(),
+                !recheck(&mutant, curios_core::DEFAULT_BUDGET).is_empty(),
                 "{description}: the certifier accepted `{}` at `{}` with a body of another type entirely",
                 definition.name.faithful(),
                 definition.type_.faithful(&SYNTAX),
@@ -168,7 +168,7 @@ fn every_type_replaced_by_another_item_s_is_refused() {
                 target.type_ = replacement.clone();
 
                 assert!(
-                    !recheck(&mutant, curios_elab::DEFAULT_BUDGET).is_empty(),
+                    !recheck(&mutant, curios_core::DEFAULT_BUDGET).is_empty(),
                     "{description}: the certifier accepted `{}` redeclared at `{replacement:?}`",
                     definition.name.faithful(),
                 );
@@ -247,7 +247,7 @@ fn a_body_grafted_across_an_index_is_refused() {
             .unwrap_or_else(|| panic!("{description}: the donor declares `subject`"));
 
         assert!(
-            recheck(&host, curios_elab::DEFAULT_BUDGET).is_empty(),
+            recheck(&host, curios_core::DEFAULT_BUDGET).is_empty(),
             "{description}: the host must be accepted before anything is grafted into it",
         );
 
@@ -268,7 +268,7 @@ fn a_body_grafted_across_an_index_is_refused() {
         target.body = donated;
 
         assert!(
-            !recheck(&grafted, curios_elab::DEFAULT_BUDGET).is_empty(),
+            !recheck(&grafted, curios_core::DEFAULT_BUDGET).is_empty(),
             "{description}: the certifier accepted a body whose index disagrees with its declaration",
         );
     }

@@ -2,8 +2,8 @@
 
 use {
     curios_common::SyntaxRegistry,
-    curios_core::{Global, Hearing},
-    curios_elab::{DEFAULT_BUDGET, SpelledHearing},
+    curios_core::{DEFAULT_BUDGET, Global, Hearing},
+    curios_elab::SpelledHearing,
     curios_surface::Spelling,
     std::{
         rc::Rc,

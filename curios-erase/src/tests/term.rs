@@ -6,8 +6,7 @@ use {
     curios_abi::{ForeignFunction, WireReturn, WireSignature, WireType},
     curios_cert::{Globals, certify_definitions},
     curios_common::{Lineage, Plicity, Qualifier, test_support::*},
-    curios_core::Build,
-    curios_elab::DEFAULT_BUDGET,
+    curios_core::{Build, DEFAULT_BUDGET},
     std::sync::Arc,
 };
 

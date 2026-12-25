@@ -7,12 +7,11 @@ use {
     curios_cert::{Accepted, Globals, Rechecked, certify_definitions},
     curios_common::{Qualifier, Report, RootSyntax, Source, digest},
     curios_core::{
-        Build, Definitions, Global, Item, Sharing, method_labels, validate_stored_identities,
+        Build, DEFAULT_BUDGET, Definitions, Global, Item, Sharing, method_labels,
+        validate_stored_identities,
     },
     curios_document::Documentation,
-    curios_elab::{
-        Context, DEFAULT_BUDGET, Established, Reading, elaborate_and_zonk_unit, validate_universes,
-    },
+    curios_elab::{Context, Established, Reading, elaborate_and_zonk_unit, validate_universes},
     curios_erase::{ErasedUnit, Erasures, erase_unit},
     curios_module::{PreparedText, RootSource, SYNTAX, UnitSource, document_unit, prepare_prelude},
     curios_surface::{Anchors, Lowered, Spelling},

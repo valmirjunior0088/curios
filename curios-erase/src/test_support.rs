@@ -10,8 +10,7 @@ use crate::*;
 use {
     curios_cert::{Globals, certify_definitions, certify_program},
     curios_common::{Qualifier, test_support::*},
-    curios_core::Build,
-    curios_elab::DEFAULT_BUDGET,
+    curios_core::{Build, DEFAULT_BUDGET},
 };
 
 /// A part of the declaration of a name: what a record notes a read as.

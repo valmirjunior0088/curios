@@ -6,10 +6,9 @@ use {
     curios_cert::{Globals, certify_definitions},
     curios_common::test_support::*,
     curios_core::{
-        Build,
+        Build, DEFAULT_BUDGET,
         test_support::{BuildMatch, descending_rec},
     },
-    curios_elab::DEFAULT_BUDGET,
 };
 
 /// Erasure's reader is handed no proof's body either: the certifier it reads through defines a definition marked a proof as unfolding to nothing, so a reduction leaves its name standing, and the definition beside it to its body.

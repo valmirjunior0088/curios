@@ -4,7 +4,7 @@
 
 use {
     super::test_support::*, crate::test_support::*, curios_common::fill,
-    curios_elab::DEFAULT_BUDGET, curios_native::test_support::*,
+    curios_core::DEFAULT_BUDGET, curios_native::test_support::*,
 };
 
 #[test]

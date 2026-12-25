@@ -73,6 +73,25 @@ pub struct Cost {
     category: Category,
 }
 
+/// Units of reduction work one declaration may spend before its budget is exhausted.
+///
+/// **Provisional.** A transition costs one unit, a construction what it builds, and a new peak of reduction depth the native frame it takes; it is not yet set against a corpus that replays a memoized construction rather than evaluating it once.
+///
+/// # What it is set against
+///
+/// **The prelude floor**, read rather than bisected. Both checkers sample each declaration's consumption as [`BUDGET_CONSUMED`](crate::BUDGET_CONSUMED) where the budget is restored, so the prelude build's profiles carry the floor as that sample's maximum. The heaviest judgment `/std` holds spends **5 744 207 units on the elaborator** (`std_memo_census`, at `9d9d16266`) and **10 268 712 on the certifier** (`stored_prelude_measurements`, at `db098b2a5`). Thirty million keeps a margin of just under three over the certifier's, the heavier of the two.
+///
+/// The two floors are not comparable as a ratio: the elaborator solves metavariables, resolves witnesses and zonks where the certifier rechecks a finished term. The bench's `stored_prelude_measurements` reports the certifier's per unit.
+///
+/// **What a unit costs in bytes.** A logical unit is eight bytes of payload; process memory per unit runs higher, by the copies and term traffic the price list deliberately does not model.
+///
+/// # Two things it does not buy
+///
+/// **A single oversized construction is still affordable, and no default the prelude can build under would refuse it.** `Nat/shl(1, 400000000)` prices at 6 250 004 units and builds fifty megabytes; refusing it outright needs a default of six million, which the certifier's own floor is past. What the charge buys is a ceiling — the same term at a larger numeral refuses instead of taking the machine — not one low enough to call fifty megabytes unreasonable. Squeezing both ends onto one number is the one weighted limit `documentation/design/soundness/a-reduction-step-costs-what-it-builds.md` chooses, and these are its numbers.
+///
+/// **A `Str` literal's ceiling is this constant divided by a per-character price the closed machine sets in transitions, not frames**: on the machine, guarded depth is flat in the length, so the frame row does not enter the price. The current price and ceiling are the bench's `str_literal_cost_measurements`', and `a_str_literal_costs_transitions_rather_than_frames` holds the shape. Raising this constant raises the ceiling proportionally, and the trade it would make is the one stated above rather than anything about strings.
+pub const DEFAULT_BUDGET: u64 = 30_000_000;
+
 /// The fixed cost of a packed value or a big number: its length, its offset, and the handle to its buffer.
 ///
 /// Four units rather than three because a `Binary` carries a buffer handle and two indices, and a charge that exactly matched the current field count would have to move whenever one is added.

@@ -5,8 +5,7 @@ use {
     crate::test_support::*,
     curios_cert::{Globals, certify_definitions},
     curios_common::{Plicity, grown, test_support::*},
-    curios_core::Build,
-    curios_elab::DEFAULT_BUDGET,
+    curios_core::{Build, DEFAULT_BUDGET},
 };
 
 /// What erasing a function over a chain of `depth` eliminations spends, in budget units, read off the reader its erasure ran through. `step` wraps the type one level deeper and `eliminate` the term.

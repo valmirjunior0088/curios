@@ -9,7 +9,7 @@ use {
         StdioMode, TtySize, for_each_host_op,
     },
     curios_common::Qualifier,
-    curios_elab::DEFAULT_BUDGET,
+    curios_core::DEFAULT_BUDGET,
     curios_explicate::test_support::*,
     curios_module::RootSource,
     curios_native::{Compiled, ForeignBindings, TestEnd, test_support::*},

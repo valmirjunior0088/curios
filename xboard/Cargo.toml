@@ -32,7 +32,7 @@ serde = { workspace = true }
 toml = { workspace = true }
 
 [dev-dependencies]
-# The budget a module built by hand is put under, and an elaborator's refusal as the board reads one.
+# An elaborator's refusal as the board reads one.
 curios-elab = { workspace = true }
 # The certifier asked directly, which a put is compared with, and a certifier's refusal as the board reads one.
 curios-cert = { workspace = true }

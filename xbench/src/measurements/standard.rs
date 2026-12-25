@@ -5,8 +5,10 @@ use {
     crate::{Measure, phase, read},
     curios_anf::FieldShape,
     curios_common::{Qualifier, digest},
-    curios_core::{Certification, DefinitionKind, Definitions, Global, Item, Sharing},
-    curios_elab::{Context, DEFAULT_BUDGET, Established, Traces, elaborate_and_zonk_unit},
+    curios_core::{
+        Certification, DEFAULT_BUDGET, DefinitionKind, Definitions, Global, Item, Sharing,
+    },
+    curios_elab::{Context, Established, Traces, elaborate_and_zonk_unit},
     curios_erase::ErasedUnit,
     curios_module::{Overlay, PreparedText, SYNTAX, UnitSource, into_core_unit},
     curios_pipeline::{Judging, test_support::*},

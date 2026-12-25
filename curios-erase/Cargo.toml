@@ -27,9 +27,7 @@ curios-tracing = { workspace = true }
 curios-surface = { workspace = true }
 
 [dev-dependencies]
-# The budget the compiler judges each declaration on (`DEFAULT_BUDGET`), which the suite certifies its fixtures on before erasing them: tests only, so erasure does not reach the elaborator.
-curios-elab = { workspace = true }
-# What a reading through the certifier spends, which this crate's suite measures. A dev-dependency entry beside the normal one, for the same reason.
+# What a reading through the certifier spends, which this crate's suite measures. A dev-dependency entry beside the normal one, because the feature must not reach a build that ships.
 curios-cert = { workspace = true, features = ["test-support"] }
 # The registry every reader this crate's tests build is handed (`curios_common::test_support`). A dev-dependency entry beside the normal one, because the feature must not reach a build that ships.
 curios-common = { workspace = true, features = ["test-support"] }

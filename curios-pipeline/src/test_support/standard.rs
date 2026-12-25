@@ -3,10 +3,9 @@
 use {
     crate::*,
     curios_common::Candidates,
-    curios_core::{Build, Definitions, Global},
+    curios_core::{Build, DEFAULT_BUDGET, Definitions, Global},
     curios_elab::{
-        Context, DEFAULT_BUDGET, ElaboratedUnit, Error, Established, Recompile,
-        elaborate_and_zonk_unit,
+        Context, ElaboratedUnit, Error, Established, Recompile, elaborate_and_zonk_unit,
     },
     curios_module::{PreparedText, SYNTAX, UnitSource, into_core_unit},
     curios_surface::{Minted, Mints},

@@ -6,8 +6,7 @@ use {
     curios_abi::test_report,
     curios_cert::{Globals, certify_definitions, certify_program},
     curios_common::test_support::*,
-    curios_core::Build,
-    curios_elab::DEFAULT_BUDGET,
+    curios_core::{Build, DEFAULT_BUDGET},
     std::{collections::BTreeSet, sync::Arc},
 };
 

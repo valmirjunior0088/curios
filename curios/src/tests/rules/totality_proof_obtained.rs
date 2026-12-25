@@ -2,7 +2,7 @@
 
 use {
     super::test_support::*, crate::test_support::*, curios_analysis::Erased, curios_common::fill,
-    curios_elab::DEFAULT_BUDGET, curios_module::RootSource, curios_pipeline::Judging,
+    curios_core::DEFAULT_BUDGET, curios_module::RootSource, curios_pipeline::Judging,
     curios_pipeline::test_support::*, curios_surface::Entrypoint,
 };
 

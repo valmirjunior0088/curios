@@ -102,7 +102,7 @@ use free_monoid::*;
 pub use free_monoid::{FreeMonoid, Layer};
 
 mod cost;
-pub use cost::{Category, Cost};
+pub use cost::{Category, Cost, DEFAULT_BUDGET};
 
 mod consumption;
 pub use consumption::{BUDGET_CONSUMED, BUDGET_DEPTH, Consumption};

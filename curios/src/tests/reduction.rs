@@ -5,8 +5,7 @@
 use {
     crate::{LOOKS, TALLIES, test_support::*},
     curios_common::fill,
-    curios_core::Cost,
-    curios_elab::DEFAULT_BUDGET,
+    curios_core::{Cost, DEFAULT_BUDGET},
     curios_erase::ERASE_UNIT,
     curios_module::RootSource,
     curios_pipeline::{Judging, compile_with_prelude, test_support::*},

@@ -2,7 +2,7 @@
 
 use {
     super::*,
-    curios_elab::DEFAULT_BUDGET,
+    curios_core::DEFAULT_BUDGET,
     curios_pipeline::UnitRung,
     std::{iter, path::Path},
 };

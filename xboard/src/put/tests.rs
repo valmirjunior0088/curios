@@ -4,8 +4,7 @@ use {
     super::*,
     crate::*,
     curios_cert::certify_program,
-    curios_core::{Build, Definitions, Entrypoint, Intrinsic, Nat, Program, Term},
-    curios_elab::DEFAULT_BUDGET,
+    curios_core::{Build, DEFAULT_BUDGET, Definitions, Entrypoint, Intrinsic, Nat, Program, Term},
     curios_pipeline::{Checker, globals},
     curios_surface::WrittenIn,
 };
