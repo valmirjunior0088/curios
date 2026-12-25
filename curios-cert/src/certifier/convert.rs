@@ -461,8 +461,7 @@ impl ByValue<'_, '_> {
                     targets,
                 )))
             }
-            _ if names_a_type(term) => Ok(self.synth_neutral(term).probed()?.flatten()),
-            _ => Ok(None),
+            _ => Ok(self.synth_neutral(term).probed()?.flatten()),
         }
     }
 }
@@ -1588,15 +1587,12 @@ fn compare_arguments(
 
 /// The function type a head was bound or declared at, opened for `arity` arguments — or `None` where the head names no type, or names one that is not a function of that arity.
 ///
-/// The heads that name one are a variable, a universe instance of one, a member of a recursion, whose type its declaration states, a stuck elimination, whose result states it, and an operation, whose operands may, and an application or a record projection of such a head ([`names_a_type`]) — each read by [`ByValue::synth_neutral`], which is a lookup, a substitution and a reduction, and never reaches conversion. They are the heads the elaborator types a spine under, so `f(n)(p)` against `f(n)(q)` for two proofs meets irrelevance in both checkers or in neither.
+/// The heads that name one are a variable, a universe instance of one, a member of a recursion, whose type its declaration states, a stuck elimination, whose result states it, and an operation, whose operands may, and an application or a record projection of such a head — each read by [`ByValue::synth_neutral`], which answers `None` for a spine of any other head having run nothing, and is a lookup, a substitution and a reduction, and never reaches conversion. They are the heads the elaborator types a spine under, so `f(n)(p)` against `f(n)(q)` for two proofs meets irrelevance in both checkers or in neither.
 fn spine_telescope(
     certifier: &mut ByValue,
     head: &Term,
     arity: usize,
 ) -> Result<Option<Telescope<Term>>, Error> {
-    if !names_a_type(head) {
-        return Ok(None);
-    }
     let Some(type_) = certifier.synth_neutral(head)? else {
         return Ok(None);
     };
@@ -1610,17 +1606,6 @@ fn spine_telescope(
     match telescope.len() == arity {
         true => Ok(Some(telescope)),
         false => Ok(None),
-    }
-}
-
-/// Whether `head` is a spine [`ByValue::synth_neutral`] may read a type for: a variable, a universe instance of one, a stuck elimination or an operation, under any run of applications and projections.
-fn names_a_type(head: &Term) -> bool {
-    match &**head {
-        Subterm::Var(var) => var.as_free().is_some(),
-        Subterm::Instance(_) | Subterm::Match(_) | Subterm::Intrinsic(_) => true,
-        Subterm::Apply(apply) => names_a_type(&apply.head),
-        Subterm::Proj(proj) => names_a_type(&proj.head),
-        _ => false,
     }
 }
 
