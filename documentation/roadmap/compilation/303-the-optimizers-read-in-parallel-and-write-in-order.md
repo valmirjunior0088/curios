@@ -9,7 +9,7 @@
 - **Its budgets are spent in an order that is part of the output.** Specialization spends one module-wide, non-refundable allowance of copied weight, contexts taken by priority, ties broken by identity (`CopyBudget`, `CopyPriority`); a copier's allowance is one figure for the module (`optimize.rs`).
 - **Some facts are the whole module's and some a function's.** The value flow is a 0CFA over the whole module on the shared solver ([A closure call reaches only what flows to it](../../../curios-cps/README.md#a-closure-call-reaches-only-what-flows-to-it)), and so are the call analysis and the closed recursion; liveness and the sharing reads walk one function's blocks (`curios-cps/src/sharing.rs`), and representation is decided at each boundary whose parties the module sees ([Representation is decided wherever every party is visible](../../../curios-cps/README.md#representation-is-decided-wherever-every-party-is-visible)).
 - **The ANF passes are few** ([The ANF optimizer is thin](../../../curios-anf/README.md#the-anf-optimizer-is-thin)): pruning, compile-time evaluation of closed terms, reconstruction over a graph of construction sites, and the two recursions made loops, each over one recursion.
-- **Neither crate holds a Core term.** `curios-anf` and `curios-cps` depend on no `curios-core`, so making their state cross a thread waits on nothing of item tasks' term representation, only on their own: the facts are `Rc`s behind a `RefCell` (`Readings`, `curios-cps/src/module/readings.rs`), and the solver and the sharing reads keep `RefCell`s (`curios-cps/src/dataflow.rs`, `sharing.rs`).
+- **Neither crate holds a Core term.** `curios-anf` and `curios-cps` depend on no `curios-core`, so making their state cross a thread is their own change alone, and item tasks' helpers, which share nothing, give it no representation to follow: the facts are `Rc`s behind a `RefCell` (`Readings`, `curios-cps/src/module/readings.rs`), and the solver and the sharing reads keep `RefCell`s (`curios-cps/src/dataflow.rs`, `sharing.rs`).
 
 ## Peers
 
@@ -23,7 +23,7 @@
 **What went wrong.**
 
 - **A partition is an inlining boundary.** rustc's codegen units split a crate so LLVM compiles the parts in parallel, and inlining across a part is lost: `std` inlining "goes quite wrong" with several units, one unit buying large runtime speedups, and ThinLTO was taken up to win it back ([Let's talk about parallel codegen](https://internals.rust-lang.org/t/lets-talk-about-parallel-codegen/2759)). An interprocedural decision here is the module's, read off the whole module, and stays so.
-- **The shared tables become the bottleneck.** MLIR's uniquer is sharded with a cache per thread to cut lock contention, and an atomic in that cache was a bottleneck removed in 2024 ([PR #93270](https://lists.llvm.org/pipermail/mlir-commits/2024-May/057609.html)); item tasks names Curios's interners for the same reason.
+- **The shared tables become the bottleneck.** MLIR's uniquer is sharded with a cache per thread to cut lock contention, and an atomic in that cache was a bottleneck removed in 2024 ([PR #93270](https://lists.llvm.org/pipermail/mlir-commits/2024-May/057609.html)).
 - **Isolation is what a function-parallel pass needs, and these functions are not isolated.** A CPS function is lexically nested and reads its parent's bindings, so it is not isolated from above in MLIR's sense, and a rewrite of one may move what another reads; GHC's simplifier runs serially within a module, and MLton's whole-program passes, the shape of this value flow, run on one thread.
 
 ## The shape that fits
@@ -35,13 +35,13 @@ These are directions for the refining session, each to be settled there.
 - **A closed term is evaluated on a worker.** The ANF optimizer's compile-time evaluation of a closed term is a function of the term, so each candidate's evaluation runs apart and its result is applied in order.
 - **The lowering is an item's.** Lowering an item into the CPS module is a function of the item, as erasure's fragment is of its declaration, so items lower apart and join in item order where `main` binds them; whether the lowering composes so is the refinement's first question.
 - **A write confined to one function is last.** A local pass rewriting one function on a worker needs identities minted in an order no schedule moves, a range of the function's own or a renumbering at the join, and a function whose rewrite reads nothing a sibling's rewrite writes, which the scope tree and not a flat list of functions decides.
-- **The determinism contract is item tasks'.** The same bytes for every number of workers, held by its differential, through the executor seam it lands.
+- **The determinism contract is item tasks'.** The same bytes for every number of workers, held by a differential, on as many threads as the product states in `Judging`.
 
 ## What it waits on
 
 - **A count of its growth.** A superlinear pass on many workers stays superlinear, so whether one of these stages is comes first, and nothing holds that today: [looks count none of their work](../tooling/300-parsing-and-the-stages-past-erasure-count-their-work.md). The bytes each allocates are recorded, and the ANF optimizer's move from run to run. By the median reading of each figure of `growth_slopes`' record 02, the bytes they allocate grow at a steepest slope over its 38 growths of 2.71 in the ANF optimizer, 2.86 in explication (the record's `cps`) and 2.81 in the CPS optimizer, where two is linear and four quadratic.
-- **Item tasks' executor seam**, its stage 2, and the facts made shareable, which is this crate pair's own change and not item tasks' term representation.
+- **Its facts made shareable**, which is this crate pair's own change.
 
 ## Non-goals
 
-Partitioning the module for an interprocedural decision; the emitter, which item tasks keeps out beside Cranelift; a second representation of either module for the workers.
+Partitioning the module for an interprocedural decision; the emitter, which item tasks leaves out too; a second representation of either module for the workers.
