@@ -547,6 +547,53 @@ test("an option of a reference is handed as it or null, standard input's 0 and a
   assert.equal(handed[2], mine);
 });
 
+test("a late reply is what its promise settled with, held to its row in its own words", async () => {
+  const source = `
+foreign f(Nat) -> Bytes;
+use /std/{Io, Bytes, Nat, print}
+let main() -> Io({}) =>
+    let (_, b) = Io/both(Io/bind(f(1), (_) => f(3)), f(2))!;
+    print(Nat/to_str(Bytes/to_nat(b)));
+main()
+`;
+  // The third call writes into the buffer the second one's promise has settled with.
+  const buffer = new Uint8Array(1);
+  let first;
+  const f = (n) => {
+    if (n === 1n) {
+      return new Promise((resolve) => {
+        first = resolve;
+      });
+    }
+
+    if (n === 2n) {
+      return new Promise((resolve) => {
+        setTimeout(() => {
+          first(new Uint8Array([1]));
+          buffer[0] = 2;
+          resolve(buffer);
+        }, 10);
+      });
+    }
+
+    buffer[0] = 3;
+
+    return buffer;
+  };
+
+  assert.equal((await execute(source, { foreign: { "/f": f } })).stdout, "2");
+  await stopped(
+    source,
+    { foreign: { "/f": async () => 1 } },
+    /ffi \/f: the result is number 1, not a Uint8Array/,
+  );
+  await stopped(
+    source,
+    { foreign: { "/f": () => Promise.reject(new Error("no")) } },
+    /ffi \/f: the hook's promise rejected: Error: no/,
+  );
+});
+
 test("a buffer a hook keeps is a copy, so changing it afterwards changes nothing the program holds", async () => {
   let kept;
   let answered;

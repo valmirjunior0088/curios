@@ -569,7 +569,7 @@ export async function run(config) {
         return fail("the hook returned, and the row does not return");
       }
 
-      // Held to the row once it settles, where the call asks again: a value outside the row stops the program there, as one answered at once does here.
+      // Held to the row and copied in where it settles, since the hook may change its buffer before the call asks again. A value outside the row stops the program where the call asks again, as one answered at once does here.
       if (typeof answer?.then === "function") {
         return new Pending(answer, controller, (value) =>
           lowered(row, value, fail),
@@ -685,16 +685,19 @@ export async function run(config) {
         awaited.delete(pending.controller);
         pending.controller.abort();
       },
-      lowered: pending.lowered,
     };
 
     Promise.resolve(pending.promise)
       .then(
         (value) => {
-          entry.outcome = { value };
+          try {
+            entry.outcome = { reply: pending.lowered(value) };
+          } catch (refused) {
+            entry.outcome = { refused };
+          }
         },
-        (error) => {
-          entry.outcome = { error };
+        (rejected) => {
+          entry.outcome = { rejected };
         },
       )
       .then(() => {
@@ -706,7 +709,7 @@ export async function run(config) {
     return new Made(entry);
   };
 
-  // Every row that returns carries the lane beside its own operands and results: the token of a call still pending and whether it is dropped coming in, and the token of a call still pending going out. A first call answers at once with no token, or, where a hook answered a promise, with fillers beside the token of the reply it files. A call that asks again with the token answers the reply once the promise has settled — and stops the program, naming the row, where it rejected — and fillers beside the same token until then; a token that names no reply here stops the program. A call that drops its token closes it, which aborts the hook's signal, and answers fillers, as one that drops nothing does.
+  // Every row that returns carries the lane beside its own operands and results: the token of a call still pending and whether it is dropped coming in, and the token of a call still pending going out. A first call answers at once with no token, or, where a hook answered a promise, with fillers beside the token of the reply it files. A call that asks again with the token answers the reply once the promise has settled — and stops the program, naming the row, where it rejected or settled with what is outside the row — and fillers beside the same token until then; a token that names no reply here stops the program. A call that drops its token closes it, which aborts the hook's signal, and answers fillers, as one that drops nothing does.
   const laned =
     (row, answer) =>
     (...operands) => {
@@ -736,13 +739,17 @@ export async function run(config) {
 
         Made.forget(handle);
 
-        if ("error" in entry.outcome) {
+        if ("rejected" in entry.outcome) {
           throw new Error(
-            `ffi ${row.name}: the hook's promise rejected: ${String(entry.outcome.error)}`,
+            `ffi ${row.name}: the hook's promise rejected: ${String(entry.outcome.rejected)}`,
           );
         }
 
-        return withToken(row, entry.lowered(entry.outcome.value), null);
+        if ("refused" in entry.outcome) {
+          throw entry.outcome.refused;
+        }
+
+        return withToken(row, entry.outcome.reply, null);
       }
 
       const reply = answer(...operands);
