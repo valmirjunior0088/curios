@@ -980,6 +980,7 @@ pub fn wonder_classes(
         class,
         declaration,
         default_library,
+        ..
     } in classed
     {
         let length = span.source.text()[span.start..span.end].chars().count();

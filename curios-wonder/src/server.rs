@@ -1345,12 +1345,7 @@ fn tokens(buffer: &Source, checked: &Placed) -> Vec<SemanticToken> {
             continue;
         };
         let span = &classed.span;
-        let Some(moved) = checked
-            .texts
-            .iter()
-            .find(|written| written.text.start <= span.start && span.end <= written.text.end)
-            .and_then(|written| standing.moved(&written.text))
-        else {
+        let Some(moved) = standing.moved(&classed.text) else {
             continue;
         };
         let (Some(start), Some(end)) = (

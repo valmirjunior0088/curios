@@ -17,6 +17,8 @@ use {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Classed {
     pub span: Span,
+    /// The text of the file the span is written in ([`Written::text`](crate::Written::text)).
+    pub text: Span,
     pub class: Class,
     /// Whether the span is where what it names is declared: a declaration's own name, a binder where it is bound, a field's label where its structure writes it, and a module's name on the `mod` line that declares it.
     pub declaration: bool,
@@ -34,6 +36,7 @@ impl Placed {
             for word in &written.words {
                 classed.entry((word.start, word.end)).or_insert(Classed {
                     span: word.clone(),
+                    text: written.text.clone(),
                     class: Class::Keyword,
                     declaration: false,
                     default_library: false,
@@ -79,6 +82,7 @@ impl Placed {
                     .is_some_and(|path| roots.iter().any(|root| path.is_within(root)));
                 classed.entry((span.start, span.end)).or_insert(Classed {
                     span,
+                    text: written.text.clone(),
                     class,
                     declaration,
                     default_library,
