@@ -49,7 +49,8 @@ pub use definitions::{
     ArchivedTotality, Certification, Certified, Concluded, Declared, Definition, DefinitionKind,
     Definitions, Entrypoint, HeldReads, Item, Made, MadeKind, Nominal, Nominals, ParameterField,
     Positional, Program, Read, ReadBy, ReadRecord, Reads, RecDefinition, RecItem, Revision,
-    Totality, former_spelling, free_locals_of, open_positions_of, validate_stored_identities,
+    Totality, former_marks, former_spelling, free_locals_of, open_positions_of,
+    validate_stored_identities,
 };
 
 mod places;

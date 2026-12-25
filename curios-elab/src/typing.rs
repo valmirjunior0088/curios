@@ -9,7 +9,8 @@ use {
         compare_answers, convert_outcome, elaborate, elaborate_func_settle, escaped, hold_spines,
         mismatch, no_witness_error, numeral_default, obligation_shown, pending, problem_outcome,
         reduce_forced, reduces_to_false, resolved_for_display, retry_discharge, retry_witness,
-        subsume_outcome, synth_neutral, terms_differ, waits_as_reference, zonk_solved_term_metas,
+        subsume_outcome, synth_neutral, terms_differ, waits_as_reference, written_intrinsic_former,
+        zonk_solved_term_metas,
     },
     crate::{
         TupleLiteral, at_one_instance, declared_quality, is_prop_under, key_spelling, sort_of,
@@ -19,10 +20,11 @@ use {
         Invert, RESOLVED_SPELLING_LAYERS, another_case, records_case_equation, scrutinee_solution,
         solve_indices, unfold_kept_call, written_as_a_case,
     },
+    curios_common::Plicity,
     curios_core::{
         Advance, ArgumentSite, Atom, Bound, Build, CalleeId, Enter, Entry, Extent, Free, Func,
-        FuncType, Global, Metavar, MetavarId, MetavarOrigin, MetavarSpine, Names, Quality,
-        ReduceError, Sort, Subterm, Telescope, Term, Traverse, Universes, Visit,
+        FuncType, Global, Mention, Metavar, MetavarId, MetavarOrigin, MetavarSpine, Names, Quality,
+        ReduceError, Sort, Subterm, Telescope, Term, Traverse, Universes, Visit, former_marks,
     },
     curios_surface::{Lowered, Node, Transient},
     curios_tracing::profile,
@@ -417,24 +419,115 @@ pub fn states_a_type(domain: &Lowered) -> bool {
     !matches!(&**domain, Node::Core(Subterm::Metavar(_)))
 }
 
-/// Whether each binder of `func` is annotated, in the order they are written.
-fn annotations(context: &mut Context, func: &Func<Lowered>) -> Vec<bool> {
-    let mut stated = Vec::with_capacity(func.telescope.len());
+/// The domain written of each binder of `func`, in the order they are written: a hole where none is.
+fn annotations(context: &mut Context, func: &Func<Lowered>) -> Vec<Lowered> {
+    let mut written = Vec::with_capacity(func.telescope.len());
     let mut cursor = func.telescope.cursor();
     while let Some(Entry { domain, .. }) = cursor.entry() {
-        stated.push(states_a_type(&domain));
+        written.push(domain);
         cursor.advance_fresh(|hint| context.fresh(hint));
     }
 
-    stated
+    written
 }
 
 /// Whether every domain of `func` is written: a lambda whose type its annotations and body state, with nothing left for a term beside it to give.
 fn annotated(context: &mut Context, func: &Func<Lowered>) -> bool {
-    annotations(context, func).into_iter().all(|stated| stated)
+    annotations(context, func).iter().all(states_a_type)
 }
 
-/// Whether `arg` is a form that cannot be elaborated yet because the type structure it needs is an unsolved metavariable: a tuple literal, a numeral or a `!` whose whole expected type is stuck on one, or a lambda whose whole expected type is or that leaves unannotated a parameter whose expected type is, or a bare variable whose type leads with a hidden binder at an expected type stuck on one under an elimination. (A lambda only needs the types of its parameters: the body, which may project any, can't be checked while one is unknown, and reads an annotated one at its annotation; its codomain may stay a metavariable.) Synthesizable forms return `false`: they have a turnaround of their own and must run eagerly so their solutions feed the result unification. A list literal is one of them: it is a list whatever it holds, and each element waits by itself.
+/// Add to `given` the metavariables `annotation` solves as soon as it is compared with `expected`, the type its parameter is expected at: those that stand opposite a part of it that is written. The two are read side by side, part by part where the annotation is a call of the former `expected` is of ([`opposite`]), so a hole in it, `@_` or a hidden argument left out, gives nothing where it stands and takes nothing from what is written beside it. An annotation spelled another way, by an alias or a local, gives all that stands in `expected` where it holds no hole, and nothing where it holds one.
+fn given_by_an_annotation(
+    context: &Context,
+    annotation: &Lowered,
+    expected: &Term,
+    given: &mut BTreeSet<MetavarId>,
+) {
+    let expected = zonk_solved_term_metas(context, expected);
+    let mut pending = vec![(annotation.clone(), expected)];
+    while let Some((written, expected)) = pending.pop() {
+        if !states_a_type(&written) || !expected.has_metavar() {
+            continue;
+        }
+        if let Subterm::Metavar(metavar) = &*expected {
+            given.insert(metavar.id);
+        } else if let Some(pairs) = opposite(context, &written, &expected) {
+            pending.extend(pairs);
+        } else if !written.has_metavar() {
+            standing_in(context, &expected, given);
+        }
+    }
+}
+
+/// Each argument of `written`, a call of the former `expected` is an instance of, beside the part of `expected` it stands opposite, one the call leaves out standing opposite nothing: `None` where `written` is no such call, applied in full.
+fn opposite(context: &Context, written: &Lowered, expected: &Term) -> Option<Vec<(Lowered, Term)>> {
+    let (name, parts) = match &**expected {
+        // Two that are not one former are refused as soon as they are compared, whatever either gives.
+        Subterm::Intrinsic(former) => {
+            let node = written_intrinsic_former(context.syntax().roots.sys, written)?;
+            let Node::Core(Subterm::Intrinsic(said)) = &*node else {
+                return None;
+            };
+            let said = said.operands().into_iter().cloned();
+
+            return Some(said.zip(former.operands().into_iter().cloned()).collect());
+        }
+        Subterm::StructType(former) => (former.name, former.params.clone()),
+        Subterm::InductType(former) => (
+            former.name,
+            [former.params.as_slice(), former.indices.as_slice()].concat(),
+        ),
+        _ => return None,
+    };
+    if written.head_name() != Some(Mention::Declaration(name)) {
+        return None;
+    }
+    let mut calls = Vec::new();
+    let mut head = written;
+    while let Node::Core(Subterm::Apply(call)) = &**head {
+        calls.push(&call.arguments);
+        head = &call.head;
+    }
+    let arguments = calls.into_iter().rev().flatten().collect::<Vec<_>>();
+    let marks = arguments
+        .iter()
+        .map(|argument| argument.plicity)
+        .collect::<Vec<_>>();
+    let slots = former_marks(context.written_assumption(&name)?)?;
+    let fills = align(&slots, &marks).ok()?;
+
+    (fills.len() == parts.len()).then(|| {
+        fills
+            .into_iter()
+            .zip(parts)
+            .filter_map(|(fill, part)| Some((arguments[fill.member()?].term.clone(), part)))
+            .collect()
+    })
+}
+
+/// Add to `given` the metavariables that stand in `expected` as a type or an index of their own, `expected` itself or a part beneath type formers alone. One that a `match`, a projection or a call holds decides what a type comes to, and one that is applied has no one answer, so the comparison waits for either.
+fn standing_in(context: &Context, expected: &Term, given: &mut BTreeSet<MetavarId>) {
+    let syntax = context.syntax();
+    expected.walk(
+        &mut (given, HashSet::new()),
+        |(given, seen), node| {
+            if !node.has_metavar() || !seen.insert(node.identity()) {
+                return Enter::Skip(());
+            }
+            match &**node {
+                Subterm::Metavar(metavar) => {
+                    given.insert(metavar.id);
+                    Enter::Skip(())
+                }
+                former if former.is_type_former(&syntax) => Enter::Descend,
+                _ => Enter::Skip(()),
+            }
+        },
+        |_, _, _| (),
+    );
+}
+
+/// Whether `arg` is a form that cannot be elaborated yet because the type structure it needs is an unsolved metavariable: a tuple literal, a numeral or a `!` whose whole expected type is stuck on one, or a lambda whose whole expected type is or that leaves unannotated a parameter whose expected type is, or that is handed a premise whose concept is applied to one no annotation of its gives, or a bare variable whose type leads with a hidden binder at an expected type stuck on one under an elimination. (A lambda only needs the types of its parameters: the body, which may project any, can't be checked while one is unknown, and reads an annotated one at its annotation; its codomain may stay a metavariable.) Synthesizable forms return `false`: they have a turnaround of their own and must run eagerly so their solutions feed the result unification. A list literal is one of them: it is a list whatever it holds, and each element waits by itself.
 ///
 /// Every form that parks itself as a checking problem is answered here by the predicate it parked under, since a retry asks this before it elaborates ([`retry_checking`]): a form this did not know would be elaborated, park itself again under a fresh placeholder and fill the one it had, which a drain reads as a solution landed, without end.
 pub fn blocked_on_metavar(
@@ -467,23 +560,44 @@ pub fn blocked_on_metavar(
     }
     Ok(match &*reduced {
         Subterm::FuncType(expected) if is_lambda => {
-            // A lambda that leaves unannotated a parameter whose expected type is stuck: its body may need that type's structure (to project the parameter), so postpone it until a sibling argument (e.g. `p : Parse(Bytes, A)`, or the fold's initial accumulator) gives it. An annotated one waits for nothing, its body reading it at the annotation, and neither does a hidden slot the lambda leaves out, which its body cannot name. Every binder it writes is looked at, at the slot it fills — `(t, (acc, i)) => …` projects its second parameter — each slot opened under a fresh variable so a later domain's dependency on an earlier binder is a stuck reduction rather than a bound index.
+            // A lambda that leaves unannotated a parameter whose expected type is stuck: its body may need that type's structure (to project the parameter), so postpone it until a sibling argument (e.g. `p : Parse(Bytes, A)`, or the fold's initial accumulator) gives it. An annotated one waits for nothing, its body reading it at the annotation, and neither does an implicit slot the lambda leaves out, which its body cannot name. A premise's concept says by what it is applied to which goals of the body it answers, so while that is open the lambda waits as well, but for what an annotation gives before the body is read ([`given_by_an_annotation`]). Every binder it writes is looked at, at the slot it fills — `(t, (acc, i)) => …` projects its second parameter — each slot opened under a fresh variable so a later domain's dependency on an earlier binder is a stuck reduction rather than a bound index.
             let mut domain_blocked = false;
             if let Node::Core(Subterm::Func(func)) = &**arg
                 && let Ok(fills) = align(&expected.plicities(), &func.plicities())
             {
-                let stated = annotations(context, func);
+                let written = annotations(context, func);
                 let mut walk = expected.telescope.cursor();
+                let mut premised = BTreeSet::new();
+                let mut stated = Vec::new();
                 for fill in fills {
-                    let Entry { domain, .. } = walk.entry().expect("a slot stands at an entry");
-                    if fill.member().is_some_and(|member| !stated[member]) {
-                        let reduced_domain = reduce_with(context, &domain)?;
-                        if stuck_on_metavar(context, &reduced_domain) {
+                    let Entry { mark, domain, .. } =
+                        walk.entry().expect("a slot stands at an entry");
+                    let reduced_domain = reduce_with(context, &domain)?;
+                    match fill.member().map(|member| &written[member]) {
+                        Some(annotation) if states_a_type(annotation) => {
+                            stated.push((annotation, reduced_domain));
+                        }
+                        Some(_) if stuck_on_metavar(context, &reduced_domain) => {
                             domain_blocked = true;
                             break;
                         }
+                        // A member of the group being checked stands for a slot its group alone fills, which no part of the call solves.
+                        _ if mark == Plicity::Witness => premised.extend(
+                            context
+                                .unsolved_among(reduced_domain.metavars())
+                                .into_iter()
+                                .filter(|id| !context.is_rec_slot(*id)),
+                        ),
+                        _ => {}
                     }
                     walk.advance_fresh(|hint| context.fresh(hint));
+                }
+                if !domain_blocked && !premised.is_empty() {
+                    let mut given = BTreeSet::new();
+                    for (annotation, expected) in stated {
+                        given_by_an_annotation(context, annotation, &expected, &mut given);
+                    }
+                    domain_blocked = !premised.is_subset(&given);
                 }
             }
             // ...or a lambda whose *codomain* still carries an unsolved metavar that the result type will pin: postpone until `expect(output, expected)` solves it, so the body is checked against the refined codomain. This is the `let !`-continuation case — `(x) => …` checked against `?dom => Parse(Bytes, ?B)`, where `?dom` is already pinned by the bind's action but `?B` (the bind's own result type) is solved only by the turnaround. Gating on `result_metavars` keeps it to metavars `expect` will address; gating on `expected_ground` ensures that turnaround actually grounds `?B` (vs. a flex-flex alias that the eager body must ground instead).

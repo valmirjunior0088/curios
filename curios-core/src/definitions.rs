@@ -2297,7 +2297,7 @@ pub fn open_positions_of<'a>(
 }
 
 /// The plicities a type former's type, `type_`, states, parameters then indices: `None` for a nullary declaration, which has no `FuncType` wrapper and contributes nothing. A former's result is a sort, so the walk ends at the first node that is not a function type.
-fn former_marks<T: Shaped>(type_: &T) -> Option<Vec<Plicity>> {
+pub fn former_marks<T: Shaped>(type_: &T) -> Option<Vec<Plicity>> {
     let mut collected = Vec::new();
     let mut type_ = type_;
     while let Some(Subterm::FuncType(FuncType { telescope })) = type_.shape() {

@@ -349,7 +349,7 @@ fn elaborate_subterm(
 }
 
 /// An intrinsic type former written by its name and applied in full, every argument explicit, or a closed one written bare, as the node it is ([`intrinsic_former`]): what elaboration reads in its place. Read before it is elaborated, so its operands are checked against the node's own signature and no level of its name's instance is minted: `/sys/List/List.{c}(Nat)` stands at `Type c` where `ListType(Nat)` stands at its operand's level, and an instance minted and then dropped would leave its levels to close on nothing. `None` for any other term.
-fn written_intrinsic_former(sys: &str, term: &Lowered) -> Option<Lowered> {
+pub fn written_intrinsic_former(sys: &str, term: &Lowered) -> Option<Lowered> {
     let (head, operands) = match &**term {
         Node::Transient(Transient::Name(name)) => (name, Vec::new()),
         Node::Core(Subterm::Apply(apply))

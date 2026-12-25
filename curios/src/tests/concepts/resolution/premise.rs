@@ -430,6 +430,95 @@ fn a_goal_waits_for_a_premise_in_scope_that_a_later_argument_decides() {
     }
 }
 
+// A lambda handed a premise is read once the arguments beside it have said what its concept is applied to, though it is written first: a type a call of its body reads, a numeral's type, and an implicit its body would otherwise settle by itself. What an annotation of its gives needs no waiting for, the parameter's type being the unknown or holding it beneath type formers alone, so a literal beside it is read at that; what an annotation only follows from, or leaves out, `Run()` as `Run(@_)`, is waited for still, and what is written beside a hole is given all the same.
+#[test]
+fn a_lambda_handed_a_premise_waits_for_what_its_concept_is_applied_to() {
+    let picked = r#"
+        use /std/{Nat, Bool, Str, print}
+        use /std/ops/{Number}
+        induct Flag: (Bool) -> Type | flag(b: Bool): (b) end
+        let Pick(b: Bool, A: Type) -> Type => match b | true => A | false => Str end;
+        concept Named(K: Type): Type { of: Type }
+        satisfy Named(Nat) { of = (Nat) -> Nat }
+        let bump: Named/of(@Nat) = (n) => n + 1;
+        "#;
+    let called = r#"
+        let after(@b: Bool, body: (use Named(Pick(b, Nat))) -> Nat, at: Flag(b)) -> Nat => 0;
+        print(Nat/to_str(after((use _) => let f: Named/of(@Nat) = bump; f(2), Flag/flag(false))))
+        "#;
+    let numeral = r#"
+        let after(@b: Bool, A: Type, body: (use Number(Pick(b, A))) -> Nat, at: Flag(b)) -> Nat => 0;
+        let two(A: Type, use Number(A), count: (A) -> Nat) -> Nat =>
+            after(A, (use _) => count(2), Flag/flag(false));
+        print(Nat/to_str(two(Nat, (n) => n)))
+        "#;
+    // `Str` follows from the flag and does not say it, so the premise is as open beside the annotation as without it.
+    let followed = |parameter: &str| {
+        fill!(
+            r#"
+            let after(@b: Bool, body: (use Named(Pick(b, Nat)), Pick(b, Nat)) -> Nat, at: Flag(b)) -> Nat => 0;
+            print(Nat/to_str(
+                after((use _, ${parameter}) => let f: Named/of(@Nat) = bump; f(2), Flag/flag(false))))
+            "#,
+            parameter
+        )
+    };
+    let keyed = r#"
+        use /std/{Nat, Int, Bool, List, print}
+        concept Key(K: Type): Type { same(K, K) -> Bool }
+        satisfy Key(Nat) { same(a, b) => a == b }
+        satisfy Key(Int) { same(a, b) => a == b }
+        let after(@T: Type, body: (use Key(T)) -> Bool, x: T) -> Nat => 0;
+        let given(@T: Type, body: (use Key(T), T) -> Bool, x: T) -> Nat => 0;
+        let among(@T: Type, body: (use Key(T), List(T)) -> Bool, x: T) -> Nat => 0;
+        struct Run(@A: Type): Type { items: List(A) }
+        struct Both(@A: Type, B: Type): Type { one: A, two: B }
+        let through(@T: Type, body: (use Key(T), Run(@T)) -> Bool, x: T) -> Nat => 0;
+        let paired(@S: Type, @T: Type, body: (use Key(T), Both(@S, T)) -> Bool, x: T, y: S) -> Nat => 0;
+        let listed(@S: Type, @T: Type, body: (use Key(T), List(Both(@S, T))) -> Bool, x: T, y: S) -> Nat => 0;
+        let two: Nat = 2;
+        let i: Int = -2;
+        "#;
+    let last = |call: &str| format!("print(Nat/to_str({call}))\n");
+    for source in [
+        format!("{picked}{called}"),
+        format!("{picked}{numeral}"),
+        format!("{picked}{}", followed("x: Str")),
+        format!("{picked}{}", followed("x")),
+        format!(
+            "{keyed}{}",
+            last(r#"after((use _) => Key/same(two, two), "s")"#)
+        ),
+        format!("{keyed}{}", last("given((n: Int) => Key/same(n, n), 2)")),
+        format!("{keyed}{}", last("given((n: Int) => Key/same(n, n), i)")),
+        format!(
+            "{keyed}{}",
+            last(
+                "among((ns: List(Int)) => match ns | [n, .._] => Key/same(n, n) | [] => true end, 2)"
+            )
+        ),
+    ] {
+        assert_eq!(run(&source), b"0", "{source}");
+    }
+    for call in [
+        "through((ns: Run(@Int)) => match ns.items | [n, .._] => Key/same(n, n) | [] => true end, 2)",
+        r#"through((ns: Run(@_)) => Key/same(two, two), "s")"#,
+        r#"through((ns: Run()) => Key/same(two, two), "s")"#,
+        "paired((ns: Both(@Nat, Int)) => Key/same(ns.two, ns.two), 2, two)",
+        "paired((ns: Both(@_, Int)) => Key/same(ns.two, ns.two), 2, two)",
+        "paired((ns: Both(Int)) => Key/same(ns.two, ns.two), 2, two)",
+        "listed((ns: List(Both(@_, Int))) => match ns | [n, .._] => Key/same(n.two, n.two) | [] => true end, 2, two)",
+    ] {
+        let source = format!("{keyed}{}", last(call));
+        assert_eq!(run(&source), b"0", "{source}");
+    }
+    let refused = error(&format!(
+        "{keyed}{}",
+        last(r#"through((ns: Run(@Nat)) => Key/same(two, two), "s")"#)
+    ));
+    assert!(refused.contains("type mismatch"), "{refused}");
+}
+
 // A witness whose annotation applies a type that is no concept is refused as naming none, at the annotation, rather than as a function applied; a concept that takes no parameter, applied, keeps the refusal its application meets, since its head is a concept.
 #[test]
 fn a_witness_applying_no_concept_is_refused_as_naming_none() {
