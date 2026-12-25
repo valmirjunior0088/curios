@@ -13,7 +13,7 @@ mod tests;
 
 use {
     super::Certifier,
-    crate::{at_sorts, bears_proof},
+    crate::{at_sorts, carries_information},
     curios_core::{
         Bound, Build, Definition, Entry, Entrypoint, Free, InductDecl, Item, Nominal, ProofBinders,
         Quality, Telescope, Term, UniverseContext,
@@ -47,7 +47,8 @@ impl ProofBinders for Asking<'_, '_> {
                     }
                 }
 
-                bears_proof(certifier, &at_sorts(type_, &sorts)).unwrap_or(false)
+                carries_information(certifier, &at_sorts(type_, &sorts))
+                    .is_ok_and(|carries| !carries)
             })
         }))
     }
@@ -119,7 +120,8 @@ fn telescope_proofs<B: Bound>(
                 let mut proofs = Vec::new();
                 let mut cursor = telescope.cursor();
                 while let Some(Entry { domain: type_, .. }) = cursor.entry() {
-                    proofs.push(bears_proof(certifier, &type_).unwrap_or(false));
+                    proofs
+                        .push(carries_information(certifier, &type_).is_ok_and(|carries| !carries));
                     certifier.advance_assumed(&mut cursor, &type_);
                 }
 

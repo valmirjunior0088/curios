@@ -15,8 +15,8 @@ pub use at::*;
 
 mod by_value;
 pub use by_value::{
-    ByValue, as_sort, bears_proof, binds_a_value, carries_information, convert, erased_half,
-    looked_up, sort_of_intrinsic, synth_neutral,
+    ByValue, as_sort, binds_a_value, carries_information, convert, erased_half, looked_up,
+    sort_of_intrinsic, synth_neutral,
 };
 
 mod convert;

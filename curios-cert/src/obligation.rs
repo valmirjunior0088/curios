@@ -15,7 +15,7 @@
 use {
     super::{ByValue, Certifier, Error, Globals, ItemPositions, declared_into_prop},
     curios_analysis::{Erased, reached_as_reduced},
-    curios_core::{Entry, FuncType, Global, Item, Reducer, Subterm, Term, Totality},
+    curios_core::{Global, Item, Reducer, Subterm, Term, Totality},
     curios_tracing::profile,
     std::collections::{BTreeMap, BTreeSet},
 };
@@ -210,27 +210,6 @@ pub fn check_positions(
 }
 
 impl ByValue<'_, '_> {
-    /// Whether a value of `type_` is a proof: `type_` is a proposition, or a function that ultimately answers one. It is what this certifier states of a binder ([`curios_core::Scope::binds_proof`]) and of a member of a declared group ([`curios_core::Definition::proof`]), read of its type by its own rules, and never what a module arriving says of it (`certifier::stating`). A sort is neither, so a binder at a type bears no mark: conversion reads a type's reduct, and a type is evaluated before it is bound.
-    pub(crate) fn bears_proof(&mut self, type_: &Term) -> Result<bool, Error> {
-        if matches!(self.erased_half(type_)?, Some(Erased::Proof)) {
-            return Ok(true);
-        }
-        let reduced = self.reduce_forced(type_.clone())?;
-        let Subterm::FuncType(FuncType { telescope }) = &*reduced else {
-            return Ok(false);
-        };
-
-        self.scoped(|certifier| {
-            let mut cursor = telescope.cursor();
-            while let Some(Entry { domain, .. }) = cursor.entry() {
-                certifier.advance_assumed(&mut cursor, &domain);
-            }
-            let codomain = cursor.body().expect("a cursor past every entry");
-
-            certifier.bears_proof(&codomain)
-        })
-    }
-
     /// The erased half a term judged at `type_` belongs to, or `None` when the type is relevant and the obligations have nothing to say about it.
     ///
     /// Decided where the position is recorded, while the binders its type mentions are still assumed. A failure propagates rather than reading as "unconstrained": everywhere else in this crate an exhausted budget refuses the item, and this is not the place to make a resource limit read as a pass.

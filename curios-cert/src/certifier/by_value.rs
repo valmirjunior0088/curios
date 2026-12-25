@@ -158,6 +158,8 @@ pub fn sort_of_intrinsic(certifier: &mut Certifier, intrinsic: &Intrinsic) -> Re
 ///
 /// That a type is erased is not the criterion, and reading it as one would certify a closed inhabitant of `False`. Erasure governs what the *runtime* can observe; irrelevance is a claim about *definitional equality*, and conversion reads a type-valued position back in full. A proposition carrying `A : Type` is identified with one carrying `B`, so projecting it, which meets no elimination guard, makes `A` and `B` convertible, and transport does the rest. `crate::recheck::proposition_tests::a_derivation_through_a_type_carrying_proposition_is_refused` holds the same derivation shut where the type is taken out by a match, which the large-elimination guard refuses by asking whether an index pins the payload; `erased_half` asks the runtime question and is where the structural `Type(_) | Prop` test legitimately belongs.
 ///
+/// **Its denial is what this certifier states of a binder** ([`curios_core::Scope::binds_proof`]) and of a member of a declared group ([`curios_core::Definition::proof`]), read of its type by its own rules, and never what a module arriving says of it (`certifier::stating`). A function into a proposition is a proposition, so the sort says it of a function's type as of any other. A type is no proof, so a binder at a sort bears no mark: conversion reads a type's reduct, and a type is evaluated before it is bound.
+///
 /// Public for one reason: `curios-elab` writes this rule a second time as `is_prop`, and a compile cannot observe the two disagreeing — the elaborator refuses such a declaration before the certifier is asked — so the two are compared directly by `curios-elab`'s `typing::tests::both_checkers_decide_non_informativeness_alike`, which needs to name this one. It answers a question about a type and admits nothing on its own, so exporting it widens what the trusted base can be *asked* without widening what it can be told.
 pub fn carries_information(certifier: &mut Certifier, type_: &Term) -> Result<bool, Error> {
     Ok(!Sort::of(certifier, type_)?.is_prop())
@@ -181,11 +183,6 @@ pub fn erased_half(certifier: &mut Certifier, type_: &Term) -> Result<Option<Era
 
         Ok(erased)
     })
-}
-
-/// Whether a value of `type_` is a proof, `type_` read by value ([`ByValue::bears_proof`]).
-pub fn bears_proof(certifier: &mut Certifier, type_: &Term) -> Result<bool, Error> {
-    certifier.read_by_value([type_], |certifier, [type_]| certifier.bears_proof(&type_))
 }
 
 /// Whether a `let` at `type_` binds a value the program computes before its tail, `type_` read by value: neither a proof nor a type, which erasure deletes, nor a function, whose applications may not return. A type reduction refuses answers no, and the local is read by value; a budget that runs out refuses the declaration for it.

@@ -21,7 +21,6 @@ mod walk_tests;
 
 use {
     super::{Certifier, Counted, Error, Sort, carries_information, check, infer_type, witness},
-    crate::bears_proof,
     curios_analysis::{blocker, group_totality, yields_a_sort_where},
     curios_core::{
         Bound, Build, DefinitionKind, Entry, Free, Global, InductDecl, Level, Probe, Quality,
@@ -356,7 +355,8 @@ fn state_proofs(
     proofs: &mut [bool],
 ) -> Result<(), Error> {
     for (index, proof) in proofs.iter_mut().enumerate() {
-        *proof = *proof && bears_proof(certifier, &at_sorts(&recursion.member_type(index), sorts))?;
+        *proof = *proof
+            && !carries_information(certifier, &at_sorts(&recursion.member_type(index), sorts))?;
     }
 
     Ok(())

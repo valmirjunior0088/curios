@@ -160,7 +160,7 @@ Code lines, comments, blank lines and tests apart, at `893a4c968`, where a recur
 | `curios-analysis/src/totality.rs` | `yields_a_sort_where` | 23 |
 | **Total** | | **about 315** |
 
-**What stays**: `erased_half` and `bears_proof`, which state what erasure deletes; `Totals`, the verdict each definition is filed with; the search for a value; and what `check_group` answers of a recursion, that it ends or not, by which its definitions are filed `Unfounded` and unfold to nothing.
+**What stays**: `erased_half`, which states what erasure deletes; `Totals`, the verdict each definition is filed with; the search for a value; and what `check_group` answers of a recursion, that it ends or not, by which its definitions are filed `Unfounded` and unfold to nothing.
 
 In the elaborator, untrusted, `check_type_totality`, `check_proof_totality`, `checked_type_positions`, `faults` and `report` go (`curios-elab/src/totality.rs`), and `type_positions` (`totality/reach.rs`), with `Context::record_label` and what only they read. `checked_proof_positions` stays for the settled places it files.
 
