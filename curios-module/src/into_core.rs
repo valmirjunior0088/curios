@@ -1091,9 +1091,8 @@ impl PreparedText {
 
     /// Who read each binding, of the unit's lowered declarations read backwards. See the field.
     fn lookup_readers(&self) -> &LookupReaders {
-        self.lookups.get_or_init(|| {
-            LookupReaders::of(self.lowerings(), &self.half().uses, &self.half().keyed)
-        })
+        self.lookups
+            .get_or_init(|| LookupReaders::of(self.lowerings(), &self.half().uses))
     }
 
     /// The unit's baseline half, read out of its bytes now where the unit was restored and nothing has asked before, each file's scan lying in a source holding the file its name resolves to as the anchors' sources do.
@@ -1110,7 +1109,7 @@ impl PreparedText {
         self.baseline.as_stored()
     }
 
-    /// The bytes of this unit's baseline half's own part, stored apart from what the unit is for its successors: the tables of each module body and each witness, each record and scan being a blob of its own.
+    /// The bytes of this unit's baseline half's own part, stored apart from what the unit is for its successors: the tables of each module body, each record and scan being a blob of its own.
     pub fn baseline_table(&self) -> Result<Vec<u8>, String> {
         curios_archive::to_bytes(self.half()).map(|bytes| bytes.to_vec())
     }
@@ -2462,8 +2461,21 @@ fn into_core_unit_within(
         .copied()
         .collect::<HashSet<_>>();
 
+    // Over a baseline, the witnesses of the modules the walk passed unentered, named with the walk's own. The units in scope stand where a module is passed, so where nothing was lowered or taken away no key reads otherwise, and none is asked.
+    let mut passed = baseline
+        .as_ref()
+        .filter(|_| !made.is_empty() || !gone.is_empty())
+        .map(|baseline| {
+            let walked = shared
+                .closed()
+                .into_iter()
+                .chain(removed.iter().copied())
+                .collect::<HashSet<_>>();
+            baseline.passed_witnesses(&walked)
+        })
+        .unwrap_or_default();
     // Every item is lowered, so every definition a witness's signature may name is at hand: whole, every one; over a baseline, the items lowered now, and the baseline's for every other.
-    let (renames, keyed) = {
+    let renames = {
         profile!("name_witnesses");
         let lowered_now = flat_items
             .iter()
@@ -2499,78 +2511,24 @@ fn into_core_unit_within(
             written: &written,
             marks: &marks,
         };
-        // Over a baseline, the witnesses of each module where one is lowered now, whose place may come before a kept one's, and of each where a kept one's key read a declaration lowered now or taken away.
-        let rekeyed = baseline
-            .as_ref()
-            .map(|baseline| {
-                let readers = baseline.unit().lookup_readers();
-                made.iter()
-                    .flat_map(|index| flat_items[*index].names())
-                    .chain(gone_names.iter().copied())
-                    .flat_map(|name| readers.of_key(&name).to_vec())
-                    .filter(|witness| !gone_names.contains(witness))
-                    .collect::<HashSet<_>>()
-            })
-            .unwrap_or_default();
-        let modules = made
-            .iter()
-            .flat_map(|index| flat_items[*index].names())
-            .chain(rekeyed.iter().copied())
-            .filter_map(|name| match name {
-                curios_core::Global::Witness(id) => Some(*id.module()),
-                curios_core::Global::Authored(_) => None,
-            })
-            .collect::<HashSet<_>>();
-        let spelled = |name: &curios_core::Global| match name {
-            curios_core::Global::Witness(id) if !rekeyed.contains(name) => id
-                .spelled()
-                .and_then(|(concept, key)| Some((concept.qualifier().copied()?, key))),
-            _ => None,
-        };
-        let naming = Naming {
-            modules: &modules,
-            spelled: &spelled,
-        };
         witness_names(
-            &flat_items,
+            flat_items
+                .iter()
+                .flat_map(FlatItem::lets)
+                .chain(passed.values().map(|passed| &passed.witness)),
             &own,
             predecessors,
-            baseline.as_ref().map(|_| &naming),
         )
     };
     rename_witnesses(
-        Named {
-            items: &mut flat_items,
-            minted: &mut shared.minted.borrow_mut(),
-            imports: &mut shared.imports.borrow_mut(),
-        },
+        flat_items
+            .iter_mut()
+            .flat_map(FlatItem::lets_mut)
+            .chain(passed.values_mut().map(|passed| &mut passed.witness)),
+        &mut shared.minted.borrow_mut(),
+        &mut shared.imports.borrow_mut(),
         &renames,
     );
-    // What each witness's key read: the baseline's, with what naming read now in place of what it read of each witness named or taken away.
-    let mut held_keys = baseline
-        .as_ref()
-        .map(|baseline| baseline.unit().half().keyed.clone())
-        .unwrap_or_default();
-    let mut keys_changed = Vec::new();
-    for name in gone_names
-        .iter()
-        .filter(|name| matches!(name, curios_core::Global::Witness(_)))
-    {
-        held_keys.remove(name);
-        keys_changed.push(*name);
-    }
-    let moved = renames
-        .iter()
-        .filter_map(|(held, taken)| Some((*taken, held_keys.remove(held)?)))
-        .collect::<Vec<_>>();
-    keys_changed.extend(renames.iter().flat_map(|(held, taken)| [*held, *taken]));
-    for (taken, read) in moved {
-        held_keys.insert(taken, read);
-    }
-    for (witness, read) in keyed {
-        held_keys.insert(witness, Rc::new(read));
-        keys_changed.push(witness);
-    }
     let lookups = baseline.as_ref().map(|baseline| {
         baseline.readers_of(
             gone.iter().map(|gone| gone.record),
@@ -2580,8 +2538,6 @@ fn into_core_unit_within(
                 .map(|step| &declarations[step.record]),
             &uses,
             relisted.into_iter().chain(unwalked),
-            &held_keys,
-            keys_changed,
         )
     });
 
@@ -2818,6 +2774,7 @@ fn into_core_unit_within(
 
     // Where each definition is named, by the name it leaves the lowering under, which for a witness is the one its signature gave it above: whole, every one; over a baseline, each lowered now and each kept witness named otherwise, every other's being the baseline's.
     let taken = renames.values().copied().collect::<HashSet<_>>();
+    passed.retain(|_, passed| taken.contains(&passed.witness.name));
     // What the unit writes no more is taken out first, by the list that puts a name in ([`LoweredItem::written`]): a name one declaration gives up another may take, as a concept's method does a constructor's.
     if let Some(baseline) = &baseline {
         let items = &baseline.unit().core().items;
@@ -2849,6 +2806,13 @@ fn into_core_unit_within(
             shared.anchoring.name_fields(*structure, fields.clone());
         }
     }
+    for Passed { witness, facts } in passed.values() {
+        for (name, label) in facts.written(&[witness.name]) {
+            if let Some(label) = label {
+                shared.anchoring.name(name, label);
+            }
+        }
+    }
 
     // This unit's own items alone: a predecessor reaches later stages as an *environment* they are seeded from, and its items copied in would only be skipped again. See `documentation/design/compilation/a-unit-holds-its-own-definitions-and-the-prelude-is-an-environment.md`.
     //
@@ -2863,9 +2827,22 @@ fn into_core_unit_within(
     // Over a baseline, the unit is a version of the baseline's: its items, records, names and declarations, and what it minted, imported and anchored, the baseline's with what the walk changed.
     let (items, records, places, declared, bodies, texts, revision, renamed) = match &baseline {
         Some(baseline) => {
-            let revised = revise(baseline.unit(), &steps, &declarations, &made, &gone);
+            let passed = passed
+                .into_iter()
+                .map(|(place, passed)| {
+                    let definition = Box::new(passed.witness.into_core());
+                    (place, curios_core::Item::Let(definition))
+                })
+                .collect::<Vec<_>>();
+            let revised = revise(
+                baseline.unit(),
+                &steps,
+                &declarations,
+                &made,
+                &gone,
+                &passed,
+            );
             shared.settle(
-                &revised.renamed,
                 &revised.revision.dropped,
                 &texts_gone(&gone, &declarations),
                 &removed,
@@ -3124,7 +3101,6 @@ fn into_core_unit_within(
             declarations: records,
             scans,
             uses,
-            keyed: held_keys,
             lints: body_lints,
         }),
         lookups: lookups.map(OnceCell::from).unwrap_or_default(),

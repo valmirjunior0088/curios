@@ -4,7 +4,7 @@
 //!
 //! **A key is read off lowered forms alone**, the unit's and those of the units in scope: a `let` by its body, a group's member not at all, a concept's marks off its record entry's arity. A unit in scope is asked by name ([`PreparedText::written`]), so naming a witness reads the lowered form of each definition its signature names and of no other. How a declaration is written is the lowering's to say, so a witness's name is a function of the text in scope and of nothing that elaborated.
 //!
-//! **Over a baseline, a kept witness keeps its name** unless its module holds a witness lowered now, whose place among the module's may come before it, or its key read a declaration lowered now or taken away ([`Naming`]): what each key read is recorded with the unit for that ([`BaselineHalf::keyed`](super::BaselineHalf::keyed)).
+//! **Every witness is named at every lowering that lowers anything.** Over a baseline as whole, one function names them all, those of a module the walk passed unentered among them ([`Baseline::passed_witnesses`](super::Baseline::passed_witnesses)). A key reads whatever its signature leads to, in this unit or in one before it, so no edit says which witnesses it renames, and nothing is kept to say it.
 //!
 //! **No lowered term names a witness** — one is reached by resolution, which is elaboration's — so a name changes in the tables that are keyed by it and nowhere else: the items, the unit's witness set, what each declaration minted, the import scope of each, and the binders a lint names.
 
@@ -13,10 +13,7 @@ use {
     crate::PreparedText,
     curios_common::{Plicity, Qualifier},
     curios_surface::{Imports, KeyedAs, Keying, Lowered, Minted},
-    std::{
-        cell::RefCell,
-        collections::{BTreeMap, HashSet},
-    },
+    std::collections::BTreeMap,
 };
 
 /// A name's declaration as a key reads it: its kind, and its body where it is a `let`'s.
@@ -65,40 +62,16 @@ pub struct Own<'o> {
     pub marks: &'o dyn Fn(&curios_core::Global) -> Option<Option<Vec<Plicity>>>,
 }
 
-/// Which witnesses a lowering names: every one, where the unit is lowered whole; over a baseline, those of `modules`, every other keeping the name it holds, and each kept one of them whose key `spelled` holds, read again where it is not there.
-pub struct Naming<'n> {
-    pub modules: &'n HashSet<Qualifier>,
-    /// What the baseline spells each kept witness at, by the name it holds, for each whose key reads nothing that moved.
-    pub spelled: &'n dyn Fn(&curios_core::Global) -> Option<(Qualifier, curios_core::WitnessKey)>,
-}
-
-/// The name each witness of `items` takes, by the name it holds, where that is another, beside what each named witness's key read, by the name it takes. A witness whose signature spells a concept and a key is named by them and its place among the witnesses its module declares ahead of it at that concept and key — none in a coherent unit; one whose signature spells none keeps its name.
+/// The name each witness of `lets` takes, by the name it holds, where that is another. A witness whose signature spells a concept and a key is named by them and its place among the witnesses its module declares ahead of it at that concept and key — none in a coherent unit; one whose signature spells none has the name it is lowered under, its place among all its module's.
 ///
-/// `scope` holds every unit in scope, in dependency order.
-pub fn witness_names(
-    items: &[FlatItem],
+/// `lets` holds each module's witnesses in the order they stand, and `scope` every unit in scope, in dependency order.
+pub fn witness_names<'l>(
+    lets: impl IntoIterator<Item = &'l FlatLet>,
     own: &Own<'_>,
     scope: &[&PreparedText],
-    naming: Option<&Naming<'_>>,
-) -> (
-    BTreeMap<curios_core::Global, curios_core::Global>,
-    BTreeMap<curios_core::Global, Vec<curios_core::Global>>,
-) {
-    let witnesses = items
-        .iter()
-        .flat_map(FlatItem::lets)
-        .filter(|let_| matches!(let_.kind, curios_core::DefinitionKind::Witness))
-        .filter(|let_| naming.is_none_or(|naming| naming.modules.contains(&module_of(let_))))
-        .collect::<Vec<_>>();
-    if witnesses.is_empty() {
-        return (BTreeMap::new(), BTreeMap::new());
-    }
-
-    // What a key reads, noted name by name for the witness being named.
-    let read_names = RefCell::new(Vec::new());
+) -> BTreeMap<curios_core::Global, curios_core::Global> {
     // A name the unit does not declare is read as the nearest unit in scope declares it.
     let read = |name: &curios_core::Global| {
-        read_names.borrow_mut().push(*name);
         let declared = (own.written)(name)
             .or_else(|| scope.iter().rev().find_map(|earlier| earlier.written(name)));
 
@@ -106,7 +79,6 @@ pub fn witness_names(
     };
     // A concept's parameters are its record entry's, whose arity states the mark each is declared under.
     let marks = |name: &curios_core::Global| -> Option<Vec<Plicity>> {
-        read_names.borrow_mut().push(*name);
         let declared = |earlier: &PreparedText| match earlier.nominal(name)? {
             curios_core::Nominal::Concept { record, .. } => Some(record.arity.marks()),
             _ => None,
@@ -122,40 +94,43 @@ pub fn witness_names(
     };
 
     let mut alike = BTreeMap::<(Qualifier, Qualifier, curios_core::WitnessKey), u32>::new();
+    let mut declared = BTreeMap::<Qualifier, u32>::new();
     let mut names = BTreeMap::new();
-    let mut keyed = BTreeMap::new();
-    for witness in witnesses {
-        read_names.borrow_mut().clear();
-        let held = naming.and_then(|naming| (naming.spelled)(&witness.name));
-        let key = match held {
-            Some(held) => Some(held),
-            None => spelled
-                .key(&witness.type_)
-                // A concept is an authored declaration; a signature that applied anything else spelled none.
-                .and_then(|(concept, key)| Some((concept.qualifier().copied()?, key))),
-        };
-        let reads = std::mem::take(&mut *read_names.borrow_mut());
-        let Some((concept, key)) = key else {
+    for witness in lets {
+        if !matches!(witness.kind, curios_core::DefinitionKind::Witness) {
             continue;
-        };
-        let module = module_of(witness);
-        let place = alike.entry((module, concept, key)).or_default();
-        let name = curios_core::Global::Witness(curios_core::WitnessId::Spelled {
-            concept,
-            key,
-            module,
-            place: *place,
-        });
-        *place += 1;
-        if held.is_none() {
-            keyed.insert(name, reads);
         }
+        let module = module_of(witness);
+        // How many of the module's witnesses stand ahead of this one: of them all, and of those at its key.
+        let ahead = |counted: &mut u32| {
+            *counted += 1;
+            *counted - 1
+        };
+        let among = ahead(declared.entry(module).or_default());
+        let key = spelled
+            .key(&witness.type_)
+            // A concept is an authored declaration; a signature that applied anything else spelled none.
+            .and_then(|(concept, key)| Some((concept.qualifier().copied()?, key)));
+        let id = match key {
+            Some((concept, key)) => curios_core::WitnessId::Spelled {
+                concept,
+                key,
+                module,
+                place: ahead(alike.entry((module, concept, key)).or_default()),
+            },
+            // The name one lowered now has already, and one kept that spelled a key takes back.
+            None => curios_core::WitnessId::Unspelled {
+                module,
+                place: among,
+            },
+        };
+        let name = curios_core::Global::Witness(id);
         if name != witness.name {
             names.insert(witness.name, name);
         }
     }
 
-    (names, keyed)
+    names
 }
 
 /// The module declaring a witness, which its lowering wrote into the name it was lowered under.
@@ -168,16 +143,11 @@ fn module_of(witness: &FlatLet) -> Qualifier {
     }
 }
 
-/// The tables a unit's lowering keys by a declaration's name, each as it stands once every item is lowered.
-pub struct Named<'a> {
-    pub items: &'a mut [FlatItem],
-    pub minted: &'a mut Minted,
-    pub imports: &'a mut Imports,
-}
-
-/// Give each witness `names` holds the name it takes there ([`witness_names`]), in each table that holds the name it holds.
-pub fn rename_witnesses(
-    named: Named<'_>,
+/// Give each witness `names` holds the name it takes there ([`witness_names`]), in each table that holds the name it holds: the definitions `lets`, what each declaration minted and the import scope of each, as they stand once every item is lowered.
+pub fn rename_witnesses<'l>(
+    lets: impl IntoIterator<Item = &'l mut FlatLet>,
+    minted: &mut Minted,
+    imports: &mut Imports,
     names: &BTreeMap<curios_core::Global, curios_core::Global>,
 ) {
     if names.is_empty() {
@@ -185,22 +155,22 @@ pub fn rename_witnesses(
     }
     let renamed = |name: curios_core::Global| names.get(&name).copied().unwrap_or(name);
 
-    for let_ in named.items.iter_mut().flat_map(FlatItem::lets_mut) {
+    for let_ in lets {
         let_.name = renamed(let_.name);
     }
     // The names of one declaration share its minted entry, so they are renamed together (`Minted::rename`). One witness may take the name another held, its place among its module's moved, so every scope is taken under the name it was held by before any is placed under the one it takes.
-    named.minted.rename(names);
+    minted.rename(names);
     let held = names
         .keys()
         .map(|name| {
-            let in_scope = named.imports.scoped(name);
-            named.imports.forget(name);
+            let in_scope = imports.scoped(name);
+            imports.forget(name);
             (*name, in_scope)
         })
         .collect::<Vec<_>>();
     for (name, in_scope) in held {
         if let Some(in_scope) = in_scope {
-            named.imports.scope(renamed(name), in_scope);
+            imports.scope(renamed(name), in_scope);
         }
     }
 }

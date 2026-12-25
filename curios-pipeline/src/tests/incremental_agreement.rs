@@ -534,3 +534,31 @@ fn a_unit_with_a_withdrawn_arm_is_stored_alike_over_a_baseline() {
         assert_stored_alike(&unit_of(&edited), &over);
     }
 }
+
+/// A type's name is given another body that is the same type once reduced and spells none, so the witness keyed through it spells no key: it is refused in the whole compile's words, though it is kept and the key it registers under is the one it had.
+#[test]
+fn a_witness_whose_key_is_spelled_no_longer_is_refused_as_the_whole_compile_refuses_it() {
+    let base = "use /std/{Nat, Int, Str}
+
+pub concept Named(A: Type): pub Type {
+    name(A) -> Str,
+}
+
+pub let Key: Type = Nat;
+
+satisfy Named(Key) {
+    name(_) => \"key\",
+}
+";
+    let edited = base.replace(
+        "Key: Type = Nat;",
+        "Key: Type = match true | true => Nat | false => Int end;",
+    );
+    let baseline = unit_of(base);
+
+    assert!(
+        recompile_over(&edited, &baseline).is_err(),
+        "a witness whose signature spells no key was registered under the one it had"
+    );
+    answers_as_the_whole_compile_does(&edited, &baseline);
+}

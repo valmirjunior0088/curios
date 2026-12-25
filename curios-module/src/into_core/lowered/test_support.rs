@@ -6,8 +6,8 @@ use {
         Compiled, PreparedText,
         into_core::{
             ChildInfo, Context, Declares, Entry, FlatItem, Head, Headed, Held, Lowering,
-            ModuleInfo, Named, PublicInterface, Reach, Scoped, Shared, Table, anchored,
-            lower_declaration, rename_witnesses,
+            ModuleInfo, PublicInterface, Reach, Scoped, Shared, Table, anchored, lower_declaration,
+            rename_witnesses,
         },
         tree_of,
     },
@@ -437,11 +437,9 @@ impl Census<'_> {
             .filter(|(ours, theirs)| ours != theirs)
             .collect::<BTreeMap<_, _>>();
         rename_witnesses(
-            Named {
-                items: &mut lowering.items,
-                minted: &mut shared.minted.borrow_mut(),
-                imports: &mut shared.imports.borrow_mut(),
-            },
+            lowering.items.iter_mut().flat_map(FlatItem::lets_mut),
+            &mut shared.minted.borrow_mut(),
+            &mut shared.imports.borrow_mut(),
             &renames,
         );
 

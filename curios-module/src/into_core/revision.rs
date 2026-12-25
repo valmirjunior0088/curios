@@ -56,13 +56,14 @@ pub struct Revised {
     pub renamed: Vec<(curios_core::Global, curios_core::Global)>,
 }
 
-/// The unit the walk over `baseline` made, `steps` being the declarations it met in order, `records` their records and `made` their items, each lowered or kept, under the names the walk gives them: the baseline's tables with what the walk changed.
+/// The unit the walk over `baseline` made, `steps` being the declarations it met in order, `records` their records and `made` their items, each lowered or kept, under the names the walk gives them, and `passed` the witnesses named otherwise of the modules it passed unentered, each by its item's place in the baseline: the baseline's tables with what the walk changed.
 pub fn revise(
     baseline: &PreparedText,
     steps: &[Step],
     records: &[HeldRecord],
     made: &[curios_core::Item<Lowered>],
     gone: &[Gone<'_>],
+    passed: &[(usize, curios_core::Item<Lowered>)],
 ) -> Revised {
     let ends = steps
         .iter()
@@ -99,6 +100,12 @@ pub fn revise(
         }
     }
 
+    for (place, item) in passed {
+        let now = item.declared_names();
+        renamed.extend(earlier.names(*place).into_iter().zip(now.iter().copied()));
+        anew.extend(now);
+    }
+
     let tables = Tables::of(baseline);
     let walk = Walk {
         steps,
@@ -107,6 +114,7 @@ pub fn revise(
         made,
         named: &named,
         gone,
+        passed,
     };
     let (items, records, places, declarations, bodies, texts, removed) = walk
         .over(&tables)
@@ -475,6 +483,8 @@ struct Walk<'w> {
     named: &'w HashSet<usize>,
     /// The baseline's declarations the walk did not keep.
     gone: &'w [Gone<'w>],
+    /// The witnesses named otherwise of the modules the walk passed unentered, each by its item's place in the baseline.
+    passed: &'w [(usize, curios_core::Item<Lowered>)],
 }
 
 /// A version's items, records, places, declarations and bodies, with every place an item was taken out of or replaced at and the names it held there.
@@ -594,6 +604,14 @@ impl Walk<'_> {
             }
             cursor = held.last().copied().or(cursor);
             index += 1;
+        }
+
+        // A witness of a module passed unentered stands where it stood, under the name it takes now.
+        for (place, item) in self.passed {
+            let place = tables.place(*place);
+            removed.push((place, names_at(&items, place)));
+            items.replace(place, item.clone());
+            placed.push(place);
         }
 
         let mut places = tables.places.clone();

@@ -753,16 +753,14 @@ impl Shared {
         shared
     }
 
-    /// Take out of what a unit lowered over a baseline started from what the baseline holds and the unit does not: each kept witness named otherwise is minted under the name it takes now, and every name `dropped`, every text `gone` and every module body of `removed`, which the unit no longer declares, is forgotten.
+    /// Take out of what a unit lowered over a baseline started from what the baseline holds and the unit does not: every name `dropped`, every text `gone` and every module body of `removed`, which the unit no longer declares, is forgotten.
     pub fn settle(
         &self,
-        renamed: &[(curios_core::Global, curios_core::Global)],
         dropped: &BTreeSet<curios_core::Global>,
         gone: &[(curios_core::Anchor, u32)],
         removed: &[Qualifier],
     ) {
         let mut minted = self.minted.borrow_mut();
-        minted.rename(&renamed.iter().copied().collect());
         let mut imports = self.imports.borrow_mut();
         let mut anchors = self.anchoring.anchors.borrow_mut();
         for name in dropped {

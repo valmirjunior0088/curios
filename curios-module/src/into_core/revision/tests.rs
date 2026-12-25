@@ -163,11 +163,19 @@ fn rewritten(
     (over, whole)
 }
 
-/// The direct interfaces, the export views and the items of a unit lowered over a baseline are the ones a whole lowering gives.
+/// The direct interfaces, the export views, the items and what the declarations minted of a unit lowered over a baseline are the ones a whole lowering gives.
 fn same_unit(over: &PreparedText, whole: &PreparedText) {
     assert!(over.table == whole.table, "the direct interfaces differ");
     assert!(over.public == whole.public, "the export views differ");
     assert_eq!(over.core(), whole.core());
+    assert!(
+        over.minted() == whole.minted(),
+        "what the declarations minted differs"
+    );
+    assert!(
+        over.imports() == whole.imports(),
+        "what each declaration has in scope differs"
+    );
     assert_eq!(
         over.paths(),
         whole.paths(),
@@ -596,14 +604,6 @@ fn witnessed(rest: &str) -> String {
     .concat()
 }
 
-/// The records of what each witness's key read, of a unit lowered over a baseline and of a whole lowering, are one.
-fn same_keys(over: &PreparedText, whole: &PreparedText) {
-    assert!(
-        over.half().keyed == whole.half().keyed,
-        "what the witnesses' keys read differs"
-    );
-}
-
 /// A witness an edit elsewhere does not reach keeps its name, and nothing of it is lowered again.
 #[test]
 fn a_witness_no_edit_reaches_keeps_its_name() {
@@ -621,7 +621,6 @@ fn a_witness_no_edit_reaches_keeps_its_name() {
     );
 
     same_unit(&over, &whole);
-    same_keys(&over, &whole);
     assert_eq!(anew(&over), ["/lib/a/x"]);
 }
 
@@ -642,7 +641,64 @@ fn a_witness_whose_key_read_moved_is_named_again() {
     );
 
     same_unit(&over, &whole);
-    same_keys(&over, &whole);
+}
+
+/// A witness whose key reads a declaration that spells no type any more takes back the name it is lowered under, its place among its module's. The one before it keeps its name.
+#[test]
+fn a_witness_whose_key_is_spelled_no_longer_takes_back_the_name_it_is_lowered_under() {
+    let shown = |shown: &str| {
+        witnessed(&fill!(
+            "pub let Shown: Type = ${shown};\n\nsatisfy Show(Bar) { show = Bar { } }\n\nsatisfy Show(Shown) { show = Foo { } }\n",
+            shown
+        ))
+    };
+    let root = written("witness-unspelled", &shown("Foo"));
+    let baseline =
+        into_core_unit(&UnitSource::mounted(&library(&root)), &[], syntax(), None).unwrap();
+
+    let (over, whole) = edited(&root, &shown("(Foo, Bar).0"), &baseline);
+
+    same_unit(&over, &whole);
+}
+
+/// Two witnesses that exchange names, and one that takes the name another gives up, each keep what its own text minted: in the module the edit touches, and in one passed unentered.
+#[test]
+fn witnesses_that_take_each_others_names_keep_what_each_minted() {
+    let declared = |first: &str, second: &str| {
+        fill!(
+            "pub concept Show(A: Type): pub Type { show: A }\n\npub struct Foo: pub Type { }\n\npub struct Bar: pub Type { }\n\npub struct Baz: pub Type { }\n\npub let First: Type = ${first};\n\npub let Second: Type = ${second};\n\n",
+            first,
+            second
+        )
+    };
+    let witnesses = "satisfy /lib/a/Show(/lib/a/First) { show = (x) => /lib/a/Foo { } }\n\nsatisfy /lib/a/Show(/lib/a/Second) { show = (y, z) => /lib/a/Foo { } }\n";
+    for (name, beside, apart) in [
+        ("witness-exchange-walked", witnesses, ""),
+        ("witness-exchange-passed", "", witnesses),
+    ] {
+        let text = |first: &str, second: &str| [declared(first, second).as_str(), beside].concat();
+        let root = files(
+            name,
+            &[
+                ("lib.crs", "pub mod a\npub mod b\n"),
+                ("a.crs", &text("Foo", "Bar")),
+                ("b.crs", apart),
+            ],
+        );
+        let baseline =
+            into_core_unit(&UnitSource::mounted(&library(&root)), &[], syntax(), None).unwrap();
+
+        for (first, second) in [("Bar", "Foo"), ("Bar", "Baz")] {
+            let (over, whole) = rewritten(&root, "a.crs", &text(first, second), &baseline);
+
+            same_unit(&over, &whole);
+            assert_eq!(
+                zeros_of(&over),
+                zeros_of(&whole),
+                "{name}: {first}, {second}"
+            );
+        }
+    }
 }
 
 /// A witness written ahead of a kept one at the same concept and key takes the kept one's place among its module's, and the kept one the next.
@@ -664,7 +720,6 @@ fn a_witness_written_ahead_of_one_alike_takes_its_place() {
     );
 
     same_unit(&over, &whole);
-    same_keys(&over, &whole);
 }
 
 /// The lints and the unread sites of a unit, each as what it is about and the span it stands at, sorted: a lowering over a baseline and a whole one gather them in orders of their own, and a unit puts its lints in reading order.
@@ -944,7 +999,7 @@ fn an_alias_lowered_again_is_audited_with_the_whole_unit() {
     }
 }
 
-/// A witness of a file no edit touched whose key read a declaration of another file lowered again is named by what its key reads now: its module is entered though its text and scope stand.
+/// A witness of a file no edit touched whose key read a declaration of another file lowered again is named by what its key reads now, its module passed unentered.
 #[test]
 fn a_witness_of_a_standing_file_whose_key_read_moved_is_named_again() {
     let declared = |shown: &str| {
@@ -975,7 +1030,6 @@ fn a_witness_of_a_standing_file_whose_key_read_moved_is_named_again() {
     let (over, whole) = rewritten(&root, "a.crs", &declared("Bar"), &baseline);
 
     same_unit(&over, &whole);
-    same_keys(&over, &whole);
 }
 
 /// The `foreign` rows of modules no edit reaches stand among the unit's rows where their declarations stand, with a row lowered again between them, the modules passed unentered.

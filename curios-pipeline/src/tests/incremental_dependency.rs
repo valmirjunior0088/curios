@@ -284,3 +284,87 @@ fn a_dependency_given_another_body_reaches_the_value_computed_over_it() {
     );
     assert_stored_alike(&unit_after("lib", dependent, &[&moved]), &incremental);
 }
+
+/// A unit `/dep` of two names for a type, which `/lib`'s witnesses are keyed through.
+const TYPE_NAMES: &str = "use /std/{Nat, Int, Bool}
+
+pub let First: Type = Nat;
+
+pub let Second: Type = Int;
+";
+
+/// A unit `/lib` of a witness at each of `/dep`'s two names, and a declaration that asks each.
+const KEYED: &str = "use /std/{Str}
+use /dep/{First, Second}
+
+pub concept Named(A: Type): pub Type {
+    name(A) -> Str,
+}
+
+satisfy Named(First) {
+    name(_) => \"first\",
+}
+
+satisfy Named(Second) {
+    name(_) => \"second\",
+}
+
+pub let first(x: First) -> Str => Named/name(x);
+
+pub let second(x: Second) -> Str => Named/name(x);
+";
+
+/// A witness's name holds the key its signature is spelled at, which is read through the definitions the signature names, so one keyed through another unit's name is named by what that name stands for now: `First` stands for another type, and the two names exchange theirs, so that each witness takes the name the other held. No lookup of `/lib` moved. The control gains `/dep` a declaration nothing reads, and every declaration of `/lib` is reused.
+#[test]
+fn a_witness_keyed_through_a_dependencys_name_is_named_by_what_it_stands_for_now() {
+    let dependency = unit_after("dep", TYPE_NAMES, &[]);
+    let baseline = unit_after("lib", KEYED, &[&dependency]);
+    let after = |edited: &str| {
+        let moved = unit_after("dep", edited, &[]);
+        let incremental = recompile_after("lib", KEYED, &baseline, &[&moved], &[true]);
+        let whole = unit_after("lib", KEYED, &[&moved]);
+
+        assert_definitions_agree(whole.core(), incremental.core());
+        assert_stored_alike(&whole, &incremental);
+
+        incremental
+    };
+
+    after(&TYPE_NAMES.replace("First: Type = Nat", "First: Type = Bool"));
+    after(
+        &TYPE_NAMES
+            .replace("First: Type = Nat", "First: Type = Int")
+            .replace("Second: Type = Int", "Second: Type = Nat"),
+    );
+
+    let unmoved = after(&format!("{TYPE_NAMES}\npub let spare: Nat = 9;\n"));
+    for name in ["first", "second"] {
+        assert!(
+            reuses_body(&baseline, &unmoved, name),
+            "{name} was elaborated again"
+        );
+    }
+}
+
+/// The same edits to names of the unit's own, whose declarations are lowered again: the witnesses keyed through them are named by what they stand for now.
+#[test]
+fn a_witness_keyed_through_a_name_of_its_own_unit_is_named_by_what_it_stands_for_now() {
+    let library = |first: &str, second: &str| {
+        KEYED.replace(
+            "use /dep/{First, Second}\n",
+            &format!(
+                "use /std/{{Nat, Int, Bool}}\n\npub let First: Type = {first};\n\npub let Second: Type = {second};\n"
+            ),
+        )
+    };
+    let baseline = unit_after("lib", &library("Nat", "Int"), &[]);
+
+    for (first, second) in [("Bool", "Int"), ("Int", "Nat")] {
+        let edited = library(first, second);
+        let incremental = recompile_over(&edited, &baseline).expect("the unit compiles");
+        let whole = unit_after("lib", &edited, &[]);
+
+        assert_definitions_agree(whole.core(), incremental.core());
+        assert_stored_alike(&whole, &incremental);
+    }
+}

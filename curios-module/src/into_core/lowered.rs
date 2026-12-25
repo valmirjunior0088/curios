@@ -16,7 +16,7 @@ use {
         Step, Table,
     },
     crate::PreparedText,
-    curios_common::{Blob, Digest, Filed, Ordered, Persistent, Qualifier, Sorted, SourceName},
+    curios_common::{Blob, Digest, Filed, Ordered, Persistent, Qualifier, SourceName},
     curios_surface::{Lint, Lowered},
     curios_tracing::profile,
     std::{
@@ -57,17 +57,11 @@ pub type Records = Ordered<HeldRecord>;
 pub struct LookupReaders {
     by: curios_core::ReadersOf<Consulted, Key>,
     bodies: curios_core::ReadersOf<Consulted, Qualifier>,
-    /// The witnesses whose key read each name.
-    keys: curios_core::ReadersOf<curios_core::Global, curios_core::Global>,
 }
 
 impl LookupReaders {
-    /// Who read what, of `declarations`, of the bodies whose `use` declarations `uses` records, and of the witnesses whose keys `keyed` records.
-    pub(super) fn of(
-        declarations: &Records,
-        uses: &Table<Vec<Consulted>>,
-        keyed: &Sorted<curios_core::Global, Rc<Vec<curios_core::Global>>>,
-    ) -> Self {
+    /// Who read what, of `declarations` and of the bodies whose `use` declarations `uses` records.
+    pub(super) fn of(declarations: &Records, uses: &Table<Vec<Consulted>>) -> Self {
         profile!("lookup_readers::of", declarations = declarations.len());
 
         LookupReaders {
@@ -83,31 +77,7 @@ impl LookupReaders {
                 uses.iter()
                     .flat_map(|(body, read)| read.iter().map(move |consulted| (*consulted, *body))),
             ),
-            keys: curios_core::ReadersOf::of(
-                keyed
-                    .iter()
-                    .flat_map(|(witness, read)| read.iter().map(move |name| (*name, *witness))),
-            ),
         }
-    }
-
-    /// The witnesses whose key read `name`.
-    pub(super) fn of_key(&self, name: &curios_core::Global) -> &[curios_core::Global] {
-        self.keys.of_key(name)
-    }
-
-    /// Replace the edges of the witness `witness`: those `earlier`, what its key read, added are taken out, and those `now` adds are put in.
-    fn replace_key(
-        &mut self,
-        witness: curios_core::Global,
-        earlier: &[curios_core::Global],
-        now: &[curios_core::Global],
-    ) {
-        self.keys.replace(
-            earlier.iter().copied(),
-            |held| *held == witness,
-            now.iter().map(move |name| (*name, witness)),
-        );
     }
 
     /// The declarations whose lookups read `consulted`.
@@ -348,7 +318,7 @@ pub fn in_walk_order(records: impl IntoIterator<Item = HeldRecord>) -> Records {
 
 /// A unit's baseline half: what a later lowering of the same sources reads of it, and nothing compiled after the unit does.
 ///
-/// **Each record and each scan a blob of its own** ([`HalfEntry`]), stored apart and handed back where the half is restored ([`curios_common::Records`]): what is archived with the unit is the rest, the tables of each module body and each witness.
+/// **Each record and each scan a blob of its own** ([`HalfEntry`]), stored apart and handed back where the half is restored ([`curios_common::Records`]): what is archived with the unit is the rest, the tables of each module body.
 #[derive(Debug, Clone, Default)]
 #[curios_archive::archived]
 pub struct BaselineHalf {
@@ -364,9 +334,6 @@ pub struct BaselineHalf {
     /// Every `unused-import` lint each module body's `use` declarations were found to leave, by the body: what a body a later lowering passes unwalked contributes. A body that leaves none holds none.
     #[archived_with(curios_common::InSharedKeyOrder)]
     pub lints: Table<Vec<Lint>>,
-    /// Every name each witness's key read, by the witness: what its name can move with.
-    #[archived_with(curios_common::InSharedKeyOrder)]
-    pub keyed: Sorted<curios_core::Global, Rc<Vec<curios_core::Global>>>,
 }
 
 /// An entry of a unit's baseline half as a cabinet keeps it, a blob of its own bytes: a declaration's record, or a file's scan.
@@ -502,43 +469,17 @@ impl<'a> Baseline<'a> {
         Self { moved, ..self }
     }
 
-    /// The modules a walk over this baseline enters, every other being passed unentered with everything under it: each whose text the edit touched or whose scope a binding that moved is read in, each holding a declaration whose lookups read a binding that moved, each holding a kept witness whose key read a declaration of those, and each holding a declaration no later lowering may keep, with every module above each. `None` where a unit in scope moved, and every module is entered.
+    /// The modules a walk over this baseline enters, every other being passed unentered with everything under it: each whose text the edit touched or whose scope a binding that moved is read in, each holding a declaration whose lookups read a binding that moved, and each holding a declaration no later lowering may keep, with every module above each. `None` where a unit in scope moved, and every module is entered.
     ///
-    /// **A module passed unentered is the baseline's whole**: its text stands, its scope stands, and nothing any of its declarations read moved, so lowering it again would write what the baseline holds.
+    /// **A module passed unentered is the baseline's whole**: its text stands, its scope stands, and nothing any of its declarations read moved, so lowering it again would write what the baseline holds. Its witnesses alone are read, to be named with every other ([`Baseline::passed_witnesses`]).
     pub fn entered(&self) -> Option<HashSet<Qualifier>> {
         let moved = self.moved.as_ref()?;
         let bodies = self.unit.bodies();
-        let items = &self.unit.core().items;
         let mut entered = moved.touched.iter().copied().collect::<Vec<_>>();
-        // The names a declaration lowered now or taken away can hold: those of every declaration of a touched module and of every one an edit reached.
-        let mut names = Vec::new();
-        let declared = |first: i64, names: &mut Vec<curios_core::Global>| {
-            let record = self.unit.lowerings().get(first)?;
-            let mut place = usize::try_from(first).ok();
-            for _ in 0..record.facts().len() {
-                let at = place?;
-                names.extend(items.names(at));
-                place = items.place_after(at);
-            }
-            Some(record.body())
-        };
         #[expect(clippy::iter_over_hash_type, reason = "the modules entered are a set")]
         for key in &moved.reached {
-            if let Some(&first) = self.by_text.get(key)
-                && let Some(body) = declared(first, &mut names)
-            {
-                entered.push(body);
-            }
-        }
-        #[expect(
-            clippy::iter_over_hash_type,
-            reason = "the names gathered are read as a set"
-        )]
-        for module in &moved.touched {
-            if let Some(body) = bodies.get(module) {
-                for &first in &body.firsts {
-                    declared(first, &mut names);
-                }
+            if let Some(&first) = self.by_text.get(key) {
+                entered.push(self.record(first).body());
             }
         }
         entered.extend(
@@ -547,14 +488,6 @@ impl<'a> Baseline<'a> {
                 .filter(|(_, body)| body.unkeyable > 0)
                 .map(|(module, _)| *module),
         );
-        let readers = self.unit.lookup_readers();
-        for name in &names {
-            for witness in readers.of_key(name) {
-                if let curios_core::Global::Witness(id) = witness {
-                    entered.push(*id.module());
-                }
-            }
-        }
 
         let mut closed = HashSet::new();
         for module in entered {
@@ -613,15 +546,13 @@ impl<'a> Baseline<'a> {
         }
     }
 
-    /// Who read what of the unit lowered over this baseline, `uses` being what the `use` declarations of its bodies read: the baseline's, with the edges of every declaration `gone` takes away and every one `made` lowers replaced, of every body of `bodies`, each one whose `use` declarations were resolved again or that the unit no longer holds, and of every witness of `witnesses`, whose key `keyed` records what it read of.
+    /// Who read what of the unit lowered over this baseline, `uses` being what the `use` declarations of its bodies read: the baseline's, with the edges of every declaration `gone` takes away and every one `made` lowers replaced, and of every body of `bodies`, each one whose `use` declarations were resolved again or that the unit no longer holds.
     pub fn readers_of<'r>(
         &self,
         gone: impl IntoIterator<Item = &'r HeldRecord>,
         made: impl IntoIterator<Item = &'r HeldRecord>,
         uses: &Table<Vec<Consulted>>,
         bodies: impl IntoIterator<Item = Qualifier>,
-        keyed: &Sorted<curios_core::Global, Rc<Vec<curios_core::Global>>>,
-        witnesses: impl IntoIterator<Item = curios_core::Global>,
     ) -> LookupReaders {
         let mut readers = self.unit.lookup_readers().clone();
         for declaration in gone {
@@ -642,16 +573,6 @@ impl<'a> Baseline<'a> {
                     .to_vec()
             };
             readers.replace_body(body, &read(earlier), &read(uses));
-        }
-        let earlier = &self.unit.half().keyed;
-        for witness in witnesses {
-            let read = |keyed: &Sorted<curios_core::Global, Rc<Vec<curios_core::Global>>>| {
-                keyed
-                    .get(&witness)
-                    .map_or(&[][..], |read| read.as_slice())
-                    .to_vec()
-            };
-            readers.replace_key(witness, &read(earlier), &read(keyed));
         }
 
         readers
@@ -691,6 +612,36 @@ impl<'a> Baseline<'a> {
         stands.then_some(first)
     }
 
+    /// The witnesses of the modules the walk passed unentered, by the place of each one's item, so in the order they stand: every one the baseline declares outside `walked`, the bodies walked and the ones the unit no longer holds.
+    pub fn passed_witnesses(&self, walked: &HashSet<Qualifier>) -> BTreeMap<usize, Passed<'a>> {
+        let places = self.unit.places();
+
+        places
+            .witnesses()
+            .filter_map(|name| match name {
+                curios_core::Global::Witness(id) => Some((name, *id.module())),
+                curios_core::Global::Authored(_) => None,
+            })
+            .filter(|(_, module)| !walked.contains(module))
+            .map(|(name, module)| {
+                let place = places
+                    .place(name)
+                    .expect("a witness the unit declares is placed")
+                    .item();
+                let curios_core::Item::Let(definition) = self.unit.lowered_item(place) else {
+                    unreachable!("a witness is lowered to an item of its own, which names no other")
+                };
+                let first = i64::try_from(place).expect("a place is counted in an i64");
+                let passed = Passed {
+                    witness: kept_let(definition, module),
+                    facts: &self.record(first).facts()[0],
+                };
+
+                (place, passed)
+            })
+            .collect()
+    }
+
     /// The record of the declaration whose first item stands at `first`.
     fn record(&self, first: i64) -> &'a HeldRecord {
         self.unit
@@ -712,20 +663,13 @@ impl<'a> Baseline<'a> {
             place = items.place_after(at);
             let item = self.unit.lowered_item(at);
             let kept = match item {
-                curios_core::Item::Let(definition) => FlatItem::Let(kept_let(definition, context)),
-                // A group of witnesses is closed again under the names this lowering gives its members, which the scope it was closed under spells: opened at its members' written names, as a group is before the lowering binds it.
-                curios_core::Item::Rec(rec) if rec.exports().iter().any(is_witness) => {
-                    let written = rec
-                        .exports()
-                        .iter()
-                        .map(|definition| Lowered::written(definition.name))
-                        .collect::<Vec<_>>();
-                    FlatItem::Rec(
-                        rec.opened(&written)
-                            .iter()
-                            .map(|definition| kept_let(definition, context))
-                            .collect(),
-                    )
+                curios_core::Item::Let(definition) => {
+                    // A kept witness takes its place among its module's, which a witness lowered after it counts.
+                    if matches!(definition.kind, curios_core::DefinitionKind::Witness) {
+                        context.fresh_witness();
+                    }
+
+                    FlatItem::Let(kept_let(definition, context.island()))
                 }
                 curios_core::Item::Rec(rec) => FlatItem::Kept(rec.clone()),
                 // A kept declaration holds the entries the baseline lowered, which the walk's registries take again.
@@ -764,19 +708,20 @@ impl<'a> Baseline<'a> {
     }
 }
 
-/// One definition of a kept item as the walk holds one it lowered, a witness under the name the baseline gives it.
-fn kept_let(definition: &curios_core::Definition<Lowered>, context: &Context) -> FlatLet {
-    // A kept witness keeps the name the baseline gives it, which naming changes where its place or its key may have moved; it still takes its place among its module's, which a witness lowered after it counts.
-    if matches!(definition.kind, curios_core::DefinitionKind::Witness) {
-        context.fresh_witness();
-    }
+/// A witness of a module a walk passed unentered ([`Baseline::passed_witnesses`]): as the walk holds one it kept, beside what was taken of it where it was lowered.
+pub struct Passed<'a> {
+    pub witness: FlatLet,
+    pub facts: &'a LoweredItem,
+}
+
+/// One definition of a kept item as the walk holds one it lowered, written in `island`: a witness under the name the baseline gives it, until every witness is named.
+fn kept_let(definition: &curios_core::Definition<Lowered>, island: Qualifier) -> FlatLet {
     FlatLet {
         name: definition.name,
         kind: definition.kind.clone(),
         // What is read of where it was written was taken where it was lowered.
         span: None,
-        // A kept declaration is met where its module's walk stands.
-        island: context.island(),
+        island,
         type_: definition.type_.clone(),
         body: definition.body.clone(),
     }
@@ -800,8 +745,4 @@ fn keep_entry(
             lowered.concepts.insert(name, concept.clone());
         }
     }
-}
-
-fn is_witness(definition: &curios_core::RecDefinition) -> bool {
-    matches!(definition.kind, curios_core::DefinitionKind::Witness)
 }
