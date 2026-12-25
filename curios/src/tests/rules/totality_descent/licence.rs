@@ -575,3 +575,30 @@ fn an_element_read_at_an_index_is_below_its_list() {
         matches!(error, curios_cert::Error::NotTotal { .. })
     });
 }
+
+// The arm of a match on an equation writes a payload held to a quotient of a variable as that quotient, so a recursion on the payload descends as one on the quotient does. The payload's own name says nothing of its size, since the order reads nothing an index equation concluded: kept there, `down` would be a function not known to terminate, which nothing unfolds. The refusal divides by one, which is no descent however it is spelled.
+#[test]
+fn a_quotient_an_equation_names_is_below_what_it_divides() {
+    control(
+        r#"
+        use /std/{Nat, Eq}
+
+        let same(x: Nat) -> Eq()(x, x) => Eq/refl();
+        pub let down(n: Nat) -> Nat =>
+            match n
+            | 0 => 0
+            | _ + 1 => match same(n / 2) | refl(@z) => down(z) end
+            end;
+        pub let T(n: Nat) -> Type => match down(n) | 0 => Nat | _ + 1 => {} end;
+        pub let x: T(2) = 3;
+
+        /std/print("ok")
+        "#,
+        b"ok",
+    )
+    .refused(&[("same(n / 2)", "same(n / 1)")])
+    .by_elaborator_in("/x", |error| {
+        matches!(error, curios_elab::Error::TypeMismatch { .. })
+    })
+    .folding(|folded| folded.definition == global("/down"));
+}

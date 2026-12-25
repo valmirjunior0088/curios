@@ -339,3 +339,29 @@ fn a_goal_that_names_a_computed_scrutinee_is_read_at_each_case() {
 
     typecheck(source).unwrap();
 }
+
+/// The side an equation's payload stands for is computed once, however often the arm names the payload: the index was written once, by the author of the equation, and the arm names what it is. A side that adds to what computes is no literal, and is computed once as well.
+#[test]
+fn an_equations_payload_is_computed_once_whatever_its_arm_reads() {
+    let declared = "use /std/{Eq}
+        let f(n: Nat) -> Nat => n * n;
+        let kept(n: Nat) -> Eq()(f(n), f(n)) => Eq/refl();";
+
+    for (body, computed) in [
+        ("match kept(n) | refl(@z) => z end", 1),
+        ("match kept(n) | refl(@z) => z + z end", 1),
+        (
+            "match kept(n) | refl(@z) => match n | 0 => z | k + 1 => z + k end end",
+            1,
+        ),
+        ("match kept(n) | refl() => f(n) + f(n) end", 2),
+    ] {
+        assert_eq!(calls_of_f(declared, body), computed, "{body}");
+    }
+
+    let added = declared.replace("Eq()(f(n), f(n))", "Eq()(f(n) + 1, f(n) + 1)");
+    assert_eq!(
+        calls_of_f(&added, "match kept(n) | refl(@z) => z + z end"),
+        1
+    );
+}

@@ -127,3 +127,25 @@ fn the_body_of_a_function_answering_a_proof_is_not_read() {
         assert_eq!(run(&source(kept)), b"3\n", "{kept}");
     }
 }
+
+/// A payload the arm names in a proof alone is computed by nothing, so a side that never ends is not met: the program prints, where a `let` of the same side in the payload's place would run it. Where the arm's data reads the payload, the side is computed.
+#[test]
+fn a_payload_only_a_proof_names_is_computed_by_nothing() {
+    let program = |answer: &str, handed: &str| {
+        fill!(
+            r#"
+        use /std/{Nat, Eq}
+        let spin(n: Nat) -> Nat => spin(n);
+        let same(g: (Nat) -> Nat, x: Nat) -> Eq()(g(x), g(x)) => Eq/refl();
+        let f(g: (Nat) -> Nat) -> Nat =>
+            match same(g, 3) | refl(@z) => let _p: Eq()(z, z) = Eq/refl(); ${answer} end;
+        /std/print(Nat/to_str(f(${handed})))
+        "#,
+            answer,
+            handed
+        )
+    };
+
+    assert_eq!(run(&program("1", "spin")), b"1");
+    assert_eq!(run(&program("z + z", "(x) => x + 1")), b"8");
+}

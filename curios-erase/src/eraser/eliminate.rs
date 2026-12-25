@@ -735,8 +735,14 @@ impl Eraser<'_> {
                 .expect("erase: an index pins each payload of a proposition matched into data");
             let index = &m.indices[index];
             let index_type = self.type_of(context, index)?;
-            let atom = emitted!(self.kept_operand(context, index, &index_type, hint)?);
-            self.environment.bind(label, atom);
+            // Computed where a kept position first reads it, and once: the arm names the payload in its types and its proofs as well, so a side they alone name is computed by nothing, as is one only a branch not taken reads.
+            let value = self.builder.value(hint.map(str::to_string));
+            self.builder.open_block();
+            let computed = self.kept_operand(context, index, &index_type, None)?;
+            let init = self.seal(computed);
+            let group = self.builder.rec_group(Vec::new(), vec![(value, init)]);
+            self.builder.let_rec(group);
+            self.environment.bind(label, curios_anf::Atom::Value(value));
         }
 
         self.in_arm(

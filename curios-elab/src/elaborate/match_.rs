@@ -16,7 +16,7 @@ use {
         stuck_on_metavar, zonk_solved_term_metas,
     },
     curios_analysis::{Invert, scrutinee_solution, wholly_pinned},
-    curios_common::Plicity,
+    curios_common::{Plicity, SyntaxRegistry},
     curios_core::{
         Advance, Atom, Build, Carrier, Cases, Entry, Exhaustion, Free, FreeMonoid, Global,
         InductArm, InductDecl, InductType, Instance, Intrinsic, IntrinsicHead, Keys, Layer, Many,
@@ -1656,15 +1656,18 @@ impl NominalSplit {
             // The goal at this case: the case's targets and value substituted for its variable indices and scrutinee.
             let expected = goal_at(&goal, &head, &actual_indices, &ix_c, &ctor_val);
             // What the equations hold each payload binder to, kept for the arm that is rebuilt below.
+            let syntax = context.syntax();
             let held = solutions
                 .iter()
-                .filter(|(name, _)| labels.contains(name))
+                .filter(|(name, solution)| {
+                    labels.contains(name) && computes_nothing(solution, &syntax)
+                })
                 .cloned()
                 .collect::<Vec<_>>();
             body(context, expected).map(|body| (body, held))
         })?;
 
-        // A match on a proposition whose one constructor is wholly pinned writes a payload binder as what the arm's equations hold it to, which is the index that pins it wherever the scrutinee's indices unify with the constructor's. An arm written so names no payload, and on a closed term the match is its body with the proof unreduced. A binder the equations leave open stays named: the arm is typed at it, and reduction binds it to the index when the match fires.
+        // A match on a proposition whose one constructor is wholly pinned writes a payload binder as what the arm's equations hold it to, which is the index that pins it wherever the scrutinee's indices unify with the constructor's. An arm written so names no payload, and on a closed term the match is its body with the proof unreduced. A binder the equations leave open stays named: the arm is typed at it, and reduction binds it to the index when the match fires. So does one held to a term that computes: written at each place the arm names it, what an author wrote once would be computed at each, and erasure binds the name to the index once.
         let body = match self.pinned {
             true => body.substitute(&held),
             false => body,
@@ -1943,4 +1946,36 @@ fn spelled(family: &InductDecl, constructor: &Atom) -> String {
         .collect::<Vec<_>>()
         .join(", ");
     format!("{constructor}({payload})")
+}
+
+/// Whether `term` may stand at each place a name stood, computing no more there than reading the name would: a variable, a literal, a sort or a type at its former, which nothing that runs reads, and one of these a literal was added to, taken from or divided into, a step of arithmetic a place.
+///
+/// The arithmetic is what the size order reads a descent off, and a name an equation holds is graded as it is written (`curios-cert`'s `Scope::graded`), so a recursion on the name descends where one on what it stands for does. A successor of what computes is not one: `slow(n) + 1` is a natural's node, and written at each place it runs `slow` at each.
+fn computes_nothing(term: &Term, syntax: &SyntaxRegistry) -> bool {
+    let mut term = term;
+    loop {
+        if term.is_type_former(syntax) {
+            return true;
+        }
+        term = match &**term {
+            Subterm::Var(_)
+            | Subterm::Sort(_)
+            | Subterm::Intrinsic(
+                Intrinsic::Nat(Nat::Zero)
+                | Intrinsic::Int(_)
+                | Intrinsic::Bool(_)
+                | Intrinsic::Byte(_),
+            ) => return true,
+            Subterm::Intrinsic(Intrinsic::Nat(Nat::Succ(_, inner))) => inner,
+            Subterm::Intrinsic(
+                Intrinsic::NatSub(left, right)
+                | Intrinsic::NatDiv {
+                    dividend: left,
+                    divisor: right,
+                    ..
+                },
+            ) if right.as_nat().is_some_and(|nat| nat.to_natural().is_some()) => left,
+            _ => return false,
+        };
+    }
 }
