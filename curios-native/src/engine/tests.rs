@@ -172,8 +172,7 @@ fn a_row_that_does_not_return_is_answered_by_a_termination() {
 /// Every answer the host gives is generated from its table row, and its binding states the row's wire signature: linking each against the declaration the table describes holds the shapes its operand and reply types state to that signature, for every row and not only the ones a program reaches. It calls none of them: what a value of each type crosses as is held where the types are (`raw::tests`).
 #[test]
 fn every_host_answer_crosses_as_its_row() {
-    let (host, _io) = MockHost::builder().build();
-    let answers = host_rows(Arc::new(host));
+    let answers = host_rows(&filer());
     let engine = test_engine();
     let mut linker = Linker::new(engine);
     let mut store = ForeignStore::new();

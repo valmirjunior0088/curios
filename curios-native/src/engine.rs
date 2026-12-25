@@ -861,13 +861,13 @@ macro_rules! declare_host_rows {
         $(#[doc = $doc:literal])*
         $variant:ident: fn $name:ident($($p:ident: $t:ty),* $(,)?) -> $r:ty { $($contract:tt)* }
     )*) => {
-        /// What `host` answers of the rows the standard library declares.
-        pub fn host_rows<H: HostOps + Send + Sync + 'static>(host: Arc<H>) -> Answers {
+        /// What `host` answers of the rows the standard library declares, whichever host it is: a row's answer is compiled here and once, and not again for each host a crate runs a program under.
+        pub fn host_rows(host: &Arc<dyn HostOps + Send + Sync>) -> Answers {
             let mut answers = Answers::default();
 
             $(
                 answers.row(HostOp::$variant, {
-                    let host = Arc::clone(&host);
+                    let host = Arc::clone(host);
 
                     move |($($p,)*): ($($t,)*)| host.$name($($p),*)
                 });
@@ -1019,9 +1019,8 @@ impl Compiled {
         host: H,
         bindings: ForeignBindings,
     ) -> Result<u8, Stop> {
-        let host = Arc::new(host);
-        let rows = host_rows(Arc::clone(&host));
-        let host: Arc<dyn HostOps + Send + Sync> = host;
+        let host: Arc<dyn HostOps + Send + Sync> = Arc::new(host);
+        let rows = host_rows(&host);
 
         match self.run_in(heap, bindings, rows, Arc::clone(&host))? {
             Finished::Exited(code) => Ok(code),
@@ -1035,9 +1034,9 @@ impl Compiled {
         host: H,
         bindings: ForeignBindings,
     ) -> Result<TestEnd, Stop> {
-        let host = Arc::new(host);
+        let host: Arc<dyn HostOps + Send + Sync> = Arc::new(host);
         let records = Arc::new(Mutex::new(Vec::new()));
-        let mut answers = host_rows(Arc::clone(&host));
+        let mut answers = host_rows(&host);
         reporting(&mut answers, Arc::clone(&records));
 
         Ok(match self.run_in(GUEST_HEAP, bindings, answers, host)? {
