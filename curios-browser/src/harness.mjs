@@ -530,9 +530,10 @@ export async function run(config) {
     const [make, put] = lists[element];
     const list = make(value.length);
 
-    value.forEach((item, i) => {
+    // By every index, a hole among them, which is no element and is refused as one: `forEach` would pass it over and leave a zero.
+    for (const [i, item] of value.entries()) {
       put(list, i, lower(element, item, `${what}[${i}]`, fail));
-    });
+    }
 
     return list;
   };

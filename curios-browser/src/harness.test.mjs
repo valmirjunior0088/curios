@@ -490,6 +490,14 @@ test("a list result is an array of its elements, each held to the element type",
     answering([1n, 1]),
     /the result\[1\] is number 1, not a BigInt/,
   );
+  // A hole is no element, and is never answered as a zero.
+  const holed = [1n];
+  holed[2] = 3n;
+  await stopped(
+    LISTS,
+    answering(holed),
+    /the result\[1\] is undefined, not a BigInt/,
+  );
   await stopped(LISTS, answering(1n), /the result is 1n, not an array/);
 });
 
