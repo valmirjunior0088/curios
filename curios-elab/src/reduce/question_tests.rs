@@ -1010,3 +1010,20 @@ fn a_proof_question_the_budget_ends_leaves_no_answer_behind() {
     );
     assert_eq!(context.cached_proof(&h), None);
 }
+
+/// A type no sort is read of is no answer: `h`'s is a name whose own type is not in hand, so `h` is not known to be a proof and nothing is kept of it, and once that type is in hand, a `Prop`, `h` is one.
+#[test]
+fn a_binder_no_sort_is_read_of_is_asked_again() {
+    let mut context = context();
+    let (claim, h) = (context.fresh(Some("claim")), context.fresh(Some("h")));
+    let named = Term::free_var(&h);
+    context.assume(&h, &Term::free_var(&claim));
+
+    assert_eq!(proofs_named(&mut context, &named), Ok(Vec::new()));
+    assert_eq!(context.cached_proof(&h), None);
+
+    context.assume(&claim, &Term::prop());
+
+    assert_eq!(proofs_named(&mut context, &named), Ok(vec![h]));
+    assert_eq!(context.cached_proof(&h), Some(true));
+}

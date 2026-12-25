@@ -25,9 +25,9 @@ use {
         hold_at_one_instance, levels_clash_to_conversion, zonk_solved_term_metas,
     },
     crate::{
-        Binders, Error, apply_param_types, asked_of_atoms, classing, is_prop,
-        locals_outside_spines, looked_up, reduce_with, same_uncommitted, unfolded_with,
-        written_sort_of,
+        Binders, Error, SortReader, apply_param_types, asked_of_atoms, classing, is_prop,
+        is_prop_to, locals_outside_spines, looked_up, reduce_with, same_uncommitted, sort_of,
+        unfolded_with, written_sort_of,
     },
     curios_analysis::{
         Answered, ClassAsked, ClassFound, Classes, Driver, HeldHeads, IntrinsicDriver, Judge,
@@ -1058,7 +1058,7 @@ fn admitted_among(
 
 /// The binders `probe` names that are themselves proofs: assumed at a proposition, so conversion reads them nowhere, and a stuck form naming one a scrutinee does not may still be that scrutinee's term. The certifier's `proofs_named`, by the elaborator's own classifier: the filter this answers for passes them over (`curios_analysis::could_answer`).
 ///
-/// Each binder is asked once and remembered for the declaration, by plain reduction, and counted not a proof while it is being asked: the entry that says so stands for the asking alone and is taken back however the question ends, so one the budget ends leaves no answer behind. One whose type still holds an unsolved metavariable is not known to be a proof and is asked again, since a solution may make it one; and an answer a solution gave goes with a rollback of it (`Caches::invalidate_for_rollback`).
+/// Each binder is asked by plain reduction until a sort is read of its type, and that answer is remembered for the declaration. It is counted not a proof while it is being asked: the entry that says so stands for the asking alone and is taken back however the question ends, so one the budget ends leaves no answer behind. One no sort is read of is not known to be a proof here and is asked again, since an arm's equation that decides the sort may be withheld where this is asked and in force where it is next. So is one whose type holds an unsolved metavariable, or is of a sort whose quality is unsolved, since a solution may make it a proof; and an answer a solution gave goes with a rollback of it (`Caches::invalidate_for_rollback`).
 fn proofs_named(context: &mut Context, probe: &Term) -> Result<Vec<Free>, ReduceError> {
     let mut proofs = Vec::new();
     for name in probe.mentions().locals() {
@@ -1073,11 +1073,16 @@ fn proofs_named(context: &mut Context, probe: &Term) -> Result<Vec<Free>, Reduce
                 }
                 context.remember_proof(*name, false);
                 let asked = context
-                    .plainly(|context| is_prop(context, &type_))
+                    .plainly(|context| sort_of(context, &type_))
                     .probed_refusal();
                 context.forget_proof(name);
-                let proof = asked?.unwrap_or(false);
-                context.remember_proof(*name, proof);
+                let Some(sort) = asked?.flatten() else {
+                    continue;
+                };
+                let proof = is_prop_to(&sort, context, SortReader::IsProp);
+                if !matches!(sort.quality, Quality::Meta(_)) {
+                    context.remember_proof(*name, proof);
+                }
                 proof
             }
         };

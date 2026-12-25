@@ -1,6 +1,6 @@
 //! Where irrelevance takes over from comparison: a function into a proposition and a record's proof component, and the relevant parts still compared.
 
-use {super::test_support::*, crate::test_support::*, curios_elab::Error};
+use {super::test_support::*, crate::test_support::*, curios_common::fill, curios_elab::Error};
 
 // The composition the row named as unattacked — "eta at a function type whose codomain is a proposition, where the expansion's body lands at a `Prop`-sorted goal and irrelevance discharges it without comparing anything" — and at Π there is nothing to attack, because the shape cannot arise. `turn` tries irrelevance *before* it dispatches on the goal type's shape, and `func_sort` makes a Π into a proposition a proposition whatever it quantifies over, so the goal is discharged whole at the top and eta never opens a binder at all. Any two such functions are equal, which is this accepting rung.
 //
@@ -124,4 +124,50 @@ fn a_proposition_by_a_recursive_call_is_irrelevant_and_a_type_by_one_is_not() {
     .by_elaborator_in("/moved", |error| {
         matches!(error, Error::TypeMismatch { .. })
     });
+}
+
+// Whether a binder is a proof is the same whichever question is asked first. `p` is a proof only under the outer arm's equation, which is withheld while `w(m)` is put to it, and `v(p)` is `v(q)` by irrelevance whether that was asked before, after or not at all.
+#[test]
+fn a_proof_under_an_arm_is_one_whichever_question_is_asked_first() {
+    let asked = "let _asked: Eq()(w(m), true) = Eq/refl();";
+    let read = "let _read: Eq()(v(p), true) = Eq/refl();";
+
+    for claims in [
+        read.to_string(),
+        format!("{read} {asked}"),
+        format!("{asked} {read}"),
+    ] {
+        control(
+            &fill!(
+                r#"
+        use /std/{Nat, Bool, Eq}
+        use /std/Bool/{Holds}
+
+        let S(c: Bool) -> Type => match c | true => Prop | false => Type end;
+        let F(b: Bool, c: Bool) -> S(c) => match c | true => Holds(b) | false => Nat end;
+
+        let one(b: Bool, x: Nat, r: Holds(b), k: (Nat, Holds(b)) -> Nat, w: (Nat) -> Bool, v: (Holds(b)) -> Bool) -> Nat =>
+            match w(k(x, r))
+            | true =>
+                let under(p: F(b, w(k(x, r))), q: F(b, w(k(x, r)))) -> Nat =>
+                    match v(q)
+                    | true =>
+                        let m = k(x, p);
+                        ${claims}
+                        1
+                    | false => 0
+                    end;
+                2
+            | false => 0
+            end;
+
+        /std/print("ok")
+        "#,
+                claims
+            ),
+            b"ok",
+        )
+        .refused(&[("Eq()(v(p), true)", "Eq()(v(p), false)")])
+        .by_elaborator_in("/one", |error| matches!(error, Error::TypeMismatch { .. }));
+    }
 }
