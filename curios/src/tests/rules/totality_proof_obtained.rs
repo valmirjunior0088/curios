@@ -1116,3 +1116,48 @@ fn a_proof_whose_reduction_discards_a_loop_is_named_by_another_proof() {
         }
     }
 }
+
+// A law proved by the witness that states it is a circle the prover closes, since neither declaration writes it: `law`'s `prove()` crosses its hypothesis by the laws of `==` at `Task`, which are `law` itself. Taken, two tasks of one rank would be one. The control's laws are derived.
+#[test]
+fn a_law_the_prover_answers_by_the_witness_that_states_it_is_refused() {
+    let law = "let law(a: Task, b: Task, h: Holds(a == b)) -> Eq()(a, b) => prove();";
+    let derived = "satisfy Eql/Lawful(Task) { .. }";
+    let stated = "satisfy Eql/Lawful(Task) { eq(a, b, h) => law(a, b, h), refl(a) => Eql/Lawful/refl(a.rank) }";
+    for [first, second] in [[law, derived], [derived, law]] {
+        control(
+            &fill!(
+                r#"
+                use /std/{Nat, Eq, prove}
+                use /std/Bool/{Holds}
+                use /std/ops/{Eql}
+
+                pub struct Task: pub Type { rank: Nat, id: Nat }
+                satisfy Eql(Task) { .. }
+                ${first}
+                ${second}
+
+                /std/print("ok")
+                "#,
+                first,
+                second
+            ),
+            b"ok",
+        )
+        .refused(&[
+            (
+                "satisfy Eql(Task) { .. }",
+                "satisfy Eql(Task) { eql(a, b) => a.rank == b.rank }",
+            ),
+            (derived, stated),
+        ])
+        .by_elaborator_in("/law", |error| {
+            matches!(
+                error,
+                curios_elab::Error::PartialInErasedPosition {
+                    erased: Erased::Proof,
+                    ..
+                }
+            )
+        });
+    }
+}
