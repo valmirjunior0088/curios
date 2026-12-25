@@ -230,8 +230,8 @@ impl TestSubject {
         judging: &Judging,
         verdicts: Option<&Verdicts>,
         under: &[Qualifier],
-        observe: impl FnMut(Stage<'_>),
-        progress: impl FnMut(Progress<'_>),
+        mut observe: impl FnMut(Stage<'_>),
+        mut progress: impl FnMut(Progress<'_>),
         storing: impl FnOnce(&dyn Fn() -> io::Result<Took>),
     ) -> Result<Tested<P>, CompileError> {
         let sources = fold_sources(&self.units);
@@ -264,8 +264,8 @@ impl TestSubject {
             &self.entrypoint,
             &self.loader,
             under.to_vec(),
-            observe,
-            progress,
+            &mut observe,
+            &mut progress,
         )?;
         let built = compiled
             .compiled

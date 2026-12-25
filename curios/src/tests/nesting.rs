@@ -913,8 +913,8 @@ fn compiled(source: &str) -> Result<(), String> {
             &entrypoint,
             &RootSource::none().tested(),
             vec![Qualifier::empty()],
-            |_| {},
-            |_| {},
+            &mut |_| {},
+            &mut |_| {},
         )
         .map_err(|refused| refused.to_string())?;
     let (module, foreigns) = program

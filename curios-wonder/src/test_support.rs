@@ -61,7 +61,7 @@ pub fn documentation(
     let cache = reached.as_ref().map(|cache| cache as &dyn Cache);
     let library = library.with_overlay(overlay);
 
-    Fold::new(judging, &library.scope, cache).documentation(&library.unit, |_| {})
+    Fold::new(judging, &library.scope, cache).documentation(&library.unit, &mut |_| {})
 }
 
 /// What the language server's check of `document` answers where the package at `root` is open holding `overlay`, over what `session` kept: an editor's keystroke as the server asks it, the package's own cabinet filing what the check compiled from disk.

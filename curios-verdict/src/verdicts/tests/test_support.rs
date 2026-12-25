@@ -119,8 +119,8 @@ pub fn folded_through(
     .compile(
         &entrypoint,
         &loader,
-        |_| {},
-        |progress| match progress {
+        &mut |_| {},
+        &mut |progress| match progress {
             Progress::Compiling { unit: prefix, .. } => {
                 events.push(format!("compiling {}", prefix.join()))
             }
@@ -259,7 +259,7 @@ pub fn built_through(root: &Path, entry: &str, cache: &dyn Cache) {
         &library,
         Some(cache),
     )
-    .compile(&entrypoint, &loader, |_| {}, |_| {})
+    .compile(&entrypoint, &loader, &mut |_| {}, &mut |_| {})
     .expect("a compiling program");
 }
 

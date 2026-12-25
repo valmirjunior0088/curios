@@ -312,7 +312,7 @@ pub fn named_unit_stage(
                                 &entrypoint,
                                 &loader,
                                 EntryTail::Program,
-                                |_| {},
+                                &mut |_| {},
                                 &mut *progress,
                             )
                             .and_then(|checked| checked.verdict)

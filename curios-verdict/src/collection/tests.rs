@@ -71,7 +71,7 @@ fn file(root: &Path, member: &str, compiled: Compiled) {
         &units,
         Some(&verdicts),
     )
-    .compile(&entrypoint, &loader, |_| {}, |_| {})
+    .compile(&entrypoint, &loader, &mut |_| {}, &mut |_| {})
     .expect("a compiling program");
 }
 

@@ -66,7 +66,7 @@ fn cached(directory: &Path, subject: Option<&str>, cache: Option<&dyn Cache>) ->
 
     let (entrypoint, loader, _source) = open_entrypoint(&entry, None).expect("the entry parses");
     let (module, foreigns) = Fold::new(&Judging::default(), &units, cache)
-        .compile(&entrypoint, &loader, |_| {}, |_| {})
+        .compile(&entrypoint, &loader, &mut |_| {}, &mut |_| {})
         .expect("the package compiles");
 
     let (system, io) = MockHost::builder().build();
@@ -85,8 +85,8 @@ fn folded(directory: &Path, subject: Option<&str>, cache: &dyn Cache) -> Vec<Str
         .compile(
             &entrypoint,
             &loader,
-            |_| {},
-            |progress| match progress {
+            &mut |_| {},
+            &mut |progress| match progress {
                 Progress::Compiling { unit: prefix, .. } => {
                     events.push(format!("compiling {}", prefix.join()))
                 }
@@ -254,7 +254,7 @@ fn a_file_no_unit_declares_compiles_loose_inside_a_package() {
     let (entrypoint, loader, _source) = open_entrypoint(&entry, None).expect("the entry parses");
     assert!(
         Fold::new(&Judging::default(), &units, None)
-            .compile(&entrypoint, &loader, |_| {}, |_| {})
+            .compile(&entrypoint, &loader, &mut |_| {}, &mut |_| {})
             .is_err(),
         "the package's library is not in a bare file's scope"
     );
@@ -282,7 +282,7 @@ fn a_loose_program_names_std_and_is_refused_sys() {
     let (entry, units) = resolved(&root, Some(root.join("sys.crs").to_str().unwrap()));
     let (entrypoint, loader, _source) = open_entrypoint(&entry, None).expect("the entry parses");
     let refusal = Fold::new(&Judging::default(), &units, None)
-        .compile(&entrypoint, &loader, |_| {}, |_| {})
+        .compile(&entrypoint, &loader, &mut |_| {}, &mut |_| {})
         .map(|_| ())
         .expect_err("a loose program cannot name /sys")
         .to_string();
@@ -329,7 +329,7 @@ fn a_package_may_not_witness_anothers_concept_at_anothers_type() {
     let (entry, units) = resolved(&orphan.join("app"), None);
     let (entrypoint, loader, _source) = open_entrypoint(&entry, None).expect("the entry parses");
     let refusal = Fold::new(&Judging::default(), &units, None)
-        .compile(&entrypoint, &loader, |_| {}, |_| {})
+        .compile(&entrypoint, &loader, &mut |_| {}, &mut |_| {})
         .map(|_| ())
         .expect_err("a package owning neither the concept nor the type declares no witness")
         .to_string();

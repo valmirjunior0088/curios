@@ -54,7 +54,7 @@ fn walked(source: &str) -> Vec<Told> {
             &SYNTAX,
             &sources,
             None,
-            |progress| {
+            &mut |progress| {
                 if let Progress::Walked { done, of, on, .. } = progress {
                     walked.push(told(Walked { done, of, on }));
                 }
@@ -95,8 +95,8 @@ fn a_programs_own_declarations_are_told_of_by_the_root() {
         .compile(
             &entrypoint,
             &RootSource::none(),
-            |_| {},
-            |progress| {
+            &mut |_| {},
+            &mut |progress| {
                 if let Progress::Walked { unit, done, of, on } = progress {
                     assert!(unit.is_root(), "told of by `{}`", unit.join());
                     walked.push(told(Walked { done, of, on }));

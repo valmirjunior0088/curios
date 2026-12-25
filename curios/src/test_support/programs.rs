@@ -132,8 +132,8 @@ pub fn tests_error(source: &str) -> String {
             &entrypoint,
             &RootSource::none().tested(),
             vec![Qualifier::empty()],
-            |_| {},
-            |_| {},
+            &mut |_| {},
+            &mut |_| {},
         )
         .map(|_| ())
         .expect_err("the fixture is refused")
@@ -148,8 +148,8 @@ pub fn test_program(source: &str) -> TestProgram {
             &entrypoint,
             &RootSource::none().tested(),
             vec![Qualifier::empty()],
-            |_| {},
-            |_| {},
+            &mut |_| {},
+            &mut |_| {},
         )
         .expect("fixture compiles as a test program")
 }
@@ -215,12 +215,12 @@ pub fn anf_optm_tests(source: &str) -> curios_anf::Module {
             &entrypoint,
             &RootSource::none().tested(),
             vec![Qualifier::empty()],
-            |stage| {
+            &mut |stage| {
                 if let Stage::AnfOptm(module) = stage {
                     captured = Some(module.clone());
                 }
             },
-            |_| {},
+            &mut |_| {},
         )
         .expect("fixture compiles as a test program");
 

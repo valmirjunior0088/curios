@@ -109,8 +109,8 @@ fn folded_chain(root: &Path) -> Result<Vec<String>, String> {
     .compile(
         &entrypoint,
         &loader,
-        |_| {},
-        |progress| match progress {
+        &mut |_| {},
+        &mut |progress| match progress {
             Progress::Compiling { unit: prefix, .. } => {
                 events.push(format!("compiling {}", prefix.join()))
             }

@@ -46,12 +46,12 @@ pub fn compile_with_prelude<O>(
     judging: &Judging,
     entrypoint: &curios_surface::Entrypoint,
     loader: &curios_module::RootSource,
-    observe: O,
+    mut observe: O,
 ) -> Result<(curios_wasm::Module, ForeignStore), CompileError>
 where
     O: FnMut(Stage<'_>),
 {
-    Fold::new(judging, &[], None).compile(entrypoint, loader, observe, |_| {})
+    Fold::new(judging, &[], None).compile(entrypoint, loader, &mut observe, &mut |_| {})
 }
 
 /// The standard fold: the fixed prelude's roots, then `scope` compiled in the order given, each against everything before it, reusing what `cache` holds — what every entry point here puts in front of its subject, a program on top or a unit compiled after the scope ([`Fold::unit`]), and so what each of them is a method of.
@@ -119,19 +119,13 @@ impl<'a> Fold<'a> {
     }
 
     /// Compile `entrypoint` on top of the fold, through to the emitted module.
-    pub fn compile<O, P>(
+    pub fn compile(
         self,
         entrypoint: &curios_surface::Entrypoint,
         loader: &RootSource,
-        observe: O,
-        progress: P,
-    ) -> Result<(curios_wasm::Module, ForeignStore), CompileError>
-    where
-        O: FnMut(Stage<'_>),
-        P: FnMut(Progress<'_>),
-    {
-        let mut observe = observe;
-
+        observe: &mut dyn FnMut(Stage<'_>),
+        progress: &mut dyn FnMut(Progress<'_>),
+    ) -> Result<(curios_wasm::Module, ForeignStore), CompileError> {
         self.under_entry(progress, |predecessors, stand_in, progress| {
             compile_entrypoint(
                 self.judging,
@@ -141,7 +135,7 @@ impl<'a> Fold<'a> {
                 self.cache,
                 EntryTail::Program,
                 Told {
-                    observe: &mut observe,
+                    observe,
                     read: self.read,
                     elaborated: self.elaborated,
                     progress,
@@ -154,20 +148,17 @@ impl<'a> Fold<'a> {
     /// [`Fold::compile`] asked for the one rung `rung`, read by `read` where the driver emits it: what was read of it, beside how the compile went on past it, or why the compile stopped before it.
     ///
     /// A unit rung is reached by [`Fold::check`], which stops where the verdicts stop: what follows erasure is the back half (`lower_from_anf`), which refuses nothing, so a failure past a unit rung is one the check meets, and a rung before the back half waits for none of it.
-    pub fn rung<P, T>(
+    pub fn rung<T>(
         self,
         entrypoint: &curios_surface::Entrypoint,
         loader: &RootSource,
         rung: Rung,
         read: impl FnOnce(Stage<'_>) -> T,
-        progress: P,
-    ) -> Reached<T>
-    where
-        P: FnMut(Progress<'_>),
-    {
+        progress: &mut dyn FnMut(Progress<'_>),
+    ) -> Reached<T> {
         let mut read = Some(read);
         let mut made = None;
-        let observe = |stage: Stage<'_>| {
+        let mut observe = |stage: Stage<'_>| {
             if stage.rung() == rung
                 && let Some(read) = read.take()
             {
@@ -176,11 +167,17 @@ impl<'a> Fold<'a> {
         };
         let compiled = match rung {
             Rung::Unit(_) => self
-                .check(entrypoint, loader, EntryTail::Program, observe, progress)
+                .check(
+                    entrypoint,
+                    loader,
+                    EntryTail::Program,
+                    &mut observe,
+                    progress,
+                )
                 .and_then(|checked| checked.verdict)
                 .map(|_| ()),
             Rung::Part(_) => self
-                .compile(entrypoint, loader, observe, progress)
+                .compile(entrypoint, loader, &mut observe, progress)
                 .map(|_| ()),
         };
 
@@ -188,23 +185,20 @@ impl<'a> Fold<'a> {
     }
 
     /// [`Fold::rung`] of the part rung `rung`, read by `read` off what the rung holds as a declaration's part is read off it.
-    pub fn part<P, T>(
+    pub fn part<T>(
         self,
         entrypoint: &curios_surface::Entrypoint,
         loader: &RootSource,
         rung: PartRung,
         read: impl FnOnce(PartView<'_>) -> T,
-        progress: P,
-    ) -> Reached<T>
-    where
-        P: FnMut(Progress<'_>),
-    {
+        progress: &mut dyn FnMut(Progress<'_>),
+    ) -> Reached<T> {
         let mut read = Some(read);
         let mut made = None;
         let compiled = self.compile(
             entrypoint,
             loader,
-            |stage| {
+            &mut |stage| {
                 if stage.rung() == Rung::Part(rung)
                     && let Some(view) = stage.part()
                     && let Some(read) = read.take()
@@ -219,20 +213,14 @@ impl<'a> Fold<'a> {
     }
 
     /// [`Fold::compile`] with the entry compiled as a test program: the authored tail, or a library's absence of one, replaced by the runner over the tests in scope at or under any of `under` ([`EntryTail::Test`]) — which are tests of the one unit marked tested, the entry's own where `loader` is ([`RootSource::tested`]). Everything else is the ordinary pipeline, certifier judgment included, and a selection meeting no test builds no program ([`TestProgram`]).
-    pub fn tests<O, P>(
+    pub fn tests(
         self,
         entrypoint: &curios_surface::Entrypoint,
         loader: &RootSource,
         under: Vec<Qualifier>,
-        observe: O,
-        progress: P,
-    ) -> Result<TestProgram, CompileError>
-    where
-        O: FnMut(Stage<'_>),
-        P: FnMut(Progress<'_>),
-    {
-        let mut observe = observe;
-
+        observe: &mut dyn FnMut(Stage<'_>),
+        progress: &mut dyn FnMut(Progress<'_>),
+    ) -> Result<TestProgram, CompileError> {
         self.under_entry(progress, |predecessors, stand_in, progress| {
             // The prelude's roots lead the fold, a `std` package standing in the second's place where it takes it, since only the last root is ever withheld ([`stood_in_for`]).
             let roots = &predecessors.units()[..root_prefixes().len()];
@@ -246,7 +234,7 @@ impl<'a> Fold<'a> {
                 self.cache,
                 EntryTail::Test { under, runner },
                 Told {
-                    observe: &mut observe,
+                    observe,
                     read: self.read,
                     elaborated: self.elaborated,
                     progress,
@@ -256,20 +244,14 @@ impl<'a> Fold<'a> {
     }
 
     /// [`Fold::compile`] stopped where the verdicts stop: `entrypoint` lowered, elaborated and judged on top of the fold — see `check_entrypoint` — every rung it reaches, `core-elab` the last, handed to `observe`. The same fold, so a unit the cabinet already holds is reused here exactly as a compile reuses it, and one that is not is compiled and judged in full: a question about the entry is answered against the dependencies it would actually be built on.
-    pub fn check<O, P>(
+    pub fn check(
         self,
         entrypoint: &curios_surface::Entrypoint,
         loader: &RootSource,
         tail: EntryTail,
-        observe: O,
-        progress: P,
-    ) -> Result<Checked, CompileError>
-    where
-        O: FnMut(Stage<'_>),
-        P: FnMut(Progress<'_>),
-    {
-        let mut observe = observe;
-
+        observe: &mut dyn FnMut(Stage<'_>),
+        progress: &mut dyn FnMut(Progress<'_>),
+    ) -> Result<Checked, CompileError> {
         self.under_entry(progress, |predecessors, stand_in, progress| {
             check_entrypoint(
                 self.judging,
@@ -279,7 +261,7 @@ impl<'a> Fold<'a> {
                 self.cache,
                 tail,
                 Told {
-                    observe: &mut observe,
+                    observe,
                     read: self.read,
                     elaborated: self.elaborated,
                     progress,
@@ -289,25 +271,19 @@ impl<'a> Fold<'a> {
     }
 
     /// The Curios/Core `source` holds checked on top of the fold, as [`Fold::check`] checks a program: read over the units in scope, compiled as a unit, and the term it closes with judged at the program contract and erased (`enter_core_text`). Nothing is taken from the cache or handed to it: a text of Curios/Core is loose, compiled against the prelude alone and filed nowhere.
-    pub fn check_core_text<O, P>(
+    pub fn check_core_text(
         self,
         source: &Arc<Source>,
-        observe: O,
-        progress: P,
-    ) -> Result<bool, CompileError>
-    where
-        O: FnMut(Stage<'_>),
-        P: FnMut(Progress<'_>),
-    {
-        let mut observe = observe;
-
+        observe: &mut dyn FnMut(Stage<'_>),
+        progress: &mut dyn FnMut(Progress<'_>),
+    ) -> Result<bool, CompileError> {
         self.under_entry(progress, |predecessors, _, progress| {
             enter_core_text(
                 self.judging,
                 predecessors,
                 &SYNTAX,
                 source,
-                &mut observe,
+                observe,
                 progress,
             )
             .map(|entered| entered.linked.is_some())
@@ -315,48 +291,37 @@ impl<'a> Fold<'a> {
     }
 
     /// [`Fold::check_core_text`] carried through the back half as [`Fold::compile`] carries a program, every rung from `core-elab` on handed to `observe`: the module the program read from Curios/Core compiles to, or `None` for a text closing with no term, which is a module and no program.
-    pub fn compile_core_text<O, P>(
+    pub fn compile_core_text(
         self,
         source: &Arc<Source>,
-        observe: O,
-        progress: P,
-    ) -> Result<Option<(curios_wasm::Module, ForeignStore)>, CompileError>
-    where
-        O: FnMut(Stage<'_>),
-        P: FnMut(Progress<'_>),
-    {
-        let mut observe = observe;
-
+        observe: &mut dyn FnMut(Stage<'_>),
+        progress: &mut dyn FnMut(Progress<'_>),
+    ) -> Result<Option<(curios_wasm::Module, ForeignStore)>, CompileError> {
         self.under_entry(progress, |predecessors, _, progress| {
             let entered = enter_core_text(
                 self.judging,
                 predecessors,
                 &SYNTAX,
                 source,
-                &mut observe,
+                observe,
                 progress,
             )?;
 
-            Ok(entered
-                .linked
-                .map(|linked| lower_from_anf(linked, &mut observe)))
+            Ok(entered.linked.map(|linked| lower_from_anf(linked, observe)))
         })
     }
 
     /// [`Fold::rung`] of the program the Curios/Core `source` holds: `None` where the text closes no program and is a unit.
-    pub fn core_text_rung<P, T>(
+    pub fn core_text_rung<T>(
         self,
         source: &Arc<Source>,
         rung: Rung,
         read: impl FnOnce(Stage<'_>) -> T,
-        progress: P,
-    ) -> Option<Reached<T>>
-    where
-        P: FnMut(Progress<'_>),
-    {
+        progress: &mut dyn FnMut(Progress<'_>),
+    ) -> Option<Reached<T>> {
         let mut read = Some(read);
         let mut made = None;
-        let observe = |stage: Stage<'_>| {
+        let mut observe = |stage: Stage<'_>| {
             if stage.rung() == rung
                 && let Some(read) = read.take()
             {
@@ -366,10 +331,10 @@ impl<'a> Fold<'a> {
         // A unit rung is reached by the check, as [`Fold::rung`] reaches one.
         let compiled = match rung {
             Rung::Unit(_) => self
-                .check_core_text(source, observe, progress)
+                .check_core_text(source, &mut observe, progress)
                 .map(|program| program.then_some(())),
             Rung::Part(_) => self
-                .compile_core_text(source, observe, progress)
+                .compile_core_text(source, &mut observe, progress)
                 .map(|compiled| compiled.map(|_| ())),
         };
 
@@ -380,21 +345,18 @@ impl<'a> Fold<'a> {
     }
 
     /// [`Fold::part`] of the program the Curios/Core `source` holds: `None` where the text closes no program and is a unit.
-    pub fn core_text_part<P, T>(
+    pub fn core_text_part<T>(
         self,
         source: &Arc<Source>,
         rung: PartRung,
         read: impl FnOnce(PartView<'_>) -> T,
-        progress: P,
-    ) -> Option<Reached<T>>
-    where
-        P: FnMut(Progress<'_>),
-    {
+        progress: &mut dyn FnMut(Progress<'_>),
+    ) -> Option<Reached<T>> {
         let mut read = Some(read);
         let mut made = None;
         let compiled = self.compile_core_text(
             source,
-            |stage| {
+            &mut |stage| {
                 if stage.rung() == Rung::Part(rung)
                     && let Some(view) = stage.part()
                     && let Some(read) = read.take()
@@ -412,15 +374,12 @@ impl<'a> Fold<'a> {
     }
 
     /// The unit the Curios/Core `source` holds reads to, compiled on top of the fold as [`Fold::check_core_text`] compiles it, handed to `then` with the prelude's roots before it: what a question about what a text declares reads.
-    pub fn core_text_unit<P, T>(
+    pub fn core_text_unit<T>(
         self,
         source: &Arc<Source>,
-        progress: P,
+        progress: &mut dyn FnMut(Progress<'_>),
         then: impl FnOnce(&[&Unit], &Unit) -> T,
-    ) -> Result<T, CompileError>
-    where
-        P: FnMut(Progress<'_>),
-    {
+    ) -> Result<T, CompileError> {
         self.under_entry(progress, |predecessors, _, progress| {
             let entered = enter_core_text(
                 self.judging,
@@ -436,10 +395,11 @@ impl<'a> Fold<'a> {
     }
 
     /// The test paths of `unit`, compiled after the scope, in the order its test program schedules them — what `wonder --tests` answers for a library, which it marks tested, since a built one holds none. The same fold [`Fold::unit`] runs, read for its lowered module's tests instead of its verdicts, since its elaborated module stores its items in dependency order; nothing executes.
-    pub fn test_paths<P>(self, unit: &RootSource, progress: P) -> Result<Vec<String>, CompileError>
-    where
-        P: FnMut(Progress<'_>),
-    {
+    pub fn test_paths(
+        self,
+        unit: &RootSource,
+        progress: &mut dyn FnMut(Progress<'_>),
+    ) -> Result<Vec<String>, CompileError> {
         self.unit(unit, progress, |_, _, unit| {
             let text = unit.text().expect(
                 "a fold compiles units lowered from a program, and none read from Curios/Core",
@@ -450,29 +410,23 @@ impl<'a> Fold<'a> {
     }
 
     /// The fold with nothing on top: each unit of the scope lowered, elaborated, judged and erased against everything before it and the prelude, then handed to `then` as the prelude's roots in dependency order and the units produced in order — for a reader of what the scope established. Nothing executes, and nothing is told: the fold has no subject.
-    pub fn units<P, T>(
+    pub fn units<T>(
         self,
-        progress: P,
+        progress: &mut dyn FnMut(Progress<'_>),
         then: impl FnOnce(&[&Unit], &[Unit]) -> Result<T, CompileError>,
-    ) -> Result<T, CompileError>
-    where
-        P: FnMut(Progress<'_>),
-    {
+    ) -> Result<T, CompileError> {
         self.groundwork(OnTop::NoUnit, progress, |groundwork, _| {
             then(&groundwork.roots, &groundwork.produced)
         })
     }
 
     /// The fold with `unit` compiled after the scope as its subject, told to the fold's listeners, then handed to `then` as the prelude's roots in dependency order, the units the scope produced in order, and the unit — for a reader of what the unit established, its own tables. Nothing executes.
-    pub fn unit<P, T>(
+    pub fn unit<T>(
         self,
         unit: &RootSource,
-        progress: P,
+        progress: &mut dyn FnMut(Progress<'_>),
         then: impl FnOnce(&[&Unit], &[Unit], &Unit) -> Result<T, CompileError>,
-    ) -> Result<T, CompileError>
-    where
-        P: FnMut(Progress<'_>),
-    {
+    ) -> Result<T, CompileError> {
         self.groundwork(OnTop::Compiled(unit), progress, |groundwork, progress| {
             let (_, compiled) = self.subject_compiled(groundwork, unit, progress)?;
 
@@ -481,20 +435,17 @@ impl<'a> Fold<'a> {
     }
 
     /// The program `entrypoint` is, lowered on top of the fold and no further (`lower_subject`), handed to `then` with the term it closes with and the units in scope, the prelude's roots first: what a question about what a program writes reads, asked of no checker, so a program that would be refused answers.
-    pub fn lowered<P, T>(
+    pub fn lowered<T>(
         self,
         entrypoint: &curios_surface::Entrypoint,
         loader: &RootSource,
-        progress: P,
+        progress: &mut dyn FnMut(Progress<'_>),
         then: impl FnOnce(
             &[&Unit],
             &PreparedText,
             &curios_core::Entrypoint<curios_surface::Lowered>,
         ) -> T,
-    ) -> Result<T, CompileError>
-    where
-        P: FnMut(Progress<'_>),
-    {
+    ) -> Result<T, CompileError> {
         self.groundwork(OnTop::NoUnit, progress, |groundwork, _| {
             let scope = groundwork.predecessors();
 
@@ -514,15 +465,12 @@ impl<'a> Fold<'a> {
     }
 
     /// `unit` lowered after the scope and no further (`lower_subject`), handed to `then` with the units in scope, the prelude's roots first: [`Fold::lowered`] for a library, whose scope is compiled as any fold compiles it and which is asked of no checker. Nothing is told, and the unit is not among the units the fold plans, since nothing of it is compiled.
-    pub fn lowered_unit<P, T>(
+    pub fn lowered_unit<T>(
         self,
         unit: &RootSource,
-        progress: P,
+        progress: &mut dyn FnMut(Progress<'_>),
         then: impl FnOnce(&[&Unit], &PreparedText) -> T,
-    ) -> Result<T, CompileError>
-    where
-        P: FnMut(Progress<'_>),
-    {
+    ) -> Result<T, CompileError> {
         self.groundwork(OnTop::Lowered(unit), progress, |groundwork, _| {
             let scope = groundwork.predecessors();
             let (source, offered) = groundwork.subject(unit);
@@ -541,14 +489,11 @@ impl<'a> Fold<'a> {
     /// The interface of `unit` — a package's library, compiled after the scope — for its consumers. The same fold [`Fold::unit`] runs, the certifier included, so a library that does not check is not documented and reports what stopped it as `run` would. The record is then made from the unit's stored tables and its sources ([`document_unit`]), whether the unit was compiled now or reused from the cabinet: no unit carries one.
     ///
     /// **The prelude's records are the ones handed over.** A unit adopts a root no consumer can name, and the prelude holds the only one: `/sys`, which a package named `std` adopts as the archived `/std` does.
-    pub fn documentation<P>(
+    pub fn documentation(
         self,
         unit: &RootSource,
-        progress: P,
-    ) -> Result<Documentation, CompileError>
-    where
-        P: FnMut(Progress<'_>),
-    {
+        progress: &mut dyn FnMut(Progress<'_>),
+    ) -> Result<Documentation, CompileError> {
         self.groundwork(OnTop::Compiled(unit), progress, |groundwork, progress| {
             let (source, compiled) = self.subject_compiled(groundwork, unit, progress)?;
             let predecessors = groundwork
@@ -592,9 +537,12 @@ impl<'a> Fold<'a> {
     }
 
     /// The fold with an entry on top: the prelude, the scope, then `entry` over all of them, handed the fold's progress to announce itself with and followed by the event that says it finished. The entry's declarations are a unit as the ones before it are, taken from the cache or handed to it by the step itself, which knows the term that closes the program beside them.
-    fn under_entry<P, E, T>(self, progress: P, entry: E) -> Result<T, CompileError>
+    fn under_entry<E, T>(
+        self,
+        progress: &mut dyn FnMut(Progress<'_>),
+        entry: E,
+    ) -> Result<T, CompileError>
     where
-        P: FnMut(Progress<'_>),
         E: FnOnce(
             Predecessors<'_>,
             Option<&[Qualifier]>,
@@ -620,15 +568,12 @@ impl<'a> Fold<'a> {
     }
 
     /// `unit`, the fold's subject, compiled over `groundwork` and told to the fold's listeners, beside the source it was compiled from.
-    fn subject_compiled<'g, P>(
+    fn subject_compiled<'g>(
         self,
         groundwork: &'g Groundwork<'_>,
         unit: &'g RootSource,
-        progress: &mut P,
-    ) -> Result<(UnitSource<'g>, Unit), CompileError>
-    where
-        P: FnMut(Progress<'_>),
-    {
+        progress: &mut dyn FnMut(Progress<'_>),
+    ) -> Result<(UnitSource<'g>, Unit), CompileError> {
         let (source, offered) = groundwork.subject(unit);
         let compiled = compile_subject(
             self.judging,
@@ -636,7 +581,7 @@ impl<'a> Fold<'a> {
             &SYNTAX,
             (&source, offered),
             self.cache,
-            &mut *progress,
+            progress,
             Listeners {
                 read: self.read,
                 elaborated: self.elaborated,
@@ -648,15 +593,12 @@ impl<'a> Fold<'a> {
     }
 
     /// What the fold's subject is compiled over, assembled once: the fixed prelude's roots, then the scope compiled in order against them — what every method here compiles against — handed to `then` with the progress reporter for whatever follows. The one spelling of them this type exists to write once; the methods differ only in what they do with it. The plan it announces is the scope and, where the fold compiles one after it, the unit `on_top` ([`OnTop`]), so a reader's total never moves mid-run; and that unit is the fold's first where the scope is empty.
-    fn groundwork<P, T>(
+    fn groundwork<T>(
         self,
         on_top: OnTop<'_>,
-        mut progress: P,
-        then: impl FnOnce(&Groundwork<'_>, &mut P) -> Result<T, CompileError>,
-    ) -> Result<T, CompileError>
-    where
-        P: FnMut(Progress<'_>),
-    {
+        progress: &mut dyn FnMut(Progress<'_>),
+        then: impl FnOnce(&Groundwork<'_>, &mut dyn FnMut(Progress<'_>)) -> Result<T, CompileError>,
+    ) -> Result<T, CompileError> {
         let Self {
             judging,
             scope,
@@ -701,7 +643,7 @@ impl<'a> Fold<'a> {
                 &SYNTAX,
                 &sources,
                 cache,
-                &mut progress,
+                progress,
             )?;
 
             then(
@@ -713,7 +655,7 @@ impl<'a> Fold<'a> {
                     withheld,
                     offered: offered.as_ref(),
                 },
-                &mut progress,
+                progress,
             )
         })
     }

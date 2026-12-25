@@ -152,7 +152,7 @@ impl History {
                         &SYNTAX,
                         &[(seeing, offered.as_ref())],
                         Some(verdicts),
-                        |_| {},
+                        &mut |_| {},
                     )
                     .map(|mut compiled| compiled.pop().expect("a unit was compiled"))
                     .map_err(Unbuilt::Compiled),

@@ -1061,16 +1061,13 @@ fn test_modules<'a>(
 }
 
 /// The lowering half of the prologue: the surface tree to a core module, observed as the `text` rung.
-pub fn lower_entry<O>(
+pub fn lower_entry(
     predecessors: Predecessors<'_>,
     syntax: &SyntaxRegistry,
     entrypoint: &Entrypoint,
     loader: &RootSource,
-    observe: &mut O,
-) -> Result<LoweredEntry, CompileError>
-where
-    O: FnMut(Stage<'_>),
-{
+    observe: &mut dyn FnMut(Stage<'_>),
+) -> Result<LoweredEntry, CompileError> {
     observe(Stage::Text(entrypoint));
 
     let text = predecessors.text();
@@ -1079,17 +1076,14 @@ where
 }
 
 /// The elaborating half of the prologue, over an entry already lowered: the lowering's findings, credited with what elaboration's proofs read whatever its verdict, beside that verdict.
-fn elaborate_lowered<O>(
+fn elaborate_lowered(
     judging: &Judging,
     predecessors: Predecessors<'_>,
     syntax: &SyntaxRegistry,
     mut lowered: LoweredEntry,
     tail: EntryTail,
-    observe: &mut O,
-) -> (Findings, Result<(Program, Vec<Obligation>), Refused>)
-where
-    O: FnMut(Stage<'_>),
-{
+    observe: &mut dyn FnMut(Stage<'_>),
+) -> (Findings, Result<(Program, Vec<Obligation>), Refused>) {
     profile!("elaborate_lowered");
 
     // Taken before the entry elaborates, which consumes its lowering, and gathered once it has, when every proof it writes is written and every binder lint decided.
@@ -1116,17 +1110,14 @@ where
 /// The elaboration of a program put whole, its declarations and the term that closes it as one module, in `context`, which the caller reads its credits and its consumption from however this ends. Beside the program come the erasure obligations elaboration decided over it, reported and never raised: what puts a program whole hands the same program to the certifier (`typecheck_entrypoint`, [`examine_entrypoint`]), where a compilation takes a program's declarations as the unit they are (`enter`). What the entry is judged at is stated once for both (`state`).
 ///
 /// `predecessors` are the units in scope, read where a report is made: where each one's declarations lie, which a report placed in one of them is resolved against, after the entry's own, the paths each gives its names, and the lexicon each keeps, which a report spells a name by.
-pub fn elaborate_entry<'s, O>(
+pub fn elaborate_entry<'s>(
     context: &mut Context<'s>,
     established: &'s Established<'_>,
     predecessors: Predecessors<'s>,
     lowered: LoweredEntry,
     tail: EntryTail,
-    observe: &mut O,
-) -> Result<(Program, Vec<Obligation>), Refused>
-where
-    O: FnMut(Stage<'_>),
-{
+    observe: &mut dyn FnMut(Stage<'_>),
+) -> Result<(Program, Vec<Obligation>), Refused> {
     let scope = predecessors.text();
     // The registry the context was made with, which is the one its elaboration synthesizes names from.
     let syntax = &context.syntax();
@@ -1237,18 +1228,15 @@ where
 /// **Erasure is a verdict, which is why the line is drawn under it rather than under the certifier.** It narrows every numeral into the erased carriers and refuses one that does not fit, and it hands the module to the erased representation's verifier, which rejects a value that evaluates itself, a mutual value group no forcing order satisfies among them. Stopping at the certifier would let `wonder` report a clean program that `run` then refuses, which is the one thing that query may not do. Below here nothing decides: `lower_from_anf` — private, so named here rather than linked — returns no `Result` at all.
 ///
 /// The erased module is discarded. Producing it is the whole cost, and the caller wants the Core module. The program's lowering is told as soon as it is made, where `told` holds a [`ReadLowering`].
-pub fn check_entrypoint<O>(
+pub fn check_entrypoint(
     judging: &Judging,
     predecessors: Predecessors<'_>,
     syntax: &SyntaxRegistry,
     source: &UnitSource<'_>,
     cache: Option<&dyn Cache>,
     tail: EntryTail,
-    told: Told<'_, O>,
-) -> Result<Checked, CompileError>
-where
-    O: FnMut(Stage<'_>),
-{
+    told: Told<'_>,
+) -> Result<Checked, CompileError> {
     let (entry, entered) = enter(judging, predecessors, syntax, source, cache, tail, told)?;
     let verdict = entered.and_then(|mut entered| {
         if let Some(erased) = entered.erased.take() {
@@ -1340,18 +1328,15 @@ impl Entered {
 /// Enter the program `source` is: its declarations as the unit they are — the one `cache` hands back, compiled over the baseline it offers, or compiled whole and handed to it — and the term `tail` closes it with, elaborated, put to the certifier over that unit and erased through that certifier ([`judged`]). Beside it come the lowering's findings, credited by elaboration, whatever the verdict; the outer refusal is a program that did not lower.
 ///
 /// **Where the unit is compiled the term is elaborated in its walk**, so a program holding a refused declaration reports every refusal and what its final term said beside them, as one batch. Where the unit is restored nothing of it is elaborated, and the term is elaborated alone, over the units in scope and the one restored.
-fn enter<O>(
+fn enter(
     judging: &Judging,
     predecessors: Predecessors<'_>,
     syntax: &SyntaxRegistry,
     source: &UnitSource<'_>,
     cache: Option<&dyn Cache>,
     tail: EntryTail,
-    told: Told<'_, O>,
-) -> Result<(Findings, Result<Entered, CompileError>), CompileError>
-where
-    O: FnMut(Stage<'_>),
-{
+    told: Told<'_>,
+) -> Result<(Findings, Result<Entered, CompileError>), CompileError> {
     let Told {
         observe,
         read,
@@ -1886,13 +1871,10 @@ pub fn examine_entrypoint(
 }
 
 /// The back half of [`compile_entrypoint`]: from a verified erased module through optimization, explication into CPS, CPS optimization and the rebuild in place it settles, and wasm emission, observing every stage in order.
-pub fn lower_from_anf<O>(
+pub fn lower_from_anf(
     mut anf_module: curios_anf::Module,
-    observe: &mut O,
-) -> (curios_wasm::Module, ForeignStore)
-where
-    O: FnMut(Stage<'_>),
-{
+    observe: &mut dyn FnMut(Stage<'_>),
+) -> (curios_wasm::Module, ForeignStore) {
     profile!(LOWER_FROM_ANF);
     observe(Stage::Anf(&anf_module));
 
@@ -2277,17 +2259,14 @@ impl After {
 /// Each source arrives beside the baseline its assembler offers for it — `None` for every unit but one taking a prelude root's place, which is decided where the sources are built rather than recognized here. The offer goes to `cache` on a miss, which decides what becomes of it, and with no cache nothing is taken.
 ///
 /// None of `sources` is the fold's subject, so no listener is told of them, and no plan is announced here: the fold that calls this announces one for every unit it compiles ([`Progress::Planned`]), and compiles its subject after them by `compile_subject`.
-pub fn compile_units<'a, P>(
+pub fn compile_units(
     judging: &Judging,
-    base: Predecessors<'a>,
+    base: Predecessors<'_>,
     syntax: &SyntaxRegistry,
     sources: &[(UnitSource<'_>, Option<&Unit>)],
     cache: Option<&dyn Cache>,
-    mut progress: P,
-) -> Result<Vec<Unit>, CompileError>
-where
-    P: FnMut(Progress<'_>),
-{
+    progress: &mut dyn FnMut(Progress<'_>),
+) -> Result<Vec<Unit>, CompileError> {
     let mut produced: Vec<Unit> = Vec::new();
 
     for (source, offered) in sources {
@@ -2303,7 +2282,7 @@ where
             syntax,
             (source, *offered),
             cache,
-            &mut progress,
+            progress,
             Listeners::default(),
         )?;
         produced.push(unit);
@@ -2313,42 +2292,36 @@ where
 }
 
 /// Compile `source`, a fold's subject unit, against `base`, everything the fold compiled before it, telling `listeners` of it: its lowering as soon as it is made or restored, its declarations as elaboration established them, and its findings where it is refused ([`Listeners`]). It announces no plan, as [`compile_units`] announces none: the fold that calls it planned the subject with its scope.
-pub fn compile_subject<P>(
+pub fn compile_subject(
     judging: &Judging,
     base: Predecessors<'_>,
     syntax: &SyntaxRegistry,
     source: (&UnitSource<'_>, Option<&Unit>),
     cache: Option<&dyn Cache>,
-    mut progress: P,
+    progress: &mut dyn FnMut(Progress<'_>),
     listeners: Listeners<'_>,
-) -> Result<Unit, CompileError>
-where
-    P: FnMut(Progress<'_>),
-{
+) -> Result<Unit, CompileError> {
     fold_step(
         judging,
         base.units(),
         syntax,
         source,
         cache,
-        &mut progress,
+        progress,
         listeners,
     )
 }
 
 /// One unit of a fold: `source` taken from `cache`, or compiled against `predecessors` over the baseline `cache` gives for it, `offered` being what the fold's assembler offers, announced to `progress`, handed to `cache`, and told to `listeners`.
-fn fold_step<P>(
+fn fold_step(
     judging: &Judging,
     predecessors: &[&Unit],
     syntax: &SyntaxRegistry,
     (source, offered): (&UnitSource<'_>, Option<&Unit>),
     cache: Option<&dyn Cache>,
-    progress: &mut P,
+    progress: &mut dyn FnMut(Progress<'_>),
     listeners: Listeners<'_>,
-) -> Result<Unit, CompileError>
-where
-    P: FnMut(Progress<'_>),
-{
+) -> Result<Unit, CompileError> {
     let told = |text: &PreparedText| {
         if let Some(read) = listeners.read {
             read(predecessors, text, None);
@@ -2658,8 +2631,10 @@ pub enum Progress<'a> {
 }
 
 /// What a caller is told of a program's compile as it goes: each rung it produced ([`Stage`]), its lowering, as soon as it is made ([`ReadLowering`]), and the step the program announces itself with ([`Progress::Entry`]), which says what only its compile knows.
-pub struct Told<'a, O> {
-    pub observe: &'a mut O,
+///
+/// Each is lent, and none is a type of the caller's: the driver is one piece of code whoever listens to it, where a closure's own type would have it compiled again for every caller there is, in the crate that calls it.
+pub struct Told<'a> {
+    pub observe: &'a mut dyn FnMut(Stage<'_>),
     pub read: Option<ReadLowering<'a>>,
     pub elaborated: Option<ReadElaborated<'a>>,
     pub progress: &'a mut dyn FnMut(Progress<'_>),
@@ -2699,18 +2674,15 @@ pub const LOWER_FROM_ANF: &str = "lower_from_anf";
 /// Production erases over the archived prelude's erased forms: the program's declarations are compiled as the unit they are, taken from `cache` where it holds them and handed to it where they were compiled, only the term that closes the program is erased beside them, the program is linked from what that term reaches, the ANF optimizer shrinks and rebases the module, and explication makes every encoding decision once (see `curios_explicate::explicate_module`).
 ///
 /// **`source` is borrowed, so the caller still owns the loader it was made over when this returns.** Resolution records what it read through `&self` — the log is interior-mutable precisely so that lowering never has to thread `&mut` — and a caller filing what this compilation produced needs that log *after* the fold, exactly as it needs the cache handle's refusal after the fold.
-pub fn compile_entrypoint<O>(
+pub fn compile_entrypoint(
     judging: &Judging,
     predecessors: Predecessors<'_>,
     syntax: &SyntaxRegistry,
     source: &UnitSource<'_>,
     cache: Option<&dyn Cache>,
     tail: EntryTail,
-    told: Told<'_, O>,
-) -> Result<TestProgram, CompileError>
-where
-    O: FnMut(Stage<'_>),
-{
+    told: Told<'_>,
+) -> Result<TestProgram, CompileError> {
     profile!(COMPILE_ENTRYPOINT);
     let Told {
         observe,

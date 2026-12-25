@@ -80,7 +80,7 @@ fn folded_offered(
             &SYNTAX,
             &sources,
             cache,
-            |progress| {
+            &mut |progress| {
                 events.push(match progress {
                     // What a unit's walk tells is the walk's own sequence, pinned by its own tests.
                     Progress::Walked { .. } => return,

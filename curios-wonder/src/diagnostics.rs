@@ -211,7 +211,7 @@ fn diagnosed_reading(
                     &entrypoint,
                     &loader.tested(),
                     EntryTail::Program,
-                    |_| {},
+                    &mut |_| {},
                     &mut *progress,
                 );
                 answered(checked)
@@ -227,7 +227,7 @@ fn diagnosed_reading(
             Ok(source) => {
                 match Fold::new(judging, &[], through).check_core_text(
                     &source,
-                    |_| {},
+                    &mut |_| {},
                     &mut *progress,
                 ) {
                     Ok(_) => Diagnosed::found(None, Findings::default()),

@@ -675,7 +675,7 @@ fn folded_through(root: &Path, overlay: &Overlay, cache: &dyn Cache) -> Vec<Stri
     Fold::new(&Judging::default(), &scoped.scope, Some(cache))
         .unit(
             &scoped.unit,
-            |progress| match progress {
+            &mut |progress| match progress {
                 Progress::Compiling { unit: prefix, .. } => {
                     events.push(format!("compiling {}", prefix.join()))
                 }
@@ -807,7 +807,7 @@ fn a_file_no_package_declares_is_compiled_over_what_its_session_kept() {
             Some(&Overlaid::over(&verdicts, overlay)),
         )
         .units(
-            |progress| match progress {
+            &mut |progress| match progress {
                 Progress::Compiling { unit: prefix, .. } => {
                     events.push(format!("compiling {}", prefix.join()))
                 }
@@ -851,7 +851,13 @@ fn a_program_no_package_declares_is_compiled_over_what_its_session_kept() {
         let (entrypoint, loader) = crate::open(Origin::File(file.clone()), None, None, overlay)
             .expect("the program parses");
         Fold::new(&Judging::default(), &[], Some(&noting))
-            .check(&entrypoint, &loader, EntryTail::Program, |_| {}, |_| {})
+            .check(
+                &entrypoint,
+                &loader,
+                EntryTail::Program,
+                &mut |_| {},
+                &mut |_| {},
+            )
             .expect("the program lowers")
             .verdict
             .expect("the program checks");
@@ -898,7 +904,13 @@ fn a_program_compiled_over_a_unit_of_another_text_is_judged_as_its_own_text_says
         let (entrypoint, loader) = crate::open(Origin::File(file.clone()), None, None, overlay)
             .expect("the program parses");
         let verdict = Fold::new(&Judging::default(), &[], Some(&noting))
-            .check(&entrypoint, &loader, EntryTail::Program, |_| {}, |_| {})
+            .check(
+                &entrypoint,
+                &loader,
+                EntryTail::Program,
+                &mut |_| {},
+                &mut |_| {},
+            )
             .expect("the program lowers")
             .verdict
             .map(|_| ())
@@ -967,7 +979,13 @@ fn two_programs_of_one_directory_are_each_compiled_over_their_own() {
         )
         .expect("the program parses");
         Fold::new(&Judging::default(), &[], Some(&noting))
-            .check(&entrypoint, &loader, EntryTail::Program, |_| {}, |_| {})
+            .check(
+                &entrypoint,
+                &loader,
+                EntryTail::Program,
+                &mut |_| {},
+                &mut |_| {},
+            )
             .expect("the program lowers")
             .verdict
             .expect("the program checks");
@@ -1104,7 +1122,7 @@ fn a_program_is_compiled_over_the_module_its_file_held() {
         &[RootSource::root(&file)],
         Some(&Overlaid::over(&verdicts, &held)),
     )
-    .units(|_| {}, |_, _| Ok(()))
+    .units(&mut |_| {}, |_, _| Ok(()))
     .expect("the module checks");
 
     let overlay = Overlay::of(BTreeMap::from([(
@@ -1120,7 +1138,13 @@ fn a_program_is_compiled_over_the_module_its_file_held() {
     let (entrypoint, loader) =
         crate::open(Origin::File(file), None, None, &overlay).expect("the program parses");
     Fold::new(&Judging::default(), &[], Some(&noting))
-        .check(&entrypoint, &loader, EntryTail::Program, |_| {}, |_| {})
+        .check(
+            &entrypoint,
+            &loader,
+            EntryTail::Program,
+            &mut |_| {},
+            &mut |_| {},
+        )
         .expect("the program lowers")
         .verdict
         .expect("the program checks");

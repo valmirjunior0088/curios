@@ -134,7 +134,9 @@ pub fn documentation_of(
         &library.scope,
         verdicts.map(|verdicts| verdicts as &dyn Cache),
     )
-    .documentation(&library.unit, |progress| steps.told(progress, verdicts));
+    .documentation(&library.unit, &mut |progress| {
+        steps.told(progress, verdicts)
+    });
 
     steps.ended(&documented);
 
@@ -168,8 +170,8 @@ pub fn compile_entry<P>(
         .compile(
             entrypoint,
             loader,
-            |stage| steps.borrow_mut().reached(&stage),
-            |progress| steps.borrow_mut().told(progress, verdicts),
+            &mut |stage| steps.borrow_mut().reached(&stage),
+            &mut |progress| steps.borrow_mut().told(progress, verdicts),
         )
         .and_then(|(module, foreigns)| finish(&module).map(|payload| (payload, foreigns)));
     let mut steps = steps.into_inner();

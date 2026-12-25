@@ -1252,7 +1252,7 @@ pub fn described_entry(
             entrypoint,
             loader,
             EntryTail::Program,
-            |_| {},
+            &mut |_| {},
             &mut *progress,
         )
         .and_then(|checked| checked.verdict)

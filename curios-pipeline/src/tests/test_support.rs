@@ -217,7 +217,7 @@ pub fn anf_with_units(sources: &[(&str, &str)], entrypoint: &str) -> String {
 fn compile_with_units_observed(
     sources: &[(&str, &str)],
     entrypoint: &str,
-    mut observe: &mut dyn FnMut(Stage<'_>),
+    observe: &mut dyn FnMut(Stage<'_>),
 ) -> Result<curios_wasm::Module, String> {
     let parsed = sources
         .iter()
@@ -246,7 +246,7 @@ fn compile_with_units_observed(
             &SYNTAX,
             &sources,
             None,
-            |_| {},
+            &mut |_| {},
         )?;
         let predecessors = prelude
             .iter()
@@ -262,7 +262,7 @@ fn compile_with_units_observed(
             None,
             EntryTail::Program,
             Told {
-                observe: &mut observe,
+                observe,
                 read: None,
                 elaborated: None,
                 progress: &mut |_| {},
@@ -461,7 +461,7 @@ pub fn compile_modules(modules: &RootSource) -> Result<Unit, String> {
             &SYNTAX,
             &[(UnitSource::mounted(modules), None)],
             None,
-            |_| {},
+            &mut |_| {},
         )
     })
     .map_err(String::from)
@@ -485,7 +485,7 @@ pub fn compile_each(sources: &[&RootSource]) -> Result<Vec<Unit>, String> {
                 .map(|modules| (UnitSource::mounted(modules), None))
                 .collect::<Vec<_>>(),
             None,
-            |_| {},
+            &mut |_| {},
         )
     })
     .map_err(String::from)

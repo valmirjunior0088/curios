@@ -266,8 +266,8 @@ fn a_units_tests_run_from_the_tail_of_the_program_compiled_after_it() {
             &Entrypoint::trivial(),
             &RootSource::none(),
             vec![Qualifier::empty()],
-            |_| {},
-            |_| {},
+            &mut |_| {},
+            &mut |_| {},
         )
         .expect("the unit's test program compiles");
     let (module, foreigns) = compiled.expect("a test program scheduling a test is built");

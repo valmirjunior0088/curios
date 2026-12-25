@@ -266,15 +266,15 @@ fn the_withheld_root_is_offered_to_the_unit_taking_its_place() {
     for (claim, offered) in [("std", true), ("other", false)] {
         let units = [supplied(claim)];
         let recording = Recording(RefCell::new(Vec::new()));
-        let _ =
-            Fold::new(&Judging::default(), &units, Some(&recording)).units(|_| {}, |_, _| Ok(()));
+        let _ = Fold::new(&Judging::default(), &units, Some(&recording))
+            .units(&mut |_| {}, |_, _| Ok(()));
 
         assert_eq!(*recording.0.borrow(), [offered], "a unit claiming /{claim}");
 
         let recording = Recording(RefCell::new(Vec::new()));
         let _ = Fold::new(&Judging::default(), &[], Some(&recording)).unit(
             &supplied(claim),
-            |_| {},
+            &mut |_| {},
             |_, _, _| Ok(()),
         );
 
@@ -297,7 +297,7 @@ fn a_fold_plans_the_unit_it_compiles_after_its_scope_and_not_one_it_only_lowers(
     Fold::new(&Judging::default(), &scope, None)
         .unit(
             &subject,
-            |progress| {
+            &mut |progress| {
                 if let Progress::Planned { units } = progress {
                     compiled.push(units);
                 }
@@ -309,7 +309,7 @@ fn a_fold_plans_the_unit_it_compiles_after_its_scope_and_not_one_it_only_lowers(
     Fold::new(&Judging::default(), &scope, None)
         .lowered_unit(
             &subject,
-            |progress| {
+            &mut |progress| {
                 if let Progress::Planned { units } = progress {
                     lowered.push(units);
                 }
@@ -900,12 +900,12 @@ fn a_test_tail_is_a_function_of_the_row_its_runner_answers() {
             &entrypoint,
             &RootSource::none().tested(),
             vec![Qualifier::empty()],
-            |stage| {
+            &mut |stage| {
                 if let Stage::CoreElab(program, _) = stage {
                     judged = program.entrypoint.type_.clone();
                 }
             },
-            |_| {},
+            &mut |_| {},
         )
         .expect("the test program compiles");
 

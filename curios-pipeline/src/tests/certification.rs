@@ -444,8 +444,8 @@ test held => /std/Test/assert(\"it holds\", true);
                 &entrypoint,
                 &RootSource::none().tested(),
                 vec![under],
-                |_| {},
-                |_| {},
+                &mut |_| {},
+                &mut |_| {},
             )
             .map(|_| ())
             .expect_err("`refused` is refused")

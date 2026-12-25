@@ -56,7 +56,7 @@ pub fn declared_tests(
                     &entrypoint,
                     &loader.tested(),
                     EntryTail::Program,
-                    |_| {},
+                    &mut |_| {},
                     &mut *progress,
                 )?
                 .verdict?;

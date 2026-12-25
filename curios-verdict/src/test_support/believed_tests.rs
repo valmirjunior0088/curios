@@ -696,7 +696,7 @@ fn a_proof_over_a_unit_a_session_kept_is_judged_again_where_what_it_read_moved()
                 &SYNTAX,
                 &[(UnitSource::mounted(&root), None)],
                 Some(&Keeping(&verdicts)),
-                |_| {},
+                &mut |_| {},
             )
             .map(|_| ())
         })

@@ -109,7 +109,7 @@ fn invoke_over(
     }
 
     let (module, foreigns) = Fold::new(&Judging::default(), &scope, Some(&verdicts as &dyn Cache))
-        .compile(&entrypoint, &loader, |_| {}, |_| {})
+        .compile(&entrypoint, &loader, &mut |_| {}, &mut |_| {})
         .expect("the package compiles");
 
     // The module's own bytes stand in for machine code: the cabinet digests a payload and never reads it, and nothing here runs one.

@@ -88,36 +88,33 @@ fn a_goal_under_a_local_that_hides_an_import_is_spelled_past_it() {
 fn standard_declarations() -> Vec<Qualifier> {
     let standard = Qualifier::from(["std"]);
     Fold::new(&Judging::default(), &[], None)
-        .units(
-            |_| {},
-            |prelude, _| {
-                let (unit, earlier) = prelude.split_last().expect("the prelude has roots");
-                let scope = earlier
-                    .iter()
-                    .map(|root| root.text().expect("a program's unit holds its lowering"))
-                    .collect::<Vec<_>>();
-                let spellings = unit
-                    .text()
-                    .expect("a program's unit holds its lowering")
-                    .spellings(&scope);
-                let own = spellings.units.last().expect("the unit's own paths");
-                Ok(own
-                    .paths
-                    .iter()
-                    .filter(|(global, _)| matches!(global, Global::Authored(_)))
-                    .filter_map(|(_, paths)| {
-                        paths
-                            .iter()
-                            .filter(|written| {
-                                written.path.is_within(&standard)
-                                    && written.audience.iter().any(Qualifier::is_root)
-                            })
-                            .map(|written| written.path)
-                            .min_by_key(|path| (path.segments().len(), path.join().len()))
-                    })
-                    .collect())
-            },
-        )
+        .units(&mut |_| {}, |prelude, _| {
+            let (unit, earlier) = prelude.split_last().expect("the prelude has roots");
+            let scope = earlier
+                .iter()
+                .map(|root| root.text().expect("a program's unit holds its lowering"))
+                .collect::<Vec<_>>();
+            let spellings = unit
+                .text()
+                .expect("a program's unit holds its lowering")
+                .spellings(&scope);
+            let own = spellings.units.last().expect("the unit's own paths");
+            Ok(own
+                .paths
+                .iter()
+                .filter(|(global, _)| matches!(global, Global::Authored(_)))
+                .filter_map(|(_, paths)| {
+                    paths
+                        .iter()
+                        .filter(|written| {
+                            written.path.is_within(&standard)
+                                && written.audience.iter().any(Qualifier::is_root)
+                        })
+                        .map(|written| written.path)
+                        .min_by_key(|path| (path.segments().len(), path.join().len()))
+                })
+                .collect())
+        })
         .unwrap()
 }
 

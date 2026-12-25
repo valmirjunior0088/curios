@@ -454,8 +454,8 @@ fn a_selection_schedules_the_tests_at_or_under_any_of_its_prefixes() {
                     .iter()
                     .map(|prefix| Qualifier::from(prefix.iter().copied()))
                     .collect(),
-                |_| {},
-                |_| {},
+                &mut |_| {},
+                &mut |_| {},
             )
             .expect("fixture compiles as a test program");
         assert_eq!(
@@ -528,7 +528,13 @@ fn a_test_program_schedules_only_the_tested_units_tests() {
     };
     let scheduled = |units: &[RootSource], entrypoint: &Entrypoint, loader: &RootSource| {
         let modules = Fold::new(&Judging::default(), units, None)
-            .tests(entrypoint, loader, vec![Qualifier::empty()], |_| {}, |_| {})
+            .tests(
+                entrypoint,
+                loader,
+                vec![Qualifier::empty()],
+                &mut |_| {},
+                &mut |_| {},
+            )
             .expect("the test program compiles")
             .modules;
 

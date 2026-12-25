@@ -152,7 +152,7 @@ pub fn footprint(
         .compile(
             &entrypoint,
             &loader,
-            |stage| seen.observe(stage),
+            &mut |stage| seen.observe(stage),
             &mut *progress,
         )
         .map_err(|error| Unfooted::Diagnostics(of_error(error)))?;
@@ -187,7 +187,7 @@ fn core_text_footprint(
         .map_err(|refusal| Unfooted::Diagnostics(vec![*refusal]))?;
     let mut seen = Seen::of(&described.path);
     let compiled = Fold::new(judging, &[], through)
-        .compile_core_text(&source, |stage| seen.observe(stage), &mut *progress)
+        .compile_core_text(&source, &mut |stage| seen.observe(stage), &mut *progress)
         .map_err(|error| Unfooted::Diagnostics(of_error(error)))?;
     if compiled.is_none() {
         return Err(Unfooted::Unit);

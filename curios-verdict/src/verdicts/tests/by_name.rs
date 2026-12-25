@@ -30,7 +30,7 @@ fn built_library_in(root: &Path, package: &str, cabinet: &Cabinet) -> Result<(),
         &library,
         Some(&verdicts),
     )
-    .units(|_| {}, |_, _| Ok(()))
+    .units(&mut |_| {}, |_, _| Ok(()))
     .map_err(String::from)
 }
 
