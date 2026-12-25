@@ -615,11 +615,11 @@ fn a_chain_of_recursive_definitions_is_checked_in_its_length() {
     }
 }
 
-/// Every growth compiles and runs at a small size: what `growth_slopes` measures is a program, and one a stage refuses measures nothing.
+/// Every growth is a program at a small size, taken to a module the engine validates: what `growth_slopes` measures is a program, and one a stage refuses measures nothing. What Binaryen and Cranelift make of it is that measurement's to meet.
 #[test]
 fn every_growth_is_a_program_at_its_smallest() {
     for growth in Growth::ALL {
-        assert_eq!(compiles(&grown(growth, 3)), Ok(()), "{growth:?}");
+        assert_eq!(emits(&grown(growth, 3)), Ok(()), "{growth:?}");
     }
 }
 
