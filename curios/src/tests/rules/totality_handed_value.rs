@@ -110,30 +110,6 @@ fn a_function_a_retained_let_binds_reads_a_computed_local_by_name() {
     );
 }
 
-// A value a local recursion computes in retained code is a value too: the recursion runs before the proof, never in it, so a proof naming the local reaches nothing, and a function bound after it reads it by name. Written in the proof, or in the function's value, the recursion's call is reached. A type over the local is reduced by the checkers, which read it by value, so a type over it reaches the recursion still (`totality`'s `a_position_reaches_the_local_group_a_bindings_value_applies`).
-#[test]
-fn a_value_a_local_recursion_computes_is_read_by_name() {
-    for (branch, edit) in [
-        (
-            "let spin(k : Nat) -> Nat => spin(k);\n            let e = spin(n);\n            cast(same(e), \"looped\")",
-            ("same(e)", "same(spin(n))"),
-        ),
-        (
-            "let spin(k : Nat) -> Nat => spin(k);\n            let e = spin(n);\n            let g = (k : Nat) => e;\n            cast(same(g(0)), \"looped\")",
-            ("let g = (k : Nat) => e;", "let g = (k : Nat) => spin(n);"),
-        ),
-    ] {
-        control(&retained_branch(branch), b"computed first")
-            .refused(&[edit])
-            .by_elaborator_in("/forged", |error| {
-                matches!(error, curios_elab::Error::PartialInErasedPosition { .. })
-            })
-            .by_certifier_in("/forged", |error| {
-                matches!(error, curios_cert::Error::NotTotal { .. })
-            });
-    }
-}
-
 // A lemma is erased whole, so nothing computes a `let` in its body: the lemma reads the binding by value, and reaches `loop`.
 #[test]
 fn a_let_in_a_lemmas_body_is_read_by_value() {

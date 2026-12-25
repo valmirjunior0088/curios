@@ -43,9 +43,9 @@ fn a_definition_that_names_itself_lowers_to_a_group_of_one() {
     );
 }
 
-/// The members of a written group are declarations like any other, each an item of its own: which of them need one another is the elaborator's to find.
+/// Declarations that need one another leave the lowering each an item of its own: which of them do is the elaborator's to find.
 #[test]
-fn the_members_of_a_declared_group_are_items_of_their_own() {
+fn declarations_that_need_one_another_are_items_of_their_own() {
     let definitions = lowered_definitions(
         r#"
         pub let f : Type = g;

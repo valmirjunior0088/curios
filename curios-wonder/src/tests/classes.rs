@@ -146,22 +146,22 @@ fn each_span_is_classed_as_what_stands_there() {
     );
 }
 
-/// A local group's member is classed where it is read, as a `let`'s binder is: a sibling's read of it and the tail's are each a row.
+/// A local function is classed where it is read, as a `let`'s binder is: another's read of it and the tail's are each a row.
 #[test]
-fn a_local_groups_member_is_classed_where_it_is_read() {
+fn a_local_function_is_classed_where_it_is_read() {
     let rows = classes(WORDS).expect("the program lowers");
-    let members = rows
+    let functions = rows
         .iter()
         .filter(|(written, ..)| written == "left" || written == "right")
         .map(|(written, class, declaration, _)| (written.as_str(), *class, *declaration))
         .collect::<Vec<_>>();
 
     assert_eq!(
-        members,
+        functions,
         [
+            ("right", "local", true),
             ("left", "local", true),
             ("right", "local", false),
-            ("right", "local", true),
             ("left", "local", false),
         ]
     );
@@ -205,17 +205,17 @@ let odd(n: Nat) -> Bool =>
 
 let twice(n: Nat) -> Nat =>
     let test = n;
-    let left(k: Nat) -> Nat => right(k)
-    and right(k: Nat) -> Nat => k;
+    let right(k: Nat) -> Nat => k;
+    let left(k: Nat) -> Nat => right(k);
     left(test) + test;
 
 test twice_holds => Test/assert("twice", twice(1) == 2);
 
 /std/print("")"#;
 
-/// A contextual word is the keyword where it opened a member — `concept`, `satisfy` and `test` at an item's head, `and` before a later member of a top-level and of a local group — and a name elsewhere: the `test` a `let` binds is a local where it is bound and read.
+/// A contextual word is the keyword where it opened a member — `concept`, `satisfy` and `test` at an item's head — and a name elsewhere: the `test` a `let` binds is a local where it is bound and read.
 #[test]
-fn a_contextual_word_is_the_keyword_where_it_opened_a_member() {
+fn a_contextual_word_is_the_keyword_where_it_heads_an_item() {
     let rows = classes(WORDS).expect("the program lowers");
     let keywords = rows
         .iter()
@@ -228,7 +228,7 @@ fn a_contextual_word_is_the_keyword_where_it_opened_a_member() {
         .map(|(_, class, declaration, _)| (*class, *declaration))
         .collect::<Vec<_>>();
 
-    assert_eq!(keywords, ["concept", "satisfy", "and", "test"]);
+    assert_eq!(keywords, ["concept", "satisfy", "test"]);
     assert_eq!(
         tests,
         [

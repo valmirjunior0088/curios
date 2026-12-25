@@ -14,7 +14,7 @@ Every `crs` example is a whole program or module that `curios check` has nothing
 - [Sequencing and effects](#sequencing-and-effects)
 - [Pattern matching](#pattern-matching)
 - [Declarations and modules](#declarations-and-modules)
-- [Recursive groups](#recursive-groups)
+- [Recursion](#recursion)
 - [Inductive declarations](#inductive-declarations)
 - [Structure declarations](#structure-declarations)
 - [Concepts and witnesses](#concepts-and-witnesses)
@@ -38,7 +38,7 @@ let greeting = "hello\n"; -- A trailing comment.
 /std/print(greeting)
 ```
 
-A documentation comment begins with `--- `, or is a bare `---`, an empty line of prose. It is syntax rather than a comment: it documents the declaration after it. Consecutive `---` lines are one block, which stands before a `let` or an `and` member, an `induct`, a `struct`, a `concept`, a `satisfy`, a `foreign` or a `mod`, or before a constructor, a field or a method inside one. Blank lines and plain comments between a block and its declaration do not matter. The block above a `mod` documents the module it declares.
+A documentation comment begins with `--- `, or is a bare `---`, an empty line of prose. It is syntax rather than a comment: it documents the declaration after it. Consecutive `---` lines are one block, which stands before a `let`, an `induct`, a `struct`, a `concept`, a `satisfy`, a `foreign` or a `mod`, or before a constructor, a field or a method inside one. Blank lines and plain comments between a block and its declaration do not matter. The block above a `mod` documents the module it declares.
 
 A block takes lines of its own, so `---` cannot follow code. A block before anything not listed above is refused, `use` and `test` included, and so are a second block before one declaration and `---` glued to what follows it, `----` included.
 
@@ -66,7 +66,7 @@ These words are reserved, and no path segment may be one:
 | --- | --- |
 | `let`, `match`, `mod`, `use`, `pub`, `end`, `induct`, `struct`, `foreign` | `true`, `false` |
 
-`concept`, `satisfy`, `and` and `test` are contextual: each is a word only where the grammar uses it, and an ordinary identifier elsewhere. `Type`, `Prop` and `Sort` are sorts where they stand as terms, so no binder may be one, which nothing could read; a path segment or a field's label may still be one.
+`concept`, `satisfy` and `test` are contextual: each is a word only where the grammar uses it, and an ordinary identifier elsewhere. `Type`, `Prop` and `Sort` are sorts where they stand as terms, so no binder may be one, which nothing could read; a path segment or a field's label may still be one.
 
 ### Paths
 
@@ -427,9 +427,7 @@ pub let sum(pair: {Nat, Nat}, point: Point) -> Nat =>
     a + b + x + y;
 ```
 
-A binding is in scope of its own value, so a local function may call itself. A binding that names itself states its type, since the body naming it cannot give it one, and is a plain name rather than a pattern. A binding whose value performs `!` cannot name itself, since the action runs before the binding exists. Bindings that name one another are one group, joined by `and` ([Recursive groups](#recursive-groups)).
-
-So `let n: Nat = n + 1;` names the binding it declares, not an outer `n`, and is refused: a value names itself only under a lambda, where it is a recursive value computed the first time it is read. A lambda the value's own initializer calls, itself or through a function it hands the lambda to, runs before the value exists. The compiler refuses the program where it can follow that call, as in `let n: Nat = apply(() => n);` where `apply` calls its argument. Where it cannot, as through a function a call answers, the program stops as it reads the value, and says which.
+A binding is named only by what follows it, so a `let` whose value or type writes the name it binds is refused, whether or not something outside the block has that name: `let n: Nat = n + 1;` is, where a language that shadows would read an outer `n`. A function of a block that is to call itself is a declaration instead, and what it read of the block is handed to it as parameters, facts included ([Recursion](#recursion)).
 
 ### Irrefutable binder patterns
 
@@ -942,7 +940,7 @@ pub let map(@A: Type, @B: Type, value: Option(A), f: (A) -> B) -> Option(B) =>
     end;
 ```
 
-A top-level definition is in scope of its own body and of every other's, and definitions that need one another are one recursion ([Recursive groups](#recursive-groups)).
+A top-level definition is in scope of its own body and of every other's, and definitions that need one another are one recursion ([Recursion](#recursion)).
 
 ### Test declarations
 
@@ -1016,36 +1014,52 @@ A glob, `use M/*` or `pub use M/*`, imports what `M` exports and never a private
 
 A public interface mentions only what its consumers reach. Why: [Privacy is scoped to a subtree](design/surface/privacy-is-scoped-to-a-subtree.md).
 
-## Recursive groups
+## Recursion
 
-A declaration is in scope of its own body and of every other's, wherever each is written, so it may call itself with nothing said, and declarations that need one another, through the names they write or the witnesses they resolve to, are one recursion, which the compiler finds. Definitions and witnesses recurse together, and so do families, structures or concepts among themselves; a type and a definition that need each other are refused, naming both, and so are types of two kinds. Members need one another in their bodies: two whose signatures need each other are refused, as is a signature that needs a witness that needs its declaration. Why: [A declaration is a function of what it reads](design/compilation/a-declaration-is-a-function-of-what-it-reads.md).
-
-`and` joins declarations of one kind in one text, and says nothing of whether they recurse: a top-level group is its members, each what it is declared alone. A local group may hold a member the others do not reach: `and` says which bindings can name which and nothing more, so one that reaches itself through none of them is the binding it would be in a `let` of its own, computed at once, and each recursion the rest make ends or not by itself.
-
-One rule has five spellings, which differ in what a later member carries and what closes the group:
-
-| Form | A later member is written | The group closes with |
-| --- | --- | --- |
-| Local `let` | `and name: T = …` | one `;` |
-| Top-level `let` | its own `pub`, `and`, then `name: T = …` | one `;` |
-| `induct` | its own `pub`, `and`, then a head and its cases | one `end` |
-| `struct`, `concept` | its own `pub`, `and`, then a whole declaration | the last member's `}` |
-| `satisfy` | `and`, then a whole witness | the last member's `}` |
-
-Every member of a local group is a name that states its type, since a body naming the binding cannot give it one, and none performs `!`, since the action would run before the group exists.
+A declaration is in scope of its own body and of every other's, wherever each is written, so it may call itself with nothing said, and declarations that need one another, through the names they write or the witnesses they resolve to, are one recursion, which the compiler finds. Only a declaration recurses: a `let` in a block names nothing but what stands before it. Why: [Only a declaration recurses](design/surface/only-a-declaration-recurses.md).
 
 ```crs
 use /std/{Bool, Nat}
 
-pub let parity(input: Nat) -> Bool =>
-    let even(n: Nat) -> Bool => match n | 0 => true | p + 1 => odd(p) end
-    and odd(n: Nat) -> Bool => match n | 0 => false | p + 1 => even(p) end;
-    even(input);
+pub let even(n: Nat) -> Bool =>
+    match n | 0 => true | p + 1 => odd(p) end;
+
+pub let odd(n: Nat) -> Bool =>
+    match n | 0 => false | p + 1 => even(p) end;
 ```
 
-Visibility is per member: a `pub` before `let`, `induct`, `struct` or `concept` covers the first member, and one before `and` covers that member alone. A witness is never `pub`, and neither is a member of a witness group.
+Definitions and witnesses recurse together, and so do families, structures or concepts among themselves; a type and a definition that need each other are refused, naming both, and so are types of two kinds. Members need one another in their bodies: two whose signatures need each other are refused, as is a signature that needs a witness that needs its declaration. Why: [A declaration is a function of what it reads](design/compilation/a-declaration-is-a-function-of-what-it-reads.md).
 
-A group's types hold one another in their cases and fields, never in what they are indexed by: a family's parameters and indices, and a structure's or a concept's parameters, name nothing of their group. So `induct W | base() | wrap(x: W, s: S(x)) and S: (W) -> Prop | mk(v: W): (v) end` is refused at `S`.
+A function that loops over what a block holds is a declaration beside the one the block stands in, and takes what it reads of the block as parameters. A fact is one of them: `count_from` below is handed the bound it reads `values` under.
+
+```crs
+use /std/{Bool, List, Nat}
+use /std/Bool/{Holds}
+
+pub let count(values: List(Nat), wanted: (Nat) -> Bool) -> Nat =>
+    count_from(values, wanted, List/length(values));
+
+--- How many of the first `left` of `values` are wanted.
+let count_from(
+    values: List(Nat),
+    wanted: (Nat) -> Bool,
+    left: Nat,
+    @h: Holds(left <= List/length(values)),
+) -> Nat =>
+    match left
+    | 0 => 0
+    | rest + 1 =>
+        let before = count_from(values, wanted, rest);
+        match wanted(List/get(values, rest))
+        | true => before + 1
+        | false => before
+        end
+    end;
+```
+
+A value names itself only under a lambda, where it is a recursive value computed the first time it is read. A lambda the value's own initializer calls, itself or through a function it hands the lambda to, runs before the value exists. The compiler refuses the program where it can follow that call, as in `let n: Nat = apply(() => n);` where `apply` calls its argument. Where it cannot, as through a function a call answers, the program stops as it reads the value, and says which.
+
+The types of a recursion hold one another in their cases and fields, never in what they are indexed by: a family's parameters and indices, and a structure's or a concept's parameters, name nothing of their recursion. So `induct S: (W) -> Prop | mk(v: W): (v) end` is refused beside `induct W: Type | base() | wrap(x: W, s: S(x)) end`.
 
 ## Inductive declarations
 
@@ -1097,7 +1111,7 @@ end
 
 The outer `pub` exports the family's name. The inner one exports its constructors and every way of taking it apart; without it, building and matching it are kept to the declaring module's subtree.
 
-Inductives may name one another ([Recursive groups](#recursive-groups)).
+Inductives may name one another ([Recursion](#recursion)).
 
 ## Structure declarations
 
@@ -1143,7 +1157,7 @@ pub struct Batch: pub Type {
 
 A field takes no `use` member, since a structure's premise is a `use` parameter, and a tuple type's field takes no mark.
 
-Structures may name one another in their fields, and a structure itself ([Recursive groups](#recursive-groups)), each holding itself through a family, as `Node` below holds `Edge` through an `Option`: a structure that reaches itself through its fields, its tuples' components and, declared at `Type`, its functions' results alone is refused, and is declared as an `induct` ([Strict positivity modulo polarity](design/theory/strict-positivity-modulo-polarity.md)).
+Structures may name one another in their fields, and a structure itself ([Recursion](#recursion)), each holding itself through a family, as `Node` below holds `Edge` through an `Option`: a structure that reaches itself through its fields, its tuples' components and, declared at `Type`, its functions' results alone is refused, and is declared as an `induct` ([Strict positivity modulo polarity](design/theory/strict-positivity-modulo-polarity.md)).
 
 ```crs
 use /std/{Nat, Option}
@@ -1152,7 +1166,8 @@ pub struct Node: pub Type {
     value: Nat,
     next: Option(Edge),
 }
-pub and Edge: pub Type {
+
+pub struct Edge: pub Type {
     weight: Nat,
     to: Node,
 }
@@ -1221,7 +1236,7 @@ A method's call takes the concept's parameters and the witness in one parameter 
 
 A field that is no function is reached by the call that gives the witness, `Held/Carrier(@Nat)`, and a method named where a function is expected is its field of the witness its type resolves: `List/map(xs, Show/show)`. A method is a field of its concept, and no definition of its own.
 
-Concepts may name one another's dictionaries in their methods' types ([Recursive groups](#recursive-groups)), and hold one another through a family, as structures do ([Structure declarations](#structure-declarations)). A superclass cycle — `use B(A)` in `A` and `use A(B)` in `B` — is refused.
+Concepts may name one another's dictionaries in their methods' types ([Recursion](#recursion)), and hold one another through a family, as structures do ([Structure declarations](#structure-declarations)). A superclass cycle — `use B(A)` in `A` and `use A(B)` in `B` — is refused.
 
 The fields are a telescope: a field's type may name the fields before it. In a method's call such a name is the matching field of the resolved witness, so the call's type constrains that witness's own implementations.
 
@@ -1301,7 +1316,7 @@ satisfy (@A: Type, use Show(A)) -> Show(Bag(A)) {
 
 A witness is keyed by its concept and by the head of each of the concept's arguments, which its signature spells: an inductive, a structure, an intrinsic type or a tuple type's shape, applied or not, or a family applied in part, written as a lambda, `(A: Type) => State(S, A)`. A function type has no key, and a dictionary the concept takes is no part of one ([A type declared under a premise](#a-type-declared-under-a-premise)). One witness at most stands at a key in a whole program, declared where its concept or a head of its key is, and its `use` premises are smaller than its own application, a dictionary weighed in neither. Why: [Concepts resolve with global coherence](design/surface/concepts-resolve-with-global-coherence.md).
 
-Witnesses may resolve through one another, and a witness through its own key ([Recursive groups](#recursive-groups)); the superclasses of each read through its key as the registered witnesses once the recursion is known to descend ([Concepts resolve with global coherence](design/surface/concepts-resolve-with-global-coherence.md)). A method written by another method of its witness — `le(a, b) = Bool/not(b < a)` — reads that method alone, so only a method that reaches itself makes its witness recursive.
+Witnesses may resolve through one another, and a witness through its own key ([Recursion](#recursion)); the superclasses of each read through its key as the registered witnesses once the recursion is known to descend ([Concepts resolve with global coherence](design/surface/concepts-resolve-with-global-coherence.md)). A method written by another method of its witness — `le(a, b) = Bool/not(b < a)` — reads that method alone, so only a method that reaches itself makes its witness recursive.
 
 ```crs
 use /std/{Nat, Show, Str}
@@ -1309,7 +1324,9 @@ use /std/{Nat, Show, Str}
 pub induct Tree: pub Type
 | leaf(Nat)
 | node(Forest)
-pub and Forest: pub Type
+end
+
+pub induct Forest: pub Type
 | nil()
 | cons(Tree, Forest)
 end
@@ -1318,7 +1335,8 @@ satisfy Show(Tree) {
     show(t) =>
         match t | leaf(n) => Show/show(n) | node(f) => Show/show(f) end,
 }
-and Show(Forest) {
+
+satisfy Show(Forest) {
     show(f) =>
         match f
         | nil() => ""
@@ -1352,7 +1370,7 @@ pub let descending(values: List(Nat)) -> List(Nat) =>
 
 A witness whose body is `..` alone is derived: the compiler writes its body from the declaration of the type in its key. `satisfy Spell(Point) { .. }` derives one, and so does `satisfy (@A: Type, use Spell(A)) -> Spell(Tree(A)) { .. }` under a telescope; either may recurse with written witnesses. The dots are no entry — nothing stands beside them and they take no comma — so a body is written whole or derived whole. The signature is the author's, and registers, keys and meets the orphan and sealing rules as a written witness does. Why: [A witness body may be written by the compiler](design/surface/a-witness-body-may-be-written-by-the-compiler.md).
 
-`Spell`, `Eql`, `Eql/Lawful`, `Cmp`, `Ord`, `Ord/Lawful`, `Hash` and `Hash/Key` derive; every other concept refuses the form by name, and a written witness stays the norm. A derived `Eql/Lawful` proves its laws of the comparison a derivation writes, so it is derived beside an `Eql` that computes it, derived or written. A derived `Cmp` reads the `Ord` of its own key, which holds it, so the two are declared as one group, and a derived `Ord/Lawful` proves its laws of the order a derivation writes, beside an `Ord` that computes it. A derived `Hash/Key` proves its law of the order and the encoding a derivation writes, so it is derived beside a derived `Ord` and `Hash`, and its type keys a `Map` and fills a `Set`. `Eql`, `Eql/Lawful`, `Ord`, `Ord/Lawful` and `Hash/Key` compare two values, so each refuses a payload whose type reads an earlier one that the two need not share. They share one that an index of their type fixes.
+`Spell`, `Eql`, `Eql/Lawful`, `Cmp`, `Ord`, `Ord/Lawful`, `Hash` and `Hash/Key` derive; every other concept refuses the form by name, and a written witness stays the norm. A derived `Eql/Lawful` proves its laws of the comparison a derivation writes, so it is derived beside an `Eql` that computes it, derived or written. A derived `Cmp` reads the `Ord` of its own key, which holds it, so the two are one recursion, and a derived `Ord/Lawful` proves its laws of the order a derivation writes, beside an `Ord` that computes it. A derived `Hash/Key` proves its law of the order and the encoding a derivation writes, so it is derived beside a derived `Ord` and `Hash`, and its type keys a `Map` and fills a `Set`. `Eql`, `Eql/Lawful`, `Ord`, `Ord/Lawful` and `Hash/Key` compare two values, so each refuses a payload whose type reads an earlier one that the two need not share. They share one that an index of their type fixes.
 
 ```crs
 use /std/{Nat, Spell}
@@ -1387,7 +1405,8 @@ satisfy (@A: Type, use Eql(A), use Eql/Lawful(A)) -> Eql/Lawful(Tree(A)) {
 satisfy (@A: Type, use Ord(A)) -> Cmp(Tree(A)) {
     ..
 }
-and (@A: Type, use Ord(A)) -> Ord(Tree(A)) {
+
+satisfy (@A: Type, use Ord(A)) -> Ord(Tree(A)) {
     ..
 }
 
@@ -1635,4 +1654,3 @@ A bound the facts do not imply is refused, the report naming the facts it read a
 | `satisfy C(args) { .. }` | Derived witness — the compiler writes the body |
 | `satisfy (@A: Type, use C(A)) -> D(args) { ... }` | Witness under a telescope |
 | `use /std/{Nat}` / `use /std/*` / `use /{Name}` | Import a group, what a module exports, or a name of the compilation root |
-| `… and …` | [Recursive group](#recursive-groups) — `let`, `induct`, `struct`, `concept` or `satisfy` |

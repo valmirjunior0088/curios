@@ -371,12 +371,12 @@ fn a_definition_taken_from_the_cabinet_publishes_the_kept_structure_it_names() {
     assert!(cabinet.read().contains(&identity(&first, "made")));
 }
 
-/// Two members of a group that change names leave each term of the group as it was, and what read one by its name now reads the other: `same` was resolved at the `Eql` of `Nat`, which `T(0)` was, and is elaborated again at `Bool`'s, though the cabinet holds a candidate of it.
+/// Two members of a recursion that change names leave each term of the recursion as it was, and what read one by its name now reads the other: `same` was resolved at the `Eql` of `Nat`, which `T(0)` was, and is elaborated again at `Bool`'s, though the cabinet holds a candidate of it.
 #[test]
 fn a_candidate_that_read_a_member_that_changed_places_is_passed_over() {
     let source = |zero: &str, other: &str| {
         fill!(
-            "use /std/{Nat, Bool}\n\npub let ${zero}(n: Nat) -> Type => match n | 0 => Nat | k + 1 => ${other}(k) end\npub and ${other}(n: Nat) -> Type => match n | 0 => Bool | k + 1 => ${zero}(k) end;\n\npub let same(a: T(0), b: T(0)) -> Bool => a == b;\n",
+            "use /std/{Nat, Bool}\n\npub let ${zero}(n: Nat) -> Type => match n | 0 => Nat | k + 1 => ${other}(k) end;\n\npub let ${other}(n: Nat) -> Type => match n | 0 => Bool | k + 1 => ${zero}(k) end;\n\npub let same(a: T(0), b: T(0)) -> Bool => a == b;\n",
             zero,
             other
         )
@@ -402,7 +402,7 @@ fn a_candidate_that_read_a_member_that_changed_places_is_passed_over() {
 fn a_proof_over_a_member_that_changed_places_is_refused_as_a_whole_compile_refuses_it() {
     let source = |holds: &str, fails: &str| {
         fill!(
-            "use /std/{Nat, Bool, Eq}\n\npub let ${holds}(n: Nat) -> Bool => match n | 0 => true | k + 1 => ${fails}(k) end\npub and ${fails}(n: Nat) -> Bool => match n | 0 => false | k + 1 => ${holds}(k) end;\n\npub let proved: Eq()(even(0), true) = Eq/refl();\n",
+            "use /std/{Nat, Bool, Eq}\n\npub let ${holds}(n: Nat) -> Bool => match n | 0 => true | k + 1 => ${fails}(k) end;\n\npub let ${fails}(n: Nat) -> Bool => match n | 0 => false | k + 1 => ${holds}(k) end;\n\npub let proved: Eq()(even(0), true) = Eq/refl();\n",
             holds,
             fails
         )

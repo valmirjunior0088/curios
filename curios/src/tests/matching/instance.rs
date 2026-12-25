@@ -154,14 +154,14 @@ fn an_arms_goal_is_typed_wherever_it_is_written() {
             | false => True/qed()
             | true => True/qed()
             end;
+        let of(k: Nat) -> Nat =>
+            match k
+            | 0 =>
+                let x = h(Bool/not(true));
+                0
+            | m + 1 => of(m)
+            end;
         let used(n: Nat) -> Eq()(0, 0) =>
-            let of(k: Nat) -> Nat =>
-                match k
-                | 0 =>
-                    let x = h(Bool/not(true));
-                    0
-                | m + 1 => of(m)
-                end;
             let same: Eq()(of(n), of(n)) = Eq/refl();
             Eq/refl();
         /std/print("held")

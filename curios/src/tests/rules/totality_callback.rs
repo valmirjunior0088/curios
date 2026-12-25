@@ -33,6 +33,9 @@ fn a_callback_applied_by_any_route_at_a_value_not_below_is_not_graded_below() {
             | k + 1 => match k | 0 => h(k, f) | j + 1 => f(j) end
             end;
 
+        let go(f : (Nat) -> True, x : Nat, d : Nat) -> True =>
+            match d | 0 => f(x) | e + 1 => go(f, x, e) end;
+
         let spin(n : Nat) -> True => h(n, (c) => spin(c));
 
         /std/print("ok")
@@ -44,7 +47,7 @@ fn a_callback_applied_by_any_route_at_a_value_not_below_is_not_graded_below() {
         "| 0 => let g = f; g(n + 1)",
         "| 0 => let g = (x : Nat) => f(x); g(n + 1)",
         "| 0 => let g(x : Nat) -> True => f(x); g(n + 1)",
-        "| 0 => let go(x : Nat, d : Nat) -> True => match d | 0 => f(x) | e + 1 => go(x, e) end; go(n + 1, 1)",
+        "| 0 => go(f, n + 1, 1)",
         "| 0, (match f(n + 1) | qed() => true end) => True/qed() | 0 => True/qed()",
         "| 0 => (f, n + 1).0((f, n + 1).1)",
         "| 0 => match Box/hold(f) | hold(g) => g(n + 1) end",

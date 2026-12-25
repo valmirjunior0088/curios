@@ -57,8 +57,8 @@ fn a_garbled_tail_is_refused_where_the_compiler_refuses_it() {
 
 #[test]
 fn a_derived_witness_keeps_its_dots_on_a_line_of_their_own() {
-    // The derived block is always broken, alone and inside a mixed group, as a block of one entry is: the dots sit one level in, and take no comma since they are no entry.
-    let source = "use /std/{Nat, Bool, Spell, Equal}\n\nsatisfy Spell(Nat) {\n    ..\n}\n\nsatisfy Spell(Bool) {\n    ..\n}\nand Equal(Bool) {\n    eql = eql,\n    neq = xor,\n}\n";
+    // The derived block is always broken, as a block of one entry is: the dots sit one level in, and take no comma since they are no entry.
+    let source = "use /std/{Nat, Bool, Spell, Equal}\n\nsatisfy Spell(Nat) {\n    ..\n}\n\nsatisfy Equal(Bool) {\n    eql = eql,\n    neq = xor,\n}\n";
     assert_eq!(formatted(source), source);
     assert_eq!(formatted(&source.replace("{\n    ..\n}", "{ .. }")), source);
 }

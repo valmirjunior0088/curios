@@ -277,7 +277,7 @@ entry =
     );
 }
 
-/// A group binds its members in one `let … and …`, exactly as the surface declares mutually recursive definitions.
+/// A group binds its members in one `let … and …`.
 #[test]
 fn a_function_group_prints_as_one_and_chain() {
     let mut builder = Builder::new();

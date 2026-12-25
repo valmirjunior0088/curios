@@ -2,7 +2,7 @@
 
 // An identifier is a nonempty run of Unicode alphanumerics and `_` whose first is alphabetic or `_` (`curios_common::is_identifier`).
 const IDENTIFIER = /[\p{Alphabetic}_][\p{Alphabetic}\p{N}_]*/u;
-const CONTEXTUAL_WORDS = ["concept", "satisfy", "and", "test"];
+const CONTEXTUAL_WORDS = ["concept", "satisfy", "test"];
 const SORT_WORDS = ["Type", "Prop", "Sort"];
 
 // Higher binds tighter, every level left-associative (`op_precedence`, `curios-surface/src/parse/expr.rs`).

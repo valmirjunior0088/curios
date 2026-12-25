@@ -150,23 +150,23 @@ fn a_total_type_function_applied_to_a_partial_value_ties_no_knot() {
     .folding(|folded| folded.definition == global("/inf") && folded.through.is_none());
 }
 
-// The entrypoint's trailing expression is not a top-level item — lowering leaves it in `Module::body`. An obligation seeded only from `items` sees nothing here. The only items below are `Sink` and `consume`, and neither is partial; the offending `rec` lives entirely inside the final term. The control's local alias is `Sink({})`, which ties nothing.
+// The entrypoint's trailing expression is not a top-level item — lowering leaves it in `Module::body`. An obligation seeded only from `items` sees nothing here. The items below stand, `held` answering a record, which owes no termination; the offending proof lives entirely inside the final term. The control's `held` returns.
 #[test]
 fn the_entrypoint_expression_is_not_a_blind_spot() {
     control(
         r#"
-        induct Sink(A : Type) : pub Type
-        | sink(f : (A) -> /std/Bool/False)
-        end
+        struct Held : pub Type { p : /std/Bool/True }
+
+        let held(u : {}) -> Held => Held { p = /std/Bool/True/qed() };
 
         /std/print((() =>
-            let forge(x : (() => let Bad : Type = Sink({}); Bad)()) -> {} => ();
+            let _p : /std/Bool/True = held(()).p;
             "ok")()
         )
         "#,
         b"ok",
     )
-    .refused(&[("Sink({}); Bad", "Sink(Bad); Bad")])
+    .refused(&[("=> Held { p = /std/Bool/True/qed() };", "=> held(u);")])
     .by_elaborator_in("entry", |error| {
         matches!(error, curios_elab::Error::PartialInErasedPosition { .. })
     });
@@ -196,27 +196,6 @@ fn a_type_level_rec_through_an_arrow_is_diagnosed_not_aborted() {
         ),
     ])
     .by_elaborator_in("/Bad", |error| {
-        matches!(error, curios_elab::Error::PartialInErasedPosition { .. })
-    });
-}
-
-// The same shape as a *local* `rec`. `Item::Rec` and `Subterm::Rec` are separate elaboration paths, and each needs the local form. The control's arrow is out of the unit.
-#[test]
-fn a_local_type_level_rec_through_an_arrow_is_diagnosed_too() {
-    control(
-        r#"
-        /std/print((() =>
-            let forge(x : (() => let Bad : Prop = ({}) -> /std/Bool/False; Bad)()) -> {} => ();
-            "ok")()
-        )
-        "#,
-        b"ok",
-    )
-    .refused(&[(
-        "({}) -> /std/Bool/False; Bad",
-        "(Bad) -> /std/Bool/False; Bad",
-    )])
-    .by_elaborator_in("entry", |error| {
         matches!(error, curios_elab::Error::PartialInErasedPosition { .. })
     });
 }
@@ -440,9 +419,6 @@ fn a_proof_or_type_that_may_not_terminate_is_refused_wherever_it_stands() {
         pub let in_an_implicit: Nat = take(@spin(()).p);
         satisfy Lawful(Nat) { op(x) => x, law(_) => spin(()).p }
         pub let in_a_signature(_: Holds(decide(()))) -> Nat => 0;
-        pub let in_a_groups_tail: Nat = let h(u: {}) -> Box => Box { p = True/qed() }; let _: Claim = h(()).p; 0;
-        pub let in_a_type_in_a_groups_tail: Nat = let d(u: {}) -> Bool => true; let f(_: Holds(d(()))) -> Nat => 0; 0;
-        pub let in_a_lets_tail: Nat = let g: ({}) -> Box = (() => let h(u: {}) -> Box => Box { p = True/qed() }; h)(); let _: Claim = g(()).p; 0;
 
         /std/print(Nat/to_str(in_a_let + in_an_implicit + in_a_signature(True/qed())))
         "#,
@@ -450,11 +426,14 @@ fn a_proof_or_type_that_may_not_terminate_is_refused_wherever_it_stands() {
     )
     .refused(&[
         ("let Claim : Prop = True;", "let Claim : Prop = False;"),
-        ("let spin(u: {}) -> Box => Box { p = True/qed() };", "let spin(u: {}) -> Box => spin(u);"),
-        ("let decide(u: {}) -> Bool => true;", "let decide(u: {}) -> Bool => decide(u);"),
-        ("let h(u: {}) -> Box => Box { p = True/qed() }; let _", "let h(u: {}) -> Box => h(u); let _"),
-        ("let d(u: {}) -> Bool => true;", "let d(u: {}) -> Bool => d(u);"),
-        ("(() => let h(u: {}) -> Box => Box { p = True/qed() }; h)()", "(() => let h(u: {}) -> Box => h(u); h)()"),
+        (
+            "let spin(u: {}) -> Box => Box { p = True/qed() };",
+            "let spin(u: {}) -> Box => spin(u);",
+        ),
+        (
+            "let decide(u: {}) -> Bool => true;",
+            "let decide(u: {}) -> Bool => decide(u);",
+        ),
     ]);
 
     for at in [
@@ -481,62 +460,6 @@ fn a_proof_or_type_that_may_not_terminate_is_refused_wherever_it_stands() {
             matches!(error, curios_elab::Error::TypeMismatch { .. })
         })
         .folding(|folded| folded.definition == global("/decide") && folded.through.is_none());
-    // A member named in its group's tail, or a binding whose value holds a group named in the binding's tail, stands there by its label, which is read as what it stands for, so the position holds the group.
-    for (at, erased) in [
-        ("/in_a_groups_tail", Erased::Proof),
-        ("/in_a_type_in_a_groups_tail", Erased::Type),
-        ("/in_a_lets_tail", Erased::Proof),
-    ] {
-        refusals.by_elaborator_in(at, |error| {
-            matches!(
-                error,
-                curios_elab::Error::PartialInErasedPosition {
-                    erased: refused,
-                    followed,
-                    ..
-                } if *refused == erased && followed.offender.is_none()
-            )
-        });
-    }
-}
-
-// A group standing in a term of a declaration that leaves a sort binds none of its own: `loop` answers `A`, of which `a` is a value, a proof where the caller states `Prop`, and it does not descend. The elaborator owes a value at a sort left to a caller the termination a proof owes; the certifier reads the group at each assignment with `spin`, and at `Prop` it is a proof's recursion, which proof totality refuses `spin` for. `curios-cert`'s `recheck::assignment_tests` puts the same declaration to the certifier under this name. Rename both or neither. The control declares `spin` at `Type`, where a value's recursion owes nothing.
-#[test]
-fn a_group_inside_a_term_is_judged_at_every_assignment_of_its_declarations_sorts() {
-    control(
-        r#"
-        use /std/{Nat}
-        use /std/Bool/{True}
-
-        let spin(@A: Type, a: A, n: Nat) -> A =>
-            let loop(k: Nat) -> A => loop(k);
-            loop(n);
-
-        let boom = (n: Nat) => spin(0, n);
-
-        /std/print("")
-        "#,
-        b"",
-    )
-    .refused(&[
-        ("@A: Type", "@A: Sort"),
-        (
-            "let boom = (n: Nat) => spin(0, n);",
-            "let boom: True = spin(True/qed(), 0);",
-        ),
-    ])
-    .by_elaborator_in("/spin", |error| {
-        matches!(error, curios_elab::Error::PartialInErasedPosition { .. })
-    })
-    .by_certifier_in("/spin", |error| {
-        matches!(
-            error,
-            curios_cert::Error::NotTotal {
-                erased: Erased::Proof,
-                ..
-            }
-        )
-    });
 }
 
 // A match on data is taken by its scrutinee's value, a match reading nothing of its scrutinee being one that states the proposition it eliminates, so an arm its indices rule out, which the certifier types none of, is reached by no reduction over a call that never returns: the type and the proof that would read it are refused, while the elaborator types the arm a reader wrote. `curios_cert`'s `recheck::closed_computation_tests` puts the module to the certifier under this name. The control's call returns the case the arm names.
@@ -815,7 +738,7 @@ fn a_family_instantiated_at_a_loop_ties_no_knot() {
 
 // A loop carried into a type stays folded there, whatever carried it: an argument, a `let` or a record's field. Each control holds the loop to itself, which needs no unfolding; each refusal holds it to its own successor, which one unfolding makes of it and which no number is.
 #[test]
-fn a_local_loop_carried_into_a_type_stays_folded() {
+fn a_loop_carried_into_a_type_stays_folded() {
     let carried = control(
         r#"
         use /std/{Str, print}
@@ -835,11 +758,13 @@ fn a_local_loop_carried_into_a_type_stays_folded() {
         let bound_to(f: (u: N) -> N, _: Same(f)((v) => f(v))) -> Str => "b";
         let held(b: Box, _: Same(b.f)((u) => (b.f)(u))) -> Str => "c";
 
-        let argument: Str = handed((u) => let f(n: N) -> N => N/s(f(n)); f(u), Same/same());
+        let grow(n: N) -> N => N/s(grow(n));
+
+        let argument: Str = handed((u) => grow(u), Same/same());
         let bound: Str =
-            let loop = (u: N) => let f(n: N) -> N => N/s(f(n)); f(u);
+            let loop = (u: N) => grow(u);
             bound_to(loop, Same/same());
-        let field: Str = held(Box { f = (u) => let f(n: N) -> N => N/s(f(n)); f(u) }, Same/same());
+        let field: Str = held(Box { f = (u) => grow(u) }, Same/same());
 
         print(Str/concat(argument, Str/concat(bound, field)))
         "#,

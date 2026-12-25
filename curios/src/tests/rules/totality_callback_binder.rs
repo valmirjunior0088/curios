@@ -77,9 +77,9 @@ fn a_callback_applied_to_a_local_that_shadows_a_payload_is_graded_at_the_locals_
     });
 }
 
-// A callback applied inside a local recursive function is graded where the function is written, against the enclosing member's parameters: `go` applies `p` to the arm's payload `h`, which it captures, so `p` is applied below `l` however often `go` recurses. The refusal gives `go` a parameter that shadows the payload and calls it with the tree rebuilt around `l`; a nested member's parameter stands below nothing the enclosing member was handed, and read as the arm's `h` it would grade below `l`.
+// A callback handed on to a loop is graded by what the loop applies it to, against the parameters of the member that hands it: `go` applies `p` to its own `h`, at which `nested` hands it the arm's payload, so `p` is applied below `l` however often `go` recurses. The refusal hands `go` the tree rebuilt around `l` in the payload's place, which stands below nothing.
 #[test]
-fn a_callback_applied_to_a_nested_members_parameter_that_shadows_a_payload_is_graded_as_fresh() {
+fn a_callback_a_loop_applies_to_its_parameter_is_graded_by_what_the_loop_is_handed_there() {
     control(
         r#"
         use /std/{Nat, List, Bool}
@@ -89,10 +89,10 @@ fn a_callback_applied_to_a_nested_members_parameter_that_shadows_a_payload_is_gr
         let nested(l : List(Rose), p : (Rose) -> Bool) -> Bool =>
             match l
             | [] => false
-            | [h, ..t] =>
-                (() => let go(n : Nat) -> Bool => match n | 0 => p(h) | k + 1 => go(k) end; go(3))()
-                || nested(t, p)
+            | [h, ..t] => go(h, p, 3) || nested(t, p)
             end;
+        let go(h : Rose, p : (Rose) -> Bool, n : Nat) -> Bool =>
+            match n | 0 => p(h) | k + 1 => go(h, p, k) end;
         let has_one(t : Rose) -> Bool =>
             match t
             | node(label, children) => label == 1 || nested(children, (c) => has_one(c))
@@ -103,11 +103,7 @@ fn a_callback_applied_to_a_nested_members_parameter_that_shadows_a_payload_is_gr
         "#,
         b"ok",
     )
-    .refused(&[
-        ("go(n : Nat)", "go(h : Rose, n : Nat)"),
-        ("go(k)", "go(h, k)"),
-        ("go(3)", "go(Rose/node(1, l), 3)"),
-    ])
+    .refused(&[("go(h, p, 3)", "go(Rose/node(1, l), p, 3)")])
     .by_elaborator_in("/Oned", |error| {
         matches!(error, curios_elab::Error::PartialInErasedPosition { .. })
     })
@@ -648,13 +644,12 @@ fn a_callback_handed_inside_an_inner_group_stands_to_the_enclosing_members_param
 
         let has_zero(t : Rose) -> Bool =>
             match t
-            | node(label, children) =>
-                let scan(k : Nat) -> Bool =>
-                    match k
-                    | 0 => List/any(children, (c) => has_zero(c))
-                    | j + 1 => scan(j)
-                    end;
-                label == 0 || scan(1)
+            | node(label, children) => label == 0 || scan(label, children, 1)
+            end;
+        let scan(label : Nat, children : List(Rose), k : Nat) -> Bool =>
+            match k
+            | 0 => List/any(children, (c) => has_zero(c))
+            | j + 1 => scan(label, children, j)
             end;
 
         let Zeroed(t : Rose) -> /std/Bool/True =>
@@ -662,13 +657,12 @@ fn a_callback_handed_inside_an_inner_group_stands_to_the_enclosing_members_param
 
         let bare(t : Rose) -> Bool =>
             match t
-            | node(label, children) =>
-                let scan(k : Nat) -> Bool =>
-                    match k
-                    | 0 => List/any(children, bare)
-                    | j + 1 => scan(j)
-                    end;
-                label == 0 || scan(1)
+            | node(label, children) => label == 0 || scan_bare(label, children, 1)
+            end;
+        let scan_bare(label : Nat, children : List(Rose), k : Nat) -> Bool =>
+            match k
+            | 0 => List/any(children, bare)
+            | j + 1 => scan_bare(label, children, j)
             end;
 
         let Bare(t : Rose) -> /std/Bool/True =>

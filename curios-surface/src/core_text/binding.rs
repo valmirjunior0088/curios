@@ -9,7 +9,7 @@ use {
     },
     crate::{
         CoreText, DecoratorField, Frame, Label, LetBinding, LetGroup, LetSignature, Pattern,
-        Printable, Rendered, Slot, WordAt, label_terms, sub,
+        Printable, Rendered, Slot, label_terms, sub,
     },
     curios_core::{Free, Let, Many, Rec, RecGroup, RecMember, Scope, Subterm, Term},
 };
@@ -22,7 +22,6 @@ fn binding<D: Rendered>(
     body: crate::Term<D>,
 ) -> LetBinding<D> {
     LetBinding {
-        word: WordAt::default(),
         binder: Slot::of(core, word.map(Label::from)).into(),
         signature: LetSignature::Name {
             type_: D::stated(type_),

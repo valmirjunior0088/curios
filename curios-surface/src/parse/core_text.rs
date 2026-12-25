@@ -4,11 +4,10 @@
 
 use {
     super::{
-        Grammar, parse_and_head, parse_atomic_term, parse_block_str, parse_concept_member,
-        parse_file_head, parse_foreign_member, parse_identifier_raw, parse_keyword, parse_label,
-        parse_let_member, parse_line_str, parse_literal, parse_name, parse_sort,
-        parse_struct_member, parse_term, parse_terminator, parse_test_member,
-        parse_top_induct_body, with_span,
+        Grammar, parse_atomic_term, parse_block_str, parse_concept_member, parse_file_head,
+        parse_foreign_member, parse_identifier_raw, parse_keyword, parse_label, parse_let_member,
+        parse_line_str, parse_literal, parse_name, parse_sort, parse_struct_member, parse_term,
+        parse_terminator, parse_test_member, parse_top_induct_body, with_span,
     },
     crate::{
         CoreEntry, CoreFile, CoreForm, CoreHead, CoreIntrinsic, CoreItem, CoreNominals, CoreText,
@@ -27,6 +26,8 @@ use {
 
 impl Grammar for CoreText {
     const NAMES_WITNESSES: bool = true;
+
+    const JOINS: bool = true;
 
     fn parse_form<'a>(state: ParserState<'a>) -> Parsed<'a, Term<CoreText>> {
         parse_decorated(state)
@@ -499,11 +500,18 @@ fn parse_core_item<'a>(state: ParserState<'a>) -> Parsed<'a, CoreItem> {
         .parse(state)
 }
 
+/// What the decorator of a group's later member states, read past the `and` after it.
+fn parse_joined<'a>(state: ParserState<'a>) -> Parsed<'a, Vec<DecoratorField>> {
+    CoreText::parse_fields
+        .and_drop(parse_keyword(Keyword::And))
+        .parse(state)
+}
+
 /// A group of definitions from its first, read past its `let`: each later one after its decorator and `and`, by its name alone, then the `;` the last owes.
 fn parse_lets<'a>(fields: Vec<DecoratorField>) -> impl Parser<'a, Vec<TopLet<CoreText>>> {
     parse_let_member(None, fields, false)
         .and(many0(|| {
-            parse_and_head::<CoreText>.flat_map(|head| parse_let_member(None, head.fields, false))
+            parse_joined.flat_map(|fields| parse_let_member(None, fields, false))
         }))
         .and_drop(parse_terminator("a `let`"))
         .and_drop(parse_whitespace)
@@ -518,9 +526,7 @@ fn parse_nominals<'a, T: 'a>(
 ) -> impl Parser<'a, Vec<T>> {
     form(fields)
         .and(many0(move || {
-            parse_and_head::<CoreText>
-                .and_drop(parse_keyword(keyword))
-                .flat_map(move |head| form(head.fields))
+            parse_joined.and_drop(parse_keyword(keyword)).flat_map(form)
         }))
         .map(|(first, rest)| std::iter::once(first).chain(rest).collect())
 }

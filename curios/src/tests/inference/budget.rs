@@ -4,26 +4,6 @@
 
 use {crate::test_support::*, curios_core::DEFAULT_BUDGET};
 
-// A `rec` that never reduces (`go : Bool = go`) forces forever when demanded in type position — same infinite-spin behavior as a top-level `rec` — so a step budget stops it with an error rather than hanging.
-#[test]
-fn nonproductive_inner_rec_in_type_position_exhausts_its_budget() {
-    let source = r#"
-        use /std/{Bool}
-        let spin : Bool =
-            let go : Bool = go;
-            go;
-        let bad : Type =
-            match spin
-            | true => {}
-            | false => {}
-            end;
-        let x : bad = ();
-        0
-        "#;
-
-    error(source);
-}
-
 /// A budget too small to finish a literal-depth chain refuses loudly rather than spinning. The chain is a `rec` over a packed accumulator called at a *literal* depth and scrutinised by a comparison under a `match`: each unfolding substitutes the accumulator into two positions, so reduction results are linear DAGs with exponential tree expansions. `Term::any_metavar` visits a shared subterm once, which keeps `Context::reduce`'s cache-write gate from re-paying the full expansion uncharged by the budget — pinned structurally by curios-core's `any_metavar_visits_a_shared_subterm_once` and end to end by the sibling test below. What this test pins is that a guard's settlement re-raises the declaration's exhaustion rather than absorbing it as an entry with no reduced spelling, which would let elaboration continue at zero budget.
 #[test]
 fn a_literal_depth_packed_recursion_refuses_within_a_small_budget() {

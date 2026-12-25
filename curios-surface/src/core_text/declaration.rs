@@ -163,7 +163,6 @@ pub fn family_declared<T: Printable, D: Rendered>(
         .collect::<Vec<_>>();
 
     TopInduct {
-        word: WordAt::default(),
         doc: None,
         core: head_of(name),
         vis_pub: false,
@@ -234,7 +233,6 @@ impl<D: Rendered> RecordWritten<D> {
     /// The record as a `struct` declaration of `name`.
     pub fn structure(self, name: &Global) -> TopStruct<D> {
         TopStruct {
-            word: WordAt::default(),
             doc: None,
             core: head_of(name),
             vis_pub: false,

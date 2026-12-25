@@ -334,17 +334,17 @@ fn a_record_holding_itself_through_a_recursive_function_of_types_is_refused() {
     }
 }
 
-// **A record that holds itself through a local recursion in a field's type is refused where it is declared.** The field's type forces to the block kept whole, its tail a match stuck on `n` whose arms answer `S(n)` and a call of `R`, which answers `S(n)` again: the walk reads the block by its tail, so the path reaches `S`. The control holds itself through `Option` in each arm, and stands.
+// **A record that holds itself through a match beside a recursion's call is refused where it is declared.** The field's type is a match stuck on `n` whose arms answer `S(n)` and a call of `R`, which answers `S(n)` again: the walk reads each arm, so the path reaches `S` by either. The control holds itself through `Option` in each arm, and stands.
 #[test]
-fn a_record_holding_itself_through_a_local_recursion_of_types_is_refused() {
+fn a_record_holding_itself_through_a_stuck_match_and_a_recursion_is_refused() {
     control(
         r#"
         use /std/{Nat, Option}
 
+        let R(X: Type, k: Nat) -> Type => match k | 0 => Option(X) | _ => {Nat, R(X, k - 1)} end;
+
         struct S(n: Nat): Type {
-            next: (() =>
-                let R(k: Nat) -> Type => match k | 0 => Option(S(n)) | _ => {Nat, R(k - 1)} end;
-                match n | 0 => Option(S(n)) | _ => {Nat, R(n)} end)(),
+            next: match n | 0 => Option(S(n)) | _ => {Nat, R(S(n), n)} end,
         }
 
         /std/print("ok")
@@ -352,28 +352,22 @@ fn a_record_holding_itself_through_a_local_recursion_of_types_is_refused() {
         b"ok",
     )
     .refused(&[
-        (
-            "| 0 => Option(S(n)) | _ => {Nat, R(k - 1)}",
-            "| 0 => S(n) | _ => {Nat, R(k - 1)}",
-        ),
-        (
-            "| 0 => Option(S(n)) | _ => {Nat, R(n)}",
-            "| 0 => S(n) | _ => {Nat, R(n)}",
-        ),
+        ("| 0 => Option(X)", "| 0 => X"),
+        ("| 0 => Option(S(n))", "| 0 => S(n)"),
     ])
     .by_elaborator_in("/S", |error| matches!(error, Error::HoldsItself { .. }));
 }
 
-// **A record that holds itself through a parameter around a local recursion is refused where it is declared.** `S`'s field is a call of `R`, which answers `S`'s parameter and takes none for it, so what `R`'s body holds is a binder around its group: `T`, handing `S` itself there, has a field of an `S(T, 3)` be a `T`, as it has where `R` stands at the top level and is handed `X`. It is refused at every argument, `S(T, 0)` too, whose values would end where `R` answers `{}` at nought, and through a recursion that leads back to the one around it, `Out`'s parameter being held by `In`. Each control holds the parameter through `Option`, and stands. `curios-cert`'s `recheck::positivity_tests` puts the first records to the certifier under this name.
+// **A record that holds itself through a parameter a recursion hands on is refused where it is declared.** `S`'s field is a call of `R`, which answers the parameter `S` hands it, so `T`, handing `S` itself there, has a field of an `S(T, 3)` be a `T`. It is refused at every argument, `S(T, 0)` too, whose values would end where `R` answers `{}` at nought, and through a recursion that leads back to another, `Out`'s parameter being held by `In`. Each control holds the parameter through `Option`, and stands.
 #[test]
-fn a_record_holding_itself_through_a_parameter_around_a_local_recursion_is_refused() {
+fn a_record_holding_itself_through_a_parameter_a_recursion_hands_on_is_refused() {
     let nearest = control(
         r#"
         use /std/{Nat, Option}
 
-        struct S(X: Type, n: Nat): Type {
-            f: (() => let R(k: Nat) -> Type => match k | 0 => Option(X) | j + 1 => {Nat, R(j)} end; R(n))(),
-        }
+        let R(X: Type, k: Nat) -> Type => match k | 0 => Option(X) | j + 1 => {Nat, R(X, j)} end;
+
+        struct S(X: Type, n: Nat): Type { f: R(X, n) }
 
         struct T: Type { s: S(T, 3) }
 
@@ -385,15 +379,18 @@ fn a_record_holding_itself_through_a_parameter_around_a_local_recursion_is_refus
         r#"
         use /std/{Nat, Option}
 
-        struct S(X: Type, n: Nat): Type {
-            f: (() =>
-                let Out(Y: Type, k: Nat) -> Type =>
-                    match k
-                    | 0 => Nat
-                    | j + 1 => (() => let In(i: Nat) -> Type => match i | 0 => Option(Y) | h + 1 => {Out(Y, j), In(h)} end; In(j))()
-                    end;
-                Out(X, n))(),
-        }
+        let Out(Y: Type, k: Nat) -> Type =>
+            match k
+            | 0 => Nat
+            | j + 1 => In(Y, j, j)
+            end;
+        let In(Y: Type, j: Nat, i: Nat) -> Type =>
+            match i
+            | 0 => Option(Y)
+            | h + 1 => {Out(Y, j), In(Y, j, h)}
+            end;
+
+        struct S(X: Type, n: Nat): Type { f: Out(X, n) }
 
         struct T: Type { s: S(T, 3) }
 
@@ -406,8 +403,8 @@ fn a_record_holding_itself_through_a_parameter_around_a_local_recursion_is_refus
         nearest.refused(&[("| 0 => Option(X)", "| 0 => X")]),
         nearest.refused(&[
             (
-                "| 0 => Option(X) | j + 1 => {Nat, R(j)}",
-                "| 0 => {} | j + 1 => {X, R(j)}",
+                "| 0 => Option(X) | j + 1 => {Nat, R(X, j)}",
+                "| 0 => {} | j + 1 => {X, R(X, j)}",
             ),
             ("S(T, 3)", "S(T, 0)"),
         ]),
@@ -417,24 +414,20 @@ fn a_record_holding_itself_through_a_parameter_around_a_local_recursion_is_refus
     }
 }
 
-// **Whether a record holds itself does not follow the order its group is read in.** `B` and the record beside it each write the recursion that answers `B`, and two recursions written alike are one: what it reaches is said of it and not of the record it was first met in, so `B` is refused under its own field whether the other is named before it or after. The control's own recursion answers `Option(B)`, and stands. `curios-cert`'s `recheck::positivity_tests` puts the same records to the certifier under this name.
+// **Whether a record holds itself does not follow the order its group is read in.** `B` and the record beside it each hold a call of `R` that answers `B`: what the call reaches is said of it and not of the record it was first met in, so `B` is refused under its own field whether the other is named before it or after. The control's own call answers `Option(B)`, and stands.
 #[test]
-fn a_record_holding_itself_through_a_recursion_another_record_wrote_is_refused() {
+fn a_record_holding_itself_through_a_call_another_record_holds_is_refused() {
     for (other, first) in [("A", "/A"), ("Z", "/B")] {
         control(
             &fill!(
                 r#"
                 use /std/{Nat, Option}
 
-                struct ${other}: Type {
-                    n: Nat,
-                    f: (() => let R(k: Nat) -> Type => match k | 0 => B | j + 1 => R(j) end; R(n))(),
-                }
-                struct B: Type {
-                    n: Nat,
-                    back: Option(${other}),
-                    g: (() => let R(k: Nat) -> Type => match k | 0 => Option(B) | j + 1 => R(j) end; R(n))(),
-                }
+                let R(X: Type, k: Nat) -> Type => match k | 0 => X | j + 1 => R(X, j) end;
+
+                struct ${other}: Type { n: Nat, f: R(B, n) }
+
+                struct B: Type { n: Nat, back: Option(${other}), g: R(Option(B), n) }
 
                 /std/print("ok")
                 "#,
@@ -442,7 +435,7 @@ fn a_record_holding_itself_through_a_recursion_another_record_wrote_is_refused()
             ),
             b"ok",
         )
-        .refused(&[("| 0 => Option(B)", "| 0 => B")])
+        .refused(&[("g: R(Option(B), n)", "g: R(B, n)")])
         // Raised in the recursion of the two, which goes by its first in the order of names, and of `B`.
         .by_elaborator_in(
             first,
@@ -451,72 +444,76 @@ fn a_record_holding_itself_through_a_recursion_another_record_wrote_is_refused()
     }
 }
 
-// **A record that holds one member of a recursion is read by that member.** `R2` answers `R1` under `Option` alone, which ends the path, so `B` holding a call of `R2` holds nothing of what `R1` answers, `B` itself among it, and stands, as it does where the two stand at the top level. Holding a call of `R1`, it is refused. `curios-cert`'s `recheck::positivity_tests` puts the same records to the certifier under this name.
+// **A record that holds one member of a recursion is read by that member.** `R2` answers `R1` under `Option` alone, which ends the path, so `B` holding a call of `R2` holds nothing of what `R1` answers, `B` itself among it, and stands. Holding a call of `R1`, it is refused.
 #[test]
 fn a_record_holding_one_member_of_a_recursion_is_read_by_that_member() {
     control(
         r#"
         use /std/{Nat, Option}
 
-        struct B: Type {
-            n: Nat,
-            g: (() =>
-                let R1(k: Nat) -> Type => match k | 0 => {} | j + 1 => {B, R2(j)} end
-                and R2(k: Nat) -> Type => match k | 0 => {} | j + 1 => Option(R1(j)) end;
-                R2(n))(),
-        }
+        let R1(X: Type, k: Nat) -> Type => match k | 0 => {} | j + 1 => {X, R2(X, j)} end;
+        let R2(X: Type, k: Nat) -> Type => match k | 0 => {} | j + 1 => Option(R1(X, j)) end;
+
+        struct B: Type { n: Nat, g: R2(B, n) }
 
         /std/print("ok")
         "#,
         b"ok",
     )
-    .refused(&[("R2(n)", "R1(n)")])
+    .refused(&[("g: R2(B, n)", "g: R1(B, n)")])
     .by_elaborator_in("/B", |error| matches!(error, Error::HoldsItself { .. }));
 }
 
-// **Records that each name every other are judged together.** Each of twenty holds a call of `R2`, which answers `R1` under `Option` alone, and `R1`, which no record calls, answers the nineteen others at the record's own parameter: each record's climb leads into every other's, and one is climbed again only where what is known of another rose, not once inside each climb of each other, so they stand and are judged at once. Holding calls of `R1`, they are refused, and so where a recursion written inside `R1` answers the others and leads back to it. `curios-cert`'s `recheck::positivity_tests` puts the same records to the certifier under this name, the last held through `R2` among them.
+// **Records that each name every other are judged together.** Each of twenty hands the nineteen others, at the record's own parameter, to `R2`, which answers `R1` under `Option` alone, `R1` answering what it is handed: each record's climb leads into every other's, and one is climbed again only where what is known of another rose, not once inside each climb of each other, so they stand and are judged at once. Holding calls of `R1`, they are refused, and so holding calls of `N1`, which answers what it is handed through a recursion that leads back to it.
 #[test]
 fn records_that_each_name_every_other_are_judged_together() {
-    let record = |own: usize, held: &str, answered: &str| {
+    let record = |own: usize, held: &str| {
         let others = (0..20)
             .filter(|other| *other != own)
-            .map(|other| fill!("S${other}(X), ", other))
-            .collect::<String>();
-        let answered = fill!(answered, others);
+            .map(|other| fill!("S${other}(X)", other))
+            .collect::<Vec<_>>()
+            .join(", ");
         fill!(
-            "S${own}(X: Type): Type { n: Nat, g: (() => let R1(k: Nat) -> Type => match k | 0 => {} | j + 1 => ${answered} end and R2(k: Nat) -> Type => match k | 0 => {} | j + 1 => Option(R1(j)) end; ${held}(n))() }",
+            "struct S${own}(X: Type): Type { n: Nat, g: ${held}({${others}}, n) }",
             own,
-            answered,
             held,
+            others
         )
     };
-    let direct = "{${others}R2(j)}";
-    let nested = "(() => let H(m: Nat) -> Type => match m | 0 => {} | l + 1 => {${others}R1(j), H(l)} end; H(j))()";
+    let records = |held: &str| {
+        (0..20)
+            .map(|own| record(own, held))
+            .collect::<Vec<_>>()
+            .join("\n")
+    };
 
-    let accepted = (0..20)
-        .map(|own| record(own, "R2", direct))
-        .collect::<Vec<_>>();
-    let records = accepted.join("\nand ");
+    let accepted = records("R2");
     let control = control(
         &fill!(
-            "use /std/{Nat, Option}\n\nstruct ${records}\n\n/std/print(\"ok\")\n",
-            records
+            r#"
+            use /std/{Nat, Option}
+
+            let R1(X: Type, k: Nat) -> Type => match k | 0 => {} | j + 1 => {X, R2(X, j)} end;
+            let R2(X: Type, k: Nat) -> Type => match k | 0 => {} | j + 1 => Option(R1(X, j)) end;
+            let N1(X: Type, k: Nat) -> Type => match k | 0 => {} | j + 1 => N2(X, j, j) end;
+            let N2(X: Type, j: Nat, m: Nat) -> Type =>
+                match m | 0 => {} | l + 1 => {X, N1(X, j), N2(X, j, l)} end;
+
+            ${accepted}
+
+            /std/print("ok")
+            "#,
+            accepted
         ),
         b"ok",
     );
-    for answered in [direct, nested] {
-        let refused = (0..20)
-            .map(|own| record(own, "R1", answered))
-            .collect::<Vec<_>>();
-        let edits = accepted
-            .iter()
-            .zip(&refused)
-            .map(|(accepted, refused)| (accepted.as_str(), refused.as_str()))
-            .collect::<Vec<_>>();
-        control.refused(&edits).by_elaborator_in(
-            "/S0",
-            |error| matches!(error, Error::HoldsItself { name, .. } if *name == global("/S0")),
-        );
+    for held in ["R1", "N1"] {
+        control
+            .refused(&[(accepted.as_str(), records(held).as_str())])
+            .by_elaborator_in(
+                "/S0",
+                |error| matches!(error, Error::HoldsItself { name, .. } if *name == global("/S0")),
+            );
     }
 }
 

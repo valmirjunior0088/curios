@@ -4,9 +4,9 @@ use {
         PAYLOAD_TAKES_NO_USE, STRUCT_FIELD_TAKES_NO_USE, members, name_from_segments,
         parse_apply_argument, parse_declared_member, parse_field_equals, parse_field_member,
         parse_func_pattern_param, parse_func_sugar_param, parse_func_type_param, parse_identifier,
-        parse_keyword, parse_keyword_at, parse_let_signature, parse_literal, parse_mark,
-        parse_name, parse_named_member, parse_named_premise, parse_prop, parse_segments,
-        parse_terminator, parse_type, parse_written_word, raised, sugar,
+        parse_keyword, parse_let_signature, parse_literal, parse_mark, parse_name,
+        parse_named_member, parse_named_premise, parse_prop, parse_segments, parse_terminator,
+        parse_type, parse_written_word, raised, sugar,
     },
     crate::{
         Binder, CasePayloadParam, ConceptField, DOC_BEFORE_NOTHING, Dialect, Doc, FuncTypeParam,
@@ -14,7 +14,7 @@ use {
         TopConcept, TopForeign, TopInduct, TopItem, TopLet, TopMod, TopStruct, TopTest, TopUse,
         TopWitness, UseGroup, WitnessField, WordAt, into_module, left_open, one_of, parse_body,
         parse_declared_label, parse_doc, parse_identifier_raw, parse_term, parse_whitespace,
-        parse_whitespace_past_broken, places_in_module, reserved_keyword, text_after, word_after,
+        parse_whitespace_past_broken, places_in_module, reserved_keyword, text_after,
     },
     curios_abi::{NEVER, WireLeaf, WireResults, WireReturn, WireSignature, WireType},
     curios_common::{Keyword, Plicity, Span, is_reserved, recurse},
@@ -23,7 +23,6 @@ use {
         fail, fail_at, fail_from, look_ahead, many0, mark, not_ahead, pure, raise, recover_until,
         refusal, sep_by0_trailing, sep_by1_trailing, spanned, tagging, take_eof, take_exact,
     },
-    std::iter,
 };
 
 pub fn parse_pub<'a>(state: ParserState<'a>) -> Parsed<'a, bool> {
@@ -45,54 +44,6 @@ const DOC_BEFORE_TEST: &[&str] = &[
     "a documentation comment cannot precede `test`",
     "a test is not part of the interface",
 ];
-
-/// The head of a later member of an `and` group, as [`parse_and_head`] reads it: its documentation comment, what Curios/Core's decorator states, its `pub`, and where the `and` was read.
-pub struct AndHead<F> {
-    pub doc: Option<Doc>,
-    pub fields: F,
-    pub vis_pub: bool,
-    pub word: Span,
-}
-
-/// The head of a later member of an `and` group: its documentation comment, its `pub`, and the `and` itself.
-///
-/// Recoverable when there is no documentation, since the absence of `and` is how a group ends. With one, the keyword after the block — past a `pub` — decides: `and` makes it this group's next member, so a failure past it is the diagnosis; another word makes it the next item's, so the group ends recoverably and the item loop reads the block again; anything else is nothing the block may document.
-pub fn parse_and_head<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, AndHead<D::Fields>> {
-    parse_doc
-        .flat_map(|doc| {
-            let head = D::parse_fields
-                .and(parse_pub)
-                .and(parse_keyword_at(Keyword::And));
-            let Some(doc) = doc else {
-                return head
-                    .map(|((fields, vis_pub), word)| AndHead {
-                        doc: None,
-                        fields,
-                        vis_pub,
-                        word,
-                    })
-                    .boxed();
-            };
-
-            let word = word_after(&doc);
-            match Keyword::read(word) {
-                Some(Keyword::And) => head
-                    .map_err(DOC_BEFORE_NOTHING)
-                    .map(move |((fields, vis_pub), word)| AndHead {
-                        doc: Some(doc.clone()),
-                        fields,
-                        vis_pub,
-                        word,
-                    })
-                    .boxed(),
-                Some(Keyword::End) => commit(fail(DOC_BEFORE_NOTHING)).boxed(),
-                None if word.is_empty() => commit(fail(DOC_BEFORE_NOTHING)).boxed(),
-                // Recoverable: another word hands the block to the next item, which reads it again.
-                _ => fail(DOC_BEFORE_NOTHING).boxed(),
-            }
-        })
-        .parse(state)
-}
 
 /// `parser`, refused with the documentation diagnosis when `doc` is present and the parser fails — for a member's head token, whose absence after a documentation comment is exactly that mistake.
 fn documented<'a, T: 'a>(doc: &Option<Doc>, parser: impl Parser<'a, T> + 'a) -> Boxed<'a, T> {
@@ -148,14 +99,13 @@ pub fn parse_test_member<'a, D: Grammar>(fields: D::Fields) -> impl Parser<'a, T
     }
 }
 
-/// One member of a `let` group past its word, or past the `and` of a later one: its name and its signature.
+/// A `let` past its word, or in Curios/Core past the `and` of a group's later member: its name and its signature.
 pub fn parse_let_member<'a, D: Grammar>(
     doc: Option<Doc>,
     fields: D::Fields,
     vis_pub: bool,
 ) -> impl Parser<'a, TopLet<D>> {
     D::declaring(fields, parse_let_signature::<D>).map(move |((core, label), signature)| TopLet {
-        word: WordAt::default(),
         doc: doc.clone(),
         core,
         vis_pub,
@@ -164,33 +114,20 @@ pub fn parse_let_member<'a, D: Grammar>(
     })
 }
 
-// A top-level `let` item: one definition, or the group `let f … and g …;`. Each member takes its own `pub` — before `let` for the first, before `and` for each later one — and one `;` terminates the whole item.
+// A top-level `let` item, closed by its `;`.
 pub fn parse_top_let<'a>(doc: Option<Doc>, vis_pub: bool) -> impl Parser<'a, TopItem> {
     move |state: ParserState<'a>| {
         parse_let_member::<Program>(doc.clone(), (), vis_pub)
-            .flat_map(move |first| {
-                // The item declares what its head declared: a failure anywhere after the first member — a later member, the `;` — is named for the first, whatever a later member's own tag said.
-                let tag = first.label.to_string();
+            .flat_map(|item| {
+                // The item declares what its head declared, so the `;` it owes is named for that.
+                let tag = item.label.to_string();
                 tagging(
                     Some(tag),
-                    many0(move || {
-                        parse_and_head::<Program>.flat_map(move |head| {
-                            commit(parse_let_member::<Program>(head.doc, (), head.vis_pub)).map(
-                                move |member| TopLet {
-                                    word: WordAt::at(head.word.clone()),
-                                    ..member
-                                },
-                            )
-                        })
-                    })
-                    // Committed for the body's reason: a first member read to the end of its body is a declaration and nothing else, the local reading being the same text failing the same way, so the `;` it owes is the item's own to report and the loop recovers past it.
-                    .and_drop(commit(
-                        parse_terminator("a `let`").and_drop(parse_whitespace),
-                    )),
+                    // Committed for the body's reason: a definition read to the end of its body is a declaration and nothing else, the local reading being the same text failing the same way, so the `;` it owes is the item's own to report and the loop recovers past it.
+                    commit(parse_terminator("a `let`").and_drop(parse_whitespace)),
                 )
-                .map(move |rest| (first, rest))
+                .map(move |()| item.clone())
             })
-            .map(|(first, rest)| iter::once(first).chain(rest).collect())
             .map(TopItem::Let)
             .parse(state)
     }
@@ -627,15 +564,11 @@ const CASE_STATES_ITS_PAYLOAD: &[&str] = &[
 pub fn parse_top_induct_case<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, TopCase<D>> {
     parse_doc
         .flat_map(|doc| {
-            // As `parse_and_head` decides: a bar makes the block this case's, `and` or `pub` hand it to the group's next member, and anything else is nothing it may document.
+            // A bar makes the block this case's, and anything else is nothing it may document.
             let bar = match &doc {
                 None => parse_literal("|").boxed(),
                 Some(doc) if text_after(doc).starts_with('|') => {
                     parse_literal("|").map_err(DOC_BEFORE_NOTHING).boxed()
-                }
-                // Recoverable: `and` hands the block to the group's next member, which reads it again.
-                Some(doc) if Keyword::read(word_after(doc)) == Some(Keyword::And) => {
-                    fail(DOC_BEFORE_NOTHING).boxed()
                 }
                 Some(_) => commit(fail(DOC_BEFORE_NOTHING)).boxed(),
             };
@@ -795,7 +728,6 @@ pub fn parse_top_induct_body<'a, D: Grammar>(
                 }
 
                 pure(TopInduct {
-                    word: WordAt::default(),
                     doc: doc.clone(),
                     core,
                     vis_pub,
@@ -816,26 +748,12 @@ pub fn parse_top_induct_body<'a, D: Grammar>(
 pub fn parse_top_induct<'a>(doc: Option<Doc>, vis_pub: bool) -> impl Parser<'a, TopItem> {
     move |state: ParserState<'a>| {
         parse_top_induct_body::<Program>(doc.clone(), (), vis_pub)
-            .flat_map(|first| {
-                // Named for the head's family, as a `let` group is for its first member — the `end` included.
-                let tag = first.label.to_string();
-                tagging(
-                    Some(tag),
-                    many0(|| {
-                        parse_and_head::<Program>.flat_map(|head| {
-                            parse_top_induct_body::<Program>(head.doc, (), head.vis_pub).map(
-                                move |member| TopInduct {
-                                    word: WordAt::at(head.word.clone()),
-                                    ..member
-                                },
-                            )
-                        })
-                    })
-                    .and_drop(parse_keyword(Keyword::End)),
-                )
-                .map(move |rest| (first, rest))
+            .flat_map(|item| {
+                // Named for the family, the `end` included.
+                let tag = item.label.to_string();
+                tagging(Some(tag), parse_keyword(Keyword::End)).map(move |()| item.clone())
             })
-            .map(|(first, rest)| TopItem::Induct(iter::once(first).chain(rest).collect()))
+            .map(TopItem::Induct)
             .parse(state)
     }
 }
@@ -886,7 +804,7 @@ const CONCEPT_STATES_ITS_SORT: &[&str] = &[
     "write `concept Shape(A: Type): Type { … }`",
 ];
 
-// One structure of a `struct` item, after its `pub` and keyword: the name, the parameters, the result sort with its own `pub`, and the fields.
+// A structure, after its `pub` and keyword: the name, the parameters, the result sort with its own `pub`, and the fields.
 pub fn parse_struct_member<'a, D: Grammar>(
     doc: Option<Doc>,
     fields: D::Fields,
@@ -908,7 +826,6 @@ pub fn parse_struct_member<'a, D: Grammar>(
         )
         .map(
             move |((core, label), ((params, (rep_pub, result_sort)), members))| TopStruct {
-                word: WordAt::default(),
                 doc: doc.clone(),
                 core,
                 vis_pub,
@@ -923,31 +840,9 @@ pub fn parse_struct_member<'a, D: Grammar>(
     }
 }
 
-// A `struct` item: one structure, or a `struct A … and B …` group whose fields name one another. Each member takes its own `pub`, before `struct` for the first and before `and` for the rest.
+// A `struct` item, closed by its brace.
 pub fn parse_top_struct<'a>(doc: Option<Doc>, vis_pub: bool) -> impl Parser<'a, TopItem> {
-    move |state: ParserState<'a>| {
-        parse_struct_member::<Program>(doc.clone(), (), vis_pub)
-            .flat_map(|first| {
-                let tag = first.label.to_string();
-                tagging(
-                    Some(tag),
-                    many0(|| {
-                        parse_and_head::<Program>.flat_map(|head| {
-                            parse_struct_member::<Program>(head.doc, (), head.vis_pub).map(
-                                move |member| TopStruct {
-                                    word: WordAt::at(head.word.clone()),
-                                    ..member
-                                },
-                            )
-                        })
-                    }),
-                )
-                .map(move |rest| (first, rest))
-            })
-            .map(|(first, rest)| iter::once(first).chain(rest).collect())
-            .map(TopItem::Struct)
-            .parse(state)
-    }
+    parse_struct_member::<Program>(doc, (), vis_pub).map(TopItem::Struct)
 }
 
 // A concept field: `label : term`, the signature sugar `label(params) -> term` — kept as written in the AST node (`func_params`); `into_core` undoes the sugar (mirroring top-level `let`'s function sugar) — or `use Concept(args)`, a superclass edge, whose type must be a concept application, checked at lowering. A method takes no mark.
@@ -1013,7 +908,7 @@ pub fn parse_concept_field<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a,
         .parse(state)
 }
 
-// One concept of a `concept` item, after its `pub` and keyword — the struct member's shape with concept fields.
+// A concept, after its `pub` and keyword — the struct member's shape with concept fields.
 //
 // Like `test`, `concept` stays a contextual word everywhere else, and the label is how far that reaches: `concept Name` is two names in a row and so no term at all, so past the label the rest commits and reports its own fault, which is what lets the item loop recover past a broken concept.
 pub fn parse_concept_member<'a, D: Grammar>(
@@ -1054,39 +949,18 @@ pub fn parse_concept_member<'a, D: Grammar>(
     }
 }
 
-// A `concept` item: one concept, or a `concept A … and B …` group whose method types name one another's dictionaries. Each member takes its own `pub`, as a `struct` group's do.
+// A `concept` item, closed by its brace.
 pub fn parse_top_concept<'a>(
     doc: Option<Doc>,
     vis_pub: bool,
     word: Span,
 ) -> impl Parser<'a, TopItem> {
-    move |state: ParserState<'a>| {
-        parse_concept_member::<Program>(doc.clone(), (), vis_pub)
-            .map(|first| TopConcept {
-                word: WordAt::at(word.clone()),
-                ..first
-            })
-            .flat_map(|first| {
-                let tag = first.label.to_string();
-                tagging(
-                    Some(tag),
-                    many0(|| {
-                        parse_and_head::<Program>.flat_map(|head| {
-                            parse_concept_member::<Program>(head.doc, (), head.vis_pub).map(
-                                move |member| TopConcept {
-                                    word: WordAt::at(head.word.clone()),
-                                    ..member
-                                },
-                            )
-                        })
-                    }),
-                )
-                .map(move |rest| (first, rest))
-            })
-            .map(|(first, rest)| iter::once(first).chain(rest).collect())
-            .map(TopItem::Concept)
-            .parse(state)
-    }
+    parse_concept_member::<Program>(doc, (), vis_pub).map(move |item| {
+        TopItem::Concept(TopConcept {
+            word: WordAt::at(word.clone()),
+            ..item
+        })
+    })
 }
 
 // A witness field: `label = term`, or the definition sugar `label(params) => term` — the tuple-field grammar with the label mandatory, kept as written in the AST node (`func_params`); `into_core` undoes the sugar. A witness entry has no positional form for its prefix to fall back to, so once its label and `(` are read the rest is the sugar's, and a member its list refuses or a list it cannot close is refused where it fails rather than at the label, as what the body's list expects next.
@@ -1137,7 +1011,7 @@ fn parse_witness_entry<'a>(state: ParserState<'a>) -> Parsed<'a, WitnessField> {
 }
 
 // One witness: `Concept(args) { … }`, or `(params) => Concept(args) { … }` with a nonempty telescope. The separator makes the parameterized form's terminal concept application explicit; an empty telescope must use the bare form instead. The brace block holds the entries, or `..` alone — the derived form, whose body the compiler writes — and either may follow either head. `..` is no entry: nothing stands beside it, and past it the block closes.
-fn parse_witness_member<'a>(doc: Option<Doc>) -> impl Parser<'a, TopWitness> {
+fn parse_witness<'a>(doc: Option<Doc>) -> impl Parser<'a, TopWitness> {
     move |state: ParserState<'a>| {
         parse_literal("(")
             .and_keep(sep_by1_trailing(parse_func_sugar_param, || {
@@ -1190,13 +1064,13 @@ fn parse_witness_member<'a>(doc: Option<Doc>) -> impl Parser<'a, TopWitness> {
     }
 }
 
-/// What refuses a `pub` on a witness, wherever in a group it is written.
+/// What refuses a `pub` on a witness.
 const WITNESS_NEVER_PUB: &[&str] = &[
     "a witness is never `pub`",
     "it is reached by resolution, not by name",
 ];
 
-// A witness declaration is anonymous: `satisfy Concept(args) { … }`, or a group `satisfy C(A) { … } and D(B) { … }` of witnesses that resolve through one another. The keyword is *not* a commit point: `satisfy` is contextual, so a program's tail may call a function of that name, and the dispatch keeps this arm recoverable for it. A witness has no `pub`, so neither does an `and` member, and one written here is refused by name as a test's is.
+// A witness declaration is anonymous: `satisfy Concept(args) { … }`. The keyword is *not* a commit point: `satisfy` is contextual, so a program's tail may call a function of that name, and the dispatch keeps this arm recoverable for it. A witness has no `pub`, and one written here is refused by name as a test's is.
 pub fn parse_top_witness<'a>(
     doc: Option<Doc>,
     vis_pub: bool,
@@ -1210,23 +1084,11 @@ pub fn parse_top_witness<'a>(
                 true => fail(WITNESS_NEVER_PUB).boxed(),
                 false => pure(()).boxed(),
             }
-            .and_keep(parse_witness_member(doc.clone()))
-            .map(|first| TopWitness {
+            .and_keep(parse_witness(doc.clone()))
+            .map(|item| TopWitness {
                 word: WordAt::at(word.clone()),
-                ..first
+                ..item
             })
-            .and(many0(|| {
-                parse_and_head::<Program>.flat_map(|head| match head.vis_pub {
-                    true => fail(WITNESS_NEVER_PUB).boxed(),
-                    false => parse_witness_member(head.doc)
-                        .map(move |member| TopWitness {
-                            word: WordAt::at(head.word.clone()),
-                            ..member
-                        })
-                        .boxed(),
-                })
-            }))
-            .map(|(first, rest)| iter::once(first).chain(rest).collect())
             .map(TopItem::Witness),
         )
         .parse(state)

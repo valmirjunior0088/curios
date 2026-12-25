@@ -220,31 +220,6 @@ fn a_member_reaching_a_siblings_loop_names_the_siblings_circuit() {
     assert!(!report.contains("`down` calls"), "{report}");
 }
 
-/// A loop written where it is refused is named as one reached is: a type unfolding a local group that does not descend.
-#[test]
-fn a_loop_written_in_the_refused_position_is_named() {
-    let report = error(
-        r#"
-        use /std/{Nat, List}
-        pub let Sized(n: Nat) -> Type =>
-            let spin(k: Nat) -> Nat => spin(k);
-            List/Sized(Nat, spin(n));
-        /std/print("unreachable")
-        "#,
-    );
-
-    assert!(
-        report.contains(
-            "around the calls below no argument comes back smaller: `k` comes back at most `k`"
-        ),
-        "{report}"
-    );
-    assert!(
-        report.contains("├─ `spin` calls `spin` here, `k` at most `k`; "),
-        "{report}"
-    );
-}
-
 /// Each definition a refusal reaches on the way is noted where it reaches the next, each in its own text: `leave` reaches `quit`, which reaches `spin`, whose own call is noted last. The proof hands `leave` a parameter of its own lambda, so it is read by the names it writes; under none, it would reduce to `spin`'s call and be refused by `spin` alone.
 #[test]
 fn a_definition_reached_on_the_way_is_noted_in_its_own_text() {
@@ -303,7 +278,7 @@ fn a_loop_of_the_standard_library_is_named_in_its_text() {
     assert!(report.contains("; /std/Test.crs:"), "{report}");
 }
 
-/// A recursion refused because a member's type yields a sort names the circuit that does not descend, from its first member: `Tower` alone, and the local pair from `Up`.
+/// A recursion refused because a member's type yields a sort names the circuit that does not descend, from its first member: `Tower` alone, and the pair from `Down`.
 #[test]
 fn a_recursion_owing_descent_names_the_circuit_that_does_not_descend() {
     let tower = error(
@@ -327,87 +302,22 @@ fn a_recursion_owing_descent_names_the_circuit_that_does_not_descend() {
     let pair = error(
         r#"
         use /std/{Nat}
-        pub let outer(n: Nat) -> Nat =>
-            let Up(k: Nat) -> Type => Down(k)
-            and Down(k: Nat) -> Type => Up(k + 1);
-            n;
+        pub let Up(k: Nat) -> Type => Down(k);
+        pub let Down(k: Nat) -> Type => Up(k + 1);
         /std/print("unreachable")
         "#,
     );
     assert!(
         pair.contains(
-            "the recursive definitions `Up` and `Down` are type positions\n│  they are not known to terminate"
+            "the recursive definitions `Down` and `Up` are type positions\n│  they are not known to terminate"
         ),
         "{pair}"
     );
     let (_, after) = pair
-        .split_once("├─ `Up` calls `Down` here, `k` at most `k`; ")
-        .unwrap_or_else(|| panic!("no note at `Up`'s call: {pair}"));
+        .split_once("├─ `Down` calls `Up` here, `k` of no known size; ")
+        .unwrap_or_else(|| panic!("no note at `Down`'s call: {pair}"));
     assert!(
-        after.contains("├─ `Down` calls `Up` here, `k` of no known size; "),
+        after.contains("├─ `Up` calls `Down` here, `k` at most `k`; "),
         "{pair}"
     );
-}
-
-// What the arms around a local recursion say of a size is none of its own descent, which is judged of the recursion as it stands alone: so one is judged alike in an arm of a function that recurses and of one that does not, taken where it descends by itself and refused where only the arm around it would show it does.
-#[test]
-fn a_local_recursion_is_judged_alike_whatever_the_function_around_it_is() {
-    let counting = "let go(k: Nat) -> Nat => match k | 0 => 5 | j + 1 => go(j) end; go(2)";
-    for (arm, local, descends) in [
-        ("n < 3 | true =>", counting, true),
-        (
-            "n | m + 1 =>",
-            "let go(k: Nat) -> Nat => match k | 0 => 5 | j + 1 => go(j) end; go(m)",
-            true,
-        ),
-        (
-            "n | m + 1 =>",
-            "let go(k: Nat, a: Nat) -> Nat => match k | 0 => 5 | j + 1 => go(j, m) end; go(n, m)",
-            true,
-        ),
-        (
-            "n < 3 | true =>",
-            "let go(k: Nat) -> Nat => match k | 0 => 5 | _ => go(k / 2) end; go(2)",
-            true,
-        ),
-        (
-            "n < 3 | true =>",
-            "let go(k: Nat) -> Nat => match n < 3 | true => match k | 0 => 5 | j + 1 => go(j) end | false => go(k) end; go(2)",
-            false,
-        ),
-        (
-            "n | m + 1 =>",
-            "let go(k: Nat) -> Nat => match k | 0 => 5 | _ => go(k - (m + 1)) end; go(1)",
-            false,
-        ),
-    ] {
-        let rest = match arm.starts_with("n <") {
-            true => "| false =>",
-            false => "| 0 =>",
-        };
-        for other in ["1", "match z | 0 => 1 | y + 1 => f(n, y) end"] {
-            let source = fill!(
-                r#"
-                use /std/{Eq, Nat}
-                let f(n: Nat, z: Nat) -> Nat => match ${arm} ${local} ${rest} ${other} end;
-                let computes: Eq()(f(1, 1), 5) = Eq/refl();
-                /std/print(Nat/to_str(f(1, 1)))
-                "#,
-                arm,
-                local,
-                rest,
-                other
-            );
-            match descends {
-                true => assert_eq!(run(&source), b"5", "{source}"),
-                false => {
-                    let error = error(&source);
-                    assert!(
-                        error.contains("is kept folded: its recursion does not descend"),
-                        "unexpected error: {error}"
-                    );
-                }
-            }
-        }
-    }
 }

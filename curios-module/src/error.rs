@@ -77,15 +77,9 @@ pub enum Error {
     MatchAlternativeNames {
         name: String,
     },
-    /// A recursive local binding — one that names itself, or a member of a `let … and …;` group — whose binder is a pattern. A pattern binds projections, none of which its own value could name.
-    RecursivePatternBinding,
-    /// A recursive local binding with no type annotation. A body that mentions the binding cannot be the source of its type.
-    RecursiveBindingNeedsType {
-        label: String,
-    },
-    /// A recursive local binding whose value performs `!`. The action runs before the binding exists, so it cannot name the result it produces.
-    RecursiveBangBinding {
-        label: String,
+    /// A `let` in a block whose own type or value writes `name`, which it binds. Only what follows a binding names it, so the name stands for nothing there; and an outer binding of the name is not read in its place, or a function meant to call itself would call another.
+    BindingNamesItself {
+        name: String,
     },
     /// A `!` in a match's guard. A guard decides which arm is taken, so it holds no action: one is bound inside the arm that tests it.
     GuardHoldsAction,
@@ -326,22 +320,17 @@ impl Error {
                 ));
                 f.stating("every alternative of an arm binds the same names");
             }
-            Error::RecursivePatternBinding => {
-                f.text("recursive pattern");
-                f.stating("a recursive binding is a plain name");
-                f.stating(
-                    "a pattern binds projections of a value, and the value can name none of them",
-                );
-                f.stating("bind the value under a name and destructure it after");
-            }
-            Error::RecursiveBindingNeedsType { label } => {
-                f.text("missing type");
-                f.stating(format_args!("`{label}` mentions itself and states no type"));
-                f.stating("a body that mentions the binding cannot be the source of its type");
+            Error::BindingNamesItself { name } => {
+                f.text("binding names itself");
                 f.stating(format_args!(
-                    "if an outer `{label}` was meant, the new binding shadows it"
+                    "`{name}` is written in what it is bound to, and a `let` in a block is named only by what follows it"
                 ));
-                f.stating("rename one of them");
+                f.stating(format_args!(
+                    "a function that calls itself is a declaration: write `{name}` beside the one it stands in, and give it what it reads of this block as parameters, facts included"
+                ));
+                f.stating(format_args!(
+                    "if another `{name}` was meant, give this one a name of its own"
+                ));
             }
             Error::GuardHoldsAction => {
                 f.text("action in a guard");
@@ -349,13 +338,6 @@ impl Error {
                 f.stating(
                     "bind the action inside the arm that tests it, `| p => let held = action!; match | held => … | _ => … end`",
                 );
-            }
-            Error::RecursiveBangBinding { label } => {
-                f.text("recursive action");
-                f.stating(format_args!(
-                    "`{label}` is bound by an action that mentions it"
-                ));
-                f.stating("the action runs before the binding exists, so it cannot name the result it produces");
             }
             Error::ModuleLoadFailed { module, cause } => {
                 let Report {

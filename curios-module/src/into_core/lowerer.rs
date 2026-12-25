@@ -5,7 +5,7 @@ use {
     super::{Context, Found, SortSite},
     crate::Error,
     curios_abi::ForeignFunction,
-    curios_common::{Plicity, Qualifier, Span, recurse, strongly_connected},
+    curios_common::{Plicity, Qualifier, Span, recurse},
     curios_core::{Build, Shaped},
     curios_num::Binary,
     curios_surface::{
@@ -34,10 +34,18 @@ pub type PlacedBinder = (curios_core::Free, WrittenPlace);
 /// Minted once, where the binder is introduced, and reused everywhere that binder is in scope — a progressively-extended parameter list re-enters the same identities rather than re-minting them, or an earlier domain and the body would disagree about which binder a name meant.
 pub type Binder = (Option<String>, curios_core::Free);
 
+/// What a name in lexical scope stands for.
+#[derive(Debug, Clone, Copy)]
+enum Scoped {
+    Binder(curios_core::Free),
+    /// Nothing yet: the name a `let` of a block binds, while the type and the value it is bound to are read. It hides what it would name outside, so a value that writes it is refused rather than read as another binding's.
+    Unbound,
+}
+
 /// The named binders in lexical scope, innermost last, beside the places each written name stands at among them: a name resolves to its innermost binder by one lookup, where a search would read every binder above it — a parameter list reads each annotation under all the parameters before it.
 #[derive(Default)]
 struct LexicalScope {
-    binders: Vec<(String, curios_core::Free)>,
+    binders: Vec<(String, Scoped)>,
     places: HashMap<String, Vec<usize>>,
 }
 
@@ -49,15 +57,25 @@ impl LexicalScope {
     /// Enter `binders`, each that a name names: one nothing names holds its position, and no reference reaches it.
     fn extend(&mut self, binders: impl IntoIterator<Item = Binder>) {
         for (name, free) in binders {
-            let Some(name) = name else {
-                continue;
-            };
-            self.places
-                .entry(name.clone())
-                .or_default()
-                .push(self.binders.len());
-            self.binders.push((name, free));
+            if let Some(name) = name {
+                self.enter(name, Scoped::Binder(free));
+            }
         }
+    }
+
+    /// Enter the names of `binders` as standing for nothing yet.
+    fn withhold(&mut self, binders: &[Binder]) {
+        for name in binders.iter().filter_map(|(name, _)| name.clone()) {
+            self.enter(name, Scoped::Unbound);
+        }
+    }
+
+    fn enter(&mut self, name: String, scoped: Scoped) {
+        self.places
+            .entry(name.clone())
+            .or_default()
+            .push(self.binders.len());
+        self.binders.push((name, scoped));
     }
 
     /// Leave every binder entered past `mark`.
@@ -74,10 +92,10 @@ impl LexicalScope {
         }
     }
 
-    /// The innermost binder written `name`.
-    fn innermost(&self, name: &str) -> Option<&curios_core::Free> {
+    /// What the innermost binder written `name` stands for.
+    fn innermost(&self, name: &str) -> Option<Scoped> {
         let place = self.places.get(name)?.last()?;
-        Some(&self.binders[*place].1)
+        Some(self.binders[*place].1)
     }
 
     /// The names in scope, outermost first.
@@ -121,43 +139,6 @@ impl Drop for Prefixes<'_, '_> {
     }
 }
 
-/// A member of a local group: its binder, its type and its value.
-type GroupMember = (curios_core::Free, Lowered, Lowered);
-
-/// The frames of a group written under one `let`, what each member's value needs before it: a recursion its members make is a group, and a member that reaches itself through none is the plain binding it would be written alone, computed where it stands. `and` says which bindings can name which and nothing more, so whether a recursion ends, and whether there is one, is asked of what names what. Every mention is a name the lowering has resolved, and no local binding is found otherwise, so what reaches what is known here whole.
-fn recursions(members: Vec<GroupMember>) -> Vec<RegionFrame> {
-    let reached = members
-        .iter()
-        .map(|(_, type_, value)| {
-            let names = members.iter().enumerate();
-            names
-                .filter(|(_, (named, _, _))| {
-                    type_.mentions_free(named) || value.mentions_free(named)
-                })
-                .map(|(index, _)| index)
-                .collect::<Vec<_>>()
-        })
-        .collect::<Vec<_>>();
-    let parts = strongly_connected(0..members.len(), |member| reached[member].iter().copied());
-    let mut members = members.into_iter().map(Some).collect::<Vec<_>>();
-    let mut taken = |member: usize| members[member].take().expect("a member is in one part");
-
-    parts
-        .into_iter()
-        .map(|part| match part[..] {
-            [alone] if !reached[alone].contains(&alone) => {
-                let (binder, type_, value) = taken(alone);
-                RegionFrame::Let {
-                    binder,
-                    type_,
-                    value,
-                }
-            }
-            _ => RegionFrame::Rec(part.into_iter().map(&mut taken).collect()),
-        })
-        .collect()
-}
-
 /// A region's ordered lexical and sequencing context. Keeping bindings beside bangs lets a nested expression contribute its entire continuation without losing the scope of its local names or inventing a new monadic region. Each frame closes over the frames after it; adjacent ordinary bindings are emitted as one flat Core block.
 pub enum RegionFrame {
     Bang {
@@ -170,8 +151,6 @@ pub enum RegionFrame {
         type_: Lowered,
         value: Lowered,
     },
-    /// A recursion of a written group, whose members all reach one another ([`recursions`]).
-    Rec(Vec<GroupMember>),
     /// `binder` held to the shape `pattern` writes by an arm of one row, which binds `bound`, the leaves the pattern writes, in their order.
     Held {
         binder: curios_core::Free,
@@ -181,22 +160,8 @@ pub enum RegionFrame {
     },
 }
 
-impl RegionFrame {
-    fn mentions(&self, id: &curios_core::Free) -> bool {
-        let mentions = |term: &Lowered| term.mentions_free(id);
-        match self {
-            Self::Bang { action, .. } => mentions(action),
-            Self::Let { type_, value, .. } => mentions(type_) || mentions(value),
-            Self::Rec(members) => members
-                .iter()
-                .any(|(_, type_, value)| mentions(type_) || mentions(value)),
-            Self::Held { binder, .. } => binder == id,
-        }
-    }
-}
-
 /// A statement's minted names and its context, kept apart so the following statement can be read under those exact names before the context is closed.
-struct LoweredGroup {
+struct LoweredBinding {
     binders: Vec<Binder>,
     frames: Vec<RegionFrame>,
 }
@@ -441,20 +406,13 @@ impl<'a, 'b> Lowerer<'a, 'b> {
         self.context.unread(binders.chain(lets));
     }
 
-    /// Note `group`, whose pattern wrote `binders`, as a `let` that runs no action, once however often its text is lowered: one none of whose binders anything reads is an unread site. Where a binder it writes is no candidate, a leaf placed nowhere, nothing is noted.
-    fn note_let(&self, group: &LetGroup, binders: &[Binder]) {
+    /// Note `binding`, whose pattern wrote `binders`, as a `let` that runs no action, once however often its text is lowered: one none of whose binders anything reads is an unread site. Where a binder it writes is no candidate, a leaf placed nowhere, nothing is noted.
+    fn note_let(&self, binding: &LetBinding, binders: &[Binder]) {
         // A constructor in the pattern holds the value to its case, which what follows may rest on, as a match's lone arm does: such a `let` reads its value whatever its binders are.
-        if group
-            .members
-            .iter()
-            .any(|member| holds_constructor(&member.binder))
-        {
+        if holds_constructor(&binding.binder) {
             return;
         }
-        let span = group
-            .members
-            .first()
-            .and_then(|member| pattern_span(&member.binder));
+        let span = pattern_span(&binding.binder);
         let mut noted = self.noted.borrow_mut();
         if span.as_ref().is_some_and(|span| noted.contains(span)) {
             return;
@@ -467,14 +425,12 @@ impl<'a, 'b> Lowerer<'a, 'b> {
         else {
             return;
         };
-        let name = match group.members.as_slice() {
-            [
-                LetBinding {
-                    binder: Pattern::Binder(label),
-                    ..
-                },
-            ] => Some(label.to_string()),
-            _ => None,
+        let name = match &binding.binder {
+            Pattern::Binder(label) => Some(label.to_string()),
+            Pattern::Wildcard(_)
+            | Pattern::Tuple(_)
+            | Pattern::Struct { .. }
+            | Pattern::Variant { .. } => None,
         };
         noted.extend(span.clone());
         self.lets
@@ -599,10 +555,27 @@ impl<'a, 'b> Lowerer<'a, 'b> {
         binders: &[Binder],
         body: impl FnOnce() -> Result<T, Error>,
     ) -> Result<T, Error> {
+        self.entered(|scope| scope.extend(binders.iter().cloned()), body)
+    }
+
+    /// Lower `body`, the type and the value `binders` are bound to, where their names stand for nothing yet ([`Scoped::Unbound`]), then restore the previous scope.
+    fn binding<T>(
+        &self,
+        binders: &[Binder],
+        body: impl FnOnce() -> Result<T, Error>,
+    ) -> Result<T, Error> {
+        self.entered(|scope| scope.withhold(binders), body)
+    }
+
+    fn entered<T>(
+        &self,
+        enter: impl FnOnce(&mut LexicalScope),
+        body: impl FnOnce() -> Result<T, Error>,
+    ) -> Result<T, Error> {
         let mark = {
             let mut scope = self.scope.borrow_mut();
             let mark = scope.len();
-            scope.extend(binders.iter().cloned());
+            enter(&mut scope);
             mark
         };
 
@@ -779,10 +752,23 @@ impl<'a, 'b> Lowerer<'a, 'b> {
             };
         }
         // A local binder shadows any like-named module binding, and the innermost one wins. Resolving here — rather than emitting the spelling for a later stage to re-resolve — is what makes shadowing exact: two binders written `go` are two identities from the start.
-        if let Some(id) = self.scope.borrow().innermost(name.head()).copied() {
-            self.used.borrow_mut().insert(id);
-            self.note_hiding(name, id);
-            return Ok(Err(id));
+        let innermost = self.scope.borrow().innermost(name.head());
+        match innermost {
+            Some(Scoped::Binder(id)) => {
+                self.used.borrow_mut().insert(id);
+                self.note_hiding(name, id);
+                return Ok(Err(id));
+            }
+            Some(Scoped::Unbound) => {
+                let error = Error::BindingNamesItself {
+                    name: name.head().to_string(),
+                };
+                return Err(match name.span() {
+                    Some(span) => error.at(span.clone()),
+                    None => error,
+                });
+            }
+            None => {}
         }
         match self.context.resolve_bare(name) {
             Some(found) => Ok(Ok(found)),
@@ -979,7 +965,7 @@ impl<'a, 'b> Lowerer<'a, 'b> {
             Subterm::HeadlessMatch(headless) => {
                 MatchCompiler::new(self).headless(headless, MatchCompiler::term)?
             }
-            // A `let` block: each statement is in scope for the statements after it and the tail, and for itself: a lone binding that names itself lowers to a core `rec`, and a `let … and …;` group to a `rec` for each recursion its members make and a `let` for each of the others; see [`Self::lower_let_group`].
+            // A `let` block: each statement is in scope for the statements after it and the tail, and not for itself ([`Self::lower_binding`]).
             Subterm::Let(let_) => self.lower_let(&let_.groups, &let_.tail)?,
             // An annotation's expression is checked at its own expected type. A bang there still needs a monadic expectation; it never floats into the value whose annotation it is.
             Subterm::Bang(_) => self.region(&Term::from(term.clone()))?,
@@ -994,7 +980,7 @@ impl<'a, 'b> Lowerer<'a, 'b> {
         }
     }
 
-    /// Desugars `term` as a single **region**. A region is a stretch of a value body that shares one continuation; each `!` in it hoists to the top of the region, never past a boundary (lambda body, match arm, recursive-group member). Boundaries re-root a region. Every hoisted action is sequenced through `/std/ops/Monad/bind` — see `wrap`.
+    /// Desugars `term` as a single **region**. A region is a stretch of a value body that shares one continuation; each `!` in it hoists to the top of the region, never past a boundary (lambda body, match arm). Boundaries re-root a region. Every hoisted action is sequenced through `/std/ops/Monad/bind` — see `wrap`.
     ///
     /// Span stamping happens here for the reason [`Self::collect`] states, and for the arms that are not spines: `Let`, `Match`, `HeadlessMatch` and `Func` each *rebuild* their node below, so unstamped, a value body rooted at a whole-term form would reach elaboration with no span — its errors unlocated, and the `test` declaration's recorded body empty, since the runner slices that body from this very span. [`Context::placed`] is innermost-wins, so the spine arm keeps the one [`Self::collect`] already stamped.
     pub fn region(&self, term: &Term) -> Result<Lowered, Error> {
@@ -1060,8 +1046,8 @@ impl<'a, 'b> Lowerer<'a, 'b> {
         let lowered = (|| {
             let (mut groups, mut tail) = (groups, tail);
             loop {
-                for group in groups {
-                    let lowered = self.lower_let_group(group, |term, frames| match region {
+                for binding in groups.iter().flat_map(|LetGroup { members }| members) {
+                    let lowered = self.lower_binding(binding, |term, frames| match region {
                         true => self.collect(term, frames),
                         false => self.term(term),
                     })?;
@@ -1082,122 +1068,46 @@ impl<'a, 'b> Lowerer<'a, 'b> {
         lowered
     }
 
-    /// Reads a statement before deciding whether it is recursive. A member's context is held separately until that decision: a recursive member keeps its lexical frames inside its own body and may hoist no action, while an ordinary binding contributes both its actions and its pattern bindings to the caller's region.
-    fn lower_let_group(
+    /// Reads one binding of a block: its actions and its pattern's bindings are the caller's region's, and the names it binds stand for nothing in its own type and value.
+    fn lower_binding(
         &self,
-        group: &LetGroup,
+        binding: &LetBinding,
         lower_value: impl Fn(&Term, &mut Vec<RegionFrame>) -> Result<Lowered, Error>,
-    ) -> Result<LoweredGroup, Error> {
-        for word in group.members.iter().filter_map(|member| member.word.span()) {
-            self.context.word(word);
+    ) -> Result<LoweredBinding, Error> {
+        let binders = self.mint_written(pattern_labels(&binding.binder), curios_core::Binds::Local);
+        if let (
+            Pattern::Binder(_) | Pattern::Wildcard(_),
+            LetSignature::Name { type_: None, .. },
+            [(_, binder)],
+        ) = (&binding.binder, &binding.signature, binders.as_slice())
+        {
+            self.unstated(*binder);
         }
-        let binders = self.mint_written(
-            group
-                .members
-                .iter()
-                .flat_map(|member| pattern_labels(&member.binder)),
-            curios_core::Binds::Local,
-        );
-        let mut leaves = binders.iter();
-        for member in &group.members {
-            let own = leaves
-                .by_ref()
-                .take(pattern_labels(&member.binder).len())
-                .collect::<Vec<_>>();
-            if let (
-                Pattern::Binder(_) | Pattern::Wildcard(_),
-                LetSignature::Name { type_: None, .. },
-                [(_, binder)],
-            ) = (&member.binder, &member.signature, own.as_slice())
-            {
-                self.unstated(*binder);
-            }
-        }
-        let (types, values, contexts) = self.context.with_sorts(SortSite::Local, || {
-            self.bound(&binders, || {
-                let mut types = Vec::with_capacity(group.members.len());
-                let mut values = Vec::with_capacity(group.members.len());
-                let mut contexts = Vec::with_capacity(group.members.len());
-                for member in &group.members {
-                    let signature = self.signature(&member.signature);
-                    let mut frames = Vec::new();
-                    values.push(
-                        self.signature_value(&signature, |body| lower_value(body, &mut frames))?,
-                    );
-                    types.push(self.signature_type(&signature, None)?);
-                    contexts.push(frames);
-                }
-                Ok((types, values, contexts))
+        let mut frames = Vec::new();
+        let (type_, value) = self.context.with_sorts(SortSite::Local, || {
+            self.binding(&binders, || {
+                let signature = self.signature(&binding.signature);
+                let value =
+                    self.signature_value(&signature, |body| lower_value(body, &mut frames))?;
+                Ok((self.signature_type(&signature, None)?, value))
             })
         })?;
-        let mentioned = binders.iter().any(|(_, id)| {
-            types
-                .iter()
-                .chain(&values)
-                .any(|term| term.mentions_free(id))
-                || contexts.iter().flatten().any(|frame| frame.mentions(id))
-        });
         // A value that hoists a `!` runs an action where the `let` stands, which a `_` keeps; one that hoists none only binds.
-        let runs = contexts
+        if !frames
             .iter()
-            .flatten()
-            .any(|frame| matches!(frame, RegionFrame::Bang { .. }));
-        if !runs {
-            self.note_let(group, &binders);
+            .any(|frame| matches!(frame, RegionFrame::Bang { .. }))
+        {
+            self.note_let(binding, &binders);
         }
-        if group.members.len() == 1 && !mentioned {
-            let mut frames = contexts.into_iter().next().expect("one member context");
-            self.pattern_frames(
-                &group.members[0].binder,
-                &mut binders.iter(),
-                types.into_iter().next().expect("one member type"),
-                values.into_iter().next().expect("one member value"),
-                &mut frames,
-            )?;
-            return Ok(LoweredGroup { binders, frames });
-        }
-        let located = |error: Error, member: &LetBinding| match member.signature.body().span() {
-            Some(span) => error.at(span.clone()),
-            None => error,
-        };
-        for (member, frames) in group.members.iter().zip(&contexts) {
-            let label = match &member.binder {
-                Pattern::Binder(binder) => binder.label.to_string(),
-                Pattern::Wildcard(_) => "_".to_string(),
-                Pattern::Tuple(_) | Pattern::Struct { .. } | Pattern::Variant { .. } => {
-                    return Err(located(Error::RecursivePatternBinding, member));
-                }
-            };
-            // A local function read as a lambda states its type only in part, so a mention of itself leaves its type nothing to come from, as a value's does.
-            if matches!(
-                member.signature,
-                LetSignature::Name { type_: None, .. } | LetSignature::Lambda { .. }
-            ) {
-                return Err(located(
-                    Error::RecursiveBindingNeedsType {
-                        label: label.clone(),
-                    },
-                    member,
-                ));
-            }
-            if frames
-                .iter()
-                .any(|frame| matches!(frame, RegionFrame::Bang { .. }))
-            {
-                return Err(located(Error::RecursiveBangBinding { label }, member));
-            }
-        }
-        let members = binders
-            .iter()
-            .zip(types)
-            .zip(values)
-            .zip(contexts)
-            .map(|((((_, id), type_), value), frames)| Ok((*id, type_, self.wrap(frames, value)?)))
-            .collect::<Result<Vec<_>, Error>>()?;
-        Ok(LoweredGroup {
-            binders,
-            frames: recursions(members),
-        })
+        self.pattern_frames(
+            &binding.binder,
+            &mut binders.iter(),
+            type_,
+            value,
+            &mut frames,
+        )?;
+
+        Ok(LoweredBinding { binders, frames })
     }
 
     /// Walks a non-boundary expression, elaborating to core and accumulating each `Bang` into `binds` (in evaluation order) replaced by a fresh variable. Function bodies and branch arms begin regions; ordinary `let` blocks contribute their lexical frames, and match scrutinees contribute their actions, to the enclosing context.
@@ -1323,7 +1233,7 @@ impl<'a, 'b> Lowerer<'a, 'b> {
         })
     }
 
-    /// A nested block contributes the context its actions need to the enclosing region. Pure bindings after its last action stay inside the expression: in particular, a recursive proof passed as an argument must remain in that proof position.
+    /// A nested block contributes the context its actions need to the enclosing region. Pure bindings after its last action stay inside the expression: in particular, a proof bound in an argument must remain in that proof position.
     pub fn build_let(&self, let_: &Let, binds: &mut Vec<RegionFrame>) -> Result<Lowered, Error> {
         let mut frames = Vec::new();
         let body = self.collect_let(&let_.groups, &let_.tail, &mut frames, true)?;
@@ -1786,16 +1696,6 @@ impl<'a, 'b> Lowerer<'a, 'b> {
                     bindings.push((self.placed(binder), type_, value));
                     continue;
                 }
-                RegionFrame::Rec(members) => Lowered::rec(
-                    members
-                        .into_iter()
-                        .map(|(binder, type_, value)| curios_core::RecMember {
-                            label: self.placed(binder),
-                            type_,
-                            body: value,
-                        }),
-                    flush(&mut bindings, body),
-                ),
                 RegionFrame::Bang {
                     binder,
                     action,

@@ -1158,50 +1158,46 @@ fn seed_module(
                     group: use_item.group.clone(),
                 });
             }
-            Head::Induct(group) => {
-                for induct in group {
-                    let ctor = prefix.with(&induct.label);
+            Head::Induct(induct) => {
+                let ctor = prefix.with(&induct.label);
 
-                    // Constructor bindings are public within their synthetic namespace. The parent's child bit, seeded separately as `vis_pub && rep_pub`, gates all external walks while the declaring module retains direct access.
-                    let mut direct = ModuleInfo::new();
-                    for case in &induct.cases {
-                        direct.insert_binding(case, true)?;
-                    }
-                    table.insert(ctor, direct);
-                    seeded.insert(ctor);
-
-                    let mut interface = PublicInterface::new();
-                    for case in &induct.cases {
-                        let target = ctor.with(case);
-                        interface
-                            .bindings
-                            .insert(case.to_string(), Entry { target });
-                    }
-                    public.insert(ctor, interface);
+                // Constructor bindings are public within their synthetic namespace. The parent's child bit, seeded separately as `vis_pub && rep_pub`, gates all external walks while the declaring module retains direct access.
+                let mut direct = ModuleInfo::new();
+                for case in &induct.cases {
+                    direct.insert_binding(case, true)?;
                 }
+                table.insert(ctor, direct);
+                seeded.insert(ctor);
+
+                let mut interface = PublicInterface::new();
+                for case in &induct.cases {
+                    let target = ctor.with(case);
+                    interface
+                        .bindings
+                        .insert(case.to_string(), Entry { target });
+                }
+                public.insert(ctor, interface);
             }
-            Head::Concept(group) => {
-                for concept in group {
-                    // A concept's methods are bound in a nested namespace, exactly like an inductive's constructors: seed both the direct info and the public interface of that module unconditionally (the fields are always public within it), so `Show/show` resolves. The concept's own visibility gates the walk from outside via the parent's child-module flag.
-                    let namespace = prefix.with(&concept.label);
+            Head::Concept(concept) => {
+                // A concept's methods are bound in a nested namespace, exactly like an inductive's constructors: seed both the direct info and the public interface of that module unconditionally (the fields are always public within it), so `Show/show` resolves. The concept's own visibility gates the walk from outside via the parent's child-module flag.
+                let namespace = prefix.with(&concept.label);
 
-                    let mut direct = ModuleInfo::new();
-                    // A superclass edge has no label to reach it by, so only the methods declare a binding.
-                    for label in &concept.fields {
-                        direct.insert_binding(label, true)?;
-                    }
-                    table.insert(namespace, direct);
-                    seeded.insert(namespace);
-
-                    let mut interface = PublicInterface::new();
-                    for label in &concept.fields {
-                        let target = namespace.with(label);
-                        interface
-                            .bindings
-                            .insert(label.to_string(), Entry { target });
-                    }
-                    public.insert(namespace, interface);
+                let mut direct = ModuleInfo::new();
+                // A superclass edge has no label to reach it by, so only the methods declare a binding.
+                for label in &concept.fields {
+                    direct.insert_binding(label, true)?;
                 }
+                table.insert(namespace, direct);
+                seeded.insert(namespace);
+
+                let mut interface = PublicInterface::new();
+                for label in &concept.fields {
+                    let target = namespace.with(label);
+                    interface
+                        .bindings
+                        .insert(label.to_string(), Entry { target });
+                }
+                public.insert(namespace, interface);
             }
             _ => {}
         }

@@ -389,92 +389,72 @@ fn a_write_lands_only_where_no_name_of_what_it_writes_is_read_again() {
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
-/// A loop over a list of trees that keeps, by `kept`, what an earlier round read, updates the list on its last round and writes the tree the update left at another index; `carried` hands the list round as a parameter, and leaves it bound outside the loop otherwise. What is kept is a `type_`, read by `read`, `start` before the first round.
-fn over_a_list(type_: &str, start: &str, kept: &str, read: &str, carried: bool) -> String {
-    const LIST: &str = "[build(n, 1), build(n, 2), build(n, 3)]";
-    let (bound, parameter, argument, first) = match carried {
-        true => (
-            String::new(),
-            ", xs: List(Tree)",
-            ", xs",
-            format!(", {LIST}"),
-        ),
-        false => (format!("let xs = {LIST};"), "", "", String::new()),
-    };
-
+/// A loop over a list of trees that keeps, by `kept`, what an earlier round read, updates the list on its last round and writes the tree the update left at another index, the list handed round it. What is kept is a `type_`, read by `read`, `start` before the first round.
+fn over_a_list(type_: &str, start: &str, kept: &str, read: &str) -> String {
     program(
         &fill!(
             r#"
             ${PARTS}
+            let go(k: Nat, i: Nat, p: ${type_}, n: Nat, xs: List(Tree)) -> Nat =>
+                match i < List/length(xs)
+                | false => 0
+                | true =>
+                    let e = List/get(xs, i);
+                    match k
+                    | 0 =>
+                        let ys = List/set(xs, i, Tree/leaf(top(e), n));
+                        let next = match 1 < List/length(ys)
+                            | true => bump(List/get(ys, 1))
+                            | false => Tree/leaf(n, n)
+                            end;
+                        ${read} * 1000 + sum(next)
+                    | j + 1 => go(j, i + 1, ${kept}, n, xs)
+                    end
+                end;
             let probe(n: Nat) -> Nat =>
-                ${bound}
-                let go(k: Nat, i: Nat, p: ${type_}${parameter}) -> Nat =>
-                    match i < List/length(xs)
-                    | false => 0
-                    | true =>
-                        let e = List/get(xs, i);
-                        match k
-                        | 0 =>
-                            let ys = List/set(xs, i, Tree/leaf(top(e), n));
-                            let next = match 1 < List/length(ys)
-                                | true => bump(List/get(ys, 1))
-                                | false => Tree/leaf(n, n)
-                                end;
-                            ${read} * 1000 + sum(next)
-                        | j + 1 => go(j, i + 1, ${kept}${argument})
-                        end
-                    end;
-                go(n, 0, ${start}${first});
+                go(n, 0, ${start}, n, [build(n, 1), build(n, 2), build(n, 3)]);
             "#,
             PARTS,
-            bound,
             type_,
-            parameter,
             read,
             kept,
-            argument,
-            start,
-            first
+            start
         ),
         "probe(n)",
     )
 }
 
-/// An element a round of a loop read is kept past an update a later round makes, which replaces the element at its own index alone: kept by itself, in a list and in a closure, whether the list it was read out of is bound outside the loop or handed round it.
+/// An element a round of a loop read is kept past an update a later round makes, which replaces the element at its own index alone: kept by itself, in a list and in a closure.
 #[test]
 fn an_element_an_earlier_round_read_is_as_it_was_after_an_update_at_a_later_index() {
-    for carried in [false, true] {
-        for (type_, start, kept, read, answer) in [
-            ("Tree", "build(n, 9)", "e", "sum(p)", "49056"),
-            (
-                "List(Tree)",
-                "[]",
-                "[..p, e]",
-                "List/fold(p, 0, (t, s) => s + sum(t))",
-                "77056",
-            ),
-            ("() -> Nat", "() => 0", "() => sum(e)", "p()", "49056"),
-        ] {
-            let source = over_a_list(type_, start, kept, read, carried);
-            let (_, module) = modules(&source);
-            let (status, output) = run(&module, ARGUMENT);
-            assert_eq!(status, 0, "{source}");
-            assert_eq!(String::from_utf8_lossy(&output).trim(), answer, "{source}");
-        }
+    for (type_, start, kept, read, answer) in [
+        ("Tree", "build(n, 9)", "e", "sum(p)", "49056"),
+        (
+            "List(Tree)",
+            "[]",
+            "[..p, e]",
+            "List/fold(p, 0, (t, s) => s + sum(t))",
+            "77056",
+        ),
+        ("() -> Nat", "() => 0", "() => sum(e)", "p()", "49056"),
+    ] {
+        let source = over_a_list(type_, start, kept, read);
+        let (_, module) = modules(&source);
+        let (status, output) = run(&module, ARGUMENT);
+        assert_eq!(status, 0, "{source}");
+        assert_eq!(String::from_utf8_lossy(&output).trim(), answer, "{source}");
     }
 }
 
 /// The same loop keeping no element, a tree of its own handed round instead, writes the updated list's tree in place: so it is the element kept that keeps the write of the test above out.
 #[test]
 fn an_update_in_a_loop_that_keeps_no_element_leaves_its_list_to_be_written() {
-    for carried in [false, true] {
-        let (_, module) = modules(&over_a_list("Tree", "build(n, 9)", "p", "sum(p)", carried));
-        // One may be the leaf written over the element it replaces; the rest are `bump`'s.
-        assert!(
-            rebuilds_of(&module, "/Tree") > 1,
-            "the list handed round the loop: {carried}"
-        );
-    }
+    let (_, module) = modules(&over_a_list("Tree", "build(n, 9)", "p", "sum(p)"));
+    // One may be the leaf written over the element it replaces; the rest are `bump`'s.
+    assert!(
+        rebuilds_of(&module, "/Tree") > 1,
+        "the list handed round the loop"
+    );
 }
 
 /// A child of a loop's tree becomes the next round's while its own child is handed on beside it: what is held of the one that is written is as it was. Where the loop hands on what it was handed instead, the child is written in place.

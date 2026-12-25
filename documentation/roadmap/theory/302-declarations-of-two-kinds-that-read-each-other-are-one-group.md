@@ -6,9 +6,9 @@
 
 ## What is missing
 
-[The reference](../../language.md#recursive-groups) says "Declarations that name one another are one group, joined by `and`", and its table gives each of `induct`, `struct` and `concept` a group of its own. Two types of two kinds that name each other cannot be one.
+[The reference](../../language.md#recursion) says that declarations that need one another are one recursion, and that families, structures or concepts recurse among themselves. Two types of two kinds that name each other cannot be one.
 
-Over the code of `c7c19590d`, as is everything said below, each pair is refused as a declaration cycle, and its control, the pair written as one kind and joined by `and`, is accepted:
+Over the code of `c7c19590d`, as is everything said below, each pair is refused as a declaration cycle, and its control, the pair written as one kind, is accepted:
 
 | Pair | Refused | Control |
 | --- | --- | --- |

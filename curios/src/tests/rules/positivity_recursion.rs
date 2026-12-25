@@ -68,9 +68,9 @@ fn a_mutual_pair_over_a_list_of_trees_is_read_by_its_unfolding() {
     assert_eq!(family_polarities(source)["/Held"], vec![Polarity::Strict]);
 }
 
-// A group closed over the declaration's parameter, met first as `Option`'s argument, so it is unfolded once before its cycle closes: `X` stands strictly in the first arm and left of an arrow one level down, where only the summary of what the group's body names reaches it. `S(G)` at `n = 1` holds `Option((G) -> Void)`, so `G` is refused. The control's second arm holds the call strictly.
+// A recursion handed the declaration's parameter, met first as `Option`'s argument, so it is unfolded once before its cycle closes: `X` stands strictly in the first arm and left of an arrow one level down, where only the summary of what the recursion's body names reaches it. `S(G)` at `n = 1` holds `Option((G) -> Void)`, so `G` is refused. The control's second arm holds the call strictly.
 #[test]
-fn a_group_closed_over_the_declarations_parameter_is_read_by_its_unfolding() {
+fn a_recursion_handed_the_declarations_parameter_is_read_by_its_unfolding() {
     control(
         r#"
         use /std/{Nat, Option}
@@ -78,20 +78,22 @@ fn a_group_closed_over_the_declarations_parameter_is_read_by_its_unfolding() {
         induct Void: pub Type
         end
 
+        let R(X: Type, k: Nat) -> Type => match k | 0 => X | _ => {Nat, R(X, k - 1)} end;
+
         struct S(X: Type): pub Type {
             n: Nat,
-            f: (() => let R(k: Nat) -> Type => match k | 0 => X | _ => {Nat, R(k - 1)} end; Option(R(n)))(),
+            f: Option(R(X, n)),
         }
 
         induct G: pub Type
         | g(s: S(G))
         end
 
-        /std/print("inline")
+        /std/print("handed")
         "#,
-        b"inline",
+        b"handed",
     )
-    .refused(&[("{Nat, R(k - 1)}", "(R(k - 1)) -> Void")])
+    .refused(&[("{Nat, R(X, k - 1)}", "(R(X, k - 1)) -> Void")])
     .by_elaborator_in(
         "/G",
         |error| matches!(error, Error::NotStrictlyPositive { name, .. } if *name == global("/G")),
@@ -184,9 +186,9 @@ fn a_recursion_rotating_its_parameters_reaches_the_family_negatively_several_unf
     });
 }
 
-// `Inner`, nested in `Outer`'s first arm, closes over `Outer`'s parameter `X`, so `Outer`'s summary reads `X` through `Inner`'s, recorded there as an enclosing member's parameter; `Outer`'s second arm hands `X` on to itself negated, so `Good`, holding an `Outer` of itself, stands left of an arrow one unfolding down. The control hands `X` on inside a tuple, which holds `Good` strictly. The nested block's tail is a tuple type; a tail that is `Inner`'s bare call is `a_block_whose_tail_re_sticks_is_read_by_its_tail`'s.
+// `Outer`'s first arm hands its parameter `X` to `Inner`, so `Outer`'s summary reads `X` through `Inner`'s; its second arm hands `X` on to itself negated, so `Good`, holding an `Outer` of itself, stands left of an arrow one unfolding down. The control hands `X` on inside a tuple, which holds `Good` strictly.
 #[test]
-fn a_group_nested_in_a_member_reads_the_members_parameter_through_its_own_summary() {
+fn a_recursion_a_member_calls_reads_the_members_parameter_through_its_own_summary() {
     control(
         r#"
         use /std/{Nat}
@@ -194,9 +196,10 @@ fn a_group_nested_in_a_member_reads_the_members_parameter_through_its_own_summar
         induct Void: pub Type
         end
 
+        let Inner(X: Type, k: Nat) -> Type => match k | 0 => X | j + 1 => {Nat, Inner(X, j)} end;
         let Outer(X: Type, n: Nat) -> Type =>
             match n
-            | 0 => (() => let Inner(k: Nat) -> Type => match k | 0 => X | j + 1 => {Nat, Inner(j)} end; {Nat, Inner(n)})()
+            | 0 => {Nat, Inner(X, n)}
             | m + 1 => Outer({X, Nat}, m)
             end;
 
@@ -216,9 +219,9 @@ fn a_group_nested_in_a_member_reads_the_members_parameter_through_its_own_summar
     );
 }
 
-// `Inner`, nested in `Outer`'s second arm, answers `Outer` again at nought, so each leads back to the other: a summary of the one is climbed inside the other's, and reads what the other holds so far. `Good`, holding an `Outer` of itself, stands in a tuple at every depth, and left of an arrow once `Outer`'s first arm negates what it is handed, which `Inner` alone reaches. `curios-cert`'s `recheck::positivity_tests` puts the same declarations to the certifier under this name, and `tests::runaways` states the budget they answer inside.
+// `Inner`, which `Outer`'s second arm calls, answers `Outer` again at nought, so each leads back to the other: a summary of the one is climbed inside the other's, and reads what the other holds so far. `Good`, holding an `Outer` of itself, stands in a tuple at every depth, and left of an arrow once `Outer`'s first arm negates what it is handed, which `Inner` alone reaches. `tests::runaways` states the budget they answer inside.
 #[test]
-fn a_group_nested_in_a_member_that_leads_back_to_it_is_read_by_the_two_unfoldings() {
+fn two_recursions_that_lead_back_to_each_other_are_read_by_the_two_unfoldings() {
     control(
         r#"
         use /std/{Nat}
@@ -229,7 +232,12 @@ fn a_group_nested_in_a_member_that_leads_back_to_it_is_read_by_the_two_unfolding
         let Outer(X: Type, n: Nat) -> Type =>
             match n
             | 0 => X
-            | m + 1 => (() => let Inner(k: Nat) -> Type => match k | 0 => Outer(X, m) | j + 1 => {Nat, Inner(j)} end; {Nat, Inner(m)})()
+            | m + 1 => {Nat, Inner(X, m, m)}
+            end;
+        let Inner(X: Type, m: Nat, k: Nat) -> Type =>
+            match k
+            | 0 => Outer(X, m)
+            | j + 1 => {Nat, Inner(X, m, j)}
             end;
 
         induct Good: pub Type
@@ -283,49 +291,10 @@ fn a_predicate_handing_the_parameter_it_passes_over_to_another_reads_its_argumen
     );
 }
 
-// A block is read by its tail: by the call forcing opens it to where its tail reaches one that sticks, and by that tail opened over its members where forcing keeps it whole. `S`'s field is a local group closed over `X` whose tail is a call of its own member, which forcing hands back as that call: read whole at `Mixed`, `G`, holding an `S` of itself, would be refused though the group puts `X` in a tuple alone, where the same group under a type former or written at the top level is read by its summary. The second program's tail is a `match` stuck on `n` whose arm calls the member, and the third is a definition returning its local helper's call.
+// A definition that only hands its parameter to a recursion is read by what the recursion makes of it: `Inner` puts `X` in a tuple alone, so `Good`, holding an `Outer` of itself, is admitted.
 #[test]
-fn a_block_whose_tail_re_sticks_is_read_by_its_tail() {
-    let bare = r#"
-        use /std/{Nat}
-
-        struct S(X: Type): pub Type {
-            n: Nat,
-            f: (() => let R(k: Nat) -> Type => match k | 0 => X | _ => {Nat, R(k - 1)} end; R(n))(),
-        }
-
-        induct G: pub Type
-        | g(s: S(G))
-        | z()
-        end
-
-        pub let use_it(b: G) -> Nat => match b | g(_) => 1 | z() => 0 end;
-
-        /std/print("bare tail")
-        "#;
-    assert_eq!(run(bare), b"bare tail");
-
-    let stuck = r#"
-        use /std/{Nat}
-
-        struct S(X: Type): pub Type {
-            n: Nat,
-            f: (() => let R(k: Nat) -> Type => match k | 0 => X | _ => {Nat, R(k - 1)} end;
-                match n | 0 => Nat | _ => {Nat, R(n)} end)(),
-        }
-
-        induct G: pub Type
-        | g(s: S(G))
-        | z()
-        end
-
-        pub let use_it(b: G) -> Nat => match b | g(_) => 1 | z() => 0 end;
-
-        /std/print("stuck tail")
-        "#;
-    assert_eq!(run(stuck), b"stuck tail");
-
-    let definition = r#"
+fn a_definition_that_hands_its_parameter_to_a_recursion_is_read_through_it() {
+    let source = r#"
         use /std/{Nat}
 
         let Inner(X: Type, k: Nat) -> Type => match k | 0 => X | j + 1 => {Nat, Inner(X, j)} end;
@@ -341,7 +310,7 @@ fn a_block_whose_tail_re_sticks_is_read_by_its_tail() {
 
         /std/print("inner only")
         "#;
-    assert_eq!(run(definition), b"inner only");
+    assert_eq!(run(source), b"inner only");
 }
 
 // A binder typed by a definition that answers a type through a recursion it calls is classified as the call it is: `f(n)` is forced to `a(n)`, which re-sticks on `n`, and its sort is read off the member's type.

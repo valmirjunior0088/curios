@@ -8,8 +8,9 @@ let def(n: Nat, f: (Nat) -> False) -> {Nat, (Nat) -> False} =>
         | 0 => 0
         | k + 1 => match f(k) end
         end,
-        (m) => app(n, f))
-and app(n: Nat, f: (Nat) -> False) -> False =>
+        (m) => app(n, f));
+
+let app(n: Nat, f: (Nat) -> False) -> False =>
     match n
     | 0 => f(n)
     | k + 1 =>

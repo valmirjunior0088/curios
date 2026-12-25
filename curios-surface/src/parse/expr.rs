@@ -2,8 +2,8 @@ use {
     super::{
         DEFINITION_NAMES_ITS_MEMBERS, Grammar, Read, members, omissible, parse_caller_sort,
         parse_func, parse_func_pattern_param, parse_func_type, parse_intrinsic, parse_keyword,
-        parse_keyword_at, parse_leave, parse_let_binder, parse_literal, parse_mark, parse_match,
-        parse_name, parse_numbered_binder, parse_parens, parse_pattern, parse_premise, parse_prop,
+        parse_leave, parse_let_binder, parse_literal, parse_mark, parse_match, parse_name,
+        parse_numbered_binder, parse_parens, parse_pattern, parse_premise, parse_prop,
         parse_qualified_name, parse_slot, parse_struct_lit, parse_terminator, parse_tuple,
         parse_tuple_type, parse_type, parse_unreadable_binder, parse_usize_raw,
         parse_written_word_raw, refused, slot_of, sugar,
@@ -11,7 +11,7 @@ use {
     crate::{
         Apply, Argument, Dialect, Field, FuncSignature, FuncSugarParam, Infix, Label,
         LambdaSignature, Let, LetBinding, LetGroup, LetSignature, Name, Pattern, Proj, Subterm,
-        Term, Tuple, WordAt, bound, parse_identifier_raw, parse_whitespace,
+        Term, Tuple, bound, parse_identifier_raw, parse_whitespace,
     },
     curios_common::{InfixOp, Keyword, Plicity, Span, Standing, is_identifier_char, recurse},
     curios_parse::{
@@ -28,27 +28,25 @@ const DEFINITION_STATES_ITS_RESULT: &[&str] = &[
     "write `let double(n: Nat) -> Nat => …`",
 ];
 
-// A plain-label binding with a mandatory type: a member of a local group after the first, whose name binds.
+// A plain-label binding with a mandatory type: a member of a group in a block of Curios/Core after the first, whose name binds.
 pub fn parse_binding<'a, D: Grammar>(
     state: ParserState<'a>,
 ) -> Parsed<'a, (Label, LetSignature<D>)> {
     bound(parse_member_signature).parse(state)
 }
 
-// One `let` statement: `let pattern (: T)? = e;`, or the group `let f … and g … and h …;` whose later members are plain labels with mandatory types.
+// One `let` statement: `let pattern (: T)? = e;`, or in Curios/Core the group `let f … and g … and h …;`, whose later members are plain labels with mandatory types.
 fn parse_let_group<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, LetGroup<D>> {
     parse_keyword(Keyword::Let)
         .and_keep(parse_let_member::<D>)
-        .map(|(binder, signature)| LetBinding {
-            word: WordAt::default(),
-            binder,
-            signature,
-        })
+        .map(|(binder, signature)| LetBinding { binder, signature })
         .and(many0(|| {
-            parse_keyword_at(Keyword::And)
-                .and(commit(D::parse_fields.and(parse_binding)))
-                .map(|(word, (core, (label, signature)))| LetBinding {
-                    word: WordAt::at(word),
+            let join = match D::JOINS {
+                true => parse_keyword(Keyword::And).boxed(),
+                false => fail("a program joins no definitions").boxed(),
+            };
+            join.and_keep(commit(D::parse_fields.and(parse_binding)))
+                .map(|(core, (label, signature))| LetBinding {
                     binder: slot_of(core, label).into(),
                     signature,
                 })
@@ -150,7 +148,7 @@ fn parse_local_lambda_signature<'a, D: Grammar>(
     .parse(state)
 }
 
-/// Where a `let` that states its type stands, which decides what its value is read as: at the top level, a body, and after `and` in a local group, a term, as every local value is.
+/// Where a `let` that states its type stands, which decides what its value is read as: at the top level, a body, and after `and` in a block of Curios/Core, a term, as every value of a block is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Placed {
     Top,
@@ -199,14 +197,14 @@ pub fn parse_optional_name_signature<'a, D: Grammar>(
         .parse(state)
 }
 
-// Parses the part of a `let` binding after its name where a type is **required**: the function sugar, or the `: T = body` form. Used for top-level `let` and for every member after `and`, whose types cannot be inferred.
+// Parses the part of a `let` binding after its name where a type is **required**: the function sugar, or the `: T = body` form. Used for a top-level `let`, whose type is never inferred, and in Curios/Core for every member after `and`.
 //
 // The local spelling, `= body` with no type, is refused by the rule rather than by the token: both forms above fail at the `=` without consuming it, so the report would be the sugar's, which expects a `(`: it names one of the two tokens that would have served and reads as a demand for a parameter list. The `=` is consumed before the failure so this arm is the furthest and wins [`Parser::or`]'s tie-break, as `refuse_declaration_head` does, and read raw so the caret underlines the `=` alone.
 pub fn parse_let_signature<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, LetSignature<D>> {
     stated::<D>(Placed::Top).parse(state)
 }
 
-// `parse_let_signature` for a member of a local group after the first: a function's body is a body as anywhere, and a value is a term, as every local value is.
+// `parse_let_signature` for a member after `and` in a block of Curios/Core: a function's body is a body as anywhere, and a value is a term, as every value of a block is.
 fn parse_member_signature<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, LetSignature<D>> {
     stated::<D>(Placed::Member).parse(state)
 }
@@ -219,9 +217,14 @@ fn stated<'a, D: Grammar>(placed: Placed) -> impl Parser<'a, LetSignature<D>> {
             .or(mark().and_drop(take_exact("=")).flat_map(|start| {
                 fail_from(
                     &start,
-                    &["this definition states no type", "a top-level `let` and every member after `and` state theirs, `: T = …` or `(params) -> T => …`", "only a local `let` may leave its type out"],
+                    &[
+                        "this definition states no type",
+                        "a top-level `let` states its own, `: T = …` or `(params) -> T => …`",
+                        "only a local `let` may leave its type out",
+                    ],
                 )
-            })).parse(state)
+            }))
+            .parse(state)
     }
 }
 
@@ -236,7 +239,7 @@ fn parse_let_member<'a, D: Grammar>(
         .parse(state)
 }
 
-// `let x = e; tail` / `let x : T = e; tail` / `let (x, y) = e; tail` / `let f(p : T, …) -> R => …; tail` / `let f … and g …; tail`. The binder accepts a tuple/struct pattern (see `Pattern`), desugaring at lowering into a fresh binder plus a projection-`let` chain.
+// `let x = e; tail` / `let x : T = e; tail` / `let (x, y) = e; tail` / `let f(p : T, …) -> R => …; tail`. The binder accepts a tuple/struct pattern (see `Pattern`), desugaring at lowering into a fresh binder plus a projection-`let` chain.
 //
 // `many1` parses the whole run of `let` statements in a loop, then the tail once, and they become a single flat `Let` block — one node for the whole run, not a right-nested chain — so nothing downstream (clone, lowering) recurses once per binding. The block is placed whole, from its first `let` to where its tail's text ends.
 pub fn parse_let<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Term<D>> {
@@ -571,9 +574,9 @@ const TERMS_SIDE_BY_SIDE: &[&str] = &[
 //
 // **Committed, because nothing else can be meant.** Two terms side by side are no form wherever they stand, so no alternative has a better reading to offer; and left recoverable, the refusal is dropped wherever a term is one of a list — an argument, a tuple's field — whose closer then complains where the first term began.
 //
-// **What is left alone.** A term on a later line is a sequence, which the enclosing form words: the `;` an item owes, a program's end. `and` follows a term and begins none where it opens the next member of a `let` group, and is a contextual word the name reader would take. A `/` opening an absolute path is what a missing `end` looks like, which the enclosing form names as [`refuse_asymmetric_operator`] leaves it to. A `(` never reaches here, being a call's own list wherever it stands, and a sign glued to a literal is that probe's too.
+// **What is left alone.** A term on a later line is a sequence, which the enclosing form words: the `;` an item owes, a program's end. An `and` joins a definition to the one before it in Curios/Core, and is a name in a program. A `/` opening an absolute path is what a missing `end` looks like, which the enclosing form names as [`refuse_asymmetric_operator`] leaves it to. A `(` never reaches here, being a call's own list wherever it stands, and a sign glued to a literal is that probe's too.
 //
-fn refuse_juxtaposed_term<'a>(state: ParserState<'a>) -> Parsed<'a, ()> {
+fn refuse_juxtaposed_term<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, ()> {
     // A zero-width span: the term's own parser has consumed the whitespace after it, so the probe stands where the next token begins and reads back what was skipped.
     spanned(pure(()))
         .flat_map(|(here, ())| {
@@ -593,7 +596,7 @@ fn refuse_juxtaposed_term<'a>(state: ParserState<'a>) -> Parsed<'a, ()> {
                     .next()
                     .is_some_and(|char| matches!(char, '[' | '"' | '\'')),
                 word => match Keyword::read(word) {
-                    Some(Keyword::And) => false,
+                    Some(Keyword::And) => !D::JOINS,
                     Some(keyword) => {
                         keyword.standing() != Standing::Reserved
                             || matches!(keyword, Keyword::True | Keyword::False | Keyword::Match)
@@ -663,7 +666,7 @@ fn parse_term_inner<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Term<D
                 })
                 .or(parse_func_type)
                 .or(parse_func)
-                .or(parse_infix_expr(0).and_drop(refuse_juxtaposed_term))
+                .or(parse_infix_expr(0).and_drop(refuse_juxtaposed_term::<D>))
                 .or(refuse_non_term),
         ),
     )
@@ -676,7 +679,7 @@ pub fn parse_result_type<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, T
     recurse(|| {
         with_span(
             parse_func_type
-                .or(parse_infix_expr(0).and_drop(refuse_juxtaposed_term))
+                .or(parse_infix_expr(0).and_drop(refuse_juxtaposed_term::<D>))
                 .or(refuse_non_term),
         )
         .parse(state)

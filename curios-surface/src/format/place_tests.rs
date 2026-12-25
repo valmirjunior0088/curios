@@ -15,7 +15,7 @@ const MARKER: &str = "-- MARK";
 /// Unbound names are deliberate — formatting is syntax-only, so these need to parse and nothing more.
 const POSITIONS: [&str; 12] = [
     "use /std/{Bool, Str, Option}\n\npub let of_str(s: Str) -> Option(Bool) =>\n    match\n    | s == \"true\" => Option/some(true)\n    | _ => Option/none()\n    end;\n",
-    "use /std/{Nat}\n\n--- Doubles.\npub let double(n: Nat) -> Nat =>\n    n + n;\n\n--- Nothing.\nlet zero: Nat =\n    0\n--- One more.\nand one: Nat =\n    1;\n",
+    "use /std/{Nat}\n\n--- Doubles.\npub let double(n: Nat) -> Nat =>\n    n + n;\n\n--- Nothing.\nlet zero: Nat =\n    0;\n\n--- One more.\nlet one: Nat =\n    1;\n",
     "--- Shapes.\npub induct Shape: pub Type\n--- Round.\n| circle(Nat)\n| square(Nat)\nend\n\n--- A point.\nstruct Point: pub Type {\n    --- Across.\n    x: Nat,\n    y: Nat,\n}\n",
     "use /std/{Bool, Str}\n\npub let to_str(b: Bool) -> Str =>\n    let x: Str = \"y\";\n    match b | true => x | false => \"false\" end;\n",
     "pub induct Ordering: pub Type\n| lt()\n| eq()\n| gt()\nend\n",

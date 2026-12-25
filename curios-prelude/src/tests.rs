@@ -176,10 +176,7 @@ fn sys_parts() -> BTreeSet<String> {
         .iter()
         .flat_map(|item| match item {
             TopItem::Mod(declared) => vec![declared.label.to_string()],
-            TopItem::Induct(group) => group
-                .iter()
-                .map(|declared| declared.label.to_string())
-                .collect(),
+            TopItem::Induct(declared) => vec![declared.label.to_string()],
             // A carrier's facade, re-exporting its module's declaration of the same name.
             TopItem::Use(_) => Vec::new(),
             other => panic!("/sys declares an item that names no part: {other:?}"),

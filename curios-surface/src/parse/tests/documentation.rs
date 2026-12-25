@@ -7,10 +7,10 @@ use {crate::parse::test_support::*, crate::*};
 fn a_documentation_comment_attaches_to_the_declaration_below_it() {
     let source = "--- Doubles.\n---\n--- Twice, that is.\n\n-- plain\npub let double(n: Nat) -> Nat => n + n;";
     let module = source.parse::<Module>().unwrap();
-    let TopItem::Let(members) = &module.items[0] else {
+    let TopItem::Let(definition) = &module.items[0] else {
         panic!("expected a let item");
     };
-    let doc = members[0].doc.as_ref().expect("documented");
+    let doc = definition.doc.as_ref().expect("documented");
     assert_eq!(doc.lines, ["Doubles.", "", "Twice, that is."]);
     assert_eq!(comments_of(source), ["-- plain"]);
 }
@@ -25,38 +25,32 @@ fn a_documentation_comment_attaches_to_a_constructor_a_field_and_a_method() {
     );
     let module = source.parse::<Module>().unwrap();
 
-    let TopItem::Induct(inducts) = &module.items[0] else {
+    let TopItem::Induct(family) = &module.items[0] else {
         panic!("expected an induct item");
     };
-    assert_eq!(inducts[0].cases[0].doc.as_ref().unwrap().lines, ["Round."]);
-    assert_eq!(inducts[0].cases[1].doc, None);
+    assert_eq!(family.cases[0].doc.as_ref().unwrap().lines, ["Round."]);
+    assert_eq!(family.cases[1].doc, None);
 
-    let TopItem::Struct(structs) = &module.items[1] else {
+    let TopItem::Struct(structure) = &module.items[1] else {
         panic!("expected a struct item");
     };
-    assert_eq!(
-        structs[0].fields[0].doc.as_ref().unwrap().lines,
-        ["Across."]
-    );
-    assert_eq!(structs[0].fields[1].doc, None);
+    assert_eq!(structure.fields[0].doc.as_ref().unwrap().lines, ["Across."]);
+    assert_eq!(structure.fields[1].doc, None);
 
-    let TopItem::Concept(concepts) = &module.items[2] else {
+    let TopItem::Concept(concept) = &module.items[2] else {
         panic!("expected a concept item");
     };
-    assert_eq!(
-        concepts[0].fields[0].doc.as_ref().unwrap().lines,
-        ["Renders."]
-    );
+    assert_eq!(concept.fields[0].doc.as_ref().unwrap().lines, ["Renders."]);
 }
 
-/// A block attaches to a `mod`, a `satisfy`, a `foreign`, and a later member of an `and` group.
+/// A block attaches to a `mod`, a `satisfy`, a `foreign` and a `let`.
 #[test]
-fn a_documentation_comment_attaches_to_a_module_a_witness_a_foreign_and_a_later_member() {
+fn a_documentation_comment_attaches_to_a_module_a_witness_a_foreign_and_a_let() {
     let source = concat!(
         "--- Numbers.\nmod nat\n",
         "--- Structural.\nsatisfy Equal(Nat) {\n    ..\n}\n",
         "--- Ticks.\nforeign clock() -> Nat;\n",
-        "let a: Nat = 1\n--- The other.\nand b: Nat = 2;\n",
+        "--- The other.\nlet b: Nat = 2;\n",
     );
     let module = source.parse::<Module>().unwrap();
 
@@ -64,19 +58,18 @@ fn a_documentation_comment_attaches_to_a_module_a_witness_a_foreign_and_a_later_
         panic!("expected a mod item");
     };
     assert_eq!(declaration.doc.as_ref().unwrap().lines, ["Numbers."]);
-    let TopItem::Witness(witnesses) = &module.items[1] else {
+    let TopItem::Witness(witness) = &module.items[1] else {
         panic!("expected a witness item");
     };
-    assert_eq!(witnesses[0].doc.as_ref().unwrap().lines, ["Structural."]);
+    assert_eq!(witness.doc.as_ref().unwrap().lines, ["Structural."]);
     let TopItem::Foreign(foreign) = &module.items[2] else {
         panic!("expected a foreign item");
     };
     assert_eq!(foreign.doc.as_ref().unwrap().lines, ["Ticks."]);
-    let TopItem::Let(members) = &module.items[3] else {
+    let TopItem::Let(definition) = &module.items[3] else {
         panic!("expected a let item");
     };
-    assert_eq!(members[0].doc, None);
-    assert_eq!(members[1].doc.as_ref().unwrap().lines, ["The other."]);
+    assert_eq!(definition.doc.as_ref().unwrap().lines, ["The other."]);
 }
 
 /// A block followed by nothing it may document is refused naming the rule, wherever it is written: at the end of a file, before a constructor list's `end`, before a field list's `}`, and before a program's tail.
@@ -160,30 +153,28 @@ fn a_documentation_comment_takes_a_line_of_its_own_and_its_space() {
     }
 }
 
-/// A block after a group's last member belongs to whatever follows it: `pub and` opens a member, while `pub let`, `pub induct` and a bare `satisfy` open the next item and end the group. The look-ahead reads past the `pub`, since a `pub` alone says nothing about which it is.
+/// A block after a declaration that ends at a brace or an `end` belongs to the item it opens, whether or not a `pub` begins it.
 #[test]
-fn a_documentation_comment_after_a_group_may_open_the_next_item() {
+fn a_documentation_comment_after_a_declaration_opens_the_next_item() {
     let source = concat!(
         "satisfy Show(Nat) {\n    show = f,\n}\n",
         "--- Next.\npub let x: Nat = 1;\n",
-        "let a: Nat = 1\n--- Member.\npub and b: Nat = 2;\n",
         "--- Type.\npub induct T: Type\nend\n",
         "--- Witness.\nsatisfy Spell(T) {\n    ..\n}\n",
     );
     let module = source.parse::<Module>().unwrap();
-    assert_eq!(module.items.len(), 5);
+    assert_eq!(module.items.len(), 4);
 
-    let TopItem::Let(members) = &module.items[1] else {
+    let TopItem::Let(definition) = &module.items[1] else {
         panic!("expected the documented let");
     };
-    assert_eq!(members[0].doc.as_ref().unwrap().lines, ["Next."]);
-    let TopItem::Let(members) = &module.items[2] else {
-        panic!("expected the group");
-    };
-    assert!(members[1].vis_pub);
-    assert_eq!(members[1].doc.as_ref().unwrap().lines, ["Member."]);
-    let TopItem::Induct(members) = &module.items[3] else {
+    assert_eq!(definition.doc.as_ref().unwrap().lines, ["Next."]);
+    let TopItem::Induct(family) = &module.items[2] else {
         panic!("expected the documented induct");
     };
-    assert_eq!(members[0].doc.as_ref().unwrap().lines, ["Type."]);
+    assert_eq!(family.doc.as_ref().unwrap().lines, ["Type."]);
+    let TopItem::Witness(witness) = &module.items[3] else {
+        panic!("expected the documented witness");
+    };
+    assert_eq!(witness.doc.as_ref().unwrap().lines, ["Witness."]);
 }

@@ -53,8 +53,9 @@ fn declared_by(items: &[TopItem]) -> Vec<String> {
     items
         .iter()
         .map(|item| match item {
-            TopItem::Let(group) => group[0].label.as_str().to_string(),
-            TopItem::Struct(group) => group[0].label.as_str().to_string(),
+            TopItem::Let(definition) => definition.label.as_str().to_string(),
+            TopItem::Struct(structure) => structure.label.as_str().to_string(),
+            TopItem::Witness(_) => "a witness".to_string(),
             TopItem::Broken(broken) => match &broken.declares {
                 Some(label) => format!("broken {}", label.as_str()),
                 None => "broken".to_string(),
@@ -122,10 +123,6 @@ fn a_broken_item_costs_itself_alone() {
             "induct x : pub Type\n--- One.\n| a(n : )\n--- Two.\n| b()\nend\nlet y : Nat = 2;\nlet z : Nat = 3;\n",
         ),
         (
-            "a later member of its group",
-            "pub let x : Nat = ;\npub and w : Nat = 1;\nlet y : Nat = 2;\nlet z : Nat = 3;\n",
-        ),
-        (
             "a local binding at the margin",
             "pub let x : Nat =\nlet a = 1;\na + ;\nlet y : Nat = 2;\nlet z : Nat = 3;\n",
         ),
@@ -185,7 +182,7 @@ fn an_item_on_a_broken_ones_line_is_read_where_its_head_begins_no_term() {
         ),
         (
             "pub let x : Nat = ; pub and w : Nat = 1;\nlet z : Nat = 3;\n",
-            vec!["broken x", "z"],
+            vec!["broken x", "broken", "z"],
         ),
         (
             "pub mod m { pub let x : Nat = ; pub let y : Nat = 2; }\nlet z : Nat = 3;\n",
@@ -248,19 +245,25 @@ fn a_broken_item_names_what_its_head_declared() {
     assert!(broken(&by_nothing[0]).declares.is_none());
 }
 
-/// A witness declares no name, so one that breaks within a `let` of its body says none, in the first witness of its group and in a later one, and the item after it is read as its own.
+/// A witness declares no name, so one that breaks within a `let` of its body says none, in the first witness and in a later one, and the item after it is read as its own.
 #[test]
 fn a_broken_witness_names_nothing_its_body_declared() {
-    for broken in [
-        r#"satisfy Show(One) { show(x) => let f() -> Str => "a" and g() -> Str => ; f() }
+    for (broken, read) in [
+        (
+            r#"satisfy Show(One) { show(x) => let f() -> Str => "a"; let g() -> Str => ; f() }
 "#,
-        r#"satisfy Show(One) { show(x) => "a" }
-and Show(Two) { show(x) => let f() -> Str => "a" and g() -> Str => ; f() }
+            vec!["broken", "g"],
+        ),
+        (
+            r#"satisfy Show(One) { show(x) => "a" }
+satisfy Show(Two) { show(x) => let f() -> Str => "a"; let g() -> Str => ; f() }
 "#,
+            vec!["a witness", "broken", "g"],
+        ),
     ] {
         assert_eq!(
             declared(&format!("{broken}let g(n: Nat) -> Nat => n;\n")),
-            ["broken", "g"],
+            read,
             "{broken}"
         );
     }

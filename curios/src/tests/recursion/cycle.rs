@@ -109,7 +109,7 @@ fn a_type_and_a_definition_that_need_one_another_are_refused_by_name() {
         let report = error(source);
         assert!(
             report.contains("`Tree` and `Forest` need one another")
-                && report.contains("a type and a definition may not"),
+                && report.contains("a type and a definition or a witness may not"),
             "expected the cycle named with the rule it breaks:\n{report}"
         );
         assert_eq!(
@@ -153,6 +153,30 @@ fn two_types_of_a_recursion_that_need_one_another_are_refused() {
     }
 }
 
+/// A declaration whose type only leads to two that need one another is not on their cycle, and is not the one refused, whatever its name: the refusal stands at one of the two.
+#[test]
+fn a_type_that_leads_to_a_cycle_of_types_is_not_the_one_refused() {
+    for leading in ["a", "z"] {
+        let report = error(&fill!(
+            r#"
+            use /std/{Nat}
+            induct Is: (Nat) -> Type | is(n: Nat): (n) end
+            let get(@k: Nat, x: Is(k)) -> Nat => match x | is(n) => n end;
+            let ${leading}(u: {}) -> Is(get(c(()))) => ${leading}(u);
+            let c(u: {}) -> Is(get(d(())) + 1) => let _w = ${leading}(u); c(u);
+            let d(u: {}) -> Is(get(c(()))) => d(u);
+            /std/print("")
+            "#,
+            leading
+        ));
+
+        assert!(
+            report.contains("this type needs `d`, whose own type is not settled before it"),
+            "expected `c` refused beside `{leading}`:\n{report}"
+        );
+    }
+}
+
 /// A recursion's witnesses answer its bodies and none of its types, whichever of their names is first: `value`'s body calls the witness that calls it back, and its type may not.
 #[test]
 fn a_type_needs_no_witness_that_needs_its_declaration() {
@@ -183,9 +207,9 @@ fn a_type_needs_no_witness_that_needs_its_declaration() {
     }
 }
 
-/// Which declarations are one recursion is found and never read off how they are written: members joined by `and` that do not all need one another are what they are apart, definitions, families and witnesses alike.
+/// Which declarations are one recursion is found and never read off how they are written: two that stand together, the later naming the earlier alone, are two, definitions, families and witnesses alike.
 #[test]
-fn members_joined_that_do_not_need_one_another_are_what_they_are_apart() {
+fn declarations_that_do_not_need_one_another_are_apart() {
     for (source, printed) in [
         (
             r#"
@@ -258,32 +282,6 @@ fn a_value_that_reads_itself_is_refused_at_the_erase_boundary_read_or_not() {
     }
 }
 
-#[test]
-fn a_local_value_that_reads_itself_is_refused_at_the_erase_boundary_read_or_not() {
-    for tail in ["m", "n"] {
-        let source = fill!(
-            r#"
-            use /std/{Nat}
-            let f(n : Nat) -> Nat =>
-                let m : Nat = m + 1;
-                ${tail};
-            /std/print("unreachable")
-            "#,
-            tail
-        );
-
-        let report = error(&source);
-        assert!(
-            report.contains("`m` evaluates itself"),
-            "expected the verifier's refusal with `{tail}`:\n{report}"
-        );
-        assert!(
-            report.contains("└─ [error] 4:31"),
-            "expected the refusal framed at the local's initializer with `{tail}`:\n{report}"
-        );
-    }
-}
-
 // The function that applies its argument is one, called twice, and only one of the calls hands it a lambda that reads the value: each call is read at its own argument, whichever is written first.
 #[test]
 fn a_value_read_through_either_call_of_one_function_is_refused() {
@@ -308,167 +306,4 @@ fn a_value_read_through_either_call_of_one_function_is_refused() {
 {report}"
         );
     }
-}
-
-/// A local recursive value is computed where it is first read, whether the function around it reads it or calls a local function that does, so what its initializer reads and applies is read there either way: a cycle through it is refused, and a program without one prints.
-#[test]
-fn a_cycle_through_a_local_value_is_refused_where_a_local_function_reads_it() {
-    let program = |rest: &str| {
-        fill!(
-            r#"
-            use /std/{Nat}
-            induct Knot: Type | stop() | knot(Nat, () -> Knot) end
-            let head(k: Knot) -> Nat => match k | stop() => 0 | knot(n, _) => n end;
-            ${rest}
-            /std/print(Nat/to_str(n))
-            "#,
-            rest
-        )
-    };
-    let applying = |argument: &str| {
-        program(&fill!(
-            r#"let f(h: () -> Nat) -> Nat =>
-                let k: Knot = Knot/knot(h(), () => k);
-                let read(q: Nat) -> Nat => head(k) + q;
-                read(0);
-            let n: Nat = f(() => ${argument});"#,
-            argument
-        ))
-    };
-    let naming = |value: &str| {
-        program(&fill!(
-            r#"let n: Nat = f(0);
-            let f(p: Nat) -> Nat =>
-                let k: Knot = ${value};
-                let read() -> Nat => head(k);
-                read();"#,
-            value
-        ))
-    };
-
-    for source in [applying("n"), naming("Knot/knot(n + p, () => k)")] {
-        let report = error(&source);
-        assert!(
-            report.contains("`n` evaluates itself through a call"),
-            "{source}\n{report}"
-        );
-    }
-    assert_eq!(run(&applying("4")), b"4");
-    assert_eq!(
-        run(&naming("Knot/knot(p, () => Knot/knot(n, () => k))")),
-        b"0"
-    );
-}
-
-/// A local value whose initializer calls the function around it is computed: each call binds its own `k`, so the inner call reads another than the one being computed, whether it is called outright or through a function of the same group.
-#[test]
-fn a_local_value_that_calls_the_function_around_it_is_computed() {
-    for (call, rest) in [
-        ("f(p)", ""),
-        ("step(p)", " and step(n: Nat) -> Nat => f(n)"),
-    ] {
-        let source = fill!(
-            r#"
-            use /std/{Nat}
-            induct Knot: Type | stop() | knot(Nat, () -> Knot) end
-            let head(k: Knot) -> Nat => match k | stop() => 0 | knot(n, _) => n end;
-            let f(n: Nat) -> Nat =>
-                match n
-                | 0 => 0
-                | p + 1 =>
-                    let k: Knot = Knot/knot(${call} + 1, () => k);
-                    head(k)
-                end${rest};
-            /std/print(Nat/to_str(f(3)))
-            "#,
-            call,
-            rest
-        );
-
-        assert_eq!(run(&source), b"3", "`{call}` answers for a `k` of its own");
-    }
-}
-
-/// The same value read by a function bound beside it is the one being computed, and is refused: a lambda handed down to the inner call, which applies it, and a local function that calls the function around it on its way.
-#[test]
-fn a_local_value_read_through_the_function_around_it_is_refused() {
-    for (call, rest, callee) in [
-        ("f(p, () => head(k))", "", "a function written in place"),
-        (
-            "g(p)",
-            " and g(q: Nat) -> Nat => f(q, () => 0) + head(k)",
-            "`g`",
-        ),
-    ] {
-        let source = fill!(
-            r#"
-            use /std/{Nat}
-            induct Knot: Type | stop() | knot(Nat, () -> Knot) end
-            let head(k: Knot) -> Nat => match k | stop() => 0 | knot(n, _) => n end;
-            let f(n: Nat, h: () -> Nat) -> Nat =>
-                match n
-                | 0 => h()
-                | p + 1 =>
-                    let k: Knot = Knot/knot(${call} + 1, () => k)${rest};
-                    head(k)
-                end;
-            /std/print(Nat/to_str(f(1, () => 0)))
-            "#,
-            call,
-            rest
-        );
-
-        let report = error(&source);
-        assert!(
-            report.contains(&format!(
-                "`k` evaluates itself through a call to {callee} as it is initialized"
-            )),
-            "expected the refusal of `{call}`:\n{report}"
-        );
-    }
-}
-
-/// The inner call applies what it is handed inside the initializer of its own `k`, which only a local function reads: the lambda handed there reads the outer `k`, whose initializer the call is in.
-#[test]
-fn a_local_value_read_through_what_its_own_initializer_applies_is_refused() {
-    for tail in ["read(0)", "head(k) + 0"] {
-        let source = fill!(
-            r#"
-            use /std/{Nat}
-            induct Knot: Type | stop() | knot(Nat, () -> Knot) end
-            let head(k: Knot) -> Nat => match k | stop() => 0 | knot(n, _) => n end;
-            let f(n: Nat, h: () -> Nat) -> Nat =>
-                let k: Knot = Knot/knot(match n | 0 => h() | p + 1 => f(p, () => head(k)) end, () => k);
-                let read(q: Nat) -> Nat => head(k) + q;
-                ${tail};
-            /std/print(Nat/to_str(f(1, () => 0)))
-            "#,
-            tail
-        );
-
-        let report = error(&source);
-        assert!(
-            report.contains("`k` evaluates itself through a call"),
-            "`{tail}`:\n{report}"
-        );
-    }
-}
-
-// The shadowing idiom: the new `n` is in scope of its own value, so the value mentions it, and an untyped recursive binding is refused before elaboration — with the rename it needs.
-#[test]
-fn a_shadowing_rebinding_is_refused_as_a_self_reference() {
-    let source = r#"
-        use /std/{Nat}
-        let f(n : Nat) -> Nat =>
-            let n = n + 1;
-            n;
-        /std/print("unreachable")
-        "#;
-
-    let report = error(source);
-    assert!(
-        report.contains("`n` mentions itself and states no type")
-            && report.contains("rename one of them"),
-        "expected the self-reference named with the rename:\n{report}"
-    );
 }

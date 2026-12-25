@@ -83,10 +83,7 @@ fn a_family_is_indexed_by_nothing_that_holds_it() {
 
             /std/print("ok")
             "#,
-            (
-                "| wrap(x: W)\n            end\n\n            induct S",
-                "| wrap(x: W, s: S(x))\n            and S",
-            ),
+            ("| wrap(x: W)", "| wrap(x: W, s: S(x))"),
             "/S",
             "/W",
         ),
@@ -103,10 +100,7 @@ fn a_family_is_indexed_by_nothing_that_holds_it() {
 
             /std/print("ok")
             "#,
-            (
-                "| ext(g: Ctx)\n            end\n\n            induct Ty",
-                "| ext(g: Ctx, a: Ty(g))\n            and Ty",
-            ),
+            ("| ext(g: Ctx)", "| ext(g: Ctx, a: Ty(g))"),
             "/Ty",
             "/Ctx",
         ),
@@ -124,10 +118,7 @@ fn a_family_is_indexed_by_nothing_that_holds_it() {
 
             /std/print("ok")
             "#,
-            (
-                "| mk()\n            end\n\n            induct B",
-                "| mk(@f: (A) -> False, b: B(f))\n            and B",
-            ),
+            ("| mk()", "| mk(@f: (A) -> False, b: B(f))"),
             "/B",
             "/A",
         ),

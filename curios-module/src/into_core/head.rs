@@ -18,7 +18,7 @@ pub struct Labelled {
     pub vis_pub: bool,
 }
 
-/// One `induct` of a group: its name, whether the name and the representation are `pub`, and its constructors' names.
+/// An `induct`: its name, whether the name and the representation are `pub`, and its constructors' names.
 #[derive(Debug, Clone)]
 #[curios_archive::archived]
 pub struct Family {
@@ -28,7 +28,7 @@ pub struct Family {
     pub cases: Vec<Label>,
 }
 
-/// One `struct` of a group: its name, and whether the name and the representation are `pub`.
+/// A `struct`: its name, and whether the name and the representation are `pub`.
 #[derive(Debug, Clone)]
 #[curios_archive::archived]
 pub struct Nominal {
@@ -37,7 +37,7 @@ pub struct Nominal {
     pub rep_pub: bool,
 }
 
-/// One `concept` of a group: its name, whether it is `pub`, and its methods' names. A superclass edge has none.
+/// A `concept`: its name, whether it is `pub`, and its methods' names. A superclass edge has none.
 #[derive(Debug, Clone)]
 #[curios_archive::archived]
 pub struct Interface {
@@ -62,10 +62,10 @@ pub enum Head {
     },
     /// A `use`, whole: it is the scope the declarations after it are lowered in.
     Use(TopUse),
-    Let(Vec<Labelled>),
-    Induct(Vec<Family>),
-    Struct(Vec<Nominal>),
-    Concept(Vec<Interface>),
+    Let(Labelled),
+    Induct(Family),
+    Struct(Nominal),
+    Concept(Interface),
     /// A `satisfy`, which declares no name.
     Witness,
     Foreign(Labelled),
@@ -161,24 +161,18 @@ impl Headed {
                 }
             }
             Head::Use(use_item) => use_item.rebase(source),
-            Head::Let(group) => group.iter_mut().for_each(|let_| let_.label.rebase(source)),
-            Head::Induct(group) => {
-                for family in group {
-                    family.label.rebase(source);
-                    family.cases.iter_mut().for_each(|case| case.rebase(source));
-                }
+            Head::Let(let_) => let_.label.rebase(source),
+            Head::Induct(family) => {
+                family.label.rebase(source);
+                family.cases.iter_mut().for_each(|case| case.rebase(source));
             }
-            Head::Struct(group) => group
-                .iter_mut()
-                .for_each(|nominal| nominal.label.rebase(source)),
-            Head::Concept(group) => {
-                for interface in group {
-                    interface.label.rebase(source);
-                    interface
-                        .fields
-                        .iter_mut()
-                        .for_each(|field| field.rebase(source));
-                }
+            Head::Struct(nominal) => nominal.label.rebase(source),
+            Head::Concept(interface) => {
+                interface.label.rebase(source);
+                interface
+                    .fields
+                    .iter_mut()
+                    .for_each(|field| field.rebase(source));
             }
             Head::Witness => {}
             Head::Foreign(foreign) => foreign.label.rebase(source),
@@ -212,50 +206,30 @@ impl Head {
                     .map(|module| recurse(|| Headed::of(module))),
             },
             TopItem::Use(use_item) => Head::Use(use_item.clone()),
-            TopItem::Let(group) => Head::Let(
-                group
+            TopItem::Let(let_) => Head::Let(Labelled {
+                label: let_.label.clone(),
+                vis_pub: let_.vis_pub,
+            }),
+            TopItem::Induct(induct) => Head::Induct(Family {
+                label: induct.label.clone(),
+                vis_pub: induct.vis_pub,
+                rep_pub: induct.rep_pub,
+                cases: induct.cases.iter().map(|case| case.label.clone()).collect(),
+            }),
+            TopItem::Struct(struct_) => Head::Struct(Nominal {
+                label: struct_.label.clone(),
+                vis_pub: struct_.vis_pub,
+                rep_pub: struct_.rep_pub,
+            }),
+            TopItem::Concept(concept) => Head::Concept(Interface {
+                label: concept.label.clone(),
+                vis_pub: concept.vis_pub,
+                fields: concept
+                    .fields
                     .iter()
-                    .map(|let_| Labelled {
-                        label: let_.label.clone(),
-                        vis_pub: let_.vis_pub,
-                    })
+                    .filter_map(|field| field.label().cloned())
                     .collect(),
-            ),
-            TopItem::Induct(group) => Head::Induct(
-                group
-                    .iter()
-                    .map(|induct| Family {
-                        label: induct.label.clone(),
-                        vis_pub: induct.vis_pub,
-                        rep_pub: induct.rep_pub,
-                        cases: induct.cases.iter().map(|case| case.label.clone()).collect(),
-                    })
-                    .collect(),
-            ),
-            TopItem::Struct(group) => Head::Struct(
-                group
-                    .iter()
-                    .map(|struct_| Nominal {
-                        label: struct_.label.clone(),
-                        vis_pub: struct_.vis_pub,
-                        rep_pub: struct_.rep_pub,
-                    })
-                    .collect(),
-            ),
-            TopItem::Concept(group) => Head::Concept(
-                group
-                    .iter()
-                    .map(|concept| Interface {
-                        label: concept.label.clone(),
-                        vis_pub: concept.vis_pub,
-                        fields: concept
-                            .fields
-                            .iter()
-                            .filter_map(|field| field.label().cloned())
-                            .collect(),
-                    })
-                    .collect(),
-            ),
+            }),
             TopItem::Witness(_) => Head::Witness,
             TopItem::Foreign(foreign) => Head::Foreign(Labelled {
                 label: foreign.label.clone(),

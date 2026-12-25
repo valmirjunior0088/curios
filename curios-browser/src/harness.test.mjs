@@ -743,8 +743,8 @@ use /std/{Bytes, Nat, Str, Json, print}
 let step(n: Nat) -> Nat =>
     match n | 0 => 0 | m + 1 => (step(m) * 3 + 1) % 1000003 end;
 let ping(n: Nat) -> Nat =>
-    match n | 0 => 0 | m + 1 => (pong(m) * 3 + 1) % 1000003 end
-and pong(n: Nat) -> Nat =>
+    match n | 0 => 0 | m + 1 => (pong(m) * 3 + 1) % 1000003 end;
+let pong(n: Nat) -> Nat =>
     match n | 0 => 1 | m + 1 => (ping(m) * 5 + 2) % 1000003 end;
 let main() -> /std/Io({}) =>
     let drawn = /std/rand/bytes(1)!;

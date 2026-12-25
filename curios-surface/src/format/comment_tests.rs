@@ -40,25 +40,6 @@ fn a_comment_above_a_later_let_binding_stays_above_it() {
     assert_eq!(formatted(source), source);
 }
 
-/// A comment leading a clause joined by `and` stays above the `and`, where it could print between a parameter and its type. Each fixture below is already canonical, so equality pins the placement and the fixed point at once.
-#[test]
-fn a_comment_above_a_let_group_clause_stays_above_and() {
-    let source = "let even(n: /std/Nat) -> /std/Bool =>\n    odd(n)\n-- what the second clause is for\nand odd(n: /std/Nat) -> /std/Bool =>\n    even(n);\n";
-    assert_eq!(formatted(source), source);
-}
-
-#[test]
-fn a_comment_above_a_local_let_group_clause_stays_above_and() {
-    let source = "let main(n: /std/Nat) -> /std/Bool =>\n    let a(x: /std/Nat) -> /std/Bool => b(x)\n    -- the local second clause\n    and b(x: /std/Nat) -> /std/Bool => a(x);\n    a(n);\n";
-    assert_eq!(formatted(source), source);
-}
-
-#[test]
-fn a_comment_above_an_induct_clause_stays_above_and() {
-    let source = "induct Even: Type\n| zero()\n| from_odd(Odd)\n-- what the second family is for\nand Odd: Type\n| from_even(Even)\nend\n";
-    assert_eq!(formatted(source), source);
-}
-
 /// A comment leading a member of a delimited list — a `match` arm, a struct-literal, concept or witness field, an `induct` case — stays above the member, where it could print *inside* it: `injective(a, b, same) =>` on one line and the comment that was written above the field on the next. Each fixture below is already canonical, so asserting the placement and the fixed point pins both halves.
 #[test]
 fn a_comment_above_a_match_arm_stays_above_the_bar() {
@@ -249,7 +230,8 @@ fn documentation_comments_are_printed_where_they_were_written() {
         "satisfy Equal(Nat) {\n",
         "    ..\n",
         "}\n",
-        "and Equal(Bool) {\n",
+        "\n",
+        "satisfy Equal(Bool) {\n",
         "    eql = eql,\n",
         "    neq = xor,\n",
         "}\n",

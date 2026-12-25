@@ -112,7 +112,7 @@ fn the_body_of_a_function_answering_a_proof_is_not_read() {
             | refl() =>
                 let note(k: Nat) -> Kept =>
                     match p
-                    | here(@x, @l) => match k | 0 => Kept/kept(${kept}) | j + 1 => note(j) end
+                    | here(@x, @l) => match k | 0 => Kept/kept(${kept}) | _ + 1 => Kept/kept(0) end
                     end;
                 n
             end;

@@ -18,8 +18,8 @@ const WITNESS = new RegExp(
   "u",
 );
 
-// The words a field's label and a level are read by, each a name anywhere else: the lexer hands a word that is also a name as the word wherever the word may stand, so a name position takes each back as the name it is.
-const LEVEL_WORDS = ["level", "levels", "constraints", "max"];
+// The words a group, a field's label and a level are read by, each a name anywhere else: the lexer hands a word that is also a name as the word wherever the word may stand, so a name position takes each back as the name it is.
+const CORE_WORDS = ["and", "level", "levels", "constraints", "max"];
 
 // A mark before a member: `@` for a hidden one, `use` for a witness.
 const mark = () => optional(choice("@", "use"));
@@ -334,6 +334,6 @@ module.exports = grammar(curios, {
     witness_name: (_) => WITNESS,
 
     _path_head: ($, original) =>
-      choice(original, ...LEVEL_WORDS.map((word) => alias(word, $.identifier))),
+      choice(original, ...CORE_WORDS.map((word) => alias(word, $.identifier))),
   },
 });

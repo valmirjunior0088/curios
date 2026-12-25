@@ -341,27 +341,22 @@ fn a_test_body_is_checked_against_the_description_type() {
     assert!(error.contains("Test"), "unexpected error: {error}");
 }
 
-// A test program is judged as any program is, the tests its synthesized tail schedules with it, and a build holds no test to judge: the body is refused where the test program is compiled and nowhere else. It is one the certifier alone once refused — a bound filled through a recursive member's own body — and the elaborator refuses it now; no term only the certifier refuses is known to put in its place.
+// A test program is judged as any program is, the tests its synthesized tail schedules with it, and a build holds no test to judge: the body is refused where the test program is compiled and nowhere else.
 #[test]
 fn a_test_program_is_judged_and_a_build_holds_none_of_its_tests() {
     let source = r#"
         use /std/{Nat, List, Test}
         test judged =>
-            let r(n: Nat) -> Nat =>
-                match n
-                | 0 => 0
-                | _ + 1 => List/get([1, 2, 3], r(0))
-                end;
-            Test/assert("the recursion answers one", r(2) == 1);
+            let read(n: Nat) -> Nat => List/get([1, 2, 3], n);
+            Test/assert("the first element is one", read(0) == 1);
         /std/print("built\n")
         "#;
 
     let report = tests_error(source);
     assert!(
-        report.contains("List/get([1, 2, 3], r(0))")
-            && report.contains(
-                "nothing discharged `/std/Bool/Holds(r(0) < List/length(@Nat, [1, 2, 3]))`"
-            ),
+        report.contains("List/get([1, 2, 3], n)")
+            && report
+                .contains("nothing discharged `/std/Bool/Holds(n < List/length(@Nat, [1, 2, 3]))`"),
         "{report}"
     );
     assert_eq!(run(source), b"built\n");

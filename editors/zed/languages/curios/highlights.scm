@@ -5,10 +5,9 @@
 ((comment) @comment.doc
   (#match? @comment.doc "^---"))
 
-; Keywords, including the contextual ones — the grammar only lexes `concept`, `satisfy`, `test` and `and` as keywords in their positions.
+; Keywords, including the contextual ones — the grammar only lexes `concept`, `satisfy` and `test` as keywords in their positions.
 [
   "let"
-  "and"
   "mod"
   "use"
   "pub"

@@ -38,12 +38,10 @@ fn the_refusal_of_two_terms_stands_at_the_second() {
     );
 }
 
-/// What follows a term and begins none is left alone: the next member of a `let` group, which `and` opens on the same line; a call's list after a blank; and a term on a later line, a sequence the form around it words.
+/// What follows a term and begins none is left alone: a call's list after a blank; and a term on a later line, a sequence the form around it words.
 #[test]
 fn what_rightly_follows_a_term_is_not_a_second_term() {
     for source in [
-        "let f(n : Nat) -> Nat => n and g(n : Nat) -> Nat => f(n);\ng(1)",
-        "let f = (n) => n and g : Nat = f(1); g",
         "let x = 1; let y = f (x); y",
         "match b | true => 1 | false => 0 end",
     ] {

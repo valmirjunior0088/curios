@@ -146,87 +146,49 @@ fn a_proof_at_a_proposition_its_declaration_binds_is_refused_for_a_partial_defin
     });
 }
 
-// A non-descending `rec` written *inline*, at a `Type`-sorted type so the certifier's local descent gate does not apply, inside a definition that is not itself a proof position. Nothing but the classification walk can see it: `make` has no name-level partiality to inherit and no proof-typed member to gate, so it is partial only if `locally_partial` descends into the `rec` group's member scopes rather than stopping at the node. The proof position is `bad`, which merely mentions `make`, refused as the evaluation cycle `make`'s term is, since `r` reads itself outside a lambda. The control binds `r` to a box it builds.
-#[test]
-fn a_recursion_written_inline_under_a_carrier_is_still_partial() {
-    control(
-        r#"
-        use /std/{Nat}
-        use /std/Bool/{True}
-        struct Box : pub Type { p : True }
-        let make : Box =
-            let r : Box = Box { p = True/qed() };
-            r;
-        let bad : True = make.p;
-        /std/print("ok")
-        "#,
-        b"ok",
-    )
-    .refused(&[
-        ("let r : Box = Box { p = True/qed() };", "let r : Box = r;"),
-    ])
-    .by_elaborator_in("/bad", |error| {
-        matches!(error, curios_elab::Error::EvaluatesItself { name } if *name == global("/make"))
-    })
-    .by_certifier_in("/bad", |error| {
-        matches!(error, curios_cert::Error::NotTotal { .. })
-    });
-}
-
-// Type totality rather than proof totality: a *type* holding a loop its own declaration writes. A loop a finished declaration holds is withheld from both checkers, so a type naming it reaches nothing that loops; one written in the type itself has no verdict to be withheld by until its declaration is judged, and a type-level loop reties the negative knot strict positivity exists to forbid. The elaborator seeds this from written type positions; the certifier from its own typing, where the body of a definition whose type is a sort is checked against that sort. This row is the only coverage either seeding has for type totality. The control's `spin` hands its argument back.
+// Type totality rather than proof totality: a *type* holding a loop its own declaration writes. A loop a finished declaration holds is withheld from both checkers, so a type naming it reaches nothing that loops; one its own declaration makes has no verdict to be withheld by until that declaration is judged, and a type-level loop reties the negative knot strict positivity exists to forbid. The elaborator seeds this from written type positions; the certifier from its own typing, where the body of a definition whose type is a sort is checked against that sort. The control's type holds the argument alone.
 #[test]
 fn a_type_holding_a_loop_it_writes_is_refused() {
     control(
         r#"
-        use /std/{Nat, List}
-        let Sized(n : Nat) -> Type =>
-            let spin(k : Nat) -> Nat => k;
-            List/Sized(Nat, spin(n));
+        use /std/{Nat, Option, List}
+        pub let spin(k : Nat) -> Nat => let _v : Option(List/Sized(Nat, k)) = Option/none(); k;
         /std/print("ok")
         "#,
         b"ok",
     )
-    .refused(&[("-> Nat => k;", "-> Nat => spin(k);")])
-    .by_elaborator_in("/Sized", |error| {
+    .refused(&[("List/Sized(Nat, k)", "List/Sized(Nat, spin(k))")])
+    .by_elaborator_in("/spin", |error| {
         matches!(error, curios_elab::Error::PartialInErasedPosition { .. })
     })
-    .by_certifier_in("/Sized", |error| {
+    .by_certifier_in("/spin", |error| {
         matches!(error, curios_cert::Error::NotTotal { .. })
     });
 }
 
-// A position naming a `let`'s binding reaches what the binding's value reaches, a local group among it: `g` applies `spin`, a member of a group bound around the `let`, which the group's block reads as its projection out of the group only where it ends, after the `let`'s, so `g`'s value is read through it. A proof or a type applying `g`, or a type over a datum `spin` computes, reaches the group as one applying `spin` does. The control's `spin` descends.
+// A proof naming a `let`'s binding reaches what the binding's value reaches: `g` applies `spin`, so a proof read off `g`'s answer reaches the recursion as one applying `spin` does. The control's `spin` descends.
 #[test]
-fn a_position_reaches_the_local_group_a_bindings_value_applies() {
-    for position in [
-        "let p : True = match g(n) | true => True/qed() | false => True/qed() end;",
-        "let T : Type = match g(n) | true => Nat | false => Bool end;",
-        "let b = spin(n);\n            let T : Type = match b | true => Nat | false => Bool end;",
-    ] {
-        control(
-            &fill!(
-                r#"
+fn a_proof_reaches_the_recursion_a_bindings_value_applies() {
+    control(
+        r#"
         use /std/{Nat, Bool, print}
         use /std/Bool/{True}
-        let reach(n : Nat) -> Nat =>
-            let spin(k : Nat) -> Bool => match k | 0 => true | m + 1 => spin(m) end;
-            let g = (k : Nat) => spin(k);
-            ${position}
+        let spin(k: Nat) -> Bool => match k | 0 => true | m + 1 => spin(m) end;
+        let reach(n: Nat) -> Nat =>
+            let g = (k: Nat) => spin(k);
+            let p: True = match g(n) | true => True/qed() | false => True/qed() end;
             n;
         print(Nat/to_str(reach(0)))
         "#,
-                position = position
-            ),
-            b"0",
-        )
-        .refused(&[("| m + 1 => spin(m) end", "| m + 1 => spin(k) end")])
-        .by_elaborator_in("/reach", |error| {
-            matches!(error, curios_elab::Error::PartialInErasedPosition { .. })
-        })
-        .by_certifier_in("/reach", |error| {
-            matches!(error, curios_cert::Error::NotTotal { .. })
-        });
-    }
+        b"0",
+    )
+    .refused(&[("| m + 1 => spin(m) end", "| m + 1 => spin(k) end")])
+    .by_elaborator_in("/reach", |error| {
+        matches!(error, curios_elab::Error::PartialInErasedPosition { .. })
+    })
+    .by_certifier_in("/reach", |error| {
+        matches!(error, curios_cert::Error::NotTotal { .. })
+    });
 }
 
 // A type naming a `let`'s binding reaches the declaration being judged where the binding's value applies it, as a type writing the call does (`a_type_holding_a_loop_it_writes_is_refused`): the value was read by value while the declaration's body was checked, where its own name stood for its group's slot, and is read as the declaration once the declaration has closed. The control calls the predecessor, so `f` descends.
@@ -884,49 +846,12 @@ fn a_partial_inhabitant_of_an_impossible_index_proves_nothing() {
     });
 }
 
-/// A recursion not shown to end is accepted where the scope around it gives a value of what it answers, and that says nothing of the same text written where no value stands: the certifier looks again, whichever of the two is written first. The control's loops each stand beside a value.
-#[test]
-fn a_value_beside_a_loop_admits_no_other_writing_of_it() {
-    let beside = control(
-        r#"
-        use /std/{Nat}
-        use /std/Bool/{Holds}
-
-        struct Never: Type { n: Nat, ok: Holds(n < 0) }
-
-        let both(n: Nat) -> Nat =>
-            let _beside(_x: Never) -> (Nat) -> Never =>
-                let spin(k: Nat) -> Never => spin(k);
-                spin;
-            let _again(_x: Never) -> (Nat) -> Never =>
-                let spin(k: Nat) -> Never => spin(k);
-                spin;
-            n;
-
-        /std/print(Nat/to_str(both(1)))
-        "#,
-        b"1",
-    );
-
-    for written in ["_again", "_beside"] {
-        beside
-            .refused(&[(
-                &format!("{written}(_x: Never)"),
-                &format!("{written}(_m: Nat)"),
-            )])
-            .by_certifier_in("/both", |error| {
-                matches!(error, curios_cert::Error::NoValue { .. })
-            });
-    }
-}
-
 /// A recursion not shown to end stands on a value of what it answers, which may apply a function it is handed where its own text never does, so it states nothing of how it applies one, and a caller that hands it itself is no descent. The value beside `wait` is `make(k)`, which is `down` again: each would stand on the other. The control's `down` has a value of its own.
 #[test]
 fn a_loop_handed_its_caller_is_no_value_of_the_caller() {
     for wait in [
         "wait(make, k)",
         "match k | 0 => wait(make, 0) | j + 1 => make(j) end",
-        "let spin(j: Nat) -> Never => spin(j); spin(k)",
     ] {
         control(
             &fill!(

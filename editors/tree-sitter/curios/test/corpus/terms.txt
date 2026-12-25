@@ -411,14 +411,13 @@ end
       (boolean))))
 
 ================================================================================
-Local let with destructuring binders and a recursive binding
+Local let with destructuring binders and a function
 ================================================================================
 
 let (a, (_, b)) = pair;
 let Point { loc = (x, y), color } = point;
 let inc(n: Nat) -> Nat => n + 1;
-let loop(n: Nat) -> Nat => loop(n);
-loop(inc(a))
+inc(a)
 
 --------------------------------------------------------------------------------
 
@@ -466,35 +465,13 @@ loop(inc(a))
             (path
               (identifier))
             (number)))
-        (let_term
-          (let_binding
-            (identifier)
-            (sugar_parameters
-              (sugar_parameter
-                (identifier)
-                (path
-                  (identifier))))
-            (path
-              (identifier))
-            (call
+        (call
+          (path
+            (identifier))
+          (arguments
+            (argument
               (path
-                (identifier))
-              (arguments
-                (argument
-                  (path
-                    (identifier))))))
-          (call
-            (path
-              (identifier))
-            (arguments
-              (argument
-                (call
-                  (path
-                    (identifier))
-                  (arguments
-                    (argument
-                      (path
-                        (identifier)))))))))))))
+                (identifier)))))))))
 
 ================================================================================
 The pattern of `{}` at a let, a lambda and an arm

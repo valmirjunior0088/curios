@@ -399,8 +399,6 @@ Io/pure(())
 
 const CLOSED_BY_A_VALUE: &str = "use /std/{Io, Nat}
 
-induct Empty: Type end
-
 let take(_f: (Nat) -> Nat) -> Io({}) => Io/pure(());
 
 Io/pure(())
@@ -414,14 +412,14 @@ fn closed_with(term: &str) -> String {
 /// A refusal of the term a program closes with stands at that term, and not at the one the unit it was compiled over closed with.
 #[test]
 fn a_refusal_of_an_edited_closing_term_stands_where_the_whole_compiles_does() {
-    let edited = closed_with("take((u: Nat) => let spin(k: Nat) -> Empty => spin(k); u)");
+    let edited = closed_with("take((u: Nat) => true)");
     let cache = Keeping::default();
     compiled_through(CLOSED_BY_A_VALUE, &cache).expect("the base checks");
 
-    let cached = compiled_through(&edited, &cache).expect_err("the certifier refuses");
+    let cached = compiled_through(&edited, &cache).expect_err("the term is refused");
     let whole = compile(&edited)
         .map(|_| ())
-        .expect_err("the certifier refuses");
+        .expect_err("the term is refused");
 
     assert_eq!(cached, whole);
 }

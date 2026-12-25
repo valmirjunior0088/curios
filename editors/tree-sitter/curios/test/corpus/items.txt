@@ -62,50 +62,6 @@ pub foreign log(Bytes) -> Nat;
       (identifier))))
 
 ================================================================================
-A recursive group, each member with its own visibility
-================================================================================
-
-pub let even(n: Nat) -> Bool => odd(n)
-and odd(n: Nat) -> Bool => even(n);
-
---------------------------------------------------------------------------------
-
-(source_file
-  (let_item
-    (let_member
-      (identifier)
-      (parameters
-        (parameter
-          (identifier)
-          (path
-            (identifier))))
-      (path
-        (identifier))
-      (call
-        (path
-          (identifier))
-        (arguments
-          (argument
-            (path
-              (identifier))))))
-    (let_member
-      (identifier)
-      (parameters
-        (parameter
-          (identifier)
-          (path
-            (identifier))))
-      (path
-        (identifier))
-      (call
-        (path
-          (identifier))
-        (arguments
-          (argument
-            (path
-              (identifier))))))))
-
-================================================================================
 Modules and imports
 ================================================================================
 
@@ -150,7 +106,7 @@ use /{X}
         (identifier)))))
 
 ================================================================================
-Inductives, indexed and mutual
+Inductives, plain and indexed
 ================================================================================
 
 pub induct Option(A: Type): pub Type
@@ -160,7 +116,8 @@ end
 pub induct Vec(T: Type): (length: Nat) -> pub Type
 | nil(): (0)
 | cons(@n: Nat, head: T, tail: Vec(T)(n)): (n + 1)
-and Eq(@A: Type): (A, A) -> Prop
+end
+induct Eq(@A: Type): (A, A) -> Prop
 | refl(@value: A): (value, value)
 end
 
@@ -224,7 +181,8 @@ end
         (binary
           (path
             (identifier))
-          (number))))
+          (number)))))
+  (induct_item
     (induct_body
       (identifier)
       (type_parameters
@@ -248,85 +206,6 @@ end
           (identifier))
         (path
           (identifier))))))
-
-================================================================================
-Structure and concept groups, members naming one another
-================================================================================
-
-pub struct Node: pub Type { value: Nat, next: Option(Edge) }
-and Edge: pub Type { weight: Nat, to: Node }
-concept A(T: Type): pub Type { fa(T) -> B(T) }
-and B(T: Type): pub Type { fb(T) -> Nat }
-
---------------------------------------------------------------------------------
-
-(source_file
-  (struct_item
-    (struct_member
-      (identifier)
-      (sort)
-      (field_declaration
-        (identifier)
-        (path
-          (identifier)))
-      (field_declaration
-        (identifier)
-        (call
-          (path
-            (identifier))
-          (arguments
-            (argument
-              (path
-                (identifier)))))))
-    (struct_member
-      (identifier)
-      (sort)
-      (field_declaration
-        (identifier)
-        (path
-          (identifier)))
-      (field_declaration
-        (identifier)
-        (path
-          (identifier)))))
-  (concept_item
-    (concept_member
-      (identifier)
-      (type_parameters
-        (type_parameter
-          (identifier)
-          (sort)))
-      (sort)
-      (concept_field
-        (field_declaration
-          (identifier)
-          (function_type_parameters
-            (function_type_parameter
-              (path
-                (identifier))))
-          (call
-            (path
-              (identifier))
-            (arguments
-              (argument
-                (path
-                  (identifier))))))))
-    (concept_member
-      (identifier)
-      (type_parameters
-        (type_parameter
-          (identifier)
-          (sort)))
-      (sort)
-      (concept_field
-        (field_declaration
-          (identifier)
-          (function_type_parameters
-            (function_type_parameter
-              (path
-                (identifier))))
-          (path
-            (identifier)))))))
 
 ================================================================================
 Structures and concepts
@@ -419,66 +298,6 @@ pub concept Ordered(A: Type): Type {
                 (argument
                   (path
                     (identifier)))))))))))
-
-================================================================================
-A witness group, each member resolving through the other
-================================================================================
-
-satisfy Show(A) {
-    show(x) => Show/show(x),
-}
-and (@B: Type) -> Show(B) {
-    show(x) => Show/show(x),
-}
-
---------------------------------------------------------------------------------
-
-(source_file
-  (satisfy_item
-    (satisfy_member
-      (path
-        (identifier))
-      (arguments
-        (argument
-          (path
-            (identifier))))
-      (field_definition
-        (identifier)
-        (sugar_parameters
-          (sugar_parameter
-            (identifier)))
-        (call
-          (path
-            (identifier)
-            (identifier))
-          (arguments
-            (argument
-              (path
-                (identifier)))))))
-    (satisfy_member
-      (parameters
-        (parameter
-          (identifier)
-          (sort)))
-      (path
-        (identifier))
-      (arguments
-        (argument
-          (path
-            (identifier))))
-      (field_definition
-        (identifier)
-        (sugar_parameters
-          (sugar_parameter
-            (identifier)))
-        (call
-          (path
-            (identifier)
-            (identifier))
-          (arguments
-            (argument
-              (path
-                (identifier)))))))))
 
 ================================================================================
 A field sugar's parameter is a pattern
@@ -696,7 +515,7 @@ test(test)
           (identifier))))))
 
 ================================================================================
-A derived witness holds the dots alone, by itself and inside a mixed group
+A derived witness holds the dots alone, under a telescope and without one
 ================================================================================
 
 satisfy Spell(Point) {
@@ -705,7 +524,7 @@ satisfy Spell(Point) {
 satisfy (@A: Type, use Spell(A)) -> Spell(Tree(A)) {
     ..
 }
-and Equal(Point) {
+satisfy Equal(Point) {
     eql(a, b) => same(a, b),
 }
 
@@ -744,7 +563,8 @@ and Equal(Point) {
             (arguments
               (argument
                 (path
-                  (identifier))))))))
+                  (identifier)))))))))
+  (satisfy_item
     (satisfy_member
       (path
         (identifier))

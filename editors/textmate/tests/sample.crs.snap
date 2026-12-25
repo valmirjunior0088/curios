@@ -143,7 +143,7 @@
 #                                                                     ^^^ source.curios keyword.control.curios
 #                                                                        ^ source.curios punctuation.separator.curios
 >
->pub let even(n: Nat) -> Bool => match n | 0 => true | p + 1 => odd(p) end
+>pub let even(n: Nat) -> Bool => match n | 0 => true | p + 1 => odd(p) end;
 #^^^ source.curios keyword.other.curios
 #   ^ source.curios
 #    ^^^ source.curios keyword.control.curios
@@ -190,7 +190,9 @@
 #                                                                    ^ source.curios punctuation.bracket.curios
 #                                                                     ^ source.curios
 #                                                                      ^^^ source.curios keyword.control.curios
->and odd(n: Nat) -> Bool => even(n);
+#                                                                         ^ source.curios punctuation.separator.curios
+>
+>let odd(n: Nat) -> Bool => even(n);
 #^^^ source.curios keyword.control.curios
 #   ^ source.curios
 #    ^^^ source.curios entity.name.function.curios

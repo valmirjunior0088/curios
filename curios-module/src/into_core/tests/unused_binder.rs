@@ -171,21 +171,6 @@ fn a_declaration_holding_a_goal_reports_no_binder() {
     );
 }
 
-/// A binder is a count, not a reachability question: the local function's own body mentions it.
-#[test]
-fn a_local_function_that_calls_itself_is_used() {
-    assert_eq!(
-        lints(
-            r#"
-        (x : Type) =>
-            let go(n : Type) -> Type => go(n);
-            x
-    "#
-        ),
-        Vec::<String>::new()
-    );
-}
-
 #[test]
 fn a_sugar_field_parameter_nothing_reads_is_reported() {
     assert_eq!(

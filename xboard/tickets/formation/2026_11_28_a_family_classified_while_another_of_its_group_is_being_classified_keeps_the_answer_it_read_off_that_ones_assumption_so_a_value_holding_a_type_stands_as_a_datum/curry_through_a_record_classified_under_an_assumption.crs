@@ -7,7 +7,8 @@ struct SMix(T: Type): Type {
     o: Option(SOther(T)),
     t: Type,
 }
-and SOther(U: Type): Type {
+
+struct SOther(U: Type): Type {
     m: SMix(U),
 }
 

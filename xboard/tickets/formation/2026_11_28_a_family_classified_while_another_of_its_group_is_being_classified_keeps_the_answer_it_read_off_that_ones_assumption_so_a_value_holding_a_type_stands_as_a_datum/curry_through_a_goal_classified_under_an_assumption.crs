@@ -9,7 +9,9 @@ induct Mix(T: Type): Type
 | base(x: T)
 | hold(o: Other(T))
 | ty(t: Type)
-and Other(U: Type): Type
+end
+
+induct Other(U: Type): Type
 | wrap(m: Mix(U))
 end
 

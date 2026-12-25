@@ -2,7 +2,7 @@
 
 use {
     crate::into_core::test_support::*,
-    curios_core::{Build, Shaped},
+    curios_core::Build,
     curios_surface::{Lowered, Node},
 };
 
@@ -90,100 +90,29 @@ fn allows_pub_on_root_items() {
     "#);
 }
 
-// A local binding is in scope of its own value: one that names itself lowers to a core `rec`, and a lone binding that does not lowers to a `let`.
+// A binding is named by what follows it alone, so one whose value or type writes its name is refused where the name stands, a function's, a pattern's, an action's and one an outer binding or a declaration has too. A name of the value's own, a parameter's or an inner binding's, is that one.
 #[test]
-fn a_local_binding_that_names_itself_lowers_to_a_rec() {
-    assert_eq!(
-        closed_group(
-            r#"
-            let f(n : Type) -> Type => f(n);
-            f
-            "#
-        ),
-        Some(vec!["/f".to_string()])
-    );
-    assert!(
-        !run(r#"
-            let x : Type = Type;
-            x
-        "#)
-        .has_group()
-    );
-}
-
-/// The blocks `src`'s one definition opens with, the outermost first: whether each is a group, and the names it binds.
-fn opening_blocks(src: &str) -> Vec<(bool, Vec<String>)> {
-    let (definitions, _) = lowered(src);
-    let [(_, _, body)] = &definitions[..] else {
-        panic!("one definition");
-    };
-    let mut blocks = Vec::new();
-    let mut block = body;
-    loop {
-        let (group, tail) = match &**block {
-            Node::Core(curios_core::Subterm::Rec(rec)) => (true, rec.tail()),
-            Node::Core(curios_core::Subterm::Let(let_)) => (false, let_.tail()),
-            _ => return blocks,
-        };
-        let names = tail
-            .hint_iter()
-            .map(|hint| hint.unwrap_or("_").to_string())
-            .collect();
-        blocks.push((group, names));
-        block = tail.body();
+fn a_local_binding_that_writes_its_own_name_is_refused_where_it_stands() {
+    for (source, name) in [
+        ("let x = x; x", "x"),
+        ("(y: Type) => let x: Type = x; x", "x"),
+        ("(y: Type) => let go(z: Type) -> Type => go(z); go", "go"),
+        ("(y: Type) => let x: x = Type; Type", "x"),
+        ("let (a, b): Type = (a, b); a", "a"),
+        ("(y: Type) => let x: Type = f(x)!; x", "x"),
+        ("(x: Type) => let x: Type = x; x", "x"),
+        ("let f: Type = Type; let g = f; let f = f; g", "f"),
+    ] {
+        let report = run_err(source);
+        assert!(
+            report.contains("binding names itself")
+                && report.contains(&format!("`{name}` is written in what it is bound to")),
+            "{source}\n{report}"
+        );
     }
-}
 
-// `and` says which bindings can name which, so a group written in a block is the recursions its members make and no more: `p` and `q` name each other, `r` names itself and reads them, and `s` and `t` reach themselves through nothing, so they are the plain bindings they would be written alone, each block after what it names in whatever order they are written.
-#[test]
-fn a_group_in_a_block_lowers_to_a_rec_a_recursion_and_a_let_for_the_rest() {
-    assert_eq!(
-        opening_blocks(
-            r#"
-            let outer : Type =
-                let r(y : Type) -> Type => p(r(y))
-                and t : Type = r(s)
-                and p(y : Type) -> Type => q(y)
-                and s : Type = Type
-                and q(y : Type) -> Type => p(y);
-                t;
-            outer
-            "#
-        ),
-        [
-            (true, vec!["p".to_string(), "q".to_string()]),
-            (true, vec!["r".to_string()]),
-            (false, vec!["s".to_string(), "t".to_string()]),
-        ]
-    );
-}
-
-// The three shapes a recursive binding cannot take, each refused by name: no type, a pattern binder, an action.
-#[test]
-fn a_recursive_local_binding_without_a_type_is_refused() {
-    let report = run_err("let x = x; x");
-    assert!(
-        report.contains("`x` mentions itself and states no type"),
-        "unexpected report: {report}"
-    );
-}
-
-#[test]
-fn a_recursive_local_pattern_binding_is_refused() {
-    let report = run_err("let (a, b) : Type = (a, b); a");
-    assert!(
-        report.contains("a recursive binding is a plain name"),
-        "unexpected report: {report}"
-    );
-}
-
-#[test]
-fn a_recursive_local_action_binding_is_refused() {
-    let report = run_err("(y : Type) => let x : Type = f(x)!; x");
-    assert!(
-        report.contains("`x` is bound by an action that mentions it"),
-        "unexpected report: {report}"
-    );
+    run("(y: Type) => let x: Type = ((x: Type) => x)(Type); x");
+    run("(y: Type) => let x: Type = (() => let x: Type = Type; x)(); x");
 }
 
 /// A nominal head that resolves to a local names no structure, and is filed under a binder of its own rather than under the root-level global its spelling would name.

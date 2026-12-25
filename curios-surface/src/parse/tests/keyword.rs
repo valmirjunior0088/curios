@@ -186,7 +186,9 @@ fn record_is_an_identifier_and_legacy_declarations_are_not_grammar() {
 fn rec_is_an_ordinary_identifier() {
     // `rec` is no keyword, so it names a binding like any other word.
     let entrypoint = "let rec : Type = Type;\nrec".parse::<Entrypoint>().unwrap();
-    assert!(matches!(&entrypoint.module.items[0], TopItem::Let(items) if items[0].label == "rec"));
+    assert!(
+        matches!(&entrypoint.module.items[0], TopItem::Let(definition) if definition.label == "rec")
+    );
 }
 
 /// A letter is a letter of the database the toolchain pins: U+0558, which Unicode 18.0.0 adds, names a binding and reads it back as any letter does.
@@ -196,7 +198,7 @@ fn a_letter_the_pinned_database_adds_names_a_binding() {
         .parse::<Entrypoint>()
         .expect("U+0558 is a letter");
     assert!(
-        matches!(&entrypoint.module.items[0], TopItem::Let(items) if items[0].label == "a\u{558}")
+        matches!(&entrypoint.module.items[0], TopItem::Let(definition) if definition.label == "a\u{558}")
     );
 }
 
@@ -226,7 +228,7 @@ fn a_sort_cannot_name_a_binder() {
         ("let f: (Nat) -> Nat = (Prop: Nat) => 0;", "Prop"),
         ("let f: (Sort: Nat) -> Nat = (x) => x;", "Sort"),
         ("let f: Nat = match 1 | Type => 0 end;", "Type"),
-        ("let f: Nat = let a: Nat = 1 and Prop: Nat = 2; a;", "Prop"),
+        ("let f: Nat = let Prop: Nat = 2; 1;", "Prop"),
         ("induct Box: Type | box(Prop: Nat)\nend", "Prop"),
         ("induct Box(@Type: Type): Type | box()\nend", "Type"),
         (

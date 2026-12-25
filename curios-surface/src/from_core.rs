@@ -21,8 +21,8 @@ use {
         Match, MatchPattern, MatchPatternField, Matrix, MatrixArm, Method, Name, NatLiteral,
         Nested, Node, NumLit, Numeral, Pattern, Printable, Program, Proj, ProofLiteral, Radix, Row,
         Slot, StrLit, StructEntry, StructLit, StructLitEntry, StructMatchPattern, Subterm, Term,
-        Transient, Tuple, TupleField, TupleType, TupleTypeParam, WordAt, WrittenField,
-        WrittenPlace, WrittenProj, WrittenStruct, WrittenTuple, member_binder,
+        Transient, Tuple, TupleField, TupleType, TupleTypeParam, WrittenField, WrittenPlace,
+        WrittenProj, WrittenStruct, WrittenTuple, member_binder,
     },
     curios_common::{InfixOp, Plicity, Qualifier, recurse, slot_position},
     curios_core::{Bound, Build, Shaped},
@@ -452,7 +452,6 @@ fn written_shape(subterm: curios_core::Subterm<Lowered>, frame: Frame) -> Option
                 let value = binding.value().instantiate(&refs[..index]);
                 groups.push(LetGroup {
                     members: vec![LetBinding {
-                        word: WordAt::default(),
                         binder: Pattern::Binder(Label::from(frame.word(&labels[index])).into()),
                         signature: LetSignature::Name {
                             type_: Some(sub(type_, frame)?),
@@ -465,35 +464,8 @@ fn written_shape(subterm: curios_core::Subterm<Lowered>, frame: Frame) -> Option
             // A program writes a block in a block's tail as its statements continuing.
             Subterm::Let(Let::over(groups, sub(tail.open(&refs), frame)?, |_| true)).into()
         }
-        // A recursive group is the `let … and …;` whose members see one another.
-        curios_core::Subterm::Rec(block) => {
-            let (group, tail) = (block.group(), block.tail());
-            let labels = frame.mint.scope_labels(tail);
-            let terms = labels.iter().map(Lowered::free_var).collect::<Vec<_>>();
-            let refs = terms.iter().collect::<Vec<_>>();
-            let members = group
-                .iter()
-                .cloned()
-                .enumerate()
-                .map(|(index, member)| {
-                    Some(LetBinding {
-                        word: WordAt::default(),
-                        binder: Pattern::Binder(Label::from(frame.word(&labels[index])).into()),
-                        signature: LetSignature::Name {
-                            type_: Some(sub(member.type_.open(&refs), frame)?),
-                            body: sub(member.body.open(&refs), frame)?,
-                        },
-                    })
-                })
-                .collect::<Option<Vec<_>>>()?;
-
-            Subterm::Let(Let::over(
-                vec![LetGroup { members }],
-                sub(tail.open(&refs), frame)?,
-                |_| true,
-            ))
-            .into()
-        }
+        // A recursion inside a term is a declared one's, copied where a call of it unfolded, and no program writes one.
+        curios_core::Subterm::Rec(_) => return None,
         curios_core::Subterm::Var(var) => {
             let name = var.as_free()?;
             // A reference reaching the tree is what keeps a witness binder's name.

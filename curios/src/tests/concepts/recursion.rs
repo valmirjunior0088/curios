@@ -4,7 +4,7 @@
 //!
 //! While its body elaborates, a witness read through its own entry is read as any group's member is: through its slot, once its body is in and known to terminate, so a law stated over its superclasses reads them there as the registered witnesses, and a member not known to terminate stands for nothing, a read through it refused naming it.
 //!
-//! A cycle between *two* witnesses has no such binding unless the source declares it: one witness naming a later one is ordinary and works, because a declaration elaborates after what it reads, wherever each is written; two naming each other are declared as one `satisfy … and …` group, whose members register before any body elaborates and are bound in one another, and an undeclared pair is refused here, in the language's own terms, rather than reaching the certifier as an unbound internal name.
+//! Two witnesses that name each other are one recursion, which the compiler finds: their members register before any body elaborates and are bound in one another. One that names a later one is no recursion and works the same way, because a declaration elaborates after what it reads, wherever each is written.
 
 use {crate::test_support::*, curios_common::fill};
 

@@ -1600,7 +1600,7 @@ impl<D: Layout> TreePrinter<D> {
         )
     }
 
-    /// One member of a `let` group under `keyword`, `let` for the first and `and` for a later one: its body, and not the `;` the group owes.
+    /// A `let` under `words`, `let` or, in Curios/Core, `and` for a later member of a group: its body, and not the `;` it owes.
     fn let_member(self, item: TopLet<D>, words: &[Keyword]) -> Printer {
         flat([
             print_doc(item.doc),
@@ -1608,7 +1608,6 @@ impl<D: Layout> TreePrinter<D> {
                 self,
                 &item.core,
                 flat([
-                    // `pub` precedes `and`, which is the spelling the grammar accepts and the one the `induct` group beside this already emits. Reversed, a `pub` member of a group would print as `and pub f` and not reparse, and the formatter's verify gate would refuse the file rather than write it.
                     print_pub(item.vis_pub),
                     lead(words),
                     D::declared(&item.core, item.label),
@@ -1618,17 +1617,9 @@ impl<D: Layout> TreePrinter<D> {
         ])
     }
 
-    fn top_let(self, items: Vec<TopLet<D>>) -> Printer {
-        let mut iter = items.into_iter();
-        let first = iter.next().expect("a `let` item has a member");
-        let rest = iter
-            .map(|item| flat([hard_line(), self.let_member(item, &[Keyword::And])]))
-            .collect::<Vec<_>>();
-
+    fn top_let(self, item: TopLet<D>) -> Printer {
         flat([
-            self.let_member(first, &[Keyword::Let]),
-            flat(rest),
-            // Only the last body ends the item: a comment written under an earlier one stands above the `and` that follows it.
+            self.let_member(item, &[Keyword::Let]),
             indent(ends()),
             pure(";"),
         ])
@@ -1735,7 +1726,7 @@ impl<D: Layout> TreePrinter<D> {
         ])
     }
 
-    /// One member of an `induct` group under its keyword: `induct` for the first, `and` for a later one.
+    /// A family under `words`, `induct` or, in Curios/Core, `and induct` for a later member of a group, and not the `end` it owes.
     fn induct_member(self, item: TopInduct<D>, words: &[Keyword]) -> Printer {
         flat([
             print_doc(item.doc),
@@ -1759,38 +1750,18 @@ impl<D: Layout> TreePrinter<D> {
         ])
     }
 
-    fn top_induct(self, group: Vec<TopInduct<D>>) -> Printer {
-        let mut iter = group.into_iter();
-        let first = iter.next().expect("an `induct` item has a member");
-        let rest = iter
-            .map(|item| flat([hard_line(), self.induct_member(item, &[Keyword::And])]))
-            .collect::<Vec<_>>();
-
+    fn top_induct(self, item: TopInduct<D>) -> Printer {
         flat([
-            self.induct_member(first, &[Keyword::Induct]),
-            flat(rest),
+            self.induct_member(item, &[Keyword::Induct]),
             hard_line(),
             keyword(Keyword::End),
         ])
     }
 
-    /// A `struct` item: one structure, or a group joined by `and`.
-    fn top_struct(self, items: Vec<TopStruct<D>>) -> Printer {
-        let mut iter = items.into_iter();
-        let mut first = iter.next().expect("a `struct` item has a member");
-        let rest = iter
-            .map(|mut item| {
-                flat([
-                    hard_line(),
-                    print_doc(item.doc.take()),
-                    self.struct_member(item, &[Keyword::And]),
-                ])
-            })
-            .collect::<Vec<_>>();
+    fn top_struct(self, mut item: TopStruct<D>) -> Printer {
         flat([
-            print_doc(first.doc.take()),
-            self.struct_member(first, &[Keyword::Struct]),
-            flat(rest),
+            print_doc(item.doc.take()),
+            self.struct_member(item, &[Keyword::Struct]),
         ])
     }
 
@@ -1874,23 +1845,10 @@ impl<D: Layout> TreePrinter<D> {
         ])
     }
 
-    /// A `concept` item: one concept, or a group joined by `and`, printed as a `struct` group is.
-    fn top_concept(self, items: Vec<TopConcept<D>>) -> Printer {
-        let mut iter = items.into_iter();
-        let mut first = iter.next().expect("a `concept` item has a member");
-        let rest = iter
-            .map(|mut item| {
-                flat([
-                    hard_line(),
-                    print_doc(item.doc.take()),
-                    self.concept_member(item, &[Keyword::And]),
-                ])
-            })
-            .collect::<Vec<_>>();
+    fn top_concept(self, mut item: TopConcept<D>) -> Printer {
         flat([
-            print_doc(first.doc.take()),
-            self.concept_member(first, &[Keyword::Concept]),
-            flat(rest),
+            print_doc(item.doc.take()),
+            self.concept_member(item, &[Keyword::Concept]),
         ])
     }
 
@@ -2570,26 +2528,6 @@ pub fn print_module_items(items: &[TopItem], flat_match: FlatMatch, sys: &'stati
     flat(parts)
 }
 
-fn print_top_witness(printer: TreePrinter<Program>, items: Vec<TopWitness>) -> Printer {
-    let mut iter = items.into_iter();
-    let mut first = iter.next().expect("a `satisfy` item has a member");
-    let rest = iter
-        .map(|mut item| {
-            flat([
-                hard_line(),
-                print_doc(item.doc.take()),
-                print_witness_member(printer, item, &[Keyword::And]),
-            ])
-        })
-        .collect::<Vec<_>>();
-
-    flat([
-        print_doc(first.doc.take()),
-        print_witness_member(printer, first, &[Keyword::Satisfy]),
-        flat(rest),
-    ])
-}
-
 /// A witness's telescope and the application it concludes, in **one** group, as a `let`'s parameters share one with its `-> output` and for its reason. Measured apart, a telescope that fits on its own stays flat and leaves the application to break, which stacks the concept's arguments at the body's indent with the `) {` that tells the two apart riding the last of them. Together, the telescope breaks first and the application, now starting a fresh line, fits beside the arrow.
 fn witness_signature(params: Vec<Printer>, app: Printer) -> Printer {
     match params.is_empty() {
@@ -2624,11 +2562,8 @@ fn witnessed(
     }
 }
 
-fn print_witness_member(
-    printer: TreePrinter<Program>,
-    item: TopWitness,
-    words: &[Keyword],
-) -> Printer {
+fn print_top_witness(printer: TreePrinter<Program>, mut item: TopWitness) -> Printer {
+    let doc = print_doc(item.doc.take());
     let params = item
         .params
         .into_iter()
@@ -2657,7 +2592,12 @@ fn print_witness_member(
         ]),
     };
 
-    flat([lead(words), witness_signature(params, app), body])
+    flat([
+        doc,
+        lead(&[Keyword::Satisfy]),
+        witness_signature(params, app),
+        body,
+    ])
 }
 
 /// A witness-body entry, which is an implementation field — `label = value`, or the definition sugar `label(params) => value` re-sugared from the retained parameter list.
@@ -2689,7 +2629,7 @@ pub fn print_top_item(item: &TopItem, flat_match: FlatMatch, sys: &'static str) 
         TopItem::Mod(m) => print_top_mod(m, flat_match, sys),
         TopItem::Use(u) => print_top_use(u.clone()),
         TopItem::Let(l) => printer.top_let(l.clone()),
-        TopItem::Induct(group) => printer.top_induct(group.clone()),
+        TopItem::Induct(i) => printer.top_induct(i.clone()),
         TopItem::Struct(s) => printer.top_struct(s.clone()),
         TopItem::Concept(c) => printer.top_concept(c.clone()),
         TopItem::Witness(w) => print_top_witness(printer, w.clone()),

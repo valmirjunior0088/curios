@@ -73,8 +73,8 @@ fn a_refused_type_is_one_error_at_the_term_refused() {
 /// The stages under the certifier do more than build the program: erasure hands the module to the erased verifier, which rejects a value that evaluates itself. A check path that stopped at the certifier would report the program below clean where `run` refuses it.
 #[test]
 fn a_refusal_below_the_certifier_is_still_reported() {
-    // A mutual value group with no lambda between its members: no forcing order satisfies it, and the erased verifier is what says so.
-    let knotted = of("let _a : /std/Nat = _b\nand _b : /std/Nat = _a;\n/std/print(\"\")");
+    // Two values that name each other with no lambda between them: no forcing order satisfies them, and the erased verifier is what says so.
+    let knotted = of("let _a : /std/Nat = _b;\nlet _b : /std/Nat = _a;\n/std/print(\"\")");
     let [report] = knotted.as_slice() else {
         panic!("one diagnostic, got {knotted:?}");
     };

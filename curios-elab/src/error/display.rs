@@ -1306,7 +1306,7 @@ impl Displayed<'_> {
                     f.stating("hoist a local one that is used at two levels");
                 }
                 if *recursive {
-                    f.stating("a recursive group is monomorphic in its own levels");
+                    f.stating("a recursion is monomorphic in its own levels");
                     f.stating(
                         "a member's own calls constrain those levels, and never choose them afresh",
                     );
@@ -2583,8 +2583,10 @@ impl Displayed<'_> {
                 for need in needs {
                     f.stating(need.said(spelling));
                 }
-                f.stating("definitions may need one another, and so may types of one kind");
-                f.stating("a type and a definition may not, and neither may types of two kinds");
+                f.stating(
+                    "definitions and witnesses may need one another, and so may types of one kind",
+                );
+                f.stating("a type and a definition or a witness may not, and neither may types of two kinds");
             }
             // Erasure's words for the same cycle (`curios-erase`'s `EvaluationCycle`), so the rule reads alike whichever stage meets it first.
             Error::EvaluatesItself { name } => {
@@ -2597,13 +2599,13 @@ impl Displayed<'_> {
                 f.stating("there it is computed the first time it is read");
             }
             Error::IndexedByItsGroup { name, member } => {
-                f.text("indexed by its group");
+                f.text("indexed by its recursion");
                 f.stating(format_args!(
-                    "`{}` is indexed by `{}`, which is declared in its own group",
+                    "`{}` is indexed by `{}`, which needs it in turn",
                     spelling.symbol(name),
                     spelling.symbol(member)
                 ));
-                f.stating("a family's parameters and indices, and a record's parameters, name only declarations outside their group");
+                f.stating("a family's parameters and indices, and a record's parameters, name only declarations outside their recursion");
             }
             Error::TypeNeedsItsRecursion { member, witness } => {
                 f.text("declaration cycle");

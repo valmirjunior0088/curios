@@ -2374,7 +2374,6 @@ impl<T: Printable> Member<'_, T> {
         let written = |term: &T| written_term(term.clone(), &spelling.with_words(term));
 
         TopLet {
-            word: WordAt::default(),
             doc: None,
             core: CoreHead {
                 fields: decorated_fields(spelling, fields),

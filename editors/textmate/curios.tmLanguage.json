@@ -237,14 +237,6 @@
         {
           "name": "keyword.other.curios",
           "match": "(?<![\\w/])(concept|satisfy)(?=\\s)"
-        },
-        {
-          "match": "(?<![\\w/.])(and)(?=\\s+(?:[\\p{L}\\p{N}_]+\\s*[(:]|\\())",
-          "captures": {
-            "1": {
-              "name": "keyword.control.curios"
-            }
-          }
         }
       ]
     },

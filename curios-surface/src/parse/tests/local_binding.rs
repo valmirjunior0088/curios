@@ -1,6 +1,6 @@
-//! Local bindings: a `let` with or without its type and its `and` groups, and a function with or without its annotations.
+//! Local bindings: a `let` with or without its type, and a function with or without its annotations.
 
-use {crate::parse::test_support::*, crate::*, curios_common::Plicity};
+use {crate::*, curios_common::Plicity};
 
 #[test]
 fn local_let_without_type() {
@@ -10,7 +10,6 @@ fn local_let_without_type() {
         Subterm::Let(Let {
             groups: vec![LetGroup {
                 members: vec![LetBinding {
-                    word: WordAt::default(),
                     binder: Pattern::Binder("x".into()),
                     signature: LetSignature::Name {
                         type_: None,
@@ -31,7 +30,6 @@ fn local_let_with_type_still_works() {
         Subterm::Let(Let {
             groups: vec![LetGroup {
                 members: vec![LetBinding {
-                    word: WordAt::default(),
                     binder: Pattern::Binder("x".into()),
                     signature: LetSignature::Name {
                         type_: Some(Subterm::Type.into()),
@@ -96,31 +94,6 @@ fn func_without_annotation_still_works() {
                 annotation: None,
             }],
             body: Subterm::Name(Name::from(["x".to_string()])).into(),
-        })
-        .into()
-    );
-}
-
-#[test]
-fn local_let_group() {
-    // `and` joins members into one statement, each a plain label with a mandatory type.
-    let member = |label: &str, body: &str| LetBinding {
-        word: WordAt::default(),
-        binder: Pattern::Binder(label.into()),
-        signature: LetSignature::Name {
-            type_: Some(Subterm::Type.into()),
-            body: name(body),
-        },
-    };
-    assert_eq!(
-        "let a : Type = b and b : Type = a; a"
-            .parse::<Term>()
-            .unwrap(),
-        Subterm::Let(Let {
-            groups: vec![LetGroup {
-                members: vec![member("a", "b"), member("b", "a")],
-            }],
-            tail: name("a"),
         })
         .into()
     );

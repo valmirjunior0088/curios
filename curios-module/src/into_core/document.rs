@@ -922,126 +922,112 @@ fn stated(item: &TopItem) -> Vec<Stated<'_>> {
     let sys = SYNTAX.roots.sys;
     match item {
         TopItem::Mod(_) | TopItem::Use(_) | TopItem::Broken(_) => Vec::new(),
-        TopItem::Let(members) => members
-            .iter()
-            .map(|member| {
-                Stated::plain(
+        TopItem::Let(member) => vec![{
+            Stated::plain(
+                member.label.to_string(),
+                member.label.span(),
+                Kind::Definition,
+                member.vis_pub,
+                print_let_head(member, sys),
+                &member.doc,
+            )
+        }],
+        TopItem::Induct(member) => vec![{
+            let cases = member
+                .cases
+                .iter()
+                .map(|case| StatedMember::of(case.label.to_string(), case.label.span(), &case.doc));
+
+            Stated {
+                // Constructors are the representation: shown exactly when it is public.
+                shown: member.rep_pub,
+                opaque: !member.rep_pub,
+                whole: Some(print_induct_block(member, sys)),
+                members: cases.collect(),
+                ..Stated::plain(
                     member.label.to_string(),
                     member.label.span(),
-                    Kind::Definition,
+                    Kind::Inductive,
                     member.vis_pub,
-                    print_let_head(member, sys),
+                    match member.rep_pub {
+                        true => print_induct_block(member, sys),
+                        false => print_induct_head(member, sys),
+                    },
                     &member.doc,
                 )
-            })
-            .collect(),
-        TopItem::Induct(members) => members
-            .iter()
-            .map(|member| {
-                let cases = member.cases.iter().map(|case| {
-                    StatedMember::of(case.label.to_string(), case.label.span(), &case.doc)
-                });
+            }
+        }],
+        TopItem::Struct(member) => vec![{
+            let fields = member.fields.iter().map(|field| {
+                StatedMember::of(
+                    field
+                        .param
+                        .label()
+                        .map(|label| label.to_string())
+                        .unwrap_or_default(),
+                    field.param.label().and_then(|label| label.span()),
+                    &field.doc,
+                )
+            });
 
-                Stated {
-                    // Constructors are the representation: shown exactly when it is public.
-                    shown: member.rep_pub,
-                    opaque: !member.rep_pub,
-                    whole: Some(print_induct_block(member, sys)),
-                    members: cases.collect(),
-                    ..Stated::plain(
-                        member.label.to_string(),
-                        member.label.span(),
-                        Kind::Inductive,
-                        member.vis_pub,
-                        match member.rep_pub {
-                            true => print_induct_block(member, sys),
-                            false => print_induct_head(member, sys),
-                        },
-                        &member.doc,
-                    )
-                }
-            })
-            .collect(),
-        TopItem::Struct(members) => members
-            .iter()
-            .map(|member| {
-                let fields = member.fields.iter().map(|field| {
-                    StatedMember::of(
-                        field
-                            .param
-                            .label()
-                            .map(|label| label.to_string())
-                            .unwrap_or_default(),
-                        field.param.label().and_then(|label| label.span()),
-                        &field.doc,
-                    )
-                });
-
-                Stated {
-                    shown: member.rep_pub,
-                    opaque: !member.rep_pub,
-                    whole: Some(print_struct_block(member, sys)),
-                    members: fields.collect(),
-                    ..Stated::plain(
-                        member.label.to_string(),
-                        member.label.span(),
-                        Kind::Structure,
-                        member.vis_pub,
-                        match member.rep_pub {
-                            true => print_struct_block(member, sys),
-                            false => print_struct_head(member, sys),
-                        },
-                        &member.doc,
-                    )
-                }
-            })
-            .collect(),
-        TopItem::Concept(members) => members
-            .iter()
-            .map(|member| {
-                let fields = member.fields.iter().map(|field| {
-                    StatedMember::of(
-                        // A superclass edge has no name, and a page lists it by what it writes alone.
-                        field
-                            .label()
-                            .map(|label| label.to_string())
-                            .unwrap_or_default(),
-                        field.label().and_then(|label| label.span()),
-                        &field.doc,
-                    )
-                });
-
-                Stated {
-                    // A concept's methods are its interface whether or not its representation is sealed: they are reached by name either way.
-                    shown: true,
-                    opaque: !member.rep_pub,
-                    whole: Some(print_concept_block(member, sys)),
-                    members: fields.collect(),
-                    ..Stated::plain(
-                        member.label.to_string(),
-                        member.label.span(),
-                        Kind::Concept,
-                        member.vis_pub,
-                        print_concept_block(member, sys),
-                        &member.doc,
-                    )
-                }
-            })
-            .collect(),
-        TopItem::Witness(members) => members
-            .iter()
-            .map(|member| Stated {
-                derived: member.body.is_none(),
+            Stated {
+                shown: member.rep_pub,
+                opaque: !member.rep_pub,
+                whole: Some(print_struct_block(member, sys)),
+                members: fields.collect(),
                 ..Stated::plain(
-                    String::new(),
-                    member.head.as_ref(),
-                    Kind::Witness,
-                    true,
-                    print_witness_head(member, SYNTAX.roots.sys),
+                    member.label.to_string(),
+                    member.label.span(),
+                    Kind::Structure,
+                    member.vis_pub,
+                    match member.rep_pub {
+                        true => print_struct_block(member, sys),
+                        false => print_struct_head(member, sys),
+                    },
                     &member.doc,
                 )
-            })
-            .collect(),
+            }
+        }],
+        TopItem::Concept(member) => vec![{
+            let fields = member.fields.iter().map(|field| {
+                StatedMember::of(
+                    // A superclass edge has no name, and a page lists it by what it writes alone.
+                    field
+                        .label()
+                        .map(|label| label.to_string())
+                        .unwrap_or_default(),
+                    field.label().and_then(|label| label.span()),
+                    &field.doc,
+                )
+            });
+
+            Stated {
+                // A concept's methods are its interface whether or not its representation is sealed: they are reached by name either way.
+                shown: true,
+                opaque: !member.rep_pub,
+                whole: Some(print_concept_block(member, sys)),
+                members: fields.collect(),
+                ..Stated::plain(
+                    member.label.to_string(),
+                    member.label.span(),
+                    Kind::Concept,
+                    member.vis_pub,
+                    print_concept_block(member, sys),
+                    &member.doc,
+                )
+            }
+        }],
+        TopItem::Witness(member) => vec![Stated {
+            derived: member.body.is_none(),
+            ..Stated::plain(
+                String::new(),
+                member.head.as_ref(),
+                Kind::Witness,
+                true,
+                print_witness_head(member, SYNTAX.roots.sys),
+                &member.doc,
+            )
+        }],
         TopItem::Foreign(declaration) => vec![Stated::plain(
             declaration.label.to_string(),
             declaration.label.span(),
@@ -1193,18 +1179,10 @@ pub fn heading(declaration: &str, label: usize) -> Option<Heading> {
 fn declares(item: &TopItem, label: &str) -> bool {
     let named = |vis_pub: bool, declared: &str| vis_pub && declared == label;
     match item {
-        TopItem::Let(members) => members
-            .iter()
-            .any(|member| named(member.vis_pub, member.label.as_str())),
-        TopItem::Induct(members) => members
-            .iter()
-            .any(|member| named(member.vis_pub, member.label.as_str())),
-        TopItem::Struct(members) => members
-            .iter()
-            .any(|member| named(member.vis_pub, member.label.as_str())),
-        TopItem::Concept(members) => members
-            .iter()
-            .any(|member| named(member.vis_pub, member.label.as_str())),
+        TopItem::Let(declaration) => named(declaration.vis_pub, declaration.label.as_str()),
+        TopItem::Induct(declaration) => named(declaration.vis_pub, declaration.label.as_str()),
+        TopItem::Struct(declaration) => named(declaration.vis_pub, declaration.label.as_str()),
+        TopItem::Concept(declaration) => named(declaration.vis_pub, declaration.label.as_str()),
         TopItem::Foreign(declaration) => named(declaration.vis_pub, declaration.label.as_str()),
         // A witness is anonymous, and neither a module, an import, a test nor a broken item declares a name a `use` can select.
         TopItem::Witness(_)

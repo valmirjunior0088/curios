@@ -1,75 +1,21 @@
-//! A recursive group's members as its signatures, bodies and tail read them, and as the reading that grades the group does: by value where the group descends, and standing for nothing where it does not. A group is one recursion: bindings joined by `and` that do not need one another are read as if each were written apart. The elaborator settles a group once its last body is in, a read of a member waiting until then, and states on it whether it descends; the certifier holds the group to the statement before it reads a body.
+//! A recursion's members as its bodies and what reads it read them, and as the reading that grades the recursion does: by value where it descends, and standing for nothing where it does not. The elaborator settles a recursion once its last body is in, a read of a member waiting until then, and states on it whether it descends; the certifier holds it to the statement before it reads a body.
 //!
 //! The rule is `curios-cert`'s README, *A group states whether it descends, and is unfolded only where it does*. The certifier's half is `curios_cert`'s `recheck::recursion_tests`, under the same names.
 
 use {super::test_support::*, crate::test_support::*, curios_common::fill, curios_elab::Error};
 
-// `Flip` names nothing of the group it is written in, so it is the binding it would be alone, and `claimed`, joined to it by `and`, states `Flip(false)` in its own body, which is the `True` the control states as `stated`'s type, where its body is checked. Both run.
+// `b(n)` calls itself at `n`, nothing below it, so it does not descend, and `c`'s body reads `Holds(b(1))` over a `b` that stands for nothing, though `b(0)` is `true`: an equation of a function that need not terminate is no fact, and unfolding `b(1)` would not end. The control's `b` calls itself at the predecessor, so it descends.
 #[test]
-fn a_member_known_to_terminate_is_read_by_value_in_its_groups_bodies() {
-    let read_in_a_body = r#"
-        use /std/{Bool, print}
-        use /std/Bool/{True, False, Holds}
-
-        pub let outer(_: Bool) -> Holds(true) =>
-            let Flip(b: Bool) -> Prop => match b | false => True | true => False end
-            and claimed: Holds(true) = (() =>
-                let _: Flip(false) = True/qed();
-                True/qed())();
-            claimed;
-
-        print("ok")
-        "#;
-    assert_eq!(run(read_in_a_body), b"ok");
-
-    let stated_in_a_signature = r#"
-        use /std/{Bool, print}
-        use /std/Bool/{True, False, Holds}
-
-        pub let outer(_: Bool) -> Holds(true) =>
-            let Flip(b: Bool) -> Prop => match b | false => True | true => False end
-            and stated: Flip(false) = True/qed();
-            let _ = stated;
-            True/qed();
-
-        print("ok")
-        "#;
-    assert_eq!(run(stated_in_a_signature), b"ok");
-}
-
-// `b` and `c` are values, so their group owes no descent, and `b` names nothing of the group, so it is the binding it would be alone: `c`'s body reads `Holds(b)` as the `True` `qed` inhabits.
-#[test]
-fn a_member_of_a_group_that_owes_no_descent_is_read_once_known_to_terminate() {
-    let source = r#"
-        use /std/{Bool, print}
-        use /std/Bool/{True, Holds}
-
-        pub let outer(_: Bool) -> Bool =>
-            let b: Bool = true
-            and c: Bool = (() =>
-                let _: Holds(b) = True/qed();
-                false)();
-            c;
-
-        print("ok")
-        "#;
-    assert_eq!(run(source), b"ok");
-}
-
-// `b(n)` calls itself at `n`, nothing below it, so it does not descend, and `c`'s body reads `Holds(b(0))` over a `b` that stands for nothing, though `b(0)` is `true`: an equation of a member that need not terminate is no fact. The control's `b` calls itself at the predecessor, so it descends.
-#[test]
-fn a_member_on_a_cycle_that_does_not_descend_stands_for_nothing_in_its_bodies() {
+fn a_recursion_that_does_not_descend_stands_for_nothing_in_what_reads_it() {
     control(
         r#"
         use /std/{Bool, Nat, print}
         use /std/Bool/{True, Holds}
 
-        pub let outer(_: Nat) -> Bool =>
-            let b(n: Nat) -> Bool => match n | 0 => true | k + 1 => b(k) end
-            and c: Bool = (() =>
-                let _: Holds(b(0)) = True/qed();
-                false)();
-            c;
+        let b(n: Nat) -> Bool => match n | 0 => true | k + 1 => b(k) end;
+        pub let c: Bool = (() =>
+            let _: Holds(b(1)) = True/qed();
+            false)();
 
         print("")
         "#,
@@ -78,43 +24,19 @@ fn a_member_on_a_cycle_that_does_not_descend_stands_for_nothing_in_its_bodies() 
     .refused(&[
         ("| k + 1 => b(k) end", "| _ + 1 => b(n) end"),
     ])
-    .by_elaborator_in("/outer", |error| {
-        matches!(error, Error::TypeMismatch { inferred, expected, .. } if pinned(inferred) == "/sys/Bool/True" && pinned(expected) == "/sys/Bool/Holds(b(0))")
+    .by_elaborator_in("/c", |error| {
+        matches!(error, Error::TypeMismatch { inferred, expected, .. } if pinned(inferred) == "/sys/Bool/True" && pinned(expected) == "/sys/Bool/Holds(/b(1))")
     });
 }
 
-// The tail reads a member as the group's bodies read it: `b(n)` calls itself at `n`, so it does not descend, and the tail's `Holds(b(1))` reads a `b` that stands for nothing, where by its projection out of the group it would unfold `b(1)` without end. The control's `b` descends, so the tail reads `b(1)` as the `true` it is.
+// A call of a function withheld is a neutral where it is read, a scrutinee included, and so is one under a call of a function that descends: `g` calls nothing but `h`, so `g(n)` is the `h(n)` that stands for nothing. Unfolded, either call would spend the declaration's budget.
 #[test]
-fn a_member_withheld_stands_for_nothing_in_its_groups_tail() {
-    control(
-        r#"
-        use /std/{Bool, Nat, print}
-        use /std/Bool/{True, Holds}
-
-        pub let outer(_: Nat) -> Bool =>
-            let b(n: Nat) -> Bool => match n | 0 => true | k + 1 => b(k) end;
-            let _: Holds(b(1)) = True/qed();
-            false;
-
-        print("")
-        "#,
-        b"",
-    )
-    .refused(&[("| k + 1 => b(k) end", "| _ + 1 => b(n) end")])
-    .by_elaborator_in("/outer", |error| {
-        matches!(error, Error::TypeMismatch { inferred, expected, .. } if pinned(inferred) == "/sys/Bool/True" && pinned(expected) == "/sys/Bool/Holds(b(1))")
-    });
-}
-
-// A call of a member withheld is a neutral in the tail, a scrutinee included, and so is one under a call of a member that descends: `g` calls nothing but `h`, so `g(n)` is the `h(n)` that stands for nothing. Read by its projection out of the group, either call was unfolded until the declaration's budget was spent.
-#[test]
-fn a_call_of_a_member_withheld_is_no_redex_in_its_groups_tail() {
+fn a_call_of_a_recursion_withheld_is_no_redex_where_it_is_read() {
     let alone = r#"
         use /std/{Nat, print}
 
-        pub let f(n: Nat) -> Nat =>
-            let g(k: Nat) -> Nat => g(k);
-            match g(n) | 0 => 0 | _ + 1 => 1 end;
+        let g(k: Nat) -> Nat => g(k);
+        pub let f(n: Nat) -> Nat => match g(n) | 0 => 0 | _ + 1 => 1 end;
 
         print("ok")
         "#;
@@ -123,61 +45,54 @@ fn a_call_of_a_member_withheld_is_no_redex_in_its_groups_tail() {
     let beside_one_known = r#"
         use /std/{Nat, print}
 
-        pub let f(n: Nat) -> Nat =>
-            let g(k: Nat) -> Nat => h(k)
-            and h(k: Nat) -> Nat => h(k);
-            match g(n) | 0 => 0 | _ + 1 => 1 end;
+        let h(k: Nat) -> Nat => h(k);
+        let g(k: Nat) -> Nat => h(k);
+        pub let f(n: Nat) -> Nat => match g(n) | 0 => 0 | _ + 1 => 1 end;
 
         print("ok")
         "#;
     assert_eq!(run(beside_one_known), b"ok");
 }
 
-// `b` calls itself with nothing below, so it does not descend and nothing unfolds it: the group, whose `b` is a type, is named for not descending before `c`'s body would unfold `b` into a list of itself without end. The control declares `b` apart, a list of `Nat`.
+// `b` calls itself with nothing below, so it does not descend and nothing unfolds it: `b`, a type, is refused for not descending before `c`'s body would unfold it into a list of itself without end. The control's `b` is a list of `Nat`.
 #[test]
-fn a_group_listing_itself_is_refused_for_not_descending() {
+fn a_type_listing_itself_is_refused_for_not_descending() {
     control(
         r#"
         use /std/{List, Nat, print}
 
-        pub let outer(n: Nat) -> Nat =>
-            let b: Type = List(Nat);
-            let c: b = [];
-            n;
+        pub let b: Type = List(Nat);
+        pub let c: b = [];
 
         print("")
         "#,
         b"",
     )
-    .refused(&[(
-        "let b: Type = List(Nat);\n            let c: b = [];",
-        "let b: Type = List(b);\n            let c: b = [];",
-    )])
-    .by_elaborator_in("/outer", |error| {
+    .refused(&[("let b: Type = List(Nat);", "let b: Type = List(b);")])
+    .by_elaborator_in("/b", |error| {
         matches!(error, Error::PartialInErasedPosition { .. })
     });
 }
 
-// `f` and `g` each read the other's value at an argument below their own, so the two are one recursion that descends: each one's reading of the other waits until both bodies are in. The certifier grades the group before it types a body, and the run puts the program to it whole, so this one has no Curios/Core twin.
+// `f` and `g` each read the other's value at an argument below their own, so the two are one recursion that descends: each one's reading of the other waits until both bodies are in. The certifier grades the recursion before it types a body, and the run puts the program to it whole.
 #[test]
 fn two_members_reading_each_other_below_their_arguments_stand() {
     let source = r#"
         use /std/{Nat, Eq, print}
 
-        pub let outer(n: Nat) -> Nat =>
-            let T(m: Nat) -> Type => match m | 0 => Nat | k + 1 => T(k) end
-            and f(m: Nat) -> {Nat, Nat} => (m, match m | 0 => 0 | k + 1 => let _: Eq()(g(k).0, k) = Eq/refl(); g(k).1 end)
-            and g(m: Nat) -> {Nat, Nat} => (m, match m | 0 => 0 | k + 1 => let _: Eq()(f(k).0, k) = Eq/refl(); f(k).1 end);
-            f(n).1 + 42;
+        let f(m: Nat) -> {Nat, Nat} =>
+            (m, match m | 0 => 0 | k + 1 => let _: Eq()(g(k).0, k) = Eq/refl(); g(k).1 end);
+        let g(m: Nat) -> {Nat, Nat} =>
+            (m, match m | 0 => 0 | k + 1 => let _: Eq()(f(k).0, k) = Eq/refl(); f(k).1 end);
 
-        print(Nat/to_str(outer(3)))
+        print(Nat/to_str(f(3).1 + 42))
         "#;
     assert_eq!(run(source), b"42");
 }
 
-// A member known to terminate is read as the scope stands where it is unfolded: `g` reads `c`, and in `m`'s `true` arm on `c` it is `7`, so the arm's `Holds(g(3) == 7)` holds by reduction in both checkers. `a_member_read_in_an_arm_reads_what_the_arm_bound` puts the same to the certifier alone.
+// A function of a block is read as the scope stands where it is unfolded: `g` reads `c`, and in `m`'s `true` arm on `c` it is `7`, so the arm's `Holds(g(3) == 7)` holds by reduction in both checkers.
 #[test]
-fn a_member_read_in_an_arm_reads_what_the_arm_bound() {
+fn a_blocks_function_read_in_an_arm_reads_what_the_arm_bound() {
     control(
         r#"
         use /std/{Nat, Bool}
@@ -185,8 +100,8 @@ fn a_member_read_in_an_arm_reads_what_the_arm_bound() {
 
         let f(c: Bool) -> Nat =>
             let g(i: Nat) -> Nat =>
-                match c | true => 7 | false => i end
-            and m(_u: {}) -> Nat =>
+                match c | true => 7 | false => i end;
+            let m(_u: {}) -> Nat =>
                 match c
                 | true =>
                     let _h: Holds(g(3) == 7) = True/qed();
@@ -260,40 +175,14 @@ fn a_field_of_a_call_of_the_group_graded_is_read_as_it_stands() {
     .folding(|folded| folded.definition == global("/f"));
 }
 
-// A group nested in a member's body is graded with its own members and the enclosing group's standing for nothing: `g` matching on its own call, or on a call of `f`, is classified, and `f`, which encloses it, with it, where grading either unfolded the call. The control's `g` descends.
+// A call of a function withheld is no size the grader reads: `g` only calls itself, so read as a call's argument or as the scrutinee whose arm makes the call it leaves `f`'s call unread. The control's argument is a redex of the identity, which reads as `k`, below the `n` it matches on.
 #[test]
-fn a_group_nested_in_a_member_is_graded_standing_for_nothing() {
+fn a_recursion_withheld_is_no_size_the_grader_reads() {
     let control = control(
         r#"
         use /std/{Nat, print}
 
-        pub let f(n: Nat) -> Nat =>
-            let g(k: Nat) -> Nat => match k | 0 => 0 | j + 1 => g(j) end;
-            g(n);
-        pub let T(n: Nat) -> Type => match f(n) | 0 => Nat | _ + 1 => Nat end;
-        pub let x: T(0) = 3;
-
-        print("ok")
-        "#,
-        b"ok",
-    );
-    let body = "match k | 0 => 0 | j + 1 => g(j) end";
-
-    for shape in [
-        "match g(k) | 0 => 0 | _ + 1 => 1 end",
-        "match f(k) | 0 => 0 | _ + 1 => 1 end",
-    ] {
-        f_kept_folded_at_x(control.refused(&[(body, shape)]));
-    }
-}
-
-// A group written in a term the grader reads is one nothing has classified yet, so a size is not read through it: a redex whose body declares a `g` that only calls itself, read as a call's argument or as the scrutinee whose arm makes the call, leaves `f`'s call unread, where reading it unfolded `g`. The control's argument is a redex of the identity, which reads as `k`, below the `n` it matches on.
-#[test]
-fn a_group_written_in_a_term_the_grader_reads_is_not_read() {
-    let control = control(
-        r#"
-        use /std/{Nat, print}
-
+        pub let g(j: Nat) -> Nat => match j | 0 => 0 | i + 1 => g(i) end;
         pub let f(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => f(((x: Nat) => x)(k)) end;
         pub let T(n: Nat) -> Type => match f(n) | 0 => Nat | _ + 1 => Nat end;
         pub let x: T(0) = 3;
@@ -302,46 +191,40 @@ fn a_group_written_in_a_term_the_grader_reads_is_not_read() {
         "#,
         b"ok",
     );
-    for (written, looping) in [
-        (
-            "((x: Nat) => x)(k)",
-            "((x: Nat) => let g(j: Nat) -> Nat => g(j); g(x))(k)",
-        ),
-        (
-            "match n |",
-            "match ((x: Nat) => let g(j: Nat) -> Nat => g(j); g(x))(n) |",
-        ),
+    let looping = ("match j | 0 => 0 | i + 1 => g(i) end", "g(j)");
+    for (written, read) in [
+        ("((x: Nat) => x)(k)", "((x: Nat) => g(x))(k)"),
+        ("match n | 0", "match ((x: Nat) => g(x))(n) | 0"),
     ] {
-        f_kept_folded_at_x(control.refused(&[(written, looping)]));
+        f_kept_folded_at_x(control.refused(&[looping, (written, read)]));
     }
 }
 
-// A group is typed as written, so a call in it through a `let` around it is typed at the type the `let` states, which may say more than its value's inferred type does: `mk`'s value answers a pair inferred at no field that names another, where `first` takes one whose second field is a proof about the first. The control makes the same call with no group around it, and where the group itself binds `mk`.
+// A recursion is typed as written, so a call in it through a `let` around it is typed at the type the `let` states, which may say more than its value's inferred type does: `mk`'s value answers a pair inferred at no field that names another, where `first` takes one whose second field is a proof about the first. The control makes the same call in no recursion.
 #[test]
-fn a_group_reads_a_let_around_it_at_the_type_it_states() {
-    let mk = "let mk(x: Nat) -> {n: Nat, Eq()(n, n)} => (x, Eq/refl());";
-    let program = |body: &str| {
+fn a_recursion_reads_a_let_around_its_call_at_the_type_it_states() {
+    let program = |f: &str| {
         fill!(
             r#"
             use /std/{Nat, Eq}
             let first(p: {n: Nat, Eq()(n, n)}) -> Nat => p.0;
-            let f(m: Nat) -> Nat => ${body};
+            ${f}
             /std/print(Nat/to_str(f(4)))
             "#,
-            body
+            f
         )
     };
-    let alone = program(&fill!("${mk} first(mk(m))", mk));
-    let within = program(&fill!(
-        "let go(i: Nat) -> Nat => ${mk} match i | 0 => 0 | p + 1 => first(mk(p)) + go(p) end; go(m)",
-        mk
-    ));
-    let around = program(&fill!(
-        "${mk} let go(i: Nat) -> Nat => match i | 0 => 0 | p + 1 => first(mk(p)) + go(p) end; go(m)",
-        mk
-    ));
 
-    assert_eq!(run(&alone), b"4");
-    assert_eq!(run(&within), b"6");
-    assert_eq!(run(&around), b"6");
+    assert_eq!(
+        run(&program(
+            "let f(m: Nat) -> Nat => let mk(x: Nat) -> {n: Nat, Eq()(n, n)} => (x, Eq/refl()); first(mk(m));"
+        )),
+        b"4"
+    );
+    assert_eq!(
+        run(&program(
+            "let f(i: Nat) -> Nat => let mk(x: Nat) -> {n: Nat, Eq()(n, n)} => (x, Eq/refl()); match i | 0 => 0 | p + 1 => first(mk(p)) + f(p) end;"
+        )),
+        b"6"
+    );
 }

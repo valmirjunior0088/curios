@@ -332,7 +332,7 @@ use /std/{Nat, Str, Show}
 
 pub struct One: pub Type { value: Nat }
 
-satisfy Show(One) { show(x) => let f() -> Str => "a" and g() -> Str => ; f() }
+satisfy Show(One) { show(x) => let f() -> Str => "a"; let g() -> Str => ; f() }
 
 ${rest}
 

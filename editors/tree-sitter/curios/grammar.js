@@ -39,10 +39,6 @@ module.exports = grammar({
     // A sort word in parentheses may be a term or a lambda binder; the closing suffix decides.
     [$.sort, $._name],
     [$.path, $._name],
-    // After a member, `pub` may begin the next item or the group's next `and` member; the parser forks and the second token decides.
-    [$.struct_item],
-    [$.concept_item],
-    [$.satisfy_item],
     [$._atom, $.struct_literal],
   ],
 
@@ -70,18 +66,8 @@ module.exports = grammar({
       ),
 
     // An annotated top-level `let` is an item; an unannotated one is a local `let` opening the final term (`let_term`). The dynamic precedence settles the case both grammars accept — an annotated binding followed by a term — the way the compiler does, as an item.
-    // One definition, or a `let f … and g …;` group; each member takes its own `pub`.
     let_item: ($) =>
-      prec.dynamic(
-        1,
-        seq(
-          optional("pub"),
-          "let",
-          $.let_member,
-          repeat(seq(optional("pub"), "and", $.let_member)),
-          ";",
-        ),
-      ),
+      prec.dynamic(1, seq(optional("pub"), "let", $.let_member, ";")),
 
     let_member: ($) => seq(field("name", $._declared_name), $._signature),
 
@@ -96,22 +82,6 @@ module.exports = grammar({
           field("body", $._body),
         ),
         seq(":", field("type", $._term), "=", field("body", $._body)),
-      ),
-
-    // A member of a local group after the first: a function's body is a body, and a value is a term, as every local value is.
-    local_member: ($) =>
-      seq(
-        field("name", $._declared_name),
-        choice(
-          seq(
-            field("parameters", $.parameters),
-            "->",
-            field("type", $._result_type),
-            "=>",
-            field("body", $._body),
-          ),
-          seq(":", field("type", $._term), "=", field("body", $._term)),
-        ),
       ),
 
     // A module whose body is a file ends at its name; a `{` after the name opens an inline body, as the compiler's parser commits to one there.
@@ -141,14 +111,7 @@ module.exports = grammar({
     use_entry: ($) =>
       seq(optional(choice("mod", "let")), field("name", $._name)),
 
-    induct_item: ($) =>
-      seq(
-        optional("pub"),
-        "induct",
-        $.induct_body,
-        repeat(seq(optional("pub"), "and", $.induct_body)),
-        "end",
-      ),
+    induct_item: ($) => seq(optional("pub"), "induct", $.induct_body, "end"),
 
     induct_body: ($) =>
       seq(
@@ -215,14 +178,7 @@ module.exports = grammar({
         field("type", $._term),
       ),
 
-    // One structure, or a `struct A … and B …` group whose fields name one another; each member takes its own `pub`.
-    struct_item: ($) =>
-      seq(
-        optional("pub"),
-        "struct",
-        $.struct_member,
-        repeat(seq(optional("pub"), "and", $.struct_member)),
-      ),
+    struct_item: ($) => seq(optional("pub"), "struct", $.struct_member),
 
     struct_member: ($) =>
       seq(
@@ -257,14 +213,7 @@ module.exports = grammar({
         seq(field("name", $._binder), ":", field("type", $._term)),
       ),
 
-    // One concept, or a `concept A … and B …` group whose method types name one another's dictionaries.
-    concept_item: ($) =>
-      seq(
-        optional("pub"),
-        "concept",
-        $.concept_member,
-        repeat(seq(optional("pub"), "and", $.concept_member)),
-      ),
+    concept_item: ($) => seq(optional("pub"), "concept", $.concept_member),
 
     concept_member: ($) =>
       seq(
@@ -281,9 +230,8 @@ module.exports = grammar({
     concept_field: ($) =>
       choice(seq("use", field("type", $._term)), $.field_declaration),
 
-    // One witness, or a `satisfy C(A) { … } and D(B) { … }` group of witnesses that resolve through one another. A member's block holds its entries, or `..` alone — the derived form, whose body the compiler writes — and a group may mix the two. A written body holds implementation fields alone: a concept literal admits a `use <term>` fill for a superclass slot and a witness does not, since resolution fills it.
-    satisfy_item: ($) =>
-      seq("satisfy", $.satisfy_member, repeat(seq("and", $.satisfy_member))),
+    // A witness's block holds its entries, or `..` alone — the derived form, whose body the compiler writes. A written body holds implementation fields alone: a concept literal admits a `use <term>` fill for a superclass slot and a witness does not, since resolution fills it.
+    satisfy_item: ($) => seq("satisfy", $.satisfy_member),
 
     satisfy_member: ($) =>
       seq(
@@ -408,7 +356,6 @@ module.exports = grammar({
             field("value", $._term),
           ),
         ),
-        repeat(seq("and", alias($.local_member, $.let_member))),
         ";",
       ),
 

@@ -440,7 +440,7 @@ fn a_sequence_built_under_its_recursion_is_a_loop() {
     for worker in [
         "/std/List/take_while@w(",
         "/std/List/zip@w(",
-        "$go@w(",
+        "/std/List/range_from@w(",
         "/std/List/eql@w(",
         "/std/Bytes/of_nat@w(",
         "/twice@w(",

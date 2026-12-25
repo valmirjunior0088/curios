@@ -111,11 +111,9 @@ impl PartialEq for TopUse {
     }
 }
 
-/// One member of a top-level `let` item — a lone definition, or one member of a `let … and …;` group (see `TopItem::Let`): a plain label, never a destructuring pattern, and a signature whose type annotation the parser makes mandatory at top level.
+/// A top-level `let`, in Curios/Core a member of a group of them too: a plain label, never a destructuring pattern, and a signature whose type annotation the parser makes mandatory at top level.
 #[derive(Debug, Clone, PartialEq)]
 pub struct TopLet<D: Dialect = Program> {
-    /// Where the `and` before a later member of a group was read.
-    pub word: WordAt,
     pub doc: Option<Doc>,
     pub core: D::Head,
     pub vis_pub: bool,
@@ -166,8 +164,6 @@ pub struct TopCase<D: Dialect = Program> {
 /// An `induct` declaration: one inductive family — a parameter telescope, an index telescope with its result sort, and the value-constructor cases. Lowering registers the family and derives its type-constructor function, which declares one value-constructor function per case, made of the family's entry where it is read; see the field docs for the plicity and dependency rules each part obeys.
 #[derive(Debug, Clone, PartialEq)]
 pub struct TopInduct<D: Dialect = Program> {
-    /// Where the `and` before a later member of a group was read.
-    pub word: WordAt,
     pub doc: Option<Doc>,
     pub core: D::Head,
     pub vis_pub: bool,
@@ -195,8 +191,6 @@ pub struct StructField<D: Dialect = Program> {
 /// A `struct` declaration: a nominal record. `vis_pub` is the outer `pub` (the type-former's visibility); `rep_pub` is the declaration-local `pub` before the result sort (representation exported wherever the type name is visible). The two markers are orthogonal; every combination is legal. `params` are written exactly like an inductive's; `fields` reuse the Σ-type field grammar (label optional, like tuple-type fields).
 #[derive(Debug, Clone, PartialEq)]
 pub struct TopStruct<D: Dialect = Program> {
-    /// Where the `and` before a later member of a group was read.
-    pub word: WordAt,
     pub doc: Option<Doc>,
     pub core: D::Head,
     pub vis_pub: bool,
@@ -246,7 +240,7 @@ impl ConceptField {
 /// A `concept` declaration: a record-shaped interface. It lowers to a nominal structure and a concept-registry entry.
 #[derive(Debug, Clone, PartialEq)]
 pub struct TopConcept<D: Dialect = Program> {
-    /// Where the `concept` heading the item, or the `and` before a later member, was read.
+    /// Where the `concept` heading the item was read.
     pub word: WordAt,
     pub doc: Option<Doc>,
     pub core: D::Head,
@@ -271,7 +265,7 @@ pub struct WitnessField {
 /// A `witness` declaration: a registered inhabitant of a concept. Witnesses are anonymous — they are only ever reached through resolution (or an explicit `use <term>` carrying an ordinary value), so there is no name and no `pub`. The declaration desugars to a compiler-named top-level definition, named for what it witnesses, `/m/witness~/C(Key)` (`curios_core`'s `witness.rs`), and registered in the program-wide witness table; diagnostics identify it by concept, key, and declaring module. Surface syntax writes a nonempty telescope as `satisfy (tele) -> C(args) { … }`; the telescope admits only `@` and `use` parameters (explicit binders are rejected at lowering). `concept`/`args` are the witnessed concept application — an application like any other, so its arguments take the marks a call's do — which is the witness's declared type and what its body is checked against. The body is written, or `..` alone as `satisfy C(args) { .. }` — the derived form, whose body the compiler writes.
 #[derive(Debug, Clone)]
 pub struct TopWitness {
-    /// Where the `satisfy` heading the item, or the `and` before a later member, was read.
+    /// Where the `satisfy` heading the item was read.
     pub word: WordAt,
     pub doc: Option<Doc>,
     pub params: Vec<FuncSugarParam>,
@@ -304,16 +298,16 @@ pub struct TopTest<D: Dialect = Program> {
     pub body: Term<D>,
 }
 
-/// One top-level item of a module, one variant per declaration keyword. Every declaration keyword chains with `and`, so every variant but `Mod`, `Use`, `Foreign`, `Test` and `Broken` holds a group: a `let f … and g …;` group of mutually recursive definitions, an `induct … and … end` group of mutually recursive inductive families, `struct` and `concept` groups whose fields name one another, and a `satisfy C(A) { … } and D(B) { … }` group of witnesses that resolve through one another. A lone `let` is a group of one; whether it recurses is read off its body, never declared.
+/// One top-level item of a module, one variant per declaration keyword, and one declaration each: which of them need one another is found where they are elaborated, never written.
 #[derive(Debug, Clone, PartialEq)]
 pub enum TopItem {
     Mod(TopMod),
     Use(TopUse),
-    Let(Vec<TopLet>),
-    Induct(Vec<TopInduct>),
-    Struct(Vec<TopStruct>),
-    Concept(Vec<TopConcept>),
-    Witness(Vec<TopWitness>),
+    Let(TopLet),
+    Induct(TopInduct),
+    Struct(TopStruct),
+    Concept(TopConcept),
+    Witness(TopWitness),
     Foreign(TopForeign),
     Test(TopTest),
     Broken(TopBroken),

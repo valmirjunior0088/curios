@@ -16,7 +16,6 @@ fn let_func_and_apply() {
         Subterm::Let(Let {
             groups: vec![LetGroup {
                 members: vec![LetBinding {
-                    word: WordAt::default(),
                     binder: Pattern::Binder("id".into()),
                     signature: LetSignature::Name {
                         type_: Some(
@@ -226,16 +225,14 @@ fn implicit_marks_on_let_shorthand_and_inductive_params() {
         .parse::<Module>()
         .unwrap();
     match &m.items[0] {
-        TopItem::Let(items) => {
-            let [
-                TopLet {
-                    doc: None,
-                    signature: LetSignature::Func(FuncSignature { params, .. }),
-                    ..
-                },
-            ] = items.as_slice()
+        TopItem::Let(definition) => {
+            let TopLet {
+                doc: None,
+                signature: LetSignature::Func(FuncSignature { params, .. }),
+                ..
+            } = definition
             else {
-                panic!("expected one func let, got {items:?}");
+                panic!("expected a func let, got {definition:?}");
             };
             assert_eq!(params[0].plicity(), Plicity::Implicit);
             assert_eq!(params[1].plicity(), Plicity::Explicit);
@@ -248,9 +245,9 @@ fn implicit_marks_on_let_shorthand_and_inductive_params() {
         .parse::<Module>()
         .unwrap();
     match &m.items[0] {
-        TopItem::Induct(group) => {
-            assert_eq!(group[0].params[0].plicity, Plicity::Implicit);
-            assert_eq!(group[0].params[1].plicity, Plicity::Explicit);
+        TopItem::Induct(family) => {
+            assert_eq!(family.params[0].plicity, Plicity::Implicit);
+            assert_eq!(family.params[1].plicity, Plicity::Explicit);
         }
         other => panic!("expected an inductive, got {other:?}"),
     }

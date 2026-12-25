@@ -208,10 +208,10 @@ fn chained(length: usize) -> String {
     )
 }
 
-/// A family and a record over a type its recursions compute are judged inside a small budget in both checkers, each group met being climbed under the climbs around it and once a step: a definition whose body opens a recursion that leads back to it, which would climb each inside the other without end, inside twenty-five thousand units, and the last of a chain of six definitions inside a hundred thousand.
+/// A family and a record over a type its recursions compute are judged inside a small budget in both checkers, each group met being climbed under the climbs around it and once a step: a definition whose body calls a recursion that leads back to it, which would climb each inside the other without end, inside twenty-five thousand units, and the last of a chain of six definitions inside a hundred thousand.
 #[test]
 fn a_declaration_over_recursions_that_reach_each_other_is_judged_inside_a_small_budget() {
-    let led_back = "let Outer(X: Type, n: Nat) -> Type => match n | 0 => X | m + 1 => (() => let Inner(k: Nat) -> Type => match k | 0 => Outer(X, m) | j + 1 => {Nat, Inner(j)} end; {Nat, Inner(m)})() end;\n";
+    let led_back = "let Outer(X: Type, n: Nat) -> Type => match n | 0 => X | m + 1 => {Nat, Inner(X, m, m)} end;\nlet Inner(X: Type, m: Nat, k: Nat) -> Type => match k | 0 => Outer(X, m) | j + 1 => {Nat, Inner(X, m, j)} end;\n";
 
     for (budget, computed, type_) in [
         (25_000, led_back, "Outer(X, n)"),

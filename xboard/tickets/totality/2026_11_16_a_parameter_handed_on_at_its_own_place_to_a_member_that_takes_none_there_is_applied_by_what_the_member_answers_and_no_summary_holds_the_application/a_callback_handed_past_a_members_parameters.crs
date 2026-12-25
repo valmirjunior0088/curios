@@ -3,8 +3,9 @@ use /std/{Nat}
 use /std/Bool/{False}
 
 let hide(n: Nat, f: (Nat) -> False) -> False =>
-    match n | 0 => wrap(n)(f) | k + 1 => f(k) end
-and wrap(m: Nat) -> ((Nat) -> False) -> False =>
+    match n | 0 => wrap(n)(f) | k + 1 => f(k) end;
+
+let wrap(m: Nat) -> ((Nat) -> False) -> False =>
     match m | 0 => (g) => g(0) | k + 1 => (g) => hide(k, g) end;
 
 let spin(n: Nat) -> False =>

@@ -1,4 +1,4 @@
-//! The editors' grammars and the syntax reference state the parser's words, and the editors' grammars paint in the class set: every statement of a word outside the parser — each tree-sitter grammar, each TextMate grammar, each Zed query and `documentation/language.md` — is held to [`Keyword`], a program's to every word, so a word the language adds reaches each of them or fails here, and Curios/Core's to no other, which writes fewer; and every scope a TextMate grammar writes and every capture a Zed query writes stands for one [`Class`], so a scope or a capture added reaches a class or fails here.
+//! The editors' grammars and the syntax reference state the parser's words, and the editors' grammars paint in the class set: every statement of a word outside the parser — each tree-sitter grammar, each TextMate grammar, each Zed query and `documentation/language.md` — is held to [`Keyword`], a program's to every word but the one that joins a group, which Curios/Core alone writes, so a word the language adds reaches each of them or fails here, and Curios/Core's to no other, which writes fewer; and every scope a TextMate grammar writes and every capture a Zed query writes stands for one [`Class`], so a scope or a capture added reaches a class or fails here.
 //!
 //! **`classes.json` is the TextMate grammars' table**, beside them in `editors/textmate/` and shipped with them: an object whose `classes` maps each class's name to the scopes the grammars write for it, and whose `unclassed` lists the scopes a grammar writes for a name it leaves to the server's semantic tokens. A page maps a token's scope to a class by it. The queries' captures are read by nothing but Zed's themes, so their classes are this test's own table ([`CAPTURES`]).
 
@@ -18,7 +18,7 @@ const TREE_SITTER: [&str; 2] = [
     "editors/tree-sitter/curios-core",
 ];
 
-/// The TextMate grammar of a program, which states every word, and Curios/Core's, which includes the program's entries it keeps and states the words it writes.
+/// The TextMate grammar of a program, which states every word a program writes, and Curios/Core's, which includes the program's entries it keeps and states the words it writes.
 const TEXTMATE: &str = "editors/textmate/curios.tmLanguage.json";
 const TEXTMATE_CORE: &str = "editors/textmate/curios-core.tmLanguage.json";
 
@@ -79,6 +79,11 @@ fn words(wanted: impl Fn(Standing) -> bool) -> BTreeSet<String> {
         .filter(|keyword| wanted(keyword.standing()))
         .map(|keyword| keyword.spelling().to_string())
         .collect()
+}
+
+/// The words a program writes: every one but that which joins a group.
+fn program_words() -> BTreeSet<String> {
+    words(|standing| standing != Standing::GroupJoin)
 }
 
 /// The words of `class`.
@@ -229,7 +234,7 @@ fn backticked(text: &str) -> BTreeSet<String> {
 #[test]
 fn a_tree_sitter_grammar_reads_only_the_words_and_the_programs_reads_every_one() {
     let [program, core] = TREE_SITTER;
-    assert_eq!(tree_sitter_words(program), words(|_| true), "{program}");
+    assert_eq!(tree_sitter_words(program), program_words(), "{program}");
 
     let read = tree_sitter_words(core);
     assert!(
@@ -242,7 +247,7 @@ fn a_tree_sitter_grammar_reads_only_the_words_and_the_programs_reads_every_one()
 #[test]
 fn a_textmate_grammar_paints_only_the_words_and_the_programs_paints_every_one() {
     let program = textmate_words(&json(TEXTMATE));
-    assert_eq!(program, words(|_| true), "{TEXTMATE}");
+    assert_eq!(program, program_words(), "{TEXTMATE}");
 
     let core = textmate_words(&json(TEXTMATE_CORE));
     assert!(
@@ -328,7 +333,7 @@ fn the_syntax_reference_states_the_reserved_the_contextual_and_the_sort_words() 
     };
     assert_eq!(
         sentence("are contextual"),
-        words(|standing| matches!(standing, Standing::ItemHead | Standing::GroupJoin))
+        words(|standing| standing == Standing::ItemHead)
     );
     assert_eq!(
         sentence("are sorts"),

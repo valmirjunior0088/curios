@@ -53,15 +53,16 @@ fn a_member_nothing_names_holds_no_name() {
 /// A definition's premise has no binder in the tree and its plain and `@` members each have one: a `_` the author wrote is a binder that binds nothing.
 #[test]
 fn a_definitions_member_is_a_premise_or_has_a_binder() {
-    let TopItem::Let(item) = &"let f(n : Nat, @_ : Holds(0 < n), use Show(Nat)) -> Nat => n; u"
-        .parse::<Entrypoint>()
-        .unwrap()
-        .module
-        .items[0]
+    let TopItem::Let(definition) =
+        &"let f(n : Nat, @_ : Holds(0 < n), use Show(Nat)) -> Nat => n; u"
+            .parse::<Entrypoint>()
+            .unwrap()
+            .module
+            .items[0]
     else {
         panic!("expected a let");
     };
-    let LetSignature::Func(FuncSignature { params, .. }) = &item[0].signature else {
+    let LetSignature::Func(FuncSignature { params, .. }) = &definition.signature else {
         panic!("expected function sugar");
     };
 
@@ -121,7 +122,7 @@ fn a_list_two_grammars_share_is_refused_by_neither_before_its_arrow() {
 /// A structure's field is declared under `@` with its name, and a literal writes it named, alone in its run, or its place held.
 #[test]
 fn a_structures_field_and_its_entry_are_written_under_their_mark() {
-    let TopItem::Struct(members) =
+    let TopItem::Struct(structure) =
         &"struct At : Type { n : Nat, @ok : Holds(0 < n), @pos : Holds(0 < n) } u"
             .parse::<Entrypoint>()
             .unwrap()
@@ -130,7 +131,7 @@ fn a_structures_field_and_its_entry_are_written_under_their_mark() {
     else {
         panic!("expected a struct");
     };
-    let fields = &members[0].fields;
+    let fields = &structure.fields;
     assert_eq!(
         fields.iter().map(|field| field.plicity).collect::<Vec<_>>(),
         [Plicity::Explicit, Plicity::Implicit, Plicity::Implicit]

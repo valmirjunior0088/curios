@@ -192,66 +192,6 @@ fn nested_local_rec_runs_correctly() {
     );
 }
 
-// A local `rec` nested inside a top-level `rec` member, calling that enclosing member by name: since nothing gets lambda-lifted or spliced as a separate item, there is no forward-reference to worry about — `go` just resolves `f` through ordinary lexical/context scoping, exactly where it's written.
-#[test]
-fn local_rec_calls_enclosing_rec_member() {
-    assert_eq!(
-        run(r#"
-        use /std/{Nat, Str, List, Io}
-        let f(n : Nat) -> Nat =>
-            (() => let go(i : Nat) -> Nat =>
-                match i
-                | 0 => 0
-                | k + 1 => f(k) + go(k)
-                end;
-             go(n))();
-        let entry() -> /std/Io({}) =>
-            /std/print(Nat/to_str(f(List/length(/std/Proc/args()!) + 3)));
-        entry()
-        "#),
-        b"0"
-    );
-}
-
-/// A value that names itself under a lambda and that nothing reads is admitted, and the program beside it runs: only a value that reads itself as it is initialized is refused, read or not.
-#[test]
-fn an_unread_value_naming_itself_under_a_lambda_is_admitted() {
-    assert_eq!(
-        run(r#"
-        use /std/{Nat, List, Io, Proc, print}
-        induct Stream : pub Type | cons(head: Nat, tail: () -> Stream) | ended() end
-        let make(n: Nat) -> Nat =>
-            let ones: Stream = Stream/cons(1, () => ones);
-            n;
-        let main() -> Io({}) => print(Nat/to_str(make(List/length(Proc/args()!) + 5)));
-        main()
-        "#),
-        b"5"
-    );
-}
-
-// A sibling signature may demand the result shape of a recursive type family while the group is still being checked. Protected slots prevent conversion from solving the knot, but shape-demanding reduction can still unfold a filled slot productively: `val : T(2)` reaches `Nat`. Indexed inductive families lower to this same shape, so the prelude depends on the distinction.
-#[test]
-fn recursive_group_signature_reduces_concrete_type_family() {
-    assert_eq!(
-        run(r#"
-        use /std/{Nat, Str, List, Io}
-        let entry() -> /std/Io({}) =>
-            let taint = List/length(/std/Proc/args()!) + 3;
-            let T(n : Nat) -> Type =>
-                match n
-                | 0 => Nat
-                | k + 1 => T(k)
-                end
-            and val : T(2) =
-                taint;
-            /std/print(Nat/to_str(val));
-        entry()
-        "#),
-        b"3"
-    );
-}
-
 // A padded nullary constructor beside a closure-carrying one, through a join the optimizer split into fields, with nothing the compile-time evaluator can fold. The two constructors share a row whose closure slot `nothing` leaves padded; the continuation split carries that padding as a filler, and the join's head rebuilds the row from its field parameters through the slot's cast, which the null a filler travels as passes where a boxed zero would fail. The tags depend on the process arguments so the fold runs at run time, which is the only place the trap was.
 //
 // The family here is written for the shape rather than borrowed from a library, so no redesign of a library type can retire the fixture by making its vehicle flat.

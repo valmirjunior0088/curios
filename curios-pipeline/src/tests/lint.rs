@@ -649,7 +649,7 @@ pub let idle(d: Done) -> Io({}) =>
     );
 }
 
-/// A body that calls the recursion it is part of keeps its match, a declaration's or a block's: that `n - 1` is below `n` is read off the case, once the body is typed. The same match over a body that calls none is reported.
+/// A body that calls the recursion it is part of keeps its match: that `n - 1` is below `n` is read off the case, once the body is typed. The same match over a body that calls none is reported.
 #[test]
 fn a_lone_arm_whose_body_calls_its_own_recursion_is_kept() {
     let unit = unit_of(
@@ -657,16 +657,10 @@ fn a_lone_arm_whose_body_calls_its_own_recursion_is_kept() {
 use /std/Bool/{Holds}
 
 pub let drain(n: Nat, @ok: Holds(0 < n)) -> Nat =>
-    match n | _ + 1 => rest(n - 1) end
-and rest(n: Nat) -> Nat =>
-    match 0 < n | true => drain(n) | false => 0 end;
+    match n | _ + 1 => rest(n - 1) end;
 
-pub let within(k: Nat) -> Nat =>
-    let drain(n: Nat, @ok: Holds(0 < n)) -> Nat =>
-        match n | _ + 1 => rest(n - 1) end
-    and rest(n: Nat) -> Nat =>
-        match 0 < n | true => drain(n) | false => 0 end;
-    rest(k);
+pub let rest(n: Nat) -> Nat =>
+    match 0 < n | true => drain(n) | false => 0 end;
 
 pub let idle(n: Nat, @ok: Holds(0 < n)) -> Nat =>
     match n | _ + 1 => n - 1 end;

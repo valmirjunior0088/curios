@@ -1453,29 +1453,21 @@ fn scan_module_info(heads: &[Headed]) -> Result<ModuleInfo, Error> {
     for headed in heads {
         match &headed.head {
             Head::Mod { label, vis_pub, .. } => info.insert_child(label, *vis_pub)?,
-            Head::Let(group) => {
-                for let_ in group {
-                    info.insert_binding(&let_.label, let_.vis_pub)?;
-                }
+            Head::Let(let_) => {
+                info.insert_binding(&let_.label, let_.vis_pub)?;
             }
-            Head::Induct(group) => {
-                for induct in group {
-                    info.insert_induct_child(&induct.label, induct.vis_pub, induct.rep_pub)?;
-                    info.insert_binding(&induct.label, induct.vis_pub)?;
-                }
+            Head::Induct(induct) => {
+                info.insert_induct_child(&induct.label, induct.vis_pub, induct.rep_pub)?;
+                info.insert_binding(&induct.label, induct.vis_pub)?;
             }
             // A struct declares one binding (the type-former), like a `let` — there are no value constructors and no nested namespace, so no child module.
-            Head::Struct(group) => {
-                for struct_ in group {
-                    info.insert_binding(&struct_.label, struct_.vis_pub)?;
-                }
+            Head::Struct(struct_) => {
+                info.insert_binding(&struct_.label, struct_.vis_pub)?;
             }
             // A concept declares the type-former binding *and* a nested namespace its methods bind in, like an inductive's constructors.
-            Head::Concept(group) => {
-                for concept in group {
-                    info.insert_concept_child(&concept.label, concept.vis_pub)?;
-                    info.insert_binding(&concept.label, concept.vis_pub)?;
-                }
+            Head::Concept(concept) => {
+                info.insert_concept_child(&concept.label, concept.vis_pub)?;
+                info.insert_binding(&concept.label, concept.vis_pub)?;
             }
             // A witness is anonymous: it declares no binding and occupies no lexical scope — its backing definition gets a compiler name.
             Head::Witness => {}
@@ -1526,15 +1518,15 @@ fn witness_concept_application(
     }
 }
 
-/// What `top_item`'s text is anchored as: the declaration of the first name it declares, or one of its module's unnamed declarations where it declares none. `None` for an item no term is lowered from.
+/// What `top_item`'s text is anchored as: the declaration of the name it declares, or one of its module's unnamed declarations where it declares none. `None` for an item no term is lowered from.
 fn anchored(head: &Head, context: &Context) -> Option<curios_core::Anchored> {
     let named = |label: &Label| curios_core::Anchored::Declaration(context.prefixed(label));
 
     match head {
-        Head::Let(group) => group.first().map(|let_| named(&let_.label)),
-        Head::Induct(group) => group.first().map(|induct| named(&induct.label)),
-        Head::Struct(group) => group.first().map(|struct_| named(&struct_.label)),
-        Head::Concept(group) => group.first().map(|concept| named(&concept.label)),
+        Head::Let(let_) => Some(named(&let_.label)),
+        Head::Induct(induct) => Some(named(&induct.label)),
+        Head::Struct(struct_) => Some(named(&struct_.label)),
+        Head::Concept(concept) => Some(named(&concept.label)),
         Head::Witness => Some(curios_core::Anchored::Unnamed(context.island())),
         Head::Foreign(foreign) => Some(named(&foreign.label)),
         Head::Test(label) => Some(named(label)),
@@ -1637,53 +1629,45 @@ fn process_items(
                     )?;
                 }
             }
-            Head::Let(group) => {
-                for let_ in group {
-                    context.insert_binding(
-                        let_.label.to_string(),
-                        let_.label.span(),
-                        context.prefixed(&let_.label),
-                    )?;
-                }
+            Head::Let(let_) => {
+                context.insert_binding(
+                    let_.label.to_string(),
+                    let_.label.span(),
+                    context.prefixed(&let_.label),
+                )?;
             }
-            Head::Induct(group) => {
-                for induct in group {
-                    context.insert_scope(
-                        induct.label.to_string(),
-                        induct.label.span(),
-                        context.prefixed(&induct.label),
-                    )?;
-                    context.insert_binding(
-                        induct.label.to_string(),
-                        induct.label.span(),
-                        context.prefixed(&induct.label),
-                    )?;
-                }
+            Head::Induct(induct) => {
+                context.insert_scope(
+                    induct.label.to_string(),
+                    induct.label.span(),
+                    context.prefixed(&induct.label),
+                )?;
+                context.insert_binding(
+                    induct.label.to_string(),
+                    induct.label.span(),
+                    context.prefixed(&induct.label),
+                )?;
             }
             // The type-former binding only — like a `let` (no constructor namespace).
-            Head::Struct(group) => {
-                for struct_ in group {
-                    context.insert_binding(
-                        struct_.label.to_string(),
-                        struct_.label.span(),
-                        context.prefixed(&struct_.label),
-                    )?;
-                }
+            Head::Struct(struct_) => {
+                context.insert_binding(
+                    struct_.label.to_string(),
+                    struct_.label.span(),
+                    context.prefixed(&struct_.label),
+                )?;
             }
             // A concept declares its type-former binding and a nested namespace its methods bind in, like an inductive's constructors.
-            Head::Concept(group) => {
-                for concept in group {
-                    context.insert_scope(
-                        concept.label.to_string(),
-                        concept.label.span(),
-                        context.prefixed(&concept.label),
-                    )?;
-                    context.insert_binding(
-                        concept.label.to_string(),
-                        concept.label.span(),
-                        context.prefixed(&concept.label),
-                    )?;
-                }
+            Head::Concept(concept) => {
+                context.insert_scope(
+                    concept.label.to_string(),
+                    concept.label.span(),
+                    context.prefixed(&concept.label),
+                )?;
+                context.insert_binding(
+                    concept.label.to_string(),
+                    concept.label.span(),
+                    context.prefixed(&concept.label),
+                )?;
             }
             // A witness is anonymous and nothing names a test — no binding, no scope entry.
             Head::Witness | Head::Test(_) | Head::Use(_) => {}

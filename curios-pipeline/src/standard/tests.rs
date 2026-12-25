@@ -15,7 +15,7 @@ use {
     curios_prelude::{root_prefixes, with_prelude},
     curios_prelude_build::{std_directory, std_source},
     curios_surface::{
-        Label, LetSignature, ReaderPosition, Spellable, Spelling, TopItem, TopLet, TopMod, WordAt,
+        Label, LetSignature, ReaderPosition, Spellable, Spelling, TopItem, TopLet, TopMod,
         build_rename, display_names, spell,
     },
     curios_unit::{Predecessors, Unit},
@@ -370,7 +370,7 @@ fn library_files() -> Vec<(PathBuf, Qualifier, String)> {
         .collect()
 }
 
-/// Write after every `let` group of `items`, the items of `module`, the `let`s `added` answers for each of its members, the groups of a module written inline among them.
+/// Write after every `let` of `items`, the items of `module`, the `let`s `added` answers for it, those of a module written inline among them.
 fn add_beside_each_let(
     items: &mut Vec<TopItem>,
     module: &Qualifier,
@@ -379,10 +379,7 @@ fn add_beside_each_let(
     let mut index = 0;
     while index < items.len() {
         let beside = match &mut items[index] {
-            TopItem::Let(members) => members
-                .iter()
-                .flat_map(|member| added(module, member))
-                .collect::<Vec<_>>(),
+            TopItem::Let(definition) => added(module, definition),
             TopItem::Mod(TopMod {
                 label,
                 module: Some(inline),
@@ -394,10 +391,7 @@ fn add_beside_each_let(
             _ => Vec::new(),
         };
         let count = beside.len();
-        items.splice(
-            index + 1..index + 1,
-            beside.into_iter().map(|member| TopItem::Let(vec![member])),
-        );
+        items.splice(index + 1..index + 1, beside.into_iter().map(TopItem::Let));
         index += 1 + count;
     }
 }
@@ -426,7 +420,7 @@ fn clipped(said: &str) -> String {
 }
 
 /// The `let`s of the library the translation declines, each holding a form its module cannot write, under their reason and in the order of their names. A report raised in one shows the term as the compiler holds it.
-const DECLINED: [&str; 19] = [
+const DECLINED: [&str; 22] = [
     // Each holds a string past the length a report prints one whole.
     "/std/Cli/described",
     "/std/Cli/parse/switch_word",
@@ -448,6 +442,10 @@ const DECLINED: [&str; 19] = [
     "/std/Str/fold_from",
     "/std/Str/leading",
     "/std/time/Weekday/of_days_from_monday",
+    // Each shows the type `Fmt/render` computes for its format, a call of `Fmt/format_type_with` opened, which holds a copy of that recursion where a program would write its name, and no program writes a recursion in a term: stage 4 of `documentation/roadmap/surface/101-only-a-declaration-recurses-and-the-compiler-finds-which.md` puts the name there.
+    "/std/Cli/render/field_synopsis",
+    "/std/Parse/bytes/literal",
+    "/std/Parse/str/literal",
 ];
 
 /// The `let`s of the library that are refused as a report prints them, under their reason: none.
@@ -697,7 +695,6 @@ fn every_let_of_the_library_reads_back_as_a_report_prints_it(part: usize) {
                             false => (type_.clone(), parsed(label, name)),
                         };
                         let declared = |label: String, type_, body| TopLet {
-                            word: WordAt::default(),
                             doc: None,
                             core: (),
                             vis_pub: false,

@@ -7,7 +7,7 @@ use {
     curios_common::{Plicity, SyntaxRegistry},
     curios_surface::{
         Doc, FuncSignature, FuncSugarParam, GroupItem, Intrinsic, LetSignature, Module, Name,
-        Pattern, Term, TopItem, TopLet, TopMod, TopUse, UseGroup, WordAt,
+        Pattern, Term, TopItem, TopLet, TopMod, TopUse, UseGroup,
     },
 };
 
@@ -75,7 +75,6 @@ impl Decl {
         } = self;
 
         TopLet {
-            word: WordAt::default(),
             core: (),
             doc,
             vis_pub,
@@ -85,7 +84,7 @@ impl Decl {
     }
 
     pub fn into_item(self) -> TopItem {
-        TopItem::Let(vec![self.into_let()])
+        TopItem::Let(self.into_let())
     }
 }
 

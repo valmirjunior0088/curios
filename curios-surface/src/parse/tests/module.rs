@@ -47,7 +47,7 @@ fn parse_module_roundtrip() {
     assert!(matches!(m.items[0], TopItem::Use(_)));
     assert!(matches!(
         m.items[1],
-        TopItem::Let(ref items) if items[0].vis_pub
+        TopItem::Let(ref definition) if definition.vis_pub
     ));
     assert!(matches!(m.items[2], TopItem::Let(_)));
 }
@@ -68,8 +68,7 @@ fn parse_nested_module() {
             span: None,
             vis_pub: false,
             label: "Inner".into(),
-            module: Some(Module::built(vec![TopItem::Let(vec![TopLet {
-                word: WordAt::default(),
+            module: Some(Module::built(vec![TopItem::Let(TopLet {
                 core: (),
                 doc: None,
                 vis_pub: true,
@@ -78,7 +77,7 @@ fn parse_nested_module() {
                     type_: Some(Subterm::Type.into()),
                     body: Subterm::Type.into(),
                 },
-            }])])),
+            })])),
         })]
     );
 }
@@ -100,7 +99,7 @@ fn parse_entrypoint_roundtrip() {
     assert!(matches!(entrypoint.module.items[2], TopItem::Let(_)));
     assert!(matches!(
         entrypoint.module.items[3],
-        TopItem::Let(ref items) if !items[0].vis_pub
+        TopItem::Let(ref definition) if !definition.vis_pub
     ));
     assert_eq!(
         entrypoint.tail,

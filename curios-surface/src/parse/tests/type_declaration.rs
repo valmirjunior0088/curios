@@ -1,4 +1,4 @@
-//! Inductives and structs: their variants and `and` chains, their visibility and representation spellings, and the function sugar of a field.
+//! Inductives and structs: their variants, their visibility and representation spellings, and the function sugar of a field.
 
 use {crate::*, curios_common::Plicity, curios_module::SYNTAX};
 
@@ -7,8 +7,7 @@ fn top_inductive_single_variant() {
     let m = "induct Foo : Type\n| bar()\nend".parse::<Module>().unwrap();
     assert_eq!(
         m.items,
-        vec![TopItem::Induct(vec![TopInduct {
-            word: WordAt::default(),
+        vec![TopItem::Induct(TopInduct {
             core: (),
             doc: None,
             vis_pub: false,
@@ -23,7 +22,7 @@ fn top_inductive_single_variant() {
                 payload: vec![],
                 target: None,
             }],
-        }])]
+        })]
     );
 }
 
@@ -32,8 +31,7 @@ fn top_inductive_empty() {
     let m = "induct False : Type\nend".parse::<Module>().unwrap();
     assert_eq!(
         m.items,
-        vec![TopItem::Induct(vec![TopInduct {
-            word: WordAt::default(),
+        vec![TopItem::Induct(TopInduct {
             core: (),
             doc: None,
             vis_pub: false,
@@ -43,7 +41,7 @@ fn top_inductive_empty() {
             indices: vec![],
             result_sort: Subterm::Type.into(),
             cases: vec![],
-        }])]
+        })]
     );
 }
 
@@ -54,7 +52,7 @@ fn top_inductive_multi_variant() {
         .unwrap();
     assert!(matches!(
         &m.items[0],
-        TopItem::Induct(group) if group[0].cases.len() == 3 && group[0].vis_pub
+        TopItem::Induct(family) if family.cases.len() == 3 && family.vis_pub
     ));
 }
 
@@ -65,19 +63,7 @@ fn top_inductive_parameterized() {
         .unwrap();
     assert!(matches!(
         &m.items[0],
-        TopItem::Induct(group) if group[0].params.len() == 2 && group[0].cases.len() == 2
-    ));
-}
-
-#[test]
-fn top_inductive_and_chain() {
-    let m =
-        "induct Tree : Type\n| node(Forest)\nand Forest : Type\n| nil()\n| cons(Tree, Forest)\nend"
-            .parse::<Module>()
-            .unwrap();
-    assert!(matches!(
-        &m.items[0],
-        TopItem::Induct(group) if group.len() == 2
+        TopItem::Induct(family) if family.params.len() == 2 && family.cases.len() == 2
     ));
 }
 
@@ -91,11 +77,14 @@ fn struct_visibility_spellings() {
         ("pub struct Foo : pub Type { x : Type } u", true, true),
     ] {
         let entrypoint = source.parse::<Entrypoint>().unwrap();
-        let TopItem::Struct(structs) = &entrypoint.module.items[0] else {
+        let TopItem::Struct(structure) = &entrypoint.module.items[0] else {
             panic!("expected a struct declaration for {source:?}");
         };
-        let s = &structs[0];
-        assert_eq!((s.vis_pub, s.rep_pub), (vis_pub, rep_pub), "for {source:?}");
+        assert_eq!(
+            (structure.vis_pub, structure.rep_pub),
+            (vis_pub, rep_pub),
+            "for {source:?}"
+        );
     }
 }
 
@@ -108,11 +97,11 @@ fn inductive_visibility_spellings() {
         ("pub induct U : pub Type | u() end u", true, true),
     ] {
         let entrypoint = source.parse::<Entrypoint>().unwrap();
-        let TopItem::Induct(group) = &entrypoint.module.items[0] else {
+        let TopItem::Induct(family) = &entrypoint.module.items[0] else {
             panic!("expected an inductive declaration for {source:?}");
         };
         assert_eq!(
-            (group[0].vis_pub, group[0].rep_pub),
+            (family.vis_pub, family.rep_pub),
             (vis_pub, rep_pub),
             "for {source:?}"
         );
@@ -129,15 +118,14 @@ fn inductive_visibility_spellings() {
 }
 
 #[test]
-fn indexed_mutual_inductive_representation_sorts_round_trip() {
-    let source = "pub induct Eq(@A : Type) : (x : A, y : A) -> pub Prop | refl(@z : A) : (z, z) pub and Box(A : Type) : Type | box(A) end u";
+fn an_indexed_familys_representation_sort_round_trips() {
+    let source = "pub induct Eq(@A : Type) : (x : A, y : A) -> pub Prop | refl(@z : A) : (z, z) end pub induct Box(A : Type) : Type | box(A) end u";
     let entrypoint = source.parse::<Entrypoint>().unwrap();
-    let TopItem::Induct(group) = &entrypoint.module.items[0] else {
-        panic!("expected a mutual inductive group");
+    let [TopItem::Induct(eq), TopItem::Induct(boxed)] = entrypoint.module.items.as_slice() else {
+        panic!("expected two families");
     };
-    assert_eq!(group.len(), 2);
-    assert_eq!((group[0].vis_pub, group[0].rep_pub), (true, true));
-    assert_eq!((group[1].vis_pub, group[1].rep_pub), (true, false));
+    assert_eq!((eq.vis_pub, eq.rep_pub), (true, true));
+    assert_eq!((boxed.vis_pub, boxed.rep_pub), (true, false));
     assert_eq!(
         entrypoint
             .printed(&SYNTAX)
@@ -221,10 +209,10 @@ fn function_field_sugar_in_types() {
     let entrypoint = "struct Api : pub Type { version : Nat, ping(x : Nat) -> Nat } u"
         .parse::<Entrypoint>()
         .unwrap();
-    let TopItem::Struct(structs) = &entrypoint.module.items[0] else {
+    let TopItem::Struct(structure) = &entrypoint.module.items[0] else {
         panic!("expected a struct declaration");
     };
-    let s = &structs[0];
+    let s = structure;
     assert_eq!(s.fields[0].param.func_params, None);
     assert!(s.fields[1].param.func_params.is_some());
 }

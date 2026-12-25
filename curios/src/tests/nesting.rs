@@ -300,20 +300,14 @@ fn term_held(term: &Term) -> Vec<(Place, Node<'_>)> {
             let mut held = groups
                 .iter()
                 .flat_map(|LetGroup { members }| members)
-                .flat_map(
-                    |LetBinding {
-                         word: _,
-                         binder,
-                         signature,
-                     }| {
-                        let mut held = vec![(
-                            Place::Grown(Growth::TuplePatterns, Reach::Holds),
-                            Node::Pattern(binder),
-                        )];
-                        held.extend(signature_held(signature, Local));
-                        held
-                    },
-                )
+                .flat_map(|LetBinding { binder, signature }| {
+                    let mut held = vec![(
+                        Place::Grown(Growth::TuplePatterns, Reach::Holds),
+                        Node::Pattern(binder),
+                    )];
+                    held.extend(signature_held(signature, Local));
+                    held
+                })
                 .collect::<Vec<_>>();
             held.push((Place::Grown(Growth::Lets, Reach::Nests), Node::Term(tail)));
             held
@@ -647,162 +641,124 @@ fn item_held(item: &TopItem) -> Vec<(Place, Node<'_>)> {
                 )
             })
             .collect(),
-        TopItem::Let(lets) => lets
-            .iter()
-            .flat_map(
-                |TopLet {
-                     word: _,
+        TopItem::Let(TopLet {
+            doc: _,
+            core: (),
+            vis_pub: _,
+            label: _,
+            signature,
+        }) => signature_held(signature, TopLevel),
+        TopItem::Induct(TopInduct {
+            doc: _,
+            core: (),
+            vis_pub: _,
+            rep_pub: _,
+            label: _,
+            params,
+            indices,
+            result_sort,
+            cases,
+        }) => {
+            let at = Place::Grown(Growth::Declarations, Reach::Holds);
+            let mut held = func_type_params(params, at);
+            held.extend(indices.iter().map(|(_, index)| (at, Node::Term(index))));
+            held.push((at, Node::Term(result_sort)));
+            for TopCase {
+                doc: _,
+                label: _,
+                payload,
+                target,
+            } in cases
+            {
+                held.extend(payload.iter().map(
+                    |CasePayloadParam {
+                         plicity: _,
+                         binder: _,
+                         type_,
+                     }| (at, Node::Term(type_)),
+                ));
+                held.extend(target.iter().flatten().map(|index| (at, Node::Term(index))));
+            }
+            held
+        }
+        TopItem::Struct(TopStruct {
+            doc: _,
+            core: (),
+            vis_pub: _,
+            rep_pub: _,
+            label: _,
+            params,
+            result_sort,
+            fields,
+        }) => {
+            let at = Place::Grown(Growth::Declarations, Reach::Holds);
+            let mut held = func_type_params(params, at);
+            held.push((at, Node::Term(result_sort)));
+            held.extend(fields.iter().flat_map(
+                |StructField {
                      doc: _,
-                     core: (),
-                     vis_pub: _,
-                     label: _,
-                     signature,
-                 }| signature_held(signature, TopLevel),
-            )
-            .collect(),
-        TopItem::Induct(inducts) => {
-            let at = Place::Grown(Growth::Declarations, Reach::Holds);
-            inducts
-                .iter()
-                .flat_map(
-                    |TopInduct {
-                         word: _,
-                         doc: _,
-                         core: (),
-                         vis_pub: _,
-                         rep_pub: _,
-                         label: _,
-                         params,
-                         indices,
-                         result_sort,
-                         cases,
-                     }| {
-                        let mut held = func_type_params(params, at);
-                        held.extend(indices.iter().map(|(_, index)| (at, Node::Term(index))));
-                        held.push((at, Node::Term(result_sort)));
-                        for TopCase {
-                            doc: _,
-                            label: _,
-                            payload,
-                            target,
-                        } in cases
-                        {
-                            held.extend(payload.iter().map(
-                                |CasePayloadParam {
-                                     plicity: _,
-                                     binder: _,
-                                     type_,
-                                 }| (at, Node::Term(type_)),
-                            ));
-                            held.extend(
-                                target.iter().flatten().map(|index| (at, Node::Term(index))),
-                            );
-                        }
-                        held
-                    },
-                )
-                .collect()
+                     plicity: _,
+                     param,
+                 }| tuple_type_param(param, at, at),
+            ));
+            held
         }
-        TopItem::Struct(structs) => {
+        TopItem::Concept(TopConcept {
+            word: _,
+            doc: _,
+            core: (),
+            vis_pub: _,
+            rep_pub: _,
+            label: _,
+            params,
+            result_sort,
+            fields,
+        }) => {
             let at = Place::Grown(Growth::Declarations, Reach::Holds);
-            structs
-                .iter()
-                .flat_map(
-                    |TopStruct {
-                         word: _,
-                         doc: _,
-                         core: (),
-                         vis_pub: _,
-                         rep_pub: _,
-                         label: _,
-                         params,
-                         result_sort,
-                         fields,
-                     }| {
-                        let mut held = func_type_params(params, at);
-                        held.push((at, Node::Term(result_sort)));
-                        held.extend(fields.iter().flat_map(
-                            |StructField {
-                                 doc: _,
-                                 plicity: _,
-                                 param,
-                             }| tuple_type_param(param, at, at),
-                        ));
-                        held
-                    },
-                )
-                .collect()
+            let mut held = func_type_params(params, at);
+            held.push((at, Node::Term(result_sort)));
+            for ConceptField {
+                doc: _,
+                plicity: _,
+                binder: _,
+                func_params,
+                type_,
+            } in fields
+            {
+                held.extend(
+                    func_params
+                        .iter()
+                        .flat_map(|params| func_type_params(params, at)),
+                );
+                held.push((at, Node::Term(type_)));
+            }
+            held
         }
-        TopItem::Concept(concepts) => {
+        TopItem::Witness(TopWitness {
+            word: _,
+            doc: _,
+            params,
+            concept: _,
+            args,
+            head: _,
+            body,
+        }) => {
             let at = Place::Grown(Growth::Declarations, Reach::Holds);
-            concepts
+            let mut held = params
                 .iter()
-                .flat_map(
-                    |TopConcept {
-                         word: _,
-                         doc: _,
-                         core: (),
-                         vis_pub: _,
-                         rep_pub: _,
-                         label: _,
-                         params,
-                         result_sort,
-                         fields,
-                     }| {
-                        let mut held = func_type_params(params, at);
-                        held.push((at, Node::Term(result_sort)));
-                        for ConceptField {
-                            doc: _,
-                            plicity: _,
-                            binder: _,
-                            func_params,
-                            type_,
-                        } in fields
-                        {
-                            held.extend(
-                                func_params
-                                    .iter()
-                                    .flat_map(|params| func_type_params(params, at)),
-                            );
-                            held.push((at, Node::Term(type_)));
-                        }
-                        held
-                    },
-                )
-                .collect()
-        }
-        TopItem::Witness(witnesses) => {
-            let at = Place::Grown(Growth::Declarations, Reach::Holds);
-            witnesses
-                .iter()
-                .flat_map(
-                    |TopWitness {
-                         word: _,
-                         doc: _,
-                         params,
-                         concept: _,
-                         args,
-                         head: _,
-                         body,
-                     }| {
-                        let mut held = params
-                            .iter()
-                            .flat_map(|param| sugar_param(param, at))
-                            .collect::<Vec<_>>();
-                        held.extend(args.iter().flat_map(|args| called(args, at)));
-                        for WitnessField {
-                            label: _,
-                            func_params: params,
-                            value,
-                        } in body.iter().flatten()
-                        {
-                            held.extend(params.iter().flat_map(|params| func_params(params)));
-                            held.push((at, Node::Term(value)));
-                        }
-                        held
-                    },
-                )
-                .collect()
+                .flat_map(|param| sugar_param(param, at))
+                .collect::<Vec<_>>();
+            held.extend(args.iter().flat_map(|args| called(args, at)));
+            for WitnessField {
+                label: _,
+                func_params: params,
+                value,
+            } in body.iter().flatten()
+            {
+                held.extend(params.iter().flat_map(|params| func_params(params)));
+                held.push((at, Node::Term(value)));
+            }
+            held
         }
         TopItem::Test(TopTest {
             word: _,

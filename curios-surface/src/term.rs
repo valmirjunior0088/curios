@@ -837,7 +837,7 @@ impl<D: Dialect> FuncSugarParam<D> {
 #[derive(Debug, Clone, PartialEq)]
 pub enum LetSignature<D: Dialect = Program> {
     Name {
-        /// Left out only for a local `let x = body` (the parser forbids omitting the type for top-level `let` and for every member after `and`). It lowers to a hole so the core elaborator infers the body's type. Curios/Core states every type.
+        /// Left out only for a local `let x = body` (a top-level `let` states its own). It lowers to a hole so the core elaborator infers the body's type. Curios/Core states every type.
         type_: D::Stated<Term<D>>,
         body: Term<D>,
     },
@@ -970,20 +970,18 @@ impl LetSignature {
 /// One binding of a [`Let`] block: a bound pattern and its signature.
 #[derive(Debug, Clone, PartialEq)]
 pub struct LetBinding<D: Dialect = Program> {
-    /// Where the `and` before a later member of a group was read.
-    pub word: WordAt,
     /// The bound pattern — `let x = …`, `let (x, y) = …`, or the `f` in the `let f(…) -> R => …` function-definition sugar. A compound pattern here is grammatically legal for the function-sugar form too, but pointless: a function's own binding is never itself a tuple/struct value, so destructuring it fails the same "not a tuple/struct" projection type error a hand-written misuse would (no special-casing needed).
     pub binder: Pattern<D>,
     pub signature: LetSignature<D>,
 }
 
-/// One local `let` statement: a binding, or a `let … and …;` group of them. A group's members are in scope of one another's types and bodies; a lone binding is in scope of its own, which is what lets it recurse. Every member after the first is a plain label with a mandatory type — the parser makes it so — and lowering holds the first member to the same shape once the group has more than one member or mentions itself, since a recursive reference's type cannot be inferred from a body that mentions it and a pattern binds no name its own value could use.
+/// One `let` statement of a block: a binding, in scope of the statements after it and never of its own type or value. Curios/Core alone writes a group of several, `let … and …;`, whose members are in scope of one another's types and values, every one after the first a plain label with its type.
 #[derive(Debug, Clone, PartialEq)]
 pub struct LetGroup<D: Dialect = Program> {
     pub members: Vec<LetBinding<D>>,
 }
 
-/// A local `let` block: a straight-line run of `groups`, each in scope for the groups after it and for `tail`. Its first member alone may leave its type out (`LetSignature::Name` with `type_: None`, or a `LetSignature::Lambda`); a later member of a group states its own, and a top-level `let` always does. A whole run is one node, not a nest, so cloning/lowering it is a loop over `groups` rather than one native stack frame per binding.
+/// A local `let` block: a straight-line run of `groups`, each in scope for the groups after it and for `tail`. A statement may leave its type out (`LetSignature::Name` with `type_: None`, or a `LetSignature::Lambda`), where a top-level `let` states its own. A whole run is one node, not a nest, so cloning/lowering it is a loop over `groups` rather than one native stack frame per binding.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Let<D: Dialect = Program> {
     pub groups: Vec<LetGroup<D>>,
@@ -1077,7 +1075,7 @@ pub enum ProofLiteral {
     Str(StrLit),
 }
 
-/// Where the contextual word that opened a member was read: `and` before a group's later member, and `test`, `concept` or `satisfy` at an item's head. None where a reserved word opened it, which a grammar paints by the word alone, and for a member the compiler built. What the lowering keeps of a declaration's words, which a question about a file classes as the language's.
+/// Where the contextual word at an item's head was read: `test`, `concept` or `satisfy`. None for an item the compiler built. What the lowering keeps of a declaration's words, which a question about a file classes as the language's.
 ///
 /// Presentational, as a span is: no part of what the member is, so any two are equal, as [`Written`]'s are.
 #[derive(Debug, Clone, Default)]

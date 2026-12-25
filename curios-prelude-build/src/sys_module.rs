@@ -32,7 +32,7 @@ use {
     curios_num::{Natural, Rounding},
     curios_surface::{
         Doc, Intrinsic, Match, MatchPattern, MatrixArm, Module, Subterm, TopCase, TopInduct,
-        TopItem, WordAt,
+        TopItem,
     },
     curios_unicode::{
         PACKED_COMPOSITE, PACKED_ENTRY, PACKED_RECORD, PACKED_RUN, class_codes, packed_mappings,
@@ -58,8 +58,7 @@ fn option_decl() -> TopItem {
 
 // `pub induct True: pub Prop | qed() end` — the trivially true proposition and its proof, which every discharged obligation is answered with.
 fn true_prop() -> TopItem {
-    TopItem::Induct(vec![TopInduct {
-        word: WordAt::default(),
+    TopItem::Induct(TopInduct {
         core: (),
         doc: Some(Doc {
             lines: vec!["The proposition that always holds.".to_string()],
@@ -80,13 +79,12 @@ fn true_prop() -> TopItem {
             payload: Vec::new(),
             target: None,
         }],
-    }])
+    })
 }
 
 // `pub induct False: pub Prop end` — no cases, so a value of it is a contradiction and a match on one eliminates into anything.
 fn false_prop() -> TopItem {
-    TopItem::Induct(vec![TopInduct {
-        word: WordAt::default(),
+    TopItem::Induct(TopInduct {
         core: (),
         doc: Some(Doc {
             lines: vec![
@@ -101,7 +99,7 @@ fn false_prop() -> TopItem {
         indices: Vec::new(),
         result_sort: prop(),
         cases: Vec::new(),
-    }])
+    })
 }
 
 // `pub let Holds(b: Bool) -> Prop => match b | true => True | false => False end;` — the reflection of a decision into a claim, which every decided bound this roster states is built from. A refined comparison reduces the match away, which is what discharges an obligation with nothing written.

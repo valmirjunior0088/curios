@@ -89,103 +89,9 @@ fn a_recursion_at_a_type_with_no_value_is_refused_whatever_proof_it_is_handed_to
     }
 }
 
-// A recursion written in a term is asked the same, under the declaration that holds it: `spin` answers `Never` beside `x`, a value the scope gives it, and refused where the scope gives none.
+// A recursion being checked gives no value to a loop it is handed to: `spin` takes the function its type names, `h` answering `Empty` of an `Ap(Tag(m, u(m)))`, whose one constructor holds a function and what it is applied to, so the value it would answer is `h(ap(u, m))`, and at `f` that calls `f(m + 1)` in `f(m + 1)`. `f` handing itself on is not shown to end, and owes a value of `E(n)`, which has none at a successor: so by its own name, by a declaration of its own that calls it back, and by the witness a goal resolves to. The control is handed another function, and `spin` has its value by the same reading.
 #[test]
-fn a_recursion_written_in_a_term_takes_a_value_from_the_scope_it_is_written_in() {
-    control(
-        r#"
-        use /std/{Nat}
-        use /std/Bool/{Holds}
-
-        struct Never : Type { n : Nat, ok : Holds(n < 0) }
-
-        pub let held(n : Nat, x : Never) -> Never =>
-            let spin(k : Nat) -> Never => spin(k);
-            spin(n);
-
-        /std/print("held")
-        "#,
-        b"held",
-    )
-    .refused(&[("held(n : Nat, x : Never)", "held(n : Nat)")])
-    .by_certifier_in("/held", |error| {
-        matches!(error, curios_cert::Error::NoValue { member: None, .. })
-    });
-}
-
-// A member of a group being checked gives no value to a recursion inside it: read as a call of `down`, the value `spin` would answer makes `down(0)` call `down(0)`, and `down`, shown to descend with `spin` folded, would prove `Never` by a recursion that does not end. The control hands `down` a value of its own, which the scope gives `spin`.
-#[test]
-fn a_recursion_takes_no_value_from_a_group_being_checked_around_it() {
-    control(
-        r#"
-        use /std/{Nat}
-        use /std/Bool/{Holds}
-
-        struct Never : Type { n : Nat, ok : Holds(n < 0) }
-
-        pub let down(n : Nat, x : Never) -> Never =>
-            match n
-            | 0 =>
-                let spin(m : Nat) -> Never => spin(m);
-                spin(0)
-            | k + 1 => down(k, x)
-            end;
-
-        /std/print("down")
-        "#,
-        b"down",
-    )
-    .refused(&[
-        ("down(n : Nat, x : Never)", "down(n : Nat)"),
-        ("down(k, x)", "down(k)"),
-    ])
-    .by_certifier_in("/down", |error| {
-        matches!(error, curios_cert::Error::NoValue { member: None, .. })
-    });
-}
-
-// Nor does it through a type: `h` answers `Empty` of an `Ap(Tag(m, f(m)))`, whose one constructor holds a function and what it is applied to, so read off that type the value `spin` would answer is `h(ap(f, m))`, which calls `f(m + 1)` in `f(m + 1)`. The control hands `f` another function, and has its value by the same reading.
-#[test]
-fn a_recursion_takes_no_value_naming_a_group_being_checked_around_it() {
-    control(
-        r#"
-        use /std/{Nat}
-
-        induct Empty : Type end
-
-        let E(n : Nat) -> Type => match n | 0 => Nat | _ + 1 => Empty end;
-
-        induct Tag(x : Nat, v : E(x)) : Type | tag() end
-        induct Ap : (Type) -> Type | ap(g : (n : Nat) -> E(n), x : Nat) : (Tag(x, g(x))) end
-        induct Packed(x : Nat, v : E(x)) : Type | packed(h : (Ap(Tag(x, v))) -> E(x + 1)) end
-
-        let mk(x : Nat, v : E(x)) -> Packed(x, v) =>
-            Packed/packed((a) => match a | ap(g, _) => g(x + 1) end);
-
-        pub let f(n : Nat, u : (n : Nat) -> E(n)) -> E(n) =>
-            match n
-            | 0 => 0
-            | m + 1 =>
-                match mk(m, u(m))
-                | packed(_h) =>
-                    let spin(k : Nat) -> E(m + 1) => spin(k);
-                    spin(0)
-                end
-            end;
-
-        /std/print("f")
-        "#,
-        b"f",
-    )
-    .refused(&[(", u : (n : Nat) -> E(n))", ")"), ("u(m)", "f(m)")])
-    .by_certifier_in("/f", |error| {
-        matches!(error, curios_cert::Error::NoValue { member: None, .. })
-    });
-}
-
-// Nor where the call comes back through a declaration of its own, by the name it is written under or by the witness a goal resolves to: `f` and what it calls are one recursion, found, so what the value names is still being checked.
-#[test]
-fn a_recursion_takes_no_value_naming_a_recursion_found_around_it() {
+fn a_loop_takes_no_value_from_a_recursion_that_hands_itself_on() {
     let control = control(
         r#"
         use /std/{Nat}
@@ -204,15 +110,13 @@ fn a_recursion_takes_no_value_naming_a_recursion_found_around_it() {
         struct Key : Type {}
         concept Gives(K : Type) : Type { give : (n : Nat) -> E(n) }
 
+        let spin(u : (n : Nat) -> E(n), m : Nat, h : (Ap(Tag(m, u(m)))) -> E(m + 1), k : Nat) -> E(m + 1) =>
+            spin(u, m, h, k);
+
         pub let f(n : Nat, u : (n : Nat) -> E(n)) -> E(n) =>
             match n
             | 0 => 0
-            | m + 1 =>
-                match mk(m, u(m))
-                | packed(_h) =>
-                    let spin(k : Nat) -> E(m + 1) => spin(k);
-                    spin(0)
-                end
+            | m + 1 => match mk(m, u(m)) | packed(h) => spin(u, m, h, 0) end
             end;
 
         /std/print("f")
@@ -221,30 +125,32 @@ fn a_recursion_takes_no_value_naming_a_recursion_found_around_it() {
     );
 
     // A recursion goes by its first member in the order of names.
-    for (call, beside, first) in [
-        ("back(m)", "pub let back(n : Nat) -> E(n) => f(n);", "/back"),
+    for (handed, beside, first) in [
+        ("f", "", "/f"),
+        ("back", "pub let back(n : Nat) -> E(n) => f(n);", "/back"),
         (
-            "Gives/give(@Key, m)",
+            "((x : Nat) => Gives/give(@Key, x))",
             "satisfy Gives(Key) { give = f }",
             "/f",
         ),
     ] {
         control
             .refused(&[
-                (", u : (n : Nat) -> E(n))", ")"),
-                ("u(m)", call),
+                (", u : (n : Nat) -> E(n)) -> E(n)", ") -> E(n)"),
+                ("mk(m, u(m))", &fill!("mk(m, ${handed}(m))", handed)),
+                ("spin(u, m, h, 0)", &fill!("spin(${handed}, m, h, 0)", handed)),
                 (
                     "/std/print(\"f\")",
-                    &format!("{beside}\n\n        /std/print(\"f\")"),
+                    &fill!("${beside}\n\n        /std/print(\"f\")", beside),
                 ),
             ])
             .by_certifier_in(first, |error| {
-                matches!(error, curios_cert::Error::NoValue { member: None, .. })
+                matches!(error, curios_cert::Error::NoValue { member: Some(member), .. } if *member == global(first))
             });
     }
 }
 
-// Nor is it let out by being a declaration of its own, handed what it read around it: `spin`'s type names `f`, which calls it, so the two are one recursion, which does not end, and `f` itself owes a value of `E(n)`, which has none at a successor.
+// Nor where the loop's type names it outright: `spin`'s names `f`, which calls it, so the two are one recursion, which does not end, and `f` itself owes a value of `E(n)`, which has none at a successor.
 #[test]
 fn a_function_is_one_recursion_with_a_loop_whose_type_names_it() {
     control(
@@ -288,66 +194,6 @@ fn a_function_is_one_recursion_with_a_loop_whose_type_names_it() {
     .by_certifier_in("/f", |error| {
         matches!(error, curios_cert::Error::NoValue { member: Some(member), .. } if *member == global("/f"))
     });
-}
-
-// The same value read off a type whose index is the call itself, which the search forces to the group's own selection: a term that names no member, and whose typing judges the group again, where the recursion inside is refused as here.
-#[test]
-fn a_recursion_takes_no_value_spelling_the_group_being_checked_around_it() {
-    control(
-        r#"
-        use /std/{Nat}
-
-        induct Empty : Type end
-
-        let E(n : Nat) -> Type => match n | 0 => Nat | _ + 1 => Empty end;
-
-        induct Ap : (x : Nat, v : E(x)) -> Type | ap(g : (n : Nat) -> E(n), x : Nat) : (x, g(x)) end
-        induct Packed(x : Nat, v : E(x)) : Type | packed(h : (Ap(x, v)) -> E(x + 1)) end
-
-        let mk(x : Nat, v : E(x)) -> Packed(x, v) =>
-            Packed/packed((a) => match a | ap(g, _) => g(x + 1) end);
-
-        pub let f(n : Nat, u : (n : Nat) -> E(n)) -> E(n) =>
-            match n
-            | 0 => 0
-            | m + 1 =>
-                match mk(m, u(m))
-                | packed(_h) =>
-                    let spin(k : Nat) -> E(m + 1) => spin(k);
-                    spin(0)
-                end
-            end;
-
-        /std/print("f")
-        "#,
-        b"f",
-    )
-    .refused(&[(", u : (n : Nat) -> E(n))", ")"), ("u(m)", "f(m)")])
-    .by_certifier_in("/f", |error| {
-        matches!(error, curios_cert::Error::NoValue { member: None, .. })
-    });
-}
-
-// Past its own check a group's member is a function like any other, so a recursion in the tail has the value the member answers: no `Big` is built of literals, `5 < 0` having no proof.
-#[test]
-fn a_recursion_takes_a_value_of_a_group_whose_check_has_ended() {
-    assert_eq!(
-        run(r#"
-        use /std/{Nat}
-        use /std/Bool/{Holds, True}
-
-        struct Big : Type { n : Nat, ok : Holds(5 < n) }
-
-        pub let of(k : Nat) -> Nat =>
-            let go(n : Nat) -> Big =>
-                match n | 0 => Big { n = 6, ok = True/qed() } | m + 1 => go(m) end;
-            let spin(j : Nat) -> Big => match j | 0 => go(k) | i => spin(i) end;
-            spin(0).n;
-
-        /std/print(Nat/to_str(of(3)))
-        "#),
-        b"6"
-    );
 }
 
 // What a recursion answers has a value where one is built of it: a literal of a carrier, a function over its parameters, a tuple or a record of values, a family's constructor whose payload is built, what the scope gives, applied where it is a function, and an effect's carrier, which is stated. Each is the answer of a recursion that does not end, accepted. A proof's own recursion is refused whatever it answers, for reaching itself.
@@ -570,7 +416,7 @@ fn a_family_met_inside_itself_at_a_part_of_its_instance_is_built_again() {
     });
 }
 
-// The refusal is the program's own, told in words of its own at the declaration it is about: the recursion, what it answers past its parameters as its reader writes it, the rule, and, where what it answers names a local, a parameter of its own or one of the function it is written in, that a parameter at it would give it one. A recursion written in a term is told as one in the declaration that holds it, and one at a type that names no local is told of no parameter, since no caller chooses that type. The type is quoted as it was written, an operator in it the operator.
+// The refusal is the program's own, told in words of its own at the declaration it is about: the recursion, what it answers past its parameters as its reader writes it, the rule, and, where what it answers names a local, a parameter of its own, that a parameter at it would give it one. One at a type that names no local is told of no parameter, since no caller chooses that type. The type is quoted as it was written, an operator in it the operator.
 #[test]
 fn a_recursion_with_no_value_is_told_where_it_is_declared() {
     for (source, words) in [
@@ -579,16 +425,12 @@ fn a_recursion_with_no_value_is_told_where_it_is_declared() {
             "no value\n│  `iterate` is not shown to end, and no value of what it answers, `R`, was found\n│  a recursion not shown to end answers a type that has a value, so what a proof concludes of it holds of a function that returns\n│  a parameter at `R` would give it one\n│\n│  3 │ pub let iterate(@S : Type, @R : Type, step : (S) -> Step(S, R), s : S) -> R =>\n│    │         ^^^^^^^\n│\n└─ [error] 3:9",
         ),
         (
-            "use /std/{Nat, print}\npub let f(@A : Type, n : Nat) -> Nat =>\n    let spin(k : Nat) -> A => spin(k);\n    n;\nprint(\"f\")\n",
-            "no value\n│  a recursion in `f` is not shown to end, and no value of what it answers, `A`, was found\n│  a recursion not shown to end answers a type that has a value, so what a proof concludes of it holds of a function that returns\n│  a parameter at `A` would give it one\n│\n│  2 │ pub let f(@A : Type, n : Nat) -> Nat =>\n│    │         ^\n│\n└─ [error] 2:9",
+            "use /std/{Nat, print}\ninduct Empty : Type end\npub let spin(k : Nat) -> Empty => spin(k);\nprint(\"spin\")\n",
+            "no value\n│  `spin` is not shown to end, and no value of what it answers, `Empty`, was found\n│  a recursion not shown to end answers a type that has a value, so what a proof concludes of it holds of a function that returns\n│\n│  3 │ pub let spin(k : Nat) -> Empty => spin(k);\n│    │         ^^^^\n│\n└─ [error] 3:9",
         ),
         (
-            "use /std/{Nat, print}\ninduct Empty : Type end\npub let f(n : Nat) -> Nat =>\n    let spin(k : Nat) -> Empty => spin(k);\n    n;\nprint(\"f\")\n",
-            "no value\n│  a recursion in `f` is not shown to end, and no value of what it answers, `Empty`, was found\n│  a recursion not shown to end answers a type that has a value, so what a proof concludes of it holds of a function that returns\n│\n│  3 │ pub let f(n : Nat) -> Nat =>\n│    │         ^\n│\n└─ [error] 3:9",
-        ),
-        (
-            "use /std/{Nat, print}\nuse /std/Bool/{Holds}\nstruct Never(n : Nat) : Type { ok : Holds(n < 0) }\npub let f(n : Nat) -> Nat =>\n    match n | 0 => 0 | m + 1 => let spin(k : Nat) -> Never(m + 1) => spin(k); m end;\nprint(\"f\")\n",
-            "no value\n│  a recursion in `f` is not shown to end, and no value of what it answers, `Never(m + 1)`, was found\n│  a recursion not shown to end answers a type that has a value, so what a proof concludes of it holds of a function that returns\n│  a parameter at `Never(m + 1)` would give it one\n│\n│  4 │ pub let f(n : Nat) -> Nat =>\n│    │         ^\n│\n└─ [error] 4:9",
+            "use /std/{Nat, print}\nuse /std/Bool/{Holds}\nstruct Never(n : Nat) : Type { ok : Holds(n < 0) }\npub let spin(m : Nat, k : Nat) -> Never(m + 1) => spin(m, k);\nprint(\"spin\")\n",
+            "no value\n│  `spin` is not shown to end, and no value of what it answers, `Never(m + 1)`, was found\n│  a recursion not shown to end answers a type that has a value, so what a proof concludes of it holds of a function that returns\n│  a parameter at `Never(m + 1)` would give it one\n│\n│  4 │ pub let spin(m : Nat, k : Nat) -> Never(m + 1) => spin(m, k);\n│    │         ^^^^\n│\n└─ [error] 4:9",
         ),
     ] {
         assert_eq!(error(source), words);

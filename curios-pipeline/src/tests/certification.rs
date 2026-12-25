@@ -21,16 +21,12 @@ pub let spin(n: Nat) -> Nat => spin(n);
 pub let twice: Nat = double(2);
 ";
 
-/// Each way an item's recursion fails to descend, and four definitions whose own recursion descends: a group of two whose calls come back to where they started, a definition enclosing a group that calls itself unchanged, a definition reaching one that loops, which is partial, one calling a host row that never returns, which is total, a proof whose reduction discards a loop, which is total, and the same term at `Nat`, which is partial.
+/// Each way an item's recursion fails to descend, and four definitions whose own recursion descends: two whose calls come back to where they started, a definition reaching one that loops, which is partial, one calling a host row that never returns, which is total, a proof whose reduction discards a loop, which is total, and the same term at `Nat`, which is partial.
 const VERDICTS: &str = "use /std/{Nat, Byte, Io}
 use /std/Bool/{True}
 
 pub let looping(n: Nat) -> Nat => sibling(n + 1);
 pub let sibling(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => looping(k) end;
-
-pub let encloses(n: Nat) -> Nat =>
-    let again(k: Nat) -> Nat => again(k);
-    again(n);
 
 pub let reaches(n: Nat) -> Nat => looping(n);
 
@@ -137,7 +133,7 @@ fn a_compiled_unit_files_the_certifiers_record_of_every_definition() {
     assert_eq!(classified(&unit, "twice"), Some(Totality::Total));
 }
 
-/// An item whose recursion does not descend is `Unfounded` in both checkers' records, each of its definitions alike, the member whose own calls descend among them, and so is a definition enclosing a group that does not; a definition that reaches one is `Partial`, its own recursion descending, one that calls a host row that never returns is `Total`, the call being a description; and a proof is `Total` whatever its reduction discarded, its own check having answered for it, where a value written the same is `Partial`.
+/// An item whose recursion does not descend is `Unfounded` in both checkers' records, each of its definitions alike, the member whose own calls descend among them; a definition that reaches one is `Partial`, its own recursion descending, one that calls a host row that never returns is `Total`, the call being a description; and a proof is `Total` whatever its reduction discarded, its own check having answered for it, where a value written the same is `Partial`.
 #[test]
 fn an_item_whose_recursion_does_not_descend_is_unfounded_in_both_records() {
     let unit = unit_of(VERDICTS);
@@ -150,7 +146,6 @@ fn an_item_whose_recursion_does_not_descend_is_unfounded_in_both_records() {
     for (symbol, totality) in [
         ("looping", Totality::Unfounded),
         ("sibling", Totality::Unfounded),
-        ("encloses", Totality::Unfounded),
         ("reaches", Totality::Partial),
         ("quits", Totality::Total),
         ("discards", Totality::Total),

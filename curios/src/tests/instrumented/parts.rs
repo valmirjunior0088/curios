@@ -65,7 +65,7 @@ fn the_parts_of_a_chain_of_held_definitions_grow_no_faster_than_the_chain() {
     }
 }
 
-/// `depth` members over one that answers a record of a field lambda reading the last, each storing the one before it at two fields: one group, whose source grows by two declarations a level and whose routes to the field lambda double.
+/// `depth` members over one that answers a record of a field lambda reading the last, each storing the one before it at two fields: one recursion, whose source grows by two declarations a level and whose routes to the field lambda double.
 fn stored_chain(depth: usize) -> String {
     let mut declarations = String::new();
     let mut members = String::new();
@@ -78,13 +78,13 @@ fn stored_chain(depth: usize) -> String {
         .expect("a string takes a line");
         writeln!(
             members,
-            "and m{level}: R{level} = R{level} {{ x = m{below}, y = m{below}, size = {level} }}"
+            "let m{level}: R{level} = R{level} {{ x = m{below}, y = m{below}, size = {level} }};"
         )
         .expect("a string takes a line");
     }
     let members = members.trim_end();
     fill!(
-        "use /std/{Nat}\n\nstruct R0: Type { go: (Nat) -> Nat }\n${declarations}\nlet m0: R0 = R0 { go = (k) => k + m${depth}.size }\n${members};\n\n/std/print(Nat/to_str(m0.go(0)))\n",
+        "use /std/{Nat}\n\nstruct R0: Type { go: (Nat) -> Nat }\n${declarations}\nlet m0: R0 = R0 { go = (k) => k + m${depth}.size };\n${members}\n\n/std/print(Nat/to_str(m0.go(0)))\n",
         declarations,
         depth,
         members,

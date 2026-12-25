@@ -57,7 +57,7 @@ const NAMED: &str = "let outer(given: /std/Nat) -> /std/Nat =>\n    let inner(ta
 
 const TWO_OF_ONE_NAME: &str = "let outer(n: /std/Nat, v: /std/List/Sized(/std/Nat, n)) -> /std/Nat =>\n    let inner(n: /std/Nat, w: /std/List/Sized(/std/Nat, n)) -> /std/Nat =>\n        let both = (v, w);\n        n;\n    inner(n, v);\n/std/print(\"\")";
 
-const GROUP: &str = "let outer(given: /std/Nat) -> /std/Nat =>\n    let left(k: /std/Nat) -> /std/Nat => right(k)\n    and right(m: /std/Nat) -> /std/Nat => m;\n    left(given);\n/std/print(\"\")";
+const SIBLINGS: &str = "let outer(given: /std/Nat) -> /std/Nat =>\n    let right(m: /std/Nat) -> /std/Nat => m;\n    let left(k: /std/Nat) -> /std/Nat => right(k);\n    left(given);\n/std/print(\"\")";
 
 const TELESCOPE: &str = "induct Shape(A: Type): Type\n| circle(radius: A)\nend\nlet apply(f: (x: /std/Nat) -> /std/Nat) -> /std/Nat => f(1);\n/std/print(\"\")";
 
@@ -196,10 +196,10 @@ fn a_type_that_names_two_locals_of_one_name_spells_them_apart() {
     );
 }
 
-/// A local group's member answers as a `let`'s binder does: where the group declares it, where a sibling reads it and where the block's tail reads it, each with where it is bound and the type it was opened at.
+/// A local function answers where its `let` binds it, where a later `let` of the block reads it and where the block's tail reads it, each with where it is bound and the type it was opened at.
 #[test]
-fn a_local_groups_member_answers_as_a_lets_binder_does() {
-    let local = |written, nth| match at(GROUP, written, nth, 0).map(|answer| answer.stands) {
+fn a_local_function_answers_where_a_later_let_and_the_tail_read_it() {
+    let local = |written, nth| match at(SIBLINGS, written, nth, 0).map(|answer| answer.stands) {
         Some(Stands::Local {
             declares,
             bound,
@@ -211,22 +211,22 @@ fn a_local_groups_member_answers_as_a_lets_binder_does() {
     let left = |declares| {
         (
             declares,
-            Some((2, 9)),
+            Some((3, 9)),
             Some("(k: /std/Nat) -> /std/Nat".to_string()),
         )
     };
     let right = |declares| {
         (
             declares,
-            Some((3, 9)),
+            Some((2, 9)),
             Some("(m: /std/Nat) -> /std/Nat".to_string()),
         )
     };
 
     assert_eq!(local("left", 0), left(true));
     assert_eq!(local("left", 1), left(false));
-    assert_eq!(local("right", 0), right(false));
-    assert_eq!(local("right", 1), right(true));
+    assert_eq!(local("right", 0), right(true));
+    assert_eq!(local("right", 1), right(false));
 }
 
 /// A telescope's binder answers where it is bound and where it is read, as a function's parameter does: a family's parameter, a constructor's payload binder and a function type's parameter.

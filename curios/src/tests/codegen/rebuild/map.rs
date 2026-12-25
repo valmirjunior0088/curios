@@ -293,7 +293,7 @@ fn a_map_something_else_still_holds_answers_as_if_copied() {
         "#,
         // Constant data inserted into afresh on every round.
         r#"
-        let base = Map/insert(Map/insert(Map/empty(), 1, 1), 2, 2);
+        let base: Map(Nat, Nat) = Map/insert(Map/insert(Map/empty(), 1, 1), 2, 2);
         let walk(n: Nat, m: Map(Nat, Nat), acc: Nat) -> Nat =>
             match n
             | 0 => acc + Map/length(m)

@@ -1,4 +1,4 @@
-//! `let` and its `and` groups, `test` declarations, and the span each declaration's label takes.
+//! `let` and `test` declarations, and the span each declaration's label takes.
 
 use {crate::*, curios_common::Plicity, curios_module::SYNTAX};
 
@@ -6,8 +6,7 @@ use {crate::*, curios_common::Plicity, curios_module::SYNTAX};
 fn top_let_without_pub() {
     assert_eq!(
         "let x : Type = Type;".parse::<Module>().unwrap().items,
-        vec![TopItem::Let(vec![TopLet {
-            word: WordAt::default(),
+        vec![TopItem::Let(TopLet {
             core: (),
             doc: None,
             vis_pub: false,
@@ -16,7 +15,7 @@ fn top_let_without_pub() {
                 type_: Some(Subterm::Type.into()),
                 body: Subterm::Type.into(),
             },
-        }])]
+        })]
     );
 }
 
@@ -24,8 +23,7 @@ fn top_let_without_pub() {
 fn top_let_with_pub() {
     assert_eq!(
         "pub let x : Type = Type;".parse::<Module>().unwrap().items,
-        vec![TopItem::Let(vec![TopLet {
-            word: WordAt::default(),
+        vec![TopItem::Let(TopLet {
             core: (),
             doc: None,
             vis_pub: true,
@@ -34,7 +32,7 @@ fn top_let_with_pub() {
                 type_: Some(Subterm::Type.into()),
                 body: Subterm::Type.into(),
             },
-        }])]
+        })]
     );
 }
 
@@ -52,63 +50,6 @@ fn let_requires_a_type() {
         "reported {report}"
     );
     assert!(!report.contains("expected: `(`"), "reported {report}");
-}
-
-/// A member after `and` cannot have its type inferred from a body that may mention its siblings, so a typeless one is refused by the same rule — at the top level and locally.
-#[test]
-fn a_group_member_states_its_type() {
-    let module = "let f : Type = Type and g = Type;"
-        .parse::<Module>()
-        .unwrap_err()
-        .format();
-    let local = "let f : Type = Type and g = Type; f"
-        .parse::<Term>()
-        .unwrap_err()
-        .format();
-    for report in [module, local] {
-        assert!(
-            report.contains("every member after `and` state theirs"),
-            "reported {report}"
-        );
-        assert!(!report.contains("expected: `(`"), "reported {report}");
-    }
-}
-
-#[test]
-fn top_let_group_mixed_pub() {
-    assert_eq!(
-        r#"
-            pub let id : Type = Type
-            and helper : Type = Type;
-        "#
-        .parse::<Module>()
-        .unwrap()
-        .items,
-        vec![TopItem::Let(vec![
-            TopLet {
-                word: WordAt::default(),
-                core: (),
-                doc: None,
-                vis_pub: true,
-                label: "id".into(),
-                signature: LetSignature::Name {
-                    type_: Some(Subterm::Type.into()),
-                    body: Subterm::Type.into(),
-                },
-            },
-            TopLet {
-                word: WordAt::default(),
-                core: (),
-                doc: None,
-                vis_pub: false,
-                label: "helper".into(),
-                signature: LetSignature::Name {
-                    type_: Some(Subterm::Type.into()),
-                    body: Subterm::Type.into(),
-                },
-            },
-        ])]
-    );
 }
 
 #[test]
@@ -166,11 +107,11 @@ fn every_declaration_label_spans_its_word_alone() {
         .items
         .iter()
         .map(|item| match item {
-            TopItem::Let(items) => crate::parse::test_support::spelled(&items[0].label),
+            TopItem::Let(definition) => crate::parse::test_support::spelled(&definition.label),
             TopItem::Mod(item) => crate::parse::test_support::spelled(&item.label),
-            TopItem::Induct(items) => crate::parse::test_support::spelled(&items[0].label),
-            TopItem::Struct(items) => crate::parse::test_support::spelled(&items[0].label),
-            TopItem::Concept(items) => crate::parse::test_support::spelled(&items[0].label),
+            TopItem::Induct(family) => crate::parse::test_support::spelled(&family.label),
+            TopItem::Struct(structure) => crate::parse::test_support::spelled(&structure.label),
+            TopItem::Concept(concept) => crate::parse::test_support::spelled(&concept.label),
             TopItem::Test(item) => crate::parse::test_support::spelled(&item.label),
             TopItem::Foreign(item) => crate::parse::test_support::spelled(&item.label),
             other => panic!("unexpected item {other:?}"),

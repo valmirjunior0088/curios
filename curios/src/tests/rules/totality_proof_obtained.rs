@@ -55,25 +55,24 @@ fn a_proof_obtained_from_a_partial_carrier_is_rejected() {
 //
 // Each is keyed to one shape of application *head*, because the rule can only fire where the head's type can be synthesized: it reads the parameter telescope off that type to learn which parameters are propositions. A head shape sort synthesis cannot answer for is a silent hole rather than a rejection, which is why the coverage is enumerated by shape and not by one representative program.
 
-// A universe-polymorphic head. `@A : Type` generalizes the definition, so the call site's head is a universe instance rather than a plain name — the most common shape in the language, and the widest of this set: without the rule, a one-line helper with no `match`, no data type, and no recursion but the forged proof's own would pass. Each of these is derived from a control at `True` whose proof is `qed`, by a proof at `True` that reads itself, so that reaching a recursion is its one fault.
+// A universe-polymorphic head. `@A : Type` generalizes the definition, so the call site's head is a universe instance rather than a plain name — the most common shape in the language, and the widest of this set: without the rule, a one-line helper with no `match`, no data type, and no recursion but the one the forged proof reaches would pass. Each of these is derived from a control at `True` whose proof is a record's field, `qed`, by making the function that answers the record call itself unchanged, so that reaching a recursion is its one fault.
 #[test]
 fn a_proof_at_a_polymorphic_head_is_rejected() {
     control(
         r#"
+        struct Held : pub Type { p : /std/Bool/True }
+
+        let held(u : {}) -> Held => Held { p = /std/Bool/True/qed() };
+
         let ignore(@A : Type, x : A, p : /std/Bool/True) -> A => x;
 
-        let leak() -> /std/Nat => ignore(0, (() => let b : /std/Bool/True = /std/Bool/True/qed(); b)());
+        let leak() -> /std/Nat => ignore(0, held(()).p);
 
         /std/print(/std/Nat/to_str(leak()))
         "#,
         b"0",
     )
-    .refused(&[
-        (
-            "let b : /std/Bool/True = /std/Bool/True/qed(); b",
-            "let b : /std/Bool/True = b; b",
-        ),
-    ])
+    .refused(&[("=> Held { p = /std/Bool/True/qed() };", "=> held(u);")])
     .by_elaborator_in("/leak", |error| {
         matches!(
             error,
@@ -99,6 +98,10 @@ fn a_proof_at_a_polymorphic_head_is_rejected() {
 fn a_proof_at_an_arm_binder_head_is_rejected() {
     control(
         r#"
+        struct Held : pub Type { p : /std/Bool/True }
+
+        let held(u : {}) -> Held => Held { p = /std/Bool/True/qed() };
+
         induct Holder : pub Type
         | hold(f : (/std/Bool/True) -> /std/Nat)
         end
@@ -107,17 +110,14 @@ fn a_proof_at_an_arm_binder_head_is_rejected() {
 
         let leak(h : Holder) -> /std/Nat =>
             match h
-            | hold(f) => f((() => let b : /std/Bool/True = /std/Bool/True/qed(); b)())
+            | hold(f) => f(held(()).p)
             end;
 
         /std/print(/std/Nat/to_str(leak(make())))
         "#,
         b"0",
     )
-    .refused(&[(
-        "let b : /std/Bool/True = /std/Bool/True/qed(); b",
-        "let b : /std/Bool/True = b; b",
-    )])
+    .refused(&[("=> Held { p = /std/Bool/True/qed() };", "=> held(u);")])
     .by_elaborator_in("/leak", |error| {
         matches!(
             error,
@@ -143,20 +143,21 @@ fn a_proof_at_an_arm_binder_head_is_rejected() {
 fn a_proof_at_a_sequence_arm_binder_head_is_rejected() {
     control(
         r#"
+        struct Held : pub Type { p : /std/Bool/True }
+
+        let held(u : {}) -> Held => Held { p = /std/Bool/True/qed() };
+
         let apply_it(fs : /std/List((/std/Bool/True) -> /std/Nat)) -> /std/Nat =>
             match fs
             | [] => 0
-            | [head, ..tail] => head((() => let b : /std/Bool/True = /std/Bool/True/qed(); b)())
+            | [head, ..tail] => head(held(()).p)
             end;
 
         /std/print(/std/Nat/to_str(apply_it([])))
         "#,
         b"0",
     )
-    .refused(&[(
-        "let b : /std/Bool/True = /std/Bool/True/qed(); b",
-        "let b : /std/Bool/True = b; b",
-    )])
+    .refused(&[("=> Held { p = /std/Bool/True/qed() };", "=> held(u);")])
     .by_elaborator_in("/apply_it", |error| {
         matches!(
             error,
@@ -182,24 +183,23 @@ fn a_proof_at_a_sequence_arm_binder_head_is_rejected() {
 fn a_proof_at_a_struct_projection_head_is_rejected() {
     control(
         r#"
+        struct Held : pub Type { p : /std/Bool/True }
+
+        let held(u : {}) -> Held => Held { p = /std/Bool/True/qed() };
+
         struct Api : pub Type {
             take : (/std/Bool/True) -> /std/Nat,
         }
 
         let api : Api = Api { take = (p) => 7 };
 
-        let leak() -> /std/Nat => api.take((() => let b : /std/Bool/True = /std/Bool/True/qed(); b)());
+        let leak() -> /std/Nat => api.take(held(()).p);
 
         /std/print(/std/Nat/to_str(leak()))
         "#,
         b"7",
     )
-    .refused(&[
-        (
-            "let b : /std/Bool/True = /std/Bool/True/qed(); b",
-            "let b : /std/Bool/True = b; b",
-        ),
-    ])
+    .refused(&[("=> Held { p = /std/Bool/True/qed() };", "=> held(u);")])
     .by_elaborator_in("/leak", |error| {
         matches!(
             error,
@@ -225,6 +225,10 @@ fn a_proof_at_a_struct_projection_head_is_rejected() {
 fn a_proof_at_a_concept_method_head_is_rejected() {
     control(
         r#"
+        struct Held : pub Type { p : /std/Bool/True }
+
+        let held(u : {}) -> Held => Held { p = /std/Bool/True/qed() };
+
         pub concept Sink(A : Type) : pub Type {
             drain(x : A, p : /std/Bool/True) -> /std/Nat,
         }
@@ -233,18 +237,13 @@ fn a_proof_at_a_concept_method_head_is_rejected() {
             drain(x, p) => x,
         }
 
-        let leak() -> /std/Nat => Sink/drain(5, (() => let b : /std/Bool/True = /std/Bool/True/qed(); b)());
+        let leak() -> /std/Nat => Sink/drain(5, held(()).p);
 
         /std/print(/std/Nat/to_str(leak()))
         "#,
         b"5",
     )
-    .refused(&[
-        (
-            "let b : /std/Bool/True = /std/Bool/True/qed(); b",
-            "let b : /std/Bool/True = b; b",
-        ),
-    ])
+    .refused(&[("=> Held { p = /std/Bool/True/qed() };", "=> held(u);")])
     .by_elaborator_in("/leak", |error| {
         matches!(
             error,
@@ -328,7 +327,7 @@ fn a_proof_projecting_an_inner_group_that_does_not_call_back_is_accepted() {
     assert_eq!(run(source), b"kept");
 }
 
-// A type handed as an argument is a type position the settle records find, where no written position is: one holding a loop its own declaration writes is refused there, as written in an annotation it would be. A loop a finished declaration holds is withheld, so `Shape(inf(()))` would stand and be no fault. The control hands `ignore` a total application of `Shape`.
+// A type handed as an argument is a type position the settle records find, where no written position is: one that reaches the recursion its own declaration writes is refused there, as written in an annotation it would be. A loop a finished declaration holds is withheld, so `Shape(inf(()))` written after `inf` would stand and be no fault. The control hands `ignore` a total application of `Shape`.
 #[test]
 fn a_loop_written_in_a_type_argument_is_refused() {
     control(
@@ -346,20 +345,16 @@ fn a_loop_written_in_a_type_argument_is_refused() {
             | more(rest) => Shape(rest)
             end;
 
-        let inf(u : {}) -> F => F/more(inf(u));
-
         let ignore(@A : Type, x : Nat) -> Nat => x;
 
-        let _ = ignore(@Shape(F/stop()), 5);
+        pub let inf(u : {}) -> F => let _ = ignore(@Shape(F/stop()), 5); F/stop();
+
         /std/Io/pure(())
         "#,
         b"",
     )
-    .refused(&[(
-        "ignore(@Shape(F/stop()), 5)",
-        "ignore(@Shape(((u : {}) => let l : F = F/more(l); l)(())), 5)",
-    )])
-    .by_elaborator_in("entry", |error| {
+    .refused(&[("ignore(@Shape(F/stop()), 5)", "ignore(@Shape(inf(u)), 5)")])
+    .by_elaborator_in("/inf", |error| {
         matches!(
             error,
             curios_elab::Error::PartialInErasedPosition {
@@ -368,7 +363,7 @@ fn a_loop_written_in_a_type_argument_is_refused() {
             }
         )
     })
-    .by_certifier_in("entry", |error| {
+    .by_certifier_in("/inf", |error| {
         matches!(
             error,
             curios_cert::Error::NotTotal {
@@ -401,16 +396,14 @@ fn a_loop_written_in_a_type_argument_at_a_computed_universe_is_refused() {
 
         let ignore(A : tower(1), x : Nat) -> Nat => x;
 
-        let _ = ignore(Shape(F/stop()), 5);
+        pub let inf(u : {}) -> F => let _ = ignore(Shape(F/stop()), 5); F/stop();
+
         /std/Io/pure(())
         "#,
         b"",
     )
-    .refused(&[(
-        "ignore(Shape(F/stop()), 5)",
-        "ignore(Shape(((u : {}) => let l : F = F/more(l); l)(())), 5)",
-    )])
-    .by_elaborator_in("entry", |error| {
+    .refused(&[("ignore(Shape(F/stop()), 5)", "ignore(Shape(inf(u)), 5)")])
+    .by_elaborator_in("/inf", |error| {
         matches!(
             error,
             curios_elab::Error::PartialInErasedPosition {
@@ -419,7 +412,7 @@ fn a_loop_written_in_a_type_argument_at_a_computed_universe_is_refused() {
             }
         )
     })
-    .by_certifier_in("entry", |error| {
+    .by_certifier_in("/inf", |error| {
         matches!(
             error,
             curios_cert::Error::NotTotal {
@@ -614,7 +607,7 @@ fn a_partial_scrutinee_under_an_erased_binding_is_still_reached() {
     });
 }
 
-// Proof totality is seeded where elaboration *settles* a term, so its coverage argument rests on every `Prop`-typed term in the accepted module having been settled. A metavariable solution is the one way a term reaches the module without that: witness resolution fills the slot rather than elaborating a written argument. Here the witness of a `Prop`-sorted concept — a proof — is partial, and it arrives entirely by resolution. If solutions were outside what the seeding sees, this program would compile. The control's method answers `qed`.
+// Proof totality is seeded where elaboration *settles* a term, so its coverage argument rests on every `Prop`-typed term in the accepted module having been settled. A metavariable solution is the one way a term reaches the module without that: witness resolution fills the slot rather than elaborating a written argument. Here the witness of a `Prop`-sorted concept — a proof — is partial, and it arrives entirely by resolution. If solutions were outside what the seeding sees, this program would compile. The control's method answers a field that is `qed`.
 #[test]
 fn a_partial_proof_cannot_arrive_through_witness_resolution() {
     control(
@@ -622,12 +615,16 @@ fn a_partial_proof_cannot_arrive_through_witness_resolution() {
         use /std/{Nat}
         use /std/Bool/{True}
 
+        struct Held : pub Type { p : True }
+
+        let held(u : {}) -> Held => Held { p = True/qed() };
+
         concept Trivial(A : Type) : pub Prop {
             fact(A) -> True,
         }
 
         satisfy Trivial(Nat) {
-            fact(n) => True/qed(),
+            fact(n) => held(()).p,
         }
 
         let needs_witness(@A : Type, use Trivial(A), x : A) -> Nat => 0;
@@ -636,10 +633,7 @@ fn a_partial_proof_cannot_arrive_through_witness_resolution() {
         "#,
         b"0",
     )
-    .refused(&[(
-        "fact(n) => True/qed(),",
-        "fact(n) => let loop : True = loop; loop,",
-    )])
+    .refused(&[("=> Held { p = True/qed() };", "=> held(u);")])
     .by_elaborator_in("/witness~/Trivial(Nat)", |error| {
         matches!(
             error,
@@ -920,20 +914,22 @@ pub let lemma(n: Nat) -> True =>
     assert!(whole.contains("reaches `spin`"), "{whole}");
 }
 
-/// A proof filed `Unfounded` is refused within a small part of each checker's budget, alone and as a member of a group, its obligation refusing the loop it encloses: `outer`'s body unfolds to nothing, where unfolding it would unfold the loop until the declaration's budget is spent.
+/// A proof filed `Unfounded` is refused within a small part of each checker's budget, alone and as a member of a group, its obligation refusing the loop it reaches: `outer`'s body unfolds to nothing, where unfolding it would unfold the loop until the declaration's budget is spent.
 #[test]
 fn a_proof_filed_unfounded_is_refused_within_a_small_budget() {
     let alone = "use /std/{Nat}
 use /std/Bool/{True}
 
-pub let outer(n: Nat) -> True => let go(m: Nat) -> True => go(m); go(n);
+let go(m: Nat) -> True => go(m);
+pub let outer(n: Nat) -> True => go(n);
 
 /std/print(\"ok\")
 ";
     let grouped = "use /std/{Nat}
 use /std/Bool/{True}
 
-pub let outer(n: Nat) -> True => match n | 0 => let go(m: Nat) -> True => go(m); go(n) | k + 1 => inner(k) end;
+let go(m: Nat) -> True => go(m);
+pub let outer(n: Nat) -> True => match n | 0 => go(n) | k + 1 => inner(k) end;
 let inner(n: Nat) -> True => outer(n);
 
 /std/print(\"ok\")
@@ -1010,7 +1006,7 @@ pub let Small(n: Nat) -> /std/Bool/True =>
     );
 }
 
-// A proposition only an arm's equation reveals: outside the arm no sort is read of `t`, and the recursion that answers a proof of it without ending is refused all the same, where the proof is kept.
+// A proposition only an arm's equation reveals: outside the arm no sort is read of `t`, and a proof of it that reaches a recursion which does not end is refused all the same, where the proof is kept.
 #[test]
 fn a_proof_at_a_proposition_an_arm_reveals_is_held_to_end() {
     control(
@@ -1018,11 +1014,12 @@ fn a_proof_at_a_proposition_an_arm_reveals_is_held_to_end() {
         use /std/{Bool, Nat, print}
         use /std/Bool/{True}
         let P(b: Bool) -> Type => match b | true => Prop | false => Nat end;
+        let spin(n: Nat) -> Nat => n;
         let f(k: (Nat) -> Bool) -> Nat =>
             match k(0)
             | true =>
-                let hold(t: P(k(0)), held: t, n: Nat) -> t => held;
-                let _kept: True = hold(True, True/qed(), 0);
+                let hold(t: P(k(0)), held: t) -> t => match spin(0) | 0 => held | _ => held end;
+                let _kept: True = hold(True, True/qed());
                 1
             | false => 0
             end;
@@ -1030,7 +1027,7 @@ fn a_proof_at_a_proposition_an_arm_reveals_is_held_to_end() {
         "#,
         b"1",
     )
-    .refused(&[("-> t => held;", "-> t => hold(t, held, n);")])
+    .refused(&[("-> Nat => n;", "-> Nat => spin(n);")])
     .by_elaborator_in("/f", |error| {
         matches!(
             error,

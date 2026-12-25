@@ -1,4 +1,4 @@
-//! How the rest prints as written: a numeral pattern's radix and width, a sort's word, a body riding its arrow or equals, an operator chain's continuations, a parenthesized `let`'s block, and a local group's `and`.
+//! How the rest prints as written: a numeral pattern's radix and width, a sort's word, a body riding its arrow or equals, an operator chain's continuations, and a parenthesized `let`'s block.
 
 use {
     super::{program, test_support::*},
@@ -71,14 +71,6 @@ fn an_overflowing_operator_chain_leads_continuations_with_the_operator() {
 #[test]
 fn a_local_let_body_rides_its_equals() {
     assert_eq!(render("let x = 1; x", 80), "let x = 1;\nx");
-}
-
-#[test]
-fn a_local_let_group_breaks_before_each_and() {
-    assert_eq!(
-        render("let a : Type = b and b : Type = a; a", 80),
-        "let a: Type = b\nand b: Type = a;\na"
-    );
 }
 
 #[test]

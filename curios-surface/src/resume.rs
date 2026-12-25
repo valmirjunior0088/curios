@@ -166,19 +166,19 @@ fn past_comments(text: &str, mut at: usize) -> usize {
     }
 }
 
-/// Whether `text` opens with an item's head: `pub` or a declaring word, and a blank after it. A `pub and` goes on with a group and begins none.
+/// Whether `text` opens with an item's head: `pub` or a declaring word, and a blank after it.
 fn begins_item(text: &str) -> bool {
     match keyword(text) {
-        Some((Keyword::Pub, rest)) => !matches!(keyword(rest), Some((Keyword::And, _))),
+        Some((Keyword::Pub, _)) => true,
         Some((word, _)) => ITEM_HEADS.contains(&word),
         None => false,
     }
 }
 
-/// Whether `text` opens with a word that begins a declaration and can begin no term ([`DECLARATION_HEADS`]), a blank after it. A `pub and` goes on with a group and begins none.
+/// Whether `text` opens with a word that begins a declaration and can begin no term ([`DECLARATION_HEADS`]), a blank after it.
 fn begins_declaration(text: &str) -> bool {
     match keyword(text) {
-        Some((Keyword::Pub, rest)) => !matches!(keyword(rest), Some((Keyword::And, _))),
+        Some((Keyword::Pub, _)) => true,
         Some((word, _)) => DECLARATION_HEADS.contains(&word),
         None => false,
     }

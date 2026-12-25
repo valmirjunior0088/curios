@@ -577,24 +577,6 @@ pub const SEEDS: &[Seeds] = &[
             ),
         ],
     },
-    // A local recursion's call stuck on a variable is a neutral too, which its group's tail types.
-    Seeds {
-        type_: "{Nat, Nat}",
-        binders: "n: Nat",
-        compound: None,
-        seeds: &[
-            held(
-                "record eta against a local recursion's stuck call",
-                "((() => let f(k: Nat) -> {Nat, Nat} => match k | 0 => (0, 0) | j + 1 => f(j) end; f(n))().0, (() => let f(k: Nat) -> {Nat, Nat} => match k | 0 => (0, 0) | j + 1 => f(j) end; f(n))().1)",
-                "(() => let f(k: Nat) -> {Nat, Nat} => match k | 0 => (0, 0) | j + 1 => f(j) end; f(n))()",
-            ),
-            miss(
-                "record eta against a local recursion's stuck call, its components swapped",
-                "((() => let f(k: Nat) -> {Nat, Nat} => match k | 0 => (0, 0) | j + 1 => f(j) end; f(n))().1, (() => let f(k: Nat) -> {Nat, Nat} => match k | 0 => (0, 0) | j + 1 => f(j) end; f(n))().0)",
-                "(() => let f(k: Nat) -> {Nat, Nat} => match k | 0 => (0, 0) | j + 1 => f(j) end; f(n))()",
-            ),
-        ],
-    },
     // Each side states its type, which a context that leaves it to inference would otherwise read off the first arm. Conversion assumes no case equation, so `x`, a unit in the `some` arm alone, is neither the literal nor `u` where the two matches are compared, though it is both inside the arm. A seed of these that held the literal and not `u` would be no transitive relation.
     Seeds {
         type_: "Sel({}, opt)",

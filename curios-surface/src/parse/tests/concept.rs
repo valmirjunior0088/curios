@@ -12,10 +12,9 @@ fn parse_concept_item() {
             top : A \
         } u";
     let entrypoint = source.parse::<Entrypoint>().unwrap();
-    let TopItem::Concept(concepts) = &entrypoint.module.items[0] else {
+    let TopItem::Concept(concept) = &entrypoint.module.items[0] else {
         panic!("expected a concept declaration");
     };
-    let concept = &concepts[0];
 
     assert_eq!(concept.label, "Ordered");
     assert_eq!(concept.params.len(), 1);
@@ -61,10 +60,9 @@ fn parse_concept_item() {
 fn out_stays_a_valid_parameter_name() {
     let source = "concept Weird(out : Type) : Type { get : out } u";
     let entrypoint = source.parse::<Entrypoint>().unwrap();
-    let TopItem::Concept(concepts) = &entrypoint.module.items[0] else {
+    let TopItem::Concept(concept) = &entrypoint.module.items[0] else {
         panic!("expected a concept declaration");
     };
-    let concept = &concepts[0];
 
     assert_eq!(concept.params.len(), 1);
     assert_eq!(
@@ -78,10 +76,9 @@ fn representation_sort_carries_visibility() {
     // `: pub Type` marks the representation transparent; the marker is independent from the name's `pub`.
     let source = "concept Show(A : Type) : pub Type { show : A } u";
     let entrypoint = source.parse::<Entrypoint>().unwrap();
-    let TopItem::Concept(concepts) = &entrypoint.module.items[0] else {
+    let TopItem::Concept(concept) = &entrypoint.module.items[0] else {
         panic!("expected a concept declaration");
     };
-    let concept = &concepts[0];
     assert!(!concept.vis_pub);
     assert!(concept.rep_pub);
 }
@@ -127,10 +124,9 @@ fn parse_witness_item() {
             cmp(a, b) => Ordering/lt() \
         } u";
     let entrypoint = source.parse::<Entrypoint>().unwrap();
-    let TopItem::Witness(witnesses) = &entrypoint.module.items[0] else {
+    let TopItem::Witness(witness) = &entrypoint.module.items[0] else {
         panic!("expected a witness declaration");
     };
-    let witness = &witnesses[0];
 
     assert_eq!(witness.concept, Name::from(["Ordered".to_string()]));
     assert_eq!(witness.args.as_ref().map(Vec::len), Some(1));
@@ -155,15 +151,16 @@ fn parse_witness_item() {
 #[test]
 fn use_parameter_forms() {
     // Two anonymous `use` Π-binders, alongside `@` and plain binders.
-    let TopItem::Let(item) = &"pub let f(@A : Type, use Show(A), use Equal(A), x : A) -> A => x; u"
-        .parse::<Entrypoint>()
-        .unwrap()
-        .module
-        .items[0]
+    let TopItem::Let(definition) =
+        &"pub let f(@A : Type, use Show(A), use Equal(A), x : A) -> A => x; u"
+            .parse::<Entrypoint>()
+            .unwrap()
+            .module
+            .items[0]
     else {
         panic!("expected a let");
     };
-    let LetSignature::Func(FuncSignature { params, .. }) = &item[0].signature else {
+    let LetSignature::Func(FuncSignature { params, .. }) = &definition.signature else {
         panic!("expected function sugar");
     };
     assert_eq!(params.len(), 4);
@@ -196,13 +193,8 @@ fn witness_use_round_trip() {
         "concept Convert(A : Type, B : Type) : Type { convert : A } u",
         "satisfy Show(Nat) { show = f } u",
         "satisfy (@A : Type, use Show(A)) -> Show(List(A)) { show = g } u",
-        "satisfy Show(Nat) { show = f } and Show(Bool) { show = g } u",
-        "satisfy Show(Nat) { show = f } and (@A : Type, use Show(A)) -> Show(List(A)) { show = g } u",
         "satisfy Show(Nat) { .. } u",
         "satisfy (@A : Type, use Show(A)) -> Show(List(A)) { .. } u",
-        "satisfy Show(Nat) { .. } and Show(Bool) { .. } u",
-        "satisfy Show(Nat) { .. } and Show(Bool) { show = g } u",
-        "satisfy Show(Nat) { show = f } and (@A : Type, use Show(A)) -> Show(List(A)) { .. } u",
         "f(use dict, x)",
         "(@A : Type, use Show(A), x : A) -> A",
         "struct Slot(K : Type, use Key(K), V : Type) : Type { key : K } u",
@@ -229,10 +221,10 @@ fn witness_use_round_trip() {
 fn a_declaration_parameter_may_be_a_use_premise() {
     let source = "struct Slot(K : Type, use Key(K), @V : Type) : Type { key : K } u";
     let entrypoint = source.parse::<Entrypoint>().unwrap();
-    let TopItem::Struct(structs) = &entrypoint.module.items[0] else {
+    let TopItem::Struct(structure) = &entrypoint.module.items[0] else {
         panic!("expected a struct declaration");
     };
-    let params = &structs[0].params;
+    let params = &structure.params;
 
     assert_eq!(params.len(), 3);
     assert_eq!(params[0].plicity, Plicity::Explicit);
@@ -269,11 +261,11 @@ fn a_literal_head_and_a_witness_head_keep_their_marks() {
     let entrypoint = "satisfy Named(@Nat) { name = n } u"
         .parse::<Entrypoint>()
         .unwrap();
-    let TopItem::Witness(witnesses) = &entrypoint.module.items[0] else {
+    let TopItem::Witness(witness) = &entrypoint.module.items[0] else {
         panic!("expected a witness declaration");
     };
     assert_eq!(
-        witnesses[0]
+        witness
             .args
             .iter()
             .flatten()
@@ -300,10 +292,10 @@ fn a_literal_head_and_a_witness_head_keep_an_empty_list() {
         ("satisfy Marker {}\nu", false),
     ] {
         let entrypoint = source.parse::<Entrypoint>().unwrap();
-        let TopItem::Witness(witnesses) = &entrypoint.module.items[0] else {
+        let TopItem::Witness(witness) = &entrypoint.module.items[0] else {
             panic!("expected a witness declaration");
         };
-        assert_eq!(witnesses[0].args.is_some(), applied, "{source}");
+        assert_eq!(witness.args.is_some(), applied, "{source}");
         assert_eq!(entrypoint.printed(&SYNTAX).to_string(), source);
     }
 }
@@ -360,36 +352,14 @@ fn a_derived_witness_records_no_entries_and_prints_the_dots_on_their_own_line() 
     // A block holding `..` alone is the derived form: the AST records no entries, and the printer writes the dots back as a lone entry sits, with no comma.
     let source = "satisfy (@A : Type, use Show(A)) -> Show(List(A)) { .. }\nu";
     let entrypoint = source.parse::<Entrypoint>().unwrap();
-    let TopItem::Witness(witnesses) = &entrypoint.module.items[0] else {
+    let TopItem::Witness(witness) = &entrypoint.module.items[0] else {
         panic!("expected a witness declaration");
     };
-    assert_eq!(witnesses.len(), 1);
-    assert!(witnesses[0].body.is_none());
-    assert_eq!(witnesses[0].params.len(), 2);
+    assert!(witness.body.is_none());
+    assert_eq!(witness.params.len(), 2);
     assert_eq!(
         entrypoint.printed(&SYNTAX).to_string(),
         "satisfy (@A: Type, use Show(A)) -> Show(List(A)) {\n    ..\n}\nu"
-    );
-}
-
-#[test]
-fn a_witness_group_mixes_derived_and_written_members() {
-    // A derived member joins an `and` group exactly as a written one does, in either position: each ends at its own `}`, and the group's next member begins at `and`.
-    let source = "satisfy Show(Nat) { .. } and Show(Bool) { show = g } and Show(Str) { .. }\nu";
-    let entrypoint = source.parse::<Entrypoint>().unwrap();
-    let TopItem::Witness(witnesses) = &entrypoint.module.items[0] else {
-        panic!("expected a witness declaration");
-    };
-    assert_eq!(
-        witnesses
-            .iter()
-            .map(|w| w.body.is_some())
-            .collect::<Vec<_>>(),
-        [false, true, false]
-    );
-    assert_eq!(
-        entrypoint.printed(&SYNTAX).to_string(),
-        "satisfy Show(Nat) {\n    ..\n}\nand Show(Bool) {\n    show = g,\n}\nand Show(Str) {\n    ..\n}\nu"
     );
 }
 
@@ -398,7 +368,6 @@ fn a_witness_takes_a_block_of_its_entries_or_of_the_dots_alone() {
     for source in [
         "satisfy Show(Nat) u",
         "satisfy Show(Nat); u",
-        "satisfy Show(Nat) and Show(Bool) { .. } u",
         "satisfy Show(Nat) { show = f }; u",
         "satisfy Show(Nat) { .., } u",
         "satisfy Show(Nat) { ..base } u",
@@ -410,14 +379,4 @@ fn a_witness_takes_a_block_of_its_entries_or_of_the_dots_alone() {
             "unexpectedly parsed {source:?}"
         );
     }
-}
-
-#[test]
-fn a_witness_group_prints_each_member_on_its_own_and_line() {
-    let source = "satisfy Show(Nat) { show = f } and Show(Bool) { show = g }\nu";
-    let entrypoint = source.parse::<Entrypoint>().unwrap();
-    assert_eq!(
-        entrypoint.printed(&SYNTAX).to_string(),
-        "satisfy Show(Nat) {\n    show = f,\n}\nand Show(Bool) {\n    show = g,\n}\nu"
-    );
 }

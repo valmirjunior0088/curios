@@ -51,6 +51,9 @@ pub trait Grammar: Dialect {
     /// Whether a `use` member is written with the word its binder is read by: in Curios/Core, where a witness binder is a variable, and not in a program, where resolution reaches it.
     const NAMES_WITNESSES: bool;
 
+    /// Whether `and` joins a definition to the one before it: in Curios/Core, and not in a program, where it is a name as any other.
+    const JOINS: bool;
+
     /// An operand only this dialect writes, a call chain and all.
     fn parse_form<'a>(state: ParserState<'a>) -> Parsed<'a, Term<Self>>;
 
@@ -75,6 +78,8 @@ pub trait Grammar: Dialect {
 
 impl Grammar for Program {
     const NAMES_WITNESSES: bool = false;
+
+    const JOINS: bool = false;
 
     fn parse_form<'a>(state: ParserState<'a>) -> Parsed<'a, Term> {
         fail("a program writes no form of Curios/Core").parse(state)
@@ -308,27 +313,6 @@ pub fn text_after(doc: &Doc) -> &str {
     }
 }
 
-/// The keyword at the head a documentation block runs up to, past a `pub` if one is written, which decides whom the block belongs to: `and` opens a later member of the group being parsed, another word opens the next item, and anything else — a closing token, `end`, the end of input — is nothing the block may document.
-pub fn word_after(doc: &Doc) -> &str {
-    let rest = text_after(doc);
-    let (first, after) = word_at(rest);
-    match Keyword::read(first) {
-        Some(Keyword::Pub) => word_at(after.trim_start()).0,
-        _ => first,
-    }
-}
-
-/// The identifier `text` begins with, and the text after it.
-fn word_at(text: &str) -> (&str, &str) {
-    let length = text
-        .chars()
-        .take_while(|char| is_identifier_char(*char))
-        .map(char::len_utf8)
-        .sum();
-
-    text.split_at(length)
-}
-
 /// The documentation comment above what comes next, or `None` when there is none: consecutive `---` lines, then the whitespace and plain comments up to the documented head. A second block before that head is refused, so a stray block far above can never be silently absorbed into a declaration's prose.
 ///
 /// The head itself is not parsed here. Every caller reads it next and decides what a block may precede, committing the failure when there was a block: a documentation comment followed by nothing it may document is the diagnosis, never a reason to backtrack.
@@ -453,7 +437,7 @@ pub fn declared<'a, T: 'a>(rest: impl Parser<'a, T>) -> impl Parser<'a, (Label, 
     named(parse_declared_label, rest)
 }
 
-/// [`declared`], for a name that binds: a later member of a local `let` group, past the `and` that discriminates it, refused as a binder's name is ([`parse_binder_label`]) and committed as a declaration's.
+/// [`declared`], for a name that binds: a later member of a `let` in a block of Curios/Core, past the `and` that discriminates it, refused as a binder's name is ([`parse_binder_label`]) and committed as a declaration's.
 pub fn bound<'a, T: 'a>(rest: impl Parser<'a, T>) -> impl Parser<'a, (Label, T)> {
     named(
         |state| parse_word_owning(true, unbindable).parse(state),
@@ -608,14 +592,10 @@ fn parse_qualified_name<'a>(state: ParserState<'a>) -> Parsed<'a, Name> {
 //
 // Where no word begins at all — a `;` or a `/` standing where `end` belongs — the word run is empty and the report names the keyword and what was found, in `take_exact`'s style. Left to `parse_identifier_raw`, the report would expect an identifier, which names neither. The empty run consumes nothing, so the failure stays recoverable at the choice point exactly as the identifier parser's is.
 fn parse_keyword<'a>(keyword: Keyword) -> impl Parser<'a, ()> {
-    move |state: ParserState<'a>| parse_keyword_at(keyword).map(|_| ()).parse(state)
-}
-
-/// [`parse_keyword`], handing back where the word was read, the whitespace after it left out: where a contextual word stood, which the tree keeps ([`WordAt`](crate::WordAt)).
-fn parse_keyword_at<'a>(keyword: Keyword) -> impl Parser<'a, Span> {
     move |state: ParserState<'a>| {
         take_keyword(keyword.spelling())
             .and_drop(parse_whitespace)
+            .map(|_| ())
             .parse(state)
     }
 }

@@ -8,8 +8,9 @@ let def(n: Nat, e: {(Nat) -> False}) -> {Nat, (Nat) -> False} =>
         | 0 => 0
         | k + 1 => match e.0(k) end
         end,
-        (m) => app(n, e))
-and app(n: Nat, e: {(Nat) -> False}) -> False =>
+        (m) => app(n, e));
+
+let app(n: Nat, e: {(Nat) -> False}) -> False =>
     match n
     | 0 => e.0(n)
     | k + 1 =>
