@@ -200,7 +200,7 @@ These causes return after they are fixed, each time in a new place. Look for the
 | --- | --- | --- |
 | **An answer made up** | a default on a miss, a mask or a clamp beside a type that states no bound, a failure read as an end or a success, a comment excusing it | the fact carried by the type, or the miss answered as a miss, as [CLAUDE.md](../../CLAUDE.md#working-here) states |
 | One rule written in two places | the two checkers, the evaluator and the emitted code, or a command and its document answer differently | one owner, which both call |
-| One spelling read | it works on a name, and not through an alias, a local `let`, a projection, an instance, a local group, a literal, or a value read from data | asking the judgment or the normal form, never the syntax |
+| One spelling read | it works on a name, and not through an alias, a local `let`, a projection, an instance, a literal, or a value read from data | asking the judgment or the normal form, never the syntax |
 | Work done again | time or memory quadruples when the input doubles: a walk for each path over shared structure, a whole read at each step | one visit a node, counted at doubled sizes |
 | A report that points elsewhere | the wrong subject, no place, the compiler's own words, no way out | reading it as whoever wrote the program would |
 | A claim nothing holds | "never", "bounded", "small", "harmless"; a test that could not fail | a value past the bound; naming what would make the test fail |
