@@ -22,6 +22,13 @@ let _bytes_cons_decodes_its_head_first(
 ) -> Eq()(Bytes/try_get(0x[h, ..t], 0), Option/some(h)) =>
     Eq/refl();
 
+-- `Bytes/concat` is what a spread builds, as a function a program can hand on.
+let _bytes_concat_is_the_spread(a: Bytes, b: Bytes) -> Eq()(Bytes/concat(a, b), 0x[..a, ..b]) =>
+    Eq/refl();
+
+test bytes_concat_is_handed_to_a_function =>
+    Test/equal(((f: (Bytes, Bytes) -> Bytes) => f(0x[1], 0x[2, 3]))(Bytes/concat), 0x[1, 2, 3]);
+
 test list_fold_sums_elements =>
     Test/equal(List/fold([10, 20, 30], 0, (e, acc) => acc + e), 60);
 

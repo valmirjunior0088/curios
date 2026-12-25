@@ -217,3 +217,16 @@ test set_writes_one_element_and_keeps_the_rest =>
         Test/equal(List/set(l, 4, 9), [3, 1, 4, 1, 9]),
         Test/equal(List/set(List/set(l, 2, 7), 2, 8), [3, 1, 8, 1, 5]),
         Test/equal(l, [3, 1, 4, 1, 5])]);
+
+-- `List/concat` is what a spread builds, as a function a program can hand on.
+let _list_concat_is_the_spread(
+    @T: Type,
+    a: List(T),
+    b: List(T),
+) -> Eq()(List/concat(a, b), [..a, ..b]) =>
+    Eq/refl();
+
+test list_concat_is_handed_to_a_function =>
+    Test/equal(
+        ((f: (List(Nat), List(Nat)) -> List(Nat)) => f([1], [2, 3]))(List/concat),
+        [1, 2, 3]);

@@ -181,7 +181,7 @@ A one-line string literal holds no raw newline; one that does is refused, naming
 
 ### List literals
 
-A list literal builds a `List(T)`. Its entries are elements and spreads: a spread `..xs` inserts every element of `xs` where it stands. Spreads may stand anywhere and repeat, and every element and spread agrees on `T`.
+A list literal builds a `List(T)`. Its entries are elements and spreads: a spread `..xs` inserts every element of `xs` where it stands. Spreads may stand anywhere and repeat, and every element and spread agrees on `T`. `List/concat(a, b)` is `[..a, ..b]` as a function, for where one is handed on.
 
 ```text
 []

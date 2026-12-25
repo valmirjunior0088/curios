@@ -4,6 +4,7 @@ pub use /sys/{let List}
 
 --- A concatenation's laws: its definition on its first operand, its units, its associativity and its length.
 pub mod concat
+pub use concat/{let concat}
 
 --- How many a list holds, by recursion on the list.
 pub mod length

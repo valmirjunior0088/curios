@@ -5,6 +5,7 @@ pub use /sys/Bytes/{and, or, xor}
 
 --- A concatenation's laws: its definition on its first operand, its units, its associativity and its length.
 pub mod concat
+pub use concat/{let concat}
 
 --- How many a run holds, by recursion on the run.
 pub mod length
