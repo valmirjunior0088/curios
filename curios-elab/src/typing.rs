@@ -5,12 +5,11 @@ use {
     super::{
         AwaitId, Beside, Binders, Context, DeadArm, Error, Expectation, HeldConversion, HeldFrames,
         Mode, Opened, Outcome, ParkedChoice, ParkedConversion, ParkedProblem, ParkedWork, Problem,
-        ShapedLiteral, SortReader, Spines, Waiting, Watched, Whose, answer_witness, callee,
-        compare_answers, elaborate, elaborate_func_settle, escaped, hold_spines, mismatch,
-        no_witness_error, numeral_default, obligation_shown, pending, problem_outcome,
-        reduce_forced, reduces_to_false, region_flex, resolved_for_display, retry_discharge,
-        retry_witness, subsume_outcome, synth_neutral, terms_differ, waits_as_reference,
-        zonk_solved_term_metas,
+        ShapedLiteral, SortReader, Spines, Waiting, Watched, Whose, align, answer_witness, callee,
+        compare_answers, convert_outcome, elaborate, elaborate_func_settle, escaped, hold_spines,
+        mismatch, no_witness_error, numeral_default, obligation_shown, pending, problem_outcome,
+        reduce_forced, reduces_to_false, resolved_for_display, retry_discharge, retry_witness,
+        subsume_outcome, synth_neutral, terms_differ, waits_as_reference, zonk_solved_term_metas,
     },
     crate::{
         TupleLiteral, at_one_instance, declared_quality, is_prop_under, key_spelling, sort_of,
@@ -303,6 +302,45 @@ fn expect_of(
             })
         })?;
 
+    held(context, term, given, inferred, expectation, outcome)
+}
+
+/// Hold `stated`, the annotation of a parameter of `term`, equal to `expected`, the domain a call expects of it, where that is still open: the body reads the parameter at the one and every caller hands an argument at the other, so neither may stand above the other.
+pub fn equate(
+    context: &mut Context,
+    term: &Lowered,
+    stated: &Term,
+    expected: &Term,
+) -> Result<(), Error> {
+    let outcome =
+        convert_outcome(context, &Term::type_ground(), stated, expected).map_err(|error| {
+            Error::from_reduce(error, |refusal| {
+                Error::convert_exhausted(stated.clone(), expected.clone(), refusal)
+            })
+        })?;
+
+    held(
+        context,
+        term,
+        None,
+        stated,
+        &Expectation::own(expected.clone()),
+        outcome,
+    )
+}
+
+/// What `outcome`, a comparison of the type `term` has with the one expected of it, comes to: nothing, a refusal, or what waits.
+fn held(
+    context: &mut Context,
+    term: &Lowered,
+    given: Option<&Term>,
+    inferred: &Term,
+    expectation: &Expectation,
+    outcome: Outcome,
+) -> Result<(), Error> {
+    let expected = &expectation.type_;
+    let site = expectation.site.as_ref();
+
     match outcome {
         Outcome::Converts => context.retry_parked(),
         Outcome::Mismatch(beside) => {
@@ -374,20 +412,29 @@ pub fn waits_on_unsolved_metavar(context: &Context, term: &Term, matches: MatchW
     }
 }
 
-/// Whether every domain of `func` is written: a lambda whose type its annotations and body state, with nothing left for a term beside it to give.
-fn annotated(context: &mut Context, func: &Func<Lowered>) -> bool {
+/// Whether the written `domain` of a binder states its type: one left out is a hole, and a written `?` asks for it.
+pub fn states_a_type(domain: &Lowered) -> bool {
+    !matches!(&**domain, Node::Core(Subterm::Metavar(_)))
+}
+
+/// Whether each binder of `func` is annotated, in the order they are written.
+fn annotations(context: &mut Context, func: &Func<Lowered>) -> Vec<bool> {
+    let mut stated = Vec::with_capacity(func.telescope.len());
     let mut cursor = func.telescope.cursor();
     while let Some(Entry { domain, .. }) = cursor.entry() {
-        if matches!(&*domain, Node::Core(Subterm::Metavar(metavar)) if metavar.is_hole()) {
-            return false;
-        }
+        stated.push(states_a_type(&domain));
         cursor.advance_fresh(|hint| context.fresh(hint));
     }
 
-    true
+    stated
 }
 
-/// Whether `arg` is a form that cannot be elaborated yet because the type structure it needs is an unsolved metavariable: a tuple literal or a numeral whose whole expected type, or a lambda one of whose expected *domains*, reduces to one, or a `!` whose region is headed by one, or a bare variable whose type leads with a hidden binder at an expected type stuck on one under an elimination. (A lambda only needs its domains known: the body, which may project any parameter, can't be checked against an unknown domain; its codomain may stay a metavariable.) Synthesizable forms return `false`: they have a turnaround of their own and must run eagerly so their solutions feed the result unification. A list literal is one of them: it is a list whatever it holds, and each element waits by itself.
+/// Whether every domain of `func` is written: a lambda whose type its annotations and body state, with nothing left for a term beside it to give.
+fn annotated(context: &mut Context, func: &Func<Lowered>) -> bool {
+    annotations(context, func).into_iter().all(|stated| stated)
+}
+
+/// Whether `arg` is a form that cannot be elaborated yet because the type structure it needs is an unsolved metavariable: a tuple literal, a numeral or a `!` whose whole expected type is stuck on one, or a lambda whose whole expected type is or that leaves unannotated a parameter whose expected type is, or a bare variable whose type leads with a hidden binder at an expected type stuck on one under an elimination. (A lambda only needs the types of its parameters: the body, which may project any, can't be checked while one is unknown, and reads an annotated one at its annotation; its codomain may stay a metavariable.) Synthesizable forms return `false`: they have a turnaround of their own and must run eagerly so their solutions feed the result unification. A list literal is one of them: it is a list whatever it holds, and each element waits by itself.
 ///
 /// Every form that parks itself as a checking problem is answered here by the predicate it parked under, since a retry asks this before it elaborates ([`retry_checking`]): a form this did not know would be elaborated, park itself again under a fresh placeholder and fill the one it had, which a drain reads as a solution landed, without end.
 pub fn blocked_on_metavar(
@@ -401,7 +448,7 @@ pub fn blocked_on_metavar(
     let is_tuple = tuple_literal(arg).is_some();
     // A numeral waits as they do, on its whole type and nothing else: it is realized at whatever that comes to.
     let is_numeral = matches!(&**arg, Node::Transient(Transient::NumLit(_)));
-    // A `!` waits on its region's head alone, which names the monad it sequences in.
+    // A `!` waits on its whole type, which names the monad it sequences in, whatever keeps that from its reader.
     let is_bang = matches!(&**arg, Node::Transient(Transient::Bang(_)));
     // A bare variable, a declaration's name or a method's waits on the reading that parked it ([`waits_as_reference`]).
     if matches!(
@@ -414,32 +461,30 @@ pub fn blocked_on_metavar(
         return Ok(false);
     }
     let reduced = reduce_with(context, ty)?;
-    if is_bang {
-        return Ok(region_flex(context, &reduced));
-    }
     if stuck_on_metavar(context, &reduced) {
-        // A tuple, a numeral or a lambda whose whole expected type is stuck on an unsolved metavar — a bare one, or a reduction waiting on one.
+        // A tuple, a numeral, a `!` or a lambda whose whole expected type is stuck on an unsolved metavar — a bare one, or a reduction waiting on one.
         return Ok(true);
     }
     Ok(match &*reduced {
-        Subterm::FuncType(FuncType { telescope, .. }) if is_lambda => {
-            // A lambda one of whose expected *domains* is stuck: its body may need that domain's structure (to project the parameter), so postpone it until a sibling argument (e.g. `p : Parse(Bytes, A)`, or the fold's initial accumulator) pins the domain. Every binder the lambda itself has is looked at, not the first alone — `(t, (acc, i)) => …` projects its second parameter — each opened under a fresh variable so a later domain's dependency on an earlier binder is a stuck reduction rather than a bound index.
-            let arity = match &**arg {
-                Node::Core(Subterm::Func(func)) => func.telescope.len(),
-                _ => 0,
-            };
-            let mut walk = telescope.cursor();
+        Subterm::FuncType(expected) if is_lambda => {
+            // A lambda that leaves unannotated a parameter whose expected type is stuck: its body may need that type's structure (to project the parameter), so postpone it until a sibling argument (e.g. `p : Parse(Bytes, A)`, or the fold's initial accumulator) gives it. An annotated one waits for nothing, its body reading it at the annotation, and neither does a hidden slot the lambda leaves out, which its body cannot name. Every binder it writes is looked at, at the slot it fills — `(t, (acc, i)) => …` projects its second parameter — each slot opened under a fresh variable so a later domain's dependency on an earlier binder is a stuck reduction rather than a bound index.
             let mut domain_blocked = false;
-            for _ in 0..arity {
-                let Some(Entry { domain, .. }) = walk.entry() else {
-                    break;
-                };
-                let reduced_domain = reduce_with(context, &domain)?;
-                if stuck_on_metavar(context, &reduced_domain) {
-                    domain_blocked = true;
-                    break;
+            if let Node::Core(Subterm::Func(func)) = &**arg
+                && let Ok(fills) = align(&expected.plicities(), &func.plicities())
+            {
+                let stated = annotations(context, func);
+                let mut walk = expected.telescope.cursor();
+                for fill in fills {
+                    let Entry { domain, .. } = walk.entry().expect("a slot stands at an entry");
+                    if fill.member().is_some_and(|member| !stated[member]) {
+                        let reduced_domain = reduce_with(context, &domain)?;
+                        if stuck_on_metavar(context, &reduced_domain) {
+                            domain_blocked = true;
+                            break;
+                        }
+                    }
+                    walk.advance_fresh(|hint| context.fresh(hint));
                 }
-                walk.advance_fresh(|hint| context.fresh(hint));
             }
             // ...or a lambda whose *codomain* still carries an unsolved metavar that the result type will pin: postpone until `expect(output, expected)` solves it, so the body is checked against the refined codomain. This is the `let !`-continuation case — `(x) => …` checked against `?dom => Parse(Bytes, ?B)`, where `?dom` is already pinned by the bind's action but `?B` (the bind's own result type) is solved only by the turnaround. Gating on `result_metavars` keeps it to metavars `expect` will address; gating on `expected_ground` ensures that turnaround actually grounds `?B` (vs. a flex-flex alias that the eager body must ground instead).
             domain_blocked

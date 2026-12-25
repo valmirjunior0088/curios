@@ -64,6 +64,83 @@ fn a_numeral_in_a_lambdas_body_takes_the_type_a_lambda_beside_it_gives() {
     assert_eq!(run(&source), b"7 7");
 }
 
+// An annotation is written and no guess, and its parameter waits for nothing, so a literal beside the lambda is read at it whichever of the two is written first, whether the lambda leaves out a hidden parameter or not: a fold from `0` over integers needs no type written on its result, and a tuple literal has the labels the annotation gives it.
+#[test]
+fn a_literal_beside_an_annotated_lambda_takes_the_type_it_states() {
+    let source = program(
+        r#"
+        let i: Int = -2;
+        let on(@A: Type, body: (A) -> Bool, x: A) -> Bool => body(x);
+        let over(@A: Type, body: (@X: Type, A) -> Bool, x: A) -> Bool => body(@Nat, x);
+        let from(@A: Type, body: (A) -> Int, x: A) -> Int => body(x);
+        let total = List/fold([i, i], 0, (x: Int, acc: Int) => x + acc);
+        let same = on((n: Int) => n == n, 2);
+        let too = over((n: Int) => n == n, 2);
+        let summed = from((p: {x: Int, y: Int}) => p.x + p.y, (2, 3));
+        print(Str/join([Int/to_str(total), Bool/to_str(same), Bool/to_str(too), Int/to_str(summed)], " "))
+        "#,
+    );
+
+    assert_eq!(run(&source), b"-4 true true +5");
+}
+
+// A body reads its parameter at its annotation where the type its call expects is open in any way: applied to by a function the call completes to find, a field of a witness a default brings, or known by its former alone. A sequencing in it waits by itself for the region such a witness gives.
+#[test]
+fn a_body_reads_an_annotated_parameter_whose_expected_type_is_open() {
+    let source = r#"
+        use /std/{Nat, Bool, Option, Io, Try, Str, List, Eq, print}
+        use /std/ops/{Monad}
+        concept Named(K: Type): Type { of: Type }
+        satisfy Named(Nat) { of = Option(Nat) }
+        concept Runs(S: Type): Type { On(Type) -> Type }
+        satisfy Runs(Nat) { On(A) => Try(Io, Str, A) }
+        concept Other(K: Type): Type { of: Type }
+        satisfy Other(Nat) { of = List((@k: Nat, Nat) -> Nat) }
+        let whole(@M: (Type) -> Type, @A: Type, m: M(A), f: (M(A)) -> Nat) -> Nat => f(m);
+        let field(@A: Type, use Named(A), f: (Named/of(@A)) -> Nat, x: A) -> Nat => 0;
+        let run(@S: Type, use Runs(S), @A: Type, s: S, x: A, f: (A) -> Runs/On(@S, Nat)) -> Nat => 0;
+        let hidden(@A: Type, use Other(A), @B: Type, link: Eq()(Other/of(@A), List(B)), f: B, x: A) -> Nat => 0;
+        induct Flag: (Bool) -> Type | flag(b: Bool): (b) end
+        let Pick(b: Bool) -> Type => match b | true => {Nat, Nat} | false => Str end;
+        let beneath(@b: Bool, f: (Option(Pick(b))) -> Nat, at: Flag(b)) -> Nat => 0;
+        let two: Option(Nat) = Option/some(2);
+        print(Nat/to_str(
+            whole(two, (o: Option(Nat)) => match o | some(n) => n | none() => 0 end)
+                + field((o: Option(Nat)) => match o | some(n) => n | none() => 0 end, 2)
+                + run(3, 2, (n: Nat) => let () = print("")!; Try/pure(n))
+                + hidden(Eq/refl(), (n: Nat) => n, 2)
+                + beneath((o: Option({Nat, Nat})) => match o | some(p) => p.0 | none() => 0 end, Flag/flag(true))))
+        "#;
+
+    assert_eq!(run(source), b"2");
+}
+
+// A parameter left unannotated waits for its type at the slot it fills, past the hidden ones the lambda leaves out: an argument beside the lambda gives it, and where that is a literal alone the literal's default does, whatever the body goes on to say.
+#[test]
+fn an_unannotated_parameter_waits_past_the_hidden_ones_before_it() {
+    let shared = r#"
+        use /std/{Nat, Int, Bool, Str, Show, print}
+        concept Key(K: Type): Type { same(K, K) -> Bool }
+        satisfy Key(Int) { same(a, b) => a == b }
+        let i: Int = -2;
+        let shown(@T: Type, body: (use Show(T), T) -> Str, x: T) -> Str => "read";
+        let given(@T: Type, body: (use Key(T), T) -> Bool, x: T) -> Bool => true;
+        let plain(@T: Type, body: (T) -> Bool, x: T) -> Bool => body(x);
+        let pair: {Nat, Nat} = (2, 3);
+        "#;
+
+    assert_eq!(
+        run(&format!(
+            "{shared}print(shown((p) => Show/show(p.0), pair))"
+        )),
+        b"read"
+    );
+    for body in ["given((n) => Key/same(n, i), 2)", "plain((n) => n == i, 2)"] {
+        let report = error(&format!("{shared}print(Bool/to_str({body}))"));
+        assert!(report.contains("type mismatch"), "{body}: {report}");
+    }
+}
+
 // Under two calls of its own the lambda is still the outer call's to settle: the annotated one beside it is read first, however deep the other stands.
 #[test]
 fn a_lambda_under_nested_calls_is_typed_by_the_lambda_beside_the_outermost() {

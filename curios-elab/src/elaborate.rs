@@ -1,4 +1,5 @@
 mod align;
+pub use align::align;
 use align::*;
 
 mod apply;
@@ -15,7 +16,7 @@ use struct_::*;
 
 mod binding;
 use binding::*;
-pub use binding::{is_monad, monad_shape, numeral_default, region_flex};
+pub use binding::{is_monad, monad_shape, numeral_default};
 
 mod metavar;
 use metavar::*;

@@ -6,10 +6,10 @@ use {
     crate::{
         BinderSite, Binding, Context, DomainScope, EmbeddingSite, ErasedSite, Error, Expectation,
         Mode, Occurrence, Opened, ParkedWork, Provenance, Restriction, Settling, SlotPositions,
-        callee, check, check_is_sort, convert, elaborate, expect, expect_as, is_proof_in,
+        callee, check, check_is_sort, convert, elaborate, equate, expect, expect_as, is_proof_in,
         metavar_origins, metavar_spines, mismatch, read_by_value, reduce_with,
-        resolve_witness_goal, resolve_witness_goal_or, resolves, stuck_on_metavar, written_monad,
-        written_place, zonk_solved_term_metas,
+        resolve_witness_goal, resolve_witness_goal_or, resolves, states_a_type, stuck_on_metavar,
+        written_monad, written_place, zonk_solved_term_metas,
     },
     curios_common::{InfixOp, MethodForm, OperatorMethod, Plicity, Symbol},
     curios_core::{
@@ -779,9 +779,9 @@ pub fn elaborate_bang(
         return Err(Error::bang_region_undetermined().at_opt(term.extent()));
     };
 
-    // Strict postponement: a region whose monad is not yet rigid parks the whole bang and re-checks when the expected type's metavariables solve; the drain reports the region as undetermined if they never do.
+    // Strict postponement: a region whose monad is not yet rigid, headed by a metavariable or a field of a witness still to be found, parks the whole bang and re-checks when the expected type's metavariables solve; the drain reports the region as undetermined if they never do.
     let region = reduce_with(context, &expected.type_)?;
-    if region_flex(context, &region) {
+    if stuck_on_metavar(context, &region) {
         return park_checking(context, term, expected);
     }
 
@@ -1063,15 +1063,6 @@ pub fn is_monad(context: &Context, key: &ShapeKey) -> bool {
     context.witness_declared(&monad, &WitnessKey::from([key.clone()]))
 }
 
-/// Whether the region's weak-head form is still headed by an unsolved metavariable — including a stuck application of one, the higher-kinded case.
-pub fn region_flex(context: &Context, whnf: &Term) -> bool {
-    match &**whnf {
-        Subterm::Metavar(metavar) => context.metavar_solution(metavar.id).is_none(),
-        Subterm::Apply(apply) => region_flex(context, &apply.head),
-        _ => false,
-    }
-}
-
 /// `action`, whatever its form, in a region whose weak-head type is `region`, elaborated by itself once and embedded to stand in its place, wrapped in `Monad/lift` where its type's monad differs from the region's in a rigid part and is a monad: `None` where the region's monad is not read, and the action is checked in it as written. Nothing is rolled back: the action is elaborated once whichever way it is decided.
 fn elaborated_action(
     context: &mut Context,
@@ -1205,6 +1196,8 @@ pub fn elaborate_infix(
 ///
 /// The marks decide the whole match before a domain is read: the plain binders are the explicit slots, in order, and between two of them the hidden binders written are the first of their run. The walk then visits the expected slots in order. A slot a binder was written for consumes it — the written domain (a hole when the annotation was omitted, or the annotation itself) is unified against the expected domain via `expect` — and a hidden slot with none is bound to a fresh variable at the expected domain.
 ///
+/// **The body reads a parameter at the type expected of it, and at its annotation where that type is still open**, a metavariable standing anywhere in it that a part of the call yet to be read solves. The two are then held equal ([`equate`]): beneath a type already known an annotation may stand lower, as one a solver built from a smaller instance does, and the body reads the parameter at the known type; where the annotation is what the body reads, it must be that type.
+///
 /// A refusal is the misalignment's: an explicit slot with no binder is a missing-parameter arity error counting the explicit slots, a binder with no slot left is surplus, a hidden binder at a hidden slot of the other mark is out of order, and a marked binder standing at an explicit slot claims what no mark may.
 ///
 /// The rebuilt lambda carries the *complete canonical* telescope — inserted binders included, each under its slot's mark — so it re-checks against the same type consuming every binder directly and inserting nothing (idempotence, required for caching, parked-work replay, zonk, and archive restoration). Each rebuilt domain is the *expected* domain rather than the written hole, so re-closing it captures any free names it mentions — keeping nested lambda domains de-Bruijn-correct for `zonk`/`erase`.
@@ -1299,7 +1292,7 @@ pub fn elaborate_func_check(
             let Entry {
                 domain: e_domain, ..
             } = expecting.entry().expect("a mark stands at an entry");
-            let name = match fill {
+            let (name, read) = match fill {
                 // A binder was written for this slot. Unify the *rebuilt* written annotation against the expected domain (`expect` reduces both sides; an omitted annotation is a hole `check` births and `expect` solves to the expected domain).
                 Fill::Written(_) => {
                     let Entry {
@@ -1307,18 +1300,25 @@ pub fn elaborate_func_check(
                     } = written
                         .entry()
                         .expect("the alignment matched a written binder to this slot");
+                    let open = states_a_type(&w_domain) && context.any_unsolved([&e_domain]);
                     let w_domain = check_is_sort(context, &w_domain)?.0;
-                    expect(context, term, &w_domain, &e_domain)?;
+                    match open {
+                        true => equate(context, term, &w_domain, &e_domain)?,
+                        false => expect(context, term, &w_domain, &e_domain)?,
+                    }
                     let place = written_place(written.label());
                     let name = written.advance_labelled(|label| context.fresh_from(label));
                     context.open_site(place, &w_domain, Binding::Slot);
-                    name
+                    match open {
+                        true => (name, w_domain),
+                        false => (name, e_domain.clone()),
+                    }
                 }
                 // A hidden slot no binder was written for: a real fresh bound variable, checked at the expected domain.
-                Fill::Implicit | Fill::Witness => context.fresh(None),
+                Fill::Implicit | Fill::Witness => (context.fresh(None), e_domain.clone()),
             };
             // Under the *expected* slot's mark, so a `use` slot joins the witness scope and resolution in later domains and the body finds it there.
-            context.enter(&name, &e_domain, *slot);
+            context.enter(&name, &read, *slot);
             expecting.advance(Term::free_var(&name));
             domains.push((*slot, name, e_domain));
         }
