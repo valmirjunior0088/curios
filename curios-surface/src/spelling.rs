@@ -1307,7 +1307,7 @@ pub fn intrinsic_form<T: IntrinsicOperand>(
     intrinsic: Intrinsic<T>,
     states: impl Fn(&T) -> bool,
 ) -> IntrinsicForm<T> {
-    operated_form(intrinsic, states, true)
+    operated_form(intrinsic, &states, true)
 }
 
 /// How `intrinsic` is written where no operator stands for it: [`intrinsic_form`], an operation it writes by an operator the call of its function instead. A successor over a symbolic tail is written as the sum it is, which no call of this table's holds ([`IntrinsicForm::NatAbove`]).
@@ -1315,13 +1315,13 @@ pub fn intrinsic_call<T: IntrinsicOperand>(
     intrinsic: Intrinsic<T>,
     states: impl Fn(&T) -> bool,
 ) -> IntrinsicForm<T> {
-    operated_form(intrinsic, states, false)
+    operated_form(intrinsic, &states, false)
 }
 
 /// The table both readings of an intrinsic are read from, `operators` answering whether an operation that has an operator is written by it.
 fn operated_form<T: IntrinsicOperand>(
     intrinsic: Intrinsic<T>,
-    states: impl Fn(&T) -> bool,
+    states: &dyn Fn(&T) -> bool,
     operators: bool,
 ) -> IntrinsicForm<T> {
     // An operation of two operands by its operator, or by its function at `path`.
