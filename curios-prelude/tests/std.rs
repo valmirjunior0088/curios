@@ -1,6 +1,6 @@
 //! The library's own claims, written in Curios as the `tests` modules of `/std`, run as `curios test` runs a package's: the package at [`std_directory`] tested through `curios::test_subjects`, one Rust test per module of tests narrowed to it, each test run in an instantiation of its own under the mock host. Beside them, the claims too large to write by hand: every Unicode conformance case, and the edges of every property's runs and every mapping's records, as programs this file writes.
 //!
-//! One Rust test per module of tests, because nextest runs each in a process of its own: the modules' back ends run on every core, and a failure names the module. Each process compiles the tested `/std` over the archived one, so only its tests are elaborated, and files what it compiled into one cabinet under the build's scratch directory, which a rerun of an unchanged build takes whole.
+//! One Rust test per module of tests, because nextest runs each in a process of its own: the modules' back ends run on every core, and a failure names the module. The first process to ask compiles the tested `/std` over the archived one, so only its tests are elaborated, and files it into one cabinet under the build's scratch directory, where every other reads it ([`opened`]). Each then compiles the program of its own module's tests and files that beside it, so a rerun of an unchanged build compiles nothing.
 
 use {
     curios::{Cwasm, Outcome, TestSubject, test_subjects, test_support::*},
@@ -8,7 +8,7 @@ use {
     curios_module::{Overlay, RootSource, ScopedUnit},
     curios_native::{ForeignBindings, TestEnd, test_support::*},
     curios_package::{Cabinet, Selection, Sought},
-    curios_pipeline::{Judging, Took, compile_with_prelude},
+    curios_pipeline::{Fold, Judging, Progress, Took, compile_with_prelude},
     curios_prelude_build::{std_directory, std_source},
     curios_surface::Entrypoint,
     curios_unicode::{
@@ -18,7 +18,13 @@ use {
     },
     curios_verdict::Verdicts,
     curios_wonder::{Severity, Subject, diagnostics},
-    std::{io, path::Path, slice},
+    std::{
+        env,
+        fs::{self, File},
+        io,
+        path::Path,
+        slice,
+    },
 };
 
 /// One `#[test]` per module of tests `/std` declares, each by the subject it stands in — none for the root's own — and the roster [`every_test_stands_in_a_rostered_module`] holds the library against, declared from one list so the two cannot disagree.
@@ -78,12 +84,55 @@ fn tests_of(subject: &[&str]) -> Qualifier {
     )
 }
 
-/// The cabinet every test files what it compiled into, under this build's scratch directory: keyed by the test binary's own digest, as every cabinet is keyed by its compiler's, so a rebuilt compiler finds nothing it did not compile.
+/// The cabinet every test files what it compiled into, under this build's scratch directory: keyed by the test binary's own digest, as every cabinet is keyed by its compiler's, so a rebuilt compiler finds nothing it did not compile. It holds the tested library.
+///
+/// **The library is compiled by the first test to ask and read by every other.** Nextest starts a test a core at once, each a process of its own, and each would find no library filed and elaborate every test it declares. So whoever holds the lock compiles and files that one unit, or finds it filed, while the rest wait for that alone: the program of a module's tests is each test's own, compiled beside the others' once the lock is given up. The lock is the open file's, so a process that ends while it holds it gives it up too, and leaves the library filed whole or not at all.
 fn opened() -> Verdicts {
-    Verdicts::at(Cabinet::of(
-        &Path::new(env!("CARGO_TARGET_TMPDIR")).join("claims"),
-        None,
-    ))
+    let directory = Path::new(env!("CARGO_TARGET_TMPDIR")).join("claims");
+    fs::create_dir_all(&directory).expect("a directory of the build's own is made");
+    let lock =
+        File::create(directory.join("lock")).expect("a directory of the build's own is written");
+    lock.lock().expect("a file of the build's own is locked");
+
+    // What this run was told where the library was refused, which each later test answers with: they wait for one another here, and compiling it again would say the same.
+    let refused = directory.join("refused");
+    let run = env::var("NEXTEST_RUN_ID").ok();
+    if let Some(run) = &run
+        && refused.exists()
+    {
+        let told = fs::read_to_string(&refused).expect("a file of the build's own is read");
+        if let Some(report) = told.strip_prefix(&format!("{run}\n")) {
+            panic!("the standard library's tests are refused:\n{report}");
+        }
+    }
+
+    // In a handle of its own: one keeps what a compilation placed, and the caller's is of the program it compiles next.
+    let verdicts = || Verdicts::at(Cabinet::of(&directory, None));
+    Fold::new(
+        &Judging::default(),
+        &[std_source().tested()],
+        Some(&verdicts()),
+    )
+    .units(
+        &mut |progress| {
+            if let Progress::Filed { took, .. } = progress {
+                assert!(
+                    matches!(took, Ok(Took::Stored)),
+                    "the scratch cabinet takes the library: {took:?}"
+                );
+            }
+        },
+        |_, _| Ok(()),
+    )
+    .unwrap_or_else(|error| {
+        if let Some(run) = &run {
+            fs::write(&refused, format!("{run}\n{error}"))
+                .expect("a file of the build's own is written");
+        }
+        panic!("the standard library's tests are refused:\n{error}")
+    });
+
+    verdicts()
 }
 
 /// File what a test program was built into, which the scratch cabinet takes.
@@ -144,24 +193,17 @@ fn every_test_module_lints_clean() {
     );
 }
 
-/// Every test `/std` declares, by its path.
+/// Every test `/std` declares, by its path: read off its lowering, which holds each test a program of them would schedule or leave out, with none of them elaborated.
 fn declared() -> Vec<Qualifier> {
-    let subject = library();
-    let verdicts = subject.filed(|_| Some(opened()));
-
-    subject
-        .compile::<Cwasm>(
-            &Judging::default(),
-            verdicts.as_ref(),
-            &[],
-            |_| {},
-            |_| {},
-            filed,
-        )
-        .unwrap_or_else(|error| panic!("the standard library failed to compile:\n{error}"))
-        .declared()
-        .copied()
-        .collect()
+    Fold::new(&Judging::default(), &[], None)
+        .lowered_unit(&std_source().tested(), &mut |_| {}, |_, text| {
+            text.core()
+                .tests()
+                .iter()
+                .map(|test| *test.qualifier().expect("a test is declared by a name"))
+                .collect()
+        })
+        .unwrap_or_else(|error| panic!("the standard library does not lower:\n{error}"))
 }
 
 /// Compile the tested `/std` with the tests at or under `module` scheduled, and run each of them.
