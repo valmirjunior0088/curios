@@ -1,4 +1,6 @@
 [alias]
 xtask = "run --package xtask --"
-xboard = "run --package xboard --"
-xbench = "run --package xbench --"
+# Each of the workspace's one build, every member with every feature, so none compiles again what a step has built. From the repository's root: elsewhere cargo selects the member it stands in.
+curios = "run --bin curios --all-features --"
+xboard = "run --bin xboard --all-features --"
+xbench = "run --bin xbench --all-features --"

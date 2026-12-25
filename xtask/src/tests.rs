@@ -2,10 +2,7 @@
 
 use {
     crate::*,
-    std::{
-        collections::{BTreeMap, BTreeSet},
-        fs,
-    },
+    std::{collections::BTreeSet, fs},
     xtask::{Instruction, Item, Name, Piece, Step, Tool, Word, dotted, schedule, spelled},
 };
 
@@ -15,7 +12,10 @@ const CHECK_WORKFLOW: &str = include_str!("../../.github/workflows/check.yml");
 /// The release workflow, whose jobs build what a release publishes and publish it.
 const RELEASE_WORKFLOW: &str = include_str!("../../.github/workflows/release.yml");
 
-/// The root manifest, whose members the compiler's steps and the jig's divide between them.
+/// Cargo's own configuration, whose aliases are the commands a person types.
+const CARGO_CONFIG: &str = include_str!("../../.cargo/config.toml");
+
+/// The root manifest, whose members' tests the compiler's step and the jig's divide between them.
 const MANIFEST: &str = include_str!("../../Cargo.toml");
 
 /// The lock file, which says what version of `wasm-bindgen` the bundle builds against.
@@ -105,10 +105,12 @@ fn scheduled(tree: &Tree, words: &str) -> Vec<usize> {
     schedule(tree, &name)
 }
 
-/// Whether `pattern`, as cargo reads a `--package`, names `package`: a prefix where it ends with `*`, and the name itself otherwise.
+/// Whether `pattern`, as nextest reads a `package(…)`, names `package`: a prefix where it ends with `*`, and the name itself otherwise.
 fn names(pattern: &str, package: &str) -> bool {
     assert!(
-        !pattern.trim_end_matches('*').contains(['*', '?', '[']),
+        !pattern
+            .trim_end_matches('*')
+            .contains(['*', '?', '[', '=', '~', '/', '#']),
         "`{pattern}` is a pattern this test cannot read"
     );
     match pattern.strip_suffix('*') {
@@ -117,37 +119,27 @@ fn names(pattern: &str, package: &str) -> bool {
     }
 }
 
-/// Every member of the workspace is taken either by the compiler's lint and tests, through the patterns `package` stands for where none is given, or by each of the jig's steps that names its crates, through the patterns its commands name, and never by both: a crate added under either prefix is checked with no list to edit, one under neither is named here, and the jig's crates never join the compiler's selection, where cargo would unify their features into it.
+/// The tests of every member of the workspace are run by one step, the compiler's, through the patterns `package` stands for where none is given, or the jig's, through the ones its command names: a crate added under either prefix is tested with no list to edit, and one under neither is named here.
 #[test]
-fn every_member_is_taken_by_the_compiler_s_steps_or_the_jig_s_alone() {
+fn every_member_is_tested_by_the_compiler_s_step_or_the_jig_s_alone() {
     let tree = tree();
     let package = vec!["compiler".to_string(), "package".to_string()];
-    for step in ["compiler lint clippy", "compiler test"] {
-        let index = tree
-            .steps
-            .iter()
-            .position(|read| spelled(&read.name) == step)
-            .unwrap_or_else(|| panic!("`{step}` is a step"));
-        assert!(
-            tree.given_to(index).contains(&package),
-            "`{step}` takes its crates from `.compiler.package`"
-        );
-    }
     let compiler = tree.given[&package]
         .else_
         .iter()
         .flatten()
         .map(shown)
         .collect::<Vec<_>>();
-    let mut jig = BTreeMap::<String, Vec<String>>::new();
-    for (step, strings) in commands_of(&tree, "jig") {
-        for pair in strings.windows(2).filter(|pair| pair[0] == "--package") {
-            jig.entry(spelled(&step.name))
-                .or_default()
-                .push(pair[1].clone());
-        }
-    }
-    assert!(!compiler.is_empty() && jig.len() == 2, "{jig:?}");
+    let jig = commands_of(&tree, "jig")
+        .into_iter()
+        .flat_map(|(_, strings)| strings)
+        .filter_map(|string| {
+            let pattern = string.strip_prefix("package(")?.strip_suffix(')')?;
+
+            Some(pattern.to_string())
+        })
+        .collect::<Vec<_>>();
+    assert!(!compiler.is_empty() && jig.len() == 1, "{jig:?}");
 
     let manifest = MANIFEST.parse::<toml_edit::DocumentMut>().unwrap();
     let root = checkout().unwrap().root;
@@ -158,22 +150,13 @@ fn every_member_is_taken_by_the_compiler_s_steps_or_the_jig_s_alone() {
             .parse::<toml_edit::DocumentMut>()
             .unwrap();
         let name = own["package"]["name"].as_str().unwrap();
-        let by_compiler = compiler.iter().any(|pattern| names(pattern, name));
-        let by_jig = jig
-            .iter()
-            .map(|(step, patterns)| {
-                (
-                    step.as_str(),
-                    patterns.iter().any(|pattern| names(pattern, name)),
-                )
-            })
-            .collect::<Vec<_>>();
+        let taken = |patterns: &[String]| patterns.iter().any(|pattern| names(pattern, name));
+
         assert!(
-            match by_compiler {
-                true => by_jig.iter().all(|(_, taken)| !taken),
-                false => by_jig.iter().all(|(_, taken)| *taken),
-            },
-            "`{name}` is taken by the compiler's steps: {by_compiler}, and by the jig's: {by_jig:?}"
+            taken(&compiler) != taken(&jig),
+            "`{name}` is tested by the compiler's step: {}, and by the jig's: {}",
+            taken(&compiler),
+            taken(&jig)
         );
     }
 }
@@ -254,16 +237,43 @@ fn every_job_that_runs_cargo_installs_the_pinned_toolchain_first() {
     }
 }
 
-/// The compiler is checked as it ships: no step of it turns a feature on.
+/// Every command of the subjects a change is iterated under that compiles the workspace and releases nothing builds all of it with every feature, so all of them share one build: a crate named to cargo alone is a feature set of its own, and all it stands on is compiled again for it. A build in release is a product's, as it ships; the native host's subject is one crate's build on a machine that checks no more, and is not among these.
 #[test]
-fn a_compiler_step_names_no_feature() {
+fn every_step_that_builds_no_product_shares_the_workspace_s_one_build() {
     let tree = tree();
+    let mut held = 0;
 
-    for (step, words) in commands_of(&tree, "compiler") {
-        assert!(
-            words.iter().all(|word| !word.contains("feature")),
-            "{}: {words:?}",
-            dotted(&step.name)
+    for group in [
+        "compiler",
+        "jig",
+        "docs",
+        "conformance",
+        "format",
+        "profile",
+    ] {
+        for (step, words) in commands_of(&tree, group) {
+            let has = |sought: &str| words.iter().any(|word| word == sought);
+            let builds = has("cargo") && !has("fmt") || has("nextest");
+            if !builds || has("--release") {
+                continue;
+            }
+            held += 1;
+            assert!(
+                has("--all-features") && !has("--package") && has("--workspace") != has("--bin"),
+                "{}: {words:?}",
+                dotted(&step.name)
+            );
+        }
+    }
+
+    assert!(held > 8, "{held} commands were read");
+
+    let config = CARGO_CONFIG.parse::<toml_edit::DocumentMut>().unwrap();
+    for name in ["curios", "xboard", "xbench"] {
+        assert_eq!(
+            config["alias"][name].as_str(),
+            Some(format!("run --bin {name} --all-features --").as_str()),
+            "`cargo {name}`"
         );
     }
 }

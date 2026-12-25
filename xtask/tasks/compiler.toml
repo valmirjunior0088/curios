@@ -1,4 +1,4 @@
-what = "The compiler's crates, as they ship, with the launcher the compiler embeds"
+what = "The compiler's crates, with the launcher the compiler embeds"
 # The edition every member inherits, read where `Cargo.toml` states it, which `rustfmt` is handed for what belongs to no package.
 edition.read = "Cargo.toml"
 edition.key = "workspace.package.edition"
@@ -8,10 +8,11 @@ loose.run = ["git", "ls-files", "--", "programs/*.rs"]
 sources.run = ["git", "ls-files", "--", "*.crs", ":!editors/**", ":!xboard/archive/**"]
 # The programs the tree ships, each loose, compiled against `/std` alone: the measurement corpus and the conformance programs.
 programs.run = ["git", "ls-files", "--", "programs/*.crs", "xtask/tasks/conformance/*.crs"]
-package.flag = "The packages linted or tested, one flag each; every member named `curios…` when omitted, the jig's crates left to the jig's steps"
+# Every step that builds no product of the workspace selects all of it with every feature, so the steps, `cargo curios` and the suites share one build: a package named to cargo is a feature set of its own, and all it stands on is compiled again for it.
+package.flag = "The packages whose tests run, one flag each; every member named `curios…` when omitted, the jig's left to the jig's step. The whole workspace is built either way"
 package.else = ["curios*"]
-filterset.flag = "Which of the built tests run, one expression over every package named, as `test(~name)`, several joined by `|`; every one when omitted"
-filterset.else = []
+filterset.flag = "Which of those packages' tests run, one expression, as `test(~name)`, several joined by `|`; every one when omitted"
+filterset.else = ["all()"]
 partition.flag = "Which share of those tests run, as `slice:1/5`, the first of five they are dealt out to in turn; every one when omitted"
 partition.else = []
 
@@ -44,7 +45,7 @@ run = [
 what = "Fail on formatting drift in the tree's Curios sources, as this tree's `curios format --check` reads each, under the package that governs it"
 consumes = [".compiler.launcher.produces.binary"]
 run = [
-    ["cargo", "run", "--package", "curios", "--", "format", "--check", ["{.compiler.sources[]}"]],
+    ["cargo", "run", "--bin", "curios", "--all-features", "--", "format", "--check", ["{.compiler.sources[]}"]],
 ]
 
 # One `curios check` over every program, which takes several subjects into one report; `programs/` stays no package, since the corpus is loose by design, compiled against `/std` alone.
@@ -52,19 +53,19 @@ run = [
 what = "Fail on a lint in the programs the tree ships, as this tree's `curios check` reports each, loose as it places a file no unit declares: a lint is exact and always on, so one is fixed in the program rather than excused"
 consumes = [".compiler.launcher.produces.binary"]
 run = [
-    ["cargo", "run", "--package", "curios", "--", "check", ["{.compiler.programs[]}"]],
+    ["cargo", "run", "--bin", "curios", "--all-features", "--", "check", ["{.compiler.programs[]}"]],
 ]
 
 [lint.clippy]
-what = "Lint every target of the compiler's crates as they ship, which elaborates, erases and certifies the whole standard library; alone refuses a loop over a hash's order"
+what = "Lint every target of the workspace, the jig's crates among them, with every feature, which elaborates, erases and certifies the whole standard library; alone refuses a loop over a hash's order"
 consumes = [".compiler.launcher.produces.binary"]
 run = [
-    ["cargo", "clippy", ["--package", "{.compiler.package[]}"], "--all-targets", "--keep-going"],
+    ["cargo", "clippy", "--workspace", "--all-targets", "--all-features", "--keep-going"],
 ]
 
 [test]
-what = "Run the compiler's tests as they ship, the one compilation of the suite; alone reaches the back end, through the cross-stage corpus, renders the standard library's pages end to end and runs an executable the compiler wrote"
+what = "Run the compiler's tests out of the workspace's one build; alone reaches the back end, through the cross-stage corpus, renders the standard library's pages end to end and runs an executable the compiler wrote"
 consumes = [".compiler.launcher.produces.binary"]
 run = [
-    ["{.tools.cargo-nextest}", "nextest", "run", ["--package", "{.compiler.package[]}"], "--all-targets", "--no-fail-fast", "--no-tests=warn", ["--filterset", "{.compiler.filterset[]}"], ["--partition", "{.compiler.partition[]}"]],
+    ["{.tools.cargo-nextest}", "nextest", "run", "--workspace", "--all-targets", "--all-features", "--no-fail-fast", "--no-tests=warn", "--filterset", "(package({.compiler.package[) | package(]})) & ({.compiler.filterset[ | ]})", ["--partition", "{.compiler.partition[]}"]],
 ]

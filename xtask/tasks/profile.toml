@@ -13,7 +13,7 @@ what = "Run one program under a recorder with the compiler in debug, the build i
 # The question is a pass of its own over the filed stream: a stream is worth reading exactly when the run did not finish, and such a run never reaches its last step.
 consumes = [".compiler.launcher.produces.binary"]
 run = [
-    ["cargo", "run", "--package", "curios", "--", "--profile", "{.profile.stream}", "run", "{.profile.program}"],
+    ["cargo", "run", "--bin", "curios", "--all-features", "--", "--profile", "{.profile.stream}", "run", "{.profile.program}"],
     ["{.tools.trace_processor_shell}", "--query-string", "{.profile.sql}", "{.profile.stream}"],
 ]
 

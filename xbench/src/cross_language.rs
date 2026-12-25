@@ -410,7 +410,7 @@ pub fn cross_language_sitting(filed: usize) -> Result<(), String> {
     run("cargo", &["xtask", "distribution", "build"], &root)?;
     run(
         "cargo",
-        &["build", "--package", "xbench", "--bin", "twin"],
+        &["build", "--bin", "twin", "--all-features"],
         &root,
     )?;
     fs::copy(root.join(BUILT_TWIN), twin(&root)).map_err(|error| {

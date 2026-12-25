@@ -3,7 +3,7 @@ what = "The compiler as it is released"
 remapped = ["--remap-path-prefix={!cargo_target_dir}=target", "--remap-path-prefix={!cargo_home}=cargo", "--remap-path-prefix={!rust_sysroot}=rust"]
 
 [build]
-what = "Build the compiler as it is released, handing rustc the target directory, Cargo's home and the toolchain's root remapped, so no directory of the machine it is built on is in it"
+what = "Build the compiler as it is released, the one build of it with no crate's test support, which alone refuses what only that support reads or carries; handing rustc the target directory, Cargo's home and the toolchain's root remapped, so no directory of the machine it is built on is in it"
 consumes = [".compiler.launcher.produces.binary"]
 produces.binary = "{!cargo_target_dir}/release/curios"
 run = [

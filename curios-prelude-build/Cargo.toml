@@ -9,6 +9,21 @@ description = "The fixed prelude's build: /std as authored, the /sys roster, and
 workspace = true
 
 # What the work needs: this crate is `curios-prelude`'s build-dependency alone, so none of it reaches a crate above the prelude, and no recorder reaches the prelude's image key.
+[features]
+# The test support of every crate this one stands on, which `curios-prelude`'s own asks for: its build script and its suites then ask those crates alike, and each is compiled for the script once.
+test-support = [
+    "curios-cert/test-support",
+    "curios-common/test-support",
+    "curios-core/test-support",
+    "curios-elab/test-support",
+    "curios-erase/test-support",
+    "curios-module/test-support",
+    "curios-num/test-support",
+    "curios-package/test-support",
+    "curios-unicode/test-support",
+    "curios-unit/test-support",
+]
+
 [dependencies]
 curios-abi = { workspace = true }
 curios-num = { workspace = true }

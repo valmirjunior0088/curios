@@ -190,7 +190,7 @@ fn every_file_of_core_text_the_tree_holds_is_canonically_formatted() {
     assert!(!files.is_empty(), "the tree holds Curios/Core");
     assert!(
         wrong.is_empty(),
-        "{} of these files are not as `curios format` writes them:\n  {}\n\nrun `cargo run --package curios -- format <file>` on each",
+        "{} of these files are not as `curios format` writes them:\n  {}\n\nrun `cargo curios format <file>` on each",
         wrong.len(),
         wrong.join("\n  ")
     );

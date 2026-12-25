@@ -14,8 +14,8 @@ Nothing here is a test fixture. Fixtures are written inline in the probes that a
 Run one directly:
 
 ```sh
-cargo run --package curios -- run programs/hello_world.crs
-echo 1000000 | cargo run --package curios -- run programs/parse_digits.crs
+cargo curios run programs/hello_world.crs
+cargo curios run programs/parse_digits.crs 1000000
 ```
 
 Every program except `hello_world.crs` and `dependent_vectors.crs` reads its workload size from its first argument. That is not a convenience: a closed program is constant-folded away, so an instrument that does not read its input measures nothing.

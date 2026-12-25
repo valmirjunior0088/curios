@@ -11,7 +11,7 @@ workspace = true
 
 [features]
 # `test_support`: the scope a root is certified over and the items the roots hold, which this crate's suites and the bench's measurements of the prelude read. A feature rather than `#[cfg(test)]` because that cfg is set only while this crate is its own test harness. **Never add this to `default`.**
-test-support = ["dep:curios-cert", "dep:curios-core"]
+test-support = ["dep:curios-cert", "dep:curios-core", "curios-prelude-build/test-support"]
 
 [dependencies]
 curios-archive = { workspace = true }

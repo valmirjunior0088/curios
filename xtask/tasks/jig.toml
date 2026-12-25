@@ -7,20 +7,17 @@ agent_files.run = ["git", "ls-files", "--", "CLAUDE.md", ".claude/*.md"]
 sources = ["*.rs", "*.crs", "*.toml", "*.js", "*.sh", "*.yml"]
 
 [lint]
-what = "Lint every target of the jig's crates, which the compiler's lint leaves out: a crate of the jig takes the compiler's crates, and no crate of the compiler takes one of the jig's; and the scripts the task files run, by ShellCheck"
-# The bench takes `curios`, whose build embeds the launcher.
-consumes = [".compiler.launcher.produces.binary"]
+what = "Hold the scripts the task files run to ShellCheck; the jig's crates are the workspace's to Clippy, as `compiler lint` reads it"
 run = [
-    ["cargo", "clippy", "--package", "x*", "--all-targets", "--keep-going"],
     ["{.tools.shellcheck}", ["{.jig.shell[]}"]],
 ]
 
 [test]
-what = "Run the jig's tests: these task files held to the command line and the check workflow, the runner's own, the bench's and the board's"
-# The bench takes `curios`, whose build embeds the launcher.
+what = "Run the jig's tests out of the workspace's one build: these task files held to the command line and the check workflow, the runner's own, the bench's and the board's"
+# The workspace's build is `curios`'s too, which embeds the launcher.
 consumes = [".compiler.launcher.produces.binary"]
 run = [
-    ["{.tools.cargo-nextest}", "nextest", "run", "--package", "x*", "--all-targets", "--no-fail-fast"],
+    ["{.tools.cargo-nextest}", "nextest", "run", "--workspace", "--all-targets", "--all-features", "--no-fail-fast", "--filterset", "package(x*)"],
 ]
 
 [agents]

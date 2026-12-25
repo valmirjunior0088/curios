@@ -14,7 +14,8 @@ workspace = true
 
 [features]
 # `start_test_engine`, for a test that reaches the engine, which starts it as every test does; `GuestInstance`, for a *test* that drives an emitted module by hand — `curios-browser`'s bridge suite — and `collected`, for one that counts the engine's collections. The last listens on the `log` facade, the channel wasmtime reports through, which this crate names for it alone. A feature rather than `#[cfg(test)]` because that cfg is set only while this crate is its own test harness, so a `cfg(test)` item is invisible to another crate's tests; a dev-dependency carries the crate, not its private test code.
-test-support = ["dep:log"]
+# `rustix/pty` is the pseudo-terminal a serial open is tested on, a feature here and no row of the dev-dependencies, so that every build but a product's asks `rustix` alike.
+test-support = ["dep:log", "rustix/pty"]
 
 [dependencies]
 # The spans a host call is read apart by, `profile!` over `tracing` and `tracing-core` alone, so the launcher takes nothing more of the compiler's than that.
@@ -47,8 +48,6 @@ rustls-pemfile = { version = "2.2.0" }
 webpki-roots = { version = "1.0.8" }
 
 [dev-dependencies]
-# The pseudo-terminal a serial open is tested on. A dev-dependency rather than a feature of the row above, so the launcher `cargo xtask compiler launcher` builds never carries it.
-rustix = { version = "1.1.4", features = ["pty"] }
 # The directory of its own every suite here works in, canonical and removed however the test ends. A dev-dependency for the same reason, so the launcher `cargo xtask compiler launcher` builds never carries it.
 curios-common = { workspace = true, features = ["test-support"] }
 # This crate on itself, only to turn `test-support` on for its own tests: the engine's suite runs a program under the mock host, which lives in `test_support`. A dev-dependency for the same reason as the rows above.

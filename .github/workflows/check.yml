@@ -238,6 +238,10 @@ jobs:
         with:
           key: jig
           cache-directories: |
+            curios/.artifacts
+            curios-binaryen/.artifacts
+            curios-profile/.artifacts
+            curios-unicode/.artifacts
             xtask/.artifacts
       - name: Lint
         run: cargo xtask jig lint
