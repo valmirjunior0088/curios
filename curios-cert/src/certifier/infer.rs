@@ -517,13 +517,14 @@ fn infer_within(certifier: &mut Certifier, term: &Term, spine_head: bool) -> Res
         //
         // Whether the term deserves that type is `eliminate`'s job: each arm must inhabit the goal at its own constructor's index targets, and a proposition may not be eliminated into a relevant result unless it carries nothing to extract.
         //
-        // **The scrutinee is typed where it stands and read by value, and so is the goal.** The rule decides by the scrutinee's spelling — a variable is solved and the goal read over it, an expression has its equation recorded and the goal's occurrences of it replaced. A `let`-bound name in either would hide what each of those reads: under `let m = n`, an arm of `match n` solves `n`, and a goal that spells `m` is one the solution does not reach. So both are read as a substituted `let` leaves them, and the arms are typed by name.
+        // **The scrutinee is typed where it stands and read by value, and so is the goal.** The rule decides by the scrutinee's spelling — a variable is solved and the goal read over it, an expression has its equation recorded and the goal's occurrences of it replaced. A `let`-bound name in either would hide what each of those reads: under `let m = n`, an arm of `match n` solves `n`, and a goal that spells `m` is one the solution does not reach. So both are read as a substituted `let` leaves them, and the arms are typed by name. Read, and not typed: each is typed as it is written, since a value typed again in every goal that names it is typed, and its calls recorded, once for each.
         Subterm::Match(m) => {
             let scrutinee_type = infer(certifier, &m.head)?;
             let scrutinee_type = certifier.reduce_forced(scrutinee_type)?;
             let head = certifier.by_value(&m.head);
             // What an arm establishes of the scrutinee's size is established of it as a graded call reads it, a local an index inversion solved standing as written, since the size order reads nothing an inversion concluded.
             let sized = certifier.graded(&m.head);
+            let goal_sort = goal_sort(certifier, &m.goal)?;
             let goal = certifier.by_value(&m.goal);
             let family = match &*scrutinee_type {
                 Subterm::InductType(family) => Some(family.clone()),
@@ -534,9 +535,12 @@ fn infer_within(certifier: &mut Certifier, term: &Term, spine_head: bool) -> Res
                 certifier,
                 family.as_ref(),
                 &goal,
+                goal_sort,
                 &m.cases,
-                &head,
-                &sized,
+                Scrutinee {
+                    typed: &head,
+                    sized: &sized,
+                },
                 &scrutinee_type,
             )?;
 
@@ -580,7 +584,7 @@ pub fn infer_type(certifier: &mut Certifier, type_: &Term) -> Result<Sort, Error
 
 /// A goal is a claim the term makes about its own type, and two rules downstream read it: `infer` takes the elimination's type from it, and `Sort::of` classifies a type-valued `match` by it. So it is checked here, where it stands, and required to land in a sort, whose answer the large-elimination guard needs: a goal stating `Prop` while its arms inhabit `Type` would skip the guard, which returns immediately when the result is not relevant, and certify a two-constructor proposition eliminated into `Nat`. Coq's `type_of_case` is this clause.
 ///
-/// Placed before the dispatch in [`check_cases`], so it covers every `Cases` form with one clause and does not inherit `check_induct_arms`'s skip for a vacuous elimination: an elimination that cannot run still hands its caller its goal as its type.
+/// Asked before [`check_cases`] dispatches, so it covers every `Cases` form with one clause and does not inherit `check_induct_arms`'s skip for a vacuous elimination: an elimination that cannot run still hands its caller its goal as its type.
 ///
 /// The goal's own sort *is* its type read as one: a goal typed `Prop` is a proposition, a goal typed `Type u` is relevant. So the well-formedness check and the answer the guard needs are one step.
 ///
@@ -605,26 +609,13 @@ fn check_cases(
     certifier: &mut Certifier,
     family: Option<&InductType>,
     goal: &Term,
+    goal_sort: Sort,
     cases: &Cases,
-    scrutinee: &Term,
-    sized: &Term,
+    scrutinee: Scrutinee<'_>,
     scrutinee_type: &Term,
 ) -> Result<(), Error> {
-    let goal_sort = goal_sort(certifier, goal)?;
-
-    let scrutinised = Scrutinee {
-        typed: scrutinee,
-        sized,
-    };
     let at = |certifier: &mut Certifier, value: Term, body: &Term| {
-        check_entered(
-            certifier,
-            scrutinised,
-            goal,
-            Arm::Literal(&value),
-            &[],
-            body,
-        )
+        check_entered(certifier, scrutinee, goal, Arm::Literal(&value), &[], body)
     };
 
     match cases {
@@ -635,7 +626,7 @@ fn check_cases(
             stated,
         } => {
             let Some(family) = family else {
-                return Err(Error::Unclassified(scrutinee.clone()));
+                return Err(Error::Unclassified(scrutinee.typed.clone()));
             };
             if *named != family.name {
                 return Err(Error::ForeignFamily {
@@ -661,7 +652,7 @@ fn check_cases(
             }
             let at = certifier.induct_at(family)?;
 
-            // A match with no arms and no catch-all is a vacuous elimination: the coverage loop must then prove *every* constructor impossible at the scrutinee's indices, so the eliminated instance is uninhabited and discharging it into a relevant result leaks nothing. The guard exists for eliminations that can run; this one cannot. It sits here rather than inside the arm rule because the sort it consumes is derived here, by `goal_sort`, and a second derivation is what this clause exists to avoid.
+            // A match with no arms and no catch-all is a vacuous elimination: the coverage loop must then prove *every* constructor impossible at the scrutinee's indices, so the eliminated instance is uninhabited and discharging it into a relevant result leaks nothing. The guard exists for eliminations that can run; this one cannot. It sits here rather than inside the arm rule because the sort it consumes is handed here, where `goal_sort` derived it, and a second derivation is what this clause exists to avoid.
             if !(cases.is_empty() && default.is_none()) {
                 eliminate::guard_large_elimination(
                     certifier,
@@ -679,7 +670,7 @@ fn check_cases(
                 goal,
                 cases,
                 default.as_ref(),
-                scrutinised,
+                scrutinee,
             )
         }
 
@@ -712,7 +703,7 @@ fn check_cases(
             // The default stands for every value not enumerated, so the only instance of the result it can be checked at is the scrutinee's — which refines nothing. It is reached past every key, so it stands where each key's test failed, as a lone guard's `false` arm stands under its test. Enumerating zero is what rules zero out of it, which a call inside may descend on.
             check_entered(
                 certifier,
-                scrutinised,
+                scrutinee,
                 goal,
                 Arm::PastKeys(keys),
                 &[],
@@ -721,7 +712,7 @@ fn check_cases(
         }
 
         Cases::FreeMonoid { carrier } => {
-            check_free_monoid(certifier, goal, scrutinised, scrutinee_type, carrier)
+            check_free_monoid(certifier, goal, scrutinee, scrutinee_type, carrier)
         }
     }
 }

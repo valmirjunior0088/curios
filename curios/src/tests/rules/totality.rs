@@ -1188,3 +1188,34 @@ fn a_recursion_through_a_lambda_applied_on_the_spot_descends_as_its_argument_doe
         matches!(error, curios_cert::Error::NotTotal { .. })
     });
 }
+
+/// A `let`'s value is typed once, where the `let` stands, and a goal that names the `let` makes none of its calls again: `f(k, b)` is below `n` where it is written, and the match that proves something of `v` further in asks nothing of it.
+#[test]
+fn a_goal_that_names_a_recursive_result_makes_no_call_of_its_own() {
+    control(
+        r#"
+        use /std/{Nat, Bool, Eq}
+        let f(n: Nat, b: Bool) -> Nat =>
+            match n - 1
+            | 0 => 0
+            | k + 1 =>
+                let v = f(k, b);
+                match n
+                | 0 => 0
+                | _ + 1 =>
+                    let _: Eq()(v, v) = match b | true => Eq/refl() | false => Eq/refl() end;
+                    v
+                end
+            end;
+        /std/print(Nat/to_str(f(5, true)))
+        "#,
+        b"0",
+    )
+    .refused(&[("f(k, b)", "f(n, b)")])
+    .by_elaborator_in("/f", |error| {
+        matches!(error, curios_elab::Error::PartialInErasedPosition { .. })
+    })
+    .by_certifier_in("/f", |error| {
+        matches!(error, curios_cert::Error::NotTotal { .. })
+    });
+}

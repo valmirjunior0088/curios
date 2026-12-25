@@ -739,3 +739,35 @@ fn a_transport_under_a_binder_may_carry_what_a_definition_handed_a_function_answ
         b"a proof under a binder hands nothing on",
     );
 }
+
+// A goal in the tail of a `let` is typed as the tail is, over the local, so a proof it states reads what the program computed by its name: `r`'s type is the match's goal, and nothing reads the match before `e` is computed. Stating the proof of `loop(n)` itself, the type reaches `loop`.
+#[test]
+fn a_proof_a_goal_states_reads_a_computed_local_by_name() {
+    let program = control(
+        r#"
+    use /std/{Nat, Bool, Eq, print}
+
+    let loop(k : Nat) -> Nat => loop(k);
+
+    let same(e : Nat) -> Eq()(e, e) => match e | 0 => Eq/refl() | _ => Eq/refl() end;
+
+    struct Held(n : Nat, p : Eq()(n, n)) : pub Type { x : Nat }
+
+    let kept(n : Nat, b : Bool) -> Nat =>
+        match n
+        | 0 => 1
+        | _ =>
+            let e = loop(n);
+            let r : Held(e, same(e)) = match b | true => Held { x = 2 } | false => Held { x = 3 } end;
+            r.x
+        end;
+
+    print(Nat/to_str(kept(0, true)))
+    "#,
+        b"1",
+    );
+    refused_as_reaching_loop(
+        &program.refused(&[("Held(e, same(e))", "Held(e, same(loop(n)))")]),
+        "/kept",
+    );
+}
