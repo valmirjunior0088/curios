@@ -858,7 +858,7 @@ impl<T: Shaped, U: Shaped, B: Traverse<T, U>> Traverse<T, U> for Telescope<B, T>
 
 impl<T: Shaped, B: Bound<T>> Bound<T> for Telescope<B, T> {
     /// Each entry's type, then what the terminal holds: a loop down the chain rather than a native frame per link.
-    fn any_term<P: FnMut(&T) -> bool>(&self, pred: &mut P) -> bool {
+    fn any_term(&self, pred: &mut dyn FnMut(&T) -> bool) -> bool {
         let mut current = self;
         loop {
             match current {

@@ -361,7 +361,7 @@ impl<T: Shaped> Subterm<T> {
     /// Whether any direct child `Term` of this subterm satisfies `pred`, short-circuiting on the first hit — the shared structural walk under the cached `has_local_free`/`has_metavar` bits, which pass a child's own memoized accessor as `pred` so shared subterms are never re-walked. `Term::any_metavar` recurses over it too, so the metavariables a walk can reach are exactly the ones the cached bit knows about. Scope bodies are visited closed: binder occurrences are bound indices there, so binder labels stay invisible to any free-variable predicate.
     ///
     /// Also the descent `positivity` uses for the forms it cannot see through, with a `pred` that always returns `false` so the walk is exhaustive rather than short-circuiting. That reuse is deliberate: it is what keeps the positivity check from silently missing a recursive occurrence when a new term former is added.
-    pub fn any_child_term<F: FnMut(&T) -> bool>(&self, pred: &mut F) -> bool {
+    pub fn any_child_term(&self, pred: &mut dyn FnMut(&T) -> bool) -> bool {
         match self {
             Subterm::Metavar(Metavar { spine, .. }) => T::spine_entries(spine).any(&mut *pred),
             Subterm::Sort(_) | Subterm::Var(_) => false,
@@ -678,7 +678,7 @@ where
 }
 
 impl<T: Shaped> Bound<T> for Subterm<T> {
-    fn any_term<P: FnMut(&T) -> bool>(&self, pred: &mut P) -> bool {
+    fn any_term(&self, pred: &mut dyn FnMut(&T) -> bool) -> bool {
         self.any_child_term(pred)
     }
 

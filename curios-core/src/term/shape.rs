@@ -874,7 +874,7 @@ where
 
 // A group instantiates and shifts as the `rec` it stands in does, so a walk that needs its members under the binders entered reads them off the group itself.
 impl<T: Shaped> Bound<T> for RecGroup<T> {
-    fn any_term<P: FnMut(&T) -> bool>(&self, pred: &mut P) -> bool {
+    fn any_term(&self, pred: &mut dyn FnMut(&T) -> bool) -> bool {
         self.iter()
             .any(|member| member.type_.any_term(pred) || member.body.any_term(pred))
     }

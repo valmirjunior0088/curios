@@ -852,7 +852,7 @@ impl Intrinsic {
     }
 
     /// Whether any operand this operation computes with satisfies `pred`: every operand but the proof of its bound ([`Intrinsic::bound`]), in field order.
-    pub fn any_computed<F: FnMut(&Term) -> bool>(&self, pred: &mut F) -> bool {
+    pub fn any_computed(&self, pred: &mut dyn FnMut(&Term) -> bool) -> bool {
         let mut found = false;
         self.for_each_role(&mut |operand| found = found || pred(operand), |_, _| {});
 
@@ -871,7 +871,7 @@ impl<T: Shaped> Intrinsic<T> {
         operands
     }
 
-    /// Visit each `Term` operand of `self`, in field order. The single source of truth for which fields of an intrinsic are its term operands — `reach` and `any_term` both read it. (`traverse` keeps its own match: it rebuilds rather than visits.) The closure is taken `impl FnMut` so it monomorphises and inlines, leaving the de Bruijn / region hot path allocation- and indirection-free.
+    /// Visit each `Term` operand of `self`, in field order. The single source of truth for which fields of an intrinsic are its term operands — `reach` and `any_term` both read it. (`traverse` keeps its own match: it rebuilds rather than visits.) The closure is taken `impl FnMut`, so `reach` inlines whole. `any_term` hands it one that asks through a pointer, though a new node's facts are read by it as often as by `reach` (`Scalars::of`): a predicate is written at many places, and each would compile this match again.
     fn for_each_operand<'a>(&'a self, visit: &mut impl FnMut(&'a T)) {
         self.for_each_role(visit, |visit, proof| visit(proof));
     }
@@ -1207,7 +1207,7 @@ impl<T: Shaped> Intrinsic<T> {
     }
 
     /// Whether any operand `Term` satisfies `pred` — the `Intrinsic` leg of `Subterm::any_child_term`, layered on the private operand walker.
-    pub fn any_term<F: FnMut(&T) -> bool>(&self, pred: &mut F) -> bool {
+    pub fn any_term(&self, pred: &mut dyn FnMut(&T) -> bool) -> bool {
         let mut found = false;
         self.for_each_operand(&mut |term| found = found || pred(term));
         found

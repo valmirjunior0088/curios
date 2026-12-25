@@ -1479,7 +1479,7 @@ impl<U: Shaped> Traverse<Term, U> for Term {
 }
 
 impl Bound for Term {
-    fn any_term<P: FnMut(&Term) -> bool>(&self, pred: &mut P) -> bool {
+    fn any_term(&self, pred: &mut dyn FnMut(&Term) -> bool) -> bool {
         pred(self)
     }
 

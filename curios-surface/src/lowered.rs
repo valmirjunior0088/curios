@@ -170,7 +170,7 @@ impl Lowered {
     }
 
     /// Whether `pred` holds of a direct child term: a shape's, or a transient's, a scope's body read closed over its binders.
-    pub fn any_child_term<F: FnMut(&Lowered) -> bool>(&self, pred: &mut F) -> bool {
+    pub fn any_child_term(&self, pred: &mut dyn FnMut(&Lowered) -> bool) -> bool {
         match self.look() {
             Node::Core(subterm) => subterm.any_child_term(pred),
             Node::Transient(transient) => transient.subterms().any(pred),
@@ -376,7 +376,7 @@ impl<U: Shaped> Traverse<Lowered, U> for Lowered {
 }
 
 impl Bound<Lowered> for Lowered {
-    fn any_term<P: FnMut(&Lowered) -> bool>(&self, pred: &mut P) -> bool {
+    fn any_term(&self, pred: &mut dyn FnMut(&Lowered) -> bool) -> bool {
         pred(self)
     }
 

@@ -273,7 +273,7 @@ pub trait Bound<T: Shaped = Term>:
     }
 
     /// Whether any term this value holds satisfies `pred`, short-circuiting on the first hit: the one read-only walk over a value's terms, each handed to `pred` whole, so a caller recurses or memoizes inside it as a term's own accessors do. A scope's body is handed over closed, its binders' occurrences bound indices there.
-    fn any_term<P: FnMut(&T) -> bool>(&self, pred: &mut P) -> bool;
+    fn any_term(&self, pred: &mut dyn FnMut(&T) -> bool) -> bool;
 
     /// What this value mentions, the declarations it references and the free variables it holds: the union of its terms' memoized sets ([`Term::mentions`]), so a value is read in the size of those sets and never by a walk of its tree, which a value whose terms share their nodes holds once for every path.
     fn mentions(&self) -> Mentions;
@@ -341,7 +341,7 @@ impl<T: Shaped, U: Shaped> Traverse<T, U> for Vec<T> {
 
 /// A constructor's index targets, which is all its signature's terminal carries: the family and its parameters are fixed by the declaration, so nothing else in a terminal is information.
 impl<T: Shaped> Bound<T> for Vec<T> {
-    fn any_term<P: FnMut(&T) -> bool>(&self, pred: &mut P) -> bool {
+    fn any_term(&self, pred: &mut dyn FnMut(&T) -> bool) -> bool {
         self.iter().any(pred)
     }
 
@@ -369,7 +369,7 @@ impl<T: Shaped, U: Shaped> Traverse<T, U> for () {
 }
 
 impl<T: Shaped> Bound<T> for () {
-    fn any_term<P: FnMut(&T) -> bool>(&self, _: &mut P) -> bool {
+    fn any_term(&self, _: &mut dyn FnMut(&T) -> bool) -> bool {
         false
     }
 
@@ -928,7 +928,7 @@ impl<T: Shaped, U: Shaped, A: Arity, B: Traverse<T, U>> Traverse<T, U> for Scope
 
 /// A body under binders is a value as its body is, read at the depth its binders add: what a family's case is, its payload under the family's parameters ([`InductParam`](crate::InductParam)).
 impl<T: Shaped, A: Arity + Eq + Hash + fmt::Debug, B: Bound<T>> Bound<T> for Scope<A, B, T::Place> {
-    fn any_term<P: FnMut(&T) -> bool>(&self, pred: &mut P) -> bool {
+    fn any_term(&self, pred: &mut dyn FnMut(&T) -> bool) -> bool {
         self.body.any_term(pred)
     }
 
