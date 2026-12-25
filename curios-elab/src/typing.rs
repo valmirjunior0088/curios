@@ -1629,7 +1629,7 @@ fn retry_checking(
 
 /// Register a counterfactual match-arm refinement of a scrutinee, so a context hypothesis whose type mentions it reduces at the arm's value. The frame holding the refinement is scoped to the arm, so the (counterfactual) assumption does not leak. Two keyings, by head shape:
 ///
-/// - a `Var` reduces to the value (`refine`), and a local `let`'s definition is refined to the same value in turn: the certifier reads a scrutinee by value, so the one it matches on is the definition, and a name refined alone disagrees with the definition it unfolds to — the solver reifies a local definition into the solution it stores, and that spelling saw nothing;
+/// - a `Var` reduces to the value (`refine`), and a local `let` is refined through its definition alone: the certifier reads a scrutinee by value, so the definition is what it matches on, and a name refined beside it could come to disagree with it;
 /// - any other head — a stuck application like `classify(c)` / `Nat/in_range(...)`, or a projection, which a `Bool`/`Nat` match on a tuple field, a character's code or a string's bytes scrutinizes — is recorded as written in the term-keyed scrutinee store (`refine_scrutinee`), and beside it as the certifier spells it over the values of the local definitions it names. An occurrence spelled otherwise is met at the entry's reduced spelling. Where it already stands for another term, or its case does, the equation is recorded between the two ends instead (`Context::record_unless_as_written`).
 ///
 /// A scrutinee's *indices* are not refined here: an arm solves their equations with `curios_analysis::solve_indices`, the certifier's own function, and records the variables it solves. Keying a non-variable index — a constructor, a stuck application — as an equation on the index itself would record the reverse of what the inverter pins, or a fact the certifier does not have.
@@ -1682,7 +1682,7 @@ pub fn refine_head(context: &mut Context, head: &Term, value: &Term) -> Result<(
     Ok(())
 }
 
-/// Refine a match's scrutinee to its case ([`refine_head`]) and the variables the case's index equations solve, as one solution: a scrutinee that is a local, and what it stands for where it is a `let`, is solved with them, to the case read through what they solve, and every equation in force is restated once ([`Context::solve`]), as the certifier restates it. A scrutinee that is no local is assumed first, so the solution restates its equation with the others.
+/// Refine a match's scrutinee to its case ([`refine_head`]) and the variables the case's index equations solve, as one solution: the local the scrutinee is, read through what a `let` stands for and what an arm around solved, is solved with them, to the case read through what they solve, and every equation in force is restated once ([`Context::solve`]), as the certifier restates it. A scrutinee that is no local is assumed first, so the solution restates its equation with the others.
 pub fn refine_case(
     context: &mut Context,
     head: &Term,
@@ -1694,15 +1694,22 @@ pub fn refine_case(
     let mut moving = solutions.to_vec();
     moving.extend(scrutinee_solution(&*context, head, &case));
     let mut scrutinee = head.clone();
-    // A local and, where it is a `let`, what it stands for in turn: the certifier reads the scrutinee by value, so each is solved with the rest.
+    // Read to what the certifier, which reads the scrutinee by value, matches on: through a `let` to what it stands for, and through a variable an arm around this one solved to its solution. Neither is solved here, each being read through what it already stands for.
     while let Some(name) = solved_local(context, &scrutinee) {
-        refined.push((name, case.clone()));
-        let Some(definition) = context.definition_body(&name).cloned() else {
+        let read = context
+            .definition_body(&name)
+            .or_else(|| context.refinement_of(&name))
+            .cloned();
+        let Some(read) = read else {
+            refined.push((name, case.clone()));
+            if !moving.iter().any(|(moved, _)| *moved == name) {
+                moving.push((name, case));
+            }
             context.solve(&refined, &moving);
 
             return Ok(());
         };
-        scrutinee = definition;
+        scrutinee = read;
     }
     refine_head(context, &scrutinee, value)?;
     context.solve(&refined, &moving);

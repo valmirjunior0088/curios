@@ -237,7 +237,7 @@ fn split_arm(
     })
 }
 
-/// Open the arm at `value` of a match on `head` in the frame being elaborated: the frame is told what arm it is ([`Context::open_arm`]), and the scrutinee is refined to the case with the locals its solution re-types ([`refine_case`]), in an arm on a variable an arm around it already solved too, which re-types the locals and refines nothing.
+/// Open the arm at `value` of a match on `head` in the frame being elaborated: the frame is told what arm it is ([`Context::open_arm`]), and the scrutinee is refined to the case with the locals its solution re-types ([`refine_case`]). An arm on a variable an arm around it already solved re-types them too, and refines what the variable was solved to, which is nothing where that is a constructor or a literal.
 fn open_arm(context: &mut Context, head: &Term, value: &Term) -> Result<(), Error> {
     context.open_arm(head, value);
 

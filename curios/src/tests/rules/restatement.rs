@@ -614,3 +614,237 @@ fn a_guard_between_two_matches_on_one_scrutinee_reads_the_first() {
     .refused(&[("Holds(x < 5)", "Holds(z < 5)")])
     .by_elaborator_in("/f", mismatched);
 }
+
+// Two guards an equation made one, each on one of its two variables, are two equations with one spelling in an arm that solves both variables, and either answers for the other.
+#[test]
+fn two_guards_an_equation_made_one_answer_in_a_split_on_the_variable_it_solved() {
+    control(
+        r#"
+        use /std/{Nat, Bool, Eq}
+        use /std/Bool/{True, Holds}
+
+        let lemma(g: (Nat) -> Bool, x: Nat, y: Nat, e: Eq()(x, y)) -> Nat =>
+            match e
+            | refl() =>
+                match g(y)
+                | false => 0
+                | true =>
+                    match g(x)
+                    | false => 0
+                    | true =>
+                        match x
+                        | 0 => 0
+                        | w + 1 => let _p: Holds(g(y)) = True/qed(); 1
+                        end
+                    end
+                end
+            end;
+
+        /std/print("ok")
+        "#,
+        b"ok",
+    )
+    .refused(&[("Holds(g(y))", "Holds(g(8))")])
+    .by_elaborator_in("/lemma", mismatched);
+}
+
+// A variable matched twice stands for what the first match made it, so a guard over it says after the second what it said before, asked of the variable, of a `let` that stands for it, or of the number the second arm writes it as.
+#[test]
+fn a_guard_over_a_variable_matched_twice_answers_after_the_second() {
+    for (bound, matched) in [("", "x"), ("let a = x;", "a")] {
+        control(
+            &fill!(
+                r#"
+        use /std/{Nat, Eq}
+
+        let lemma(f: (Nat) -> Nat, x: Nat) -> Nat =>
+            match x
+            | 0 => 0
+            | _ + 1 =>
+                ${bound}
+                match f(${matched})
+                | 0 => 0
+                | v + 1 =>
+                    match ${matched}
+                    | 0 => 0
+                    | w + 1 =>
+                        let _p: Eq()(f(x), v + 1) = Eq/refl();
+                        let _q: Eq()(f(w + 1), v + 1) = Eq/refl();
+                        1
+                    end
+                end
+            end;
+
+        /std/print("ok")
+        "#,
+                bound,
+                matched
+            ),
+            b"ok",
+        )
+        .refused(&[("Eq()(f(w + 1), v + 1)", "Eq()(f(w), v + 1)")])
+        .by_elaborator_in("/lemma", mismatched);
+    }
+}
+
+// The same with the guard outside both matches, which each restates. The refusal claims what the guard never says.
+#[test]
+fn a_guard_outside_two_matches_on_one_variable_answers_after_the_second() {
+    control(
+        r#"
+        use /std/{Nat, Eq}
+
+        let lemma(f: (Nat) -> Nat, x: Nat) -> Nat =>
+            match f(x)
+            | 0 => 0
+            | v + 1 =>
+                match x
+                | 0 => 0
+                | _ + 1 =>
+                    match x
+                    | 0 => 0
+                    | w + 1 => let _p: Eq()(f(x), v + 1) = Eq/refl(); 1
+                    end
+                end
+            end;
+
+        /std/print("ok")
+        "#,
+        b"ok",
+    )
+    .refused(&[("Eq()(f(x), v + 1)", "Eq()(f(x), v + 2)")])
+    .by_elaborator_in("/lemma", mismatched);
+}
+
+// A match on either of two variables an equation made one says its case of the other. The refusal claims it in the other arm.
+#[test]
+fn a_match_on_one_of_two_variables_an_equation_made_one_says_its_case_of_both() {
+    for (matched, claimed) in [("x", "y"), ("y", "x")] {
+        control(
+            &fill!(
+                r#"
+        use /std/{Nat, Bool, Eq}
+        use /std/Bool/{True, Holds}
+
+        let lemma(x: Bool, y: Bool, e: Eq()(x, y)) -> Nat =>
+            match e
+            | refl() =>
+                match ${matched}
+                | true => let _p: Holds(${claimed}) = True/qed(); 1
+                | false => 0
+                end
+            end;
+
+        /std/print("ok")
+        "#,
+                matched,
+                claimed
+            ),
+            b"ok",
+        )
+        .refused(&[
+            ("| true => let", "| false => let"),
+            ("| false => 0", "| true => 0"),
+        ])
+        .by_elaborator_in("/lemma", mismatched);
+    }
+}
+
+// The two names two matches give one predecessor are one by an equation between the values, taken between the matches or in the second.
+#[test]
+fn the_names_two_matches_give_one_predecessor_are_shown_one() {
+    for (between, shown) in [
+        ("let e: Eq()(x, u + 1) = Eq/refl();", "e"),
+        ("", "Eq/refl()"),
+    ] {
+        control(
+            &fill!(
+                r#"
+        use /std/{Nat, Eq}
+
+        let same(a: Nat, b: Nat, e: Eq()(a + 1, b + 1)) -> Eq()(a, b) =>
+            match e | refl() => Eq/refl() end;
+        let lemma(x: Nat) -> Nat =>
+            match x
+            | 0 => 0
+            | u + 1 =>
+                ${between}
+                match x
+                | 0 => 0
+                | w + 1 => let _p: Eq()(w, u) = same(w, u, ${shown}); 1
+                end
+            end;
+
+        /std/print("ok")
+        "#,
+                between,
+                shown
+            ),
+            b"ok",
+        )
+        .refused(&[("Eq()(w, u)", "Eq()(w, u + 1)")])
+        .by_elaborator_in("/lemma", mismatched);
+    }
+}
+
+// A `let` matched twice is matched as what it stands for both times, so a guard over it, taken before either, still answers.
+#[test]
+fn a_guard_over_a_let_matched_twice_answers_after_the_second() {
+    control(
+        r#"
+        use /std/{Nat, Bool}
+        use /std/Bool/{True, Holds}
+
+        let lemma(g: (Nat) -> Bool, f: (Nat) -> Nat, x: Nat) -> Nat =>
+            let a = f(x);
+            match g(a)
+            | false => 0
+            | true =>
+                match a
+                | 0 => 0
+                | _ + 1 =>
+                    match a
+                    | 0 => 0
+                    | w + 1 => let _p: Holds(g(a)) = True/qed(); 1
+                    end
+                end
+            end;
+
+        /std/print("ok")
+        "#,
+        b"ok",
+    )
+    .refused(&[("Holds(g(a))", "Holds(g(w + 2))")])
+    .by_elaborator_in("/lemma", mismatched);
+}
+
+// The same of a `let` over a variable already matched, whose guard is met by what its definition unfolds to.
+#[test]
+fn a_guard_on_a_definition_over_a_let_of_a_matched_variable_answers_after_the_second() {
+    control(
+        r#"
+        use /std/{Nat, Eq}
+
+        let via(f: (Nat) -> Nat, n: Nat) -> Nat => f(n);
+        let lemma(f: (Nat) -> Nat, x: Nat) -> Nat =>
+            match x
+            | 0 => 0
+            | _ + 1 =>
+                let a = x;
+                match via(f, a)
+                | 0 => 0
+                | v + 1 =>
+                    match a
+                    | 0 => 0
+                    | w + 1 => let _p: Eq()(f(x), v + 1) = Eq/refl(); 1
+                    end
+                end
+            end;
+
+        /std/print("ok")
+        "#,
+        b"ok",
+    )
+    .refused(&[("Eq()(f(x), v + 1)", "Eq()(f(x), v + 2)")])
+    .by_elaborator_in("/lemma", mismatched);
+}

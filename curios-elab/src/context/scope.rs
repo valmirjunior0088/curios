@@ -718,6 +718,11 @@ impl<'s> Context<'s> {
         )
     }
 
+    /// [`Frames::refinement_of`](super::Frames::refinement_of).
+    pub(crate) fn refinement_of(&self, name: &Free) -> Option<&Term> {
+        self.typing.frames.refinement_of(name)
+    }
+
     /// [`Frames::declaration_body`](super::Frames::declaration_body), and a need where the body is missing because its declaration has not finished ([`Context::absent`]): a reduction that asks for one would otherwise go stuck on a name that only has no body yet, and the attempt would be judged on a term it could have reduced.
     pub(crate) fn declaration_body(&self, name: &Global) -> Option<&Term> {
         self.asks(name, Question::Body);
