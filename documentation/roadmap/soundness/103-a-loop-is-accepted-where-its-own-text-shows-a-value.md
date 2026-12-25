@@ -51,9 +51,19 @@ It is refused the same way. Carrying a `v: Vec(Nat, 2)` as a parameter, it is ac
 
 **What an author does instead** is take a value the caller has to make up, or answer an `Option` whose `none` every caller has to handle though it never comes.
 
+**A loop whose answer holds a proposition it is given.** Seen with the compiler built from `653a994e5`.
+
+```text
+pub struct Held: Type { carrier: Prop, size: Nat }
+let d(@P: Prop, n: Nat) -> Held => d(@P, n);
+```
+
+"No value of what it answers, `Held`, was found", though `Held { carrier = P, size = 0 }` is one; and `let d(otherwise: Held, n: Nat) -> Held => d(otherwise, n);`, which is handed one, is refused the same way. With `carrier: Type` each is accepted, and so is each with one arm that answers the value. The certifier meets `P` at one level and the `Held` answered at another, with nothing to say that the first is no higher, and what it would need is a constraint of a declaration already closed. An arm that answers the value states it.
+
 ## The design
 
 - **The elaborator writes the evidence.** For each member of a group that does not descend it finds a value of `T`, `T` being what the member answers, under the member's parameters. It tries what the certifier builds today, an answer that an arm of the member writes and that calls no member of the group, and a parameter for each part of a value it builds, with its own prover for each bound, and it may go back on a choice. A given proof is opened only for a proof the value holds, since no term takes data out of a proposition.
+- **It is written before the declaration's levels close**, so a value that fits only where one level is no higher than another states that of the declaration, as an arm answering it does. What the type's formers build is tried before what the parameters give, so a level is tied only where nothing else is a value.
 - **The group keeps it**, a term beside each such member, which Curios/Core's text spells.
 - **The certifier types it**, under the scope the group stands in, the member's parameters, and a local for each carrier of an effect it is told has a value, a function that ends in `Io`, `Box`, a latch or a handle, which is the fact it takes today. The evidence is refused where it names, in a place that runs, a member of its group or of any group being checked around it, whose descent is shown with this one folded; a type it carries may name one. It is a value and no proof, and is held to proof totality all the same: it reaches no definition not known to terminate, and holds no group of its own that does not descend. A group with none is refused in the words of today, which the elaborator says first.
 - **The search leaves the certifier**, `curios-cert/src/certifier/witness.rs` with it.
@@ -75,7 +85,7 @@ It is refused the same way. Carrying a `v: Vec(Nat, 2)` as a parameter, it is ac
 
 ## Stages
 
-1. **The certifier reads evidence.** A prototype first, then the delivery: the elaborator writes what the certifier's search finds today, the group keeps it, and the certifier types it. **Check.** Every group of `/std` that does not descend is accepted, and what each unit's stored size gains is read; a loop at an empty type is refused with evidence forged for it in Curios/Core, among the forgeries one that names the member itself, one that names a loop of another group, one that encloses a loop of its own, and one that names a member of a group being checked around it, `down` of `a_recursion_takes_no_value_from_a_group_being_checked_around_it`; no verdict of the board moves. It makes stale the sentence of the totality decision that no value is written beside a group, with the rejection of one, `curios-cert/README.md`'s account of the search, and the tests that say the elaborator refuses nothing for want of a value (`refused_for_no_value_alone`, `curios/src/tests/rules/totality_no_value.rs`).
+1. **The certifier reads evidence.** A prototype first, then the delivery: the elaborator writes what the certifier's search finds today, the group keeps it, and the certifier types it. **Check.** Every group of `/std` that does not descend is accepted, and what each unit's stored size gains is read; a loop at an empty type is refused with evidence forged for it in Curios/Core, among the forgeries one that names the member itself, one that names a loop of another group, one that encloses a loop of its own, and one that names a member of a group being checked around it, `down` of `a_recursion_takes_no_value_from_a_group_being_checked_around_it`; no verdict of the board moves. It makes stale the sentence of the totality decision that no value is written beside a group, with the rejection of one, `curios-cert/README.md`'s account of the search, and the tests that say the elaborator refuses nothing for want of a value (`refused_for_no_value_alone`, `curios/src/tests/rules/totality_no_value.rs`). Both `d`s are accepted, and each states the constraint its accepted control states today. The refusal writes what the member answers as a program writes it, where the type runs over several lines and where it is a witness's method, whose concept wrote it: over `struct Never(n: Nat): Type { ok: Holds(n < 0) }`, `Never(m + 1)` in both. `Declared::quoted` (`curios-pipeline/src/compile.rs`), which quotes the source for want of that, goes.
 2. **The elaborator finds more**: `up`, `settle`, and `search` handed the two parts of its proof. **Check.** Each accepted, and refused without what shows its value.
 
 [A charter](000-charters.md) names the search as a way to a false proof, so [a hunt](../../../.claude/commands/hunt-false.md) of that charter follows stage 1, over a rule that is then the typing of a term.
