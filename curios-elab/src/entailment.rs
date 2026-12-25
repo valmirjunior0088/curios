@@ -16,6 +16,7 @@
 //! - A conjunction of any of these, conjunct by conjunct, the proofs joined by `and/both` ([`conjoined`]).
 //! - A match that says `&&`, `||` or `Bool/not` of its first operand, as the operator, the proof restated of the match ([`operated`]).
 //! - An equation at a type that decides its equality, through the decision: `Eq()(a, b)` where `a == b` has a witness and the laws of that equality resolve is asked as `Holds(a == b)`, a bound of its own proved as any of these is, and answered by `Eql/Lawful`'s law over that proof ([`equated`]). Where none resolve, the refusal names them. A type with no witness, as `Flt`, states no decision, and its equation is read as any proposition the procedure reads nothing in.
+//! - A term equal to itself, `Holds(a == a)`, by a law of the recursion being elaborated, where nothing above proves it ([`equal_to_itself`]): the law may be the proof under way, so a proof the facts give is taken ahead of it.
 //! - A disjunction of comparisons, refuted whole: every side but the last read as failing and the last the goal, the proof split on each side in turn ([`disjoined`]). A side that is a match saying `||` or `Bool/not` is read as the operator.
 //!
 //! **A proof stands however a metavariable is solved, and a refusal does not.** The search reads the bound's statement and everything its scope holds, so a bound it refused is asked again while any of them holds a metavariable not yet solved ([`HeldFrames::terms`](crate::HeldFrames::terms)).
@@ -132,6 +133,14 @@ pub fn entail(context: &mut Context, bound: &Term, reduced: &Term) -> Result<Ent
         context.rollback_solutions(mark);
     }
     context.end_solutions(mark);
+    // Last, since such a law may be the proof under way, and is none where it goes round: what the facts prove, they prove without it.
+    if matches!(entailed, Ok(Entailed::Refused(_))) && !context.group_members().is_empty() {
+        match equal_to_itself(context, bound, LawOf::ThisRecursion) {
+            Ok(Some(proof)) => entailed = Ok(Entailed::Proved(proof)),
+            Ok(None) => {}
+            Err(error) => entailed = Err(error),
+        }
+    }
     context.close_entailment(entailment, &mut entailed);
 
     entailed
@@ -477,10 +486,57 @@ fn carrier_of(context: &mut Context, dictionary: &Term) -> Result<Option<Term>, 
     })
 }
 
+/// Whose law [`equal_to_itself`] proves a bound by.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LawOf {
+    /// A finished declaration's.
+    Another,
+    /// The recursion's being elaborated, a lone witness's own among them: read through a member, which may be the proof the bound is asked for.
+    ThisRecursion,
+}
+
 /// The proof of a bound that states a term equal to itself, `Holds(a == a)` with the two sides one term as written: `Eql/Lawful`'s `refl` applied as a program applies it, with nothing of the term computed. One but for universe levels, since two occurrences of a declaration each take a level of their own, which no value reads and the proof's check joins: `length(xs)` beside `length(xs)` in the bound a `zip` of one list with itself asks. `None` where `bound` states anything else, where the type has no laws in scope, as `Flt` has none, and where those in scope are of another dictionary than the bound's: what it reduces to answers it there.
 ///
 /// The carrier is read off the dictionary `==` was resolved to, so the law's witness is asked for as [`crossed`]'s is, where it is born.
-pub fn equal_to_itself(context: &mut Context, bound: &Term) -> Result<Option<Term>, Error> {
+///
+/// **Only by the law `of` names**, `None` where the one found is another's. An answer of `None` leaves nothing solved behind, as a refused search leaves nothing ([`entail`]).
+pub fn equal_to_itself(
+    context: &mut Context,
+    bound: &Term,
+    of: LawOf,
+) -> Result<Option<Term>, Error> {
+    let mark = context.solution_mark();
+    let proof = reflexivity(context, bound).map(|proof| {
+        proof.filter(|proof| {
+            let own = read_through_a_member(context, proof);
+
+            own == (of == LawOf::ThisRecursion)
+        })
+    });
+    if !matches!(proof, Ok(Some(_))) {
+        context.rollback_solutions(mark);
+    }
+    context.end_solutions(mark);
+
+    proof
+}
+
+/// Whether the dictionary `proof`, a call of a method, reads its method off names a member of the recursion being elaborated, as its witness or as a premise of it. What the method is handed is not asked: a value may name a member under another declaration's law.
+fn read_through_a_member(context: &Context, proof: &Term) -> bool {
+    let proof = zonk_solved_term_metas(context, proof);
+    let method = match &*proof {
+        Subterm::Apply(apply) => &apply.head,
+        _ => &proof,
+    };
+
+    context
+        .group_members()
+        .iter()
+        .any(|(_, member)| method.mentions_free(member))
+}
+
+/// The law's proof of `bound` ([`equal_to_itself`]), whosever the law is.
+fn reflexivity(context: &mut Context, bound: &Term) -> Result<Option<Term>, Error> {
     let Some(decision) = held(context, bound)? else {
         return Ok(None);
     };

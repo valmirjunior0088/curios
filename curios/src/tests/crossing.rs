@@ -314,3 +314,57 @@ fn an_equation_of_a_carriers_own_equality_is_crossed_under_another_dictionary() 
 
     assert_eq!(run(source), b"ok");
 }
+
+/// A term equal to itself is proved by the laws of its equality, and by a law still being proved only where nothing else proves it. `reflexive` is that law at a tree, and two facts about its parts are the proof there, where the law would answer by itself. A law written by its own at the parts descends, and one that hands itself its own argument is refused.
+#[test]
+fn a_law_being_proved_answers_a_term_equal_to_itself_last() {
+    let source = |refl: &str| {
+        fill!(
+            r#"
+            use /std/{Nat, Bool, Eq, print, prove}
+            use /std/Bool/{Holds, True}
+            use /std/ops/{Eql}
+
+            induct Tree: pub Type | leaf() | node(Tree, Tree) end
+            let same(a: Tree, b: Tree) -> Bool =>
+                match a
+                | leaf() => match b | leaf() => true | node(_, _) => false end
+                | node(l, r) => match b | leaf() => false | node(s, u) => same(l, s) && same(r, u) end
+                end;
+            satisfy Eql(Tree) { eql = same }
+            let reflexive(a: Tree) -> Holds(a == a) =>
+                match a
+                | leaf() => True/qed()
+                | node(l, r) => let p = reflexive(l); let q = reflexive(r); prove()
+                end;
+            let law(a: Tree, b: Tree, h: Holds(a == b)) -> Eq()(a, b) =>
+                match a
+                | leaf() => match b | leaf() => Eq/refl() | node(_, _) => match h end end
+                | node(l, r) =>
+                    match b
+                    | leaf() => match h end
+                    | node(s, u) =>
+                        let e: Eq()(l, s) = prove();
+                        let f: Eq()(r, u) = prove();
+                        match e | refl() => match f | refl() => Eq/refl() end end
+                    end
+                end;
+            satisfy Eql/Lawful(Tree) { eq = law, ${refl} }
+            print("ok")
+            "#,
+            refl
+        )
+    };
+    let by_parts = "refl(a) =>
+        match a
+        | leaf() => True/qed()
+        | node(l, r) => Bool/and/both(l == l, r == r, prove(), prove())
+        end";
+    let by_itself = "refl(a) => match a | leaf() => True/qed() | node(_, _) => prove() end";
+
+    for refl in ["refl = reflexive", by_parts] {
+        assert_eq!(run(&source(refl)), b"ok", "{refl}");
+    }
+    let report = error(&source(by_itself));
+    assert!(report.contains("may not terminate"), "{report}");
+}

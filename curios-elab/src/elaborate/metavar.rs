@@ -3,8 +3,8 @@ use {
         insert_implicit_argument, insert_witness_argument, method_call, method_type, reference,
     },
     crate::{
-        Context, Error, Mode, SlotPositions, attempt_witness_goal, equal_to_itself, expect_as,
-        lowered_mention, reduce_with, stuck_on_metavar,
+        Context, Error, LawOf, Mode, SlotPositions, attempt_witness_goal, equal_to_itself,
+        expect_as, lowered_mention, reduce_with, stuck_on_metavar,
     },
     curios_common::Plicity,
     curios_core::{
@@ -285,7 +285,7 @@ pub enum Trivial {
 
 /// The canonical inhabitant of `type_`, when it has exactly one and no argument is needed to build it, or the reflexivity it states.
 ///
-/// **An equality of a term with itself is proved as written**, by `Eql/Lawful`'s `refl` ([`equal_to_itself`]), before the proposition is reduced: `Holds(length(xs) == length(xs))` reads no list, here or in the certifier.
+/// **An equality of a term with itself is proved as written**, by `Eql/Lawful`'s `refl` ([`equal_to_itself`]), before the proposition is reduced: `Holds(length(xs) == length(xs))` reads no list, here or in the certifier. Not by a law of the recursion being elaborated, which may be the very proof under way: [`crate::entail`] asks that one, last.
 ///
 /// **This is not proof search.** The answer is unique, so there is no choice to make, nothing to backtrack over, and no incompleteness to reason about — it is the introduction-side counterpart of the singleton condition `singleton_eliminable` applies to elimination, and of proof irrelevance, which already holds that every inhabitant of a proposition is interchangeable. This rule only says that where exactly one exists and it takes no arguments, the elaborator may write it down.
 ///
@@ -295,7 +295,7 @@ pub enum Trivial {
 ///
 /// **A search beside it, not in it.** Where this answers nothing, [`crate::entail`] may still prove the bound from the facts in scope — a separate, fallible step with its own contract, after which this remains a unique answer or none.
 pub fn trivially_inhabited(context: &mut Context, type_: &Term) -> Result<Trivial, Error> {
-    if let Some(proof) = equal_to_itself(context, type_)? {
+    if let Some(proof) = equal_to_itself(context, type_, LawOf::Another)? {
         return Ok(Trivial::Proof(proof));
     }
     let truth = context.syntax().proof.true_type.qualifier();
