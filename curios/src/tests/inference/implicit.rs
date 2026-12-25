@@ -156,6 +156,66 @@ fn an_undetermined_value_implicit_is_reported_as_undetermined_not_undischarged()
     );
 }
 
+/// The start of a program whose `Reads/read` takes a value of `F(s)`, for an `F` read off the value's type.
+const READS: &str = r#"
+    use /std/{Io, Nat, Str, Bool}
+    use /std/ops/{Monad}
+    concept Reads(F: (Io/Scope) -> Type): Type {
+        read(@s: Io/Scope, f: F(s), n: Nat) -> Io/Within(s, Nat),
+    }
+    struct Tagged(s: Io/Scope, A: Type): Type { value: A }
+    "#;
+
+fn refused_after_reads(probe: &str) -> String {
+    error(&format!("{READS}\n{probe}\n/std/print(\"ok\")"))
+}
+
+#[test]
+fn a_type_applied_to_nothing_is_told_beside_the_constructor_wanted_of_it() {
+    // `F` is read off a type applied to a scope, and neither a numeral's type nor a text's is applied to anything.
+    for (argument, given) in [("5", "Nat"), ("\"x\"", "Str")] {
+        let report = refused_after_reads(&format!(
+            "let probe(s: Io/Scope) -> Io/Within(s, Nat) => Reads/read({argument}, 8);"
+        ));
+        assert!(
+            report.contains(&format!(
+                "uninferred argument\n│  the implicit argument `F` of `Reads/read` was not inferred\n│  given: `{given}`\n│  wanted: `F(s)`\n│  `{given}` is applied to nothing, so it gives no `F`\n│  a witness of `Reads` is wanted at `F`\n│  its type: `(Io/Scope) -> Type`"
+            )),
+            "{report}"
+        );
+    }
+}
+
+#[test]
+fn a_type_applied_to_what_the_constructor_does_not_take_says_which() {
+    let report = refused_after_reads(
+        "let probe(s: Io/Scope, t: Tagged(s, Nat)) -> Io/Within(s, Nat) => Reads/read(t, 8);",
+    );
+    assert!(
+        report.contains(
+            "given: `Tagged(s, Nat)`\n│  wanted: `F(s)`\n│  `Tagged(s, Nat)` is applied to `Nat`, and `F` takes `Io/Scope`"
+        ),
+        "{report}"
+    );
+}
+
+// The two calls ask for one monad, so the two arguments come to one hole, and the report is headed by the call the type was given to: `Monad/pure` was given nothing it could be read off.
+#[test]
+fn a_monad_no_type_gives_is_told_by_the_type_given_for_its_action() {
+    for (argument, given) in [("5", "Nat"), ("\"x\"", "Str")] {
+        let report = refused_after_reads(&format!(
+            "let probe() -> Nat => let _ = Monad/bind({argument}, (x) => Monad/pure(x)); 0;"
+        ));
+        assert!(
+            report.contains("the implicit argument `M` of `Monad/bind` was not inferred")
+                && report.contains(&format!(
+                    "given: `{given}`\n│  wanted: `M(?)`\n│  `{given}` is applied to nothing, so it gives no `M`"
+                )),
+            "{report}"
+        );
+    }
+}
+
 // A literal's hidden field at a value is unification's, as a call's implicit argument is: headed as a field nothing inferred, with how a literal writes it, and never as a bound.
 #[test]
 fn an_undetermined_hidden_field_is_reported_as_an_uninferred_field() {

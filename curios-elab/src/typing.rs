@@ -5,29 +5,29 @@ use {
     super::{
         AwaitId, Beside, Binders, Context, DeadArm, Error, Expectation, HeldConversion, HeldFrames,
         Mode, Opened, Outcome, ParkedChoice, ParkedConversion, ParkedProblem, ParkedWork, Problem,
-        ShapedLiteral, SortReader, Spines, Waiting, Watched, Whose, align, answer_witness, callee,
-        compare_answers, convert_outcome, elaborate, elaborate_func_settle, escaped, hold_spines,
-        mismatch, no_witness_error, numeral_default, obligation_shown, pending, problem_outcome,
-        reduce_forced, reduces_to_false, resolved_for_display, retry_discharge, retry_witness,
-        subsume_outcome, synth_neutral, terms_differ, waits_as_reference, written_intrinsic_former,
-        zonk_solved_term_metas,
+        Reporting, ShapedLiteral, SortReader, Spines, Unfit, Unread, Waiting, Watched, Whose,
+        align, answer_witness, callee, compare_answers, convert_outcome, elaborate,
+        elaborate_func_settle, escaped, hold_spines, mismatch, no_witness_error, numeral_default,
+        obligation_shown, pending, problem_outcome, reduce_forced, reduces_to_false,
+        resolved_for_display, retry_discharge, retry_witness, subsume_outcome, synth_neutral,
+        terms_differ, waits_as_reference, written_intrinsic_former, zonk_solved_term_metas,
     },
     crate::{
-        TupleLiteral, at_one_instance, declared_quality, is_prop_under, key_spelling, sort_of,
-        sort_of_in, tuple_literal,
+        SlotPositions, TupleLiteral, at_one_instance, declared_quality, is_prop_under,
+        key_spelling, method_type, sort_of, sort_of_in, tuple_literal,
     },
     curios_analysis::{
         Invert, RESOLVED_SPELLING_LAYERS, another_case, catch_all_tests, records_case_equation,
         scrutinee_solution, solve_indices, unfold_kept_call, written_as_a_case,
     },
-    curios_common::Plicity,
+    curios_common::{Plicity, Symbol},
     curios_core::{
-        Advance, ArgumentSite, Bound, Build, CalleeId, Enter, Entry, Extent, Free, Func, FuncType,
-        Global, Intrinsic, Keys, Mention, Metavar, MetavarId, MetavarOrigin, MetavarSpine, Names,
-        Quality, ReduceError, Reducer, Sort, Subterm, Telescope, Term, Traverse, Universes, Visit,
-        former_marks,
+        Advance, ArgumentSite, Bound, Build, CalleeId, Enter, Entry, Exhaustion, Extent, Free,
+        Func, FuncType, Global, Intrinsic, Keys, Mention, Metavar, MetavarId, MetavarOrigin,
+        MetavarSpine, Names, Quality, ReduceError, Reducer, Sort, Subterm, Telescope, Term,
+        Traverse, Universes, Visit, former_marks,
     },
-    curios_surface::{Lowered, Node, Transient},
+    curios_surface::{Lowered, Method, Node, Transient, embed},
     curios_tracing::profile,
     std::{
         cell::RefCell,
@@ -1113,6 +1113,7 @@ impl Context<'_> {
 
                 let survivors = self.take_parked();
                 let held = held_to_a_domain(self, &survivors);
+                let mut unread = unread_arguments(self, &survivors);
                 for parked in survivors {
                     let ParkedProblem {
                         work,
@@ -1129,11 +1130,16 @@ impl Context<'_> {
                         continue;
                     }
                     // A conversion or a witness goal held up by a lambda's parameter nothing typed is that parameter's report: the domain stays unsolved, so the program is refused at the binder, by name, and what is surrendered here is never unchecked.
-                    if waited_on(self, &watching, &work)
-                        .keys()
-                        .any(|id| held.contains(id))
-                    {
+                    let waits = waited_on(self, &watching, &work);
+                    if waits.keys().any(|id| held.contains(id)) {
                         continue;
+                    }
+                    // One that waits on an argument a survivor gives a type for, which the argument is not read off, is that argument's report, whichever of the two the drain meets first.
+                    if let Some(at) = unread
+                        .iter()
+                        .position(|(id, _)| waits.contains_key(id) || watching.contains(id))
+                    {
+                        return Err(unread.swap_remove(at).1);
                     }
                     return Err(match work {
                         ParkedWork::Conversion {
@@ -1291,6 +1297,221 @@ fn held_to_a_domain(context: &Context, survivors: &[ParkedProblem]) -> BTreeSet<
             return held;
         }
     }
+}
+
+/// The reports of the implicit arguments that are functions of types and that a survivor gives a type for which they are not read off, each by its argument, in the survivors' order.
+fn unread_arguments(context: &mut Context, survivors: &[ParkedProblem]) -> Vec<(MetavarId, Error)> {
+    survivors
+        .iter()
+        .filter_map(|parked| {
+            let (this, that, slot) = match &parked.work {
+                ParkedWork::Conversion { problem, site } => {
+                    (problem.this.clone(), problem.that.clone(), site.clone())
+                }
+                // A numeral is of the type it would take where nothing said otherwise.
+                ParkedWork::Checking { term, expected, .. } => match &**term {
+                    Node::Transient(Transient::NumLit(literal)) => {
+                        let default = numeral_default(context, [literal]);
+                        (default, expected.type_.clone(), expected.site.clone())
+                    }
+                    _ => return None,
+                },
+                ParkedWork::Witness { .. } | ParkedWork::Discharge { .. } => return None,
+            };
+
+            context.standing_on(&parked.frames, |context| {
+                let (id, error) = unread(context, &this, &that, slot.as_ref(), survivors)?;
+                let error = error
+                    .at_opt(parked.origin.extent())
+                    .in_scope(context.reader_scope());
+
+                Some((id, error))
+            })
+        })
+        .collect()
+}
+
+/// The report of the implicit argument one of `this` and `that` applies, where the other is a type it is not read off ([`Unread`]), headed by the call whose slot `slot` the type was given to: that call's own argument may have been solved to another call's, which was given nothing. Nothing where neither side is such an application or the type fits, or where that cannot be told, and the pair is then reported as any other left open.
+fn unread(
+    context: &mut Context,
+    this: &Term,
+    that: &Term,
+    slot: Option<&ArgumentSite>,
+    survivors: &[ParkedProblem],
+) -> Option<(MetavarId, Error)> {
+    let this = reduce_with(context, &zonk_solved_term_metas(context, this)).ok()?;
+    let that = reduce_with(context, &zonk_solved_term_metas(context, that)).ok()?;
+    let (metavar, arity, wanted, given) =
+        [(&this, &that), (&that, &this)]
+            .into_iter()
+            .find_map(|(wanted, given)| {
+                let Subterm::Apply(apply) = &**wanted else {
+                    return None;
+                };
+                let Subterm::Metavar(metavar) = &*apply.head else {
+                    return None;
+                };
+
+                Some((metavar.clone(), apply.arguments.len(), wanted, given))
+            })?;
+    let MetavarOrigin::Implicit(site) = &metavar.origin else {
+        return None;
+    };
+    if !given.is_type_former(&context.syntax()) {
+        return None;
+    }
+    let arguments = match &**given {
+        Subterm::InductType(family) => family.params.iter().chain(&family.indices).collect(),
+        Subterm::StructType(structure) => structure.params.iter().collect(),
+        Subterm::Intrinsic(
+            Intrinsic::ListType(element) | Intrinsic::BoxType(element) | Intrinsic::IoType(element),
+        ) => vec![element],
+        _ => Vec::new(),
+    };
+    let type_ = context.metavar_type_at(&metavar)?;
+    let count = arguments.len();
+    let unfit = match count.checked_sub(arity) {
+        Some(prefix) => Some(unfit_argument(context, &type_, &arguments[prefix..])?),
+        None => None,
+    };
+
+    let given_to = slot.and_then(|slot| Some((&slot.callee, applied_member(context, slot)?)));
+    let (called, member) = match given_to {
+        Some((called, member)) => (called, Some(member)),
+        None => (&site.callee, site.parameter),
+    };
+    let callee = callee(context, called);
+    let binder = member.map(|name| name.as_str().to_string());
+    let concept = survivors.iter().find_map(|parked| {
+        let ParkedWork::Witness { goal, .. } = &parked.work else {
+            return None;
+        };
+        let goal = zonk_solved_term_metas(context, goal);
+        match &*goal {
+            Subterm::StructType(concept) if metavar_origins(&[&goal]).contains_key(&metavar.id) => {
+                Some(concept.name)
+            }
+            _ => None,
+        }
+    });
+    let told = move |reporting: &mut Reporting, [type_, given, wanted]: [Term; 3], unfit| {
+        let Subterm::Apply(wanted) = &*wanted else {
+            unreachable!("an application of an unsolved metavariable is held as one");
+        };
+        let unread = Unread {
+            given: Box::new(resolved_for_display(reporting, &given).into()),
+            applied: wanted
+                .params()
+                .map(|argument| resolved_for_display(reporting, argument).into())
+                .collect(),
+            unfit,
+            concept,
+        };
+
+        Error::unread_implicit(
+            callee,
+            binder,
+            resolved_for_display(reporting, &type_),
+            unread,
+        )
+    };
+    let error = match &unfit {
+        None => pending(context, [&type_, given, wanted], move |reporting, terms| {
+            told(reporting, terms, Unfit::Short(count))
+        }),
+        Some((argument, domain)) => pending(
+            context,
+            [&type_, given, wanted, argument, domain],
+            move |reporting, [type_, given, wanted, argument, domain]| {
+                let unfit = Unfit::Argument {
+                    argument: Box::new(resolved_for_display(reporting, &argument).into()),
+                    domain: Box::new(resolved_for_display(reporting, &domain).into()),
+                };
+                told(reporting, [type_, given, wanted], unfit)
+            },
+        ),
+    };
+
+    Some((metavar.id, error))
+}
+
+/// The hidden member a callee applies in the type of its slot `slot`, by the name the callee declares it under: `M`, of the first plain slot of `Monad/bind`, which takes an `M(A)`. Nothing where the slot's type is no such application, where the callee's type is not in hand, and where the callee answers a function, since a slot is counted within its own list.
+fn applied_member(context: &mut Context, slot: &ArgumentSite) -> Option<Symbol> {
+    let type_ = match &slot.callee {
+        CalleeId::Function(Mention::Declaration(name)) => context.declared_type(name)?.clone(),
+        CalleeId::Method { concept, field } => {
+            let method = Method {
+                concept: *concept,
+                field: field.clone(),
+            };
+            method_type(context, &method)?
+        }
+        _ => return None,
+    };
+    let Subterm::FuncType(function) = &*type_ else {
+        return None;
+    };
+    if matches!(&**function.telescope.terminal(), Subterm::FuncType(_)) {
+        return None;
+    }
+
+    let mut positions = SlotPositions::default();
+    let mut members = Vec::new();
+    let mut cursor = function.telescope.cursor();
+    while let Some(Entry {
+        mark, hint, domain, ..
+    }) = cursor.entry()
+    {
+        if positions.next(mark) == slot.position && mark == slot.plicity {
+            let Subterm::Apply(apply) = &*domain else {
+                return None;
+            };
+            let Subterm::Var(var) = &*apply.head else {
+                return None;
+            };
+            let head = var.as_free()?;
+
+            return members
+                .into_iter()
+                .find(|(member, _)| member == head)
+                .and_then(|(_, hint)| hint);
+        }
+        let hint = hint.map(Symbol::new);
+        let member = context.fresh(None);
+        cursor.advance(Term::free_var(&member));
+        members.push((member, hint));
+    }
+
+    None
+}
+
+/// The first of `arguments` that is nothing the function `type_` types takes in its place, beside what it takes there: nothing where each may be, one whose check is not decided among them.
+fn unfit_argument(
+    context: &mut Context,
+    type_: &Term,
+    arguments: &[&Term],
+) -> Option<(Term, Term)> {
+    let type_ = reduce_with(context, type_).ok()?;
+    let Subterm::FuncType(function) = &*type_ else {
+        return None;
+    };
+    let mut cursor = function.telescope.cursor();
+    for &argument in arguments {
+        let domain = cursor.entry()?.domain;
+        let mark = context.solution_mark();
+        let checked = context.with_frame(|context| {
+            context.with_oracle(|context| check(context, &embed(argument), domain.clone()))
+        });
+        context.rollback_solutions(mark);
+        context.end_solutions(mark);
+        if let Err(error) = checked {
+            let refused = error.refusal().is_none() && !error.is_undecided();
+            return refused.then(|| (argument.clone(), domain));
+        }
+        cursor.advance(argument.clone());
+    }
+
+    None
 }
 
 /// Render what a surviving conversion goal waits on, the metavariables it watched that are still unsolved and those standing unsolved in its sides behind the solutions landed since, each by what it *is* — the implicit or witness argument it fills, the written goal it stands for — never by its id: an id is elaboration state the reader cannot decode, and two blockers rendering alike decides nothing, for the reason the printer's anonymous-metavariable axis gives. Insertion provenance rides the *occurrence*, not the birth entry, so both sides are scanned for the watched ids; a watched metavariable no occurrence names (solved away from the spelling, or watched through a spine) is an inferred hole.

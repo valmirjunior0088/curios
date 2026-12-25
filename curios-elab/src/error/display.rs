@@ -9,7 +9,7 @@ use {
     super::{
         BinderSite, Callee, CycleNeed, CycleReason, DeadArm, Declined, ErasedSite, Error, Followed,
         GoalReport, Need, Parted, PatternShape, RecordKeyword, Reported, ShapeDiagnosis, TypeGiven,
-        Underivable, Watched, Whose, WrittenLiteral,
+        Underivable, Unfit, Unread, Watched, Whose, WrittenLiteral,
     },
     crate::{Answer, Conclusion, Origin, Refusal, ordinal, premise_label},
     curios_analysis::{
@@ -468,6 +468,43 @@ fn spelled_mention(name: &Mention, spelling: &Spelling) -> String {
     match name {
         Mention::Declaration(declaration) => spelling.symbol(declaration),
         Mention::Local(local) => spelling.label(local),
+    }
+}
+
+impl Unread {
+    /// What was given and what was wanted of it, and why the member, named `binder` where it has a name, is not read off the one.
+    fn say(&self, f: &mut Said, binder: Option<&str>, spelling: &Rc<Spelling>) {
+        let member = binder.unwrap_or("?");
+        let given = Code(self.given.spelled(spelling)).to_string();
+        let applied = self
+            .applied
+            .iter()
+            .map(|argument| argument.spelled(spelling).to_string())
+            .collect::<Vec<_>>()
+            .join(", ");
+        f.stating(format_args!("given: {given}"));
+        f.stating(format_args!("wanted: `{member}({applied})`"));
+        match &self.unfit {
+            Unfit::Short(0) => f.stating(format_args!(
+                "{given} is applied to nothing, so it gives no `{member}`"
+            )),
+            Unfit::Short(count) => f.stating(format_args!(
+                "{given} is applied to {}, and `{member}` takes {}",
+                counted(*count, "argument"),
+                self.applied.len()
+            )),
+            Unfit::Argument { argument, domain } => f.stating(format_args!(
+                "{given} is applied to {}, and `{member}` takes {}",
+                Code(argument.spelled(spelling)),
+                Code(domain.spelled(spelling))
+            )),
+        }
+        if let Some(concept) = &self.concept {
+            f.stating(format_args!(
+                "a witness of `{}` is wanted at `{member}`",
+                spelling.symbol(concept)
+            ));
+        }
     }
 }
 
@@ -2409,8 +2446,13 @@ impl Displayed<'_> {
                 callee,
                 binder,
                 type_,
+                unread,
             } => {
                 let type_ = type_.spelled(spelling);
+                let undetermined = |f: &mut Said, by: &str| match unread {
+                    Some(unread) => unread.say(f, binder.as_deref(), spelling),
+                    None => f.stating(format_args!("no {by} or expected type determined it")),
+                };
                 match callee {
                     // A literal has fields where a call has arguments, written in braces under `@`.
                     Callee::Structure(name) => {
@@ -2420,7 +2462,7 @@ impl Displayed<'_> {
                             "{} was not inferred",
                             callee.slot("hidden field", binder.as_deref(), spelling)
                         ));
-                        f.stating("no field or expected type determined it");
+                        undetermined(f, "field");
                         f.stating(format_args!("its type: {}", Code(&type_)));
                         f.stating(written_hidden(&name, binder.as_deref()));
                     }
@@ -2430,7 +2472,7 @@ impl Displayed<'_> {
                             "{} was not inferred",
                             callee.slot("implicit argument", binder.as_deref(), spelling)
                         ));
-                        f.stating("no argument or expected type determined it");
+                        undetermined(f, "argument");
                         f.stating(format_args!("its type: {}", Code(&type_)));
                         f.stating(format_args!(
                             "supply it explicitly, `{}(@...)`",
@@ -2444,7 +2486,7 @@ impl Displayed<'_> {
                             "{} was not inferred",
                             callee.slot("implicit argument", binder.as_deref(), spelling)
                         ));
-                        f.stating("no argument or expected type determined it");
+                        undetermined(f, "argument");
                         f.stating(format_args!("its type: {}", Code(&type_)));
                         f.stating("an operator takes no written arguments");
                         f.stating(format_args!(
@@ -2462,7 +2504,7 @@ impl Displayed<'_> {
                             "{} was not inferred",
                             callee.slot(noun, binder.as_deref(), spelling)
                         ));
-                        f.stating("no argument or expected type determined it");
+                        undetermined(f, "argument");
                         f.stating(format_args!("its type: {}", Code(&type_)));
                         match callee {
                             Callee::Witness { .. } => witness_never_called(f),

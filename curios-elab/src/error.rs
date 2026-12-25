@@ -19,7 +19,7 @@ use {
         Anchors, DisplayNames, FaithfulUniverse, Hiding, Islands, Lowered, Minted, ReaderNames,
         ReaderPosition, Rename, Spellable, Spelled, Spelling, Spellings, build_rename, embed,
     },
-    std::{cell::OnceCell, fmt, mem, rc::Rc},
+    std::{cell::OnceCell, fmt, iter, mem, rc::Rc},
 };
 
 /// A term a report shows: the term as elaboration holds it, and what it is written as where the report's reader stands, once the report is settled (`Error::settled`). A report that is not settled shows the term as it is held.
@@ -677,6 +677,55 @@ pub struct FunctionTyped {
     pub position: usize,
 }
 
+/// A type given where a hidden member that is a function of types was wanted applied, `Nat` where `F(s)` was. Such a member is read off a type applied to arguments its own type takes, and `given` is none.
+#[derive(Debug, Clone)]
+pub struct Unread {
+    pub given: Box<Reported>,
+    /// What the member was wanted applied to.
+    pub applied: Vec<Reported>,
+    pub unfit: Unfit,
+    /// The concept a witness is wanted of at the member, where one is.
+    pub concept: Option<Global>,
+}
+
+impl Unread {
+    /// Its terms, in the order its message shows them.
+    fn terms(&self) -> impl Iterator<Item = &Reported> {
+        let unfit = match &self.unfit {
+            Unfit::Short(_) => None,
+            Unfit::Argument { argument, domain } => Some([&**argument, &**domain]),
+        };
+
+        iter::once(&*self.given)
+            .chain(&self.applied)
+            .chain(unfit.into_iter().flatten())
+    }
+
+    /// [`Unread::terms`], to be written over.
+    fn terms_mut(&mut self) -> impl Iterator<Item = &mut Reported> {
+        let unfit = match &mut self.unfit {
+            Unfit::Short(_) => None,
+            Unfit::Argument { argument, domain } => Some([&mut **argument, &mut **domain]),
+        };
+
+        iter::once(&mut *self.given)
+            .chain(&mut self.applied)
+            .chain(unfit.into_iter().flatten())
+    }
+}
+
+/// Why a hidden member that is a function of types is not read off a type.
+#[derive(Debug, Clone)]
+pub enum Unfit {
+    /// The type is applied to this many arguments, fewer than the member takes.
+    Short(usize),
+    /// An argument the type is applied to is nothing the member takes there.
+    Argument {
+        argument: Box<Reported>,
+        domain: Box<Reported>,
+    },
+}
+
 /// Who an inserted argument was inserted for, as a report names it.
 ///
 /// Provenance travels as a [`CalleeId`] — a function's identity, a constructor's declaration and tag, an operator, or an anonymous witness — and is read into one of these where a report is built (by `resolve`'s `callee`), so no report spells a name a program cannot write or advises a call a program cannot make.
@@ -1024,9 +1073,18 @@ macro_rules! parts {
             Self::UninferredImplicit {
                 callee,
                 binder: _,
-                type_: shown,
+                type_,
+                unread,
+            } => {
+                $visit(Part::Callee(callee));
+                if let Some(unread) = unread {
+                    for term in unread.$terms() {
+                        $visit(Part::Term(term));
+                    }
+                }
+                $visit(Part::Term(type_));
             }
-            | Self::ImplicitAtOtherSort {
+            Self::ImplicitAtOtherSort {
                 callee,
                 binder: _,
                 given: shown,
@@ -1826,6 +1884,8 @@ pub enum Error {
         callee: Callee,
         binder: Option<String>,
         type_: Box<Reported>,
+        /// The type given where the member, a function of types, was wanted applied, where one was.
+        unread: Option<Box<Unread>>,
     },
     /// An argument handed where an implicit argument declared at the other sort is still open: a proof where the implicit is declared at `Type`, which is where `proposition`, and a value of a type where it is declared at `Prop`. `given`, the argument's type, is the one candidate the argument offers the implicit, and neither sort admits what stands at the other, so the implicit stays unsolved and the argument's own mismatch would show it as `?`.
     ImplicitAtOtherSort {
@@ -2863,6 +2923,22 @@ impl Error {
             callee,
             binder,
             type_: Box::new(type_.into()),
+            unread: None,
+        }
+    }
+
+    /// [`Error::uninferred_implicit`], of a member a type was given for that it is not read off.
+    pub fn unread_implicit(
+        callee: Callee,
+        binder: Option<String>,
+        type_: Term,
+        unread: Unread,
+    ) -> Self {
+        Self::UninferredImplicit {
+            callee,
+            binder,
+            type_: Box::new(type_.into()),
+            unread: Some(Box::new(unread)),
         }
     }
 
