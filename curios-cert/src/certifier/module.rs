@@ -251,9 +251,6 @@ fn check_group(
     }
     // A group carries no universe context of its own, so there is nothing to decide here and nothing to assume: its members' level and quality parameters are the enclosing declaration's, whose context `certify_definitions` decided closed and satisfiable before this walk assumed it, and whose sorts `at_every_sort` judges this group at every assignment of.
     certifier.scoped(|certifier| {
-        // Typed as written, so a `let` around the group is a local at its stated type, as it is anywhere else, and what the group's own record, its descent, its members' values and its refusals read of it is read by value.
-        let read = group.map_members(|member| certifier.by_value(member));
-
         // Signatures first, then whether the recursion ends, then bodies, and no member is read by value before that is found.
         //
         // A member's *type* may name the group: in `T(n : Nat) -> Type …` beside `val : T(2)`, a sibling computes `val`'s type. [`RecGroup::member_type`] hands that type back opened over the group's own folded spelling, so inferring its sort unfolds `T`, walks back into the group, and re-enters this very check without bound — aborting the process rather than refusing a term. Opened over the assumptions minted here instead, `T` is opaque and `T(2)` is a stuck neutral whose type is `Type`, which is all a sort check needs. Each member is assumed at its type so opened, and its body is checked at it.
@@ -288,8 +285,8 @@ fn check_group(
         }
 
         // The bodies are where the group's calls are: each one the walk types is recorded, graded under the arms around it, against the parameters the body's leading lambdas bind (see `certifier::calls`).
-        certifier.open_group(&read, &names);
-        let ends = group_totality(certifier, &read)?.is_total();
+        certifier.open_group(group, &names);
+        let ends = group_totality(certifier, group)?.is_total();
         if ends {
             certifier.open_recursion(recursion, universes);
             certifier.read_members((0..named.length()).map(|index| named.name(index)).collect());
@@ -301,10 +298,6 @@ fn check_group(
                         .is_some_and(|leaf| names.iter().any(|name| leaf.mentions_free(name)))
                 })
             };
-            let types = read
-                .iter()
-                .map(|member| member.type_.open(&refs))
-                .collect::<Vec<_>>();
             for (index, type_) in types.iter().enumerate() {
                 if yields_a_sort_where(certifier, type_, &names_a_member)? {
                     // Named as the rest of the certifier spells the member.
