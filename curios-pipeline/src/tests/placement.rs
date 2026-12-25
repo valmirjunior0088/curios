@@ -378,6 +378,33 @@ fn a_duplicate_witness_notes_the_one_that_stood_first() {
     assert!(noted_above(source));
 }
 
+/// Two witnesses written in the same words are two declarations: the second is refused where it stands, and the first is named above it.
+#[test]
+fn a_duplicate_witness_in_the_same_words_notes_the_one_that_stood_first() {
+    let source = r#"
+        use /std/{Nat, Str}
+
+        concept Tag(A: Type): pub Type {
+            tag(A) -> Str,
+        }
+
+        satisfy Tag(Nat) {
+            tag(n) => "a",
+        }
+
+        satisfy Tag(Nat) {
+            tag(n) => "a",
+        }
+
+        /std/print("x")
+    "#;
+    assert_eq!(
+        noted(source),
+        [note("Tag(Nat)", "the other witness is declared here")]
+    );
+    assert!(noted_above(source));
+}
+
 #[test]
 fn a_sort_decided_twice_notes_the_term_that_decided_it_first() {
     let source = r#"

@@ -144,3 +144,42 @@ fn texts_are_stored_a_source_at_a_time() {
         );
     }
 }
+
+/// Two unnamed declarations of one source written in the same words are two texts, each resolved to where it stands, and to where it stands in a later source once that one is recorded over it.
+#[test]
+fn two_texts_written_in_the_same_words_are_told_apart() {
+    let unnamed = Anchor::of(Anchored::Unnamed(Qualifier::from(["shapes"])));
+    let written = "satisfy Show(Nat) = one;";
+    let alike = |source: &Arc<Source>| {
+        let second = source
+            .text()
+            .rfind(written)
+            .expect("the fixture writes the text twice");
+
+        [
+            span_of(source, written),
+            Span::new(source.clone(), second, second + written.len()),
+        ]
+    };
+    let mut anchors = Anchors::default();
+
+    for source in [
+        Source::inline("satisfy Show(Nat) = one;\nsatisfy Show(Nat) = one;\n"),
+        Source::inline("let first = 1;\nsatisfy Show(Nat) = one;\nsatisfy Show(Nat) = one;\n"),
+    ] {
+        let extents = alike(&source).map(|span| {
+            anchors
+                .site(unnamed, &span)
+                .extent(&span)
+                .expect("a text holds itself")
+        });
+        let resolved = extents.map(|extent| {
+            anchors
+                .resolve(&extent)
+                .expect("the text is recorded")
+                .start
+        });
+
+        assert_eq!(resolved, alike(&source).map(|span| span.start));
+    }
+}

@@ -20,7 +20,7 @@ use {
     },
 };
 
-/// The stamp of one text of an anchor. A function of the text alone, and compared with the stamps of the same anchor's texts and no other, which is why thirty-two bits do: every position holds one, and a stamp that met another's by chance would place a term kept past its text inside its own declaration.
+/// The stamp of one text of an anchor, where no other text of its source holds it ([`Anchors::site`]). A function of the text alone, and compared with the stamps of the same anchor's texts and no other, which is why thirty-two bits do: every position holds one, and a stamp that met another's by chance would place a term kept past its text inside its own declaration.
 fn stamp(text: &str) -> u32 {
     let mut hasher = DefaultHasher::new();
     text.hash(&mut hasher);
@@ -299,8 +299,17 @@ impl Anchors {
     }
 
     /// Record that `span` covers a text of `anchor`, and hand back that text as a lowering takes extents within it. A text recorded again lies where it was recorded last.
+    ///
+    /// **Two texts of one source are two**, though they are written in the same words, as two witnesses of a module may be until the second is refused, or their stamps meet by chance: the one recorded later takes the next stamp free. A text of another source under the same stamp is this one, as an earlier lowering recorded it.
     pub fn site(&mut self, anchor: Anchor, span: &Span) -> Within {
-        let stamp = stamp(&span.source.text()[span.start..span.end]);
+        let mut stamp = stamp(&span.source.text()[span.start..span.end]);
+        while self
+            .texts
+            .get(&(anchor, stamp))
+            .is_some_and(|held| Arc::ptr_eq(&held.source, &span.source) && held.start != span.start)
+        {
+            stamp = stamp.wrapping_add(1);
+        }
         let sited = Sited {
             source: span.source.clone(),
             start: span.start,
