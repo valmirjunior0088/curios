@@ -60,6 +60,14 @@ let T(_u: {}) -> Type => Held(loop(0), same(loop(0)));
 
 The first is accepted and the second is refused, "a proof in `T` reaches `loop`".
 
+And the type a `let` is given decides it by when it is known. Over the same `same` and `let spin(@A: Type, use Number(A), k: Nat) -> A => spin(k);`:
+
+```crs
+let kept(n: Nat) -> Nat => match n | 0 => 1 | _ => let e = spin(n); let _: Eq()(e, e) = same(e); 2 end;
+```
+
+is refused, "a proof in `kept` reaches `spin`", by the elaborator alone, which asks whether `e` is computed before the line below it has given `e` its type. Controls: with `let e: Nat = spin(n);` it is accepted, and unannotated where `spin` ends.
+
 **6. A proof found over a library function.**
 
 ```crs
