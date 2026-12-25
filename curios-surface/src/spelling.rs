@@ -646,7 +646,7 @@ pub fn build_rename<T: Printable>(names: &DisplayNames<T>, spelling: &Spelling) 
     let mut tuple_labels = BTreeMap::<DisplayKey, BTreeSet<DisplayKey>>::new();
     for term in &names.terms {
         let mint = Minting::recording();
-        print_minting(term.clone(), &spelling, &mint);
+        term.clone().printer(&spelling, &mint);
         let recorded = mint
             .recorded
             .expect("a recording mint records")
@@ -859,7 +859,7 @@ impl Minting {
             .set(RENDER_FLOOR.max(RENDER_PER_NODE.saturating_mul(nodes)));
     }
 
-    /// Allow a render of `terms` together their child documents, as [`Minting::allow`] allows one term's.
+    /// Allow a render of `terms` together their child documents, as `Minting::allow` allows one term's.
     pub fn allow_all<T: Printable>(&self, terms: &[T]) {
         let nodes = terms
             .iter()
@@ -1855,13 +1855,15 @@ pub fn is_literal_one<T: IntrinsicOperand>(term: &T) -> bool {
 }
 
 fn print_core<T: Printable>(term: T, spelling: &Rc<Spelling>) -> Printer {
-    print_minting(term, spelling, &Minting::default())
+    term.printer(spelling, &Minting::default())
 }
 
 /// [`print_core`] under `mint`: a fresh one for a render, a recording one for [`build_rename`]'s dry run — which is allowed what the render is, so the two elide at the same subterms and open the same binders in the same order.
 ///
 /// Written whole, a render builds Curios/Core's own tree, and its dry run the shown tree, which alone holds a binder's label before the rename the dry run is for.
-fn print_minting<T: Printable>(term: T, spelling: &Rc<Spelling>, mint: &Minting) -> Printer {
+///
+/// Asked of a term by [`Printable::printer`] and by nothing else.
+pub fn print_minting<T: Printable>(term: T, spelling: &Rc<Spelling>, mint: &Minting) -> Printer {
     if spelling.writes_whole() && mint.recorded.is_none() {
         mint.allow(&term);
         return print_core_term(

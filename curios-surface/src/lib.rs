@@ -79,9 +79,9 @@ mod spelling;
 use spelling::*;
 pub use spelling::{
     DisplayNames, Faithful, FaithfulUniverse, FormScope, IntrinsicForm, IntrinsicOperand,
-    LiteralEntry, ReaderNames, ReaderPosition, Rename, Shorten, Spellable, Spelled, Spelling,
-    build_rename, carrier_former, display_names, intrinsic_call, intrinsic_form, intrinsic_former,
-    intrinsic_global,
+    LiteralEntry, Minting, ReaderNames, ReaderPosition, Rename, Shorten, Spellable, Spelled,
+    Spelling, build_rename, carrier_former, display_names, intrinsic_call, intrinsic_form,
+    intrinsic_former, intrinsic_global,
 };
 
 mod core_text;

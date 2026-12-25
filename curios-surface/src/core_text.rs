@@ -60,8 +60,13 @@ mod tuple;
 use tuple::*;
 
 use {
-    crate::{IntrinsicOperand, Lowered, Node, Rendered, Transient, embed},
+    crate::{
+        IntrinsicOperand, Lowered, Minting, Node, Rendered, Spelling, Transient, embed,
+        print_minting,
+    },
     curios_core::{Build, Free, Subterm, Term},
+    curios_print::Printer,
+    std::rc::Rc,
 };
 
 /// A term a print writes: Core's, or the lowered one. One writer writes both, each node by the form of its shape, so a Core term is written as the term it is, no copy made of it, and a lowered term beside it, a form only lowering writes where the tree written is a shown one.
@@ -86,6 +91,11 @@ pub trait Printable: Build + IntrinsicOperand {
 
     /// The Core term `term` as this term.
     fn of_core(term: &Term) -> Self;
+
+    /// This term as a render under `spelling` lays it out, the binders it opens labelled by `mint`, as `print_minting` does.
+    ///
+    /// **A function of each term's own, so the printer is compiled here alone.** What shows a term is generic over it, and is compiled in the crate that shows one: calling the printer there would compile it whole again there, for each term and each dialect.
+    fn printer(self, spelling: &Rc<Spelling>, mint: &Minting) -> Printer;
 }
 
 impl Printable for Term {
@@ -115,6 +125,10 @@ impl Printable for Term {
 
     fn of_core(term: &Term) -> Self {
         term.clone()
+    }
+
+    fn printer(self, spelling: &Rc<Spelling>, mint: &Minting) -> Printer {
+        print_minting(self, spelling, mint)
     }
 }
 
@@ -148,6 +162,10 @@ impl Printable for Lowered {
 
     fn of_core(term: &Term) -> Self {
         embed(term)
+    }
+
+    fn printer(self, spelling: &Rc<Spelling>, mint: &Minting) -> Printer {
+        print_minting(self, spelling, mint)
     }
 }
 
