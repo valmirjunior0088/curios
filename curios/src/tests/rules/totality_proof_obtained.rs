@@ -1159,3 +1159,44 @@ fn a_law_the_prover_answers_by_the_witness_that_states_it_is_refused() {
         });
     }
 }
+
+/// A proof that goes round is told at the call that goes round. `law` descends and `reflexive` hands the witness its own argument back, both through the one witness, so both reach what may not end, and it is `reflexive` its reader can mend.
+#[test]
+fn a_circle_is_told_at_the_member_that_goes_round() {
+    let report = error(
+        r#"
+        use /std/{Bool, Eq, prove}
+        use /std/Bool/{Holds}
+        use /std/ops/{Eql}
+
+        induct Tree: pub Type | leaf() | node(Tree, Tree) end
+        let same(a: Tree, b: Tree) -> Bool =>
+            match a
+            | leaf() => match b | leaf() => true | node(_, _) => false end
+            | node(l, r) => match b | leaf() => false | node(s, u) => same(l, s) && same(r, u) end
+            end;
+        satisfy Eql(Tree) { eql = same }
+        let reflexive(a: Tree) -> Holds(a == a) => Eql/Lawful/refl(a);
+        let law(a: Tree, b: Tree, h: Holds(a == b)) -> Eq()(a, b) =>
+            match a
+            | leaf() => match b | leaf() => Eq/refl() | node(_, _) => match h end end
+            | node(l, r) =>
+                match b
+                | leaf() => match h end
+                | node(s, u) =>
+                    let e: Eq()(l, s) = prove();
+                    let f: Eq()(r, u) = prove();
+                    match e | refl() => match f | refl() => Eq/refl() end end
+                end
+            end;
+        satisfy Eql/Lawful(Tree) { eq = law, refl = reflexive }
+
+        /std/print("ok")
+        "#,
+    );
+
+    assert!(
+        report.contains("may not terminate") && report.contains("a proof in `reflexive`"),
+        "{report}"
+    );
+}

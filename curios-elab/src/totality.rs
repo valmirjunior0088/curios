@@ -295,7 +295,7 @@ fn written_at(definition: &Definition, name: &Global) -> Option<Extent> {
     }
 }
 
-/// Every way the given positions fail to be total, with the site of each and where it was written, for a position that kept one.
+/// Every way the given positions fail to be total: each definition one reaches that is not, beside the position's place in `positions`.
 ///
 /// A position fails where it reaches a definition whose verdict the obligation `reaches` holds to be a fault. A verdict is a closure already ([`classify_totality`]), so what a position reaches through a total definition is total, and the definitions it reaches are all there is to ask: a type's, the ones it names; a proof's, the ones it reaches as the checkers reduce it ([`reached_as_reduced`]), read so only where the proof names one.
 fn faults(
@@ -303,15 +303,14 @@ fn faults(
     positions: &[Position],
     erased: Erased,
     reaches: &dyn Fn(&Global, Totality) -> bool,
-) -> Result<Vec<(ErasedSite, Global, Option<Extent>)>, Error> {
+) -> Result<Vec<(Global, usize)>, Error> {
     sample!("totality::faults_positions", positions.len());
-    let mut faults = Vec::new();
     let held = |context: &Context, name: &Global| {
         context
             .definition_totality(name)
             .is_some_and(|totality| reaches(name, totality))
     };
-    // Each definition at the position that first reaches it, in the order the positions reach them.
+    // In the order the positions reach them: a definition a type names at the position that first names it, and one a proof reaches at each that reaches it, since which of them is told is [`report`]'s to choose.
     let mut named = Vec::<(Global, usize)>::new();
     for (index, position) in positions.iter().enumerate() {
         match erased {
@@ -332,24 +331,26 @@ fn faults(
                 {
                     continue;
                 }
-                if let Some(kept) = reached_as_reduced(context, &position.term, &held)?
-                    && !named.iter().any(|(seen, _)| *seen == kept)
-                {
+                if let Some(kept) = reached_as_reduced(context, &position.term, &held)? {
                     named.push((kept, index));
                 }
             }
         }
     }
 
-    for (name, index) in named {
-        let position = &positions[index];
-        faults.push((
-            ErasedSite::clone(&position.site),
-            name,
-            occurrence(&position.term, &name),
-        ));
-    }
-    Ok(faults)
+    Ok(named)
+}
+
+/// Whether `position`, which reaches `name`, is a call of the circle `name` is not known to terminate for, by the place the walk that found the circle read the call at.
+fn goes_round(context: &Context, name: &Global, position: &Term) -> bool {
+    let Some(Cause::Diverges(Undescended::Circuit(circuit))) = context.definition_cause(name)
+    else {
+        return false;
+    };
+
+    position
+        .extent()
+        .is_some_and(|at| circuit.calls.iter().any(|call| call.at == Some(at)))
 }
 
 /// Every term either erased-half obligation has zonked, shared across both of them and across both the types they test and the terms they keep.
@@ -591,19 +592,24 @@ fn checked_proof_positions(
     Ok(positions)
 }
 
+/// The refusal of the first position that fails, or of the first that is a call of the circle its definition goes round ([`goes_round`]): each member of a recursion that does not descend reaches the others, so a member that descends fails as the one that does not, and the call that goes round is what its reader can mend.
 fn report(
     context: &mut Context,
     positions: &[Position],
     erased: Erased,
     reaches: &dyn Fn(&Global, Totality) -> bool,
 ) -> Result<(), Error> {
-    match faults(context, positions, erased, reaches)?
-        .into_iter()
-        .next()
-    {
-        None => Ok(()),
-        Some((site, name, extent)) => Err(reaching(context, erased, site, name).at_opt(extent)),
-    }
+    let faults = faults(context, positions, erased, reaches)?;
+    let round = faults
+        .iter()
+        .find(|(name, index)| goes_round(context, name, &positions[*index].term));
+    let Some((name, index)) = round.or_else(|| faults.first()) else {
+        return Ok(());
+    };
+    let position = &positions[*index];
+    let site = ErasedSite::clone(&position.site);
+
+    Err(reaching(context, erased, site, *name).at_opt(occurrence(&position.term, name)))
 }
 
 /// A recursive group while it elaborates, a lone witness that may resolve through its own entry a group of one: each member's name is defined as its slot, which stands for nothing until every body is elaborated and, where the group descends, reads through from there on ([`Context::is_withheld_rec_slot`]). A signature or a body reads a member by waiting on its slot, so what a member is worth to its own group follows whether the group descends, never the order its members are written in, and no reduction unfolds a member that may not terminate. The certifier holds the group to the same one answer (`curios-cert`'s `check_group`).
