@@ -2,9 +2,9 @@ use {
     crate::*,
     curios_common::{Qualifier, test_support::*},
     curios_core::{
-        Anchor, Anchored, Build, Cost, Definition, DefinitionKind, Definitions, Extent, Free,
-        Global, Intrinsic, Item, MetavarId, Nat, Subterm, Term, Tuple, UniverseContext,
-        test_support::*,
+        Anchor, Anchored, Apply, Bound, Build, Cost, Definition, DefinitionKind, Definitions,
+        Extent, Free, Global, Intrinsic, Item, MetavarId, Nat, Subterm, Term, Tuple,
+        UniverseContext, test_support::*,
     },
 };
 
@@ -294,4 +294,35 @@ fn a_budget_spent_under_a_binder_is_reported_over_a_term_that_prints() {
         function,
         "the report names the function, which holds no loose index"
     );
+}
+
+/// A solution that holds the next metavariable twice, as the arguments of one call, is materialized once a link: sixty links whose tree doubles at each are past anything a walk of the tree finishes. The result stays a graph, both arguments of its root one node.
+#[test]
+fn materializes_a_chain_of_solutions_once_a_link() {
+    const LINKS: usize = 60;
+    let mut context = context();
+    let twice = Term::free_var(&context.fresh(Some("twice")));
+
+    for link in 0..=LINKS {
+        context.birth_metavar(MetavarId(link), Vec::new(), nat());
+    }
+    for link in 0..LINKS {
+        let next = Term::hole(link + 1);
+        context.solve_metavar(
+            MetavarId(link),
+            Term::apply(twice.clone(), [next.clone(), next]),
+        );
+    }
+    context.solve_metavar(MetavarId(LINKS), nat_lit(1));
+
+    let zonked = zonk_solved_term_metas(&context, &Term::hole(0));
+
+    assert!(!zonked.has_metavar());
+    let Subterm::Apply(Apply { arguments, .. }) = &*zonked else {
+        panic!("the first link is a call: {zonked:?}");
+    };
+    assert!(std::ptr::eq::<Subterm>(
+        &*arguments[0].term,
+        &*arguments[1].term
+    ));
 }

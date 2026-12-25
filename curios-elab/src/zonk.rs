@@ -720,6 +720,9 @@ pub fn zonk_solved_term_metas<B: Bound>(context: &Context, value: &B) -> B {
         let rewrite_solutions = Rc::clone(&solutions);
         let rewrite_active = Rc::clone(&active);
         // Memoized on node identity, so a graph is materialized once per node and stays a graph: the candidates `convert`'s solver materializes are reducts, whose trees can be exponential in their depth, and unmemoized this walk would pay the tree. The memo is sound because the hook answers from the node alone within one visit: it reads no depth, and the active set it consults is the same at every call, since each nested materialization restores it before returning. The memo is one walk's: a solution and each element of a spine are materialized by walks of their own, so a spine that held a term, where `Term::substitute` leaves it a bare variable, would be walked once for each path to it.
+        //
+        // What an occurrence comes to is kept here, on the same ground: the walk keeps what it rebuilds and not what the hook answers for an argument of a call, so an argument held twice was materialized twice, and so was each its solution holds twice.
+        let mut answered = NodeMemo::default();
         let mut visit = Visit::rewriting_shared(Box::new(move |_, term| {
             // A subterm that holds no metavariable materializes to itself, and is handed back unwalked: a body closed over a lambda that still holds one metavariable deep inside costs the path to it, where each enclosing close would otherwise walk all of it again.
             if !term.has_metavar() {
@@ -740,6 +743,9 @@ pub fn zonk_solved_term_metas<B: Bound>(context: &Context, value: &B) -> B {
                 labels.len(),
                 "a solved metavariable's occurrence carries its full spine"
             );
+            if let Some(known) = answered.get(term) {
+                return Some(known);
+            }
             if !rewrite_active.borrow_mut().insert(*id) {
                 return None;
             }
@@ -749,31 +755,34 @@ pub fn zonk_solved_term_metas<B: Bound>(context: &Context, value: &B) -> B {
                 Rc::clone(&rewrite_active),
             );
             // A solution that names no binder is the occurrence as it stands, its spine unread, as the strict zonk takes one; and so is one read through an identity spine, which reads every binder as itself.
-            if spine.is_identity() || !resolved.has_local_free() && resolved.reach() == 0 {
-                rewrite_active.borrow_mut().remove(id);
-                return Some(match term.extent() {
-                    Some(extent) => resolved.with_extent(extent),
-                    None => resolved,
-                });
-            }
-            let spine = spine
-                .iter()
-                .map(|term| {
-                    materialize(
-                        term,
-                        Rc::clone(&rewrite_solutions),
-                        Rc::clone(&rewrite_active),
-                    )
-                })
-                .collect::<Vec<_>>();
+            let zonked =
+                match spine.is_identity() || !resolved.has_local_free() && resolved.reach() == 0 {
+                    true => resolved,
+                    false => {
+                        let spine = spine
+                            .iter()
+                            .map(|term| {
+                                materialize(
+                                    term,
+                                    Rc::clone(&rewrite_solutions),
+                                    Rc::clone(&rewrite_active),
+                                )
+                            })
+                            .collect::<Vec<_>>();
+                        let labels = labels.iter().map(|(name, _)| name).collect::<Vec<_>>();
+                        let spine = spine.iter().collect::<Vec<_>>();
+
+                        resolved.capture(&labels).instantiate(&spine)
+                    }
+                };
             rewrite_active.borrow_mut().remove(id);
-            let labels = labels.iter().map(|(name, _)| name).collect::<Vec<_>>();
-            let spine = spine.iter().collect::<Vec<_>>();
-            let zonked = resolved.capture(&labels).instantiate(&spine);
-            Some(match term.extent() {
+            let placed = match term.extent() {
                 Some(extent) => zonked.with_extent(extent),
                 None => zonked,
-            })
+            };
+            answered.put(term, placed.clone());
+
+            Some(placed)
         }));
         value.traverse(&mut visit)
     }
