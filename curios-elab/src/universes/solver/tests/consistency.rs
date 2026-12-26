@@ -179,6 +179,46 @@ fn a_written_type_origin_survives_into_an_inconsistency_path() {
     ));
 }
 
+// Two levels held one are one level under whichever name the solver kept, so a conflict is told by the one its constraint was raised over, on whichever side of the equation that stood, and not by the other, which only equals it.
+#[test]
+fn an_inconsistency_path_names_the_level_its_constraint_was_raised_over() {
+    let written = |local: bool| {
+        UniverseConstraintOrigin::Written(WrittenSort {
+            extent: None,
+            form: SortForm::Type,
+            local,
+        })
+    };
+    for raised_first in [true, false] {
+        let mut solver = UniverseSolver::new(0);
+        let raised = Level::meta(solver.fresh(UniverseRole::Flexible, Some(written(true))));
+        let equal = Level::meta(solver.fresh(UniverseRole::Flexible, Some(written(false))));
+        let (left, right) = match raised_first {
+            true => (raised.clone(), equal),
+            false => (equal, raised.clone()),
+        };
+        solver
+            .add_eq(left, right, UniverseConstraintOrigin::Converted)
+            .unwrap();
+        solver
+            .add_leq(
+                raised.clone().succ().unwrap(),
+                raised,
+                UniverseConstraintOrigin::Converted,
+            )
+            .unwrap();
+        let error = solver.check_consistent().unwrap_err();
+
+        let UniverseError::Inconsistency { path, .. } = &error else {
+            panic!("raised first: {raised_first}: {error:?}");
+        };
+        assert!(
+            path.contains(&written(true)) && !path.contains(&written(false)),
+            "raised first: {raised_first}: {path:?}"
+        );
+    }
+}
+
 #[test]
 fn solver_rejects_cycles_hidden_behind_right_hand_maxima() {
     let mut solver = UniverseSolver::new(0);

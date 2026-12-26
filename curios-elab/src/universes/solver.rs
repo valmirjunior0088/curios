@@ -685,11 +685,13 @@ impl UniverseSolver {
     /// What decides consistency is what needs a *verdict* rather than a diagnostic: the speculative commit in `close_stalled_components`, and the declaration-boundary checks in `finalize` and `solve_flexible_in`. An inconsistent set can therefore exist between an insertion and the next of those, which is the price — the boundary refuses the declaration either way, and `curios-cert` decides every context it assumes independently.
     pub fn add_constraint(
         &mut self,
-        mut constraint: UniverseConstraint,
+        raised: UniverseConstraint,
         origin: UniverseConstraintOrigin,
     ) -> Result<Constrained, UniverseError> {
-        constraint.lower = self.zonk(&constraint.lower)?;
-        constraint.upper = self.zonk(&constraint.upper)?;
+        let constraint = UniverseConstraint {
+            lower: self.zonk(&raised.lower)?,
+            upper: self.zonk(&raised.upper)?,
+        };
         if constraint.lower.structurally_leq(&constraint.upper) {
             return Ok(Constrained::Held);
         }
@@ -704,7 +706,8 @@ impl UniverseSolver {
                 })
             };
         }
-        self.constraints.push(constraint, origin);
+        let over = raised.lower.metas().chain(raised.upper.metas()).collect();
+        self.constraints.push(constraint, origin, over);
         Ok(Constrained::Recorded)
     }
 
@@ -1702,35 +1705,30 @@ impl UniverseSolver {
         kept
     }
 
-    /// Word a conflict: the constraint of it raised last as what is required, and as where it was required, the origins of every constraint in it and of every level they name.
+    /// Word a conflict: the constraint of it raised last as what is required, and as where it was required, the origins of every constraint in it and of every level each was raised over.
     fn inconsistency(&self, conflict: &[usize]) -> UniverseError {
-        let constraint = |index: usize| {
-            self.constraints
-                .get(index)
-                .expect("a conflict names constraints the store holds")
-        };
         let mut origins = conflict
             .iter()
             .filter_map(|index| self.constraints.origin(*index).cloned())
             .collect::<Vec<_>>();
-        for index in conflict.iter().copied() {
-            for meta in constraint(index)
-                .lower
-                .metas()
-                .chain(constraint(index).upper.metas())
+        for meta in conflict
+            .iter()
+            .filter_map(|index| self.constraints.over(*index))
+            .flatten()
+        {
+            if let Some(origin) = self.origin(*meta)
+                && !origins.contains(origin)
             {
-                if let Some(origin) = self.origin(meta)
-                    && !origins.contains(origin)
-                {
-                    origins.push(origin.clone());
-                }
+                origins.push(origin.clone());
             }
         }
-        let witness = constraint(
-            *conflict
-                .last()
-                .expect("a store with no model holds a constraint"),
-        );
+        let last = conflict
+            .last()
+            .expect("a store with no model holds a constraint");
+        let witness = self
+            .constraints
+            .get(*last)
+            .expect("a conflict names constraints the store holds");
 
         UniverseError::Inconsistency {
             lower: witness.lower.clone(),

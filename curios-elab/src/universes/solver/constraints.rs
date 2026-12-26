@@ -8,7 +8,7 @@
 //!
 //! That journal is recorded only while a speculative scope is open. A scope that succeeds commits, and once none is live the pre-images are unreachable — nothing can name a state before them — so they are neither kept nor, at depth zero, ever taken. Recording them unconditionally would make a declaration's peak footprint superlinear: a substitution *widens* the constraints it lands in, so an unconditional journal keeps every intermediate width of every constraint it ever rewrote.
 //!
-//! **Each constraint is held beside where it was raised.** A scheme stores its constraints as their inequalities alone ([`UniverseConstraint`]), so where one was raised, what a conflict's report reads, is this store's alone: one entry holds the two, so a mark and a release move them as one, and a rewrite moves the inequality and never its origin.
+//! **Each constraint is held beside where it was raised, and over which levels.** A scheme stores its constraints as their inequalities alone ([`UniverseConstraint`]), so the two, what a conflict's report reads, are this store's alone: one entry holds the three, so a mark and a release move them as one, and a rewrite moves the inequality and neither of the others.
 //!
 //! Change detection therefore cannot read the journal's length, which does not count every rewrite. An [`Entropy`] counts them instead — monotonically, and independently of whether a pre-image was stored — and its count is what a [`StoreMark`] compares. That is the same currency the cache stamp above this store already ticks, rather than a second bespoke counter beside it.
 
@@ -17,7 +17,10 @@ mod test_support;
 
 use {
     curios_common::Entropy,
-    curios_core::{Level, LevelHead, UniverseConstraint, UniverseConstraintOrigin, UniverseError},
+    curios_core::{
+        Level, LevelHead, UniverseConstraint, UniverseConstraintOrigin, UniverseError,
+        UniverseMetaId,
+    },
     curios_tracing::profile,
     std::collections::{BTreeMap, BTreeSet},
 };
@@ -51,11 +54,14 @@ pub struct StoreScope {
     depth: usize,
 }
 
-/// One live constraint: its inequality, which an assignment rewrites, and where it was raised, which nothing does.
+/// One live constraint: its inequality, which an assignment rewrites, and beside it what nothing does, where it was raised and over which levels.
+///
+/// The levels are the ones it named where it was raised, before any was put for another: which of two levels held one stands for both is the solver's choice, and what a reader wrote is the one the constraint was raised over.
 #[derive(Debug, Clone)]
 struct Raised {
     constraint: UniverseConstraint,
     origin: UniverseConstraintOrigin,
+    over: Box<[UniverseMetaId]>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -85,6 +91,11 @@ impl ConstraintStore {
     /// Where the constraint at `index` was raised.
     pub fn origin(&self, index: usize) -> Option<&UniverseConstraintOrigin> {
         self.raised.get(index).map(|raised| &raised.origin)
+    }
+
+    /// The levels the constraint at `index` was raised over, each as it was named there.
+    pub fn over(&self, index: usize) -> Option<&[UniverseMetaId]> {
+        self.raised.get(index).map(|raised| &*raised.over)
     }
 
     /// Snapshot the store's position without opening a scope — what a reader compares to decide whether anything moved.
@@ -143,14 +154,19 @@ impl ConstraintStore {
         }
     }
 
-    /// File `constraint`, raised where `origin` says, answering its index.
+    /// File `constraint`, raised where `origin` says over the levels `over`, answering its index.
     pub fn push(
         &mut self,
         constraint: UniverseConstraint,
         origin: UniverseConstraintOrigin,
+        over: Box<[UniverseMetaId]>,
     ) -> usize {
         let position = self.raised.len();
-        self.raised.push(Raised { constraint, origin });
+        self.raised.push(Raised {
+            constraint,
+            origin,
+            over,
+        });
         self.index(position);
         position
     }

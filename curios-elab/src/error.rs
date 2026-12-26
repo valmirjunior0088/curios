@@ -14,12 +14,13 @@ use {
         ArgumentSite, Atom, Build, CalleeId, DefinitionKind, Definitions, Exhaustion, Extent, Free,
         Global, Item, Level, Lexicon, Mention, Places, Polarity, ReduceError, Shaped, Subterm,
         Term, UniverseConstraintOrigin, UniverseError, Unresolved, WitnessKey, WitnessRole,
+        through_a_local_definition,
     },
     curios_surface::{
         Anchors, DisplayNames, FaithfulUniverse, Hiding, Islands, Lowered, Minted, ReaderNames,
         ReaderPosition, Rename, Spellable, Spelled, Spelling, Spellings, build_rename, embed,
     },
-    std::{cell::OnceCell, fmt, iter, mem, rc::Rc},
+    std::{cell::OnceCell, fmt, iter, mem, rc::Rc, slice},
 };
 
 /// A term a report shows: the term as elaboration holds it, and what it is written as where the report's reader stands, once the report is settled (`Error::settled`). A report that is not settled shows the term as it is held.
@@ -3668,9 +3669,9 @@ impl Error {
                     })
                     .collect()
             }
-            // Each use whose scheme's bound is on the cycle, past the place the report itself stands at, which is the first the path knows.
+            // Each use whose scheme's bound is on the cycle, past the place the report itself stands at.
             Self::UniverseInconsistency { path, .. } => {
-                let here = path.iter().find_map(UniverseConstraintOrigin::extent);
+                let here = inconsistent_at(path);
                 let mut noted = Vec::new();
 
                 path.iter()
@@ -3721,13 +3722,11 @@ impl Error {
 
     /// The innermost extent stamped on this error, looking through both wrappers.
     ///
-    /// A universe inconsistency carries its own, from the first constraint on the path that knows where it came from: nothing stamps one on the way out, because the solve that finds the cycle runs after the terms that forced it have been checked and left behind.
+    /// A universe inconsistency carries its own, from the path its cycle was read off: nothing stamps one on the way out, because the solve that finds the cycle runs after the terms that forced it have been checked and left behind.
     fn innermost_extent(&self) -> Option<Extent> {
         match self {
             Self::Located { extent, error } => error.innermost_extent().or(Some(*extent)),
-            Self::UniverseInconsistency { path, .. } => {
-                path.iter().find_map(UniverseConstraintOrigin::extent)
-            }
+            Self::UniverseInconsistency { path, .. } => inconsistent_at(path),
             error => error.context()?.innermost_extent(),
         }
     }
@@ -3759,6 +3758,14 @@ impl Error {
             Part::Term(_) | Part::Stated(_) | Part::Refusal(_) => {}
         });
     }
+}
+
+/// Where a universe conflict is told: at a level a definition local to another writes, where its path holds one, since that definition is what its reader is told to hoist; at the first place the path knows otherwise.
+fn inconsistent_at(path: &[UniverseConstraintOrigin]) -> Option<Extent> {
+    path.iter()
+        .filter(|origin| through_a_local_definition(slice::from_ref(*origin)))
+        .chain(path)
+        .find_map(UniverseConstraintOrigin::extent)
 }
 
 /// The local `callee` is, where it is one, handed to `visit`: [`Error::visit_variables`].

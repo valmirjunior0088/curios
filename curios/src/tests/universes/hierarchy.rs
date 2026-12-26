@@ -1,6 +1,6 @@
 //! What the hierarchy admits and what it refuses: cumulativity, two sorts no inversion sets apart, one declaration at two levels, the shapes Girard's, Hurkens' and Russell's paradoxes take, and the two honest programs that meet the refusal with their remedies.
 
-use {super::test_support::*, crate::test_support::*};
+use {super::test_support::*, crate::test_support::*, curios_common::fill};
 
 // `Unit` is an ordinary level-0 type, and storing it in `Box` requires it where a higher level is expected. Cumulativity is what admits this, and it is the reason a declaration whose level is determined can be minimized rather than generalized — the lower level is usable wherever a higher one is required.
 #[test]
@@ -195,6 +195,9 @@ fn a_pair_of_a_proposition_and_its_proof_is_a_type() {
     assert_eq!(run(source), b"packed");
 }
 
+/// The local definition the programs below hold, as it stands in each.
+const LOCAL: &str = "            let id(@A: Type, x: A) -> A => x;";
+
 // **An honest program that reaches the refusal, and what the message owes it.** Two surface programs do: a *local* polymorphic definition applied to itself, and a recursive call at a level above its group's own. Neither is a paradox — the top-level twin of the first is admitted below, and stratification is what refuses them — so each is a program a user can write by accident and has no way to annotate out of, levels having no syntax.
 //
 // What these assert is therefore the *advice* rather than the refusal alone. A raw constraint such as `?u784+1 ≤ ?u784` gives a reader nothing to do, so the message carries the span the constraint came from, a level numbering local to the message, and the two facts that decide what to write instead. The raw metavariable id counts every level the unit has invented and moves with an edit anywhere, which is why the numbering exists and why a fixture may assert on it at all.
@@ -228,6 +231,63 @@ fn a_local_polymorphic_definition_applied_to_itself_is_refused_with_its_remedy()
         !message.contains("monomorphic in its own levels"),
         "the message states only the remedy its cycle holds:\n{message}"
     );
+    assert!(
+        message.contains(&caret_under(LOCAL, "Type", 0)),
+        "the report stands at the local definition's level, and not at the one it was joined to:\n{message}"
+    );
+}
+
+// The level on the cycle is one the argument's type and the local definition were held at together, and only the local definition's is one a reader can hoist: the remedy is told of it whichever of the two the solver kept.
+#[test]
+fn a_local_definition_a_parameter_ties_to_itself_is_refused_with_its_remedy() {
+    let source = r#"
+        use /std/{Nat}
+
+        let taken(f: (@A: Type, x: A) -> A) -> Nat => 0;
+        let used() -> Nat =>
+            let id(@A: Type, x: A) -> A => x;
+            taken(id(id));
+
+        /std/print(Nat/to_str(used()))
+        "#;
+
+    let message = error(source);
+    assert!(
+        message.contains("hoist a local one that is used at two levels")
+            && message.contains(&caret_under(LOCAL, "Type", 0)),
+        "the message says what to write instead, at the local definition:\n{message}"
+    );
+}
+
+// A local definition whose level only equals the one on the cycle is not told to be hoisted, which would leave the conflict standing: `g` is what is applied to itself, and `id` shares a list with it, on either side.
+#[test]
+fn a_conflict_beside_a_local_definition_states_no_remedy_of_it() {
+    for held in ["g, id", "id, g"] {
+        let message = error(&fill!(
+            r#"
+        use /std/{Nat, List}
+
+        let used(g: (@A: Type, x: A) -> A) -> Nat =>
+${LOCAL}
+            let both: List((@A: Type, x: A) -> A) = [${held}];
+            let k = g(g);
+            List/length(both);
+
+        /std/print(Nat/to_str(used((x) => x)))
+        "#,
+            LOCAL,
+            held
+        ));
+
+        assert!(
+            message.contains("this `Type` would need to be strictly below itself"),
+            "{held}: {message}"
+        );
+        assert!(
+            !message.contains("hoist a local one") && !message.contains(LOCAL.trim()),
+            "the report speaks of a definition its cycle does not hold, `[{held}]`:\n{message}"
+        );
+    }
 }
 
 // The control, and the reason the refusal above is about *locality* rather than about self-application: hoisted to the top level, `id` generalizes over the level its interface carries, the two occurrences instantiate it at their own, and the program runs.
