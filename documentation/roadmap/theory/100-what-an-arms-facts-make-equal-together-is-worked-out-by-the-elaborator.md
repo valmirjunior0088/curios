@@ -32,6 +32,18 @@ Where a comparison is refused under facts, the elaborator puts the terms that st
 
 **Peers.** Zombie does this over a core that knows nothing of it ([Programming up to Congruence](https://www.cs.yale.edu/homes/vilhelm/papers/popl15congruence.pdf)), and GHC's solver writes coercions that a small checker reads, its difficulty being the order in which equalities are settled ([`InertSet.hs`](https://hackage.haskell.org/package/ghc-9.12.3/src/GHC/Tc/Solver/InertSet.hs)). Lean keeps classes in a tactic that hands back a proof. Agda's smart case put the facts in conversion, where two that contradict one another make any two terms equal ([its talk](https://people.cs.nott.ac.uk/psztxa/talks/shonan11.pdf)).
 
+## What is at hand
+
+**One of the ten is built, and stands outside `main`.** The branch `housekeeping/guard-through-facts`, one commit of 2026-12-26, "Read a guard through the facts that stand in it", accepts the bound that needs the guard and the match together. Where another match of the arm says more of what stands in a guard, the proof that uses the guard is carried to that value by a function matched on the equation the match gives, the step a reader would write. It also accepts the guard spelled through an outer match, and a guard whose text no longer holds a later match's answer where the claim is a bound. Its seventeen programs, each with a claim that does not follow and is refused, are the test `a_guard_is_read_through_a_match_that_says_more_of_it` there. The certifier is unchanged.
+
+**It is not landed** (decided by the user on 2026-12-26). It looks for which fact stands in which guard by a search of its own, one fact at a time, which is what the classes are to find: about 200 of its 600 lines (`carried`, `at_values`, `occurrences`, `put_for`, `says`, `guard_opened`, `curios-elab/src/entailment/facts.rs`) would be taken out again. By reading, and not tried, the third stage can take about 150 as they stand: the step's writing (`through`, `carried_over`), and a guard cited by a variable whose proof is chosen once the search is over (`LiveGuard`, `carrying`, `computed_over`).
+
+**What it showed**, which holds for any such step:
+
+- **The guard as it stands is tried first.** Carried wherever a guard is read, it refused ten programs accepted today and cost five to ten times as much where many bounds are asked under many guards. Tried after the guard as it stands, it lost none of 1,929 saved programs and cost 1% more there.
+- **A guard states an atom as it is spelled**, and a hypothesis may spell the same one otherwise. Read at the match's value first, the two no longer met.
+- **A step names no function that is not known to end** (`a_proof_may_name`), though the fact it goes through may: such a proof is refused as written, so the guard is then proved as it computes.
+
 ## Settled
 
 - **The certifier takes no rule.** It checks what is written.
@@ -58,9 +70,9 @@ The rule by which a fact answers may then leave the trusted base. Five of the bo
 
 ## Stages
 
-1. **Measure it, in a scratch build.** An elaborator that builds the classes at each comparison refused under facts, and one that records which facts an accepted comparison used, run over the ten programs, `/std`, its tests and the corpus. It ends with which programs are reached, how often the classes are asked and at what cost, and how many of the 302 could be written. If the three ordinary programs are not all reached, or the library costs a tenth more to check, this specification ends and its programs go back to the findings.
+1. **Measure it, in a scratch build.** An elaborator that builds the classes at each comparison refused under facts, and one that records which facts an accepted comparison used, run over the ten programs, `/std`, its tests and the corpus. It ends with which programs are reached, how often the classes are asked and at what cost, and how many of the 302 could be written. If the three ordinary programs are not all reached, or the library costs a tenth more to check, this specification ends and its programs go back to the findings, with the branch of [what is at hand](#what-is-at-hand) as the answer to the one it accepts.
 2. **The classes**, in `curios-elab`, held to a model over generated facts: every claim that follows is found in every order, and none that does not.
-3. **The step written**, for an argument, a body and a bound. The ten programs are its tests, each with its control, through both checkers.
+3. **The step written**, for an argument, a body and a bound. The ten programs are its tests, each with its control, through both checkers. So are the seventeen of [what is at hand](#what-is-at-hand).
 4. **One finder of what follows from facts**: the prover reads the classes, as far as the first stage showed that it can.
 5. **The decisions restated and this retired.**
 
