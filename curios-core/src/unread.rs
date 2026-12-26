@@ -105,11 +105,6 @@ impl Binds {
             Binds::Method => Class::Method,
         }
     }
-
-    /// Whether a place answers the binder as a local, rather than as the member it declares.
-    pub fn is_local(self) -> bool {
-        matches!(self, Binds::Parameter | Binds::TypeParameter | Binds::Local)
-    }
 }
 
 impl WrittenBinder {

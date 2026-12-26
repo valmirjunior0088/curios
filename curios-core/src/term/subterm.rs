@@ -138,11 +138,6 @@ impl Subterm {
         }
     }
 
-    /// What this subterm mentions, the declarations it references and the free variables it holds — the inherent-method spelling of [`Bound::mentions`], callable without importing the trait.
-    pub fn mentions(&self) -> Mentions {
-        <Subterm as Bound>::mentions(self)
-    }
-
     /// Whether this term, in weak-head normal form, is a type former: a function, record, struct or family type, or an intrinsic one ([`Intrinsic::is_type_former`]). A sort is none, being where types live; neither is a neutral, which has not said what it is.
     ///
     /// Both checkers read it, beside a sort, to tell a goal's type that says what its values are from one still stuck once forced.

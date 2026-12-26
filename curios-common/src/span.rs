@@ -475,11 +475,6 @@ impl Said {
         }
     }
 
-    /// Whether nothing was said.
-    pub fn is_empty(&self) -> bool {
-        self.lines.iter().all(String::is_empty)
-    }
-
     /// The line, and the facts it rests on.
     pub fn into_parts(self) -> (String, Vec<String>) {
         let mut lines = self.lines.into_iter();

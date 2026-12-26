@@ -563,11 +563,6 @@ impl InductDecl {
 }
 
 impl<'d> InductInstance<'d> {
-    /// The declaration as declared: what no universe instance changes — its constructors' order, its counts, its vectors.
-    pub fn declaration(&self) -> &'d InductDecl {
-        self.declaration
-    }
-
     /// The parameter telescope ending in the index telescope, at these universes.
     pub fn arity(&self) -> Result<Telescope<Telescope<()>>, UniverseError> {
         instantiate_universes(&self.declaration.arity, self.universes)

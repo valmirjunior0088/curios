@@ -28,13 +28,6 @@ pub struct FuncType<T: Shaped = Term> {
 }
 
 impl<T: Shaped> FuncType<T> {
-    /// A function type over `telescope` with its members under `plicities`, one per binder: for a caller that holds the marks apart from the entries it built.
-    pub fn new(telescope: Telescope<T, T>, plicities: Vec<Plicity>) -> Self {
-        Self {
-            telescope: telescope.with_marks(&plicities),
-        }
-    }
-
     /// The marks, one per parameter, as the telescope states them.
     pub fn plicities(&self) -> Vec<Plicity> {
         self.telescope.marks()
@@ -51,13 +44,6 @@ pub struct Func<T: Shaped = Term> {
 }
 
 impl<T: Shaped> Func<T> {
-    /// A function literal over `telescope` with its binders under `plicities`, one per binder: for a caller that holds the marks apart from the entries it built.
-    pub fn new(telescope: Telescope<T, T>, plicities: Vec<Plicity>) -> Self {
-        Self {
-            telescope: telescope.with_marks(&plicities),
-        }
-    }
-
     /// The marks, one per binder, as the telescope states them.
     pub fn plicities(&self) -> Vec<Plicity> {
         self.telescope.marks()
@@ -777,18 +763,6 @@ impl<T: Shaped> RecGroup<T> {
                 .map(|member| RecMemberScopes {
                     type_: member.type_.map_body(&mut map),
                     body: member.body.map_body(&mut map),
-                })
-                .collect(),
-        )
-    }
-
-    /// This group with each member's binder stating whether it binds a proof, one answer per member in order, in every scope that closes over the members: the group a text stating the marks writes.
-    pub fn with_proofs(&self, proofs: &[bool]) -> Self {
-        Self::from_scopes(
-            self.iter()
-                .map(|member| RecMemberScopes {
-                    type_: member.type_.clone().with_proofs(proofs),
-                    body: member.body.clone().with_proofs(proofs),
                 })
                 .collect(),
         )

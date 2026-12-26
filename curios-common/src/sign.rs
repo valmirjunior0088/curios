@@ -10,16 +10,6 @@ pub enum Sign {
 }
 
 impl Sign {
-    /// Whether any mark was written.
-    pub fn is_marked(self) -> bool {
-        !matches!(self, Sign::Unmarked)
-    }
-
-    /// Whether the written mark was `-`.
-    pub fn is_negative(self) -> bool {
-        matches!(self, Sign::Negative)
-    }
-
     /// The mark as written, for the printers.
     pub fn symbol(self) -> &'static str {
         match self {

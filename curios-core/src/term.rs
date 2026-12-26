@@ -1895,7 +1895,7 @@ impl Term {
         self.traverse(&mut visit)
     }
 
-    /// What this term mentions, the declarations it references and the free variables it holds: its node's memoized set, filled from its children's where first asked, and handed out as a pointer's clone. Inherent so a `term.mentions()` call routes through the memoized set (this and the [`Bound`] impl agree) rather than deref-ing to [`Subterm::mentions`], which builds a node's set afresh, when the `Bound` trait is out of scope.
+    /// What this term mentions, the declarations it references and the free variables it holds: its node's memoized set, filled from its children's where first asked, and handed out as a pointer's clone. Inherent, and the [`Bound`] impl's answer, so a `term.mentions()` call reads the memoized set whether or not that trait is in scope.
     pub fn mentions(&self) -> Mentions {
         self.get_or_init_mentions().clone()
     }

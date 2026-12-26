@@ -197,7 +197,7 @@ pub enum Stands {
         described: Described,
         brought: Option<Box<Brought>>,
     },
-    /// A written binder, where it is bound or read: what it binds — a parameter, a type parameter or a local ([`Binds::is_local`]) — its name, where it is bound, and its type, the one it was opened at where it is bound and the one a use settled at where it is read.
+    /// A written binder, where it is bound or read: what it binds — a parameter, a type parameter or a local — its name, where it is bound, and its type, the one it was opened at where it is bound and the one a use settled at where it is read.
     Local {
         declares: bool,
         binds: Binds,

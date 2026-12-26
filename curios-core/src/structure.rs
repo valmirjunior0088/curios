@@ -117,11 +117,6 @@ pub struct StructInstance<'d> {
 }
 
 impl<'d> StructInstance<'d> {
-    /// The declaration as declared: what no universe instance changes — its privacy, its counts, its vectors.
-    pub fn declaration(&self) -> &'d StructDecl {
-        self.declaration
-    }
-
     /// The parameter telescope at these universes, the fields beneath it left out: what an occurrence's parameters are checked against.
     pub fn parameters(&self) -> Result<Telescope<()>, UniverseError> {
         instantiate_universes(&self.declaration.arity.prefix(), self.universes)

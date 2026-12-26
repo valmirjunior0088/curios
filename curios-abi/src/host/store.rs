@@ -448,11 +448,6 @@ impl WireReturn {
             WireReturn::Never => Vec::new(),
         }
     }
-
-    /// How many values cross back.
-    pub fn arity(&self) -> usize {
-        self.types().len()
-    }
 }
 
 /// The signature of one foreign function: what crosses. Each operand is its wire type, in order, and what comes back is a [`WireReturn`]. An operand has no name here: a declaration's operands are positions.

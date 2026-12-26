@@ -105,11 +105,6 @@ impl RecursionAt {
         &self.recursion.names
     }
 
-    /// The levels it is named at.
-    pub fn universes(&self) -> &Universes {
-        &self.universes
-    }
-
     /// The same recursion named at `universes`.
     pub fn renamed(&self, universes: &Universes) -> Self {
         self.recursion.at(universes.clone())
@@ -208,10 +203,5 @@ impl Member {
     /// What it unfolds to: its body.
     pub fn unfolding(&self) -> Term {
         self.recursion.member_body(self.index)
-    }
-
-    /// Its type.
-    pub fn type_(&self) -> Term {
-        self.recursion.member_type(self.index)
     }
 }

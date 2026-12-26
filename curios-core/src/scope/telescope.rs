@@ -349,21 +349,6 @@ impl<B, T: Shaped> Telescope<B, T> {
         }
     }
 
-    /// The mark of the member at `index`, or `None` past the last.
-    pub fn mark(&self, index: usize) -> Option<Plicity> {
-        let mut cur = self;
-        for _ in 0..index {
-            match cur {
-                Telescope::Cons(_, _, rest, ..) => cur = &rest.body,
-                Telescope::Done(_) => return None,
-            }
-        }
-        match cur {
-            Telescope::Cons(mark, ..) => Some(*mark),
-            Telescope::Done(_) => None,
-        }
-    }
-
     /// This telescope under `marks`, one per member in order, every type and binder left as it is: how a caller that built its entries plain states what each binds as.
     pub fn with_marks(self, marks: &[Plicity]) -> Self {
         assert_eq!(
@@ -742,11 +727,6 @@ impl<'a, T: Shaped, B: Bound<T>> Lockstep<'a, B, T> {
             ),
             _ => Step::Mismatch,
         }
-    }
-
-    /// Whether the left binder at this position binds a proof, the left one naming the binders ([`Cursor::binds_proof`]).
-    pub fn binds_proof(&self) -> bool {
-        self.left.binds_proof()
     }
 }
 
