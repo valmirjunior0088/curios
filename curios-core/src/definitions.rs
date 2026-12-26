@@ -1565,6 +1565,23 @@ impl<T: Build> Item<T> {
         }
     }
 
+    /// Each name this item states terms for, in the order of [`Item::declared_names`], with the scheme it is generalized under and those terms: a definition's type and body, and none of a nominal declaration, which states an entry and nothing of its formers and constructors ([`Item::nominals`]).
+    ///
+    /// **What every check of the levels a declaration mentions is asked over.** A kind of item says here what it states, so a check asks each of them, and one that is new is told by the compiler to answer rather than passed over by a check written for the others.
+    pub fn schemes(&self) -> Vec<(Global, UniverseContext, Vec<T>)> {
+        match self {
+            Item::Let(_) | Item::Rec(_) => self
+                .definitions()
+                .into_iter()
+                .map(|definition| {
+                    let stated = vec![definition.type_, definition.body];
+                    (definition.name, definition.universe_context, stated)
+                })
+                .collect(),
+            Item::Nominal(_) => Vec::new(),
+        }
+    }
+
     /// Every term this item holds, offered to `visit`: the positions a module is validated over (`item_positions`), each read as the terms it is made of. What a read of the item as it was written goes over, a term holding where it was written.
     pub fn each_term(&self, mut visit: impl FnMut(&T)) {
         item_positions(self, &mut |_, carried: &dyn Carried<T>| {

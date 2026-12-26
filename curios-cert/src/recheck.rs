@@ -1083,10 +1083,10 @@ pub fn verdicts_visiting<'s>(
         }
     }
     for item in judged_items() {
-        for definition in item.definitions() {
-            if let Some(error) = universe_verdict(&definition.universe_context) {
+        for (name, scheme, _) in item.schemes() {
+            if let Some(error) = universe_verdict(&scheme) {
                 verdicts.push(Refusal {
-                    name: Some(definition.name),
+                    name: Some(name),
                     error,
                 });
             }
@@ -1135,19 +1135,21 @@ pub fn verdicts_visiting<'s>(
     }
     // An item's own terms are walked, so a `Metavar` node in one is refused where a judgment meets it. A level is not: the walk types `Type(?u)` without objecting, so the same boundary decides it here.
     for item in judged_items() {
-        for definition in item.definitions() {
-            let count = definition.universe_context.parameter_count;
-            let sorts = definition.universe_context.quality_count;
-            if let Some(error) = universe_residue(&definition.type_, sorts)
-                .or_else(|| universe_residue(&definition.body, sorts))
-                .or_else(|| universe_escape(&definition.type_, count))
-                .or_else(|| universe_escape(&definition.body, count))
-            {
+        for (name, scheme, stated) in item.schemes() {
+            let residue = stated
+                .iter()
+                .find_map(|term| universe_residue(term, scheme.quality_count));
+            let escape = || {
+                stated
+                    .iter()
+                    .find_map(|term| universe_escape(term, scheme.parameter_count))
+            };
+            if let Some(error) = residue.or_else(escape) {
                 verdicts.push(Refusal {
-                    name: Some(definition.name),
+                    name: Some(name),
                     error,
                 });
-                residual.insert(definition.name);
+                residual.insert(name);
             }
         }
     }

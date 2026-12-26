@@ -113,11 +113,14 @@ impl<'g> Totals<'g> {
         unfounded: bool,
         refused: bool,
     ) {
-        if let Item::Nominal(_) = item {
-            for name in item.declared_names() {
-                self.settled.insert(name, Totality::Total);
+        match item {
+            Item::Nominal(_) => {
+                for name in item.declared_names() {
+                    self.settled.insert(name, Totality::Total);
+                }
+                return;
             }
-            return;
+            Item::Let(_) | Item::Rec(_) => {}
         }
 
         let definitions = item.definitions();

@@ -229,15 +229,10 @@ fn validate_definitions_instance_arities(
     }
 
     for item in items {
-        for definition in item.definitions() {
-            validate!(
-                &definition.type_,
-                &format!("definition {} type", definition.name.faithful()),
-            );
-            validate!(
-                &definition.body,
-                &format!("definition {} body", definition.name.faithful()),
-            );
+        for (name, _, stated) in item.schemes() {
+            for term in &stated {
+                validate!(term, &format!("definition {}", name.faithful()));
+            }
         }
     }
     let (inducts, structs) = entries_of(items);
@@ -301,25 +296,21 @@ pub fn validate_universes_in(definitions: &Definitions, places: &Places, items: 
     }
 
     for item in items {
-        for definition in item.definitions() {
-            universe_context_validate(&definition.universe_context).unwrap_or_else(|error| {
+        for (name, scheme, stated) in item.schemes() {
+            let shown = name.faithful();
+            universe_context_validate(&scheme).unwrap_or_else(|error| {
                 panic!(
-                    "definition {} has an invalid universe context: {}",
-                    definition.name.faithful(),
+                    "definition {shown} has an invalid universe context: {}",
                     error.faithful()
                 )
             });
-            let parameter_count = definition.universe_context.parameter_count;
-            validate_bound_universes(
-                &definition.type_,
-                parameter_count,
-                &format!("definition {} type", definition.name.faithful()),
-            );
-            validate_bound_universes(
-                &definition.body,
-                parameter_count,
-                &format!("definition {} body", definition.name.faithful()),
-            );
+            for term in &stated {
+                validate_bound_universes(
+                    term,
+                    scheme.parameter_count,
+                    &format!("definition {shown}"),
+                );
+            }
         }
     }
     let (inducts, structs) = entries_of(items);

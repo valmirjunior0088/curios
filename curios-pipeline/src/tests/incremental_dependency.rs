@@ -3,6 +3,7 @@
 use {
     super::test_support::*,
     crate::test_support::*,
+    curios_common::fill,
     curios_core::{DEFAULT_BUDGET, Definitions},
     curios_module::SYNTAX,
     curios_prelude::with_prelude,
@@ -87,6 +88,68 @@ fn a_file_no_edit_reached_keeps_what_its_declarations_read_without_asking_them()
         "the import nothing reads is the one finding"
     );
     assert_stored_alike(&whole, &incremental);
+}
+
+/// `/lib/ask`, declared by `ask`, and what reads it: `asked` a call of it at its type alone, `same` the equation of a call with itself, and `unrelated` nothing of it.
+fn asking(ask: &str) -> String {
+    fill!(
+        "use /std/{Nat, Eq, Io}
+
+${ask}
+
+pub let asked: Io(Nat) = ask(2);
+
+pub let same: Eq()(ask(1), ask(1)) = Eq/refl();
+
+pub let unrelated: Nat = 7;
+",
+        ask
+    )
+}
+
+/// A `foreign`, and a `let` at the type the `foreign` has, which unfolds.
+const ASKED_OF_A_HOST: &str = "pub foreign ask(Nat) -> Nat;";
+const ANSWERED_HERE: &str = "pub let ask(n: Nat) -> Io(Nat) => Io/pure(n);";
+
+/// A name that stops or starts unfolding under one type is read again by whatever asked what it unfolds to, though no signature moved: a unit is stored as a whole compile stores it, whichever of a `foreign` and a `let` the edit puts in the other's place, and what reads neither is kept.
+#[test]
+fn a_foreign_and_a_let_of_one_type_put_in_each_others_place_are_read_as_what_they_are() {
+    for (before, after) in [
+        (ANSWERED_HERE, ASKED_OF_A_HOST),
+        (ASKED_OF_A_HOST, ANSWERED_HERE),
+    ] {
+        let baseline = unit_of(&asking(before));
+        let incremental = recompile_over(&asking(after), &baseline).unwrap();
+
+        assert!(reuses_body(&baseline, &incremental, "unrelated"), "{after}");
+        assert_stored_alike(&unit_of(&asking(after)), &incremental);
+    }
+}
+
+/// What a declaration was accepted for through what a `let` unfolds to does not stand once the name is a `foreign`: `settled` equates a call with what the `let` answers, and is refused over the baseline that accepted it as a whole compile refuses it.
+#[test]
+fn an_equation_through_a_let_is_refused_once_the_name_is_a_foreign() {
+    let settling = |ask: &str| {
+        let ask = asking(ask);
+        fill!(
+            "${ask}
+pub let settled: Eq()(ask(1), Io/pure(1)) = Eq/refl();
+",
+            ask
+        )
+    };
+    let baseline = unit_of(&settling(ANSWERED_HERE));
+    let (_guard, edited) = written("lib", &settling(ASKED_OF_A_HOST));
+
+    let Err(incremental) = recompile_modules(&edited, &baseline) else {
+        panic!("a call of a `foreign` is no value of the program's");
+    };
+    let Err(whole) = compile_modules(&edited) else {
+        panic!("a call of a `foreign` is no value of the program's");
+    };
+
+    assert!(whole.contains("settled"), "{whole}");
+    assert_eq!(incremental, whole);
 }
 
 /// A unit `/dep` and a unit `/lib` after it: `twice` and `bound` read a signature of `/dep`, `two` unfolds `double`, and `unrelated` reads nothing of it.
