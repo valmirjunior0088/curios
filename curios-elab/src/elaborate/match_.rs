@@ -1215,6 +1215,20 @@ impl BoolSplit {
         split_arm(context, &self.head, &self.goal, &literal, &[], body)
     }
 
+    /// What the match is where its scrutinee is already the case of the one arm it writes: that arm, in a frame of its own. `body` is handed the match's own type and answers it. The case says nothing the scrutinee does not come to by itself, so no equation is recorded of it, and the arm is typed here as the certifier types it, where the match stood.
+    pub fn taken(
+        &self,
+        context: &mut Context,
+        body: impl FnOnce(&mut Context, Term) -> Result<Term, Error>,
+    ) -> Result<Term, Error> {
+        context.with_frame(|context| body(context, self.goal.clone()))
+    }
+
+    /// What the match is on.
+    pub fn head(&self) -> &Term {
+        &self.head
+    }
+
     /// The match's own type: the result at the scrutinee as it stands.
     pub fn result_type(&self) -> Term {
         self.goal.clone()
@@ -1955,7 +1969,7 @@ fn elaborate_induct_match(
     split.rebuild(context, cases_elaborated, default, undecided, term)
 }
 
-/// The zero-arm match on `proof`, a proof already elaborated at `empty`, a proposition with no constructor, read at `mode`: what a leaf of a match no arm reaches is closed with where the facts in scope refute it. `term` is that match, which a report of the elimination names.
+/// The zero-arm match on `proof`, a proof already elaborated at `empty`, a proposition nothing proves where the match stands, read at `mode`: what a leaf of a match no arm reaches is closed with where the facts in scope refute it. `term` is that match, which a report of the elimination names.
 pub fn absurd(
     context: &mut Context,
     proof: Term,

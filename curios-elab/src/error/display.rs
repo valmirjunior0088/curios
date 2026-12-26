@@ -20,8 +20,8 @@ use {
         Code, InfixOp, Kind, MAX_LINE_WIDTH, Plicity, Qualifier, Report, Said, Style, series,
     },
     curios_core::{
-        ArgumentSite, CallMatrix, CalleeId, Extent, Free, Global, HeadKey, Level, Mention,
-        ReduceError, Size, Subterm, Term, UniverseMetaId, WitnessKey, WitnessRole,
+        ArgumentSite, CallMatrix, CalleeId, Extent, Free, Global, HeadKey, Intrinsic, Level,
+        Mention, ReduceError, Size, Subterm, Term, UniverseMetaId, WitnessKey, WitnessRole,
     },
     curios_surface::{Anchors, FaithfulUniverse, Lowered, Spellable, Spelling, written_operator},
     std::{collections::HashMap, fmt, rc::Rc},
@@ -124,19 +124,27 @@ fn parted_line(
     ));
 }
 
-/// What a report on a dead arm adds, a fact each: that the arm is never taken and what says so — its own guard or scrutinee, that of an arm around it that its case contradicts, or its scrutinee's indices, which also say it may be left out.
+/// What a report on a dead arm adds, a fact each: that the arm is never taken and what says so — its own guard or scrutinee, that of an arm around it that its case contradicts, or its scrutinee's indices. Its indices and a guard of its own that is always the other truth value also say it may be left out, as the match without it is accepted.
 pub fn dead_arm_note(said: &mut Said, dead: &DeadArm, spelling: &Rc<Spelling>) {
     said.stating("this arm is never taken");
     match dead {
-        DeadArm::Guard { arm, guard, case } => said.stating(format_args!(
-            "{} guard {} is always {}",
-            match arm {
-                Whose::Own => "its",
-                Whose::Around => "in it the",
-            },
-            Code(guard.spelled(spelling)),
-            Code(case.spelled(spelling)),
-        )),
+        DeadArm::Guard { arm, guard, case } => {
+            said.stating(format_args!(
+                "{} guard {} is always {}",
+                match arm {
+                    Whose::Own => "its",
+                    Whose::Around => "in it the",
+                },
+                Code(guard.spelled(spelling)),
+                Code(case.spelled(spelling)),
+            ));
+            if matches!(
+                (arm, &**case.held()),
+                (Whose::Own, Subterm::Intrinsic(Intrinsic::Bool(_)))
+            ) {
+                said.stating("the arm may be left out");
+            }
+        }
         DeadArm::Written {
             arm,
             scrutinee,

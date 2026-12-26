@@ -611,7 +611,7 @@ fn a_dead_arm_over_a_value_tells_the_value_and_the_case_it_never_is() {
         ),
         (
             r#"match 2 <= 1 | true => "no" | false => n end"#,
-            "its guard `2 <= 1` is always `false`",
+            "its guard `2 <= 1` is always `false`\n│  the arm may be left out",
         ),
         (
             r#"let x = 3; match x | 0 => "no" | _ => n end"#,

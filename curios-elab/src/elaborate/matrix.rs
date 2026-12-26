@@ -8,7 +8,7 @@
 //!
 //! **The row that cannot fail**, a final row that takes nothing apart and has no guard, after rows of which one takes the scrutinee apart, states no case, so it is read where the match stands and at the match's own type, once, after the rows before it: written in place where one leaf reaches it, and bound once as a function of no argument, called from each, where more do. Where no row takes the scrutinee apart there is one leaf, and every row is read there.
 //!
-//! **Arm order decides nothing between patterns.** The rows that reach a leaf are its candidates, and the first written is taken. Each of the others either has it as a case, a general arm standing after its exception, or is a case of it, which no value reaches there; two that are neither would mean one thing in one order and another in the other, and the match is refused. A case no row reaches is entered all the same and closed by the contradiction the facts in scope prove there, as an omitted bound at `False` is proved ([`Compiler::unreached`]); where they prove none it is a value no arm matches, reported as its pattern. A row no leaf takes is an arm no value reaches.
+//! **Arm order decides nothing between patterns.** The rows that reach a leaf are its candidates, and the first written is taken. Each of the others either has it as a case, a general arm standing after its exception, or is a case of it, which no value reaches there; two that are neither would mean one thing in one order and another in the other, and the match is refused. A case no row reaches is entered all the same and closed by the contradiction the facts in scope prove there, as an omitted bound at `False` is proved ([`Compiler::unreached`]); where they prove none it is a value no arm matches, reported as its pattern. A truth value the scrutinee is already not at is no case left out: the match is the arm of the other ([`case_known`]). A row no leaf takes is an arm no value reaches.
 //!
 //! **A row with guards takes nothing for itself** ([`Compiler::guarded`]). Where it is the first candidate, its guards run, and where one fails the candidates after it are what the value takes. A row whose one guard is a `Bool` is a `Bool` split at its leaf, or at each of its leaves where it is typed once for several, its own body the true case and the candidates after it the false one, so they are read under the condition's failure; any other row with guards fails in more ways than one, so the candidates after it are read once, at the leaf, and stand wherever one of its guards fails.
 //!
@@ -25,9 +25,9 @@ use {
     },
     crate::{
         BoundAt, Context, Entailed, Error, HeldFrames, ParkedWork, Passed, PatternShape, Resolved,
-        TupleLiteral, Unreached, WrittenLiteral, check, entail, expect_as, pending, quality_of,
-        reduce_with, resolved_for_display, stuck_on_metavar, tuple_literal, written_place,
-        zonk_solved_term_metas,
+        TupleLiteral, Unreached, WrittenLiteral, check, computed, entail, expect_as, pending,
+        quality_of, reduce_with, resolved_for_display, stuck_on_metavar, tuple_literal,
+        written_place, zonk_solved_term_metas,
     },
     curios_common::{Plicity, SyntaxRegistry, recurse},
     curios_core::{
@@ -811,8 +811,8 @@ impl At<'_> {
 struct Walked {
     binders: Vec<Free>,
     body: Term,
-    /// The split the walk made on the row's condition, where a condition is its one guard: what each leaf the row reaches reads the condition's failure under.
-    split: Option<BoolSplit>,
+    /// The split the walk made on the row's condition, where a condition is its one guard, beside the row's body where it holds: what each leaf the row reaches reads the condition's failure under, and what it takes where the condition holds there already.
+    split: Option<(BoolSplit, Term)>,
 }
 
 impl Walked {
@@ -837,14 +837,41 @@ impl Walked {
 
     /// The split on the row's one condition where a leaf stands on `cases`, its binders, and is typed at `expected`.
     fn split_at(&self, cases: &[Free], expected: Term) -> BoolSplit {
-        let split = self
-            .split
-            .as_ref()
-            .expect("a row whose one guard is a condition is split on it as it is walked");
+        let (split, _) = self.condition();
         let stands = cases.iter().map(Term::free_var).collect::<Vec<_>>();
 
         split.opened(&self.binders[..cases.len()], &stands, expected)
     }
+
+    /// The row's body where a leaf stands on `cases`, its binders, and the row's one condition holds already.
+    fn passed(&self, cases: &[Free]) -> Term {
+        let (_, passed) = self.condition();
+        let names = self.binders[..cases.len()].iter().collect::<Vec<_>>();
+        let stands = cases.iter().map(Term::free_var).collect::<Vec<_>>();
+        let stands = stands.iter().collect::<Vec<_>>();
+
+        Scope::close(Many(names.len()), &names, passed.clone()).open(&stands)
+    }
+
+    /// The split on the row's one condition, beside the row's body where it holds.
+    fn condition(&self) -> &(BoolSplit, Term) {
+        self.split
+            .as_ref()
+            .expect("a row whose one guard is a condition is split on it as it is walked")
+    }
+}
+
+/// That the scrutinee of `split` is `case` where the match stands, as the line that states it: a name, the equation and its proof. `None` where it does not compute to `case`. Asked where the match leaves the other case to no row, since the match is then the arm it writes ([`BoolSplit::taken`]).
+///
+/// **The arm stands beneath that line, which nothing in it reads**: a case left out is one the certifier is handed the reason of, and with the match gone this says it.
+fn case_known(
+    context: &mut Context,
+    split: &BoolSplit,
+    case: bool,
+) -> Result<Option<(Free, Term, Term)>, Error> {
+    let known = computed(context, split.head(), case)?;
+
+    Ok(known.map(|(stated, proof)| (context.fresh(None), stated, proof)))
 }
 
 /// The pattern of the row that cannot fail, read as what it is: names, `_`, and fields of them, which take nothing apart.
@@ -1627,7 +1654,7 @@ impl<'m> Compiler<'m> {
 
     /// The first candidate at a leaf when it has guards to run, and `rest`, the candidates after it: what a value there takes where one of its guards fails.
     ///
-    /// A row whose one guard is a `Bool` is a `Bool` split on that condition: its body the true case and `rest` the false one, so each row of `rest` typed at this leaf is read where the condition is false. One typed once by its own walk is split there, and the split is opened at each leaf it reaches ([`Walked::split_at`]), so its condition is read once and its failure is a fact at every one. Any other fails in more ways than one: `rest` is read once, here, and the row is read in place over a binder of what its failures take ([`Compiler::failing`]), which is `rest` itself where the row has one guard, and where it has more a function of no argument, bound once and called at each failure. A row typed once by its own walk is read so too, its walk standing over a binder of its own for the failures. Where no candidate follows the row, what its guards refuse reaches no arm ([`Compiler::failed`]).
+    /// A row whose one guard is a `Bool` is a `Bool` split on that condition: its body the true case and `rest` the false one, so each row of `rest` typed at this leaf is read where the condition is false. One typed once by its own walk is split there, and the split is opened at each leaf it reaches ([`Walked::split_at`]), so its condition is read once and its failure is a fact at every one. Any other fails in more ways than one: `rest` is read once, here, and the row is read in place over a binder of what its failures take ([`Compiler::failing`]), which is `rest` itself where the row has one guard, and where it has more a function of no argument, bound once and called at each failure. A row typed once by its own walk is read so too, its walk standing over a binder of its own for the failures. Where no candidate follows the row, what its guards refuse reaches no arm ([`Compiler::failed`]), and where its one condition holds already the row is what the value takes ([`case_known`]).
     fn guarded(
         &mut self,
         context: &mut Context,
@@ -1648,6 +1675,17 @@ impl<'m> Compiler<'m> {
 
             return context.awaiting(|context| {
                 let split = Rc::new(BoolSplit::resolve(context, scrutinee, &goal, &mode)?);
+                // No candidate follows the row, so where the condition holds already the row is what the value takes.
+                if rest.is_empty()
+                    && let Some(known) = case_known(context, &split, true)?
+                {
+                    let taken = split.taken(context, |context, expected| {
+                        let at = self.under(&at, expected);
+                        recurse(|| self.leaf(context, vec![line], at)).map(|(arm, _)| arm)
+                    })?;
+
+                    return Ok((Term::let_block(vec![known], taken), split.result_type()));
+                }
                 let false_case = split.arm(context, false, |context, expected| {
                     let at = self.under(&at, expected);
                     self.failed(context, row, rest, at).map(|(arm, _)| arm)
@@ -1666,6 +1704,16 @@ impl<'m> Compiler<'m> {
         {
             let walked = self.walked(context, row, outermost)?;
             let split = walked.split_at(&line.cases, expected.type_.clone());
+            // As where the row is read at its one leaf: the condition is asked at each it reaches.
+            if rest.is_empty()
+                && let Some(known) =
+                    context.awaiting(|context| case_known(context, &split, true))?
+            {
+                return Ok((
+                    Term::let_block(vec![known], walked.passed(&line.cases)),
+                    expected.type_.clone(),
+                ));
+            }
             let failure = context.awaiting(|context| {
                 split.arm(context, false, |context, expected| {
                     let at = self.under(&at, expected);
@@ -2319,6 +2367,30 @@ impl<'m> Compiler<'m> {
                     .map(|(row, value)| (row, Entered::Bool(Rc::clone(&split), value)))
                     .collect()
             });
+
+            // Where every row writes one case and the scrutinee is already it, the match is that case's arm.
+            let alone = match (falses.is_empty(), trues.is_empty()) {
+                (true, false) => Some(true),
+                (false, true) => Some(false),
+                _ => None,
+            };
+            if let Some(case) = alone
+                && let Some(known) = case_known(context, &split, case)?
+            {
+                let lines = match case {
+                    false => falses,
+                    true => trues,
+                };
+                self.seen[column.seen] = Seen::Leaf(case.to_string());
+                let taken = split.taken(context, |context, expected| {
+                    let at = self.beneath(&outermost, expected);
+                    self.case(context, rest, lines, at)
+                })?;
+                self.seen[column.seen] = Seen::Any;
+                let taken = Term::let_block(vec![known], taken);
+
+                return self.settled(context, &at, taken, split.result_type());
+            }
 
             self.seen[column.seen] = Seen::Leaf("false".to_string());
             let false_case = split.arm(context, false, |context, expected| {
@@ -2974,12 +3046,12 @@ impl<'m> Compiler<'m> {
                         let mode = Mode::Check(self.mode.at(expected));
                         elaborate(context, &leaf, mode).map(|(body, _)| body)
                     })?;
-                    let (body, _) = split.rebuild(Term::free_var(&failed), taken);
+                    let (body, _) = split.rebuild(Term::free_var(&failed), taken.clone());
 
                     Ok(Walked {
                         binders,
                         body,
-                        split: Some(split),
+                        split: Some((split, taken)),
                     })
                 });
             }

@@ -612,3 +612,192 @@ fn a_guard_the_facts_decide_needs_no_arm_after_it() {
         matches!(error, Error::MatrixGuarded { refusal, .. } if !refusal.considered().is_empty())
     });
 }
+
+// A guard that a guard around it already decided is one case, so the other may be left out: either way about, and with an operation in the arm that is written. A guard those around it leave open keeps both its cases.
+#[test]
+fn a_case_a_guard_around_it_decided_is_left_unwritten() {
+    let program = control(
+        r#"
+        use /std/{Nat, print}
+
+        let below(n: Nat) -> Nat =>
+            match 1 < n | true => 0 | false => match 1 < n | false => n end end;
+
+        let above(n: Nat) -> Nat =>
+            match 1 < n | true => match 1 < n | true => 10 / n end | false => 0 end;
+
+        print(Nat/to_str(below(1) + above(5)))
+        "#,
+        b"3",
+    );
+
+    for (at, edit) in [
+        (
+            "/below",
+            (
+                "match 1 < n | false => n end",
+                "match 0 < n | false => n end",
+            ),
+        ),
+        (
+            "/above",
+            (
+                "match 1 < n | true => 10 / n end",
+                "match 2 < n | true => 10 / n end",
+            ),
+        ),
+    ] {
+        program.refused(&[edit]).by_elaborator_in(at, |error| {
+            matches!(error, Error::MatrixUncovered { indexed: false, .. })
+        });
+    }
+}
+
+// The same of a row's one condition: where it holds already no value is left for a row after it.
+#[test]
+fn a_row_whose_condition_holds_already_leaves_nothing_to_take() {
+    control(
+        r#"
+        use /std/{Nat, print}
+
+        let above(n: Nat) -> Nat =>
+            match 1 < n | true => match n | m, 1 < m => m end | false => 0 end;
+
+        print(Nat/to_str(above(5)))
+        "#,
+        b"5",
+    )
+    .refused(&[("m, 1 < m => m", "m, 2 < m => m")])
+    .by_elaborator_in("/above", |error| {
+        matches!(error, Error::MatrixGuarded { .. })
+    });
+}
+
+// A scrutinee that computes needs no guard around it: a comparison of literals, one over a `let` of a literal, and one whose variable the arm around it solved. None of them names a local where a checker reads it, so no arm's equation is about it. The refusals write the arm of the case it never is, and are told the one that is missing.
+#[test]
+fn a_scrutinee_that_computes_needs_the_arm_it_takes_alone() {
+    let program = control(
+        r#"
+        use /std/{Nat, print}
+
+        let refuted(n: Nat) -> Nat => match 2 <= 1 | false => n end;
+
+        let holds(n: Nat) -> Nat => match 1 < 2 | true => n end;
+
+        let named(n: Nat) -> Nat => let x = 3; match x < 5 | true => n end;
+
+        let solved(n: Nat) -> Nat => match n | 0 => match n < 5 | true => 1 end | _ => 2 end;
+
+        print(Nat/to_str(refuted(1) + holds(10) + named(100) + solved(0) * 1000))
+        "#,
+        b"1111",
+    );
+
+    for (at, written, wrong, missing) in [
+        ("/refuted", "2 <= 1 | false", "2 <= 1 | true", "false"),
+        ("/holds", "1 < 2 | true", "1 < 2 | false", "true"),
+        ("/named", "x < 5 | true", "x < 5 | false", "true"),
+        ("/solved", "n < 5 | true", "n < 5 | false", "true"),
+    ] {
+        program
+            .refused(&[(written, wrong)])
+            .by_elaborator_in(at, |error| {
+                matches!(error, Error::MatrixUncovered { value, indexed: false, .. }
+                    if value == missing)
+            });
+    }
+}
+
+// Wherever the known case stands among what a match reads: ahead of another column, after one, and as the condition of a row, one that a binder of its own puts under several cases of the rows before it among them, asked at each. The refusals ask each what the guard around it leaves open.
+#[test]
+fn a_known_case_is_left_unwritten_beside_other_columns() {
+    let program = control(
+        r#"
+        use /std/{Nat, print}
+
+        let ahead(n: Nat, m: Nat) -> Nat =>
+            match 1 < n
+            | true => match (1 < n, m) | (true, 0) => 1 | (true, k + 1) => k end
+            | false => 0
+            end;
+
+        let after(n: Nat, m: Nat) -> Nat =>
+            match 1 < n
+            | true => match (m, 1 < n) | (0, true) => 1 | (k, true) => k end
+            | false => 0
+            end;
+
+        let several(n: Nat, m: Nat, j: Nat) -> Nat =>
+            match 1 < n
+            | true => match (m, j) | (0, 0) => 1 | (k, _), 1 < n => k end
+            | false => 0
+            end;
+
+        let plain(n: Nat) -> Nat => match n | m, 1 < 2 => m end;
+
+        print(Nat/to_str(ahead(2, 5) + after(2, 7) + several(2, 5, 0) + several(2, 0, 3) + plain(9)))
+        "#,
+        b"25",
+    );
+
+    for (at, edit) in [
+        ("/ahead", ("(1 < n, m)", "(2 < n, m)")),
+        ("/after", ("(m, 1 < n)", "(m, 2 < n)")),
+    ] {
+        program.refused(&[edit]).by_elaborator_in(at, |error| {
+            matches!(error, Error::MatrixUncovered { indexed: false, .. })
+        });
+    }
+    for (at, edit) in [
+        ("/several", ("(k, _), 1 < n", "(k, _), 2 < n")),
+        ("/plain", ("m, 1 < 2 => m", "m, 1 < m => m")),
+    ] {
+        program
+            .refused(&[edit])
+            .by_elaborator_in(at, |error| matches!(error, Error::MatrixGuarded { .. }));
+    }
+}
+
+// What is known of a scrutinee is what it computes to, and never what could be chosen for it: one that comes to an implicit nobody gave is at no case, so an arm left out chooses nothing, and an implicit the scrutinee holds without coming to it is still asked for. The control gives both.
+#[test]
+fn an_arm_left_out_chooses_no_implicit() {
+    let program = control(
+        r#"
+        use /std/{Nat, Bool, print}
+
+        let pick(@b: Bool, _n: Nat) -> Bool => b;
+
+        let pass(@_b: Bool, _n: Nat) -> Bool => true;
+
+        let picked(n: Nat) -> Nat => match pick(@true, n) | true => n end;
+
+        let passed(n: Nat) -> Nat => match pass(@false, n) | true => n end;
+
+        print(Nat/to_str(picked(3) + passed(4)))
+        "#,
+        b"7",
+    );
+
+    program
+        .refused(&[("pick(@true, n)", "pick(n)")])
+        .by_elaborator_in("/picked", |error| {
+            matches!(
+                error,
+                Error::UninferredImplicit { .. } | Error::MatrixUncovered { .. }
+            )
+        });
+    for (at, edit) in [
+        (
+            "/picked",
+            (
+                "pick(@true, n) | true => n end",
+                "pick(n) | true => n | false => 0 end",
+            ),
+        ),
+        ("/passed", ("pass(@false, n)", "pass(n)")),
+    ] {
+        program.refused(&[edit]).by_elaborator_in(at, |error| {
+            matches!(error, Error::UninferredImplicit { .. })
+        });
+    }
+}

@@ -1125,6 +1125,27 @@ fn check(
     verdict
 }
 
+/// That `decision` is `case` where the context stands, as a program states it, and the proof of it that computes: `None` where it does not come to `case`.
+///
+/// **It is reduced and compared, and nothing is solved to make it so.** A check of the proof alone would solve a decision that comes to a hole, an implicit nobody gave, to the case asked about. The proof is checked past that, where nothing is left to decide.
+pub fn computed(
+    context: &mut Context,
+    decision: &Term,
+    case: bool,
+) -> Result<Option<(Term, Term)>, Error> {
+    let reduced = reduce_with(context, decision)?;
+    if !matches!(&*reduced, Subterm::Intrinsic(Intrinsic::Bool(value)) if *value == case) {
+        return Ok(None);
+    }
+    let written = case_of(context, embed(decision), case);
+    let Some(stated) = stated(context, &written)? else {
+        return Ok(None);
+    };
+    let proof = check(context, &qed(context), &stated)?;
+
+    Ok(proof.ok().map(|proof| (stated, proof)))
+}
+
 /// Whether a proof form may apply every name in `names` ([`Context::proof_may_apply`]): a proof form writes only names in scope, which is how a declaration of `/std` the vocabulary reads behaves as it would with no procedure.
 fn in_scope(context: &Context, names: &[SyntaxName]) -> bool {
     names
