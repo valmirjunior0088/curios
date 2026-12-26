@@ -86,6 +86,23 @@ fn a_failure_of_the_programs_own_type_is_written_as_that_type_is_shown() {
     assert_eq!(errors, b"it broke\n");
 }
 
+/// A request that failed closes its program as a file's failure does, with why there is no reply.
+#[test]
+fn a_failed_request_closes_its_program_with_why_there_is_no_reply() {
+    let (code, _, errors) = ended(
+        r#"
+        use /std/{http}
+        use /std/Io/{Try}
+        let main: Try(http/Error, {}) = Try/raise(http/Error/timeout());
+        main
+        "#,
+        &[],
+    );
+
+    assert_eq!(code, 1);
+    assert_eq!(errors, b"no reply came in time\n");
+}
+
 /// A description of a test closes no program: its runner is its one presenter, so the refusal says where a test is declared and what runs it.
 #[test]
 fn a_test_closes_no_program_and_is_told_where_one_is_declared() {

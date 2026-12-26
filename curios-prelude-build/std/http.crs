@@ -62,7 +62,7 @@ mod stream
 pub mod Server
 pub use Server/{let Server}
 
-use /std/{Bytes, Nat, Option, Str, Io}
+use /std/{Bytes, Nat, Option, Str, Show, Fmt, Io}
 use /std/Io/{Try}
 
 --- Why an exchange failed: the wire, a reply that is not read, a reply cut short, the timeout, a redirect chain past the client's limit, a redirect the client cannot follow, or a host no connection is made to.
@@ -82,6 +82,20 @@ pub induct Error: pub Type
 --- The host, this one, is a name no connection is made to: it holds a `%XX` that spells no letter, no digit and none of `-._~`, so an octet past ASCII, a reserved character or one no name writes. A name past ASCII is reached by the ASCII spelling its registry gives it, `xn--caf-dma` for `café`.
 | unresolvable(Str)
 end
+
+--- Why there is no reply, in words that stand alone as well as after what was being asked and a colon.
+satisfy Show(Error) {
+    show(e) =>
+        match e
+        | net(why) => Show/show(why)
+        | refused(why) => Fmt/render("the reply could not be read: %")(Refusal/to_str(why))
+        | incomplete(_) => "the reply was cut short"
+        | timeout() => "no reply came in time"
+        | redirected(limit) => Fmt/render("there were more redirects than the limit of %")(limit)
+        | unfollowed(why) => why
+        | unresolvable(host) => Fmt/render("no connection can be made to the name '%'")(host)
+        end,
+}
 
 --- One exchange under the default client.
 pub let perform(request: Request) -> Try(Error, Response) =>
