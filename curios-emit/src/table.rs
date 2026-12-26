@@ -2,8 +2,8 @@ use {
     super::{
         BigHelper, EmissionBlockName, EmissionBody, EmissionClosure, EmissionClosureName,
         EmissionData, EmissionFunction, EmissionFunctionName, EmissionModule, EmissionValue,
-        EmissionValueName, FltHelper, LoadAs, call, concrete_val, emitted_name, get, i64_const,
-        refuse_func_name, tee, when,
+        EmissionValueName, FltHelper, LoadAs, call, concrete_val, emitted_name, field_get, get,
+        i32_const, i64_const, refuse_func_name, tee, when,
     },
     curios_abi::{Carrier, ForeignFunction, Namespace, WireScalar, WireType},
     curios_num::{Integer, Natural},
@@ -65,6 +65,22 @@ impl FieldData {
     }
 }
 
+/// The shapes a rope takes, each a final type of its own under the carrier's base, whose `tag` tells them apart.
+#[derive(Debug, Clone, Copy)]
+pub enum Shape {
+    /// Zero, which is what asks for a leaf by `i32.eqz`.
+    Leaf = 0,
+    Node = 1,
+    View = 2,
+}
+
+impl Shape {
+    /// The shape's tag, an i32 on the stack.
+    pub fn tag(self) -> curios_wasm::Instr {
+        i32_const(self as i32)
+    }
+}
+
 /// The name bundle for one internal rope carrier (`$rope/bytes` or `$rope/list`): the base struct every helper takes, its `leaf`/`node`/`view` subtypes, the block type a reference enters the base through, the flat payload array, the room record both carriers share, and every field name — one handle to thread through the op emitters so packed `Bytes` and `List` share their lowering code.
 #[derive(Debug, Clone)]
 pub struct RopeData {
@@ -88,6 +104,18 @@ pub struct RopeData {
     pub extent_field: curios_wasm::FieldName,
     pub base_field: curios_wasm::FieldName,
     pub offset_field: curios_wasm::FieldName,
+}
+
+impl RopeData {
+    /// Whether the rope in `of` is of `shape`, an i32 on the stack.
+    pub fn is(&self, of: &curios_wasm::LocalName, shape: Shape) -> Vec<curios_wasm::Instr> {
+        vec![
+            get(of),
+            field_get(&self.base, &self.tag_field),
+            shape.tag(),
+            curios_wasm::Instr::I32Eq,
+        ]
+    }
 }
 
 /// The name bundle for the boxed form a `Nat` or `Int` outside the i31 takes: the `$big` struct, the `$words` array holding its magnitude, and the struct's two fields — one handle for the big-number helpers and the literal materialization to share.

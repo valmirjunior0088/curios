@@ -2,7 +2,7 @@ use {
     super::{
         BigEmitter, BigHelper, ClsrData, Context, EmissionClosure, EmissionData, EmissionFunction,
         EmissionFunctionName, EmissionModule, EmissionValueName, ExprEmitter, FltEmitter,
-        FltHelper, ImmediateLayout, RopeData, RopeEmitter, Table, TurnEmitter, big_sub_type,
+        FltHelper, ImmediateLayout, RopeData, RopeEmitter, Shape, Table, TurnEmitter, big_sub_type,
         bytes_sub_type, concrete_val, constants_data_name, elems_sub_type, flt_sub_type,
         holder_sub_type, i32_const, longs_sub_type, null, refusal_data_name, refusal_message,
         rope_base_sub_type, rope_enter_sub_type, rope_leaf_sub_type, rope_node_sub_type,
@@ -413,7 +413,7 @@ impl<'a, 'b> ModuleEmitter<'a, 'b> {
 
         // The placeholder init is an empty leaf — a wasm constant expression cannot read a data segment (or call), so the real payload is built in the start function below.
         let mut init_expr: curios_wasm::Expr = Default::default();
-        init_expr.push(curios_wasm::Instr::I32Const { value: 0 });
+        init_expr.push(Shape::Leaf.tag());
         init_expr.push(curios_wasm::Instr::I32Const { value: 0 });
         init_expr.push(curios_wasm::Instr::I32Const { value: 0 });
         init_expr.push(curios_wasm::Instr::ArrayNewDefault {
@@ -438,7 +438,8 @@ impl<'a, 'b> ModuleEmitter<'a, 'b> {
         );
 
         // A literal is a leaf: tag 0, the static length, the payload.
-        self.start_expr.extend([i32_const(0), i32_const(length)]);
+        self.start_expr
+            .extend([Shape::Leaf.tag(), i32_const(length)]);
         let payload = Context::new_const(self.table, &mut self.start_locals, &mut self.constants)
             .constant_instrs(rope.payload, &bytes, payload_length);
         self.start_expr.extend(payload);
@@ -802,7 +803,7 @@ impl<'a, 'b> ModuleEmitter<'a, 'b> {
 
         let rope = self.table.list_rope();
         let mut expr: curios_wasm::Expr = Default::default();
-        expr.push(curios_wasm::Instr::I32Const { value: 0 });
+        expr.push(Shape::Leaf.tag());
         expr.push(curios_wasm::Instr::I32Const { value: 0 });
         expr.push(curios_wasm::Instr::ArrayNewFixed {
             type_name: rope.payload,

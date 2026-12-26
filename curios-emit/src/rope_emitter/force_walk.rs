@@ -1,8 +1,8 @@
 //! The flattening a `force` emitter runs: where the run goes, decided by its first piece before anything is written, and the `write` helper that puts every piece at the offset the lengths before it give.
 
 use super::{
-    Chunk, RopeData, br, branch, call, cast, concrete_val, either, field_get, field_set, get,
-    i32_const, i32_type, i64_const, i64_type, null, repeat, set, tee, when,
+    Chunk, RopeData, Shape, br, branch, call, cast, concrete_val, either, field_get, field_set,
+    get, i32_const, i32_type, i64_const, i64_type, null, repeat, set, tee, when,
 };
 
 /// The flattening of [`RopeEmitter::emit_force_func`](super::RopeEmitter::emit_force_func) and the `write` it calls: the names of both functions' parameters and locals, and the instruction blocks that bear the invariants — the entry shortcuts, the first piece and where it puts the run, the write, memoization.
@@ -111,7 +111,7 @@ impl<'r> ForceWalk<'r> {
 
     /// The flat entries answer without walking: a leaf its payload, a cached node its memo (setting `node` on the way for the memoize epilogue). A view goes on to the walk.
     pub fn entry_shortcuts(&self) -> Vec<curios_wasm::Instr> {
-        vec![
+        wasm![
             get(&self.r),
             field_get(&self.rope.base, &self.rope.tag_field),
             curios_wasm::Instr::I32Eqz,
@@ -126,10 +126,7 @@ impl<'r> ForceWalk<'r> {
                 ],
                 else_instructions: vec![],
             },
-            get(&self.r),
-            field_get(&self.rope.base, &self.rope.tag_field),
-            curios_wasm::Instr::I32Const { value: 1 },
-            curios_wasm::Instr::I32Eq,
+            self.rope.is(&self.r, Shape::Node),
             curios_wasm::Instr::If {
                 label_name: curios_wasm::LabelName::from("entry_node"),
                 block_type: curios_wasm::BlockType::Empty,
@@ -161,10 +158,7 @@ impl<'r> ForceWalk<'r> {
     /// Whether the rope in `of` is a node never flattened, an i32 on the stack: the one shape the walk descends into.
     fn uncached(&self, of: &curios_wasm::LocalName) -> Vec<curios_wasm::Instr> {
         wasm![
-            get(of),
-            field_get(&self.rope.base, &self.rope.tag_field),
-            i32_const(1),
-            curios_wasm::Instr::I32Eq,
+            self.rope.is(of, Shape::Node),
             either(
                 i32_type(),
                 wasm![
@@ -219,14 +213,6 @@ impl<'r> ForceWalk<'r> {
             vec![
                 get(&self.r),
                 field_get(&self.rope.base, &self.rope.len_field),
-            ]
-        };
-        let tag_is = |local: &curios_wasm::LocalName, tag: i32| {
-            vec![
-                get(local),
-                field_get(&self.rope.base, &self.rope.tag_field),
-                i32_const(tag),
-                curios_wasm::Instr::I32Eq,
             ]
         };
 
@@ -305,15 +291,15 @@ impl<'r> ForceWalk<'r> {
         ];
 
         wasm![
-            tag_is(&self.r, 1),
-            tag_is(&self.first, 1),
+            self.rope.is(&self.r, Shape::Node),
+            self.rope.is(&self.first, Shape::Node),
             curios_wasm::Instr::I32And,
             when(claimable),
             get(&self.claimed),
             curios_wasm::Instr::I32Eqz,
             when(wasm![
-                tag_is(&self.r, 1),
-                tag_is(&self.first, 1),
+                self.rope.is(&self.r, Shape::Node),
+                self.rope.is(&self.first, Shape::Node),
                 curios_wasm::Instr::I32And,
                 branch(roomy, exact),
             ]),
@@ -371,10 +357,7 @@ impl<'r> ForceWalk<'r> {
             branch(
                 wasm![leaf_payload(&self.flat), i32_const(0), set(&self.src_off)],
                 wasm![
-                    get(&self.flat),
-                    field_get(&self.rope.base, &self.rope.tag_field),
-                    i32_const(2),
-                    curios_wasm::Instr::I32Eq,
+                    self.rope.is(&self.flat, Shape::View),
                     branch(
                         view,
                         wasm![node_cache(&self.flat), i32_const(0), set(&self.src_off)]
@@ -509,11 +492,8 @@ impl<'r> ForceWalk<'r> {
 
     /// Memoize a node entry, its payload and that payload's room record, and release its tree (`node` was set at entry exactly when the tag is 1); a view entry has nowhere to memoize. Answers the filled payload.
     pub fn memoize_entry_node(&self) -> Vec<curios_wasm::Instr> {
-        vec![
-            get(&self.r),
-            field_get(&self.rope.base, &self.rope.tag_field),
-            curios_wasm::Instr::I32Const { value: 1 },
-            curios_wasm::Instr::I32Eq,
+        wasm![
+            self.rope.is(&self.r, Shape::Node),
             curios_wasm::Instr::If {
                 label_name: curios_wasm::LabelName::from("memoize"),
                 block_type: curios_wasm::BlockType::Empty,

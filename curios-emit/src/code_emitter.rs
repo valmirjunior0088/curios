@@ -1,9 +1,9 @@
 use {
     super::{
         BigHelper, Bitwise, Chunk, Context, EmissionArg, EmissionCode, EmissionValueName,
-        FltHelper, ImmediateLayout, LiteralPayload, LoadAs, RopeData, Table, block, box_instrs, br,
-        br_if, call, concrete_val, either, get, i32_const, i32_type, null, rounding_code, set,
-        slot_zero_instrs, tee, when,
+        FltHelper, ImmediateLayout, LiteralPayload, LoadAs, RopeData, Shape, Table, block,
+        box_instrs, br, br_if, call, concrete_val, either, get, i32_const, i32_type, null,
+        rounding_code, set, slot_zero_instrs, tee, when,
     },
     curios_num::Rounding,
 };
@@ -1129,7 +1129,7 @@ impl<'a, 'b, 'c> CodeEmitter<'a, 'b, 'c> {
             vec![get(operand), Self::rope_get(rope, &rope.len_field)]
         };
 
-        let mut node = vec![curios_wasm::Instr::I32Const { value: 1 }];
+        let mut node = vec![Shape::Node.tag()];
         node.extend(self.context.length_sum_instrs(len(&left), len(&right)));
         node.extend([get(&left), get(&right)]);
         node.extend(Self::node_instrs(rope));
@@ -1171,7 +1171,7 @@ impl<'a, 'b, 'c> CodeEmitter<'a, 'b, 'c> {
     ) {
         match operands {
             [] => {
-                self.emit_instr(curios_wasm::Instr::I32Const { value: 0 });
+                self.emit_instr(Shape::Leaf.tag());
                 self.emit_instr(curios_wasm::Instr::I32Const { value: 0 });
                 self.emit_instr(curios_wasm::Instr::I32Const { value: 0 });
                 self.emit_instr(curios_wasm::Instr::ArrayNewDefault {
@@ -1234,7 +1234,7 @@ impl<'a, 'b, 'c> CodeEmitter<'a, 'b, 'c> {
         load: LoadAs,
         rope: &RopeData,
     ) {
-        self.emit_instr(curios_wasm::Instr::I32Const { value: 1 });
+        self.emit_instr(Shape::Node.tag());
         let length = self
             .context
             .load_value_instrs(carrier, load.clone())
@@ -1249,7 +1249,7 @@ impl<'a, 'b, 'c> CodeEmitter<'a, 'b, 'c> {
         let length = self.context.length_instrs(length);
         self.emit_instrs(length);
         self.emit_instrs(self.context.load_value_instrs(carrier, load));
-        self.emit_instr(curios_wasm::Instr::I32Const { value: 0 });
+        self.emit_instr(Shape::Leaf.tag());
         self.emit_instr(curios_wasm::Instr::I32Const { value: 1 });
         self.emit_instrs(elem_instrs);
         self.emit_instr(curios_wasm::Instr::ArrayNewFixed {
@@ -1780,10 +1780,7 @@ impl<'a, 'b, 'c> CodeEmitter<'a, 'b, 'c> {
 
         // A one-element leaf holding the (wrapped) element, shared by both node-building arms.
         let elem_leaf = |elem: Vec<curios_wasm::Instr>| {
-            let mut instrs = vec![
-                curios_wasm::Instr::I32Const { value: 0 },
-                curios_wasm::Instr::I32Const { value: 1 },
-            ];
+            let mut instrs = vec![Shape::Leaf.tag(), curios_wasm::Instr::I32Const { value: 1 }];
             instrs.extend(elem);
             instrs.push(curios_wasm::Instr::ArrayNewFixed {
                 type_name: rope.payload.clone(),
@@ -1871,7 +1868,7 @@ impl<'a, 'b, 'c> CodeEmitter<'a, 'b, 'c> {
 
         // Rope base: the ordinary node, past the envelope by canonicity.
         let enter_rope = self.context.table().enter(&rope.base, false);
-        let mut rope_arm = vec![curios_wasm::Instr::I32Const { value: 1 }];
+        let mut rope_arm = vec![Shape::Node.tag()];
         let length = self
             .context
             .load_value_instrs(carrier, LoadAs::NonNull)
@@ -2465,7 +2462,7 @@ impl<'a, 'b, 'c> CodeEmitter<'a, 'b, 'c> {
                     curios_wasm::ValType::Num(curios_wasm::NumType::I64),
                 );
                 let rope = self.context.table().bytes_rope();
-                self.emit_instr(curios_wasm::Instr::I32Const { value: 0 });
+                self.emit_instr(Shape::Leaf.tag());
                 self.emit_instr(curios_wasm::Instr::I32Const { value: 8 });
                 self.emit_instrs(self.context.load_value_instrs(operand, LoadAs::Flt));
                 self.emit_instr(curios_wasm::Instr::I64ReinterpretF64);
@@ -2633,7 +2630,7 @@ impl<'a, 'b, 'c> CodeEmitter<'a, 'b, 'c> {
                     });
                     return;
                 }
-                self.emit_instr(curios_wasm::Instr::I32Const { value: 0 });
+                self.emit_instr(Shape::Leaf.tag());
                 self.emit_instr(curios_wasm::Instr::I32Const {
                     value: arity as i32,
                 });
@@ -2723,7 +2720,7 @@ impl<'a, 'b, 'c> CodeEmitter<'a, 'b, 'c> {
                 self.emit_instr(Self::is_leaf(&rope));
                 // A leaf answers itself; anything else answers a fresh leaf over its exact payload — an O(1) wrap where the forced payload is the run, since a run's slots are written once, save by an overwrite of a leaf nothing else holds, which the rebuild in place admits of neither while the other is read.
                 let leaf_arm = self.context.load_value_instrs(&args[0], LoadAs::List);
-                let mut build_arm = vec![curios_wasm::Instr::I32Const { value: 0 }];
+                let mut build_arm = vec![Shape::Leaf.tag()];
                 build_arm.extend(self.context.load_value_instrs(&args[0], LoadAs::List));
                 build_arm.push(Self::rope_get(&rope, &rope.len_field));
                 build_arm.extend(self.context.load_value_instrs(&args[0], LoadAs::List));
@@ -2818,7 +2815,7 @@ impl<'a, 'b, 'c> CodeEmitter<'a, 'b, 'c> {
                     });
                 }
 
-                self.emit_instr(curios_wasm::Instr::I32Const { value: 0 });
+                self.emit_instr(Shape::Leaf.tag());
                 self.emit_instr(curios_wasm::Instr::LocalGet { local_name: total });
                 self.emit_instr(curios_wasm::Instr::LocalGet { local_name: out });
                 self.emit_instr(curios_wasm::Instr::RefAsNonNull);

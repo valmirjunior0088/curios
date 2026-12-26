@@ -16,7 +16,7 @@ mod force_walk;
 use force_walk::*;
 
 use super::{
-    BigHelper, Chunk, ImmediateLayout, RopeData, ScalarLeaf, Scope, Table, block, br, br_if,
+    BigHelper, Chunk, ImmediateLayout, RopeData, ScalarLeaf, Scope, Shape, Table, block, br, br_if,
     branch, call, cast, concrete_val, declare_helper, either, field_get, field_set, get, i32_const,
     i32_type, i64_const, i64_type, null, repeat, set, tee, when,
 };
@@ -215,7 +215,7 @@ impl<'a, 'b> RopeEmitter<'a, 'b> {
             curios_wasm::Instr::ArraySet {
                 type_name: rope.payload.clone(),
             },
-            i32_const(0),
+            Shape::Leaf.tag(),
             get(&n),
             get(&out),
             curios_wasm::Instr::RefAsNonNull,
@@ -355,7 +355,7 @@ impl<'a, 'b> RopeEmitter<'a, 'b> {
                 label_name: curios_wasm::LabelName::from("empty"),
                 block_type: curios_wasm::BlockType::Empty,
                 then_instructions: vec![
-                    curios_wasm::Instr::I32Const { value: 0 },
+                    Shape::Leaf.tag(),
                     curios_wasm::Instr::I32Const { value: 0 },
                     curios_wasm::Instr::I32Const { value: 0 },
                     curios_wasm::Instr::ArrayNewDefault {
@@ -388,16 +388,13 @@ impl<'a, 'b> RopeEmitter<'a, 'b> {
         ]);
 
         // A view collapses onto its own base, so windows never stack.
-        instrs.extend([
-            get(&r),
-            field_get(&rope.base, &rope.tag_field),
-            curios_wasm::Instr::I32Const { value: 2 },
-            curios_wasm::Instr::I32Eq,
+        instrs.extend(wasm![
+            rope.is(&r, Shape::View),
             curios_wasm::Instr::If {
                 label_name: curios_wasm::LabelName::from("collapse"),
                 block_type: curios_wasm::BlockType::Empty,
                 then_instructions: vec![
-                    curios_wasm::Instr::I32Const { value: 2 },
+                    Shape::View.tag(),
                     get(&n),
                     get(&r),
                     cast(&rope.view),
@@ -417,11 +414,8 @@ impl<'a, 'b> RopeEmitter<'a, 'b> {
         ]);
 
         // An uncached node is forced first — memoized in place — so the view below reads through its cache.
-        instrs.extend([
-            get(&r),
-            field_get(&rope.base, &rope.tag_field),
-            curios_wasm::Instr::I32Const { value: 1 },
-            curios_wasm::Instr::I32Eq,
+        instrs.extend(wasm![
+            rope.is(&r, Shape::Node),
             curios_wasm::Instr::If {
                 label_name: curios_wasm::LabelName::from("node"),
                 block_type: curios_wasm::BlockType::Empty,
@@ -448,7 +442,7 @@ impl<'a, 'b> RopeEmitter<'a, 'b> {
         ]);
 
         instrs.extend([
-            curios_wasm::Instr::I32Const { value: 2 },
+            Shape::View.tag(),
             get(&n),
             get(&r),
             get(&s),
@@ -582,11 +576,8 @@ impl<'a, 'b> RopeEmitter<'a, 'b> {
                     field_get(&rope.leaf, &rope.payload_field),
                     set(p),
                 ],
-                else_instructions: vec![
-                    get(sb),
-                    field_get(&rope.base, &rope.tag_field),
-                    curios_wasm::Instr::I32Const { value: 2 },
-                    curios_wasm::Instr::I32Eq,
+                else_instructions: wasm![
+                    rope.is(sb, Shape::View),
                     curios_wasm::Instr::If {
                         label_name: curios_wasm::LabelName::from("child_view"),
                         block_type: curios_wasm::BlockType::Empty,
@@ -675,11 +666,8 @@ impl<'a, 'b> RopeEmitter<'a, 'b> {
                     field_get(&rope.leaf, &rope.payload_field),
                     set(&p),
                 ],
-                else_instructions: vec![
-                    get(&r),
-                    field_get(&rope.base, &rope.tag_field),
-                    curios_wasm::Instr::I32Const { value: 2 },
-                    curios_wasm::Instr::I32Eq,
+                else_instructions: wasm![
+                    rope.is(&r, Shape::View),
                     curios_wasm::Instr::If {
                         label_name: curios_wasm::LabelName::from("view"),
                         block_type: curios_wasm::BlockType::Empty,
@@ -753,14 +741,6 @@ impl<'a, 'b> RopeEmitter<'a, 'b> {
     pub fn emit_resolve_func(&mut self, rope: &RopeData, func_name: curios_wasm::FuncName) {
         let r = curios_wasm::LocalName::from("r");
         let base = curios_wasm::LocalName::from("base");
-        let tag = |shape: i32| {
-            wasm![
-                get(&r),
-                field_get(&rope.base, &rope.tag_field),
-                i32_const(shape),
-                curios_wasm::Instr::I32Eq,
-            ]
-        };
         let answer = |payload: Vec<curios_wasm::Instr>, start: Vec<curios_wasm::Instr>| {
             wasm![
                 payload,
@@ -771,7 +751,7 @@ impl<'a, 'b> RopeEmitter<'a, 'b> {
             ]
         };
         let instrs = wasm![
-            tag(0),
+            rope.is(&r, Shape::Leaf),
             when(answer(
                 wasm![
                     get(&r),
@@ -780,7 +760,7 @@ impl<'a, 'b> RopeEmitter<'a, 'b> {
                 ],
                 wasm![i32_const(0)],
             )),
-            tag(1),
+            rope.is(&r, Shape::Node),
             when(answer(
                 wasm![
                     get(&r),
@@ -1066,7 +1046,7 @@ impl<'a, 'b> RopeEmitter<'a, 'b> {
 
         // Seal the filled payload into a fresh leaf at the count it was asked for.
         instrs.extend([
-            curios_wasm::Instr::I32Const { value: 0 },
+            Shape::Leaf.tag(),
             get(&count),
             get(&out),
             curios_wasm::Instr::RefAsNonNull,
@@ -1182,7 +1162,7 @@ impl<'a, 'b> RopeEmitter<'a, 'b> {
                 ],
             },
             // Seal the filled payload into a fresh leaf.
-            curios_wasm::Instr::I32Const { value: 0 },
+            Shape::Leaf.tag(),
             get(&count),
             get(&out),
             curios_wasm::Instr::RefAsNonNull,
@@ -1279,7 +1259,7 @@ impl<'a, 'b> RopeEmitter<'a, 'b> {
             immediate.extend(set_byte(index));
         }
         immediate.extend([
-            curios_wasm::Instr::I32Const { value: 0 },
+            Shape::Leaf.tag(),
             get(&len),
             get(&arr),
             curios_wasm::Instr::RefAsNonNull,
@@ -1405,7 +1385,7 @@ impl<'a, 'b> RopeEmitter<'a, 'b> {
         let b = curios_wasm::LocalName::from("b");
 
         let instrs = vec![
-            curios_wasm::Instr::I32Const { value: 0 },
+            Shape::Leaf.tag(),
             get(&b),
             curios_wasm::Instr::ArrayLen,
             get(&b),
@@ -1600,7 +1580,7 @@ impl<'a, 'b> RopeEmitter<'a, 'b> {
             set(&bytes),
             get(&e),
             get(&idx),
-            curios_wasm::Instr::I32Const { value: 0 },
+            Shape::Leaf.tag(),
         ]
         .into_iter()
         .chain(leaf_len)
@@ -1640,7 +1620,7 @@ impl<'a, 'b> RopeEmitter<'a, 'b> {
                     instructions: step,
                 }],
             },
-            curios_wasm::Instr::I32Const { value: 0 },
+            Shape::Leaf.tag(),
             get(&count),
             get(&e),
             curios_wasm::Instr::StructNew {
