@@ -141,6 +141,63 @@ fn report_includes_the_local_scope() {
     assert!(error.contains("x : Nat"), "unexpected error: {error}");
 }
 
+/// A goal lists what its reader can use where it stands: each name in scope, and under `_` a proof, one a tuple holds among them, and a premise, which a bound follows from and resolution finds with no name written. A value no name reaches has no line, whether a match opened it to read a pattern, its reader left it blank or a later binder took its name, but where a term shown beside it mentions it.
+#[test]
+fn a_goal_lists_what_its_reader_can_use() {
+    for (item, listed) in [
+        (
+            r#"pub let f(s: Str) -> Nat => match s | "ab" => ? | _ => 0 end;"#,
+            &["s : Str"][..],
+        ),
+        (
+            "pub let f(p: {Nat, Nat}) -> Nat => match p | (_, x) => ? end;",
+            &["p : {Nat, Nat}", "x : Nat"],
+        ),
+        (
+            "pub let f(o: Option(Nat)) -> Nat => match o | none() => 0 | some(_) => ? end;",
+            &["o : Option(Nat)"],
+        ),
+        (
+            "pub let f(_: Nat, n: Nat, _: Holds(n < 5)) -> Nat => ?;",
+            &["n : Nat", "_ : Holds(n < 5)"],
+        ),
+        (
+            "pub let f(n: Nat, _: {Nat, Holds(n < 5)}, _: {Nat, Str}) -> Nat => ?;",
+            &["n : Nat", "_ : {Nat, Holds(n < 5)}"],
+        ),
+        (
+            "pub let f(n: Nat) -> (Str) -> Nat => (n) => ?;",
+            &["n : Str"],
+        ),
+        (
+            "pub let f(n: Nat) -> (Nat) -> Nat => (n) => ?;",
+            &["n : Nat"],
+        ),
+        (
+            "pub let f(@A: Type, a: A, use Show(A)) -> Nat => ?;",
+            &["A : Type", "a : A", "_ : Show(A)"],
+        ),
+        (
+            "pub let f(xs: List(Nat)) -> Eq()(xs, xs) => match xs | [] => Eq/refl() | [_, ..t] => ? end;",
+            &["xs : List(Nat)", "?\u{2070} : Nat", "t : List(Nat)"],
+        ),
+    ] {
+        let error = compile(&fill!(
+            "use /std/{Nat, Str, Option, List, Eq, Show, Io}\nuse /std/Bool/{Holds}\n\n${item}\n\nIo/pure(())\n",
+            item
+        ))
+        .unwrap_err();
+        // The scope's lines are the facts that state a type, none of them the goal's own or a quoted line's.
+        let lines = error
+            .lines()
+            .map(|line| line.trim_start_matches(['│', ' ']))
+            .filter(|line| line.contains(" : ") && !line.starts_with("? "))
+            .collect::<Vec<_>>();
+
+        assert_eq!(lines, listed, "`{item}`: {error}");
+    }
+}
+
 #[test]
 fn goal_in_synthesis_position_reports_a_meta_type() {
     // A bare `?` with nothing to check against: a fresh metavariable stands in as its type, so the goal still reaches zonk's report (instead of dying with `CannotInfer` during elaboration) and shows the undetermined stand-in.

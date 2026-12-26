@@ -245,7 +245,25 @@ pub fn facts_in_scope(context: &mut Context) -> Result<Vec<(Origin, Reported)>, 
 
 /// Whether the local `name`, assumed at `type_`, may give a search a fact: something it states ([`statements`]) is a proposition, which may be the bound itself, or at any sort a decision or an empty family, which the search reads.
 pub fn states_a_fact(context: &mut Context, name: &Free, type_: &Term) -> Result<bool, Error> {
-    for Statement { stated, .. } in statements(context, name, type_)? {
+    states_one(context, name, type_, |_| true)
+}
+
+/// Whether the local `name`, assumed at `type_`, may give a search a fact a report names ([`states_a_fact`], [`Origin::is_reported`]): what a goal's scope lists though its reader wrote no name for it.
+pub fn states_a_told_fact(context: &mut Context, name: &Free, type_: &Term) -> Result<bool, Error> {
+    states_one(context, name, type_, Origin::is_reported)
+}
+
+/// [`states_a_fact`], of the statements whose origin `among` takes.
+fn states_one(
+    context: &mut Context,
+    name: &Free,
+    type_: &Term,
+    among: fn(&Origin) -> bool,
+) -> Result<bool, Error> {
+    for Statement { stated, origin, .. } in statements(context, name, type_)? {
+        if !among(&origin) {
+            continue;
+        }
         if is_prop(context, &stated)? {
             return Ok(true);
         }

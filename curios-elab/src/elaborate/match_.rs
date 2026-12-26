@@ -1690,7 +1690,7 @@ impl NominalSplit {
             };
             let assumed = match self.convoy {
                 None => ScrutineeCase::Whole,
-                Some(_) => ScrutineeCase::Type,
+                Some(_) => ScrutineeCase::Unbound,
             };
             let EnteredCase {
                 targets: ix_c,

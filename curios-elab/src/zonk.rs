@@ -4,17 +4,17 @@ mod tests;
 use {
     super::{
         BirthTelescope, Conclusion, Context, Error, GoalReport, ReaderScope, Suggestions, callee,
-        goal_shown, read_through_unnamed, reduces_to_false, settle_qualities, suggest_candidates,
-        written,
+        goal_shown, reached_by_name, read_through_unnamed, reduces_to_false, settle_qualities,
+        states_a_told_fact, suggest_candidates, written,
     },
     crate::Reported,
     curios_common::recurse,
     curios_core::{
         Apply, Argument, Bound, Build, Carrier, Cases, ConceptDecl, Definition, Definitions,
-        Entrypoint, Func, FuncType, Global, InductDecl, InductType, Instance, Intrinsic, Item, Let,
-        LetBinding, Match, Metavar, MetavarId, MetavarOrigin, MetavarSpine, NodeMemo, Nominal,
-        Nominals, Proj, Sort, Struct, StructDecl, StructType, Subterm, Telescope, Term, Tuple,
-        TupleType, Universes, Variant, Visit,
+        Entrypoint, Free, Func, FuncType, Global, InductDecl, InductType, Instance, Intrinsic,
+        Item, Let, LetBinding, Match, Metavar, MetavarId, MetavarOrigin, MetavarSpine, NodeMemo,
+        Nominal, Nominals, Proj, Sort, Struct, StructDecl, StructType, Subterm, Telescope, Term,
+        Tuple, TupleType, Universes, Variant, Visit,
     },
     curios_surface::{Lowered, Node},
     std::{
@@ -1035,7 +1035,11 @@ pub fn report_goals(
             .metavar_entry(*id)
             .expect("a collected goal has a birth entry");
         let frames = entry.frames().clone();
-        let witnesses = entry.frames().witnesses().map(|(name, _)| *name).collect();
+        let witnesses = entry
+            .frames()
+            .witnesses()
+            .map(|(name, _)| *name)
+            .collect::<Rc<[Free]>>();
         let telescope = entry.telescope().clone();
         let result = entry.result().clone();
         let held_up = context
@@ -1045,8 +1049,23 @@ pub fn report_goals(
             .map(|obligation| (obligation.this.clone(), obligation.that.clone()))
             .collect::<Vec<_>>();
         // A local nobody named that stands for a term is read as the term where the goal stands. One the program computes has no line in its scope, and a proof keeps its own, since a bound is proved from it.
-        let (telescope, result, solution, held_up) = context.reporting(|context| {
+        let (telescope, unreached, result, solution, held_up) = context.reporting(|context| {
             context.standing_on(&frames, |context| {
+                // What nothing its reader writes reaches: a value nobody named, a blank or what a match opened to read a pattern, and one whose name a later binder took. A bound follows from a proof whatever it is called, one a tuple or a structure holds among them, and resolution finds a premise.
+                let by_name = reached_by_name(telescope.iter());
+                let mut unreached = Vec::new();
+                for (name, type_) in telescope.iter() {
+                    let reached = match name.nameable() {
+                        true => by_name.contains(name),
+                        false => context.definition_body(name).is_some(),
+                    };
+                    if !reached
+                        && !witnesses.contains(name)
+                        && matches!(states_a_told_fact(context, name, type_), Ok(false))
+                    {
+                        unreached.push(*name);
+                    }
+                }
                 let context = &*context;
                 let read = |term: &Term| read_through_unnamed(context, term);
 
@@ -1060,6 +1079,7 @@ pub fn report_goals(
                         })
                         .map(|(name, type_)| (*name, read(type_)))
                         .collect::<Vec<_>>(),
+                    unreached,
                     read(&result),
                     context.metavar_solution(*id).map(read),
                     held_up
@@ -1135,7 +1155,8 @@ pub fn report_goals(
                 goal,
                 solution,
             )
-            .beside(obligations, candidates, answer),
+            .beside(obligations, candidates, answer)
+            .less(&unreached),
         );
     }
 

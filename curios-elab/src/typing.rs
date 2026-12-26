@@ -2194,8 +2194,8 @@ pub enum ScrutineeCase {
     Whole,
     /// That it is the case, its declared type kept: an equation a report writes a match on where elaboration wrote a function of it ([`Func::kept_side`]), whose arm is typed over the function's parameter and leaves the equation as it was declared.
     Value,
-    /// That it is of the case's type: the parameter of such a function, which nothing an arm is written with names.
-    Type,
+    /// Nothing of it: the parameter of such a function, which nothing an arm is written with names and its scope does not hold.
+    Unbound,
 }
 
 /// What entering an inductive arm answers ([`enter_induct_case`]).
@@ -2255,14 +2255,9 @@ pub fn enter_induct_case(
             context.open_arm(head, value);
             refine_case(context, head, value, &solutions)?;
         }
-        ScrutineeCase::Type => {
-            let mut moving = solutions.clone();
-            let case = value.substitute(&solutions);
-            moving.extend(scrutinee_solution(&*context, head, &case));
-            context.solve(&solutions, &moving);
-        }
+        ScrutineeCase::Unbound => context.refine_solved(&solutions),
     }
-    if assumed != ScrutineeCase::Value
+    if assumed == ScrutineeCase::Whole
         && !family.actual_indices.is_empty()
         && let Subterm::Var(var) = &*matched
         && let Some(name) = var.as_free()

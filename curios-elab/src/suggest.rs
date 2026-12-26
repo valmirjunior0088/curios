@@ -24,7 +24,7 @@ use {
         Apply, Build, Entry, Entrypoint, Free, Global, InductType, Item, StructType, Subterm, Term,
     },
     curios_surface::{Lowered, StructEntry, embed},
-    std::collections::{BTreeMap, BTreeSet},
+    std::collections::{BTreeMap, BTreeSet, HashMap, HashSet},
 };
 
 /// The rendered candidate cap per goal.
@@ -62,11 +62,30 @@ pub fn suggest_candidates(
         for (name, type_) in telescope {
             context.assume(name, type_);
         }
-        suggest_in_scope(context, telescope, goal_type, written, entry, owner)
+        // A fit is pasted as it is written, so a binder no name reaches is offered in none.
+        let reached = reached_by_name(telescope);
+        let telescope = telescope
+            .iter()
+            .filter(|(name, _)| reached.contains(name))
+            .cloned()
+            .collect::<Vec<_>>();
+        suggest_in_scope(context, &telescope, goal_type, written, entry, owner)
     })
 }
 
-/// [`suggest_candidates`] with the goal's telescope already assumed into the current frame.
+/// The binders of `telescope` a name written past the last of them reaches: each that has one, but where a later binder took it.
+pub fn reached_by_name<'t>(telescope: impl IntoIterator<Item = &'t (Free, Term)>) -> HashSet<Free> {
+    let mut reached = HashMap::new();
+    for (name, _) in telescope {
+        if let Some(hint) = name.hint_symbol() {
+            reached.insert(hint, *name);
+        }
+    }
+
+    reached.into_values().collect()
+}
+
+/// [`suggest_candidates`] with the goal's telescope already assumed into the current frame, `telescope` the binders of it a name reaches.
 fn suggest_in_scope(
     context: &mut Context,
     telescope: &[(Free, Term)],
@@ -96,11 +115,8 @@ fn suggest_in_scope(
     // A hidden bound a fit leaves open is written `@?`: a hole at a hidden position reads as `@_`, a place elaboration fills, so it is a goal's.
     let bound = Lowered::goal(context.mint_metavar());
 
-    // Pool 0 — scope fits: a binder whose type may stand at the goal type is itself a candidate. An unnameable binder is skipped: the paste-and-recheck promise needs a spelling the author can write.
+    // Pool 0 — scope fits: a binder whose type may stand at the goal type is itself a candidate.
     for (name, type_) in telescope {
-        if !name.nameable() {
-            continue;
-        }
         if fits(context, type_, goal_type) {
             candidates.push(Candidate {
                 term: Lowered::free_var(name),
@@ -115,12 +131,9 @@ fn suggest_in_scope(
         constructor_fits(context, goal_type, &reduced, &hole, &mut candidates);
     }
 
-    // Pools 2–5 — application fits: scope binders with function types, then the module's own definitions, then the globals its items reference, then the bindings its `use` declarations imported. Unnameable heads are skipped for the same reason as pool 0. The imports come last so the attempt cap truncates them first: a program imports far more than it mentions.
+    // Pools 2–5 — application fits: scope binders with function types, then the module's own definitions, then the globals its items reference, then the bindings its `use` declarations imported. The imports come last so the attempt cap truncates them first: a program imports far more than it mentions.
     let mut attempts = 0usize;
     for (name, type_) in telescope {
-        if !name.nameable() {
-            continue;
-        }
         if attempts >= ATTEMPTS {
             break;
         }
@@ -367,9 +380,6 @@ fn apply_fit(
                 continue;
             }
             for (name, type_) in telescope {
-                if !name.nameable() {
-                    continue;
-                }
                 let trial = context.solution_mark();
                 let domain = zonk_solved_term_metas(context, domain);
                 let binder = Term::free_var(name);

@@ -349,7 +349,7 @@ fn a_binder_a_tuple_label_would_capture_is_suffixed() {
     );
 }
 
-// An arm on an equation is typed at the goal its right side moved, and a report in it says so and names nothing the author did not write: neither the side nor the equation the match is a function of is in its scope, and the equation's own hidden binder is as it is in any arm. The proof the goal holds, bound again at the side kept, is listed as a binder no source names is, at the type the operation that takes it asks it at.
+// An arm on an equation is typed at the goal its right side moved, and a report in it says so and names nothing the author did not write: neither the side nor the equation the match is a function of is in its scope, and the equation's own hidden binder has no line, as in any arm. The proof the goal holds, bound again at the side kept, is listed as a proof no source names is, at the type the operation that takes it asks it at.
 #[test]
 fn a_goal_in_an_arm_on_an_equation_is_asked_at_the_side_kept() {
     let report = error(
@@ -363,7 +363,7 @@ fn a_goal_in_an_arm_on_an_equation_is_asked_at_the_side_kept() {
 
     assert!(report.contains("`F(f(n))` expected"), "{report}");
     assert!(
-        report.contains("│  e : Eq(@Nat)(f(n), g(n))\n│  d : F(f(n))\n│  _ : Nat\n"),
+        report.contains("│  e : Eq(@Nat)(f(n), g(n))\n│  d : F(f(n))\n│  ? ≈ d\n"),
         "{report}"
     );
 
@@ -382,7 +382,7 @@ fn a_goal_in_an_arm_on_an_equation_is_asked_at_the_side_kept() {
         "{report}"
     );
     assert!(
-        report.contains("│  _ : Holds(0 + n <= Bytes/length(f(b)))\n│  _ : Bytes\n"),
+        report.contains("│  _ : Holds(0 + n <= Bytes/length(f(b)))\n│\n"),
         "{report}"
     );
 }
@@ -423,7 +423,7 @@ fn a_goal_under_a_nested_let_pattern_takes_the_case_of_the_expression() {
     assert!(report.contains("`F(Wrap/wrap(k))` expected"), "{report}");
 }
 
-// A binder no source names is no candidate fit, from the facts in scope as from the scope itself: a fit is a paste, and nothing can be written for it. Where nothing else the report shows mentions it, its scope line is `_`.
+// A binder no source names is no candidate fit, from the facts in scope as from the scope itself: a fit is a paste, and nothing can be written for it. Where nothing else the report shows mentions it, it has no line either.
 #[test]
 fn an_unnamed_binder_is_offered_as_no_fit() {
     let report = error(
@@ -439,8 +439,9 @@ fn an_unnamed_binder_is_offered_as_no_fit() {
     );
 
     assert!(
-        report.contains("│  _ : Nat\n│  v : Nat\n│  ? ≈ v"),
+        report.contains("│  t : Tagged\n│  v : Nat\n│  ? ≈ v"),
         "{report}"
     );
     assert!(!report.contains("? ≈ x"), "{report}");
+    assert!(!report.contains("? ≈ ?"), "{report}");
 }

@@ -1,6 +1,6 @@
 # A report reads a value as its reader wrote it
 
-**A bug.** A report takes a value apart where its reader wrote it whole. A text and a character are structures of `/std` that a literal builds, and a literal pattern is a dispatch on a field of one. A term a report shows has its literals put back (`Spelling::certified_literal`, `curios-surface/src/spelling.rs`), and the pair a mismatch parted on ends at a value written whole (`written_whole`, `curios-elab/src/report.rs`). Two readers of a value still work on what the literal built: the facts a refused bound or a missing arm lists, and the scope of a goal. Each line below is seen with the compiler built from `47bd0d017`, unless it names another.
+**A bug.** A report takes a value apart where its reader wrote it whole. A text and a character are structures of `/std` that a literal builds, and a literal pattern is a dispatch on a field of one. A term a report shows has its literals put back (`Spelling::certified_literal`, `curios-surface/src/spelling.rs`), and the pair a mismatch parted on ends at a value written whole (`written_whole`, `curios-elab/src/report.rs`). One reader of a value still works on what the literal built: the facts a refused bound or a missing arm lists. Each line below is seen with the compiler built from `47bd0d017`, unless it names another.
 
 **Its next step is a delivery, stage 3.** [A refusal that rests on a definition not known to terminate gives one account of it](103-a-refusal-that-rests-on-a-definition-not-known-to-terminate-gives-one-account-of-it.md) rewords the same report of a refused bound over `report.rs` and `error/display.rs`: whichever of the two lands second states its checks over the other's words.
 
@@ -12,8 +12,6 @@
 - An arm's key is named as a guard on the field its dispatch reads. Over `k: Char`, `match k | 'a' => 1 end` is told `` a guard's false arm, `k.code == 97`: `k.code != 97` `` and `` they all hold at `k.code = 0` ``; over a `Byte`'s `0x07`, `` `Byte/to_nat(y) == 7` `` and `` holding at `Byte/to_nat(y) = 0` ``; beneath `some('a')`, `` `?⁰.code == 97` ``; and over an `Int`'s `+3`, `` they all hold at `i = 0` ``, where an `Int`'s zero is written `+0`.
 - A key is told as a guard whatever its type, in a line for each arm. `match n | 0 => 1 | 7 => 2 end` over `n: Nat`, which holds no guard, is told `` a guard's false arm, `n == 7`: `n != 7` `` and `` a guard's false arm, `n == 0`: `0 < n` ``; seen on 2026-12-22 with a compiler built from the housekeeping branches over `2d135ee13`.
 - Control: over `n: Nat`, `match n | 5 => 1 end` reads `` they all hold at `n = 0` ``, and an arm no value reaches is told `` `'a'` is among them ``, the pattern as it is written.
-
-**A goal in a text's arm lists binders nobody wrote.** `match s | "ab" => ? | _ => 0 end` reports the scope `s : Str`, `_ : Byte`, `_ : /std/Bytes`, `_ : Byte`, `_ : /std/Bytes`: what the match on the text's bytes opens, a pair a character. A blank its reader writes is not listed: `match p | (_, x) => ? end` reports `p` and `x`.
 
 ## How peers answer it
 
@@ -28,7 +26,6 @@
 - **A report reads a value at the grain its reader wrote it.** [A diagnostic spells what its reader can write](../../design/tooling/a-diagnostic-spells-what-its-reader-can-write.md) states it: a literal is one value, a representation is taken apart only where its reader can take it apart, and what a lowering opened to read a pattern is nobody's writing.
 - **One question says what is written whole** (`is_whole`, `curios-elab/src/report.rs`): a value of a text or a character, or of a representation closed where the reader stands. The pair of a mismatch asks it; the facts read no field off such a value, and a valuation assigns it whole.
 - **A fact is named by what its reader wrote.** The keys that failed of one value are one line, by the literals written: `` `k` is none of `'a'`, `'b'` ``, in GHC's manner. A value with no name to show, as the one beneath `some('a')`, has a line for each of its arms: `` an arm not taken, `'a'` ``. A guard its author wrote is told as a guard still. A valuation assigns the scrutinee as it is written and the value as its literal: `` `k = '\u{0}'` ``, `` `y = 0x00` ``, `` `i = +0` ``.
-- **A goal's scope is the binders its reader wrote.** One the match compiler opened carries no written name and is not listed.
 - **A text and a character keep an open representation.** Every stage stands either way, and whether [a string literal is a transparent value](../../design/surface/a-literal-is-realized-by-its-expected-type.md) is the library's question, asked by itself.
 
 **Rejected** (decided by the user on 2026-12-22). A line for each arm, `` an arm not taken, `'a'` ``, wherever the value has a name: twenty arms are twenty lines, and beneath a nested match a line does not say which value its literal was for. A comparison over the value, `` `k != 'a'` ``: a line for each arm still, and an operator the program has not, which a type without the concept could not write.
@@ -39,10 +36,6 @@ No field is read off a text or a character, the keys that failed of one value ar
 
 **Check.** The bound of `a(s: Str, n: Nat)` above is refused with no line on `s`. The missing arms above read `` `k` is none of `'a'` `` and `` they all hold at `k = '\u{0}'` ``, the byte's `` `y` is none of `0x07` `` and `` `y = 0x00` ``, the integer's `` `i` is none of `+3` `` and `` `i = +0` ``, and the `Nat`'s `` `n` is none of `0`, `7` ``. Two nested matches read a line for each of their values, and the key beneath `some('a')` `` an arm not taken, `'a'` ``. A proof field of a program's own structure, open where the bound stands and not read, is listed as it is today, and so is a guard an author wrote, `| k, k == 5 => …`, the control.
 
-## Stage 4: a goal's scope is its reader's binders
-
-**Check.** The goal in the arm `"ab"` reports `s : Str` alone, and the goal beside a written blank is as it is today.
-
 ## Retirement
 
-[A diagnostic spells what its reader can write](../../design/tooling/a-diagnostic-spells-what-its-reader-can-write.md) states the rule; `documentation/usage.md` is held to what a mismatch, a refused bound, a missing arm and a goal now print; `curios-elab`'s decision on a refusal's report names the one question. Once stage 4 lands, the specification is deleted.
+[A diagnostic spells what its reader can write](../../design/tooling/a-diagnostic-spells-what-its-reader-can-write.md) states the rule; `documentation/usage.md` is held to what a mismatch, a refused bound and a missing arm now print; `curios-elab`'s decision on a refusal's report names the one question. Once stage 3 lands, the specification is deleted.

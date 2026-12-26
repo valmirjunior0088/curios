@@ -500,6 +500,18 @@ impl GoalReport {
         }
     }
 
+    /// The report with no line for a local of `unreached`, those nothing its reader writes reaches in the order they were bound, that no term it shows mentions: a goal lists what its reader can use. The last bound is asked first, since a type names only what was bound ahead of it.
+    pub fn less(mut self, unreached: &[Free]) -> Self {
+        for binder in unreached.iter().rev() {
+            if !self.mentions(binder) {
+                self.scope
+                    .retain(|(name, _)| *name.held() != Term::free_var(binder));
+            }
+        }
+
+        self
+    }
+
     /// The axis-(a) rename map for this one report: built over the names *it* mentions, so a binder is suffixed only against a collision the reader can see from this goal. A batch-wide map — the one [`Error::rename_map`] builds for every other error — would rename the second of two functions' `n` to `n2`, a collision with a binder that belongs to a different goal's scope and appears nowhere in this one.
     fn rename_map(&self, spelling: &Spelling) -> Rc<Rename> {
         let mut names = DisplayNames::default();
