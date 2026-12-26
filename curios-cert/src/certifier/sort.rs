@@ -461,12 +461,6 @@ impl ByValue<'_, '_> {
                         let refs = apply.params().collect::<Vec<_>>();
                         Ok(Some(telescope.open(&refs)))
                     }
-                    // A partially applied spine still has a type: the residual function type, with the supplied arguments substituted into the entries that remain, each still under its own mark.
-                    Subterm::FuncType(func_type) if func_type.telescope.len() > supplied => {
-                        let params = apply.params().cloned().collect::<Vec<_>>();
-                        let telescope = func_type.telescope.clone().open_params(&params);
-                        Ok(Some(Subterm::FuncType(FuncType { telescope }).into()))
-                    }
                     _ => Ok(None),
                 }
             }

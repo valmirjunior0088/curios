@@ -561,11 +561,6 @@ pub fn synth_neutral(
                     let refs = params.iter().collect::<Vec<_>>();
                     Ok(Some(telescope.open(&refs)))
                 }
-                // A partially applied spine still has a type: the residual function type, with the supplied arguments substituted into the entries that remain.
-                Subterm::FuncType(func_type) if func_type.telescope.len() > params.len() => {
-                    let telescope = func_type.telescope.clone().open_params(&params);
-                    Ok(Some(Subterm::FuncType(FuncType { telescope }).into()))
-                }
                 _ => Ok(None),
             }
         }

@@ -16,7 +16,7 @@
 //!
 //! # Where a child has no type of its own, and why refusing is the safe direction
 //!
-//! Some child positions are handed no type, and are told from two types, which are compared at a sort and ask no lookup (`two_types`). What an application or a projection takes apart, a head, is compared by its structure alone (`by_structure`): no type is asked of it, since where its type is a proposition or has one inhabitant so has the type of what is eliminated from it, which decided the goal before its head was reached. A value — a stuck elimination's scrutinee and its arms' bodies, and a body or a component of a pair compared at none — is compared by a lookup (`by_lookup`), as is one at a type still stuck once forced, and nothing a type directs is forfeited there. A lookup types every side but a literal of a function, a record or a struct — a neutral by its head, a stuck elimination by its goal, an operation by its signature, a constructor's value by its declaration (`looked_up`) — and where the two types are one that directs a comparison, the pair is compared at it (`own_type`). A literal is compared with a side a lookup types at that side's type, where it is the literal's own, and no rule takes a literal's eta by its shape, so every other such pair is apart; two literals are compared by their parts. What only an arm's case equation makes equal is apart there, conversion assuming none. And a binder an arm opens is opened at the type its position gives it, read off the scrutinee's looked-up type (`compare_cases`), so a lookup under it reads what the elimination's typing read. The stand-in `Type` is what such a binder keeps where no lookup types the scrutinee, which no checked term reaches and which can only refuse. Everything else is typed. An application spine's arguments compare at the telescope its head carries — a variable, a universe instance of one, a stuck elimination or an operation, and an application or a record projection of one, each read by `synth_neutral` as a lookup rather than an inference (`compare_arguments`). An inductive type-former's arguments compare at the declaration's own index telescope (`induct_type_args`), which is what lets a family indexed by two proofs of a `P : Prop`, `Same(@P)(p, q)`, convert with `Same(@P)(p, p)`; a struct type's, a struct literal's and a constructor's parameters at the declaration's outer telescope (`params_at`); and a struct literal's fields and a constructor's payload at the declaration's telescope (`compare_fields_at`), which is what lets a proof field discharge without being read, so two `Str`s built from different proofs of the same bytes are one value. Two applications of one definition are compared by their spines *before* either is unfolded and ahead of eta by the goal's type, as the elaborator compares them (`one_definition_by_its_spines`), which keeps the two calls folded: a pair equal by its arguments costs no unfolding and is not refused for what unfolding it would spend, and an argument is compared at its parameter's type wherever the definition's body puts it. Tried after eta the rule would be asked once for each component eta poses. A nominal node, a type or a value of it, compares its levels where its family is invariant in them and at nothing where it is irrelevant (`Certifier::instances_eq`). Two instances of one `rec` group are decided by their levels under the item's hypotheses (`rec_instances`), every one of them, the equation a definition's instance takes, and the same member of two groups is decided by the groups compared as binders, before either is unfolded (`two_groups`).
+//! Some child positions are handed no type, and are told from two types, which are compared at a sort and ask no lookup (`two_types`). What an application or a projection takes apart, a head, is compared by its structure alone (`by_structure`): no type is asked of it, since where its type is a proposition or has one inhabitant so has the type of what is eliminated from it, which decided the goal before its head was reached. A value — a stuck elimination's scrutinee and its arms' bodies, and a body or a component of a pair compared at none — is compared by a lookup (`by_lookup`), as is one at a type still stuck once forced, and nothing a type directs is forfeited there. A lookup types every side but a literal of a function, a record or a struct — a neutral by its head, a stuck elimination by its goal, an operation by its signature, a constructor's value by its declaration (`looked_up`) — and where the two types are one that directs a comparison, the pair is compared at it (`own_type`). A literal is compared with a side a lookup types at that side's type, where it is the literal's own, and no rule takes a literal's eta by its shape, so every other such pair is apart; two literals are compared by their parts. What only an arm's case equation makes equal is apart there, conversion assuming none. And a binder an arm opens is opened at the type its position gives it, read off the scrutinee's looked-up type (`compare_cases`), so a lookup under it reads what the elimination's typing read. The stand-in `Type` is what such a binder keeps where no lookup types the scrutinee, which no checked term reaches and which can only refuse. Everything else is typed. An application spine's arguments compare at the telescope its head carries — a variable, a universe instance of one, a stuck elimination or an operation, and an application or a record projection of one, each read by `synth_neutral` as a lookup rather than an inference (`compare_arguments`). An inductive type-former's arguments compare at the declaration's own index telescope, which is what lets a family indexed by two proofs of a `P : Prop`, `Same(@P)(p, q)`, convert with `Same(@P)(p, p)`; a struct type's, a struct literal's and a constructor's parameters at the declaration's outer telescope; and a struct literal's fields and a constructor's payload at the declaration's telescope (`compare_fields_at`), which is what lets a proof field discharge without being read, so two `Str`s built from different proofs of the same bytes are one value. Two applications of one definition are compared by their spines *before* either is unfolded and ahead of eta by the goal's type, as the elaborator compares them (`one_definition_by_its_spines`), which keeps the two calls folded: a pair equal by its arguments costs no unfolding and is not refused for what unfolding it would spend, and an argument is compared at its parameter's type wherever the definition's body puts it. Tried after eta the rule would be asked once for each component eta poses. A nominal node, a type or a value of it, compares its levels where its family is invariant in them and at nothing where it is irrelevant (`Certifier::instances_eq`). Two instances of one `rec` group are decided by their levels under the item's hypotheses (`rec_instances`), every one of them, the equation a definition's instance takes, and the same member of two groups is decided by the groups compared as binders, before either is unfolded (`two_groups`).
 //!
 //! Where a lookup gives no type, the direction is deliberate. An incomplete conversion refuses programs; an unsound one admits them. A refusal is visible — it is a disagreement between the two checkers, which is precisely the signal this certifier exists to produce — whereas an over-eager acceptance is silent and is exactly what a second opinion is supposed to catch. A refusal can be strengthened later against a real program that needs it, and none can be strengthened back from having been wrong.
 
@@ -835,7 +835,7 @@ fn structural(
         (
             Subterm::Tuple(Tuple { fields: left, .. }),
             Subterm::Tuple(Tuple { fields: right, .. }),
-        ) => compare_each(certifier, pairs, left.iter(), right.iter()),
+        ) => compare_fields_at(certifier, pairs, None::<Telescope<()>>, left, right),
 
         // Spine against spine, and when that fails, one definitional unfolding each: two applications of the same fold can differ in an argument position the fold discards — `is_trimmed(h ++ rest)` against `is_trimmed(rest)` — so a spine mismatch is not yet a verdict when either head is a folded recursive call. Two heads that are instances of one group are decided by their levels first: at unequal levels the pair is refused outright, because an unfolding reproduces the same two heads on the recursive call and would recurse until the host died; at equal levels the spines decide, and a mismatch there still earns the retry. Two heads that are calls of members themselves, a member applied or a field read off one, are their paths ([`one_definition_by_its_spines`]) and are never forced: forced, each opens its group into a lambda whose body poses the same two calls one binder further in, a round no pair records, where the retry opens the two calls whole, as a pair.
         (Subterm::Apply(left), Subterm::Apply(right)) => {
@@ -872,95 +872,82 @@ fn structural(
             }),
         ) => Ok(left_field == right_field && by_structure(certifier, pairs, left, right)?),
 
-        (
-            Subterm::InductType(InductType {
-                name: left_name,
-                universes: left_universes,
-                params: left_params,
-                indices: left_indices,
-            }),
-            Subterm::InductType(InductType {
-                name: right_name,
-                universes: right_universes,
-                params: right_params,
-                indices: right_indices,
-            }),
-        ) => Ok(left_name == right_name
-            && certifier.instances_eq(left_name, left_universes, right_universes)
-            && induct_type_args(
-                certifier,
-                pairs,
-                left_name,
-                left_universes,
-                (left_params, left_indices),
-                (right_params, right_indices),
-            )?),
-
-        (
-            Subterm::StructType(StructType {
-                name: left_name,
-                universes: left_universes,
-                params: left_params,
-            }),
-            Subterm::StructType(StructType {
-                name: right_name,
-                universes: right_universes,
-                params: right_params,
-            }),
-        ) => {
-            if left_name != right_name
-                || !certifier.instances_eq(left_name, left_universes, right_universes)
-            {
+        // The parameters at the declaration's own telescope, then what they open: a family's indices, a constructor's payload at its telescope and a structure's fields at theirs, so a part at a proposition is discharged by irrelevance without being read, as `eta_tuple` does at a Σ and the elaborator's `compare_variant` too. `Same(@P)(p, q)`, a family indexed by two proofs of a `P : Prop`, is `Same(@P)(p, p)`. A telescope no declaration gives leaves its parts to a lookup, which can only refuse more.
+        //
+        // Each arm takes its left side apart by naming every field, so a field added to one of these forms is compared here or does not compile.
+        (Subterm::InductType(left), Subterm::InductType(right)) => {
+            let InductType {
+                name,
+                universes,
+                params,
+                indices,
+            } = left;
+            if *name != right.name || !certifier.instances_eq(name, universes, &right.universes) {
                 return Ok(false);
             }
-            let telescope = struct_params(certifier, left_name, left_universes)?;
-            params_at(certifier, pairs, telescope, left_params, right_params)
+            let arity = induct_params(certifier, name, universes)?;
+            let at = opened(arity.as_ref(), params);
+
+            Ok(
+                compare_fields_at(certifier, pairs, arity, params, &right.params)?
+                    && compare_fields_at(certifier, pairs, at, indices, &right.indices)?,
+            )
         }
 
-        // The payload compares at the constructor's own telescope, opened at the left side's parameters and then at each preceding payload, so a `Prop`-sorted payload discharges by irrelevance without being read — the discipline `eta_tuple` follows at a Σ, and what the elaborator's `compare_variant` does. A tag the declaration does not carry leaves the telescope absent, and the payload is then compared by a lookup, which can only refuse more.
+        (Subterm::StructType(left), Subterm::StructType(right)) => {
+            let StructType {
+                name,
+                universes,
+                params,
+            } = left;
+            if *name != right.name || !certifier.instances_eq(name, universes, &right.universes) {
+                return Ok(false);
+            }
+            let at = struct_params(certifier, name, universes)?;
+
+            compare_fields_at(certifier, pairs, at, params, &right.params)
+        }
+
         (Subterm::Variant(left), Subterm::Variant(right)) => {
-            if left.name != right.name
-                || left.tag != right.tag
-                || !certifier.instances_eq(&left.name, &left.universes, &right.universes)
+            let Variant {
+                name,
+                universes,
+                params,
+                tag,
+                payload,
+            } = left;
+            if *name != right.name
+                || *tag != right.tag
+                || !certifier.instances_eq(name, universes, &right.universes)
             {
                 return Ok(false);
             }
-            let params = induct_params(certifier, &left.name, &left.universes)?;
-            if !params_at(certifier, pairs, params, &left.params, &right.params)? {
+            let at = induct_params(certifier, name, universes)?;
+            if !compare_fields_at(certifier, pairs, at, params, &right.params)? {
                 return Ok(false);
             }
-            let telescope = payload_telescope(certifier, left)?;
-            compare_fields_at(certifier, pairs, telescope, &left.payload, &right.payload)
+            let at = payload_telescope(certifier, left)?;
+
+            compare_fields_at(certifier, pairs, at, payload, &right.payload)
         }
 
-        // A struct literal's fields compare at the declaration's field telescope, as the variant's payload does above.
-        (
-            Subterm::Struct(Struct {
-                name: left_name,
-                universes: left_universes,
-                params: left_params,
-                fields: left_fields,
-                ..
-            }),
-            Subterm::Struct(Struct {
-                name: right_name,
-                universes: right_universes,
-                params: right_params,
-                fields: right_fields,
-                ..
-            }),
-        ) => {
-            if left_name != right_name
-                || !certifier.instances_eq(left_name, left_universes, right_universes)
-            {
+        (Subterm::Struct(left), Subterm::Struct(right)) => {
+            let Struct {
+                name,
+                universes,
+                params,
+                fields,
+            } = left;
+            if *name != right.name || !certifier.instances_eq(name, universes, &right.universes) {
                 return Ok(false);
             }
-            let params = struct_params(certifier, left_name, left_universes)?;
-            if !params_at(certifier, pairs, params, left_params, right_params)? {
+            let at = struct_params(certifier, name, universes)?;
+            if !compare_fields_at(certifier, pairs, at, params, &right.params)? {
                 return Ok(false);
             }
-            let telescope = field_telescope(certifier, left_name, left_universes, left_params)?;
-            compare_fields_at(certifier, pairs, telescope, left_fields, right_fields)
+            let at = field_telescope(certifier, name, universes, params)?;
+
+            compare_fields_at(certifier, pairs, at, fields, &right.fields)
         }
 
         (
@@ -1005,38 +992,6 @@ fn structural(
         // Two spellings of one recursive call: `force` keeps the folded application as a recursive call's normal form, while the same call reached by unfolding is the member's body at the argument, a match stuck where the argument is a variable. When the heads disagree, grant each side the one definitional unfolding `force` withheld and compare what results.
         _ => unfolded_retry(certifier, pairs, by, this, that),
     }
-}
-
-/// Two parameter vectors at the types a declaration's outer telescope assigns them, each opened at the left side's preceding actuals because a later domain may name an earlier parameter.
-///
-/// `None` for the telescope leaves each pair to a lookup: a declaration whose levels do not instantiate has no types to compare at, and inventing some would be worse than the concession. Shared by the three nominal shapes that carry parameters — a struct type, a struct literal and a constructor value — which reach it from `StructDecl::arity`'s outer half and `InductDecl::arity`'s, the same halves `induct_type_args` walks for a family.
-fn params_at<B: Bound>(
-    certifier: &mut ByValue,
-    pairs: &mut Pairs,
-    telescope: Option<Telescope<B>>,
-    this: &[Term],
-    that: &[Term],
-) -> Result<bool, Error> {
-    if this.len() != that.len() {
-        return Ok(false);
-    }
-
-    let Some(telescope) = telescope else {
-        return compare_each(certifier, pairs, this.iter(), that.iter());
-    };
-
-    let mut cursor = telescope.cursor();
-    for (left, right) in this.iter().zip(that) {
-        let Some(Entry { domain: type_, .. }) = cursor.entry() else {
-            return Ok(false);
-        };
-        if !at_type(certifier, pairs, &type_, left, right)? {
-            return Ok(false);
-        }
-        cursor.advance(left.clone());
-    }
-
-    Ok(true)
 }
 
 /// A struct declaration's parameter telescope at `universes`, or `None` where its levels do not instantiate, and a refusal by its name where nothing declares it: a comparison may stand ahead of the typing that would refuse the name, in an arm no rule types. Read as a probe ([`Probe::probed`]), as every telescope conversion reads off a declaration is: a pair no telescope types is compared by a lookup, and a spent budget is handed on.
@@ -1095,55 +1050,6 @@ fn field_telescope(
         Some(at) => at.fields(certifier).probed(),
         None => Ok(None),
     }
-}
-
-/// Argument-wise comparison of two instances of one inductive family, each pair at the type the declaration's full index telescope assigns, opened at the left instance's preceding actuals — the typed context no lookup states. Irrelevance at a `Prop`-typed index is the observable difference: `Same(@P)(p, q)`, a family indexed by two proofs of a `P : Prop`, converts with `Same(@P)(p, p)`, because no proof of a proposition is distinguishable from another. The struct and constructor analogs are [`params_at`]'s, which reads the same outer telescope this does.
-fn induct_type_args(
-    certifier: &mut ByValue,
-    pairs: &mut Pairs,
-    name: &Global,
-    universes: &Universes,
-    (left_params, left_indices): (&[Term], &[Term]),
-    (right_params, right_indices): (&[Term], &[Term]),
-) -> Result<bool, Error> {
-    if left_params.len() != right_params.len() || left_indices.len() != right_indices.len() {
-        return Ok(false);
-    }
-
-    let declaration = certifier
-        .induct_decl(name)
-        .ok_or(Error::Undeclared(*name))?;
-    let arity = instantiate_universes(declaration.arity(), universes)?;
-
-    // The parameters, against the outer telescope; each one opens what follows, because a later domain may name it.
-    let mut cursor = arity.cursor();
-    for (left, right) in left_params.iter().zip(right_params) {
-        let Some(Entry { domain: type_, .. }) = cursor.entry() else {
-            return Ok(false);
-        };
-        if !at_type(certifier, pairs, &type_, left, right)? {
-            return Ok(false);
-        }
-        cursor.advance(left.clone());
-    }
-
-    // Then the indices, which the parameter telescope terminates in — opened at the parameters just compared.
-    let Some(indices) = cursor.body() else {
-        return Ok(false);
-    };
-
-    let mut cursor = indices.cursor();
-    for (left, right) in left_indices.iter().zip(right_indices) {
-        let Some(Entry { domain: type_, .. }) = cursor.entry() else {
-            return Ok(false);
-        };
-        if !at_type(certifier, pairs, &type_, left, right)? {
-            return Ok(false);
-        }
-        cursor.advance(left.clone());
-    }
-
-    Ok(true)
 }
 
 /// The last chance before a structural refusal: grant each side the one definitional unfolding `force` withheld, and compare the results. A refusal when neither side has a folded recursive spelling to open.
@@ -1566,14 +1472,11 @@ fn compare_arguments(
     left: &Apply,
     right: &Apply,
 ) -> Result<bool, Error> {
-    let Some(telescope) = spine_telescope(certifier, &left.head, left.arguments.len())? else {
-        return compare_each(certifier, pairs, left.params(), right.params());
-    };
-
+    let telescope = spine_telescope(certifier, &left.head, left.arguments.len())?;
     let this = left.params().cloned().collect::<Vec<_>>();
     let that = right.params().cloned().collect::<Vec<_>>();
 
-    compare_fields_at(certifier, pairs, Some(telescope), &this, &that)
+    compare_fields_at(certifier, pairs, telescope, &this, &that)
 }
 
 /// The function type a head was bound or declared at, opened for `arity` arguments — or `None` where the head names no type, or names one that is not a function of that arity.
@@ -1600,27 +1503,14 @@ fn spine_telescope(
     }
 }
 
-/// Compare two term sequences pairwise by a lookup. Length is part of the shape.
-fn compare_each<'a>(
-    certifier: &mut ByValue,
-    pairs: &mut Pairs,
-    this: impl ExactSizeIterator<Item = &'a Term>,
-    that: impl ExactSizeIterator<Item = &'a Term>,
-) -> Result<bool, Error> {
-    if this.len() != that.len() {
-        return Ok(false);
-    }
-
-    for (left, right) in this.zip(that) {
-        if !by_lookup(certifier, pairs, left, right)? {
-            return Ok(false);
-        }
-    }
-
-    Ok(true)
+/// What `telescope` ends in, opened at `parts`, where it gives each of them a place and no more.
+fn opened<B: Bound>(telescope: Option<&Telescope<B>>, parts: &[Term]) -> Option<B> {
+    telescope
+        .filter(|telescope| telescope.len() == parts.len())
+        .map(|telescope| telescope.open(&parts.iter().collect::<Vec<_>>()))
 }
 
-/// Compare two field sequences at the types `telescope` assigns them, each `rest` opened at the left field's value — so a field at a proposition is discharged by irrelevance without being read, and a dependent field is compared at the type its predecessors determine. A telescope shorter than the fields, or none at all, leaves the remainder to a lookup, which can only refuse more. Length is part of the shape.
+/// Compare two sequences of parts at the types `telescope` assigns them, each `rest` opened at the left field's value — so a field at a proposition is discharged by irrelevance without being read, and a dependent field is compared at the type its predecessors determine. A telescope shorter than the fields, or none at all, leaves the remainder to a lookup, which can only refuse more. Length is part of the shape.
 fn compare_fields_at<B: Bound>(
     certifier: &mut ByValue,
     pairs: &mut Pairs,
@@ -1653,7 +1543,7 @@ fn compare_fields_at<B: Bound>(
     Ok(true)
 }
 
-/// The parts of `term` this checker's conversion compares at a proposition, by their identities (`curios_analysis::ReadsProofs`): an application's arguments at its head's telescope ([`spine_telescope`]), a constructor's parameters at its family's and its payload at its signature, a type former's parameters and indices at its arity and a struct literal's fields at the declaration's field telescope, each opened at the parts before it, and an operation's operands at its signature — the types [`compare_arguments`], [`induct_type_args`], [`params_at`], the literals' arms of [`compare`] and the shared congruence compare each at, where irrelevance discharges a part unread. Empty where no lookup types the parts.
+/// The parts of `term` this checker's conversion compares at a proposition, by their identities (`curios_analysis::ReadsProofs`): an application's arguments at its head's telescope ([`spine_telescope`]), a constructor's parameters at its family's and its payload at its signature, a type former's parameters and indices at its arity and a struct literal's fields at the declaration's field telescope, each opened at the parts before it, and an operation's operands at its signature — the types [`compare_fields_at`] and the shared congruence compare each at, where irrelevance discharges a part unread. Empty where no lookup types the parts.
 pub fn proof_parts(certifier: &mut ByValue, term: &Term) -> Result<Vec<usize>, Error> {
     match &**term {
         Subterm::Apply(apply) => {
@@ -1668,23 +1558,11 @@ pub fn proof_parts(certifier: &mut ByValue, term: &Term) -> Result<Vec<usize>, E
             proofs.extend(at_a_proposition(certifier, telescope, &variant.payload)?);
             Ok(proofs)
         }
-        // The parameters at the family's arity, then the indices at the telescope it terminates in, opened at the parameters: the types `induct_type_args` compares each at.
         Subterm::InductType(family) => {
-            let Some(arity) = induct_params(certifier, &family.name, &family.universes)? else {
-                return Ok(Vec::new());
-            };
-            let mut cursor = arity.cursor();
-            let mut proofs = Vec::new();
-            for param in &family.params {
-                let Some(Entry { domain: type_, .. }) = cursor.entry() else {
-                    return Ok(proofs);
-                };
-                cursor.advance(param.clone());
-                if proposition(certifier, &type_)? {
-                    proofs.push(param.identity());
-                }
-            }
-            proofs.extend(at_a_proposition(certifier, cursor.body(), &family.indices)?);
+            let arity = induct_params(certifier, &family.name, &family.universes)?;
+            let indices = opened(arity.as_ref(), &family.params);
+            let mut proofs = at_a_proposition(certifier, arity, &family.params)?;
+            proofs.extend(at_a_proposition(certifier, indices, &family.indices)?);
             Ok(proofs)
         }
         Subterm::StructType(structure) => {
