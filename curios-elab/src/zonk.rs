@@ -977,7 +977,7 @@ pub fn report_goals(
         let (telescope, unreached, result, solution, held_up) = context.reporting(|context| {
             context.standing_on(&frames, |context| {
                 // What nothing its reader writes reaches: a value nobody named, a blank or what a match opened to read a pattern, and one whose name a later binder took. A bound follows from a proof whatever it is called, one a tuple or a structure holds among them, and resolution finds a premise.
-                let by_name = reached_by_name(telescope.iter());
+                let by_name = reached_by_name(context, telescope.iter());
                 let mut unreached = Vec::new();
                 for (name, type_) in telescope.iter() {
                     let reached = match name.nameable() {

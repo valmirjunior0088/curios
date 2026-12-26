@@ -450,7 +450,7 @@ fn a_call_stands_where_its_value_is_closed_to_the_reader() {
     );
 }
 
-/// A call stands where what it comes to is a call of a declaration its reader reaches by no name, whether that one is of the recursion the bound is written in, whose members elaborate under locals, or is a recursion of its own. The control makes the declaration public, and the bound is told by it.
+/// A call stands where what it comes to is a call of a declaration its reader reaches by no name, whether that one is of the recursion the bound is written in, whose members elaborate under locals, or is a recursion of its own; and the report says once that no program writes what the compiler holds. The control makes the declaration public, and the bound is told by it.
 #[test]
 fn a_call_stands_where_what_it_comes_to_is_out_of_reach() {
     for back in ["/f(k)", "h(k)"] {
@@ -480,7 +480,8 @@ fn a_call_stands_where_what_it_comes_to_is_out_of_reach() {
             private.contains("which reduces to `Long(m/g(k))`")
                 && private.contains(
                     "the compiler holds it as `Long(/m/h(k))`, which no program writes here"
-                ),
+                )
+                && !private.contains("a term above is shown as the compiler holds it"),
             "{private}"
         );
         let public = report("pub ");

@@ -64,7 +64,7 @@ pub fn suggest_candidates(
             context.assume(name, type_);
         }
         // A fit is pasted as it is written, so a binder no name reaches is offered in none.
-        let reached = reached_by_name(telescope);
+        let reached = reached_by_name(context, telescope);
         let telescope = telescope
             .iter()
             .filter(|(name, _)| reached.contains(name))
@@ -74,16 +74,30 @@ pub fn suggest_candidates(
     })
 }
 
-/// The binders of `telescope` a name written past the last of them reaches: each that has one, but where a later binder took it.
-pub fn reached_by_name<'t>(telescope: impl IntoIterator<Item = &'t (Free, Term)>) -> HashSet<Free> {
-    let mut reached = HashMap::new();
+/// The binders of `telescope` a name written past the last of them reaches: each that has one, but where a later binder took it. A local that stands for a member of a recursion is reached as the declaration it is, by a path no binder takes, where its reader writes one ([`Context::reader_writes`]).
+pub fn reached_by_name<'t>(
+    context: &Context,
+    telescope: impl IntoIterator<Item = &'t (Free, Term)>,
+) -> HashSet<Free> {
+    let mut reached = HashSet::new();
+    let mut named = HashMap::new();
     for (name, _) in telescope {
-        if let Some(hint) = name.hint_symbol() {
-            reached.insert(hint, *name);
+        match context.member_named(name) {
+            Some(member) => {
+                if context.reader_writes(member) {
+                    reached.insert(*name);
+                }
+            }
+            None => {
+                if let Some(hint) = name.hint_symbol() {
+                    named.insert(hint, *name);
+                }
+            }
         }
     }
+    reached.extend(named.into_values());
 
-    reached.into_values().collect()
+    reached
 }
 
 /// [`suggest_candidates`] with the goal's telescope already assumed into the current frame, `telescope` the binders of it a name reaches.
@@ -155,14 +169,13 @@ fn suggest_in_scope(
         }
     }
     // A member of the recursion the goal stands in is in the scope already, and is written as the declaration it is.
-    let members = context
-        .members_named()
+    let members = telescope
         .iter()
-        .filter(|(local, _)| telescope.iter().any(|(name, _)| name == local))
-        .map(|(_, member)| *member)
+        .filter_map(|(name, _)| context.member_named(name).copied())
         .collect::<BTreeSet<_>>();
     for (pool, name) in module_pool(context, written, entry, owner) {
-        if members.contains(&name) {
+        // A fit is pasted as it is written, so a declaration its reader writes by no name is offered in none.
+        if members.contains(&name) || !context.reader_writes(&name) {
             continue;
         }
         if attempts >= ATTEMPTS {

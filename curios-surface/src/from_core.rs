@@ -539,6 +539,10 @@ fn written_shape(subterm: curios_core::Subterm<Lowered>, frame: Frame) -> Option
         }
         curios_core::Subterm::Var(var) => {
             let name = var.as_free()?;
+            // A local that stands for a declaration is written as one, or by no name where its reader reaches it by none.
+            if let Some(member) = frame.spelling.group_member(name) {
+                return global(&member.name, frame);
+            }
             // A reference reaching the tree is what keeps a witness binder's name.
             if let Some(node) = chain(frame.witnesses).find(|node| &node.label == name) {
                 node.used.set(true);

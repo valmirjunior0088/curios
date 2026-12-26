@@ -117,6 +117,24 @@ impl<'s> Context<'s> {
         self.underway.posture.stand(Some(island));
     }
 
+    /// Run `f` where the declaration `owner` is written, `None` for an entry's final term, then stand where the context stood: a goal is reported once the walk has left the declaration that wrote it, and what its reader writes ([`Context::reader_writes`]) and what is open to them ([`Context::closed_representation`]) is asked where they stand.
+    pub(crate) fn standing_at<R>(
+        &mut self,
+        owner: Option<Global>,
+        f: impl FnOnce(&mut Self) -> R,
+    ) -> R {
+        let island = owner.map_or_else(Qualifier::empty, |name| self.own_island(&name));
+        let declaration = mem::replace(&mut self.underway.declaration, owner);
+        let stood = self.underway.posture.stand(Some(island));
+        self.typing.caches.invalidate_for_island_change();
+        let result = f(self);
+        self.typing.caches.invalidate_for_island_change();
+        self.underway.posture.stand(stood);
+        self.underway.declaration = declaration;
+
+        result
+    }
+
     /// Run `f` with no island — suppressing the representation-privacy checks for re-derivation of already-elaborated terms, whose machinery-built projections were never subject to surface privacy in the first place. The bracket is the only way to clear an island, so no context can be left permanently altered.
     pub(crate) fn with_suppressed_privacy<R>(&mut self, f: impl FnOnce(&mut Self) -> R) -> R {
         let previous = self.underway.posture.stand(None);

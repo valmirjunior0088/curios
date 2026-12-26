@@ -2301,7 +2301,7 @@ fn finalize_and_check(
 
 /// Report every goal a unit wrote, the items' in item order and the entry's (`sites`) after them, each with what fits it drawn from the unit as it was written.
 ///
-/// A declaration that wrote a goal is not among `definitions`' items, which are the ones that finished. It is put back among them here, once every declaration of the unit has finished, so a goal is offered the definitions written beside its own whichever of them elaborated first. Each declaration's goals are reported in the state it elaborated in ([`Context::within`]), and the entry's in the context's own.
+/// A declaration that wrote a goal is not among `definitions`' items, which are the ones that finished. It is put back among them here, once every declaration of the unit has finished, so a goal is offered the definitions written beside its own whichever of them elaborated first. Each declaration's goals are reported in the state it elaborated in ([`Context::within`]) and where it is written ([`Context::standing_at`]), and the entry's in the context's own.
 fn report_written_goals(
     context: &mut Context,
     definitions: &Definitions,
@@ -2321,13 +2321,18 @@ fn report_written_goals(
     written.extend(held.iter().map(|holding| holding.item.clone()));
     written.sort_by_key(|item| place(context, item));
 
-    let mut reports = Vec::new();
+    let mut reports = Vec::<(_, Vec<_>)>::new();
     for Holding { state, item, sites } in held {
         context.within(state, |context| {
-            reports.push((
-                place(context, &item),
-                report_goals(context, &sites, &written, entry),
-            ));
+            let reported = sites
+                .iter()
+                .flat_map(|site| {
+                    context.standing_at(site.1, |context| {
+                        report_goals(context, std::slice::from_ref(site), &written, entry)
+                    })
+                })
+                .collect();
+            reports.push((place(context, &item), reported));
         });
     }
     reports.sort_by_key(|(place, _)| *place);

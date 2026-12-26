@@ -742,7 +742,11 @@ pub fn display_names<T: Printable>(term: &T) -> DisplayNames<T> {
 ///
 /// A tuple label is the exception: it is part of its tuple type's identity, so it keeps the spelling it was written with before anything else is assigned, and a binder that would read like it is the one suffixed where the label would capture it (`captures`) — a function's parameter `frame` that a later field of its result reads beside that result's field `frame` reads `frame2`, since a parameter's name is no part of its type. A binder the label cannot capture keeps its hint beside it, the two never naming one another. Two labels may therefore read alike, which is what their types say.
 pub fn build_rename<T: Printable>(names: &DisplayNames<T>, spelling: &Spelling) -> Rename {
-    let spelling = Rc::new(spelling.clone());
+    // A term the dry run declines is not one the report shows, which alone says so ([`Spelling::declined`]).
+    let spelling = Rc::new(Spelling {
+        declined: Rc::default(),
+        ..spelling.clone()
+    });
     let mut shown = names
         .mentioned
         .iter()

@@ -440,6 +440,62 @@ fn a_member_of_a_recursion_is_named_as_its_reader_writes_it() {
     }
 }
 
+// What a goal offers is pasted where it stands, so a function private to another module is in no fit and has no line, in the goal's recursion or out of it. The control is the function made public, which is offered.
+#[test]
+fn a_goal_offers_nothing_its_reader_reaches_by_no_name() {
+    for back in ["/f(k)", "k"] {
+        let report = |visibility: &str| {
+            error(&fill!(
+                r#"
+            use /std/{Nat}
+            pub mod m {
+                ${visibility}let a(n: /std/Nat) -> /std/Nat => match n | 0 => 0 | k + 1 => ${back} end;
+                pub let g(n: /std/Nat) -> /std/Nat => a(n);
+            }
+            pub let f(n: Nat) -> Nat => match n | 0 => ? | k + 1 => m/g(k) end;
+            /std/print("ok")
+            "#,
+                visibility,
+                back
+            ))
+        };
+
+        let private = report("");
+        assert!(private.contains("? ≈ m/g(n)\n"), "{private}");
+        assert!(!private.contains("m/a"), "{private}");
+        let public = report("pub ");
+        assert!(public.contains("? ≈ m/a(n)\n"), "{public}");
+    }
+}
+
+// A goal's reader stands in the module it is written in, however long the walk over the unit is past it, so a function private to that module is offered there. The control is the same goal outside the module, which is offered none.
+#[test]
+fn a_goal_offers_what_is_private_to_the_module_it_stands_in() {
+    let report = |within: &str, beside: &str| {
+        error(&fill!(
+            r#"
+            use /std/{Nat}
+            pub mod m {
+                let a(n: /std/Nat) -> /std/Nat => n + 1;
+                pub let g(n: /std/Nat) -> /std/Nat => ${within};
+            }
+            pub let f(n: Nat) -> Nat => ${beside};
+            /std/print("ok")
+            "#,
+            within,
+            beside
+        ))
+    };
+
+    let within = report("?", "n");
+    assert!(within.contains("? ≈ a(n)\n"), "{within}");
+    let beside = report("a(n)", "?");
+    assert!(
+        beside.contains("? ≈ m/g(n)\n") && !beside.contains("m/a"),
+        "{beside}"
+    );
+}
+
 // A scrutinee computed ahead of its match is bound under no name: a goal in an arm has no line for it, and a field's type names the expression.
 #[test]
 fn a_goal_names_a_computed_scrutinee_as_it_is_written() {
