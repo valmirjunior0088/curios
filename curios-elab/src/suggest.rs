@@ -1,12 +1,12 @@
 //! Candidate suggestions for unsolved written goals — the `? ≈` lines of a goal report.
 //!
-//! Two families, both computed by machinery elaboration already runs. *Local fits*: a scope binder whose type may stand at the goal type, asked as `check` asks it and with nothing committed, and a constructor the goal's indices admit (the shared `invert_indices` unifier match elaboration runs for omitted arms, here for the opposite verdict). *Application fits*: a function from the goal's scope, the entry module's definitions, the globals the module already references, or the bindings its `use` declarations imported, whose instantiated output type may stand at the goal — the witness-table instantiation generalized to an arbitrary candidate, so arguments the unification pins display filled (`mk(3)`). An explicit slot the output leaves unpinned is then offered each scope binder in turn, and the first whose type fits is taken — `Eq/sym(h)` for `Eq()(7, k)` from `h : Eq()(k, 7)` — since a lemma's proof argument is never determined by the goal and almost always *is* a hypothesis in scope. Suggestions are observation-only text the compiler re-checks when the author pastes them, so a wrong candidate costs nothing and checking semantics are untouched.
+//! Two families, both computed by machinery elaboration already runs. *Local fits*: a scope binder whose type may stand at the goal type, asked as `check` asks it and with nothing committed, and a constructor the goal's indices admit (the shared `invert_indices` unifier match elaboration runs for omitted arms, here for the opposite verdict). *Application fits*: a function from the goal's scope, the entry module's definitions, the globals the module already references, or the bindings its `use` declarations imported, whose call is accepted at the goal: read as the author's paste of it is, by the inference any call has, with a hole for each explicit argument, so arguments it solves display filled (`mk(3)`). An explicit slot left open is then offered each scope binder in turn, and the first the call may hold is taken — `Eq/sym(h)` for `Eq()(7, k)` from `h : Eq()(k, 7)` — since a lemma's proof argument is never determined by the goal and almost always *is* a hypothesis in scope. Suggestions are observation-only text the compiler re-checks when the author pastes them, so a wrong candidate costs nothing and checking semantics are untouched.
 //!
-//! A fit is kept only when it says something: a candidate whose head has explicit parameters, none of which the goal pinned or the scope filled, is `Eq/sym(?)` — true of every equation, and an arity rather than a suggestion — so it is dropped. A head whose result is one of its own parameters meets every goal once that parameter is solved to it, so `List/get(?, i)` is dropped too, and such a head is kept only with every explicit argument written. And a fit whose output conversion is undecided is kept when its blockers are exactly the explicit slots still open: `Eq/cong(?, ih)` has its hypothesis placed and its function genuinely unknown, which is the refinement a reader wants, where the same hole-free candidate would have had to convert outright. Pool 1 admits a holed constructor on the same reasoning.
+//! A fit is kept only when it says something: a candidate whose head has explicit parameters, none of which the goal pinned or the scope filled, is `Eq/sym(?)` — true of every equation, and an arity rather than a suggestion — so it is dropped. A head whose result is one of its own parameters meets every goal once that parameter is solved to it, so `List/get(?, i)` is dropped too, and such a head is kept only with every explicit argument written. And a call left undecided is kept when what it waits for is exactly the explicit slots still open: `Eq/cong(?, ih)` has its hypothesis placed and its function genuinely unknown, which is the refinement a reader wants, where the same hole-free candidate would have had to convert outright. Pool 1 admits a holed constructor on the same reasoning.
 //!
-//! Every attempt runs inside the `solution_mark`/`rollback_solutions` bracket, and a hit is materialized (committed solutions spliced) *before* rollback — the pinned values the display shows would otherwise die with the transaction. Any error skips its candidate: the pass is infallible. Attempts are capped at [`ATTEMPTS`] per goal and the rendered list at [`CANDIDATES`], ranked complete-first, then fewest holes, then pool order.
+//! Every attempt is asked as a report asks ([`Context::asking`]), its solutions rolled back, and a hit is materialized (committed solutions spliced) *before* rollback — the pinned values the display shows would otherwise die with the transaction. Any error skips its candidate: the pass is infallible. Attempts are capped at [`ATTEMPTS`] per goal and the rendered list at [`CANDIDATES`], ranked complete-first, then fewest holes, then pool order.
 //!
-//! A candidate spells only explicit arguments — hidden slots re-infer when the author pastes it, exactly as they would when writing it by hand — save a hidden bound the fit leaves open that what fills an omitted one does not prove where the goal stands, written `@?` as a hole of its own, so a complete fit carries no obligation its paste would be refused for; with one shared hole, a metavariable nothing solves and a report prints `?`, standing in for each explicit slot the attempt left unsolved. A hole-free constructor fit must additionally survive [`verifies`], a sandboxed oracle check in the goal's own scope, because index inversion refuses positions it cannot decide and `Solved` alone is not a fit; an application fit needs no second check, since the conversion that established it is definitive. Either way the paste-and-recheck promise is a machine guarantee. Representation privacy is deliberately not consulted: a candidate for a sealed type outside its module simply fails the author's re-check.
+//! A candidate spells only explicit arguments — hidden slots re-infer when the author pastes it, exactly as they would when writing it by hand — save a hidden bound the fit leaves open that what fills an omitted one does not prove where the goal stands, written `@?` as a hole of its own, so a complete fit carries no obligation its paste would be refused for; with one shared hole, a metavariable nothing solves and a report prints `?`, standing in for each explicit slot the attempt left unsolved. A hole-free constructor fit must additionally survive [`verifies`], a sandboxed oracle check in the goal's own scope, because index inversion refuses positions it cannot decide and `Solved` alone is not a fit; an application fit is that check, of the call itself. Either way the paste-and-recheck promise is a machine guarantee. Representation privacy is deliberately not consulted: a candidate for a sealed type outside its module simply fails the author's re-check.
 //!
 //! A goal that is a bound — one at a proposition — is answered by what would have filled it had it been left out (`answered`): its reduct's one inhabitant, then the procedure that proves a bound from the facts in scope ([`crate::entail`]), in the same sandbox. A bound that holds is offered as `prove()`, the library's door to that procedure, which asks it again where the fit is pasted, and the report names the facts in scope beside it; the proof the procedure wrote is no fit, since it need not read back. A bound refused keeps the procedure's refusal for the report, which then says beside the goal what it says beside an omitted bound.
 //!
@@ -14,14 +14,15 @@
 
 use {
     super::{
-        Answer, Context, Entailed, Error, HeldFrames, Outcome, Problem, Trivial, check,
-        convert_outcome, entail, facts_in_scope, is_prop, open_payload, plain_labels, proved_there,
-        reduce_with, subsume_outcome, trivially_inhabited, zonk_solved_term_metas,
+        Answer, Context, Entailed, Error, Expectation, HeldFrames, MetaEntry, Mode, Outcome,
+        Trivial, called_at, check, elaborate, entail, facts_in_scope, is_prop, open_payload,
+        plain_labels, reduce_with, subsume_outcome, trivially_inhabited, zonk_solved_term_metas,
     },
     curios_analysis::{Invert, invert_indices},
     curios_common::Plicity,
     curios_core::{
-        Apply, Build, Entry, Entrypoint, Free, Global, InductType, Item, StructType, Subterm, Term,
+        Apply, Build, Entrypoint, Free, Global, InductType, Item, MetavarId, StructType, Subterm,
+        Term,
     },
     curios_surface::{Lowered, StructEntry, embed},
     std::collections::{BTreeMap, BTreeSet, HashMap, HashSet},
@@ -133,7 +134,7 @@ fn suggest_in_scope(
 
     // Pools 2–5 — application fits: scope binders with function types, then the module's own definitions, then the globals its items reference, then the bindings its `use` declarations imported. The imports come last so the attempt cap truncates them first: a program imports far more than it mentions.
     let mut attempts = 0usize;
-    for (name, type_) in telescope {
+    for (name, _) in telescope {
         if attempts >= ATTEMPTS {
             break;
         }
@@ -142,7 +143,6 @@ fn suggest_in_scope(
             context,
             telescope,
             &Lowered::free_var(name),
-            type_,
             goal_type,
             &hole,
             &bound,
@@ -170,16 +170,7 @@ fn suggest_in_scope(
         }
         attempts += 1;
         let head = Lowered::written(name);
-        // A candidate is a use of its declaration, so its type is read at an instance of its own, as an occurrence's is: the levels and the sorts the declaration leaves to a caller are the goal's to state. The instance goes with the attempt.
-        let mark = context.solution_mark();
-        let fit = match context.instantiate_declaration(&name, None) {
-            Ok(Some((type_, _))) => {
-                apply_fit(context, telescope, &head, &type_, goal_type, &hole, &bound)
-            }
-            Ok(None) | Err(_) => None,
-        };
-        context.rollback_solutions(mark);
-        context.end_solutions(mark);
+        let fit = apply_fit(context, telescope, &head, goal_type, &hole, &bound);
         if let Some((term, holes)) = fit {
             candidates.push(Candidate { term, holes, pool });
         }
@@ -206,12 +197,6 @@ fn suggest_in_scope(
         .map(|candidate| candidate.term)
         .collect();
     Suggestions { candidates, answer }
-}
-
-/// Whether a hidden member of type `domain` a fit leaves open is a bound nothing proves where the goal stands: one the fit writes open rather than leave for its paste to be refused at.
-fn unproved_bound(context: &mut Context, domain: &Term) -> bool {
-    let domain = zonk_solved_term_metas(context, domain);
-    matches!(is_prop(context, &domain), Ok(true)) && !proved_there(context, &domain)
 }
 
 /// What would have filled the goal says of it, where the goal is a bound: one at a proposition, asked as an omitted one is filled — its reduct's one inhabitant, then the procedure that proves a bound from the facts in scope — with nothing committed. That it holds, with the facts in scope a report names beside it, or the procedure's refusal; `None` where the goal is no proposition, or one the procedure reads nothing in and nothing proves.
@@ -307,174 +292,279 @@ fn module_pool(
     pool
 }
 
-/// Run `attempt` as a transaction of its own and take back every solution it committed, whatever it answers: an attempt asks, and what it found is materialized in its answer before the solutions go.
-fn retracted<T>(context: &mut Context, attempt: impl FnOnce(&mut Context) -> T) -> T {
-    let mark = context.solution_mark();
-    let answer = attempt(context);
-    context.rollback_solutions(mark);
-    context.end_solutions(mark);
-
-    answer
-}
-
 /// Whether a term of type `type_` may stand where `goal_type` is wanted, with nothing committed: what `check` would say of it, so a candidate that fits by subsumption — a predicate where a family into `Type` is wanted — is offered.
 fn fits(context: &mut Context, type_: &Term, goal_type: &Term) -> bool {
-    let outcome = retracted(context, |context| {
-        subsume_outcome(context, type_, goal_type, None, None)
-    });
+    let outcome =
+        context.asking_comparison(|context| subsume_outcome(context, type_, goal_type, None, None));
 
     matches!(outcome, Ok(Outcome::Converts))
 }
 
-/// One application attempt: when `head_type` reduces to a function type, instantiate its telescope with fresh metavariables, probe the instantiated output against the goal, offer each explicit slot the output left unpinned to the scope's binders, and hand back the applied candidate with its hole count when the fit is definite, or undecided on exactly the holes — materialized before rollback, so pinned arguments display filled. Hidden slots are omitted from the spelling (they re-infer on paste) but a bound nothing proves where the goal stands, which spells `bound`; an unsolved explicit slot spells the shared hole.
+/// What the head of a call asks of it.
+struct Asked {
+    /// The marks of its slots, in order.
+    marks: Vec<Plicity>,
+    /// Whether its result is one of its own parameters, applied or not, as `subst`'s `P(y)` is and `List/get`'s `T`. Such a call meets any goal once that parameter is solved to it, so it says something only where its explicit arguments are all written, the parameter then set by them. A family's node, `Eq(@B)(f(x), f(y))`, is no parameter's, and the arguments it holds are arguments like any other.
+    answers_a_parameter: bool,
+}
+
+/// What a call of `head` is asked for, where `head` is a function.
+fn asked_by(context: &mut Context, head: &Lowered) -> Option<Asked> {
+    let asked = context.asking(|context| {
+        let (_, type_) = elaborate(context, head, Mode::Infer)?;
+        let function = called_at(context, &type_)?;
+        let marks = function.plicities();
+        let parameters = marks
+            .iter()
+            .map(|_| Term::free_var(&context.fresh(None)))
+            .collect::<Vec<_>>();
+        let result = function
+            .telescope
+            .open(&parameters.iter().collect::<Vec<_>>());
+        let mut spine = &result;
+        while let Subterm::Apply(Apply { head, .. }) = &**spine {
+            spine = head;
+        }
+
+        Ok(Asked {
+            answers_a_parameter: parameters.contains(spine),
+            marks,
+        })
+    });
+
+    asked.ok()
+}
+
+/// A call as elaboration read it, every solution it came to spelled in what it holds.
+struct Read {
+    /// Its arguments, in order, each under its mark.
+    arguments: Vec<(Plicity, Argued)>,
+    /// The metavariables its terms still wait on to be held to their types.
+    waiting: BTreeSet<MetavarId>,
+}
+
+/// What stands in a slot of a call read ([`Read`]).
+enum Argued {
+    /// An explicit argument, given or solved.
+    Given(Term),
+    /// An explicit argument with a part nothing solved.
+    Open(BTreeSet<MetavarId>),
+    /// A hidden bound nothing proves where the goal stands.
+    Owed,
+    /// Any other hidden argument, which is left to elaboration, and whether elaboration filled it.
+    Hidden { filled: bool },
+}
+
+impl Read {
+    /// Whether the call is decided, but for what its open arguments are still to say.
+    fn is_decided(&self) -> bool {
+        self.waiting.iter().all(|id| {
+            self.arguments
+                .iter()
+                .any(|(_, argued)| matches!(argued, Argued::Open(open) if open.contains(id)))
+        })
+    }
+}
+
+/// The call of `head` with `given` as its explicit arguments, a hole where there is none, read as the author's paste of it is: checked at `goal_type`, or with nothing expected of it where there is none. `None` where it is refused. Nothing of the reading is left behind.
+fn read_call(
+    context: &mut Context,
+    head: &Lowered,
+    asked: &Asked,
+    given: &[Option<Free>],
+    goal_type: Option<&Term>,
+) -> Option<Read> {
+    let holes = given
+        .iter()
+        .map(|_| context.mint_metavar())
+        .collect::<Vec<_>>();
+    let explicit = given.iter().zip(&holes).map(|(given, hole)| match given {
+        Some(name) => Lowered::free_var(name),
+        None => Lowered::hole(*hole),
+    });
+    let call = Lowered::apply(head.clone(), explicit.collect::<Vec<_>>());
+    let mode = match goal_type {
+        Some(goal_type) => Mode::Check(Expectation::own(goal_type.clone())),
+        None => Mode::Infer,
+    };
+
+    let mut read = None;
+    let verdict = context.asking(|context| {
+        let (call, _) = elaborate(context, &call, mode)?;
+        read = Some(as_read(context, asked, given, &holes, &call));
+
+        Ok(())
+    });
+
+    match verdict {
+        Err(error) if !error.is_undecided() => None,
+        Ok(()) | Err(_) => read,
+    }
+}
+
+/// [`Read`] of `call`, just elaborated, of `given` as its explicit arguments and `holes` where there is none.
+fn as_read(
+    context: &Context,
+    asked: &Asked,
+    given: &[Option<Free>],
+    holes: &[MetavarId],
+    call: &Term,
+) -> Read {
+    let mut explicit = given.iter().zip(holes);
+    let arguments = asked
+        .marks
+        .iter()
+        .enumerate()
+        .map(|(slot, mark)| {
+            let argued = match mark {
+                Plicity::Explicit => {
+                    let (given, hole) = explicit.next().expect("an explicit slot is given a place");
+                    match given {
+                        Some(name) => Argued::Given(Term::free_var(name)),
+                        None => solved(context, *hole),
+                    }
+                }
+                Plicity::Implicit | Plicity::Witness => hidden(context, call, slot),
+            };
+
+            (*mark, argued)
+        })
+        .collect();
+    Read {
+        arguments,
+        waiting: context.own_terms_wait_on(),
+    }
+}
+
+/// What the hole `hole`, born where the goal stands, was solved to there.
+fn solved(context: &Context, hole: MetavarId) -> Argued {
+    let Some(solution) = context.metavar_solution(hole) else {
+        return Argued::Open(BTreeSet::from([hole]));
+    };
+    let solution = zonk_solved_term_metas(context, solution);
+    let open = solution.metavars();
+
+    match open.is_empty() {
+        true => Argued::Given(solution),
+        false => Argued::Open(open),
+    }
+}
+
+/// What stands at the hidden slot `slot` of `call`. A former of `/sys` is elaborated to its node, which has no hidden slot.
+fn hidden(context: &Context, call: &Term, slot: usize) -> Argued {
+    let Subterm::Apply(Apply { arguments, .. }) = &**call else {
+        return Argued::Hidden { filled: true };
+    };
+    let argument = &arguments[slot].term;
+    if let Subterm::Metavar(metavar) = &**argument
+        && context.metavar_solution(metavar.id).is_none()
+        && context
+            .metavar_entry(metavar.id)
+            .is_some_and(MetaEntry::proposition)
+    {
+        return Argued::Owed;
+    }
+
+    Argued::Hidden {
+        filled: !context.any_unsolved([argument]),
+    }
+}
+
+/// One application attempt: the call of `head`, read as the author's paste of it is ([`read_call`]). Every explicit argument is a hole at first, so what the goal pins it pins: `mk(3)` against `Eq()(3, 3)` with a `k : Nat` in scope stays `mk(3)`, not `mk(k)`. Each explicit slot the goal left open, in slot order, is then offered the scope's binders, in binding order, and takes the first that fits: one the call holds with nothing left waiting, read at the goal or, where the goal waits for a slot still open, with nothing expected of it, and with which a call decided without it is still decided. A later hypothesis that would also have fit is not a second candidate, since the cap is three lines and the reader can see the scope.
 ///
-/// The output is probed *before* any slot is filled, so a slot the goal determines keeps the goal's value (`mk(3)` against `Eq()(3, 3)` with a `k : Nat` in scope stays `mk(3)`, not `mk(k)`), and a binder is offered only to what the goal left open. The first binder whose type fits a slot is taken, in binding order; a later hypothesis that would also have fit is not a second candidate, since the cap is three lines and the reader can see the scope. Every trial is its own transaction inside the attempt's, so a rejected binder leaves no solution behind for the next.
+/// Answers the candidate with its hole count where the call is decided but for its holes. Its hidden slots are left out, to be filled again on paste, but a bound nothing proves where the goal stands, which spells `bound`; an open explicit slot spells the shared `hole`, which holds a hidden one's place as `@_`.
 fn apply_fit(
     context: &mut Context,
     telescope: &[(Free, Term)],
     head: &Lowered,
-    head_type: &Term,
     goal_type: &Term,
     hole: &Lowered,
     bound: &Lowered,
 ) -> Option<(Lowered, usize)> {
-    let Ok(reduced) = reduce_with(context, head_type) else {
-        return None;
-    };
-    let Subterm::FuncType(head_func_type) = &*reduced else {
-        return None;
-    };
-    let params = &head_func_type.telescope;
-    let plicities = head_func_type.plicities();
-    let plicities = plicities.as_slice();
-
-    retracted(context, |context| {
-        let mut args: Vec<(Term, Term)> = Vec::new();
-        let mut cursor = params.cursor();
-        while let Some(Entry { domain, .. }) = cursor.entry() {
-            let arg = context.fresh_hole_metavar(domain.clone(), None);
-            cursor.advance(arg.clone());
-            args.push((arg, domain));
-        }
-        let args = args.as_slice();
-        let output = &cursor.body().expect("a cursor past every entry");
-
-        let unsolved = |context: &Context, arg: &Term| context.any_unsolved([arg]);
-
-        // A lemma whose result type is headed by one of its own parameters — `subst`'s `P(y)` — meets any goal at all once its proof slot is filled, by the imitation `P := (_) => goal`. Such a fit says nothing unless the conversion decides it outright, so an undecided one is refused below. The head is what the whole application spine is applied to, a parameter's metavariable there: a family's node, `Eq(@B)(f(x), f(y))`, is rigid, and the arguments it holds are arguments like any other.
-        let mut spine = output;
-        while let Subterm::Apply(Apply { head: inner, .. }) = &**spine {
-            spine = inner;
-        }
-        let flex_result = matches!(&**spine, Subterm::Metavar(_))
-            && spine
-                .metavars()
-                .into_iter()
-                .any(|id| args.iter().any(|(arg, _)| arg.metavars().contains(&id)));
-
-        // The goal first: what it pins, it pins.
-        let mut outcome = subsume_outcome(context, output, goal_type, None, None).ok()?;
-        if matches!(outcome, Outcome::Mismatch(_)) {
-            return None;
-        }
-
-        // Then the scope, for each explicit slot still open, in slot order. A binder fits a slot when its type converts to the slot's domain and the slot's metavariable then converts to the binder — two committed conversions, so the domain's own metavariables (`x` and `y` in `p : Eq()(x, y)`) pin from the hypothesis and the output is re-probed below with them in hand.
-        let mut filled = false;
-        for (arg, domain) in args
+    let asked = asked_by(context, head)?;
+    let explicit = asked
+        .marks
+        .iter()
+        .filter(|mark| **mark == Plicity::Explicit)
+        .count();
+    let mut given = vec![None; explicit];
+    let mut read = read_call(context, head, &asked, &given, Some(goal_type))?;
+    for slot in 0..explicit {
+        let mut arguments = read
+            .arguments
             .iter()
-            .zip(plicities)
-            .filter_map(|(slot, plicity)| (*plicity == Plicity::Explicit).then_some(slot))
-        {
-            if !unsolved(context, arg) {
-                continue;
+            .filter(|(mark, _)| *mark == Plicity::Explicit);
+        if !matches!(arguments.nth(slot), Some((_, Argued::Open(_)))) {
+            continue;
+        }
+        for (name, _) in telescope {
+            given[slot] = Some(*name);
+            if let Some(placed) = read_call(context, head, &asked, &given, Some(goal_type))
+                && (placed.is_decided() || !read.is_decided())
+                && (placed.waiting.is_empty()
+                    || read_call(context, head, &asked, &given, None)
+                        .is_some_and(|alone| alone.waiting.is_empty()))
+            {
+                read = placed;
+                break;
             }
-            for (name, type_) in telescope {
-                let trial = context.solution_mark();
-                let domain = zonk_solved_term_metas(context, domain);
-                let binder = Term::free_var(name);
-                let fits = matches!(
-                    subsume_outcome(context, type_, &domain, None, None),
-                    Ok(Outcome::Converts)
-                ) && matches!(
-                    convert_outcome(context, &domain, arg, &binder),
-                    Ok(Outcome::Converts)
-                );
-                if fits {
-                    context.end_solutions(trial);
-                    filled = true;
-                    break;
-                }
-                context.rollback_solutions(trial);
-                context.end_solutions(trial);
+            given[slot] = None;
+        }
+    }
+
+    // Undecided on exactly the open slots is the advisory refinement; undecided on anything else, a hidden slot the goal never reached, is a fit nothing distinguishes from a mismatch.
+    if !read.is_decided() {
+        return None;
+    }
+
+    let mut holes = 0usize;
+    let mut written = 0usize;
+    let mut unfilled = false;
+    let mut kept = Vec::new();
+    // Read from the last: a hidden argument left out holds its place where one of its run is written after it, since the hidden ones written are the first of their run.
+    let mut holds_place = false;
+    for (mark, argued) in read.arguments.iter().rev() {
+        let argument = match argued {
+            Argued::Given(argument) => {
+                written += 1;
+                holds_place = false;
+                embed(argument)
             }
-        }
-        if filled || matches!(outcome, Outcome::Blocked(_)) {
-            outcome = subsume_outcome(context, output, goal_type, None, None).ok()?;
-        }
-
-        let mut holes = 0usize;
-        let mut written = true;
-        let mut pinned = 0usize;
-        let mut hole_ids = BTreeSet::new();
-        let mut kept: Vec<(Plicity, Lowered)> = Vec::new();
-        for ((arg, domain), plicity) in args.iter().zip(plicities) {
-            let arg = zonk_solved_term_metas(context, arg);
-            let open = unsolved(context, &arg);
-            match (plicity, open) {
-                // A hidden bound the fit leaves open is what fills an omitted one asked where the goal stands: one it proves is left out, to be filled again where the fit is pasted, and one it does not is a hole written under its mark, so a fit is complete only where every obligation it carries is met.
-                (Plicity::Implicit, true) if unproved_bound(context, domain) => {
-                    holes += 1;
-                    hole_ids.extend(arg.metavars());
-                    kept.push((Plicity::Implicit, bound.clone()));
-                }
-                // Any other hidden slot re-infers on paste, solved or not.
-                (Plicity::Implicit | Plicity::Witness, _) => {}
-                (Plicity::Explicit, true) => {
-                    holes += 1;
-                    written = false;
-                    hole_ids.extend(arg.metavars());
-                    kept.push((Plicity::Explicit, hole.clone()));
-                }
-                (Plicity::Explicit, false) => {
-                    pinned += 1;
-                    kept.push((Plicity::Explicit, embed(&arg)));
-                }
+            Argued::Open(_) => {
+                holes += 1;
+                holds_place = false;
+                hole.clone()
             }
-        }
-
-        // A head whose result is one of its own parameters meets any goal once that parameter is solved to it, so it says something only where its explicit arguments are all written, the parameter then set by them: `List/get(?, i)` fits every goal, and `List/get(names, i)` the goal its list holds, its bound open or not.
-        if flex_result && !written {
-            return None;
-        }
-
-        match outcome {
-            Outcome::Converts => {}
-            // Undecided on exactly the open slots is the advisory refinement; undecided on anything else — a hidden slot the goal never reached — is a fit nothing distinguishes from a mismatch.
-            Outcome::Blocked(goals) => {
-                if holes == 0 || flex_result {
-                    return None;
-                }
-                let blockers: BTreeSet<_> = goals
-                    .iter()
-                    .flat_map(Problem::terms)
-                    .flat_map(|term| zonk_solved_term_metas(context, term).metavars())
-                    .filter(|id| context.metavar_solution(*id).is_none())
-                    .collect();
-                if blockers.is_empty() || !blockers.is_subset(&hole_ids) {
-                    return None;
-                }
+            Argued::Owed => {
+                holes += 1;
+                holds_place = true;
+                bound.clone()
             }
-            Outcome::Mismatch(_) => return None,
-        }
+            Argued::Hidden { filled } => {
+                unfilled |= !filled;
+                if !holds_place {
+                    continue;
+                }
+                hole.clone()
+            }
+        };
+        kept.push((*mark, argument));
+    }
+    kept.reverse();
+    // Where every argument is written, nothing the author adds fills a hidden one elaboration did not.
+    if holes == 0 && unfilled {
+        return None;
+    }
+    if asked.answers_a_parameter && (written < explicit || !read.waiting.is_empty()) {
+        return None;
+    }
 
-        // An explicit parameter list nothing pinned is an arity, not a suggestion.
-        if holes > 0 && pinned == 0 {
-            return None;
-        }
+    // An explicit parameter list nothing pinned is an arity, not a suggestion.
+    if holes > 0 && written == 0 {
+        return None;
+    }
 
-        // Each argument kept is solved already, and a hole and an open bound are metavariables nothing solves.
-        Some((Lowered::apply_marked(head.clone(), kept), holes))
-    })
+    Some((Lowered::apply_marked(head.clone(), kept), holes))
 }
 
 /// Pool 1: constructor fits for an inductive goal, and the literal shape for a struct goal.
@@ -587,13 +677,9 @@ fn constructor_fits(
     }
 }
 
-/// Whether the fully-spelled `candidate` checks against `goal_type` in the goal's own scope — already the current frame, its telescope and refinements installed — the definitive fit gate for a hole-free constructor candidate, and what turns the paste-and-recheck promise into a machine guarantee. Runs as an oracle under the goal's refinements, where a candidate that leaves something waiting fits no more than one refused, inside a transaction: every solution the attempt lands is rolled back.
+/// Whether the fully-spelled `candidate` checks against `goal_type` in the goal's own scope — already the current frame, its telescope and refinements installed — the definitive fit gate for a hole-free constructor candidate, and what turns the paste-and-recheck promise into a machine guarantee. Asked as a report asks, so a candidate that leaves something waiting fits no more than one refused, and nothing of the attempt is left behind.
 fn verifies(context: &mut Context, candidate: &Lowered, goal_type: &Term) -> bool {
-    let mark = context.solution_mark();
-    let verdict = context
-        .with_oracle(|context| check(context, candidate, goal_type.clone()))
-        .is_ok();
-    context.rollback_solutions(mark);
-    context.end_solutions(mark);
-    verdict
+    context
+        .asking(|context| check(context, candidate, goal_type.clone()))
+        .is_ok()
 }

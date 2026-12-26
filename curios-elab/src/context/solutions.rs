@@ -1390,6 +1390,19 @@ impl Solutions {
         self.parked.since(self.own_from()).next().is_some()
     }
 
+    /// The unsolved metavariables that a term of the asker's own waits on to be held to its type, by a conversion or by the check of it whole. What a `use` slot or an omitted bound waits on is not among them: its slot is open, and says so.
+    pub fn own_terms_wait_on(&self) -> BTreeSet<MetavarId> {
+        self.parked
+            .since(self.own_from())
+            .filter(|(_, parked)| match parked.work {
+                ParkedWork::Conversion { .. } | ParkedWork::Checking { .. } => true,
+                ParkedWork::Witness { .. } | ParkedWork::Discharge { .. } => false,
+            })
+            .flat_map(|(_, parked)| parked.watching.iter().copied())
+            .filter(|id| self.solution(*id).is_none())
+            .collect()
+    }
+
     /// Whether conversion may take what two spines would solve: a completing term is holding them, and no oracle has been entered since, whose question is no part of that term's.
     pub fn holds_spines(&self) -> bool {
         self.held_spines().is_some()

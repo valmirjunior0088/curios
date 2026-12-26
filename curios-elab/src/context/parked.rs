@@ -311,6 +311,11 @@ impl<'s> Context<'s> {
         self.underway.attempt.solutions.own_waits()
     }
 
+    /// [`Solutions::own_terms_wait_on`](super::Solutions::own_terms_wait_on).
+    pub(crate) fn own_terms_wait_on(&self) -> BTreeSet<MetavarId> {
+        self.underway.attempt.solutions.own_terms_wait_on()
+    }
+
     pub(crate) fn in_oracle(&self) -> bool {
         self.underway.attempt.solutions.in_oracle()
     }

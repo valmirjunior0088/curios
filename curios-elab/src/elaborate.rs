@@ -4,7 +4,9 @@ use align::*;
 
 mod apply;
 use apply::*;
-pub use apply::{SlotPositions, attempt_discharge, ordinal, premise_label, retry_discharge};
+pub use apply::{
+    SlotPositions, attempt_discharge, called_at, ordinal, premise_label, retry_discharge,
+};
 
 mod aggregate;
 use aggregate::*;

@@ -2,7 +2,7 @@
 //!
 //! A goal is never accepted in a compiled program, so what these check is the *report*: which scope it names and at which position, for each syntactic place a goal may be written.
 
-use crate::test_support::*;
+use {crate::test_support::*, curios_common::fill};
 
 #[test]
 fn a_goal_in_a_local_let_annotation_is_reported() {
@@ -63,5 +63,112 @@ fn a_goal_as_a_scrutinee_or_a_guard_is_reported_at_the_type_its_arms_name() {
         "`List(?)` expected",
     ] {
         assert!(error.contains(expected), "{error}");
+    }
+}
+
+/// The program that declares `lemma` and leaves its use, at the type `goal` over the binders `scope`, as `answer`.
+fn answered(lemma: &str, scope: &str, goal: &str, answer: &str) -> String {
+    fill!(
+        r#"
+        use /std/{Nat, Bool, Option, prove}
+        use /std/Bool/{Holds}
+        use /std/ops/{Eql}
+        pub induct Gap: (Nat) -> Type | gap(n: Nat): (n) end
+        pub let ${lemma};
+        pub let used(${scope}) -> ${goal} => ${answer};
+        /std/print("ok")
+        "#,
+        lemma,
+        scope,
+        goal,
+        answer,
+    )
+}
+
+/// A goal is offered the call an author would write there, its hidden arguments inferred as a written call's are: from an operation or a comparison the goal is stated by, and from a function type applied. Each offer compiles where the goal stood.
+#[test]
+fn a_goal_is_offered_a_call_whose_arguments_the_call_infers() {
+    for (lemma, scope, goal, offered) in [
+        (
+            "minus(@a: Nat, @b: Nat, _g: Gap(a)) -> Gap(a - b) => Gap/gap(a - b)",
+            "x: Nat, y: Nat, h: Gap(y), g: Gap(x)",
+            "Gap(x - y)",
+            "minus(g)",
+        ),
+        (
+            "below(@a: Nat, @b: Nat, p: Holds(a < b)) -> Holds(a <= b) => prove()",
+            "x: Nat, y: Nat, z: Nat, q: Holds(z < y), p: Holds(x < y)",
+            "Holds(x <= y)",
+            "below(p)",
+        ),
+        (
+            "times(@a: Nat, @b: Nat, _p: Gap(a), _q: Gap(b)) -> Gap(a * b) => Gap/gap(a * b)",
+            "x: Nat, y: Nat, h: Gap(y), g: Gap(x)",
+            "Gap(x * y)",
+            "times(h, g)",
+        ),
+        (
+            "under(@F: (Type) -> Type, @A: Type, x: F(A)) -> F(A) => x",
+            "@M: (Type) -> Type, m: M(Nat)",
+            "M(Nat)",
+            "under(m)",
+        ),
+    ] {
+        let report = error(&answered(lemma, scope, goal, "?"));
+        assert!(report.contains(&format!("? ≈ {offered}\n")), "{report}");
+        assert_eq!(run(&answered(lemma, scope, goal, offered)), b"ok");
+    }
+}
+
+/// A call elaboration refuses is no offer: `shown(A, A)` has every argument its types ask for and no witness that two types are compared by, and nothing gives `phantom(n)` its hidden type.
+#[test]
+fn a_goal_is_offered_no_call_that_would_be_refused() {
+    let shown = "shown(@A: Type, use Eql(A), a: A, b: A) -> Option(Bool) => Option/some(a == b)";
+    let report = error(&answered(shown, "@A: Type, _a: A", "Option(Bool)", "?"));
+    assert!(!report.contains("≈ shown"), "{report}");
+
+    let report = error(&answered(shown, "a: Nat", "Option(Bool)", "?"));
+    assert!(report.contains("? ≈ shown(a, a)\n"), "{report}");
+
+    for (lemma, is_offered) in [
+        ("phantom(@A: Type, n: Nat) -> Gap(n) => Gap/gap(n)", false),
+        (
+            "phantom(@A: Type, n: Nat, _a: A) -> Gap(n) => Gap/gap(n)",
+            true,
+        ),
+    ] {
+        let report = error(&answered(lemma, "n: Nat", "Gap(n)", "?"));
+        assert_eq!(report.contains("≈ phantom("), is_offered, "{report}");
+    }
+}
+
+/// A hidden bound nothing proves is offered as a hole of its own, under its mark and at its place: a hidden argument before it in its run holds its place as `@_`.
+#[test]
+fn a_bound_an_offer_leaves_open_stands_at_its_own_place() {
+    let small = "small(@n: Nat, @p: Holds(n < 10), _g: Gap(n)) -> Gap(0) => Gap/gap(0)";
+    let scope = "n: Nat, g: Gap(n)";
+    let report = error(&answered(small, scope, "Gap(0)", "?"));
+    assert!(report.contains("? ≈ small(@_, @?, g)\n"), "{report}");
+
+    let pasted = error(&answered(small, scope, "Gap(0)", "small(@_, @?, g)"));
+    assert!(pasted.contains("`Holds(n < 10)` expected"), "{pasted}");
+
+    let scope = "n: Nat, g: Gap(n), _p: Holds(n < 3)";
+    let report = error(&answered(small, scope, "Gap(0)", "?"));
+    assert!(report.contains("? ≈ small(g)\n"), "{report}");
+    assert_eq!(run(&answered(small, scope, "Gap(0)", "small(g)")), b"ok");
+}
+
+/// A binder is placed only where its own type is held to the slot's: `shaped`'s second argument waits for its first, and so says nothing of what may stand there, a number no more than a function.
+#[test]
+fn a_binder_is_offered_for_no_slot_whose_type_waits() {
+    let shaped = r#"Shape(n: Nat) -> Type => match n | 0 => Gap(0) | _ => Gap(1) end;
+        pub let shaped(n: Nat, _c: Holds(n < 5)) -> Shape(n) =>
+            match n | 0 => Gap/gap(0) | _ => Gap/gap(1) end"#;
+
+    for scope in ["k: Nat", "f: (@k: Nat, Gap(k)) -> Nat"] {
+        let report = error(&answered(shaped, scope, "Gap(1)", "?"));
+        assert!(report.contains("? ≈ Gap/gap(1)\n"), "{report}");
+        assert!(!report.contains("≈ shaped("), "{report}");
     }
 }
