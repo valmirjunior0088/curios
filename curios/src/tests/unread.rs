@@ -3,6 +3,7 @@
 use crate::test_support::*;
 
 /// `source`, read as standard input is, reports `errors` syntax errors and nothing else.
+#[track_caller]
 fn told_alone(errors: usize, source: &str) {
     let report = supplied_error(source);
 
@@ -11,6 +12,7 @@ fn told_alone(errors: usize, source: &str) {
 }
 
 /// `source`, read as standard input is, reports a syntax error and `told` beside it.
+#[track_caller]
 fn told_beside(told: &str, source: &str) {
     let report = supplied_error(source);
 
@@ -211,5 +213,93 @@ fn a_let_passed_over_at_the_margin_is_not_told_missing() {
     told_beside(
         "`d` is not in scope",
         "let a: /std/Nat =\n    let b: /std/Nat = 1\n    let d: /std/Nat = 2;\n    b;\nlet c: /std/Nat = d;\n\n/std/print(\"\")\n",
+    );
+}
+
+const ONE: &str = r#"
+use /std/{Nat, Str, Show, List}
+use /std/ops/{Eql, Number, Monad}
+
+pub struct One: pub Type { value: Nat }
+pub struct Two: pub Type { value: Nat }
+pub struct Back(A: Type): pub Type { a: A }
+satisfy Show(Two) { show(_) => "two" }
+"#;
+
+/// A witness the parser could not read may have answered any goal its unit could declare one for, whoever asks: a method, an operator, a numeral, a `!` and a premise of another witness, wherever in the unit the goal stands.
+#[test]
+fn a_witness_that_was_not_read_is_not_told_missing() {
+    for (broken, reading) in [
+        (
+            "satisfy Show(One) { show(x) => }",
+            "let _s: Str = Show/show(One { value = 1 });",
+        ),
+        (
+            "satisfy Show(One { show(x) => \"one\" }",
+            "let _s: Str = Show/show(One { value = 1 });",
+        ),
+        (
+            "satisfy Show(One) { show(x) => }",
+            "let _s: Str = Show/show([One { value = 1 }]);",
+        ),
+        (
+            "satisfy Show(One) { show(x) => }",
+            "mod inner { let _s: /std/Str = /std/Show/show(/One { value = 1 }); }",
+        ),
+        (
+            "satisfy Eql(One) { eql(a, b) => }",
+            "let _b: /std/Bool = One { value = 1 } == One { value = 2 };",
+        ),
+        ("satisfy Number(One) { number(n) => }", "let _n: One = 3;"),
+        (
+            "satisfy Monad(Back) { pure(a) => Back { a = a }, bind(m, f) => }",
+            "let _go(b: Back(Nat)) -> Back(Nat) => let n = b!; Back { a = n };",
+        ),
+        (
+            "let _x: Nat = 1 1; satisfy Show(One) { show(_) => \"one\" }",
+            "let _s: Str = Show/show(One { value = 1 });",
+        ),
+        ("mod = area;", "let _s: Str = Show/show(One { value = 1 });"),
+    ] {
+        told_alone(
+            1,
+            &format!("{ONE}{broken}\n{reading}\n\n/std/print(\"\")\n"),
+        );
+    }
+    // And of the term that closes the program, which stands past a declaration that was read: one that was not, written last, takes the term with it.
+    told_alone(
+        1,
+        &format!(
+            "{ONE}satisfy Show(One) {{ show(x) => }}\nlet _x: Nat = 1;\n\n/std/print(Show/show(One {{ value = 1 }}))\n"
+        ),
+    );
+}
+
+/// A witness no unread item may have been is told as missing: beside an item that declares none, at a type a declaration leaves open, and at a key its unit may declare none for. One that stands answers its goals beside one that was not read.
+#[test]
+fn a_witness_no_unread_item_may_have_been_is_told_missing() {
+    let satisfy = "satisfy Show(One) { show(x) => }";
+    for (broken, reading) in [
+        (
+            "let _x: Nat = 1 1;",
+            "let _s: Str = Show/show(One { value = 1 });",
+        ),
+        (
+            "use /std/{Bool",
+            "let _s: Str = Show/show(One { value = 1 });",
+        ),
+        (satisfy, "let _s(@A: Type, a: A) -> Str => Show/show(a);"),
+        (satisfy, "let _s: Str = Show/show(/std/Io/pure(1));"),
+    ] {
+        told_beside(
+            "no witness",
+            &format!("{ONE}{broken}\n{reading}\n\n/std/print(\"\")\n"),
+        );
+    }
+    told_alone(
+        1,
+        &format!(
+            "{ONE}{satisfy}\nlet _s: Str = Show/show(Two {{ value = 1 }});\n\n/std/print(\"\")\n"
+        ),
     );
 }

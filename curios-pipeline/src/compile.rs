@@ -384,7 +384,7 @@ pub fn elaborating<'s, T>(
     walk: impl FnOnce(&mut Context<'s>) -> T,
 ) -> (T, Observed) {
     let mut context = context_for(judging, syntax, lowered, predecessors);
-    context.set_broken(lowered.broken().names());
+    context.set_broken(lowered.broken().names(), lowered.broken().witnesses());
     let walked = walk(&mut context);
 
     (walked, context.observed())
@@ -1141,7 +1141,7 @@ pub fn elaborate_entry<'s>(
     let elab_tail = tail.closing(&lowered.entrypoint, &scheduled);
 
     context.set_imports(names.imports().clone());
-    context.set_broken(broken.names());
+    context.set_broken(broken.names(), broken.witnesses());
     context.set_reader(reader_writes({
         let spellings = Rc::clone(&spellings);
         move || Rc::clone(&**spellings)

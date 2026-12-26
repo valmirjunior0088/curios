@@ -101,9 +101,15 @@ impl<'s> Context<'s> {
         self.typing.frames.declared_type(name).is_some()
     }
 
-    /// Name the declarations a lowering could not read. Their dependents are withheld from elaboration before the first item is checked, so a parse failure in one declaration reports as that declaration's and nothing else's.
-    pub fn set_broken(&mut self, names: BTreeSet<Global>) {
+    /// Name the declarations a lowering could not read, and the modules one of them may have been a witness of. Their dependents are withheld from elaboration before the first item is checked, so a parse failure in one declaration reports as that declaration's and nothing else's; a goal such a witness may have answered is met as it is asked.
+    pub fn set_broken(&mut self, names: BTreeSet<Global>, witnesses: BTreeSet<Qualifier>) {
         self.underway.broken = names;
+        self.underway.lost_witnesses = witnesses;
+    }
+
+    /// The modules of the unit that hold an item the parser could not read that may have been a witness.
+    pub(crate) fn lost_witnesses(&self) -> &BTreeSet<Qualifier> {
+        &self.underway.lost_witnesses
     }
 
     pub(crate) fn take_broken(&mut self) -> BTreeSet<Global> {

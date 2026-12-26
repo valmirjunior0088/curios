@@ -839,7 +839,9 @@ pub fn resolve_witness(
                 witness: Some((concept_name, key)),
             });
         }
-        return Ok(match context.is_poisoned_witness(&concept_name, &key) {
+        let withheld = context.is_poisoned_witness(&concept_name, &key)
+            || may_be_lost(context, &concept_name, key.heads());
+        return Ok(match withheld {
             true => Resolution::Poisoned,
             false => Resolution::NoMatch,
         });
@@ -852,7 +854,7 @@ pub fn resolve_witness(
 ///
 /// **Undecided is not resolved.** A goal, a premise or a witness's own bound that would wait ends the question where it stands ([`Error::Undecided`]), so a question something would have waited in has not been answered. What it waits on is the statement's or the scope's, and what was refused for it is asked again once that is solved.
 ///
-/// **A refused declaration's witness is not a missing one.** Where the witness, or one it rests on at whatever depth, was itself refused, what asked is that refusal's dependent and raises [`Error::Poisoned`], as a program that names the witness's method does.
+/// **A refused declaration's witness is not a missing one.** Where the witness, or one it rests on at whatever depth, was itself refused, or may be one the parser could not read, what asked is that refusal's dependent and raises [`Error::Poisoned`], as a program that names the witness's method does.
 pub fn resolves(context: &mut Context, goal: &Term, origin: &Lowered) -> Result<bool, Error> {
     context.asking(|context| {
         let found = match resolve_witness(context, goal, None, origin) {
@@ -1542,6 +1544,14 @@ fn may_declare(context: &Context, module: &Qualifier, concept: &Global, heads: &
     };
 
     owns(context.mount_of(concept)) || heads.iter().any(|head| owns(context.mount_of_head(head)))
+}
+
+/// Whether a witness of `concept` at `heads`, which none stands at, may be one the parser could not read: a module of the unit holds an item that may have been a witness, and may declare this one. What misses it is that item's dependent, as what misses a refused witness is the refusal's.
+pub fn may_be_lost(context: &Context, concept: &Global, heads: &[HeadKey]) -> bool {
+    context
+        .lost_witnesses()
+        .iter()
+        .any(|module| may_declare(context, module, concept, heads))
 }
 
 /// Register an elaborated definition as a witness: validate its telescope (no explicit binders, regular premises), key it on the tuple of rigid heads of the concept's parameters, and insert it into the program-wide table — rejecting a duplicate key. `signature` is the definition's *elaborated* type, and `module` its declaring `Definition`'s own island, which the orphan-rule check below resolves to a mount. Registration ignores `pub`: visibility governs the name, never table membership.

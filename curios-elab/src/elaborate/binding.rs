@@ -7,9 +7,9 @@ use {
         BinderSite, Binding, Context, DomainScope, EmbeddingSite, Error, Expectation, Mode,
         Occurrence, Opened, ParkedWork, Provenance, Restriction, SlotPositions, blocked_on_metavar,
         callee, check, check_as, check_is_sort, convert, differ, elaborate, equate, expect,
-        expect_as, is_proof_in, metavar_origins, metavar_spines, mismatch, read_by_value,
-        reduce_with, resolve_witness_goal, resolve_witness_goal_or, resolves, states_a_type,
-        stuck_on_metavar, written_monad, written_place, zonk_solved_term_metas,
+        expect_as, is_proof_in, may_be_lost, metavar_origins, metavar_spines, mismatch,
+        read_by_value, reduce_with, resolve_witness_goal, resolve_witness_goal_or, resolves,
+        states_a_type, stuck_on_metavar, written_monad, written_place, zonk_solved_term_metas,
     },
     curios_common::{InfixOp, MethodForm, OperatorMethod, Plicity, Symbol},
     curios_core::{
@@ -826,14 +826,22 @@ fn applies_a_variable(type_: &Term) -> bool {
         if matches!(&*apply.head, Subterm::Var(var) if var.as_free().is_some()))
 }
 
-/// Whether `type_`, weak-head normal, is an action of a monad: a former under which a `Monad` witness is declared, elaborated or not — the concept the registry's bind is a method of — or a variable applied, whose witness is a premise the resolution of an embedding asks for. Asked of every witness the unit declares, so where the witness is written does not decide whether an action is embedded.
+/// Whether `type_`, weak-head normal, is an action of a monad: a former under which a `Monad` witness is declared, elaborated or not — the concept the registry's bind is a method of — or a variable applied, whose witness is a premise the resolution of an embedding asks for. Asked of every witness the unit declares, so where the witness is written does not decide whether an action is embedded, and [`Error::Poisoned`] where the one that would decide it may be a witness the parser could not read.
 pub fn is_action(context: &mut Context, type_: &Term) -> Result<bool, Error> {
     let Some(head) = HeadKey::of_whnf(type_) else {
         return applies_a_monad(context, type_);
     };
     let monad = Global::Authored(context.syntax().monad.bind.concept.qualifier());
 
-    Ok(context.witness_declared(&monad, &WitnessKey::from([head])))
+    let key = WitnessKey::from([head]);
+    if context.witness_declared(&monad, &key) {
+        return Ok(true);
+    }
+
+    match may_be_lost(context, &monad, key.heads()) {
+        true => Err(Error::Poisoned),
+        false => Ok(false),
+    }
 }
 
 /// Whether `type_`, weak-head normal, is a variable of the enclosing scope applied as a monad is, by the variable's own type: one that takes a type last and answers a type, as `M: (Type) -> Type` does. A family over values is applied alike, and `P(n)` is no action, a proposition least of all.

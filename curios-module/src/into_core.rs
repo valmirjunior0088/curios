@@ -716,6 +716,15 @@ impl Broken {
             .collect()
     }
 
+    /// The modules one of them may have been a witness of, which stands for the unit wherever it is written.
+    pub fn witnesses(&self) -> BTreeSet<Qualifier> {
+        self.items
+            .iter()
+            .filter(|item| item.lost.witnesses)
+            .map(|item| item.module)
+            .collect()
+    }
+
     /// The parser's report of each item.
     pub fn reports(&self) -> Vec<Report> {
         self.items.iter().map(|item| item.report.clone()).collect()

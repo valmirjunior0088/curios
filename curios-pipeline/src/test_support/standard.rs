@@ -139,7 +139,7 @@ pub fn elaborated_over(
     );
     let mut context = Context::new(DEFAULT_BUDGET, SYNTAX);
     context.set_imports(lowered.imports().clone());
-    context.set_broken(lowered.broken().names());
+    context.set_broken(lowered.broken().names(), lowered.broken().witnesses());
     // A unit lowered whole drops what the archived unit's lowering declares and it does not.
     let dropped = lowered.dropped().cloned().unwrap_or_else(|| {
         let items = &std

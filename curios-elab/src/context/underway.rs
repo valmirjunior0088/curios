@@ -89,6 +89,8 @@ pub struct Underway<'s> {
     pub minted: Rc<Minted>,
     /// The names whose declarations the parser could not read, handed in before elaboration so their dependents are withheld from the start. Empty until a lowering reports them.
     pub broken: BTreeSet<Global>,
+    /// The modules holding a declaration the parser could not read that may have been a witness, whose key nothing says.
+    pub lost_witnesses: BTreeSet<Qualifier>,
     /// The declaration being elaborated, a group's first member where the item is one (`Context::enter_item`); `None` for an entry's final term. Which member of a group is under way is its frame's (`Context::declaration`).
     pub declaration: Option<Global>,
     /// Whether the value being elaborated is one the runner performs as a function of none — a test's body (`Context::enter_value`) or a program's final term (`Context::enter_entry`) — which a `!` sequences in as it does in any function's body.
@@ -130,6 +132,7 @@ impl Default for Underway<'_> {
             offering: true,
             minted: Rc::default(),
             broken: BTreeSet::new(),
+            lost_witnesses: BTreeSet::new(),
             declaration: None,
             performed: false,
             embedding_sites: Vec::new(),

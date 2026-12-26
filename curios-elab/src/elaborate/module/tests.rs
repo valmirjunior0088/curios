@@ -158,7 +158,7 @@ fn a_dependent_of_a_refused_item_is_withheld_and_reports_nothing() {
 #[test]
 fn a_name_reported_broken_before_elaboration_withholds_its_dependents_from_the_start() {
     let mut context = context();
-    context.set_broken(BTreeSet::from([nominal("a")]));
+    context.set_broken(BTreeSet::from([nominal("a")]), BTreeSet::new());
     let definitions = definitions(vec![
         let_item("a", nat(), nat_lit(1)),
         let_item("b", nat(), mention("a")),
@@ -183,7 +183,7 @@ fn a_name_reported_broken_before_elaboration_withholds_its_dependents_from_the_s
 #[test]
 fn a_withheld_declaring_item_takes_its_registry_entry_out_of_the_module() {
     let mut context = context();
-    context.set_broken(BTreeSet::from([nominal("T")]));
+    context.set_broken(BTreeSet::from([nominal("T")]), BTreeSet::new());
     let entry = InductDecl::new(
         UniverseContext::empty(),
         Telescope::Done(Box::new(Telescope::Done(Box::new(())))),

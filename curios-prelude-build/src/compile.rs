@@ -176,7 +176,7 @@ fn unit(
                 context.beside(helping);
             }
             // An item the parser could not read is absent from `lowered`, so what names it is withheld as a refused item's dependent is, rather than reported unbound once per mention: the report beside it is the one that says why.
-            context.set_broken(prepared.broken().names());
+            context.set_broken(prepared.broken().names(), prepared.broken().witnesses());
             let elaborated = elaborate_and_zonk_unit(
                 &mut context,
                 established,
