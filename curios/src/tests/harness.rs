@@ -570,7 +570,7 @@ fn a_test_that_waits_on_nothing_exits_one_beside_the_deadlock_line() {
         r#"
         use /std/{Io, Test}
         test waits_forever =>
-            let _ = Io/select(@{}, [])!;
+            let _ = Io/never(@{})!;
             Test/pure(());
         ()
         "#,

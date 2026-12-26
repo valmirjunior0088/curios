@@ -61,7 +61,7 @@ fn an_external_race_cancels_a_suspended_test_and_runs_its_release() {
             print(match ended | finished() => "finished|" | cancelled() => "cancelled|" end);
         let body() -> Test({}) =>
             let _ = print("waiting|")!;
-            let _ = Io/select(@{}, [])!;
+            let _ = Io/never(@{})!;
             Test/assert("it holds", true);
         let protected() -> Test({}) => Test/scope((s) => let _ = Io/defer(s, (how) => release(how))!; Monad/lift(body()));
         let competing() -> Io({}) =>
@@ -90,7 +90,7 @@ fn a_scope_cancels_a_started_child_before_propagating_the_tests_failure() {
             let waiting() -> Io({}) =>
                 let _ = print("child-started|")!;
                 let _ = Channel/try_push(started, ())!;
-                Io/select(@{}, []);
+                Io/never(@{});
             Io/scope((scope) => let _ = Io/defer(scope, (_) => print("child-cancelled|"))!; Monad/lift(waiting()));
         let body(s: Io/Scope) -> Test({}) =>
             let started = Channel/new(@{}, 1)!;

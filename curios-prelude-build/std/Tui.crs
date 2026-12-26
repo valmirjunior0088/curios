@@ -320,23 +320,28 @@ let step(
     reading: Bool,
     due: Option(Io/Task({})),
 ) -> Try(Io/Error, M) =>
-    let never: Io(Wake(E)) = Io/select([]);
     let read() -> Io(Wake(E)) =>
         match reading
         | true =>
             let r = Try/run(Session/read(s))!;
             Io/pure(Wake/read(r))
-        | false => never
+        | false => Io/never()
         end;
     let answer() -> Io(Wake(E)) =>
         let got = Channel/take(answers)!;
-        match got | some(e) => Io/pure(Wake/answer(e)) | none() => never end;
+        match got
+        | some(e) => Io/pure(Wake/answer(e))
+        | none() => Io/never()
+        end;
     let tick() -> Io(Wake(E)) =>
         match due
         | some(task) =>
             let passed = Io/Task/join(task)!;
-            match passed | some(()) => Io/pure(Wake/tick()) | none() => never end
-        | none() => never
+            match passed
+            | some(()) => Io/pure(Wake/tick())
+            | none() => Io/never()
+            end
+        | none() => Io/never()
         end;
     -- A deadline that has passed is acted on before what arrived as it passed, which the read leaves where it was.
     let woke = Io/select([tick(), answer(), read()])!;

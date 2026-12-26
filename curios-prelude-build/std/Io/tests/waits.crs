@@ -110,12 +110,12 @@ let holding(begun: Future({}), release: Io({})) -> Io({}) =>
     Io/scope((s) =>
         let () = Io/defer(s, (_) => release)!;
         let () = Future/fill(begun, ())!;
-        Io/select([]));
+        Io/never());
 
 -- A release that says it has begun and then waits for good, so that what drops it drops it there.
 let stuck(begun: Future({})) -> Io({}) =>
     let () = Future/fill(begun, ())!;
-    Io/select([]);
+    Io/never();
 
 -- A scope that ends cancels its children in their order. The first one's release is dropped where it waits, and the second is cancelled all the same.
 test a_cancel_dropped_where_it_waits_is_followed_by_the_branches_after_it =>
@@ -267,7 +267,7 @@ test a_release_that_joins_a_cancelled_child_is_told_it_has_no_answer =>
     let joined = Box/new(@Option(Option(Nat)), Option/none())!;
     let () =
         Io/scope((s) =>
-            let child = Io/spawn(s, Io/select(@Nat, []))!;
+            let child = Io/spawn(s, Io/never(@Nat))!;
             let () =
                 Io/defer(s, (_) =>
                     let () = Io/join_all(s)!;
@@ -297,7 +297,7 @@ test a_release_run_by_a_bodys_cancel_joins_a_child_that_goes_no_further =>
     let begun = Future/new(@{})!;
     let body =
         Io/scope((s) =>
-            let child = Io/spawn(s, Io/select(@Nat, []))!;
+            let child = Io/spawn(s, Io/never(@Nat))!;
             let inner() -> Io({}) =>
                 Io/scope((i) =>
                     let () =
@@ -305,7 +305,7 @@ test a_release_run_by_a_bodys_cancel_joins_a_child_that_goes_no_further =>
                             let got = Io/Task/join(child)!;
                             Box/set(joined, Option/some(got)))!;
                     let () = Future/fill(begun, ())!;
-                    Io/select([]));
+                    Io/never());
             inner());
     let () = Io/select([body, Future/wait(begun)])!;
     let got = Box/get(joined)!;
@@ -333,7 +333,7 @@ test a_child_a_release_spawns_never_starts_and_has_no_answer =>
 -- A scope that has ended, and a task of a child it cut short where that waited.
 let ended() -> Io({scope: Io/Scope, task: Io/Task(Nat)}) =>
     Io/scope((s) =>
-        let task = Io/spawn(s, Io/select(@Nat, []))!;
+        let task = Io/spawn(s, Io/never(@Nat))!;
         let () = Io/yield()!;
         Io/pure((scope = s, task = task)));
 

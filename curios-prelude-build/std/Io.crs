@@ -281,6 +281,12 @@ pub let yield() -> Io({}) =>
     let latch = ready()!;
     wait_tripped([latch]);
 
+-- Over `wait_tripped` and not `select([])`, which would bring the driver into every program that prints, since an exit waits here.
+--- An action that never answers: a wait on nothing, which nothing wakes. It ends where it is cancelled, by the scope it runs in, a `select` or an exit; at the top of a program it is a deadlock, which the host reports.
+pub let never(@A: Type) -> Io(A) =>
+    let () = wait_tripped([])!;
+    never();
+
 -- `body`, and then `release` told how it ended: `finished` where it ran to its end, and `cancelled` where whatever advances it drops it while it waits, which `release` hears as the cancel of every suspension the body passes out. The scope's machinery: a program defers a release to a scope instead.
 let using(@A: Type, release: (Ended) -> Io({}), body: Io(A)) -> Io(A) =>
     /sys/Io/advance(
@@ -579,7 +585,7 @@ pub let all(@A: Type, actions: List(Io(A))) -> Io(Sized(A, List/length(actions))
     let kept = List/map/length(pairs.list, (p: {Io(A), Future(A)}) => p.1);
     pure(Sized { list = answers.list });
 
---- The answer of the first of `actions` to finish; every other one is cancelled where it waits. They are stepped in list order, so of two that can answer at once the earlier wins: `select([a, Io/pure(d)])` tries `a` and answers `d` rather than wait, and in a loop an action that is always ready starves the ones after it. Which action answered is its answer's to say. With no action, nothing answers. Every one cancelled has ended before this answers, the releases of its scopes among it, so a release that waits holds the answer.
+--- The answer of the first of `actions` to finish; every other one is cancelled where it waits. They are stepped in list order, so of two that can answer at once the earlier wins: `select([a, Io/pure(d)])` tries `a` and answers `d` rather than wait, and in a loop an action that is always ready starves the ones after it. Which action answered is its answer's to say. With no action, nothing answers, as with `never`. Every one cancelled has ended before this answers, the releases of its scopes among it, so a release that waits holds the answer.
 ---
 --- Every action of `/std` cancelled where it waits has lost nothing: what it took before it waited is answered already or kept where the drop cannot reach it, so a take, a read, a join, a `Future`'s wait, a sleep, a `write`, a `copy` and a `Reader`'s reads can be dropped and run again without loss. A write takes its whole message before it waits, which the stream then holds and hands on whole; a reader keeps what it read ahead in itself. Closing a stream drops what it holds, so what a cut write left there is handed on by a `flush` or a `finish` before the stream is closed. Keep what must not be lost as the last step of its action, and do what follows after `select` answers. An action of your own that holds something across a wait of its own keeps it where a drop cannot lose it: in a `Box` before it waits, as `Io/Reader` keeps the bytes it read ahead, or in a release deferred to its scope, which is told the scope was `cancelled`.
 pub let select(@A: Type, actions: List(Io(A))) -> Io(A) =>

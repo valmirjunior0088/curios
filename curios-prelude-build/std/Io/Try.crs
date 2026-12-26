@@ -46,7 +46,7 @@ let guarded(@E: Type, @A: Type, failed: Future(E), x: Try(E, A)) -> Io(A) =>
         (r: Result(E, A)) =>
             match r
             | success(a) => Io/pure(a)
-            | failure(e) => Io/bind(Future/fill(failed, e), (()) => Io/select([]))
+            | failure(e) => Io/bind(Future/fill(failed, e), (()) => Io/never())
             end);
 
 -- What `answers` answers, or the failure `failed` is filled with first, the branches then cancelled where they wait.

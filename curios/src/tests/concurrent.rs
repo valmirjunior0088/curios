@@ -450,7 +450,7 @@ fn a_selection_over_no_actions_at_the_top_is_a_deadlock() {
         r#"
         use /std/{Nat, Io}
         let stuck() -> Io(Nat) =>
-            Io/select(@Nat, []);
+            Io/never(@Nat);
         let entry() -> /std/Io({}) =>
             let _ = stuck()!;
             /std/print("finished");
