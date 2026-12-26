@@ -1,6 +1,12 @@
 //! What a report shows of a term: as it is held where its reader can write it — under the names it was written with, its redexes that unfold no name contracted, a text the compiler built as the literal it is — and evaluated where they cannot; and, where two terms part beneath what was written, the pair they part on.
 
-use {crate::tests::test_support::*, curios_common::fill};
+use {
+    crate::{
+        EntryTail, Judging, Refused, test_support::examine_with_prelude, tests::test_support::*,
+    },
+    curios_common::fill,
+    curios_module::RootSource,
+};
 
 /// The report of the one refusal `source` is refused with.
 fn refused(source: &str) -> String {
@@ -246,7 +252,7 @@ fn a_text_the_compiler_built_is_shown_as_its_literal() {
     );
 }
 
-/// A type its reader cannot write as it is held is shown evaluated: the codomain of a public alias's body names a declaration private to its module, which a reader outside it writes by no name. The control makes that declaration public, and the type is held.
+/// A type its reader cannot write as it is held is shown evaluated: the codomain of a public alias's body names a declaration private to its module, which a reader outside it writes by no name. The control makes that declaration public, and the type is held. So in a library, and in a program put whole as the soundness board puts one, each driver handing the elaborator what the unit's reader writes.
 #[test]
 fn a_type_its_reader_cannot_write_is_shown_evaluated() {
     let shown = |hidden: &str| {
@@ -280,6 +286,37 @@ fn a_type_its_reader_cannot_write_is_shown_evaluated() {
     let private = shown("let");
     assert!(private.contains("inferred: `/std/Nat`"), "{private}");
     let public = shown("pub let");
+    assert!(public.contains("inferred: `inner/Hidden()`"), "{public}");
+
+    let put_whole = |hidden: &str| {
+        let program = fill!(
+            r#"
+            mod inner {
+                use /std/{Nat}
+
+                ${hidden} Hidden() -> Type => Nat;
+                pub let F() -> Type => (Nat) -> Hidden();
+                pub let g: F() = (n) => n;
+            }
+            let y: /std/Str = inner/g(1);
+            /std/Io/pure(())
+            "#,
+            hidden,
+        );
+        match examine_with_prelude(
+            &Judging::default(),
+            &entrypoint_of(&program),
+            &RootSource::none(),
+            EntryTail::Program,
+        ) {
+            Err(Refused { reported, .. }) => String::from(reported),
+            Ok(_) => panic!("a natural is no text"),
+        }
+    };
+
+    let private = put_whole("let");
+    assert!(private.contains("inferred: `/std/Nat`"), "{private}");
+    let public = put_whole("pub let");
     assert!(public.contains("inferred: `inner/Hidden()`"), "{public}");
 }
 

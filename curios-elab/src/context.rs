@@ -261,7 +261,7 @@ impl<'s> Context<'s> {
         }
     }
 
-    /// Whether the reader of the declaration being elaborated writes `declaration` by some name, standing in the module its item stands in. True where no driver said what its reader writes, and where no item's module stands, as the display it is asked for then reduces as it did before a reader was known.
+    /// Whether the reader of the declaration being elaborated writes `declaration` by some name, standing in the module its item stands in. True where no driver said what its reader writes, and where no item's module stands: a report then shows a term as it is held.
     pub(crate) fn reader_writes(&self, declaration: &Global) -> bool {
         let (Some(writes), Some(island)) = (&self.underway.reader.0, self.island()) else {
             return true;

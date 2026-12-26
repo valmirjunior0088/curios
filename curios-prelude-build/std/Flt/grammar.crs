@@ -1,27 +1,22 @@
 use /std/{Nat, Int, Str, Char, Bool, Option, Result, Parse, Flt, prove}
-use /std/Flt/{Rounding, exact}
-use /std/Flt/internal/{Dyadic}
+use /std/Flt/{exact}
 use /std/Flt/digits/{pow2, div_mod}
 use /std/internal/digits/{past_zeros, deciding, decimal_kept, hex_kept}
 use /std/Bool/{Holds}
-
---- What a value of `negative`'s sign beyond the overflow threshold rounds to in `r`, or one below half the least subnormal when `below`. The decimal and hex readers answer with it rather than build so large or so small a number.
-pub let clamped(r: Rounding, negative: Bool, below: Bool) -> Flt =>
-    match below
-    | true => exact/round(r, negative, 1, -1200, false)
-    | false => exact/round(r, negative, 1, +1100, false)
-    end;
 
 -- A numerator over a positive denominator.
 pub let Ratio: Type =
     {numerator: Nat, denominator: Nat, positive: Holds(0 < denominator)};
 
---- `of_decimal` in the direction `r`. The sign goes into the rounding rather than after it, since a directed rounding reads it. A number of `b` bits is below ten to the `b`, so one under half the least subnormal is told from `d` and `e` before any power of ten is built.
-pub let of_decimal_in(r: Rounding, negative: Bool, d: Nat, e: Int) -> Flt =>
+-- A number of `b` bits is below ten to the `b`, so one past either end of the finite floats is told from `d` and `e` before any power of ten is built.
+--- The float nearest to `d` times ten to the `e`, correctly rounded with ties to even, negated when `negative`.
+pub let of_decimal(negative: Bool, d: Nat, e: Int) -> Flt =>
+    let zero = match negative | true => -0.0 | false => +0.0 end;
     match
-    | d == 0 => match negative | true => -0.0 | false => +0.0 end
-    | e >= +0 && (Nat/bit_length(d) >= 1025 || e >= +309) => clamped(r, negative, false)
-    | e < +0 && Int/of_nat(Nat/bit_length(d)) + e <= -324 => clamped(r, negative, true)
+    | d == 0 => zero
+    | e >= +0 && (Nat/bit_length(d) >= 1025 || e >= +309) =>
+        match negative | true => -inf.0 | false => +inf.0 end
+    | e < +0 && Int/of_nat(Nat/bit_length(d)) + e <= -324 => zero
     | _ =>
         let spelled: Ratio =
             match e >= +0
@@ -58,12 +53,12 @@ pub let of_decimal_in(r: Rounding, negative: Bool, d: Nat, e: Int) -> Flt =>
             end;
         -- `n2` lies in `[top, 2 · top)`, so its quotient by the denominator has exactly 55 bits, `q · 2^-sh2` with the remainder the sticky part: the exact layer rounds it once.
         let (q, rest) = div_mod(n2, aligned.denominator, @aligned.positive);
-        exact/round(r, negative, q, +0 - sh2, rest != 0)
+        exact/round(negative, q, +0 - sh2, rest != 0)
     end;
 
---- `try_of_str` in the direction `r`.
-pub let try_of_str_in(r: Rounding, s: Str) -> Option(Flt) =>
-    Result/to_option(Parse/run(number(r, true), s));
+--- The float a decimal or hex text spells, correctly rounded: an optional sign, then digits with an optional point and an optional `e` exponent, or `0x` and hex digits with an optional point and an optional `p` exponent. An optional sign before `inf`, `infinity`, `nan` or `snan`, in any case, reads as that value of that sign, and a NaN may carry a payload as `nan(0x5)`: every spelling `to_str` and `to_hex_str` write, and what IEEE 754 §5.12.1 requires a reader to accept. `none` for any other text.
+pub let try_of_str(s: Str) -> Option(Flt) =>
+    Result/to_option(Parse/run(number(true), s));
 
 --- An optional sign: whether it is `-`.
 pub let sign() -> Parse(Str, Bool) =>
@@ -156,8 +151,8 @@ pub let special(negative: Bool) -> Parse(Str, Flt) =>
     | _ => Parse/fail("expected a number")
     end;
 
---- Hex text after its sign, rounded once in the direction `r`: `0x`, hex digits with an optional point and at least one digit among them, and an optional `p` exponent. A nonzero significand is the exact dyadic `Dyadic/to_flt` rounds, whatever its exponent; a zero takes its sign here, since a dyadic's zero has none.
-pub let hexadecimal(r: Rounding, negative: Bool) -> Parse(Str, Flt) =>
+--- Hex text after its sign, rounded once: `0x`, hex digits with an optional point and at least one digit among them, and an optional `p` exponent. The number it spells is a whole number times a power of two, which `exact/round` takes whatever the exponent.
+pub let hexadecimal(negative: Bool) -> Parse(Str, Flt) =>
     let () = hex_mark()!;
     let whole = hex_run()!;
     let fraction = fraction_of(hex_run())!;
@@ -168,21 +163,11 @@ pub let hexadecimal(r: Rounding, negative: Bool) -> Parse(Str, Flt) =>
     | none() => Parse/fail("expected a hex digit")
     | some(h) =>
         let scaled = exponent + Int/of_nat(4 * read.dropped) - Int/of_nat(4 * Str/length(fraction));
-        Parse/pure(
-            match h == 0
-            | true => match negative | true => -0.0 | false => +0.0 end
-            | false =>
-                let mantissa =
-                    match negative
-                    | true => +0 - Int/of_nat(h)
-                    | false => Int/of_nat(h)
-                    end;
-                Dyadic/to_flt(r, Dyadic { mantissa = mantissa, exponent = scaled })
-            end)
+        Parse/pure(exact/round(negative, h, scaled, false))
     end;
 
---- Decimal text after its sign, rounded once in the direction `r`: digits with an optional point and at least one digit among them, and an optional `e` exponent.
-pub let decimal(r: Rounding, negative: Bool) -> Parse(Str, Flt) =>
+--- Decimal text after its sign, rounded once: digits with an optional point and at least one digit among them, and an optional `e` exponent.
+pub let decimal(negative: Bool) -> Parse(Str, Flt) =>
     let whole = decimal_run()!;
     let fraction = fraction_of(decimal_run())!;
     let written = Str/concat(whole, fraction);
@@ -192,16 +177,16 @@ pub let decimal(r: Rounding, negative: Bool) -> Parse(Str, Flt) =>
     | some(digits) =>
         let exponent = exponent_after('e', 'E', Str/length(written))!;
         let scaled = exponent + Int/of_nat(read.dropped) - Int/of_nat(Str/length(fraction));
-        Parse/pure(of_decimal_in(r, negative, digits, scaled))
+        Parse/pure(of_decimal(negative, digits, scaled))
     end;
 
 --- A whole number text, read to its end: a sign, then a special name, hex text, or — where `decimals` — decimal text.
-pub let number(r: Rounding, decimals: Bool) -> Parse(Str, Flt) =>
+pub let number(decimals: Bool) -> Parse(Str, Flt) =>
     let negative = sign()!;
     let finite: Parse(Str, Flt) =
         match decimals
-        | true => Parse/or(hexadecimal(r, negative), decimal(r, negative))
-        | false => hexadecimal(r, negative)
+        | true => Parse/or(hexadecimal(negative), decimal(negative))
+        | false => hexadecimal(negative)
         end;
     let value = Parse/or(special(negative), finite)!;
     let () = Parse/eof()!;
@@ -221,6 +206,6 @@ pub let hex_value(s: Str) -> Option(Nat) =>
                 Option/some(a * 16 + digit.value))
     end;
 
---- `try_of_hex_str` in the direction `r`.
-pub let try_of_hex_str_in(r: Rounding, s: Str) -> Option(Flt) =>
-    Result/to_option(Parse/run(number(r, false), s));
+--- The float hex text spells, `0x` and all: an optional sign, `0x`, hex digits with an optional point, and an optional `p` exponent, rounded once — and the infinities and NaNs by the names `to_hex_str` writes for them. `none` for any other text.
+pub let try_of_hex_str(s: Str) -> Option(Flt) =>
+    Result/to_option(Parse/run(number(false), s));

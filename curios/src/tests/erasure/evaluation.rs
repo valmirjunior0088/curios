@@ -282,7 +282,7 @@ fn a_trivial_program_retains_none_of_the_parser_web() {
         "/std/Parse/",
         "/std/Toml/",
         "/std/Fmt/",
-        "/std/Flt/try_of_str",
+        "/std/Flt/grammar/",
     ] {
         assert!(
             !cps.contains(absent),

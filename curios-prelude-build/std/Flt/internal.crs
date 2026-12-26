@@ -1,3 +1,0 @@
---- Dyadic rationals, `mantissa · 2^exponent`: every finite float's exact value.
-pub mod Dyadic
-pub use Dyadic/{let Dyadic}

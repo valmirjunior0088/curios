@@ -1602,7 +1602,7 @@ pub fn kept_unfolding(context: &mut Context, term: &Term) -> Result<Option<Term>
 ///
 /// Display-only and best-effort: the result is never fed back into the certifier, and an exhausted step budget propagates so callers can fall back to the un-normalized spelling. The binder-heavy stuck form, a `Match`, keeps their WHNF shape rather than being reduced under their own binders — they seldom carry the arithmetic this targets, and opening every case arm buys a diagnostic nothing.
 ///
-/// A name whose unfolding stalls at one of those forms keeps its name. `double(n)` over a recursion unfolds to the folded call's canonical neutral — the member's application — and a `match`-defined function applied to a variable unfolds to a stuck `Match`; the printer has no name for either, so it spells the whole body, a recursive group twice over, once per reference, and the reader's `n` is renamed against the binders the body brought in. The body says nothing the name does not, so the head stays as written and only the arguments normalize. A method's call is a name too: its head is the witness resolution picked, projected, which the report writes as the method's call by its path, so `Ord/ord(a, b)` at `Nat` stays as its reader wrote it where it would be spelled as `Nat`'s comparison, a `match` on `a < b`. A stuck call an arm built keeps its head for the same reason: normalized alone, the name is forced to its member's body and the call is spelled as that body applied. A name whose unfolding reaches an operation of `/sys` the report's reader writes by no name keeps its name too (`unwritten_unfolding`): the reduct has no spelling where the reader stands, and a term with one such name is shown whole as the compiler holds it. A name that unfolds to something that *computed* — a literal, a constructor, a type former — still unfolds, which is what the witness-collapse and `2 + 3` fixtures in `curios/src/tests/runtime/diagnostic.rs` and `curios-pipeline/src/tests/diagnostic.rs` hold.
+/// A name whose unfolding stalls at one of those forms keeps its name. `double(n)` over a recursion unfolds to the folded call's canonical neutral — the member's application — and a `match`-defined function applied to a variable unfolds to a stuck `Match`; the printer has no name for either, so it spells the whole body, a recursive group twice over, once per reference, and the reader's `n` is renamed against the binders the body brought in. The body says nothing the name does not, so the head stays as written and only the arguments normalize. A method's call is a name too: its head is the witness resolution picked, projected, which the report writes as the method's call by its path, so `Ord/ord(a, b)` at `Nat` stays as its reader wrote it where it would be spelled as `Nat`'s comparison, a `match` on `a < b`. A stuck call an arm built keeps its head for the same reason: normalized alone, the name is forced to its member's body and the call is spelled as that body applied. A name that unfolds to something that *computed* — a literal, a constructor, a type former — still unfolds, which is what the witness-collapse and `2 + 3` fixtures in `curios/src/tests/runtime/diagnostic.rs` and `curios-pipeline/src/tests/diagnostic.rs` hold.
 ///
 /// **A term is normalized once per display.** A report shows types elaboration built, and a type is a graph — sixty lines of `let`, each pairing the one before it with itself, state a type of sixty-one nodes — so a walk that normalized every occurrence would rebuild the type's tree, which no budget stops: a remembered reduct is free and a level is charged only where it is a new peak. Every position recurses through `normalize_known`, which keeps what this display has normalized. An answer stays true for the whole display, since the walk changes nothing a normal form reads — no definition, refinement or solution — and every term it is asked about is closed: a binder is opened to a fresh variable before its scope is entered, so two terms that are equal here denote the same thing.
 pub fn normalize(context: &mut Context, term: Term) -> Result<Term, ReduceError> {
@@ -1632,7 +1632,7 @@ pub fn normalize_past(
 struct Known {
     /// The closed terms it has normalized, each beside its normal form.
     terms: HashMap<Term, Term>,
-    /// Whether a name is kept where its unfolding says nothing a report's reader wrote ([`stalled_unfolding`], [`unwritten_unfolding`]).
+    /// Whether a name is kept where its unfolding says nothing a report's reader wrote ([`stalled_unfolding`]).
     folds: bool,
     /// The name whose parts alone are reduced ([`normalize_past`]), where one is.
     past: Option<Mention>,
@@ -1686,9 +1686,7 @@ fn normalize_level(
     term: Term,
 ) -> Result<Term, ReduceError> {
     let reduced = reduce_forced(context, term.clone())?;
-    if known.folds
-        && (stalled_unfolding(&term, &reduced) || unwritten_unfolding(context, &term, &reduced))
-    {
+    if known.folds && stalled_unfolding(&term, &reduced) {
         return normalize_arguments(context, known, term);
     }
     let extent = reduced.extent();
@@ -1846,18 +1844,6 @@ fn stalled_unfolding(written: &Term, reduced: &Term) -> bool {
             &**applied_head(reduced),
             Subterm::Match(_) | Subterm::Func(_) | Subterm::Let(_)
         )
-}
-
-/// Whether reducing `written` to `reduced` unfolded a name ([`named`]) into an operation of `/sys` the report's reader writes by no name ([`Context::reader_writes`]): the declaration `/sys` writes the operation by, which a printer would name it by ([`intrinsic_form`]), is one no path the reader may write leads to. `Flt/rounded/add(Rounding/toward_zero(), a, b)` is the paradigm: `/std` dispatches on the rounding to an addition it exports by no name, so the reduct has no spelling where the call has one. [`normalize`] keeps the name for display.
-fn unwritten_unfolding(context: &Context, written: &Term, reduced: &Term) -> bool {
-    if !named(applied_head(written)) {
-        return false;
-    }
-    let Subterm::Intrinsic(operation) = &**reduced else {
-        return false;
-    };
-
-    !writes_operation(context, operation)
 }
 
 /// Whether the report's reader writes `operation` where they stand: by the grammar's own form — an operator, a literal — or by the declaration of `/sys` a printer names it by ([`intrinsic_form`]), where some path the reader may write leads there ([`Context::reader_writes`]). A handle the host minted at run time no source spells.

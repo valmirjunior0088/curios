@@ -103,7 +103,7 @@ pub struct Underway<'s> {
     pub withheld_group: Option<RecGroup>,
     // What the unit's `use` declarations brought into scope, where, and under which spelling — the text stage's table, installed by the driver before elaboration. Read by goal suggestions alone, as the pool a candidate may come from beyond the names the program already mentions. Empty means nothing was imported, which is also what every embedding that never installs one gets: the pools then stop at the referenced globals.
     pub imports: Imports,
-    /// What the unit's reader writes, the driver's answer installed before elaboration ([`Reader`]). Asked where a report's side is reduced for display alone, of a declaration `/sys` writes an operation by.
+    /// What the unit's reader writes, the driver's answer installed before elaboration ([`Reader`]). Asked where a report settles whether its reader writes a term, of each declaration the term names or `/sys` writes an operation of it by.
     pub reader: Reader<'s>,
     /// Whoever is told how far the walk over the unit's declarations has come, where a driver reports it ([`Listening`]).
     pub listening: Listening<'s>,

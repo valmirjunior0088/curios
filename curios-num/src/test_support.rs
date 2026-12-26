@@ -148,7 +148,7 @@ pub fn sweep_low_mantissas() -> u64 {
     fields * highs.len() as u64 * (1 << 16) * 2
 }
 
-/// `magnitude · 2^exponent`, negated when `negative`, rounded once under `rounding`: the model's own rounding, over a value given exactly rather than as operands. `/std/Flt/internal/Dyadic/to_flt` is its Curios twin. An exact zero keeps the sign it is given.
+/// `magnitude · 2^exponent`, negated when `negative`, rounded once under `rounding`: the model's own rounding, over a value given exactly rather than as operands. `/std/Flt/exact/round` is its Curios twin at ties to even. An exact zero keeps the sign it is given.
 pub fn of_dyadic(
     negative: bool,
     magnitude: &Natural,

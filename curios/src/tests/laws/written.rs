@@ -186,7 +186,6 @@ const ATOMS_HELD: &[&str] = &[
     "Eq()(r(a + b) * s(c + d), r(b + a) * s(d + c))",
     "Eq()(Flt/min(r(a + b), s(c + d)), Flt/min(r(b + a), s(d + c)))",
     "Eq()(Flt/max(r(a + b), s(c + d)), Flt/max(r(b + a), s(d + c)))",
-    "Eq()(Flt/fma(r(a + b), s(c + d), r(n + a)), Flt/fma(r(b + a), s(d + c), r(a + n)))",
     "Eq()(r(a + b) - s(c + d), r(b + a) - s(d + c))",
     "Eq()(Flt/copysign(r(a + b), Flt/neg(s(c + d))), Flt/copysign(r(b + a), Flt/neg(s(d + c))))",
     // An operation one reader reads is one atom of the reader above it wherever its own reader holds it one. A commutative operation, which a bitwise one is at `Int` and by a lemma alone at `Nat`, under a difference, a sum, a product and an equality.
@@ -214,7 +213,6 @@ const ATOMS_HELD: &[&str] = &[
     "Eq()((a + b < c) && (d + n < m), (b + a < c) && (n + d < m))",
     // A float operation under another, each in its place.
     "Eq()(Flt/min(r(a + b) + r(b), s(c) * s(c + d)), Flt/min(r(b + a) + r(b), s(c) * s(d + c)))",
-    "Eq()(Flt/fma(r(a + b) + r(b), s(c) * s(c + d), r(n + a)), Flt/fma(r(b + a) + r(b), s(c) * s(d + c), r(a + n)))",
     // A sum that is a factor of a product no reader expands is an atom of the monomial.
     "Eq()((a + b) * (c + d) - (b + a) * (d + c), 0)",
     "Eq()((a + b) * (c + d) + n - (b + a) * (d + c), n)",
@@ -253,12 +251,11 @@ const ATOMS_REFUSED: &[&str] = &[
     "Eq()(Nat/eql(a, b) || (Nat/eql(a, b) && p(c)), Nat/eql(b, a))",
     // A float's sum is no association: the inner sum is one value, rounded, and an atom of the outer.
     "Eq()((r(a) + r(b)) + r(c), r(a) + (r(b) + r(c)))",
-    // What a float's model fixes at every bit pattern is no reader's: its sum, product, `min` and `max` with their operands swapped, a fused multiply-add's two factors, a difference as the sum with its subtrahend negated, and a sign copied from the magnitude itself.
+    // What a float's model fixes at every bit pattern is no reader's: its sum, product, `min` and `max` with their operands swapped, a difference as the sum with its subtrahend negated, and a sign copied from the magnitude itself.
     "Eq()(r(a + b) + s(c + d), s(d + c) + r(b + a))",
     "Eq()(r(a + b) * s(c + d), s(d + c) * r(b + a))",
     "Eq()(Flt/min(r(a + b), s(c + d)), Flt/min(s(d + c), r(b + a)))",
     "Eq()(Flt/max(r(a + b), s(c + d)), Flt/max(s(d + c), r(b + a)))",
-    "Eq()(Flt/fma(r(a + b), s(c + d), r(n)), Flt/fma(s(d + c), r(b + a), r(n)))",
     "Eq()(r(a + b) - s(c + d), Flt/neg(s(d + c)) + r(b + a))",
     "Eq()(Flt/copysign(r(a + b), r(b + a)), r(a + b))",
     "Eq()(Flt/max(Flt/min(r(a), r(b)), Flt/min(s(c), s(d))), Flt/max(Flt/min(s(d), s(c)), Flt/min(r(b), r(a))))",
@@ -1054,26 +1051,21 @@ const CARRIERS: &[Carrier] = &[
         held: &[],
         // Each is true of every bit pattern under the model, NaNs included, and is no step of either checker: the model computes over patterns and states no equation a proof could start from, so conversion holds of an operation what it computes and what a congruence gives, and none of these is stated anywhere.
         refused: &[
-            // A sum and a product in one rounding direction, `min`, `max` and IEEE's equality stand with their operands in either order, and a fused multiply-add's two factors: the NaN rule reads no operand's position.
+            // A sum, a product, `min`, `max` and IEEE's equality stand with their operands in either order: the NaN rule reads no operand's position.
             "Eq()(a + b, b + a)",
             "Eq()(a * b, b * a)",
-            "Eq()(Flt/rounded/add(Flt/Rounding/toward_zero(), a, b), Flt/rounded/add(Flt/Rounding/toward_zero(), b, a))",
-            "Eq()(Flt/rounded/mul(Flt/Rounding/toward_positive(), a, b), Flt/rounded/mul(Flt/Rounding/toward_positive(), b, a))",
             "Eq()(Flt/min(a, b), Flt/min(b, a))",
             "Eq()(Flt/max(a, b), Flt/max(b, a))",
             "Eq()(a == b, b == a)",
-            "Eq()(Flt/fma(a, b, c), Flt/fma(b, a, c))",
-            "Eq()(Flt/rounded/fma(Flt/Rounding/toward_negative(), a, b, c), Flt/rounded/fma(Flt/Rounding/toward_negative(), b, a, c))",
             // `min` and `max` are associative on every pattern, the greatest quieted NaN being the one either association meets.
             "Eq()(Flt/min(Flt/min(a, b), c), Flt/min(a, Flt/min(b, c)))",
             "Eq()(Flt/max(Flt/max(a, b), c), Flt/max(a, Flt/max(b, c)))",
-            // The model defines a difference as the sum with its subtrahend negated, in every direction.
+            // The model defines a difference as the sum with its subtrahend negated.
             "Eq()(a - b, a + Flt/neg(b))",
-            "Eq()(Flt/rounded/sub(Flt/Rounding/ties_to_away(), a, b), Flt/rounded/add(Flt/Rounding/ties_to_away(), a, Flt/neg(b)))",
             "Eq()(a - Flt/neg(b), a + b)",
-            // A rounding to an integral value is fixed by every direction's.
+            // Each rounding to a whole number leaves a whole number as it is.
             "Eq()(Flt/floor(Flt/ceil(a)), Flt/ceil(a))",
-            "Eq()(Flt/round(Flt/trunc(a)), Flt/trunc(a))",
+            "Eq()(Flt/nearest(Flt/trunc(a)), Flt/trunc(a))",
             // The sign operations move one bit and read no other, so a composition of them is a magnitude under a sign bit that is clear, set, another value's, or that flipped.
             "Eq()(Flt/neg(Flt/neg(a)), a)",
             "Eq()(Flt/abs(Flt/abs(a)), Flt/abs(a))",
@@ -1113,12 +1105,8 @@ const CARRIERS: &[Carrier] = &[
             "Eq()(Flt/lt(a, b), Bool/not(Flt/ge(a, b)))",
             // A signaling NaN is quieted, so `min` is not idempotent.
             "Eq()(Flt/min(a, a), a)",
-            // Two directions are two operations: a sum rounded toward zero is not the swapped sum rounded up.
-            "Eq()(Flt/rounded/add(Flt/Rounding/toward_zero(), a, b), Flt/rounded/add(Flt/Rounding/toward_positive(), b, a))",
-            // The addend is no factor.
-            "Eq()(Flt/rounded/fma(Flt/Rounding/ties_to_even(), a, b, c), Flt/rounded/fma(Flt/Rounding/ties_to_even(), a, c, b))",
-            // A fused multiply-add rounds once where a product and a sum round twice: `(1 + 2⁻⁵²)(1 - 2⁻⁵²) - 1` is `-2⁻¹⁰⁴` fused and `0.0` split.
-            "Eq()(Flt/fma(a, b, c), a * b + c)",
+            // Two roundings to a whole number are two operations, apart at every number that is not whole.
+            "Eq()(Flt/floor(a), Flt/ceil(a))",
             // A sign operation is not the identity, and `copysign` reads its sign from its second operand alone.
             "Eq()(Flt/neg(a), a)",
             "Eq()(Flt/abs(Flt/neg(a)), a)",
@@ -1269,7 +1257,6 @@ const INSTANCES_HELD: &[&str] = &[
     "Eq()(Nat/and(size(l), size(r)), Nat/and(size(l), size(r)))",
     "Eq()(heft(l) + heft(r), heft(l) + heft(r))",
     "Eq()(Flt/min(heft(l), heft(r)), Flt/min(heft(l), heft(r)))",
-    "Eq()(Flt/fma(heft(l), heft(r), heft(t)), Flt/fma(heft(l), heft(r), heft(t)))",
     // A fold over one call written twice, which answers a literal.
     "Eq()(Int/xor(Int/of_nat(size(l)), Int/of_nat(size(l))), +0)",
     "Eq()(match size(l) - size(l) | 0 => 0 | _ => 1 end, 0)",

@@ -1,30 +1,19 @@
 mod tests
 
 pub use /sys/{let Flt}
-pub use /sys/Flt/{add, sub, mul, div, fma, rem, min, max, eql, lt, gt, le, ge, neg, abs, sqrt,
-    round, floor, ceil, trunc, nearest, copysign, of_nat, of_int, to_nat, to_int, mantissa,
-    exponent, to_le_bytes, of_le_bytes}
-
---- IEEE 754's rounding directions.
-pub mod Rounding
-pub use Rounding/{let Rounding}
-
---- The operations that round, each in the direction its first argument names.
-pub mod rounded
+pub use /sys/Flt/{add, sub, mul, div, rem, min, max, eql, lt, gt, le, ge, neg, abs, sqrt, floor,
+    ceil, trunc, nearest, copysign, of_nat, of_int, to_nat, to_int, to_le_bytes, of_le_bytes}
 
 --- The exact layer every rounding in this library goes through.
 mod exact
 
---- What `Flt`'s own modules share and no program sees: a `pub` inside it reaches all of `Flt` and no further.
-mod internal
-
 --- The shortest digits that read back as a float, and the digits a precision keeps, laid out as text.
 mod digits
-use digits/{pow2, render, shortest, to_str_significant_in}
+use digits/{pow2, render, shortest, significant}
 
 --- The text a float is read from: the grammar `try_of_str`, `of_decimal` and `try_of_hex_str` read.
 mod grammar
-use grammar/{of_decimal_in, try_of_str_in, try_of_hex_str_in}
+pub use grammar/{of_decimal, try_of_str, try_of_hex_str}
 
 use /std/{Nat, Byte, Int, Str, Char, Bool, Option, Bytes, List, Ordering, Show, Spell, Fmt, Hash,
     Eq, prove}
@@ -68,6 +57,15 @@ pub let try_of_le_bytes(b: Bytes) -> Option(Flt) =>
     match Bytes/length(b) == 8
     | true => Option/some(of_le_bytes(b, @True/qed()))
     | false => Option/none()
+    end;
+
+-- `trunc` is exact, and so are what it drops and the step, since every float of `2^52` or more is whole.
+--- The whole number nearest `f`, and the one farther from zero where it falls halfway.
+pub let round(f: Flt) -> Flt =>
+    let whole = trunc(f);
+    match ge(abs(sub(f, whole)), +0.5)
+    | true => add(whole, copysign(+1.0, f))
+    | false => whole
     end;
 
 --- The procedure that decides `Finite(f)`: the evidence when `f` is a number, `none` otherwise.
@@ -221,14 +219,6 @@ pub let try_to_decimal(f: Flt) -> Option({negative: Bool, digits: Nat, exponent:
             exponent = found.point - Int/of_nat(List/length(found.digits))))
     end;
 
---- The float nearest to `d` times ten to the `e`, correctly rounded with ties to even, negated when `negative`.
-pub let of_decimal(negative: Bool, d: Nat, e: Int) -> Flt =>
-    of_decimal_in(Rounding/ties_to_even(), negative, d, e);
-
---- The float a decimal or hex text spells, correctly rounded: an optional sign, then digits with an optional point and an optional `e` exponent, or `0x` and hex digits with an optional point and an optional `p` exponent. An optional sign before `inf`, `infinity`, `nan` or `snan`, in any case, reads as that value of that sign, and a NaN may carry a payload as `nan(0x5)`: every spelling `to_str` and `to_hex_str` write, and what IEEE 754 §5.12.1 requires a reader to accept. `none` for any other text.
-pub let try_of_str(s: Str) -> Option(Flt) =>
-    try_of_str_in(Rounding/ties_to_even(), s);
-
 -- `n`'s hex digits ahead of `acc`, the digits below them already written.
 let hex_onto(n: Nat, acc: Str) -> Str =>
     let _ = Nat/DivMod/of(n, 16);
@@ -278,15 +268,20 @@ let trimmed(n: Nat, count: Nat) -> {Nat, Nat} =>
         end
     end;
 
---- The float hex text spells, `0x` and all: an optional sign, `0x`, hex digits with an optional point, and an optional `p` exponent, rounded once — and the infinities and NaNs by the names `to_hex_str` writes for them. `none` for any other text.
-pub let try_of_hex_str(s: Str) -> Option(Flt) =>
-    try_of_hex_str_in(Rounding/ties_to_even(), s);
-
---- `f` written with exactly `n` significant digits, rounded to nearest with ties to even, and laid out as `to_str` lays out digits (§5.12.2). `rounded/to_str_significant` takes the direction.
+--- `f` written with exactly `n` significant digits, rounded to nearest with ties to even, and laid out as `to_str` lays out digits (§5.12.2).
 pub let to_str_significant(f: Flt, n: Nat, @ok: Holds(0 < n)) -> Str =>
     match n
     | 0 => match ok end
-    | k + 1 => to_str_significant_in(Rounding/ties_to_even(), f, k + 1)
+    | k + 1 =>
+        let parts = fields(f);
+        match parts.exponent
+        | 0x7FF => to_str(f)
+        | 0, parts.mantissa == 0 => to_str(f)
+        | _ =>
+            let sign = match parts.negative | true => "-" | false => "+" end;
+            let e = Int/of_nat(Nat/max(parts.exponent, 1)) - +1075;
+            Str/concat(sign, significant(significand(parts), e, k + 1))
+        end
     end;
 
 --- IEEE 754's equality: the two zeros are equal, and a NaN is equal to nothing, itself included. It is no equality of values, so `Flt` has no `Eql/Lawful`, and a float is no pattern.

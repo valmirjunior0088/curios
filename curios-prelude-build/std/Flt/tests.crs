@@ -1,7 +1,6 @@
--- `/std/Flt` against IEEE 754-2019: the total order `ord` follows, the decimal text `to_str` writes and `try_of_str` reads back, the directions an operation rounds in, the narrowings, and what tells one float from another. Each claim a type may depend on is stated twice: as a `let` whose type is the claim, which the certifier checks by reducing it on every build, and as a test that runs it in the compiled program.
+-- `/std/Flt` against IEEE 754-2019: the total order `ord` follows, the decimal text `to_str` writes and `try_of_str` reads back, the ties, the narrowings, and what tells one float from another. Each claim a type may depend on is stated twice: as a `let` whose type is the claim, which the certifier checks by reducing it on every build, and as a test that runs it in the compiled program.
 use /std/{Flt, Nat, Int, Ordering, List, Str, Option, Eq, Test, Spell, Toml, Map, Result, Bool}
 use /std/Bool/{True}
-use /std/Flt/{Rounding, rounded}
 
 -- Three NaNs no literal spells: the signaling one of the least payload, the signaling one of payload 18, and the quiet one of payload 5.
 let signaling: Flt =
@@ -33,139 +32,33 @@ let _orders_nan_after_infinity_in_a_type: Eq()(Flt/ord(+nan.0, +inf.0), Ordering
 let _reads_infinity_in_a_type: Eq()(Flt/try_of_str("-Infinity"), Option/some(-inf.0)) =
     Eq/refl();
 
--- Every direction folds in a type, and each operation rounds its exact result exactly as `try_of_hex_str` rounds that result written out in hex: `0.1 + 0.2` is `0x4CCCCCCCCCCCCEp-56`, `0.1 · 0.1` is `0x28F5C28F5C28F70A3D70A3D70A4p-112`, the square of the tenth's significand, `(1/3) · 3` is `0x3FFFFFFFFFFFFFp-54`, and `0.1 · 10 - 1` is `0x4p-56` exactly, which only a fused operation sees.
-let _sum_rounds_its_exact_value_ties_to_even: Eq()(
-    Option/some(rounded/add(Rounding/ties_to_even(), +0.1, +0.2)),
-    rounded/try_of_hex_str(Rounding/ties_to_even(), "0x4CCCCCCCCCCCCEp-56")) =
+-- Each operation rounds its exact result as `try_of_hex_str` rounds that result written out in hex: `0.1 + 0.2` is `0x4CCCCCCCCCCCCEp-56`, `0.1 · 0.1` is `0x28F5C28F5C28F70A3D70A3D70A4p-112`, the square of the tenth's significand, and `(1/3) · 3` is `0x3FFFFFFFFFFFFFp-54`.
+let _sum_rounds_its_exact_value: Eq()(
+    Option/some(Flt/add(+0.1, +0.2)),
+    Flt/try_of_hex_str("0x4CCCCCCCCCCCCEp-56")) =
     Eq/refl();
 
-let _product_rounds_its_exact_value_ties_to_even: Eq()(
-    Option/some(rounded/mul(Rounding/ties_to_even(), +0.1, +0.1)),
-    rounded/try_of_hex_str(Rounding/ties_to_even(), "0x28F5C28F5C28F70A3D70A3D70A4p-112")) =
+let _product_rounds_its_exact_value: Eq()(
+    Option/some(Flt/mul(+0.1, +0.1)),
+    Flt/try_of_hex_str("0x28F5C28F5C28F70A3D70A3D70A4p-112")) =
     Eq/refl();
 
-let _third_times_three_rounds_its_exact_value_ties_to_even: Eq()(
-    Option/some(rounded/mul(Rounding/ties_to_even(), +1.0 / +3.0, +3.0)),
-    rounded/try_of_hex_str(Rounding/ties_to_even(), "0x3FFFFFFFFFFFFFp-54")) =
+let _third_times_three_rounds_its_exact_value: Eq()(
+    Option/some(Flt/mul(+1.0 / +3.0, +3.0)),
+    Flt/try_of_hex_str("0x3FFFFFFFFFFFFFp-54")) =
     Eq/refl();
 
-let _fma_rounds_its_exact_value_ties_to_even: Eq()(
-    Option/some(rounded/fma(Rounding/ties_to_even(), +0.1, +10.0, -1.0)),
-    rounded/try_of_hex_str(Rounding/ties_to_even(), "0x4p-56")) =
+-- A tie goes to the even neighbor, but in `round`, which takes it away from zero.
+let _a_half_goes_to_the_even_number: Eq()(Flt/nearest(+2.5), +2.0) =
     Eq/refl();
 
-let _sum_rounds_its_exact_value_ties_to_away: Eq()(
-    Option/some(rounded/add(Rounding/ties_to_away(), +0.1, +0.2)),
-    rounded/try_of_hex_str(Rounding/ties_to_away(), "0x4CCCCCCCCCCCCEp-56")) =
+let _round_takes_a_half_away_from_zero: Eq()(Flt/round(+2.5), +3.0) =
     Eq/refl();
 
-let _product_rounds_its_exact_value_ties_to_away: Eq()(
-    Option/some(rounded/mul(Rounding/ties_to_away(), +0.1, +0.1)),
-    rounded/try_of_hex_str(Rounding/ties_to_away(), "0x28F5C28F5C28F70A3D70A3D70A4p-112")) =
+let _half_the_least_subnormal_is_zero: Eq()(Flt/try_of_hex_str("0x1p-1075"), Option/some(+0.0)) =
     Eq/refl();
 
-let _third_times_three_rounds_its_exact_value_ties_to_away: Eq()(
-    Option/some(rounded/mul(Rounding/ties_to_away(), +1.0 / +3.0, +3.0)),
-    rounded/try_of_hex_str(Rounding/ties_to_away(), "0x3FFFFFFFFFFFFFp-54")) =
-    Eq/refl();
-
-let _fma_rounds_its_exact_value_ties_to_away: Eq()(
-    Option/some(rounded/fma(Rounding/ties_to_away(), +0.1, +10.0, -1.0)),
-    rounded/try_of_hex_str(Rounding/ties_to_away(), "0x4p-56")) =
-    Eq/refl();
-
-let _sum_rounds_its_exact_value_toward_zero: Eq()(
-    Option/some(rounded/add(Rounding/toward_zero(), +0.1, +0.2)),
-    rounded/try_of_hex_str(Rounding/toward_zero(), "0x4CCCCCCCCCCCCEp-56")) =
-    Eq/refl();
-
-let _product_rounds_its_exact_value_toward_zero: Eq()(
-    Option/some(rounded/mul(Rounding/toward_zero(), +0.1, +0.1)),
-    rounded/try_of_hex_str(Rounding/toward_zero(), "0x28F5C28F5C28F70A3D70A3D70A4p-112")) =
-    Eq/refl();
-
-let _third_times_three_rounds_its_exact_value_toward_zero: Eq()(
-    Option/some(rounded/mul(Rounding/toward_zero(), +1.0 / +3.0, +3.0)),
-    rounded/try_of_hex_str(Rounding/toward_zero(), "0x3FFFFFFFFFFFFFp-54")) =
-    Eq/refl();
-
-let _fma_rounds_its_exact_value_toward_zero: Eq()(
-    Option/some(rounded/fma(Rounding/toward_zero(), +0.1, +10.0, -1.0)),
-    rounded/try_of_hex_str(Rounding/toward_zero(), "0x4p-56")) =
-    Eq/refl();
-
-let _sum_rounds_its_exact_value_toward_positive: Eq()(
-    Option/some(rounded/add(Rounding/toward_positive(), +0.1, +0.2)),
-    rounded/try_of_hex_str(Rounding/toward_positive(), "0x4CCCCCCCCCCCCEp-56")) =
-    Eq/refl();
-
-let _product_rounds_its_exact_value_toward_positive: Eq()(
-    Option/some(rounded/mul(Rounding/toward_positive(), +0.1, +0.1)),
-    rounded/try_of_hex_str(Rounding/toward_positive(), "0x28F5C28F5C28F70A3D70A3D70A4p-112")) =
-    Eq/refl();
-
-let _third_times_three_rounds_its_exact_value_toward_positive: Eq()(
-    Option/some(rounded/mul(Rounding/toward_positive(), +1.0 / +3.0, +3.0)),
-    rounded/try_of_hex_str(Rounding/toward_positive(), "0x3FFFFFFFFFFFFFp-54")) =
-    Eq/refl();
-
-let _fma_rounds_its_exact_value_toward_positive: Eq()(
-    Option/some(rounded/fma(Rounding/toward_positive(), +0.1, +10.0, -1.0)),
-    rounded/try_of_hex_str(Rounding/toward_positive(), "0x4p-56")) =
-    Eq/refl();
-
-let _sum_rounds_its_exact_value_toward_negative: Eq()(
-    Option/some(rounded/add(Rounding/toward_negative(), +0.1, +0.2)),
-    rounded/try_of_hex_str(Rounding/toward_negative(), "0x4CCCCCCCCCCCCEp-56")) =
-    Eq/refl();
-
-let _product_rounds_its_exact_value_toward_negative: Eq()(
-    Option/some(rounded/mul(Rounding/toward_negative(), +0.1, +0.1)),
-    rounded/try_of_hex_str(Rounding/toward_negative(), "0x28F5C28F5C28F70A3D70A3D70A4p-112")) =
-    Eq/refl();
-
-let _third_times_three_rounds_its_exact_value_toward_negative: Eq()(
-    Option/some(rounded/mul(Rounding/toward_negative(), +1.0 / +3.0, +3.0)),
-    rounded/try_of_hex_str(Rounding/toward_negative(), "0x3FFFFFFFFFFFFFp-54")) =
-    Eq/refl();
-
-let _fma_rounds_its_exact_value_toward_negative: Eq()(
-    Option/some(rounded/fma(Rounding/toward_negative(), +0.1, +10.0, -1.0)),
-    rounded/try_of_hex_str(Rounding/toward_negative(), "0x4p-56")) =
-    Eq/refl();
-
--- The directions part where the exact value falls between two floats, and meet where it doesn't.
-let _a_third_below_and_above: Eq()(
-    Flt/lt(
-        rounded/div(Rounding/toward_negative(), +1.0, +3.0),
-        rounded/div(Rounding/toward_positive(), +1.0, +3.0)),
-    true) =
-    Eq/refl();
-
-let _an_exact_quotient_is_every_direction_s: Eq()(
-    rounded/div(Rounding/toward_negative(), +1.0, +4.0),
-    rounded/div(Rounding/toward_positive(), +1.0, +4.0)) =
-    Eq/refl();
-
-let _a_tie_to_even_and_away: Eq()(rounded/to_integral(Rounding/ties_to_away(), +2.5), +3.0) =
-    Eq/refl();
-
-let _a_tie_to_even: Eq()(rounded/to_integral(Rounding/ties_to_even(), +2.5), +2.0) =
-    Eq/refl();
-
-let _half_the_least_subnormal_rounds_by_direction: Eq()(
-    rounded/try_of_hex_str(Rounding/toward_positive(), "0x1p-1075"),
-    Option/some(Flt/of_le_bytes(0x[0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00]))) =
-    Eq/refl();
-
-let _an_overflow_toward_zero_stops_at_the_largest: Eq()(
-    rounded/try_of_hex_str(Rounding/toward_zero(), "0x1p+1024"),
-    Option/some(Flt/of_le_bytes(0x[0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xEF, 0x7F]))) =
-    Eq/refl();
-
-let _an_exact_cancellation_is_negative_toward_negative: Eq()(
-    Flt/to_str(rounded/sub(Rounding/toward_negative(), +1.0, +1.0)),
-    "-0") =
+let _past_the_largest_is_infinity: Eq()(Flt/try_of_hex_str("0x1p+1024"), Option/some(+inf.0)) =
     Eq/refl();
 
 let spelled(values: List(Flt)) -> List(Str) =>
@@ -332,19 +225,6 @@ test try_to_decimal_answers_the_number_to_str_writes =>
             decimal(+nan.0)],
         ["+25 e-1", "-1 e-3", "+1 e+22", "+1 e-1", "-0 e+0", "none", "none"]);
 
--- Conversion to an integer in each direction.
-test to_int_rounds_in_its_direction =>
-    Test/equal(
-        List/map(
-            [
-                Rounding/ties_to_even(),
-                Rounding/ties_to_away(),
-                Rounding/toward_zero(),
-                Rounding/toward_positive(),
-                Rounding/toward_negative()],
-            (r) => rounded/to_int(r, -2.5, @True/qed())),
-        [-2, -3, -2, -2, -3]);
-
 -- A NaN other than the default spells as the bytes that build it, and TOML keeps a NaN's sign both ways.
 test a_nan_spells_its_pattern_and_toml_keeps_its_sign =>
     let negative = Result/unwrap_or(Toml/decode("v = -nan"), Map/empty());
@@ -424,39 +304,48 @@ test nan_and_hex_text_spell_as_ieee_writes_them =>
                 Option/some("-3"),
                 Option/none()])]);
 
--- Text reads in a direction too: a tenth lands on either side of itself, and a value past the largest finite one stops at it toward zero.
-test text_reads_in_a_direction =>
-    let read(r: Rounding, s: Str) -> Str =>
-        match rounded/try_of_str(r, s)
-        | some(f) => Flt/to_str(f)
-        | none() => "none"
-        end;
-    Test/all([
-        Test/equal(read(Rounding/toward_positive(), "0.1"), Flt/to_str(+0.1)),
-        Test/equal(read(Rounding/toward_negative(), "0.1"), Flt/to_str(+0.09999999999999999)),
-        Test/equal(
-            read(Rounding/toward_zero(), "1e400"),
-            Flt/to_str(Flt/of_le_bytes(0x[0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xEF, 0x7F]))),
-        Test/equal(
-            read(Rounding/toward_positive(), "1e-400"),
-            Flt/to_str(Flt/of_le_bytes(0x[0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00]))),
-        Test/equal(
-            read(Rounding/toward_negative(), "-0x1.00000000000008p0"),
-            Flt/to_str(-1.0000000000000002))]);
-
--- A fixed number of significant digits, rounded in a direction, carrying into the next power of ten when it rounds up past it.
-test significant_digits_round_in_a_direction =>
-    let third = +1.0 / +3.0;
+-- A number past either end of the finite floats reads as the infinity or the zero of its sign, and a zero under any exponent as the zero of its sign.
+test a_number_past_either_end_reads_as_the_infinity_or_the_zero_of_its_sign =>
     Test/equal(
         [
-            Flt/to_str_significant(third, 5, @True/qed()),
-            rounded/to_str_significant(Rounding/toward_positive(), third, 5, @True/qed()),
+            read("1e400"),
+            read("-1e400"),
+            read("1e-400"),
+            read("-1e-400"),
+            read("-0e999"),
+            read("-0x0p999")],
+        ["+inf", "-inf", "+0", "-0", "-0", "-0"]);
+
+-- `round` takes a tie away from zero, keeps the sign of what it takes to zero, and answers an infinity as it is and a signaling NaN made quiet, its payload kept.
+test round_takes_a_tie_away_from_zero =>
+    let rounded(f: Flt) -> Str => Flt/to_str(Flt/round(f));
+    Test/equal(
+        [
+            rounded(+2.5),
+            rounded(-2.5),
+            rounded(+0.5),
+            rounded(-0.5),
+            rounded(+0.49999999999999994),
+            rounded(-0.4),
+            rounded(+4503599627370495.5),
+            rounded(+inf.0),
+            rounded(signaling)],
+        ["+3", "-3", "+1", "-1", "+0", "-0", "+4503599627370496", "+inf", "+nan(0x1)"]);
+
+-- A stated count of significant digits, a tie going to the even digit, carrying into the next power of ten when it rounds up past it. The least subnormal reads back from three of its digits, and an infinity has none.
+test a_stated_count_of_digits_rounds_ties_to_even =>
+    let least = Flt/of_le_bytes(0x[0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00]);
+    Test/equal(
+        [
+            Flt/to_str_significant(+1.0 / +3.0, 5, @True/qed()),
             Flt/to_str_significant(+999.5, 3, @True/qed()),
             Flt/to_str_significant(+2.5, 1, @True/qed()),
-            rounded/to_str_significant(Rounding/ties_to_away(), +2.5, 1, @True/qed()),
+            Flt/to_str_significant(-3.5, 1, @True/qed()),
             Flt/to_str_significant(-0.0, 3, @True/qed()),
-            Flt/to_str_significant(+123456.0, 2, @True/qed())],
-        ["+0.33333", "+0.33334", "+1000", "+2", "+3", "-0", "+120000"]);
+            Flt/to_str_significant(+123456.0, 2, @True/qed()),
+            Flt/to_str_significant(-inf.0, 2, @True/qed()),
+            read(Flt/to_str_significant(least, 3, @True/qed()))],
+        ["+0.33333", "+1000", "+2", "-4", "-0", "+120000", "-inf", Flt/to_str(least)]);
 
 -- `Flt/to_nat` and `Flt/to_int` carry the decided bounds `NonNeg` and `Finite`, and the `try_` forms are the procedures that decide them: `none` where the bound fails, the raw operation under its evidence where it holds.
 --

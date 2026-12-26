@@ -66,16 +66,6 @@ const EDGES: &[Edge] = &[
         outside: "let edge: Int = Flt/to_int(+nan.0);",
     },
     Edge {
-        operation: "Flt/mantissa",
-        inside: "let edge: Int = Flt/mantissa(1.0);",
-        outside: "let edge: Int = Flt/mantissa(+inf.0);",
-    },
-    Edge {
-        operation: "Flt/exponent",
-        inside: "let edge: Int = Flt/exponent(1.0);",
-        outside: "let edge: Int = Flt/exponent(+inf.0);",
-    },
-    Edge {
         operation: "Flt/of_le_bytes",
         inside: "let edge: Flt = Flt/of_le_bytes(0x[0, 0, 0, 0, 0, 0, 0, 0]);",
         outside: "let edge: Flt = Flt/of_le_bytes(0x[0, 0, 0, 0, 0, 0, 0]);",

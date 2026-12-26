@@ -1,4 +1,4 @@
-//! Every rounding direction, executed against the model: the emitted helpers that compute what Wasm has no instruction for, held to `curios_num::Floating` bit for bit.
+//! Every operation that rounds, executed against the model: Wasm's own instructions, the emitted conversion of a large number and `/std`'s own rounding, held to `curios_num::Floating` bit for bit.
 
 use {
     crate::test_support::*,
@@ -50,15 +50,12 @@ const NATURALS: [&str; 9] = [
     "772103322247736428651791941524190166662432288223808740069966728315087660095197093551484618001698015194652854401843307157096133183997320086925557708514169730840749451738610692460887556999562135090788908685580234789131193097780962748024381086918485856402626253175196722230275782071039209488625822100242638638716536487937",
 ];
 
-/// The addends a fused multiply-add is taken over at each pair: the two zeros, one, a tiny value, and the negated rounded product, whose sum with the exact product is its rounding error — the case a fused operation exists for.
-fn addends(a: Floating, b: Floating) -> [Floating; 5] {
-    [
-        floating(0.0),
-        floating(-0.0),
-        floating(1.0),
-        floating(1.0e-300),
-        -(a * b),
-    ]
+/// `a` rounded to the whole number nearest it, a tie away from zero: the host's `round`, and a quiet NaN as it is. `/std` defines it over `trunc`, so the model has no operation to hold it to.
+fn rounded_away(a: Floating) -> Floating {
+    match a.is_nan() {
+        true => a,
+        false => floating(f64::from(a).round()),
+    }
 }
 
 fn expected() -> Vec<u8> {
@@ -66,35 +63,37 @@ fn expected() -> Vec<u8> {
     let mut out = Vec::new();
     let mut push = |f: Floating| out.extend_from_slice(&f.to_bits().to_le_bytes());
 
-    for rounding in Rounding::ALL {
-        for &a in &operands {
-            for &b in &operands {
-                push(a.sum(b, rounding));
-                push(a.difference(b, rounding));
-                push(a.product(b, rounding));
-                push(a.quotient(b, rounding));
-                for c in addends(a, b) {
-                    push(a.fma(b, c, rounding));
-                }
-            }
+    for &a in &operands {
+        for &b in &operands {
+            push(a + b);
+            push(a - b);
+            push(a * b);
+            push(a / b);
         }
-        for &a in &operands {
-            push(a.sqrt(rounding));
-            push(a.round_integral(rounding));
-        }
-        for n in NATURALS {
-            let natural = Natural::parse_bytes(n.as_bytes(), 10).expect("a numeral");
-            push(Floating::of_natural(&natural, rounding));
-            push(Floating::of_integer(&-Integer::from(natural), rounding));
-        }
+    }
+    for &a in &operands {
+        push(a.sqrt(Rounding::TiesToEven));
+        push(a.round_integral(Rounding::TiesToEven));
+        push(a.round_integral(Rounding::TowardNegative));
+        push(a.round_integral(Rounding::TowardPositive));
+        push(a.round_integral(Rounding::TowardZero));
+        push(rounded_away(a));
+    }
+    for n in NATURALS {
+        let natural = Natural::parse_bytes(n.as_bytes(), 10).expect("a numeral");
+        push(Floating::of_natural(&natural, Rounding::TiesToEven));
+        push(Floating::of_integer(
+            &-Integer::from(natural),
+            Rounding::TiesToEven,
+        ));
     }
 
     out
 }
 
-/// Every rounded operation in every direction, over runtime operands, against the model. The operands are scaled by a runtime `1.0`, which is exact and keeps a quiet NaN, so the whole grid runs in the emitted helpers rather than folding; the conversions add a runtime zero for the same reason, one of them through the boxed magnitude.
+/// Every operation that rounds, over runtime operands, against the model. The operands are scaled by a runtime `1.0`, which is exact and keeps a quiet NaN, so the whole grid runs in the emitted code rather than folding; the conversions add a runtime zero for the same reason, one of them through the boxed magnitude.
 #[test]
-fn every_direction_executes_as_the_model_rounds() {
+fn every_operation_that_rounds_executes_as_the_model_rounds() {
     let spell = |bits: u64| {
         let bytes = bits
             .to_le_bytes()
@@ -110,7 +109,6 @@ fn every_direction_executes_as_the_model_rounds() {
         r#"
         use /std/{Nat, Int, Flt, Bytes, List, Io, Proc}
         use /std/Io/{Try}
-        use /std/Flt/{Rounding, rounded}
         let entry() -> /std/Io({}) =>
             let one = Flt/of_nat(List/length(Proc/args()!) + 3) / +3.0;
             let zero = List/length(Proc/args()!);
@@ -120,28 +118,25 @@ fn every_direction_executes_as_the_model_rounds() {
             let naturals: List(Nat) = List/map([
                 ${naturals},
             ], (n) => n + zero);
-            let addends(a: Flt, b: Flt) -> List(Flt) => [+0.0, -0.0, +1.0, +1.0e-300, Flt/neg(a * b)];
-            let direction(r: Rounding) -> List(Flt) =>
-                let pairs = List/concat_map(operands, (a) => List/concat_map(operands, (b) => [
-                    rounded/add(r, a, b),
-                    rounded/sub(r, a, b),
-                    rounded/mul(r, a, b),
-                    rounded/div(r, a, b),
-                    ..List/map(addends(a, b), (c) => rounded/fma(r, a, b, c)),
-                ]));
-                let unary = List/concat_map(operands, (a) => [rounded/sqrt(r, a), rounded/to_integral(r, a)]);
-                let conversions = List/concat_map(naturals, (n) => [
-                    rounded/of_nat(r, n),
-                    rounded/of_int(r, Int/sub(+0, Int/of_nat(n))),
-                ]);
-                [..pairs, ..unary, ..conversions];
-            let results = List/concat_map([
-                Rounding/ties_to_even(),
-                Rounding/ties_to_away(),
-                Rounding/toward_zero(),
-                Rounding/toward_positive(),
-                Rounding/toward_negative(),
-            ], direction);
+            let pairs = List/concat_map(operands, (a) => List/concat_map(operands, (b) => [
+                Flt/add(a, b),
+                Flt/sub(a, b),
+                Flt/mul(a, b),
+                Flt/div(a, b),
+            ]));
+            let unary = List/concat_map(operands, (a) => [
+                Flt/sqrt(a),
+                Flt/nearest(a),
+                Flt/floor(a),
+                Flt/ceil(a),
+                Flt/trunc(a),
+                Flt/round(a),
+            ]);
+            let conversions = List/concat_map(naturals, (n) => [
+                Flt/of_nat(n),
+                Flt/of_int(Int/sub(+0, Int/of_nat(n))),
+            ]);
+            let results = [..pairs, ..unary, ..conversions];
             let _ = Try/run(Io/write(Proc/stdout, Bytes/join(List/map(results, Flt/to_le_bytes), 0x[])))!;
             Io/pure(());
         entry()
@@ -197,17 +192,17 @@ const EXPONENTS: [i32; 11] = [
     -1200, -1127, -1075, -1074, -1023, -60, 0, 60, 969, 971, 1000,
 ];
 
-/// The Curios rounding every `/std` operation in the exact layer goes through, reached from a program as `Flt/rounded/try_of_hex_str` reads an exact value written in hex, executed against the model's single rounding, every direction, both signs, over the grid above. Each case's text gains a suffix the program reads at run time, so the reading and the rounding run in the emitted program rather than folding.
+/// The Curios rounding every `/std` operation in the exact layer goes through, reached from a program as `Flt/try_of_hex_str` reads an exact value written in hex, executed against the model's single rounding, both signs, over the grid above. Each case's text gains a suffix the program reads at run time, so the reading and the rounding run in the emitted program rather than folding.
 #[test]
 fn the_exact_rounding_executes_as_the_model_rounds() {
-    // In the model's order, magnitude, exponent, sign; an exact zero is written unsigned, since its rounding is `+0.0`.
+    // In the model's order: magnitude, exponent, sign.
     let cases = MAGNITUDES
         .iter()
         .flat_map(|m| {
             let magnitude = m.parse::<u128>().expect("a magnitude within 128 bits");
             EXPONENTS.iter().flat_map(move |e| {
                 [false, true].map(|negative| {
-                    let sign = if negative && magnitude != 0 { "-" } else { "" };
+                    let sign = if negative { "-" } else { "" };
                     format!("\"{sign}0x{magnitude:X}p{e:+}\"")
                 })
             })
@@ -218,19 +213,10 @@ fn the_exact_rounding_executes_as_the_model_rounds() {
         r#"
         use /std/{Flt, Str, Bytes, List, Io, Option, Proc}
         use /std/Io/{Try}
-        use /std/Flt/{Rounding, rounded}
         let entry() -> /std/Io({}) =>
             let unread = Str/repeat("0", List/length(Proc/args()!));
             let cases: List(Str) = List/map([${cases}], (s) => Str/concat(s, unread));
-            let direction(r: Rounding) -> List(Flt) =>
-                List/map(cases, (s) => Option/unwrap_or(rounded/try_of_hex_str(r, s), +nan.0));
-            let results = List/concat_map([
-                Rounding/ties_to_even(),
-                Rounding/ties_to_away(),
-                Rounding/toward_zero(),
-                Rounding/toward_positive(),
-                Rounding/toward_negative(),
-            ], direction);
+            let results = List/map(cases, (s) => Option/unwrap_or(Flt/try_of_hex_str(s), +nan.0));
             let _ = Try/run(Io/write(Proc/stdout, Bytes/join(List/map(results, Flt/to_le_bytes), 0x[])))!;
             Io/pure(());
         entry()
@@ -239,16 +225,12 @@ fn the_exact_rounding_executes_as_the_model_rounds() {
     );
 
     let mut expected = Vec::new();
-    for rounding in Rounding::ALL {
-        for m in MAGNITUDES {
-            let magnitude = Natural::parse_bytes(m.as_bytes(), 10).expect("a numeral");
-            for e in EXPONENTS {
-                for negative in [false, true] {
-                    // A zero magnitude is written unsigned above: the rounding of an exact zero is `+0.0`.
-                    let negative = negative && !magnitude.is_zero();
-                    let value = of_dyadic(negative, &magnitude, e, rounding);
-                    expected.push(value.to_bits());
-                }
+    for m in MAGNITUDES {
+        let magnitude = Natural::parse_bytes(m.as_bytes(), 10).expect("a numeral");
+        for e in EXPONENTS {
+            for negative in [false, true] {
+                let value = of_dyadic(negative, &magnitude, e, Rounding::TiesToEven);
+                expected.push(value.to_bits());
             }
         }
     }

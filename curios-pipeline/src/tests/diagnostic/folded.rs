@@ -1,28 +1,11 @@
-//! What is folded back to the operator a reader writes: an abstract witness, an intrinsic and the proof it holds, and a call that unfolds to an operation no reader writes.
+//! What is folded back to the operator a reader writes: an abstract witness, and an intrinsic and the proof it holds.
 
-use {
-    crate::{
-        EntryTail, Judging, Refused, test_support::examine_with_prelude, tests::test_support::*,
-    },
-    curios_common::fill,
-    curios_module::RootSource,
-};
+use {crate::tests::test_support::*, curios_common::fill};
 
 /// The report of the one mismatch `source` is refused with.
 fn refused(source: &str) -> String {
     compile(source).map(|_| ()).unwrap_err()
 }
-
-/// A statement `Flt/rounded/add` makes at its rounding: its dispatch reaches an addition `/sys` declares at a path no program writes.
-const ROUNDED: &str = r#"
-    use /std/{Flt}
-    use /std/Flt/{Rounding}
-
-    pub induct Odd: (Flt) -> pub Prop end
-    pub let Rounded(a: Flt, b: Flt) -> Prop => Odd(Flt/rounded/add(Rounding/toward_zero(), a, b));
-    pub let rounded(a: Flt, b: Flt, @_: Rounded(a, b)) -> Flt => a;
-    pub let f(a: Flt, b: Flt) -> Flt => rounded(a, b);
-"#;
 
 #[test]
 fn an_abstract_witness_folds_back_to_its_operator() {
@@ -315,8 +298,6 @@ fn every_intrinsic_holding_a_proof_reads_back_with_it() {
             "Flt/to_nat(g(m), @h(m))",
         ),
         (format!("{FINITE}, z: Int"), "Flt/to_int(g(m), @h(m))"),
-        (format!("{FINITE}, z: Int"), "Flt/mantissa(g(m), @h(m))"),
-        (format!("{FINITE}, z: Int"), "Flt/exponent(g(m), @h(m))"),
         (
             "g: (Nat) -> Bytes, h: (m: Nat) -> Bool/Holds(Bytes/length(g(m)) == 8), m: Nat, z: Flt".to_string(),
             "Flt/of_le_bytes(g(m), @h(m))",
@@ -386,47 +367,4 @@ fn every_intrinsic_holding_a_proof_reads_back_with_it() {
         bare.contains("the bound of the `/` operator was not discharged"),
         "unexpected report: {bare}"
     );
-}
-
-/// A call whose unfolding reaches an operation of `/sys` its reader writes by no name keeps the call as it was written where a report evaluates a term, as it does the proposition an undischarged bound comes to, and the report says nothing of a term shown as the compiler holds it: in a program, in a library unit, in a library recompiled over a baseline, and in a program put whole as the soundness board puts one, each driver handing the elaborator what the unit's reader writes.
-#[test]
-fn a_call_that_unfolds_to_an_operation_no_reader_writes_keeps_its_name() {
-    let kept = |report: &str| {
-        assert!(
-            report
-                .contains("which reduces to `Odd(Flt/rounded/add(Rounding/toward_zero(), a, b))`"),
-            "unexpected report: {report}"
-        );
-        assert!(
-            !report.contains("as the compiler holds it") && !report.contains("/sys"),
-            "unexpected report: {report}"
-        );
-    };
-
-    let program = format!("{ROUNDED}\nIo/pure(())\n").replace("{Flt}", "{Flt, Io}");
-    kept(&refused(&program));
-    kept(
-        &compile_modules(&mounted("lib", ROUNDED))
-            .map(|_| ())
-            .unwrap_err(),
-    );
-    let baseline = compile_modules(&mounted(
-        "lib",
-        "use /std/{Flt}\n\npub let g(a: Flt) -> Flt => a;\n",
-    ))
-    .expect("the baseline compiles");
-    kept(
-        &recompile_modules(&mounted("lib", ROUNDED), &baseline)
-            .map(|_| ())
-            .unwrap_err(),
-    );
-    match examine_with_prelude(
-        &Judging::default(),
-        &entrypoint_of(&program),
-        &RootSource::none(),
-        EntryTail::Program,
-    ) {
-        Err(Refused { reported, .. }) => kept(&String::from(reported)),
-        Ok(_) => panic!("the program put whole is refused"),
-    }
 }

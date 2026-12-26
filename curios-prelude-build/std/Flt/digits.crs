@@ -1,6 +1,4 @@
-use /std/{Nat, Int, Str, Bool, List, Fmt, Flt, prove}
-use /std/Flt/{Rounding, exact}
-use /std/Flt/internal/{Dyadic}
+use /std/{Nat, Int, Str, Bool, List, Fmt, prove}
 use /std/Bool/{Holds}
 
 pub let pow2(k: Nat) -> Nat =>
@@ -252,36 +250,19 @@ pub let render(f_mant: Nat, exp_field: Nat, even: Bool) -> Str =>
     let found = shortest(f_mant, exp_field, even);
     layout(found.digits, found.point);
 
---- `m · 2^e / 10^k` rounded to an integer in the direction `r`, of `negative`'s sign.
-pub let decimal_digits(r: Rounding, negative: Bool, m: Nat, e: Int, k: Int) -> Nat =>
+--- `m · 2^e / 10^k` rounded to an integer, ties to even.
+pub let decimal_digits(m: Nat, e: Int, k: Int) -> Nat =>
     let numerator = Nat/shl(m, Int/abs(Int/max(e, +0))) * Nat/pow(10, Int/abs(Int/min(k, +0)));
     let denominator = Nat/shl(1, Int/abs(Int/min(e, +0))) * Nat/pow(10, Int/abs(Int/max(k, +0)));
     let _ = Nat/pow/positive(2, Int/abs(Int/min(e, +0)), prove());
     let _ = Nat/pow/positive(10, Int/abs(Int/max(k, +0)), prove());
     let (q, rem) = div_mod(numerator, denominator);
-    let up =
-        exact/rounds_up(
-            r,
-            negative,
-            rem * 2 > denominator,
-            rem * 2 == denominator,
-            Bool/not(Nat/is_even(q)),
-            rem != 0);
+    let up = rem * 2 > denominator || rem * 2 == denominator && Bool/not(Nat/is_even(q));
     match up | true => q + 1 | false => q end;
 
---- `to_str_significant` in the direction `r`. The exponent of the last digit is estimated from the binary exponent, within one since `log₁₀ 2` is `0.30103` to five places, and then corrected by the digits it yields.
-pub let to_str_significant_in(r: Rounding, f: Flt, n: Nat) -> Str =>
-    match Dyadic/try_of(f)
-    | some(d), d.mantissa != +0 => significant(r, d, n)
-    | _ => Flt/to_str(f)
-    end;
-
---- A finite nonzero `d` with `n` significant digits in the direction `r`.
-pub let significant(r: Rounding, d: Dyadic, n: Nat) -> Str =>
-    let negative = d.mantissa < +0;
-    let magnitude = Int/abs(d.mantissa);
-    let sign = match negative | true => "-" | false => "+" end;
-    let p = d.exponent + Int/of_nat(Nat/bit_length(magnitude)) - +1;
+--- `n` significant digits of `m · 2^e`, `m` positive, laid out as `layout` lays digits out. The exponent of the last digit is estimated from the binary exponent, within one since `log₁₀ 2` is `0.30103` to five places, and then corrected by the digits it yields.
+pub let significant(m: Nat, e: Int, n: Nat) -> Str =>
+    let p = e + Int/of_nat(Nat/bit_length(m)) - +1;
     let scaled = p * +30103;
     let log10 =
         match scaled >= +0
@@ -290,7 +271,7 @@ pub let significant(r: Rounding, d: Dyadic, n: Nat) -> Str =>
         end;
     let low = Nat/pow(10, n - 1);
     let high = Nat/pow(10, n);
-    let digits_at = (k: Int) => decimal_digits(r, negative, magnitude, d.exponent, k);
+    let digits_at = (k: Int) => decimal_digits(m, e, k);
     let k0 = log10 - Int/of_nat(n) + +1;
     let d0 = digits_at(k0);
     let first: {Nat, Int} =
@@ -307,4 +288,4 @@ pub let significant(r: Rounding, d: Dyadic, n: Nat) -> Str =>
         | false => first
         end;
     let (digits, k) = settled;
-    Str/concat(sign, layout(digits_of(digits), k + Int/of_nat(n)));
+    layout(digits_of(digits), k + Int/of_nat(n));

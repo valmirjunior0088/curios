@@ -727,7 +727,7 @@ fn a_factor_both_indices_share_forces_no_equation_of_the_others() {
     });
 }
 
-// A rounded sum cancels nothing: `1.0 + 1.0e300` and `2.0 + 1.0e300` round to one float, so a summand two float sums share leaves the others' equation unknown, and reading `a = c` off it would prove `Eq()(1.0, 2.0)`. Pairing the shared summand is conversion's sufficient condition, which inversion never reads; nor is a fused multiply-add's, whose two values at a zero factor are the addend whatever the factors beside it are. Each control inverts an equation of the operands themselves, which forces it.
+// A rounded sum cancels nothing: `1.0 + 1.0e300` and `2.0 + 1.0e300` round to one float, so a summand two float sums share leaves the others' equation unknown, and reading `a = c` off it would prove `Eq()(1.0, 2.0)`. Pairing the shared summand is conversion's sufficient condition, which inversion never reads; nor is a product's, which at a zero factor is zero whatever the factor beside it is. Each control inverts an equation of the operands themselves, which forces it.
 #[test]
 fn an_operand_two_float_operations_share_forces_no_equation_of_the_others() {
     control(
@@ -755,21 +755,21 @@ fn an_operand_two_float_operations_share_forces_no_equation_of_the_others() {
         r#"
         use /std/{Flt, Eq}
 
-        let cancel(a: Flt, b: Flt, c: Flt, d: Flt, p: Eq()(b, d)) -> Eq()(b, d) =>
+        let cancel(a: Flt, b: Flt, c: Flt, p: Eq()(b, c)) -> Eq()(b, c) =>
             match p | refl() => Eq/refl() end;
 
-        let _forged: Eq()(1.0, 1.0) = cancel(0.0, 1.0, 3.0, 1.0, Eq/refl());
+        let _forged: Eq()(1.0, 1.0) = cancel(0.0, 1.0, 1.0, Eq/refl());
 
         /std/print("ok")
         "#,
         b"ok",
     )
     .refused(&[
-        ("p: Eq()(b, d))", "p: Eq()(Flt/fma(a, b, c), Flt/fma(a, d, c)))"),
-        ("let _forged: Eq()(1.0, 1.0) = cancel(0.0, 1.0, 3.0, 1.0, Eq/refl());", "let _forged: Eq()(1.0, 2.0) = cancel(0.0, 1.0, 3.0, 2.0, Eq/refl());"),
+        ("p: Eq()(b, c))", "p: Eq()(a * b, a * c))"),
+        ("let _forged: Eq()(1.0, 1.0) = cancel(0.0, 1.0, 1.0, Eq/refl());", "let _forged: Eq()(1.0, 2.0) = cancel(0.0, 1.0, 2.0, Eq/refl());"),
     ])
     .by_elaborator_in(
         "/cancel",
-        |error| matches!(error, Error::TypeMismatch { expected, .. } if pinned(expected) == "/sys/Eq(Flt)(b, d)"),
+        |error| matches!(error, Error::TypeMismatch { expected, .. } if pinned(expected) == "/sys/Eq(Flt)(b, c)"),
     );
 }
