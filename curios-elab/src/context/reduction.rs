@@ -26,7 +26,7 @@ impl<'s> Context<'s> {
 
     /// The read half of the reduction cache. The reducer probes it wherever a term's reduction begins — at entry, and at the scrutinee stack's frame push, where a warm scrutinee dispatches in place instead of framing.
     ///
-    /// A reduct a solver could change ([`Context::reduce_standing`]) answers only while it stands, and leaves the reduction it answers the mark a declined question does, so what is taken through it is remembered no longer.
+    /// A reduct a solver could change answers only while it stands. One taken across a declined question ([`Context::reduce_standing`]) leaves the reduction it answers the mark that question does, so what is taken through it is remembered no longer. One that waits on a metavariable alone ([`Context::reduce_waiting`]) leaves the mark the metavariable does, and what is taken through it waits on the metavariable only where it still names it.
     ///
     /// **A universe metavariable in the term does not exclude it.** Reduction is parametric in levels — no rule reads one, `Type u` being a payload and not a scrutinee, and an instantiation substitutes a parameter with whatever level stands in the instance, a metavariable included — so a reduct is the same function of its term whether the metas in it are solved or not, and the in-place rewrites that do change what a level *spells* (defaulting, finalization, instance closure) clear the cache where they happen. Excluding one would remember nothing of a web of universe-polymorphic definitions inside the declaration that instantiates them, whose occurrences all carry that declaration's level metas, and a reduct shared as a graph would be re-derived once per occurrence — the `2^n` the bench's `scrutinee_refinement_measurements` times under `numeric, proved`.
     pub(crate) fn cached_reduced(&mut self, term: &Term) -> Option<Term> {
@@ -41,8 +41,11 @@ impl<'s> Context<'s> {
             return None;
         }
 
-        // What is reduced through it rests on what it rests on, and is remembered as it is.
-        self.note_declined();
+        // What is reduced through a declined question rests on what it rests on, and is remembered as it is.
+        match footing.declined() {
+            true => self.note_declined(),
+            false => self.note_unsolved(),
+        }
         if footing.asked() {
             self.note_question();
         }
@@ -50,36 +53,47 @@ impl<'s> Context<'s> {
         Some(reduct)
     }
 
-    /// Record that `term` reduces to `result` — the write half of the reduction cache, hit wherever a reduction's value lands: the reducer's final return, and its scrutinee stack's frame pop. Memoize only closed terms whose WHNF waits on no *unsolved* term metavariable, read through the solutions of those it names ([`Context::any_unsolved`]), which stops at the first. A solve is monotonic, so it can only invalidate a reduct that waits on the metavariable it solved: one the reduct names, or one a solution it names comes down to, as a call kept whole names its arguments as written. Refusing to cache those is what lets `solve_metavar` skip a cache clear; an entry waiting on nothing stays valid under forward solves (re-validation's `rollback_solutions`, which *un*-solves, clears separately). A *universe* metavariable excludes nothing, for the reason [`Context::cached_reduced`] gives.
+    /// Record that `term` reduces to `result` — the write half of the reduction cache, hit wherever a reduction's value lands: the reducer's final return, and its scrutinee stack's frame pop. Memoize only closed terms whose WHNF waits on no *unsolved* term metavariable, read through the solutions of those it names ([`Context::any_unsolved`]). A solve is monotonic, so it can only invalidate a reduct that waits on the metavariable it solved: one the reduct names, or one a solution it names comes down to, as a call kept whole names its arguments as written. An entry waiting on nothing stays valid under forward solves, so `solve_metavar` clears nothing (re-validation's `rollback_solutions`, which *un*-solves, clears separately). A *universe* metavariable excludes nothing, for the reason [`Context::cached_reduced`] gives.
     ///
     /// **Stored for nothing.** The entry dies with the declaration — [`Caches::begin_declaration`](super::Caches::begin_declaration) clears the table where the budget is restored — so the work budget that built it is its bound.
     pub(crate) fn reduce(&mut self, term: Term, result: &Term) {
-        let cacheable = term.closed() && !self.any_unsolved([result]);
-
-        if cacheable {
-            self.typing.caches.reduction_insert(
-                term,
-                result.clone(),
-                self.typing.asking.plain(),
-                None,
-            );
+        if term.closed() && !self.any_unsolved([result]) {
+            self.file_reduct(term, result, None);
         }
+    }
+
+    /// [`Context::reduce`] for a term whose reduction asked what an unsolved metavariable is ([`Context::unsolved_met`]): where its reduct waits on one, it is filed with its footing and answers until a solution lands, so a form a metavariable holds stuck is taken once however many readers ask for it.
+    ///
+    /// **A form that only names the metavariable is not filed.** `List(?E)`, or a call that unfolds to it, is reduced by its own steps, with nothing beneath it taken again. Filed, it would be compared whole at every probe, since a key that holds a metavariable has no canonical node and a checker builds an equal one anew at each solution it checks: a list nested `n` deep solves a metavariable a level, and comparing each type it nests at each would cost the cube of `n` to spare a step apiece.
+    pub(crate) fn reduce_waiting(&mut self, term: Term, result: &Term) {
+        if term.closed() {
+            let footing = self.any_unsolved([result]).then(|| {
+                let universes = term.has_universe_meta() || result.has_universe_meta();
+                self.footing(true, None, universes, false)
+            });
+            self.file_reduct(term, result, footing);
+        }
+    }
+
+    /// File `result` as the reduct of `term` under the reduction in progress, resting on `footing`.
+    fn file_reduct(&mut self, term: Term, result: &Term, footing: Option<Footing>) {
+        self.typing.caches.reduction_insert(
+            term,
+            result.clone(),
+            self.typing.asking.plain(),
+            footing,
+        );
     }
 
     /// Record that `term` reduces to `result` until either solver moves: the reduct of a term taken across a question declined for a commit, or across an equation in view that a solution could move, `asked` where a question was put to conversion on the way.
     ///
-    /// Filed with its footing, where [`Context::reduce`] files none: that a solution can change it is no reason to take it again before one lands. One holding an unsolved metavariable is kept as any other is, since the footing says what would change it.
+    /// Filed with its footing whatever it holds, where [`Context::reduce_waiting`] files one only for a reduct that waits on a metavariable: that a solution can change it is no reason to take it again before one lands.
     pub(crate) fn reduce_standing(&mut self, term: Term, result: &Term, asked: bool) {
         if term.closed() {
             let universes = term.has_universe_meta() || result.has_universe_meta();
             let levels = Some(self.universe_state());
             let footing = self.footing(true, levels, universes, asked);
-            self.typing.caches.reduction_insert(
-                term,
-                result.clone(),
-                self.typing.asking.plain(),
-                Some(footing),
-            );
+            self.file_reduct(term, result, Some(footing));
         }
     }
 
@@ -109,7 +123,7 @@ impl<'s> Context<'s> {
             .forced_get(term, self.typing.asking.plain())
     }
 
-    /// Record that `term` is forced to `value`: [`Context::reduce`] for the forced demand, under the same gate.
+    /// Record that `term` is forced to `value`: [`Context::reduce`] for the forced demand, of a value that waits on no metavariable.
     pub(crate) fn remember_forced(&mut self, term: Term, value: &Term) {
         let cacheable = term.closed() && !self.any_unsolved([value]);
 
@@ -541,6 +555,16 @@ impl<'s> Context<'s> {
     /// How many questions have been declined for a commit.
     pub(crate) fn declined(&self) -> u64 {
         self.typing.asking.declined()
+    }
+
+    /// [`Asking::note_unsolved`](crate::Asking::note_unsolved).
+    pub(crate) fn note_unsolved(&mut self) {
+        self.typing.asking.note_unsolved();
+    }
+
+    /// [`Asking::unsolved`](crate::Asking::unsolved).
+    pub(crate) fn unsolved_met(&self) -> u64 {
+        self.typing.asking.unsolved()
     }
 
     /// [`Asking::note_apart`](crate::Asking::note_apart).

@@ -68,6 +68,109 @@ fn leave_frame_with_definitions_invalidates_cached_reduction() {
     assert_eq!(reduce(&mut context, x.clone()), Ok(x));
 }
 
+/// `?0 % 7`, `depth` deep, over a hole no solution has reached, and a context it stands in.
+fn remainders(depth: usize) -> (Context<'static>, Term) {
+    let mut context = context();
+    context.birth_metavar(
+        MetavarId(0),
+        Vec::new(),
+        Term::intrinsic(Intrinsic::NatType),
+    );
+    let nested = (0..depth).fold(Term::hole(0), |inner, _| {
+        Term::intrinsic(Intrinsic::nat_rem(inner, nat(7), nat(0)))
+    });
+
+    (context, nested)
+}
+
+/// A form a hole holds stuck is taken once for each level of it. A remainder reduces its dividend and then asks whether the divisor fits it, which reduces the dividend again, so without a memory of the first each level takes the ones below it twice.
+#[test]
+fn a_form_a_hole_holds_stuck_is_taken_once_for_each_level() {
+    let spent = |depth| {
+        let (mut context, nested) = remainders(depth);
+        let before = context.consumed().units();
+        assert_eq!(reduce(&mut context, nested.clone()), Ok(nested));
+
+        context.consumed().units() - before
+    };
+
+    let (few, many) = (spent(8), spent(16));
+    assert!(
+        many < 3 * few,
+        "twice the levels took {many} where half took {few}"
+    );
+}
+
+/// A form that only names a hole is not remembered, where one a hole holds stuck is: its reduction asked nothing of the hole, so taking it again is its own steps, and remembered it would be compared whole with every equal form built since.
+#[test]
+fn a_form_that_only_names_a_hole_is_not_remembered() {
+    let (mut context, stuck) = remainders(1);
+    context.birth_metavar(MetavarId(1), Vec::new(), Term::type_ground());
+    let named = (0..2).fold(Term::hole(1), |element, _| {
+        Term::intrinsic(Intrinsic::ListType(element))
+    });
+
+    for (form, remembered) in [(stuck, true), (named, false)] {
+        assert_eq!(reduce(&mut context, form.clone()), Ok(form.clone()));
+        assert_eq!(context.cached_reduced(&form).is_some(), remembered);
+    }
+}
+
+/// A reduct that waits on a hole answers until a solution lands and no longer, and what was taken through it and names no hole is kept past one.
+#[test]
+fn a_reduct_that_waits_on_a_hole_answers_until_a_solution_lands() {
+    let (mut context, open) = remainders(2);
+    let nought = Term::intrinsic(Intrinsic::nat_mul(open.clone(), nat(0)));
+
+    assert_eq!(reduce(&mut context, open.clone()), Ok(open.clone()));
+    assert_eq!(context.cached_reduced(&open), Some(open.clone()));
+    assert_eq!(reduce(&mut context, nought.clone()), Ok(nat(0)));
+
+    context.solve_metavar(MetavarId(0), nat(9));
+    assert_eq!(context.cached_reduced(&open), None);
+    assert_eq!(context.cached_reduced(&nought), Some(nat(0)));
+    assert_eq!(reduce(&mut context, open), Ok(nat(2)));
+}
+
+/// A reduct that waits on a hole goes with the rollback of what it was taken under: the solution it saw is taken back, and the hole itself is solved in its place.
+#[test]
+fn a_rollback_takes_back_a_reduct_that_waited_on_a_hole() {
+    let (mut context, open) = remainders(1);
+    context.birth_metavar(
+        MetavarId(1),
+        Vec::new(),
+        Term::intrinsic(Intrinsic::NatType),
+    );
+
+    let mark = context.solution_mark();
+    context.solve_metavar(MetavarId(1), nat(2));
+    assert_eq!(reduce(&mut context, open.clone()), Ok(open.clone()));
+    context.rollback_solutions(mark);
+    context.end_solutions(mark);
+
+    context.solve_metavar(MetavarId(0), nat(9));
+    assert_eq!(reduce(&mut context, open), Ok(nat(2)));
+}
+
+/// An equation recorded after a form was found to wait on a hole answers the form, and goes with its frame.
+#[test]
+fn an_equation_answers_a_form_whose_reduct_waited_on_a_hole() {
+    let mut context = context();
+    let natural = Term::intrinsic(Intrinsic::NatType);
+    let x = context.fresh(Some("x"));
+    context.assume(&x, &natural);
+    context.birth_metavar(MetavarId(0), Vec::new(), natural);
+    let guard = Term::intrinsic(Intrinsic::nat_le(Term::free_var(&x), Term::hole(0)));
+    let truth = Term::intrinsic(Intrinsic::Bool(true));
+
+    assert_eq!(reduce(&mut context, guard.clone()), Ok(guard.clone()));
+    context.with_frame(|context| {
+        refine_head(context, &guard, &truth).expect("the equation registers");
+        assert_eq!(reduce(context, guard.clone()), Ok(truth.clone()));
+    });
+    assert_eq!(reduce(&mut context, guard.clone()), Ok(guard));
+}
+
 /// Writing the universe scheme a name already has rewrites nothing, so the reduction cache keeps its reducts: the second reduction of a closed term across such a write costs no steps. A scheme that does change still clears, since a reduct through the old scheme is unsound.
 #[test]
 fn an_unchanged_universe_scheme_keeps_the_reduction_cache_warm() {
@@ -405,7 +508,7 @@ fn pred_over_a_solution_still_open() -> (Context<'static>, Term, MetavarId) {
     (context, call, inner)
 }
 
-/// A reduct waits on what the metavariables it names are solved to: `pred(?a)`, kept whole because its unfolding is stuck on `?a`, solved to the open `?b`, is not remembered, so once `?b` is solved the call computes.
+/// A reduct waits on what the metavariables it names are solved to: `pred(?a)`, kept whole because its unfolding is stuck on `?a`, solved to the open `?b`, is remembered only until a solution lands, so once `?b` is solved the call computes.
 #[test]
 fn a_call_stuck_on_a_solution_still_open_computes_once_it_is_solved() {
     let (mut context, call, inner) = pred_over_a_solution_still_open();

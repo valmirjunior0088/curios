@@ -13,6 +13,8 @@ pub struct Asking {
     questions: u64,
     /// How many of every question asked with nothing committed were declined for a commit — what a remembered reduct is held against.
     declined: u64,
+    /// How many times reduction has asked what a metavariable no solution has reached is: at the metavariable, or through a remembered form that waits on one.
+    unsolved: u64,
     /// Whether a level equation has been withheld inside the question conversion is answering with nothing committed; `None` where it is answering none.
     withheld: Option<bool>,
     /// How many pairs of heads conversion has met inside their own unfolding and left apart: a verdict reached across one rests on what was being unfolded there.
@@ -52,6 +54,16 @@ impl Asking {
     /// How many questions have been declined for a commit.
     pub fn declined(&self) -> u64 {
         self.declined
+    }
+
+    /// Reduction asked what a metavariable is and no solution has reached it, or was answered by a remembered form that waits on one. The form being reduced waits on it as well, and its reduct is remembered until a solution lands.
+    pub fn note_unsolved(&mut self) {
+        self.unsolved += 1;
+    }
+
+    /// How many times reduction has met a metavariable no solution has reached.
+    pub fn unsolved(&self) -> u64 {
+        self.unsolved
     }
 
     /// A pair of heads was met inside its own unfolding and left apart.

@@ -652,13 +652,13 @@ fn solved_metavar_yields_solution() {
 
     context.birth_metavar(MetavarId(0), Vec::new(), Term::type_ground());
 
-    // An unsolved metavariable reduces to itself, but that reduct names an unsolved metavariable, so it is deliberately not memoized.
+    // An unsolved metavariable reduces to itself, and that reduct waits on it, so it is remembered only until a solution lands.
     assert_eq!(reduce(&mut context, m.clone()), Ok(m.clone()));
 
     let solution = nat(1);
     context.solve_metavar(MetavarId(0), solution.clone());
 
-    // Nothing stale was cached, so the reduct now follows the solution — `solve_metavar` needs no cache clear.
+    // What was remembered no longer answers, so the reduct now follows the solution — `solve_metavar` needs no cache clear.
     assert_eq!(reduce(&mut context, m), Ok(solution));
 }
 

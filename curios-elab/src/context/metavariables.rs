@@ -724,7 +724,7 @@ impl<'s> Context<'s> {
         self.underway.attempt.solutions.type_at(metavar)
     }
 
-    /// Commit a metavariable's solution ([`Solutions::solve`](super::Solutions::solve)), stamping the write. Needs no reduction-cache clear: a WHNF that still named an unsolved metavariable was never memoized (see `Context::reduce`), and a solve is monotonic, so every surviving entry stays valid. (Re-validation's [`Context::rollback_solutions`], which *un*-solves, does clear.)
+    /// Commit a metavariable's solution ([`Solutions::solve`](super::Solutions::solve)), stamping the write. Needs no reduction-cache clear: a WHNF that still named an unsolved metavariable was memoized to answer only until a solution lands, or not at all (see `Context::reduce_waiting`), and a solve is monotonic, so every other entry stays valid. (Re-validation's [`Context::rollback_solutions`], which *un*-solves, does clear.)
     pub(crate) fn solve_metavar(&mut self, id: MetavarId, term: Term) {
         self.typing.caches.note_write();
         self.underway.attempt.solutions.solve(id, term);

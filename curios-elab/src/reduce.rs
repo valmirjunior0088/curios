@@ -1601,10 +1601,17 @@ fn reduce_within(context: &mut Context, term: Term) -> Result<Term, ReduceError>
     // How many questions had been declined for a commit when this reduction began: its reduct is remembered for good only where none was since, and until either solver moves where one was.
     let declined = context.declined();
     let questions = context.questions();
+    let unsolved = context.unsolved_met();
     let value = weak_head(context, term)?;
-    match context.declined() == declined {
-        true => context.reduce(entry, &value),
-        false => {
+    // A metavariable reduction stops at is one no solution has reached, and what every form that asked for it waits on.
+    if matches!(&*value, Subterm::Metavar(_)) {
+        context.note_unsolved();
+    }
+    let waits = context.unsolved_met() != unsolved;
+    match (context.declined() == declined, waits) {
+        (true, false) => context.reduce(entry, &value),
+        (true, true) => context.reduce_waiting(entry, &value),
+        (false, _) => {
             let asked = context.questions() != questions;
             context.reduce_standing(entry, &value, asked);
         }
