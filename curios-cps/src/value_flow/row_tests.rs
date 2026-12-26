@@ -237,3 +237,51 @@ fn a_heap_call_answers_any_row_its_continuation_may() {
 
     assert_eq!(module.value_flow().rows(received), Some(Rows::Any));
 }
+
+/// What the entry is handed may be any row, and so may what is read of a slot that takes any reference. A slot of numbers or of lists hands on none, whatever is stored there.
+#[test]
+fn a_slot_that_holds_no_row_hands_on_none() {
+    for (slot, rows) in [
+        (Slot::Nat, Rows::Of(Ids::new())),
+        (Slot::List, Rows::Of(Ids::new())),
+        (Slot::Opaque, Rows::Any),
+    ] {
+        let mut module = Module::default();
+        let row = module.add_row(Row {
+            debug_name: Some("row".into()),
+            slots: vec![slot],
+        });
+        let given = module.add_value(Some("given".into()));
+        let built = module.add_value(Some("built".into()));
+        let kept = module.add_value(Some("kept".into()));
+        let exit = module.add_node(halt_zero());
+        let read = module.add_node(Node::LetIntrinsic {
+            result: kept,
+            op: Intrinsic::RowGet(row, 0),
+            args: vec![Atom::Value(built)],
+            next: exit,
+        });
+        let body = module.add_node(Node::LetValue {
+            result: built,
+            value: ValueExpr::Row(row, vec![Atom::Value(given)]),
+            next: read,
+        });
+        let entry = module.reserve_function();
+        let entry_ret = module.reserve_continuation();
+        module.define_function(
+            entry,
+            Function {
+                lineage: None,
+                debug_name: Some("entry".into()),
+                params: vec![given],
+                return_cont: entry_ret,
+                body,
+                droppable: Droppable::Never,
+                terminates: false,
+            },
+        );
+        module.set_entry(entry);
+
+        assert_eq!(module.value_flow().rows(kept), Some(rows), "{slot:?}");
+    }
+}

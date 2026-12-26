@@ -1,6 +1,6 @@
 //! What a value may be: the functions it may be a closure of and the constructions it may be, a row's or a tuple's, followed forward through every flow. It is a 0CFA ([Shivers](https://www.ccs.neu.edu/home/shivers/papers/diss.pdf)): a closure call hands its arguments to every function its callee may be and takes their returns, so the call graph a closure call reaches is the analysis's own answer, and a known call, a jump and a return hand on what they carry as everywhere else.
 //!
-//! **A closure is abstracted by its function, an aggregate by its construction.** A row's or a tuple's slot is keyed by the construction that writes it, and a read takes the slot of every construction the value read may be, so the `Io` driver's surfaced suspension stays apart from the ones inside it, which share every slot of the suspension row. A key per row slot joins every instantiation of a family and every constructor of a carrier. Beside each construction's slot, its row's or its tuple arity's summary takes every store, which is what a read out of a value that may be any reads.
+//! **A closure is abstracted by its function, an aggregate by its construction.** A row's or a tuple's slot is keyed by the construction that writes it, and a read takes the slot of every construction the value read may be, so the `Io` driver's surfaced suspension stays apart from the ones inside it, which share every slot of the suspension row. A key per row slot joins every instantiation of a family and every constructor of a carrier. Beside each construction's slot, its row's or its tuple arity's summary takes every store, which is what a read out of a value that may be any reads. A slot whose carrier is a number, a float or a list holds neither a function nor an aggregate, whatever is stored there, so its stores and its reads are no flow: a match reads its family's tag out of every construction the value may be, and none of them has anything to hand on.
 //!
 //! **A container is one key.** A list's elements, a cell's contents and a box's contents are a key each, what is stored into any being what any hands out: a list operation's result holds its operand's elements and a host's list reply is built by no node, so a key per construction would have to follow every list operation for what one key already answers.
 //!
@@ -29,7 +29,7 @@ mod row_tests;
 use {
     super::{
         Atom, BoxOp, Callee, CellOp, ContinuationId, FunctionId, Intrinsic, IntrinsicCall, Lattice,
-        Module, Node, NodeId, RowId, Rules, Solver, ValueExpr, ValueId,
+        Module, Node, NodeId, Repr, RowId, Rules, Solver, ValueExpr, ValueId,
     },
     std::collections::{BTreeMap, BTreeSet},
 };
@@ -642,6 +642,8 @@ fn solve(
             }
         }
     };
+    // Whether `row`'s slot at `index` may hold a function or an aggregate.
+    let follows = |row: RowId, index: usize| module.slot_repr(row, index) == Repr::Ref;
     // Slot `index` of an object of `gained`: under each construction of `kind`, a row's or a tuple's, it may be, or the summary where it may be any.
     let read = |solver: &mut Solver<ValueFact, FlowKey>,
                 gained: &ValueFact,
@@ -701,8 +703,9 @@ fn solve(
                 .map_or(Source::Fact(ValueFact::any()), source)
         });
     };
-    let (source, flow, deliver, read, callees, call, jump) =
-        (&source, &flow, &deliver, &read, &callees, &call, &jump);
+    let (source, flow, deliver, follows, read, callees, call, jump) = (
+        &source, &flow, &deliver, &follows, &read, &callees, &call, &jump,
+    );
 
     Solver::solve(seeds, |rules| {
         if let Some(entry) = module.entry().and_then(|entry| module.function(entry)) {
@@ -716,7 +719,11 @@ fn solve(
             match node {
                 Node::LetValue { result, value, .. } => match value {
                     ValueExpr::Row(row, atoms) => rules.add(move |solver| {
-                        for (index, atom) in atoms.iter().enumerate() {
+                        let followed = atoms
+                            .iter()
+                            .enumerate()
+                            .filter(|(index, _)| follows(*row, *index));
+                        for (index, atom) in followed {
                             flow(solver, source(atom), FlowKey::Slot(*row, index));
                             flow(solver, source(atom), FlowKey::At(id, index));
                         }
@@ -738,7 +745,9 @@ fn solve(
                     // A rebuild writes into the object `of` names and is that object: a construction of its row `of` may be, every one of them where `of` may be any.
                     ValueExpr::Rebuilt { of, row, slots } => {
                         rules.add(move |solver| {
-                            for (index, atom) in slots {
+                            for (index, atom) in
+                                slots.iter().filter(|(index, _)| follows(*row, *index))
+                            {
                                 flow(solver, source(atom), FlowKey::Slot(*row, *index));
                             }
                             solver.join(FlowKey::Value(*result), ValueFact::nothing());
@@ -758,7 +767,9 @@ fn solve(
                                     .collect(),
                             };
                             for &object in &objects {
-                                for (index, atom) in slots {
+                                for (index, atom) in
+                                    slots.iter().filter(|(index, _)| follows(*row, *index))
+                                {
                                     flow(
                                         solver,
                                         source(atom),
@@ -790,6 +801,7 @@ fn solve(
                 } => {
                     let result = FlowKey::Value(*result);
                     match op {
+                        Intrinsic::RowGet(row, index) if !follows(*row, *index) => {}
                         Intrinsic::RowGet(row, index) => {
                             watch(rules, source(&args[0]), move |solver, gained| {
                                 read(
