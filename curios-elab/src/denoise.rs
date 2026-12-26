@@ -259,7 +259,7 @@ fn in_two_places(term: &Term, binder: &Free) -> bool {
 }
 
 /// `term` with its own redex contracted, its parts as they stand, where it is one: a lambda applied to every argument it takes, or a redex [`contracted`] knows.
-fn stepped(term: &Term) -> Option<Term> {
+pub fn stepped(term: &Term) -> Option<Term> {
     let Subterm::Apply(Apply { head, arguments }) = &**term else {
         return contracted(term);
     };

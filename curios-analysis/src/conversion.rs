@@ -25,8 +25,8 @@ use {
     curios_algebra::{Carrier, Conclusion, Integral},
     curios_core::{
         Build, Fronts, Hearing, Intrinsic, Nat, Operand, Probe, Produced, ReduceError, Reducer,
-        Subterm, Term, Visit, int_has_stuck_product, int_normalize, int_same, paired_fronts,
-        peel_commutative, peel_monomial, peel_spine,
+        Signature, Subterm, Term, Visit, int_has_stuck_product, int_normalize, int_same,
+        paired_fronts, peel_commutative, peel_monomial, peel_spine,
     },
     curios_tracing::judged,
 };
@@ -82,6 +82,39 @@ fn demanded(demand: Option<Operand>) -> By {
         Some(Operand::IsType) => By::sort(),
         Some(Operand::Function { .. }) | None => By::Lookup,
     }
+}
+
+/// The operands of two intrinsics that are one operation, each side's in order, and `None` where they are two: the shapes carry everything that is not a term — which operation, which literal, which successor floor — so comparing them settles the operation's identity in one derived equality.
+fn one_operation(this: &Intrinsic, that: &Intrinsic) -> Option<[Vec<Term>; 2]> {
+    let (this_shape, this_operands) = decompose(this);
+    let (that_shape, that_operands) = decompose(that);
+
+    (this_shape == that_shape && this_operands.len() == that_operands.len())
+        .then_some([this_operands, that_operands])
+}
+
+/// Each operand of one side beside the other side's in its place, compared by what `signature` demands of it.
+fn paired(signature: &Signature, [these, those]: [Vec<Term>; 2]) -> Vec<Obligation> {
+    these
+        .into_iter()
+        .zip(those)
+        .enumerate()
+        .map(|(index, (this, that))| Obligation {
+            by: demanded(signature.operands.get(index).cloned()),
+            this,
+            that,
+        })
+        .collect()
+}
+
+/// Two applications of one operation as they are written, before any rule rewrites either: the operand pairs the chain's last step would compare them by, and `None` where they are not one operation, or where the law table declares it commutative, whose operands no reader pairs by position. What a reader asks that learns from the operands and decides nothing by them.
+pub fn written_congruence(this: &Intrinsic, that: &Intrinsic) -> Option<Vec<Obligation>> {
+    if this.commutative().is_some() {
+        return None;
+    }
+    let operands = one_operation(this, that)?;
+
+    Some(paired(&this.signature(), operands))
 }
 
 /// Whether `this` and `that`, two intrinsics both checkers reached conversion with, are the same value — the chain the module documentation lays out, up to what only the driver can discharge, and stopping at step 4 where the pair has atoms to class.
@@ -203,14 +236,9 @@ fn chained(
         return Ok((Pass::Settled(outcome), "solving view"));
     }
 
-    // The shapes carry everything that is not a term — which operation, which literal, which successor floor — so comparing them settles the operation's identity in one derived equality.
-    let (this_shape, this_operands) = decompose(&this);
-    let (that_shape, that_operands) = decompose(&that);
-    let one_operation = this_shape == that_shape && this_operands.len() == that_operands.len();
-
-    let operands = match one_operation {
-        false => None,
-        true => {
+    let operands = match one_operation(&this, &that) {
+        None => None,
+        Some(operands) => {
             let signature = this.signature();
             if same_value(&signature.produced, &this, &that) {
                 return Ok((Pass::Settled(Outcome::Equal), "same value"));
@@ -219,18 +247,7 @@ fn chained(
             if this.commutative().is_some() {
                 return Ok((Pass::Settled(Outcome::Unpaired), "pairing"));
             }
-            Some(
-                this_operands
-                    .into_iter()
-                    .zip(that_operands)
-                    .enumerate()
-                    .map(|(index, (this, that))| Obligation {
-                        by: demanded(signature.operands.get(index).cloned()),
-                        this,
-                        that,
-                    })
-                    .collect(),
-            )
+            Some(paired(&signature, operands))
         }
     };
 

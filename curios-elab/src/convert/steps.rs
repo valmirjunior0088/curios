@@ -1,0 +1,352 @@
+//! What two calls of one head agree on, met as the two sides of a pair are unfolded a step at a time: how a completing term learns what an implicit is from the calls its arguments' types spell.
+//!
+//! `x < 64` is a call of a witness's method, which is `Nat/lt`, whose body is the operation `x + 1 <= 64`, which a rule rewrites to `x <= 63`. Reduced whole, it meets `?a < ?b` as `?a + 1 <= ?b`, and what the two calls had in common is gone. So the forms each side passes through are listed, and every two of one head are compared by their arguments, those the fewest steps down first.
+//!
+//! **A step proposes and never decides.** What its arguments solve is one answer among those a definition that is not injective has. The pair is asked again with that taken, by the comparison any pair is asked by, and where that refuses it what was solved is withdrawn and the next step is taken. So what is accepted here is accepted by that comparison, and the certifier, which meets no metavariable, has no rule of its own to match.
+
+use {
+    super::{
+        Binders, Convert, Outcome, Pairs, Problem, apply_param_types, argument_by,
+        argument_converts,
+    },
+    crate::{Context, applied_head, reduce_forced, stepped, zonk_solved_term_metas},
+    curios_analysis::{Obligation, WeakHeadHost, step_let, written_congruence},
+    curios_common::{Plicity, recurse},
+    curios_core::{
+        Apply, Bound, Cost, Instance, Inward, Match, MetavarOrigin, Proj, ReduceError, Reducer,
+        Subterm, Term, instantiate_universes,
+    },
+};
+
+/// What the arguments of two calls come to, each compared with the one in its place ([`arguments_agree`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Arguments {
+    /// Each converts with the other's, by whatever that solved.
+    Agree,
+    /// Each does but at a `use` slot still open, which was passed over.
+    AgreePastSlot,
+    /// One is refused, or still waits.
+    Differ,
+}
+
+/// Compare the arguments of two applications, each at the type the left head's telescope gives it, by whatever that solves.
+///
+/// A `use` slot still open is passed over where spines are held: it is resolution's to fill, or reduction's where the definition keeps its dictionary, and held to the other spine's it would take a dictionary the call takes no notice of where its implicit is written.
+pub fn arguments_agree(
+    context: &mut Context,
+    binders: &Binders,
+    pairs: &Pairs,
+    this: &Apply,
+    that: &Apply,
+) -> Result<Arguments, ReduceError> {
+    let types = apply_param_types(context, binders, &this.head, &this.arguments)?;
+    let mut arguments = Arguments::Agree;
+    for (index, (this, that)) in this.arguments.iter().zip(&that.arguments).enumerate() {
+        if context.holds_spines()
+            && this.plicity == Plicity::Witness
+            && (open_slot(context, &this.term) || open_slot(context, &that.term))
+        {
+            arguments = Arguments::AgreePastSlot;
+            continue;
+        }
+        let by = argument_by(types.as_deref(), index);
+        if !argument_converts(context, binders, pairs, &by, &this.term, &that.term)? {
+            return Ok(Arguments::Differ);
+        }
+    }
+
+    Ok(arguments)
+}
+
+/// Whether `term` is a `use` slot nothing has filled.
+fn open_slot(context: &Context, term: &Term) -> bool {
+    matches!(&**term, Subterm::Metavar(metavar)
+        if matches!(metavar.origin, MetavarOrigin::Witness(_))
+            && context.metavar_solution(metavar.id).is_none())
+}
+
+/// What a pair's term learns from the steps of its two sides ([`Convert::agree_at_a_step`]).
+pub enum Learned {
+    /// Two calls agree, and with what that solved the pair holds.
+    Holds,
+    /// Two calls agree, and with what that solved the pair waits still.
+    Waits,
+    /// No two calls agree by solving anything.
+    Nothing,
+}
+
+impl Convert {
+    /// Ask `problem`, whose sides hold a metavariable nothing has solved, what two calls of one head agree on: the forms its sides pass through are compared two by two, those the fewest steps down first, and the first two that agree by solving something, with the pair not refused once that is taken, are what it learns. What was solved then stands.
+    pub fn agree_at_a_step(
+        &mut self,
+        context: &mut Context,
+        problem: &Problem,
+    ) -> Result<Learned, ReduceError> {
+        let open =
+            |term: &Term| term.has_metavar() && zonk_solved_term_metas(context, term).has_metavar();
+        if !open(&problem.this) && !open(&problem.that) {
+            return Ok(Learned::Nothing);
+        }
+        let these = unfolded_forms(context, &problem.this)?;
+        if these.is_empty() {
+            return Ok(Learned::Nothing);
+        }
+        let those = unfolded_forms(context, &problem.that)?;
+
+        for steps in 0..these.len() + those.len() {
+            for (this, that) in at_steps(&these, &those, steps) {
+                let mark = context.solution_mark();
+                let committed = context.solutions_committed();
+                let arguments = forms_agree(context, &problem.binders, &problem.pairs, this, that);
+                let solved = context.solutions_committed() != committed;
+                let learned = match arguments {
+                    Ok(Arguments::Agree | Arguments::AgreePastSlot) if solved => {
+                        self.asked_again(context, problem)
+                    }
+                    // Two calls of a definition as they are posed, one by their arguments with nothing to solve: the congruence such a pair is first compared by, in both checkers. A method read off a witness is no such call, the certifier unfolding one.
+                    Ok(Arguments::Agree) if steps == 0 && calls_definition(this) => {
+                        Self::one_instance(context, this, that).map(|one| match one {
+                            true => Learned::Holds,
+                            false => Learned::Nothing,
+                        })
+                    }
+                    Ok(_) => Ok(Learned::Nothing),
+                    Err(error) => Err(error),
+                };
+                let stands = matches!(learned, Ok(Learned::Holds | Learned::Waits));
+                if !stands {
+                    context.rollback_solutions(mark);
+                }
+                context.end_solutions(mark);
+                let learned = learned?;
+                if stands {
+                    self.progress |= solved;
+                    self.agreed |= solved;
+                    return Ok(learned);
+                }
+            }
+        }
+
+        Ok(Learned::Nothing)
+    }
+
+    /// `problem` asked again with what a step solved taken, by the comparison any pair is asked by.
+    fn asked_again(
+        &self,
+        context: &mut Context,
+        problem: &Problem,
+    ) -> Result<Learned, ReduceError> {
+        let mut run = Convert::new(problem.clone(), false, self.extent, self.site.clone());
+        run.stepped = true;
+        run.telling = self.telling;
+
+        Ok(match run.outcome(context)? {
+            Outcome::Converts => Learned::Holds,
+            Outcome::Blocked(_) => Learned::Waits,
+            Outcome::Mismatch(_) => Learned::Nothing,
+        })
+    }
+}
+
+/// The pairs of forms `steps` down in all, the left side's outermost first.
+fn at_steps<'t>(
+    these: &'t [Term],
+    those: &'t [Term],
+    steps: usize,
+) -> impl Iterator<Item = (&'t Term, &'t Term)> {
+    these
+        .iter()
+        .take(steps + 1)
+        .enumerate()
+        .filter_map(move |(down, this)| Some((this, those.get(steps - down)?)))
+}
+
+/// What two forms agree on where they are calls of one head, compared along the whole of their path, or one operation as it is written ([`written_congruence`]). [`Arguments::Differ`] where they are neither.
+fn forms_agree(
+    context: &mut Context,
+    binders: &Binders,
+    pairs: &Pairs,
+    this: &Term,
+    that: &Term,
+) -> Result<Arguments, ReduceError> {
+    if let (Subterm::Intrinsic(this), Subterm::Intrinsic(that)) = (&**this, &**that) {
+        let Some(operands) = written_congruence(this, that) else {
+            return Ok(Arguments::Differ);
+        };
+        for Obligation { by, this, that } in operands {
+            if !argument_converts(context, binders, pairs, &by, &this, &that)? {
+                return Ok(Arguments::Differ);
+            }
+        }
+
+        return Ok(Arguments::Agree);
+    }
+    if !one_head(this, that) {
+        return Ok(Arguments::Differ);
+    }
+
+    path_agrees(context, binders, pairs, this, that)
+}
+
+/// Whether `call` applies a definition's name, and no field of what one answers.
+fn calls_definition(call: &Term) -> bool {
+    matches!(&**call, Subterm::Apply(_)) && matches!(&**applied_head(call), Subterm::Instance(_))
+}
+
+/// Whether two calls take one path to one name, applying as many arguments at each step of it.
+fn one_head(this: &Term, that: &Term) -> bool {
+    match (this.inward(), that.inward()) {
+        (Some((this_step, this)), Some((that_step, that))) => {
+            let one_step = match (this_step, that_step) {
+                (Inward::Applied(this), Inward::Applied(that)) => {
+                    this.arguments.len() == that.arguments.len()
+                }
+                (Inward::Field(this), Inward::Field(that)) => this == that,
+                (Inward::Applied(_), Inward::Field(_)) | (Inward::Field(_), Inward::Applied(_)) => {
+                    false
+                }
+            };
+
+            one_step && one_head(this, that)
+        }
+        (None, None) => match (&**this, &**that) {
+            (Subterm::Instance(this), Subterm::Instance(that)) => this.name == that.name,
+            _ => false,
+        },
+        (Some(_), None) | (None, Some(_)) => false,
+    }
+}
+
+/// [`arguments_agree`] at every step of the path of two calls of [`one_head`], the root's first.
+fn path_agrees(
+    context: &mut Context,
+    binders: &Binders,
+    pairs: &Pairs,
+    this: &Term,
+    that: &Term,
+) -> Result<Arguments, ReduceError> {
+    let (Some((this_step, this)), Some((that_step, that))) = (this.inward(), that.inward()) else {
+        return Ok(Arguments::Agree);
+    };
+    let inner = path_agrees(context, binders, pairs, this, that)?;
+    let (Inward::Applied(this), Inward::Applied(that)) = (this_step, that_step) else {
+        return Ok(inner);
+    };
+    if inner == Arguments::Differ {
+        return Ok(inner);
+    }
+
+    Ok(
+        match arguments_agree(context, binders, pairs, this, that)? {
+            Arguments::Agree => inner,
+            arguments => arguments,
+        },
+    )
+}
+
+/// The forms `term` passes through as the call at its head is unfolded, the outermost first: each call, and last the operation its unfolding comes to, before any rule rewrites it. They end at a recursive member's call, which is compared as one, since a run of it passes through states nobody wrote; at a type former, whose node keeps its arguments; and where nothing is left to unfold.
+fn unfolded_forms(context: &mut Context, term: &Term) -> Result<Vec<Term>, ReduceError> {
+    let mut forms = Vec::new();
+    let mut term = opened(context, term.clone())?;
+    loop {
+        if let Subterm::Intrinsic(intrinsic) = &*term {
+            if !intrinsic.is_type_former() {
+                forms.push(term);
+            }
+            return Ok(forms);
+        }
+        let called = match term.called() {
+            Some(Instance { name, .. }) if term.is_call() => *name,
+            _ => return Ok(forms),
+        };
+        if context.called_member(&term).is_some()
+            || context.induct_decl(&called).is_some()
+            || context.struct_decl(&called).is_some()
+        {
+            return Ok(forms);
+        }
+        let Some(unfolded) = root_unfolded(context, &term)? else {
+            return Ok(forms);
+        };
+        forms.push(term);
+        term = opened(context, unfolded)?;
+    }
+}
+
+/// `call` with the definition at the root of its path in place of its name, and `None` where the name stands for nothing here.
+fn root_unfolded(context: &Context, call: &Term) -> Result<Option<Term>, ReduceError> {
+    Ok(match &**call {
+        Subterm::Apply(Apply { head, arguments }) => {
+            recurse(|| root_unfolded(context, head))?.map(|head| {
+                Subterm::Apply(Apply {
+                    head,
+                    arguments: arguments.clone(),
+                })
+                .into()
+            })
+        }
+        Subterm::Proj(Proj { head, field }) => {
+            recurse(|| root_unfolded(context, head))?.map(|head| {
+                Subterm::Proj(Proj {
+                    head,
+                    field: field.clone(),
+                })
+                .into()
+            })
+        }
+        Subterm::Instance(Instance { name, universes }) => context
+            .declared_value(name, universes)
+            .map(|value| instantiate_universes(&value, universes))
+            .transpose()
+            .map_err(ReduceError::Universe)?,
+        _ => None,
+    })
+}
+
+/// `term` reduced at its head by every step that unfolds no definition: a lambda's application, a field of a literal, a `let`, a local or a metavariable that stands for a value, and a `match` whose scrutinee, reduced, says which arm it takes.
+fn opened(context: &mut Context, mut term: Term) -> Result<Term, ReduceError> {
+    loop {
+        context.spend(Cost::STEP)?;
+        let read: Term = match &*term {
+            Subterm::Apply(Apply { head, arguments }) => {
+                let head = recurse(|| opened(context, head.clone()))?;
+                if matches!(&*head, Subterm::Func(_)) {
+                    context.spend(Cost::beta(arguments.len() as u64))?;
+                }
+                Subterm::Apply(Apply {
+                    head,
+                    arguments: arguments.clone(),
+                })
+                .into()
+            }
+            Subterm::Proj(Proj { head, field }) => Subterm::Proj(Proj {
+                head: recurse(|| opened(context, head.clone()))?,
+                field: field.clone(),
+            })
+            .into(),
+            Subterm::Match(Match { head, goal, cases }) => Subterm::Match(Match {
+                head: reduce_forced(context, head.clone())?,
+                goal: goal.clone(),
+                cases: cases.clone(),
+            })
+            .into(),
+            Subterm::Let(let_) => {
+                term = step_let(context, let_.clone())?;
+                continue;
+            }
+            Subterm::Var(_) | Subterm::Metavar(_) => match WeakHeadHost::stands_for(context, &term)
+            {
+                Some(value) => {
+                    term = value;
+                    continue;
+                }
+                None => return Ok(term),
+            },
+            _ => return Ok(term),
+        };
+        match stepped(&read) {
+            Some(next) => term = next,
+            None => return Ok(read),
+        }
+    }
+}

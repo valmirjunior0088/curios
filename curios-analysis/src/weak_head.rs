@@ -418,7 +418,7 @@ fn step_func(host: &mut impl WeakHeadHost, func: Func) -> Result<Step, ReduceErr
 /// Zeta: substitute a `let`'s bindings into its tail.
 ///
 /// Binding each value as a fresh definition and opening the tail over *those* would avoid copying a value into every use, but spell reducts with names the term does not have. A substitution is visibly the rule, and an environment is a second place a variable's meaning can come from. Bindings are non-recursive and bind left to right, so binding `i` sees exactly the values before it.
-fn step_let(host: &mut impl WeakHeadHost, let_: Let) -> Result<Term, ReduceError> {
+pub fn step_let(host: &mut impl WeakHeadHost, let_: Let) -> Result<Term, ReduceError> {
     // One values vector, and a fresh ref vector at every binding — so the ref vectors together are triangular in the run's length, which Curios makes as long as a program likes.
     let bindings = let_.bindings().len() as u64;
     host.spend(

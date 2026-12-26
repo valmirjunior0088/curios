@@ -29,7 +29,7 @@ mod weak_head;
 use weak_head::LastCalls;
 pub use weak_head::{
     Reducts, RefinedWritten, WeakHeadHost, canonical_operands, contracted, force, reduce_folded,
-    resolved_spelling, unfold_kept_call, unfold_spelling, weak_head,
+    resolved_spelling, step_let, unfold_kept_call, unfold_spelling, weak_head,
 };
 
 mod classify;
@@ -43,6 +43,7 @@ mod conversion;
 use conversion::*;
 pub use conversion::{
     Congruence, IntrinsicDriver, Obligation, Outcome, Pass, convert_classed, convert_intrinsics,
+    written_congruence,
 };
 
 mod invert;

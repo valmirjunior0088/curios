@@ -5,9 +5,9 @@
 //! **Which term awaits a metavariable is kept here, and written at three doors.** A term that reads its parts against types holding metavariables awaits them until it has read them all ([`Solutions::enter_awaiting`]): a metavariable is awaited from its birth by the term being read, and the relation moves only where a link is made — a committed solution holds what it mentions to what it solves, a parked problem holds together what it watches ([`Solutions::birth`], [`Solutions::solve`], [`Solutions::park`]). What links hold together is a class ([`Held`]), joined where the link is made and awaited whole by the outermost standing term that awaited any of it, so a chain of links holds its ends: a numeral under two calls waits for the outer one, which no one link says of it. A term that has completed awaits nothing, which a reader sees without a pass: the record stays and the term no longer stands. So whether a choice may still be informed by what encloses it is read off the metavariable's class, and no pass over the store answers it.
 
 use {
-    super::{BirthTelescope, HeldFrames},
+    super::{BirthTelescope, Conversion, Converted, HeldFrames, HeldSpines},
     crate::{DeadArm, Expectation, Problem, Refusal, TupleLiteral, Unreached, tuple_literal},
-    curios_common::Entropy,
+    curios_common::{Entropy, Keyed},
     curios_core::{
         ArgumentSite, Bound, Extent, Free, Func, Metavar, MetavarId, MetavarOrigin, Subterm, Term,
         WitnessOrigin,
@@ -427,8 +427,8 @@ pub struct Solutions {
     serials: u64,
     /// Whether an oracle is in progress, where work may not park: elaboration is being asked a question (re-validation, a candidate's fit) and provisional success would leak into the answer. A site that would park ends the question where it stands, undecided ([`Error::Undecided`](crate::Error::Undecided)).
     oracle: bool,
-    /// Whether a completing term is holding the spines of a conversion it awaits ([`Solutions::set_holding`]): conversion then takes what two spines of one definition would solve, which it otherwise leaves to that term.
-    holding: bool,
+    /// The question a completing term is asking of a conversion it awaits, with spines held ([`Solutions::set_holding`]): conversion then takes what two calls of one head would solve, which it otherwise leaves to that term.
+    holding: Option<HeldSpines>,
     /// The metavariable a `!` is reading its region's monad as, while it does ([`Solutions::set_imitating`]): conversion then imitates an application of an unsolved metavariable where it meets one.
     imitating: Option<MetavarId>,
     /// Every term that has awaited, by [`AwaitId`].
@@ -491,7 +491,7 @@ impl Solutions {
             solved_log: Vec::new(),
             serials: 0,
             oracle: false,
-            holding: false,
+            holding: None,
             imitating: None,
             awaiting: Vec::new(),
             reading: None,
@@ -1246,7 +1246,21 @@ impl Solutions {
 
     /// Whether conversion may take what two spines would solve: a completing term is holding them, and no oracle has been entered since, whose question is no part of that term's.
     pub fn holds_spines(&self) -> bool {
-        self.holding && !self.oracle
+        self.held_spines().is_some()
+    }
+
+    /// The question asked with spines held, where conversion answers one now ([`Solutions::holds_spines`]).
+    pub fn held_spines(&self) -> Option<&HeldSpines> {
+        self.holding.as_ref().filter(|_| !self.oracle)
+    }
+
+    /// Remember, for the question asked with spines held, that `conversion` did not agree.
+    pub fn note_disagreement(&mut self, conversion: Keyed<Conversion>, converted: Converted) {
+        self.holding
+            .as_mut()
+            .filter(|_| !self.oracle)
+            .expect("a disagreement is met inside the question it is remembered for")
+            .note_disagreement(conversion, converted);
     }
 
     /// Whether conversion may imitate an application of an unsolved metavariable against a type former's node: a completing term is holding spines, the imitation being one more answer they give, or a `!` is reading its region's monad, which is all the region has to say.
@@ -1265,7 +1279,7 @@ impl Solutions {
     }
 
     /// Begin or end holding spines, answering what stood before: [`Context::holding_spines`](crate::Context::holding_spines)'s bracket.
-    pub fn set_holding(&mut self, holding: bool) -> bool {
+    pub fn set_holding(&mut self, holding: Option<HeldSpines>) -> Option<HeldSpines> {
         mem::replace(&mut self.holding, holding)
     }
 

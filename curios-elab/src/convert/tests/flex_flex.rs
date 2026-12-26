@@ -93,8 +93,9 @@ fn a_completing_term_solves_two_distinct_heads_the_younger_as_the_older() {
     let this = Term::metavar_birthed(0, MetavarOrigin::Hole, vec![Term::free_var(&x)]);
     let that = Term::metavar_birthed(1, MetavarOrigin::Hole, vec![Term::free_var(&x)]);
 
-    let outcome =
-        context.holding_spines(|context| convert_outcome(context, &nat_type(), &this, &that));
+    let outcome = context.holding_spines(Sought::Solution, |context| {
+        convert_outcome(context, &nat_type(), &this, &that)
+    });
     assert!(matches!(outcome, Ok(Outcome::Converts)), "{outcome:?}");
     assert!(
         context.metavar_solution(MetavarId(1)).is_some(),
@@ -127,8 +128,9 @@ fn a_completing_term_solves_two_heads_sharing_some_variables_through_a_restricti
     );
     let that = Term::metavar_birthed(1, MetavarOrigin::Hole, vec![Term::free_var(&x)]);
 
-    let outcome =
-        context.holding_spines(|context| convert_outcome(context, &nat_type(), &this, &that));
+    let outcome = context.holding_spines(Sought::Solution, |context| {
+        convert_outcome(context, &nat_type(), &this, &that)
+    });
     assert!(matches!(outcome, Ok(Outcome::Converts)), "{outcome:?}");
     assert!(
         context.metavar_solution(MetavarId(0)).is_some(),
@@ -180,13 +182,13 @@ fn two_spines_offer_what_they_would_solve_and_hold_it_only_when_asked() {
         left: Vec::new(),
     };
     assert_eq!(
-        hold_spines(&mut context, &problem, Spines::Offered),
+        hold_spines(&mut context, &problem, Sought::Agreement, Spines::Offered),
         Ok(Some(agreed.clone()))
     );
     assert_eq!(context.metavar_solution(MetavarId(0)), None);
 
     assert_eq!(
-        hold_spines(&mut context, &problem, Spines::Held),
+        hold_spines(&mut context, &problem, Sought::Agreement, Spines::Held),
         Ok(Some(agreed))
     );
     assert_eq!(context.metavar_solution(MetavarId(0)), Some(&nat(1)));

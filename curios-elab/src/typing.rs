@@ -6,7 +6,7 @@ use {
         AwaitId, Beside, Binders, Context, DeadArm, ESCAPE_ALLOWANCE, Error, Expectation,
         HeldConversion, HeldFrames, Mode, OpenEmbedding, Opened, Outcome, ParkedChoice,
         ParkedConversion, ParkedProblem, ParkedWork, Problem, Reporting, ShapedLiteral, SortReader,
-        Spines, Unfit, Unread, Waiting, Watched, Whose, align, answer_witness, callee,
+        Sought, Spines, Unfit, Unread, Waiting, Watched, Whose, align, answer_witness, callee,
         compare_answers, convert_outcome, elaborate, elaborate_func_settle, escape_of, escaped,
         hold_spines, mismatch, mismatch_waited, no_witness_error, numeral_default,
         obligation_shown, pending, problem_outcome, reduce_forced, reduces_to_false,
@@ -714,7 +714,7 @@ impl Context<'_> {
         }
     }
 
-    /// Take one choice among the problems `term` awaits, the first there is in the order they are taken in, each committing less than the next and able to decide it: a match whose goal nothing has completed, which is no choice but an argument still to be read, then a lambda whose parameters' types are open in a part alone, which needs none either, then a `use` slot's witness, then a literal's shape, then the numerals' default, then a lambda whose annotations state its whole type, then what the conversions parked apart would solve with spines held, and last a lambda with a domain left open, at the function type its expectation has come to or, where it has come to none, at the type its annotations and body state. A dictionary decides what a type beside it reduces to, a shape commits less than a default, a default less than a lambda's check at the type it states, and what holding spines would solve is an answer among several, taken after them. `taken` holds what was taken already — a metavariable shaped or defaulted, a lambda's placeholder — so a choice conversion could not commit is not offered again. Answers whether one was taken.
+    /// Take one choice among the problems `term` awaits, the first there is in the order they are taken in, each committing less than the next and able to decide it: a match whose goal nothing has completed, which is no choice but an argument still to be read, then what two calls of one head agree on in the conversions parked apart, then a lambda whose parameters' types are open in a part alone, which needs no choice either, then a `use` slot's witness, then a literal's shape, then the numerals' default, then a lambda whose annotations state its whole type, then whatever else the conversions parked apart would solve with spines held, and last a lambda with a domain left open, at the function type its expectation has come to or, where it has come to none, at the type its annotations and body state. What two calls agree on is what the term's own arguments spell, and each choice after it may read it; a dictionary decides what a type beside it reduces to, a shape commits less than a default, a default less than a lambda's check at the type it states, and what is imitated is one function among several, taken after them. `taken` holds what was taken already — a metavariable shaped or defaulted, a lambda's placeholder — so a choice conversion could not commit is not offered again. Answers whether one was taken.
     fn take_choice(
         &mut self,
         term: Option<AwaitId>,
@@ -728,6 +728,11 @@ impl Context<'_> {
         {
             self.leave_to_arms(&choice.expected.type_);
             self.check_choice(choice)?;
+            return Ok(true);
+        }
+
+        // What two calls agree on, ahead of what may read it: a lambda whose parameter is open in that part, a `use` slot, a literal, a default.
+        if self.hold_awaited_spines(term, Sought::Agreement)? {
             return Ok(true);
         }
 
@@ -759,7 +764,7 @@ impl Context<'_> {
         }
 
         if choices.is_empty() {
-            return self.hold_awaited_spines(term);
+            return self.hold_awaited_spines(term, Sought::Solution);
         }
 
         // Each check with what its type has come to, and the bare metavariable where that is one.
@@ -850,7 +855,7 @@ impl Context<'_> {
         }
 
         // What the parked conversions would solve with spines held comes ahead of a lambda with a domain left open: it may be what gives the domain, and a body read without it is read blind. An action's type lifted into its region's monad is held to the continuation's parameter so.
-        if self.hold_awaited_spines(term)? {
+        if self.hold_awaited_spines(term, Sought::Solution)? {
             return Ok(true);
         }
 
@@ -893,13 +898,17 @@ impl Context<'_> {
         Ok(())
     }
 
-    /// The last resort of the conversions `term` awaits: each asked again with spines held ([`hold_spines`]), so that two applications of one definition inside it agree by whatever that solves, one answer among those a definition that is not injective has, and an application of an unsolved metavariable met against a type former's node is imitated, one function among those it may stand for. Every such conversion first offers what it would solve, nothing committed, and two that give one metavariable two answers refuse the term, naming the metavariable and both; then each is held, and what is decided so leaves the store, the pairs it left undecided waiting in its place. So of two that disagree neither settles the call by having been parked first. Answers whether one was held.
-    fn hold_awaited_spines(&mut self, term: Option<AwaitId>) -> Result<bool, Error> {
+    /// Ask each conversion `term` awaits again with spines held ([`hold_spines`]), for what is `sought` of it: two calls of one head inside it agree by whatever that solves, one answer among those a definition that is not injective has, and an application of an unsolved metavariable met against a type former's node is imitated, one function among those it may stand for. Every such conversion first offers what it would solve, nothing committed, and two that give one metavariable two answers refuse the term, naming the metavariable and both; then each is held, and what is decided so leaves the store, the pairs it left undecided waiting in its place. So of two that disagree neither settles the call by having been parked first. Answers whether one was held.
+    fn hold_awaited_spines(
+        &mut self,
+        term: Option<AwaitId>,
+        sought: Sought,
+    ) -> Result<bool, Error> {
         let conversions = self.conversions_awaited_by(term);
         let mut offers = Vec::new();
         for conversion in &conversions {
             if let Some(HeldConversion { solved, .. }) =
-                self.spines_of(conversion, Spines::Offered)?
+                self.spines_of(conversion, sought, Spines::Offered)?
             {
                 offers.push((conversion, solved));
             }
@@ -951,7 +960,7 @@ impl Context<'_> {
         let mut held = BTreeSet::new();
         let mut left = Vec::new();
         for (conversion, _) in &offers {
-            if let Some(decided) = self.spines_of(conversion, Spines::Held)? {
+            if let Some(decided) = self.spines_of(conversion, sought, Spines::Held)? {
                 held.insert(conversion.at);
                 left.push((*conversion, decided.left));
             }
@@ -979,13 +988,14 @@ impl Context<'_> {
     fn spines_of(
         &mut self,
         conversion: &ParkedConversion,
+        sought: Sought,
         reading: Spines,
     ) -> Result<Option<HeldConversion>, Error> {
         let ParkedConversion {
             problem, frames, ..
         } = conversion;
         self.standing_on(frames, |context| {
-            hold_spines(context, problem, reading).map_err(|error| {
+            hold_spines(context, problem, sought, reading).map_err(|error| {
                 Error::from_reduce(error, |refusal| {
                     Error::convert_exhausted(problem.this.clone(), problem.that.clone(), refusal)
                 })

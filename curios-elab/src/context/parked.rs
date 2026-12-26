@@ -1,11 +1,12 @@
 //! The context's doors to parked work: what waits on an unsolved metavariable and the frames it waits under, and the brackets that suppress, report or decline parking.
 
 use {
-    super::{Bracket, MetaKind, ParkedMark},
+    super::{Bracket, HeldSpines, MetaKind, ParkedMark},
     crate::{
-        AwaitId, Context, Error, HeldFrames, ParkedChoice, ParkedConversion, ParkedProblem,
-        ParkedWork, ReaderScope, Scoped, ShapedLiteral,
+        AwaitId, Context, Conversion, Converted, Error, HeldFrames, ParkedChoice, ParkedConversion,
+        ParkedProblem, ParkedWork, ReaderScope, Scoped, ShapedLiteral, Sought,
     },
+    curios_common::Keyed,
     curios_core::{
         Bound, Build, Extent, Mention, Metavar, MetavarId, MetavarOrigin, Term, WitnessOrigin,
     },
@@ -347,9 +348,46 @@ impl<'s> Context<'s> {
         self.underway.attempt.solutions.holds_spines()
     }
 
-    /// Run `work`, a conversion a completing term awaits asked again, with spines held: two applications of one definition met in it agree where their spines can be made to, by whatever that solves, and an application of an unsolved metavariable is imitated ([`Context::imitates`]).
-    pub(crate) fn holding_spines<R>(&mut self, work: impl FnOnce(&mut Self) -> R) -> R {
-        let before = self.underway.attempt.solutions.set_holding(true);
+    /// Whether two calls are compared at each step of their unfolding: a completing term seeks what they agree on, and conversion is not answering a question asked with nothing committed, which takes no agreement.
+    pub(crate) fn seeks_agreement(&self) -> bool {
+        !self.typing.asking.withholding()
+            && self
+                .underway
+                .attempt
+                .solutions
+                .held_spines()
+                .is_some_and(|held| held.sought() == Sought::Agreement)
+    }
+
+    /// [`HeldSpines::disagreement`](super::HeldSpines::disagreement), in the question asked with spines held where there is one.
+    pub(crate) fn disagreement(&self, conversion: &Keyed<Conversion>) -> Option<&Converted> {
+        self.underway
+            .attempt
+            .solutions
+            .held_spines()?
+            .disagreement(conversion)
+    }
+
+    /// [`Solutions::note_disagreement`](super::Solutions::note_disagreement).
+    pub(crate) fn note_disagreement(
+        &mut self,
+        conversion: Keyed<Conversion>,
+        converted: Converted,
+    ) {
+        self.underway
+            .attempt
+            .solutions
+            .note_disagreement(conversion, converted);
+    }
+
+    /// Run `work`, a conversion a completing term awaits asked again for what is `sought` of it, with spines held: two calls of one head met in it agree where their arguments can be made to, by whatever that solves, and an application of an unsolved metavariable is imitated ([`Context::imitates`]).
+    pub(crate) fn holding_spines<R>(
+        &mut self,
+        sought: Sought,
+        work: impl FnOnce(&mut Self) -> R,
+    ) -> R {
+        let question = HeldSpines::new(sought);
+        let before = self.underway.attempt.solutions.set_holding(Some(question));
         let result = work(self);
         self.underway.attempt.solutions.set_holding(before);
 

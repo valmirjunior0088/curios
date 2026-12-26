@@ -24,6 +24,9 @@ pub use pairs::*;
 mod sort;
 pub use sort::*;
 
+mod steps;
+use steps::*;
+
 #[cfg(test)]
 mod test_support;
 #[cfg(test)]
@@ -33,8 +36,8 @@ use {
     super::{Context, applied_head, check, kept_unfolding, normalize_past, reduce, reduce_forced},
     crate::{
         Applied, Conversion, Converted, Declined, Error, FunctionAsked, HeldFrames, Occurrence,
-        Scoped, Stated, function_stated, last_arguments, locals_outside_spines, metavar_origins,
-        metavar_spines, read_outside_spines, zonk_solved_term_metas,
+        Scoped, Sought, Stated, function_stated, last_arguments, locals_outside_spines,
+        metavar_origins, metavar_spines, read_outside_spines, zonk_solved_term_metas,
     },
     curios_analysis::{
         By, ClassAsked, ClassFound, Classes, member_named, restuck, unfold_kept_call,
@@ -524,10 +527,81 @@ fn remembered(
     binders: &Binders,
     pairs: &Pairs,
 ) -> Option<Converted> {
-    let converted = context.remembered_same(conversion)?;
-    (read_binders(binders, conversion.key()).same(&converted.binders)
-        && !held(pairs, &converted.unfolded))
-    .then_some(converted)
+    context
+        .remembered_same(conversion)
+        .filter(|converted| stands(converted, conversion, binders, pairs))
+}
+
+/// Whether `converted`, an answer remembered of `conversion`, stands where it is posed under `binders` and inside `pairs`: the binders it can read stand as they stood, and nothing its derivation unfolded is being unfolded here.
+fn stands(
+    converted: &Converted,
+    conversion: &Keyed<Conversion>,
+    binders: &Binders,
+    pairs: &Pairs,
+) -> bool {
+    read_binders(binders, conversion.key()).same(&converted.binders)
+        && !held(pairs, &converted.unfolded)
+}
+
+/// Whether an argument of one call converts with the argument in its place in another, by whatever that solves. In a question asked with spines held, a pair that did not is not asked again until something in it is solved ([`HeldSpines`](crate::HeldSpines)): an argument is met again inside the body it is handed to, at every step two calls are unfolded.
+fn argument_converts(
+    context: &mut Context,
+    binders: &Binders,
+    pairs: &Pairs,
+    by: &By,
+    this: &Term,
+    that: &Term,
+) -> Result<bool, ReduceError> {
+    if !context.holds_spines() {
+        return Ok(matches!(
+            convert_under(context, binders, pairs, by, this, that)?,
+            Outcome::Converts
+        ));
+    }
+
+    let solved = |term: &Term| zonk_solved_term_metas(context, term);
+    let conversion = Keyed::new(Conversion {
+        by: match by {
+            By::Type(type_) => By::Type(solved(type_)),
+            By::Lookup | By::Structure => by.clone(),
+        },
+        this: solved(this),
+        that: solved(that),
+        relation: Relation::Equal,
+    });
+    let remembered = context
+        .disagreement(&conversion)
+        .filter(|converted| stands(converted, &conversion, binders, pairs))
+        .map(|converted| converted.unfolded.clone());
+    if let Some(unfolded) = remembered {
+        context.rest_on(&unfolded);
+        context.spend(Cost::STEP)?;
+        return Ok(false);
+    }
+
+    let apart = context.left_apart();
+    context.begin_unfolded();
+    let outcome = convert_under(context, binders, pairs, by, this, that);
+    let unfolded = context.end_unfolded();
+    let verdict = match outcome? {
+        Outcome::Converts => return Ok(true),
+        Outcome::Mismatch(_) => Some(false),
+        Outcome::Blocked(_) => None,
+    };
+    // A pair left apart inside its own unfolding is a verdict of the path that led there.
+    if context.left_apart() == apart {
+        let binders = read_binders(binders, conversion.key());
+        context.note_disagreement(
+            conversion,
+            Converted {
+                verdict,
+                binders,
+                unfolded: unfolded.into(),
+            },
+        );
+    }
+
+    Ok(false)
 }
 
 /// Whether the two sides of `conversion` are one, where the table of comparisons answers yes or no for it here ([`remembered`]).
@@ -606,28 +680,30 @@ pub struct HeldConversion {
     pub left: Vec<Problem>,
 }
 
-/// Ask `problem` again with spines held: every pair of two applications of one global definition met in deciding it, at any depth, agrees where its spines can be made to, by whatever that solves, and an application of an unsolved metavariable met against a type former's node is imitated ([`Context::holding_spines`]). It is the last resort of a conversion left parked, which the term that awaits it takes once it has read its parts. Answers what that came to where it converts or solves anything, and `None` where the problem is no further decided so, or is refused: a refusal of a guess says nothing of the problem. A head that carries an instance is read as a monomorphic one is: what a call infers does not follow a level the definition's body holds.
+/// Ask `problem` again with spines held, for what is `sought` of it: two calls of one head met in deciding it, at any depth and at any step of their unfolding, agree where their arguments can be made to, by whatever that solves ([`Convert::agree_at_a_step`]), and an application of an unsolved metavariable met against a type former's node is imitated ([`Context::holding_spines`]). It is what the term that awaits a parked conversion asks of it once it has read its parts. Answers what that came to, and `None` where the problem is no further decided so, or is refused: a refusal of a guess says nothing of the problem. What it solved is an answer where two calls inside it agreed, or where any solution is sought, whether it converts by that or waits still. A head that carries an instance is read as a monomorphic one is: what a call infers does not follow a level the definition's body holds.
 pub fn hold_spines(
     context: &mut Context,
     problem: &Problem,
+    sought: Sought,
     reading: Spines,
 ) -> Result<Option<HeldConversion>, ReduceError> {
     let mark = context.solution_mark();
     let committed = context.solutions_committed();
-    let outcome = context.holding_spines(|context| {
-        Convert::new(problem.clone(), false, None, None).outcome(context)
-    });
+    let mut run = Convert::new(problem.clone(), false, None, None);
+    let outcome = context.holding_spines(sought, |context| run.outcome(context));
     let solved = context
         .solutions_since(committed)
         .into_iter()
         .map(|(id, solution)| (id, zonk_solved_term_metas(context, &solution)))
         .collect::<Vec<_>>();
+    // An imitation, or two metavariables made one, is no agreement of two calls, though the comparison converts by it: it is taken in its own turn, after what may inform it.
+    let sought_for = sought == Sought::Solution || run.agreed;
     let held = match &outcome {
-        Ok(Outcome::Converts) => Some(HeldConversion {
+        Ok(Outcome::Converts) if solved.is_empty() || sought_for => Some(HeldConversion {
             solved,
             left: Vec::new(),
         }),
-        Ok(Outcome::Blocked(left)) if !solved.is_empty() => Some(HeldConversion {
+        Ok(Outcome::Blocked(left)) if !solved.is_empty() && sought_for => Some(HeldConversion {
             solved,
             left: left.clone(),
         }),
@@ -1036,7 +1112,7 @@ pub fn escape_of(
     run.telling = true;
     let heard = context.set_hearing_aside();
     let mark = context.solution_mark();
-    let outcome = context.holding_spines(|context| run.outcome(context));
+    let outcome = context.holding_spines(Sought::Agreement, |context| run.outcome(context));
     let told = outcome.map(|outcome| match outcome {
         Outcome::Mismatch(Some(Beside::Escaping(escaping))) => {
             Some(told_of_the_restricted(context, *escaping))
@@ -1108,6 +1184,10 @@ struct Convert {
     pairs: Pairs,
     // The level pairs the levels-only shortcut left to a curried head's type, in the order it met them. Nothing compares the two levels of one where the run goes on to hold its sides one, so each is a weak equation then and nothing where it does not.
     apart: Vec<(Level, Level)>,
+    // Whether the problem next taken up is one asked again with what a step of it solved: it is compared as any pair is, its steps not taken again.
+    stepped: bool,
+    // Whether two calls of one head agreed in this run by what that solved, which stands.
+    agreed: bool,
     // The extent of the term this run was asked for, where it was asked for one, and the slot of the callee whose type it holds that term to, where it is one: what a level bound raised at below says of where it was raised.
     extent: Option<Extent>,
     site: Option<ArgumentSite>,
@@ -1233,6 +1313,8 @@ impl Convert {
             handed: false,
             reduced: false,
             apart: Vec::new(),
+            stepped: false,
+            agreed: false,
             extent,
             site,
         }
@@ -1544,8 +1626,9 @@ impl Convert {
             Ok(false) => Ok(Outcome::Mismatch(None)),
             Err(error) => Err(error),
         };
-        if matches!(outcome, Ok(Outcome::Mismatch(_))) {
-            context.rollback_solutions(mark);
+        match matches!(outcome, Ok(Outcome::Mismatch(_))) {
+            true => context.rollback_solutions(mark),
+            false => self.agreed |= run.agreed,
         }
         context.end_solutions(mark);
         self.progress |= context.solutions_committed() != committed;
@@ -1584,8 +1667,9 @@ impl Convert {
             Ok(false) => Ok(Outcome::Mismatch(None)),
             Err(error) => Err(error),
         };
-        if matches!(outcome, Ok(Outcome::Mismatch(_))) {
-            context.rollback_solutions(mark);
+        match matches!(outcome, Ok(Outcome::Mismatch(_))) {
+            true => context.rollback_solutions(mark),
+            false => self.agreed |= run.agreed,
         }
         context.end_solutions(mark);
         self.progress |= context.solutions_committed() != committed;
@@ -1648,9 +1732,9 @@ impl Convert {
 
     /// Two applications of one global definition decided by their spines, on the raw spellings before either side is reduced. Two calls whose arguments are equal are equal, and reduction, which unfolds a `let`-defined head into its body on both sides, may leave the two where no rule sees it: the calls may run longer than the budget, or the body may put an argument where no type reaches it. A recursive member's application survives reduction as a folded neutral and reaches [`Self::compare_same_rec_apply`], which compares spines before it unfolds and solves nothing by them until its term holds them; this is the same rule for a head that may not survive, so what a program's conversion accepts cannot depend on whether a definition happened to name itself (a fold through `; ih` names nothing, and `/std/Bytes/to_nat` is one). Congruence is sufficient and never necessary: agreeing spines decide the problem, and a spine that mismatches or blocks decides nothing — the problem falls through to the reduced comparison, where a genuinely different argument may still produce the same value.
     ///
-    /// **The spines decide a pair only where they agree with no metavariable solved, until its term holds them.** `trim(?t)` against `trim(X)` holds at `?t := X`, and wherever else `trim` takes that value: one answer among those a function that is not injective has, so a choice, and a choice is the pair's term's to take where it has read its parts. Taken where the pair is first met, of two pairs that give one implicit two answers the first would decide the call. So a pair whose spines hold a metavariable and do not agree as they stand answers [`Spun::Open`]: what it reduces to is decided as a run of its own, which solves what it forces — a definition that unfolds to a type former gives its arguments back — and where that is undecided the pair parks whole, under its raw spelling. The term that awaits it asks it again with spines held ([`hold_spines`], [`Context::holding_spines`]), and agreement may then rest on what it solves, under an instance head as under a monomorphic one.
+    /// **The spines decide a pair only where they agree with no metavariable solved.** `trim(?t)` against `trim(X)` holds at `?t := X`, and wherever else `trim` takes that value: one answer among those a function that is not injective has, so a choice, and a choice is the pair's term's to take where it has read its parts. Taken where the pair is first met, of two pairs that give one implicit two answers the first would decide the call. So a pair whose spines hold a metavariable and do not agree as they stand answers [`Spun::Open`]: what it reduces to is decided as a run of its own, which solves what it forces — a definition that unfolds to a type former gives its arguments back — and where that is undecided the pair parks whole, under its raw spelling. The term that awaits it asks it again with spines held ([`hold_spines`], [`Context::holding_spines`]), and the two calls are then the first step of their own unfolding, whose arguments may agree by what they solve, under an instance head as under a monomorphic one ([`Convert::agree_at_a_step`]).
     ///
-    /// A `use` slot still open is never the spines' to solve: it would take whatever dictionary the other spine names, and under a definition that drops its premise — `let Shelf(b: Bool, use Key(Pick(b))) -> Type = List(Pick(b));` — that is a dictionary the same call takes no notice of where its implicit is written (`documentation/design/surface/concepts-resolve-with-global-coherence.md`). Where spines are held it is passed over, and the pair then goes on to reduction with what its other positions solved. Left open, the slot is resolved as every other is; and where the definition keeps its dictionary the reduced types hold it, and comparing them solves the slot there.
+    /// A `use` slot still open is never the spines' to solve: it would take whatever dictionary the other spine names, and under a definition that drops its premise — `let Shelf(b: Bool, use Key(Pick(b))) -> Type = List(Pick(b));` — that is a dictionary the same call takes no notice of where its implicit is written (`documentation/design/surface/concepts-resolve-with-global-coherence.md`). Where spines are held it is passed over ([`arguments_agree`]), and the pair is decided by reduction. Left open, the slot is resolved as every other is; and where the definition keeps its dictionary the reduced types hold it, and comparing them solves the slot there.
     ///
     /// Nor may accepting a pair depend on whether the definition is universe-polymorphic, which one mentioning `Eq` is: its occurrences are instances of one global at levels minted per occurrence. So an instance head qualifies too, on two conditions that keep it an acceptance. Nothing in either spine may be flexible where spines are not held, because extending the rule to every polymorphic function and type former changes what `/std` elaborates to. And the heads are identified *after* the spines, because identifying two instances commits their levels equal — a commitment made only once the spines have earned it, never on the strength of an attempt that falls through, which is the reading `documentation/design/soundness/case-equations-and-their-key.md` gives a speculative match. The certifier compares such a pair by its spines too, before it unfolds either side, and reads further along a call's path than this rule does, through every curried step and through a field read off a call. A method read off a global is no call of a definition to either, and both unfold it.
     fn compare_same_global_apply(
@@ -1660,8 +1744,6 @@ impl Convert {
         this_term: &Term,
         that_term: &Term,
     ) -> Result<Spun, ReduceError> {
-        // What agreement may rest on: nothing solved, unless a completing term is holding the spines of a pair it awaits.
-        let holding = context.holds_spines();
         // Each side as the solutions already committed spell it. A side a solved metavariable stands for is the call it was solved to, and read as written this rule would not see it: the verdict would follow whether an implicit was stated or inferred. Only a side that is such a metavariable is read through; an argument one spells is resolved by the comparison it is handed to.
         let through = |term: &Term| match &**term {
             Subterm::Metavar(_) => Some(zonk_solved_term_metas(context, term)),
@@ -1692,75 +1774,66 @@ impl Convert {
         let flexible = this_term.has_metavar() || that_term.has_metavar();
         let former = context.induct_decl(&this_global).is_some()
             || context.struct_decl(&this_global).is_some();
-        let apart = |context: &Context| {
-            let open = flexible
+        let open = |context: &Context| {
+            flexible
                 && !former
                 && (zonk_solved_term_metas(context, this_term).has_metavar()
-                    || zonk_solved_term_metas(context, that_term).has_metavar());
-            match open {
-                true => Spun::Open,
-                false => Spun::Apart,
-            }
+                    || zonk_solved_term_metas(context, that_term).has_metavar())
         };
-        if !holding && flexible {
+        let apart = |context: &Context| match open(context) {
+            true => Spun::Open,
+            false => Spun::Apart,
+        };
+        // Nothing here solves a metavariable. Where an agreement is sought, the two calls are the first step of their own unfolding, which asks what they agree on ([`Convert::agree_at_a_step`]).
+        if (flexible && !context.holds_spines()) || (context.seeks_agreement() && open(context)) {
             return Ok(apart(context));
         }
 
-        let param_types = apply_param_types(context, binders, &this.head, &this.arguments)?;
         let mark = context.solution_mark();
         let committed = context.solutions_committed();
-        let mut converts = true;
-        let open_slot = |context: &Context, term: &Term| matches!(&**term, Subterm::Metavar(metavar) if matches!(metavar.origin, MetavarOrigin::Witness(_)) && context.metavar_solution(metavar.id).is_none());
-        let mut passed_over = false;
-        for (index, (a, b)) in this.arguments.iter().zip(&that.arguments).enumerate() {
-            if !converts {
-                break;
-            }
-            // A `use` slot still open is passed over where spines are held: it is resolution's to fill, or reduction's where the definition keeps its dictionary, and held to the other spine's it would take a dictionary the call takes no notice of where its implicit is written.
-            if holding
-                && a.plicity == Plicity::Witness
-                && (open_slot(context, &a.term) || open_slot(context, &b.term))
-            {
-                passed_over = true;
-                continue;
-            }
-            let by = argument_by(param_types.as_deref(), index);
-            converts = matches!(
-                convert_under(context, binders, pairs, &by, &a.term, &b.term)?,
-                Outcome::Converts
-            );
-        }
-        // Agreement reached by solving a metavariable is one answer among those a function that is not injective has: no verdict of conversion's, until the pair's term asks for it. It does say the two calls are not apart.
-        let solvable = converts && !holding && context.solutions_committed() != committed;
-        converts &= !solvable;
-        if converts {
-            // A family's name applied in full by one spine is the node it builds, and a definition's is its value at those arguments: the two instances are identified by the name's vector. A curried head is identified as two heads are, and where that declines, the pair goes on to reduction and meets as what it reduces to.
-            let instances = this_term
-                .applied_in_full(&*context)
-                .zip(that_term.applied_in_full(&*context))
-                .filter(|_| matches!(&*this.head, Subterm::Instance(_)))
-                .map(|((name, this), (_, that))| (*name, this.clone(), that.clone()));
-            converts = match instances {
-                Some((name, this, that)) => {
-                    Self::compare_instance_levels(context, &name, &this, &that)?
-                }
-                None => {
-                    identify_universe_levels(context, &this.head, &that.head, Curried::Declined)?
-                        == Identification::Identified
-                }
-            };
-        }
+        let arguments = arguments_agree(context, binders, pairs, this, that)?;
+        // Agreement reached by solving a metavariable is one answer among those a function that is not injective has, and no verdict of conversion's. It does say the two calls are not apart.
+        let solved = context.solutions_committed() != committed;
+        let converts = arguments != Arguments::Differ
+            && !solved
+            && Self::one_instance(context, this_term, that_term)?;
         if !converts {
             context.rollback_solutions(mark);
         }
         context.end_solutions(mark);
 
-        // Past an open slot the spines have decided nothing of the pair, and what they solved elsewhere stands for the reduced comparison.
-        Ok(match (converts && !passed_over, solvable && !former) {
-            (true, _) => Spun::Agreed,
-            (false, true) => Spun::Solvable,
-            (false, false) => apart(context),
+        // Past an open slot the spines have decided nothing of the pair.
+        Ok(match arguments {
+            Arguments::Agree if converts => Spun::Agreed,
+            Arguments::Agree if solved && !former => Spun::Solvable,
+            Arguments::Agree | Arguments::AgreePastSlot | Arguments::Differ => apart(context),
         })
+    }
+
+    /// Whether two calls of one definition whose arguments convert are one at the instances their heads state. A family's name applied in full by one spine is the node it builds, and a definition's is its value at those arguments: the two instances are identified by the name's vector. A curried head is identified as two heads are, and where that declines, the pair goes on to reduction and meets as what it reduces to.
+    fn one_instance(
+        context: &mut Context,
+        this_term: &Term,
+        that_term: &Term,
+    ) -> Result<bool, ReduceError> {
+        let (Subterm::Apply(this), Subterm::Apply(that)) = (&**this_term, &**that_term) else {
+            return Ok(false);
+        };
+        let instances = this_term
+            .applied_in_full(&*context)
+            .zip(that_term.applied_in_full(&*context))
+            .filter(|_| matches!(&*this.head, Subterm::Instance(_)))
+            .map(|((name, this), (_, that))| (*name, this.clone(), that.clone()));
+
+        match instances {
+            Some((name, this, that)) => Self::compare_instance_levels(context, &name, &this, &that),
+            None => {
+                Ok(
+                    identify_universe_levels(context, &this.head, &that.head, Curried::Declined)?
+                        == Identification::Identified,
+                )
+            }
+        }
     }
 
     /// Compare applications of the same structural recursive member without assuming that member is injective, by the rule [`Self::compare_same_global_apply`] states of a global definition's: so what a program's conversion accepts cannot depend on whether a definition names itself. Spines that convert with nothing solved establish the result by congruence. Spines that agree only by solving a metavariable, or that wait on one, decide nothing until the pair's term holds them ([`hold_spines`]): the pair is decided by its one symmetric delta step as a run of its own, and waits whole where that leaves it undecided ([`Self::open_rec_apply`]). A genuinely different spine triggers the same delta step in this run: distinct arguments may still produce equal results for a recursive function.
@@ -1829,6 +1902,7 @@ impl Convert {
         let solved = context.solutions_committed() != committed;
         if holding || !(blocked || solved) {
             context.end_solutions(mark);
+            self.agreed |= solved && !blocked;
             return Ok(Settled::Decided(match blocked {
                 true => self.compare_apply(context, this, that)?,
                 false => true,
@@ -3599,6 +3673,7 @@ impl Convert {
         self.rejected = None;
         self.escaping = None;
         self.reduced = false;
+        let stepped = mem::take(&mut self.stepped);
         self.binders = posed.clone();
         self.pairs = posed_pairs.clone();
         // Reflexivity needs no evaluation. In particular, do not force an identical folded recursive computation merely because it sits under a strict intrinsic operation.
@@ -3678,6 +3753,27 @@ impl Convert {
             Spun::Apart => None,
         };
 
+        // The two sides unfolded a step at a time, where the pair's term seeks what two calls of one head agree on. What that solves stands with the pair it was found for: decided, or waiting whole under its raw spelling.
+        if !stepped && context.seeks_agreement() {
+            let problem = Problem {
+                by: by.clone(),
+                this: this_raw.clone(),
+                that: that_raw.clone(),
+                binders: posed.clone(),
+                pairs: posed_pairs.clone(),
+                relation,
+                flow: None,
+            };
+            match self.agree_at_a_step(context, &problem)? {
+                Learned::Holds => return Ok(true),
+                Learned::Waits => {
+                    self.blocked.push(problem);
+                    return Ok(true);
+                }
+                Learned::Nothing => {}
+            }
+        }
+
         let this = reduce(context, this)?;
         let that = reduce(context, that)?;
         self.note_reduced(&this, &that);
@@ -3747,7 +3843,10 @@ impl Convert {
                     context.rollback_solutions(mark);
                     Ok(Outcome::Blocked(Vec::new()))
                 }
-                outcome => outcome,
+                outcome => {
+                    self.agreed |= run.agreed;
+                    outcome
+                }
             };
             context.end_solutions(mark);
             self.progress |= context.solutions_committed() != committed;
@@ -3984,7 +4083,14 @@ impl Convert {
                 let waiting = (blocked_on_unsolved_metavar(context, &problem.this)
                     || blocked_on_unsolved_metavar(context, &problem.that))
                 .then(|| raw_problem(&problem.by));
-                self.convert_stuck_intrinsic(context, this, that, waiting)?
+                match waiting {
+                    // What its operands would solve is no agreement of two calls, whose steps have been asked.
+                    Some(waiting) if !stepped && context.seeks_agreement() => {
+                        self.blocked.push(waiting);
+                        return Ok(true);
+                    }
+                    waiting => self.convert_stuck_intrinsic(context, this, that, waiting)?,
+                }
             }
             (
                 Subterm::Sort(Sort {

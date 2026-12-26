@@ -448,7 +448,14 @@ fn a_held_application_offers_its_imitation_and_takes_it_only_when_asked() {
     let rigid = Term::induct_type(nominal("List"), [nat_type()], Vec::<Term>::new());
     let problem = awaited(&flex, &rigid);
 
-    let offered = hold_spines(&mut context, &problem, Spines::Offered)
+    // An imitation is no agreement of two calls, and is not taken in an agreement's turn, ahead of what may inform it.
+    assert_eq!(
+        hold_spines(&mut context, &problem, Sought::Agreement, Spines::Held),
+        Ok(None)
+    );
+    assert_eq!(context.metavar_solution(MetavarId(0)), None);
+
+    let offered = hold_spines(&mut context, &problem, Sought::Solution, Spines::Offered)
         .unwrap()
         .expect("an imitation");
     assert_eq!(
@@ -459,7 +466,7 @@ fn a_held_application_offers_its_imitation_and_takes_it_only_when_asked() {
     assert_eq!(context.metavar_solution(MetavarId(0)), None);
     assert_eq!(context.metavar_solution(MetavarId(1)), None);
 
-    let held = hold_spines(&mut context, &problem, Spines::Held).unwrap();
+    let held = hold_spines(&mut context, &problem, Sought::Solution, Spines::Held).unwrap();
     assert_eq!(held, Some(offered));
     assert!(context.metavar_solution(MetavarId(0)).is_some());
     assert_eq!(context.metavar_solution(MetavarId(1)), Some(&nat_type()));
@@ -478,9 +485,14 @@ fn an_imitation_is_kept_where_its_arguments_still_wait() {
 
     let flex = Term::apply(Term::hole(imitated.0), [a_term.clone()]);
     let rigid = Term::induct_type(nominal("List"), [b_term.clone()], Vec::<Term>::new());
-    let held = hold_spines(&mut context, &awaited(&flex, &rigid), Spines::Held)
-        .unwrap()
-        .expect("an imitation");
+    let held = hold_spines(
+        &mut context,
+        &awaited(&flex, &rigid),
+        Sought::Solution,
+        Spines::Held,
+    )
+    .unwrap()
+    .expect("an imitation");
 
     assert_eq!(
         held.solved.iter().map(|(id, _)| *id).collect::<Vec<_>>(),
@@ -492,7 +504,7 @@ fn an_imitation_is_kept_where_its_arguments_still_wait() {
 
     // Held again, the pair that is left solves nothing, and so is no further decided.
     assert_eq!(
-        hold_spines(&mut context, &held.left[0], Spines::Held),
+        hold_spines(&mut context, &held.left[0], Sought::Solution, Spines::Held),
         Ok(None)
     );
 }

@@ -1706,15 +1706,15 @@ fn implicit_under(operation: &str, result: &str, body: &str) -> Vec<String> {
 }
 
 #[test]
-fn an_implicit_with_two_solutions_is_refused_and_never_picked() {
-    // `?x ⋆ ?y` against `a ⋆ b` has two solutions where `⋆` commutes, and the order a term holds its operands in is no reason to commit one: under a product it is a hash, which moves with the order `a` and `b` were declared in, so a pick would make `g(w)` a `List/Sized(Nat, a)` under one telescope and a `List/Sized(Nat, b)` under the other. The call is refused under both, naming the conversion it could not decide.
+fn an_implicit_with_two_solutions_is_the_one_the_call_is_written_at() {
+    // `?x ⋆ ?y` against `a ⋆ b` has two solutions where `⋆` commutes, and the call its type writes says which: `a`, under a telescope that declares `a` first as under one that declares it second. The operation is no reason to commit either, holding its operands in an order that is a hash under a product and moves with the declarations, so it is asked for none.
     for operation in ["*", "+"] {
         // No expected type reaches the call, so nothing but the argument says what `x` is.
-        for source in implicit_under(operation, "{}", "let _ = g(w); ()") {
-            let error = typecheck(&source).expect_err("an implicit with two solutions is picked");
+        for source in implicit_under(operation, "{}", "let r = g(w); let t: ? = r; ()") {
+            let report = typecheck(&source).expect_err("a program holding a goal never compiles");
             assert!(
-                error.contains("undecided conversion"),
-                "refused, but not as a conversion left undecided:\n{error}"
+                report.contains("r : List/Sized(Nat, a)"),
+                "{source}\nsolved, but not as the call is written:\n{report}"
             );
         }
     }
@@ -1771,11 +1771,11 @@ fn a_metavariable_an_equation_is_linear_in_is_solved_however_the_equation_is_wri
 
 #[test]
 fn a_metavariable_no_division_solves_is_left_undecided() {
-    // The controls, each refused as a conversion that cannot be decided and none as a mismatch, since nothing was compared: a division that leaves a remainder, a coefficient that divides nothing, and an unknown at a power, which is not linear though `x` solves it.
+    // The controls, each refused as a conversion that cannot be decided and none as a mismatch, since nothing was compared: a division that leaves a remainder, a coefficient that divides nothing, and an unknown at a power, which is not linear though `x` solves it, against the same sum with its two terms exchanged, whose calls give `w` two answers.
     for (pattern, actual) in [
         ("w * (y + z)", "x * y + z"),
         ("2 * w + 1", "2 * x"),
-        ("w * w + w * y", "x * x + x * y"),
+        ("w * w + w * y", "x * y + x * x"),
     ] {
         let source = linear_in(pattern, actual, "()");
         let error = typecheck(&source).expect_err("an equation this does not solve is accepted");

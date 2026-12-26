@@ -532,6 +532,11 @@ impl<'s> Context<'s> {
         self.typing.asking.note_apart();
     }
 
+    /// [`Asking::apart`](crate::Asking::apart).
+    pub(crate) fn left_apart(&self) -> u64 {
+        self.typing.asking.apart()
+    }
+
     /// Where the context stands as a comparison is asked: what its answer is held against before it is filed ([`Context::remember_same`]).
     pub(crate) fn asked_at(&self) -> AskedAt {
         AskedAt {

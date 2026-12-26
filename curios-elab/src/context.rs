@@ -33,6 +33,9 @@ pub use frame::{
     Stuck,
 };
 
+mod holding;
+pub use holding::*;
+
 mod in_scope;
 pub use in_scope::*;
 

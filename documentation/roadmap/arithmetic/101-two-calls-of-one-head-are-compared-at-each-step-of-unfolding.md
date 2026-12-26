@@ -2,7 +2,7 @@
 
 **A lemma whose sides are implicit is refused a proof whose operands a rewrite rule changes before they are compared, where the call written out is accepted.** Conversion compares two calls of one definition by their spines only as the problem first spells them, and otherwise reduces both sides whole, so a call met on the way down — a method read off a witness, the definition it names, an intrinsic before its rules rewrite it — is never compared as the call it is. The elaborator unfolds such a pair a step at a time where a metavariable is unsolved in it, compares two calls of one head at each step to learn what the metavariable is, and then decides the pair as it decides any other. The certifier, which meets no metavariable, judges as it did.
 
-**Its next step is its first stage.** [The ring's equations and the theory leave the trusted base](102-the-rings-equations-and-the-theory-leave-the-trusted-base.md) reads `==`'s operands by this rule at its second stage, so this lands before that stage.
+**Its next step is its second stage**, the first having landed. [The ring's equations and the theory leave the trusted base](102-the-rings-equations-and-the-theory-leave-the-trusted-base.md) reads `==`'s operands by this rule at its second stage, so this lands before that stage.
 
 ## What is wrong today
 
@@ -54,7 +54,6 @@ Lean and Rocq try the arguments of two calls of one head before unfolding, and i
 
 ## Stages
 
-1. **The elaborator learns from each step of two calls**, an operation's operands left as they are. Check: `one(x, p)` accepted, `pick(gate, x, 64, c)` against `gate(?a, ?b, ?c)`, and `lemma(p, (e) => match e end)`; `?x * ?y` against `a * b` solved as written, under both orders of declaring `a` and `b`, and a reduced product paired by nothing; `run(3, 0)` against `run(?n, 2)` refused still; the controls as they stand; `/std` elaborated and certified with no file of it changed; and the runaway fixtures within their budgets. The sentence of `compare_same_global_apply` that the certifier compares the same pair the same way is held to what `one_definition_by_its_spines` does with a method read off a global, which it forces.
-2. **What an operation's operands solve is a choice**, what has one answer told apart by the shared chain. Check: the calls of *What is wrong today* accepted at `Nat` and at `Int`, and `f(p)` where `p: Holds(small(x))` over `let small(n: Nat) -> Bool => n < 64;`, which no first step decides; `low(p)` one value whether the bound is a literal or a name, the transitivity and the lemma ahead of its arguments accepted, and `x < 64` with `63 <= c` refused as two answers for one implicit; the same module with its declarations reordered judged alike; `curios-elab`'s and `curios`'s suites, and `/std` and the runaway fixtures as at the first stage, each verdict that moves named and argued.
+2. **What an operation's operands solve is a choice**, what has one answer told apart by the shared chain. Check: the calls of *What is wrong today* accepted at `Nat` and at `Int`, and `f(p)` where `p: Holds(small(x))` over `let small(n: Nat) -> Bool => n < 64;`, which no first step decides; `low(p)` one value whether the bound is a literal or a name, the transitivity and the lemma ahead of its arguments accepted, and `x < 64` with `63 <= c` refused as two answers for one implicit; the same module with its declarations reordered judged alike; `curios-elab`'s and `curios`'s suites, `/std` elaborated and certified with no file of it changed, and the runaway fixtures within their budgets, each verdict that moves named and argued.
 
-Retired when both have landed and the calls above are tests.
+Retired when it has landed and the calls above are tests.
