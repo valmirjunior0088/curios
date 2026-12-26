@@ -22,7 +22,8 @@ pub mod test_support;
 use {
     super::{
         Context, EntryName, Height, KeyHead, Probes, ScrutineeEntry, Settled, SpelledAgain, Stuck,
-        hold_at_one_instance, levels_clash_to_conversion, zonk_solved_term_metas,
+        contracted_redexes, hold_at_one_instance, levels_clash_to_conversion,
+        zonk_solved_term_metas,
     },
     crate::{
         Binders, Error, SortReader, apply_param_types, asked_of_atoms, classing, is_prop,
@@ -643,6 +644,21 @@ fn force_rec(context: &mut Context, term: Term) -> Result<Term, ReduceError> {
 pub fn reduce_forced(context: &mut Context, term: Term) -> Result<Term, ReduceError> {
     let reduced = reduce(context, term)?;
     force_rec(context, reduced)
+}
+
+/// [`reduce_forced`] with what the calls at the head of `term` are handed substituted as it was written, whether or not `term` is closed. The machine a closed term takes evaluates an argument before it binds it ([`reduce_closed`]), so of `Same(sum(a, b), c)` it answers a proposition of two values, and a display that keeps a call for its reader ([`normalize_for`]) has none left to keep.
+///
+/// The answer is filed in no table: a closed term has one remembered reduct, the machine's.
+pub fn reduce_by_name(context: &mut Context, term: Term) -> Result<Term, ReduceError> {
+    let term = solved_spelling(context, &term).unwrap_or(term);
+    if weak_head_value(&term) || !accelerable(&term) {
+        return reduce_forced(context, term);
+    }
+    context.enter_level()?;
+    let reduct = recurse(|| weak_head(context, term));
+    context.leave_level();
+
+    force(context, reduct?)
 }
 
 /// The *cheap* refinement key: `term` as the certifier is handed it ([`Context::certifier_spelling`]), its metavariable solutions materialized, each local definition it names read by value and each variable an arm in force refined read as its value, with every argument, level and sort otherwise left as written.
@@ -1630,6 +1646,20 @@ pub fn normalize(context: &mut Context, term: Term) -> Result<Term, ReduceError>
     normalize_known(context, &mut Known::folding(true), term)
 }
 
+/// [`normalize`], with each call standing as it is held where what it comes to is not its reader's to write and the call is, as `writes` answers: a value of a representation closed to them, a field read off one, an operation or a declaration they reach by no name. What a call comes to is asked about with the calls in it kept, so the call stands only where keeping those leaves no term of theirs. So each is reduced by name ([`reduce_by_name`]): a call handed to another is met as the call it is.
+pub fn normalize_for(
+    context: &mut Context,
+    term: Term,
+    writes: fn(&mut Context<'_>, &Term) -> bool,
+) -> Result<Term, ReduceError> {
+    let mut known = Known {
+        writes: Some(writes),
+        ..Known::folding(true)
+    };
+
+    normalize_known(context, &mut known, term)
+}
+
 /// `term` reduced at every part with nothing kept folded for a reader: what a judgement weighs, where [`normalize`] is a report's. A name stands only where no reduction unfolds it, and a stuck form keeps its weak-head shape as there.
 pub fn normalize_whole(context: &mut Context, term: Term) -> Result<Term, ReduceError> {
     normalize_known(context, &mut Known::folding(false), term)
@@ -1655,6 +1685,8 @@ struct Known {
     terms: HashMap<Term, Term>,
     /// Whether a name is kept where its unfolding says nothing a report's reader wrote ([`stalled_unfolding`]).
     folds: bool,
+    /// Whether the report's reader writes a term, where a call is kept by what it comes to ([`normalize_for`]).
+    writes: Option<fn(&mut Context<'_>, &Term) -> bool>,
     /// The name whose parts alone are reduced ([`normalize_past`]), where one is.
     past: Option<Mention>,
 }
@@ -1664,6 +1696,7 @@ impl Known {
         Self {
             terms: HashMap::new(),
             folds,
+            writes: None,
             past: None,
         }
     }
@@ -1706,7 +1739,10 @@ fn normalize_level(
     known: &mut Known,
     term: Term,
 ) -> Result<Term, ReduceError> {
-    let reduced = reduce_forced(context, term.clone())?;
+    let reduced = match known.writes {
+        Some(_) => reduce_by_name(context, term.clone())?,
+        None => reduce_forced(context, term.clone())?,
+    };
     if known.folds && stalled_unfolding(&term, &reduced) {
         return normalize_arguments(context, known, term);
     }
@@ -1806,9 +1842,36 @@ fn normalize_level(
         other => other,
     };
 
-    Ok(match extent {
+    let normal = match extent {
         Some(extent) => Term::placed(extent, inner),
         None => Term::from(inner),
+    };
+
+    theirs_to_write(context, known, term, normal)
+}
+
+/// What a display shows of `term`, whose normal form is `normal`: that, but the call where the display asks what its reader writes ([`normalize_for`]), `term` calls a name ([`named`]), and of the two only the call is theirs. The call stands as it is held, each redex in it that unfolds no name contracted ([`contracted_redexes`]), and its arguments are normalized only where the reader does not write it so: one they wrote in a few words may come to a value of any size. Where neither is theirs, the normal form stands, which says what the call came to.
+fn theirs_to_write(
+    context: &mut Context,
+    known: &mut Known,
+    term: Term,
+    normal: Term,
+) -> Result<Term, ReduceError> {
+    let Some(writes) = known.writes else {
+        return Ok(normal);
+    };
+    if !named(applied_head(&term)) || normal == term || writes(context, &normal) {
+        return Ok(normal);
+    }
+    let held = contracted_redexes(context, &term)?;
+    if writes(context, &held) {
+        return Ok(held);
+    }
+    let kept = normalize_arguments(context, known, term)?;
+
+    Ok(match writes(context, &kept) {
+        true => kept,
+        false => normal,
     })
 }
 

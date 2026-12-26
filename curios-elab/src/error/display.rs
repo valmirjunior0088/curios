@@ -2481,12 +2481,28 @@ impl Displayed<'_> {
                 ));
                 match reduct {
                     // An inductive proposition as written reduces to itself, and a report that said so would say the bound twice.
-                    Some(reduct) if reduct.spelled(spelling).to_string() != bound.to_string() => f
-                        .stating(format_args!(
+                    Some(reduct)
+                        if reduct.shown.spelled(spelling).to_string() != bound.to_string() =>
+                    {
+                        f.stating(format_args!(
                             "nothing discharged `{bound}`, which reduces to `{}`",
-                            reduct.spelled(spelling)
-                        )),
+                            reduct.shown.spelled(spelling)
+                        ));
+                    }
                     _ => f.stating(format_args!("nothing discharged `{bound}`")),
+                }
+                if let Some(whole) = reduct.as_ref().and_then(|reduct| reduct.whole.as_ref()) {
+                    // The line says of its own term what a report says of all of its terms together where a printer declined one, so the term is spelled apart from them.
+                    let apart = Rc::new(
+                        spelling
+                            .as_ref()
+                            .clone()
+                            .for_reader(spelling.reader().clone()),
+                    );
+                    f.stating(format_args!(
+                        "the compiler holds it as `{}`, which no program writes here",
+                        whole.spelled(&apart)
+                    ));
                 }
                 // A bound false as written that no fact in scope speaks to is said false by the line above: what the search could not decide, and a proof to write in its place, would mislead. Where facts were read, the search's account of them stays, a contradiction among them being a way the bound holds. A witness is still never called.
                 let false_alone = *refuted

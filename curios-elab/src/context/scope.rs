@@ -128,6 +128,16 @@ impl<'s> Context<'s> {
         Rc::clone(&self.underway.attempt.members)
     }
 
+    /// The declaration the local `name` stands for, where this attempt named a member of a group by it ([`Context::members_named`]).
+    pub(crate) fn member_named(&self, name: &Free) -> Option<&Global> {
+        self.underway
+            .attempt
+            .members
+            .iter()
+            .find(|(local, _)| local == name)
+            .map(|(_, member)| member)
+    }
+
     /// The type the declaration `name`, written where the context stands, is read at before an instance of it is chosen: a member of the group being elaborated at its local's, any other at its scheme's.
     pub(crate) fn written_assumption(&self, name: &Global) -> Option<&Term> {
         match self.group_member(name) {

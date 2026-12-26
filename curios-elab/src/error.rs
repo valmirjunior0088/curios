@@ -5,7 +5,10 @@ use display::*;
 mod tests;
 
 use {
-    super::{Answer, Context, HeldFrames, Pending, Refusal, goal_shown, normalize, written},
+    super::{
+        Answer, Context, HeldFrames, Pending, Refusal, evaluated_for_reader, goal_shown,
+        reduce_by_name, written,
+    },
     curios_analysis::{DeclaredPart, Erased, Undescended},
     curios_common::{
         Code, InfixOp, Note, Plicity, Qualifier, Report, Said, Span, SyntaxRegistry, variants,
@@ -22,6 +25,27 @@ use {
     },
     std::{cell::OnceCell, fmt, iter, mem, rc::Rc, slice},
 };
+
+/// What a bound reduced to, as its refusal shows it.
+#[derive(Debug, Clone)]
+pub struct Reduct {
+    /// The proposition, evaluated as its reader can write it.
+    pub shown: Reported,
+    /// What it comes to whole, where `shown` keeps a call for its reader, whose value they do not write: two such values may differ in what neither call says. Read where the report is made.
+    pub whole: Option<Reported>,
+}
+
+impl Reduct {
+    /// The terms its refusal shows.
+    fn terms(&self) -> impl Iterator<Item = &Reported> {
+        iter::once(&self.shown).chain(&self.whole)
+    }
+
+    /// [`Reduct::terms`], to be written over.
+    fn terms_mut(&mut self) -> impl Iterator<Item = &mut Reported> {
+        iter::once(&mut self.shown).chain(&mut self.whole)
+    }
+}
 
 /// A term a report shows: the term as elaboration holds it, and what it is written as where the report's reader stands, once the report is settled (`Error::settled`). A report that is not settled shows the term as it is held.
 #[derive(Debug, Clone)]
@@ -1141,7 +1165,9 @@ macro_rules! parts {
                 $visit(Part::Callee(callee));
                 $visit(Part::Term(bound));
                 if let Some(reduct) = reduct {
-                    $visit(Part::Term(reduct));
+                    for term in reduct.$terms() {
+                        $visit(Part::Term(term));
+                    }
                 }
                 if let Some(refusal) = refusal {
                     $visit(Part::Refusal(refusal));
@@ -1959,7 +1985,7 @@ pub enum Error {
         binder: Option<String>,
         bound: Box<Reported>,
         /// What `bound` reduced to when it was asked at the mint, kept when that is an inductive type: `Has(spec, "prot")` reduces to `False`, and the reduct is the sentence the spelling alone does not say.
-        reduct: Option<Box<Reported>>,
+        reduct: Option<Box<Reduct>>,
         /// Whether `reduct` is the empty proposition: the bound is false as written, so no proof is there to write and no search or guard is the way out.
         refuted: bool,
         /// Why the procedure that proves a bound from the facts in scope proved nothing: the facts it considered, and what its search concluded.
@@ -3004,7 +3030,12 @@ impl Error {
             callee,
             binder,
             bound: Box::new(bound.into()),
-            reduct: reduct.map(|term| Box::new(term.into())),
+            reduct: reduct.map(|term| {
+                Box::new(Reduct {
+                    shown: term.into(),
+                    whole: None,
+                })
+            }),
             refuted,
             refusal: refusal.map(Box::new),
         }
@@ -3450,7 +3481,7 @@ impl Error {
 
     /// What the procedure that proves a bound left in this error, shown as every other term of a report is ([`goal_shown`]), which gives a recursive call its name back: a refusal is made while its bound is tried, in an attempt that may be dropped, and a reduct is what reduction answered, so neither was shown where it was made.
     ///
-    /// Each undischarged bound's reduct is first taken again from its bound, solved by now, and evaluated ([`normalize`]), so its report reads the arguments of the proposition the bound came to as the values they are: the reduct noted when the bound was tried is weak-head, and may predate a solution its arguments wait on. One past the budget, or that comes to no proposition, is left as noted, and so is a decision that fails, noted by its name: evaluated, `False` would read as the equation it stands for.
+    /// Each undischarged bound's reduct is first taken again from its bound, solved by now, and evaluated ([`evaluated_for_reader`]), so its report reads the arguments of the proposition the bound came to as the values they are: the reduct noted when the bound was tried is weak-head, and may predate a solution its arguments wait on. It is taken by name ([`reduce_by_name`]), so a call the bound was handed is still one its reader wrote. Its parts are evaluated and not the call it is the reduct of, which would stand for it where a part is not the reader's to write. One past the budget, or that comes to no proposition, is left as noted, and so is a decision that fails, noted by its name: evaluated, `False` would read as the equation it stands for.
     fn show_refusals(&mut self, context: &mut Context) {
         if let Self::UndischargedBound {
             bound,
@@ -3458,13 +3489,16 @@ impl Error {
             ..
         } = self
         {
-            if matches!(&**reduct.held(), Subterm::InductType(_))
-                && let Ok(evaluated) = normalize(context, bound.held().clone())
-                && matches!(&*evaluated, Subterm::InductType(_))
+            let Reduct { shown, whole } = &mut **reduct;
+            if matches!(&**shown.held(), Subterm::InductType(_))
+                && let Ok(proposition) = reduce_by_name(context, bound.held().clone())
+                && matches!(&*proposition, Subterm::InductType(_))
+                && let Ok((evaluated, value)) = evaluated_for_reader(context, proposition)
             {
-                reduct.rewrite(|_| evaluated);
+                shown.rewrite(|_| evaluated);
+                *whole = value.map(Reported::from);
             }
-            reduct.rewrite(|held| goal_shown(context, held));
+            shown.rewrite(|held| goal_shown(context, held));
         }
         self.each_part_mut(&mut |part| match part {
             Part::Refusal(refusal) => refusal.show(context),

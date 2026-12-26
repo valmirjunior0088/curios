@@ -14,16 +14,17 @@ use {
         Beside, Context, CycleMember, DeadArm, Error, Escaping, Folded, HeldFrames, Mode, Parted,
         Rejected, Relation, Reported, TypeGiven, applied_head, callee, circuit_through,
         contracted_redexes, decided_sort_of, differ, elaborate, is_action, locals_outside_spines,
-        may_embed, monad_of, monads_differ, normalize, numeral_default, parted, quality_of,
-        read_outside_spines, reduce_forced, runner, settle_qualities, stuck_on_metavar, watched,
-        writes_operation, written, zonk_solved_term_metas,
+        may_embed, monad_of, monads_differ, normalize, normalize_for, numeral_default, parted,
+        quality_of, read_outside_spines, reduce_forced, runner, settle_qualities, stuck_on_metavar,
+        watched, writes_operation, written, zonk_solved_term_metas,
     },
     curios_analysis::{By, blocker, stopped_at},
     curios_common::Qualifier,
     curios_core::{
         Apply, ArgumentSite, Atom, Bound, Build, Cases, Enter, Field, Free, Global, Instance,
-        Intrinsic, Match, Mention, Metavar, MetavarOrigin, Proj, Quality, RecGroup, Sort, Struct,
-        Subterm, Term, Totality, Traverse, Universes, Var, Variant, Visit, instantiate_universes,
+        Intrinsic, Match, Mention, Metavar, MetavarOrigin, Proj, Quality, RecGroup, ReduceError,
+        Sort, Struct, Subterm, Term, Totality, Traverse, Universes, Var, Variant, Visit,
+        instantiate_universes,
     },
     curios_surface::{Lowered, Method, Node, Transient, syn_call},
     std::{
@@ -809,11 +810,33 @@ fn held_contracted(reporting: &mut Reporting, term: &Term) -> Term {
 
 /// `term` deep-[`normalize`]d, for a report whose reader cannot write it as it is held ([`resolved_for_display`]), so a stuck concept-method projection standing in an index position collapses to the value it denotes (`Vec(Nat, (sys/witness~0).0(0, 1))` → `Vec(Nat, 1)`) rather than surfacing compiler-internal witness machinery, and its recursive names given back again for whatever normalization exposed. A normalization that exhausts its budget shows the term as it is held.
 ///
+/// A call stands as it is held where what it comes to is not its reader's to write and the term it is kept in then is ([`evaluated_for_reader`]).
+///
 /// Normalization is the whole story only while the operand type is concrete. Under a `use Add(A)` parameter the projection is stuck on an abstract witness and no amount of reduction reaches the operator; the report writes it as the operator where its refusal is settled ([`written`](fn@crate::written)), resolution answering there with that binder.
 fn evaluated(reporting: &mut Reporting, term: &Term) -> Term {
     let held = held(reporting, term);
 
-    normalize(reporting, held.clone()).unwrap_or(held)
+    match evaluated_for_reader(reporting, held.clone()) {
+        Ok((shown, _whole)) => shown,
+        Err(_refused) => held,
+    }
+}
+
+/// `term` evaluated as its reader can write it, beside what it comes to whole where that is not theirs to write: each call whose value they do not write stands as it is held ([`normalize_for`]), so two that part in such values alone are told apart by the whole. A call stands so only where that leaves the reader a term they write. One holding more that is not theirs is no program either way, and is shown by its values throughout, which say more than a call among them does. The reader is asked of each call only where the whole is not theirs, since each question writes the term it is asked of ([`reader_writes`]).
+pub fn evaluated_for_reader(
+    context: &mut Context,
+    term: Term,
+) -> Result<(Term, Option<Term>), ReduceError> {
+    let whole = normalize(context, term.clone())?;
+    if reader_writes(context, &whole) {
+        return Ok((whole, None));
+    }
+
+    Ok(match normalize_for(context, term, reader_writes) {
+        Ok(shown) if reader_writes(context, &shown) => (shown, Some(whole)),
+        // Refused, the second reading leaves the whole, as one that makes no program of it does.
+        Ok(_) | Err(_) => (whole, None),
+    })
 }
 
 /// `term` with each text and character that is no literal written as the literal its value is, where it evaluates to one: the language spells a text one way, and how the compiler built one — a format's parse, a character at a time — is no part of what its reader wrote.
@@ -869,12 +892,17 @@ fn is_spelled(literal: &Struct) -> bool {
     )
 }
 
-/// Whether a program of the reader's writes `term` where they stand ([`written`](fn@crate::written)): every declaration it names, and every row it calls by its declaration, is one they reach ([`Context::reader_writes`]), so is every operation of `/sys` it holds ([`writes_operation`]), and it holds no literal, field read or constructor taken apart of a representation closed where they stand ([`opens`]).
-fn reader_writes(reporting: &mut Reporting, term: &Term) -> bool {
-    let written = written(reporting, term);
-    if !Bound::<Lowered>::mentions(&written)
+/// Whether a program of the reader's writes `term` where they stand ([`written`](fn@crate::written)): every declaration it names, a member of a recursion by its local among them ([`Context::member_named`]), and every row it calls by its declaration, is one they reach ([`Context::reader_writes`]), so is every operation of `/sys` it holds ([`writes_operation`]), and it holds no literal, field read or constructor taken apart of a representation closed where they stand ([`opens`]).
+fn reader_writes(context: &mut Context, term: &Term) -> bool {
+    let written = written(context, term);
+    let mentioned = Bound::<Lowered>::mentions(&written);
+    let members = mentioned
+        .locals()
+        .filter_map(|local| context.member_named(local));
+    if !mentioned
         .declarations()
-        .all(|name| reporting.reader_writes(name))
+        .chain(members)
+        .all(|name| context.reader_writes(name))
     {
         return false;
     }
@@ -884,7 +912,7 @@ fn reader_writes(reporting: &mut Reporting, term: &Term) -> bool {
             return;
         };
         writes &= match node {
-            Subterm::Intrinsic(operation) => writes_operation(reporting, operation),
+            Subterm::Intrinsic(operation) => writes_operation(context, operation),
             // A literal, a field read and a constructor taken apart are a representation's, so a reader writes them where it is open to them.
             Subterm::Struct(Struct { name, .. })
             | Subterm::Proj(Proj {
@@ -895,7 +923,7 @@ fn reader_writes(reporting: &mut Reporting, term: &Term) -> bool {
             | Subterm::Match(Match {
                 cases: Cases::Induct { family: name, .. },
                 ..
-            }) => opens(reporting, name),
+            }) => opens(context, name),
             // A form of the grammar's own, whose names are read above.
             Subterm::Sort(_)
             | Subterm::FuncType(_)

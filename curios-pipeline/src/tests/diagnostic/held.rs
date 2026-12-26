@@ -320,6 +320,165 @@ fn a_type_its_reader_cannot_write_is_shown_evaluated() {
     assert!(public.contains("inferred: `inner/Hidden()`"), "{public}");
 }
 
+/// The report of what is refused over the module `spans`, whose `Span` is closed outside it: `inside` stands within the module and `outside` beyond it.
+fn over_spans(inside: &str, outside: &str) -> String {
+    on_one_line(&refused(&fill!(
+        r#"
+        mod spans {
+            use /std/{Nat, List}
+
+            pub struct Span: Type { nanos: Nat }
+            pub let of(n: Nat) -> Span => Span { nanos = n };
+            pub let sum(a: Span, b: Span) -> Span => Span { nanos = a.nanos + b.nanos };
+            pub let total(xs: List(Nat)) -> Span => Span { nanos = List/length(xs) };
+            pub let length(s: Span) -> Nat => s.nanos;
+
+            pub induct Apart: (Span, Span) -> pub Prop end
+            pub induct Long: (Nat) -> pub Prop end
+            pub let Same(a: Span, b: Span) -> Prop => Apart(a, b);
+            pub let Short(s: Span) -> Prop => Long(length(s) + 1);
+            pub let same(a: Span, b: Span, @_: Same(a, b)) -> Nat => 0;
+            pub let short(s: Span, @_: Short(s)) -> Nat => 0;
+
+            pub induct Both: (Span, Span) -> Type
+            | both(a: Span, b: Span): (a, b)
+            end
+            pub let make(a: Span) -> Both(a, Span { nanos = 1 }) => Both/both(a, Span { nanos = 1 });
+            let Twice(s: Span) -> Type => Both(s, s);
+            pub let Made() -> Type => (s: Span) -> Twice(s);
+            pub let made: Made() = (s) => Both/both(s, s);
+            ${inside}
+        }
+
+        use /std/{Nat, Io}
+        ${outside}
+
+        Io/pure(())
+    "#,
+        inside,
+        outside,
+    )))
+}
+
+/// A call stands as it is held, in what a bound comes to, where its value is not its reader's to write: a value of a representation closed to them, whether the call is closed or over a parameter, and a sum over a field read off one, each beside what the compiler holds, which alone says that three is not four. Within the module the representation is open to, the same bound is told by the value, and nothing stands beside it.
+#[test]
+fn a_call_stands_where_its_value_is_closed_to_the_reader() {
+    for (parameters, first, sum) in [("", "1", "3"), ("n: Nat", "n", "n + 2")] {
+        let call = format!("spans/sum(spans/of({first}), spans/of(2)), spans/of(4)");
+        let report = over_spans(
+            "",
+            &format!("pub let f({parameters}) -> Nat => spans/same({call});"),
+        );
+        assert!(
+            report.contains(&format!("which reduces to `spans/Apart({call})`"))
+                && report.contains(&format!(
+                    "the compiler holds it as `spans/Apart(spans/Span {{ nanos = {sum} }}, spans/Span {{ nanos = 4 }})`, which no program writes here"
+                )),
+            "{report}"
+        );
+    }
+
+    let read = over_spans("", "pub let f(s: spans/Span) -> Nat => spans/short(s);");
+    assert!(
+        read.contains("which reduces to `spans/Long(spans/length(s) + 1)`")
+            && read.contains(
+                "the compiler holds it as `spans/Long(s.nanos + 1)`, which no program writes here"
+            ),
+        "{read}"
+    );
+
+    let open = over_spans("pub let f() -> Nat => same(sum(of(1), of(2)), of(4));", "");
+    assert!(
+        open.contains("which reduces to `Apart(Span { nanos = 3 }, Span { nanos = 4 })`")
+            && !open.contains("the compiler holds it"),
+        "{open}"
+    );
+}
+
+/// A call stands where what it comes to is a call of a declaration its reader reaches by no name, whether that one is of the recursion the bound is written in, whose members elaborate under locals, or is a recursion of its own. The control makes the declaration public, and the bound is told by it.
+#[test]
+fn a_call_stands_where_what_it_comes_to_is_out_of_reach() {
+    for back in ["/f(k)", "h(k)"] {
+        let report = |visibility: &str| {
+            on_one_line(&refused(&fill!(
+                r#"
+                use /std/{Nat, Io}
+
+                pub induct Long: (Nat) -> pub Prop end
+                pub let Short(n: Nat) -> Prop => Long(n);
+                pub let short(n: Nat, @_: Short(n)) -> Nat => 0;
+                pub mod m {
+                    ${visibility}let h(n: /std/Nat) -> /std/Nat => match n | 0 => 0 | k + 1 => ${back} end;
+                    pub let g(n: /std/Nat) -> /std/Nat => h(n);
+                }
+                pub let f(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => short(m/g(k)) end;
+
+                Io/pure(())
+            "#,
+                visibility,
+                back,
+            )))
+        };
+
+        let private = report("");
+        assert!(
+            private.contains("which reduces to `Long(m/g(k))`")
+                && private.contains(
+                    "the compiler holds it as `Long(/m/h(k))`, which no program writes here"
+                ),
+            "{private}"
+        );
+        let public = report("pub ");
+        assert!(
+            public.contains("which reduces to `Long(m/h(k))`")
+                && !public.contains("the compiler holds it"),
+            "{public}"
+        );
+    }
+}
+
+/// A call that stands keeps the arguments its reader wrote, which may come to values of any size: a list of two thousand zeros is told by the call that makes it.
+#[test]
+fn a_call_that_stands_keeps_the_arguments_its_reader_wrote() {
+    let report = over_spans(
+        "",
+        "pub let f() -> Nat => spans/same(spans/total(/std/List/replicate(2000, 0)), spans/of(4));",
+    );
+    let (_, told) = report
+        .split_once("which reduces to `")
+        .expect("the report says what the bound comes to");
+    assert!(
+        told.starts_with("spans/Apart(spans/total(/std/List/replicate(")
+            && told.contains(
+                "the compiler holds it as `spans/Apart(spans/Span { nanos = 2000 }, spans/Span { nanos = 4 })`"
+            )
+            && !told.contains("[0, 0"),
+        "{report}"
+    );
+}
+
+/// A call stands only in a term its reader then writes, in a mismatch's side as in what a bound comes to: beside a literal of a closed representation it would make no program of the side, which is shown by its values throughout, the calls being stated where the comparison parted. Where every value is a call's, the side is told by the calls.
+#[test]
+fn a_call_stands_only_in_a_term_its_reader_then_writes() {
+    let beside_a_literal = over_spans(
+        "",
+        "pub let f() -> spans/Both(spans/of(4), spans/of(1)) => spans/make(spans/sum(spans/of(1), spans/of(2)));",
+    );
+    assert!(
+        beside_a_literal
+            .contains("inferred: `spans/Both(spans/Span { nanos = 3 }, spans/Span { nanos = 1 })`")
+            && beside_a_literal
+                .contains("`spans/sum(spans/of(1), spans/of(2))` and `spans/of(4)` differ"),
+        "{beside_a_literal}"
+    );
+
+    let of_calls = over_spans("", "pub let f() -> Nat => spans/made(spans/of(1));");
+    assert!(
+        of_calls.contains("inferred: `spans/Both(spans/of(1), spans/of(1))`"),
+        "{of_calls}"
+    );
+}
+
 /// The report of the mismatch between `function` and the one of its type, `parameters` the binders of both, that answers `0`.
 fn against_zero(parameters: &str, body: &str) -> String {
     refused(&fill!(
