@@ -461,7 +461,7 @@ fn stated_value_sort(rechecked: &Rechecked<Definitions>, name: &str) -> Option<T
         .item();
 
     match &rechecked.definitions().items[place] {
-        Item::Let(definition) => definition.value_sort.clone(),
+        Item::Let(definition) => definition.value_sort.clone().map(curios_core::Sort::term),
         Item::Rec(_) | Item::Nominal(_) | Item::Foreign(_) => None,
     }
 }

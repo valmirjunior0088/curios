@@ -180,7 +180,7 @@ impl Readable<'_> {
             // The sort a definition states for its value goes with what it unfolds to, since `Certifier::value_sort` records a body read where `Sort::of` asks a publication.
             let unfolds = (
                 value.map(|value| sharing.share(value)),
-                value_sort.map(|sort| sharing.share(sort)),
+                value_sort.cloned(),
                 recursion,
             );
 
@@ -216,7 +216,7 @@ impl Readable<'_> {
         let part = (
             sharing.share(type_),
             // Held by both parts: the publication is read by `Sort::of` with nothing run, and a reader's own value sort is stated through it, so a verdict may rest on it whichever read the asking walk recorded, and covering it twice refuses an adoption that would have stood rather than standing on one that would not.
-            value_sort.map(|sort| sharing.share(sort)),
+            value_sort.cloned(),
             universes.clone(),
             family,
             record,

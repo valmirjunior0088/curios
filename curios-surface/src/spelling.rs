@@ -16,7 +16,7 @@ use {
     curios_core::{
         Arity, Atom, Bound, Build, Cursor, Definition, DefinitionKind, Definitions, Entry, Foreign,
         Free, Func, Global, HeadKey, InductArm, Instance, Intrinsic, Item, Label, Level, Lexicon,
-        Marks, Members, Mention, Nat, Nominal, Notation, Program, Scope, Shaped, StructDecl,
+        Marks, Members, Mention, Nat, Nominal, Notation, Program, Scope, Shaped, Sort, StructDecl,
         Subterm, Symbols, Term, UniverseError, Universes, WitnessKey, suffixes_of,
         through_propositions_alone,
     },
@@ -2361,7 +2361,7 @@ fn declared_label(name: &Global) -> crate::Label {
 struct Member<'a, T: Shaped> {
     definition: &'a Definition<T>,
     proof: bool,
-    value_sort: Option<&'a T>,
+    value_sort: Option<&'a Sort>,
     /// The recursion it is a member of, by its first member's name.
     recursion: Option<&'a Global>,
 }
@@ -2565,10 +2565,10 @@ pub fn concept_supers_read_off<T: Printable>(record: &StructDecl<T>) -> Vec<Glob
 }
 
 /// The fields a declaration's decorator sets: its scheme where it has one, its kind where it is not one a declaration writes, its proof mark and the sort its value inhabits where it states them. A former's entry is no decorator's: it is the declaration's own form.
-fn definition_fields<T: Printable, D: Rendered>(
+fn definition_fields<D: Rendered>(
     kind: &DefinitionKind,
     proof: bool,
-    value_sort: Option<&T>,
+    value_sort: Option<&Sort>,
     universe_context: Option<CoreValue<D>>,
     spelling: &Rc<Spelling>,
 ) -> Vec<Decoration<D>> {
@@ -2588,7 +2588,10 @@ fn definition_fields<T: Printable, D: Rendered>(
         ));
     }
     if let Some(sort) = value_sort {
-        fields.push(("value_sort", value(written_term(sort.clone(), spelling))));
+        fields.push((
+            "value_sort",
+            value(written_term(sort.clone().term(), spelling)),
+        ));
     }
 
     fields

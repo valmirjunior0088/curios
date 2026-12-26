@@ -126,7 +126,7 @@ fn stating(
         proof &= infer_type(certifier, &type_)?.is_prop();
         check(certifier, &body, &type_)?;
         if sorted {
-            reached.push(Sort::of(certifier, &body).probed()?.map(Sort::term));
+            reached.push(Sort::of(certifier, &body).probed()?.map(Sort::core));
         }
 
         Ok(())
@@ -142,11 +142,11 @@ fn stating(
 /// What the certifier states of a definition it judged beside its terms ([`check_definition`]): whether it is a proof, whose body no judgment after its own check unfolds, and the sort its value inhabits, which a judgment asking a binder of the name its sort reads unreduced.
 pub struct Stated {
     pub proof: bool,
-    pub value_sort: Option<Term>,
+    pub value_sort: Option<curios_core::Sort>,
 }
 
 /// The one sort every assignment reached, where each reached one and they are one: a sort stated generically holds at every assignment only where none of them moves it.
-fn agreed(reached: Vec<Option<Term>>) -> Option<Term> {
+fn agreed(reached: Vec<Option<curios_core::Sort>>) -> Option<curios_core::Sort> {
     let mut reached = reached.into_iter();
     let first = reached.next()??;
 
@@ -162,7 +162,7 @@ pub fn define_as_stated(
     type_: &Term,
     body: &Term,
     withheld: bool,
-    value_sort: Option<&Term>,
+    value_sort: Option<&curios_core::Sort>,
     universes: &UniverseContext,
 ) -> Result<(), Error> {
     match withheld {

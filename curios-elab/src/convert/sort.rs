@@ -10,7 +10,7 @@ use {
     curios_common::recurse,
     curios_core::{
         Bound, Build, FuncType, InductType, Instance, Intrinsic, Level, Mention, Produced, Quality,
-        ReduceError, Sort, StructType, Subterm, Term, TupleType, instantiate_universes,
+        ReduceError, Sort, StructType, Subterm, Term, TupleType,
     },
 };
 
@@ -459,17 +459,12 @@ pub fn published_sort(context: &mut Context, type_: &Term) -> Result<Option<Sort
     let Some(sort) = context.definition_value_sort(&name) else {
         return Ok(None);
     };
-    let sort = instantiate_universes(&sort, universes).map_err(ReduceError::Universe)?;
+    let sort = sort.at(universes).map_err(ReduceError::Universe)?;
 
-    match sort_from_universe(context, &sort) {
-        Ok(sort) => Ok(Some(sort)),
-        // What a definition publishes is a sort's own term, written by the checker that read its value's (`value_sort`, `proof_binders.rs`), so one that reads as no sort is a publisher's defect, and no type to be read another way.
-        Err(NoSort::Untyped) => panic!(
-            "`{}` publishes a sort as the sort of its value",
-            name.faithful()
-        ),
-        Err(NoSort::Refused(refusal)) => Err(refusal),
-    }
+    Ok(Some(Sort {
+        quality: context.universes().quality(sort.quality),
+        level: sort.level,
+    }))
 }
 
 /// Decode a universe term — a kind's codomain, a match's goal, or a synthesized neutral type — into its sort. Distinct from [`sort_of`], which classifies an arbitrary *type*: `from_universe(Prop) = Prop`, whereas `of(Prop) = Type` (the universe `Prop` is itself `Type`-sorted).

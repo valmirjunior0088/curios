@@ -6,7 +6,7 @@ use {
     crate::{
         ArgumentSite, Atom, Bound, Build, CalleeId, Free, Global, Intrinsic, Label, Labelled,
         Level, Many, Mentions, MetavarSpine, Nat, One, Quality, Scope, Shaped, Subterm, Telescope,
-        Term, Traverse, Two, Universes, Visitor,
+        Term, Traverse, Two, UniverseError, Universes, Visitor,
     },
     curios_common::{Mint, Plicity, Symbol},
     curios_num::{Integer, Natural},
@@ -986,6 +986,14 @@ impl Sort {
     /// The universe term this sort denotes: what a type former reports as its own type.
     pub fn term(self) -> Term {
         Term::from(Subterm::Sort(self))
+    }
+
+    /// This sort with a scheme's own parameters read as `universes` states them, as [`instantiate_universes`](crate::instantiate_universes) reads a term's.
+    pub fn at(&self, universes: &Universes) -> Result<Sort, UniverseError> {
+        Ok(Sort {
+            quality: self.quality.instantiate(&universes.qualities)?,
+            level: self.level.instantiate(&universes.levels)?,
+        })
     }
 }
 

@@ -488,9 +488,13 @@ fn definition_at_sorts(
     let qualities = sorts.qualities();
     definition.type_ = curios_core::instantiate_qualities(&definition.type_, &qualities);
     definition.body = curios_core::instantiate_qualities(&definition.body, &qualities);
-    definition.value_sort = definition
-        .value_sort
-        .map(|sort| curios_core::instantiate_qualities(&sort, &qualities));
+    definition.value_sort = definition.value_sort.map(|sort| curios_core::Sort {
+        quality: sort
+            .quality
+            .instantiate(&qualities)
+            .expect("an assignment states a sort for each parameter its declaration leaves open"),
+        ..sort
+    });
     definition.universe_context.quality_count = 0;
 
     definition

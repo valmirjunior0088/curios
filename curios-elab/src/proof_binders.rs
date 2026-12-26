@@ -12,7 +12,7 @@ use {
     crate::{Context, Error, Opened, Published, is_proof_in, sort_of},
     curios_core::{
         Advance, Bound, Build, Definition, DefinitionKind, Entry, Foreign, Free, Item,
-        ProofBinders, Quality, Subterm, Telescope, Term,
+        ProofBinders, Quality, Sort, Subterm, Telescope, Term,
     },
 };
 
@@ -88,7 +88,7 @@ fn proves(context: &mut Context, kind: &DefinitionKind, type_: &Term) -> Result<
 /// The sort `definition`'s value inhabits, where it takes no parameter and its type is written as a sort ([`curios_core::Definition::value_sort`]): its value is then a type, and this is that type's own sort, read off the value. `None` where no sort is read of the value, the sort's quality is one nothing has decided, or it names a universe nothing has solved.
 ///
 /// The type is read as written, never reduced: every definition is asked, and running each type to learn it is no sort would spend on all of them what only a type alias reads back.
-fn value_sort(context: &mut Context, definition: &Definition) -> Result<Option<Term>, Error> {
+fn value_sort(context: &mut Context, definition: &Definition) -> Result<Option<Sort>, Error> {
     if definition.proof || !matches!(&*definition.type_, Subterm::Sort(_)) {
         return Ok(None);
     }
@@ -97,12 +97,10 @@ fn value_sort(context: &mut Context, definition: &Definition) -> Result<Option<T
             Error::reduce_exhausted(definition.body.clone(), refusal)
         })
     })?;
-    let Some(sort) = sort.filter(|sort| !matches!(sort.quality, Quality::Meta(_))) else {
-        return Ok(None);
-    };
-    let sort = sort.term();
 
-    Ok((!sort.has_universe_meta()).then_some(sort))
+    Ok(sort.filter(|sort| {
+        !matches!(sort.quality, Quality::Meta(_)) && sort.level.metas().next().is_none()
+    }))
 }
 
 /// State, on every binder of `published`, whether it binds a proof: each function literal's and each `let`'s in the item's terms, each family's parameters and each constructor's payloads in the registry entries the item declares, which a constructor and an arm then bind under, and each name the item declares, on its definition.

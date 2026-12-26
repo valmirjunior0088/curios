@@ -429,7 +429,10 @@ let /T: Type =
     let Item::Let(definition) = &rechecked.definitions().items[0] else {
         panic!("the module holds one definition");
     };
-    assert_eq!(definition.value_sort, Some(term("Type")));
+    assert_eq!(
+        definition.value_sort.clone().map(curios_core::Sort::term),
+        Some(term("Type"))
+    );
 }
 
 /// A recursive occurrence that only a sort left to a caller would uncover: at `Prop` the match on `h` is its arm, an equation between two proofs being one, and the arm holds `Bad` left of an arrow. The entry is decided as it is stated, where the match stands, and the match is read through its arm, so the occurrence is refused whatever a use states. `curios`'s `tests::rules::positivity_computed_type` puts the same declaration to the elaborator under this name. Rename both or neither.

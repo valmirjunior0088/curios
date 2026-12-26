@@ -14,8 +14,8 @@ use {
     curios_common::{Qualifier, digest},
     curios_core::{
         Bound, ConceptDecl, Definition, DefinitionKind, Definitions, Foreign, Global, InductDecl,
-        Item, Made, MadeKind, Nominal, Place, Places, RecItem, Sharing, StructDecl, Telescope,
-        Term, UniverseContext,
+        Item, Made, MadeKind, Nominal, Place, Places, RecItem, Sharing, Sort, StructDecl,
+        Telescope, Term, UniverseContext,
     },
 };
 
@@ -86,10 +86,7 @@ impl Same {
             variances: classified.variances,
             applications: classified.applications,
             // Read through the mark, as the body part is: a proof publishes neither, so neither part may be compared off the field alone (`curios_core::Definition::published`).
-            sort: match (made.published().1, held.published().1) {
-                (Some(made), Some(held)) => spelled_alike(made, held),
-                (made, held) => made.is_none() && held.is_none(),
-            },
+            sort: made.published().1 == held.published().1,
             ..Self::default()
         }
     }
@@ -156,10 +153,7 @@ impl Same {
             totality,
             variances: classified.variances,
             applications: classified.applications,
-            sort: match (&mine.value_sort, &theirs.value_sort) {
-                (Some(mine), Some(theirs)) => spelled_alike(mine, theirs),
-                (mine, theirs) => mine.is_none() && theirs.is_none(),
-            },
+            sort: mine.value_sort == theirs.value_sort,
             ..Self::default()
         }
     }
@@ -278,7 +272,7 @@ struct Plain<'a> {
     type_: &'a Term,
     body: Option<&'a Term>,
     universe_context: &'a UniverseContext,
-    sort: Option<&'a Term>,
+    sort: Option<&'a Sort>,
 }
 
 impl<'a> Plain<'a> {
@@ -438,7 +432,7 @@ pub fn item_part_digest(
         Question::Sort(_) => {
             // A group's member files none.
             let sort = match parts {
-                Holding::Whole(definition) => definition.sort.map(|sort| sharing.share(sort)),
+                Holding::Whole(definition) => definition.sort.cloned(),
                 Holding::Group(..) => None,
             };
 

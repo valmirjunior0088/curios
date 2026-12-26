@@ -663,7 +663,7 @@ let /published: #{level = 7} Type =
         };
         assert_eq!(definition.name, global("published"));
         assert_eq!(
-            definition.value_sort,
+            definition.value_sort.clone().map(curios_core::Sort::term),
             Some(term("#{level = 7} Type")),
             "{said:?}",
         );

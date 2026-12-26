@@ -17,7 +17,7 @@ use {
     curios_common::{Span, SyntaxRegistry},
     curios_core::{
         Build, ConceptDecl, Definition, DefinitionKind, Definitions, Entrypoint, Foreign, Global,
-        Item, Nominal, Nominals, RecItem, Term, UniverseContext,
+        Item, Nominal, Nominals, RecItem, Sort, Subterm, Term, UniverseContext,
     },
     std::{collections::BTreeSet, mem, rc::Rc},
 };
@@ -324,6 +324,14 @@ fn entry_read(
     Ok((core.name, entry))
 }
 
+/// The sort a field holds, a sort as it is written and no term that comes to one.
+fn sort_read(value: &CoreValue, reader: &mut Reader<'_>) -> Result<Sort, ReadError> {
+    match &*core_read(&value_term(value)?, reader)? {
+        Subterm::Sort(sort) => Ok(sort.clone()),
+        _ => Err(malformed("a sort, `Type` or `Prop`", value)),
+    }
+}
+
 /// One definition under its decorator, by its name, type and body.
 fn definition_read(
     written: &TopLet<CoreText>,
@@ -340,7 +348,7 @@ fn definition_read(
         .unwrap_or(false);
     let value_sort = fields
         .take("value_sort")
-        .map(|value| core_read(&value_term(value)?, reader))
+        .map(|value| sort_read(value, reader))
         .transpose()?;
     let (type_, body) = match &written.signature {
         LetSignature::Name { type_, body } => (type_, body),

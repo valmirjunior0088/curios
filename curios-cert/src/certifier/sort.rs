@@ -43,27 +43,30 @@ pub enum Sort {
 impl Sort {
     /// The universe term this sort denotes, which is what a type former reports as its own type.
     pub fn term(self) -> Term {
+        self.core().term()
+    }
+
+    /// This sort as Core holds one.
+    pub fn core(self) -> curios_core::Sort {
         match self {
-            Sort::Type(level) => Term::type_at(level),
-            Sort::Prop(level) => Term::prop_at(level),
+            Sort::Type(level) => curios_core::Sort::type_at(level),
+            Sort::Prop(level) => curios_core::Sort::prop_at(level),
+        }
+    }
+
+    /// The sort Core's `sort` is, one whose quality is left open being none a judgment reads.
+    pub fn from_core(sort: &curios_core::Sort) -> Result<Sort, Error> {
+        match sort.quality {
+            Quality::Prop => Ok(Sort::Prop(sort.level.clone())),
+            Quality::Type => Ok(Sort::Type(sort.level.clone())),
+            Quality::Param(_) | Quality::Meta(_) => Err(Error::OpenSort(sort.clone().term())),
         }
     }
 
     /// The sort `universe` writes, with nothing reduced: what a universe standing reduced, or held to be literal, names.
     pub fn written(universe: &Term) -> Result<Sort, Error> {
         match &**universe {
-            Subterm::Sort(curios_core::Sort {
-                quality: Quality::Prop,
-                level,
-            }) => Ok(Sort::Prop(level.clone())),
-            Subterm::Sort(curios_core::Sort {
-                quality: Quality::Type,
-                level,
-            }) => Ok(Sort::Type(level.clone())),
-            Subterm::Sort(curios_core::Sort {
-                quality: Quality::Param(_) | Quality::Meta(_),
-                level: _,
-            }) => Err(Error::OpenSort(universe.clone())),
+            Subterm::Sort(sort) => Sort::from_core(sort),
             _ => Err(Error::NotASort(universe.clone())),
         }
     }
@@ -225,12 +228,11 @@ fn published(certifier: &mut ByValue, type_: &Term) -> Result<Option<Sort>, Erro
     let Subterm::Instance(Instance { name, universes }) = &**type_ else {
         return Ok(None);
     };
-    let sort = match certifier.value_sort_at(name, universes) {
-        Some(sort) => instantiate_universes(sort, universes)?,
-        None => return Ok(None),
-    };
 
-    certifier.as_sort(&sort).map(Some)
+    certifier
+        .value_sort_at(name, universes)
+        .map(|sort| Sort::from_core(&sort.at(universes)?))
+        .transpose()
 }
 
 /// Whether the spine `term` is headed by a reference to a name this certifier defined.

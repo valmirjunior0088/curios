@@ -4,8 +4,7 @@ use {
     crate::*,
     curios_common::{Qualifier, test_support::*},
     curios_core::{
-        Build, Definition, DefinitionKind, Free, Global, Intrinsic, Item, Level, Nat, Quality,
-        Sort, Term, UniverseContext, Universes,
+        Build, DefinitionKind, Free, Global, Intrinsic, Level, Nat, Quality, Sort, Term, Universes,
     },
 };
 
@@ -282,27 +281,4 @@ fn a_miss_is_no_proposition_and_is_not_remembered() {
 
     assert!(!missed);
     assert!(read);
-}
-
-/// What a definition publishes as the sort of its value is a sort's own term, which the checker that read the value writes and nothing else does: a context handed one that is no sort stops on the invariant, where reading the type another way would answer for a record its publisher broke.
-#[test]
-#[should_panic(expected = "publishes a sort as the sort of its value")]
-fn a_published_sort_that_is_no_sort_stops_the_reading() {
-    let mut context = Context::with_default_budget(SYNTAX);
-    let alias = Global::Authored(Qualifier::from(["Alias"]));
-    let natural = || Term::intrinsic(Intrinsic::NatType);
-    context.publish_adopted(
-        &Item::Let(Box::new(Definition {
-            name: alias,
-            kind: DefinitionKind::Authored,
-            universe_context: UniverseContext::empty(),
-            proof: false,
-            value_sort: Some(natural()),
-            type_: Term::type_ground(),
-            body: natural(),
-        })),
-        &[(alias, crate::test_support::total())],
-    );
-
-    let _ = sort_of(&mut context, &Term::instance(alias, Universes::default()));
 }

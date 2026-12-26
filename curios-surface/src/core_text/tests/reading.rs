@@ -281,6 +281,28 @@ fn a_familys_match_names_its_family_and_no_other_match_names_one() {
     }
 }
 
+/// The sort a definition states its value inhabits is written as a sort: a type is refused where the field holds it, and so is a term that comes to one.
+#[test]
+fn a_value_sort_that_is_no_sort_is_refused_where_it_is_read() {
+    let read = |sort: &str| {
+        let text = format!("#{{value_sort = {sort}}}\nlet /T: Type = #NatType;\n");
+        let file = text.parse::<CoreFile>().unwrap();
+
+        to_core(&file, &FormScope::over(SYNTAX, [])).map(|_| ())
+    };
+
+    for sort in ["Type", "Prop", "#{level = 2} Type"] {
+        read(sort).unwrap_or_else(|error| panic!("{sort}: {error}"));
+    }
+    for sort in ["#NatType", "((y: #NatType) => Type)(0)"] {
+        assert_eq!(
+            read(sort).expect_err(sort).refusal,
+            Refusal::Malformed("a sort, `Type` or `Prop`"),
+            "{sort}"
+        );
+    }
+}
+
 /// A family's cases are under distinct tags ([`curios_core::Constructors`]), so a case whose tag a case before it has is refused by name where it stands rather than read hidden behind the earlier one, which every reader of the family would resolve the tag to.
 #[test]
 fn a_family_naming_one_case_twice_is_refused_where_the_repeat_stands() {

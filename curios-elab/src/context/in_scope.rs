@@ -7,7 +7,7 @@
 use {
     crate::Cause,
     curios_core::{
-        Applications, FuncType, ParameterField, Recursion, Subterm, Term, Totality,
+        Applications, FuncType, ParameterField, Recursion, Sort, Subterm, Term, Totality,
         UniverseContext, Variance,
     },
 };
@@ -34,7 +34,7 @@ pub struct Defined<'a> {
     /// The field of one of its binders its value is, where it is one ([`crate::Vectors::parameter_field`]).
     pub parameter_field: Option<ParameterField>,
     /// The sort its value inhabits, where its value is a type ([`curios_core::Definition::value_sort`]), and nothing where the definition is a proof — the mark withholds this with the body, and both are read through [`curios_core::Definition::published`].
-    pub value_sort: Option<&'a Term>,
+    pub value_sort: Option<&'a Sort>,
 }
 
 impl<'a> Defined<'a> {

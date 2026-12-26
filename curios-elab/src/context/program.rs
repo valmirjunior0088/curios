@@ -6,7 +6,7 @@ use {
     crate::{Cause, Classified, Error, Established, Vectors, Witness},
     curios_common::{Mount, Qualifier},
     curios_core::{
-        Applications, ConceptDecl, FuncType, Global, HeadKey, InductDecl, ParameterField,
+        Applications, ConceptDecl, FuncType, Global, HeadKey, InductDecl, ParameterField, Sort,
         StructDecl, Subterm, Term, Totality, UniverseContext, Variance, WitnessKey,
     },
     std::collections::{BTreeMap, BTreeSet},
@@ -42,7 +42,7 @@ pub struct Program<'s> {
     /// Each finished definition whose value is a field of one of its binders, with which and its arity ([`Vectors::parameter_field`]).
     parameter_fields: BTreeMap<Global, (ParameterField, usize)>,
     /// Each finished definition whose value is a type, with the sort the value inhabits ([`curios_core::Definition::value_sort`]).
-    value_sorts: BTreeMap<Global, Term>,
+    value_sorts: BTreeMap<Global, Sort>,
     /// Every prefix this compilation mounts — the scope's, then the unit's own. Accumulated as each module is seeded, from the `mounts` that module carries, so the elaborator answers a privilege question out of what was actually mounted rather than out of a stamp copied onto each declaration.
     mounts: Vec<Mount>,
 }
@@ -462,7 +462,7 @@ impl<'s> Program<'s> {
     }
 
     /// File the sort a finished definition's value inhabits, where its value is a type, replacing what an earlier elaboration of the name left.
-    pub fn record_definition_value_sort(&mut self, name: &Global, sort: Option<&Term>) {
+    pub fn record_definition_value_sort(&mut self, name: &Global, sort: Option<&Sort>) {
         match sort {
             Some(sort) => self.value_sorts.insert(*name, sort.clone()),
             None => self.value_sorts.remove(name),
@@ -470,7 +470,7 @@ impl<'s> Program<'s> {
     }
 
     /// The sort a definition's value inhabits, where it files one: this unit's, then a unit's in scope.
-    pub fn definition_value_sort(&self, name: &Global) -> Option<&Term> {
+    pub fn definition_value_sort(&self, name: &Global) -> Option<&Sort> {
         self.value_sorts
             .get(name)
             .or_else(|| self.scope?.definition(name)?.value_sort)

@@ -71,37 +71,11 @@ fn a_foreign_mentioning_a_free_local_is_refused() {
     }
 }
 
-/// The sort a definition states its value inhabits is a position of the definition, held to the boundary its type and body are: a stray local there is refused, at every index the certifier could mint.
-#[test]
-fn a_stated_value_sort_mentioning_a_free_local_is_refused() {
-    for index in COLLIDING {
-        let verdicts = text_refusals(&fill!(
-            r#"
-#{value_sort = ((y: #NatType) => Type)(#{binding = Free(${index})} stray)}
-let /held: Type = #NatType;
-"#,
-            index
-        ));
-
-        assert!(
-            unbound(&verdicts, Some(held()), index),
-            "a value sort mentioning free local {index} was not refused for it: {verdicts:?}",
-        );
-    }
-}
-
-/// What a module states of a definition's value sort is read by nothing: the walk states the sort the value inhabits itself (`certifier::stating`). A statement holding a metavariable reduction discards, one carrying a universe parameter past the scheme, and one naming the wrong sort are each admitted, and `held : Type = Nat` is stated `Type 0` whatever it said.
+/// What a module states of a definition's value sort is read by nothing: the walk states the sort the value inhabits itself (`certifier::stating`). A statement carrying a universe parameter past the scheme and one naming the wrong sort are each admitted, and `held : Type = Nat` is stated `Type 0` whatever it said.
 #[test]
 fn a_stated_value_sort_is_read_by_nothing() {
     for (said, stated) in [
-        (
-            "a metavariable",
-            "((y: #NatType) => Type)(#{id = 7, origin = Hole} ?)",
-        ),
-        (
-            "an escaping level",
-            "((y: Type) => Type)(#{level = v} Type)",
-        ),
+        ("an escaping level", "#{level = v} Type"),
         ("the wrong sort", "Prop"),
     ] {
         let rechecked = text_certified(&fill!(
@@ -112,7 +86,11 @@ fn a_stated_value_sort_is_read_by_nothing() {
         let Item::Let(definition) = &rechecked.definitions().items[0] else {
             panic!("the module holds one definition");
         };
-        assert_eq!(definition.value_sort, Some(term("Type")), "{said}");
+        assert_eq!(
+            definition.value_sort.clone().map(curios_core::Sort::term),
+            Some(term("Type")),
+            "{said}"
+        );
     }
 }
 
@@ -134,16 +112,12 @@ fn an_entry_mentioning_a_free_local_is_refused() {
 
 /// Every position of a definition is held closed: a bound variable no scope in it binds is refused rather than aborted on.
 ///
-/// `Var::bound` is public, so a module built by hand carries an occurrence no binder of its own opens. No boundary saw one, because every one asks `Mentions`, which is built from `var.as_free()` and answers nothing for a bound occurrence — and a position no rule types, a stated value sort, is met by nothing at all, where [the board](../../../documentation/design/soundness/the-soundness-board.md) requires a refusal. The last case is the one no arity check sees either: the index is loose *past* a binder, so the scope it sits under is a legitimate one and only its depth is wrong.
+/// `Var::bound` is public, so a module built by hand carries an occurrence no binder of its own opens. No boundary saw one, because every one asks `Mentions`, which is built from `var.as_free()` and answers nothing for a bound occurrence, where [the board](../../../documentation/design/soundness/the-soundness-board.md) requires a refusal. The last case is the one no arity check sees either: the index is loose *past* a binder, so the scope it sits under is a legitimate one and only its depth is wrong.
 #[test]
 fn a_definition_position_holding_a_loose_bound_variable_is_refused() {
     for (position, text) in [
         ("a body", "let /held: #NatType = #{binding = Bound(0)} _;"),
         ("a type", "let /held: #{binding = Bound(0)} _ = #NatType;"),
-        (
-            "a stated value sort",
-            "#{value_sort = #{binding = Bound(0)} _}\nlet /held: Type = #NatType;",
-        ),
         // `let x : Nat = 0; <index 1>`: the block binds one binder and its tail reaches past it, which is why the tail's own arity is no answer to this.
         (
             "a body past a binder",

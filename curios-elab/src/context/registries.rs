@@ -4,8 +4,8 @@ use {
     crate::{Answered, Cause, Classified, Context, Declared, Error, Question, Vectors, Witness},
     curios_common::{Mount, Qualifier},
     curios_core::{
-        Applications, Atom, ConceptDecl, Global, HeadKey, InductDecl, ParameterField, StructDecl,
-        Term, Totality, UniverseContext, Variance, WitnessKey, WitnessOrigin,
+        Applications, Atom, ConceptDecl, Global, HeadKey, InductDecl, ParameterField, Sort,
+        StructDecl, Term, Totality, UniverseContext, Variance, WitnessKey, WitnessOrigin,
     },
     std::{
         collections::{BTreeMap, BTreeSet},
@@ -214,7 +214,7 @@ impl<'s> Context<'s> {
     }
 
     /// The sort `name`'s value inhabits, where it is a definition whose value is a type ([`curios_core::Definition::value_sort`]): a read of that part of the definition alone.
-    pub(crate) fn definition_value_sort(&self, name: &Global) -> Option<Term> {
+    pub(crate) fn definition_value_sort(&self, name: &Global) -> Option<Sort> {
         self.asks(name, Question::Sort);
         self.typing.program.definition_value_sort(name).cloned()
     }

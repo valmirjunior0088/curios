@@ -993,7 +993,7 @@ impl<'s> Certifier<'s> {
         name: &Global,
         type_: &Term,
         value: &Term,
-        value_sort: Option<&Term>,
+        value_sort: Option<&curios_core::Sort>,
         universes: &UniverseContext,
     ) -> Result<(), Error> {
         self.globals
@@ -1443,7 +1443,11 @@ impl<'s> Certifier<'s> {
     }
 
     /// The sort the declaration `name`'s value inhabits at a stated universe instance, under its own parameters, where it states one ([`curios_core::Definition::value_sort`]): a read of its body, of which the sort is a fact.
-    pub(crate) fn value_sort_at(&self, name: &Global, universes: &Universes) -> Option<&Term> {
+    pub(crate) fn value_sort_at(
+        &self,
+        name: &Global,
+        universes: &Universes,
+    ) -> Option<&curios_core::Sort> {
         self.reads.body(name);
         self.globals.value_sort_at(name, universes)
     }

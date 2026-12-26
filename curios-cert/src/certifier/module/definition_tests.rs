@@ -72,6 +72,7 @@ fn a_type_valued_definition_is_stated_the_sort_its_value_inhabits() {
         )
         .expect("the definition checks")
         .value_sort
+        .map(curios_core::Sort::term)
     };
 
     assert_eq!(at(&mut certifier(), "Type", "#NatType"), Some(term("Type")));

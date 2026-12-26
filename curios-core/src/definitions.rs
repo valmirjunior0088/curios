@@ -12,8 +12,8 @@ use {
         Free, Func, FuncType, Global, GroupAt, InductDecl, InductParam, Intrinsic, Items, LetAt,
         Level, Lexicon, Marks, MemberDefinition, Members, Mentions, Place, Places, Polarity,
         Quality, ReadEntry, ReadTable, ReadersOf, RecGroup, RecMember, Recursion, Shaped, Sharing,
-        Storable, StructDecl, StructType, Subterm, Symbols, Task, TaskRecord, Telescope, Term,
-        Traverse, UniverseContext, UniverseError, Universes, Variance, Visitor, WitnessId,
+        Sort, Storable, StructDecl, StructType, Subterm, Symbols, Task, TaskRecord, Telescope,
+        Term, Traverse, UniverseContext, UniverseError, Universes, Variance, Visitor, WitnessId,
     },
     curios_common::{
         Blob, Class, Digest, Facet, InKeyOrder, Mount, Plicity, Qualifier, Recorded, Records,
@@ -745,10 +745,10 @@ pub struct Definition<T: Shaped = Term> {
     ///
     /// Stated by each checker of its own run, as the definition's item is published, with its binders' marks, and `false` until then: `curios-elab` states it for the module it elaborates, and the certifier states it again by its own reading, reading none a module arrives with, in the module it hands back, which is the one a unit stores. A constructor of a proposition is the compiler's own term and stays what it unfolds to.
     pub proof: bool,
-    /// The sort this definition's value inhabits, where it takes no parameter and its type is written as a sort, so that its value is a type: that type's own sort, read off the value and never off the annotation, which may name a larger universe. A sort term under [`Self::universe_context`], read at an occurrence's universes as [`InductDecl::result_sort`](super::InductDecl::result_sort) is. `None` for any other definition, and until the item is published.
+    /// The sort this definition's value inhabits, where it takes no parameter and its type is written as a sort, so that its value is a type: that type's own sort, read off the value and never off the annotation, which may name a larger universe. A sort under [`Self::universe_context`], read at an occurrence's universes ([`Sort::at`]). `None` for any other definition, and until the item is published.
     ///
     /// Stated beside [`Self::proof`], by each checker as the proof mark is, and read by every judgment that asks a binder's sort, quality or proof-ness where the binder's type is written as this definition, before anything is reduced: the value is not walked to learn it. The certifier states it of the value it checks, at every assignment of the definition's sorts, and a definition stating none is read by its reduct.
-    pub value_sort: Option<T>,
+    pub value_sort: Option<Sort>,
     pub type_: T,
     pub body: T,
 }
@@ -760,7 +760,7 @@ pub struct Made<T: Shaped = Term> {
     pub made: MadeKind,
     pub universe_context: UniverseContext,
     /// The sort its value inhabits where it takes nothing and its type is a sort ([`Definition::value_sort`]): a former's of a declaration with no parameter, which is the declaration's result sort.
-    pub value_sort: Option<T>,
+    pub value_sort: Option<Sort>,
     pub type_: T,
     pub body: T,
 }
@@ -792,8 +792,11 @@ impl<T: Build> Made<T> {
         };
         let family = matches!(nominal, Nominal::Inductive(_));
         let (type_, body) = former_spelling(name, universe_context, arity, result_sort, family);
-        let value_sort =
-            matches!(type_.shape(), Some(Subterm::Sort(_))).then(|| result_sort.clone());
+        // A former that takes nothing is at its declaration's result sort itself.
+        let value_sort = match type_.shape() {
+            Some(Subterm::Sort(sort)) => Some(sort.clone()),
+            _ => None,
+        };
 
         Self {
             name,
@@ -872,7 +875,6 @@ impl Made {
     /// This name as it is made, with every term hash-consed against `sharing` — see [`Definitions::shared`].
     pub fn shared(&self, sharing: &Sharing) -> Self {
         Self {
-            value_sort: self.value_sort.as_ref().map(|sort| sharing.share(sort)),
             type_: sharing.share(&self.type_),
             body: sharing.share(&self.body),
             ..self.clone()
@@ -1167,7 +1169,7 @@ impl Definition {
     /// What a finished module publishes of this definition: what its name unfolds to, and the sort that value inhabits where it states one.
     ///
     /// The two go together because [`Self::proof`] withholds both — a judgment that asks what a proof's name unfolds to is answered with nothing, and the sort of a value no judgment may read is nothing a judgment may read either. Stated here, where the mark is, so that the readers of a finished module ask one question and no two of them can pair the fields differently: `curios-cert`'s environment and its read-digest, and `curios-elab`'s scope, its publication and the comparison that decides whether a part came out as it was.
-    pub fn published(&self) -> (Option<&Term>, Option<&Term>) {
+    pub fn published(&self) -> (Option<&Term>, Option<&Sort>) {
         match self.proof {
             true => (None, None),
             false => (Some(&self.body), self.value_sort.as_ref()),
@@ -1650,7 +1652,7 @@ impl<T: Build> Item<T> {
         });
     }
 
-    /// This item with every term it holds rebuilt by one `visit`, so what the visit keeps of a node spans the item: a definition's sort, type and body, a group's members under its binders, each entry a nominal declaration carries, and a `foreign`'s operands and answer.
+    /// This item with every term it holds rebuilt by one `visit`, so what the visit keeps of a node spans the item: a definition's type and body and the levels of the sort it publishes, a group's members under its binders, each entry a nominal declaration carries, and a `foreign`'s operands and answer.
     pub fn traverse<V: Visitor<T>>(&self, visit: &mut V) -> Item<T> {
         match self {
             Item::Let(definition) => Item::Let(Box::new(Definition {
@@ -1658,10 +1660,10 @@ impl<T: Build> Item<T> {
                 kind: definition.kind.clone(),
                 universe_context: definition.universe_context.clone(),
                 proof: definition.proof,
-                value_sort: definition
-                    .value_sort
-                    .as_ref()
-                    .map(|sort| sort.traverse(visit)),
+                value_sort: definition.value_sort.as_ref().map(|sort| Sort {
+                    quality: visit.quality(&sort.quality),
+                    level: visit.level(&sort.level),
+                }),
                 type_: definition.type_.traverse(visit),
                 body: definition.body.traverse(visit),
             })),
@@ -2171,7 +2173,7 @@ impl<T: Shaped, B: Bound<T>> Carried<T> for B {
     }
 }
 
-/// Every position of `item` that can hold a bound value, offered to `visit` with the top-level name owning it: each definition's type, body and the sort it states its value at, a recursive group's opened against its members' names, a `foreign`'s operands and answer, then what the entry of each former it declares carries.
+/// Every position of `item` that can hold a bound value, offered to `visit` with the top-level name owning it: each definition's type and body, a recursive group's opened against its members' names, a `foreign`'s operands and answer, then what the entry of each former it declares carries.
 ///
 /// One list, read by every walk that asks what a module or one item of it carries — the certifier's free-local refusal below it, the storage refusal beside that, and the read of an item's terms as they were written ([`Item::each_term`]). A second copy is how a position quietly stops being covered, which is the failure the enumeration exists to prevent, so a new question about an item's contents is a new `visit` and never a new walk.
 fn item_positions<T: Build>(
@@ -2181,9 +2183,6 @@ fn item_positions<T: Build>(
     for definition in item.definitions() {
         visit(Some(&definition.name), &definition.type_);
         visit(Some(&definition.name), &definition.body);
-        if let Some(sort) = &definition.value_sort {
-            visit(Some(&definition.name), sort);
-        }
     }
 
     if let Item::Foreign(foreign) = item {
@@ -2355,9 +2354,9 @@ pub fn free_locals_of<'a>(
 
 /// Every position of `items` whose term is not closed, each with how far it reaches past the binders above it — which are none, a position being where a term starts — and the top-level name owning it.
 ///
-/// **A bound variable no scope binds is refused where the free locals are, and for a reason of its own.** It is not an identity a counter assigned: [`Mentions`] is built from `var.as_free()` and answers nothing for a bound occurrence, so [`free_locals_of`]'s question misses it entirely. What meets one instead is a rule, where one reads the position at all: `infer`'s refuses it by its depth, a reader past that rule asks it for the identity it has not got ([`Var::as_free`](crate::Var::as_free)) and reads it as no variable, and a position no rule types — a stated value sort — is met by nothing. Nor could a judgment answer where the boundary does not: an index with no binder denotes whatever the depth it is read at gives it, so the term a rule sees is not the term the module carries. The refusal is therefore taken here, over the same positions, where it costs each position's memoized [`Bound::reach`].
+/// **A bound variable no scope binds is refused where the free locals are, and for a reason of its own.** It is not an identity a counter assigned: [`Mentions`] is built from `var.as_free()` and answers nothing for a bound occurrence, so [`free_locals_of`]'s question misses it entirely. What meets one instead is a rule, where one reads the position at all: `infer`'s refuses it by its depth, a reader past that rule asks it for the identity it has not got ([`Var::as_free`](crate::Var::as_free)) and reads it as no variable. Nor could a judgment answer where the boundary does not: an index with no binder denotes whatever the depth it is read at gives it, so the term a rule sees is not the term the module carries. The refusal is therefore taken here, over the same positions, where it costs each position's memoized [`Bound::reach`].
 ///
-/// A scope body legitimately carries the indices its own binders bind, and every term of every module holds some, so what is read is a *position* — a definition's type, body or stated sort, a registry entry's telescopes, a group's members opened over their own names — where no binder stands above the term and `reach` is therefore zero for everything well formed.
+/// A scope body legitimately carries the indices its own binders bind, and every term of every module holds some, so what is read is a *position* — a definition's type or body, a registry entry's telescopes, a group's members opened over their own names — where no binder stands above the term and `reach` is therefore zero for everything well formed.
 pub fn open_positions_of<'a>(
     items: impl IntoIterator<Item = &'a Item>,
 ) -> BTreeSet<(Option<Global>, usize)> {

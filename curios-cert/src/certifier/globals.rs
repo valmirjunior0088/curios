@@ -23,7 +23,8 @@ use {
     crate::Filed,
     curios_core::{
         Applications, Definitions, Global, InductDecl, Member, MemberDefinition, Place, Places,
-        Polarity, Recursion, StructDecl, Term, Totality, UniverseContext, Universes, Variance,
+        Polarity, Recursion, Sort, StructDecl, Term, Totality, UniverseContext, Universes,
+        Variance,
     },
     std::collections::{BTreeMap, HashMap, HashSet},
 };
@@ -37,7 +38,7 @@ pub struct Held<'a> {
     /// `None` for something with a type and no body: a definition marked a proof ([`curios_core::Definition::proof`]), whose body its own check read and no judgment after it does, a definition whose item's recursion does not descend ([`Held::withheld`]), a `foreign`, and a fixture's opaque head.
     pub value: Option<&'a Term>,
     /// The sort its value inhabits, where it is a definition whose value is a type and states it ([`curios_core::Definition::value_sort`]): checked where the definition was checked.
-    pub value_sort: Option<&'a Term>,
+    pub value_sort: Option<&'a Sort>,
     /// The recursion it is a member of and its position there, where it is one whose value it has: a call of it stands under its name, and unfolds only on demand ([`curios_core::Member`]).
     pub recursion: Option<(&'a Recursion, usize)>,
     pub universes: &'a UniverseContext,
@@ -295,7 +296,7 @@ impl<'s> Globals<'s> {
 struct Definition {
     type_: Term,
     value: Option<Term>,
-    value_sort: Option<Term>,
+    value_sort: Option<Sort>,
     recursion: Option<(Recursion, usize)>,
     universes: UniverseContext,
 }
@@ -459,7 +460,7 @@ impl<'s> Environment<'s> {
         name: &Global,
         type_: &Term,
         value: Option<&Term>,
-        value_sort: Option<&Term>,
+        value_sort: Option<&Sort>,
         universes: &UniverseContext,
     ) -> Result<(), Error> {
         if self.held(name).is_some() {
@@ -687,7 +688,7 @@ impl<'s> Environment<'s> {
     }
 
     /// The sort `name`'s value inhabits at a stated universe instance, under its own parameters, where it states one: an instance short of the scheme is withheld, as its value is.
-    pub fn value_sort_at(&self, name: &Global, universes: &Universes) -> Option<&Term> {
+    pub fn value_sort_at(&self, name: &Global, universes: &Universes) -> Option<&Sort> {
         self.held(name)
             .filter(|held| held.universes.stated_by(universes))
             .and_then(|held| held.value_sort)
