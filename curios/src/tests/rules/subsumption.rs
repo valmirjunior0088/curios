@@ -688,7 +688,7 @@ fn two_instances_of_a_family_apart_in_a_sort_are_two_types() {
         ("        use /std/Bool/{True}\n", ""),
         ("-> Eq()(True/qed(), True/qed()) =>", "-> Eq()(false, true) =>"),
         ("g(True, True/qed(), True/qed())", "g(Bool, false, true)"),
-        ("let leak: Eq()(True/qed(), True/qed()) = apply(v);", "let leak: Bool/False = Bool/false_neq_true(apply(v));"),
+        ("let leak: Eq()(True/qed(), True/qed()) = apply(v);", "let leak: Bool/False = apply(v);"),
     ])
     .by_elaborator_in("/leak", |error| {
         matches!(error, Error::TypeMismatch { inferred, expected, .. } if pinned_with_instances(inferred) == "/Ph.{Prop; ?u}" && pinned_with_instances(expected) == "/Ph.{Type; ?u}")

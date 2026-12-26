@@ -219,7 +219,7 @@ let same_key(
     b: K,
     e: Eq()(Hash/hash(a) == Hash/hash(b), true),
 ) -> Eq()(a, b) =>
-    Hash/Key/same(a, b, Bool/holds_of_eq(Hash/hash(a) == Hash/hash(b), e));
+    Hash/Key/same(a, b, e);
 
 -- Two keys whose encodings compare unequal, as an equation, are two keys.
 let other_key(

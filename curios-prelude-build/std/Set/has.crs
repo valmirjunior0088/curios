@@ -124,11 +124,11 @@ let held_once(
     | none() =>
         match y
         | none() => Eq/refl()
-        | some(()) => match Bool/false_neq_true(e) end
+        | some(()) => match e end
         end
     | some(()) =>
         match y
-        | none() => match Bool/false_neq_true(Eq/sym(e)) end
+        | none() => match e end
         | some(()) => Eq/refl()
         end
     end;

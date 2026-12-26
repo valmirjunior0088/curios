@@ -29,4 +29,4 @@ pub let refl(b: Bytes) -> Holds(eql(b, b)) =>
 
 --- No run is apart from itself.
 pub let irrefl(b: Bytes, apart: Holds(Bool/not(eql(b, b)))) -> False =>
-    Eq/subst((c: Bool) => Holds(Bool/not(c)), Bool/eq_of_holds(eql(b, b), refl(b)), apart);
+    Eq/subst((c: Bool) => Holds(Bool/not(c)), refl(b), apart);

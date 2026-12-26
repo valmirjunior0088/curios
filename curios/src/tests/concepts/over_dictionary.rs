@@ -466,7 +466,7 @@ fn the_laws_of_a_recursive_type_recurse_through_their_own_key() {
                 | node(l, r) =>
                     Eq/subst(
                         (b: Bool) => Holds(match b | true => Same/same(r, r) | false => false end),
-                        Eq/sym(Bool/eq_of_holds(Same/same(l, l), Reflexive/refl(l))),
+                        Eq/sym(Reflexive/refl(l)),
                         Reflexive/refl(r))
                 end
         }

@@ -40,23 +40,6 @@ pub let try_of_str(s: Str) -> Option(Bool) =>
     | _ => Option/none()
     end;
 
---- `false` and `true` are distinct: the absurdity every decision procedure over a `Bool` discharges its impossible arm with.
-pub let false_neq_true(p: Eq()(false, true)) -> False =>
-    Eq/subst((b: Bool) => match b | true => False | false => True end, p, True/qed());
-
--- By cases on `b`, since `Holds` reduces at each.
---- The decision as an equation: `Holds(b)` says `b` is `true`, and this says it the way `Eq/subst` rewrites with.
-pub let eq_of_holds(b: Bool, h: Holds(b)) -> Eq()(b, true) =>
-    match b
-    | true => Eq/refl()
-    | false => match h end
-    end;
-
---- The equation as the decision, back: `True/qed()` carried along the equation read the other way.
-pub let holds_of_eq(b: Bool, p: Eq()(b, true)) -> Holds(b) =>
-    let refl() = Eq/sym(p);
-    True/qed();
-
 --- The procedure that decides `Holds(b)`: `some` of the proof where `b` holds, `none` where it does not. What every procedure deciding a bound answers, `Int/non_neg` and `Date/try_of`'s among them.
 pub let holds(b: Bool) -> Option(Holds(b)) =>
     match b | true => Option/some(True/qed()) | false => Option/none() end;
