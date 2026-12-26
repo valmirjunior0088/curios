@@ -25,14 +25,14 @@ use {
     },
     crate::{
         BoundAt, Context, Entailed, Error, HeldFrames, ParkedWork, PatternShape, Resolved,
-        TupleLiteral, Unreached, WrittenLiteral, check, entail, expect_as, pending, reduce_with,
-        resolved_for_display, stuck_on_metavar, tuple_literal, written_place,
+        TupleLiteral, Unreached, WrittenLiteral, check, entail, expect_as, pending, quality_of,
+        reduce_with, resolved_for_display, stuck_on_metavar, tuple_literal, written_place,
         zonk_solved_term_metas,
     },
     curios_common::{Plicity, SyntaxRegistry, recurse},
     curios_core::{
         Atom, Bound, Build, Free, Global, InductArm, Intrinsic, IntrinsicHead, Keyed, Keys, Label,
-        Many, Mention, Nat, Proj, Scope, StructType, Subterm, Telescope, Term, TupleType,
+        Many, Mention, Nat, Proj, Quality, Scope, StructType, Subterm, Telescope, Term, TupleType,
     },
     curios_num::{Integer, Natural},
     curios_surface::{
@@ -47,6 +47,29 @@ use {
         sync::OnceLock,
     },
 };
+
+/// Whether `matrix`, checked at `goal`, waits for it: the match splits into cases, and `goal` holds a part that what the term awaiting it has yet to read may give ([`Context::may_be_given`]). An arm meets its goal at its own case, so what it solved there would be that case's answer: `n`, off a proof at `0`, where the call's result says `n + n`.
+///
+/// **A goal whose sort nothing has decided is not waited for.** It is the result of a match the arms are to decide, which a match on a proposition reads as soon as its arms are elaborated ([`NominalSplit::rebuild`]), ahead of what waits in them.
+pub fn waits_for_its_goal(
+    context: &mut Context,
+    matrix: &Matrix,
+    goal: &Term,
+) -> Result<bool, Error> {
+    let splits = |row: &Row| !row.guards().is_empty() || refutations(row.pattern()) > 0;
+    if !goal.has_metavar() || !matrix.rows().any(splits) {
+        return Ok(false);
+    }
+    let spelled = zonk_solved_term_metas(context, goal);
+    if !context.may_be_given(&spelled) {
+        return Ok(false);
+    }
+
+    Ok(match quality_of(context, &spelled)? {
+        Some(Quality::Prop | Quality::Type | Quality::Param(_)) => true,
+        Some(Quality::Meta(_)) | None => false,
+    })
+}
 
 /// Compile `matrix`, which `term` holds, into the tree of matches it comes to, each elaborated as it is built.
 pub fn elaborate_matrix(

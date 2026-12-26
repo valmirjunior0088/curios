@@ -459,3 +459,288 @@ fn a_function_that_waited_in_a_field_is_refused_for_what_it_says() {
         assert!(refusal.contains(said), "{declarations}: {refusal}");
     }
 }
+
+// An arm meets its goal at its own case, so one that solved an open part of it would answer for that case alone: `s0: S(0)` gives `n` for the `n + n` both calls' results state. So a match that splits into cases waits for the arguments after it and for its call's result, and a call takes its arguments in either order. The refusal hands the second arm the proof of the case after its own.
+#[test]
+fn a_case_split_waits_for_what_the_rest_of_its_call_gives() {
+    let program = |step: &str| {
+        fill!(
+            r#"
+        use /std/{Nat, Eq}
+        let first(@a: Nat, @b: Nat, R: (Nat) -> Prop, Q: (Nat, Nat) -> Prop, S: (Nat) -> Prop, _: R(a), w: Q(a, b), _: S(b)) -> Q(a, b) => w;
+        let last(@a: Nat, @b: Nat, R: (Nat) -> Prop, Q: (Nat, Nat) -> Prop, S: (Nat) -> Prop, _: R(a), _: S(b), w: Q(a, b)) -> Q(a, b) => w;
+        let equation_first(R: (Nat) -> Prop, Q: (Nat, Nat) -> Prop, S: (Nat) -> Prop, k: (Nat) -> Nat, g: (Nat) -> Nat, x: Nat, n: Nat, h: Eq()(k(x), g(x)), r: R(g(x)), b: Q(k(x), n + n), s0: S(0), s1: (m: Nat) -> S((m + 1) + (m + 1))) -> Q(g(x), n + n) =>
+            first(R, Q, S, r, match h | refl() => b end, match n | 0 => s0 | m + 1 => s1(m) end);
+        let split_first(R: (Nat) -> Prop, Q: (Nat, Nat) -> Prop, S: (Nat) -> Prop, k: (Nat) -> Nat, g: (Nat) -> Nat, x: Nat, n: Nat, h: Eq()(k(x), g(x)), r: R(g(x)), b: Q(k(x), n + n), s0: S(0), s1: (m: Nat) -> S((m + 1) + (m + 1))) -> Q(g(x), n + n) =>
+            last(R, Q, S, r, match n | 0 => s0 | m + 1 => ${step} end, match h | refl() => b end);
+        /std/print("ok")
+        "#,
+            step
+        )
+    };
+
+    assert_eq!(run(&program("s1(m)")), b"ok");
+    let report = error(&program("s1(m + 1)"));
+    assert!(report.contains("type mismatch"), "{report}");
+}
+
+// A match on an equation moves its goal whole, so what its arm answers is one whether the hidden arguments its goal names are written or left to the call: the goal is `Q(g(x), f(g(x)))` in both, and the arm answers `Q(k(x), f(k(x)))`. The refusals answer what the goal moved in one place would ask, in one form and then in the other.
+#[test]
+fn a_hidden_argument_left_out_and_written_asks_one_thing_of_a_match() {
+    let program = |left_out: &str, written: &str| {
+        fill!(
+            r#"
+        use /std/{Nat, Eq}
+        let after(@a: Nat, @b: Nat, R: (Nat) -> Prop, Q: (Nat, Nat) -> Prop, _: R(a), w: Q(a, b)) -> Q(a, b) => w;
+        let omitted(R: (Nat) -> Prop, Q: (Nat, Nat) -> Prop, k: (Nat) -> Nat, g: (Nat) -> Nat, f: (Nat) -> Nat, x: Nat, h: Eq()(k(x), g(x)), r: R(g(x)), b: Q(k(x), f(g(x))), c: Q(k(x), f(k(x)))) -> Q(g(x), f(g(x))) =>
+            after(R, Q, r, match h | refl() => ${left_out} end);
+        let stated(R: (Nat) -> Prop, Q: (Nat, Nat) -> Prop, k: (Nat) -> Nat, g: (Nat) -> Nat, f: (Nat) -> Nat, x: Nat, h: Eq()(k(x), g(x)), r: R(g(x)), b: Q(k(x), f(g(x))), c: Q(k(x), f(k(x)))) -> Q(g(x), f(g(x))) =>
+            after(@g(x), @f(g(x)), R, Q, r, match h | refl() => ${written} end);
+        /std/print("ok")
+        "#,
+            left_out,
+            written
+        )
+    };
+
+    assert_eq!(run(&program("c", "c")), b"ok");
+    for (left_out, written) in [("b", "c"), ("c", "b")] {
+        let report = error(&program(left_out, written));
+        assert!(report.contains("type mismatch"), "{report}");
+    }
+}
+
+// A goal that is an open type is waited for as one that holds an open part is: `pick`'s result says `T(g(x))`, which the match then moves. Bound with no type stated, the call is complete with its goal open still, so the match is read there and its arm states it, which the refusal asks for the other side.
+#[test]
+fn a_match_at_an_open_type_waits_for_its_calls_result() {
+    let program = |body: &str| {
+        fill!(
+            r#"
+        use /std/{Nat, Eq}
+        let pick(@A: Type, x: A) -> A => x;
+        let picked(T: (Nat) -> Type, k: (Nat) -> Nat, g: (Nat) -> Nat, x: Nat, h: Eq()(k(x), g(x)), b: T(k(x))) -> T(g(x)) =>
+            ${body};
+        /std/print("ok")
+        "#,
+            body
+        )
+    };
+
+    assert_eq!(run(&program("pick(match h | refl() => b end)")), b"ok");
+    let report = error(&program(
+        "let found = pick(match h | refl() => b end); found",
+    ));
+    assert!(report.contains("type mismatch"), "{report}");
+}
+
+// What nothing but the match's own arm gives is the arm's: the call is bound with no type stated, so it completes with its second hidden argument open, and the match is read there, its goal moved in what it shows. The refusal answers what the whole goal would ask.
+#[test]
+fn a_hidden_argument_only_an_arm_gives_is_the_arms() {
+    let program = |arm: &str| {
+        fill!(
+            r#"
+        use /std/{Nat, Eq}
+        let after(@a: Nat, @b: Nat, R: (Nat) -> Prop, Q: (Nat, Nat) -> Prop, _: R(a), w: Q(a, b)) -> Q(a, b) => w;
+        let alone(R: (Nat) -> Prop, Q: (Nat, Nat) -> Prop, k: (Nat) -> Nat, g: (Nat) -> Nat, f: (Nat) -> Nat, x: Nat, h: Eq()(k(x), g(x)), r: R(g(x)), b: Q(k(x), f(g(x))), c: Q(k(x), f(k(x)))) -> Q(g(x), f(g(x))) =>
+            let found = after(R, Q, r, match h | refl() => ${arm} end);
+            found;
+        /std/print("ok")
+        "#,
+            arm
+        )
+    };
+
+    assert_eq!(run(&program("b")), b"ok");
+    let report = error(&program("c"));
+    assert!(report.contains("type mismatch"), "{report}");
+}
+
+// Two matches whose goals name the same two open arguments, which nothing else gives: the call reads the first where it completes, and the second is read at what the first gave. The refusal is the second's, at another proof.
+#[test]
+fn of_two_matches_that_wait_on_one_another_the_first_is_read() {
+    let program = |second: &str| {
+        fill!(
+            r#"
+        use /std/{Nat}
+        let both(@a: Nat, @b: Nat, Q: (Nat, Nat) -> Prop, _: Q(a, b), _: Q(b, a)) -> Nat => 0;
+        let turned(Q: (Nat, Nat) -> Prop, x: Nat, y: Nat, n: Nat, p: Q(x, y), q: Q(${second})) -> Nat =>
+            both(Q, match n | 0 => p | _ => p end, match n | 0 => q | _ => q end);
+        /std/print("ok")
+        "#,
+            second
+        )
+    };
+
+    assert_eq!(run(&program("y, x")), b"ok");
+    let report = error(&program("x, x"));
+    assert!(report.contains("type mismatch"), "{report}");
+}
+
+/// And the first written is the first read whatever the parts after them give: `r` says what the first match's goal holds beside the part both wait on, which wakes it, and it is set aside again ahead of the second all the same. Read first, the second would answer `n` off its case `0`.
+#[test]
+fn a_match_woken_and_set_aside_again_keeps_its_place() {
+    let program = |parameters: &str, arguments: &str| {
+        fill!(
+            r#"
+        use /std/{Nat, Bool}
+        let three(@a: Nat, @b: Nat, R: (Nat) -> Prop, Q: (Nat, Nat) -> Prop, S: (Nat) -> Prop, ${parameters}) -> Nat => 0;
+        let told(R: (Nat) -> Prop, Q: (Nat, Nat) -> Prop, S: (Nat) -> Prop, flag: Bool, x: Nat, n: Nat, r: R(x), p: Q(x, n + n), s0: S(0), s1: (m: Nat) -> S((m + 1) + (m + 1))) -> Nat =>
+            three(R, Q, S, ${arguments});
+        /std/print("ok")
+        "#,
+            parameters,
+            arguments
+        )
+    };
+    let first = "match flag | true => p | false => p end";
+    let second = "match n | 0 => s0 | m + 1 => s1(m) end";
+
+    for (parameters, arguments) in [
+        ("_: Q(a, b), _: S(b), _: R(a)", [first, second, "r"]),
+        ("_: Q(a, b), _: R(a), _: S(b)", [first, "r", second]),
+        ("_: R(a), _: Q(a, b), _: S(b)", ["r", first, second]),
+    ] {
+        assert_eq!(
+            run(&program(parameters, &arguments.join(", "))),
+            b"ok",
+            "{parameters}"
+        );
+    }
+    let report = error(&program(
+        "_: Q(a, b), _: S(b), _: R(a)",
+        &[first, "match n | 0 => s0 | m + 1 => s1(m + 1) end", "r"].join(", "),
+    ));
+    assert!(report.contains("type mismatch"), "{report}");
+}
+
+// A match is an argument its call has yet to read, so it is read before the call takes any choice: the bytes its arms answer say what `5` is, which its default would have made a `Nat`, and the slot they hold says which dictionary the call runs under, which the registered one would have answered otherwise.
+#[test]
+fn a_match_that_waits_is_read_before_its_call_takes_a_choice() {
+    let program = |element: &str| {
+        fill!(
+            r#"
+        use /std/{Nat, Bool, Byte, List, Str}
+        pub concept Key(K: Type): pub Type {
+            same(K, K) -> Bool
+        }
+        satisfy Key(Nat) {
+            same(a, b) => a == b
+        }
+        pub struct Slot(K: Type, use Key(K)): pub Type { key: K }
+        let never: Key(Nat) = Key { same(a, b) => false };
+        let holds(@K: Type, use Key(K), at: Slot(K), key: K) -> Bool => Key/same(at.key, key);
+        let bare: Slot(Nat, use never) = Slot { key = 2 };
+        let plain: Slot(Nat) = Slot { key = 2 };
+        let through(n: Nat) -> Str =>
+            Str/concat(
+                Bool/to_str(holds(match n | 0 => bare | _ => bare end, 2)),
+                Bool/to_str(holds(match n | 0 => plain | _ => plain end, 2))
+            );
+        let second(@A: Type, _: List(A), y: A) -> A => y;
+        let chosen(n: Nat, elements: List(${element})) -> Byte =>
+            let found = second(match n | 0 => elements | _ => elements end, 5);
+            found;
+        /std/print(through(3))
+        "#,
+            element
+        )
+    };
+
+    assert_eq!(run(&program("Byte")), b"falsetrue");
+    let report = error(&program("Nat"));
+    assert!(report.contains("type mismatch"), "{report}");
+}
+
+// The result of a match bound with no type stated is its arms' to give, and a match on a proposition reads its sort as soon as they are elaborated, so a match in an arm is read where it stands. The refusal makes that result data.
+#[test]
+fn a_match_in_an_arm_that_decides_a_result_is_read_where_it_stands() {
+    let program = |sort: &str| {
+        fill!(
+            r#"
+        use /std/{Nat}
+        induct Either(P: Prop, Q: Prop): Prop
+        | left(p: P)
+        | right(q: Q)
+        end
+        let decided(P: Prop, Q: Prop, S: ${sort}, n: Nat, s: S, e: Either(P, Q)) -> S =>
+            let found =
+                match e
+                | left(_) => match n | 0 => s | _ => s end
+                | right(_) => s
+                end;
+            found;
+        /std/print("ok")
+        "#,
+            sort
+        )
+    };
+
+    assert_eq!(run(&program("Prop")), b"ok");
+    let report = error(&program("Type"));
+    assert!(report.contains("proof matched into data"), "{report}");
+}
+
+/// A match that waits leaves the type of what it answers open to what is written beside it, so a function that reads it waits as well: in a tuple, in a structure, and in a call where the parameter's type is open in a part alone.
+#[test]
+fn a_function_waits_beside_a_match_that_waits() {
+    for (declarations, body) in [
+        (
+            "let over(@A: Type, p: {A, (A) -> Nat}) -> Nat => p.1(p.0);",
+            "over((match b | true => u | false => v end, (q) => q.1))",
+        ),
+        (
+            "struct Held(S: Type): Type { start: S, read: (S) -> Nat }",
+            "let h = Held { start = match b | true => u | false => v end, read = (s) => s.1 }; h.read(h.start)",
+        ),
+        (
+            "let over(@A: Type, x: A, k: ({A, Nat}) -> Nat) -> Nat => k((x, 1));",
+            "over(match b | true => u | false => v end, (p) => p.0.1)",
+        ),
+    ] {
+        let source = fill!(
+            r#"
+            use /std/{Nat, Bool}
+            let u: {Nat, Nat} = (3, 4);
+            let v: {Nat, Nat} = (5, 6);
+            ${declarations}
+            let told(b: Bool) -> Nat => ${body};
+            /std/print(Nat/to_str(told(true)))
+            "#,
+            declarations,
+            body
+        );
+        assert_eq!(run(&source), b"4", "{declarations}");
+    }
+}
+
+/// A function whose parameter's type is open in a part alone is read before its call takes a choice, whichever is written first: its body gives that part to a function that waits for the whole of it, and to a number that would take its default.
+#[test]
+fn a_function_open_in_a_part_alone_is_read_before_a_choice() {
+    for (declarations, call) in [
+        (
+            "let over(@A: Type, j: (A) -> Nat, k: (List(A)) -> Nat) -> Nat => k([]);",
+            "over((a) => a.1, (xs) => pairs(xs))",
+        ),
+        (
+            "let over(@A: Type, k: (List(A)) -> Nat, j: (A) -> Nat) -> Nat => k([]);",
+            "over((xs) => pairs(xs), (a) => a.1)",
+        ),
+        (
+            "let over(@A: Type, x: A, k: (List(A)) -> Nat) -> Nat => k([x]);",
+            "over(3, (xs) => bytes(xs))",
+        ),
+    ] {
+        let source = fill!(
+            r#"
+            use /std/{Nat, Byte, List}
+            let pairs(xs: List({Nat, Nat})) -> Nat => 4;
+            let bytes(xs: List(Byte)) -> Nat => 4;
+            ${declarations}
+            /std/print(Nat/to_str(${call}))
+            "#,
+            declarations,
+            call
+        );
+        assert_eq!(run(&source), b"4", "{declarations}");
+    }
+}

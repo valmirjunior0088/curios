@@ -11,7 +11,7 @@ use {
         hold_spines, mismatch, no_witness_error, numeral_default, obligation_shown, pending,
         problem_outcome, reduce_forced, reduces_to_false, resolved_for_display, retry_discharge,
         retry_witness, subsume_outcome, synth_neutral, terms_differ, waits_as_reference,
-        written_intrinsic_former, zonk_solved_term_metas,
+        waits_for_its_goal, written_intrinsic_former, zonk_solved_term_metas,
     },
     crate::{
         SlotPositions, TupleLiteral, at_one_instance, declared_quality, is_prop_under,
@@ -529,15 +529,34 @@ fn standing_in(context: &Context, expected: &Term, given: &mut BTreeSet<MetavarI
     );
 }
 
-/// Whether `arg` is a form that cannot be elaborated yet because the type structure it needs is an unsolved metavariable: a tuple literal, a numeral or a `!` whose whole expected type is stuck on one, or a lambda whose whole expected type is or that leaves unannotated a parameter whose expected type is, or that is handed a premise whose concept is applied to one no annotation of its gives, or a bare variable whose type leads with a hidden binder at an expected type stuck on one under an elimination. (A lambda only needs the types of its parameters: the body, which may project any, can't be checked while one is unknown, and reads an annotated one at its annotation; its codomain may stay a metavariable.) Synthesizable forms return `false`: they have a turnaround of their own and must run eagerly so their solutions feed the result unification. A list literal is one of them: it is a list whatever it holds, and each element waits by itself.
-///
-/// Every form that parks itself as a checking problem is answered here by the predicate it parked under, since a retry asks this before it elaborates ([`retry_checking`]): a form this did not know would be elaborated, park itself again under a fresh placeholder and fill the one it had, which a drain reads as a solution landed, without end.
+/// What a form that cannot be elaborated yet waits for ([`waits_for`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Wait {
+    /// What it cannot be read without: its type, a parameter's, or the type a premise it is handed is of.
+    Whole,
+    /// A part alone of an unannotated parameter's type, which the parts beside it may give, and its own body where they do not.
+    Part,
+}
+
+/// Whether `arg` waits at all ([`waits_for`]).
 pub fn blocked_on_metavar(
     context: &mut Context,
     arg: &Lowered,
     ty: &Term,
     pinned: &BTreeSet<MetavarId>,
 ) -> Result<bool, Error> {
+    Ok(waits_for(context, arg, ty, pinned)?.is_some())
+}
+
+/// What `arg` waits for, where it is a form that cannot be elaborated yet because the type structure it needs is an unsolved metavariable: a tuple literal, a numeral or a `!` whose whole expected type is stuck on one, or a lambda whose whole expected type is or that leaves unannotated a parameter whose expected type is, or holds a part the term awaiting it may still give, or that is handed a premise whose concept is applied to one no annotation of its gives, or a bare variable whose type leads with a hidden binder at an expected type stuck on one under an elimination, or a match that splits into cases at a goal holding one still to be given. (A lambda only needs the types of its parameters: the body, which may project any, can't be checked while one is unknown, and reads an annotated one at its annotation; its codomain may stay a metavariable.) Synthesizable forms wait for nothing: they have a turnaround of their own and must run eagerly so their solutions feed the result unification. A list literal is one of them: it is a list whatever it holds, and each element waits by itself.
+///
+/// Every form that parks itself as a checking problem is answered here by the predicate it parked under, since a retry asks this before it elaborates ([`retry_checking`]): a form this did not know would be elaborated, park itself again under a fresh placeholder and fill the one it had, which a drain reads as a solution landed, without end.
+pub fn waits_for(
+    context: &mut Context,
+    arg: &Lowered,
+    ty: &Term,
+    pinned: &BTreeSet<MetavarId>,
+) -> Result<Option<Wait>, Error> {
     let is_lambda = matches!(&**arg, Node::Core(Subterm::Func(_)));
     let is_tuple = tuple_literal(arg).is_some();
     // A numeral waits as they do, on its whole type and nothing else: it is realized at whatever that comes to.
@@ -549,20 +568,24 @@ pub fn blocked_on_metavar(
         &**arg,
         Node::Core(Subterm::Var(_)) | Node::Transient(Transient::Name(_) | Transient::Method(_))
     ) {
-        return waits_as_reference(context, arg, ty);
+        return Ok(waits_as_reference(context, arg, ty)?.then_some(Wait::Whole));
+    }
+    if let Node::Transient(Transient::Matrix(matrix)) = &**arg {
+        return Ok(waits_for_its_goal(context, matrix, ty)?.then_some(Wait::Whole));
     }
     if !is_lambda && !is_tuple && !is_numeral && !is_bang {
-        return Ok(false);
+        return Ok(None);
     }
     let reduced = reduce_with(context, ty)?;
     if stuck_on_metavar(context, &reduced) {
         // A tuple, a numeral, a `!` or a lambda whose whole expected type is stuck on an unsolved metavar — a bare one, or a reduction waiting on one.
-        return Ok(true);
+        return Ok(Some(Wait::Whole));
     }
     Ok(match &*reduced {
         Subterm::FuncType(expected) if is_lambda => {
             // A lambda that leaves unannotated a parameter whose expected type is stuck: its body may need that type's structure (to project the parameter), so postpone it until a sibling argument (e.g. `p : Parse(Bytes, A)`, or the fold's initial accumulator) gives it. An annotated one waits for nothing, its body reading it at the annotation, and neither does an implicit slot the lambda leaves out, which its body cannot name. A premise's concept says by what it is applied to which goals of the body it answers, so while that is open the lambda waits as well, but for what an annotation gives before the body is read ([`given_by_an_annotation`]). Every binder it writes is looked at, at the slot it fills — `(t, (acc, i)) => …` projects its second parameter — each slot opened under a fresh variable so a later domain's dependency on an earlier binder is a stuck reduction rather than a bound index.
             let mut domain_blocked = false;
+            let mut open_in_part = false;
             if let Node::Core(Subterm::Func(func)) = &**arg
                 && let Ok(fills) = align(&expected.plicities(), &func.plicities())
             {
@@ -581,6 +604,16 @@ pub fn blocked_on_metavar(
                         Some(_) if stuck_on_metavar(context, &reduced_domain) => {
                             domain_blocked = true;
                             break;
+                        }
+                        // Open in a part alone, `{A, Nat}` with `A` still to be given: the body may read that part, as a match's arms may.
+                        Some(_)
+                            if mark != Plicity::Witness
+                                && context.may_be_given(&zonk_solved_term_metas(
+                                    context,
+                                    &reduced_domain,
+                                )) =>
+                        {
+                            open_in_part = true;
                         }
                         // A member of the group being checked stands for a slot its group alone fills, which no part of the call solves.
                         _ if mark == Plicity::Witness => premised.extend(
@@ -602,13 +635,17 @@ pub fn blocked_on_metavar(
                 }
             }
             // ...or a lambda whose *codomain* still carries an unsolved metavar that the result type will pin: postpone until `expect(output, expected)` solves it, so the body is checked against the refined codomain. This is the `let !`-continuation case — `(x) => …` checked against `?dom => Parse(Bytes, ?B)`, where `?dom` is already pinned by the bind's action but `?B` (the bind's own result type) is solved only by the turnaround. `pinned` holds the metavars `expect` will address, and is empty where that turnaround would not ground `?B` but alias it, which the eager body must then ground instead.
-            domain_blocked
+            let waits = domain_blocked
                 || reduced
                     .metavars()
                     .iter()
-                    .any(|id| pinned.contains(id) && context.metavar_solution(*id).is_none())
+                    .any(|id| pinned.contains(id) && context.metavar_solution(*id).is_none());
+            match waits {
+                true => Some(Wait::Whole),
+                false => open_in_part.then_some(Wait::Part),
+            }
         }
-        _ => false,
+        _ => None,
     })
 }
 
@@ -653,7 +690,7 @@ impl Context<'_> {
         }
     }
 
-    /// Complete the awaiting term `term`, which has read its parts and met its expectation: retry what a solution woke, take one choice among the problems it awaits, and start again, until none is left to take. Each choice is taken only here, where nothing the term reads can inform it any more, so what the term is admitted at does not follow the order of its parts. Inside an oracle nothing parks, so nothing waits to be taken.
+    /// Complete the awaiting term `term`, which has read its parts and met its expectation: retry what a solution woke, take one choice among the problems it awaits, and start again, until none is left to take. Each choice is taken only here, where nothing the term reads can inform it any more, so what the term is admitted at does not follow the order of its parts, but between two matches that wait on one part nothing else gives, or two functions, of which the first written is read first. Inside an oracle nothing parks, so nothing waits to be taken.
     pub fn complete(&mut self, term: Option<AwaitId>) -> Result<(), Error> {
         if self.parked_len() == 0 || self.parking_suppressed() {
             return Ok(());
@@ -668,18 +705,50 @@ impl Context<'_> {
         }
     }
 
-    /// Take one choice among the problems `term` awaits, the first there is in the order they are taken in, each committing less than the next and able to decide it: a `use` slot's witness, then a literal's shape, then the numerals' default, then a lambda whose annotations state its whole type, then what the conversions parked apart would solve with spines held, and last a lambda with a domain left open, at the function type its expectation has come to or, where it has come to none, at the type its annotations and body state. A dictionary decides what a type beside it reduces to, a shape commits less than a default, a default less than a lambda's check at the type it states, and what holding spines would solve is an answer among several, taken after them. `taken` holds what was taken already — a metavariable shaped or defaulted, a lambda's placeholder — so a choice conversion could not commit is not offered again. Answers whether one was taken.
+    /// Take one choice among the problems `term` awaits, the first there is in the order they are taken in, each committing less than the next and able to decide it: a match whose goal nothing has completed, which is no choice but an argument still to be read, then a lambda whose parameters' types are open in a part alone, which needs none either, then a `use` slot's witness, then a literal's shape, then the numerals' default, then a lambda whose annotations state its whole type, then what the conversions parked apart would solve with spines held, and last a lambda with a domain left open, at the function type its expectation has come to or, where it has come to none, at the type its annotations and body state. A dictionary decides what a type beside it reduces to, a shape commits less than a default, a default less than a lambda's check at the type it states, and what holding spines would solve is an answer among several, taken after them. `taken` holds what was taken already — a metavariable shaped or defaulted, a lambda's placeholder — so a choice conversion could not commit is not offered again. Answers whether one was taken.
     fn take_choice(
         &mut self,
         term: Option<AwaitId>,
         taken: &mut BTreeSet<MetavarId>,
     ) -> Result<bool, Error> {
+        let (choices, links) = self.choices_awaited_by(term);
+        // A match ahead of every choice: it is an argument the term has yet to read, and what its arms say of the part of its goal left open is what the program wrote.
+        if let Some(choice) = choices
+            .iter()
+            .find(|choice| matches!(choice.waiting(), Some(Waiting::Match)))
+        {
+            self.leave_to_arms(&choice.expected.type_);
+            self.check_choice(choice)?;
+            return Ok(true);
+        }
+
+        // A lambda whose parameters' types are open in a part alone, ahead of every choice too: its body may be what gives that part, to a literal or a lambda beside it. One that waits for a parameter's type whole, or for a premise's, is not read until nothing else can give it.
+        for choice in &choices {
+            if !matches!(choice.waiting(), Some(Waiting::Lambda(_)))
+                || taken.contains(&choice.placeholder)
+            {
+                continue;
+            }
+            let wait = self.standing_on(&choice.frames, |context| {
+                waits_for(
+                    context,
+                    &choice.written,
+                    &choice.expected.type_,
+                    &BTreeSet::new(),
+                )
+            })?;
+            if wait == Some(Wait::Part) {
+                taken.insert(choice.placeholder);
+                self.check_choice(choice)?;
+                return Ok(true);
+            }
+        }
+
         // A `use` slot first: a dictionary decides what a method's type reduces to, and so what a literal beside it is read at.
         if self.answer_witnesses(term)? {
             return Ok(true);
         }
 
-        let (choices, links) = self.choices_awaited_by(term);
         if choices.is_empty() {
             return self.hold_awaited_spines(term);
         }
@@ -784,15 +853,7 @@ impl Context<'_> {
         });
         if let Some((_, _, choice)) = lambda {
             taken.insert(choice.placeholder);
-            if let Some(parked) = self.take_checking(choice.placeholder) {
-                let question = self.retried(&parked.work);
-                let checked = self.retrying(question, parked.flow, |context| {
-                    context.standing_on(&choice.frames, |context| {
-                        check_as(context, &choice.written, choice.expected.clone())
-                    })
-                })?;
-                self.fill_placeholder(choice.placeholder, checked);
-            }
+            self.check_choice(choice)?;
             return Ok(true);
         }
 
@@ -804,6 +865,22 @@ impl Context<'_> {
         }
 
         Ok(false)
+    }
+
+    /// Check the term of `choice` at its expectation as that has come to stand, standing on the frames it holds, and fill its placeholder. Out of the store while it is checked, as a literal is while it is shaped.
+    fn check_choice(&mut self, choice: &ParkedChoice) -> Result<(), Error> {
+        let Some(parked) = self.take_checking(choice.placeholder) else {
+            return Ok(());
+        };
+        let question = self.retried(&parked.work);
+        let checked = self.retrying(question, parked.flow, |context| {
+            context.standing_on(&choice.frames, |context| {
+                check_as(context, &choice.written, choice.expected.clone())
+            })
+        })?;
+        self.fill_placeholder(choice.placeholder, checked);
+
+        Ok(())
     }
 
     /// The last resort of the conversions `term` awaits: each asked again with spines held ([`hold_spines`]), so that two applications of one definition inside it agree by whatever that solves, one answer among those a definition that is not injective has, and an application of an unsolved metavariable met against a type former's node is imitated, one function among those it may stand for. Every such conversion first offers what it would solve, nothing committed, and two that give one metavariable two answers refuse the term, naming the metavariable and both; then each is held, and what is decided so leaves the store, the pairs it left undecided waiting in its place. So of two that disagree neither settles the call by having been parked first. Answers whether one was held.

@@ -139,6 +139,18 @@ impl<'s> Context<'s> {
         self.underway.attempt.solutions.awaits_any(term)
     }
 
+    /// [`Solutions::may_be_given`](super::Solutions::may_be_given).
+    pub(crate) fn may_be_given(&self, term: &Term) -> bool {
+        self.underway.attempt.solutions.may_be_given(term)
+    }
+
+    /// Leave what `goal` waits on to the arms of the match about to be read at it ([`Solutions::leave_to_arms`](super::Solutions::leave_to_arms)).
+    pub(crate) fn leave_to_arms(&mut self, goal: &Term) {
+        let solutions = &mut self.underway.attempt.solutions;
+        let open = solutions.unsolved_in([goal]);
+        solutions.leave_to_arms(open);
+    }
+
     /// Have the term being read await the unsolved metavariables of `term` that no standing term awaits ([`Solutions::adopt`](super::Solutions::adopt)).
     pub(crate) fn adopt(&mut self, term: &Term) {
         if term.has_metavar() {

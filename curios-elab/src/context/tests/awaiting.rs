@@ -7,7 +7,7 @@ use {
     curios_core::{
         Build, CalleeId, Free, Intrinsic, Mention, MetavarId, Nat, Term, WitnessOrigin, WitnessRole,
     },
-    curios_surface::{Lowered, LoweredNumLit, embed},
+    curios_surface::{Lowered, LoweredNumLit, Matrix, embed},
     std::collections::BTreeSet,
 };
 
@@ -206,7 +206,7 @@ fn a_problem_waits_on_what_its_metavariables_were_solved_to() {
     assert_eq!(context.wake_parked().len(), 1);
 }
 
-// A parked check's term states what waits in it for a choice, with the literal the choice works on: a tuple literal with a field, a numeral or a lambda. An empty tuple and a realized number wait for none.
+// A parked check's term states what waits in it for a choice, with the literal the choice works on: a tuple literal with a field, a numeral, a lambda or a match. An empty tuple and a realized number wait for none.
 #[test]
 fn a_parked_check_states_what_waits_for_its_choice() {
     let number = Term::intrinsic(Intrinsic::Nat(Nat::new(0usize)));
@@ -226,6 +226,13 @@ fn a_parked_check_states_what_waits_for_its_choice() {
     assert!(matches!(
         Waiting::of(&embed(&lambda)),
         Some(Waiting::Lambda(func)) if func.telescope.len() == 1
+    ));
+    assert!(matches!(
+        Waiting::of(&Lowered::matrix(Matrix {
+            head: embed(&number),
+            arms: Vec::new(),
+        })),
+        Some(Waiting::Match)
     ));
     assert!(
         Waiting::of(&embed(&Term::tuple(Vec::<Term>::new()))).is_none(),

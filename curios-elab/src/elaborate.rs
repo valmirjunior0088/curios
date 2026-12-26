@@ -30,6 +30,7 @@ pub use match_::open_payload;
 use match_::*;
 
 mod matrix;
+pub use matrix::waits_for_its_goal;
 use matrix::*;
 
 mod module;
@@ -316,6 +317,16 @@ fn elaborate_subterm(
             return elaborate_ascribed(context, ascribed, term, mode);
         }
         Node::Transient(Transient::Matrix(matrix)) => {
+            // An arm that met an open part of the goal would solve it at its own case, so the match waits for what may give that part.
+            if let Mode::Check(expected) = &mode
+                && waits_for_its_goal(context, matrix, &expected.type_)?
+            {
+                return match context.may_park() {
+                    true => park_checking(context, term, expected),
+                    false => Err(Error::would_wait()),
+                };
+            }
+
             return elaborate_matrix(context, matrix, term, mode);
         }
         Node::Transient(Transient::Hole(_) | Transient::Goal(_) | Transient::Sort(_)) => {

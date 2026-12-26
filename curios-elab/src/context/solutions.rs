@@ -50,6 +50,8 @@ pub struct MetaEntry {
     written: Option<Extent>,
     /// The occurrence another metavariable's candidate was offered at, where this one was born to stand in that candidate for one it held ([`Context::restrict_metavar`](super::Context::restrict_metavar)): what the report of an escape names in its place.
     stands_in_for: Option<Rc<Metavar>>,
+    /// Whether a match was read with the metavariable open in its goal, so that its arms are what decides it and no match waits for it again ([`Solutions::leave_to_arms`]).
+    left_to_arms: bool,
     /// Its place among the metavariables links hold together.
     held: Held,
 }
@@ -331,6 +333,8 @@ pub enum Waiting<'a> {
     Numeral(&'a LoweredNumLit),
     /// A lambda, which is checked: at the type its annotations state where every domain is written, and otherwise, after the spines, at the function type its expectation has come to or at the one its annotations and body state.
     Lambda(&'a Func<Lowered>),
+    /// A match that splits into cases, which is read at its goal as that has come to stand, its arms deciding what is open in it ([`waits_for_its_goal`](crate::waits_for_its_goal)).
+    Match,
 }
 
 impl<'a> Waiting<'a> {
@@ -344,6 +348,7 @@ impl<'a> Waiting<'a> {
         match &**term {
             Node::Transient(Transient::NumLit(literal)) => Some(Waiting::Numeral(literal)),
             Node::Core(Subterm::Func(func)) => Some(Waiting::Lambda(func)),
+            Node::Transient(Transient::Matrix(_)) => Some(Waiting::Match),
             _ => None,
         }
     }
@@ -449,6 +454,27 @@ impl Solutions {
                 .metavars()
                 .into_iter()
                 .any(|id| self.solution(id).is_none() && self.awaited(id).is_some())
+    }
+
+    /// Whether a match checked at `term` has something to wait for: a metavariable `term` mentions, unsolved, that a standing term awaits and what that term has yet to read may give. A recursive group's slot is none, since the group's end alone fills it, and nor is one left to a match's arms already ([`Solutions::leave_to_arms`]).
+    pub fn may_be_given(&self, term: &Term) -> bool {
+        term.has_metavar()
+            && term.metavars().into_iter().any(|id| {
+                self.entry(id).is_some_and(|entry| {
+                    entry.solution.is_none()
+                        && entry.kind != MetaKind::RecSlot
+                        && !entry.left_to_arms
+                }) && self.awaited(id).is_some()
+            })
+    }
+
+    /// Leave `ids` to the arms of a match about to be read with them open in its goal: the term that awaits them has read everything that could give them, so neither that match nor one in its arms waits for them again.
+    pub fn leave_to_arms(&mut self, ids: impl IntoIterator<Item = MetavarId>) {
+        for id in ids {
+            if let Some(Some(entry)) = self.entries.get_mut(id.0) {
+                entry.left_to_arms = true;
+            }
+        }
     }
 
     pub fn new() -> Self {
@@ -624,7 +650,7 @@ impl Solutions {
         }
     }
 
-    /// The parked checks `term` awaits that have a choice of their own, in the order they were parked, and beside them what each conversion `term` awaits watches: the links by which two of those checks wait on one type. `None` asks for what no standing term awaits, which is the item's.
+    /// The parked checks `term` awaits that have a choice of their own, in the order they were first set aside, which for two parts of one term is the order they are written in, and beside them what each conversion `term` awaits watches: the links by which two of those checks wait on one type. `None` asks for what no standing term awaits, which is the item's.
     pub fn choices_awaited_by(
         &self,
         term: Option<AwaitId>,
@@ -637,12 +663,14 @@ impl Solutions {
                 .filter(|id| self.solution(*id).is_none());
             self.outermost(unsolved) == term
         };
-        let choices = self
+        let mut choices = self
             .parked
             .problems()
             .filter(awaited)
             .filter_map(ParkedProblem::as_choice)
-            .collect();
+            .collect::<Vec<_>>();
+        // A check a solution woke and that waits on takes a new place in the store and keeps its placeholder, minted as it was first set aside: what a part between two of them gave decides nothing between the two.
+        choices.sort_by_key(|choice| choice.placeholder);
         let links = self
             .parked
             .problems()
@@ -809,6 +837,7 @@ impl Solutions {
             unreached: None,
             stands_in_for: None,
             written: None,
+            left_to_arms: false,
             held: Held::Head {
                 awaited: self.reading,
                 members: 1,
