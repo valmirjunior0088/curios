@@ -2,11 +2,11 @@
 
 **Adopted by the user on 2026-12-25, and one stage is left, not refined yet.** An `Io(A)` cannot fail and a `Try(E, A)` fails with an `E`. A test is a third kind of action beside them: an inductive of three cases, with a sequencing, a scope and a running of its own. Written over `Try`, it leaves `/std` one sequencing of what may fail, and what a check found is a failure as any other is.
 
-**Its next step is the user's answer** to the question under *Open*, which the form adopted does not settle: built as adopted, it lets the order of two lines decide whether a test is accepted.
+**Its next step is the user's answer** to the question under *Open*. Built as adopted, a test lets the order of two lines decide whether it is accepted, and one line taken out of it mends that.
 
 ## What is missing today
 
-- **`Test` does by itself what `Try` does already.** `Test(A)` (`curios-prelude-build/std/Test.crs`) is a success, a list of failed checks, or an `Io` of another test. `bind`, `step`, `gathered` and `finish` each walk the three cases, and `scope` runs its body to its end to hand a failure past the scope. The module is 113 lines, comments aside, and 66 where `Test` is a name for a `Try`.
+- **`Test` does by itself what `Try` does already.** `Test(A)` (`curios-prelude-build/std/Test.crs`) is a success, a list of failed checks, or an `Io` of another test. `bind`, `step`, `gathered` and `finish` each walk the three cases, and `scope` runs its body to its end to hand a failure past the scope. The module is 113 lines, comments aside, and 58 as *Open* recommends it.
 - **No type unfolds a test's sequencing**, its recursion on an `Io` not descending ([Sequencing and embedding state their laws](300-sequencing-and-embedding-state-their-laws.md)).
 
 ## What is known
@@ -40,26 +40,36 @@ Try/scope((_) => Monad/lift(act()))
 
 **Both come from an edge between two types of one head.** The edge that carries a `Try` whose failure can be shown into a test joins a `Try` to a `Try`, and no other edge of `/std` does. In the first program the region's failure is settled by unification before the edge is asked. In the second the edge is found by its key, and unifying its head with the goal solves what the goal left open (`instantiate`, `curios-elab/src/resolve.rs`).
 
+**Without that edge both are right.** Run on 2026-12-26 over `main`'s compiler, with `Test` that name, the edge taken out, and the function it called made public as `Test/of`:
+
+- The first program is refused in either order, and accepted in either order with `Test/of(File/open(..))!`. A file that is not there is one failed check.
+- The second is refused, wanting an edge from `Try(Io/Error)` to a `Try` whose failure is still open, with no word of a test. Its control runs.
+- `/std` checks whole and its 446 tests pass, none of them changed: the one use of the edge in `/std` is the body of `Test/try`.
+
 ## Open
 
-**How a test is written over `Try`.** Three ways, the third recommended:
+**How a test is written over `Try`.** Four ways, the first recommended:
 
 | Way | The first program | The second | What it costs |
 | --- | --- | --- | --- |
-| **A name, and `Test/scope` kept**, one line over `Try/scope` whose body is a `Test(A)` | mended for whoever writes `Test/scope`, and as it is under `Try/scope` | as it is | a second name for one function, whose only work is to state a type, and a rule to remember: in a test, that one |
-| **A name, and a rule of resolution**: a witness settles nothing its goal leaves open but through its own binders, and where its head states what the goal has open, the goal waits, as it does at an open key | as it is | refused as undetermined | the rule every witness is found by, read and measured over `/std`, for one edge |
-| **A type of its own over `Try(Failures, A)`**, its representation private | not met: `Test/scope` takes a body that is a test, and a check under `Try/scope` is refused in either order, no edge leaving a test | not met: the edge is keyed `Try` into `Test`, and there is none from a `Try` into a `Try` | `Test` keeps `pure`, `bind`, `scope`, a `Monad` witness and the edges from `Io` and from a `Try`, each a line over `Try`'s |
+| **The name, and no edge from a `Try` into a test** | mended: one answer in either order | mended | a word, `Test/of(..)`, at each action in a test that can fail, and an exception to the rule that such a type is never a plain name |
+| **A type of its own over `Try(Failures, A)`**, its representation private | not met: under `Test/scope` it is accepted in either order, under `Try/scope` refused in either order | not met | `Test` keeps `pure`, `bind`, `scope`, a `Monad` witness and the edges from `Io` and from a `Try`, each a line over `Try`'s, 85 lines in all: a second kind of failing action still |
+| **The name, the edge, and `Test/scope` kept**, one line over `Try/scope` whose body is a `Test(A)` | mended for whoever writes `Test/scope`, and as it is under `Try/scope` | as it is | a second name for one function, and a rule to remember: in a test, that one |
+| **The name, the edge, and a rule of resolution**: a witness settles nothing its goal leaves open but through its own binders, and where its head states what the goal has open, the goal waits, as it does at an open key | as it is | refused as undetermined | the rule every witness is found by, read and measured over `/std`, for one edge |
 
-- **Why the third.** Neither program is met today either, and for the same reason: `Test` is a head of its own. The third keeps that, and takes out what the stage is for, the second sequencing. Built as a structure over the stage before it on 2026-12-25, `/std` checks whole and the module is 85 lines, comments aside. The first program under `Try/scope` is refused in either order with one report, and accepted in either order under `Test/scope`; the second is refused, wanting an edge from a `Try` to a `Try`, with no word of a test. The first two together would be needed to mend both programs, and leave a test one failure among others, which a step of a region can choose.
-- **What it gives up.** `Try/pure` and `Try/scope` do not serve in a test, `Test/pure` and `Test/scope` do, as today. `Test` stays a monad-shaped type that is nominal, as `.claude/rules/curios.md` has them.
-- **A structure, as `/std` writes its other types over another**, `File`, `Uuid` and `Try` itself among them, and as `documentation/language.md` teaches a monad of one's own. The text form makes a test at a family it reads as an inductive, in three places which a structure changes: `test_read` (`curios-surface/src/core_text/item.rs`), `test_declared` (`curios-surface/src/spelling.rs`) and `Definition::test` (`curios-core/src/definitions.rs`). An inductive of one case would leave them alone, and say one case of what has none. The report of a program closed by a test compares heads, and needs nothing.
+- **Why the first.** The edge is the only one in `/std` that makes one failure another without a word, and both programs come of it. Without it a test is a `Try` and nothing beside it: `Try/pure`, `Try/bind` and `Try/scope` serve, and `Test` keeps what only a test has, its checks, `step`, `all`, `of` and `run`.
+- **What whoever writes a test notices.** `File/open(..)!` stands bare in a test today and is written `Test/of(File/open(..))!`. One word serves a whole region that fails alike, `Test/of(Try/scope(..))!`. Rust's tests write `?` or `unwrap()` at each such call, a test being free to answer a `Result` ([its reference](https://doc.rust-lang.org/reference/attributes/testing.html)), and Go's an `if err != nil` with a `t.Fatal` ([`testing`](https://pkg.go.dev/testing)).
+- **What the report has to say.** Where a `!` finds no edge, the advice beside it is given only where the region is no `Try` (`diagnose_embedding`, `curios-elab/src/resolve.rs`), and a test's region is one. So an author who forgets the word is told of two failures and of no way out; and where a scope opens a file first and checks after, the check is what is refused, the region's failure being the file's by then. Between two `Try`s the report names `Try/map_failure`, and where either fails as a test does, `Test/of`.
+- **`Test/try` goes.** `Test/try(thunk)` is `Test/of(thunk())!` and then the test it answers. `/std` never uses it.
+- **What it gives up.** A failed check is a failure as any other, so `Try/rescue` and `Try/outcome` can drop one, and `Try/both` stops at the first. What it found is still told by `Test/run` alone, and `Test/run` can drop one today.
+- **Where the compiler takes a test's type for an inductive**, it reads the name's declaration instead: `test_read` (`curios-surface/src/core_text/item.rs`), `test_declared` (`curios-surface/src/spelling.rs`) and `Definition::test` (`curios-core/src/definitions.rs`). A program closed by a test is told so by what its failure is, since a `Try` closes a program.
 
-**Leaving `Test` as it is** is open as well. Nothing a program does fails for it: what the stage buys is one sequencing where there are two, and a shorter module.
+**Leaving `Test` as it is** is open as well. Nothing a program does fails for it: what the stage buys is one kind of failing action where there are two, and a failed test that always holds a failure, which a comment promises today.
 
 ## Stages
 
-3. **A test is a `Try` beneath.** `Test(A)` in the way chosen, over `Try(Failures, A)`, `Failures` a first check that failed and the rest, private to its module and read by `Test/run`; `bind`, `step`, `all` and `run` over `Try`'s own. Check: `cargo curios test` reports the same failures, in the same words, over `/std`'s tests; a failing action under a `!` in a test still fails it with its error shown; the first program above is accepted in either order with `Test/scope`, and refused in either order with `Try/scope`; and the second is refused with no test named.
+3. **A test is a `Try`.** `Test(A)` names `Try(Test/Failures, A)`, `Failures` a first check that failed and the rest, its fields the module's own; `step`, `all` and `run` are written over `Try`'s functions; `Test/of` makes an action that can fail a part of a test; and `Test/pure`, `Test/bind`, `Test/scope`, `Test/try`, the `Monad` witness and the three edges go. With it, the three places of the compiler above, the report of a test that closes a program, and the advice of a missing edge between two `Try`s. Check: `cargo curios test` reports the same failures, in the same words, over `/std`'s tests; the first program above is refused in either order and accepted in either order with `Test/of`, and each refusal names `Test/of`; the second is refused with no test named; and a program closed by a test is told that it is one.
 
 ## Verification and retirement
 
-Verified by its stage's check. Retired once [the decision on tests](../../design/tooling/a-test-is-a-declared-description-and-a-proof-is-a-let.md) says what a test is written over, and why it is a type of its own.
+Verified by its stage's check. Retired once [the decision on tests](../../design/tooling/a-test-is-a-declared-description-and-a-proof-is-a-let.md) says that a test is a `Try`, why no edge leads into one, and what may drop a failed check; and once `.claude/rules/curios.md` states the exception.
