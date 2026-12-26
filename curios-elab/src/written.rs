@@ -201,6 +201,8 @@ impl Writing {
                 rebuilt(term, Subterm::FuncType(FuncType { telescope }))
             }
             Subterm::Func(Func { telescope }) => {
+                let named = named_by_its_body(context, telescope);
+                let telescope = named.as_ref().unwrap_or(telescope);
                 let telescope =
                     self.telescope(context, telescope, &mut |writing, context, body| {
                         writing.term(context, body)
@@ -1364,6 +1366,74 @@ impl Visitor<Term, Lowered> for Children<'_, '_> {
     fn leave_scope(&mut self, amount: usize) {
         self.depth -= amount;
     }
+}
+
+/// `telescope`, a function's, with each binder nobody named under the name of the parameter it stands at in what the body applies: `(A) => Fwd(Bool, A)` for the function an imitation builds of a `Fwd(S: Type, A: Type)` over a binder of its own. `None` where every binder has a name, and where the body applies no declaration.
+///
+/// A binder that stands inside an argument, or at none, is no parameter, and is left for the printer to name.
+fn named_by_its_body(context: &Context, telescope: &Telescope<Term>) -> Option<Telescope<Term>> {
+    if telescope.members().all(|(_, hint)| hint.is_some()) {
+        return None;
+    }
+    let hint = |(_, hint): (Plicity, Option<&'static str>)| hint;
+    let (parameters, arguments) = match &**telescope.terminal() {
+        Subterm::InductType(node) => {
+            let arity = context.induct_decl(&node.name)?.arity();
+
+            (
+                arity
+                    .members()
+                    .chain(arity.terminal().members())
+                    .map(hint)
+                    .collect::<Vec<_>>(),
+                node.params.iter().chain(&node.indices).collect::<Vec<_>>(),
+            )
+        }
+        Subterm::StructType(node) => (
+            context
+                .struct_decl(&node.name)?
+                .arity
+                .members()
+                .map(hint)
+                .collect(),
+            node.params.iter().collect(),
+        ),
+        Subterm::Apply(apply) => {
+            let Subterm::Instance(Instance { name, .. }) = &*apply.head else {
+                return None;
+            };
+            let Subterm::FuncType(FuncType { telescope }) = &**context.written_assumption(name)?
+            else {
+                return None;
+            };
+
+            (
+                telescope.members().map(hint).collect(),
+                apply.params().collect(),
+            )
+        }
+        _ => return None,
+    };
+
+    // Beneath as many one-binder scopes as the telescope is long, the first binder is the farthest.
+    let farthest = telescope.len() - 1;
+    let labels = telescope
+        .members()
+        .enumerate()
+        .map(|(binder, (_, hint))| {
+            hint.or_else(|| {
+                let stands = arguments.iter().position(|argument| {
+                    matches!(&***argument, Subterm::Var(var) if var.as_bound() == Some(farthest - binder))
+                })?;
+
+                *parameters.get(stands)?
+            })
+            // An empty label is none ([`Telescope::relabel`]).
+            .unwrap_or("")
+        })
+        .collect::<Vec<_>>();
+
+    Some(telescope.clone().relabel(&labels))
 }
 
 /// `head` as a program names it: each declaration it calls referenced as elaboration references one written there, at levels of its own, and not at the instance elaboration settled for it. `None` where a name it calls declares nothing here.

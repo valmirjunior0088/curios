@@ -509,7 +509,7 @@ fn a_missing_edge_reports_the_lift_witness() {
     );
 }
 
-/// A pair of monads spelled through a type alias is reported as written. Unification solves the monads reduced, and `Parse(Str, …)` reduces to its representation — `Of(Str, (input, offset) => Boundary(input, offset))` — so the report reads the monads the auto-lift site named instead: the region's type without its value slot, and the action's declared result the same way.
+/// A pair of monads spelled through a type alias is reported as written. Unification solves the monads reduced, and `Parse(Str, A)` reduces to its representation, `Of(Str, (input, offset) => Boundary(input, offset), A)`, so the report spells each by the type the `!` met: the region's as it is written and the action's as it is inferred, each as the function of its value it is.
 #[test]
 fn a_missing_edge_between_aliased_monads_reports_them_as_written() {
     let source = r#"
@@ -522,15 +522,16 @@ fn a_missing_edge_between_aliased_monads_reports_them_as_written() {
 
     let error = typecheck(source).expect_err("a byte action in a text region must refuse");
     assert!(
-        error.contains("wanted: `/std/ops/Monad/Lift(Parse(/std/Bytes), Parse(Str))`")
-            && error.contains(
-                "needed to sequence a `Parse(/std/Bytes)` action in this `Parse(Str)` region"
-            ),
+        error.contains(
+            "wanted: `/std/ops/Monad/Lift((A) => Parse(/std/Bytes, A), (A2) => Parse(Str, A2))`"
+        ) && error.contains(
+            "needed to sequence a `(A) => Parse(/std/Bytes, A)` action in this `(A) => Parse(Str, A)` region"
+        ),
         "expected the embedding report with the monads as written, got: {error}"
     );
 }
 
-/// The same report over a region whose input is a type parameter. `Parse(T)` is a definition applied in part, which reduction leaves as written: a function is opened at as many arguments as it binds, so the report's normalization meets no call to unfold.
+/// The same report over a region whose input is a type parameter, which the premise that makes it one is left out of, as a program leaves it.
 #[test]
 fn a_missing_edge_in_a_region_over_a_type_parameter_is_reported_as_written() {
     let source = r#"
@@ -545,10 +546,11 @@ fn a_missing_edge_in_a_region_over_a_type_parameter_is_reported_as_written() {
     let error =
         typecheck(source).expect_err("a byte action in a region over any input must refuse");
     assert!(
-        error.contains("wanted: `/std/ops/Monad/Lift(Parse(/std/Bytes), Parse(T))`")
-            && error.contains(
-                "needed to sequence a `Parse(/std/Bytes)` action in this `Parse(T)` region"
-            ),
+        error.contains(
+            "wanted: `/std/ops/Monad/Lift((A) => Parse(/std/Bytes, A), (A2) => Parse(T, A2))`"
+        ) && error.contains(
+            "needed to sequence a `(A) => Parse(/std/Bytes, A)` action in this `(A) => Parse(T, A)` region"
+        ),
         "expected the embedding report with the region as written, got: {error}"
     );
 }
@@ -670,9 +672,7 @@ fn a_try_sequenced_in_a_region_with_no_edge_for_it_is_told_what_is_written_inste
     .expect_err("a `Try` has no edge into `Io`");
 
     assert!(
-        error.contains(
-            "needed to sequence a `(x0) => Try(Io/Error, x0)` action in this `Io` region"
-        ),
+        error.contains("needed to sequence a `(A) => Try(Io/Error, A)` action in this `Io` region"),
         "expected the missing edge, got: {error}"
     );
     assert!(
@@ -1172,4 +1172,76 @@ fn an_action_whose_value_comes_first_lifts_by_its_own_monad() {
             && !refused.contains("Back(Nat,"),
         "expected the edge from a function over the first argument, got: {refused}"
     );
+}
+
+/// The monad a missing edge's report names is the function its witness is declared at, under the name the family gives the parameter the value stands at, wherever that is; and it is what a program writes there, so pasted where a type function is expected it is accepted.
+#[test]
+fn a_missing_edge_spells_its_monad_as_a_program_writes_it() {
+    for (former, parameters, declared, of, monad) in [
+        (
+            "Fwd",
+            "S: Type, A: Type",
+            "S, A",
+            "Bool, Nat",
+            "(A) => Fwd(Bool, A)",
+        ),
+        (
+            "Back",
+            "A: Type, S: Type",
+            "A, S",
+            "Nat, Bool",
+            "(A) => Back(A, Bool)",
+        ),
+    ] {
+        let program = |tail: &str| {
+            fill!(
+                r#"
+            use /std/{Nat, Bool, Io, print}
+            use /std/ops/{Monad}
+            struct ${former}(${parameters}): pub Type { A }
+            satisfy (@S: Type) -> Monad((A: Type) => ${former}(${declared})) {
+                pure(a) => ${former} { a },
+                bind(m, next) => ${former} { next(m.0).0 },
+            }
+            let tick() -> ${former}(${of}) => ${former} { 1 };
+            ${tail}
+            "#,
+                former,
+                parameters,
+                declared,
+                of,
+                tail
+            )
+        };
+
+        let refused = typecheck(&program(
+            "let entry() -> Io({}) => let n = tick()!; print(Nat/to_str(n)); entry()",
+        ))
+        .expect_err("no edge carries the action");
+        assert!(
+            refused.contains(&format!("wanted: `Monad/Lift({monad}, Io)`"))
+                && refused.contains(&format!(
+                    "needed to sequence a `{monad}` action in this `Io` region"
+                )),
+            "{former}: {refused}"
+        );
+
+        let pasted = format!("let pasted: (Type) -> Type = {monad}; print(\"ok\")");
+        assert_eq!(typecheck(&program(&pasted)), Ok(()), "{monad}");
+    }
+}
+
+/// So are the three an alias is spelled by, one of them over a parameter whose premise the reader stands under.
+#[test]
+fn a_monad_spelled_through_an_alias_pastes_back() {
+    let source = r#"
+        use /std/{Str, Parse}
+        use /std/Parse/{Input}
+        let text: (Type) -> Type = (A) => Parse(Str, A);
+        let bytes: (Type) -> Type = (A) => Parse(/std/Bytes, A);
+        let any(@T: Type, use Input(T)) -> (Type) -> Type => (A) => Parse(T, A);
+        /std/Io/pure(())
+        "#;
+
+    assert_eq!(typecheck(source), Ok(()));
 }

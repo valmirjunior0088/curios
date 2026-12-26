@@ -416,18 +416,15 @@ fn diagnose_embedding(
         .and_then(|extent| context.embedding_site(extent))
         .cloned();
     let sequenced = written.is_some();
-    let written_source = written
-        .as_ref()
-        .and_then(|site| declared_result(context, &site.action))
-        .and_then(|result| written_monad(&result));
-    let source = match written_source {
-        Some(source) => resolved_for_display(context, &source),
-        None => resolved_for_display(context, &source_whnf),
-    };
-    let target = match written.as_ref().and_then(|site| site.region.as_ref()) {
-        Some(region) => resolved_for_display(context, region),
-        None => resolved_for_display(context, &target_whnf),
-    };
+    let [source, target] = [
+        (written.as_ref().map(|site| &site.action), &source_whnf),
+        (written.as_ref().map(|site| &site.region), &target_whnf),
+    ]
+    .map(|(written, solved)| {
+        let monad = written.and_then(|written| written_monad(context, written, solved));
+
+        resolved_for_display(context, monad.as_ref().unwrap_or(solved))
+    });
     let written_goal = written.and_then(|_| match &*goal {
         Subterm::StructType(struct_type) => {
             let mut struct_type = struct_type.clone();
@@ -495,9 +492,9 @@ pub fn runner(context: &Context, own: &Term, wanted: &Term) -> Option<Box<Runner
     runs.then(|| runner_names(context))
 }
 
-/// `F(c̄, v)` as the monad it names, `F(c̄)`: an application of a name — at a universe instance or not — without its value slot, its explicit arguments alone, which is what a report shows of a monad. `None` unless `type_` applies a name.
-pub fn written_monad(type_: &Term) -> Option<Term> {
-    let Subterm::Apply(apply) = &**type_ else {
+/// `monad`, a function of its value ([`monad_of`]), as `written` spells it, a type of it that applies a name: `(A) => Parse(Str, A)` for `Parse(Str, Byte)`, whose reduct names what `Parse` is defined as. Which argument of the name is the value is `monad`'s to say: the one the name applied to a value there is `monad` at that value. `None` where `written` applies no name, a nominal type being spelled by its reduct already, and where no one argument is the value.
+fn written_monad(context: &mut Context, written: &Term, monad: &Term) -> Option<Term> {
+    let Subterm::Apply(apply) = &**written else {
         return None;
     };
     if !matches!(&*apply.head, Subterm::Var(var) if var.as_free().is_some())
@@ -505,16 +502,26 @@ pub fn written_monad(type_: &Term) -> Option<Term> {
     {
         return None;
     }
-    let mut explicit: Vec<Term> = apply
-        .params()
-        .zip(apply.plicities())
-        .filter(|(_, plicity)| matches!(plicity, Plicity::Explicit))
-        .map(|(argument, _)| argument.clone())
-        .collect();
-    explicit.pop()?;
-    Some(match explicit.is_empty() {
-        true => apply.head.clone(),
-        false => Term::apply(apply.head.clone(), explicit),
+
+    context.with_frame(|context| {
+        let binder = context.fresh(None);
+        context.assume(&binder, &Term::type_ground());
+        let value = Term::free_var(&binder);
+        let at_value = Term::apply(monad.clone(), [value.clone()]);
+
+        apply
+            .plicities()
+            .enumerate()
+            .filter(|(_, plicity)| *plicity == Plicity::Explicit)
+            .find_map(|(position, _)| {
+                let mut stated = apply.clone();
+                stated.arguments[position].term = value.clone();
+                let stated = Term::from(Subterm::Apply(stated));
+
+                matches!(probe_match(context, &stated, &at_value), Ok(Probe::Yes)).then(|| {
+                    Term::func_marked([(Plicity::Explicit, binder, Term::type_ground())], stated)
+                })
+            })
     })
 }
 
@@ -526,31 +533,6 @@ pub fn lowered_mention(head: &Lowered) -> Option<Mention> {
         | Node::Transient(Transient::Name(name)) => Some(Mention::Declaration(*name)),
         _ => None,
     }
-}
-
-/// The result `action`'s head declares, as written: the head is a name, its declared arrows are opened without reducing anything, and the result mentions none of their binders. `None` otherwise, and the report shows the monad unification solved. Error-path only, since opening the arrows mints binders.
-fn declared_result(context: &mut Context, action: &Lowered) -> Option<Term> {
-    let mut head = action;
-    while let Node::Core(Subterm::Apply(apply)) = &**head {
-        head = &apply.head;
-    }
-    let mut result = match lowered_mention(head)? {
-        Mention::Declaration(name) => context.written_assumption(&name)?,
-        Mention::Local(local) => context.assumption(&local)?,
-    }
-    .clone();
-    let mut binders = Vec::new();
-    while let Subterm::FuncType(func_type) = &*result {
-        let mut cursor = func_type.telescope.cursor();
-        while cursor.entry().is_some() {
-            binders.push(cursor.advance_fresh(|hint| context.fresh(hint)));
-        }
-        result = cursor.body().expect("a cursor past every entry");
-    }
-    binders
-        .iter()
-        .all(|binder| !result.mentions_free(binder))
-        .then_some(result)
 }
 
 /// The declared edges from `from` to `to` a report names, `open` saying whether a part of the two monads is unsettled: a chain of two or more as its hops ([`lift_chain`]), and one alone as the type its witness is declared at. `None` where no way leads there, and where the one edge is a declaration that did not elaborate, which its own report tells.

@@ -9,7 +9,7 @@ use {
         callee, check, check_as, check_is_sort, convert, differ, elaborate, equate, expect,
         expect_as, is_proof_in, may_be_lost, metavar_origins, metavar_spines, mismatch, monad_of,
         read_by_value, reduce_with, resolve_witness_goal, resolve_witness_goal_or, resolves,
-        states_a_type, stuck_on_metavar, written_monad, written_place, zonk_solved_term_metas,
+        states_a_type, stuck_on_metavar, written_place, zonk_solved_term_metas,
     },
     curios_common::{InfixOp, MethodForm, OperatorMethod, Plicity, Symbol},
     curios_core::{
@@ -869,18 +869,12 @@ fn lift_wrapped(context: &Context, action: &Lowered, fallback: Option<Extent>) -
     }
 }
 
-/// Record what an auto-lift names as written, for the report on a missing embedding — see [`EmbeddingSite`]. A region that applies no name records no spelling of its own, a nominal region, `Job(A)`, being spelled by its reduced form already, and the site is recorded all the same, for what it ran the action for.
-fn note_embedding_site(context: &mut Context, wrapped: &Lowered, action: &Lowered, region: &Term) {
+/// Record the types an auto-lift stands between, for the report on a missing embedding — see [`EmbeddingSite`].
+fn note_embedding_site(context: &mut Context, wrapped: &Lowered, site: EmbeddingSite) {
     let Some(extent) = wrapped.extent() else {
         return;
     };
-    context.note_embedding_site(
-        extent,
-        EmbeddingSite {
-            action: action.clone(),
-            region: written_monad(region),
-        },
-    );
+    context.note_embedding_site(extent, site);
 }
 
 /// `action`, whatever its form, in a region whose weak-head type is `region`, elaborated by itself once and embedded to stand in its place, wrapped in `Monad/lift` where it is an action of a monad ([`is_action`]) that is not the region's ([`monads_differ`]): `None` where the region's monad is not read ([`monad_of`]), and the action is checked in it as written. Nothing is rolled back but the comparison: the action is elaborated once whichever way it is decided.
@@ -894,13 +888,13 @@ fn elaborated_action(
     let Some(here) = monad_of(context, region, &Term::type_ground())? else {
         return Ok(None);
     };
-    let (elaborated, type_) = elaborate(context, action, Mode::Infer)?;
+    let (elaborated, written_action) = elaborate(context, action, Mode::Infer)?;
     let embedded = embed(&elaborated);
     let embedded = match action.extent().or(fallback) {
         Some(extent) => Lowered::placed(extent, embedded),
         None => embedded,
     };
-    let type_ = reduce_with(context, &type_)?;
+    let type_ = reduce_with(context, &written_action)?;
     // A value of no monad's type is embedded as written, so the bind names it as a value, never as a lift.
     let own = match is_action(context, &type_)? {
         true => monad_of(context, &type_, &Term::type_ground())?,
@@ -914,7 +908,11 @@ fn elaborated_action(
         return Ok(Some(embedded));
     }
     let wrapped = lift_wrapped(context, &embedded, fallback);
-    note_embedding_site(context, &wrapped, action, written_region);
+    let site = EmbeddingSite {
+        action: written_action,
+        region: written_region.clone(),
+    };
+    note_embedding_site(context, &wrapped, site);
     Ok(Some(wrapped))
 }
 

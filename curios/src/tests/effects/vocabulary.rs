@@ -165,7 +165,7 @@ fn a_state_region_cannot_perform_io() {
 
     let error = typecheck(source).expect_err("a State region must refuse Io");
     assert!(
-        error.contains("wanted: `/std/ops/Monad/Lift(/std/Io, (x0) => State(Nat, x0))`"),
+        error.contains("wanted: `/std/ops/Monad/Lift(/std/Io, (A) => State(Nat, A))`"),
         "expected the missing Io edge, got: {error}"
     );
 }

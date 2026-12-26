@@ -105,7 +105,7 @@ use {
         Bound, Build, DEFAULT_BUDGET, Declarations, DefinitionKind, Extent, Free, Global, Item,
         MetavarSpine, Nominal, Subterm, Term, UniverseContext, Universes, WrittenBinder,
     },
-    curios_surface::{Imports, Lowered, Mints},
+    curios_surface::{Imports, Mints},
     std::{collections::BTreeSet, mem, rc::Rc},
 };
 
@@ -177,11 +177,11 @@ pub struct Context<'s> {
     underway: Underway<'s>,
 }
 
-/// What an auto-lift site names as written: the action, and the region's monad — its type without the value slot, as a report shows a monad, where the region applies a name; a nominal region, `Job(A)`, is spelled by its reduced form already. A missing embedding is reported through these rather than through the monads unification solved, which are reduced and so spell a type alias by its representation: `Of(Str, (input, offset) => Boundary(input, offset))` where the program wrote `Parse(Str, …)`. The action's monad is read off its head's declaration only when a report asks, since reading it opens the declaration's arrows.
+/// The types an auto-lift stands between, as written: the action's, as it is inferred, and the region's. A missing embedding is reported through these rather than through the monads unification solved, which are reduced and so spell a type alias by its representation: `Of(Str, (input, offset) => Boundary(input, offset), A)` where the program wrote `Parse(Str, A)`. Which argument of each is the value is read only when a report asks, of the monad that was solved.
 #[derive(Debug, Clone)]
 pub struct EmbeddingSite {
-    pub action: Lowered,
-    pub region: Option<Term>,
+    pub action: Term,
+    pub region: Term,
 }
 
 impl<'s> Context<'s> {
