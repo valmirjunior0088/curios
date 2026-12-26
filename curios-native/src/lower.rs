@@ -5,7 +5,7 @@ use {
     },
     curios_abi::{
         AfterStatus, AnyCarrier, BytesCarrier, Carrier, ElemsCarrier, Encoded, F64Carrier, Handle,
-        HandleSlot, Held, HostOp, I32Carrier, I64Carrier, LongsCarrier, StdioCodes, Termination,
+        HandleSlot, Held, I32Carrier, I64Carrier, LongsCarrier, StdioCodes, Termination,
         WireOperand, WireReply, WireType, WordsCarrier,
     },
     std::{any::Any, slice, sync::Arc},
@@ -243,11 +243,10 @@ impl Reply for Termination {
     }
 }
 
-/// The wasm values the host's `reply` to a call of the row `op` crosses as.
+/// The wasm values the host's `reply` to a call of a row crosses as.
 ///
 /// A reply's values are of its row's types, which is what makes them values of the row's wire types. The guest reads them unchecked, and nothing here holds them to more than their types: what a row promises beyond that is its host's to keep, and the hosts' own tests' to hold.
 pub fn replied<R: WireReply<Values: Lower>>(
-    op: HostOp,
     reply: R,
     caller: &mut Caller<'_, Guest>,
 ) -> Result<<R::Values as Lower>::Crossed, wasmtime::Error> {
@@ -259,11 +258,8 @@ pub fn replied<R: WireReply<Values: Lower>>(
 
             values.lower(caller)
         }
-        // A host that could not answer a row with no failure lane refuses the call, naming why.
-        Encoded::Refused(sentence) => Err(raised(
-            "host failure",
-            format_args!("{}: {sentence}", op.declared()),
-        )),
+        // A host that could not answer a row with no failure lane refuses the call, saying why. The row is not named: it is a private declaration of the library's, which whoever runs the program never wrote, and the host's sentence says what it could not do.
+        Encoded::Refused(sentence) => Err(raised("host failure", sentence)),
     }
 }
 

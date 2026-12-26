@@ -3,7 +3,7 @@
 use {
     super::test_support::*,
     crate::test_support::*,
-    curios_abi::{Failure, HostOp, StatusCodes},
+    curios_abi::{Failure, Handle, HostFront, HostOp, Refusal, Settled, StatusCodes},
     curios_native::{ForeignBindings, test_support::*},
 };
 
@@ -111,6 +111,62 @@ fn a_write_the_host_answers_would_block_is_handed_on_by_a_flush() {
     );
 
     assert_eq!(code, Ok(0));
+}
+
+/// A host with no randomness to give, and with no answer filed under any handle; every other row is answered as the mock host behind it answers.
+struct Refusing(MockHost);
+
+impl HostFront for Refusing {
+    type Behind = MockHost;
+
+    fn behind(&self) -> &MockHost {
+        &self.0
+    }
+
+    fn rand_word(&self) -> Result<u64, Refusal> {
+        Err(Refusal("the system gave no randomness".to_string()))
+    }
+
+    fn settled(&self, _h: Handle) -> Result<Option<Settled>, Refusal> {
+        Err(Refusal("no answer is filed under the handle".to_string()))
+    }
+}
+
+/// How the program whose entry is `body` was stopped under [`Refusing`].
+fn stopped(body: &str) -> String {
+    let source = format!("let entry() -> /std/Io({{}}) =>\n{body};\nentry()");
+
+    compile(&source)
+        .expect("the program compiles")
+        .run(
+            Refusing(MockHost::builder().build().0),
+            ForeignBindings::empty(),
+        )
+        .expect_err("the host refuses the call")
+        .to_string()
+}
+
+/// A host that cannot answer a row with no failure to report stops the program saying why, and names no row: the row is a private declaration of the library's.
+#[test]
+fn a_row_the_host_cannot_answer_stops_the_program_in_the_host_s_words() {
+    assert_eq!(
+        stopped("let _ = /std/rand/bytes(8)!; /std/Io/pure(())"),
+        "host failure: the system gave no randomness"
+    );
+}
+
+/// A call that asks again for an answer its host holds under no handle is stopped as a defect of Curios's own, which says where to report it: the token it hands over is the one its own filing answered, so neither the program nor the machine brings it about.
+#[test]
+fn an_answer_the_host_no_longer_holds_is_a_defect_and_no_failure_of_the_machine() {
+    let refusal = stopped(
+        r#"let _ = /std/Io/Try/run(/std/Io/Try/scope((s) => let _ = /std/tcp/Socket/connect(s, "example.com", /std/tcp/Port/of_nat(80))!; /std/Io/Try/pure(())))!; /std/Io/pure(())"#,
+    );
+
+    assert!(
+        refusal.starts_with("runtime refusal: ")
+            && refusal.contains(": no answer is filed under the handle; a bug in Curios: "),
+        "{refusal}"
+    );
 }
 
 /// A description that is never performed makes no call.

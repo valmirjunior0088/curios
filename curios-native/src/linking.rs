@@ -7,7 +7,7 @@
 use {
     super::{
         Crosses, ExitTrap, Guest, HOST_CALL, Lift, Lower, Reference, WasmValue, bool_of, handle_of,
-        handle_ref, host_func_type, raised, raised_defect,
+        handle_ref, host_func_type, raised_defect,
     },
     curios_abi::{
         Answer, AnyCarrier, ForeignFunction, HostOps, I32Carrier, LANE_IN, Namespace, Refusal,
@@ -266,7 +266,8 @@ pub fn came(
         (Some(pending), false) => match host.settled(pending) {
             Ok(Some(settled)) => Ok(Some(Came::Settled(settled))),
             Ok(None) => Ok(Some(Came::Fillers(token))),
-            Err(Refusal(why)) => Err(raised("host failure", format_args!("{name}: {why}"))),
+            // A call asks again only with the token its own filing answered, so a host that holds no answer under it is a defect and no failure of the machine's.
+            Err(Refusal(why)) => Err(raised_defect(format_args!("{name}: {why}"))),
         },
         (pending, true) => {
             if let Some(pending) = pending {

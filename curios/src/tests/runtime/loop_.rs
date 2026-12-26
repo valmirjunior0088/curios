@@ -475,9 +475,10 @@ fn a_live_set_past_the_heap_it_was_given_stops_on_the_engines_refusal() {
         .expect_err("a live set past the heap cannot be held")
         .to_string();
 
-    assert!(
-        refusal.starts_with("heap exhausted: "),
-        "the program must stop on the engine's refusal to grow its heap: {refusal}"
+    assert_eq!(
+        refusal,
+        "heap exhausted: the program holds more at once than the 32 MiB its heap has for it, or than the machine would give it",
+        "half of the heap the program was given is what it holds"
     );
 }
 

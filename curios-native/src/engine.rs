@@ -532,7 +532,7 @@ impl Answers {
                     let operands = profile!(HOST_LIFT => Li::lift(caller, operands))?;
                     match profile!(HOST_ANSWER => f(operands).answered()) {
                         Answered::Now(reply) => {
-                            profile!(HOST_LOWER => replied(op, reply, caller)).map(Asked::Now)
+                            profile!(HOST_LOWER => replied(reply, caller)).map(Asked::Now)
                         }
                         Answered::Later(later) => Ok(Asked::Later(filed(later))),
                     }
@@ -540,7 +540,7 @@ impl Answers {
                 move |caller, settled| {
                     let reply = taken::<Ro::Reply>(settled)?;
 
-                    profile!(HOST_LOWER => replied(op, reply, caller))
+                    profile!(HOST_LOWER => replied(reply, caller))
                 },
             ),
         );
@@ -1091,7 +1091,7 @@ fn entered(
             ))
         })?
         .instantiate(&mut store)
-        .map_err(|error| stopped(&error))?;
+        .map_err(|error| stopped(&error, heap))?;
 
     let entry = instance
         .get_func(&mut store, ENTRY)
@@ -1112,21 +1112,24 @@ fn entered(
         }),
         Err(error) => match error.downcast_ref::<ExitTrap>() {
             Some(ExitTrap(code)) => Ok(Finished::Exited(*code)),
-            None => Err(stopped(&error)),
+            None => Err(stopped(&error, heap)),
         },
     }
 }
 
-/// The stop of a program that asks for more than its heap may hold, whichever of the two refused it: the heap, or the size of one allocation.
-fn heap_exhausted() -> Stop {
+/// The stop of a program that asks to hold more at once than it can have, its heap bounded at `heap` bytes: whichever refused it, that bound, the machine, which would not grow the heap so far, or the size of one allocation. The engine answers the first two alike, so the sentence says both. What it counts is the half of the heap a program holds its values in ([`GUEST_HEAP`]).
+fn heap_exhausted(heap: usize) -> Stop {
     Stop::of(
         "heap exhausted",
-        "the program holds more at once than its heap may grow to",
+        format_args!(
+            "the program holds more at once than the {} MiB its heap has for it, or than the machine would give it",
+            heap / 2 / (1 << 20)
+        ),
     )
 }
 
-/// How `error` stopped the run, read off the root of the engine's chain: the program's own refusal, a stop a host operation raised, or the engine's trap, each said under the tag of its kind. The engine's display of a trap is its frames, which are the machine's and say nothing of the program.
-fn stopped(error: &wasmtime::Error) -> Stop {
+/// How `error` stopped a run whose heap is bounded at `heap` bytes, read off the root of the engine's chain: the program's own refusal, a stop a host operation raised, or the engine's trap, each said under the tag of its kind. The engine's display of a trap is its frames, which are the machine's and say nothing of the program.
+fn stopped(error: &wasmtime::Error, heap: usize) -> Stop {
     if let Some(PanicTrap(message)) = error.downcast_ref::<PanicTrap>() {
         return Stop::of("panic", String::from_utf8_lossy(message));
     }
@@ -1134,12 +1137,12 @@ fn stopped(error: &wasmtime::Error) -> Stop {
         return stop.clone();
     }
     if error.downcast_ref::<GcHeapOutOfMemory<()>>().is_some() {
-        return heap_exhausted();
+        return heap_exhausted(heap);
     }
 
     match error.downcast_ref::<Trap>() {
         // An array past what one allocation may hold is past what the heap may, refused by its size before the heap is asked.
-        Some(Trap::AllocationTooLarge) => heap_exhausted(),
+        Some(Trap::AllocationTooLarge) => heap_exhausted(heap),
         Some(Trap::StackOverflow) => Stop::of(
             "stack exhausted",
             "the program's calls nested deeper than its stack holds",
