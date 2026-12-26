@@ -298,7 +298,7 @@ pub let answer(s: Server, scheme: Url/Scheme, handler: Handler) -> (Socket) -> I
             end
         end;
 
---- Every connection to `host` at `port` answered by `handler` as `answer` answers one, in the clear: one request per connection in a branch of its own, `s.connections` of them at once. The answer is why the serving stopped, and when it does, as `Listener/serve` says. A slow request holds up no other connection. Nor does one that fails, which is reported nowhere, as `answer` says.
+--- Every connection to `host` at `port`, bound as `Listener/listen` binds it, answered by `handler` as `answer` answers one, in the clear: one request per connection in a branch of its own, `s.connections` of them at once. The answer is why the serving stopped, and when it does, as `Listener/serve` says. A slow request holds up no other connection. Nor does one that fails, which is reported nowhere, as `answer` says.
 pub let serve(s: Server, host: Str, port: Port, handler: Handler) -> Io(Io/Error) =>
     Listener/serve(host, port, s.connections, @s.positive, answer(s, Url/Scheme/http(), handler));
 
