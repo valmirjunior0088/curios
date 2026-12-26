@@ -275,7 +275,6 @@ impl TestSubject {
             modules: compiled.modules,
             unmatched: compiled.unmatched,
             built,
-            reused: false,
         };
 
         if let Some((verdicts, program)) = verdicts.zip(program.as_ref()) {
@@ -358,7 +357,6 @@ pub struct Tested<P> {
     modules: Vec<TestModule>,
     unmatched: Vec<Qualifier>,
     built: Option<(P, ForeignStore)>,
-    reused: bool,
 }
 
 impl<P> Tested<P> {
@@ -388,11 +386,6 @@ impl<P> Tested<P> {
                 .map(|test| &test.path)
                 .chain(&module.skipped)
         })
-    }
-
-    /// Whether the program was taken from the cabinet rather than compiled.
-    pub fn reused(&self) -> bool {
-        self.reused
     }
 }
 
@@ -565,6 +558,5 @@ fn decode<P: TargetPayload>(
         modules,
         unmatched: payload.unmatched.into_iter().map(Qualifier::from).collect(),
         built: payload.payload.map(|bytes| (P::filed(bytes), foreigns)),
-        reused: true,
     })
 }

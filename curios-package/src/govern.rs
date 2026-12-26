@@ -84,20 +84,6 @@ impl Governing {
         }
     }
 
-    /// What governs an invocation started where the process is standing, filing into the cabinet `cabinet` names or the root's own.
-    ///
-    /// The working directory is read here rather than by each caller, because "where the invocation started" is this lookup's own input and every caller would otherwise spell the same two lines to supply it.
-    pub fn here(manifest: Option<&Path>, cabinet: Option<&Path>) -> Result<Self, Box<Report>> {
-        let directory = std::env::current_dir().map_err(|error| {
-            Refused::of("unreadable directory")
-                .stating("the working directory could not be read")
-                .stating(OsError(&error))
-                .about_named("the working directory")
-        })?;
-
-        Self::found(manifest, &directory, cabinet)
-    }
-
     /// What governs an invocation started in `directory`: the package whose manifest is nearest, at `directory` or above it, filing into the cabinet `cabinet` names or the root's own.
     pub fn of(directory: &Path, cabinet: Option<&Path>) -> Result<Self, Box<Report>> {
         let directory = directory

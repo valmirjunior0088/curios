@@ -82,11 +82,6 @@ impl Rung {
             Rung::Part(PartRung::Wasm) => "wasm",
         }
     }
-
-    /// The rung named `name`, where one is.
-    pub fn named(name: &str) -> Option<Self> {
-        Self::ALL.into_iter().find(|rung| rung.name() == name)
-    }
 }
 
 impl UnitRung {

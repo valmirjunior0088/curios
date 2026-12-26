@@ -759,16 +759,6 @@ pub enum Elements<D: Dialect = Program> {
 }
 
 impl<D: Dialect> Elements<D> {
-    /// Every element, in the order the run writes them.
-    pub fn elements(&self) -> impl Iterator<Item = &Nested<D>> {
-        let (first, then) = match self {
-            Elements::Closed(elements) => (None, elements.as_slice()),
-            Elements::Open { first, then, .. } => (Some(first), then.as_slice()),
-        };
-
-        first.into_iter().chain(then)
-    }
-
     /// `[head, ..tail]`, a slot for each: the run a case split's cons arm is written as.
     pub fn cons(head: Slot<D>, tail: Slot<D>) -> Self {
         Elements::Open {
@@ -1175,14 +1165,6 @@ impl StrLit {
             value: value.into(),
             block: true,
             written: Written::default(),
-        }
-    }
-
-    /// The literal, as the text it was written as.
-    pub fn written(self, text: &str) -> Self {
-        Self {
-            written: Written::new(text),
-            ..self
         }
     }
 }

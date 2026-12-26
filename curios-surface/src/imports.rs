@@ -178,11 +178,6 @@ impl Imports {
         self.bodies.iter().flat_map(|(_, body)| body.iter())
     }
 
-    /// Every module body that holds an import.
-    pub fn bodies(&self) -> impl Iterator<Item = &Qualifier> {
-        self.bodies.iter().map(|(body, _)| body)
-    }
-
     /// The digest of each body's imports and of each module's offer, in the order a unit names them: each body's by the body, then each module's by the module. The one each was restored with or first filed under, and its blob's otherwise.
     pub fn digests(&self) -> Result<Vec<Digest>, String> {
         let bodies = self.bodies.iter().map(|(body, held)| {
@@ -319,13 +314,6 @@ impl Imports {
     /// Where `owner` was written, where it was recorded.
     pub fn scoped(&self, owner: &Global) -> Option<InScope> {
         self.by_item.get(owner).copied()
-    }
-
-    /// Record where `owner` was written under `renamed` instead.
-    pub fn rename(&mut self, owner: &Global, renamed: Global) {
-        if let Some(in_scope) = self.by_item.remove(owner) {
-            self.by_item.insert(renamed, in_scope);
-        }
     }
 
     /// Forget where `owner` was written.

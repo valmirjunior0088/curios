@@ -262,9 +262,7 @@ impl<'a> Standing<'a> {
 pub struct Established<'a> {
     /// The units already elaborated, in dependency order, and last, where a unit is compiled over one, the baseline whose declarations it keeps. Empty for a from-scratch elaboration, where the unit defines every name it mentions.
     units: Vec<Standing<'a>>,
-    /// The units in scope, in dependency order: never the baseline, which is the unit being compiled.
-    modules: Vec<&'a Definitions>,
-    /// The prefixes each unit in scope claims, in the order of `modules`: what a privilege question is answered out of.
+    /// The prefixes each unit in scope claims, in dependency order: what a privilege question is answered out of. Never the baseline's, which is the unit being compiled.
     mounts: Vec<&'a [Mount]>,
     /// Whether any unit in scope is other than the one the baseline was compiled after.
     moved: bool,
@@ -299,10 +297,6 @@ impl<'a> Established<'a> {
                     fixed: false,
                 })
                 .collect(),
-            modules: modules
-                .iter()
-                .map(|(definitions, ..)| *definitions)
-                .collect(),
             mounts: modules.iter().map(|(_, mounts, _)| *mounts).collect(),
             moved: false,
             published: Sharing::new(),
@@ -325,7 +319,6 @@ impl<'a> Established<'a> {
                     fixed: false,
                 })
                 .collect(),
-            modules: units.iter().map(|unit| unit.definitions).collect(),
             mounts: units.iter().map(|unit| unit.mounts).collect(),
             moved: false,
             published: Sharing::new(),
@@ -404,11 +397,6 @@ impl<'a> Established<'a> {
                 unit.keep(name);
             }
         }
-    }
-
-    /// The modules in scope, in dependency order.
-    pub fn definitions(&self) -> &[&'a Definitions] {
-        &self.modules
     }
 
     /// The prefixes each unit in scope claims, in dependency order.

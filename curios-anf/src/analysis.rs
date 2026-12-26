@@ -147,12 +147,7 @@ impl Analysis {
             .unwrap_or_else(|| panic!("{function} was not live where it was analysed"))
     }
 
-    /// The strongly connected components of the reference graph, each sorted, in deterministic condensation (reverse topological) order.
-    pub fn components(&self) -> &[Vec<FunctionId>] {
-        &self.components
-    }
-
-    /// The index into [`components`](Self::components) of the component a function belongs to.
+    /// Which strongly connected component of the reference graph a function belongs to, by its place in their deterministic condensation (reverse topological) order.
     pub fn component_of(&self, function: FunctionId) -> Option<usize> {
         self.component_of.get(&function).copied()
     }

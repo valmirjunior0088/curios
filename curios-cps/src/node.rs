@@ -1,7 +1,7 @@
 //! What the graph is made of: the identities, the operands, and the nodes that bind a value or transfer control.
 
 use {
-    super::{Intrinsic, Module, Repr, WindowFamily},
+    super::{Intrinsic, Module, WindowFamily},
     curios_abi::ForeignFunction,
     curios_common::{Lineage, id},
     curios_num::{Binary, Floating, Integer, Natural},
@@ -360,18 +360,6 @@ pub struct IntrinsicBinding {
     pub next: NodeId,
 }
 
-impl IntrinsicBinding {
-    /// The node, built from these parts.
-    pub fn into_node(self) -> Node {
-        Node::LetIntrinsic {
-            result: self.result,
-            op: self.op,
-            args: self.args,
-            next: self.next,
-        }
-    }
-}
-
 /// A `Switch`, as the check that found it read its node: what it dispatches on, its cases and its default, read as [`KnownCall`] is.
 #[derive(Debug, Clone)]
 pub struct Switch {
@@ -515,16 +503,6 @@ impl BinderShape {
 pub enum Register {
     Word,
     Float,
-}
-
-impl Register {
-    /// The carrier this register holds.
-    pub fn repr(self) -> Repr {
-        match self {
-            Self::Word => Repr::Nat,
-            Self::Float => Repr::Flt,
-        }
-    }
 }
 
 #[derive(Debug, Clone)]
