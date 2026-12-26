@@ -32,7 +32,7 @@ use decode::*;
 
 mod deliver;
 use deliver::*;
-pub use deliver::{Delivering, Probe};
+pub use deliver::{Delivering, Probe, staged};
 
 mod format;
 pub use format::FormatSettings;

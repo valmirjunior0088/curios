@@ -557,6 +557,7 @@ fn fetch(
         &acquisition.snapshot.rev,
         &acquisition.written,
         |delivered| accept(delivered, acquisition),
+        |_| {},
         |delivering| {
             if matches!(delivering, Delivering::Arrived) {
                 arrived();

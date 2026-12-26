@@ -121,7 +121,7 @@ impl Cabinet {
 
     /// Where a delivery is staged while the digest that will name it is still being computed, before what it brought is renamed onto that digest.
     ///
-    /// Every delivery stages here, `curate`'s and `pin`'s alike, since none has its digest until it has hashed what arrived; `what` names the one claim, the process's id and a count, which the delivery makes by creating the directory.
+    /// Every delivery stages here, `curate`'s and `pin`'s alike, since none has its digest until it has hashed what arrived, and a collection holds here what it takes out of its place until it has read the manifests again; `what` names the one claim, the process's id and a count, made by creating the directory ([`staged`](crate::staged)).
     ///
     /// In the cabinet beside the families, so the rename onto a digest is within one filesystem wherever the cabinet stands. What it brings is filed rather than hashed and thrown away, save what `curate` refuses by its pin, which goes with the staging: the bytes that were just fetched are the bytes the next command wants, and filing them is sound because the digest is computed *from* the delivery, so the entry it is renamed onto holds bytes that hash to its own name by construction. A tree and a module are hashed again wherever they are read ([`Cabinet::tree`], [`Cabinet::module`]), since an entry may be edited after it is filed.
     pub fn staging(&self, what: &str) -> PathBuf {

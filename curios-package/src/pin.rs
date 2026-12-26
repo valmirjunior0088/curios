@@ -18,7 +18,7 @@ use {
         rewrite_whole,
     },
     std::{
-        io,
+        fs, io,
         path::{Path, PathBuf},
     },
     toml_edit::{DocumentMut, InlineTable, Item, Table, TableLike, Value},
@@ -205,11 +205,23 @@ impl Change {
     pub fn is_empty(&self) -> bool {
         self.set.is_empty() && self.cleared.is_empty() && !self.new
     }
+
+    /// Take in what a second pin of the same row set, so that the two are told as the one change they come to: a revision that moved between the two is pinned to another hash.
+    fn followed(&mut self, again: Self) {
+        for (key, said, value) in again.set {
+            match self.set.iter_mut().find(|(set, ..)| *set == key) {
+                Some((_, _, set)) => *set = value,
+                None => self.set.push((key, said, value)),
+            }
+        }
+    }
 }
 
 /// Write what `repoint` says the row `name` should state, answering what changed, `told` of the delivery it fetches where it fetches one and of the module it describes, fetched or carried, before anything is written.
 ///
 /// **Nothing is written when nothing differs**, so pinning a row to what it already says is a no-op that reports one, and `check` turns the whole thing into a question — the delivery still happens, because what a row *should* say cannot be known without it, and only the write is withheld.
+///
+/// **What a pin fetched stands once it ends.** It is filed before the row is written, so no reader meets a row whose tree is not there yet, and a collection that reads the manifest between the two takes it for something nothing pins. So the pin looks again once its row is written: a collection that moves it later than that reads the row, and puts it back (`curios-verdict`'s `collect_project`), and what one moved earlier is gone by now, and is pinned again.
 ///
 /// **What is held to the manifest's rules is the manifest as the pin leaves it**, read before it is written: a pin repairs a row the manifest could not be read with — a `hash` it lacks, a table it names no file in — and never writes one that no command could read.
 pub fn pin(
@@ -337,10 +349,27 @@ fn pin_within(
             .about_path(&pinning.manifest)
     })?;
 
-    Ok(Pinned {
+    let mut pinned = Pinned {
         wrote: true,
         ..pinned
-    })
+    };
+    if settled
+        .filed
+        .is_some_and(|filed| fs::symlink_metadata(filed).is_err())
+    {
+        let again = pin_within(pinning, subject, name, &Repoint::Refresh, false, told).map_err(
+            |refusal| {
+                Box::new(
+                    refusal
+                        .stating("the row is written, and what was fetched for it was taken away before that, by a command that had read the manifest without it")
+                        .trying("curios curate"),
+                )
+            },
+        )?;
+        pinned.change.followed(again.change);
+    }
+
+    Ok(pinned)
 }
 
 /// Refuse a write that changed anything but the row it was asked about: the crate's own defect, refused rather than raised since nothing was written and the manifest stands as it was.
@@ -457,11 +486,11 @@ fn carried_path(path: &Path, name: &str) -> Result<String, Refused> {
     }
 }
 
-/// The package at `directory`, read for the name it declares for itself and for the rows it states.
+/// The package `manifest` is of, the one at `directory`, for the name it declares for itself and for the rows it states.
 ///
 /// What makes a dependency's positional name checkable at all: a `[dependencies]` key is the package's mount prefix and the only way anything refers to it, so it is the dependency's to declare and the user's only to state. Reading it here means a disagreement is refused before a row is written, rather than by the resolver once one has been.
-fn declares(directory: &Path, written: &Row) -> Result<Package, Box<Report>> {
-    match Manifest::from_path(&directory.join(MANIFEST))? {
+fn declares(manifest: Manifest, directory: &Path, written: &Row) -> Result<Package, Box<Report>> {
+    match manifest {
         Manifest::Package(package) => Ok(package),
         Manifest::Umbrella(_) => Err(written.refuse(
             Refused::of("not a package")
@@ -508,6 +537,8 @@ fn present(document: &DocumentMut, subject: Subject, name: &str) -> bool {
 struct Settled {
     fields: Vec<(String, String)>,
     cleared: Vec<&'static str>,
+    /// Where what was fetched is filed, where the row is of something fetched.
+    filed: Option<PathBuf>,
 }
 
 /// What a foreign provider's table of its target is to say.
@@ -547,6 +578,7 @@ fn settled_foreign(
                     ("hash".to_string(), hash.to_string()),
                 ],
                 cleared: vec!["url"],
+                filed: None,
             })
         };
 
@@ -570,6 +602,7 @@ fn settled_foreign(
                 ("hash".to_string(), hash.to_string()),
             ],
             cleared: vec!["path"],
+            filed: Some(cabinet.foreign(&hash)),
         })
     };
 
@@ -643,8 +676,18 @@ fn settled_dependency(
                     "a package on this machine with no revision to pin is named by `--path`",
                 ))
             })?;
-        let hash = deliver_tree(cabinet, &address, rev, written, |_| Ok(()), &mut *told)?;
-        let package = declares(&cabinet.source(&hash), written)
+        let (hash, manifest) = deliver_tree(
+            cabinet,
+            &address,
+            rev,
+            written,
+            |_| Ok(()),
+            |tree| read_text(&tree.join(MANIFEST)),
+            &mut *told,
+        )?;
+        let filed = cabinet.source(&hash);
+        let package = Manifest::of_text(&filed.join(MANIFEST), manifest)
+            .and_then(|manifest| declares(manifest, &filed, written))
             .map_err(|refusal| Box::new(refusal.stating(published(name))))?;
         agreed(&package.name, &format!("{address} at {rev}"))?;
         // What the walks of the graph will refuse of the package, refused before its pin is written: a row it states that its hash does not cover.
@@ -660,6 +703,7 @@ fn settled_dependency(
                 ("hash".to_string(), hash.to_string()),
             ],
             cleared: vec!["path", "member", "catalog"],
+            filed: Some(filed),
         })
     };
 
@@ -692,12 +736,14 @@ fn settled_dependency(
                 )
             })?;
             let at = pinning.directory.join(path);
-            agreed(&declares(&at, written)?.name, &at.display().to_string())?;
+            let package = declares(Manifest::from_path(&at.join(MANIFEST))?, &at, written)?;
+            agreed(&package.name, &at.display().to_string())?;
 
             Ok(Settled {
                 // A live sibling on disk has no pin, deliberately: live code has nothing to be pinned to.
                 fields: vec![("path".to_string(), spelled)],
                 cleared: vec!["git", "rev", "hash", "member", "catalog"],
+                filed: None,
             })
         }
         Repoint::Fetched { url, rev } => {

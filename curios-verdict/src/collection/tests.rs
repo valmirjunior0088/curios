@@ -3,7 +3,7 @@ use {
     crate::{STALE, Verdicts},
     curios_common::{fill, test_support::*},
     curios_module::open_entrypoint,
-    curios_package::{FileHash, Governing, TreeHash, order},
+    curios_package::{FileHash, Governing, Pinning, Repoint, Subject, TreeHash, order, pin},
     curios_pipeline::{Fold, Judging},
     std::{fs, os::unix},
 };
@@ -299,4 +299,165 @@ fn nothing_is_taken_through_a_link() {
         assert!(elsewhere.join("keepsakes/letter").is_file(), "{place}");
         assert!(elsewhere.join("notes").is_file(), "{place}");
     }
+}
+
+/// The bytes of the module [`fetching`] pins.
+const PROBE: &str = "\0asm\u{1}\0\0\0";
+
+/// A package beside a module at an address of this machine, where a pin of it writes, and what the pin is to write.
+fn fetching(name: &str) -> (Temporary, Pinning, Repoint) {
+    let root = tree(
+        name,
+        &[
+            (
+                "curios.toml",
+                &format!(
+                    "compiler = \"{}\"\nname = \"app\"\n",
+                    env!("CARGO_PKG_VERSION")
+                ),
+            ),
+            ("lib.crs", ""),
+            ("probe.wasm", PROBE),
+        ],
+    );
+    let pinning = Pinning::found(None, &root, None).expect("the package's own manifest");
+    let url = format!("file://{}", root.join("probe.wasm").display());
+
+    (root, pinning, Repoint::Fetched { url, rev: None })
+}
+
+/// Whether the own cabinet of the project at `root` holds the module [`fetching`] pins.
+fn fetched(root: &Path) -> bool {
+    Cabinet::of(root, None)
+        .module(&FileHash::of_bytes(PROBE.as_bytes()))
+        .is_ok()
+}
+
+/// What a pin fetched stands once the pin has ended, though a collection of the project ran at each of its steps, between its filing and its row among them.
+#[test]
+fn what_a_pin_fetched_stands_though_a_collection_ran_at_each_of_its_steps() {
+    let (root, pinning, repoint) = fetching("at-each-step");
+
+    let pinned = pin(
+        &pinning,
+        Subject::Foreign(Target::Native),
+        "probe",
+        &repoint,
+        false,
+        |_| collect_project(&root, SystemTime::now()),
+    )
+    .map_err(|refusal| refusal.render())
+    .expect("a module at an address");
+
+    assert!(pinned.wrote);
+    assert!(fetched(&root));
+}
+
+/// A whole pin between any two steps of a collection keeps what it fetched, whether or not that stood there pinned by nothing before it. With no pin it goes, and what nothing pins goes with it wherever no row was written meanwhile.
+#[test]
+fn a_pin_between_any_two_steps_of_a_collection_keeps_what_it_fetched() {
+    for standing in [false, true] {
+        for at in [Some(0), Some(1), Some(2), Some(3), Some(4), None] {
+            let case = format!("standing-{standing}-at-{}", at.unwrap_or(5));
+            let (root, pinning, repoint) = fetching(&case);
+            let pinned = |check| {
+                pin(
+                    &pinning,
+                    Subject::Foreign(Target::Native),
+                    "probe",
+                    &repoint,
+                    check,
+                    |_| {},
+                )
+                .map_err(|refusal| refusal.render())
+                .expect("a module at an address");
+            };
+            let step = |step| {
+                if at == Some(step) {
+                    pinned(false);
+                }
+            };
+            // A pin that only checks files what it fetched, and writes no row for it.
+            if standing {
+                pinned(true);
+            }
+            let stray = Cabinet::of(&root, None).foreign(&FileHash::of_bytes(b"a stray"));
+            put(&stray, "a stray");
+
+            step(0);
+            let kept = reached(&root).expect("a project read whole");
+            step(1);
+            let strays = strays(&kept, SystemTime::now());
+            step(2);
+            staged(&Cabinet::of(&root, None), |staging| {
+                let aside = set_aside(strays, staging);
+                step(3);
+                settle(&root, &kept, aside);
+
+                Ok(())
+            })
+            .map_err(|refusal| refusal.render())
+            .expect("a staging in the project's own cabinet");
+            step(4);
+
+            assert_eq!(fetched(&root), at.is_some(), "{case}");
+            assert_eq!(stray.exists(), matches!(at, Some(1..=3)), "{case}");
+        }
+    }
+}
+
+/// What a collection set aside goes back where the manifests cannot be read again, for the next one to weigh. The control leaves them as they were, and it goes.
+#[test]
+fn what_was_set_aside_goes_back_where_the_manifests_cannot_be_read_again() {
+    for unreadable in [false, true] {
+        let (root, _, _) = fetching(&format!("unreadable-{unreadable}"));
+        let stray = Cabinet::of(&root, None).foreign(&FileHash::of_bytes(b"a stray"));
+        put(&stray, "a stray");
+
+        let kept = reached(&root).expect("a project read whole");
+        let strays = strays(&kept, SystemTime::now());
+        staged(&Cabinet::of(&root, None), |staging| {
+            let aside = set_aside(strays, staging);
+            if unreadable {
+                put(&root.join("curios.toml"), "name = ");
+            }
+            settle(&root, &kept, aside);
+
+            Ok(())
+        })
+        .map_err(|refusal| refusal.render())
+        .expect("a staging in the project's own cabinet");
+
+        assert_eq!(stray.exists(), unreadable);
+    }
+}
+
+/// What a pin files while a collection holds an altered module of the same digest stays, where that module would go back.
+#[test]
+fn what_was_filed_since_stays_where_what_was_set_aside_would_go_back() {
+    let (root, pinning, repoint) = fetching("filed-since");
+    let cabinet = Cabinet::of(&root, None);
+    let module = cabinet.foreign(&FileHash::of_bytes(PROBE.as_bytes()));
+    put(&module, "altered");
+
+    let kept = reached(&root).expect("a project read whole");
+    let strays = strays(&kept, SystemTime::now());
+    staged(&cabinet, |staging| {
+        let aside = set_aside(strays, staging);
+        pin(
+            &pinning,
+            Subject::Foreign(Target::Native),
+            "probe",
+            &repoint,
+            false,
+            |_| {},
+        )?;
+        settle(&root, &kept, aside);
+
+        Ok(())
+    })
+    .map_err(|refusal| refusal.render())
+    .expect("a module at an address");
+
+    assert!(fetched(&root));
 }

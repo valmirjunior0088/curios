@@ -20,7 +20,7 @@
 //!                                       under here, so no copy of the cabinet has it
 //! ```
 //!
-//! Two transient entries pass through the cabinet beside its families, each renamed into its place or removed: `staging.<pid>.<n>`, where `curios curate` and `curios pin` stage a delivery whose digest they have yet to compute ([`Cabinet::staging`](crate::Cabinet::staging)), and `compiler.<pid>.part`, the memo as it is written.
+//! Two transient entries pass through the cabinet beside its families, each renamed into its place or removed: `staging.<pid>.<n>`, where `curios curate` and `curios pin` stage a delivery whose digest they have yet to compute, and a collection holds what it takes away until it has read the manifests again ([`Cabinet::staging`](crate::Cabinet::staging)), and `compiler.<pid>.part`, the memo as it is written.
 //!
 //! Separated because the alternative re-invites a collision that nesting otherwise removes: a hash has to be transformed to sit in a directory name at all — `c1:<digest>` most naturally becoming `c1/<digest>` — and a package legitimately named `c1` would then land on top of it.
 //!

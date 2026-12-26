@@ -226,3 +226,31 @@ fn a_git_that_ends_without_a_word_is_told_by_how_it_ended() {
     assert_eq!(reasons.len(), 2, "{reasons:?}");
     assert!(reasons[1].contains("signal: 9"), "{reasons:?}");
 }
+
+/// An entry another command takes away as it is looked at, and the directory over it, stop no filing: what was staged takes the place. With what was staged gone as well there is nothing to file, and that is refused.
+#[test]
+fn an_entry_taken_away_as_it_is_looked_at_is_filed_over() {
+    for staged_too in [false, true] {
+        let root = Temporary::new("deliver", &format!("taken-{staged_too}"));
+        let (staged, placed) = (root.join("staged"), root.join("sources/c1/digest"));
+        for (tree, contents) in [(&staged, "fetched"), (&placed, "altered")] {
+            fs::create_dir_all(tree).expect("a tree");
+            fs::write(tree.join("lib.crs"), contents).expect("its file");
+        }
+
+        let filed = file(&staged, &placed, &root.join("altered"), || {
+            fs::remove_dir_all(root.join("sources")).expect("the entry is taken away");
+            if staged_too {
+                fs::remove_dir_all(&staged).expect("what was staged is taken away");
+            }
+
+            false
+        });
+
+        assert_eq!(filed.is_ok(), !staged_too);
+        assert_eq!(
+            fs::read_to_string(placed.join("lib.crs")).ok().as_deref(),
+            (!staged_too).then_some("fetched")
+        );
+    }
+}

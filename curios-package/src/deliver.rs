@@ -8,7 +8,7 @@
 //!
 //! **A delivered tree is the files of its commit, and nothing of how they arrived.** The commit is fetched into a bare repository beside the tree and read from it, each file the blob that was committed, and the repository is dropped with the staging: an object store differs run to run, so hashing it would make the criterion unreproducible and the cabinet key meaningless, and a checkout would make the files what the machine's configuration makes of them. This is not something the scheme could state, because the scheme hashes whatever it is handed; it is a fact about what a delivery hands it.
 //!
-//! **Judged before it is written out, where its asker has a pin, and filed under the digest it has.** The digest is computed as the delivery is read — a tree's from the object store, a module's from the file its transport fetched — so a delivery `curate` refuses by its pin is never filed, and goes with the staging. What is filed holds bytes that hash to its name by construction: a module is the file that was hashed, and a tree is hashed again as it was written, which a file system that respells a name or takes two names for one changes. What `pin` refuses of a tree it filed, a manifest that names another package or a row its hash does not cover, is read from the tree as filed, and is an entry nothing reaches, which the cabinet takes away as a filing command ends.
+//! **Judged before it is written out, where its asker has a pin, and filed under the digest it has.** The digest is computed as the delivery is read — a tree's from the object store, a module's from the file its transport fetched — so a delivery `curate` refuses by its pin is never filed, and goes with the staging. What is filed holds bytes that hash to its name by construction: a module is the file that was hashed, and a tree is hashed again as it was written, which a file system that respells a name or takes two names for one changes. What `pin` refuses of a tree it filed, a manifest that names another package or a row its hash does not cover, is read from what was fetched, since another command may take away what is filed, and leaves an entry nothing reaches, which the cabinet takes away as a filing command ends.
 
 #[cfg(test)]
 mod tests;
@@ -44,17 +44,18 @@ pub enum Delivering<'a> {
     Filed,
 }
 
-/// Deliver `rev` of the repository at `url`: fetched, read from its commit, hashed as it is read, held by `judged` before a file of it is written, written, and filed under the digest it has, which is answered. A refusal of the delivery stands at `written`, the row that asked for it, and `told` hears each step.
+/// Deliver `rev` of the repository at `url`: fetched, read from its commit, hashed as it is read, held by `judged` before a file of it is written, written, and filed under the digest it has, which is answered beside what `read` makes of the tree as it was written, before it is filed: from there on another command may take it away. A refusal of the delivery stands at `written`, the row that asked for it, and `told` hears each step.
 ///
 /// **What was written is hashed again**, and refused where it hashes otherwise than the commit did: a file system that respells a name or takes two of the commit's paths for one writes another tree than the commit names, and the cabinet holds bytes under their own digest alone.
-pub fn deliver_tree(
+pub fn deliver_tree<T>(
     cabinet: &Cabinet,
     url: &Address,
     rev: &str,
     written: &Row,
     judged: impl FnOnce(&TreeHash) -> Result<(), Box<Report>>,
+    read: impl FnOnce(&Path) -> T,
     mut told: impl FnMut(Delivering<'_>),
-) -> Result<TreeHash, Box<Report>> {
+) -> Result<(TreeHash, T), Box<Report>> {
     staged(cabinet, |staging| {
         told(Delivering::Asked(url));
         let Transported { git, files } =
@@ -87,6 +88,7 @@ pub fn deliver_tree(
                     .stating("a file system that respells a name, as HFS+ stores each one decomposed, or takes two names for one, as one that folds case does, holds another tree than the commit names"),
             ));
         }
+        let read = read(&tree);
         file(
             &tree,
             &cabinet.source(&hash),
@@ -95,7 +97,7 @@ pub fn deliver_tree(
         )?;
         told(Delivering::Filed);
 
-        Ok(hash)
+        Ok((hash, read))
     })
 }
 
@@ -143,14 +145,14 @@ pub fn deliver_module(
     })
 }
 
-/// Run `delivery` in a directory of the cabinet it claims, and remove that directory however the delivery ends.
+/// Run `work` in a directory of the cabinet it claims, and remove that directory however the work ends: a delivery's, or a collection's of what it takes away.
 ///
-/// **Claimed, never cleared.** The directory is made where none stands, under a name no other delivery holds — this process's id and a count — so two deliveries at once, in two processes or in two threads of one, never stage in one place, and none removes what another is fetching into. A name that stands already, a crashed process's under a reused id among them, is passed over for the next.
+/// **Claimed, never cleared.** The directory is made where none stands, under a name nothing else holds — this process's id and a count — so two at once, in two processes or in two threads of one, never stage in one place, and none removes what another is fetching into. A name that stands already, a crashed process's under a reused id among them, is passed over for the next.
 ///
-/// A delivery's refusal is the answer where it is refused; where it succeeded, a staging that could not be removed is refused, since it is a directory of the cabinet no filing command takes away.
-fn staged<T>(
+/// The work's refusal is the answer where it is refused; where it succeeded, a staging that could not be removed is refused, since it stays in the cabinet: in a project's own until a collection a day later, and in a named one until whoever named it clears it.
+pub fn staged<T>(
     cabinet: &Cabinet,
-    delivery: impl FnOnce(&Path) -> Result<T, Box<Report>>,
+    work: impl FnOnce(&Path) -> Result<T, Box<Report>>,
 ) -> Result<T, Box<Report>> {
     let mut claim = 0_u64;
     let staging = loop {
@@ -165,42 +167,53 @@ fn staged<T>(
         }
     };
 
-    let delivered = delivery(&staging);
+    let worked = work(&staging);
     let removed = fs::remove_dir_all(&staging);
-    let delivered = delivered?;
+    let worked = worked?;
     removed.map_err(|error| unwritable(&staging, &error))?;
 
-    Ok(delivered)
+    Ok(worked)
 }
 
 /// File what was staged at `staged` at `placed`, the place of the digest it was just found to have, `held` answering whether the cabinet holds that digest already.
 ///
 /// Another delivery may have filed the same digest meanwhile. Content-addressed means they are the same bytes, so losing the race costs nothing but the work, and what was staged goes with the staging. An entry that stands there and no longer hashes to its name is moved to `aside`, in this delivery's own staging, which goes with it, and what was staged is filed in its place.
+///
+/// **A collection stops none of it.** One may take what stands there, or the directory over it, between any two of these steps, so a step that met something gone is taken again, for as long as what was staged stands.
 fn file(
     staged: &Path,
     placed: &Path,
     aside: &Path,
     held: impl Fn() -> bool,
 ) -> Result<(), Box<Report>> {
-    if let Some(parent) = placed.parent() {
-        fs::create_dir_all(parent).map_err(|error| unwritable(parent, &error))?;
-    }
+    loop {
+        if let Some(parent) = placed.parent() {
+            fs::create_dir_all(parent).map_err(|error| unwritable(parent, &error))?;
+        }
+        let Err(error) = fs::rename(staged, placed) else {
+            return Ok(());
+        };
 
-    let Err(error) = fs::rename(staged, placed) else {
-        return Ok(());
-    };
-    if fs::symlink_metadata(placed).is_err() {
-        return Err(unwritable(placed, &error));
-    }
-    if held() {
-        return Ok(());
-    }
-
-    fs::rename(placed, aside).map_err(|error| unwritable(placed, &error))?;
-    match fs::rename(staged, placed) {
-        Ok(()) => Ok(()),
-        Err(_) if held() => Ok(()),
-        Err(error) => Err(unwritable(placed, &error)),
+        let error = match fs::symlink_metadata(placed) {
+            Ok(_) if held() => return Ok(()),
+            Ok(_) => match fs::rename(placed, aside) {
+                Ok(()) => continue,
+                Err(error) => error,
+            },
+            // What the rename met there has gone since.
+            Err(_)
+                if matches!(
+                    error.kind(),
+                    io::ErrorKind::AlreadyExists | io::ErrorKind::DirectoryNotEmpty
+                ) =>
+            {
+                continue;
+            }
+            Err(_) => error,
+        };
+        if error.kind() != io::ErrorKind::NotFound || fs::symlink_metadata(staged).is_err() {
+            return Err(unwritable(placed, &error));
+        }
     }
 }
 

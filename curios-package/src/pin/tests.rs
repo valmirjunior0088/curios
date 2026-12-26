@@ -2,7 +2,7 @@
 
 use {
     super::*,
-    crate::manifest::test_support::*,
+    crate::{TreeHash, manifest::test_support::*},
     curios_common::{fill, test_support::*},
     std::{collections::BTreeMap, fs, os::unix, process::Command},
 };
@@ -1218,6 +1218,59 @@ fn a_package_is_pinned_only_to_what_its_hash_covers() {
             (outcome, _) => panic!("{rows}: {:?}", outcome.map_err(|refusal| refusal.render())),
         }
     }
+}
+
+/// A pin reads the package it fetched from what it fetched, and pins it again where another command took it away before the row was written.
+#[test]
+fn a_tree_taken_away_as_it_is_pinned_is_fetched_again() {
+    let root = Temporary::new("pin", "taken");
+    let url = served(&root, "");
+    let app = root.join("app");
+    fs::create_dir_all(&app).expect("create the package");
+    fs::write(
+        app.join(MANIFEST),
+        concat!(
+            "compiler = \"",
+            env!("CARGO_PKG_VERSION"),
+            "\"\nname = \"app\"\n"
+        ),
+    )
+    .expect("write the manifest");
+    let pinning = Pinning::found(None, &app, None).expect("the package's own manifest");
+
+    let mut filed = 0;
+    let pinned = pin(
+        &pinning,
+        Subject::Dependency,
+        "dep",
+        &Repoint::Fetched {
+            url,
+            rev: Some("HEAD".to_string()),
+        },
+        false,
+        |delivering| {
+            if matches!(delivering, Delivering::Filed) {
+                filed += 1;
+                if filed == 1 {
+                    fs::remove_dir_all(pinning.cabinet.families().sources)
+                        .expect("the tree is taken away");
+                }
+            }
+        },
+    )
+    .map_err(|refusal| refusal.render())
+    .expect("a package at its address");
+
+    assert!(pinned.wrote);
+    assert_eq!(filed, 2);
+    let (_, _, hash) = pinned
+        .change
+        .set
+        .iter()
+        .find(|(key, ..)| key == "hash")
+        .expect("the row's hash is new");
+    let hash = TreeHash::parse(hash).expect("a tree's hash");
+    assert!(pinning.cabinet.tree(&hash).is_ok());
 }
 
 /// A manifest saved while a pin works is left as it was saved, and the pin refused. The control saves nothing.

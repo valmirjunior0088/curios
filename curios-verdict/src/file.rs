@@ -107,20 +107,29 @@ pub fn sweep(directory: &Path, now: SystemTime) -> io::Result<()> {
     Ok(())
 }
 
-/// Take away every entry of `directory` but `kept`, a staging only once it is [`STALE`] at `now`: a name holding a dot, the extension or the prefix of what a filer, a fetch or a pin has yet to rename into place.
-pub fn keep(directory: &Path, kept: impl IntoIterator<Item = PathBuf>, now: SystemTime) {
-    let kept = kept.into_iter().collect::<BTreeSet<_>>();
+/// Every entry of `directory` but `kept`, a staging only once it is [`STALE`] at `now`: a name holding a dot, the extension or the prefix of what a filer, a fetch or a pin has yet to rename into place or a collection to take away. None where the directory cannot be listed.
+pub fn unkept(directory: &Path, kept: &BTreeSet<PathBuf>, now: SystemTime) -> Vec<PathBuf> {
     let Ok(entries) = fs::read_dir(directory) else {
-        return;
+        return Vec::new();
     };
-    for entry in entries.flatten() {
-        let path = entry.path();
-        let staging = entry.file_name().to_string_lossy().contains('.');
-        if kept.contains(&path) || (staging && !aged(&path, now)) {
-            continue;
-        }
-        let _ = match entry.file_type() {
-            Ok(kind) if kind.is_dir() => fs::remove_dir_all(&path),
+
+    entries
+        .flatten()
+        .filter(|entry| {
+            let path = entry.path();
+            let staging = entry.file_name().to_string_lossy().contains('.');
+
+            !kept.contains(&path) && (!staging || aged(&path, now))
+        })
+        .map(|entry| entry.path())
+        .collect()
+}
+
+/// Take away every entry of `directory` but `kept`, as [`unkept`] tells them.
+pub fn keep(directory: &Path, kept: impl IntoIterator<Item = PathBuf>, now: SystemTime) {
+    for path in unkept(directory, &kept.into_iter().collect(), now) {
+        let _ = match fs::symlink_metadata(&path) {
+            Ok(held) if held.is_dir() => fs::remove_dir_all(&path),
             _ => fs::remove_file(&path),
         };
     }

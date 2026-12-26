@@ -21,6 +21,7 @@ use {
     },
     curios_common::{
         About, Code, OsError, Report, Said, Source, grown, is_identifier, is_reserved, read_file,
+        read_text,
     },
     serde::Deserialize,
     std::{
@@ -67,24 +68,29 @@ impl Manifest {
     ///
     /// Discovery happens here rather than in [`FromStr`], because only this spelling knows where the manifest *is*. The text alone can be parsed without a filesystem, which is what the tests and the umbrella walk rely on.
     pub fn from_path(path: &Path) -> Result<Self, Box<Report>> {
-        let source = Source::read(path).map_err(|error| {
+        Ok(
+            match (Self::of_text(path, read_text(path))?, path.parent()) {
+                (Self::Package(package), Some(directory)) => {
+                    Self::Package(package.discovered(directory))
+                }
+                (manifest, _) => manifest,
+            },
+        )
+    }
+
+    /// The manifest `read` is the text of, with every refusal named against the file at `path`, which need not hold it any longer.
+    pub fn of_text(path: &Path, read: io::Result<String>) -> Result<Self, Box<Report>> {
+        let source = read.map(|text| Source::held(path, text)).map_err(|error| {
             let mut said = Said::line("unreadable file");
             said.stating(OsError(&error));
 
             Report::about(About::Path(path.to_path_buf()), said)
         })?;
 
-        let manifest: Self = source
+        source
             .text()
             .parse()
-            .map_err(|refused: Refused| refused.located(&source))?;
-
-        Ok(match (manifest, path.parent()) {
-            (Self::Package(package), Some(directory)) => {
-                Self::Package(package.discovered(directory))
-            }
-            (manifest, _) => manifest,
-        })
+            .map_err(|refused: Refused| Box::new(refused.located(&source)))
     }
 }
 
