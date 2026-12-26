@@ -22,7 +22,7 @@ impl ArenaId for ProbeId {
 
 #[test]
 fn mint_and_get_round_trip() {
-    let mut arena: Arena<ProbeId, &str> = Arena::new();
+    let mut arena: Arena<ProbeId, &str> = Arena::default();
     let first = arena.mint("first");
     let second = arena.mint("second");
 
@@ -30,14 +30,14 @@ fn mint_and_get_round_trip() {
     assert_eq!(second.index(), 1);
     assert_eq!(arena.get(first), Some(&"first"));
     assert_eq!(arena.get(second), Some(&"second"));
-    assert_eq!(arena.len(), 2);
+    assert_eq!(arena.slots(), [Some("first"), Some("second")]);
     assert_eq!(arena.live_count(), 2);
     assert_eq!(arena.tombstone_count(), 0);
 }
 
 #[test]
 fn reserve_then_define_fills_the_slot_once() {
-    let mut arena: Arena<ProbeId, u32> = Arena::new();
+    let mut arena: Arena<ProbeId, u32> = Arena::default();
     let reserved = arena.reserve();
 
     assert_eq!(arena.get(reserved), None);
@@ -48,7 +48,7 @@ fn reserve_then_define_fills_the_slot_once() {
 #[test]
 #[should_panic(expected = "is already defined")]
 fn define_refuses_a_live_slot() {
-    let mut arena: Arena<ProbeId, u32> = Arena::new();
+    let mut arena: Arena<ProbeId, u32> = Arena::default();
     let id = arena.mint(1);
     arena.define(id, 2);
 }
@@ -56,21 +56,21 @@ fn define_refuses_a_live_slot() {
 #[test]
 #[should_panic(expected = "is not live")]
 fn set_refuses_a_reserved_slot() {
-    let mut arena: Arena<ProbeId, u32> = Arena::new();
+    let mut arena: Arena<ProbeId, u32> = Arena::default();
     let id = arena.reserve();
     arena.set(id, 2);
 }
 
 #[test]
 fn remove_tombstones_without_moving_identities() {
-    let mut arena: Arena<ProbeId, u32> = Arena::new();
+    let mut arena: Arena<ProbeId, u32> = Arena::default();
     let first = arena.mint(1);
     let second = arena.mint(2);
 
     assert_eq!(arena.remove(first), Some(1));
     assert_eq!(arena.get(first), None);
     assert_eq!(arena.get(second), Some(&2));
-    assert_eq!(arena.len(), 2);
+    assert_eq!(arena.slots(), [None, Some(2)]);
     assert_eq!(arena.tombstone_count(), 1);
 
     // The identity space keeps growing past the tombstone; nothing is reused.
@@ -80,7 +80,7 @@ fn remove_tombstones_without_moving_identities() {
 
 #[test]
 fn retain_keeps_exactly_the_named_ids() {
-    let mut arena: Arena<ProbeId, u32> = Arena::new();
+    let mut arena: Arena<ProbeId, u32> = Arena::default();
     let first = arena.mint(1);
     let second = arena.mint(2);
     let third = arena.mint(3);
@@ -102,7 +102,7 @@ fn retain_keeps_exactly_the_named_ids() {
 
 #[test]
 fn compact_packs_the_live_entries_and_answers_where_each_moved() {
-    let mut arena: Arena<ProbeId, u32> = Arena::new();
+    let mut arena: Arena<ProbeId, u32> = Arena::default();
     let first = arena.mint(1);
     let second = arena.mint(2);
     let third = arena.mint(3);
@@ -111,7 +111,7 @@ fn compact_packs_the_live_entries_and_answers_where_each_moved() {
     let moved = arena.compact();
 
     assert_eq!(arena.tombstone_count(), 0);
-    assert_eq!(arena.len(), 2);
+    assert_eq!(arena.slots(), [Some(1), Some(3)]);
     assert_eq!(moved.len(), 2);
     assert_eq!(arena.get(moved[&first]), Some(&1));
     assert_eq!(arena.get(moved[&third]), Some(&3));
@@ -119,7 +119,7 @@ fn compact_packs_the_live_entries_and_answers_where_each_moved() {
 
 #[test]
 fn an_index_answers_a_live_slots_value() {
-    let mut arena: Arena<ProbeId, u32> = Arena::new();
+    let mut arena: Arena<ProbeId, u32> = Arena::default();
     let id = arena.mint(1);
     arena[id] += 1;
 
@@ -129,7 +129,7 @@ fn an_index_answers_a_live_slots_value() {
 #[test]
 #[should_panic(expected = "~probe0 names no live slot of its arena")]
 fn an_index_of_a_removed_slot_panics_naming_it() {
-    let mut arena: Arena<ProbeId, u32> = Arena::new();
+    let mut arena: Arena<ProbeId, u32> = Arena::default();
     let id = arena.mint(1);
     arena.remove(id);
     let _ = arena[id];

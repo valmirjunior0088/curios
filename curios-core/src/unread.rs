@@ -34,13 +34,6 @@ pub enum Unread {
 }
 
 impl Unread {
-    /// Where it stands among its unit's texts.
-    pub fn at(&self) -> Option<Extent> {
-        match self {
-            Unread::Binder { at, .. } | Unread::Wildcard { at, .. } | Unread::Let { at, .. } => *at,
-        }
-    }
-
     /// Every written binder the site is about.
     pub fn binders(&self) -> &[WrittenBinder] {
         match self {

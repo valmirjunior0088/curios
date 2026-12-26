@@ -190,14 +190,7 @@ fn inductive_constructor_ownership_is_explicit() {
         .items
         .iter()
         .flat_map(|item| item.formers().into_iter().chain(item.constructors()))
-        .map(|made| {
-            (
-                made.name,
-                made.declared(),
-                made.made,
-                made.universe_context.parameter_count,
-            )
-        })
+        .map(|made| (made.name, made.made, made.universe_context.parameter_count))
         .collect::<Vec<_>>();
 
     // The family, then its constructors in the order its cases are written, each made of the family's entry at its levels.
@@ -206,13 +199,11 @@ fn inductive_constructor_ownership_is_explicit() {
         vec![
             (
                 global_name("/Result"),
-                curios_core::Declared::Inductive,
                 curios_core::MadeKind::Former(curios_core::Declared::Inductive),
                 2,
             ),
             (
                 global_name("/Result/success"),
-                curios_core::Declared::Constructor,
                 curios_core::MadeKind::Constructor {
                     owner: Qualifier::from(["Result"]),
                     tag: curios_core::Atom::from("success"),
@@ -221,7 +212,6 @@ fn inductive_constructor_ownership_is_explicit() {
             ),
             (
                 global_name("/Result/failure"),
-                curios_core::Declared::Constructor,
                 curios_core::MadeKind::Constructor {
                     owner: Qualifier::from(["Result"]),
                     tag: curios_core::Atom::from("failure"),

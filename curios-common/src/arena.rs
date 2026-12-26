@@ -43,10 +43,6 @@ impl<I, T> Default for Arena<I, T> {
 }
 
 impl<I: ArenaId, T> Arena<I, T> {
-    pub fn new() -> Self {
-        Self::default()
-    }
-
     /// Mint a fresh identity holding `value`.
     pub fn mint(&mut self, value: T) -> I {
         let id = I::from_index(self.slots.len());
@@ -130,15 +126,6 @@ impl<I: ArenaId, T> Arena<I, T> {
     /// The raw slot vector, tombstones included, for a walk indexed by slot.
     pub fn slots(&self) -> &[Option<T>] {
         &self.slots
-    }
-
-    /// Total slots ever minted, live or not — the exclusive upper bound of the identity space handed out so far.
-    pub fn len(&self) -> usize {
-        self.slots.len()
-    }
-
-    pub fn is_empty(&self) -> bool {
-        self.slots.is_empty()
     }
 
     /// Drop every tombstone, packing the live entries into a dense prefix, and report where each identity moved.

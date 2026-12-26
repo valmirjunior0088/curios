@@ -56,7 +56,7 @@ fn a_name_is_placed_at_the_item_and_the_member_that_declare_it() {
     assert_eq!(place("absent"), None);
 }
 
-/// A place states the kind of item it names, so the item table answers a definition at a definition's place and a group at a member's, and a group is found at the place its members are held at.
+/// A place states the kind of item it names, so the item table answers a definition at a definition's place and a group at a member's.
 #[test]
 fn a_place_reads_the_definition_or_the_group_its_item_is() {
     let name = |name: &str| Global::Authored(Qualifier::from([name]));
@@ -79,7 +79,6 @@ fn a_place_reads_the_definition_or_the_group_its_item_is() {
     };
     let rec = definitions.items.group(group);
     assert_eq!(rec.exports()[member as usize].name, name("odd"));
-    assert_eq!(places.group(&definitions, rec.group()), Some(group));
 }
 
 /// An item in hand, which no module places yet, holds each name where a module holding it alone does, and a name it does not declare nowhere.

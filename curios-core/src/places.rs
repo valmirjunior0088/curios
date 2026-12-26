@@ -13,11 +13,11 @@ mod tests;
 
 use {
     super::{
-        Declared, Definitions, Global, Item, Items, Made, MemberDefinition, RecGroup, RecItem,
-        Shaped, WitnessId, WitnessKey,
+        Declared, Definitions, Global, Item, Items, Made, MemberDefinition, RecItem, Shaped,
+        WitnessId, WitnessKey,
     },
-    curios_common::{Keyed, Persistent, Qualifier, Sorted},
-    std::{cell::OnceCell, collections::HashMap, rc::Rc},
+    curios_common::{Persistent, Qualifier, Sorted},
+    std::{cell::OnceCell, rc::Rc},
 };
 
 /// An item's place among a module's items ([`crate::Items::places`]), as a place keeps it.
@@ -99,8 +99,6 @@ pub struct Places {
     places: Persistent<Global, Held>,
     /// The names the module declares as witnesses, in their order.
     witnesses: Sorted<Global, ()>,
-    /// The item each of the module's groups is, made the first time a report asks which names a group's members go by.
-    groups: OnceCell<HashMap<Keyed<RecGroup>, GroupAt>>,
 }
 
 impl Places {
@@ -156,14 +154,12 @@ impl Places {
             assert!(earlier.is_none_or(|earlier| earlier == place), "{TWICE}");
             self.places.insert(name, held);
         }
-        self.groups = OnceCell::new();
     }
 
     /// Hold `name` nowhere: a version of a module that no longer declares it, or declares it elsewhere.
     pub fn forget(&mut self, name: &Global) {
         self.places.remove(name);
         self.witnesses.remove(name);
-        self.groups = OnceCell::new();
     }
 
     /// Whether the module declares `name` as a witness.
@@ -224,23 +220,5 @@ impl Places {
             .expect("a name the module's item makes");
 
         cell.get_or_init(|| item.made(name).expect("a made name's item holds its entry"))
-    }
-
-    /// The item of `definitions` that is `group`, where it holds it.
-    pub fn group(&self, definitions: &Definitions, group: &RecGroup) -> Option<GroupAt> {
-        let groups = self.groups.get_or_init(|| {
-            definitions
-                .items
-                .places()
-                .filter(|place| definitions.items.is_group(*place))
-                .map(|place| {
-                    let at = GroupAt(u64::try_from(place).expect("a place is counted in a u64"));
-
-                    (Keyed::new(definitions.items.group(at).group().clone()), at)
-                })
-                .collect()
-        });
-
-        groups.get(&Keyed::new(group.clone())).copied()
     }
 }

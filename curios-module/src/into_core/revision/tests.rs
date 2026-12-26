@@ -741,16 +741,18 @@ fn zeros_of(unit: &PreparedText) -> Vec<String> {
         .flat_map(|(_, mints)| &mints.unread)
         .chain(&minted.entry.unread)
         .map(|site| {
-            let what = match site {
-                curios_core::Unread::Binder { name, binder, .. } => {
-                    format!("binder {name} {binder:?}")
+            let (what, at) = match site {
+                curios_core::Unread::Binder { name, at, binder } => {
+                    (format!("binder {name} {binder:?}"), at)
                 }
-                curios_core::Unread::Wildcard { binder, .. } => format!("wildcard {binder:?}"),
-                curios_core::Unread::Let { name, binders, .. } => {
-                    format!("let {name:?} {binders:?}")
+                curios_core::Unread::Wildcard { at, binder } => {
+                    (format!("wildcard {binder:?}"), at)
+                }
+                curios_core::Unread::Let { name, at, binders } => {
+                    (format!("let {name:?} {binders:?}"), at)
                 }
             };
-            format!("{what} at {:?}", placed(site.at()))
+            format!("{what} at {:?}", placed(*at))
         });
     let mut found = lints.chain(unread).collect::<Vec<_>>();
     found.sort();

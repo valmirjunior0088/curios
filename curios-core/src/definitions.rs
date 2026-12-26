@@ -867,14 +867,6 @@ impl<T: Build> Made<T> {
             MadeKind::Former(_) => None,
         }
     }
-
-    /// What this name is declared as.
-    pub fn declared(&self) -> Declared {
-        match self.made {
-            MadeKind::Former(declared) => declared,
-            MadeKind::Constructor { .. } => Declared::Constructor,
-        }
-    }
 }
 
 impl Made {
@@ -1677,20 +1669,6 @@ impl<T: Build> Definitions<T> {
     /// The record `name` declares, a structure's or the one a concept's witnesses are values of, read where `places` holds it.
     pub fn struct_decl(&self, places: &Places, name: &Global) -> Option<&StructDecl<T>> {
         self.nominal(places, name)?.record()
-    }
-
-    /// The concept `name` declares, read where `places` holds it.
-    pub fn concept(&self, places: &Places, name: &Global) -> Option<&ConceptDecl> {
-        self.nominal(places, name)?.concept()
-    }
-
-    /// The names the module declares a nominal under, each with which kind of declaration it is the former of, in the order the module stores them: read off what each place says it declares, with no item read.
-    pub fn formers(&self) -> Vec<(Global, Declared)> {
-        self.items
-            .places()
-            .flat_map(|place| self.items.declared(place))
-            .filter(|(_, declared)| declared.is_former())
-            .collect()
     }
 
     /// Every entry the module's items hold, each under the name that declares it, in the order the module stores its items. Reads every item: for a module in hand, never for a unit in scope, which is asked by name.

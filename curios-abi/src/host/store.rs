@@ -385,19 +385,6 @@ impl WireResults {
         }
     }
 
-    /// How many results cross — the count the guest-facing shape is read off.
-    pub fn len(&self) -> usize {
-        match &self.slots {
-            Slots::None => 0,
-            Slots::Single(_) => 1,
-            Slots::Record(fields) => fields.len(),
-        }
-    }
-
-    pub fn is_empty(&self) -> bool {
-        matches!(self.slots, Slots::None)
-    }
-
     /// Every result's wire type, in the order they cross.
     pub fn types(&self) -> Vec<WireType> {
         match &self.slots {

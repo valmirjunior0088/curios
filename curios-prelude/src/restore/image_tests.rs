@@ -314,10 +314,10 @@ fn every_root_restores_the_record_its_establishing_walk_filed() {
                     );
                 }
             }
-            for (name, _) in core.formers() {
+            for (name, _) in core.nominals() {
                 assert!(
-                    certification.polarities(&name).is_some()
-                        && certification.variances(&name).is_some(),
+                    certification.polarities(name).is_some()
+                        && certification.variances(name).is_some(),
                     "a restored root's record files no vector for {}",
                     name.faithful()
                 );

@@ -342,7 +342,7 @@ fn every_registered_concept_declares_its_method_after_restore() {
             let record = prelude
                 .iter()
                 .find_map(|root| {
-                    root.core().concept(root.places(), &name)?;
+                    root.core().nominal(root.places(), &name)?.concept()?;
                     root.core().struct_decl(root.places(), &name)
                 })
                 .unwrap_or_else(|| panic!("missing concept {}", target.concept.symbol()));

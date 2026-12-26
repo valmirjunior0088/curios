@@ -82,7 +82,6 @@ fn result_records_keep_their_labels() {
 #[test]
 fn results_cross_in_the_order_they_are_written() {
     let single = WireResults::single(WireType::Bytes);
-    assert_eq!(single.len(), 1);
     assert_eq!(single.types(), [WireType::Bytes]);
 
     assert_eq!(
