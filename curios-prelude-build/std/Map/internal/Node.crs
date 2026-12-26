@@ -2464,20 +2464,21 @@ pub let mapped(
                 Eq/subst(
                     (b: Bytes) => Twigs(List/map(l, (c: Node(K, V)) => map(c, f)), at, 0, b),
                     Eq/sym(map_first_in(l, f)),
-                    mapped_in(l, at, 0, first_in(l), f, sound.twigs)),
+                    mapped_in(l, f, at, 0, first_in(l), sound.twigs)),
             many = Eq/subst((m: Nat) => Holds(1 < m), Eq/sym(map_count(l, f)), sound.many) }
     end;
 
+-- `f` is second here as it is in `mapped`: what a recursion between the two does with it is followed only where each hands it on at its own place, and a recursion that goes through `map` is shown to end by that.
 pub let mapped_in(
     @K: Type,
     use Hash/Key(K),
     @V: Type,
     @W: Type,
     l: List(Node(K, V)),
+    f: (V) -> W,
     at: Nat,
     d: Nat,
     a: Bytes,
-    f: (V) -> W,
     twigs: Twigs(l, at, d, a),
 ) -> Twigs(List/map(l, (c: Node(K, V)) => map(c, f)), at, d, a) =>
     match l
@@ -2503,7 +2504,7 @@ pub let mapped_in(
                                 Eq/sym(map_first(h, f)),
                                 twigs.0.agree(j, under)) }
             end,
-            mapped_in(r, at, d + 1, a, f, twigs.1))
+            mapped_in(r, f, at, d + 1, a, twigs.1))
     end;
 
 --- A node with its values rewritten finds what it found, rewritten.

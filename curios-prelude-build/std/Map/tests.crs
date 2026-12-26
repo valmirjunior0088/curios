@@ -408,3 +408,38 @@ let _an_intersection_and_a_difference_part_a_map: Eq()(
             Map/of_list([(2, ()), (4, ())]))),
     Map/of_list([(1, "a"), (2, "b"), (300, "c")])) =
     Eq/refl();
+
+-- A type whose children stand in a map: what a folder holds, by name.
+induct Folder: Type
+| file(Nat)
+| folder(Map(Str, Folder))
+end
+
+-- Every size doubled, through `Map/map`.
+let doubled(f: Folder) -> Folder =>
+    match f
+    | file(size) => Folder/file(size + size)
+    | folder(held) => Folder/folder(Map/map(held, doubled))
+    end;
+
+-- Every size added up, through `Map/fold`.
+let whole(f: Folder) -> Nat =>
+    match f
+    | file(size) => size
+    | folder(held) => Map/fold(held, 0, (_, one, sum) => sum + whole(one))
+    end;
+
+-- A recursion that goes on through a map's own functions is shown to end, so a type computes through it: neither equation holds by `Eq/refl` of a function that stays folded.
+let _a_folder_is_doubled_as_a_type_reads_it: Eq()(doubled(Folder/file(1)), Folder/file(2)) =
+    Eq/refl();
+
+let _a_folder_is_added_up_as_a_type_reads_it: Eq()(whole(Folder/file(3)), 3) =
+    Eq/refl();
+
+test a_folder_is_gone_through_to_its_last_file =>
+    let held =
+        Folder/folder(
+            Map/of_list([
+                ("a", Folder/file(1)),
+                ("b", Folder/folder(Map/of_list([("c", Folder/file(4))])))]));
+    Test/equal(whole(doubled(held)), 10);
