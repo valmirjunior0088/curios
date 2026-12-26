@@ -101,15 +101,11 @@ use {
     curios_analysis::Erased,
     curios_common::{Qualifier, SyntaxRegistry},
     curios_core::{
-        Bound, Build, DEFAULT_BUDGET, Declarations, DefinitionKind, Extent, Free, Global, Item,
+        Build, DEFAULT_BUDGET, Declarations, DefinitionKind, Extent, Free, Global, Item,
         MetavarSpine, Nominal, Subterm, Term, Universes, WrittenBinder,
     },
     curios_surface::{Imports, Lowered, Mints},
-    std::{
-        collections::{BTreeSet, HashMap},
-        mem,
-        rc::Rc,
-    },
+    std::{collections::BTreeSet, mem, rc::Rc},
 };
 
 /// What deciding the class of one written site may spend, apart from its declaration's budget ([`DEFAULT_BUDGET`]), which it leaves as it found it: a class reads a type's weak head, through a few structs of one field, and an allowance run out is no class, never a refusal. See `context/sites.rs`.
@@ -783,48 +779,17 @@ impl<'s> Context<'s> {
     ///
     /// One pass across them all, the solutions standing still while it runs: the terms are each other's subterms, a deep expression's recorded once at each of its levels, and zonked apart they would cost the sum of their sizes.
     ///
-    /// **A recorded term keeps its place and its binders' names.** The memo is keyed on a term, whose equality leaves both out, so what it answers is the first equal term recorded. A term holding nothing unsolved is its own answer and goes past the memo, as the zonk answers one before its own; a term the zonk rebuilds is placed again where the one asked stands, as `elaborate` places what its cache answers. So a second read of a local settles at its own place, and a type is spelled with the names its own binders were written with.
+    /// **A recorded term keeps its place and its binders' names**, being rebuilt from itself, save an occurrence of a solved metavariable, which stands where its solution was written if that has a place: the pass knows a node it has met by the node, never by a term equal to it. So a second read of a local settles at its own place, a type is spelled with the names its own binders were written with, and no two terms built apart are walked to be found equal.
     pub(crate) fn settle_checked(&mut self, mark: usize) -> Result<(), Error> {
-        let mut zonked = HashMap::<Term, Term>::new();
         let mut pass = ZonkPass::default();
-        let mut settled = Vec::with_capacity(self.underway.checked.mark() - mark);
-        for (term, type_, site) in &self.underway.checked.terms()[mark..] {
-            let mut settle = |term: &Term| {
-                if !term.has_metavar() && !term.has_universe_meta() {
-                    return Ok::<_, Error>(term.clone());
-                }
-                match zonked.get(term) {
-                    Some(done) => Ok(done.clone()),
-                    None => {
-                        let done = pass.zonk(self, term)?;
-                        zonked.insert(term.clone(), done.clone());
-                        Ok(done)
-                    }
-                }
-            };
-            let placed = match (settle(term)?, term.extent()) {
-                (rebuilt, Some(extent)) if rebuilt.extent() != Some(extent) => {
-                    rebuilt.with_extent(extent)
-                }
-                (settled, _) => settled,
-            };
-            settled.push((placed, settle(type_)?, *site));
-        }
+        let settled = self.underway.checked.terms()[mark..]
+            .iter()
+            .map(|(term, type_, site)| Ok((pass.zonk(self, term)?, pass.zonk(self, type_)?, *site)))
+            .collect::<Result<Vec<_>, Error>>()?;
         self.underway.checked.replace_since(mark, settled);
         let mut labels = mem::take(&mut self.underway.checked);
-        let settled = labels.restate_labels(mark, |value| match zonked.get(value) {
-            Some(done) => Ok(done.clone()),
-            None => pass.zonk(self, value),
-        });
-        let locals = labels.restate_locals(mark, |type_| {
-            if !type_.has_metavar() && !type_.has_universe_meta() {
-                return Ok(type_.clone());
-            }
-            match zonked.get(type_) {
-                Some(done) => Ok(done.clone()),
-                None => pass.zonk(self, type_),
-            }
-        });
+        let settled = labels.restate_labels(mark, |value| pass.zonk(self, value));
+        let locals = labels.restate_locals(mark, |type_| pass.zonk(self, type_));
         self.underway.checked = labels;
 
         settled.and(locals)

@@ -20,8 +20,8 @@ use {
         yields_a_sort_where,
     },
     curios_core::{
-        Bound, Definition, Definitions, Enter, Extent, Free, Global, Item, MetavarId, Probe,
-        Quality, RecGroup, RecMember, Subterm, Term, Totality,
+        Definition, Definitions, Enter, Extent, Free, Global, Item, MetavarId, Probe, Quality,
+        RecGroup, RecMember, Subterm, Term, Totality,
     },
     curios_tracing::{profile, sample},
     std::{
@@ -397,35 +397,21 @@ fn goes_round(context: &Context, name: &Global, position: &Term) -> bool {
         .is_some_and(|at| circuit.calls.iter().any(|call| call.at == Some(at)))
 }
 
-/// Every term either erased-half obligation has zonked, shared across both of them and across both the types they test and the terms they keep.
+/// The zonk pass both erased-half obligations read through, held across the two of them and across the types they test and the terms they keep.
 ///
-/// Not an optimization detail but a contract. Type totality and proof totality are seeded from the *same* [`Context::record_checked`](crate::Context) entries, and each needs the zonked type of every entry plus the zonked term of every entry it keeps — so a cache local to either does the same work twice, and hash-consing collapses the recorded entries to far fewer distinct types and terms.
+/// Type totality and proof totality are seeded from the *same* [`Context::record_checked`](crate::Context) entries, and each needs the zonked type of every entry and the zonked term of every entry it keeps, so a pass local to either would do the same work twice. The recorded terms are each other's subterms, a type nested in another a recorded type of its own, and one pass zonks a node they share once. Sound to share across the two obligations of one declaration, or of the entry, for the reason either could hold its own — the solution set is final once what they read has been published, or the entry zonked.
 ///
-/// One map serves types and terms alike because zonk is a *function of its argument*: a term appearing in both populations has one zonked form, and sharing the entry is correct rather than merely convenient. Sound to share across the two obligations of one declaration, or of the entry, for the reason either could memoize alone — the solution set is final once what they read has been published, or the entry zonked.
-///
-/// The cost is memory: this is held across both obligations rather than dropped between them. That is the trade; the cache is not free, it is cheaper than the work it removes.
-///
-/// It holds one zonk pass besides, so a node the recorded terms share is zonked once across them all: a type nested in another is a recorded type of its own, and zonked apart each would walk the ones inside it again.
+/// The cost is memory: it is held across both obligations rather than dropped between them.
 #[derive(Default)]
 pub struct Zonked {
-    done: HashMap<Term, Term>,
     pass: ZonkPass,
     /// Whether each zonked type reduces to a sort, asked once a type: many recorded terms share one.
     sorts: HashMap<Term, bool>,
 }
 
-/// `term` zonked, through `cache`: the two types and two terms the two obligations zonk. A term holding nothing unsolved is its own answer and goes past the cache, whose key leaves out a term's place and its binders' names ([`Context::settle_checked`](crate::Context)).
+/// `term` zonked, through `cache`: the two types and two terms the two obligations zonk, each rebuilt from itself, as [`Context::settle_checked`](crate::Context) settles a term.
 fn zonked(context: &Context, cache: &mut Zonked, term: &Term) -> Result<Term, Error> {
-    if !term.has_metavar() && !term.has_universe_meta() {
-        return Ok(term.clone());
-    }
-    if let Some(done) = cache.done.get(term) {
-        return Ok(done.clone());
-    }
-
-    let done = cache.pass.zonk(context, term)?;
-    cache.done.insert(term.clone(), done.clone());
-    Ok(done)
+    cache.pass.zonk(context, term)
 }
 
 /// **Type totality**: a type position holds no recursion of its own declaration that does not descend.
@@ -494,7 +480,6 @@ fn checked_type_positions(
         }
     }
 
-    sample!("totality::type_distinct_raw", cache.done.len());
     sample!("totality::type_sites", sites.len());
     sample!("totality::checked_type_positions", positions.len());
     Ok(positions)
@@ -582,9 +567,9 @@ fn checked_proof_positions(
     let mut positions = Vec::new();
 
     for (term, type_, site) in checked {
-        // Two memos, keyed on the two different terms, because they save two different things. `memo` answers `proof_position` once per *zonked* type, as the doc above says. `zonked` answers the zonk once per *raw* type, which is the coarser question: a recorded type is the type elaboration wrote down, and thousands of terms are checked against the same one. Keying the outer memo on the raw type rather than folding both into one map keeps `proof_position`'s dedup as wide as the zonked types — raw types that differ but zonk alike still share a verdict.
+        // `memo` answers `proof_position` once per *zonked* type, as the doc above says: thousands of terms are checked against one type, and types that differ as elaboration wrote them and zonk alike share a verdict.
         //
-        // Sound because zonk is a pure function of the solution set, and the solution set is final here: what is read has been published, and `proof_position` sees only zonked — hence metavariable-free — types, so it cannot solve anything that would make an earlier answer stale.
+        // Sound because the solution set is final here: what is read has been published, and `proof_position` sees only zonked — hence metavariable-free — types, so it cannot solve anything that would make an earlier answer stale.
         let type_ = zonked(context, cache, &type_)?;
         if let Some(at) = term.extent() {
             let local = match &*term {
@@ -628,7 +613,6 @@ fn checked_proof_positions(
         }
     }
 
-    sample!("totality::proof_distinct_raw", cache.done.len());
     sample!("totality::proof_distinct_zonked", memo.len());
     sample!("totality::proof_sites", sites.len());
     sample!("totality::checked_proof_positions", positions.len());
