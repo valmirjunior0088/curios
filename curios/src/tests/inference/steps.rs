@@ -101,6 +101,39 @@ fn a_pair_that_said_nothing_is_asked_again_once_a_part_of_it_is_known() {
     assert_eq!(run(&source), b"64");
 }
 
+/// `lemma`'s implicit `k` stands in a call under a match whose arm alone says `x` is of the unit type, beside an argument that calls the same at `u`. `call` is how the two reach `g`, which hands its last argument on where no type reaches it, and `lemma` is declared with `parameters` and called with `arguments`.
+fn at_the_unit_type(call: &str, parameters: &str, arguments: &str) -> String {
+    program(&fill!(
+        r#"
+        use /std/{Option}
+        let Sel(A: Type, maybe: Option(Nat)) -> Type => match maybe | some(_) => A | none() => Nat end;
+        let g(k: ({{}, Nat}) -> Nat, c: Bool, u: {}) -> Nat => k(match c | true => (u, 1) | false => (u, 2) end);
+        struct Held: Type { call: (({{}, Nat}) -> Nat, Bool, {}) -> Nat }
+        let held: Held = Held { call = g };
+        induct At: (Nat) -> Type | at(n: Nat): (n) end
+        induct Same: (({{}, Nat}) -> Nat) -> Type | same(k: ({{}, Nat}) -> Nat): (k) end
+        let used(
+            h: ({{}, Nat}) -> Nat, c: Bool, maybe: Option(Nat), u: {}, x: Sel({}, maybe), q: Same(h),
+            lemma: (@k: ({{}, Nat}) -> Nat, ${parameters}p: At(match maybe | some(_) => ${call}(k, c, x) | none() => 0 end)) -> Nat,
+            p: At(match maybe | some(_) => ${call}(h, c, u) | none() => 0 end),
+        ) -> Nat => lemma(${arguments});
+        print("ok")
+        "#,
+        call,
+        parameters,
+        arguments
+    ))
+}
+
+// What the arguments of two calls solve is never what decides the pair. The calls agree at `k := h`, `x` being a unit there, and `g` called by its name is held one by its arguments whether `k` is learned from the pair, given by another argument or written; reached through a field the two are unfolded, by the certifier as here, and are apart whichever way `k` is given.
+#[test]
+fn a_pair_two_calls_agree_on_is_decided_as_any_pair_is() {
+    for (parameters, arguments) in [("", "p"), ("", "@h, p"), ("q: Same(k), ", "q, p")] {
+        assert_eq!(run(&at_the_unit_type("g", parameters, arguments)), b"ok");
+        error(&at_the_unit_type("held.call", parameters, arguments));
+    }
+}
+
 // Where no two calls the pair is spelled with agree whole, what a part of it solves is taken though the rest waits: `through(?f, e)` says what `f` is, and `?f(e)`, which says nothing until it is known, then holds.
 #[test]
 fn what_a_part_solves_is_taken_where_nothing_agrees_whole() {

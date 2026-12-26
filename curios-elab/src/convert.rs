@@ -1777,22 +1777,19 @@ impl Convert {
         if this_global != that_global {
             return Ok(Spun::Apart);
         }
-        // Spines that do not agree may yet, where one holds a metavariable nothing has solved. A type former's are not read so: its node keeps its arguments, so what reduction leaves of the pair is each argument against its own, and each waits as what it is.
-        let flexible = this_term.has_metavar() || that_term.has_metavar();
+        // Spines that do not agree may yet, where one holds a metavariable nothing has solved; one that is solved is what it was solved to, so that an implicit inferred is read as one stated is. A type former's are not read so: its node keeps its arguments, so what reduction leaves of the pair is each argument against its own, and each waits as what it is.
+        let flexible = |context: &Context| context.any_unsolved([this_term, that_term]);
         let former = context.induct_decl(&this_global).is_some()
             || context.struct_decl(&this_global).is_some();
-        let open = |context: &Context| {
-            flexible
-                && !former
-                && (zonk_solved_term_metas(context, this_term).has_metavar()
-                    || zonk_solved_term_metas(context, that_term).has_metavar())
-        };
+        let open = |context: &Context| !former && flexible(context);
         let apart = |context: &Context| match open(context) {
             true => Spun::Open,
             false => Spun::Apart,
         };
         // Nothing here solves a metavariable. Where spines are held, the two calls are the first step of their own unfolding, which asks what they agree on ([`Convert::agree_at_a_step`]).
-        if (flexible && !context.holds_spines()) || (context.takes_steps() && open(context)) {
+        if (!context.holds_spines() && flexible(context))
+            || (context.takes_steps() && open(context))
+        {
             return Ok(apart(context));
         }
 
