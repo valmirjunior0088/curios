@@ -16,7 +16,7 @@ struct Held {
     besides: usize,
 }
 
-const UPDATES: [Held; 10] = [
+const UPDATES: [Held; 11] = [
     Held {
         by: "a closure",
         definitions: r#"
@@ -190,6 +190,19 @@ const UPDATES: [Held; 10] = [
         apart: ("i + 1, e)", "i + 1, [n + 1, n])"),
         answers: ("3013", "3013"),
         besides: 1,
+    },
+    Held {
+        by: "a read of it past a second update",
+        definitions: r#"
+        let probe(n: Nat) -> Nat =>
+            let xs = pick(n, [n, n + 1], [n + 2, n]);
+            let ys = raise(xs);
+            let zs = raise(ys);
+            first(xs) * 1000 + first(zs);
+        "#,
+        apart: ("first(xs)", "n"),
+        answers: ("2022", "2022"),
+        besides: 0,
     },
     Held {
         by: "a structure an accessor reads",
