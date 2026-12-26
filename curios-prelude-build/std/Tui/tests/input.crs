@@ -47,6 +47,14 @@ test the_legacy_sequences_name_their_keys =>
             k(Key/Code/f(1)),
             k(Key/Code/f(13))]);
 
+-- The Linux console sends F1 to F5 as a second `[` and a letter, and the keys past them as other terminals do. Any other byte after the second `[` is read on its own.
+test the_linux_console_s_function_keys_are_keys =>
+    Test/all([
+        Test/equal(
+            inputs(0x[0x1B, '[', '[', 'A', 0x1B, '[', '[', 'E', 0x1B, '[', '1', '7', '~']),
+            [k(Key/Code/f(1)), k(Key/Code/f(5)), k(Key/Code/f(6))]),
+        Test/equal(inputs(0x[0x1B, '[', '[', 'F']), [k(Key/Code/char('F'))])]);
+
 test a_modifier_parameter_sets_the_modifiers =>
     Test/equal(
         inputs(0x[0x1B, '[', '1', ';', '5', 'C', 0x1B, '[', '3', ';', '2', '~']),
@@ -115,6 +123,17 @@ test a_cursor_key_reads_its_modifier_past_an_empty_parameter =>
 -- A byte no control sequence can hold ends the one it falls in, which names nothing, and is read on its own.
 test a_byte_a_sequence_cannot_hold_ends_it =>
     Test/equal(inputs(0x[0x1B, '[', '1', 0x0D, 'q']), [k(Key/Code/enter()), k(Key/Code/char('q'))]);
+
+-- A byte that can begin no control sequence leaves Alt with `[` before it, and is read on its own.
+test a_byte_that_begins_no_sequence_is_read_on_its_own =>
+    let alt = Input/key(Key/with_alt(Key/Code/char('[')));
+    Test/all([
+        Test/equal(
+            inputs(0x[0x1B, '[', 0x03]),
+            [alt, Input/key(Key/with_ctrl(Key/Code/char('c')))]),
+        Test/equal(inputs(0x[0x1B, '[', 0x1B, '[', 'A']), [alt, k(Key/Code/up())]),
+        Test/equal(inputs(0x[0x1B, '[', 0x7F]), [alt, k(Key/Code/backspace())]),
+        Test/equal(inputs(0x[0x1B, '[', 0xC3, 0xA9]), [alt, k(Key/Code/char('é'))])]);
 
 -- A byte that can end no single shift three leaves Alt with `O` before it, and is read on its own.
 test a_byte_a_single_shift_cannot_hold_is_read_on_its_own =>
@@ -330,14 +349,16 @@ let cut_anywhere(b: Bytes) -> Test({}) =>
                         Test/equal(second.pasting, uncut.pasting)])
                 end));
 
--- Every shape a chunk can end inside: a scalar, a sequence and its parameters, an Escape before a key and before another, a paste and its end marker, a kitty key with sub-parameters, a reply, and a reported size.
+-- Every shape a chunk can end inside: a scalar, a sequence and its parameters, a function key of the Linux console, an Escape before a key, before another and behind a `[`, a paste and its end marker, a kitty key with sub-parameters, a reply, and a reported size.
 test every_cut_of_an_input_decodes_as_the_whole =>
     Test/all(
         List/map(
             [
                 0x['a', 0xC3, 0xA9, 0xF0, 0x9F, 0x98, 0x80],
                 0x[0x1B, '[', '1', ';', '5', 'C', 0x1B, 'a'],
+                0x[0x1B, '[', '[', 'B', 'x'],
                 0x[0x1B, 0x1B, '[', 'B'],
+                0x[0x1B, '[', 0x1B, '[', 'B'],
                 0x[0x1B, '[', '2', '0', '0', '~', 'h', 0xC3, 0xA9, 0x1B, '[', '2', '0', '1', '~',
                     'q'],
                 0x[0x1B, '[', '9', '7', ':', '6', '5', ';', '9', 'u'],

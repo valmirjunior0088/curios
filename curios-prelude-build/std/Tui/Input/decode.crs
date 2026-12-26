@@ -332,15 +332,32 @@ let sent(p: Sequence) -> Step =>
     | _ => Step/skip(p.next)
     end;
 
---- The control sequence whose parameter bytes begin at `j` of `bytes`.
-let csi(bytes: Bytes, j: Nat) -> Step =>
-    match sequence(bytes, j)
+--- The function key `ESC [ [` begins, by the letter at `j` of `bytes`: F1 to F5, which the Linux console sends as `A` to `E`. A sequence ends at that second `[` everywhere else, so any other byte there is read on its own.
+let console(bytes: Bytes, j: Nat) -> Step =>
+    match at(bytes, j)
     | none() => Step/cut()
-    | some(p) =>
-        match p.private
-        | '?' => replied(p)
-        | 0, p.intermediate == 0 => sent(p)
-        | _ => Step/skip(p.next)
+    | some(n), Nat/in_range(n, 'A', 'E') => pressed(Key/plain(Key/Code/f(n - 0x40)), j + 1)
+    | some(_) => Step/skip(j)
+    end;
+
+--- The control sequence whose parameter bytes begin at `j` of `bytes`, the Linux console's function keys among them, or Alt with `[` where the byte there can begin none, which is read on its own.
+let csi(bytes: Bytes, j: Nat) -> Step =>
+    match at(bytes, j)
+    | none() => Step/cut()
+    | some(n) =>
+        match n
+        | '[' => console(bytes, j + 1)
+        | _, Nat/in_range(n, 0x20, 0x7E) =>
+            match sequence(bytes, j)
+            | none() => Step/cut()
+            | some(p) =>
+                match p.private
+                | '?' => replied(p)
+                | 0, p.intermediate == 0 => sent(p)
+                | _ => Step/skip(p.next)
+                end
+            end
+        | _ => pressed(Key/with_alt(Key/Code/char('[')), j)
         end
     end;
 
