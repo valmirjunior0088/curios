@@ -6,12 +6,12 @@
 
 ## What is wrong today
 
-At `d3a59ffdd`. A line is counted where it is neither blank nor a `//` comment, in the files `git ls-files <crate>/src` lists outside `tests.rs`, a `tests` directory, a name ending `_tests.rs` and `test_support`:
+At `985cea9c8`. A line is counted where it is neither blank nor a `//` comment, in the files `git ls-files <crate>/src` lists outside `tests.rs`, a `tests` directory, a name ending `_tests.rs` and `test_support`:
 
 | Crate | Lines | Files | Takes of the workspace | Takes of others |
 | --- | --- | --- | --- | --- |
-| `curios-core` | 21,816 | 61 | `abi`, `algebra`, `archive`, `common`, `num`, `tracing` | |
-| `curios-cert` | 12,233 | 28 | `analysis`, `archive`, `common`, `core`, `num`, `tracing` | |
+| `curios-core` | 21,614 | 61 | `abi`, `algebra`, `archive`, `common`, `num`, `tracing` | |
+| `curios-cert` | 11,789 | 28 | `analysis`, `archive`, `common`, `core`, `num`, `tracing` | |
 | `curios-analysis` | 10,233 | 25 | `algebra`, `archive`, `common`, `core`, `num`, `tracing` | |
 | `curios-common` | 3,977 | 31 | `archive`, `unicode` | `sha2`, `stacker` |
 | `curios-abi` | 1,478 | 7 | `archive` | |
@@ -22,7 +22,7 @@ At `d3a59ffdd`. A line is counted where it is neither blank nor a `//` comment, 
 | `curios-unicode` | 431 | 4 | | |
 | `curios-archive-derive` | 285 | 1 | | |
 
-That is 54,308 lines in eleven crates, and thirty-five crates of others beneath them. One of the eleven writes `unsafe`, `curios-archive`, in the check of a field that recurses (`room.rs`), and the closure holds one lint waiver, in `curios-core/src/order.rs`.
+That is 53,662 lines in eleven crates, and thirty-five crates of others beneath them. One of the eleven writes `unsafe`, `curios-archive`, in the check of a field that recurses (`room.rs`), and the closure holds one lint waiver, in `curios-core/src/order.rs`.
 
 ### Code the closure links and no judgment reads
 
