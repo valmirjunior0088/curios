@@ -1393,9 +1393,15 @@ impl NominalSplit {
         Ok(parts.map(|parts| (tag, parts)))
     }
 
-    /// This match written as the body of a function of its equation's right side, where its goal names one its case leaves standing ([`Convoy::of`]), so that its arm reads that side as the left.
+    /// This match written as the body of a function of its equation's right side, where its goal names one its case leaves standing ([`Convoy::of`]), so that its arm reads that side as the left. Where it is left as it was, what looking for the side solved or joined is undone.
     pub fn written_as_a_function(mut self, context: &mut Context) -> Result<Self, Error> {
-        self.convoy = Convoy::of(context, &self)?;
+        let mark = context.solution_mark();
+        let convoy = Convoy::of(context, &self);
+        if !matches!(convoy, Ok(Some(_))) {
+            context.rollback_solutions(mark);
+        }
+        context.end_solutions(mark);
+        self.convoy = convoy?;
 
         Ok(self)
     }

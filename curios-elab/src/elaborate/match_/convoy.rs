@@ -13,10 +13,10 @@
 //! **It is written only where nothing is lost by it.** Where the case already solves a variable the function would leave unsolved, where the goal does not name the side, and where the goal restated is no type, the match is the one it was.
 
 use {
-    super::{NominalSplit, converts_uncommitted, open_payload},
+    super::{NominalSplit, open_payload},
     crate::{
         Context, Error, KeyHead, abstract_occurrences, arm_spelling, check_is_sort, is_prop,
-        reduce_with, refine_head, solve_case_indices,
+        one_once_joined, reduce_with, refine_head, solve_case_indices,
     },
     curios_analysis::Invert,
     curios_core::{Bound, Build, Entry, Free, Global, InductType, Probe, Subterm, Term},
@@ -224,13 +224,13 @@ impl Moving {
         }))
     }
 
-    /// Whether `part`, which names no binder of the term it stands in, is the side: spelled as it was met before, or under its head and converting with it, nothing committed.
+    /// Whether `part`, which names no binder of the term it stands in, is the side: spelled as it was met before, or under its head and one with it ([`are_one`]).
     fn is(&mut self, context: &mut Context, part: &Term) -> Result<bool, Error> {
         if self.spellings.contains(part) {
             return Ok(true);
         }
         let one = KeyHead::of(part).is_some_and(|head| self.heads.contains(&head))
-            && converts_uncommitted(context, part, &self.side)?;
+            && are_one(context, part, &self.side, true)?;
         if one {
             self.spellings.push(part.clone());
         }
@@ -310,6 +310,15 @@ impl Moving {
     }
 }
 
+/// Whether `this` and `that` are one ([`one_once_joined`]). The join is `kept` of a part of a goal and the side: what stands for the side is put for the part, and nothing compares the two after. It is undone with everything else where the match is left as it was ([`NominalSplit::written_as_a_function`]).
+fn are_one(context: &mut Context, this: &Term, that: &Term, kept: bool) -> Result<bool, Error> {
+    one_once_joined(context, this, that, kept).map_err(|error| {
+        Error::from_reduce(error, |refusal| {
+            Error::convert_exhausted(this.clone(), that.clone(), refusal)
+        })
+    })
+}
+
 /// What the case of an equation between the left side and another teaches its arm.
 struct Solved {
     /// Each variable of the scope, and each field read, it solves.
@@ -344,7 +353,7 @@ fn solved(
         for (read, value) in &fields {
             refine_head(context, read, value)?;
         }
-        let apart = !converts_uncommitted(context, left, right)?;
+        let apart = !are_one(context, left, right, false)?;
         let read = variables
             .iter()
             .filter(|(name, _)| !labels.contains(name))

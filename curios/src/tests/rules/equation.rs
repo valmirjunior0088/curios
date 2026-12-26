@@ -208,6 +208,40 @@ fn a_transport_the_goal_holds_computes_in_the_arm() {
     .by_elaborator_in("/there", |error| matches!(error, Error::TypeMismatch { .. }));
 }
 
+// The side is found under a match on a polymorphic call whatever a line above has joined: the match on `size(xs)` answers `a`, a call of it at an instance of its own, so `f(a)` is the goal's `f(k + 1)`. The refusals state the goal at another number.
+#[test]
+fn a_side_is_found_at_any_instance_of_the_call_a_match_is_on() {
+    let moved = control(
+        r#"
+        use /std/{Nat, List, Eq}
+
+        let size(@A: Type, xs: List(A)) -> Nat => List/fold(xs, 0, (_, n) => n + 1);
+
+        let moved(f: (Nat) -> Nat, Q: (Nat) -> Prop, h: (n: Nat) -> Eq()(0, f(n)), q: Q(0), xs: List(Nat)) -> Nat =>
+            match size(xs)
+            | 0 => 0
+            | k + 1 =>
+                let a = size(xs);
+                let e: Eq()(0, f(a)) = h(a);
+                let _told: Q(f(k + 1)) = match e | refl() => q end;
+                1
+            end;
+
+        /std/print("ok")
+        "#,
+        b"ok",
+    );
+    let joined = "let _: Eq()(a, k + 1) = Eq/refl(); let e";
+    moved.edited(&[("let e", joined)], b"ok");
+    for above in ["let e", joined] {
+        moved
+            .refused(&[("let e", above), ("Q(f(k + 1))", "Q(f(k + 2))")])
+            .by_elaborator_in("/moved", |error| {
+                matches!(error, Error::TypeMismatch { .. })
+            });
+    }
+}
+
 // The right side is read as the left whatever the two are, a literal among them. The refusal turns the equation round, after which the goal's `f(n)` is the literal and its literal stands.
 #[test]
 fn a_literal_side_is_read_as_the_other() {
