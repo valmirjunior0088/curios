@@ -42,16 +42,26 @@ enum Key {
     Call(FunctionId, Vec<AtomKey>),
 }
 
-fn intrinsic_key(op: Intrinsic, args: &[Atom]) -> Key {
-    let mut keys = args.iter().map(atom_key).collect::<Vec<_>>();
+/// The keys of `args`, an operand `repeats` holds keyed as the one it repeats, so that a computation over duplicates is found to be one itself in the run that finds them.
+fn operand_keys(args: &[Atom], repeats: &BTreeMap<ValueId, Atom>) -> Vec<AtomKey> {
+    args.iter()
+        .map(|arg| match arg {
+            Atom::Value(value) => atom_key(repeats.get(value).unwrap_or(arg)),
+            Atom::Fun(_) | Atom::Literal(_) | Atom::Filler => atom_key(arg),
+        })
+        .collect()
+}
+
+fn intrinsic_key(op: Intrinsic, args: &[Atom], repeats: &BTreeMap<ValueId, Atom>) -> Key {
+    let mut keys = operand_keys(args, repeats);
     if op.is_commutative() {
         keys.sort();
     }
     Key::Intrinsic(op, keys)
 }
 
-fn call_key(callee: FunctionId, args: &[Atom]) -> Key {
-    Key::Call(callee, args.iter().map(atom_key).collect())
+fn call_key(callee: FunctionId, args: &[Atom], repeats: &BTreeMap<ValueId, Atom>) -> Key {
+    Key::Call(callee, operand_keys(args, repeats))
 }
 
 /// What a computation binds: an intrinsic's one result, or a call's results, its resume's parameters.
@@ -63,11 +73,11 @@ enum Bound {
 
 /// One scope-walk work item: visit a node under the current table, or retract what a binder inserted once its subtree is done. The LIFO order makes retraction happen exactly between a `LetCont`'s sibling subtrees, which is what keeps one sibling's bindings invisible to the next.
 ///
-/// A retraction carries the operator and operands that produced its key, borrowed from the node the walk read them off, not the key it inserted. The walk never mutates the module — every rewrite is batched after the last function is walked — so the borrow stands, and recomputing costs one key. Carrying the key instead would park an owned `Vec<AtomKey>` here for the whole extent of the binder's subtree, and an `AtomKey::Bytes` holds a packed literal's entire byte string, so a chain of literal-bearing intrinsics would hold one copy of each literal per pending retraction.
+/// A retraction carries the operator and operands that produced its key, borrowed from the node the walk read them off, not the key it inserted. The walk never mutates the module — every rewrite is batched after the last function is walked — so the borrow stands, and recomputing costs one key. It is the one inserted: what an operand repeats is settled where the operand is bound, never between the two. Carrying the key instead would park an owned `Vec<AtomKey>` here for the whole extent of the binder's subtree, and an `AtomKey::Bytes` holds a packed literal's entire byte string, so a chain of literal-bearing intrinsics would hold one copy of each literal per pending retraction.
 enum Task<'m> {
     Visit(NodeId),
     Retract(Intrinsic, &'m [Atom]),
-    /// Enter a resume's body with its call's results in the table, where no call of the same key is in scope already.
+    /// Enter a resume's body with its call's results in the table, or, where a call of the same key is in scope already, with that call's results in place of its own.
     Resume(ContinuationId),
     RetractResume(Resumed<'m>),
 }
@@ -80,8 +90,8 @@ struct Resumed<'m> {
 }
 
 impl Resumed<'_> {
-    fn key(self) -> Key {
-        call_key(self.callee, self.args)
+    fn key(self, repeats: &BTreeMap<ValueId, Atom>) -> Key {
+        call_key(self.callee, self.args, repeats)
     }
 }
 
@@ -113,7 +123,7 @@ fn resumed_calls(module: &Module) -> BTreeMap<ContinuationId, Resumed<'_>> {
         .collect()
 }
 
-/// Remove every computation whose key already has a binding in scope: an intrinsic's binding goes, its uses rewritten to the dominating result, and a call becomes a jump to its resume with the results of the call that dominates it. One walk collects every duplicate — a duplicate of a duplicate resolves to the first binder because only the first occupies the table — and the rewrites apply as a batch afterwards.
+/// Remove every computation whose key already has a binding in scope: an intrinsic's binding goes, its uses rewritten to the dominating result, and a call becomes a jump to its resume with the results of the call that dominates it. One walk collects every duplicate — a duplicate of a duplicate resolves to the first binder because only the first occupies the table, and a computation over duplicates is keyed over what they repeat ([`operand_keys`]) — and the rewrites apply as a batch afterwards. A chain bound twice so goes in one run, where a link a run would cost the optimizer a round of every pass for each.
 ///
 /// The scope-is-dominance argument requires the node graph to be a tree: every node a function's body reaches is reached once. No pass creates sharing, and the structure each round closes on holds it, its ownership clause ([`Module::verify_structure`]), as the optimizer's rounds are tested to.
 pub fn dedupe_computations(module: &mut Module) -> bool {
@@ -130,21 +140,31 @@ pub fn dedupe_computations(module: &mut Module) -> bool {
             let node_id = match task {
                 Task::Visit(node_id) => node_id,
                 Task::Retract(op, args) => {
-                    table.remove(&intrinsic_key(op, args));
+                    table.remove(&intrinsic_key(op, args, &substitutions));
                     continue;
                 }
                 Task::Resume(resume) => {
                     let definition = &module[resume];
                     let call = resumed[&resume];
-                    if let Entry::Vacant(slot) = table.entry(call.key()) {
-                        slot.insert(Bound::Results(definition.params.clone()));
-                        work.push(Task::RetractResume(call));
+                    match table.entry(call.key(&substitutions)) {
+                        Entry::Vacant(slot) => {
+                            slot.insert(Bound::Results(definition.params.clone()));
+                            work.push(Task::RetractResume(call));
+                        }
+                        // The call goes, and the jump in its place, the resume's one entry, hands it these.
+                        Entry::Occupied(slot) => {
+                            if let Bound::Results(results) = slot.get() {
+                                let results = results.iter().copied().map(Atom::Value);
+                                substitutions
+                                    .extend(definition.params.iter().copied().zip(results));
+                            }
+                        }
                     }
                     work.push(Task::Visit(definition.body));
                     continue;
                 }
                 Task::RetractResume(call) => {
-                    table.remove(&call.key());
+                    table.remove(&call.key(&substitutions));
                     continue;
                 }
             };
@@ -159,7 +179,7 @@ pub fn dedupe_computations(module: &mut Module) -> bool {
                     next,
                 } => {
                     if op.cse_eligible() {
-                        let key = intrinsic_key(*op, args);
+                        let key = intrinsic_key(*op, args, &substitutions);
                         if let Some(Bound::Result(existing)) = table.get(&key) {
                             substitutions.insert(*result, Atom::Value(*existing));
                             duplicates.push((node_id, *result, *next));
@@ -176,7 +196,9 @@ pub fn dedupe_computations(module: &mut Module) -> bool {
                     return_to,
                 } => {
                     // The key's first call was droppable for these operands, as `resumed_calls` asks before its results enter the table, so this call, one callee on one set of operands, is too.
-                    if let Some(Bound::Results(results)) = table.get(&call_key(*callee, args)) {
+                    if let Some(Bound::Results(results)) =
+                        table.get(&call_key(*callee, args, &substitutions))
+                    {
                         jumps.push((
                             node_id,
                             Edge {

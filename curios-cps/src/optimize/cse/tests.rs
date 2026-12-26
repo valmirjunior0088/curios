@@ -30,6 +30,78 @@ fn merges_dominated_duplicates_onto_the_first_binder() {
     );
 }
 
+/// `main(x)` binding a chain of `links` products twice, the first of `x` with itself and each of the one before it with itself, and returning the sum of the two ends, with the nodes binding the products in their order.
+fn chain_bound_twice(links: usize) -> (Module, Vec<NodeId>) {
+    let mut module = Module::new();
+    let entry = module.reserve_function();
+    let return_cont = module.reserve_continuation();
+    let x = module.add_value(Some("x".into()));
+    let mut products = Vec::new();
+    let mut ends = Vec::new();
+    for _ in 0..2 {
+        let mut last = x;
+        for _ in 0..links {
+            let product = module.add_value(None);
+            products.push((product, last));
+            last = product;
+        }
+        ends.push(Atom::Value(last));
+    }
+    let sum = module.add_value(Some("sum".into()));
+    let returned = module.add_node(Node::ApplyCont(Edge {
+        target: return_cont,
+        args: vec![Atom::Value(sum)],
+    }));
+    let mut next = module.add_node(Node::LetIntrinsic {
+        result: sum,
+        op: Intrinsic::NatAdd,
+        args: ends,
+        next: returned,
+    });
+    let mut nodes = Vec::new();
+    for (result, of) in products.into_iter().rev() {
+        next = module.add_node(Node::LetIntrinsic {
+            result,
+            op: Intrinsic::NatMul,
+            args: vec![Atom::Value(of), Atom::Value(of)],
+            next,
+        });
+        nodes.push(next);
+    }
+    nodes.reverse();
+    module.define_function(
+        entry,
+        Function {
+            lineage: None,
+            debug_name: Some("main".into()),
+            params: vec![x],
+            return_cont,
+            body: next,
+            droppable: Droppable::Never,
+            terminates: false,
+        },
+    );
+    module.set_entry(entry);
+    module.verify().unwrap();
+    (module, nodes)
+}
+
+/// Each link of the second chain is a duplicate only as the one before it is, and one run takes the chain whole.
+#[test]
+fn merges_a_chain_bound_twice_in_one_run() {
+    let (mut module, nodes) = chain_bound_twice(3);
+
+    assert!(dedupe_computations(&mut module));
+    let (first, second) = nodes.split_at(3);
+    assert!(first.iter().all(|node| module.node(*node).is_some()));
+    assert!(second.iter().all(|node| module.node(*node).is_none()));
+    module.verify().unwrap();
+    assert!(
+        !dedupe_computations(&mut module),
+        "a second run finds nothing"
+    );
+}
+
 #[test]
 fn normalizes_commutative_operand_order() {
     let (mut module, _, second_node, _) =
@@ -347,6 +419,12 @@ fn a_droppable_call_repeated_where_the_first_resumes_jumps_with_its_results() {
         module.node(second_call),
         Some(Node::ApplyCont(edge))
             if edge.target == second && edge.args == vec![Atom::Value(first_result)]
+    ));
+    // What follows the second call reads the first one's result, so a computation over either is one computation in this run.
+    assert!(matches!(
+        module.node(module[second].body),
+        Some(Node::LetIntrinsic { args, .. })
+            if args == &[Atom::Value(first_result), Atom::Value(first_result)]
     ));
     module.verify().unwrap();
     assert!(
