@@ -369,6 +369,40 @@ struct /Held(h: #{node = InductType, universes = {levels = [u, v]}} /Pinned()(0)
     }
 }
 
+// `Hidden` states its level in one place, the argument of a match stuck on its parameter: each arm hands the argument back and names no level of the family, so only the walk's reading of what a stuck head is applied to holds it. Granted irrelevant, `Hidden.{1}` read at `Hidden.{0}` would hand `Q` one universe as another. Carried honestly the coercion is refused, and nothing else is; carried as irrelevant the declaration is denied. It fails where a stuck application is read through its head alone. The walk is one function for both checkers, and no surface program states a level, so it is put here alone.
+#[test]
+fn a_level_only_a_stuck_matchs_argument_states_is_invariant() {
+    let module = |variances: &[&str]| {
+        let carried = carried(variances);
+        fill!(
+            r#"
+#{universe_context = {parameter_count = 1, constraints = [u + 1 <= 2]}${carried}}
+induct /Hidden(b: #BoolType, Q: (X: #{level = 2} Type) -> Type): pub #{level = 3} Type
+| hide(
+    q: Q((#{goal = (X: #{level = 2} Type) -> #{level = 2} Type}
+        match b
+        | false => (X: #{level = 2} Type) => X
+        | true => (X: #{level = 2} Type) => X
+        end)(#{level = u} Type))
+)
+end
+"#,
+            carried
+        ) + &coercion(
+            "InductType",
+            "Hidden",
+            "(true, (X: #{level = 2} Type) => #NatType)",
+            "1",
+            "0",
+        )
+    };
+
+    let honest = refusals(&module(&["Invariant"]));
+    assert!(only_the_coercion_refused(&honest), "{honest:?}");
+    let lying = refusals(&module(&["Irrelevant"]));
+    assert!(denied(&lying, global("Hidden"), 0), "{lying:?}");
+}
+
 // `Held` reaches `Box` only through `Pick`, a definition whose value is `Box.{l}` and names its second level nowhere: the walk reads the payload's reduct, so the first level stands at `Box`'s invariant position and the unfolding drops the second. Two instances apart in the first are refused at the coercion and nowhere else, two apart in the second convert, and carried as irrelevant in the first the declaration is denied.
 #[test]
 fn a_level_reached_through_a_definition_the_walk_unfolds_is_invariant() {

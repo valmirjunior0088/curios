@@ -817,6 +817,53 @@ fn a_variable_met_against_a_struct_literal_holding_it_is_a_cycle() {
     }
 }
 
+/// A proof between a variable and the value that holds it is no layer of the cycle rule: actuals `(x)` against targets `(T/c(Squash/c(x)))`, `Squash` a proposition, stand aside, since any two proofs are one and `x` may be the value itself. The control holds `x` with no proof between and is a cycle. It fails where the walk goes beneath a constructor without asking whether its family is relevant.
+#[test]
+fn a_variable_met_against_a_constructor_holding_it_beneath_a_proof_is_no_cycle() {
+    let mut certifier = certifier();
+    let family = |path: &str| Global::Authored(Qualifier::from([path]));
+    let type_ =
+        |path: &str| Term::induct_type(family(path), Vec::<Term>::new(), Vec::<Term>::new());
+    for (path, held, sort) in [
+        ("T", "Squash", Term::type_ground()),
+        ("Squash", "T", Term::prop()),
+        ("L", "L", Term::type_ground()),
+    ] {
+        certifier
+            .declare_induct(&family(path), &single_payload(type_(held), sort))
+            .expect("a name is declared once");
+    }
+    let built =
+        |path: &str, payload: Term| Term::variant(family(path), Vec::<Term>::new(), "c", [payload]);
+    let (x, l) = (Free::local(900, Some("x")), Free::local(901, Some("l")));
+    certifier.assume(&x, &type_("T"));
+    certifier.assume(&l, &type_("L"));
+
+    for (path, variable, target, impossible) in [
+        ("L", &l, built("L", Term::free_var(&l)), true),
+        (
+            "T",
+            &x,
+            built("T", built("Squash", Term::free_var(&x))),
+            false,
+        ),
+    ] {
+        let outcome = solve_indices(
+            &mut certifier,
+            &indexed([type_(path)]),
+            &[Term::free_var(variable)],
+            &[target],
+            &[],
+        )
+        .expect("the certifier answers");
+        assert_eq!(
+            matches!(outcome, Invert::Impossible),
+            impossible,
+            "a variable of `{path}`"
+        );
+    }
+}
+
 /// The occurs check reads through the field reads equated so far, as it reads through the solutions: actuals `(p.0, q)` against targets `(f(q), g(p))` equate `p.0` with `f(q)`, and `q := g(p)` would then hand `p.0` a value that names its own root, so `q` stays unsolved and the field equation stands as found.
 #[test]
 fn a_variable_is_not_solved_to_a_value_a_field_equation_holds_it_in() {

@@ -610,6 +610,56 @@ fn a_callback_applied_through_an_applied_lambda_or_a_match_publishes_nothing() {
     }
 }
 
+// A type-level recursion handed on as a callback is graded where its callee applies it, and not by the count its callee descends on: `iterate` applies `f` to `seed` after `n` steps of its own, so `higher` descends where it hands `m`. Handed `m + 1`, `higher(m + 1)` is `(higher(m + 1)) -> Empty`, a type that is its own negation. It fails where `iterate`'s summary loses `f(seed)`, or grades `seed` by the `n` beside it.
+#[test]
+fn a_type_handed_to_an_iteration_is_graded_where_the_iteration_applies_it() {
+    control(
+        r#"
+        use /std/{Nat}
+
+        induct Empty: Type end
+
+        let iterate(f: (Nat) -> Type, n: Nat, seed: Nat) -> Type =>
+            match n | 0 => (f(seed)) -> Empty | m + 1 => iterate(f, m, seed) end;
+
+        let higher(n: Nat) -> Type =>
+            match n | 0 => Nat | m + 1 => iterate(higher, 1, m) end;
+
+        /std/print("ok")
+        "#,
+        b"ok",
+    )
+    .refused(&[("iterate(higher, 1, m)", "iterate(higher, 1, m + 1)")])
+    .by_elaborator_in("/higher", |error| {
+        matches!(error, curios_elab::Error::PartialInErasedPosition { .. })
+    });
+}
+
+// What a callee's recursion moves between its own parameters moves what its callback is applied to: `relay` applies `outer` to `p`, which its caller hands below `n`, and with a step that puts `seed` in `p`'s place the second application is at `n` itself. It fails where a summary is read off a callee's first unfolding and never closed over the callee's own calls.
+#[test]
+fn a_type_applied_past_a_step_of_its_callee_is_graded_at_what_the_step_put_there() {
+    control(
+        r#"
+        use /std/{Nat}
+
+        induct Empty: Type end
+
+        let relay(outer: (Nat) -> Type, seed: Nat, p: Nat, m: Nat) -> Type =>
+            match m | 0 => (outer(p)) -> Empty | j + 1 => relay(outer, seed, p, j) end;
+
+        let carried(n: Nat) -> Type =>
+            match n | 0 => Nat | k + 1 => relay(carried, n, k, k) end;
+
+        /std/print("ok")
+        "#,
+        b"ok",
+    )
+    .refused(&[("relay(outer, seed, p, j)", "relay(outer, seed, seed, j)")])
+    .by_elaborator_in("/carried", |error| {
+        matches!(error, curios_elab::Error::PartialInErasedPosition { .. })
+    });
+}
+
 // A budget spent reading how a definition applies its callback refuses the declaration for the budget where it is spent, and is not read as a callback applied by no known route: `f` takes apart `count(2000)` beside the call of `g`, so under a budget too small to count, reading `f` stops there, and `walk`, which hands itself to `f`, would be graded by a summary that says nothing. Under one that counts, `f`'s summary grades `walk` below `n`, and the proof that runs it stands.
 #[test]
 fn a_budget_spent_reading_a_callback_refuses_for_the_budget_where_it_is_spent() {

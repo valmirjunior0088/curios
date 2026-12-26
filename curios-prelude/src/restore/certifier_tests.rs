@@ -1,9 +1,9 @@
-//! The certifier over the restored prelude: its memos changing no verdict, and a declared type typed at each value of a parameter.
+//! The certifier over the restored prelude: its memos changing no verdict, a declared type typed at each value of a parameter, and no operand of an operation passed over but a proof.
 
 use {
     super::*,
     crate::test_support::*,
-    curios_cert::{Alongside, Refusal, certify_definitions, infer, test_support::*},
+    curios_cert::{Alongside, Refusal, certify_definitions, convert, infer, test_support::*},
     curios_core::{
         Build, DEFAULT_BUDGET, Definitions, Entry, Exhaustion, Free, FuncType, Intrinsic, Item,
         Nat, Quality, Reducer, Subterm, Telescope, Term, instantiate_qualities,
@@ -255,5 +255,156 @@ fn the_certifier_types_a_declared_type_at_each_value_of_a_parameter() {
             refused.len(),
             refused.join("\n"),
         );
+    });
+}
+
+/// Each operand of a function of `/sys` that the type of its application states, by the function and the parameter: two applications apart in one are of two types, so nothing compares them and the sweep below asks nothing of it.
+const STATED_BY_THE_TYPE: [&str; 15] = [
+    "/sys/Bool/known_of_holds(b)",
+    "/sys/Box/get(T)",
+    "/sys/Box/new(T)",
+    "/sys/Byte/below(a)",
+    "/sys/Io/advance(R)",
+    "/sys/Io/bind(B)",
+    "/sys/Io/pure(T)",
+    "/sys/Io/suspend(T)",
+    "/sys/List/append(T)",
+    "/sys/List/concat(T)",
+    "/sys/List/fold(A)",
+    "/sys/List/get(T)",
+    "/sys/List/map(B)",
+    "/sys/List/set(T)",
+    "/sys/List/slice(T)",
+];
+
+/// Each operand two applications of a function of `/sys` may be apart in and still be one, by the function, the parameter and the sorts it leaves to its caller: the proof of a bound at every sort, and at `Prop` an element, a function into a proposition, and every operand of an application that is a proof itself.
+const PASSED_OVER: [&str; 37] = [
+    "/sys/Bool/known_of_holds(h)",
+    "/sys/Box/new(v) at [Prop]",
+    "/sys/Box/set(v) at [Prop]",
+    "/sys/Byte/of_nat(ok)",
+    "/sys/Bytes/get(ok)",
+    "/sys/Bytes/slice(within)",
+    "/sys/Flt/exponent(ok)",
+    "/sys/Flt/mantissa(ok)",
+    "/sys/Flt/of_le_bytes(ok)",
+    "/sys/Flt/to_int(ok)",
+    "/sys/Flt/to_nat(ok)",
+    "/sys/Int/div(ok)",
+    "/sys/Int/rem(ok)",
+    "/sys/Int/to_nat(ok)",
+    "/sys/Io/pure(x) at [Prop]",
+    "/sys/List/append(x) at [Prop]",
+    "/sys/List/fold(T) at [Prop, Prop]",
+    "/sys/List/fold(T) at [Type, Prop]",
+    "/sys/List/fold(f) at [Prop, Prop]",
+    "/sys/List/fold(f) at [Type, Prop]",
+    "/sys/List/fold(init) at [Prop, Prop]",
+    "/sys/List/fold(init) at [Type, Prop]",
+    "/sys/List/fold(l) at [Prop, Prop]",
+    "/sys/List/fold(l) at [Type, Prop]",
+    "/sys/List/get(a) at [Prop]",
+    "/sys/List/get(i) at [Prop]",
+    "/sys/List/get(ok) at [Prop]",
+    "/sys/List/get(ok) at [Type]",
+    "/sys/List/map(f) at [Prop, Prop]",
+    "/sys/List/map(f) at [Type, Prop]",
+    "/sys/List/set(ok) at [Prop]",
+    "/sys/List/set(ok) at [Type]",
+    "/sys/List/set(x) at [Prop]",
+    "/sys/List/slice(within) at [Prop]",
+    "/sys/List/slice(within) at [Type]",
+    "/sys/Nat/div(ok)",
+    "/sys/Nat/rem(ok)",
+];
+
+/// Two applications of one function of `/sys`, apart in one operand, are one value only where that operand or the application is a proof: every function the root defines, at every assignment of the sorts it leaves open, each of its operands in turn standing at another variable of its type and the rest as they were. What converts is held to [`PASSED_OVER`] by name, so an operation declared later is asked of every operand it has, and one it lets go by is named here or fails.
+///
+/// **Each operand is a variable, and that is enough at every type an operation demands.** No type here is so narrow that its variables are one: two of `Bool`, of a list or of a description are apart, `{}` is demanded nowhere but beneath `Io`, and an element type is a variable too, never `{}`, at which two elements are one. A proposition is the one that identifies its own, which is what the list holds. Two applications apart in a type operand differ there alone, so a later operand is typed by the first of the two; conversion types neither side.
+///
+/// It fails where a row types an operand at a proposition, where a reader of a carrier's algebra takes an operation without one of its operands, and where the two walks that take an operation apart leave one out. It shows nothing of an operand that is a value, whose laws are each carrier's, and nothing of the one form with operands no declaration of `/sys` builds, a list literal that holds items.
+#[test]
+fn two_applications_of_an_operation_are_one_only_where_a_proof_sets_them_apart() {
+    with_prelude(|prelude| {
+        let definitions = prelude[0].core();
+        let globals = certified(&prelude[..0]);
+        let (rechecked, mut certifier) = certify_definitions(
+            definitions,
+            DEFAULT_BUDGET,
+            None,
+            &globals,
+            None,
+            Alongside::default(),
+        );
+        assert!(
+            rechecked.refusals().is_empty(),
+            "{:?}",
+            rechecked.refusals()
+        );
+        let opened = |telescope: &Telescope<Term>, operands: &[Term]| {
+            telescope.open(&operands.iter().collect::<Vec<_>>())
+        };
+        let (mut stated, mut passed_over) = (BTreeSet::new(), BTreeSet::new());
+
+        for definition in definitions.items.iter().flat_map(Item::definitions) {
+            let name = definition.name.faithful();
+            let universes = &definition.universe_context;
+            for sorts in Quality::assignments(universes.quality_count) {
+                let type_ = instantiate_qualities(&definition.type_, &sorts);
+                let Subterm::FuncType(FuncType { telescope }) = &*type_ else {
+                    continue;
+                };
+                let body = instantiate_qualities(&definition.body, &sorts);
+                let Subterm::Func(function) = &*body else {
+                    panic!("`{name}` is written as a function");
+                };
+
+                certifier.restore_budget();
+                certifier.assume_universes(universes);
+                let (mut operands, mut others) = (Vec::new(), Vec::new());
+                let mut cursor = telescope.cursor();
+                while let Some(Entry { hint, domain, .. }) = cursor.entry() {
+                    let [operand, other] = [(); 2].map(|()| {
+                        let local = certifier.read(|reader| reader.fresh(hint));
+                        certifier.assume(&local, &domain);
+                        Term::free_var(&local)
+                    });
+                    cursor.advance(operand.clone());
+                    operands.push(operand);
+                    others.push(other);
+                }
+
+                let result = opened(telescope, &operands);
+                let application = opened(&function.telescope, &operands);
+                for (position, hint) in telescope.hints().into_iter().enumerate() {
+                    let hint = hint.expect("a parameter of `/sys` is named");
+                    let operand = format!("{name}({hint})");
+                    let mut apart = operands.clone();
+                    apart[position] = others[position].clone();
+                    if opened(telescope, &apart) != result {
+                        stated.insert(operand);
+                        continue;
+                    }
+
+                    certifier.restore_budget();
+                    let one = convert(
+                        &mut certifier,
+                        &result,
+                        &application,
+                        &opened(&function.telescope, &apart),
+                    )
+                    .unwrap_or_else(|error| panic!("{operand} at {sorts:?}: {error:?}"));
+                    if one {
+                        passed_over.insert(match sorts.is_empty() {
+                            true => operand,
+                            false => format!("{operand} at {sorts:?}"),
+                        });
+                    }
+                }
+            }
+        }
+
+        assert_eq!(stated, BTreeSet::from(STATED_BY_THE_TYPE.map(String::from)));
+        assert_eq!(passed_over, BTreeSet::from(PASSED_OVER.map(String::from)));
     });
 }

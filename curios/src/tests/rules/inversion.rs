@@ -351,6 +351,37 @@ fn a_proof_met_against_a_constructor_holding_it_is_reachable() {
     });
 }
 
+// A proposition's constructor breaks the chain between a value and itself as well: `t(squash(x))` holds `x` beneath a proof, and two proofs of `Squash(T)` are one, so the two sides of `one` are one value, and at them the case `x ~ t(squash(x))` is met. Its arm is owed. It fails where the search for a proper part goes beneath a proposition's constructor, which excuses the arm and proves anything of `one`. The refusal leaves the arm out.
+#[test]
+fn a_value_met_against_a_constructor_holding_it_beneath_a_proof_is_reachable() {
+    control(
+        r#"
+        use /std/{Nat, Eq}
+
+        induct Squash(A: Type): pub Prop
+        | squash(A)
+        end
+
+        induct T: Type
+        | w()
+        | t(Squash(T))
+        end
+
+        let one: Eq()(T/t(Squash/squash(T/w())), T/t(Squash/squash(T/t(Squash/squash(T/w()))))) =
+            Eq/refl();
+
+        let owed(@x: T, e: Eq()(x, T/t(Squash/squash(x)))) -> Nat => match e | refl() => 0 end;
+
+        /std/print("ok")
+        "#,
+        b"ok",
+    )
+    .refused(&[("match e | refl() => 0 end", "match e end")])
+    .by_elaborator_in("/owed", |error| {
+        matches!(error, Error::MatrixUncovered { .. })
+    });
+}
+
 // An equation the unifier leaves standing, `g(n)` against `g(m) + 1`, keeps a case's type apart from its scrutinee's: in its own arm `h` is `same` at `Same(g(n), g(n))`, the type the certifier binds it at, and it is typed there by the elaborator too, so handed back where the type it was declared at is expected it is refused where it stands. The control hands back a second hypothesis of that type, which the arm re-types by nothing. The family is the program's own, since a match on an `Eq` would be on a parameter of a function and leave `h` its type.
 #[test]
 fn a_scrutinee_is_typed_in_its_own_arm_as_its_case_is() {

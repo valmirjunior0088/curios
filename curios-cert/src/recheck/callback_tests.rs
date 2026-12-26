@@ -468,3 +468,75 @@ fn a_members_field_handed_on_is_graded_at_its_path_whatever_its_head_holds() {
     assert!(!loops("k"));
     assert!(loops("u"));
 }
+
+/// `higher`, a type for each natural, handed to `iterate`, which applies it to `seed` after `n` steps of its own: `${handed}` is the `seed` it is handed below `m + 1`.
+const A_TYPE_HANDED_TO_AN_ITERATION: &str = r#"
+induct /Empty: pub Type
+end
+
+#{rec = /iterate}
+let /iterate: (f: (#NatType) -> Type, n: #NatType, seed: #NatType) -> Type =
+    (f: (#NatType) -> Type, n: #NatType, seed: #NatType) =>
+        #{goal = Type}
+        match n
+        | 0 => (held: f(seed)) -> #{node = InductType} /Empty()
+        | m + 1 => /iterate(f, m, seed)
+        end;
+
+#{rec = /higher}
+let /higher: (n: #NatType) -> Type =
+    (n: #NatType) =>
+        #{goal = Type}
+        match n | 0 => #NatType | m + 1 => /iterate(/higher, 1, ${handed}) end;
+"#;
+
+/// `carried`, a type for each natural, handed to `relay`, which applies it to `p`: `${handed}` is what a step of `relay` puts in `p`'s place, `seed` being the `n` of `carried`'s own call.
+const A_TYPE_APPLIED_PAST_A_STEP: &str = r#"
+induct /Empty: pub Type
+end
+
+#{rec = /relay}
+let /relay: (outer: (#NatType) -> Type, seed: #NatType, p: #NatType, m: #NatType) -> Type =
+    (outer: (#NatType) -> Type, seed: #NatType, p: #NatType, m: #NatType) =>
+        #{goal = Type}
+        match m
+        | 0 => (held: outer(p)) -> #{node = InductType} /Empty()
+        | j + 1 => /relay(outer, seed, ${handed}, j)
+        end;
+
+#{rec = /carried}
+let /carried: (n: #NatType) -> Type =
+    (n: #NatType) =>
+        #{goal = Type}
+        match n | 0 => #NatType | k + 1 => /relay(/carried, n, k, k) end;
+"#;
+
+// A type-level recursion through a callback is graded where the callee applies it, after the callee's own steps: `higher` handed `m + 1`, and `carried` where a step of `relay` brings `n` back, are each a type read by unfolding itself, and the certifier refuses each off its own summary of the callee. It fails where that summary loses the application, or is not closed over the callee's calls of itself.
+#[test]
+fn a_type_level_recursion_through_a_callback_descends_only_where_its_callee_applies_it_below() {
+    for (template, name, descending, returning) in [
+        (
+            A_TYPE_HANDED_TO_AN_ITERATION,
+            "higher",
+            "m",
+            "#NatAdd(m, 1)",
+        ),
+        (A_TYPE_APPLIED_PAST_A_STEP, "carried", "p", "seed"),
+    ] {
+        let verdicts = |handed: &str| text_refusals(&fill!(template, handed));
+
+        assert_eq!(
+            verdicts(descending),
+            Vec::new(),
+            "the control stopped certifying, `{name}` applied below its argument",
+        );
+        let refused = verdicts(returning);
+        assert!(
+            refuses(&refused, Some(name), |error| matches!(
+                error,
+                Error::NotDescending { .. }
+            )),
+            "`{name}` applied at its own argument was graded below: {refused:?}",
+        );
+    }
+}
