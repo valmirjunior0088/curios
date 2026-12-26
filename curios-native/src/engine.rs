@@ -1,13 +1,12 @@
 use {
     super::{
-        BundledPlugin, DEFECT, Lift, Lower, Plugin, Raised, Reply, Stop, Unlinked, bool_of, filled,
-        raised, raised_defect, replied,
+        Asked, BundledPlugin, DEFECT, Import, Lift, Linking, Lower, Plugin, Raised, Reply, Stop,
+        Unlinked, made_from, replied, returning, taken,
     },
     curios_abi::{
         Answer, Answered, Carrier, ENTRY, Failure, ForeignFunction, ForeignStore, Handle, HostOp,
-        HostOps, LANE_IN, Mode, Namespace, PANIC, Refusal, RowReply, RunAs, SerialFlow, SerialOp,
-        SerialParity, Settled, StdioMode, TEST_REPORT, WireReply, WireReturn, WireType,
-        for_each_host_op,
+        HostOps, Mode, Namespace, PANIC, RowReply, RunAs, SerialFlow, SerialOp, SerialParity,
+        Settled, StdioMode, TEST_REPORT, WireReply, WireReturn, WireType, for_each_host_op,
     },
     curios_tracing::profile,
     std::{
@@ -19,9 +18,9 @@ use {
         thread,
     },
     wasmtime::{
-        AnyRef, ArrayRefPre, ArrayType, Caller, Collector, Config, Engine, FieldType, FuncType,
+        AnyRef, ArrayRefPre, ArrayType, Collector, Config, Engine, FieldType, FuncType,
         GcHeapOutOfMemory, HeapType, Linker, Module, Mutability, RefType, Rooted, StorageType,
-        Store, StoreLimits, StoreLimitsBuilder, Trap, Val, ValType, WasmFeatures,
+        Store, StoreLimits, StoreLimitsBuilder, Trap, ValType, WasmFeatures,
         wasmparser::{Parser, Payload},
     },
 };
@@ -313,7 +312,7 @@ pub fn array_types(engine: &Engine) -> &'static Arrays<ArrayType> {
 }
 
 /// The wasmtime type of one host import, derived from its `WireSignature`: each type as the carrier `WireType::carrier` states, which is the statement `curios-emit` types the module's import section by, and wasmtime validates the two against each other at instantiation. A scalar is the raw number, and the guest boxes a result; an array carrier is this engine's own registration of the payload type the emitter declares (`bytes_sub_type`, `longs_sub_type`, `words_sub_type`, `elems_sub_type`).
-fn host_func_type(engine: &Engine, function: &ForeignFunction) -> FuncType {
+pub fn host_func_type(engine: &Engine, function: &ForeignFunction) -> FuncType {
     let signature = function.signature();
 
     wire_func_type(
@@ -352,21 +351,6 @@ pub fn wire_func_type(engine: &Engine, params: &[WireType], results: &[WireType]
     )
 }
 
-/// A type-erased implementation of one import: the closure wasmtime calls, already wrapped in its [`Lift`] and [`Reply`] plumbing.
-pub type Trampoline =
-    Arc<dyn Fn(&mut Caller<'_, Guest>, &[Val], &mut [Val]) -> wasmtime::Result<()> + Send + Sync>;
-
-/// Ask an answer for its reply to a call's operands: written into the call's results at once, or the future of one handed back for the host to file.
-type Ask = Arc<
-    dyn Fn(&mut Caller<'_, Guest>, &[Val], &mut [Val]) -> wasmtime::Result<Option<Answer>>
-        + Send
-        + Sync,
->;
-
-/// Write what a filed future of an answer settled with into the results of the call that asks for it again.
-type Settle =
-    Arc<dyn Fn(&mut Caller<'_, Guest>, Settled, &mut [Val]) -> wasmtime::Result<()> + Send + Sync>;
-
 /// The span each call of the host opens, grouped by its row, from the closure's entry to its return.
 pub const HOST_CALL: &str = "host::call";
 
@@ -378,52 +362,6 @@ pub const HOST_ANSWER: &str = "host::answer";
 
 /// The part of [`HOST_CALL`] that writes the reply back into the guest.
 pub const HOST_LOWER: &str = "host::lower";
-
-/// How an answer is entered: asked once a call's operands are lifted, and, where it handed back a future, settled from what the future came to.
-#[derive(Clone)]
-pub struct Entered {
-    ask: Ask,
-    settle: Settle,
-}
-
-impl Entered {
-    /// An answer `trampoline` gives at once, which settles nothing.
-    pub fn now(trampoline: Trampoline) -> Self {
-        Self {
-            ask: Arc::new(move |caller, params, results| {
-                trampoline(caller, params, results).map(|()| None)
-            }),
-            settle: Arc::new(|_, _, _| {
-                Err(raised_defect(
-                    "the call asks again for an answer given at once",
-                ))
-            }),
-        }
-    }
-
-    /// An answer whose reply `R` comes when `ask` says: the reply it writes at once, or the future of one, which settles as `R` and is written by `reply`.
-    fn of<R: Send + 'static>(
-        ask: impl Fn(&mut Caller<'_, Guest>, &[Val], &mut [Val]) -> wasmtime::Result<Option<Answer>>
-        + Send
-        + Sync
-        + 'static,
-        reply: impl Fn(&mut Caller<'_, Guest>, R, &mut [Val]) -> wasmtime::Result<()>
-        + Send
-        + Sync
-        + 'static,
-    ) -> Self {
-        Self {
-            ask: Arc::new(ask),
-            settle: Arc::new(move |caller, settled, results| {
-                let settled = settled.downcast::<R>().map_err(|_| {
-                    raised_defect("the call asks again for an answer another call left")
-                })?;
-
-                reply(caller, *settled, results)
-            }),
-        }
-    }
-}
 
 /// `future`, as the host files it: what it comes to, its type erased.
 fn filed<R: Send + 'static>(future: impl Future<Output = R> + Send + 'static) -> Answer {
@@ -486,9 +424,9 @@ impl Stated {
 
 /// Answers by the name each row is declared under: the one registry a link reads, whoever filled it. An embedder's closures and a package's modules fill one ([`ForeignBindings`]) and a host's own methods another ([`host_rows`]), and nothing tells the two kinds of answer apart but which was asked first.
 ///
-/// Each answer stands beside `T`, how it is entered: an [`Entered`] where a program is run, and nothing where its link is only checked ([`ForeignBindings::check`]). The comparison is the same code either way.
+/// Each answer stands beside `T`, how it is linked: a [`Linking`] where a program is run, and nothing where its link is only checked ([`ForeignBindings::check`]). The comparison is the same code either way.
 #[derive(Clone)]
-pub struct Answers<T = Entered> {
+pub struct Answers<T = Linking> {
     rows: HashMap<String, (Stated, T)>,
     /// The names answered more than once, in the order the second answer arrived: what the link refuses, since [`ForeignBindings::define`] refuses nothing.
     twice: Vec<String>,
@@ -504,12 +442,12 @@ impl<T> Default for Answers<T> {
 }
 
 impl<T> Answers<T> {
-    /// Record the answer to the row declared as `name`: what it states, and how it is entered.
-    pub fn record(&mut self, name: String, stated: Stated, entered: T) {
+    /// Record the answer to the row declared as `name`: what it states, and how it is linked.
+    pub fn record(&mut self, name: String, stated: Stated, linking: T) {
         match self.rows.entry(name) {
             Entry::Occupied(taken) => self.twice.push(taken.key().clone()),
             Entry::Vacant(free) => {
-                free.insert((stated, entered));
+                free.insert((stated, linking));
             }
         }
     }
@@ -550,9 +488,7 @@ impl Answers {
                 params: Li::shape(),
                 returned: Lo::returned(),
             },
-            Entered::now(Arc::new(move |caller, params, results| {
-                f(Li::lift(caller, params)?).reply(caller, results)
-            })),
+            Lo::linking(f),
         );
     }
 
@@ -560,7 +496,7 @@ impl Answers {
     fn answer_later<Li, Lo, Fu, F>(&mut self, name: String, f: F)
     where
         Li: Lift,
-        Lo: Lower + Send + 'static,
+        Lo: Lower + Send,
         Fu: Future<Output = Lo> + Send + 'static,
         F: Fn(Li) -> Fu + Send + Sync + 'static,
     {
@@ -570,9 +506,9 @@ impl Answers {
                 params: Li::shape(),
                 returned: Lo::returned(),
             },
-            Entered::of(
-                move |caller, params, _| Ok(Some(filed(f(Li::lift(caller, params)?)))),
-                |caller, reply: Lo, results| reply.reply(caller, results),
+            returning::<Li, Lo>(
+                move |caller, operands| Ok(Asked::Later(filed(f(Li::lift(caller, operands)?)))),
+                |caller, settled| taken::<Lo>(settled)?.lower(caller),
             ),
         );
     }
@@ -591,19 +527,20 @@ impl Answers {
                 returned: <Ro::Reply as WireReply>::Values::returned(),
             },
             // A call's three parts, each a span: its operands read out of the guest, the host's answer, and the reply written back, so what the crossing itself costs is the call's span less these.
-            Entered::of(
-                move |caller, params, results| {
-                    let operands = profile!(HOST_LIFT => Li::lift(caller, params))?;
+            returning::<Li, <Ro::Reply as WireReply>::Values>(
+                move |caller, operands| {
+                    let operands = profile!(HOST_LIFT => Li::lift(caller, operands))?;
                     match profile!(HOST_ANSWER => f(operands).answered()) {
-                        Answered::Now(reply) => profile!(
-                            HOST_LOWER => replied(op, reply, caller, results)
-                        )
-                        .map(|()| None),
-                        Answered::Later(later) => Ok(Some(filed(later))),
+                        Answered::Now(reply) => {
+                            profile!(HOST_LOWER => replied(op, reply, caller)).map(Asked::Now)
+                        }
+                        Answered::Later(later) => Ok(Asked::Later(filed(later))),
                     }
                 },
-                move |caller, reply: Ro::Reply, results| {
-                    profile!(HOST_LOWER => replied(op, reply, caller, results))
+                move |caller, settled| {
+                    let reply = taken::<Ro::Reply>(settled)?;
+
+                    profile!(HOST_LOWER => replied(op, reply, caller))
                 },
             ),
         );
@@ -671,7 +608,7 @@ impl ForeignBindings {
                 .any(|module| module.answers().any(|row| row.name() == name))
     }
 
-    /// Link the program whose rows are `foreigns` as a run of `run`'s kind under this runtime's host would, entering nothing: every row is held to what stands to answer it — these bindings, then the rows the run answers itself, the host's and a test run's — by the comparison a run makes, and what a run would refuse where it begins is refused here. What writes an executable asks this first, since a launcher has these bindings and this host and no other.
+    /// Link the program whose rows are `foreigns` as a run of `run`'s kind under this runtime's host would, linking nothing: every row is held to what stands to answer it — these bindings, then the rows the run answers itself, the host's and a test run's — by the comparison a run makes, and what a run would refuse where it begins is refused here. What writes an executable asks this first, since a launcher has these bindings and this host and no other.
     pub fn check(&self, foreigns: &ForeignStore, run: RunAs) -> Result<(), Unlinked> {
         let mut bindings = Answers::<()> {
             rows: self
@@ -698,7 +635,7 @@ impl ForeignBindings {
     }
 }
 
-/// What a run of `run`'s kind states of every row it answers itself, with nothing to enter: the host's ([`host_stated`]), and for a test run [`TEST_REPORT`] as it answers that row ([`reporting`]).
+/// What a run of `run`'s kind states of every row it answers itself, with nothing to link: the host's ([`host_stated`]), and for a test run [`TEST_REPORT`] as it answers that row ([`reporting`]).
 fn run_stated(run: RunAs) -> Answers<()> {
     let mut stated = host_stated();
     match run {
@@ -727,7 +664,7 @@ fn reporting(answers: &mut Answers, records: Arc<Mutex<Vec<Vec<u8>>>>) {
     });
 }
 
-/// What this runtime's host states of every row it answers, with nothing to enter: the table's own signatures, which [`host_rows`] answers by.
+/// What this runtime's host states of every row it answers, with nothing to link: the table's own signatures, which [`host_rows`] answers by.
 fn host_stated() -> Answers<()> {
     let mut answers = Answers::default();
 
@@ -747,7 +684,7 @@ fn host_stated() -> Answers<()> {
     answers
 }
 
-/// The row the program declares as `name` and how its answer is entered: the first answer among `bindings`' and the host's, held to the row — the wire types it takes and what it comes back with. Who answers a row is decided here, by what stands to answer, and nothing in the program says which.
+/// The row the program declares as `name` and how its answer is linked: the first answer among `bindings`' and the host's, held to the row — the wire types it takes and what it comes back with. Who answers a row is decided here, by what stands to answer, and nothing in the program says which.
 fn answering<'a, T>(
     foreigns: &'a ForeignStore,
     bindings: &'a Answers<T>,
@@ -761,7 +698,7 @@ fn answering<'a, T>(
             ))
             .stating(DEFECT)
     })?;
-    let ((stated, entered), answerer) = bindings
+    let ((stated, linking), answerer) = bindings
         .rows
         .get(name)
         .map(|answer| (answer, "a binding"))
@@ -790,114 +727,23 @@ fn answering<'a, T>(
             )));
     }
 
-    Ok((declared, entered))
+    Ok((declared, linking))
 }
 
-/// `entered`, the answer to the row declared as `name` that answers `results`, entered through the lane every row that returns carries (`curios_abi::LANE_IN`, `curios_abi::LANE_OUT`).
-///
-/// A first call hands the operands it declares to the answer, and a reply given at once goes back beside no token. A future of one is filed with `host`: the reply goes back where the host found it settled at once, and otherwise fillers go back beside the token it is filed under, which the call suspends on. A call that asks again with the token reads the reply back once it has settled, and fillers beside the token again until then; a token that names no answer the host holds refuses the call. A call that drops its token closes it, which drops the future, and answers fillers, as one that drops nothing does.
-fn laned(
-    name: &str,
-    results: Vec<WireType>,
-    entered: Entered,
-    host: Arc<dyn HostOps + Send + Sync>,
-) -> Trampoline {
-    let name = name.to_string();
-
-    Arc::new(move |caller, params, replies| {
-        let (operands, lane) = params.split_at(params.len() - LANE_IN.len());
-        let (reply, slot) = replies.split_at_mut(replies.len() - 1);
-        let pending = Option::<Handle>::lift(caller, &lane[..1])?;
-        let dropped = bool_of(lane[1].unwrap_i32())?;
-
-        let settled = match (pending, dropped) {
-            (None, false) => {
-                (entered.ask)(caller, operands, reply)?.map(|answer| host.later(answer))
-            }
-            (Some(token), false) => match host.settled(token.clone()) {
-                Ok(Some(settled)) => Some(Ok(settled)),
-                Ok(None) => Some(Err(token)),
-                Err(Refusal(why)) => {
-                    return Err(raised("host failure", format_args!("{name}: {why}")));
-                }
-            },
-            (token, true) => {
-                if let Some(token) = token {
-                    host.handle_close(token);
-                }
-                filled(caller, &results, reply)?;
-
-                None
-            }
-        };
-
-        let token = match settled {
-            None => None,
-            Some(Ok(settled)) => {
-                (entered.settle)(caller, settled, reply)?;
-
-                None
-            }
-            Some(Err(token)) => {
-                filled(caller, &results, reply)?;
-
-                Some(token)
-            }
-        };
-
-        token.lower(caller, slot)
-    })
-}
-
-/// Define the `ffi` import declared as `name` into `linker`, entered as [`answering`] finds it answered, and filing what it answers later with `host`.
+/// Define the `ffi` import declared as `name` into `linker`, linked as [`answering`] finds it answered, and filing what it answers later with `host`.
 fn link(
     linker: &mut Linker<Guest>,
-    engine: &Engine,
     foreigns: &ForeignStore,
     bindings: &Answers,
     answers: &Answers,
     host: &Arc<dyn HostOps + Send + Sync>,
     name: &str,
 ) -> Result<(), Stop> {
-    let (declared, entered) = answering(foreigns, bindings, answers, name)?;
-    let trampoline = match &declared.signature().returns {
-        WireReturn::Answers(results) => {
-            laned(name, results.types(), entered.clone(), Arc::clone(host))
-        }
-        // A row that does not return carries no lane, so nothing can answer it later.
-        WireReturn::Never => {
-            let ask = Arc::clone(&entered.ask);
-            let name = name.to_string();
+    let (row, linking) = answering(foreigns, bindings, answers, name)?;
 
-            Arc::new(
-                move |caller: &mut Caller<'_, Guest>, params: &[Val], results: &mut [Val]| {
-                    // What answers a row is held to it where the two are linked, and a reply that comes later answers a row that returns.
-                    match ask(caller, params, results)? {
-                        None => Ok(()),
-                        Some(_) => {
-                            panic!("{name}: a call that does not return cannot be answered later")
-                        }
-                    }
-                },
-            ) as Trampoline
-        }
-    };
-
-    // Each call a span grouped by its row, from the closure's entry to its return: what Wasmtime's entry and trampoline cost is the guest's time around it.
-    let row = name.to_string();
-    linker
-        .func_new(
-            Namespace::Ffi.as_str(),
-            name,
-            host_func_type(engine, declared),
-            move |mut caller, params, results| {
-                profile!(HOST_CALL, group = &row);
-                trampoline(&mut caller, params, results)
-            },
-        )
-        .unwrap_or_else(|error| {
-            panic!("the linker refused `{name}`, defined once at its row's type: {error}")
-        });
+    linking(Import { linker, row, host }).unwrap_or_else(|error| {
+        panic!("the linker refused `{name}`, defined once at its row's type: {error}")
+    });
 
     Ok(())
 }
@@ -927,7 +773,7 @@ macro_rules! declare_host_rows {
 
 for_each_host_op!(declare_host_rows);
 
-/// A run ended with a code. Carried out of the wasm call as a trap so it unwinds cleanly; `instantiate` catches it and recovers the code, distinguishing a clean exit from a real trap. Made where a [`Termination`](curios_abi::Termination) reply is encoded, so a host method answering a row that does not return cannot return into the guest, and where the loop of turns carries out an exit asked, past the cancel it ran.
+/// A run ended with a code. Carried out of the wasm call as a trap so it unwinds cleanly; `instantiate` catches it and recovers the code, distinguishing a clean exit from a real trap. Made where an answer of a [`Termination`](curios_abi::Termination) is linked, so a host method answering a row that does not return cannot return into the guest, and where the loop of turns carries out an exit asked, past the cancel it ran.
 #[derive(Debug)]
 pub struct ExitTrap(pub u8);
 
@@ -1204,7 +1050,7 @@ fn entered(
 
                     linker
                         .func_new(SYS, PANIC, panic_type, move |mut caller, params, _| {
-                            let message = Box::<[u8]>::lift(&mut caller, params)?;
+                            let message = made_from::<Box<[u8]>>(&mut caller, &params[0])?;
 
                             Err(wasmtime::Error::from(PanicTrap(message.into_vec())))
                         })
@@ -1220,7 +1066,6 @@ fn entered(
             },
             FFI => link(
                 &mut linker,
-                engine,
                 foreigns,
                 &bindings,
                 &host,

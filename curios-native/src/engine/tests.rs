@@ -73,11 +73,8 @@ fn doubling() -> ForeignStore {
 
 /// What linking `name` of `foreigns` answers, over `bindings` and a host that answers nothing.
 fn linked(foreigns: &ForeignStore, bindings: &ForeignBindings, name: &str) -> Result<(), String> {
-    let engine = test_engine();
-
     link(
-        &mut Linker::new(engine),
-        engine,
+        &mut Linker::new(test_engine()),
         foreigns,
         &bindings.answers,
         &Answers::default(),
@@ -177,32 +174,65 @@ fn a_row_that_does_not_return_is_answered_by_a_termination() {
     );
 }
 
-/// Every answer the host gives is generated from its table row, and its binding states the row's wire signature: linking each against the declaration the table describes holds the shapes its operand and reply types state to that signature, for every row and not only the ones a program reaches. It calls none of them: what a value of each type crosses as is held where the types are (`raw::tests`).
-#[test]
-fn every_host_answer_crosses_as_its_row() {
-    let answers = host_rows(&filer());
-    let engine = test_engine();
-    let mut linker = Linker::new(engine);
-    let mut store = ForeignStore::new();
-
+/// The rows a host answers, each as the table describes it.
+fn host_foreigns() -> ForeignStore {
+    let mut foreigns = ForeignStore::new();
     for op in HostOp::ALL {
-        store.register(ForeignFunction {
+        foreigns.register(ForeignFunction {
             name: op.declared(),
             signature: op.signature().clone(),
         });
     }
 
-    for op in HostOp::ALL {
+    foreigns
+}
+
+/// Every row of `foreigns`, which are the host's, linked by the host's own answers.
+fn host_linked(foreigns: &ForeignStore) -> Linker<Guest> {
+    let answers = host_rows(&filer());
+    let mut linker = Linker::new(test_engine());
+    for row in foreigns.iter() {
         link(
             &mut linker,
-            engine,
-            &store,
+            foreigns,
             &Answers::default(),
             &answers,
             &filer(),
-            &op.declared(),
+            row.name(),
         )
         .unwrap_or_else(|refusal| panic!("{refusal}"));
+    }
+
+    linker
+}
+
+/// Every answer the host gives is generated from its table row, and its binding states the row's wire signature: linking each against the declaration the table describes holds the shapes its operand and reply types state to that signature, for every row and not only the ones a program reaches. It calls none of them: what a value of each type crosses as is held where the types are (`raw::tests`).
+#[test]
+fn every_host_answer_crosses_as_its_row() {
+    host_linked(&host_foreigns());
+}
+
+/// Each host answer is a function of the very type a program imports it at, whichever form defined it: a typed function's type is read off its own parameters and results, the lane's among them, and the row's off its declaration, and an import links to no function of another.
+#[test]
+fn every_host_answer_is_linked_at_its_imports_type() {
+    let foreigns = host_foreigns();
+    let linker = host_linked(&foreigns);
+    let mut store = guest_store(test_engine(), GUEST_HEAP);
+
+    for row in foreigns.iter() {
+        let linked = linker
+            .get(&mut store, Namespace::Ffi.as_str(), row.name())
+            .expect("the row is linked")
+            .into_func()
+            .expect("a function")
+            .ty(&store);
+        let imported = host_func_type(test_engine(), row);
+
+        assert!(
+            FuncType::eq(&linked, &imported),
+            "{}: {linked} for {imported}",
+            row.name()
+        );
     }
 }
 

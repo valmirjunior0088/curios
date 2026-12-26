@@ -3,7 +3,7 @@
 use {
     super::*,
     crate::{test_support::*, *},
-    curios_abi::{Carrier, WireLeaf, WireType},
+    curios_abi::{AfterStatus, Carrier, HandleSlot, WireLeaf, WireType},
     std::{
         fmt::Debug,
         sync::{Arc, Mutex},
@@ -41,6 +41,24 @@ fn answered(store: &mut Store<Guest>, call: Func, params: &[Val]) -> Result<Val,
     answer[0].to_rooted(store)
 }
 
+/// `T` read out of a call's `params`.
+fn read<T: Lift>(caller: &mut Caller<'_, Guest>, params: &[Val]) -> Result<T, wasmtime::Error> {
+    let crossed = T::crossed(caller, params)?;
+
+    T::lift(caller, crossed)
+}
+
+/// `value` written into a call's `results`.
+fn write<T: Lower>(
+    value: T,
+    caller: &mut Caller<'_, Guest>,
+    results: &mut [Val],
+) -> Result<(), wasmtime::Error> {
+    value.lower(caller)?.write(results);
+
+    Ok(())
+}
+
 /// `value` written by one call, read and written again by a second, and read by a third: what the third reads.
 fn round_trip<T>(value: T) -> T
 where
@@ -50,15 +68,15 @@ where
     let wire = <T as Lift>::shape();
     let sent = value.clone();
     let made = typed(&mut store, &[], &wire, move |caller, _, results| {
-        sent.clone().lower(caller, results)
+        write(sent.clone(), caller, results)
     });
     let echoed = typed(&mut store, &wire, &wire, |caller, params, results| {
-        T::lift(caller, params)?.lower(caller, results)
+        write(read::<T>(caller, params)?, caller, results)
     });
     let seen = Arc::new(Mutex::new(None));
     let into = Arc::clone(&seen);
     let taken = typed(&mut store, &wire, &[], move |caller, params, _| {
-        *into.lock().unwrap() = Some(T::lift(caller, params)?);
+        *into.lock().unwrap() = Some(read::<T>(caller, params)?);
 
         Ok(())
     });
@@ -120,7 +138,7 @@ fn a_list_and_an_option_cross_both_ways() {
 fn refused<T: Lift + Send + Sync + 'static>(wire: WireType, value: Val) -> String {
     let mut store = store();
     let reads = typed(&mut store, &[wire], &[], |caller, params, _| {
-        T::lift(caller, params).map(drop)
+        read::<T>(caller, params).map(drop)
     });
 
     let refusal = reads
@@ -165,7 +183,7 @@ fn an_array_of_another_element_where_a_byte_string_stands_is_refused() {
         &mut store,
         &[WireType::List(WireLeaf::Bytes)],
         &[],
-        |caller, params, _| Vec::<Box<[u8]>>::lift(caller, params).map(drop),
+        |caller, params, _| read::<Vec<Box<[u8]>>>(caller, params).map(drop),
     );
 
     let refusal = reads
@@ -187,14 +205,14 @@ fn an_option_of_two_values_is_refused() {
         &mut store,
         &[],
         &[WireType::List(WireLeaf::Nat)],
-        |caller, _, results| vec![1u64, 2].lower(caller, results),
+        |caller, _, results| write(vec![1u64, 2], caller, results),
     );
     let made = answered(&mut store, two, &[]).expect("a list of two");
     let reads = typed(
         &mut store,
         &[WireType::Option(WireLeaf::Nat)],
         &[],
-        |caller, params, _| Option::<u64>::lift(caller, params).map(drop),
+        |caller, params, _| read::<Option<u64>>(caller, params).map(drop),
     );
 
     let refusal = reads
@@ -227,19 +245,14 @@ fn every_wire_type() -> Vec<WireType> {
     .collect()
 }
 
-/// What fills a reply to come: a zero for a number, null for a handle and for an option, and an empty array of its kind for any other reference.
-#[test]
-fn a_reply_to_come_is_filled_by_its_carrier() {
-    let mut store = store();
-
-    for wire in every_wire_type() {
-        let fills = typed(&mut store, &[], &[wire], move |caller, _, results| {
-            filled(caller, &[wire], results)
-        });
-        let mut reply = [Val::I32(7)];
-        fills.call(&mut store, &[], &mut reply).expect("filled");
-
-        let empty = |reply: &Val, store: &mut Store<Guest>| {
+/// Whether `reply`, a value of `wire`, is what fills a reply to come: a zero for a number, null for a handle and for an option, and an empty array of its kind for any other reference.
+fn fills(wire: WireType, reply: &Val, store: &mut Store<Guest>) -> bool {
+    match (wire.carrier(), wire.admits_null()) {
+        (Carrier::I64, _) => matches!(reply, Val::I64(0)),
+        (Carrier::I32, _) => matches!(reply, Val::I32(0)),
+        (Carrier::F64, _) => matches!(reply, Val::F64(bits) if *bits == 0f64.to_bits()),
+        (Carrier::Any, _) | (_, true) => matches!(reply, Val::AnyRef(None)),
+        (Carrier::Bytes | Carrier::Longs | Carrier::Words | Carrier::Elems, false) => {
             let array = reply
                 .unwrap_anyref()
                 .expect("an array")
@@ -250,16 +263,57 @@ fn a_reply_to_come_is_filled_by_its_carrier() {
                 .expect("an array");
 
             array.len(&*store).unwrap() == 0
-        };
-        let held = match (wire.carrier(), wire.admits_null()) {
-            (Carrier::I64, _) => matches!(reply[0], Val::I64(0)),
-            (Carrier::I32, _) => matches!(reply[0], Val::I32(0)),
-            (Carrier::F64, _) => matches!(reply[0], Val::F64(bits) if bits == 0f64.to_bits()),
-            (Carrier::Any, _) | (_, true) => matches!(reply[0], Val::AnyRef(None)),
-            (Carrier::Bytes | Carrier::Longs | Carrier::Words | Carrier::Elems, false) => {
-                empty(&reply[0], &mut store)
-            }
-        };
-        assert!(held, "{wire}: {:?}", reply[0]);
+        }
     }
+}
+
+/// A reply to come whose results no type states is filled as each one's carrier says.
+#[test]
+fn a_reply_to_come_is_filled_by_its_carrier() {
+    let mut store = store();
+
+    for wire in every_wire_type() {
+        let call = typed(&mut store, &[], &[wire], move |caller, _, results| {
+            filled(caller, &[wire], results)
+        });
+        let mut reply = [Val::I32(7)];
+        call.call(&mut store, &[], &mut reply).expect("filled");
+
+        assert!(fills(wire, &reply[0], &mut store), "{wire}: {:?}", reply[0]);
+    }
+}
+
+/// What a reply of type `T` that is to come is filled with fills it.
+fn fills_its_own<T: Lower>() {
+    let mut store = store();
+    let shape = T::shape();
+    let call = typed(&mut store, &[], &shape, |caller, _, results| {
+        T::fillers(caller)?.write(results);
+
+        Ok(())
+    });
+    let mut reply = vec![Val::I32(7); shape.len()];
+    call.call(&mut store, &[], &mut reply).expect("filled");
+
+    for (wire, reply) in shape.into_iter().zip(&reply) {
+        assert!(fills(wire, reply, &mut store), "{wire}: {reply:?}");
+    }
+}
+
+/// A reply to come whose type states its results is filled alike: a lone value, a handle's slot, a list, an option, and several of them behind a status.
+#[test]
+fn a_typed_reply_to_come_is_filled_alike() {
+    fills_its_own::<()>();
+    fills_its_own::<u64>();
+    fills_its_own::<bool>();
+    fills_its_own::<f64>();
+    fills_its_own::<Box<[u8]>>();
+    fills_its_own::<HandleSlot>();
+    fills_its_own::<Vec<bool>>();
+    fills_its_own::<Vec<Box<[u8]>>>();
+    fills_its_own::<Option<u64>>();
+    fills_its_own::<Option<Box<[u8]>>>();
+    fills_its_own::<AfterStatus<()>>();
+    fills_its_own::<AfterStatus<HandleSlot>>();
+    fills_its_own::<AfterStatus<(Box<[u8]>, u8, HandleSlot)>>();
 }

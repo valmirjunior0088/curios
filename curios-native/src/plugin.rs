@@ -14,8 +14,8 @@
 
 use {
     super::{
-        Answers, BundledPlugin, Entered, ForeignBindings, Guest, Lift, Lower, MachineCode, Stated,
-        Stop, Trampoline, Unlinked, raised,
+        Answers, BundledPlugin, Came, ForeignBindings, Guest, Linking, MachineCode, Single, Stated,
+        Stop, Unlinked, came, crossed_as, filled, given_at_once, laned, made_from, raised,
     },
     curios_abi::{ForeignFunction, ForeignStore, WireReturn, WireType},
     std::{collections::BTreeMap, fmt, sync::Arc},
@@ -216,7 +216,7 @@ impl Plugin {
 
     /// Instantiate the module into `store`, the store of the program about to run, and answer in `answers` each row it was resolved for.
     ///
-    /// A trampoline holds the instance's handles and enters them through the caller it is called with, which is that same store: the module's frames are counted where the program's are.
+    /// An answer holds the instance's handles and enters them through the caller it is called with, which is that same store: the module's frames are counted where the program's are.
     pub fn instantiate(
         self: &Arc<Self>,
         store: &mut Store<Guest>,
@@ -271,21 +271,44 @@ impl Plugin {
             };
             let plugin = Arc::clone(self);
             let instantiated = instantiated.clone();
-            let entered: Trampoline = Arc::new(move |caller, given, answered| {
-                plugin.rows[index].call(
-                    &plugin.subject,
-                    instantiated.as_ref(),
-                    entry,
-                    caller,
-                    given,
-                    answered,
-                )
+            let linking: Linking = Arc::new(move |import| {
+                let (plugin, instantiated) = (Arc::clone(&plugin), instantiated.clone());
+                let (host, name) = (Arc::clone(import.host), import.row.name().to_string());
+                let results = import.row.signature().returns.types();
+
+                import.untyped(move |caller, params, replies| {
+                    let (operands, lane) = laned(caller, params)?;
+                    let (reply, slot) = replies.split_at_mut(replies.len() - 1);
+                    let token = match came(caller, &*host, &name, lane)? {
+                        None => {
+                            plugin.rows[index].call(
+                                &plugin.subject,
+                                instantiated.as_ref(),
+                                entry,
+                                caller,
+                                operands,
+                                reply,
+                            )?;
+
+                            None
+                        }
+                        Some(Came::Settled(_)) => return Err(given_at_once()),
+                        Some(Came::Fillers(token)) => {
+                            filled(caller, &results, reply)?;
+
+                            token
+                        }
+                    };
+                    slot[0] = token.into();
+
+                    Ok(())
+                })
             });
 
             answers.record(
                 row.function.name().to_string(),
                 Stated::declared(&row.function),
-                Entered::now(entered),
+                linking,
             );
         }
 
@@ -475,22 +498,26 @@ impl Returns {
     }
 }
 
-/// Lower the scalar a module answered as `value` into the guest's slot, refusing a word its type does not admit.
+/// `value` as the `Val` an untyped call answers it with.
+fn written<T: Single>(caller: &mut Caller<'_, Guest>, value: T) -> wasmtime::Result<Val> {
+    crossed_as(caller, value).map(Into::into)
+}
+
+/// The scalar a module answered as `value`, as it crosses to the guest: a word its type does not admit is refused.
 fn lower_scalar(
     crossing: Crossing,
     value: Val,
     caller: &mut Caller<'_, Guest>,
-    slot: &mut [Val],
     subject: &Subject,
     export: &str,
-) -> wasmtime::Result<()> {
+) -> wasmtime::Result<Val> {
     match crossing {
-        Crossing::Nat => value.unwrap_i64().cast_unsigned().lower(caller, slot),
-        Crossing::Int => value.unwrap_i64().lower(caller, slot),
+        Crossing::Nat => written(caller, value.unwrap_i64().cast_unsigned()),
+        Crossing::Int => written(caller, value.unwrap_i64()),
         // A module's `Bool` is a word of its own choosing, so anything but `0` or `1` is refused rather than read as true.
         Crossing::Bool => match value.unwrap_i32() {
-            0 => false.lower(caller, slot),
-            1 => true.lower(caller, slot),
+            0 => written(caller, false),
+            1 => written(caller, true),
             word => Err(raised(
                 "invalid answer",
                 format_args!("{subject} answered `{export}` with {word}, which is no `Bool`"),
@@ -500,16 +527,16 @@ fn lower_scalar(
         Crossing::Byte => {
             let word = value.unwrap_i32();
 
-            u8::try_from(word)
-                .map_err(|_| {
-                    raised(
-                        "invalid answer",
-                        format_args!("{subject} answered `{export}` with {word}, which is no byte"),
-                    )
-                })?
-                .lower(caller, slot)
+            let byte = u8::try_from(word).map_err(|_| {
+                raised(
+                    "invalid answer",
+                    format_args!("{subject} answered `{export}` with {word}, which is no byte"),
+                )
+            })?;
+
+            written(caller, byte)
         }
-        Crossing::Float => value.unwrap_f64().lower(caller, slot),
+        Crossing::Float => written(caller, value.unwrap_f64()),
         Crossing::Bytes => unreachable!("a byte string is no scalar"),
     }
 }
@@ -648,16 +675,24 @@ impl Row {
         // Guest -> plugin. A byte string is lifted out of its GC array and written through the plugin's allocator; a scalar is read straight off its slot.
         let mut arguments = Vec::new();
         for (index, crossing) in self.params.iter().enumerate() {
-            let slot = &given[index..index + 1];
+            let slot = &given[index];
 
             match crossing {
-                Crossing::Nat => arguments.push(Val::I64(u64::lift(caller, slot)?.cast_signed())),
-                Crossing::Int => arguments.push(Val::I64(i64::lift(caller, slot)?)),
-                Crossing::Bool => arguments.push(Val::I32(i32::from(bool::lift(caller, slot)?))),
-                Crossing::Byte => arguments.push(Val::I32(i32::from(u8::lift(caller, slot)?))),
-                Crossing::Float => arguments.push(Val::F64(f64::lift(caller, slot)?.to_bits())),
+                Crossing::Nat => {
+                    arguments.push(Val::I64(made_from::<u64>(caller, slot)?.cast_signed()))
+                }
+                Crossing::Int => arguments.push(Val::I64(made_from::<i64>(caller, slot)?)),
+                Crossing::Bool => {
+                    arguments.push(Val::I32(i32::from(made_from::<bool>(caller, slot)?)))
+                }
+                Crossing::Byte => {
+                    arguments.push(Val::I32(i32::from(made_from::<u8>(caller, slot)?)))
+                }
+                Crossing::Float => {
+                    arguments.push(Val::F64(made_from::<f64>(caller, slot)?.to_bits()))
+                }
                 Crossing::Bytes => {
-                    let bytes = Box::<[u8]>::lift(caller, slot)?;
+                    let bytes = made_from::<Box<[u8]>>(caller, slot)?;
                     let offset =
                         reached(instantiated, subject, export).write(subject, caller, &bytes)?;
 
@@ -677,16 +712,24 @@ impl Row {
         match &self.returns {
             Returns::Nothing => Ok(()),
             Returns::Scalar(crossing) => {
-                lower_scalar(*crossing, returned[0], caller, answers, subject, export)
+                answers[0] = lower_scalar(*crossing, returned[0], caller, subject, export)?;
+
+                Ok(())
             }
             Returns::Pair => {
                 let offset = returned[0].unwrap_i32() as u32;
                 let length = returned[1].unwrap_i32() as u32;
 
-                reached(instantiated, subject, export)
-                    .read(subject, export, caller, u64::from(offset), length)?
-                    .into_boxed_slice()
-                    .lower(caller, answers)
+                let bytes = reached(instantiated, subject, export).read(
+                    subject,
+                    export,
+                    caller,
+                    u64::from(offset),
+                    length,
+                )?;
+                answers[0] = written(caller, bytes.into_boxed_slice())?;
+
+                Ok(())
             }
             // Each field where the canonical ABI lays it: after the ones before it, at its own alignment. The module is told once every field is read, so it may release what the area holds.
             Returns::Area(fields) => {
@@ -700,18 +743,22 @@ impl Row {
 
                     let place = u64::from(area) + u64::from(offset);
                     let held = instantiated.read(subject, export, caller, place, size)?;
-                    let slot = &mut answers[index..index + 1];
 
-                    match field {
+                    answers[index] = match field {
                         Crossing::Bytes => {
                             let word = |at: usize| {
                                 u32::from_le_bytes(held[at..at + 4].try_into().expect("four bytes"))
                             };
 
-                            instantiated
-                                .read(subject, export, caller, u64::from(word(0)), word(4))?
-                                .into_boxed_slice()
-                                .lower(caller, slot)?
+                            let bytes = instantiated.read(
+                                subject,
+                                export,
+                                caller,
+                                u64::from(word(0)),
+                                word(4),
+                            )?;
+
+                            written(caller, bytes.into_boxed_slice())?
                         }
                         Crossing::Nat | Crossing::Int => lower_scalar(
                             *field,
@@ -719,7 +766,6 @@ impl Row {
                                 held[..].try_into().expect("eight bytes"),
                             )),
                             caller,
-                            slot,
                             subject,
                             export,
                         )?,
@@ -729,7 +775,6 @@ impl Row {
                                 held[..].try_into().expect("eight bytes"),
                             )),
                             caller,
-                            slot,
                             subject,
                             export,
                         )?,
@@ -737,11 +782,10 @@ impl Row {
                             *field,
                             Val::I32(i32::from(held[0])),
                             caller,
-                            slot,
                             subject,
                             export,
                         )?,
-                    }
+                    };
 
                     offset += size;
                 }

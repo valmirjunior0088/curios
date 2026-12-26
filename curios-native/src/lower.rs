@@ -1,93 +1,102 @@
 use {
-    super::{CarrierOf, ExitTrap, Guest, Raw, Returned, Single, Within, raised},
+    super::{
+        Asked, CarrierOf, Crosses, Guest, Lift, Linking, Nullable, Payload, Reference, Results,
+        Returned, Single, WasmValue, Within, crossed_as, ending, given_at_once, raised, returning,
+    },
     curios_abi::{
-        AfterStatus, AnyCarrier, BytesCarrier, Carrier, ElemsCarrier, Encoded, Handle, HandleSlot,
-        Held, HostOp, I32Carrier, I64Carrier, LongsCarrier, StdioCodes, Termination, WireOperand,
-        WireReply, WireType, WordsCarrier,
+        AfterStatus, AnyCarrier, BytesCarrier, Carrier, ElemsCarrier, Encoded, F64Carrier, Handle,
+        HandleSlot, Held, HostOp, I32Carrier, I64Carrier, LongsCarrier, StdioCodes, Termination,
+        WireOperand, WireReply, WireType, WordsCarrier,
     },
     std::{any::Any, slice, sync::Arc},
     wasmtime::{AnyRef, AsContextMut, Caller, ExternRef, GcHeapOutOfMemory, I31, Rooted, Val},
 };
 
-/// Encoding one host-import result list into wasmtime `Val`s — the outbound half of the FFI boundary (`Lift` is the inbound half), and what a binding's closure answers with ([`Reply`]). A host function returns plain Rust values and the trampoline lands them in wasm-typed result slots.
+/// An answer's results written as the wasm values they cross as — the outbound half of the boundary, `Lift` the inbound half — and what a binding's closure answers with ([`Reply`]).
 ///
-/// One implementation writes a single value, one a list and one an option, each through what carries its wire type ([`Raw`], [`Within`]), beside those of `()` and the tuples.
-pub trait Lower {
+/// One implementation writes a single value, one a list and one an option, each through what carries its wire type ([`Raw`](super::Raw), [`Within`]), beside those of `()`, the tuples and a payload behind a status.
+pub trait Lower: Sized + 'static {
+    /// The wasm values it crosses as: none, one, or a tuple of one a component.
+    type Crossed: Results;
+
     /// The wire types this encodes, in order: what a run holds a binding's results to against its row.
     fn shape() -> Vec<WireType>;
 
-    /// Encode `self` into the import's `results` slots, allocating any GC values through `caller`. Contract: every single-value impl fills exactly `results[0]` — the alignment the tuple impls rely on to re-slice per component.
-    fn lower(
-        self,
-        caller: &mut Caller<'_, Guest>,
-        results: &mut [Val],
-    ) -> Result<(), wasmtime::Error>;
+    /// The wasm values `self` is, any array or reference made through `caller`.
+    fn lower(self, caller: &mut Caller<'_, Guest>) -> Result<Self::Crossed, wasmtime::Error>;
+
+    /// What stands in place of them in a reply to come, which nothing reads.
+    fn fillers(caller: &mut Caller<'_, Guest>) -> Result<Self::Crossed, wasmtime::Error>;
 }
 
 impl Lower for () {
+    type Crossed = ();
+
     fn shape() -> Vec<WireType> {
         vec![]
     }
 
-    fn lower(self, _: &mut Caller<'_, Guest>, _: &mut [Val]) -> Result<(), wasmtime::Error> {
+    fn lower(self, _: &mut Caller<'_, Guest>) -> Result<(), wasmtime::Error> {
+        Ok(())
+    }
+
+    fn fillers(_: &mut Caller<'_, Guest>) -> Result<(), wasmtime::Error> {
         Ok(())
     }
 }
 
 /// A single value: its form made, and written as its carrier writes one.
 impl<T: Single> Lower for T {
+    type Crossed = <CarrierOf<T> as Crosses>::As;
+
     fn shape() -> Vec<WireType> {
         vec![T::WIRE]
     }
 
-    fn lower(
-        self,
-        caller: &mut Caller<'_, Guest>,
-        results: &mut [Val],
-    ) -> Result<(), wasmtime::Error> {
-        let form = self.form(caller)?;
-        results[0] = <CarrierOf<T> as Raw>::write(caller, form)?;
+    fn lower(self, caller: &mut Caller<'_, Guest>) -> Result<Self::Crossed, wasmtime::Error> {
+        crossed_as(caller, self)
+    }
 
-        Ok(())
+    fn fillers(caller: &mut Caller<'_, Guest>) -> Result<Self::Crossed, wasmtime::Error> {
+        CarrierOf::<T>::filler(caller)
     }
 }
 
 /// A handle's slot: the reference the handle is, or null where the reply carries none.
 impl Lower for HandleSlot {
+    type Crossed = Reference;
+
     fn shape() -> Vec<WireType> {
         vec![Self::WIRE]
     }
 
-    fn lower(
-        self,
-        caller: &mut Caller<'_, Guest>,
-        results: &mut [Val],
-    ) -> Result<(), wasmtime::Error> {
-        let reference = self
-            .0
-            .map(|handle| handle_ref(caller, handle))
-            .transpose()?;
-        results[0] = reference.into();
+    fn lower(self, caller: &mut Caller<'_, Guest>) -> Result<Reference, wasmtime::Error> {
+        self.0.map(|handle| handle_ref(caller, handle)).transpose()
+    }
 
-        Ok(())
+    fn fillers(caller: &mut Caller<'_, Guest>) -> Result<Reference, wasmtime::Error> {
+        AnyCarrier::filler(caller)
     }
 }
 
-/// A status, then the payload's values in the slots after it.
-impl<V: Lower> Lower for AfterStatus<V> {
+/// A status, then the payload's values.
+impl<V: Lower<Crossed: Payload>> Lower for AfterStatus<V> {
+    type Crossed = <V::Crossed as Payload>::AfterStatus;
+
     fn shape() -> Vec<WireType> {
         [vec![u64::WIRE], V::shape()].concat()
     }
 
-    fn lower(
-        self,
-        caller: &mut Caller<'_, Guest>,
-        results: &mut [Val],
-    ) -> Result<(), wasmtime::Error> {
-        let (status, payload) = results.split_at_mut(1);
-        self.status.lower(caller, status)?;
+    fn lower(self, caller: &mut Caller<'_, Guest>) -> Result<Self::Crossed, wasmtime::Error> {
+        let payload = self.payload.lower(caller)?;
 
-        self.payload.lower(caller, payload)
+        Ok(payload.after(crossed_as(caller, self.status)?))
+    }
+
+    fn fillers(caller: &mut Caller<'_, Guest>) -> Result<Self::Crossed, wasmtime::Error> {
+        let payload = V::fillers(caller)?;
+
+        Ok(payload.after(I64Carrier::filler(caller)?))
     }
 }
 
@@ -97,63 +106,55 @@ type ListOf<T> = <<T as WireOperand>::Wire as Held>::List;
 /// What carries an option of `T`.
 type OneOf<T> = <<T as WireOperand>::Wire as Held>::One;
 
-/// A value as the `Val` its own carrier writes: its form made, and written.
-fn written_alone<T: Single>(
-    value: T,
-    caller: &mut Caller<'_, Guest>,
-) -> Result<Val, wasmtime::Error> {
-    let form = value.form(caller)?;
-
-    <CarrierOf<T> as Raw>::write(caller, form)
-}
-
 /// A list: each element written as a single value is, into the one vector what carries the list is made from.
 impl<T: Single<Wire: Held>> Lower for Vec<T>
 where
+    ListOf<T>: Crosses,
     CarrierOf<T>: Within<ListOf<T>>,
 {
+    type Crossed = <ListOf<T> as Crosses>::As;
+
     fn shape() -> Vec<WireType> {
         vec![<Vec<T> as WireOperand>::WIRE]
     }
 
-    fn lower(
-        self,
-        caller: &mut Caller<'_, Guest>,
-        results: &mut [Val],
-    ) -> Result<(), wasmtime::Error> {
+    fn lower(self, caller: &mut Caller<'_, Guest>) -> Result<Self::Crossed, wasmtime::Error> {
         let mut values = Vec::with_capacity(self.len());
         for value in self {
-            values.push(written_alone(value, caller)?);
+            values.push(crossed_as(caller, value)?.into());
         }
-        results[0] = <CarrierOf<T> as Within<ListOf<T>>>::holding(caller, &values)?;
 
-        Ok(())
+        <CarrierOf<T> as Within<ListOf<T>>>::holding(caller, &values)
+    }
+
+    fn fillers(caller: &mut Caller<'_, Guest>) -> Result<Self::Crossed, wasmtime::Error> {
+        ListOf::<T>::filler(caller)
     }
 }
 
 /// An option: null for `none`, and for `some` its one value written as a single value is and held by what carries the option, with no list made of it.
 impl<T: Single<Wire: Held>> Lower for Option<T>
 where
+    OneOf<T>: Crosses<As: Nullable>,
     CarrierOf<T>: Within<OneOf<T>>,
 {
+    type Crossed = <OneOf<T> as Crosses>::As;
+
     fn shape() -> Vec<WireType> {
         vec![<Option<T> as WireOperand>::WIRE]
     }
 
-    fn lower(
-        self,
-        caller: &mut Caller<'_, Guest>,
-        results: &mut [Val],
-    ) -> Result<(), wasmtime::Error> {
+    fn lower(self, caller: &mut Caller<'_, Guest>) -> Result<Self::Crossed, wasmtime::Error> {
         let Some(value) = self else {
-            results[0] = Val::AnyRef(None);
-
-            return Ok(());
+            return Ok(Nullable::NULL);
         };
-        let value = written_alone(value, caller)?;
-        results[0] = <CarrierOf<T> as Within<OneOf<T>>>::holding(caller, slice::from_ref(&value))?;
+        let value = crossed_as(caller, value)?.into();
 
-        Ok(())
+        <CarrierOf<T> as Within<OneOf<T>>>::holding(caller, slice::from_ref(&value))
+    }
+
+    fn fillers(_: &mut Caller<'_, Guest>) -> Result<Self::Crossed, wasmtime::Error> {
+        Ok(Nullable::NULL)
     }
 }
 
@@ -182,46 +183,41 @@ pub fn handle_ref(
     Ok(AnyRef::from_i31(&mut store, I31::wrapping_u32(constant)))
 }
 
-/// Tuples lower positionally: each component fills one result slot, and slicing re-aligns the single-value impls, which all write `results[0]`. Arities two through seven — past `file_stat`'s five results, the widest row, so an embedder's own record result has room.
+/// Tuples lower positionally, a component a result. Arities two through seven — past `file_stat`'s five results, the widest row, so an embedder's own record result has room.
 macro_rules! lower_tuple {
-    ($($name:ident $value:ident $index:tt),+) => {
-        impl<$($name: Lower),+> Lower for ($($name,)+) {
+    ($($name:ident $index:tt),+) => {
+        impl<$($name: Lower<Crossed: WasmValue>),+> Lower for ($($name,)+) {
+            type Crossed = ($($name::Crossed,)+);
+
             fn shape() -> Vec<WireType> {
                 [$($name::shape()),+].concat()
             }
 
-            fn lower(
-                self,
-                caller: &mut Caller<'_, Guest>,
-                results: &mut [Val],
-            ) -> Result<(), wasmtime::Error> {
-                let ($($value,)+) = self;
-                $($value.lower(caller, &mut results[$index..$index + 1])?;)+
+            fn lower(self, caller: &mut Caller<'_, Guest>) -> Result<Self::Crossed, wasmtime::Error> {
+                Ok(($(self.$index.lower(caller)?,)+))
+            }
 
-                Ok(())
+            fn fillers(caller: &mut Caller<'_, Guest>) -> Result<Self::Crossed, wasmtime::Error> {
+                Ok(($($name::fillers(caller)?,)+))
             }
         }
     };
 }
 
-lower_tuple!(A a 0, B b 1);
-lower_tuple!(A a 0, B b 1, C c 2);
-lower_tuple!(A a 0, B b 1, C c 2, D d 3);
-lower_tuple!(A a 0, B b 1, C c 2, D d 3, E e 4);
-lower_tuple!(A a 0, B b 1, C c 2, D d 3, E e 4, F f 5);
-lower_tuple!(A a 0, B b 1, C c 2, D d 3, E e 4, F f 5, G g 6);
+lower_tuple!(A 0, B 1);
+lower_tuple!(A 0, B 1, C 2);
+lower_tuple!(A 0, B 1, C 2, D 3);
+lower_tuple!(A 0, B 1, C 2, D 3, E 4);
+lower_tuple!(A 0, B 1, C 2, D 3, E 4, F 5);
+lower_tuple!(A 0, B 1, C 2, D 3, E 4, F 5, G 6);
 
 /// What an answer's closure comes back with: values that cross, which is every [`Lower`], or a [`Termination`], for a row that does not return.
-pub trait Reply {
+pub trait Reply: Sized {
     /// What the answer comes back with, as its type states it: what a run holds to the row's declaration where the two are linked.
     fn returned() -> Returned;
 
-    /// Carry the answer back across: its values into `results`, or the trap that ends the instance.
-    fn reply(
-        self,
-        caller: &mut Caller<'_, Guest>,
-        results: &mut [Val],
-    ) -> Result<(), wasmtime::Error>;
+    /// How the answer `f` is linked, which gives its reply at once.
+    fn linking<Li: Lift>(f: impl Fn(Li) -> Self + Send + Sync + 'static) -> Linking;
 }
 
 impl<T: Lower> Reply for T {
@@ -229,42 +225,39 @@ impl<T: Lower> Reply for T {
         Returned::Values(T::shape())
     }
 
-    fn reply(
-        self,
-        caller: &mut Caller<'_, Guest>,
-        results: &mut [Val],
-    ) -> Result<(), wasmtime::Error> {
-        self.lower(caller, results)
+    fn linking<Li: Lift>(f: impl Fn(Li) -> Self + Send + Sync + 'static) -> Linking {
+        returning::<Li, T>(
+            move |caller, operands| f(Li::lift(caller, operands)?).lower(caller).map(Asked::Now),
+            |_, _| Err(given_at_once()),
+        )
     }
 }
 
-/// A row that does not return is answered by ending the program: the code is carried out as the guest-exit trap, the one way an answer ends the instance, so what answers such a row cannot return into the guest, which holds no code for a return from it.
 impl Reply for Termination {
     fn returned() -> Returned {
         Returned::Never
     }
 
-    fn reply(self, _: &mut Caller<'_, Guest>, _: &mut [Val]) -> Result<(), wasmtime::Error> {
-        Err(wasmtime::Error::from(ExitTrap(self.0)))
+    fn linking<Li: Lift>(f: impl Fn(Li) -> Self + Send + Sync + 'static) -> Linking {
+        ending(f)
     }
 }
 
-/// Write the host's `reply` to a call of the row `op` into the call's results.
+/// The wasm values the host's `reply` to a call of the row `op` crosses as.
 ///
 /// A reply's values are of its row's types, which is what makes them values of the row's wire types. The guest reads them unchecked, and nothing here holds them to more than their types: what a row promises beyond that is its host's to keep, and the hosts' own tests' to hold.
 pub fn replied<R: WireReply<Values: Lower>>(
     op: HostOp,
     reply: R,
     caller: &mut Caller<'_, Guest>,
-    results: &mut [Val],
-) -> Result<(), wasmtime::Error> {
+) -> Result<<R::Values as Lower>::Crossed, wasmtime::Error> {
     match reply.encode() {
-        Encoded::Reply(values) => values.lower(caller, results),
+        Encoded::Reply(values) => values.lower(caller),
         // An exit asked returns into the guest: the run keeps the code, and ends with it where the program next waits.
         Encoded::Exit(code, values) => {
             caller.data_mut().ask_exit(code);
 
-            values.lower(caller, results)
+            values.lower(caller)
         }
         // A host that could not answer a row with no failure lane refuses the call, naming why.
         Encoded::Refused(sentence) => Err(raised(
@@ -274,7 +267,7 @@ pub fn replied<R: WireReply<Values: Lower>>(
     }
 }
 
-/// Fill `replies` with a value of each of `results`, a reply nothing reads, read off each one's carrier: a zero for a number, null for a handle and for what admits null, and an empty array of its kind for any other reference.
+/// Fill `replies` with a value of each of `results`, a reply nothing reads, for an answer whose results no type states: null for what admits it, and otherwise what its carrier fills a slot with.
 pub fn filled(
     caller: &mut Caller<'_, Guest>,
     results: &[WireType],
@@ -282,16 +275,15 @@ pub fn filled(
 ) -> Result<(), wasmtime::Error> {
     for (result, reply) in results.iter().zip(replies.iter_mut()) {
         *reply = match result.carrier() {
-            Carrier::I64 => Val::I64(0),
-            Carrier::I32 => Val::I32(0),
-            Carrier::F64 => Val::F64(0f64.to_bits()),
-            Carrier::Any => Val::AnyRef(None),
-            _ if result.admits_null() => Val::AnyRef(None),
-            Carrier::Bytes => BytesCarrier::write(caller, Box::default())?,
-            // An array that holds nothing, made as the carrier of what it would hold makes one: of references, either's.
-            Carrier::Longs => <I64Carrier as Within<LongsCarrier>>::holding(caller, &[])?,
-            Carrier::Words => <I32Carrier as Within<WordsCarrier>>::holding(caller, &[])?,
-            Carrier::Elems => <AnyCarrier as Within<ElemsCarrier>>::holding(caller, &[])?,
+            _ if result.admits_null() => Reference::NULL.into(),
+            Carrier::I64 => I64Carrier::filler(caller)?.into(),
+            Carrier::I32 => I32Carrier::filler(caller)?.into(),
+            Carrier::F64 => F64Carrier::filler(caller)?.into(),
+            Carrier::Any => AnyCarrier::filler(caller)?.into(),
+            Carrier::Bytes => BytesCarrier::filler(caller)?.into(),
+            Carrier::Longs => LongsCarrier::filler(caller)?.into(),
+            Carrier::Words => WordsCarrier::filler(caller)?.into(),
+            Carrier::Elems => ElemsCarrier::filler(caller)?.into(),
         };
     }
 
