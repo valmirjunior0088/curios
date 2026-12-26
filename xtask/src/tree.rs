@@ -9,7 +9,7 @@
 //! **A value is a list of words, and a command says where each word goes.** A command's items are strings and lists ([`Item`]). A string is one word: in it `{.x}` is the one word `x` is, and `{.x[, ]}` every word of `x` with what the brackets hold between each two. A list is written once for each word of the one value it marks, `{.x[]}`, which it may name more than once beside other values, so `["--package", "{.app.package[]}"]` is the option before each package and nothing where there is none. A form means the same alone and beside other text, and braces change nothing outside them. Where the files say how many words a value is, a `{.x}` of any other number is refused as they are read, and otherwise as the run fills it ([`values`](mod@crate::values)); a mark outside a list, a list that marks no value or two, and a list inside a list are refused here.
 
 use {
-    crate::{Patience, Refusal, STARTED, Setting},
+    crate::{Patience, Refusal, Setting},
     std::{
         collections::{BTreeMap, BTreeSet},
         fs,
@@ -2098,7 +2098,7 @@ fn fill_of(
     refuse: &dyn Fn(String) -> Refusal,
 ) -> Result<Fill, Refusal> {
     match written.strip_prefix('!') {
-        Some(filled) if filled == STARTED || file.setting.filled.contains_key(filled) => {
+        Some(filled) if file.setting.filled.contains_key(filled) => {
             Ok(Fill::Filled(filled.to_string()))
         }
         Some(filled) => Err(refuse(format!(
@@ -2107,7 +2107,6 @@ fn fill_of(
                 .filled
                 .keys()
                 .map(String::as_str)
-                .chain([STARTED])
                 .map(|name| format!("`!{name}`"))
                 .collect::<Vec<_>>()
                 .join(", ")

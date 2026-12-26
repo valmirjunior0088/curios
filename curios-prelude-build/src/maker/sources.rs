@@ -1,4 +1,4 @@
-//! What this program was compiled from: the files Cargo names, and whether one has changed since.
+//! What this program was compiled from: the files Cargo names.
 
 #[cfg(test)]
 mod tests;
@@ -7,7 +7,6 @@ use std::{
     collections::BTreeSet,
     fs,
     path::{Path, PathBuf},
-    time::SystemTime,
 };
 
 /// The files at the workspace's root that every crate's build reads: the manifest, the lock, and the toolchain file naming the compiler.
@@ -63,21 +62,4 @@ fn paths(listed: &str) -> Vec<PathBuf> {
     }
 
     paths
-}
-
-/// The first of `sources` written after `started`, when Cargo was about to be asked for this program, or `None` where Cargo found each as it stands: by the files' times, as Cargo itself decides what it builds again. When Cargo read a file is nowhere this program can ask, so any written since is one it may have read before.
-pub fn changed_since(
-    sources: &[(PathBuf, String)],
-    started: SystemTime,
-) -> Result<Option<&Path>, String> {
-    for (source, _) in sources {
-        let written = fs::metadata(source)
-            .and_then(|metadata| metadata.modified())
-            .map_err(|error| format!("{}: {error}", source.display()))?;
-        if written > started {
-            return Ok(Some(source));
-        }
-    }
-
-    Ok(None)
 }

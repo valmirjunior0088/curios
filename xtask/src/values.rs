@@ -1,6 +1,6 @@
 //! What a run fills a command's braces with.
 //!
-//! **A variable is a constant of the run.** Each has one value for the whole run: what its file writes, what the command line gave, what a command printed, or what a key of another file holds, the last two asked once and only where a step that runs uses them. A value the runner fills, written after a `!`, is what the [`Setting`] states for it, computed before the run by whoever hands the setting over, but for [`STARTED`], which is when the step that reads it began; a tool stands for its executable's path, kept for the host the run is on, and data for its kept directory; and a produced file stands for its path, from the root wherever a step runs.
+//! **A variable is a constant of the run.** Each has one value for the whole run: what its file writes, what the command line gave, what a command printed, or what a key of another file holds, the last two asked once and only where a step that runs uses them. A value the runner fills, written after a `!`, is what the [`Setting`] states for it, computed before the run by whoever hands the setting over; a tool stands for its executable's path, kept for the host the run is on, and data for its kept directory; and a produced file stands for its path, from the root wherever a step runs.
 //!
 //! **A value is a list of words, and none fails the step that reads it unless it states an `else`.** A command's output that printed nothing, or a flag the command line did not give, stands for the words of its `else`, `else = []` saying that none is fine; with no `else` the step fails, so a pattern that matches no file never turns the check of those files into a pass. Where a string writes `{.x}`, `x` is exactly one word, and the step fails otherwise.
 //!
@@ -12,20 +12,16 @@ use {
         data_kept, executable, from_top, launch, not_one_word, spelled,
     },
     std::{
-        cell::{Cell, RefCell},
+        cell::RefCell,
         collections::{BTreeMap, BTreeSet},
         fs,
         path::PathBuf,
-        time::{SystemTime, UNIX_EPOCH},
     },
     toml_edit::DocumentMut,
 };
 
 #[cfg(test)]
 mod tests;
-
-/// The one value the runner fills for each step rather than once a run, `{!started}`: when the step began, in nanoseconds from the epoch, which is before any command of it did. A step that has a program built and then runs it hands it on, for the program to say whether a file it was built from was written since.
-pub const STARTED: &str = "started";
 
 /// What the command line gave, by the name of the variable it fills.
 pub type GivenValues = BTreeMap<Name, Vec<String>>;
@@ -37,7 +33,6 @@ pub struct Values<'a> {
     given: &'a GivenValues,
     printed: RefCell<BTreeMap<Name, Vec<String>>>,
     read: RefCell<BTreeMap<Name, String>>,
-    started: Cell<SystemTime>,
 }
 
 impl<'a> Values<'a> {
@@ -49,13 +44,7 @@ impl<'a> Values<'a> {
             given,
             printed: RefCell::new(BTreeMap::new()),
             read: RefCell::new(BTreeMap::new()),
-            started: Cell::new(SystemTime::now()),
         }
-    }
-
-    /// Another step begins, which is what [`STARTED`] stands for from here on.
-    pub fn begin(&self) {
-        self.started.set(SystemTime::now());
     }
 
     /// The words a command is: each string one word, and each list its strings in order once for each word of the value it marks, `{.x[]}` standing for that word.
@@ -119,15 +108,6 @@ impl<'a> Values<'a> {
                     from_top(name)
                 )),
             },
-            Fill::Filled(name) if name == STARTED => {
-                let since = self
-                    .started
-                    .get()
-                    .duration_since(UNIX_EPOCH)
-                    .map_err(|error| format!("the clock stands before the epoch: {error}"))?;
-
-                Ok(vec![since.as_nanos().to_string()])
-            }
             Fill::Filled(name) => Ok(vec![self.setting.filled[name].clone()]),
             Fill::Produced(name) => Ok(vec![self.path(name)?.to_string_lossy().into_owned()]),
             Fill::Tool(name) => Ok(vec![

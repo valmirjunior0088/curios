@@ -15,12 +15,11 @@ use {
     std::{
         env,
         path::{self, Path},
-        time::SystemTime,
     },
 };
 
-/// Make the images in `directory` where the ones there are not of the sources as they stand. `started` is when Cargo was about to be asked for this program: a source changed since may not be the text it was compiled from, and nothing is made then.
-pub fn make(directory: &Path, started: SystemTime) -> Result<(), String> {
+/// Make the images in `directory` where the ones there are not of the sources as they stand.
+pub fn make(directory: &Path) -> Result<(), String> {
     let program =
         env::current_exe().map_err(|error| format!("this program's own path: {error}"))?;
     let directory =
@@ -45,14 +44,8 @@ pub fn make(directory: &Path, started: SystemTime) -> Result<(), String> {
     let mut sources = sources(workspace, &program)?;
     // Beside the library's own files, which the walk answers as it reads them.
     sources.push(std_directory().join(MANIFEST));
-    // Read before their times are, so one changed in between is seen, and one changed later is on the list as it was compiled.
+    // Read ahead of the walk, so one changed during it is on the list as it was when the walk began.
     let sources = digested(sources)?;
-    if let Some(changed) = changed_since(&sources, started)? {
-        return Err(format!(
-            "`{}` changed while the compiler was being built, so the standard library's images are not made: run this again",
-            changed.strip_prefix(workspace).unwrap_or(changed).display()
-        ));
-    }
 
     images.make(sources, |directory| {
         eprintln!("making the standard library's images, for the sources as they stand");

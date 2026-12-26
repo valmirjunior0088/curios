@@ -48,7 +48,6 @@ pub fn perform(
         }
 
         let started = Instant::now();
-        values.begin();
         let outcome = run(setting, tree, &values, step);
         let took = started.elapsed();
 
