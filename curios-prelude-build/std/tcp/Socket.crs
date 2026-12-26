@@ -109,6 +109,6 @@ let connecting(s: Io/Scope, host: Str, port: Port, tls: Bool) -> Try(Io/Error, S
 pub let connect(s: Io/Scope, host: Str, port: Port) -> Try(Io/Error, Socket) =>
     connecting(s, host, port, false);
 
---- A connection to `host` at `port` under TLS, the certificate checked against `host`, opened into `s` as `connect` opens one.
+--- A connection to `host` at `port` under TLS, the certificate checked against `host`, opened into `s` as `connect` opens one. The handshake is made by the first read or write, so a certificate that is refused is that call's failure and not this one's.
 pub let connect_tls(s: Io/Scope, host: Str, port: Port) -> Try(Io/Error, Socket) =>
     connecting(s, host, port, true);

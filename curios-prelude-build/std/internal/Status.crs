@@ -42,7 +42,10 @@ let errors: List({Nat, Io/Error/Reason}) =
         (/sys/status/unreachable, Io/Error/unreachable()),
         (/sys/status/read_only_disk, Io/Error/read_only_disk()),
         (/sys/status/lookup_failed, Io/Error/lookup_failed()),
-        (/sys/status/no_terminal, Io/Error/no_terminal())];
+        (/sys/status/no_terminal, Io/Error/no_terminal()),
+        (/sys/status/certificate_not_current, Io/Error/certificate_not_current()),
+        (/sys/status/certificate_for_another, Io/Error/certificate_for_another()),
+        (/sys/status/certificate_untrusted, Io/Error/certificate_untrusted())];
 
 --- The status `code` names: one of the named statuses, or a failure `other` with the errno the host passed through.
 pub let of_code(code: Nat) -> Status =>

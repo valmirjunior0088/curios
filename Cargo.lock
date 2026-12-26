@@ -890,6 +890,7 @@ dependencies = [
  "rustix",
  "rustls",
  "rustls-pemfile",
+ "rustls-webpki",
  "sha2 0.11.1",
  "signal-hook",
  "socket2",

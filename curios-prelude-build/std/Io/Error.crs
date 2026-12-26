@@ -13,8 +13,14 @@ pub induct Reason: pub Type
 | already_exists()
 --- The peer refused the connection.
 | connection_refused()
---- The secure channel failed.
+--- The secure channel failed, for a reason none of the three after it names.
 | tls()
+--- The peer's certificate is not valid at this time: it is over, or its time has not come, as this system's clock has it.
+| certificate_not_current()
+--- The peer's certificate is for another name than the one connected to.
+| certificate_for_another()
+--- No authority this system trusts vouches for the peer's certificate, or it is an authority's own, which is no server's.
+| certificate_untrusted()
 --- The directory still holds entries.
 | not_empty()
 --- A directory was given where a file was wanted.
@@ -68,6 +74,9 @@ satisfy Show(Reason) {
         | already_exists() => "something is there already"
         | connection_refused() => "the connection was refused"
         | tls() => "TLS failed"
+        | certificate_not_current() => "the certificate is not valid at this time"
+        | certificate_for_another() => "the certificate is for another name"
+        | certificate_untrusted() => "the certificate is not one this system trusts"
         | not_empty() => "the directory is not empty"
         | is_directory() => "it is a directory"
         | not_directory() => "it is not a directory"

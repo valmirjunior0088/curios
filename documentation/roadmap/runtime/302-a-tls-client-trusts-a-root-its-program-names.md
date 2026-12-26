@@ -5,7 +5,7 @@
 ## What is missing today
 
 - The real host builds one client configuration for the process from the anchors `webpki-roots` bundles (`CLIENT_CONFIG`, `curios-native/src/os_host.rs`), and `tls_start` takes a handle and a server name and nothing else, so `/std/tcp`'s `Socket/connect_tls` and `/std/http` above it have no way to name another root.
-- The one check that the real host's client completes a handshake is `cargo xtask conformance https` (`xtask/tasks/conformance/https.crs`), which asks `https://example.com/`: it needs the network and a host no one here runs, and the scripted host the suite's other tests run over performs no handshake. With a root a program names, a test serves TLS on the loopback under a certificate of its own, and the check needs neither.
+- The host's own suite completes a handshake over the loopback, under a client configuration the test builds and no program can (`curios-native/src/os_host/socket_tests.rs`). The one check that a program's client completes one is `cargo xtask conformance https` (`xtask/tasks/conformance/https.crs`), which asks `https://example.com/`: it needs the network and a host no one here runs, and the scripted host the suite's other tests run over performs no handshake. With a root a program names, a test serves TLS on the loopback under a certificate of its own, and the check needs neither.
 
 ## What peers do
 

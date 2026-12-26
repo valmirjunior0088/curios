@@ -23,8 +23,9 @@ use {
         },
     },
     rustls::{
-        ClientConfig, ClientConnection, ConnectionCommon, RootCertStore, ServerConfig,
-        ServerConnection, SideData, Stream, crypto::aws_lc_rs, pki_types::ServerName,
+        CertificateError, ClientConfig, ClientConnection, ConnectionCommon, OtherError,
+        RootCertStore, ServerConfig, ServerConnection, SideData, Stream, crypto::aws_lc_rs,
+        pki_types::ServerName,
     },
     signal_hook::{
         consts::{SIGHUP, SIGINT, SIGQUIT, SIGTERM},
@@ -145,12 +146,17 @@ const LOST_IN_THE_QUEUE: &[rustix::io::Errno] = &[
 /// The most one `handle_read` reads, whatever it is asked. A request is a count the guest names and the buffer a read fills is allocated before anything arrives, so an uncapped one would let a request for more memory than the host has abort the process; a larger request is answered with the prefix one read takes, which the row allows. 64 KiB is a pipe's buffer, and four of the largest TLS record.
 const READ_MAX: u64 = 64 * 1024;
 
-/// The shared client TLS configuration: a bundled `webpki-roots` trust-anchor set with certificate verification on, built once and `Arc`-cloned by every `tls_start`. An explicit `aws_lc_rs` crypto provider is wired in so the config never depends on a process-global default provider being installed.
+/// The shared client TLS configuration: a bundled `webpki-roots` trust-anchor set with certificate verification on, built once and `Arc`-cloned by every `tls_start`.
 static CLIENT_CONFIG: LazyLock<Arc<ClientConfig>> = LazyLock::new(|| {
     let mut roots = RootCertStore::empty();
 
     roots.extend(TLS_SERVER_ROOTS.iter().cloned());
 
+    client_config(roots)
+});
+
+/// A client TLS configuration that trusts `roots` and verifies every certificate. An explicit `aws_lc_rs` crypto provider is wired in so the config never depends on a process-global default provider being installed.
+fn client_config(roots: RootCertStore) -> Arc<ClientConfig> {
     Arc::new(
         ClientConfig::builder_with_provider(Arc::new(aws_lc_rs::default_provider()))
             .with_safe_default_protocol_versions()
@@ -158,7 +164,34 @@ static CLIENT_CONFIG: LazyLock<Arc<ClientConfig>> = LazyLock::new(|| {
             .with_root_certificates(roots)
             .with_no_client_auth(),
     )
-});
+}
+
+/// Upgrade the socket `io` names to a TLS client stream in place, as `tls_start` promises, under `config` and to a peer whose certificate must be for `server_name`.
+fn start_client_tls(
+    io: &Handle,
+    config: Arc<ClientConfig>,
+    server_name: ServerName<'static>,
+) -> Result<(), Failure> {
+    // The connection is built before the socket is taken, so failing to build it leaves the socket connected, as the row promises.
+    let conn = match ClientConnection::new(config, server_name) {
+        Ok(conn) => conn,
+        Err(_) => return Err(Failure::TlsError),
+    };
+
+    found(io, |held| {
+        let Some(OsResource::Connected(socket)) = &held.resource else {
+            return Err(Failure::NotFound);
+        };
+
+        // The stream is filed with its handshake still to run: the socket is non-blocking, so the handshake is driven by the reads and writes that follow — `rustls`'s stream completes prior IO before each — and waits on a watch like any other progress. A certificate refused or a protocol failure surfaces from the read or write that discovers it.
+        held.resource = Some(OsResource::ClientTls {
+            conn: Box::new(conn),
+            socket: Arc::clone(socket),
+        });
+
+        Ok(())
+    })
+}
 
 /// What a non-stdio handle of [`OsHost`]'s names, tracking the BSD lifecycle with one concrete type per state: `file_open` files a `File`; `socket_open` mints an `Unconnected` socket, `socket_connect` turns it into a `Connected` one at once or into a `Connecting` one that `socket_finish_connect` settles (`socket_accept` mints a `Connected` one directly), and `socket_listen` mints a `Listener`. `tls_start` / `tls_start_server` upgrade a `Connected` socket in place to a `ClientTls` / `ServerTls` stream; `tls_server_config` files a host-owned `TlsConfig`; `serial_open` files a `Serial` port, and `file_open` a `Fifo` or a `Descriptor` where the path names no regular file or directory. `handle_read`/`handle_write` serve `File`, `Connected`, both TLS streams, a `Descriptor`, a `Fifo` and a `Serial` port alike; `handle_close` drops any kind, releasing its descriptor.
 ///
@@ -1741,25 +1774,7 @@ impl HostOps for OsHost {
             None => return Err(Failure::TlsError),
         };
 
-        // The connection is built before the socket is taken, so failing to build it leaves the socket connected, as the row promises.
-        let conn = match ClientConnection::new(CLIENT_CONFIG.clone(), server_name) {
-            Ok(conn) => conn,
-            Err(_) => return Err(Failure::TlsError),
-        };
-
-        found(&io, |held| {
-            let Some(OsResource::Connected(socket)) = &held.resource else {
-                return Err(Failure::NotFound);
-            };
-
-            // The stream is filed with its handshake still to run: the socket is non-blocking, so the handshake is driven by the reads and writes that follow — `rustls`'s stream completes prior IO before each — and waits on a watch like any other progress. A verification or protocol failure surfaces as `TlsError` from the read or write that discovers it.
-            held.resource = Some(OsResource::ClientTls {
-                conn: Box::new(conn),
-                socket: Arc::clone(socket),
-            });
-
-            Ok(())
-        })
+        start_client_tls(&io, Arc::clone(&CLIENT_CONFIG), server_name)
     }
 
     fn tls_server_config(&self, cert: Box<[u8]>, key: Box<[u8]>) -> Result<Handle, Failure> {
@@ -2569,16 +2584,39 @@ fn terminal_failure(errno: rustix::io::Errno) -> Failure {
     }
 }
 
-/// The failure a TLS stream's read or write reports: `rustls`'s own errors — a failed verification, a protocol violation, a plaintext peer — arrive wrapped in an `InvalidData` error and collapse to `TlsError`, and everything else is the socket's, mapped as every other stream maps it.
+/// The failure a TLS stream's read or write reports: `rustls`'s own errors — a failed verification, a protocol violation, a plaintext peer — arrive wrapped in an `InvalidData` error and are read as [`refused_by_rustls`] reads them, and everything else is the socket's, mapped as every other stream maps it.
 fn tls_failure(error: std::io::Error) -> Failure {
-    if error
+    match error
         .get_ref()
-        .is_some_and(|inner| inner.is::<rustls::Error>())
+        .and_then(|inner| inner.downcast_ref::<rustls::Error>())
     {
-        return Failure::TlsError;
+        Some(refused) => refused_by_rustls(refused),
+        None => failure_from_error(error),
     }
+}
 
-    failure_from_error(error)
+/// The failure an error of `rustls`'s is: what is wrong with the peer's certificate where that is something its reader can mend or mistrust, and `TlsError` otherwise. An authority's certificate served as a server's, which `openssl req -x509` makes unless told not to, is refused before anyone is asked who vouches for it, and `rustls` hands that on as its verifier's own error.
+fn refused_by_rustls(error: &rustls::Error) -> Failure {
+    let rustls::Error::InvalidCertificate(why) = error else {
+        return Failure::TlsError;
+    };
+
+    match why {
+        CertificateError::Expired
+        | CertificateError::ExpiredContext { .. }
+        | CertificateError::NotValidYet
+        | CertificateError::NotValidYetContext { .. } => Failure::CertificateNotCurrent,
+        CertificateError::NotValidForName | CertificateError::NotValidForNameContext { .. } => {
+            Failure::CertificateForAnother
+        }
+        CertificateError::UnknownIssuer => Failure::CertificateUntrusted,
+        CertificateError::Other(OtherError(why))
+            if why.downcast_ref::<webpki::Error>() == Some(&webpki::Error::CaUsedAsEndEntity) =>
+        {
+            Failure::CertificateUntrusted
+        }
+        _ => Failure::TlsError,
+    }
 }
 
 /// A TLS read's outcome as the row's reply: a peer that closed without `close_notify`, inside the handshake or after it, is `TlsError` and not the end of the stream, since only the alert says the stream ended where its sender meant it to and a reader that ends with the stream would take what arrived for the whole (RFC 9112 §9.8); the rest as [`tls_failure`] maps it.

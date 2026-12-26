@@ -35,15 +35,24 @@ pub fn watched(host: &OsHost, handle: &Handle, readable: bool, writable: bool) -
 
 /// Whether a watch of `handle`, asking to read or to write as said, is ready within five seconds: a program's wait, beside a deadline so that a handle never readied fails its test rather than holding it.
 pub fn awaited(host: &OsHost, handle: &Handle, readable: bool, writable: bool) -> bool {
-    let watch = host.handle_watch(handle.clone(), readable, writable);
+    any_awaited(
+        host,
+        vec![host.handle_watch(handle.clone(), readable, writable)],
+    )
+}
+
+/// [`awaited`] for several watches at once, each let go of here: whether one of them is ready in the time.
+pub fn any_awaited(host: &OsHost, watches: Vec<Handle>) -> bool {
     let now = host.clock_mono().unwrap();
     let deadline = host.clock_deadline(now.secs + 5, now.nanos);
-    host.wait(vec![watch.clone(), deadline.clone()]).unwrap();
-    let ready = host.handle_ready(vec![watch.clone()]);
-    host.handle_close(watch);
-    host.handle_close(deadline);
+    let on = watches.iter().chain([&deadline]).cloned().collect();
+    host.wait(on).unwrap();
+    let ready = host.handle_ready(watches.clone());
+    for handle in watches.into_iter().chain([deadline]) {
+        host.handle_close(handle);
+    }
 
-    ready == [0]
+    !ready.is_empty()
 }
 
 /// A listener bound and listening through the host at a loopback port the kernel picked, with the canonical `ip:port` blob `dns_lookup` would answer for it.

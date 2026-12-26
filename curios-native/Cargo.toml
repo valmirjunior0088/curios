@@ -45,6 +45,8 @@ rustix = { version = "1.1.4", features = ["event", "fs", "pipe", "process", "std
 signal-hook = { version = "0.4.5", default-features = false }
 rustls = { workspace = true }
 rustls-pemfile = { version = "2.2.0" }
+# What `rustls` checks a certificate with, on the version it takes itself, for the one refusal it hands on unnamed: an authority's certificate served as a server's.
+rustls-webpki = { version = "0.103.16", default-features = false }
 webpki-roots = { version = "1.0.8" }
 
 [dev-dependencies]

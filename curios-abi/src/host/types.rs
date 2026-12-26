@@ -76,7 +76,7 @@ pub enum Failure {
     ConnectionRefused,
     /// A non-blocking op could not make progress (`ErrorKind::WouldBlock`). Every handle a peer decides on is non-blocking from the moment the host mints it, so this is the failure a read or a write waits on: `/std/internal/Status` decodes it as `blocked`, on which a waiter waits on a watch of the handle and retries, instead of treating it as a real failure.
     WouldBlock,
-    /// A TLS upgrade (`tls_start`/`tls_start_server`) or server-config build failed: an unparseable certificate/key, an invalid SNI, or a failed handshake (bad cert chain, protocol error). These are `rustls`'s own errors, not OS errnos, so they collapse to this one named code rather than passing through the errno mapping.
+    /// A TLS upgrade (`tls_start`/`tls_start_server`) or server-config build failed: an unparseable certificate/key, an invalid SNI, or a handshake that failed for a reason none of the three certificate failures below names. These are `rustls`'s own errors, not OS errnos, so none passes through the errno mapping.
     TlsError,
     /// A directory removal refused because the directory still has entries (`ErrorKind::DirectoryNotEmpty`).
     NotEmpty,
@@ -110,6 +110,12 @@ pub enum Failure {
     LookupFailed,
     /// The process has no controlling terminal, or a handle a terminal row was given is none. Mapped at those call sites, since the errnos that say it say something else of a FIFO or a serial port.
     NoTerminal,
+    /// The peer's certificate is not valid at this time: it is over, or its time has not come, as the host's clock has it.
+    CertificateNotCurrent,
+    /// The peer's certificate is for another name than the one the upgrade was asked for.
+    CertificateForAnother,
+    /// No authority the host trusts vouches for the peer's certificate, or it is an authority's own, which is no server's.
+    CertificateUntrusted,
     /// An otherwise-unrecognized failure, carrying the OS errno that produced it.
     Other(u32),
 }
@@ -140,6 +146,9 @@ impl fmt::Display for Failure {
             Failure::ReadOnlyDisk => "the disk is read-only",
             Failure::LookupFailed => "the name could not be looked up",
             Failure::NoTerminal => "there is no terminal",
+            Failure::CertificateNotCurrent => "the certificate is not valid at this time",
+            Failure::CertificateForAnother => "the certificate is for another name",
+            Failure::CertificateUntrusted => "the certificate is not one this system trusts",
             Failure::Other(errno) => return write!(formatter, "the system's error {errno}"),
         })
     }

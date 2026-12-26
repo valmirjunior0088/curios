@@ -218,6 +218,157 @@ fn a_tls_stream_ended_without_its_alert_reads_as_a_failure() {
     host.handle_close(listener);
 }
 
+/// The key every certificate below is of: public here, and trusted by nothing but these tests.
+const TEST_KEY: &[u8] = b"-----BEGIN PRIVATE KEY-----
+MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgOca1nU2MLFZvIV56
+d0szIoDy7XmwLJLYX0bJIUAg2KOhRANCAAT0bT/czmBIpeZsQ4JKMU6/DKhMM+h/
+rMO1S9ZMvLHgrkfM1o6JpHKInzrv90xsQNmbFng79BECYNvmCyKf2TH/
+-----END PRIVATE KEY-----
+";
+
+/// A certificate for `localhost` that nothing but itself vouches for, good until the year 9999.
+const CURRENT: &[u8] = b"-----BEGIN CERTIFICATE-----
+MIIBVTCB/KADAgECAhQtVa9tEpMq2VFY10bBh/cVaK3PVTAKBggqhkjOPQQDAjAW
+MRQwEgYDVQQDDAtjdXJpb3MgdGVzdDAgFw0wMDAxMDEwMDAwMDBaGA85OTk5MTIz
+MTIzNTk1OVowFjEUMBIGA1UEAwwLY3VyaW9zIHRlc3QwWTATBgcqhkjOPQIBBggq
+hkjOPQMBBwNCAAT0bT/czmBIpeZsQ4JKMU6/DKhMM+h/rMO1S9ZMvLHgrkfM1o6J
+pHKInzrv90xsQNmbFng79BECYNvmCyKf2TH/oyYwJDAUBgNVHREEDTALgglsb2Nh
+bGhvc3QwDAYDVR0TAQH/BAIwADAKBggqhkjOPQQDAgNIADBFAiEA+CODkZ5ZW9q+
+6N3N0UQUBhLsfeUbv7GiYux8QxP0/oECIGC2FRQ0xUzA3qHZPnU5XJ1vhU6Yu7Ch
+h7Gj+dWO/eDR
+-----END CERTIFICATE-----
+";
+
+/// [`CURRENT`], but over since the first day of 2001.
+const OVER: &[u8] = b"-----BEGIN CERTIFICATE-----
+MIIBVDCB+qADAgECAhRrVG6kF/wM+24ExpkpXZefN/T/4zAKBggqhkjOPQQDAjAW
+MRQwEgYDVQQDDAtjdXJpb3MgdGVzdDAeFw0wMDAxMDEwMDAwMDBaFw0wMTAxMDEw
+MDAwMDBaMBYxFDASBgNVBAMMC2N1cmlvcyB0ZXN0MFkwEwYHKoZIzj0CAQYIKoZI
+zj0DAQcDQgAE9G0/3M5gSKXmbEOCSjFOvwyoTDPof6zDtUvWTLyx4K5HzNaOiaRy
+iJ867/dMbEDZmxZ4O/QRAmDb5gsin9kx/6MmMCQwFAYDVR0RBA0wC4IJbG9jYWxo
+b3N0MAwGA1UdEwEB/wQCMAAwCgYIKoZIzj0EAwIDSQAwRgIhAPCVh0zagVC06sKx
+L2nohvpky5TPzCHKVUUNlXInIV+NAiEAonuNBlTp4bB9JdSvBFpiUdxEAf30FFtf
+sUhNAd9S268=
+-----END CERTIFICATE-----
+";
+
+/// [`CURRENT`], but marked as an authority's, as `openssl req -x509` marks one unless told not to.
+const AUTHORITY: &[u8] = b"-----BEGIN CERTIFICATE-----
+MIIBWTCB/6ADAgECAhR+5sUtXhOFETVksW0IsP15fzBh4TAKBggqhkjOPQQDAjAW
+MRQwEgYDVQQDDAtjdXJpb3MgdGVzdDAgFw0wMDAxMDEwMDAwMDBaGA85OTk5MTIz
+MTIzNTk1OVowFjEUMBIGA1UEAwwLY3VyaW9zIHRlc3QwWTATBgcqhkjOPQIBBggq
+hkjOPQMBBwNCAAT0bT/czmBIpeZsQ4JKMU6/DKhMM+h/rMO1S9ZMvLHgrkfM1o6J
+pHKInzrv90xsQNmbFng79BECYNvmCyKf2TH/oykwJzAUBgNVHREEDTALgglsb2Nh
+bGhvc3QwDwYDVR0TAQH/BAUwAwEB/zAKBggqhkjOPQQDAgNJADBGAiEAk8QuFMbN
+LGTZ8ca/Z/8Y8rfLzsuscLgnEwmsPp7X8wMCIQD9lQLyrHdZBbnBt4dmrWeQvii+
++OrQvMNPSd5wJLvSyg==
+-----END CERTIFICATE-----
+";
+
+/// What a client upgraded as `upgrade` upgrades it reads of a peer that serves `certificate`, says `hello` and ends its side, reading nothing itself: both ends driven by one loop, as a program drives two connections.
+fn read_of_a_peer(
+    certificate: &[u8],
+    upgrade: impl FnOnce(&OsHost, Handle) -> Result<(), Failure>,
+) -> Result<Option<Box<[u8]>>, Failure> {
+    let host = OsHost::with_args(vec![]);
+    let (listener, client, server) = loopback_pair(&host);
+    let config = host
+        .tls_server_config(certificate.into(), TEST_KEY.into())
+        .expect("the certificate is of the key");
+    assert_eq!(
+        host.tls_start_server(server.clone(), config.clone()),
+        Ok(())
+    );
+    assert_eq!(upgrade(&host, client.clone()), Ok(()));
+
+    // The host takes the peer's line at once, and hands it on and ends the peer's side as the handshake lets it.
+    let mut said = host.handle_write(server.clone(), Box::from(*b"hello"));
+    let read = loop {
+        match host.handle_read(client.clone(), 8) {
+            Err(Failure::WouldBlock) => {}
+            read => break read,
+        }
+
+        let mut watches = vec![host.handle_watch(client.clone(), true, false)];
+        if said == Err(Failure::WouldBlock) {
+            watches.push(host.handle_watch(server.clone(), false, true));
+        }
+        assert!(any_awaited(&host, watches));
+        if said == Err(Failure::WouldBlock) {
+            said = host.handle_finish(server.clone());
+        }
+    };
+
+    for handle in [server, client, config, listener] {
+        host.handle_close(handle);
+    }
+
+    read
+}
+
+/// A certificate is refused for what is wrong with it: its dates are looked at first, then who vouches for it, and the name it is for last. The host's own client trusts the bundled authorities alone, which vouch for none of these, so the name is reached by a client that trusts the certificate itself, and that client reads its peer where the name is right.
+#[test]
+fn a_certificate_is_refused_for_what_is_wrong_with_it() {
+    let bundled = |host: &OsHost, client: Handle| host.tls_start(client, Box::from(*b"localhost"));
+    let trusting = |name: &'static str| {
+        move |_: &OsHost, client: Handle| {
+            let mut roots = RootCertStore::empty();
+            for certificate in rustls_pemfile::certs(&mut &CURRENT[..]) {
+                roots
+                    .add(certificate.expect("a certificate"))
+                    .expect("an anchor");
+            }
+
+            start_client_tls(
+                &client,
+                client_config(roots),
+                ServerName::try_from(name).expect("a server's name"),
+            )
+        }
+    };
+
+    assert_eq!(
+        read_of_a_peer(OVER, bundled),
+        Err(Failure::CertificateNotCurrent)
+    );
+    assert_eq!(
+        read_of_a_peer(CURRENT, bundled),
+        Err(Failure::CertificateUntrusted)
+    );
+    assert_eq!(
+        read_of_a_peer(AUTHORITY, bundled),
+        Err(Failure::CertificateUntrusted)
+    );
+    assert_eq!(
+        read_of_a_peer(CURRENT, trusting("elsewhere.example")),
+        Err(Failure::CertificateForAnother)
+    );
+    assert_eq!(
+        read_of_a_peer(CURRENT, trusting("localhost")),
+        Ok(Some(Box::from(*b"hello")))
+    );
+}
+
+/// A certificate whose time has not come is refused as one whose time is over is, and one refused for a reason no failure names is the secure channel's failure.
+#[test]
+fn a_certificate_refused_otherwise_is_no_reason_of_its_own() {
+    for (why, failure) in [
+        (
+            CertificateError::NotValidYet,
+            Failure::CertificateNotCurrent,
+        ),
+        (CertificateError::Revoked, Failure::TlsError),
+        (CertificateError::BadSignature, Failure::TlsError),
+    ] {
+        let error = std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            rustls::Error::InvalidCertificate(why),
+        );
+
+        assert_eq!(tls_failure(error), failure);
+    }
+}
+
 /// A connect nobody listens for is refused — at once, or through `socket_finish_connect` once the pending connect has settled — and the socket is gone either way.
 #[test]
 fn a_refused_connect_reports_and_drops_the_socket() {

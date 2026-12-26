@@ -87,7 +87,7 @@ code_sets! {
         CONNECTION_REFUSED = 5 => refused, ConnectionRefused;
         /// A non-blocking op could not make progress right now. Retriable by design: `/std/internal/Status` decodes it as `blocked`, on which a waiter waits on a watch of the handle and retries instead of surfacing a failure.
         WOULD_BLOCK = 6 => would_block, WouldBlock;
-        /// A TLS upgrade or server-config build failed. `rustls` errors carry no OS errno, so they collapse to this one named code instead of riding the errno passthrough.
+        /// A TLS upgrade or server-config build failed, for a reason none of the certificate codes below names. `rustls` errors carry no OS errno, so none rides the errno passthrough.
         TLS_ERROR = 7 => tls, TlsError;
         /// A `dir_remove` on a directory that still has entries (`ErrorKind::DirectoryNotEmpty`). Named, with the two below, because a program removing a directory has to tell them apart portably and the browser has no errno to pass through.
         NOT_EMPTY = 8 => not_empty, NotEmpty;
@@ -121,8 +121,14 @@ code_sets! {
         LOOKUP_FAILED = 22 => lookup_failed, LookupFailed;
         /// The process has no controlling terminal, or a handle a terminal row was given is none. Mapped at those call sites, since the errnos that say it say something else of a FIFO or a serial port.
         NO_TERMINAL = 23 => no_terminal, NoTerminal;
+        /// The peer's certificate is not valid at this time: it is over, or its time has not come. Named, with the two below, because each has a remedy of its own.
+        CERTIFICATE_NOT_CURRENT = 24 => certificate_not_current, CertificateNotCurrent;
+        /// The peer's certificate is for another name than the one the upgrade was asked for.
+        CERTIFICATE_FOR_ANOTHER = 25 => certificate_for_another, CertificateForAnother;
+        /// No authority the host trusts vouches for the peer's certificate, or it is an authority's own, which is no server's.
+        CERTIFICATE_UNTRUSTED = 26 => certificate_untrusted, CertificateUntrusted;
         /// The errno passthrough lane: `Failure::Other(errno)` crosses as `OTHER_BASE + errno`, one past the last named code, so a raw OS errno — EIO is 5, ENXIO is 6 — can never masquerade as `OK` or a named failure. The guest's `/std/internal/Status` subtracts it back out.
-        OTHER_BASE = Self::NO_TERMINAL + 1 => other_base;
+        OTHER_BASE = Self::CERTIFICATE_UNTRUSTED + 1 => other_base;
         /// The largest errno the lane carries: an OS reports a positive `int`, so a code past `OTHER_BASE + ERRNO_MAX` is no failure any host can answer.
         ERRNO_MAX = i32::MAX as u64;
     }
