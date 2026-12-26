@@ -1209,10 +1209,8 @@ impl<'s> Certifier<'s> {
         }
         let names = Names::new(bound.iter().map(|(name, _)| *name));
         for local in &lets {
-            // The innermost of the name's re-typings, which is the one a lookup finds.
             let specialized = retyped
                 .iter()
-                .rev()
                 .find(|(name, _)| *name == local.name)
                 .map(|(_, type_)| type_);
             let moved = local.value.mentions_any(&names);

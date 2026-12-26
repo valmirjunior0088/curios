@@ -67,3 +67,28 @@ fn a_local_typed_through_a_let_is_retyped_with_the_let_inlined() {
         vec![(z, over_seven.clone()), (w, over_seven)]
     );
 }
+
+/// A local an arm outside re-typed is in the scope twice, and is answered once, at the type the arm gave it: answered at each, the caller would bind both again and an arm inside would meet four.
+#[test]
+fn a_local_bound_twice_is_retyped_once_at_its_innermost_binding() {
+    let s = Free::local(1, Some("s"));
+    let r = Free::local(2, Some("r"));
+    let z = Free::local(3, Some("z"));
+    let mut scope = Scope::default();
+    scope.assume(&s);
+    scope.assume(&r);
+
+    let nat_type = Term::intrinsic(Intrinsic::NatType);
+    let sum = |left: Term| Term::intrinsic(Intrinsic::nat_add(left, over(&s)));
+    let locals = [
+        (r, nat_type.clone()),
+        (s, nat_type),
+        (z, sum(Term::free_var(&r))),
+        (z, sum(nat(5))),
+    ];
+
+    assert_eq!(
+        retyped(&scope, &locals, &[(s, nat(7))]),
+        vec![(z, sum(nat(5)).substitute(&[(s, nat(7))]))]
+    );
+}

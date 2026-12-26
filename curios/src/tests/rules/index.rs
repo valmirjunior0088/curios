@@ -707,6 +707,36 @@ fn a_dead_arm_retypes_no_local() {
     );
 }
 
+// A scrutinee an arm holds at its case's type stays at it under an arm further in, whatever that one solves: over `V(g(h))` and the case `at(f, k) : V(f(k))`, whose equation nothing takes apart, `i` is a `V(f(k))` once `h` is solved too, and no `V(g(0))`, which is the type it was declared at.
+#[test]
+fn a_scrutinee_keeps_its_cases_type_under_a_further_arm() {
+    control(
+        r#"
+        use /std/{Nat}
+
+        induct V: (Nat) -> pub Type
+        | at(f: (Nat) -> Nat, k: Nat): (f(k))
+        end
+
+        let takes(@n: Nat, _: V(n)) -> Nat => 0;
+
+        let held(g: (Nat) -> Nat, h: Nat, i: V(g(h))) -> Nat =>
+            match i
+            | at(f, k) =>
+                match h
+                | 0 => takes(@f(k), i)
+                | _ => 0
+                end
+            end;
+
+        /std/print(Nat/to_str(held((n) => n, 0, V/at((n) => n, 0))))
+        "#,
+        b"0",
+    )
+    .refused(&[("takes(@f(k), i)", "takes(@g(0), i)")])
+    .by_elaborator_in("/held", |error| matches!(error, Error::TypeMismatch { .. }));
+}
+
 // Inversion takes an equation only where it is deduced, and a factor both indices share leaves the others' equation unknown: `x * a` against `x * b` holds at `x = 0` whatever `a` and `b` are, so reading `a = b` off it would prove `Eq()(0, 1)`. The control inverts an equation of the operands themselves, which forces it.
 #[test]
 fn a_factor_both_indices_share_forces_no_equation_of_the_others() {

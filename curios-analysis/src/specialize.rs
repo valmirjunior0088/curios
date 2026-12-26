@@ -16,6 +16,7 @@ mod tests;
 use {
     crate::{Driver, Unfolding, beneath},
     curios_core::{Free, Names, Term},
+    std::collections::HashMap,
 };
 
 /// The scrutinee's own solution for one case: `name := value` when the scrutinee is, through local definitions, a local variable. `None` for any other scrutinee — an expression has no binder to solve, and its equation is recorded against its spelling instead.
@@ -33,7 +34,7 @@ pub fn scrutinee_solution<D: Driver>(
 ///
 /// A solved variable's own entry is left to the caller, since the scrutinee's type in the arm is its case's, which no substitution of its declared one gives where an index equation is left standing: the certifier binds it there, and a variable the indices solve at its declared type (`bind_solutions`), and the elaborator's arm assumes its scrutinee at its case's.
 ///
-/// `locals` is the scope outermost first, and so is the answer: a caller re-assuming each entry in order leaves a name bound twice innermost at its innermost binding.
+/// `locals` is the scope outermost first, and so is the answer. **A name bound twice is answered once, at its innermost binding**, the one a lookup finds: a caller binds again what is answered, so a local read at each binding it has would double its bindings at every variable solved.
 pub fn retyped<D: Driver>(
     driver: &D,
     locals: &[(Free, Term)],
@@ -42,11 +43,18 @@ pub fn retyped<D: Driver>(
     let names = Names::new(solutions.iter().map(|(name, _)| *name));
     let solved = |term: &Term| term.mentions_any(&names);
     let mut unfolding = Unfolding::toward(driver, solutions);
+    let innermost = locals
+        .iter()
+        .enumerate()
+        .map(|(at, (name, _))| (*name, at))
+        .collect::<HashMap<_, _>>();
 
     locals
         .iter()
-        .filter(|(name, _)| !solutions.iter().any(|(solved, _)| solved == name))
-        .filter_map(|(name, type_)| {
+        .enumerate()
+        .filter(|(at, (name, _))| innermost.get(name) == Some(at))
+        .filter(|(_, (name, _))| !solutions.iter().any(|(solved, _)| solved == name))
+        .filter_map(|(_, (name, type_))| {
             let unfolded = unfolding.term(type_);
             solved(&unfolded).then(|| (*name, unfolded.substitute(solutions)))
         })
