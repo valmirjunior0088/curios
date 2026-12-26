@@ -1,12 +1,12 @@
 use {
-    super::{Fill, Misaligned, Trivial, align, method_call, park_checking, trivially_inhabited},
+    super::{Fill, Misaligned, Trivial, align, check_part, method_call, trivially_inhabited},
     crate::{
         BoundAt, Context, DEAD_ARM_ALLOWANCE, Entailed, ErasedSite, Error, Expectation,
-        FunctionTyped, HeldFrames, Mode, ParkedWork, attempt_witness_goal, blocked_on_metavar,
-        bound_over_a_loop, callee, check_as, check_is_sort, contradicted_guard, elaborate, entail,
-        exhausted_bound, expect_elaborated, is_prop, overruled_guard, pending, reduce_with,
-        refuted_guard, resolve_witness_goal, resolved_for_display, stuck_on_metavar,
-        transitively_ground, zonk_solved_term_metas,
+        FunctionTyped, HeldFrames, Mode, ParkedWork, attempt_witness_goal, bound_over_a_loop,
+        callee, check_is_sort, contradicted_guard, elaborate, entail, exhausted_bound,
+        expect_elaborated, is_prop, overruled_guard, pending, reduce_with, refuted_guard,
+        resolve_witness_goal, resolved_for_display, stuck_on_metavar, transitively_ground,
+        zonk_solved_term_metas,
     },
     curios_common::{Plicity, Symbol},
     curios_core::{
@@ -596,18 +596,11 @@ pub fn elaborate_apply(
         let arg = match fill {
             Fill::Written(member) => {
                 let written = arguments[member].term.clone();
-                let blocked = !context.parking_suppressed()
-                    && matches!(&*written, Node::Core(Subterm::Func(_)))
-                    && {
-                        let result_metavars = result_metavars_from(context, &link.opened());
-                        blocked_on_metavar(
-                            context,
-                            &written,
-                            &ty,
-                            &result_metavars,
-                            expected_ground,
-                        )?
-                    };
+                let is_function = matches!(&*written, Node::Core(Subterm::Func(_)));
+                let pinned = match expected_ground && is_function {
+                    true => result_metavars_from(context, &link.opened()),
+                    false => BTreeSet::new(),
+                };
                 // The argument is checked as the slot it fills, which every refusal raised against its type names, the conflict its constraints close among them; a `use` slot's binder goes unnamed, since no program names it.
                 let site = ArgumentSite {
                     callee: func_label.clone(),
@@ -619,22 +612,18 @@ pub fn elaborate_apply(
                     position,
                 };
                 let expectation = Expectation::of(ty.clone(), site);
-                if blocked {
-                    park_checking(context, &written, &expectation)?.0
-                } else {
-                    check_as(context, &written, expectation).map_err(
-                        |error| match function_typed(
-                            &func_label,
-                            plicity,
-                            position,
-                            &link.opened(),
-                            &marks[index + 1..],
-                        ) {
-                            Some(hint) => error.pointing_at_function(hint),
-                            None => error,
-                        },
-                    )?
-                }
+                check_part(context, &written, expectation, &pinned).map_err(|error| {
+                    match function_typed(
+                        &func_label,
+                        plicity,
+                        position,
+                        &link.opened(),
+                        &marks[index + 1..],
+                    ) {
+                        Some(hint) => error.pointing_at_function(hint),
+                        None => error,
+                    }
+                })?
             }
             Fill::Witness => {
                 let served = served_slot(&ty, &link.opened(), &marks[index + 1..])

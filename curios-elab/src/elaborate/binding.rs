@@ -5,11 +5,11 @@ use {
     },
     crate::{
         BinderSite, Binding, Context, DomainScope, EmbeddingSite, Error, Expectation, Mode,
-        Occurrence, Opened, ParkedWork, Provenance, Restriction, SlotPositions, callee, check,
-        check_is_sort, convert, differ, elaborate, equate, expect, expect_as, is_proof_in,
-        metavar_origins, metavar_spines, mismatch, read_by_value, reduce_with,
-        resolve_witness_goal, resolve_witness_goal_or, resolves, states_a_type, stuck_on_metavar,
-        written_monad, written_place, zonk_solved_term_metas,
+        Occurrence, Opened, ParkedWork, Provenance, Restriction, SlotPositions, blocked_on_metavar,
+        callee, check, check_as, check_is_sort, convert, differ, elaborate, equate, expect,
+        expect_as, is_proof_in, metavar_origins, metavar_spines, mismatch, read_by_value,
+        reduce_with, resolve_witness_goal, resolve_witness_goal_or, resolves, states_a_type,
+        stuck_on_metavar, written_monad, written_place, zonk_solved_term_metas,
     },
     curios_common::{InfixOp, MethodForm, OperatorMethod, Plicity, Symbol},
     curios_core::{
@@ -20,7 +20,7 @@ use {
     curios_num::{Floating, Integer, Natural, Rounding},
     curios_surface::{Bang, Lowered, LoweredInfix, LoweredNumLit, Node, Numeral, embed},
     curios_tracing::profile,
-    std::collections::BTreeMap,
+    std::collections::{BTreeMap, BTreeSet},
 };
 
 /// Elaborate a local `let` block. The bindings are a flat `Vec` in one node, so this loops over them — elaborating each binding's type/body, minting its binder, and defining it in a single frame — rather than recursing once per binding, which a long straight-line sequence of `let`s would overflow the stack with. The tail continues with one ordinary (recursive) `elaborate`, its depth bounded by how the tail nests, not by chain length. Rebuilding is one `Term::let_block`, which closes the bindings back into a single flat `Let` in one pass. The whole block is one source term with one extent, stamped by `elaborate`'s wrapper — no per-binding extent bookkeeping.
@@ -219,6 +219,24 @@ pub fn park_checking(
     );
 
     Ok((stand_in, expected.type_.clone()))
+}
+
+/// Check `part`, written among the parts a term is read in, a call's arguments, a literal's fields, a list's elements or an operation's operands, at `expectation`. A function one of whose domains is still open waits, since a part read after it may say what it takes ([`blocked_on_metavar`]); any other form that waits sets itself aside. `pinned` is what a call's result type will give of the rest of it, which a function whose codomain it leaves open waits for, and is empty anywhere else.
+///
+/// **Asked here, for every term that reads parts beside one another**, so what a function takes is said by any of them, whichever kind of term holds the two.
+pub fn check_part(
+    context: &mut Context,
+    part: &Lowered,
+    expectation: Expectation,
+    pinned: &BTreeSet<MetavarId>,
+) -> Result<Term, Error> {
+    let waits = !context.parking_suppressed()
+        && matches!(&**part, Node::Core(Subterm::Func(_)))
+        && blocked_on_metavar(context, part, &expectation.type_, pinned)?;
+    match waits {
+        true => park_checking(context, part, &expectation).map(|(stand_in, _)| stand_in),
+        false => check_as(context, part, expectation),
+    }
 }
 
 /// Resolve a polymorphic numeric literal ([`LoweredNumLit`]) to a concrete scalar intrinsic. In `Check` mode the expected type pins the choice. One still stuck on an unsolved metavariable that a term awaits parks the literal: what that term has yet to read may give the type, and where nothing does, the term's completion gives the numerals it awaits their shape default together ([`Context::complete`], [`numeral_default`]). Where no term awaits the type, and in `Infer` mode, the literal takes its shape default at once, so the next line reads a type. Decimal literals never reach here; they parse straight to `Flt`.

@@ -1,8 +1,8 @@
 use {
-    super::{Expectation, Mode, elaborate, park_checking},
+    super::{Expectation, Mode, check_part, elaborate},
     crate::{
-        Context, ErasedSite, Error, blocked_on_metavar, check_is_sort, exhausted_bound, expect_as,
-        expect_elaborated, reduce_with, sort_term,
+        Context, ErasedSite, Error, check_is_sort, exhausted_bound, expect_as, expect_elaborated,
+        reduce_with, sort_term,
     },
     curios_core::{Build, Free, Intrinsic, Operand, Produced, Subterm, Term},
     curios_surface::{Lowered, embed},
@@ -22,14 +22,12 @@ fn check_list_elems(
     let mut elaborated = Vec::with_capacity(elems.len());
 
     for elem in elems {
-        elaborated.push(
-            elaborate(
-                context,
-                elem,
-                Mode::Check(Expectation::own(elem_type.clone())),
-            )?
-            .0,
-        );
+        elaborated.push(check_part(
+            context,
+            elem,
+            Expectation::own(elem_type.clone()),
+            &BTreeSet::new(),
+        )?);
     }
 
     Ok(elaborated)
@@ -144,12 +142,12 @@ pub fn elaborate_demand(
             let expected = Term::func_type(params, codomain.clone());
 
             // A lambda one of whose domains is still open waits as a call's argument does: `List/map`'s function reads an element whose shape the list's own literals have yet to give, and the operation's completion gives it before the body is read.
-            let blocked = !context.parking_suppressed()
-                && blocked_on_metavar(context, operand, &expected, &BTreeSet::new(), false)?;
-            match blocked {
-                true => park_checking(context, operand, &Expectation::own(expected))?.0,
-                false => elaborate(context, operand, Mode::Check(Expectation::own(expected)))?.0,
-            }
+            check_part(
+                context,
+                operand,
+                Expectation::own(expected),
+                &BTreeSet::new(),
+            )?
         }
     })
 }

@@ -378,3 +378,84 @@ fn two_operations_wait_for_the_witness_an_operand_is_stuck_on() {
     let report = error(&apart);
     assert!(report.contains("mismatch"), "{report}");
 }
+
+/// A function waits for what the parts written beside it say of its parameter, whatever holds them: a structure's field after or before it, a tuple's, a list of functions, and a proof about what the function answers. Each prints as the call that holds the same two does.
+#[test]
+fn a_function_waits_for_the_parts_written_beside_it() {
+    for (declarations, read) in [
+        (
+            "struct Held(S: Type): Type { start: S, read: (S) -> Nat } let h = Held { start = (3, 4), read = (s) => s.1 };",
+            "h.read(h.start)",
+        ),
+        (
+            "struct Held(S: Type): Type { read: (S) -> Nat, start: S } let h = Held { read = (s) => s.1, start = (3, 4) };",
+            "h.read(h.start)",
+        ),
+        (
+            "let over(@A: Type, p: {A, (A) -> Nat}) -> Nat => p.1(p.0);",
+            "over(((3, 4), (q) => q.1))",
+        ),
+        (
+            "let over(@A: Type, x: A, p: {(A) -> Nat, Nat}) -> Nat => p.0(x);",
+            "over((3, 4), ((q) => q.1, 0))",
+        ),
+        (
+            "struct Held(S: Type): Type { start: S, reads: List((S) -> Nat) } let h = Held { start = (3, 4), reads = [(s) => s.1] };",
+            "List/fold(h.reads, 0, (read, sum) => read(h.start) + sum)",
+        ),
+        (
+            "struct Held(S: Type): Type { start: S, read: (S) -> Nat, @same: Holds(read(start) == 4) } let h = Held { start = (3, 4), read = (s) => s.1 };",
+            "h.read(h.start)",
+        ),
+        (
+            "let over(@S: Type, start: S, read: (S) -> Nat) -> Nat => read(start);",
+            "over((3, 4), (s) => s.1)",
+        ),
+    ] {
+        let source = fill!(
+            r#"
+            use /std/{Nat, List}
+            use /std/Bool/{Holds}
+            ${declarations}
+            /std/print(Nat/to_str(${read}))
+            "#,
+            declarations,
+            read
+        );
+        assert_eq!(run(&source), b"4", "{declarations}");
+    }
+}
+
+/// A function that waited is read as one that did not: a field its parameter has not is refused where it is read, a proof about what it answers is held to it, one nothing beside it speaks for is read with its parameter's type open, and a number beside it takes its default first, as one beside a call's function does.
+#[test]
+fn a_function_that_waited_in_a_field_is_refused_for_what_it_says() {
+    for (declarations, said) in [
+        (
+            "struct Held(S: Type): Type { start: S, read: (S) -> Nat } let h = Held { start = (3, 4), read = (s) => s.2 };",
+            "s.2",
+        ),
+        (
+            "struct Held(S: Type): Type { start: S, read: (S) -> Nat, @same: Holds(read(start) == 5) } let h = Held { start = (3, 4), read = (s) => s.1 };",
+            "undischarged bound",
+        ),
+        (
+            "struct Lone(S: Type): Type { read: (S) -> Nat } let h = Lone { read = (s) => s.1 };",
+            "not a tuple",
+        ),
+        (
+            "let low(b: Byte) -> Nat => 4; struct Held(S: Type): Type { start: S, read: (S) -> Nat } let h = Held { start = 3, read = (s) => low(s) };",
+            "type mismatch",
+        ),
+    ] {
+        let refusal = error(&fill!(
+            r#"
+            use /std/{Nat, Byte, List}
+            use /std/Bool/{Holds}
+            ${declarations}
+            /std/print("ok")
+            "#,
+            declarations
+        ));
+        assert!(refusal.contains(said), "{declarations}: {refusal}");
+    }
+}

@@ -536,8 +536,7 @@ pub fn blocked_on_metavar(
     context: &mut Context,
     arg: &Lowered,
     ty: &Term,
-    result_metavars: &BTreeSet<MetavarId>,
-    expected_ground: bool,
+    pinned: &BTreeSet<MetavarId>,
 ) -> Result<bool, Error> {
     let is_lambda = matches!(&**arg, Node::Core(Subterm::Func(_)));
     let is_tuple = tuple_literal(arg).is_some();
@@ -602,12 +601,12 @@ pub fn blocked_on_metavar(
                     domain_blocked = !premised.is_subset(&given);
                 }
             }
-            // ...or a lambda whose *codomain* still carries an unsolved metavar that the result type will pin: postpone until `expect(output, expected)` solves it, so the body is checked against the refined codomain. This is the `let !`-continuation case — `(x) => …` checked against `?dom => Parse(Bytes, ?B)`, where `?dom` is already pinned by the bind's action but `?B` (the bind's own result type) is solved only by the turnaround. Gating on `result_metavars` keeps it to metavars `expect` will address; gating on `expected_ground` ensures that turnaround actually grounds `?B` (vs. a flex-flex alias that the eager body must ground instead).
+            // ...or a lambda whose *codomain* still carries an unsolved metavar that the result type will pin: postpone until `expect(output, expected)` solves it, so the body is checked against the refined codomain. This is the `let !`-continuation case — `(x) => …` checked against `?dom => Parse(Bytes, ?B)`, where `?dom` is already pinned by the bind's action but `?B` (the bind's own result type) is solved only by the turnaround. `pinned` holds the metavars `expect` will address, and is empty where that turnaround would not ground `?B` but alias it, which the eager body must then ground instead.
             domain_blocked
-                || (expected_ground
-                    && reduced.metavars().iter().any(|id| {
-                        result_metavars.contains(id) && context.metavar_solution(*id).is_none()
-                    }))
+                || reduced
+                    .metavars()
+                    .iter()
+                    .any(|id| pinned.contains(id) && context.metavar_solution(*id).is_none())
         }
         _ => false,
     })
@@ -1949,7 +1948,7 @@ fn retry_checking(
 ) -> Result<(), Error> {
     let rebuilt = context.standing_on(&frames, |context| {
         // Re-park while the term is still blocked on its expected type's structure — the same predicate that parked it, with the result-directed refinements off: at retry there is no output turnaround left to wait for, so a codomain-only block checks eagerly.
-        if blocked_on_metavar(context, &term, &expected.type_, &BTreeSet::new(), false)? {
+        if blocked_on_metavar(context, &term, &expected.type_, &BTreeSet::new())? {
             return Ok(None);
         }
 

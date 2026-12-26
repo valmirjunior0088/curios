@@ -1,8 +1,10 @@
 use {
-    super::{SlotPositions, check_args_against, insert_implicit_argument, is_placeholder},
+    super::{
+        SlotPositions, check_args_against, check_part, insert_implicit_argument, is_placeholder,
+    },
     crate::{
         Context, Error, Expectation, Mode, Occurrence, RecordKeyword, attempt_witness_goal, check,
-        check_as, elaborate, expect_as, is_prop, reduce_with, resolve_witness_goal,
+        elaborate, expect_as, is_prop, reduce_with, resolve_witness_goal,
     },
     curios_common::{Plicity, Symbol},
     curios_core::{
@@ -12,6 +14,7 @@ use {
     },
     curios_surface::{EntryLabel, Lowered, StructEntry, WrittenStruct},
     curios_tracing::profile,
+    std::collections::BTreeSet,
 };
 
 fn instantiate_struct_decl(
@@ -185,13 +188,14 @@ pub fn check_dependent_fields(
     profile!("struct::check_dependent_fields");
     // One walk, each field type opened once at every field before it: reopening the rest after each field would rewrite every later type, whose metavariable spines name every earlier field, and make a long literal cubic.
     let (fields, ()) = tele.walk_producing(|index, _, ty| match &sources[index] {
-        FieldSource::Written(field, site) => check_as(
+        FieldSource::Written(field, site) => check_part(
             context,
             field,
             Expectation {
                 type_: ty,
                 site: site.clone(),
             },
+            &BTreeSet::new(),
         ),
         FieldSource::Infer {
             func,
