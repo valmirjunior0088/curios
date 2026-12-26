@@ -323,3 +323,147 @@ fn a_stranded_sequencing_leaves_its_result_a_goal() {
         "unexpected error: {stranded}"
     );
 }
+
+/// A program whose types name a number bound by the body that is handed it, as `within` and `beneath` hand one: `Key(n)` is read by an action of `In(n, _)`, which nothing outside the body may name. The read's own type is found by a witness, the one that names the monad a `Stream` is read in, or the one at the constructor its value's type is made with.
+const INDEXED: &str = r#"
+    use /std/{Io, Nat}
+    use /std/ops/{Monad}
+    struct In(n: Nat, A: Type): Type { Io(A) }
+    satisfy (@n: Nat) -> Monad((A: Type) => In(n, A)) {
+        pure(@_, a) => In { Io/pure(a) },
+        bind(@_, @_, m, f) => In { Io/bind(m.0, (a) => f(a).0) },
+    }
+    struct Over(M: (Type) -> Type, A: Type): Type { M(A) }
+    satisfy (@M: (Type) -> Type, use Monad(M)) -> Monad((A: Type) => Over(M, A)) {
+        pure(@_, a) => Over { Monad/pure(a) },
+        bind(@_, @_, m, f) => Over { Monad/bind(m.0, (a) => f(a).0) },
+    }
+    struct Key(n: Nat): Type { Nat }
+    concept Stream(S: Type): Type {
+        On(Type) -> Type,
+        read(S) -> Over((A: Type) => On(A), Nat),
+    }
+    satisfy (@n: Nat) -> Stream(Key(n)) {
+        On(A) => In(n, A),
+        read(k) => Over { In { Io/pure(k.0) } },
+    }
+    concept Reads(F: (Nat) -> Type): Type {
+        read_once(@n: Nat, stream: F(n)) -> In(n, Nat),
+    }
+    satisfy Reads(Key) { read_once(k) => In { Io/pure(k.0) } }
+    let answer(@M: (Type) -> Type, @A: Type, use Monad(M), a: A) -> Over(M, A) =>
+        Over { Monad/pure(a) };
+    let within(@A: Type, body: (n: Nat) -> In(n, A)) -> Io(A) => body(3).0;
+    let beneath(@A: Type, body: (n: Nat) -> Over((X: Type) => In(n, X), A)) -> Io(A) =>
+        body(3).0.0;
+    let key(n: Nat) -> In(n, Key(n)) => In { Io/pure(Key { n }) };
+    let key_beneath(n: Nat) -> Over((X: Type) => In(n, X), Key(n)) => Over { key(n) };
+    "#;
+
+/// An action kept for after the body it needs is told of the answer that would carry the body's binder out, the type named, though that type is known only once a witness is found, late in its declaration, and in a function of no parameter as in one of a parameter. The value itself, whose type needs no witness, is told the same, and the action run in the body is accepted.
+#[test]
+fn an_action_kept_for_after_its_body_is_told_of_the_binder_it_names() {
+    for parameters in ["", "m: Nat"] {
+        let answering = |body: &str, key: &str, answer: &str| {
+            typecheck(&fill!(
+                "${indexed}
+                let entry(${parameters}) -> Io({}) =>
+                    let _ = ${body}((n) =>
+                        let k = ${key}(n)!;
+                        ${answer})!;
+                    Io/pure(());
+                Io/pure(())",
+                indexed = INDEXED,
+                parameters,
+                body,
+                key,
+                answer
+            ))
+        };
+
+        for (body, key, kept, value, run) in [
+            (
+                "beneath",
+                "key_beneath",
+                ("answer(Stream/read(k))", "Over("),
+                "answer(k)",
+                "Stream/read(k)",
+            ),
+            (
+                "within",
+                "key",
+                (
+                    "Monad/pure(@(X: Type) => In(n, X), Reads/read_once(k))",
+                    "In(n, Nat)`",
+                ),
+                "Monad/pure(k)",
+                "Reads/read_once(k)",
+            ),
+        ] {
+            assert_eq!(answering(body, key, run), Ok(()), "({parameters}) {run}");
+            for (refused, type_) in [kept, (value, "Key(n)`")] {
+                let report = answering(body, key, refused)
+                    .expect_err("an answer names the binder of the body it leaves");
+                assert!(
+                    report.contains("binder out of scope")
+                        && report.contains(&format!(
+                            "the implicit argument `A` of `{body}` cannot be `{type_}"
+                        ))
+                        && report.contains("`n` is bound inside the argument, where `A` is not"),
+                    "({parameters}) {refused}: {report}"
+                );
+            }
+        }
+    }
+}
+
+/// An action kept by a `pure` whose monad nothing names is told as undecided, that monad among what was never solved: at `(X) => X` the action is the body's own and its answer a number, as where it is written alone, and at `(X) => In(n, X)` it is kept, and its answer names `n`. Which is meant is the program's to say, and where it says the second it is told of `n`.
+#[test]
+fn an_action_kept_by_a_pure_of_no_named_monad_is_told_as_undecided() {
+    for parameters in ["", "m: Nat"] {
+        let report = typecheck(&fill!(
+            "${indexed}
+            let entry(${parameters}) -> Io({}) =>
+                let _ = within((n) =>
+                    let k = key(n)!;
+                    Monad/pure(Reads/read_once(k)))!;
+                Io/pure(());
+            Io/pure(())",
+            indexed = INDEXED,
+            parameters
+        ))
+        .expect_err("nothing says which monad is meant");
+        assert!(
+            report.contains("`M` of `Monad/pure`") && !report.contains("cannot be"),
+            "({parameters}): {report}"
+        );
+    }
+}
+
+/// A guess among several is no reason for a refusal: `?F(?n)` against `Slot(3, n)` is answered by `(i) => Slot(i, n)` at `3` as well as by the function the compiler guesses, `(k) => Slot(3, k)` at `n`, which would carry `n` out. The program is told as undecided, and accepted where it writes the first.
+#[test]
+fn an_escape_behind_a_guess_among_several_is_not_told() {
+    let reading = |function: &str| {
+        typecheck(&fill!(
+            r#"
+            use /std/{Io, Nat}
+            struct In(n: Nat, A: Type): Type { Io(A) }
+            struct Slot(i: Nat, k: Nat): Type { Nat }
+            concept Reads(F: (Nat) -> Type): Type {
+                read_once(@n: Nat, stream: F(n)) -> In(n, Nat),
+            }
+            satisfy (@k: Nat) -> Reads((i: Nat) => Slot(i, k)) {
+                read_once(s) => In { Io/pure(s.0) },
+            }
+            let out(@A: Type, _body: (n: Nat, s: Slot(3, n)) -> A) -> Nat => 0;
+            let entry(m: Nat) -> Nat => out((n, s) => Reads/read_once(${function}s)) + m;
+            Io/pure(())
+            "#,
+            function
+        ))
+    };
+
+    assert_eq!(reading("@(i: Nat) => Slot(i, n), "), Ok(()));
+    let report = reading("").expect_err("nothing says which function is meant");
+    assert!(!report.contains("cannot be"), "{report}");
+}

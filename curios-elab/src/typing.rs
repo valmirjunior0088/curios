@@ -3,14 +3,15 @@ mod tests;
 
 use {
     super::{
-        AwaitId, Beside, Binders, Context, DeadArm, Error, Expectation, HeldConversion, HeldFrames,
-        Mode, OpenEmbedding, Opened, Outcome, ParkedChoice, ParkedConversion, ParkedProblem,
-        ParkedWork, Problem, Reporting, ShapedLiteral, SortReader, Spines, Unfit, Unread, Waiting,
-        Watched, Whose, align, answer_witness, callee, compare_answers, convert_outcome, elaborate,
-        elaborate_func_settle, escaped, hold_spines, mismatch, no_witness_error, numeral_default,
-        obligation_shown, pending, problem_outcome, reduce_forced, reduces_to_false,
-        resolved_for_display, retry_discharge, retry_witness, subsume_outcome, synth_neutral,
-        terms_differ, waits_as_reference, written_intrinsic_former, zonk_solved_term_metas,
+        AwaitId, Beside, Binders, Context, DeadArm, ESCAPE_ALLOWANCE, Error, Expectation,
+        HeldConversion, HeldFrames, Mode, OpenEmbedding, Opened, Outcome, ParkedChoice,
+        ParkedConversion, ParkedProblem, ParkedWork, Problem, Reporting, ShapedLiteral, SortReader,
+        Spines, Unfit, Unread, Waiting, Watched, Whose, align, answer_witness, callee,
+        compare_answers, convert_outcome, elaborate, elaborate_func_settle, escape_of, escaped,
+        hold_spines, mismatch, no_witness_error, numeral_default, obligation_shown, pending,
+        problem_outcome, reduce_forced, reduces_to_false, resolved_for_display, retry_discharge,
+        retry_witness, subsume_outcome, synth_neutral, terms_differ, waits_as_reference,
+        written_intrinsic_former, zonk_solved_term_metas,
     },
     crate::{
         SlotPositions, TupleLiteral, at_one_instance, declared_quality, is_prop_under,
@@ -1203,6 +1204,7 @@ impl Context<'_> {
                 let survivors = self.take_parked();
                 let held = held_to_a_domain(self, &survivors);
                 let mut unread = unread_arguments(self, &survivors);
+                let mut escape = escape_told(self, &survivors, &held);
                 for parked in survivors {
                     let ParkedProblem {
                         work,
@@ -1229,6 +1231,9 @@ impl Context<'_> {
                         .position(|(id, _)| waits.contains_key(id) || watching.contains(id))
                     {
                         return Err(unread.swap_remove(at).1);
+                    }
+                    if let Some(escape) = escape.take() {
+                        return Err(escape);
                     }
                     return Err(match work {
                         ParkedWork::Conversion {
@@ -1314,6 +1319,36 @@ impl Context<'_> {
             }
         }
     }
+}
+
+/// The first of the conversions `survivors` that a solution carrying a binder out of its scope left undecided, told as that ([`escape_of`]), whichever survivor the drain meets first: a dictionary or a type beside it waits on what it would have solved. A conversion written goals hold up is theirs to report, and one held up by a lambda's parameter nothing typed is that parameter's, `held` being what those wait on ([`held_to_a_domain`]).
+///
+/// Asked on an allowance of its own ([`ESCAPE_ALLOWANCE`]): a report that spent the declaration's budget asking would tell a spent budget in place of what is wrong. A question that runs out, or that reduction refuses, tells nothing, and what survived is told as undecided, which it is.
+fn escape_told(
+    context: &mut Context,
+    survivors: &[ParkedProblem],
+    held: &BTreeSet<MetavarId>,
+) -> Option<Error> {
+    context.aside(ESCAPE_ALLOWANCE, |context| {
+        survivors.iter().find_map(|parked| {
+            let ParkedWork::Conversion { problem, .. } = &parked.work else {
+                return None;
+            };
+            let waits = waited_on(context, &parked.watching, &parked.work);
+            if waits.keys().any(|id| held.contains(id))
+                || blocked_on_written_goals(context, &parked.watching, problem).is_some()
+            {
+                return None;
+            }
+            let told = context.standing_on(&parked.frames, |context| {
+                let escaping = escape_of(context, problem).ok().flatten()?;
+
+                Some(escaped(context, escaping))
+            })?;
+
+            Some(told.at_opt(parked.origin.extent()))
+        })
+    })
 }
 
 /// The written goals a surviving conversion is held up by, when they are all that holds it up: every still-unsolved watched metavariable occurs in the goal with `Goal` provenance. `None` when any blocker is anything else — an uninferred implicit, a witness, a hole no occurrence names — or when nothing is watched at all, since a conversion nothing could wake is not the goals' to carry.

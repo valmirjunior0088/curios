@@ -141,7 +141,7 @@ fn leaving(context: &mut Context, type_: Term, values: &[(Free, Term)]) -> Term 
 
     let mut type_ = zonk_solved_term_metas(context, &type_);
     while let Some((id, provenance, restriction)) = restriction_leaving(context, &type_, values) {
-        context.restrict_metavar(id, provenance, restriction);
+        context.restrict_metavar(id, provenance, restriction, None);
         type_ = zonk_solved_term_metas(context, &type_);
     }
 

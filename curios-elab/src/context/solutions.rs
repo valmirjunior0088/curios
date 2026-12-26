@@ -48,6 +48,8 @@ pub struct MetaEntry {
     unreached: Option<Rc<Unreached>>,
     /// Where the term the metavariable was minted for is written, where its mint was handed one: a call's for an omitted implicit, a literal's for its element type. An unsolved one is reported there, whichever of its occurrences the report's walk meets, since an occurrence a substitution rebuilt carries no place.
     written: Option<Extent>,
+    /// The occurrence another metavariable's candidate was offered at, where this one was born to stand in that candidate for one it held ([`Context::restrict_metavar`](super::Context::restrict_metavar)): what the report of an escape names in its place.
+    stands_in_for: Option<Rc<Metavar>>,
     /// Its place among the metavariables links hold together.
     held: Held,
 }
@@ -95,6 +97,10 @@ impl MetaEntry {
 
     pub fn written(&self) -> Option<Extent> {
         self.written
+    }
+
+    pub fn stands_in_for(&self) -> Option<&Metavar> {
+        self.stands_in_for.as_deref()
     }
 
     pub(super) fn kind(&self) -> MetaKind {
@@ -801,6 +807,7 @@ impl Solutions {
             refusal: None,
             dead_arm: None,
             unreached: None,
+            stands_in_for: None,
             written: None,
             held: Held::Head {
                 awaited: self.reading,
@@ -813,6 +820,13 @@ impl Solutions {
     pub fn note_written(&mut self, id: MetavarId, extent: Extent) {
         if let Some(Some(entry)) = self.entries.get_mut(id.0) {
             entry.written = Some(extent);
+        }
+    }
+
+    /// Record that `id` was born to stand in a candidate offered at `into`, for a metavariable the candidate held.
+    pub fn note_stand_in(&mut self, id: MetavarId, into: Metavar) {
+        if let Some(Some(entry)) = self.entries.get_mut(id.0) {
+            entry.stands_in_for = Some(Rc::new(into));
         }
     }
 

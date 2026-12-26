@@ -778,13 +778,15 @@ fn display_mismatch(
     let this = resolved_for_display(reporting, this);
     let that = resolved_for_display(reporting, that);
 
-    // Read on each side's weak head, since a side is shown as it is held: `Names()` wraps no result where it stands for `Nat`. A side whose weak head the budget refuses is no side this report can be told of.
+    // Read on each side's weak head, since a side is shown as it is held: `Names()` wraps no result where it stands for `Nat`. A side whose weak head the budget refuses is no side this report can be told of, and neither is one still open: a region nothing has given a type is not one that sequences nothing, and what refused the pair is said beside it ([`said_beside`]).
     let wraps = |reporting: &mut Reporting, side: &Term| {
-        reduce_forced(reporting, side.clone()).map(|head| wraps_a_result(&head))
+        let head = reduce_forced(reporting, side.clone()).ok()?;
+
+        (!matches!(&*head, Subterm::Metavar(_))).then(|| wraps_a_result(&head))
     };
     if is_sequencing(reporting, term)
-        && wraps(reporting, &this) == Ok(true)
-        && wraps(reporting, &that) == Ok(false)
+        && wraps(reporting, &this) == Some(true)
+        && wraps(reporting, &that) == Some(false)
     {
         return Error::stranded_sequencing(required_region_type(reporting, &this), that);
     }

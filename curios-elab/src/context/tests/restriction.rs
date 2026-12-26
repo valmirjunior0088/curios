@@ -59,7 +59,7 @@ fn a_metavariable_is_restricted_to_the_binders_before_the_blocks_labels() {
             let restriction = context
                 .block_restriction(MetavarId(0), &MetavarOrigin::Hole, &[spine], &values)
                 .expect("a metavariable born in the block's frame is restricted");
-            context.restrict_metavar(MetavarId(0), (MetavarOrigin::Hole, None), restriction);
+            context.restrict_metavar(MetavarId(0), (MetavarOrigin::Hole, None), restriction, None);
 
             let Some(Subterm::Metavar(stand_in)) =
                 context.metavar_solution(MetavarId(0)).map(|term| &**term)
@@ -168,7 +168,7 @@ fn a_metavariable_waits_for_the_one_its_type_holds() {
         let restriction = context
             .block_restriction(MetavarId(0), &MetavarOrigin::Hole, &[type_spine], &values)
             .expect("the type's metavariable is restricted first");
-        context.restrict_metavar(MetavarId(0), (MetavarOrigin::Hole, None), restriction);
+        context.restrict_metavar(MetavarId(0), (MetavarOrigin::Hole, None), restriction, None);
 
         assert!(
             context

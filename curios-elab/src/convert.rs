@@ -983,12 +983,68 @@ pub fn parted(
     Ok(Some(route))
 }
 
+/// The solution `problem` comes to that would carry a binder out of its scope, where that is what left it undecided: asked once more for the report of a conversion nothing can decide any more, with spines held, as the last resort of one that waits ([`hold_spines`]), and a candidate over a binder its metavariable never reaches refused where any other run lets it wait. `None` where it comes to anything else, a name some entry of the occurrence still mentions among them.
+///
+/// **An offer read and withdrawn, and no oracle's question as [`parted`] is.** The escape often stands behind a guess, `?F(?m)` against `Key(n)`, that the last resort made, saw refused and took back, so it is met only where the guess is made again, and an oracle holds no spines ([`Context::holding_spines`]). A guess among several is not made (`Convert::imitate_flex_apply`): another may solve the pair, so what that one would carry out of its scope is no reason to give.
+pub fn escape_of(
+    context: &mut Context,
+    problem: &Problem,
+) -> Result<Option<Escaping>, ReduceError> {
+    let mut run = Convert::new(problem.clone(), false, None, None);
+    run.telling = true;
+    let heard = context.set_hearing_aside();
+    let mark = context.solution_mark();
+    let outcome = context.holding_spines(|context| run.outcome(context));
+    let told = outcome.map(|outcome| match outcome {
+        Outcome::Mismatch(Some(Beside::Escaping(escaping))) => {
+            Some(told_of_the_restricted(context, *escaping))
+        }
+        _ => None,
+    });
+    context.rollback_solutions(mark);
+    context.end_solutions(mark);
+    context.hear(heard);
+
+    told
+}
+
+/// `escaping`, told of the metavariable a reader wrote no argument for. A candidate is refused at a stand-in where the metavariable it was found for had been restricted to another's context ([`Context::restrict_metavar`]), and what cannot be is that other one: what a body answers is what cannot name the body's binder, not the action inside it.
+fn told_of_the_restricted(context: &mut Context, escaping: Escaping) -> Escaping {
+    let refused = escaping.metavar.id;
+    // Spelled while what the run solved stands: it is withdrawn once the offer has been read.
+    let candidate = zonk_solved_term_metas(context, &escaping.candidate);
+    let mut metavar = escaping.metavar.clone();
+    while let Some(into) = context
+        .metavar_entry(metavar.id)
+        .and_then(|entry| entry.stands_in_for().cloned())
+    {
+        metavar = into;
+    }
+    if metavar.id == refused {
+        return Escaping {
+            candidate,
+            ..escaping
+        };
+    }
+    // What the other metavariable came to is spelled with the candidate in the stand-in's place.
+    context.solve_metavar(refused, candidate);
+    let candidate = zonk_solved_term_metas(context, &Term::from(Subterm::Metavar(metavar.clone())));
+
+    Escaping {
+        metavar,
+        candidate,
+        binder: escaping.binder,
+    }
+}
+
 #[derive(Debug)]
 struct Convert {
     // What this run has posed, and what each of it owes.
     owed: Owed,
     /// The route the run takes, where it is a comparison asked again for a report ([`parted`]).
     route: Option<Route>,
+    /// Whether the run is asked for what an escape leaves undecided ([`escape_of`]).
+    telling: bool,
     pending: VecDeque<Problem>,
     // Constraints postponed because a side is flexible but not yet solvable (flex–flex with distinct heads, or a candidate carrying an unsolved metavariable). Retried whenever a fresh solution lands.
     blocked: Vec<Problem>,
@@ -1123,6 +1179,7 @@ impl Convert {
         Self {
             owed: Owed::default(),
             route: None,
+            telling: false,
             binders,
             pairs,
             pending: VecDeque::new(),
@@ -2557,7 +2614,7 @@ impl Convert {
             if let Some(restrictions) = restrictions {
                 let mark = context.solution_mark();
                 for (other, provenance, restriction) in restrictions {
-                    context.restrict_metavar(other, provenance, restriction);
+                    context.restrict_metavar(other, provenance, restriction, Some(metavar));
                 }
                 let retried = self.solve(context, metavar, t);
                 let committed = matches!(retried, Ok(Solved::Done));
@@ -2703,8 +2760,9 @@ impl Convert {
                 if let Some(read) = past_name(context, &born, t, name)? {
                     return self.solved(context, metavar, &read);
                 }
-                let mentioned =
-                    entries.is_empty() || entries.iter().any(|entry| entry.mentions_name(name));
+                // An occurrence over no binder never reaches the name either, and its candidate waits all the same: what a held conversion solved beside it stands ([`hold_spines`]), and the report says why the rest does not.
+                let mentioned = (entries.is_empty() && !self.telling)
+                    || entries.iter().any(|entry| entry.mentions_name(name));
                 let solved = match mentioned {
                     true => Solved::Postponed,
                     false => Solved::Failed,
@@ -3007,6 +3065,10 @@ impl Convert {
 
         // Right-biased: a spine shorter than the rigid argument list abstracts the *suffix*, with the prefix baked in from the rigid side; a longer spine has no imitation.
         if spine > arity {
+            return self.block(problem);
+        }
+        // Asked for what an escape leaves undecided ([`escape_of`]), a guess among several is not made: with a prefix baked in, another function may solve the pair, at another of the arguments or as the argument itself, so what this one would carry out of its scope is no reason. `?M(In(n, Nat))` against `In(n, ?A)` is answered by `(X) => X`, `?A` being `Nat`, as by the `(X) => In(n, X)` guessed.
+        if self.telling && spine < arity {
             return self.block(problem);
         }
 
@@ -3603,6 +3665,7 @@ impl Convert {
                 flow: None,
             };
             let mut run = Convert::new(reduced, false, self.extent, self.site.clone());
+            run.telling = self.telling;
             // A comparison asked again follows its route into the run the reduced pair is handed to, which the step in hand posed, and is back at that step where the run ends ([`parted`]).
             let in_hand = self.route.as_ref().and_then(|route| route.now);
             if let (Some(step), Some(route)) = (in_hand, &mut self.route) {
