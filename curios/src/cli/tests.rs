@@ -330,6 +330,14 @@ fn a_line_that_does_not_parse_is_refused_as_a_report() {
             "invalid value\n│  written: `sometimes`\n│  `--color` takes one of: `auto`, `always`, `never`\n├─ try; curios run --help\n└─ [error] --color",
         ),
         (
+            vec!["curios", "run", "--budget", "10_000"],
+            "invalid value\n│  written: `10_000`\n│  `--budget` takes a whole number, in digits alone\n├─ try; curios run --help\n└─ [error] --budget",
+        ),
+        (
+            vec!["curios", "run", "--budget", "99999999999999999999"],
+            "invalid value\n│  written: `99999999999999999999`\n│  `--budget` takes no number this large\n├─ try; curios run --help\n└─ [error] --budget",
+        ),
+        (
             vec!["curios", "compile", "--output"],
             "missing argument\n│  `--output` takes a value\n├─ try; curios compile --help\n└─ [error] --output",
         ),

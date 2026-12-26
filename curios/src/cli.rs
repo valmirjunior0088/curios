@@ -21,7 +21,15 @@ use {
     curios_pipeline::{Judging, Judgments, Rung},
     curios_surface::witness_named,
     curios_wonder::Place,
-    std::{env, error::Error as _, ffi::OsString, mem, path::PathBuf, sync::LazyLock},
+    std::{
+        env,
+        error::Error as _,
+        ffi::OsString,
+        mem,
+        num::{IntErrorKind, ParseIntError},
+        path::PathBuf,
+        sync::LazyLock,
+    },
 };
 
 /// A target as `--target` takes it: the manifest's own spelling of each, read off [`Target::ALL`] and [`Target::spelled`], so the flag and the `[foreign.<handle>.<target>]` tables cannot spell one target two ways.
@@ -937,10 +945,22 @@ pub fn refused(error: &Error, words: &[OsString]) -> Box<Report> {
                     quoted(valid)
                 )),
             };
-            // What a value's own reader says of it, where the value was read by one.
-            let refused = match error.source() {
-                Some(source) => refused.stating(source),
-                None => refused,
+            // What a value's own reader says of it, where the value was read by one. A number that could not be read is told by what the flag takes: Rust words that failure for whoever called its reader.
+            let number = error
+                .source()
+                .and_then(|source| source.downcast_ref::<ParseIntError>())
+                .map(ParseIntError::kind);
+            let refused = match (number, error.source()) {
+                (Some(IntErrorKind::PosOverflow), _) => refused.stating(format_args!(
+                    "`{}` takes no number this large",
+                    flag(&argument)
+                )),
+                (Some(_), _) => refused.stating(format_args!(
+                    "`{}` takes a whole number, in digits alone",
+                    flag(&argument)
+                )),
+                (None, Some(source)) => refused.stating(source),
+                (None, None) => refused,
             };
 
             (refused, flag(&argument))

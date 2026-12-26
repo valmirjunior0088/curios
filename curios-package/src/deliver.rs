@@ -287,7 +287,7 @@ fn transport_tree(
     git.run(&["init", "--quiet", "--bare"])?;
 
     // A shallow fetch of the one revision is what this wants, and what it brought is `FETCH_HEAD` — which is the pin whether it named an object, a branch or a tag, and the only spelling that is.
-    let commit = match git.fetch(&["--depth", "1"], url, &[rev]) {
+    let commit = match git.fetch(&["--depth", "1"], url, rev, &[rev]) {
         Ok(_) => git.commit("FETCH_HEAD", rev, url)?,
 
         // A server may decline to serve one revision by object name, and the whole history is the fallback rather than the default because it is the thing worth not transferring. Its branches and tags are fetched under their own names, so the revision is resolved against them *by name*, never through `FETCH_HEAD`: a fetch of several refs points it at whichever came first, so reaching for it here would deliver another revision for any pin the shallow fetch could not serve — including one naming a revision that does not exist, which would report a wrong `rev` as a delivery disagreeing with its `hash`.
@@ -297,10 +297,11 @@ fn transport_tree(
             git.fetch(
                 &[],
                 url,
+                rev,
                 &["+refs/heads/*:refs/heads/*", "+refs/tags/*:refs/tags/*"],
             )?;
             git.commit(rev, rev, url).map_err(|missed| {
-                // The first names the command, which the line said in its place tells whoever wrote the revision.
+                // The first says what was fetched, which the miss has said already.
                 let (_, reasons) = declined.said.into_parts();
                 reasons.into_iter().skip(1).fold(
                     missed.stating(format_args!("asked for `{rev}` alone first, `git` said")),
@@ -378,20 +379,37 @@ impl Git {
         output(&mut self.command(arguments), &arguments.join(" "))
     }
 
-    /// Fetch `refs` of the repository at `url`, by `options`: a refusal names the command with the address as a reader is shown it.
-    fn fetch(&self, options: &[&str], url: &Address, refs: &[&str]) -> Result<(), Refused> {
-        let shown = url.to_string();
-        let [asked, spelled] = [url.written(), &shown].map(|url| {
-            [
-                &["fetch", "--quiet"][..],
-                options,
-                &["--end-of-options", url],
-                refs,
-            ]
-            .concat()
-        });
+    /// Fetch `refs` of the repository at `url`, by `options`, for what `rev` names: a refusal says what was fetched from where, as a row states it, and why in `git`'s own words. No reader wrote the command.
+    fn fetch(
+        &self,
+        options: &[&str],
+        url: &Address,
+        rev: &str,
+        refs: &[&str],
+    ) -> Result<(), Refused> {
+        let asked = [
+            &["fetch", "--quiet"][..],
+            options,
+            &["--end-of-options", url.written()],
+            refs,
+        ]
+        .concat();
+        let fetched = self
+            .command(&asked)
+            .stdin(Stdio::null())
+            .output()
+            .map_err(|error| not_run("fetch", &error))?;
 
-        output(&mut self.command(&asked), &spelled.join(" ")).map(|_| ())
+        match fetched.status.success() {
+            true => Ok(()),
+            false => Err(ended(
+                Refused::of("fetch failed").stating(format_args!(
+                    "`{rev}` could not be fetched from `{url}` with `git`"
+                )),
+                fetched.status,
+                &fetched.stderr,
+            )),
+        }
     }
 
     /// The commit `name` names in the repository, peeled from a tag where it names one: where the fetch left what `rev` names, by which a miss is told.
@@ -832,18 +850,29 @@ fn printed(stdout: Vec<u8>, spelled: &str) -> Result<String, Refused> {
     })
 }
 
-/// The refusal of a `git` that could not be run at all.
+/// The refusal of a `git` that could not be run at all: one that is not installed is told as a module's missing fetcher is, by what it is wanted for and not by the first command asked of it.
 fn not_run(spelled: &str, error: &io::Error) -> Refused {
-    Refused::of("fetcher not run")
-        .stating(format_args!("`git {spelled}` could not be run"))
-        .stating(OsError(error))
-        .stating("a delivery asks the `git` on this machine for a package's tree")
+    match error.kind() {
+        io::ErrorKind::NotFound => Refused::of("no fetcher")
+            .stating("a package's tree is fetched with `git`, which is not on `PATH`"),
+        _ => Refused::of("fetcher not run")
+            .stating(format_args!("`git {spelled}` could not be run"))
+            .stating(OsError(error))
+            .stating("a delivery asks the `git` on this machine for a package's tree"),
+    }
 }
 
-/// The refusal of a `git` that ran and failed, in its own words, or by how it ended where it left none, as one that was killed does.
+/// The refusal of a `git` that ran as `spelled` and failed ([`ended`]).
 fn failed(spelled: &str, status: ExitStatus, stderr: &[u8]) -> Refused {
-    let refused = Refused::of("fetch failed").stating(format_args!("`git {spelled}` failed"));
+    ended(
+        Refused::of("fetch failed").stating(format_args!("`git {spelled}` failed")),
+        status,
+        stderr,
+    )
+}
 
+/// `refused`, of a `git` that ran and failed, with why: in its own words, or by how it ended where it left none, as one that was killed does.
+fn ended(refused: Refused, status: ExitStatus, stderr: &[u8]) -> Refused {
     match String::from_utf8_lossy(stderr).trim() {
         "" => refused.stating(status),
         said => refused.stating(masked(said)),

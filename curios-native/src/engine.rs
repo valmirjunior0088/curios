@@ -1144,15 +1144,7 @@ fn stopped(error: &wasmtime::Error) -> Stop {
             "stack exhausted",
             "the program's calls nested deeper than its stack holds",
         ),
-        Some(Trap::UnreachableCodeReached) => Stop::of(
-            "unreachable code",
-            "the program reached a point it was compiled never to reach",
-        ),
-        Some(Trap::IntegerOverflow) => Stop::of("overflow", "an integer operation left its range"),
-        Some(Trap::IntegerDivisionByZero) => {
-            Stop::of("division by zero", "an integer was divided by zero")
-        }
-        // A trap no arm above names is one only a defect of Curios's own reaches: a null reference, a failed cast, an index past its array.
+        // A trap no arm above names is one only a defect of Curios's own reaches: a null reference, a failed cast, an index past its array, a division by the zero its proof rules out, a point the program was compiled never to reach.
         Some(trap) => Stop::defect(trap),
         None => Stop::of("host failure", error.root_cause()),
     }

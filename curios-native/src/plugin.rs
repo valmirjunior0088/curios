@@ -437,8 +437,7 @@ fn crossing(wire: WireType, subject: &Subject, declaration: &str) -> Result<Cros
                 "{subject} answers `{declaration}`, whose signature names a `Handle`, a `List` or an `Option`"
             ))
             .stating("a foreign module takes scalars and byte strings")
-            .stating("a handle is the host's own reference, and a module imports no row to hand one to")
-            .stating("a list or an option has no element marshalling yet")),
+            .stating("a handle is the host's own reference, and a module imports no row to hand one to")),
     }
 }
 

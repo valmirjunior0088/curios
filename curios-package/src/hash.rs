@@ -5,7 +5,7 @@ mod tests;
 
 use {
     crate::{PRODUCTS, Refused},
-    curios_common::{Fingerprint, OsError, Report, Said, Unfed, digest, digest_from},
+    curios_common::{Code, Fingerprint, OsError, Report, Said, Unfed, digest, digest_from},
     std::{
         ffi::OsStr,
         fmt,
@@ -35,7 +35,8 @@ fn parse_under(spelling: &str, scheme: &str) -> Result<String, Said> {
         return Err({
             let mut said = Said::line("unknown hash scheme");
             said.stating(format_args!(
-                "{spelling:?} names no hash scheme this compiler knows"
+                "{} names no hash scheme this compiler knows",
+                Code(format!("{spelling:?}"))
             ));
             said.stating(format_args!("the scheme is `{scheme}`"));
             said
@@ -51,7 +52,10 @@ fn parse_under(spelling: &str, scheme: &str) -> Result<String, Said> {
         true => Ok(spelling.to_string()),
         false => Err({
             let mut said = Said::line("invalid hash");
-            said.stating(format_args!("{spelling:?} is no `{scheme}` hash"));
+            said.stating(format_args!(
+                "{} is no `{scheme}` hash",
+                Code(format!("{spelling:?}"))
+            ));
             said.stating(format_args!(
                 "the scheme takes {DIGITS} lowercase hex digits"
             ));

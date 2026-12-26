@@ -150,6 +150,26 @@ fn a_commit_the_server_keeps_back_is_told_with_why() {
     assert!(said.contains(&commit), "{said}");
 }
 
+/// A repository that is not there is told by what was asked of it and where, with why in `git`'s words, and never by the command that asked: its reader wrote an address and a revision, and no reference map.
+#[test]
+fn a_fetch_that_fails_is_told_by_the_row_and_not_by_the_command() {
+    let staging = Temporary::new("deliver", "nowhere");
+    fs::create_dir_all(&*staging).expect("the staging's directory is made");
+    let url = format!("file://{}", staging.join("nowhere").display());
+    let refused = transport_tree(&staging, &Address::parse(&url).unwrap(), "v1", || ())
+        .map(|_| ())
+        .expect_err("no repository stands there");
+    let refusal = Report::of(None, refused.said).render();
+
+    assert!(
+        refusal.starts_with(&format!(
+            "fetch failed\n│  `v1` could not be fetched from `{url}` with `git`\n│  "
+        )),
+        "{refusal}"
+    );
+    assert!(!refusal.contains("refs/heads"), "{refusal}");
+}
+
 /// Where `git` fails in the middle of a file, its own words are the reason, and not that the file came out short. The same file read before its object is damaged is hashed whole.
 #[test]
 fn a_file_git_cannot_finish_is_told_in_its_words() {

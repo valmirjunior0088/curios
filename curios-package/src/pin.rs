@@ -140,11 +140,11 @@ impl Subject {
         }
     }
 
-    /// The flag that points its row at a fetched delivery, named for the key it writes: a module's `--url`, a repository's `--git`.
+    /// The flags that point its row at a fetched delivery, each named for the key it writes, with a placeholder for its value: a module's `--url`, and a repository's `--git` beside the `--rev` it requires.
     fn fetched_by(self) -> &'static str {
         match self {
-            Self::Foreign(_) => "--url",
-            Self::Dependency => "--git",
+            Self::Foreign(_) => "--url <URL>",
+            Self::Dependency => "--git <URL> --rev <REV>",
         }
     }
 }
@@ -260,7 +260,7 @@ fn pin_within(
                 subject.noun()
             ))
             .trying(format!(
-                "{} {} <URL>",
+                "{} {}",
                 subject.invocation(name),
                 subject.fetched_by()
             ))

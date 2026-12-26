@@ -10,7 +10,7 @@ pub fn refusal_message(
     let sentence = match class {
         curios_cps::Panic::Cycle(Some(member)) => {
             return format!(
-                "the recursive value `{}` was read while its own initializer was still running: the group's members form a cycle no forcing order can satisfy",
+                "the recursive value `{}` was read while its own initializer was still running: what it is waits on itself",
                 named(member)
             );
         }
@@ -28,7 +28,7 @@ pub fn refusal_message(
             "a Flt was decoded from a byte string that is not eight bytes long"
         }
         curios_cps::Panic::Cycle(None) => {
-            "a recursive value was read while its own initializer was still running: the group's members form a cycle no forcing order can satisfy"
+            "a recursive value was read while its own initializer was still running: what it is waits on itself"
         }
         curios_cps::Panic::Invariant => {
             "the program reached an arm the compiler had proved unreachable; this is a compiler bug, please report the program"

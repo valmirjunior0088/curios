@@ -556,7 +556,22 @@ fn a_row_that_is_not_there_cannot_be_refreshed() {
         "{refusal}"
     );
     assert!(
-        refusal.contains("curios pin foreign absent --target native --url"),
+        refusal.contains("curios pin foreign absent --target native --url <URL>"),
+        "{refusal}"
+    );
+
+    let refusal = pin(
+        &governing,
+        Subject::Dependency,
+        "absent",
+        &Repoint::Refresh,
+        false,
+        |_| {},
+    )
+    .expect_err("there is no row to re-pin")
+    .render();
+    assert!(
+        refusal.contains("curios pin dependency absent --git <URL> --rev <REV>"),
         "{refusal}"
     );
 }
