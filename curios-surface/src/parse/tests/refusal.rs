@@ -107,28 +107,44 @@ fn a_match_on_a_structure_literal_is_still_a_match() {
     }
 }
 
-/// A literal missed names the token standing in its place whole: a word to its end, and punctuation up to the next blank or word, where the literal's own length would cut a word to a letter that names nothing.
+/// A literal missed quotes and underlines the token standing in its place, whole and alone: a word to its end, an operator with every symbol of it, and a bracket without what stands beside it. The literal's own length would cut a word to a letter that names nothing. At the end of the input nothing stands, and nothing is underlined.
 #[test]
 fn a_missed_literal_names_the_token_in_its_place() {
-    for (source, expected) in [
+    for (source, at, expected) in [
         (
             "let x : Nat = (1 end;\nx",
+            "end",
             "obtained: `end`\n│  expected: `)`",
         ),
         (
             "let x : Nat = (1 ]] y;\nx",
-            "obtained: `]]`\n│  expected: `)`",
+            "]",
+            "obtained: `]`\n│  expected: `)`",
+        ),
+        (
+            "let x : Nat = (1 => 2);\nx",
+            "=>",
+            "obtained: `=>`\n│  expected: `)`",
+        ),
+        (
+            "let x : List(Nat) = [1, 2);\nx",
+            ")",
+            "obtained: `)`\n│  expected: `]`",
         ),
         (
             "let x : List(Nat) = [1, 2 end;\nx",
+            "end",
             "obtained: `end`\n│  expected: `]`",
         ),
         (
             "let x : Nat = (1",
+            "",
             "obtained: the end of the file\n│  expected: `)`",
         ),
     ] {
-        let report = refusal(source);
+        let error = source.parse::<Entrypoint>().unwrap_err();
+        let report = error.format();
+        assert_eq!(underlined(&error), at, "{source:?} reported {report}");
         assert!(report.contains(expected), "{source:?} reported {report}");
     }
 }

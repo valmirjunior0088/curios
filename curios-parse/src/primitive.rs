@@ -142,18 +142,36 @@ pub fn shown(text: &str) -> String {
     shown
 }
 
-/// What stands at the head of `rest`, as a failure says it after `obtained`: the token there, quoted — a word whole, and otherwise the run of characters up to the next blank or word character; a blank, where one stands first; and the end of the file at it alone, since a caret before a blank has text after it.
+/// The token `rest` opens with, as a report quotes and underlines what stands in a missed one's place: a word whole; a bracket, a comma, a semicolon or a quote alone, since none is ever part of a longer token; and otherwise the run of symbols up to one of those, a blank or a word. Empty where a blank or the end of the input stands.
 ///
-/// The token is what its reader wrote. Cut to the length of the literal that was expected, a missed `|` would name the `e` of the `end` standing in its place, a fragment that names nothing.
+/// The token is what its reader wrote. Cut to the length of the literal that was expected, a missed `|` would name the `e` of the `end` standing in its place, a fragment that names nothing; run on over its neighbours, a missed operand would name the `);` that closes a call and ends its statement.
+pub fn standing(rest: &str) -> &str {
+    let alone = |char: char| {
+        matches!(
+            char,
+            '(' | ')' | '[' | ']' | '{' | '}' | ',' | ';' | '"' | '\''
+        )
+    };
+    let width = match rest.chars().next() {
+        None => 0,
+        Some(first) if is_blank(first) => 0,
+        Some(first) if alone(first) => first.len_utf8(),
+        Some(first) => {
+            let worded = is_identifier_char(first);
+            rest.find(|char| is_blank(char) || alone(char) || is_identifier_char(char) != worded)
+                .unwrap_or(rest.len())
+        }
+    };
+
+    &rest[..width]
+}
+
+/// What stands at the head of `rest`, as a failure says it after `obtained`: the token there ([`standing`]), quoted; a blank, where one stands first; and the end of the file at it alone, since a caret before a blank has text after it.
 pub fn obtained(rest: &str) -> String {
-    let worded = rest.chars().next().is_some_and(is_identifier_char);
-    let found: String = rest
-        .chars()
-        .take_while(|char| !is_blank(*char) && is_identifier_char(*char) == worded)
-        .collect();
+    let found = standing(rest);
 
     match (found.is_empty(), rest.is_empty()) {
-        (false, _) => format!("`{}`", shown(&found)),
+        (false, _) => format!("`{}`", shown(found)),
         (true, true) => "the end of the file".to_string(),
         (true, false) => "a blank".to_string(),
     }

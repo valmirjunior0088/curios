@@ -25,8 +25,8 @@ pub use run::{RUN_PARSER, Ran, kept, run_parser};
 mod primitive;
 pub use primitive::{
     ahead, fail, fail_after, fail_at, fail_from, is_blank, not_ahead, obtained, preceded_by_space,
-    pure, raise, refusal, settled, shown, take_eof, take_exact, take_keyword, take_n, take_while,
-    unseen,
+    pure, raise, refusal, settled, shown, standing, take_eof, take_exact, take_keyword, take_n,
+    take_while, unseen,
 };
 
 mod span;

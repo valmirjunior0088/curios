@@ -1,5 +1,5 @@
 use {
-    super::{ParserState, obtained, shown, unseen},
+    super::{ParserState, obtained, shown, standing, unseen},
     curios_common::{Report, Said, Source, Span},
     std::{borrow::Cow, sync::Arc},
 };
@@ -233,10 +233,18 @@ impl ParserError {
         }
     }
 
-    /// The error as data: what it says at a span ending at the failure offset — empty, at the point the parser stopped, unless the failure named the run of text it is about — which is what the caret of [`format`](Self::format) points at, so a consumer reading the span sees exactly where the rendering does.
+    /// The error as data: what it says at the text it is about, which is what the marks of [`format`](Self::format) underline, so a consumer reading the span sees exactly where the rendering does. A missed token's is the one standing in its place, which the report quotes; a failure the grammar worded names its own run of text, or a point, where the parser stopped.
     pub fn report(&self) -> Report {
+        let start = self.start();
+        let end = match &self.message {
+            Message::Said(_) => self.offset,
+            Message::Expected(_) | Message::Unexpected(_) | Message::Keyword(_) => {
+                start + standing(&self.source.text()[start..]).len()
+            }
+        };
+
         Report::of(
-            Some(Span::new(self.source.clone(), self.start(), self.offset)),
+            Some(Span::new(self.source.clone(), start, end)),
             self.said(),
         )
     }
