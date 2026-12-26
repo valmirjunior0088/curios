@@ -24,7 +24,7 @@ use {
     super::{
         Atom, BinderShape, Bound, Callee, ContinuationId, Edge, FunctionId, Intrinsic, Lattice,
         Literal, Module, Node, Register, Repr, ReturnArities, Slot, Solver, TailClasses, ValueExpr,
-        ValueId, nat_is_small,
+        ValueId, built_width, nat_is_small,
     },
     curios_abi::WireType,
     std::collections::{BTreeMap, BTreeSet},
@@ -79,6 +79,8 @@ pub struct Representation {
     pub results: BTreeMap<FunctionId, Vec<Storage>>,
     /// The values every value reaching which is a closure of one arity, with that arity: what the emitter declares at that arity's environment type.
     pub closures: BTreeMap<ValueId, usize>,
+    /// The widths of the tuples that may reach each value a tuple read takes apart, where the value flow bounds them: what the emitter tests such a read against.
+    pub tuples: BTreeMap<ValueId, BTreeSet<usize>>,
 }
 
 /// What one decision is about: a value, or a result slot of a tail-call class, which binds no value.
@@ -780,6 +782,7 @@ pub fn representation(module: &Module) -> Representation {
         values,
         results,
         closures,
+        tuples: tuples(module),
     }
 }
 
@@ -871,6 +874,37 @@ fn closures(
         })
         .collect()
 }
+
+/// The widths that may reach each value a tuple read takes apart ([`ValueFlow::widths`](crate::ValueFlow::widths)). A module that builds its tuples at one width leaves a read nothing to tell apart, and pays for no solve.
+fn tuples(module: &Module) -> BTreeMap<ValueId, BTreeSet<usize>> {
+    let built = module
+        .live_nodes()
+        .filter_map(|(_, node)| built_width(node))
+        .collect::<BTreeSet<_>>();
+    if built.len() < 2 {
+        return BTreeMap::new();
+    }
+
+    let flow = module.value_flow();
+    module
+        .live_nodes()
+        .filter_map(|(_, node)| {
+            let Node::LetIntrinsic {
+                op: Intrinsic::TupleGet(_),
+                args,
+                ..
+            } = node
+            else {
+                return None;
+            };
+            let [Atom::Value(value)] = args.as_slice() else {
+                return None;
+            };
+            Some((*value, flow.widths(module, *value)?))
+        })
+        .collect()
+}
+
 /// Demand `carrier` of `atom`, where its definition can supply it. An atom that is not a value, a position that reads a reference, and a definition that cannot reach a register all contribute nothing.
 fn demand(
     atom: &Atom,
@@ -907,5 +941,7 @@ mod float_tests;
 mod storage_tests;
 #[cfg(test)]
 mod test_support;
+#[cfg(test)]
+mod tuple_tests;
 #[cfg(test)]
 mod word_tests;

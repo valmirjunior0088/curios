@@ -7,8 +7,10 @@
 //! The crate owns neither representation it works between, so every name from `curios_cps` and `curios_wasm` is written with its crate.
 
 use {
-    curios_abi::ForeignStore, curios_common::grown, curios_tracing::profile,
-    std::collections::HashMap,
+    curios_abi::ForeignStore,
+    curios_common::grown,
+    curios_tracing::profile,
+    std::collections::{BTreeSet, HashMap},
 };
 
 // Declared first, under `#[macro_use]`: `wasm!` reaches every module after this one by its text, and takes no path.
@@ -110,12 +112,13 @@ fn into_wasm_within(
     let representation = curios_cps::representation(module);
     let mut raw = raw_locals(&representation);
     let closures = closure_locals(&representation);
+    let tuples = tuple_locals(&representation);
     let machine = lower(module, &representation.results, turns);
     let mut structured = structurize(&machine);
     raw.extend(structured.minted_registers());
     hoist_consts(&mut structured);
     let mut wasm_module = curios_wasm::Module::new("module");
-    let table = Table::new(&structured, &raw, &closures);
+    let table = Table::new(&structured, &raw, &closures, &tuples);
     ModuleEmitter::new(&table, &mut wasm_module).emit_module(&structured);
     spill_wide_shapes(&mut wasm_module, curios_wasm::Envelope::ENGINES);
     split_jump_tables(&mut wasm_module, curios_wasm::Envelope::ENGINES);
@@ -138,6 +141,17 @@ fn closure_locals(
         .closures
         .iter()
         .map(|(&value, &arity)| (value_name(value_id(value)), arity))
+        .collect()
+}
+
+/// The emission names of the values a tuple read takes apart, each with the widths that may reach it where they are known, translated as [`raw_locals`] translates registers.
+fn tuple_locals(
+    representation: &curios_cps::Representation,
+) -> HashMap<EmissionValueName, BTreeSet<usize>> {
+    representation
+        .tuples
+        .iter()
+        .map(|(&value, widths)| (value_name(value_id(value)), widths.clone()))
         .collect()
 }
 

@@ -1948,7 +1948,7 @@ impl<'a, 'b, 'c> CodeEmitter<'a, 'b, 'c> {
 
     /// Read field `index` through the object's *exact* tuple type, trying `arities` in order and casting on the last.
     ///
-    /// The tuple types are final and unrelated, so there is no prefix supertype to read a field through — the object's own type has to be found. Exhausting every roster arity that could hold the field is what makes this correct without an assumption: it never supposes an object's arity is its construction's, which `curios-cps`'s field split makes false whenever a narrow tuple materialises at its region's width, and the roster holds every arity the module builds a tuple at. The order is a preference only.
+    /// The tuple types are final and unrelated, so there is no prefix supertype to read a field through — the object's own type has to be found. `arities` are the widths that may reach the read ([`Table::tuple_widths`]): those of the constructions the value flow brings there, each the one the final module holds, so a narrow tuple `curios-cps`'s field split materialises at its region's width is read at that width. A width the flow missed would end at the last cast, which is exact, and stop there. The order is a preference only.
     fn tuple_get_cascade(
         &self,
         operand: &'a EmissionValueName,
@@ -1956,7 +1956,7 @@ impl<'a, 'b, 'c> CodeEmitter<'a, 'b, 'c> {
         arities: &[usize],
     ) -> Vec<curios_wasm::Instr> {
         match arities {
-            // No arity at all: the module builds no tuple wide enough to hold the field, so no value reaches this read, and reaching it is a compiler bug.
+            // No arity at all: no tuple wide enough to hold the field is built, or none that is reaches this read, so nothing runs it, and running it is a compiler bug.
             [] => self
                 .context
                 .table()
@@ -2674,16 +2674,7 @@ impl<'a, 'b, 'c> CodeEmitter<'a, 'b, 'c> {
                 });
             }
             curios_cps::Intrinsic::TupleGet(index) => {
-                // Widest first, a preference only: the roster is module-global and small, so the chain is short whatever the order.
-                let mut arities: Vec<usize> = self
-                    .context
-                    .table()
-                    .tuple_types()
-                    .map(|(arity, _)| arity)
-                    .filter(|arity| *arity > index)
-                    .collect();
-                arities.sort_unstable_by(|left, right| right.cmp(left));
-
+                let arities = self.context.table().tuple_widths(&args[0], index);
                 let instrs = self.tuple_get_cascade(&args[0], index, &arities);
                 self.emit_instrs(instrs);
                 self.emit_store(dest, &op.result_repr());

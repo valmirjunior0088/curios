@@ -4,7 +4,7 @@
 //!
 //! **A container is one key.** A list's elements, a cell's contents and a box's contents are a key each, what is stored into any being what any hands out: a list operation's result holds its operand's elements and a host's list reply is built by no node, so a key per construction would have to follow every list operation for what one key already answers.
 //!
-//! **Any is what the module does not see.** That is the entry's parameters, and what a heap call answers, which only a module [`bound_frames`](crate::bound_frames) rewrote holds. A host's reply is its wire values, no closure and no construction, and the advance enters only the descriptions the entry surfaced, which take no parameter, so every other parameter takes what the module's own calls hand it. A callee that may be any reaches every function some atom names that takes as many parameters, and a read out of a value that may be any reads the summary, since every aggregate is one the module builds.
+//! **Any is what the module does not see.** That is the entry's parameters, and what a heap call answers, which only a module [`bound_frames`](crate::bound_frames) rewrote holds. A host's reply is its wire values, no closure and no construction, and the advance enters only the descriptions the entry surfaced, which take no parameter, so every other parameter takes what the module's own calls hand it. A heap call states no flow of its arguments, since the module states it already: the function it enters and that function's twin bind their parameters under the same values ([`Module::twin`](crate::Module::twin)), and the native call or list map it stands in for is in the module beside it. A callee that may be any reaches every function some atom names that takes as many parameters, and a read out of a value that may be any reads the summary, since every aggregate is one the module builds.
 //!
 //! **The rows a value may be are its constructions' rows**, every row where it may be any. They are what [`ValueFlow::rows`] answers the row tests, and what [`Module::entry_suspension`] reads off the entry's returns for its ABI ([An entry exports only the turns it can return](../../documentation/design/compilation/an-entry-exports-only-the-turns-it-can-return.md)): each function-return position has its own fact, even where no caller receives it, so only what reaches the entry's returns decides its capability, and a suspension consumed inside the program does not escape merely because it was built.
 //!
@@ -498,6 +498,32 @@ impl ValueFlow {
         self.facts
             .get(&FlowKey::Value(value))
             .map(|fact| self.rows_of(fact))
+    }
+
+    /// The widths of the tuples `value` may be in `module`, the one this flow was solved over: what a read of a field of it may meet. `None` where it may be any, or where the module holds no such value.
+    pub fn widths(&self, module: &Module, value: ValueId) -> Option<BTreeSet<usize>> {
+        match &self.facts.get(&FlowKey::Value(value))?.constructions {
+            Held::Of(constructions) => Some(
+                constructions
+                    .iter()
+                    .filter_map(|construction| {
+                        built_width(&module[self.numbering.constructions[construction as usize]])
+                    })
+                    .collect(),
+            ),
+            Held::Any => None,
+        }
+    }
+}
+
+/// How many fields the tuple `node` builds has, where it builds one.
+pub fn built_width(node: &Node) -> Option<usize> {
+    match node {
+        Node::LetValue {
+            value: ValueExpr::Tuple(fields),
+            ..
+        } => Some(fields.len()),
+        _ => None,
     }
 }
 

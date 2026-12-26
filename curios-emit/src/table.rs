@@ -609,7 +609,7 @@ pub struct Table<'a> {
     list_map: OnceCell<curios_wasm::FuncName>,
     // The foreign functions the emitted code calls, keyed by the minted internal name (see `host_func`). Lazy used-tracking: the first call-site reference during emission records the function's row, and `emit_sys_imports` then declares exactly the recorded set (in minted-name order — wasmtime links by name, so import order is cosmetic).
     host_funcs: RefCell<BTreeMap<String, Arc<ForeignFunction>>>,
-    /// One final struct type for each arity the module builds a tuple at, and the unit a host call resumes with: every tuple a read can meet was built at one of them, since nothing outside the module builds one, and a read tries those wide enough to hold its field.
+    /// One final struct type for each arity the module builds a tuple at, and the unit a host call resumes with: every tuple a read can meet was built at one of them, since nothing outside the module builds one, and a read tries, of those wide enough to hold its field, the ones that may reach it ([`Table::tuple_widths`]).
     tuple_types: BTreeMap<usize, curios_wasm::TypeName>,
     /// One final struct type per nominal row, keyed by the row's identity rather than by an arity — which is what makes a row read an exact cast and gives Binaryen's closed-world passes distinct types to refine. Widths come from the CPS module's own row table, so a row whose constructions were all optimized away still declares its type (harmless, and a projection can outlive its constructions).
     row_types: BTreeMap<curios_cps::RowId, (curios_wasm::TypeName, Vec<curios_cps::Slot>)>,
@@ -631,6 +631,8 @@ pub struct Table<'a> {
     raw: &'a HashMap<EmissionValueName, curios_cps::Repr>,
     /// The values the representation analysis knows hold closures of one arity, and that arity: each declared at its arity's environment type.
     closures: &'a HashMap<EmissionValueName, usize>,
+    /// The values a tuple read takes apart whose widths the representation analysis knows, each with every width that may reach it.
+    tuples: &'a HashMap<EmissionValueName, BTreeSet<usize>>,
     /// The values a closure construction binds, in a body or hoisted, with the closure each builds: each declared at that closure's own environment type.
     constructed: HashMap<&'a EmissionValueName, &'a EmissionClosureName>,
     /// The values a `Nat` or an `Int` literal binds, in a body or hoisted, with the literal.
@@ -642,10 +644,12 @@ impl<'a> Table<'a> {
         module: &'a EmissionModule,
         raw: &'a HashMap<EmissionValueName, curios_cps::Repr>,
         closures: &'a HashMap<EmissionValueName, usize>,
+        tuples: &'a HashMap<EmissionValueName, BTreeSet<usize>>,
     ) -> Self {
         Self {
             raw,
             closures,
+            tuples,
             constructed: module.closure_constructions(),
             literals: module.number_literals(),
             special_field: curios_wasm::FieldName::from("!"),
@@ -1555,6 +1559,17 @@ impl<'a> Table<'a> {
         self.tuple_types
             .iter()
             .map(|(arity, type_name)| (*arity, type_name.clone()))
+    }
+
+    /// The widths a read of field `index` of `value_name` tests for, ascending: of those the module builds that hold the field, the ones that may reach the read, or every one where nothing says which may.
+    pub fn tuple_widths(&self, value_name: &EmissionValueName, index: usize) -> Vec<usize> {
+        let reaching = self.tuples.get(value_name);
+        self.tuple_types
+            .keys()
+            .copied()
+            .filter(|width| *width > index)
+            .filter(|width| reaching.is_none_or(|widths| widths.contains(width)))
+            .collect()
     }
 
     /// Every declared row type, with the carrier of each slot its struct holds.

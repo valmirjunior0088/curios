@@ -5,7 +5,8 @@ fn rope_names_match_the_wasm_vocabulary() {
     let module = EmissionModule::new();
     let raw = HashMap::new();
     let closures = HashMap::new();
-    let table = Table::new(&module, &raw, &closures);
+    let tuples = HashMap::new();
+    let table = Table::new(&module, &raw, &closures, &tuples);
     let bytes = table.bytes_rope();
     let list = table.list_rope();
 

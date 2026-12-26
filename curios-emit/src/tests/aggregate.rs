@@ -49,6 +49,108 @@ fn a_tuple_type_is_declared_for_each_arity_the_module_builds() {
     assert_absent(&wat, "ref.test (ref $tuple");
 }
 
+/// A module that builds a pair and a triple, hands `first`, which reads its parameter's first field, the tuple of each width of `handed` in turn, and ends.
+fn first_of(handed: &[usize]) -> curios_cps::Module {
+    let mut module = curios_cps::Module::new();
+    let first = module.reserve_function();
+    let first_return = module.reserve_continuation();
+    let tuple = module.add_value(Some("tuple".into()));
+    let field = module.add_value(Some("field".into()));
+    let returned = module.add_node(curios_cps::Node::ApplyCont(curios_cps::Edge {
+        target: first_return,
+        args: vec![curios_cps::Atom::Value(field)],
+    }));
+    let read = module.add_node(curios_cps::Node::LetIntrinsic {
+        result: field,
+        op: curios_cps::Intrinsic::TupleGet(0),
+        args: vec![curios_cps::Atom::Value(tuple)],
+        next: returned,
+    });
+    module.define_function(
+        first,
+        curios_cps::Function {
+            lineage: None,
+            debug_name: Some("first".into()),
+            params: vec![tuple],
+            return_cont: first_return,
+            body: read,
+            droppable: curios_cps::Droppable::Never,
+            terminates: false,
+        },
+    );
+
+    let main = module.reserve_function();
+    let main_return = module.reserve_continuation();
+    let pair = module.add_value(Some("pair".into()));
+    let triple = module.add_value(Some("triple".into()));
+    let mut body = module.add_node(halt_zero());
+    for width in handed.iter().rev() {
+        let resume = module.reserve_continuation();
+        let ignored = module.add_value(None);
+        module.define_continuation(
+            resume,
+            curios_cps::Continuation {
+                lineage: None,
+                debug_name: None,
+                params: vec![ignored],
+                body,
+                terminates: false,
+            },
+        );
+        let value = match width {
+            2 => pair,
+            3 => triple,
+            other => panic!("the module builds no tuple of {other}"),
+        };
+        let call = module.add_node(curios_cps::Node::ApplyFun {
+            callee: curios_cps::Callee::Known(first),
+            args: vec![curios_cps::Atom::Value(value)],
+            return_to: resume,
+        });
+        body = module.add_node(curios_cps::Node::LetCont {
+            continuations: vec![resume],
+            body: call,
+        });
+    }
+    for (value, width) in [(pair, 2), (triple, 3)] {
+        body = module.add_node(curios_cps::Node::LetValue {
+            result: value,
+            value: curios_cps::ValueExpr::Tuple((0..width).map(nat).collect()),
+            next: body,
+        });
+    }
+    let body = module.add_node(curios_cps::Node::LetFun {
+        functions: vec![first],
+        body,
+    });
+    module.define_function(
+        main,
+        curios_cps::Function {
+            lineage: None,
+            debug_name: Some("main".into()),
+            params: vec![],
+            return_cont: main_return,
+            body,
+            droppable: curios_cps::Droppable::Never,
+            terminates: false,
+        },
+    );
+    module.set_entry(main);
+    module
+}
+
+/// A read tests for the widths that may reach it and not for every width the module builds: one a pair alone reaches casts to a pair, beside a triple built and handed to nothing elsewhere, and one both reach tests for the first and casts to the second.
+#[test]
+fn a_tuple_read_tests_for_the_widths_that_may_reach_it() {
+    for (handed, tests, casts) in [(vec![2], 0, 1), (vec![2, 3], 1, 2)] {
+        let wat = wat(&first_of(&handed));
+
+        assert_contains(&wat, "(type $tuple/3 ");
+        assert_eq!(count(&wat, "ref.test (ref $tuple/"), tests, "{handed:?}");
+        assert_eq!(count(&wat, "ref.cast (ref $tuple/"), casts, "{handed:?}");
+    }
+}
+
 #[test]
 fn list_literal_builds_a_rope_leaf() {
     let wat = wat(&list_len());
