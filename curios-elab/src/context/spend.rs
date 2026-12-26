@@ -63,7 +63,7 @@ impl Spend {
     /// A saturated cost is refused without being compared, so a size that overflowed while being computed can never look affordable. That is the one case where the budget is not consulted at all, and [`Cost`]'s module documentation carries why.
     pub fn spend(&self, cost: Cost) -> Result<(), ReduceError> {
         if cost.is_refused() {
-            return Err(ReduceError::exhausted(self.remaining.get(), cost));
+            return Err(ReduceError::exhausted(self.budget, cost));
         }
 
         if let Some(overtaken) = &self.overtaken
@@ -80,7 +80,7 @@ impl Spend {
             }
             None => {
                 // Built before the budget moves, from bounded metadata alone — see `curios-cert`'s `Spend::spend`, which does the same thing for the same reason.
-                let refusal = ReduceError::exhausted(self.remaining.get(), cost);
+                let refusal = ReduceError::exhausted(self.budget, cost);
                 self.remaining.set(0);
 
                 Err(refusal)

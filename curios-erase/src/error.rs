@@ -204,16 +204,7 @@ impl Error {
             Self::Exhausted { term, refusal } => {
                 let mut said = Said::line("budget spent");
                 said.stating(format_args!("erasing: {}", Code(term.spelled(spelling))));
-                if let curios_core::ReduceError::Exhausted {
-                    category,
-                    remaining,
-                    attempted,
-                } = refusal
-                {
-                    said.stating(format_args!(
-                        "{category} needed {attempted} units with {remaining} left"
-                    ));
-                }
+                refusal.say_spent(&mut said);
                 said.stating("each declaration is erased on a budget of its own");
 
                 said

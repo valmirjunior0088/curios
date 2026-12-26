@@ -78,7 +78,7 @@ impl Spend {
     /// [`Cost::STEP`] is the transition; a construction charge is what the same counter spends so that the budget bounds the memory a reduction builds and not only how many times it moves. A saturated cost is refused without being compared, so a size that overflowed while being computed never looks affordable.
     pub fn spend(&mut self, cost: Cost) -> Result<(), ReduceError> {
         if cost.is_refused() {
-            return Err(ReduceError::exhausted(self.remaining, cost));
+            return Err(ReduceError::exhausted(self.budget, cost));
         }
 
         match self.remaining.checked_sub(cost.get()) {
@@ -87,8 +87,8 @@ impl Spend {
                 Ok(())
             }
             None => {
-                // The refusal is built from what is in hand before the budget moves — the category, what was left, and what was asked — so no diagnostic path attempts the allocation that was just refused.
-                let refusal = ReduceError::exhausted(self.remaining, cost);
+                // The refusal is built from what is in hand — the category, the budget, and what was asked — so no diagnostic path attempts the allocation that was just refused.
+                let refusal = ReduceError::exhausted(self.budget, cost);
                 self.remaining = 0;
 
                 Err(refusal)

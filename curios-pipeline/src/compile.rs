@@ -14,8 +14,8 @@ use {
         About, Candidates, Kind, Location, Qualifier, Report, Said, Style, SyntaxRegistry, recurse,
     },
     curios_core::{
-        Build, Entry, Free, Func, FuncType, Global, Intrinsic, Let, Notation, Places, Program,
-        Shaped, Subterm, Term, foreign_type,
+        Build, Entry, Exhaustion, Free, Func, FuncType, Global, Intrinsic, Let, Notation, Places,
+        Program, Shaped, Subterm, Term, foreign_type,
     },
     curios_elab::{
         Context, ElaboratedUnit, Established, FinalizedProgram, Observed, ReaderWrites, Readers,
@@ -508,7 +508,7 @@ pub fn program_refusal(
     )
 }
 
-/// The compile error `verdict` is reported as, `unnamed` naming what it is about where it names no declaration. A refusal by a rule only the certifier asks is the program's own fault, told in words of its own and spelled as its reader writes ([`no_value`]); any other is the certifier's, in its words and in Curios/Core, since a term the elaborator accepted and the certifier refused is a defect of one of the two.
+/// The compile error `verdict` is reported as, `unnamed` naming what it is about where it names no declaration. A refusal by a rule only the certifier asks is the program's own fault, told in words of its own and spelled as its reader writes ([`no_value`]); a budget that ran out is told as every stage tells one ([`ReduceError::say_spent`](curios_core::ReduceError::say_spent)); any other is the certifier's, in its words and in Curios/Core, since a term the elaborator accepted and the certifier refused is a defect of one of the two.
 fn reported(
     verdict: &Refusal,
     definitions: &curios_core::Definitions,
@@ -543,28 +543,30 @@ fn reported(
         _ => {
             let spelling = Spelling::for_refusal(definitions, scope, syntax);
 
-            certifier_refused(
-                verdict
-                    .named(definitions, &spelling)
-                    .unwrap_or_else(|| unnamed.to_string()),
-                verdict.rendered(definitions, &spelling),
+            let refused = verdict
+                .named(definitions, &spelling)
+                .unwrap_or_else(|| unnamed.to_string());
+            let mut said = Said::default();
+            match verdict.error.refusal() {
+                Some(spent) => {
+                    said.text("budget spent");
+                    said.stating(format_args!("certifying: {refused}"));
+                    spent.say_spent(&mut said);
+                    said.stating("each declaration is certified on a budget of its own");
+                }
+                None => {
+                    said.text("certifier refusal");
+                    said.stating(format_args!("refused: {refused}"));
+                    said.stating(verdict.rendered(definitions, &spelling));
+                }
+            }
+
+            CompileError::Failure(vec![Report::of(
                 refused_at(anchors, verdict.name.as_ref()),
-            )
+                said,
+            )])
         }
     }
-}
-
-/// The compile error that says the certifier refused `refused`, in the certifier's own words, at `at`.
-fn certifier_refused(
-    refused: String,
-    refusal: impl fmt::Display,
-    at: Option<curios_common::Span>,
-) -> CompileError {
-    let mut said = Said::line("certifier refusal");
-    said.stating(format_args!("refused: {refused}"));
-    said.stating(refusal);
-
-    CompileError::Failure(vec![Report::of(at, said)])
 }
 
 /// The compile error that says `recursion`, a recursion not shown to end, answers a type the certifier built no value of ([`curios_cert::Error::NoValue`]): its type, `type_`, written past its parameters by `reader`, and, where what it answers names a local, one of those parameters or a binder around the recursion, that a parameter at it would give it one. A type that names none holds nothing a caller chooses, and may be one no caller could hand, so there the line is not said.

@@ -22,7 +22,7 @@ use {
     },
     curios_core::{
         ArgumentSite, CallMatrix, CalleeId, Extent, Free, Global, HeadKey, Intrinsic, Mention,
-        ReduceError, Size, Subterm, Term, WitnessKey, WitnessRole,
+        Size, Subterm, Term, WitnessKey, WitnessRole,
     },
     curios_surface::{Anchors, Lowered, Spellable, Spelling, written_operator},
     std::{fmt, rc::Rc},
@@ -35,20 +35,6 @@ fn codes<T: fmt::Display>(items: impl IntoIterator<Item = T>) -> String {
         .map(|item| Code(item).to_string())
         .collect::<Vec<_>>()
         .join(", ")
-}
-
-/// What a spent budget was refused, beneath the report it ends: the row of the charge it could not afford, with what that charge was and what was left, as the certifier names it.
-fn spent(f: &mut Said, refusal: &ReduceError) {
-    if let ReduceError::Exhausted {
-        category,
-        remaining,
-        attempted,
-    } = refusal
-    {
-        f.stating(format_args!(
-            "{category} needed {attempted} units with {remaining} left"
-        ));
-    }
 }
 
 /// A mismatch's two sides, what was found before what was expected, the found side named `side`.
@@ -1204,7 +1190,7 @@ impl Displayed<'_> {
             Error::ReduceExhausted { term, refusal } => {
                 f.text("budget spent");
                 f.stating(format_args!("reducing: {}", Code(term.spelled(spelling))));
-                spent(f, refusal)
+                refusal.say_spent(f);
             }
             Error::ConvertExhausted {
                 this,
@@ -1214,7 +1200,7 @@ impl Displayed<'_> {
                 f.text("budget spent");
                 f.stating(format_args!("comparing: {}", Code(this.spelled(spelling))));
                 f.stating(format_args!("with: {}", Code(that.spelled(spelling))));
-                spent(f, refusal)
+                refusal.say_spent(f);
             }
             Error::MemberNotKnownToTerminate {
                 member,

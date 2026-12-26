@@ -5,7 +5,7 @@
 use {
     super::*,
     curios_common::{Qualifier, test_support::*},
-    curios_core::{Build, Cost, Free, Global, Intrinsic, Level, Term, WitnessRole},
+    curios_core::{Build, Cost, Free, Global, Intrinsic, Level, ReduceError, Term, WitnessRole},
 };
 
 fn family(name: &str, universes: Vec<Level>) -> Term {
@@ -101,9 +101,9 @@ fn a_mismatch_says_what_was_not_compared() {
     );
 }
 
-/// A spent budget is reported with the row of the charge it could not afford, what that charge was and what was left, as the certifier reports one.
+/// A spent budget is reported under what was being compared, with what every stage says of one ([`ReduceError::say_spent`]).
 #[test]
-fn a_spent_budget_names_what_it_was_spent_on() {
+fn a_spent_budget_is_reported_under_what_was_compared() {
     let error = Error::ConvertExhausted {
         this: Box::new(family("Left", vec![]).into()),
         that: Box::new(family("Right", vec![]).into()),
@@ -118,7 +118,9 @@ fn a_spent_budget_names_what_it_was_spent_on() {
 
     assert!(shown.starts_with("budget spent\n  comparing: "), "{shown}");
     assert!(
-        shown.contains("term reconstruction needed 8 units with 5 left"),
+        shown.ends_with(
+            "\n  this takes more than the 5 units of reduction work a declaration may spend\n  one step alone asks 8 units, for term reconstruction\n  `--budget` allows more"
+        ),
         "{shown}"
     );
 }

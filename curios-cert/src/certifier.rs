@@ -339,11 +339,11 @@ impl fmt::Display for Displayed<'_> {
         match self.0 {
             Error::Reduce(ReduceError::Exhausted {
                 category,
-                remaining,
+                budget,
                 attempted,
             }) => write!(
                 formatter,
-                "the certifier's reduction budget ran out: {category} needed {attempted} units with {remaining} left"
+                "the certifier's reduction budget of {budget} units ran out, {attempted} asked for {category}"
             ),
             Error::Reduce(_) => formatter.write_str("reduction failed in the certifier"),
             Error::Unbound(name) => write!(formatter, "unbound name `{}`", name.faithful()),

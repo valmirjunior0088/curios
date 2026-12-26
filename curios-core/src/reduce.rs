@@ -6,6 +6,7 @@ use {
         Apply, Build, Category, Cost, Field, Free, Func, Global, Hearing, Intrinsic, Keys, Member,
         Nat, Subterm, Term, UniverseError, Universes,
     },
+    curios_common::Said,
     std::rc::Rc,
 };
 
@@ -14,12 +15,12 @@ use {
 pub enum ReduceError {
     /// The declaration's work budget ran out. Deterministic: the same program spends the same units on every machine, so this is a fact about the program rather than about the host that compiled it.
     ///
-    /// The three fields are attribution without a second budget, captured *before* the refusal and from bounded metadata alone — so no error path attempts the allocation that was refused. One number still decides acceptance; these say what it was being spent on when it ran out.
+    /// The three fields are from bounded metadata alone, so no error path attempts the allocation that was refused. One number still decides acceptance; these say what it was, and what was asked of it when it ran out.
     Exhausted {
         /// What the refused charge was for.
         category: Category,
-        /// What the budget had left when the charge was refused.
-        remaining: u64,
+        /// What the declaration may spend in all.
+        budget: u64,
         /// What the refused charge came to. [`u64::MAX`] is a size that overflowed while being computed, which is refused without being compared.
         attempted: u64,
     },
@@ -27,13 +28,43 @@ pub enum ReduceError {
 }
 
 impl ReduceError {
-    /// The refusal a budget of `remaining` gives when it cannot afford `cost`.
-    pub fn exhausted(remaining: u64, cost: Cost) -> Self {
+    /// The refusal a budget of `budget` units in all gives when it cannot afford `cost`.
+    pub fn exhausted(budget: u64, cost: Cost) -> Self {
         Self::Exhausted {
             category: cost.category(),
-            remaining,
+            budget,
             attempted: cost.get(),
         }
+    }
+
+    /// Say onto `said` what the reader of a spent budget is told, the same whichever stage spent it: what a declaration may spend, what one charge alone asked where that is past the whole of it, and the flag that allows more, where any budget would do. Nothing, for a failure that is not the budget's.
+    ///
+    /// A smaller charge is not named: it is the last thing asked, and says nothing of what the rest went to ([`Category`]).
+    pub fn say_spent(&self, said: &mut Said) {
+        let Self::Exhausted {
+            category,
+            budget,
+            attempted,
+        } = self
+        else {
+            return;
+        };
+
+        said.stating(format_args!(
+            "this takes more than the {budget} units of reduction work a declaration may spend"
+        ));
+        if *attempted == u64::MAX {
+            said.stating(format_args!(
+                "one step alone asks more units than any budget holds, for {category}"
+            ));
+            return;
+        }
+        if attempted > budget {
+            said.stating(format_args!(
+                "one step alone asks {attempted} units, for {category}"
+            ));
+        }
+        said.stating("`--budget` allows more");
     }
 }
 

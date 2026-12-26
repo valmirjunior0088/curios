@@ -31,7 +31,7 @@ fn an_oversized_shift_is_refused_before_it_is_built() {
         reducer.reduce(shift(1 << 30)),
         Err(ReduceError::Exhausted {
             category: Category::Limbs,
-            remaining: 1_000,
+            budget: 1_000,
             // The value's own width plus the amount: `1` is one bit wide, so the charge is a bit past the shift itself.
             attempted: Cost::big_number(1 + (1 << 30)).get(),
         }),
@@ -56,7 +56,7 @@ fn a_shift_amount_past_a_host_index_is_refused_rather_than_folded() {
         reducer.reduce(huge),
         Err(ReduceError::Exhausted {
             category: Category::Limbs,
-            remaining: 1_000_000_000,
+            budget: 1_000_000_000,
             attempted: Cost::big_number(u64::MAX).get(),
         })
     );
@@ -86,7 +86,7 @@ fn a_shift_coefficient_is_refused_before_it_is_built() {
         reducer.reduce(shift(1 << 30)),
         Err(ReduceError::Exhausted {
             category: Category::Limbs,
-            remaining: 1_000,
+            budget: 1_000,
             attempted: Cost::big_number(1 + (1 << 30)).get(),
         })
     );

@@ -235,6 +235,6 @@ fn an_erasure_out_of_budget_is_refused_in_erasures_words() {
 
     assert_eq!(
         error.format(spelling, &[]),
-        "budget spent\n│  erasing: `2 + 3`\n│  recursion depth needed 1024 units with 0 left\n│  each declaration is erased on a budget of its own\n└─ [error]"
+        "budget spent\n│  erasing: `2 + 3`\n│  this takes more than the 30000000 units of reduction work a declaration may spend\n│  `--budget` allows more\n│  each declaration is erased on a budget of its own\n└─ [error]"
     );
 }

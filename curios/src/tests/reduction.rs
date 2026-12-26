@@ -966,7 +966,7 @@ fn a_type_computed_deep_is_refused_by_the_elaborator_as_the_certifier_refuses_it
 
     let refusal = typecheck(&program(29_500)).expect_err("the levels do not fit the budget");
     assert!(
-        refusal.contains("budget spent") && !refusal.contains("certifier refusal"),
+        refusal.contains("budget spent") && !refusal.contains("certifying: "),
         "{refusal}"
     );
 }

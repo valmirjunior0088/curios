@@ -59,7 +59,7 @@ pub fn add(left: Term, right: Term) -> Term {
     Term::intrinsic(Intrinsic::nat_add(left, right))
 }
 
-/// [`Folding`] under a budget, for the gates whose subject is a *charge* rather than a value.
+/// [`Folding`] under a budget, for the gates whose subject is a *charge* rather than a value. What it refuses with states what is left as the budget, which is the whole of it where nothing was spent before.
 pub struct Budgeted {
     pub remaining: u64,
 }

@@ -26,9 +26,9 @@ use std::{fmt, ops::Add};
 
 /// What a refused charge was *for*.
 ///
-/// Attribution without a second budget. One number still decides acceptance — `documentation/design/soundness/a-reduction-step-costs-what-it-builds.md` keeps one counter rather than independent transition and construction limits — and this says what that number was being spent on at the point it ran out, which is the difference between "your program is too big" and a diagnostic somebody can act on.
+/// Attribution without a second budget. One number still decides acceptance — `documentation/design/soundness/a-reduction-step-costs-what-it-builds.md` keeps one counter rather than independent transition and construction limits — and this says what the charge it refused was for.
 ///
-/// **Dominance is deliberately not promised.** This is the category of the *refused charge*, not of whatever consumed the most budget over the declaration; answering the second would need cumulative per-category accounting that has nothing to do with the refusal.
+/// **Dominance is deliberately not promised.** This is the category of the *refused charge*, not of whatever consumed the most budget over the declaration; answering the second would need cumulative per-category accounting that has nothing to do with the refusal. So a report names it of a charge past the whole budget alone, which was too much by itself ([`ReduceError::say_spent`](crate::ReduceError::say_spent)).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Category {
     /// A reducer transition: the loop moving once.
