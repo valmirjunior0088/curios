@@ -6,7 +6,7 @@ use {
         Subterm, Term, Traverse, Visitor,
     },
     curios_common::Plicity,
-    std::{collections::HashMap, fmt, hash::Hash, iter},
+    std::{collections::HashMap, convert::Infallible, fmt, hash::Hash, iter},
 };
 
 /// A dependent context: a chain of entries, each a type under a mark, where each `Cons` tail is a one-binder [`Scope`], so every later entry — and the final `Done` payload — may mention the binders before it. Function types, function literals, and tuple types all reuse it and differ only in the payload: a `Term` (the return type or body) for Π/λ, `()` for Σ, where the fields themselves are the point.
@@ -138,14 +138,7 @@ impl<T: Shaped, B: Bound<T>> Telescope<B, T> {
 
     /// This telescope with `f` applied to its final payload, every binder as it stands. The payload keeps its de Bruijn structure, so `f` must not disturb loose indices ([`Scope::map_body`]).
     pub fn map_terminal(&self, f: impl FnOnce(&B) -> B) -> Self {
-        match self {
-            Telescope::Done(body) => Telescope::Done(Box::new(f(body))),
-            Telescope::Cons(plicity, domain, rest, ..) => Telescope::cons(
-                *plicity,
-                domain.clone(),
-                rest.map_body(|inner| inner.map_terminal(f)),
-            ),
-        }
+        self.rebuilt(f)
     }
 
     /// The type of the entry at `index` as written, beneath the binders of the entries before it, which it is not opened at: for a reader that instantiates or opens that entry alone. `None` past the last entry.
@@ -165,27 +158,7 @@ impl<T: Shaped, B: Bound<T>> Telescope<B, T> {
 
     /// The entries alone, ending in nothing: what a reader of the binders takes, the payload beneath them left unread.
     pub fn prefix(&self) -> Telescope<(), T> {
-        let mut entries = Vec::new();
-        let mut current = self;
-        while let Telescope::Cons(mark, ty, rest, ..) = current {
-            entries.push((*mark, ty.clone(), rest.labels.clone()));
-            current = &rest.body;
-        }
-
-        entries
-            .into_iter()
-            .rev()
-            .fold(Telescope::Done(Box::new(())), |rest, (mark, ty, labels)| {
-                Telescope::cons(
-                    mark,
-                    ty,
-                    Scope {
-                        arity: One,
-                        labels,
-                        body: Box::new(rest),
-                    },
-                )
-            })
+        self.rebuilt(|_| ())
     }
 }
 
@@ -198,6 +171,50 @@ impl<B, T: Shaped> Telescope<B, T> {
     pub fn cons(mark: Plicity, type_: T, rest: Scope<One, Telescope<B, T>, T::Place>) -> Self {
         let width = u32::try_from(rest.body.len() + 1).expect("telescope width exhausted");
         Telescope::Cons(mark, type_, rest, Width(width))
+    }
+
+    /// This telescope with each entry's type through `entry`, in order, and then its payload through `terminal`, every mark and label as it stands: down the spine in a loop and back up it in another, so its length is no depth. Neither is opened, so each must leave loose indices as they are ([`Scope::map_body`]).
+    pub fn try_rebuilt<C, E>(
+        &self,
+        mut entry: impl FnMut(&T) -> Result<T, E>,
+        terminal: impl FnOnce(&B) -> Result<C, E>,
+    ) -> Result<Telescope<C, T>, E> {
+        let mut entries = Vec::with_capacity(self.len());
+        let mut current = self;
+        let body = loop {
+            match current {
+                Telescope::Done(body) => break terminal(body)?,
+                Telescope::Cons(mark, ty, rest, ..) => {
+                    entries.push((*mark, entry(ty)?, rest.labels.clone()));
+                    current = &rest.body;
+                }
+            }
+        };
+
+        Ok(entries
+            .into_iter()
+            .rev()
+            .fold(Telescope::done(body), |rest, (mark, ty, labels)| {
+                Telescope::cons(
+                    mark,
+                    ty,
+                    Scope {
+                        arity: One,
+                        labels,
+                        body: Box::new(rest),
+                    },
+                )
+            }))
+    }
+
+    /// [`Telescope::try_rebuilt`] with every entry as it stands and a payload nothing refuses.
+    fn rebuilt<C>(&self, terminal: impl FnOnce(&B) -> C) -> Telescope<C, T> {
+        let Ok(rebuilt) = self.try_rebuilt(
+            |ty| Ok::<_, Infallible>(ty.clone()),
+            |body| Ok(terminal(body)),
+        );
+
+        rebuilt
     }
 
     /// How many entries it holds, as its head states ([`Width`]).
@@ -771,23 +788,25 @@ impl<B: fmt::Debug, T: Shaped + fmt::Debug> fmt::Debug for Telescope<B, T> {
 
 impl<B: Clone, T: Shaped + Clone> Clone for Telescope<B, T> {
     fn clone(&self) -> Self {
-        match self {
-            Telescope::Done(body) => Telescope::Done(body.clone()),
-            Telescope::Cons(mark, ty, rest, width) => {
-                Telescope::Cons(*mark, ty.clone(), rest.clone(), *width)
-            }
-        }
+        self.rebuilt(B::clone)
     }
 }
 
 impl<B: PartialEq, T: Shaped + PartialEq> PartialEq for Telescope<B, T> {
     fn eq(&self, other: &Self) -> bool {
-        match (self, other) {
-            (Telescope::Done(a), Telescope::Done(b)) => a == b,
-            (Telescope::Cons(ma, ta, ra, ..), Telescope::Cons(mb, tb, rb, ..)) => {
-                ma == mb && ta == tb && ra == rb
+        let (mut this, mut that) = (self, other);
+        loop {
+            match (this, that) {
+                (Telescope::Cons(ma, ta, ra, ..), Telescope::Cons(mb, tb, rb, ..)) => {
+                    if ma != mb || ta != tb {
+                        return false;
+                    }
+                    this = &ra.body;
+                    that = &rb.body;
+                }
+                (Telescope::Done(a), Telescope::Done(b)) => return a == b,
+                _ => return false,
             }
-            _ => false,
         }
     }
 }
@@ -796,16 +815,20 @@ impl<B: Eq, T: Shaped + Eq> Eq for Telescope<B, T> {}
 
 impl<B: Hash, T: Shaped + Hash> Hash for Telescope<B, T> {
     fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
-        match self {
-            Telescope::Done(body) => {
-                state.write_u8(0);
-                body.hash(state);
-            }
-            Telescope::Cons(mark, ty, rest, ..) => {
-                state.write_u8(1);
-                mark.hash(state);
-                ty.hash(state);
-                rest.hash(state);
+        let mut current = self;
+        loop {
+            match current {
+                Telescope::Done(body) => {
+                    state.write_u8(0);
+                    return body.hash(state);
+                }
+                Telescope::Cons(mark, ty, rest, ..) => {
+                    state.write_u8(1);
+                    mark.hash(state);
+                    ty.hash(state);
+                    rest.arity.hash(state);
+                    current = &rest.body;
+                }
             }
         }
     }

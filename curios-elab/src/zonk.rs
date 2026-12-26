@@ -616,61 +616,32 @@ impl<'a> Zonk<'a> {
         &self,
         telescope: &Telescope<Vec<Term>>,
     ) -> Result<Telescope<Vec<Term>>, Error> {
-        match telescope {
-            Telescope::Done(targets) => Ok(Telescope::Done(Box::new(
-                targets
-                    .iter()
-                    .map(|target| self.zonk_term(target))
-                    .collect::<Result<_, Error>>()?,
-            ))),
-            Telescope::Cons(mark, ty, rest, ..) => Ok(Telescope::cons(
-                *mark,
-                self.zonk_term(ty)?,
-                rest.try_map_body(|inner| self.zonk_signature(inner))?,
-            )),
-        }
+        telescope.try_rebuilt(
+            |type_| self.zonk_term(type_),
+            |targets| self.zonk_terms(targets),
+        )
     }
 
     /// Zonk a function/Π telescope (`Func`/`FuncType`): its parameter types and its trailing body/return type, which is a real term to recurse into.
     ///
     /// The pass's method rather than an inherent method on [`Telescope`]: the telescope is representation, this is the elaborator's metavariable machinery, and only the latter may name [`Context`].
     fn zonk_telescope(&self, telescope: &Telescope<Term>) -> Result<Telescope<Term>, Error> {
-        match telescope {
-            Telescope::Done(body) => Ok(Telescope::Done(self.zonk_term(body)?.into())),
-            Telescope::Cons(mark, ty, rest, ..) => Ok(Telescope::cons(
-                *mark,
-                self.zonk_term(ty)?,
-                rest.try_map_body(|inner| self.zonk_telescope(inner))?,
-            )),
-        }
+        telescope.try_rebuilt(|type_| self.zonk_term(type_), |body| self.zonk_term(body))
     }
 
     fn zonk_arity_within(
         &self,
         arity: &Telescope<Telescope<()>>,
     ) -> Result<Telescope<Telescope<()>>, Error> {
-        match arity {
-            Telescope::Done(indices) => Ok(Telescope::Done(Box::new(
-                self.zonk_field_telescope(indices)?,
-            ))),
-            Telescope::Cons(mark, ty, rest, ..) => Ok(Telescope::cons(
-                *mark,
-                self.zonk_term(ty)?,
-                rest.try_map_body(|inner| self.zonk_arity_within(inner))?,
-            )),
-        }
+        arity.try_rebuilt(
+            |type_| self.zonk_term(type_),
+            |indices| self.zonk_field_telescope(indices),
+        )
     }
 
     /// Zonk a Σ telescope (`TupleType`): only its field types — its `Done` body is `()`, which carries no metavariables and is rebuilt as-is. The companion of [`Self::zonk_telescope`], and the pass's for the same reason.
     fn zonk_field_telescope(&self, telescope: &Telescope<()>) -> Result<Telescope<()>, Error> {
-        match telescope {
-            Telescope::Done(_) => Ok(Telescope::Done(Box::new(()))),
-            Telescope::Cons(mark, ty, rest, ..) => Ok(Telescope::cons(
-                *mark,
-                self.zonk_term(ty)?,
-                rest.try_map_body(|inner| self.zonk_field_telescope(inner))?,
-            )),
-        }
+        telescope.try_rebuilt(|type_| self.zonk_term(type_), |()| Ok(()))
     }
 }
 

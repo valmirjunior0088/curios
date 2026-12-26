@@ -4,7 +4,11 @@ use {
     crate::{spine::test_support::unpaid, term::test_support::*, *},
     curios_archive::{Pooled, access, from_bytes, to_bytes},
     curios_num::{Binary, Natural},
-    std::{collections::BTreeSet, rc::Rc},
+    std::{
+        collections::{BTreeSet, hash_map::DefaultHasher},
+        hash::{Hash, Hasher},
+        rc::Rc,
+    },
 };
 
 #[test]
@@ -141,16 +145,38 @@ fn a_tall_term_is_written_checked_and_restored_on_a_small_stack() {
     assert!(restored == term);
 }
 
-/// A telescope is a chain of its own, one level an entry, which passes no term's node: its walks take their room at the field that holds the rest.
-#[test]
-fn a_long_telescope_is_written_checked_and_restored_on_a_small_stack() {
+/// A telescope of as many entries as a tall term has levels.
+fn long_telescope() -> Telescope<()> {
     let sort = Term::type_at(Level::constant(0));
-    let telescope: Telescope<()> = Telescope::build(
+
+    Telescope::build(
         (0..u64::from(TALL))
             .map(|at| (Free::local(at, None), sort.clone()))
             .collect::<Vec<_>>(),
         (),
-    );
+    )
+}
+
+/// A telescope is copied, compared and hashed, and its payload rewritten, in a loop: a native frame for each entry of one this long outruns a test's stack.
+#[test]
+fn a_long_telescope_is_copied_compared_and_hashed_on_a_small_stack() {
+    let telescope = long_telescope();
+    let hashed = |telescope: &Telescope<()>| {
+        let mut hasher = DefaultHasher::new();
+        telescope.hash(&mut hasher);
+        hasher.finish()
+    };
+
+    let copied = telescope.clone();
+    assert!(copied == telescope);
+    assert_eq!(hashed(&copied), hashed(&telescope));
+    assert!(telescope.map_terminal(|()| ()) == telescope);
+}
+
+/// A telescope is a chain of its own, one level an entry, which passes no term's node: its walks take their room at the field that holds the rest.
+#[test]
+fn a_long_telescope_is_written_checked_and_restored_on_a_small_stack() {
+    let telescope = long_telescope();
 
     let bytes = to_bytes(&telescope).expect("the telescope is written");
     let restored =

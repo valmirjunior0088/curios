@@ -3,7 +3,7 @@ use {
     curios_common::{Qualifier, test_support::*},
     curios_core::{
         Anchor, Anchored, Apply, Bound, Build, Cost, Definition, DefinitionKind, Definitions,
-        Extent, Free, Global, Intrinsic, Item, MetavarId, Nat, Subterm, Term, Tuple,
+        Extent, Free, Global, Intrinsic, Item, MetavarId, Nat, Subterm, Telescope, Term, Tuple,
         UniverseContext, test_support::*,
     },
 };
@@ -50,6 +50,23 @@ fn leaves_a_meta_free_term_unchanged() {
     let zonked = zonk(&context, &term).unwrap();
 
     assert_eq!(zonked, term);
+}
+
+/// A declaration's fields are zonked in a loop: a native frame for each of this many outruns a test's stack.
+#[test]
+fn a_long_arity_is_zonked_on_a_small_stack() {
+    let context = context();
+    let fields: Telescope<()> = Telescope::build(
+        (0..20_000)
+            .map(|at| (Free::local(at, None), nat()))
+            .collect::<Vec<_>>(),
+        (),
+    );
+    let arity = Telescope::done(fields);
+
+    let zonked = zonk_arity(&context, &arity).unwrap();
+
+    assert!(zonked == arity);
 }
 
 #[test]

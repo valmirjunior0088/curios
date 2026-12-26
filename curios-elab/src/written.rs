@@ -788,7 +788,8 @@ impl Writing {
                             None
                         }
                     };
-                    let rest = rest.map_body(|inner| self.telescope(context, inner, payload));
+                    let rest =
+                        rest.map_body(|inner| recurse(|| self.telescope(context, inner, payload)));
                     if let Some(outside) = outside {
                         self.layers.pop();
                         self.unasked = outside;
