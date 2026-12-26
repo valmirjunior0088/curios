@@ -16,8 +16,8 @@ use {
     curios_common::{InfixOp, Keyword, Plicity, Span, Standing, is_identifier_char, recurse},
     curios_parse::{
         Parsed, Parser, ParserState, commit, fail, fail_from, is_blank, look_ahead, many0, many1,
-        mark, memoize, not_ahead, placed, preceded_by_space, pure, sep_by0_trailing, shown,
-        spanned, take_eof, take_exact, take_n, take_while, trivia, unseen,
+        mark, memoize, not_ahead, placed, preceded_by_space, production, pure, sep_by0_trailing,
+        spanned, take_exact, take_n, take_while, trivia, unseen,
     },
 };
 
@@ -249,10 +249,10 @@ pub fn parse_apply_argument<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a
 // A held place: a `_` that begins no longer name, read where a mark has opened a hidden member's place.
 pub fn parse_held<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Term<D>> {
     parse_leave::<D>
-        .and(spanned(parse_identifier_raw.flat_map(
+        .and(spanned(parse_identifier_raw.and_then(
             |word: &str| match word {
-                "_" => pure(()).boxed(),
-                _ => fail("a held place is `_`").boxed(),
+                "_" => Ok(()),
+                _ => Err("a held place is `_`"),
             },
         )))
         .map(|(leave, (span, ()))| Term::from(Subterm::Held(D::sugar(leave, ()))).with_span(span))
@@ -315,12 +315,17 @@ pub fn with_span<'a, D: Grammar>(parser: impl Parser<'a, Term<D>>) -> impl Parse
     }
 }
 
-// A name read as a term: any but `_`, which holds a binder's place, and after a mark an argument's, and is no term.
+/// Whether `name` is `_` alone, which holds a binder's place, and after a mark an argument's, and is no term.
+pub fn is_place(name: &Name) -> bool {
+    name.is_single() && name.head() == "_"
+}
+
+// A name read as a term: any but `_`.
 fn parse_term_name<'a>(state: ParserState<'a>) -> Parsed<'a, Name> {
     parse_name
-        .flat_map(|name| match name.is_single() && name.head() == "_" {
-            true => fail("`_` is no term").boxed(),
-            false => pure(name).boxed(),
+        .and_then(|name| match is_place(&name) {
+            true => Err("`_` is no term"),
+            false => Ok(name),
         })
         .parse(state)
 }
@@ -424,9 +429,12 @@ pub fn parse_infix_expr<'a, D: Grammar>(min_prec: u8) -> impl Parser<'a, Term<D>
     }
 }
 
+/// What a term is called where one was expected and none began.
+const A_TERM: &str = "a term";
+
 /// What an infix operator takes: an applied atom, or a form only the dialect writes.
 fn parse_operand<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Term<D>> {
-    D::parse_form.or(parse_atomic_term).parse(state)
+    production(A_TERM, D::parse_form.or(parse_atomic_term)).parse(state)
 }
 
 pub fn parse_infix_rest<'a, D: Grammar>(left: Term<D>, min_prec: u8) -> impl Parser<'a, Term<D>> {
@@ -609,19 +617,16 @@ fn refuse_chain<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Term<D>> {
 /// A term, with the probe for a second one on its line.
 fn parse_term_inner<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Term<D>> {
     with_span(
-        refuse_declaration_head.and_keep(
-            // At end of input there is no character for [`refuse_non_term`] to consume, so every alternative below declines at the same offset and the tie-break reports the first of them. This stands ahead of them so that tie names the input instead.
-            look_ahead(take_eof)
-                .and_keep(fail(&["obtained: the end of the file", "expected: a term"]))
-                .or(match D::CHAINS_ANYWHERE {
-                    true => parse_let.boxed(),
-                    false => refuse_chain.boxed(),
-                })
-                .or(parse_func_type)
-                .or(parse_func)
-                .or(parse_infix_expr(0).and_drop(refuse_juxtaposed_term::<D>))
-                .or(refuse_non_term),
-        ),
+        refuse_declaration_head.and_keep(production(
+            A_TERM,
+            match D::CHAINS_ANYWHERE {
+                true => parse_let.boxed(),
+                false => refuse_chain.boxed(),
+            }
+            .or(parse_func_type)
+            .or(parse_func)
+            .or(parse_infix_expr(0).and_drop(refuse_juxtaposed_term::<D>)),
+        )),
     )
     .parse(state)
 }
@@ -630,30 +635,12 @@ fn parse_term_inner<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Term<D
 pub fn parse_result_type<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Term<D>> {
     // With room to recurse: an arrow's result is read here and reads an arrow again, through no memoized nonterminal.
     recurse(|| {
-        with_span(
-            parse_func_type
-                .or(parse_infix_expr(0).and_drop(refuse_juxtaposed_term::<D>))
-                .or(refuse_non_term),
-        )
+        with_span(production(
+            A_TERM,
+            parse_func_type.or(parse_infix_expr(0).and_drop(refuse_juxtaposed_term::<D>)),
+        ))
         .parse(state)
     })
-}
-
-// The last resort, for a position that begins no term at all. Every alternative above declines at the choice point, and [`Parser::or`]'s tie-break then reports the first of them, the keyword `let`, which names the chain's order rather than the reader's mistake. Consuming the offending character puts this failure one past that point, where it outranks them. It stays uncommitted, so a speculative caller still backtracks past it: the trailing comma of `(a, b,)`, whose `parse_term` at the `)` must fail recoverably for the separator to be read as trailing, above all. A word gets no help from this: every alternative that reads a word fails past it, so a word that begins no term is told by whichever of them read furthest, the keyword `let` on a tie; only the six [`refuse_declaration_head`] names are refused ahead of them.
-fn refuse_non_term<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Term<D>> {
-    mark()
-        .and(take_n(1))
-        .flat_map(|(start, text)| {
-            // The span reaches back over the consumed character so the caret underlines it; the failure itself stays past it, which is what outranks the alternatives.
-            fail_from(
-                &start,
-                vec![
-                    format!("obtained: `{}`", shown(text)),
-                    "expected: a term".to_string(),
-                ],
-            )
-        })
-        .parse(state)
 }
 
 /// The reserved words that begin a declaration and can never begin a term: what [`refuse_declaration_head`] refuses where a term is read, and what begins an item past a `;` on a broken item's own line ([`places_past`](crate::places_past)), written once for both.
@@ -666,16 +653,20 @@ pub const DECLARATION_HEADS: [Keyword; 6] = [
     Keyword::Foreign,
 ];
 
-// The words of [`DECLARATION_HEADS`], refused ahead of the alternatives above. Left to them, the local `let` would read the word as its keyword and fail one token in, which wins [`Parser::or`]'s furthest-failure tie-break: a declaration written after the program's tail — after the unannotated top-level `let` that opened it, above all — would report that the keyword `let` was expected, naming neither the word read nor why an item is refused there. The word is consumed before the failure so it is past the choice point and stays the diagnosis, with the caret after the word as `parse_keyword` places it. `end`, `concept`, `satisfy` and `test` stay out: the first may follow a term and the other three may begin one.
+// The words of [`DECLARATION_HEADS`], refused ahead of the alternatives above, which would say that a term was expected and not why an item is refused there: a declaration written after the program's tail — after the unannotated top-level `let` that opened it, above all — is the mistake. `end`, `concept`, `satisfy` and `test` stay out: the first may follow a term and the other three may begin one.
 fn refuse_declaration_head<'a>(state: ParserState<'a>) -> Parsed<'a, ()> {
-    look_ahead(take_while(is_identifier_char))
-        .flat_map(|head| match Keyword::read(head) {
+    mark()
+        .and(look_ahead(take_while(is_identifier_char)))
+        .flat_map(|(start, head)| match Keyword::read(head) {
             Some(word) if DECLARATION_HEADS.contains(&word) => take_while(is_identifier_char)
-                .and_keep(fail(vec![
-                    format!("`{head}` begins a declaration, not a term"),
-                    "every declaration precedes the program's final term".to_string(),
-                    "an unannotated top-level `let` opens that term".to_string(),
-                ]))
+                .and_keep(fail_from(
+                    &start,
+                    vec![
+                        format!("`{head}` begins a declaration, not a term"),
+                        "every declaration precedes the program's final term".to_string(),
+                        "an unannotated top-level `let` opens that term".to_string(),
+                    ],
+                ))
                 .boxed(),
             _ => pure(()).boxed(),
         })

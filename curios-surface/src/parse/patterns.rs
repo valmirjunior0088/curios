@@ -212,7 +212,8 @@ fn struct_pattern<'a, D: Grammar>(committed: bool) -> impl Parser<'a, Pattern<D>
 
 // A `let`'s binder: [`parse_pattern`], with a struct pattern committed once `Name {` is read. Nothing but a pattern follows `let`, so the brace discriminates it and an unclosed one is reported as itself rather than as the signature the plain binder `Name` would have opened. A lambda's parameters, and the definition sugar's, share the prefix with a struct literal a term may hold there — `(Name { x = 1 })`, `f(Name { x = 1 })` — and go on backtracking.
 pub fn parse_let_binder<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Pattern<D>> {
-    struct_pattern::<D>(true)
+    refuse_sort_binder
+        .or(struct_pattern::<D>(true))
         .or(parse_pattern::<D>)
         .parse(state)
 }
@@ -352,8 +353,8 @@ pub fn parse_ctor_match_pattern<'a, D: Grammar>(
         .parse(state)
 }
 
-// A sort's word standing alone where an arm binds, refused at the word: a binder of it binds what nothing reads ([`unbindable`]). Tried first, ahead of the qualified head's refusal, which reads the word as a path of one segment and fails past it, where the binder alternative, last, refuses the word without committing and so loses that tie. The word is only looked at until it is one, so any other fails at the choice point; and one a path, a structure's fields or a constructor's arguments follow is left to those forms.
-fn refuse_sort_binder<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, MatchPattern<D>> {
+// A sort's word standing alone where an arm or a `let` binds, refused at the word: a binder of it binds what nothing reads ([`unbindable`]). Tried first, ahead of the forms that read the word as a head and would say what they wanted past it, where the binder alternative, last, declines the word at its start. The word is only looked at until it is one, so any other fails at the choice point; and one a path, a structure's fields or a constructor's arguments follow is left to those forms.
+fn refuse_sort_binder<'a, T: 'a>(state: ParserState<'a>) -> Parsed<'a, T> {
     look_ahead(parse_word_raw)
         .flat_map(|word| {
             let sort = Keyword::read(word).map(Keyword::standing) == Some(Standing::Sort);
@@ -376,7 +377,7 @@ fn refuse_sort_binder<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Matc
 //
 // A constructor pattern names its constructor *bare*: the tag is resolved against the scrutinee's type rather than looked up, so the namespace is never spelled. Left to fall through, `Option/some(n)` parsed `Option` as a `Binder` and the arm then expected a `=>` at the `/` — with a `=>` plainly written four columns along.
 //
-// **Tried first, and guarded by the one form that may carry a path.** A struct head *is* a path (`parse_struct_match_pattern`, kept as written for the lowering to resolve), so `not_ahead` hands `Name/Sub { … }` back; nothing else in this grammar begins with one, since `parse_qualified_name` rejects a single segment and so never reaches the `Binder` case. First is what makes the refusal stick: [`Parser::or`] consults the *first* alternative's fatality but picks between two failures on offset alone, and the struct alternative fails at exactly this one's offset — both stop at the delimiter that is not a `{` — so from any later position the tie would keep the vaguer error.
+// **Tried first, and guarded by the one form that may carry a path.** A struct head *is* a path (`parse_struct_match_pattern`, kept as written for the lowering to resolve), so `not_ahead` hands `Name/Sub { … }` back; nothing else in this grammar begins with one, since `parse_qualified_name` rejects a single segment and so never reaches the `Binder` case. First is what spares the arm every other reading of a head that names no pattern.
 //
 // The refusal commits, which is what carries it out of the arm instead of leaving the vaguer complaint of whatever the text falls through to. A bind guard's pattern stands after its `let`, where nothing but a pattern is read, so there is no reading to take the commitment back for.
 pub fn parse_qualified_match_pattern<'a, D: Grammar>(
@@ -422,9 +423,9 @@ pub fn parse_nat_succ_match_pattern<'a, D: Grammar>(
 // The step a successor pattern takes: a numeral of one or more, read whole, so `10` is a step of ten and not a step of one before a stray `0`.
 fn parse_step<'a>(state: ParserState<'a>) -> Parsed<'a, NatLiteral> {
     parse_nat_digits
-        .flat_map(|step| match step.0.is_zero() {
-            true => fail("a successor pattern takes a step of one or more").boxed(),
-            false => pure(step).boxed(),
+        .and_then(|step| match step.0.is_zero() {
+            true => Err("a successor pattern takes a step of one or more"),
+            false => Ok(step),
         })
         .parse(state)
 }
@@ -577,7 +578,7 @@ pub fn parse_match_pattern<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a,
 fn parse_match_pattern_inner<'a, D: Grammar>(
     state: ParserState<'a>,
 ) -> Parsed<'a, MatchPattern<D>> {
-    refuse_sort_binder::<D>
+    refuse_sort_binder
         .or(parse_qualified_match_pattern::<D>)
         .or(parse_bytes_match_pattern::<D>)
         .or(parse_struct_match_pattern::<D>)
@@ -672,11 +673,11 @@ fn parse_bound_member<'a, B: 'a, D: Grammar>(
 // A word that begins with a digit where a member binds, read with the annotation after it and reported: no name begins with one. A parenthesized number is a term until an arrow follows it, so the report is held as every refused member's is.
 pub fn parse_numbered_binder<'a, T: 'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Read<T>> {
     mark()
-        .and(parse_word_raw)
-        .flat_map(|(start, word)| match begins_a_name(word) {
-            true => fail("expected: a word that begins with a digit").boxed(),
-            false => refusal(&start, digit_led(word)).boxed(),
-        })
+        .and(parse_word_raw.and_then(|word| match begins_a_name(word) {
+            true => Err("expected: a word that begins with a digit"),
+            false => Ok(word),
+        }))
+        .flat_map(|(start, word)| refusal(&start, digit_led(word)))
         .and_drop(parse_whitespace)
         .and_drop(parse_annotation::<D>)
         .map(Err)
@@ -689,12 +690,12 @@ pub fn parse_unreadable_binder<'a, T: 'a, D: Grammar>(
 ) -> Parsed<'a, Read<T>> {
     D::parse_fields
         .and_keep(mark())
-        .and(parse_word_raw)
+        .and(
+            parse_word_raw
+                .and_then(|word| unbindable(word).ok_or("expected: a word no term can read")),
+        )
         .and_drop(look_ahead(parse_whitespace.and(parse_literal(":"))))
-        .flat_map(|(start, word)| match unbindable(word) {
-            Some(why) => refusal(&start, why).boxed(),
-            None => fail("expected: a word no term can read").boxed(),
-        })
+        .flat_map(|(start, why)| refusal(&start, why))
         .and_drop(parse_whitespace)
         .and_drop(parse_annotation::<D>)
         .map(Err)

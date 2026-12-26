@@ -4,7 +4,7 @@ use crate::*;
 
 // The declaring and the referring side agree on what a name is: `parse_name` refuses a keyword segment in a path, so a declaration may not bind one either — bound, it names something no later reference can spell.
 //
-// The refusal is committed at a declaration's own name, which is what makes it the report. Uncommitted it lost `Parser::or`'s tie-break every time: this input reported through the struct-pattern alternative as `path 'match' contains a reserved keyword`.
+// The refusal is committed at a declaration's own name, which is what makes it the report. Uncommitted it is a word another reading may take, and the first form that tried it is told instead.
 #[test]
 fn a_reserved_keyword_cannot_name_a_declaration() {
     let error = "let match : Nat = 1;".parse::<Module>().unwrap_err();

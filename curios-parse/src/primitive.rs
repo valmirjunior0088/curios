@@ -11,7 +11,12 @@ pub fn pure<'a, A>(a: A) -> impl Parser<'a, A> {
 
 /// Always fails with `message` at the current offset. Since it consumes nothing, the failure is recoverable by an enclosing [`Parser::or`] at the same position — the usual way to reject a value from inside [`Parser::flat_map`] after semantic inspection.
 pub fn fail<'a, A>(message: impl Into<Stated>) -> impl Parser<'a, A> {
-    move |state: ParserState<'a>| -> Parsed<'a, A> { Err(ParserError::new(state, message)) }
+    move |state: ParserState<'a>| -> Parsed<'a, A> { Err(ParserError::missed(state, message)) }
+}
+
+/// Always fails for want of `wanted` at the current offset, saying what stands there in its place.
+pub fn miss<'a, A>(wanted: &'static str) -> impl Parser<'a, A> {
+    move |state: ParserState<'a>| -> Parsed<'a, A> { Err(ParserError::production(state, wanted)) }
 }
 
 /// Always fails with `error`, as it stands — for a caller that read an error out of a recovered repetition and decided the parse as a whole must not survive it.
@@ -24,14 +29,19 @@ pub fn settled<'a, A>(result: Result<A, ParserError>) -> impl Parser<'a, A> {
     move |state: ParserState<'a>| result.map(|item| (item, state))
 }
 
-/// [`fail`] about the text from `start` to the current offset: only the reported span reaches back, and the failure still sits at the current offset, so it commits and ranks in [`Parser::or`]'s tie-break exactly as `fail` would — for a word read and refused, so the caret underlines the word rather than standing after it.
+/// Always refuses, with `message`, the text from `start` to the current offset: text the grammar has read and a rule of its own forbids. The report covers that text, and the failure weighs at the current offset, so [`Parser::or`] tells it over a token another alternative missed there.
 pub fn fail_from<'a, A, S>(start: &Mark, message: S) -> impl Parser<'a, A> + use<'a, A, S>
 where
     S: Into<Stated>,
 {
     let start = start.offset();
     move |state: ParserState<'a>| -> Parsed<'a, A> {
-        Err(ParserError::new(state, message).from(start))
+        Err(ParserError::refused(
+            state.source(),
+            start,
+            state.offset(),
+            message,
+        ))
     }
 }
 
@@ -41,18 +51,29 @@ where
     S: Into<Stated>,
 {
     move |state: ParserState<'a>| -> Parsed<'a, A> {
-        Err(ParserError::new(state.jump_to(state.written()), message))
+        Err(ParserError::missed(state.jump_to(state.written()), message))
     }
 }
 
-/// Always fails with `message` about `read`, text the parse has read past: a word, a path or a label refused for what was learned after it. The report covers that text and nothing after it, the blanks the parse read on over included, and the failure sits where the text ends, which is where [`Parser::or`] ranks it.
+/// Always refuses, with `message`, `read`, text the parse has read past: a word, a path or a label refused for what was learned after it. The report covers that text and nothing after it, the blanks the parse read on over included, and the failure weighs where the text ends, which is where [`Parser::or`] ranks it.
 pub fn fail_at<'a, A, S>(read: &Span, message: S) -> impl Parser<'a, A> + use<'a, A, S>
 where
     S: Into<Stated>,
 {
     let (start, end) = (read.start, read.end);
     move |state: ParserState<'a>| -> Parsed<'a, A> {
-        Err(ParserError::new(state.jump_to(end), message).from(start))
+        Err(ParserError::refused(state.source(), start, end, message))
+    }
+}
+
+/// Always declines `read`, text the parse has read, with `message`: it is not what is read here, and another reading may take it. [`fail_at`]'s report, weighed where the text begins, as [`Parser::and_then`]'s is.
+pub fn decline_at<'a, A, S>(read: &Span, message: S) -> impl Parser<'a, A> + use<'a, A, S>
+where
+    S: Into<Stated>,
+{
+    let (start, end) = (read.start, read.end);
+    move |state: ParserState<'a>| -> Parsed<'a, A> {
+        Err(ParserError::declined(state.source(), start, end, message))
     }
 }
 
@@ -62,7 +83,12 @@ where
     S: Into<Stated>,
 {
     let start = start.offset();
-    move |state: ParserState<'a>| Ok((ParserError::new(state, message).from(start), state))
+    move |state: ParserState<'a>| {
+        Ok((
+            ParserError::refused(state.source(), start, state.offset(), message),
+            state,
+        ))
+    }
 }
 
 /// Consumes exactly the literal `expected`, yielding nothing. On mismatch the error sits at the *pre-consumption* offset, so it loses [`Parser::or`]'s tie-break to any alternative that read further — which, the failure being uncommitted, is what makes a keyword or punctuation probe safe as the first token of an alternative. The mismatch message quotes the token standing there whole ([`obtained`]), never cut to the literal's length.
@@ -73,7 +99,7 @@ pub fn take_exact<'a>(expected: &'static str) -> impl Parser<'a, ()> {
     }
 }
 
-/// Consumes the keyword `expected`, the word standing here where it is that one, and yields its span: a word is the run of identifier characters, so `end` is not read off the head of `ending`. On another word the failure sits past the word and its report spans it, so the caret underlines the word rather than standing after it; where no word begins it sits here, as a missed literal's does, and backtracks at the choice point either way.
+/// Consumes the keyword `expected`, the word standing here where it is that one, and yields its span: a word is the run of identifier characters, so `end` is not read off the head of `ending`. On another word, and where no word begins, the failure sits here, as a missed literal's does: a word that is not the keyword was looked at and not read, so a reader of keywords gets no further into it than one that never asked.
 ///
 /// The failure holds the keyword alone, and what stood in its place is read off the source where a report asks: a grammar tries a keyword wherever an alternative could begin, so nearly every such failure is dropped unread, and one worded as it is raised would copy the run of punctuation ahead of it at every probe.
 pub fn take_keyword<'a>(expected: &'static str) -> impl Parser<'a, Span> {
@@ -82,7 +108,7 @@ pub fn take_keyword<'a>(expected: &'static str) -> impl Parser<'a, Span> {
 
         match word == expected {
             true => Ok((state.span_to(&next), next)),
-            false => Err(ParserError::keyword(next, expected).from(state.offset())),
+            false => Err(ParserError::keyword(state, expected)),
         }
     }
 }
@@ -91,7 +117,7 @@ pub fn take_keyword<'a>(expected: &'static str) -> impl Parser<'a, Span> {
 pub fn take_n<'a>(expected: usize) -> impl Parser<'a, &'a str> {
     move |state: ParserState<'a>| match state.take_n(expected) {
         Some((obtained, state)) => Ok((obtained, state)),
-        None => Err(ParserError::new(
+        None => Err(ParserError::missed(
             state,
             vec![
                 "obtained: the end of the file".to_string(),
@@ -115,7 +141,7 @@ pub fn ahead<'a>() -> impl Parser<'a, &'a str> {
 pub fn take_eof<'a>() -> impl Parser<'a, ()> {
     |state: ParserState<'a>| match state.is_finished() {
         true => Ok(((), state)),
-        false => Err(ParserError::new(state, "expected: the end of the file")),
+        false => Err(ParserError::missed(state, "expected: the end of the file")),
     }
 }
 
@@ -184,7 +210,7 @@ pub fn preceded_by_space<'a>() -> impl Parser<'a, ()> {
 
         match preceded {
             true => Ok(((), state)),
-            false => Err(ParserError::new(
+            false => Err(ParserError::missed(
                 state,
                 "expected whitespace before operator",
             )),

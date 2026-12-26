@@ -37,10 +37,10 @@ use {
         is_reserved, series,
     },
     curios_parse::{
-        Breakage, Parsed, Parser, ParserError, ParserState, Recovered, ahead, commit, fail,
-        fail_after, fail_at, fail_from, is_blank, kept, look_ahead, many0, mark, not_ahead, pure,
-        recover, run_parser, spanned, tagging, take_eof, take_exact, take_keyword, take_n,
-        take_while, trivia,
+        Breakage, Parsed, Parser, ParserError, ParserState, Recovered, ahead, commit, decline_at,
+        fail, fail_after, fail_at, fail_from, is_blank, kept, look_ahead, many0, mark, miss,
+        not_ahead, pure, recover, run_parser, spanned, tagging, take_eof, take_exact, take_keyword,
+        take_n, take_while, trivia,
     },
     curios_tracing::profile,
     std::{fmt, iter, sync::Arc},
@@ -353,7 +353,7 @@ fn parse_terminator<'a>(item: &'static str) -> impl Parser<'a, ()> {
 fn parse_word_raw<'a>(state: ParserState<'a>) -> Parsed<'a, &'a str> {
     take_while(is_identifier_char)
         .flat_map(|word| match word.is_empty() {
-            true => fail("expected: an identifier").boxed(),
+            true => miss("an identifier").boxed(),
             false => pure(word).boxed(),
         })
         .parse(state)
@@ -362,9 +362,9 @@ fn parse_word_raw<'a>(state: ParserState<'a>) -> Parsed<'a, &'a str> {
 // An identifier alone, consuming no whitespace — the building block of the tight (whitespace-free) positions, as a projection's label glued to its `.`. A word that begins with a digit is none: wherever a term stands it is read as a number, so a name spelled by one could be declared and never read.
 pub fn parse_identifier_raw<'a>(state: ParserState<'a>) -> Parsed<'a, &'a str> {
     parse_word_raw
-        .flat_map(|word| match begins_a_name(word) {
-            true => pure(word).boxed(),
-            false => fail(digit_led(word)).boxed(),
+        .and_then(|word| match begins_a_name(word) {
+            true => Ok(word),
+            false => Err(digit_led(word)),
         })
         .parse(state)
 }
@@ -422,7 +422,7 @@ fn parse_bound_word<'a>(state: ParserState<'a>) -> Parsed<'a, Label> {
 
 // A *declaration's own* name — the word after `let`, `mod`, `induct`, `struct`, `concept`, `foreign` or `test`, and each selector of a `use` group. [`parse_label`] with its keyword refusal committed: these positions sit past the prefix that discriminates them, so the refusal is the branch's diagnosis rather than a guess, and `Parser::or` must not discard it for a sibling that happened to read further before giving up.
 //
-// Uncommitted, it would be discarded every time: `let match : Nat = 1;` would report at second hand through the struct-pattern alternative, as a path that contains a reserved keyword, with the caret past the word, and `use /std/{match}` would expect a `}`, naming the brace for a mistake about a name.
+// Uncommitted, it would be weighed as a word another reading may take, and lose to any that read on: `use /std/{match}` would expect a `}`, naming the brace for a mistake about a name.
 pub fn parse_declared_label<'a>(state: ParserState<'a>) -> Parsed<'a, Label> {
     parse_word_owning(true, unnameable).parse(state)
 }
@@ -445,21 +445,17 @@ fn named<'a, T: 'a>(
     }
 }
 
-// A word as a name, refused where `refusal` says why it cannot be one.
+// A word as a name, declined where `refusal` says why it cannot be one: another reading may take the word, unless the site owns the fault, as nothing else can stand there.
 fn parse_word_owning<'a>(
     owns_the_fault: bool,
     refusal: fn(&str) -> Option<String>,
 ) -> impl Parser<'a, Label> {
     move |state: ParserState<'a>| {
-        mark()
-            .and(spanned(parse_word_raw))
-            .flat_map(move |(start, (span, text))| {
-                match (refusal(text), owns_the_fault) {
-                    (None, _) => pure(Label::spanned(text, span)).boxed(),
-                    // Reported where the word begins, as `parse_keyword` reports a misspelled one, so the caret stands on the name rather than after it. Only the committed side may rewind: an uncommitted error that gives back the offset it read loses `Parser::or`'s tie-break to every sibling, which is how this refusal reached no reader at all.
-                    (Some(refusal), true) => commit(fail_from(&start, refusal)).boxed(),
-                    (Some(refusal), false) => fail(refusal).boxed(),
-                }
+        spanned(parse_word_raw)
+            .flat_map(move |(span, text)| match (refusal(text), owns_the_fault) {
+                (None, _) => pure(Label::spanned(text, span)).boxed(),
+                (Some(refusal), true) => commit(fail_at(&span, refusal)).boxed(),
+                (Some(refusal), false) => decline_at(&span, refusal).boxed(),
             })
             .and_drop(parse_whitespace)
             .parse(state)
@@ -502,7 +498,7 @@ fn unbindable(word: &str) -> Option<String> {
     })
 }
 
-// A path of two segments or more is read past the prefix that discriminates it, since `a/b` is only ever a path (`parse_name`), so its refusal is committed: uncommitted, a list it stands in took the refused item for the list's end and reported the bracket, `f(Bool/true)` as "expected `)`". A single word's stays uncommitted, since `true` and `match` are read by the forms they begin.
+// A path of two segments or more is read past the prefix that discriminates it, since `a/b` is only ever a path (`parse_name`), so its refusal is committed: uncommitted, a list it stands in took the refused item for the list's end and reported the bracket, `f(Bool/true)` as "expected `)`". A single word's is no refusal, since `true` and `match` are read by the forms they begin: it is declined where it stands.
 //
 // The refusal stands at the segment it is about, wherever in the path that is.
 fn name_from_segments<'a>(is_abs: bool, segments: Vec<(Span, &'a str)>) -> impl Parser<'a, Name> {
@@ -515,6 +511,9 @@ fn name_from_segments<'a>(is_abs: bool, segments: Vec<(Span, &'a str)>) -> impl 
         let numbered = segments.iter().find(|(_, segment)| !begins_a_name(segment));
         let word = segments.len() == 1;
         let name = match (keyword, numbered) {
+            (Some((span, segment)), _) if word => {
+                decline_at(span, reserved_keyword(segment)).boxed()
+            }
             (Some((span, _)), _) => fail_at(
                 span,
                 format!(
@@ -523,7 +522,7 @@ fn name_from_segments<'a>(is_abs: bool, segments: Vec<(Span, &'a str)>) -> impl 
                 ),
             )
             .boxed(),
-            (None, Some((span, segment))) if word => fail_at(span, digit_led(segment)).boxed(),
+            (None, Some((span, segment))) if word => decline_at(span, digit_led(segment)).boxed(),
             (None, Some((span, _))) => fail_at(
                 span,
                 format!(
@@ -566,18 +565,16 @@ fn parse_name<'a>(state: ParserState<'a>) -> Parsed<'a, Name> {
 
 fn parse_qualified_name<'a>(state: ParserState<'a>) -> Parsed<'a, Name> {
     parse_name
-        .flat_map(|name| match name.is_single() {
-            true => fail("expected: a qualified path").boxed(),
-            false => pure(name).boxed(),
+        .and_then(|name| match name.is_single() {
+            true => Err("expected: a qualified path"),
+            false => Ok(name),
         })
         .parse(state)
 }
 
 // The word is read *raw* and the whitespace after it consumed only once it matched, so a mismatch is reported against the word rather than wherever that whitespace ended — which for a line-final keyword is the next line, or past the end of the file. `end` is habitually written line-final, so reading the whitespace first would put a misspelled one's caret on the innocent declaration below it. `parse_top_item` reads its head raw for the same reason.
 //
-// Commitment is unchanged: `parse_identifier_raw` rejects an empty run, so a mismatch has consumed at least one character and stays fatal past the choice point, while the empty case fails *at* the choice point either way.
-//
-// Where no word begins at all — a `;` or a `/` standing where `end` belongs — the word run is empty and the report names the keyword and what was found, in `take_exact`'s style. Left to `parse_identifier_raw`, the report would expect an identifier, which names neither. The empty run consumes nothing, so the failure stays recoverable at the choice point exactly as the identifier parser's is.
+// Where no word begins at all — a `;` or a `/` standing where `end` belongs — the word run is empty and the report names the keyword and what was found, in `take_exact`'s style. Left to `parse_identifier_raw`, the report would expect an identifier, which names neither.
 fn parse_keyword<'a>(keyword: Keyword) -> impl Parser<'a, ()> {
     move |state: ParserState<'a>| {
         take_keyword(keyword.spelling())

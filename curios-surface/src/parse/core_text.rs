@@ -17,9 +17,9 @@ use {
     curios_common::{Keyword, Qualifier, Source, Span, is_identifier_char},
     curios_core::{Global, HeadKey, LevelHead, UniverseMetaId, UniverseParam, WitnessId},
     curios_parse::{
-        Parsed, Parser, ParserError, ParserState, Ran, commit, fail, fail_at, look_ahead, many0,
-        not_ahead, placed, pure, run_parser, sep_by0_trailing, sep_by1_trailing, spanned, tagging,
-        take_eof, take_exact, take_while,
+        Parsed, Parser, ParserError, ParserState, Ran, commit, decline_at, fail, fail_at,
+        look_ahead, many0, not_ahead, placed, pure, run_parser, sep_by0_trailing, sep_by1_trailing,
+        spanned, tagging, take_eof, take_exact, take_while,
     },
     std::{str::FromStr, sync::Arc},
 };
@@ -104,9 +104,9 @@ fn parse_decorated<'a>(state: ParserState<'a>) -> Parsed<'a, Term<CoreText>> {
 /// What a decorator attaches to: `_`, a `_` that begins no longer name; `?`; or an applied atom.
 fn parse_operand<'a>(state: ParserState<'a>) -> Parsed<'a, Operand> {
     parse_identifier_raw
-        .flat_map(|word: &str| match word {
-            "_" => pure(Operand::Placeholder).boxed(),
-            _ => fail("a placeholder is `_`").boxed(),
+        .and_then(|word: &str| match word {
+            "_" => Ok(Operand::Placeholder),
+            _ => Err("a placeholder is `_`"),
         })
         .and_drop(parse_whitespace)
         .or(parse_literal("?").map(|()| Operand::Metavar))
@@ -216,9 +216,9 @@ fn parse_level_part<'a>(state: ParserState<'a>) -> Parsed<'a, LevelPart> {
 /// A level's head: a parameter by its letter, `u`, or an unsolved level by its identity, `#{id = 4} ?`.
 fn parse_level_head<'a>(state: ParserState<'a>) -> Parsed<'a, LevelHead> {
     parse_identifier_raw
-        .flat_map(|word: &str| match parameter_index(word) {
-            Some(index) => pure(LevelHead::Param(UniverseParam(index))).boxed(),
-            None => fail("a level parameter is a letter, `u` to `z`, numbered past `z`").boxed(),
+        .and_then(|word: &str| match parameter_index(word) {
+            Some(index) => Ok(LevelHead::Param(UniverseParam(index))),
+            None => Err("a level parameter is a letter, `u` to `z`, numbered past `z`"),
         })
         .or(take_exact("#{")
             .and_drop(parse_whitespace)
@@ -336,23 +336,19 @@ fn parse_witness_module<'a>(state: ParserState<'a>) -> Parsed<'a, Qualifier> {
         .and_keep(take_while(|character| {
             is_identifier_char(character) || character == '/'
         }))
-        .flat_map(|path: &str| {
-            let module = path
-                .strip_suffix("witness")
-                .filter(|module| module.is_empty() || module.ends_with('/'));
-            match module {
-                Some(module) => {
-                    let segments = module
-                        .split('/')
-                        .filter(|segment| !segment.is_empty())
-                        .map(str::to_string)
-                        .collect::<Vec<_>>();
-                    take_exact("~")
-                        .map(move |()| Qualifier::from(segments.clone()))
-                        .boxed()
-                }
-                None => fail("not a witness's name").boxed(),
-            }
+        .and_then(|path: &str| {
+            path.strip_suffix("witness")
+                .filter(|module| module.is_empty() || module.ends_with('/'))
+                .ok_or("not a witness's name")
+        })
+        .and_drop(take_exact("~"))
+        .map(|module| {
+            module
+                .split('/')
+                .filter(|segment| !segment.is_empty())
+                .map(str::to_string)
+                .collect::<Vec<_>>()
+                .into()
         })
         .parse(state)
 }
@@ -383,10 +379,7 @@ fn parse_witness_identity<'a>(module: Qualifier) -> impl Parser<'a, WitnessId> {
 /// A run of digits naming a number of `N`: a witness's place among its module's witnesses, a level's offset or an unsolved level's identity.
 fn parse_digits<'a, N: FromStr + Clone + 'a>(state: ParserState<'a>) -> Parsed<'a, N> {
     take_while(|character: char| character.is_ascii_digit())
-        .flat_map(|digits: &str| match digits.parse::<N>() {
-            Ok(number) => pure(number).boxed(),
-            Err(_) => fail("a numeral").boxed(),
-        })
+        .and_then(|digits: &str| digits.parse::<N>().map_err(|_| "expected: a numeral"))
         .parse(state)
 }
 
@@ -410,10 +403,10 @@ fn parse_head_key<'a>(state: ParserState<'a>) -> Parsed<'a, HeadKey> {
         .map(|path| HeadKey::Nominal(Global::Authored(path)))
         .or(parse_identifier_raw
             .and_drop(parse_whitespace)
-            .flat_map(
+            .and_then(
                 |word: &str| match HEAD_WORDS.iter().find(|(spelled, _)| *spelled == word) {
-                    Some((_, head)) => pure(head.clone()).boxed(),
-                    None => fail("not a key's head").boxed(),
+                    Some((_, head)) => Ok(head.clone()),
+                    None => Err("not a key's head"),
                 },
             ))
         .or(parse_literal("{")
@@ -466,8 +459,8 @@ fn parse_declaring_path<'a>(state: ParserState<'a>) -> Parsed<'a, (Global, Label
 /// One item of a file, past the decorator before it. Any other word may begin the entry a file closes with.
 fn parse_core_item<'a>(state: ParserState<'a>) -> Parsed<'a, CoreItem> {
     CoreText::parse_fields
-        .and(parse_identifier_raw.and_drop(parse_whitespace))
-        .flat_map(|(fields, word)| match Keyword::read(word) {
+        .and(placed(parse_identifier_raw).and_drop(parse_whitespace))
+        .flat_map(|(fields, (at, word))| match Keyword::read(word) {
             Some(Keyword::Test) => commit(parse_test_member(fields))
                 .map(CoreItem::Test)
                 .boxed(),
@@ -492,7 +485,7 @@ fn parse_core_item<'a>(state: ParserState<'a>) -> Parsed<'a, CoreItem> {
             Some(Keyword::Concept) => commit(parse_concept_member(None, fields, false))
                 .map(CoreItem::Concept)
                 .boxed(),
-            _ => fail("expected: an item of Curios/Core").boxed(),
+            _ => decline_at(&at, "expected: an item of Curios/Core").boxed(),
         })
         .parse(state)
 }

@@ -14,7 +14,7 @@ pub trait Parser<'a, A>: Sized {
 
     /// Ordered choice: the second alternative is tried whenever the first failed, however much input it read, unless that failure was [`commit`]ted — a commitment says that alternative was the right branch and its error is the real diagnosis.
     ///
-    /// Commitment is read on *both* sides, and it outranks the offset. When neither alternative committed, the error that got further into the input is reported, since it is almost always the more informative one — but that is a heuristic over two guesses, and a committed error is not a guess. Weighing a commitment by offset would discard the diagnosis an alternative asked for whenever a sibling happened to read further before giving up.
+    /// Commitment is read on *both* sides, and it outranks the offset. When neither alternative committed, the error that got further into the input is reported, and at one place a refusal over a token that was not there ([`ParserError`]), since it is almost always the more informative one — but that is a heuristic over two guesses, and a committed error is not a guess. Weighing a commitment by offset would discard the diagnosis an alternative asked for whenever a sibling happened to read further before giving up.
     fn or<M>(self, parser: impl IntoParser<'a, A, M>) -> impl Parser<'a, A> {
         move |state: ParserState<'a>| {
             let first = match self.parse(state) {
@@ -99,17 +99,22 @@ pub trait Parser<'a, A>: Sized {
         Boxed(Box::new(move |state| self.parse(state)))
     }
 
-    /// Transforms the parsed value into another, or into a refusal said as the message `f` answers, standing where the value ended: what a grammar writes where it reads a run of characters and then decides whether it spells what was wanted.
+    /// Transforms the parsed value into another, or declines it as the message `f` answers: what a grammar writes where it reads a word, or a run of characters, and then decides whether it spells what was wanted. The failure is about the text read and stands where that text begins, since nothing of it was what is read here and another alternative may take it.
     fn and_then<B, S>(self, f: impl FnOnce(A) -> Result<B, S>) -> impl Parser<'a, B>
     where
         S: Into<Stated>,
     {
         move |state: ParserState<'a>| {
-            let (item, state) = self.parse(state)?;
+            let (item, next) = self.parse(state)?;
 
             match f(item) {
-                Ok(item) => Ok((item, state)),
-                Err(message) => Err(ParserError::new(state, message)),
+                Ok(item) => Ok((item, next)),
+                Err(message) => Err(ParserError::declined(
+                    state.source(),
+                    state.offset(),
+                    next.offset(),
+                    message,
+                )),
             }
         }
     }
@@ -182,14 +187,29 @@ pub fn commit<'a, T, M>(parser: impl IntoParser<'a, T, M>) -> impl Parser<'a, T>
     }
 }
 
-/// `parser`, its failure said as `message` where it read nothing: what a production of several alternatives takes. Each alternative that declines at the production's first character fails there, and [`Parser::or`] reports the first of them, which names one alternative's word and not the production's. A failure past the first character, or a committed one, is an alternative's own diagnosis and stands.
+/// `parser`, a production of several alternatives under a name of its own: where none of them began, what is told is that `name` was expected, beside what stands there. Each alternative that declines at the production's first token fails there, and [`Parser::or`] reports the first of them, which names one alternative's word and not the production's. A failure past that token, a refusal and a committed failure are each an alternative's own diagnosis and stand.
+pub fn production<'a, T, M>(
+    name: &'static str,
+    parser: impl IntoParser<'a, T, M>,
+) -> impl Parser<'a, T> {
+    move |state: ParserState<'a>| {
+        parser.into_parser().parse(state).map_err(|error| {
+            match error.is_committed() || !error.misses_at(&state) {
+                true => error,
+                false => ParserError::production(state, name),
+            }
+        })
+    }
+}
+
+/// [`production`] in words of the grammar's own, `message`, where a name and what stands there would not say enough.
 pub fn expecting<'a, T, M>(
     message: &'static str,
     parser: impl IntoParser<'a, T, M>,
 ) -> impl Parser<'a, T> {
     move |state: ParserState<'a>| {
         parser.into_parser().parse(state).map_err(|error| {
-            match error.is_committed() || !error.stands_at(&state) {
+            match error.is_committed() || !error.misses_at(&state) {
                 true => error,
                 false => error.with_message(message),
             }
@@ -231,12 +251,13 @@ pub fn trivia<'a, T, M>(parser: impl IntoParser<'a, T, M>) -> impl Parser<'a, T>
     }
 }
 
-/// Runs the parser and hands its output back at the position it started from, consuming nothing. A positive look-ahead — the dual of [`not_ahead`](crate::not_ahead) — for a grammar that must inspect the next word before choosing among alternatives none of which may be denied their turn at it.
+/// Runs the parser and hands its output back at the position it started from, consuming nothing. A positive look-ahead — the dual of [`not_ahead`](crate::not_ahead) — for a grammar that must inspect the next word before choosing among alternatives none of which may be denied their turn at it. One that does not find what it looks for has read nothing either, so its failure stands where it began, however far it looked.
 pub fn look_ahead<'a, T, M>(parser: impl IntoParser<'a, T, M>) -> impl Parser<'a, T> {
     move |state: ParserState<'a>| {
         parser
             .into_parser()
             .parse(state)
             .map(|(item, _)| (item, state))
+            .map_err(|error| error.unread(state))
     }
 }

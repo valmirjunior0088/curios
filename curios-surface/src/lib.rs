@@ -4,6 +4,9 @@
 //!
 //! **The tables the module system states of a unit are here** ([`Imports`], [`Spellings`], [`Anchors`], [`Lint`]): what its imports bring, the paths its names are written under, where its texts lie, and its lints, which elaboration and every report read and no judgment of the certifier does, so they stand outside the trusted base as [`Mints`] does.
 
+// Each production is a type built of its combinators, and one instantiates the next through every form the grammar nests, so the chain is as long as the grammar is deep and no program makes it longer. The 128 rustc stops at by default is about as long as the grammar needs.
+#![recursion_limit = "256"]
+
 mod names;
 pub use names::{ArchivedLabel, ArchivedName, Label, Name};
 

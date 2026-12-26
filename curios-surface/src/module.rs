@@ -8,7 +8,7 @@ use {
     curios_abi::WireSignature,
     curios_common::{Plicity, Report, Source, Span, recurse},
     curios_parse::{
-        Parser, ParserError, ParserState, Ran, Recovered, commit, fail, recover, recover_until,
+        Parser, ParserError, ParserState, Ran, Recovered, fail, pure, recover, recover_until,
         run_parser, settled, take_eof,
     },
     curios_tracing::profile,
@@ -574,11 +574,15 @@ fn closing<'a>(items: Vec<Recovered<TopItem>>) -> impl Parser<'a, Entrypoint> {
         .map(move |tail| Entrypoint::new(into_module(items), tail))
 }
 
-/// [`closing`] of items every one of which was read: where they end the text, the program is refused as one with no term, a refusal committed before a term is tried, since at the end of the input the term's own failure, `expected: a term`, stands at the same place and would outrank one stated after it.
+/// [`closing`] of items every one of which was read: where they end the text, the program is refused as one with no term. The end is asked for before a term is and never wanted: what stands there in a term's place is told as that.
 fn closing_whole<'a>(items: Vec<Recovered<TopItem>>) -> impl Parser<'a, Entrypoint> {
     take_eof()
-        .and_keep(commit(fail(PROGRAM_ENDS_BEFORE_ITS_TERM)))
-        .or(closing(items))
+        .map(|()| true)
+        .or(pure(false))
+        .flat_map(|ended| match ended {
+            true => fail(PROGRAM_ENDS_BEFORE_ITS_TERM).boxed(),
+            false => closing(items).boxed(),
+        })
 }
 
 /// Why a program's text was not read as one: each failure that kept it from being one, in the order they stand, of which there is at least one. The reading's own refusal stands alone. Where items were broken and nothing after them reads as the program's final term, the failures are those items' errors, every one, and then the term's own where text was left for one: a broken item's skipped text may hold the term, so where none was left its absence is theirs and no failure of its own.

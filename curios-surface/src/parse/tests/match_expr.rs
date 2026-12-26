@@ -329,13 +329,13 @@ fn a_struct_match_pattern_keeps_its_qualified_head() {
     );
 }
 
-/// A run's rest is a binder or `_` and stands last, after an element, so a pattern in its place and a rest before an element each fail where they are written: the run commits at its bracket, and its rest at its `..`.
+/// A run's rest is a binder or `_` and stands last, after an element, so a pattern in its place and a rest before an element each fail where they are written: the run commits at its bracket, and its rest at its `..`. A pattern that opens with a word no name begins as is refused at that word.
 #[test]
 fn a_rest_that_is_a_pattern_or_leads_its_run_fails_where_it_is_written() {
     for (source, place) in [
         ("match v | [head, ..some(t)] => 0 | _ => 1 end", "1:24"),
         ("match v | [a, ..[]] => 0 | _ => 1 end", "1:17"),
-        ("match v | 0x[h, ..0x[]] => 0 | _ => 1 end", "1:21"),
+        ("match v | 0x[h, ..0x[]] => 0 | _ => 1 end", "1:19"),
         ("match v | [..t] => 0 | _ => 1 end", "1:12"),
         ("match v | [..t, a] => 0 | _ => 1 end", "1:12"),
     ] {

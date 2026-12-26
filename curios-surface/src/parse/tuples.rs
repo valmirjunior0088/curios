@@ -1,7 +1,7 @@
 use {
     super::{
-        FIELD_HAS_A_NAME, Grammar, TUPLE_FIELD_TAKES_NO_MARK, begins_a_name, digit_led, members,
-        parse_apply_argument, parse_block_string_literal, parse_bool_intrinsic,
+        FIELD_HAS_A_NAME, Grammar, TUPLE_FIELD_TAKES_NO_MARK, begins_a_name, digit_led, is_place,
+        members, parse_apply_argument, parse_block_string_literal, parse_bool_intrinsic,
         parse_bytes_literal, parse_char_lit, parse_decorated_label, parse_func_pattern_param,
         parse_func_type_param, parse_held, parse_leave, parse_list_literal, parse_literal,
         parse_mark, parse_name, parse_number, parse_string_literal, parse_word_raw,
@@ -14,8 +14,8 @@ use {
     },
     curios_common::{Plicity, is_reserved},
     curios_parse::{
-        Parsed, Parser, ParserState, commit, fail, fail_at, fail_from, look_ahead, mark, not_ahead,
-        placed, pure, raise, refusal, sep_by0_trailing, take_exact,
+        Parsed, Parser, ParserState, ahead, commit, fail, fail_at, fail_from, look_ahead, mark,
+        not_ahead, placed, pure, raise, refusal, sep_by0_trailing, take_exact,
     },
     std::iter,
 };
@@ -102,11 +102,11 @@ fn refuse_numbered_field_label<'a, D: Grammar>(
     state: ParserState<'a>,
 ) -> Parsed<'a, TupleTypeParam<D>> {
     mark()
-        .and(parse_word_raw)
-        .flat_map(|(start, word)| match begins_a_name(word) {
-            true => fail("not a number written as a field label").boxed(),
-            false => refusal(&start, digit_led(word)).boxed(),
-        })
+        .and(parse_word_raw.and_then(|word| match begins_a_name(word) {
+            true => Err("not a number written as a field label"),
+            false => Ok(word),
+        }))
+        .flat_map(|(start, word)| refusal(&start, digit_led(word)))
         .and_drop(parse_whitespace)
         .and_drop(look_ahead(parse_literal(":")))
         .flat_map(|report| commit(raise(report)))
@@ -308,6 +308,14 @@ pub fn parse_struct_lit<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Te
                 .and_drop(parse_literal(")"))
                 .map(Some)
                 .or(pure(None)),
+        )
+        // `_` heads a literal only where its `{` follows. Anywhere else it is no term, declined where it stands rather than told that it wants a `{`.
+        .and(ahead())
+        .and_then(
+            |(head, rest)| match is_place(&head.0) && !rest.starts_with('{') {
+                true => Err("`_` is no term"),
+                false => Ok(head),
+            },
         )
         .and_drop(parse_literal("{"))
         // A `..base` spread is written first, before the entries and a comma apart from them: no term begins with `..` — a leading-dot float has a single dot — so a `..` anywhere else begins no entry.

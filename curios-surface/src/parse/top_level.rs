@@ -6,7 +6,7 @@ use {
         parse_func_pattern_param, parse_func_sugar_param, parse_func_type_param, parse_identifier,
         parse_keyword, parse_let_signature, parse_literal, parse_mark, parse_name,
         parse_named_member, parse_named_premise, parse_prop, parse_segments, parse_terminator,
-        parse_type, parse_written_word, raised, sugar,
+        parse_type, parse_word_raw, parse_written_word, raised, sugar,
     },
     crate::{
         Binder, CasePayloadParam, ConceptField, DOC_BEFORE_NOTHING, Dialect, Doc, FuncTypeParam,
@@ -1116,7 +1116,7 @@ fn not_a_top_level_item() -> Vec<String> {
 
 /// One top-level item, dispatched on the head it begins with.
 ///
-/// **A dispatch rather than nine ordered alternatives, because the heads are disjoint.** Every item is led by one word, so a choice chain would re-read the same optional `pub` and identifier once per arm and then report whichever arm happened to read furthest — which, since [`parse_keyword`] rejects only *after* consuming the identifier, is always the first, so every unrecognized head would blame `mod`. Reading the head once and switching on it makes the arm that owns the diagnosis the arm that produced it.
+/// **A dispatch rather than nine ordered alternatives, because the heads are disjoint.** Every item is led by one word, so a choice chain would re-read the same optional `pub` and identifier once per arm and then report the first of them, since each misses its keyword at one place: every unrecognized head would blame `mod`. Reading the head once and switching on it makes the arm that owns the diagnosis the arm that produced it.
 ///
 /// **A head commits when it is reserved and cannot begin a term**, which is exactly `mod`, `use`, `induct`, `struct` and `foreign`. Nothing else may be written in their place, so once one is read its arm owns the error and [`commit`] stops an enclosing choice from backtracking into a vaguer one.
 ///
@@ -1124,7 +1124,7 @@ fn not_a_top_level_item() -> Vec<String> {
 ///
 /// **How far the fall-through reaches is the arm's to say, and `test` says: as far as the label.** The rest of the grammar catches the prefix that discriminates an alternative and lets the tail commit — `parse_func` catches `(…) =>` and reports a broken body itself. `test` may be a program's tail, but `test name` is two names in a row and so no term at all, so [`parse_top_test`] lets its own refusal backtrack no further than the label and this arm hands it the item uncaught: past the label, a mistake inside a test is the diagnosis. `concept` and `satisfy` end theirs inside themselves for the same reason. Neither can end it at the keyword — `satisfy (…) -> …` and a call `satisfy(…)` share their next token — so each commits at the first point its own grammar could be nothing else: `satisfy` at the concept's name, since `satisfy Name` is two names in a row and a `(` is no name, and `concept` at its label, since `concept Name` is two names in a row too.
 ///
-/// **A `pub` in front makes every arm commit, because it removes the fall-through those refusals stay recoverable for.** `pub` is a keyword, so no term begins with one: after reading it there is no tail for a failed item to become, and an unrecognized head after it names no item rather than ending the item loop. Leaving those arms recoverable would throw the diagnosis away where it matters most. A module keeps it, committed or not, as a broken item's — nothing else may stand there (`parse_module_items`, `module.rs`) — but an entrypoint's grammar runs `parse_term` instead, which tries a local `let` at the `pub`, fails one token in, and wins [`Parser::or`]'s furthest-failure tie-break over the real error the arm has just let backtrack. Every mistake inside a `pub let` in a program would then report that the keyword `let` was expected and `pub` obtained, and the refusals `parse_top_witness` and `parse_top_test` write by hand for a `pub` they cannot accept would never reach a reader.
+/// **A `pub` in front makes every arm commit, because it removes the fall-through those refusals stay recoverable for.** `pub` is a keyword, so no term begins with one: after reading it there is no tail for a failed item to become, and an unrecognized head after it names no item rather than ending the item loop. Leaving those arms recoverable would throw the diagnosis away where it matters most. A module keeps it, committed or not, as a broken item's — nothing else may stand there (`parse_module_items`, `module.rs`) — but an entrypoint's grammar runs `parse_term` instead, which refuses the `pub` as a declaration below the tail (`refuse_declaration_head`) in place of the real error the arm has just let backtrack. Every mistake inside a `pub let` in a program would then be told as one of place, and the refusals `parse_top_witness` and `parse_top_test` write by hand for a `pub` they cannot accept would never reach a reader.
 ///
 /// **A documentation comment in front makes every arm commit too, and for the same reason.** Once a `---` block is read there is nothing else it can be: a program's tail is not documented, an unrecognized head after it names no item, and the block itself is the diagnosis. The head is then read committed as well, so a block at the end of a file reports itself rather than the item loop's generic end.
 pub fn parse_top_item<'a>(state: ParserState<'a>) -> Parsed<'a, TopItem> {
@@ -1135,7 +1135,7 @@ pub fn parse_top_item<'a>(state: ParserState<'a>) -> Parsed<'a, TopItem> {
 fn parse_item_within<'a>(within: usize, state: ParserState<'a>) -> Parsed<'a, TopItem> {
     parse_doc
         .flat_map(|doc| {
-            let head = parse_pub.and(spanned(parse_identifier_raw));
+            let head = parse_pub.and(spanned(parse_word_raw));
             let head = match &doc {
                 Some(_) => commit(head.map_err(DOC_BEFORE_NOTHING)).boxed(),
                 None => head.boxed(),

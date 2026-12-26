@@ -9,8 +9,7 @@ use {
     crate::{Slot, Term, parse_term},
     curios_common::{Keyword, Plicity},
     curios_parse::{
-        Mark, Parsed, Parser, ParserError, ParserState, commit, fail, look_ahead, pure, raise,
-        refusal,
+        Mark, Parsed, Parser, ParserError, ParserState, commit, look_ahead, pure, raise, refusal,
     },
 };
 
@@ -175,9 +174,9 @@ pub fn member_ends<'a>(state: ParserState<'a>) -> Parsed<'a, ()> {
 /// The word `_`, alone.
 fn parse_wildcard<'a>(state: ParserState<'a>) -> Parsed<'a, ()> {
     parse_identifier
-        .flat_map(|word| match word {
-            "_" => pure(()).boxed(),
-            _ => fail("not a wildcard").boxed(),
+        .and_then(|word| match word {
+            "_" => Ok(()),
+            _ => Err("not a wildcard"),
         })
         .parse(state)
 }

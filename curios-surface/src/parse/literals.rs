@@ -147,10 +147,7 @@ pub fn parse_char_lit<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Term
 
 pub fn parse_usize_raw<'a>(state: ParserState<'a>) -> Parsed<'a, usize> {
     take_while(|char: char| char.is_ascii_digit())
-        .flat_map(|digits| match digits.parse::<usize>() {
-            Ok(value) => pure(value).boxed(),
-            Err(_) => fail("expected: a count").boxed(),
-        })
+        .and_then(|digits| digits.parse::<usize>().map_err(|_| "expected: a count"))
         .parse(state)
 }
 
@@ -410,14 +407,14 @@ pub fn parse_char_value<'a>(state: ParserState<'a>) -> Parsed<'a, char> {
                     "a lone backslash is written `'\\\\'`",
                 ]))),
         )
-        .or(take_n(1).flat_map(|string| {
+        .or(take_n(1).and_then(|string: &str| {
             match string
                 .chars()
                 .next()
                 .expect("`take_n(1)` takes one character")
             {
-                '\'' => fail("write `\\'` for a single quote in a character literal").boxed(),
-                char => pure(char).boxed(),
+                '\'' => Err("write `\\'` for a single quote in a character literal"),
+                char => Ok(char),
             }
         }))
         .parse(state)

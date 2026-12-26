@@ -150,13 +150,16 @@ fn infix_requires_spaces_and_disambiguates_signs() {
 
 #[test]
 fn a_position_that_begins_no_term_names_the_input_rather_than_an_alternative() {
-    // Every alternative of the term grammar declines at the choice point here, and `or`'s tie-break reports the first of them. Left to it the reader is told the keyword `let` was expected for each of these, naming the chain's order rather than their mistake.
+    // Every alternative of the term grammar declines at the choice point here, and `or`'s tie-break reports the first of them. Left to it the reader is told the keyword `let` was expected for each of these, naming the chain's order rather than their mistake. A word that begins no term is one of them: the forms that look at it read none of it.
     for (source, obtained) in [
         (")", ")"),
         (",", ","),
         ("@", "@"),
-        ("=> 1", "="),
+        ("=> 1", "=>"),
         ("}", "}"),
+        ("_", "_"),
+        ("end", "end"),
+        ("match 1 | a, ) => 1 end", ")"),
     ] {
         let report = source.parse::<Term>().unwrap_err().format();
         assert!(
@@ -164,13 +167,14 @@ fn a_position_that_begins_no_term_names_the_input_rather_than_an_alternative() {
             "{source:?} reported {report}"
         );
     }
-    // Nothing is left to consume at the end of input, so that case is named ahead of the alternatives instead of after them.
     let report = "".parse::<Term>().unwrap_err().format();
     assert!(
         report.contains("obtained: the end of the file\n│  expected: a term"),
         "reported {report}"
     );
-    // The caret underlines the offending character rather than standing after it.
+    // `_` heads a structure's literal, whose `{` tells the two apart.
+    assert!("_ { x = 1 }".parse::<Term>().is_ok());
+    // The caret underlines the token standing there.
     let report = ")".parse::<Term>().unwrap_err().format();
     assert!(report.contains("│  1 │ )\n│    │ ^\n"), "reported {report}");
     // The refusal stays recoverable, so a speculative caller still backtracks past it: a trailing separator is read as trailing only because `parse_term` fails softly at the closing delimiter.

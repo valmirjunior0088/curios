@@ -279,9 +279,26 @@ fn a_malformed_item_is_reported_by_the_head_it_names() {
 /// Input that begins no item names the heads that would, rather than reporting end of input against a module that has no tail to end with.
 #[test]
 fn a_head_that_names_no_item_lists_the_heads_that_do() {
-    let report = "pub mod util\na\n".parse::<Module>().unwrap_err().format();
-    assert!(report.contains("expected: a top-level item"), "{report}");
-    assert!(report.contains("`satisfy`"), "{report}");
+    for source in ["pub mod util\na\n", "pub mod util\n1\n"] {
+        let report = source.parse::<Module>().unwrap_err().format();
+        assert!(report.contains("expected: a top-level item"), "{report}");
+        assert!(report.contains("`satisfy`"), "{report}");
+    }
+}
+
+/// Past a program's items stands its final term, so what begins none there is told as a term that is missing, a word that heads no item among it.
+#[test]
+fn what_begins_no_term_past_a_programs_items_is_told_as_a_missing_term() {
+    for token in [")", ";", "end", "_"] {
+        let report = format!("let a : /std/Nat = 1;\n{token}\n")
+            .parse::<Entrypoint>()
+            .unwrap_err()
+            .format();
+        assert!(
+            report.contains(&format!("obtained: `{token}`\n│  expected: a term")),
+            "{report}"
+        );
+    }
 }
 
 /// A trailing token that begins no item at all still reports as end of input: the item parser and the end-of-input expectation fail at one offset, and the tie keeps the latter.
@@ -349,7 +366,7 @@ fn a_malformed_pub_item_is_reported_in_a_program_too() {
 
 /// The unannotated `let` opens the program's tail by design, so a declaration written below it stands where only a term may — and the term grammar says so, rather than the local `let` alternative reporting the keyword it failed to read.
 ///
-/// Every term alternative fails at the item head, and the local `let` had consumed the word before its keyword check failed, so it won the furthest-failure tie-break: five heads, one message naming `let`, none naming the word that was actually there or why an item is refused below the tail. The `pub` row is the report `a_malformed_pub_item_is_reported_in_a_program_too` removed from the item loop, returning once the loop had ended.
+/// Every term alternative fails at the item head, so what a term's place says there is that a term was expected: five heads, one message, none saying why an item is refused below the tail. The `pub` row is the report `a_malformed_pub_item_is_reported_in_a_program_too` removed from the item loop, returning once the loop had ended.
 #[test]
 fn a_declaration_below_the_tail_is_refused_as_one() {
     for head in [

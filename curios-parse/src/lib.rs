@@ -10,8 +10,8 @@ pub use error::{ParserError, Stated};
 
 mod parser;
 pub use parser::{
-    Boxed, Built, IntoParser, Parsed, Parser, Ready, commit, expecting, look_ahead, tagging,
-    trivia, uncommit,
+    Boxed, Built, IntoParser, Parsed, Parser, Ready, commit, expecting, look_ahead, production,
+    tagging, trivia, uncommit,
 };
 
 mod memo;
@@ -24,9 +24,9 @@ pub use run::{RUN_PARSER, Ran, kept, run_parser};
 
 mod primitive;
 pub use primitive::{
-    ahead, fail, fail_after, fail_at, fail_from, is_blank, not_ahead, obtained, preceded_by_space,
-    pure, raise, refusal, settled, shown, standing, take_eof, take_exact, take_keyword, take_n,
-    take_while, unseen,
+    ahead, decline_at, fail, fail_after, fail_at, fail_from, is_blank, miss, not_ahead, obtained,
+    preceded_by_space, pure, raise, refusal, settled, shown, standing, take_eof, take_exact,
+    take_keyword, take_n, take_while, unseen,
 };
 
 mod span;

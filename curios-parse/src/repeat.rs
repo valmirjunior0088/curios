@@ -146,7 +146,7 @@ where
                             Found::Nothing => false,
                         };
 
-                        (place.offset() >= error.offset() || stands).then_some((place, found))
+                        (place.offset() >= error.read_to() || stands).then_some((place, found))
                     });
                     let (place, next) = match resumed {
                         Some((place, next)) => (place, Some(next)),

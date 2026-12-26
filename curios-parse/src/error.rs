@@ -4,6 +4,9 @@ use {
     std::{borrow::Cow, sync::Arc},
 };
 
+#[cfg(test)]
+mod tests;
+
 /// What a failure the grammar words says, a fact a line in the order a reader is told them: what stands here, then the rule it is held to, then what to write. One statement is a fact alone, so a message of one is written as its text.
 ///
 /// **A constant's facts are borrowed.** Nearly every failure is backtracked and dropped, so one a grammar words from a constant, a text or a list of them, allocates nothing; only facts a failure spells as it is raised are owned.
@@ -68,17 +71,26 @@ enum Message {
     Expected(&'static str),
     /// A literal that was there and must not be.
     Unexpected(&'static str),
-    /// A keyword that was not there: another word, which the failure spans, or no word at all.
+    /// A keyword that was not there: another word, or no word at all.
     Keyword(&'static str),
+    /// A production none of whose alternatives began.
+    Production(&'static str),
 }
 
-/// A parse failure: a message at a byte offset into its source. It also carries the commitment flag: an error [`commit`](crate::commit) marked aborts [`Parser::or`](crate::Parser::or) and the repetition combinators instead of being backtracked, and every other error backtracks. Outside this crate its fields are private: a report is read through [`ParserError::report`] or [`ParserError::format`], and a caller recovering past the failure reads what it was about through [`ParserError::tagged`] and where it is told through [`ParserError::start`].
+/// A parse failure: a message about a run of its source, or about a point of it. It also carries the commitment flag: an error [`commit`](crate::commit) marked aborts [`Parser::or`](crate::Parser::or) and the repetition combinators instead of being backtracked, and every other error backtracks.
+///
+/// **It is told where its text begins, and weighed by how far its reader had read.** A token that is not there was not read, so its failure weighs where the token was wanted, whatever word stands there. Text a rule refuses was read, so its failure weighs where that text ends. Of two failures the further is told, and of two at one place a refusal, which says what is wrong with what was written, over a token that was not there.
+///
+/// Outside this crate its fields are private: a report is read through [`ParserError::report`] or [`ParserError::format`], and a caller recovering past the failure reads what it was about through [`ParserError::tagged`] and where it is told through [`ParserError::start`].
 #[derive(Debug, Clone)]
 pub struct ParserError {
     committed: bool,
-    offset: usize,
-    /// Where the report's span begins when the failure is about a run of text rather than a point — a keyword read and refused, whose caret then underlines the word instead of standing after it. Backtracking reads `committed` alone; `offset` only ranks two uncommitted failures against each other. The span's start feeds neither.
-    from: Option<usize>,
+    /// Where the text it is about begins.
+    start: usize,
+    /// Where that text ends: where it begins, for a failure about a point.
+    end: usize,
+    /// Whether it refuses that text by a rule, having read it.
+    refusing: bool,
     message: Message,
     source: Arc<Source>,
     /// What the failure was about, when an alternative said so with [`tagging`](crate::tagging): the declaration whose head it had read. Read by a caller recovering past the failure, to say what was there; nothing else consults it.
@@ -86,59 +98,110 @@ pub struct ParserError {
 }
 
 impl ParserError {
-    pub(crate) fn new<M>(state: ParserState, message: M) -> Self
-    where
-        M: Into<Stated>,
-    {
-        Self::saying(state, Message::Said(message.into()))
+    /// The failure of what was wanted at `state` and is not there, as the grammar words it.
+    pub(crate) fn missed(state: ParserState, message: impl Into<Stated>) -> Self {
+        Self::missing(state, Message::Said(message.into()))
     }
 
-    /// Where the failure sits, a byte offset into its source.
-    pub(crate) fn offset(&self) -> usize {
-        self.offset
+    /// The failure of a literal that was not at `state`: the literal expected, and what was obtained in its place as [`obtained`] says it.
+    pub(crate) fn expected(state: ParserState, expected: &'static str) -> Self {
+        Self::missing(state, Message::Expected(expected))
     }
 
-    /// Where the failure's report begins, a byte offset into its source: at the run of text it is about, where it named one, and where the parser stopped otherwise.
+    /// The failure of a literal that is at `state` and must not be.
+    pub(crate) fn unexpected(state: ParserState, unexpected: &'static str) -> Self {
+        Self::missing(state, Message::Unexpected(unexpected))
+    }
+
+    /// The failure of a keyword that is not the word at `state`: the keyword expected, and what was obtained in its place, as [`obtained`] says it.
+    pub(crate) fn keyword(state: ParserState, expected: &'static str) -> Self {
+        Self::missing(state, Message::Keyword(expected))
+    }
+
+    /// The failure of a production that does not begin at `state`: the production expected, and what was obtained in its place, as [`obtained`] says it.
+    pub(crate) fn production(state: ParserState, expected: &'static str) -> Self {
+        Self::missing(state, Message::Production(expected))
+    }
+
+    fn missing(state: ParserState, message: Message) -> Self {
+        Self {
+            committed: false,
+            start: state.offset(),
+            end: state.offset(),
+            refusing: false,
+            message,
+            source: state.source().clone(),
+            tag: None,
+        }
+    }
+
+    /// The failure of the text from `start` to `end`, read and not what was wanted there: told about that text, and weighed where it begins, since another reading may take it.
+    pub(crate) fn declined(
+        source: &Arc<Source>,
+        start: usize,
+        end: usize,
+        message: impl Into<Stated>,
+    ) -> Self {
+        Self {
+            committed: false,
+            start,
+            end,
+            refusing: false,
+            message: Message::Said(message.into()),
+            source: source.clone(),
+            tag: None,
+        }
+    }
+
+    /// The failure of the text from `start` to `end`, read and refused by a rule.
+    pub(crate) fn refused(
+        source: &Arc<Source>,
+        start: usize,
+        end: usize,
+        message: impl Into<Stated>,
+    ) -> Self {
+        Self {
+            refusing: true,
+            ..Self::declined(source, start, end, message)
+        }
+    }
+
+    /// Where the failure is told, a byte offset into its source: where the text it is about begins.
     pub fn start(&self) -> usize {
-        self.from.unwrap_or(self.offset)
+        self.start
     }
 
-    /// Whether the failure sits where `state` stands: one its parser raised before reading anything.
-    pub(crate) fn stands_at(&self, state: &ParserState) -> bool {
-        self.offset == state.offset()
+    /// How far its reader had read, a byte offset into its source: to the end of the text it refuses, or to where what was wanted is not.
+    pub(crate) fn read_to(&self) -> usize {
+        match self.refusing {
+            true => self.end,
+            false => self.start,
+        }
     }
 
-    /// Of this failure and `other`, the one that read further, this one on a tie: which of two uncommitted alternatives a report names.
+    /// Whether nothing was read past `state`: what was wanted there is not there, and nothing is refused.
+    pub(crate) fn misses_at(&self, state: &ParserState) -> bool {
+        !self.refusing && self.start == state.offset()
+    }
+
+    /// Of this failure and `other`, which came after it, the one a report tells: the further, at one place a refusal over what was missed, and otherwise this one.
     pub(crate) fn further(self, other: Self) -> Self {
-        match self.offset >= other.offset {
+        match (self.read_to(), self.refusing) >= (other.read_to(), other.refusing) {
             true => self,
             false => other,
         }
     }
 
-    /// The failure of a literal that was not at `state`: the literal expected, and what was obtained in its place as [`obtained`] says it.
-    pub(crate) fn expected(state: ParserState, expected: &'static str) -> Self {
-        Self::saying(state, Message::Expected(expected))
-    }
-
-    /// The failure of a literal that is at `state` and must not be.
-    pub(crate) fn unexpected(state: ParserState, unexpected: &'static str) -> Self {
-        Self::saying(state, Message::Unexpected(unexpected))
-    }
-
-    /// The failure of a keyword that is not the word read up to `state`: the keyword expected, and what was obtained in its place, the word the failure spans or, where none was read, what [`obtained`] says stands there.
-    pub(crate) fn keyword(state: ParserState, expected: &'static str) -> Self {
-        Self::saying(state, Message::Keyword(expected))
-    }
-
-    fn saying(state: ParserState, message: Message) -> Self {
-        Self {
-            committed: false,
-            offset: state.offset(),
-            from: None,
-            message,
-            source: state.source().clone(),
-            tag: None,
+    /// This failure of a look-ahead begun at `state`: a look-ahead reads nothing, so what it did not find was missed where it began. A committed one is the diagnosis and stands where it is.
+    pub(crate) fn unread(self, state: ParserState) -> Self {
+        match self.committed {
+            true => self,
+            false => Self {
+                start: state.offset(),
+                end: state.offset(),
+                refusing: false,
+                ..self
+            },
         }
     }
 
@@ -157,27 +220,20 @@ impl ParserError {
             }
             // What stands there first, then what was owed: a reader looks at what they wrote before at what the grammar asks of it, as a type mismatch says `inferred` before `expected`.
             Message::Expected(expected) => {
-                said.stating(format_args!(
-                    "obtained: {}",
-                    obtained(&self.source.text()[self.offset..])
-                ));
+                said.stating(format_args!("obtained: {}", self.obtained()));
                 said.stating(format_args!("expected: `{expected}`"));
             }
             Message::Keyword(expected) => {
-                let word = &self.source.text()[self.from.unwrap_or(self.offset)..self.offset];
-                match word.is_empty() {
-                    true => said.stating(format_args!(
-                        "obtained: {}",
-                        obtained(&self.source.text()[self.offset..])
-                    )),
-                    false => said.stating(format_args!("obtained: `{word}`")),
-                }
+                said.stating(format_args!("obtained: {}", self.obtained()));
                 said.stating(format_args!("expected: the keyword `{expected}`"));
+            }
+            Message::Production(expected) => {
+                said.stating(format_args!("obtained: {}", self.obtained()));
+                said.stating(format_args!("expected: {expected}"));
             }
         }
 
-        let at = self.from.unwrap_or(self.offset);
-        if let Some(char) = self.source.text()[at..].chars().next()
+        if let Some(char) = self.source.text()[self.start..].chars().next()
             && unseen(char)
         {
             let code = shown(char.encode_utf8(&mut [0; 4]));
@@ -189,6 +245,11 @@ impl ParserError {
         }
 
         said
+    }
+
+    /// What stands where the failure is told, as [`obtained`] says it.
+    fn obtained(&self) -> String {
+        obtained(&self.source.text()[self.start..])
     }
 
     /// Whether an alternative [`commit`](crate::commit)ted to this failure — the diagnosis, rather than a guess a sibling may still improve on. What [`Parser::or`](crate::Parser::or) and the repetition combinators stop at.
@@ -205,13 +266,6 @@ impl ParserError {
         self.tag.as_deref()
     }
 
-    pub(crate) fn from(self, start: usize) -> Self {
-        Self {
-            from: Some(start.min(self.offset)),
-            ..self
-        }
-    }
-
     pub(crate) fn uncommit(self) -> Self {
         Self {
             committed: false,
@@ -226,7 +280,7 @@ impl ParserError {
         }
     }
 
-    pub(crate) fn with_message<M: Into<Stated>>(self, message: M) -> Self {
+    pub(crate) fn with_message(self, message: impl Into<Stated>) -> Self {
         Self {
             message: Message::Said(message.into()),
             ..self
@@ -235,16 +289,18 @@ impl ParserError {
 
     /// The error as data: what it says at the text it is about, which is what the marks of [`format`](Self::format) underline, so a consumer reading the span sees exactly where the rendering does. A missed token's is the one standing in its place, which the report quotes; a failure the grammar worded names its own run of text, or a point, where the parser stopped.
     pub fn report(&self) -> Report {
-        let start = self.start();
         let end = match &self.message {
-            Message::Said(_) => self.offset,
-            Message::Expected(_) | Message::Unexpected(_) | Message::Keyword(_) => {
-                start + standing(&self.source.text()[start..]).len()
+            Message::Said(_) => self.end,
+            Message::Expected(_)
+            | Message::Unexpected(_)
+            | Message::Keyword(_)
+            | Message::Production(_) => {
+                self.start + standing(&self.source.text()[self.start..]).len()
             }
         };
 
         Report::of(
-            Some(Span::new(self.source.clone(), start, end)),
+            Some(Span::new(self.source.clone(), self.start, end)),
             self.said(),
         )
     }
