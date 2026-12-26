@@ -2,7 +2,7 @@
 
 **What breaks today.** `Io/Scope/defer` files a release that nothing can reach again, so a resource closed by hand is closed by a second action beside its release: a scope that opens and closes in a loop grows without end, and the close is an action no scope names. And what a release is told is untrue of a body that raised, so a connection says in good order that a message it broke off is whole. Instead a release is told nothing and is a value: whoever holds it runs it early, the scope runs what is left, and each runs once.
 
-**Its next step is a delivery**: stage 1.
+**Its next step is blocked** on stage 1 of [An action says how it may fail and what it answers](100-an-action-says-how-it-may-fail-and-what-it-answers.md), which takes the scope out of the types of `defer` and of every release, and with it the signatures below. Released, it is restated over them, and its next step is a delivery, stage 1.
 
 ## What is wrong today
 
