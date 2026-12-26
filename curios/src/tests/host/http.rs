@@ -2,8 +2,10 @@
 
 use {
     crate::test_support::*,
+    curios_abi::{Failure, Handle, HostFront, HostOps},
     curios_common::fill,
     curios_native::{Compiled, ForeignBindings, test_support::*},
+    std::sync::atomic::{AtomicI64, Ordering},
 };
 
 /// A program that makes one message and performs nothing.
@@ -411,6 +413,173 @@ fn a_reply_is_written_finished_and_read_past_before_the_close(server: &Compiled)
             SocketEvent::Closed,
         ]
     );
+}
+
+/// A server over one connection, which says how many seconds of the monotonic clock it held it. It answers `/large` with 256 KiB, `/slow` once 45 seconds have passed and anything else at once, under the default bounds but for three seconds of quiet.
+const HOLDING: &str = r#"
+    use /std/{Str, Bytes, Nat, Int, Show, Io}
+    use /std/Io/{Try}
+    use /std/time/{Duration, Instant}
+    use /std/tcp/{Listener}
+    use /std/http/{Server, Request, Response, Url}
+    let server: Server =
+        Server { ..Server/default, quiet = Duration/of_secs(3) };
+    let handler(r: Request) -> Io(Response) =>
+        match
+        | Url/path(r.url) == "/large" =>
+            Io/pure(Response/of(200, "text/plain", Bytes/replicate(262144, 0x61)))
+        | Url/path(r.url) == "/slow" =>
+            let () = Io/sleep(Duration/of_secs(45))!;
+            Io/pure(Response/of_text(200, "late"))
+        | _ => Io/pure(Response/of_text(200, "at once"))
+        end;
+    let session() -> Try(Io/Error, Nat) =>
+        Try/scope((s) =>
+            let l = Listener/listen(s, "0.0.0.0", /std/tcp/Port/of_nat(8080))!;
+            let c = Listener/accept(s, l)!;
+            let from = Instant/now()!;
+            let () = Server/answer(server, Url/Scheme/http(), handler)(c)!;
+            let to = Instant/now()!;
+            Try/pure(Int/abs(Duration/to_secs(Instant/diff(to, from)))));
+    let program() -> Io({}) =>
+        let r = Try/run(session())!;
+        match r
+        | success(held) => /std/print(Nat/to_str(held))
+        | failure(e) => /std/print(Show/show(e))
+        end;
+    program()
+    "#;
+
+/// A host whose peer takes `every` seconds, on the scripted clock, over each piece it sends or takes: a wait to read or to write one is a deadline that far on.
+struct Unhurried {
+    behind: MockHost,
+    every: i64,
+    /// When the last piece written is taken.
+    taken: AtomicI64,
+}
+
+impl Unhurried {
+    fn now(&self) -> i64 {
+        let reading = self.behind.clock_mono();
+
+        reading.expect("the scripted clock reads").secs
+    }
+}
+
+impl HostFront for Unhurried {
+    type Behind = MockHost;
+
+    fn behind(&self) -> &MockHost {
+        &self.behind
+    }
+
+    fn handle_write(&self, h: Handle, bytes: Box<[u8]>) -> Result<(), Failure> {
+        self.behind.handle_write(h.clone(), bytes)?;
+        if matches!(h, Handle::Held(_)) {
+            self.taken.store(self.now() + self.every, Ordering::Relaxed);
+        }
+
+        HostFront::handle_flush(self, h)
+    }
+
+    fn handle_flush(&self, h: Handle) -> Result<(), Failure> {
+        let held = matches!(h, Handle::Held(_)) && self.now() < self.taken.load(Ordering::Relaxed);
+        self.behind.handle_flush(h)?;
+
+        match held {
+            true => Err(Failure::WouldBlock),
+            false => Ok(()),
+        }
+    }
+
+    fn handle_watch(&self, h: Handle, readable: bool, writable: bool) -> Handle {
+        let watch = self.behind.handle_watch(h, readable, writable);
+
+        match self.behind.handle_ready(vec![watch.clone()]).is_empty() {
+            // The script has nothing more to give it.
+            true => watch,
+            false => self.behind.clock_deadline(self.now() + self.every, 0),
+        }
+    }
+}
+
+/// What `server` replied to a peer that sent `sent` and takes `every` seconds over each piece, and the seconds it says it held it.
+fn met(server: &Compiled, every: i64, sent: Vec<String>) -> (String, String) {
+    let (behind, io) = MockHost::builder().inbound_open([sent]).build();
+    let system = Unhurried {
+        behind,
+        every,
+        taken: AtomicI64::new(0),
+    };
+    server
+        .run(system, ForeignBindings::empty())
+        .expect("the server runs to its end");
+    let text = |bytes: Vec<u8>| String::from_utf8(bytes).expect("text in ASCII");
+
+    (text(io.captures().concat()), text(io.output()))
+}
+
+// A peer is given nothing for the piece it is taking, so one that keeps to a pace of two seconds a KiB takes a piece in thirty-two, and is served whole by a server that waits for sixty and cut by one that waits for thirty.
+#[test]
+fn a_peer_at_the_pace_is_served_whole_where_the_timeout_covers_a_piece() {
+    let get = "GET /large HTTP/1.1\r\nHost: h\r\n\r\n".to_string();
+
+    for (timeout, whole, held) in [(30, false, "30"), (60, true, "547")] {
+        let stated = format!(
+            "timeout = Duration/of_secs({timeout}), pace = Duration/of_secs(2), quiet = Duration/of_secs(3)"
+        );
+        let source = HOLDING.replace("quiet = Duration/of_secs(3)", &stated);
+        let server = compile(&source).expect("the server compiles");
+        let (reply, told) = met(&server, 32, vec![get.clone()]);
+
+        assert_eq!(told, held);
+        assert_eq!(body(&reply).len() == 262_144, whole, "{timeout}");
+    }
+}
+
+// A peer keeps its connection for no longer than the server states, whichever of the three waits it stops in and however much it moved before; one that keeps to the pace is served whole, however long that takes; and a handler takes the time it takes.
+#[test]
+fn a_peer_keeps_a_server_waiting_no_longer_than_it_states() {
+    const NEVER: i64 = 1_000_000;
+    let server = compile(HOLDING).expect("the server compiles");
+    let get = |path: &str| format!("GET {path} HTTP/1.1\r\nHost: h\r\n\r\n");
+    let post = "POST / HTTP/1.1\r\nHost: h\r\nContent-Length: 65536\r\n\r\n";
+    let burst = format!("{post}{}", "a".repeat(65535));
+    let trickle: Vec<String> = std::iter::once(get("/"))
+        .chain(vec!["a".to_string(); 100])
+        .collect();
+
+    for (every, sent, status, written, held) in [
+        // A request cut short: thirty seconds for it, and three of quiet once it is answered. Then all of one but an octet, sent at once, which buys no more.
+        (0, vec![post.to_string()], 408, None, 33),
+        (0, vec![burst], 408, None, 33),
+        // Nothing sent and nothing taken: thirty seconds for the request and thirty for its reply, which is how a TLS peer that never greets is met.
+        (NEVER, vec![], 408, None, 60),
+        // A reply not taken: its first piece of 16 KiB is written, and no more.
+        (NEVER, vec![get("/large")], 200, Some(16384), 30),
+        // One taken at the pace: sixteen pieces and the rest of one, each in sixteen seconds, and then the quiet.
+        (16, vec![get("/large")], 200, None, 275),
+        // One taken a little slower: each piece spends three seconds more than it gives back, so the fifth would be taken at 95 seconds, and 94 were given.
+        (19, vec![get("/large")], 200, Some(5 * 16384), 94),
+        // An octet every other second once it is answered: two seconds to take the reply, and thirty of those.
+        (2, trickle, 200, None, 32),
+        // A handler of 45 seconds, and the quiet.
+        (0, vec![get("/slow")], 200, None, 48),
+    ] {
+        let (reply, told) = met(&server, every, sent);
+        let stated = reply
+            .split("content-length: ")
+            .nth(1)
+            .and_then(|rest| rest.split("\r\n").next()?.parse::<usize>().ok())
+            .expect("a reply states its length");
+
+        assert_eq!(told, held.to_string(), "{reply:.40}");
+        assert!(reply.starts_with(&format!("HTTP/1.1 {status} ")), "{held}");
+        match written {
+            Some(written) => assert_eq!(reply.len(), written, "{held}"),
+            None => assert_eq!(body(&reply).len(), stated, "{held}"),
+        }
+    }
 }
 
 /// A client that asks `example.com` with `GET` and `head.example` with `HEAD`, and says of each what came of it on a line of its own: the status and the content, or the failure with what it carries.

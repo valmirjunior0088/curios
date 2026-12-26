@@ -321,6 +321,25 @@ A concept states the operations a form or generic code dispatches through. What 
 - **Waiting a fixed time and accepting again**, as Go, hyper and axum do: a figure nobody stated, during which a server that could accept does not.
 - **A number of none**, which would have to be read as no limit or as one: nobody who writes it means the other, so the number is held above zero where it is written, as a `Channel`'s capacity is.
 
+### A peer keeps a server waiting no longer than the server states
+
+**Decision.** Three times an `http/Server` waits on its peer: for the request, for the reply to be taken, and for the peer to end what it still sends. Each starts with `timeout`. Time spends it, each KiB the peer moves gives `pace` of it back, and it is never more than full. A request whose peer has spent it is answered 408, and past the request the connection is closed with nothing more said. A handler's own time is in none of the three.
+
+**Rationale.**
+
+- **A peer that is slow and steady is served, and one that stops or trickles is not.** At a least pace, as Apache's `MinRate` and Kestrel's data rates are, a long message takes the time it takes. The second for each KiB that `Server/default` states is twice Apache's least pace and four times Kestrel's.
+- **What has moved is counted, and never what is to come.** Time worked out from a length would let a peer that asks for 32 MiB and reads none of it hold its connection for as long as the whole would take.
+- **What moves at once buys no more than `timeout`.** The system takes a reply before its peer does: 4,159 KiB of it at once over Linux's loopback, for a peer that read nothing. At a second for each, that peer would hold its connection for 70 minutes, and so would one that sends all but the last octet of 4 MiB and stops. Apache bounds a request's head this way, `20-40` seconds.
+- **What the end costs is a reader slower than its system's steps.** A server learns that a peer has read only as its system makes room, 207 KiB at a time in the same measurement, so a reply longer than the system's buffers, read at under 7 KiB a second, can look stopped for thirty seconds. nginx's `send_timeout` has the same edge at sixty. A server of such readers states a longer `timeout`.
+
+**Rejected.**
+
+- **A bound on the whole**, as Go's `WriteTimeout`, which ends a slow reader of a large reply.
+- **One between two pieces**, as nginx has it, which a peer sending an octet at a time outlasts.
+- **A pace whose surplus is kept**, as Kestrel's is, for the hour above.
+- **A bound of the handshake's own in `Listener/serve_tls`**, settled on 2026-12-22 and dropped on 2026-12-26: the handshake is made by a connection's first read or write, so it stands inside the time an `http/Server` gives the request, and a handler of another protocol bounds it where it bounds that read, as it does in the clear. It would cost every such server an argument, and the host a row that makes a handshake alone.
+- **A `timeout` and a `pace` for each of the three**: a program that needs them apart asks for it, and the fields are split then.
+
 ### An HTTP message is read through one framing core, and made as one a wire can carry
 
 **Decision.** `/std/http` reads a message of either direction through pieces that hold no stream: a head, a body of a stated length, each chunk of a chunked one and a body the close ends are each a function of the bytes held that answers the piece and how many of them it used, a refusal, or that more is wanted, with where to resume (`http/read`), and how a body is delimited is read once, by RFC 9112 §6.3's rules in order (`http/Framing`). The server, the client and the readers of a message held entire are three owners of a stream that ask the same pieces, and each decides what a stream that ended means. A message a program makes is one a wire can carry, by its type: a field's name is a token and its value holds no control octet but the tab, a status code is three digits, and a reply holds content only where its status carries any, each a hidden proposition a literal discharges and a run-time reader answers as an `Option`; a URL is written percent-encoded, a host held under one spelling, its letters in lower case, an escape of an unreserved character as that character and an address in the form the WHATWG URL standard writes, so two spellings of one host compare equal, while a name with a dot after it and an IPv6 address that maps an IPv4 one are hosts of their own, and which machine a name reaches is the lookup's to say, and the renderers write the framing fields, `Connection: close` and a request's `Host`, themselves, so `render` refuses nothing. A refusal is a value with the reply a server owes it, the bounds a message is read within are a value on both ends, and a connection's end is part of the protocol: a server answers, ends its sending half, reads on until its peer closes or falls quiet, and only then closes, while a client stops where a reply's framing ends and reports one its peer closed on early as `incomplete`, with what arrived.

@@ -1,11 +1,12 @@
 use /std/{Bytes, Result, Io}
 use /std/Io/{Reader, Try}
-use /std/tcp/{Socket}
 use /std/http/{Limits, Refusal, Framing, read}
 
 -- One piece of a body read through `r`, or how it went unread, holding the bytes that had arrived.
 let piece(
-    r: Reader(Socket),
+    @S: Type,
+    use Io/Read(S),
+    r: Reader(S),
     ask: (state: {}, held: Bytes) -> Reader/Step(held, {}, Refusal, Bytes),
 ) -> Io(Result(Reader/Stop(Bytes, Refusal), Bytes)) =>
     let read = Try/run(Reader/take(r, ask, ()))!;
@@ -22,8 +23,10 @@ let piece(
 
 -- The rest of a chunked body whose content so far is `content`, taken a chunk at a time: a chunk leaves the reader as it is decoded, and what arrived after it stays held.
 let chunks(
+    @S: Type,
+    use Io/Read(S),
     limits: Limits,
-    r: Reader(Socket),
+    r: Reader(S),
     content: Bytes,
 ) -> Io(Result(Reader/Stop(Bytes, Refusal), Bytes)) =>
     let read =
@@ -43,8 +46,10 @@ let chunks(
 
 --- The body `framing` delimits, read through `r`, or how it went unread. A body framed by the close is whole when the peer closes; any other the peer closes on is cut short, and what stopped the reading holds the content that had arrived: the octets of a stated length, the whole chunks of a chunked body.
 pub let body(
+    @S: Type,
+    use Io/Read(S),
     limits: Limits,
-    r: Reader(Socket),
+    r: Reader(S),
     framing: Framing,
 ) -> Io(Result(Reader/Stop(Bytes, Refusal), Bytes)) =>
     match framing
