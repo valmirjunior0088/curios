@@ -13,7 +13,7 @@ use {
         footprint, named_part, named_unit_stage, placed, referent, stage, unit_stage,
     },
     curios_common::{
-        About, Kind, MAX_LINE_WIDTH, OsError, Qualifier, Report, STDIN_NAME, Said, Style,
+        About, Kind, MAX_LINE_WIDTH, OsError, Qualifier, Report, STDIN_NAME, Said, Source, Style,
     },
     curios_core::{Global, Unresolved},
     curios_module::{Brought, LoadError, Overlay, ScopedUnit},
@@ -29,6 +29,7 @@ use {
         path::{Path, PathBuf},
         process,
         str::FromStr,
+        sync::Arc,
     },
 };
 
@@ -169,7 +170,7 @@ impl Asked {
 
     /// A program, asked about as its entry: a file, or the text read where it was admitted — of Curios/Core, read by Curios/Core's own door, a `.crsc` being loose wherever it sits.
     fn about_program(program: Program) -> Result<Self, Box<Report>> {
-        let origin = origin_of(program.entry());
+        let origin = origin_of(program.entry(), program.read());
         let verdicts = program.home().map(|home| {
             Verdicts::at(home.cabinet.clone()).executing(&home.package, &home.executable)
         });
@@ -197,7 +198,7 @@ impl Asked {
 
     /// A loose module, asked about as the unit it is, its declarations at the compilation root — of Curios/Core, read by Curios/Core's own door. No manifest declares it, and no cabinet files it.
     fn about_module(module: LooseModule) -> Self {
-        let origin = origin_of(module.entry());
+        let origin = origin_of(module.entry(), Some(module.read()));
         let subject = match origin.written() {
             WrittenIn::Program => Subject::Unit {
                 scoped: ScopedUnit {
@@ -779,7 +780,7 @@ fn module_stage(
     overlay: &Overlay,
     telling: &mut dyn Telling,
 ) -> Result<(), CompileError> {
-    let through = origin_of(module.entry());
+    let through = origin_of(module.entry(), Some(module.read()));
 
     telling.asked(&module.named(), None);
     let reached = match through.written() {
@@ -1440,14 +1441,18 @@ pub fn file_subject(path: PathBuf) -> Result<PathBuf, Box<Report>> {
     }
 }
 
-/// Where the text of `entry` comes from, as the engine reads it: a file, or the text read where its subject was admitted.
-fn origin_of(entry: &Entry) -> Origin {
-    match entry {
-        Entry::Supplied(supplied) => Origin::Text {
+/// Where the text of `entry` comes from, as the engine reads it: the text read where its subject was admitted, a file's as `read`, or a file nothing has read.
+fn origin_of(entry: &Entry, read: Option<&Arc<Source>>) -> Origin {
+    match (entry, read) {
+        (Entry::Supplied(supplied), _) => Origin::Text {
             source: supplied.source(),
             written: supplied.written,
         },
-        Entry::File(path) => Origin::File(path.clone()),
+        (Entry::File(path), Some(source)) => Origin::Held {
+            path: path.clone(),
+            source: Arc::clone(source),
+        },
+        (Entry::File(path), None) => Origin::File(path.clone()),
     }
 }
 

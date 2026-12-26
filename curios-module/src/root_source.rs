@@ -291,8 +291,10 @@ impl RootSource {
         self.compiled
     }
 
-    /// This source with `overlay` consulted before the disk on every read.
+    /// This source with `overlay` consulted before the disk on every read, and before what an overlay it was given earlier holds.
     pub fn with_overlay(self, overlay: Overlay) -> Self {
+        let overlay = overlay.over(&self.overlay);
+
         Self { overlay, ..self }
     }
 
@@ -779,6 +781,23 @@ impl Overlay {
                     .map(|(path, text)| (identity(&path), text))
                     .collect(),
             ),
+        }
+    }
+
+    /// This overlay with what `beneath` holds of every file it holds none of itself.
+    fn over(self, beneath: &Overlay) -> Self {
+        if beneath.texts.is_empty() || Rc::ptr_eq(&self.texts, &beneath.texts) {
+            return self;
+        }
+        let mut texts = (*beneath.texts).clone();
+        texts.extend(
+            self.texts
+                .iter()
+                .map(|(path, text)| (path.clone(), text.clone())),
+        );
+
+        Self {
+            texts: Rc::new(texts),
         }
     }
 

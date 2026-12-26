@@ -597,6 +597,36 @@ fn a_library_whose_header_is_gone_is_selected_through_no_file() {
     );
 }
 
+/// A file no package declares is read once, where it is selected: a program and a module alike are opened as the text that said what each is, whatever their files hold by then.
+#[test]
+fn a_loose_file_is_opened_as_the_text_it_was_selected_by() {
+    let root = tree(
+        "read-once",
+        &[
+            ("program.crs", STDIN),
+            ("module.crs", "let held: /std/Nat = 1;\n"),
+        ],
+    );
+    let Ok(Selection::Program(program)) = selection(Some("program.crs"), &root) else {
+        panic!("a term closes the text");
+    };
+    let Ok(Selection::Module(module)) = selection(Some("module.crs"), &root) else {
+        panic!("no term closes the text");
+    };
+    for name in ["program.crs", "module.crs"] {
+        fs::write(root.join(name), "").unwrap();
+    }
+
+    let Ok((_, _, source)) = program.opened() else {
+        panic!("the text selected parses");
+    };
+    assert_eq!(source.text(), STDIN);
+    let Ok((entrypoint, _)) = module.opened() else {
+        panic!("the text selected parses");
+    };
+    assert_eq!(entrypoint.module.items.len(), 1);
+}
+
 /// An executable's entry is its program, a module the entry's `mod` chain reaches is the same program selected through that module, and a file beside the entry that no `mod` reaches is loose — told the line that would declare it.
 #[test]
 fn a_module_an_entry_declares_selects_its_program_and_one_it_does_not_is_loose() {

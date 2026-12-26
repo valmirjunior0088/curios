@@ -156,6 +156,9 @@ pub fn unit_stage(
                     Some(text) => Module::overlaid(file, text).map_err(|error| error.report()),
                     None => read_module(file).map_err(|error| error.report()),
                 },
+                Origin::Held { path, source } => {
+                    Module::overlaid(path, source.text()).map_err(|error| error.report())
+                }
                 Origin::Text { source, .. } => {
                     Module::parse(source).map_err(|error| error.report())
                 }

@@ -65,9 +65,12 @@ impl Subject {
 
 /// Where the program a question is about comes from: a file, or a text the command was handed whole, which a diagnostic names as its source does.
 ///
-/// A file an editor holds unsaved is not text — it is [`Origin::File`] with its path in the overlay, so its `mod` declarations still resolve where the saved file's would.
+/// A file an editor holds unsaved is not text — it is a file whose text is in the overlay, so its `mod` declarations still resolve where the saved file's would.
 pub enum Origin {
+    /// A file its package declares, read where the question is answered.
     File(PathBuf),
+    /// A file no package declares, as the text it was selected by, which is not read again.
+    Held { path: PathBuf, source: Arc<Source> },
     /// A text read once, where the command line was, and what it is written in.
     Text {
         source: Arc<Source>,
@@ -79,7 +82,7 @@ impl Origin {
     /// What the text is written in: a file's name says it, and a text handed over whole comes with it.
     pub fn written(&self) -> WrittenIn {
         match self {
-            Origin::File(path) => WrittenIn::of(path),
+            Origin::File(path) | Origin::Held { path, .. } => WrittenIn::of(path),
             Origin::Text { written, .. } => *written,
         }
     }
@@ -103,7 +106,7 @@ impl Origin {
 
                 Ok(Source::held(path, text))
             }
-            Origin::Text { source, .. } => Ok(Arc::clone(source)),
+            Origin::Held { source, .. } | Origin::Text { source, .. } => Ok(Arc::clone(source)),
         }
     }
 }
@@ -297,6 +300,9 @@ pub fn open(
             }
             None => open_entrypoint(&path, package).map_err(|error| error.reports()),
         },
+        Origin::Held { path, source } => {
+            overlay_entrypoint(&path, source.text(), package).map_err(|unread| unread.reports())
+        }
         Origin::Text { source, .. } => supply_entrypoint(source).map_err(|unread| unread.reports()),
     };
 

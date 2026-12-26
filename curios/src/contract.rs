@@ -914,9 +914,9 @@ impl Contract {
     }
 }
 
-/// What `path` gives, read to its end, where no file stands there to be read again: a pipe a shell names, as `<(…)` does, or a device. `None` where a file does, which each stage reads by its path.
+/// What `path` gives, read to its end, where no file stands there: a pipe a shell names, as `<(…)` does, or a device. `None` where a file does.
 ///
-/// A file is read to say what its text is and again to compile it. A pipe answers the second read with nothing: a program is refused for a text it does not hold, and a module is checked as an empty one, which passes.
+/// Such a text is governed by no manifest, resolves no module beside it and is formatted onto standard output, as standard input's is.
 fn given_once(path: &Path, manifest: Option<&Path>) -> Result<Option<Supplied>, Box<Report>> {
     let unread = |error| {
         Box::new(

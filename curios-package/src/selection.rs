@@ -18,8 +18,8 @@ use {
     },
     curios_common::{Qualifier, Report, RootKind, STDIN_NAME, Source, SourceName, identity},
     curios_module::{
-        Overlay, PackageRoot, RootSource, ScopedUnit, module_entrypoint, open_entrypoint,
-        overlay_entrypoint, supply_entrypoint,
+        LoadError, Overlay, PackageRoot, RootSource, ScopedUnit, module_entrypoint,
+        open_entrypoint, overlay_entrypoint, supply_entrypoint,
     },
     curios_surface::{Entrypoint, Form, WrittenIn},
     std::{
@@ -281,6 +281,8 @@ pub enum Named {
 /// One program: its entry, and what it is compiled against.
 pub struct Program {
     entry: Entry,
+    /// The text the entry was selected by, where no package declares it: told a program by it, the entry is compiled from it. `None` for a declared executable's, read as its unit's other files are, and for a file that could not be read, whose compilation reports the read.
+    read: Option<Arc<Source>>,
     scope: Scope,
     through: Option<PathBuf>,
 }
@@ -331,9 +333,10 @@ impl Home {
 
 impl Program {
     /// A program compiled against the prelude alone.
-    fn loose(entry: Entry) -> Self {
+    fn loose(entry: Entry, read: Option<Arc<Source>>) -> Self {
         Self {
             entry,
+            read,
             scope: Scope::Loose,
             through: None,
         }
@@ -350,6 +353,22 @@ impl Program {
     /// Where its text comes from.
     pub fn entry(&self) -> &Entry {
         &self.entry
+    }
+
+    /// The text its entry was selected by, which whoever compiles it reads in place of its file; `None` where its file is to be read.
+    pub fn read(&self) -> Option<&Arc<Source>> {
+        self.read.as_ref()
+    }
+
+    /// `path`, its entry's file, opened: from the text it was selected by, and from the disk where it was selected by none, for its package where one declares it.
+    fn open_file(&self, path: &Path) -> Result<(Entrypoint, RootSource, Arc<Source>), LoadError> {
+        let package = self.home().map(Home::package_root);
+
+        match &self.read {
+            Some(source) => overlay_entrypoint(path, source.text(), package.as_ref())
+                .map_err(LoadError::Program),
+            None => open_entrypoint(path, package.as_ref()),
+        }
     }
 
     /// The program, as a report names it: the executable its package declares it as, the file it was given as, or standard input.
@@ -372,10 +391,7 @@ impl Program {
     /// The entry opened, as every command that compiles the program opens it: its text parsed, the loader its own modules resolve through, declaring the prefixes its manifest declares ([`Program::declares`]), and the source it was read from — a file read for its package where one declares it, or a text the command was handed whole.
     pub fn opened(&self) -> Result<(Entrypoint, RootSource, Arc<Source>), Vec<Report>> {
         let (entrypoint, loader, source) = match &self.entry {
-            Entry::File(path) => {
-                let package = self.home().map(Home::package_root);
-                open_entrypoint(path, package.as_ref()).map_err(|error| error.reports())?
-            }
+            Entry::File(path) => self.open_file(path).map_err(|error| error.reports())?,
             Entry::Supplied(supplied) => {
                 supply_entrypoint(supplied.source()).map_err(|unread| unread.reports())?
             }
@@ -414,9 +430,9 @@ impl Program {
         let Entry::File(entry) = &self.entry else {
             return Ok(Vec::new());
         };
-        let (entrypoint, loader, _) =
-            open_entrypoint(entry, self.home().map(Home::package_root).as_ref())
-                .map_err(|error| Box::new(error.report()))?;
+        let (entrypoint, loader, _) = self
+            .open_file(entry)
+            .map_err(|error| Box::new(error.report()))?;
 
         let mut files = vec![entry.clone()];
         files.extend(
@@ -437,6 +453,7 @@ fn program(
 ) -> Result<Program, Box<Report>> {
     Ok(Program {
         entry: Entry::File(governing.directory.join(&executable.path)),
+        read: None,
         scope: Scope::Declared {
             home: Home {
                 root: governing.root.clone(),
@@ -587,6 +604,8 @@ fn library_through(
 }
 
 /// The text `entry` holds, which no package declares, as what it is written as: a program compiled against the prelude alone where a term closes its declarations, and a module otherwise. A file's text is read through `overlay` before the disk, and one that cannot be read is a program, whose compilation reports the read.
+///
+/// **It is read here and nowhere after.** What is selected holds the text that said what it is, and every command compiles that one. Read again, a file could answer otherwise: one edited in between is a program by one text and compiled from another, and a path whose second read is empty, as macOS's `/dev/stdin` over a file is, would be checked as the module nothing is written in, which passes.
 fn loose(entry: Entry, overlay: &Overlay) -> Result<Selection, Box<Report>> {
     let (source, written) = match &entry {
         Entry::File(path) => {
@@ -594,7 +613,7 @@ fn loose(entry: Entry, overlay: &Overlay) -> Result<Selection, Box<Report>> {
                 Some(text) => text.to_string(),
                 None => match fs::read_to_string(path) {
                     Ok(text) => text,
-                    Err(_) => return Ok(Selection::Program(Program::loose(entry))),
+                    Err(_) => return Ok(Selection::Program(Program::loose(entry, None))),
                 },
             };
 
@@ -603,21 +622,31 @@ fn loose(entry: Entry, overlay: &Overlay) -> Result<Selection, Box<Report>> {
         Entry::Supplied(supplied) => (supplied.source(), supplied.written),
     };
     if Form::of(&source, written) == Form::Program {
-        return Ok(Selection::Program(Program::loose(entry)));
+        return Ok(Selection::Program(Program::loose(entry, Some(source))));
     }
 
-    Ok(Selection::Module(LooseModule { entry }))
+    Ok(Selection::Module(LooseModule {
+        entry,
+        read: source,
+    }))
 }
 
 /// A text no package declares, written as declarations alone: a unit of its own, compiled against the prelude alone and filed nowhere, its declarations standing at the compilation root as a program's do.
 pub struct LooseModule {
     entry: Entry,
+    /// The text it was selected by, which it is compiled from.
+    read: Arc<Source>,
 }
 
 impl LooseModule {
     /// Where its text comes from.
     pub fn entry(&self) -> &Entry {
         &self.entry
+    }
+
+    /// The text it was selected by, which whoever compiles it reads in place of its file.
+    pub fn read(&self) -> &Arc<Source> {
+        &self.read
     }
 
     /// The module, as a report names it: the file it was given as, or standard input.
@@ -628,11 +657,15 @@ impl LooseModule {
         }
     }
 
-    /// The unit it is, at the compilation root: a file read as every unit's files are, and a text the command was handed whole supplied. Curios/Core is read by its own reader.
+    /// The unit it is, at the compilation root: a file with its own modules beside it, and a text the command was handed whole supplied, each as the text it was selected by. Curios/Core is read by its own reader.
     pub fn unit(&self) -> RootSource {
         match &self.entry {
-            Entry::File(path) => RootSource::root(path),
-            Entry::Supplied(supplied) => RootSource::supplied_root(supplied.source()),
+            Entry::File(path) => {
+                let read = (path.clone(), self.read.text().to_string());
+
+                RootSource::root(path).with_overlay(Overlay::of([read]))
+            }
+            Entry::Supplied(_) => RootSource::supplied_root(Arc::clone(&self.read)),
         }
     }
 

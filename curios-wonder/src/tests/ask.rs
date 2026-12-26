@@ -1,6 +1,9 @@
 //! What the one-shot transport does around the engine: a file subject the disk does not hold is refused before it is placed.
 
-use {crate::*, curios_common::test_support::*, std::fs};
+use {
+    crate::*, curios_common::test_support::*, curios_module::Overlay, curios_pipeline::Judging,
+    std::fs,
+};
 
 /// A file subject the disk does not hold could not be asked about: the one-shot transport refuses it before membership places it, in `run`'s words, rather than placing it, under a package, as a module of the library and answering about the library.
 #[test]
@@ -20,6 +23,26 @@ fn a_file_subject_the_disk_does_not_hold_is_refused_before_it_is_placed() {
     assert!(
         refusal.ends_with(&format!("└─ [error] {}", root.display())),
         "{refusal}"
+    );
+}
+
+/// A loose file is checked as the text that said what it is: a module selected while it held a wrong declaration is refused for it, though its file is empty by the time it is checked, which read again would pass.
+#[test]
+fn a_loose_file_is_checked_as_the_text_it_was_selected_by() {
+    let root = Temporary::new("wonder", "read-once");
+    let file = root.join("bad.crs");
+    fs::create_dir_all(&root).unwrap();
+    fs::write(&file, "let x: /std/Nat = \"a\";\n").unwrap();
+    let nothing = Overlay::default();
+    let subject = crate::test_support::file_subject(&file, &root, &nothing);
+    fs::write(&file, "").unwrap();
+
+    let told = diagnostics(&Judging::default(), subject, &nothing, None, &mut |_| {});
+
+    assert!(
+        told.diagnostics
+            .iter()
+            .any(|diagnostic| diagnostic.severity == Severity::Error)
     );
 }
 
