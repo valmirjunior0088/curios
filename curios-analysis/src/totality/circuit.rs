@@ -3,7 +3,10 @@
 //! Found where the elaborator files a definition's verdict and stored beside it, for a refusal's report to name, which is why its types are archived; never read by a judgment: a verdict is what [`decide`](super::decide) answers, one bit, and this walks the group again, so no judgment either checker makes reads it.
 
 use {
-    super::{Closure, Found, Part, Unclosed, close, descending, open_parts, repeating, walk_group},
+    super::{
+        Closure, Found, Part, Unclosed, close, close_from, descending, open_parts, repeating,
+        turned_at, walk_group,
+    },
     crate::Driver,
     curios_common::Plicity,
     curios_core::{CallMatrix, Extent, RecGroup},
@@ -61,7 +64,7 @@ pub struct CircuitParam {
 
 /// Why `group` is not known to terminate, through each member `through` names, its calls found again as [`group_totality`](super::group_totality) finds them, or `None` where it descends: one answer for each entry of `through`, from one walk and one closure.
 ///
-/// The circuit through a member is the first the closure makes through one of the member's parts where it makes one, and the first it makes otherwise, as it is through `None`: every part on a call path that repeats without descending starts one, a rotation of it, so a circuit passes a member wherever one does. The closure makes the circuit of as few calls as any path that repeats there.
+/// The circuit through a member is the first the closure makes through one of the member's parts where it makes one, and the first it makes otherwise, as it is through `None`: every part on a call path that repeats without descending starts one, a rotation of it, so a circuit passes a member wherever one does. The closure makes the circuit of as few calls as any path that repeats there. It is the whole one where that stays within its bound, and otherwise the one [`decide`](super::decide) makes, which holds a circuit wherever it refused the group by one.
 pub fn undescended<D: Driver>(
     driver: &mut D,
     group: &RecGroup,
@@ -100,7 +103,16 @@ pub fn undescended<D: Driver>(
     };
     let each = |answer: Undescended| Some(vec![answer; through.len()]);
 
-    let closure = match close(descending(calls.clone())) {
+    let given = descending(calls.clone());
+    // Where the whole closure outgrows its bound the one `decide` makes may not, and a circuit it refuses the group by is then among it.
+    let closed = close(given.clone()).or_else(|unclosed| match unclosed {
+        Unclosed::Outgrown => {
+            let turned_at = turned_at(&given);
+            close_from(&given, |member| turned_at.contains(&member))
+        }
+        unmatched => Err(unmatched),
+    });
+    let closure = match closed {
         Ok(closure) => closure,
         Err(Unclosed::Outgrown) => return Ok(each(Undescended::Outgrown)),
         Err(Unclosed::Unmatched { mut made_of, by }) => {

@@ -205,8 +205,10 @@ fn a_closure_past_its_limit_claims_nothing() {
 fn a_ring_is_judged_whatever_its_size() {
     let side = CLOSURE_LIMIT.isqrt();
 
-    assert_eq!(decide(ring(side + 1)), Totality::Total);
-    assert_eq!(decide(ring(2 * side)), Totality::Total);
+    for size in [side + 1, 2 * side] {
+        assert!(close(ring(size)).is_ok());
+        assert_eq!(decide(ring(size)), Totality::Total);
+    }
 }
 
 #[test]

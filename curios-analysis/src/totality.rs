@@ -57,7 +57,7 @@ use {
     curios_num::Natural,
     curios_tracing::profile,
     std::{
-        collections::{BTreeMap, BTreeSet, HashMap, hash_map},
+        collections::{BTreeMap, BTreeSet, HashMap, HashSet, hash_map},
         slice,
     },
 };
@@ -335,13 +335,53 @@ fn field_application(steps: &[Segment]) -> Option<(Vec<usize>, Vec<Term>)> {
 /// Whether `calls`, every graded call of one group, close to no call path that can repeat forever without a strict decrease: `Total` where they do, `Unfounded` where they do not.
 ///
 /// The closure and the verdict are shared by every walk that finds a group's calls, whichever walk met them.
+///
+/// **The paths closed are those that start at a member `turned_at` picks**, since every cycle passes one of them and a path that repeats without descending does so from each member it passes. Let the path from a member `p` compose to `G`, idempotent and claiming no decrease on its diagonal, and pass `s`: `A` from `p` to `s` and then `B` back, `G = AB`. Then `BGA` is a path from `s` to itself, idempotent as `G` is, and a decrease on its diagonal would be a thread `B`, `G`, `A` closes at a parameter of `p`, so one on the diagonal of `ABG`, which is `G`. So the verdict is the whole closure's wherever that stays within its bound, and is reached where only the whole one outgrows it.
 pub fn decide(calls: Vec<Call>) -> Totality {
     profile!("decide");
-    match close(descending(calls)) {
+    let calls = descending(calls);
+    // Two calls that follow each other and do not compose; claim nothing.
+    if !compose(&calls) {
+        return Totality::Unfounded;
+    }
+    let turned_at = turned_at(&calls);
+    match close_from(&calls, |member| turned_at.contains(&member)) {
         Ok(closure) if repeating(&closure).next().is_none() => Totality::Total,
-        // The closure outgrew its bound, or two calls did not compose; claim nothing.
+        // The closure outgrew its bound; claim nothing.
         _ => Totality::Unfounded,
     }
+}
+
+/// Whether every two of `calls` that follow each other compose: whether each hands its callee as many arguments as the calls the callee makes are graded over parameters. Asked of them all, since the paths [`decide`] closes meet only what follows a cycle's member.
+fn compose(calls: &[Call]) -> bool {
+    let mut graded_over = BTreeMap::<usize, BTreeSet<usize>>::new();
+    for call in calls {
+        let rows = call.matrix.rows();
+        graded_over.entry(call.caller).or_default().insert(rows);
+    }
+
+    calls.iter().all(|call| {
+        graded_over
+            .get(&call.callee)
+            .is_none_or(|rows| rows.iter().all(|rows| *rows == call.matrix.columns()))
+    })
+}
+
+/// Members every cycle of `calls` passes one of: the callee of each call that is called at least as often as the call's caller, by the distinct calls of each. A cycle comes back to where it began, so it holds such a call. A member that hundreds call back is then alone, where each of them would be taken otherwise.
+///
+/// **Read off the calls as a set.** Which members are taken decides how many paths [`decide`] closes, so whether they stay within the bound. Neither the place a member stands at in its group, which its name gives it, nor a call written twice, which typing meets twice and a walk that passes over a `let`'s copies once, moves which are taken, so none moves the verdict.
+fn turned_at(calls: &[Call]) -> BTreeSet<usize> {
+    let mut called = BTreeMap::<usize, usize>::new();
+    let mut met = HashSet::new();
+    for call in calls.iter().filter(|call| met.insert(*call)) {
+        *called.entry(call.callee).or_default() += 1;
+    }
+
+    calls
+        .iter()
+        .filter(|call| called.get(&call.callee) >= called.get(&call.caller))
+        .map(|call| call.callee)
+        .collect()
 }
 
 /// The places in `closure`'s calls, in the order it made them, of each call from a part to itself that may repeat forever without descending: an idempotent one with no decrease on its diagonal, and one whose matrix is not square, graded over other than the part's parameters, so that it claims nothing, as a closure that cannot compose it does.

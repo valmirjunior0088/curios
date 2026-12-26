@@ -30,13 +30,13 @@ pub struct Call {
 /// A group's calls closed under composition, each beside how the closure first made it.
 #[derive(Debug)]
 pub struct Closure {
-    /// Every call the closure holds, in the order it made them: the calls it was given first, then each product of one more of them than the products before it.
+    /// Every call the closure holds, in the order it made them: those of the calls it was given that start its paths, first, then each product of one more of them than the products before it.
     calls: Vec<Call>,
     /// How each call was first made, at its place in `calls`.
     made: Vec<Made>,
 }
 
-/// How the closure first made a call: given, at a place among the calls given, or the call at `extended` in the closure followed by the call it was given at `by` there.
+/// How the closure first made a call: given, at a place among the calls given, or the call at `extended` in the closure followed by the one given at `by`.
 #[derive(Debug, Clone, Copy)]
 enum Made {
     Given(usize),
@@ -51,17 +51,20 @@ impl Closure {
 
     /// The places among the calls given of the calls that the call at `index` in [`Closure::calls`] was first made of, in the order they are made: its own where it was given, and a shortest product's where it was not.
     pub fn made_of(&self, index: usize) -> Vec<usize> {
-        let given = |at: usize| match self.made[at] {
-            Made::Given(given) => given,
-            Made::Extended { .. } => unreachable!("a call is extended by a call given"),
-        };
         let mut factors = Vec::new();
         let mut at = index;
-        while let Made::Extended { extended, by } = self.made[at] {
-            factors.push(given(by));
-            at = extended;
+        loop {
+            match self.made[at] {
+                Made::Extended { extended, by } => {
+                    factors.push(by);
+                    at = extended;
+                }
+                Made::Given(given) => {
+                    factors.push(given);
+                    break;
+                }
+            }
         }
-        factors.push(given(at));
         factors.reverse();
         factors
     }
@@ -82,6 +85,11 @@ pub enum Unclosed {
 ///
 /// By generator extension: every product of call matrices is a shorter product followed by its last factor, so extending each discovered element by the *generators* alone reaches the whole closure, and by those alone whose caller is the element's callee, held by their caller. So a closure costs the compositions it makes, one for each element and each generator that follows it, where composing every two elements costs `|closure|²` and trying every generator `|closure| × |calls|`. The first difference matters for a group whose closure dwarfs its calls, as one member handing its parameters on permuted closes to every permutation of them, and the second for a group of many members, where few calls follow any one. Breadth first: the calls are extended in the order they were made, so every product of fewer calls is made before any of more, and a call is first made by a shortest product, whose factors a report names ([`Closure::made_of`]). Each call is kept beside how it was first made, outside its equality, so a call made twice is one call.
 pub fn close(calls: Vec<Call>) -> Result<Closure, Unclosed> {
+    close_from(&calls, |_| true)
+}
+
+/// [`close`] of the call paths that start at a member `starts` holds of, alone: a call that starts elsewhere extends them and is none of them.
+pub fn close_from(calls: &[Call], starts: impl Fn(usize) -> bool) -> Result<Closure, Unclosed> {
     let members = calls
         .iter()
         .flat_map(|call| [call.caller, call.callee])
@@ -93,28 +101,30 @@ pub fn close(calls: Vec<Call>) -> Result<Closure, Unclosed> {
         calls: Vec::new(),
         made: Vec::new(),
     };
-    for (given, call) in calls.into_iter().enumerate() {
-        if let hash_map::Entry::Vacant(slot) = held.entry(call) {
-            closure.calls.push(slot.key().clone());
-            closure.made.push(Made::Given(given));
-            slot.insert(closure.calls.len() - 1);
-        }
-    }
-    // The generators, by their caller, each caller's in the order given.
+    // The generators, each call given taken once, by their caller, each caller's in the order given.
     let mut by_caller = HashMap::<usize, Vec<usize>>::new();
-    for (generator, call) in closure.calls.iter().enumerate() {
-        by_caller.entry(call.caller).or_default().push(generator);
+    let mut met = HashSet::new();
+    for (given, call) in calls.iter().enumerate() {
+        if !met.insert(call) {
+            continue;
+        }
+        by_caller.entry(call.caller).or_default().push(given);
+        if starts(call.caller) {
+            held.insert(call.clone(), closure.calls.len());
+            closure.calls.push(call.clone());
+            closure.made.push(Made::Given(given));
+        }
     }
 
     let mut extended = 0;
     while extended < closure.calls.len() {
         let callee = closure.calls[extended].callee;
         for &by in by_caller.get(&callee).into_iter().flatten() {
-            let (first, second) = (&closure.calls[extended], &closure.calls[by]);
+            let (first, second) = (&closure.calls[extended], &calls[by]);
             let Some(matrix) = first.matrix.compose(&second.matrix) else {
                 return Err(Unclosed::Unmatched {
                     made_of: closure.made_of(extended),
-                    by: closure.made_of(by)[0],
+                    by,
                 });
             };
             let product = Call {
