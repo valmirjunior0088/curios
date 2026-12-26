@@ -646,8 +646,8 @@ pub struct PreparedText {
     /// Every lint resolution alone decides — an import nothing resolved through, a declaration nothing reaches — worded here: what the unit's lints are gathered from where the unit is made, beside the binder lints elaboration decides from the sites each declaration's mints hold ([`curios_surface::Mints::unread`]). Held by a unit lowered in this process alone: a unit stores the lints gathered of it, and a lowering over it reads its baseline half's.
     #[archived_skip]
     lints: Vec<Lint>,
-    /// The prefix of every mount some reference of this unit was *written* under — see `Context::note_written`.
-    reached: BTreeSet<Qualifier>,
+    /// The prefix of every mount some reference of this unit was *written* under — see `Context::note_written`. `None` where the unit holds an item the parser could not read, whose references nothing says.
+    reached: Option<BTreeSet<Qualifier>>,
     /// Every item the parser could not read, in reading order — see [`BrokenItem`]. Empty for any unit that compiles.
     broken: Vec<BrokenItem>,
     /// Where each source declaration this unit was lowered from lies: what a position in one of its terms is resolved against where a report is made — see `curios_surface::Anchors`.
@@ -684,6 +684,8 @@ pub struct PreparedText {
 #[derive(Debug, Clone)]
 #[curios_archive::archived]
 pub struct BrokenItem {
+    /// The module whose body it stands in.
+    pub module: Qualifier,
     pub declares: Option<curios_core::Global>,
     pub report: Report,
 }
@@ -757,8 +759,9 @@ impl PreparedText {
             .collect()
     }
 
-    pub fn reached(&self) -> &BTreeSet<Qualifier> {
-        &self.reached
+    /// See the field.
+    pub fn reached(&self) -> Option<&BTreeSet<Qualifier>> {
+        self.reached.as_ref()
     }
 
     /// The prefixes this unit claims, and whether each is a root only the compiler supplies: the unit's own, never a definition's, so they are held here beside its modules.
@@ -1708,6 +1711,7 @@ fn process_items(
             // Nothing lowers: the item is carried as its report, under the name it declared, for the compile boundary to refuse the unit by and the elaborator to withhold dependents of.
             Head::Broken { declares, report } => {
                 lowered.broken.push(BrokenItem {
+                    module: context.prefix(),
                     declares: declares
                         .as_ref()
                         .map(|label| curios_core::Global::Authored(context.prefixed(label))),
@@ -2621,7 +2625,7 @@ fn into_core_unit_within(
     let entry_mints = context.mints();
 
     // The mounts a name was written under: what the walk and the entry reached, and, over a baseline, each a declaration or a body's `use` declarations it passed read. Taken once the entry is lowered, since the closing term is a reference the package wrote as much as a declaration is.
-    let reached = {
+    let reached = broken.is_empty().then(|| {
         let mut reached = shared.reached.take();
         if let Some(lookups) = &lookups {
             reached.extend(
@@ -2632,7 +2636,7 @@ fn into_core_unit_within(
             );
         }
         reached
-    };
+    });
 
     // Decided above, of the unit's own layers, and kept with the unit: the audit below and every report after read the one answer.
     let in_scope = AudienceScope::over(&audiences, &own, &visible_mounts, predecessors);
@@ -2878,9 +2882,16 @@ fn into_core_unit_within(
         .map(|baseline| baseline.unit().half().lints.clone())
         .unwrap_or_default();
     {
+        // An import is read by its own body alone, so one that holds an item the parser could not read leaves none told: what that item reads is not known.
+        let unread = broken
+            .iter()
+            .map(|item| item.module)
+            .collect::<BTreeSet<_>>();
         let mut imports = BTreeMap::<Qualifier, Vec<UseSite>>::new();
         for site in shared.sites.take() {
-            imports.entry(site.body).or_default().push(site);
+            if !unread.contains(&site.body) {
+                imports.entry(site.body).or_default().push(site);
+            }
         }
         for body in shared.closed() {
             let lints =
@@ -3003,17 +3014,21 @@ fn into_core_unit_within(
             }
             _ => Reachability::of(now, public.own(), &own, entry_roots, prover),
         };
-        let dead = state.lints(
-            now,
-            &|module, label| table.get(module)?.get_child(label),
-            &mod_spans,
-            &|module| {
-                let written = mod_spans.get(module)?;
-                shared
-                    .anchoring
-                    .line(module.without_last(), written, written)
-            },
-        );
+        // A declaration is read from anywhere in the unit, so none is told where the unit holds an item the parser could not read: what that item reads is not known.
+        let dead = match broken.is_empty() {
+            true => state.lints(
+                now,
+                &|module, label| table.get(module)?.get_child(label),
+                &mod_spans,
+                &|module| {
+                    let written = mod_spans.get(module)?;
+                    shared
+                        .anchoring
+                        .line(module.without_last(), written, written)
+                },
+            ),
+            false => Vec::new(),
+        };
         (OnceCell::from(Rc::new(state)), dead)
     };
     // Over a baseline, its paths with those of every name whose audience or exports were read again revised; otherwise made whole. Either where a report first asks.
@@ -3187,7 +3202,7 @@ pub struct LoweredEntry {
     /// See [`PreparedText::broken`].
     pub broken: Vec<BrokenItem>,
     /// See [`PreparedText::reached`].
-    pub reached: BTreeSet<Qualifier>,
+    pub reached: Option<BTreeSet<Qualifier>>,
     /// See [`PreparedText::anchors`].
     pub anchors: Anchors,
 }

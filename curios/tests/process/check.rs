@@ -412,6 +412,61 @@ fn a_dependency_is_reached_by_the_path_written_and_not_by_what_it_resolves_into(
     assert!(!text.contains("`shape`"), "{text}");
 }
 
+/// What a text that was not read names is not known, so no dependency of its package is told: where one item was not read, where the lowering refuses the unit, and where a program closes with no term. Mended to name nothing of the dependency, each package is told of it.
+#[test]
+fn a_dependency_of_a_package_that_was_not_read_whole_is_not_told() {
+    let root = temporary("unread-dependency");
+    write(
+        &root,
+        "dep/curios.toml",
+        concat!(
+            "compiler = \"",
+            env!("CARGO_PKG_VERSION"),
+            "\"\nname = \"dep\"\n"
+        ),
+    );
+    write(&root, "dep/lib.crs", "pub let answer : /std/Nat = 42;\n");
+    write(
+        &root,
+        "app/curios.toml",
+        concat!(
+            "compiler = \"",
+            env!("CARGO_PKG_VERSION"),
+            "\"\nname = \"app\"\n\n[dependencies]\ndep = { path = \"../dep\" }\n"
+        ),
+    );
+
+    let told = |library: &str, program: &str, refused: &str| {
+        write(&root, "app/lib.crs", library);
+        write(&root, "app/exe.crs", program);
+        let text = stdout(&curios(&root.join("app"), &["check"], ""));
+        assert!(text.contains(refused), "{text}");
+
+        text.contains("unused dependency\n│  `dep` is never used")
+    };
+
+    assert!(!told(
+        "pub let a : /std/Nat = /dep/answer 1;\n",
+        "/std/print(\"\")\n",
+        "syntax error"
+    ));
+    assert!(!told(
+        "pub let a : /std/Nat = /dep/answer;\npub let a : /std/Nat = 1;\n",
+        "/std/print(\"\")\n",
+        "duplicate declaration"
+    ));
+    assert!(!told(
+        "pub let a : /std/Nat = 1;\n",
+        "/std/print(/std/Show/show(/dep/answer)\n",
+        "syntax error"
+    ));
+    assert!(told(
+        "pub let a : /std/Nat = 1;\n",
+        "/std/print(\"\")\n",
+        "unused dependency"
+    ));
+}
+
 /// A package that checks, of a library and the one executable that reads it.
 fn checking(name: &str) -> Temporary {
     let root = temporary(name);

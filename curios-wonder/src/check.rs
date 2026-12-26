@@ -49,14 +49,18 @@ pub fn check(
             Selection::Library(_) | Selection::Program(_) | Selection::Module(_) => None,
         };
 
-        let mut reached = BTreeSet::new();
+        // Known where every subject's is: one that did not lower, or that holds an item the parser could not read, may reach any of them.
+        let mut reached = Some(BTreeSet::new());
         for asked in Asked::every(selection)? {
             let Diagnosed {
                 diagnostics,
                 reached: unit_reached,
                 ..
             } = asked.diagnosed(judging, &overlay, telling);
-            reached.extend(unit_reached);
+            reached = reached.zip(unit_reached).map(|(mut reached, unit)| {
+                reached.extend(unit);
+                reached
+            });
             for diagnostic in diagnostics {
                 if seen.insert_rendered(diagnostic.rendered(&reader)) {
                     match diagnostic.severity {
@@ -68,7 +72,7 @@ pub fn check(
             }
         }
 
-        if let Some(dependencies) = dependencies {
+        if let (Some(dependencies), Some(reached)) = (dependencies, reached) {
             for lint in unused_dependencies(&dependencies, &reached) {
                 let rendered = lint.report(&[]).rendered(Kind::Lint, &reader);
                 if seen.insert_rendered(rendered) {

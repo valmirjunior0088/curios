@@ -4,7 +4,7 @@ use {
     super::lower_unit,
     crate::{test_support::*, *},
     curios_abi::ForeignStore,
-    curios_common::{Mount, Qualifier, SyntaxRegistry, test_support::*},
+    curios_common::{Mount, Qualifier, Source, SyntaxRegistry, test_support::*},
     curios_surface::{
         Anchors, Entrypoint, Lint, Lowered, LoweredSort, Minted, Node, Rewrite, SortKey, SortPlace,
         Transient, binder_lints,
@@ -36,14 +36,26 @@ pub fn fixture_loader() -> RootSource {
 
 /// The lints of `src` lowered alone, each as `kind: message`, in reading order: the lowering's own — an import nothing resolved through, a declaration nothing reaches — and what the sites it found no written name reads come to where no proof read one and no site's class is known, as a declaration nothing elaborated would be filed with.
 pub fn lints(src: &str) -> Vec<String> {
-    reported(src, |lint, _| {
-        format!("{}: {}", lint.kind.name(), lint.report(&[]).message())
-    })
+    reported(&src.parse().unwrap(), worded)
+}
+
+/// The lints of `src`, as [`lints`] words them, beside `unread` items its parser could not read, each left where it stands.
+pub fn lints_beside(unread: usize, src: &str) -> Vec<String> {
+    let entrypoint = Entrypoint::parse(&Source::inline(src)).unwrap();
+    let text = lowered_text(&entrypoint);
+    assert_eq!(text.broken().len(), unread, "{:?}", text.broken());
+
+    reported(&entrypoint, worded)
+}
+
+/// A lint as `kind: message`.
+fn worded(lint: &Lint, _: &Anchors) -> String {
+    format!("{}: {}", lint.kind.name(), lint.report(&[]).message())
 }
 
 /// What each lint of `src` underlines, in the order of [`lints`].
 pub fn underlined(src: &str) -> Vec<String> {
-    reported(src, |lint, anchors| {
+    reported(&src.parse().unwrap(), |lint, anchors| {
         let extent = lint.at.expect("a lint over a written `let` has a place");
         let span = anchors
             .resolve(&extent)
@@ -52,16 +64,20 @@ pub fn underlined(src: &str) -> Vec<String> {
     })
 }
 
-/// What `say` makes of each lint of `src` lowered alone, in reading order.
-fn reported(src: &str, say: impl Fn(&Lint, &Anchors) -> String) -> Vec<String> {
-    let entrypoint = src.parse::<Entrypoint>().unwrap();
-    let text = into_core_unit(
-        &UnitSource::entry(&entrypoint, &fixture_loader()),
+/// The unit `entrypoint` is lowered into alone.
+fn lowered_text(entrypoint: &Entrypoint) -> PreparedText {
+    into_core_unit(
+        &UnitSource::entry(entrypoint, &fixture_loader()),
         &[],
         syntax(),
         None,
     )
-    .unwrap();
+    .unwrap()
+}
+
+/// What `say` makes of each lint of `entrypoint` lowered alone, in reading order.
+fn reported(entrypoint: &Entrypoint, say: impl Fn(&Lint, &Anchors) -> String) -> Vec<String> {
+    let text = lowered_text(entrypoint);
     // A declaration's names share what it minted, so each entry is read once.
     let minted = text.minted();
     let mut read = HashSet::new();

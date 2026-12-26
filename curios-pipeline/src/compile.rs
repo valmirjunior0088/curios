@@ -51,7 +51,8 @@ pub struct Findings {
     pub lints: Vec<Lint>,
     /// Where the unit's texts lie, which every lint of it stands in.
     pub anchors: Anchors,
-    pub reached: BTreeSet<Qualifier>,
+    /// `None` where it is not known: the unit holds an item the parser could not read, or no lowering made it.
+    pub reached: Option<BTreeSet<Qualifier>>,
 }
 
 impl Findings {
@@ -61,7 +62,7 @@ impl Findings {
             .map(|text| Self {
                 lints: unit.lints().to_vec(),
                 anchors: text.anchors().clone(),
-                reached: text.reached().clone(),
+                reached: text.reached().cloned(),
             })
             .unwrap_or_default()
     }
@@ -82,7 +83,7 @@ impl Findings {
             text.lints(),
             observed,
             text.anchors().clone(),
-            text.reached().clone(),
+            text.reached().cloned(),
         )
     }
 
@@ -91,7 +92,7 @@ impl Findings {
         decided: &[Lint],
         observed: &Observed,
         anchors: Anchors,
-        reached: BTreeSet<Qualifier>,
+        reached: Option<BTreeSet<Qualifier>>,
     ) -> Self {
         Self {
             lints: Lint::ordered(
@@ -1072,10 +1073,7 @@ fn elaborate_lowered(
 
     // Taken before the entry elaborates, which consumes its lowering, and gathered once it has, when every proof it writes is written and every binder lint decided.
     let decided = std::mem::take(&mut lowered.lints);
-    let (anchors, reached) = (
-        lowered.anchors.clone(),
-        std::mem::take(&mut lowered.reached),
-    );
+    let (anchors, reached) = (lowered.anchors.clone(), lowered.reached.take());
     let established = Established::placed(&predecessors.placed());
     let mut context = Context::new(judging.budget, *syntax);
     context.hear(judging.spelled_hearing(syntax));

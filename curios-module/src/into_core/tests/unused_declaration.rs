@@ -317,6 +317,38 @@ fn a_declaration_the_prover_writes_into_a_proof_is_used() {
     );
 }
 
+/// What an item the parser could not read names is not known, so no declaration of its unit is told, in whatever module either stands. The same declarations are told where the item was read and names neither.
+#[test]
+fn a_declaration_of_a_unit_holding_an_item_that_was_not_read_is_not_told() {
+    let unit = |holed: &str| {
+        fill!(
+            r#"
+        let helper : Type = Type;
+        mod Inner {
+            pub let member : Type = Type;
+        }
+        pub mod Holed {
+            pub let api : Type = ${holed};
+        }
+        Type
+    "#,
+            holed
+        )
+    };
+
+    assert_eq!(
+        lints_beside(1, &unit("/helper /helper")),
+        Vec::<String>::new()
+    );
+    assert_eq!(
+        lints(&unit("Type")),
+        [
+            "unused-declaration: unused declaration\n  `helper` is never used\n  delete it, make it `pub`, or name it `_helper` to keep it unused",
+            "unused-declaration: unused module\n  `Inner` is never used\n  delete it or make it `pub`"
+        ]
+    );
+}
+
 /// The declarations the lints of `src` report unused.
 fn unused(src: &str) -> Vec<String> {
     lints(src)

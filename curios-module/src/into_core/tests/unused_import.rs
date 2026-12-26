@@ -180,3 +180,31 @@ fn one_declarations_unused_selectors_are_one_lint() {
         ["unused-import: unused imports\n  `a` and `c` are never used\n  delete them"]
     );
 }
+
+/// What an item the parser could not read names is not known, so no import of the body it stands in is told. An import is read by its own body alone, so another body's is told still.
+#[test]
+fn an_import_beside_an_item_that_was_not_read_is_not_told() {
+    assert_eq!(
+        lints_beside(
+            1,
+            r#"
+        pub mod Foo {
+            pub let x : Type = Type;
+        }
+        pub mod Bar {
+            pub let z : Type = Type;
+        }
+        pub mod Holed {
+            use /Foo/{x}
+            use /Bar/*
+            pub let y : Type = x x;
+        }
+        pub mod Whole {
+            use /Foo/{x}
+        }
+        Type
+    "#
+        ),
+        ["unused-import: unused import\n  `x` is never used\n  delete it"]
+    );
+}

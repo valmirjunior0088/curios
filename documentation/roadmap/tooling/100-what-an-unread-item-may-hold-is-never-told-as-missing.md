@@ -1,18 +1,12 @@
 # What an unread item may hold is never told as missing
 
-**A bug.** One slip is told as several, and the reports after the first send the reader to mend what is not broken. An item the parser could not read, an *unread item*, stays in its unit as a hole, and what the hole may hold is told as missing: a name it may have declared or brought in is "not in scope", a witness it may have been is "no witness", what only it reads is "never used, delete it", a file its `mod` line may have declared is no file of the package, and a question about the unit is answered as though nothing were wrong with it. The unread item is known where the unit is refused (`with_broken`, `curios-pipeline/src/compile.rs`), and whatever reads the unit before that reads the hole as empty.
+**A bug.** One slip is told as several, and the reports after the first send the reader to mend what is not broken. An item the parser could not read, an *unread item*, stays in its unit as a hole, and what the hole may hold is told as missing: a name it may have declared or brought in is "not in scope", a witness it may have been is "no witness", a file its `mod` line may have declared is no file of the package, and a question about the unit is answered as though nothing were wrong with it. The unread item is known where the unit is refused (`with_broken`, `curios-pipeline/src/compile.rs`), and whatever reads the unit before that reads the hole as empty.
 
-**Its next step is a delivery**: stage 1.
+**Its next step is a delivery**: stage 2.
 
 ## What is wrong today
 
 Each is a text put on standard input to the compiler of `601a0f500`, unless it says otherwise, and each is told its syntax error too, which is all it should be told.
-
-**What only an unread item reads is told as never used.**
-
-- Over `let f(n: /std/Nat) -> /std/Nat => n;`, `pub let x: /std/Nat = f(1) f;` and `pub let y: /std/Nat = 2;`: "`f` is never used", "delete it". Control: with `pub let x: /std/Str = f(1);`, read and then refused for its type, no lint is told.
-- Over `use /std/{Nat, Str}`, `pub let x: Str = Str/concat("a", "b") Str;` and `pub let y: Nat = 2;`: "`Str` is never used", "delete it", which breaks the unit once `x` is mended.
-- In a package whose one use of the dependency `shapes` stands in an unread item: "`shapes` is never used", "delete its row". A library the lowering refuses whole, here for declaring `x` twice, is told the same of every dependency it names.
 
 **A name an unread item may have declared or brought in is told as not in scope.**
 
@@ -42,7 +36,7 @@ What is told rightly beside an unread item, and stays told: a misspelling beside
 ## What is known
 
 - **What recovery skips is rarely another item, and where it may be is written in the text.** Over 327 files of `/std`, each broken a token at a time, no unread item whose name was read took another with it where the files stand as formatted (0 of 12,532 texts). With two items to a line it took one in 1,026 of 9,134, and where a module's items begin on its `{`'s line, so that no margin is there to resume at, in 7,277 of 8,569. In every one of those the skipped text holds, past the unread item's own head, a word that begins an item in a place an item could stand: where the reading failed, past a `;`, a `}` or an `end` on its line, or, where there is no margin, at the start of a line. The same words stand there in 10 of the 12,532.
-- **A name whose declaration was not read is withheld already.** `Head::Broken` binds the name its head declared, public, and the elaborator withholds whatever reaches it, silently (`Poison`, `curios-elab/src/elaborate/module/recovery.rs`). A name that resolves to what an unread item *may* have declared goes the same way, with nothing added to the elaborator. Prototyped over `601a0f500`: every program above of a name, a witness and an unused declaration is told its syntax error alone, save the glob's lint, and every report told rightly is still told.
+- **A name whose declaration was not read is withheld already.** `Head::Broken` binds the name its head declared, public, and the elaborator withholds whatever reaches it, silently (`Poison`, `curios-elab/src/elaborate/module/recovery.rs`). A name that resolves to what an unread item *may* have declared goes the same way, with nothing added to the elaborator. Prototyped over `601a0f500`: every program above of a name and of a witness is told its syntax error alone, save the glob's lint, and every report told rightly is still told.
 - **Whoever asks for the unread items asks by hand.** `with_broken` at the compile boundary, the prelude's build, `set_broken` at each of its call sites. Every other reader takes the lowering as whole.
 - **An item elaboration refuses is no hole.** It was read, so what it reads, declares and is a witness of is known.
 
@@ -80,7 +74,7 @@ Each further item that may stand in its text, at a word that begins one in a pla
 
 **A goal no witness answers is withheld** where the unit holds an unread item that may have been one, and where a witness at the goal's key is one the unit could declare, by the orphan rule. Whoever asks is answered so: a goal, an operator, a numeral, a premise, a bound, and a `!`. The unit is asked and no scope, a witness standing for its unit wherever it is written.
 
-**What an unread item reads is not known**, whatever its first word. `unused-declaration` is told of no declaration of a unit holding one, `unused-import` of no import of a module holding one nor of a glob over a module whose names are not all known, and `unused-dependency` of no row of a package holding one, as [the lint decision](../../design/tooling/a-lint-is-an-exact-finding-read-off-the-compilation.md) states already. The mounts a unit's references were written under are a set or not known: not known for such a unit, for one the lowering refuses and for a subject whose text could not be read, each of which answers the empty set today.
+**A glob over a module whose names are not all known is told as unused by nobody**, since what it brings in is not known.
 
 **A `mod` chain answers that it could not be read where a header on it holds an unread item that may be a `mod` line**, and the file is then that unit's.
 
@@ -104,13 +98,12 @@ Each further item that may stand in its text, at a word that begins one in a pla
 
 ## Stages
 
-1. **What only an unread item reads is not told as never used** (`curios-module`, `curios-pipeline`, `curios-wonder`). Check: the three programs of the first group and the refused library are told their error alone; with `x` mended to name neither, `f`, `Str` and `shapes` are told as never used.
-2. **A name an unread item may have declared is withheld** (`curios-surface` for what it may have declared, `curios-module` for the lookups, the exports and the audit). Check: each program of the second group is told its syntax error alone, and each report told rightly stays told; `--at` on a segment of a path that nothing declares answers no module; the parser's own tests hold each row of the table and each place, with a text that holds the word where no item could stand.
-3. **A witness an unread item may have been is withheld** (`curios-elab`, handed the fact beside the names `Context::set_broken` takes). Check: each program of the third group, with a witness broken in its body and in its head; a missing witness beside an unread `let` or `use`, and one at a type parameter, are told; a witness that stands answers its goals beside an unread one.
+2. **A name an unread item may have declared is withheld** (`curios-surface` for what it may have declared, `curios-module` for the lookups, the exports and the audit). Check: each program above of a name is told its syntax error alone, and each report told rightly stays told; `--at` on a segment of a path that nothing declares answers no module; the parser's own tests hold each row of the table and each place, with a text that holds the word where no item could stand.
+3. **A witness an unread item may have been is withheld** (`curios-elab`, handed the fact beside the names `Context::set_broken` takes). Check: each program above of a witness is told its syntax error alone, with a witness broken in its body and in its head; a missing witness beside an unread `let` or `use`, and one at a type parameter, are told; a witness that stands answers its goals beside an unread one.
 4. **A file whose `mod` line may not have been read is its unit's** (`curios-module`'s `RootSource`, `curios-package`). Check: `area.crs` is told `lib.crs`'s error; with every item of `lib.crs` read and none declaring it, it is loose.
 5. **A question about a unit says what was not read** (`curios-wonder`). Check: `--name /x` and `--name /m` are told the syntax error, and a name absent from a unit read whole is told as absent; the module at `text` and at `core` prints, with the error on standard error.
 
-Each stage restates what it makes stale: the first two, the surface README's decision, which gains the rule; the third, `curios-elab/README.md`'s decision on recovery; the last, `usage.md`'s Wondering, which states a unit's rungs.
+Each stage restates what it makes stale: the second, the surface README's decision, which gains the rule; the third, `curios-elab/README.md`'s decision on recovery; the last, `usage.md`'s Wondering, which states a unit's rungs.
 
 ## Verification and retirement
 

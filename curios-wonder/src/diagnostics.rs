@@ -25,7 +25,8 @@ use {
 /// What one compilation of a subject reports, and what it reached: every diagnostic, goal and lint, and the prefix of every mount some reference of the subject was *written* under — what `curios check` reads a package's unused dependencies off.
 pub struct Diagnosed {
     pub diagnostics: Vec<Diagnosis>,
-    pub reached: BTreeSet<Qualifier>,
+    /// `None` where it is not known: the subject did not lower, or holds an item the parser could not read, whose references nothing says.
+    pub reached: Option<BTreeSet<Qualifier>>,
     /// What the file a check was asked about writes, read off the subject's lowering in that check's own fold (`checked`): every text of the file the subject was lowered from with the names and terms each writes, and what each declaration they name is answered with. None where no file was asked about, or the subject did not lower.
     pub placed: Option<Placed>,
 }
@@ -221,7 +222,7 @@ fn diagnosed_reading(
             }
             Err(refusal) => Diagnosed {
                 diagnostics: refusal,
-                reached: BTreeSet::new(),
+                reached: None,
                 placed: None,
             },
         },
@@ -267,20 +268,20 @@ impl Diagnosed {
         }
     }
 
-    /// A compilation that stopped before its subject was lowered: the error, and nothing reached.
+    /// A compilation that stopped before its subject was lowered: the error, what the subject reached not known.
     fn refused(error: CompileError) -> Self {
         Self {
             diagnostics: of_error(error),
-            reached: BTreeSet::new(),
+            reached: None,
             placed: None,
         }
     }
 
-    /// A subject whose text could not be read: the one diagnosis, and nothing reached.
+    /// A subject whose text could not be read: the one diagnosis, what the subject reached not known.
     fn unread(refusal: Diagnosis) -> Self {
         Self {
             diagnostics: vec![refusal],
-            reached: BTreeSet::new(),
+            reached: None,
             placed: None,
         }
     }
