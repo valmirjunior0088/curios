@@ -17,7 +17,8 @@ use {
         Arity, Atom, Bound, Build, Cursor, Definition, DefinitionKind, Definitions, Entry, Foreign,
         Free, Func, Global, HeadKey, InductArm, Instance, Intrinsic, Item, Label, Level, Lexicon,
         Marks, Members, Mention, Nat, Nominal, Notation, Program, Scope, Shaped, StructDecl,
-        Subterm, Symbols, Term, UniverseError, WitnessKey, inconsistent_sort, suffixes_of,
+        Subterm, Symbols, Term, UniverseError, Universes, WitnessKey, inconsistent_sort,
+        suffixes_of,
     },
     curios_num::{Binary, Floating, Integer, Natural},
     curios_print::{Printer, run_printer, run_printer_within},
@@ -96,7 +97,7 @@ pub struct Spelling {
     whole: bool,
     /// Whether Curios/Core is written as a text of its own — a file, a dump — rather than as a term inside a sentence: a decorated term on its line where it fits there whole, and otherwise its decorator on a line of its own above it, at the workspace's line width ([`Spelling::written_as_text`]).
     as_text: bool,
-    /// The members of the group item being written, by the local each one's scopes are opened at: a member is written by its path where its group names it, and an instance of a member, a global its group does not bind, under `#{node = Instance}` ([`Spelling::grouping`]).
+    /// The members of the group item being written, by the local each one's scopes are opened at: a member is written by its path where its group names it, and an instance of a member, a global its group does not bind, under `#{node = Instance}` ([`Spelling::grouping`]). Of a report, the members of the recursion its reader stands in, by the local each elaborates under ([`Spelling::naming_members`]).
     group: Option<Rc<HashMap<Free, Instance>>>,
     /// What a test's form is made against, where a module's printer is handed it ([`FormScope`]).
     form_scope: Option<Rc<FormScope>>,
@@ -160,7 +161,14 @@ impl ReaderNames {
     }
 
     /// The shortest spelling of `global` the reader reaches it by: the first whose head no local in scope is written as, since resolution meets a binder before any declaration, so a spelling a local hides reaches the local where the reader writes it. An absolute path's head is no name, and stands past every local.
-    fn spell(&self, reader: &ReaderPosition, global: &Global) -> Option<String> {
+    ///
+    /// `member` says which locals are written as the declaration they stand for ([`Spelling::naming_members`]), which hide nothing.
+    fn spell(
+        &self,
+        reader: &ReaderPosition,
+        global: &Global,
+        member: impl Fn(&Free) -> bool,
+    ) -> Option<String> {
         let key = (reader.owner, *global);
         let asked = self.memo.borrow().get(&key).cloned();
         let spellings = match asked {
@@ -180,7 +188,10 @@ impl ReaderNames {
         };
         let hidden = |spelling: &str| {
             let head = spelling.split('/').next().unwrap_or_default();
-            reader.locals.iter().any(|local| local.hint() == Some(head))
+            reader
+                .locals
+                .iter()
+                .any(|local| local.hint() == Some(head) && !member(local))
         };
 
         spellings.iter().find(|spelling| !hidden(spelling)).cloned()
@@ -287,7 +298,9 @@ impl Spelling {
     fn read(&self, global: &Global) -> Option<Option<String>> {
         let names = self.names.as_ref()?;
 
-        Some(names.spell(&self.reader, global))
+        Some(names.spell(&self.reader, global, |local| {
+            self.group_member(local).is_some()
+        }))
     }
 
     /// Spell a text and a character as the literal each stands for (axis (f)), by the declarations `syntax` names, since this crate may not spell them.
@@ -333,8 +346,12 @@ impl Spelling {
             .unwrap_or_else(|| name.faithful().to_string())
     }
 
-    /// The display spelling of a local binder: its pretty rename (axis (a)), falling back to its minting hint. A name in neither renders verbatim. A declaration is spelled by [`Spelling::symbol`].
+    /// The display spelling of a local binder: its pretty rename (axis (a)), falling back to its minting hint. A name in neither renders verbatim. A declaration is spelled by [`Spelling::symbol`], and so is a local that stands for one ([`Spelling::group_member`]).
     pub fn label(&self, name: &Free) -> String {
+        if let Some(member) = self.group_member(name) {
+            return self.symbol(&member.name);
+        }
+
         self.pretty
             .as_ref()
             .and_then(|rename| rename.get(name).cloned())
@@ -576,6 +593,19 @@ impl Spelling {
         }
     }
 
+    /// This spelling writing each local of `members` as the declaration it stands for, as its reader writes that one: what a report is spelled by, a recursion elaborating each of its members under a local, which its reader knows nothing of.
+    pub fn naming_members(self, members: &[(Free, Global)]) -> Self {
+        self.grouping(members.iter().map(|(local, name)| {
+            (
+                *local,
+                Instance {
+                    name: *name,
+                    universes: Universes::default(),
+                },
+            )
+        }))
+    }
+
     /// The member of the group item being written that `local` stands for, at the group's own instance, where it stands for one.
     pub fn group_member(&self, local: &Free) -> Option<&Instance> {
         self.group.as_ref().and_then(|group| group.get(local))
@@ -730,14 +760,19 @@ fn assign(
     tuple_labels: &BTreeMap<DisplayKey, BTreeSet<DisplayKey>>,
     spelling: &Spelling,
 ) -> Rename {
-    // Declarations reserve the spelling they will display under.
+    // Declarations reserve the spelling they will display under, one a local stands for among them.
+    let declared = |key: &DisplayKey| match &key.name {
+        Mention::Declaration(name) => Some(*name),
+        Mention::Local(local) => spelling.group_member(local).map(|member| member.name),
+    };
     let mut used = shown
         .iter()
-        .filter_map(|key| key.name.as_declaration())
-        .map(|declaration| spelling.symbol(declaration))
+        .filter_map(declared)
+        .map(|declaration| spelling.symbol(&declaration))
         .collect::<BTreeSet<_>>();
     let prettifiable = shown
         .iter()
+        .filter(|key| declared(key).is_none())
         .filter_map(|key| Some((key, key.name.as_local()?)))
         .collect::<Vec<_>>();
 

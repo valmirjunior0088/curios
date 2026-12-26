@@ -387,6 +387,59 @@ fn a_goal_in_an_arm_on_an_equation_is_asked_at_the_side_kept() {
     );
 }
 
+// A recursion elaborates each of its members under a local, which a report writes as the declaration it is, by the name its reader reaches it by where the goal or the refusal stands: a fit pastes, a type of another module is offered by its path, and a refusal writes a call of one so.
+#[test]
+fn a_member_of_a_recursion_is_named_as_its_reader_writes_it() {
+    let program = |back: &str, here: &str| {
+        fill!(
+            r#"
+        use /std/{Nat}
+        pub mod m { pub let g(n: /std/Nat) -> /std/Nat => match n | 0 => 0 | k + 1 => ${back} end; }
+        pub let f(n: Nat) -> Nat => match n | 0 => ${here} | k + 1 => m/g(k) end;
+        /std/print("ok")
+        "#,
+            back,
+            here
+        )
+    };
+
+    let report = error(&program("/f(k)", "?"));
+    assert_eq!(report.matches("? ≈ m/g(n)\n").count(), 1, "{report}");
+    assert!(report.contains("│  m/g : "), "{report}");
+    assert!(!report.contains("? ≈ g(n)"), "{report}");
+    assert_eq!(run(&program("/f(k)", "m/g(n)")), b"ok");
+    assert!(error(&program("/f(k)", "g(n)")).contains("not in scope"));
+
+    let report = error(
+        r#"
+        use /std/{Nat}
+        pub mod m { pub induct B: pub Type | b(x: /A) end }
+        pub induct A: pub Type | a(x: m/B, y: ?) | stop() end
+        /std/print("ok")
+        "#,
+    );
+    assert!(report.contains("? ≈ m/B\n"), "{report}");
+
+    for asked in [
+        "let _u(P: (Nat) -> Type, v: P(0)) -> P(m/g(k)) => v;",
+        "let _u: /std/Eq()(m/g(k), 1) = /std/Eq/refl();",
+    ] {
+        let refused = error(&fill!(
+            r#"
+            use /std/{Nat}
+            pub mod m { pub let g(n: /std/Nat) -> /std/Nat => match n | 0 => 0 | k + 1 => /f(k) end; }
+            pub let f(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => ${asked} m/g(k) end;
+            /std/print("ok")
+            "#,
+            asked
+        ));
+        assert!(
+            refused.contains("m/g(k)") && !refused.contains("`g(k)`"),
+            "{refused}"
+        );
+    }
+}
+
 // A scrutinee computed ahead of its match is bound under no name: a goal in an arm has no line for it, and a field's type names the expression.
 #[test]
 fn a_goal_names_a_computed_scrutinee_as_it_is_written() {

@@ -1165,7 +1165,14 @@ impl Context<'_> {
             else {
                 continue;
             };
-            answer_witness(self, slot, goal, provenance, origin, frames)?;
+            let (written, held) = (origin.clone(), frames.clone());
+            answer_witness(self, slot, goal, provenance, origin, frames).map_err(
+                |error| match term {
+                    // What parked the goal is the argument the slot serves, where it serves one, and a missing witness alone is told there, which says so itself. Any other refusal is the call's, which the walk out of the term that awaited the slot places, as it does where the goal is answered on the spot.
+                    Some(_) => read_where_it_waited(self, error, &held),
+                    None => told_where_it_waited(self, error, &written, &held),
+                },
+            )?;
             answered |= self.metavar_solution(slot).is_some();
         }
 
@@ -1318,7 +1325,7 @@ impl Context<'_> {
                     if let Some(escape) = escape.take() {
                         return Err(escape);
                     }
-                    return Err(match work {
+                    let refused = match work {
                         ParkedWork::Conversion {
                             problem: goal,
                             site,
@@ -1333,8 +1340,7 @@ impl Context<'_> {
                                     &witness_goal,
                                     &origin,
                                     parked_origin.extent().as_ref(),
-                                )
-                                .at_opt(parked_origin.extent()),
+                                ),
                                 // A watched blocker that is itself blocked names a goal that merely waited. Follow the chain to what nothing was ever going to solve and report *that* instead.
                                 None if let Some(error) =
                                     root_blocker_error(self, &watching, parked_origin.extent()) =>
@@ -1359,14 +1365,13 @@ impl Context<'_> {
                                         },
                                     )
                                     .checked_as(site.as_ref())
-                                    .at_opt(parked_origin.extent())
                                 }
                             }
                         }
                         ParkedWork::Checking { term, expected, .. } => match &*term {
                             // A parked bang is a region that never named its monad; report it as that, not as a generic stalled check.
                             Node::Transient(Transient::Bang(_)) => {
-                                Error::bang_region_undetermined().at_opt(parked_origin.extent())
+                                Error::bang_region_undetermined()
                             }
                             _ => {
                                 let blockers = watched_blockers(
@@ -1382,7 +1387,6 @@ impl Context<'_> {
                                     )
                                 })
                                 .checked_as(expected.site.as_ref())
-                                .at_opt(parked_origin.extent())
                             }
                         },
                         ParkedWork::Witness {
@@ -1392,11 +1396,11 @@ impl Context<'_> {
                             &goal,
                             &provenance,
                             parked_origin.extent().as_ref(),
-                        )
-                        .at_opt(parked_origin.extent()),
+                        ),
                         // A bound that never came to truth is its hole's to report: zonk names the binder and the bound, which is the report such a hole gets whether or not it was ever parked.
                         ParkedWork::Discharge { .. } => continue,
-                    });
+                    };
+                    return Err(told_where_it_waited(self, refused, &parked_origin, &frames));
                 }
                 return Ok(());
             }
@@ -1429,7 +1433,12 @@ fn escape_told(
                 Some(escaped(context, escaping))
             })?;
 
-            Some(told.at_opt(parked.origin.extent()))
+            Some(told_where_it_waited(
+                context,
+                told,
+                &parked.origin,
+                &parked.frames,
+            ))
         })
     })
 }
@@ -1934,11 +1943,31 @@ fn retry_one(context: &mut Context, parked: ParkedProblem) -> Result<(), Error> 
     } = parked;
 
     let question = context.retried(&work);
-    context.retried_under(&watching, |context| {
-        context.retrying(question, flow, |context| {
-            retry_work(context, work, origin, frames)
+    let (written, held) = (origin.clone(), frames.clone());
+    context
+        .retried_under(&watching, |context| {
+            context.retrying(question, flow, |context| {
+                retry_work(context, work, origin, frames)
+            })
         })
-    })
+        .map_err(|error| told_where_it_waited(context, error, &written, &held))
+}
+
+/// `error`, what refused a problem that waited, told where the problem stands: at `written`, the term that parked it, and to a reader standing in `frames`, which it parked in. What waited outlives the walk that places a refusal at each term it unwinds through and stands its reader there, so it is given both here, and one that says either already keeps it.
+fn told_where_it_waited(
+    context: &mut Context,
+    error: Error,
+    written: &Lowered,
+    frames: &HeldFrames,
+) -> Error {
+    read_where_it_waited(context, error.at_opt(written.extent()), frames)
+}
+
+/// `error`, what refused a problem that waited, told to a reader standing in `frames`, which the problem parked in, and its place left to the walk it unwinds through.
+fn read_where_it_waited(context: &mut Context, error: Error, frames: &HeldFrames) -> Error {
+    let scope = context.standing_on(frames, |context| context.reader_scope());
+
+    error.in_scope(scope)
 }
 
 /// Retry one problem's work standing on the frames it holds ([`retry_one`]).
@@ -2001,8 +2030,7 @@ fn retry_work(
 
     match outcome {
         Retry::Converts => Ok(()),
-        // Locate the mismatch at the construct that parked it, as every sibling arm of the drain does. A parked goal outlives the frame it came from, so without this the only surviving clue is the module.
-        Retry::Mismatch(error) => Err(error.checked_as(site.as_ref()).at_opt(origin.extent())),
+        Retry::Mismatch(error) => Err(error.checked_as(site.as_ref())),
         Retry::Blocked(goals) => {
             for goal in goals {
                 context.repark(

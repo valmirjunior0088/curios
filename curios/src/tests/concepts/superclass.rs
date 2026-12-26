@@ -1,6 +1,6 @@
 //! Resolving a goal through a superclass edge of a `use` binder in scope, an edge's scope over the fields of its own concept, and a literal's laws over the edge it writes.
 
-use crate::test_support::*;
+use {crate::test_support::*, curios_common::fill};
 
 // A superclass edge resolved by projection: inside `same`, the goal `Equal(A)` has a bound-variable head (no table entry), so it is solved by projecting the local `use Ordered(A)` binder's (anonymous) superclass field, keyed by index. The `use Ordered(A)` slot itself resolves through the table to the `Ordered(Nat)` witness, whose own omitted superclass field resolves to the `Equal(Nat)` witness — no field names a witness anywhere.
 #[test]
@@ -143,25 +143,33 @@ fn a_literals_law_is_stated_over_the_superclass_it_writes() {
     );
 }
 
-// Two `use` premises that each hold the goal as a superclass, as near as the other, leave no tiebreak: the report names both premises as they are written, and no binder the compiler made for them.
+// Two `use` premises that each hold the goal as a superclass, as near as the other, leave no tiebreak: the report names both premises as they are written, and no binder the compiler made for them. It points at the call, whether the goal is answered on the spot, its type written, or waits for the argument to give it.
 #[test]
 fn an_ambiguous_superclass_names_the_premises_it_is_reached_from() {
-    let source = r#"
+    for call in ["Show/show(x)", "Show/show(@T, x)"] {
+        let report = error(&fill!(
+            r#"
         use /std/{Str, Show}
         concept Pretty(T: Type): Type { use Show(T), }
         concept Loud(T: Type): Type { use Show(T), }
-        pub let say(@T: Type, use Pretty(T), use Loud(T), x: T) -> Str => Show/show(x);
+        pub let say(@T: Type, use Pretty(T), use Loud(T), x: T) -> Str => ${call};
         /std/print("")
-        "#;
-
-    let report = error(source);
-    assert!(
-        report.contains("ambiguous witness")
-            && report.contains(
-                "`use Pretty(T)` and `use Loud(T)` both hold it as a superclass, neither nearer than the other"
-            ),
-        "{report}"
-    );
+        "#,
+            call
+        ));
+        assert!(
+            report.contains("ambiguous witness")
+                && report.contains(
+                    "`use Pretty(T)` and `use Loud(T)` both hold it as a superclass, neither nearer than the other"
+                ),
+            "{report}"
+        );
+        let caret = format!(" {}", "^".repeat(call.len()));
+        assert!(
+            report.lines().any(|line| line.trim_end().ends_with(&caret)),
+            "{call}: {report}"
+        );
+    }
 }
 
 // One premise that holds the goal by two paths, reaching two applications written apart that are one by conversion: a scope is a structure of one field of type `{}`, so every two scopes are one by η. The report names what each path reaches, so a reader sees why two scopes leave no tiebreak.

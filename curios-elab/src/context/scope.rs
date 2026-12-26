@@ -73,6 +73,12 @@ impl<'s> Context<'s> {
         members: Vec<(Global, Free)>,
         elaborate: impl FnOnce(&mut Self) -> R,
     ) -> R {
+        let named = members
+            .iter()
+            .filter(|(name, _)| matches!(name, Global::Authored(_)))
+            .map(|(name, local)| (*local, *name));
+        let attempt = &mut self.underway.attempt;
+        attempt.members = attempt.members.iter().copied().chain(named).collect();
         let enclosing = std::mem::replace(&mut self.underway.group, members);
         let withheld = self.underway.withheld_group.take();
         let result = elaborate(self);
@@ -115,6 +121,11 @@ impl<'s> Context<'s> {
     /// The members of the group being elaborated, each beside the local it is named by ([`Context::within_group`]). Empty outside one.
     pub(crate) fn group_members(&self) -> &[(Global, Free)] {
         &self.underway.group
+    }
+
+    /// The declaration each local this attempt named a member of a group by stands for, whether or not the group has closed: what a report writes the local as.
+    pub(crate) fn members_named(&self) -> Rc<[(Free, Global)]> {
+        Rc::clone(&self.underway.attempt.members)
     }
 
     /// The type the declaration `name`, written where the context stands, is read at before an instance of it is chosen: a member of the group being elaborated at its local's, any other at its scheme's.

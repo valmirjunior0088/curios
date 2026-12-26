@@ -154,7 +154,17 @@ fn suggest_in_scope(
             });
         }
     }
+    // A member of the recursion the goal stands in is in the scope already, and is written as the declaration it is.
+    let members = context
+        .members_named()
+        .iter()
+        .filter(|(local, _)| telescope.iter().any(|(name, _)| name == local))
+        .map(|(_, member)| *member)
+        .collect::<BTreeSet<_>>();
     for (pool, name) in module_pool(context, written, entry, owner) {
+        if members.contains(&name) {
+            continue;
+        }
         if attempts >= ATTEMPTS {
             break;
         }

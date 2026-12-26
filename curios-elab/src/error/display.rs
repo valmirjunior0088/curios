@@ -1128,8 +1128,13 @@ impl fmt::Display for Displayed<'_> {
                 let rendered = reports
                     .iter()
                     .map(|report| {
-                        let spelling =
-                            Rc::new(spelling.as_ref().clone().for_reader(report.reader()));
+                        let spelling = Rc::new(
+                            spelling
+                                .as_ref()
+                                .clone()
+                                .for_reader(report.reader())
+                                .naming_members(&report.members),
+                        );
                         let span = report
                             .extent
                             .and_then(|extent| Anchors::resolved(anchors, &extent));
@@ -2980,7 +2985,13 @@ impl Displayed<'_> {
             // A batch of goals is a report each, which `Display` and `Error::reports` make; said as one, each goal's line and facts follow the last's.
             Error::Goals(reports) => {
                 for report in reports {
-                    let spelling = Rc::new(spelling.as_ref().clone().for_reader(report.reader()));
+                    let spelling = Rc::new(
+                        spelling
+                            .as_ref()
+                            .clone()
+                            .for_reader(report.reader())
+                            .naming_members(&report.members),
+                    );
                     f.extend(goal_said(report, &spelling));
                 }
             }

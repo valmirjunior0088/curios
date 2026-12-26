@@ -203,17 +203,20 @@ impl Unreached {
 pub struct ReaderScope {
     witnesses: Rc<[Free]>,
     locals: Rc<[Free]>,
+    /// The declaration each local that names a member of a recursion stands for (`Context::members_named`), which the reader writes it as.
+    members: Rc<[(Free, Global)]>,
     /// The member of a recursion whose frames these are, which the reader stands in, and not in whichever declaration the recursion is known by.
     member: Option<Global>,
     frames: Option<HeldFrames>,
 }
 
 impl ReaderScope {
-    /// The scope of a judgment standing in `frames`, `witnesses` its witness binders.
-    pub fn held(witnesses: Vec<Free>, frames: HeldFrames) -> Self {
+    /// The scope of a judgment standing in `frames`, `witnesses` its witness binders and `members` what the locals that name a recursion's members stand for.
+    pub fn held(witnesses: Vec<Free>, members: Rc<[(Free, Global)]>, frames: HeldFrames) -> Self {
         Self {
             witnesses: Rc::from(witnesses),
             locals: frames.locals().copied().collect(),
+            members,
             member: frames.member().copied(),
             frames: Some(frames),
         }
@@ -421,6 +424,8 @@ pub struct GoalReport {
     /// The definition the goal was written in (the entrypoint's final term when `None`) and the witness binders in scope there, outermost first: the reader position its report is spelled for.
     owner: Option<Global>,
     witnesses: Rc<[Free]>,
+    /// The declaration each local that names a member of a recursion stands for (`Context::members_named`), which the reader writes it as.
+    members: Rc<[(Free, Global)]>,
     scope: Vec<(Reported, Reported)>,
     goal: Reported,
     solution: Option<Reported>,
@@ -479,6 +484,7 @@ impl GoalReport {
             extent,
             owner,
             witnesses,
+            members: Rc::default(),
             scope,
             goal,
             solution,
@@ -513,6 +519,11 @@ impl GoalReport {
         }
 
         self
+    }
+
+    /// The report with `members`, what each local that names a member of a recursion stands for.
+    pub fn naming(self, members: Rc<[(Free, Global)]>) -> Self {
+        Self { members, ..self }
     }
 
     /// The axis-(a) rename map for this one report: built over the names *it* mentions, so a binder is suffixed only against a collision the reader can see from this goal. A batch-wide map — the one [`Error::rename_map`] builds for every other error — would rename the second of two functions' `n` to `n2`, a collision with a binder that belongs to a different goal's scope and appears nowhere in this one.
@@ -1279,6 +1290,7 @@ macro_rules! parts {
                     extent: _,
                     owner: _,
                     witnesses: _,
+                    members: _,
                     scope,
                     goal,
                     solution,
@@ -3562,12 +3574,13 @@ impl Error {
         }
 
         // Each report is spelled for the reader standing where it arose: a goal where it was written, anything else in its innermost declaration and scope. Its terms were written for that reader by the walk, which holds a place for each proof elaboration proves again there: any other proof an intrinsic holds is stated.
-        let for_reader = |position: ReaderPosition| {
+        let for_reader = |position: ReaderPosition, members: &[(Free, Global)]| {
             Rc::new(
                 spelling
                     .as_ref()
                     .clone()
                     .for_reader(position)
+                    .naming_members(members)
                     .with_stated_proofs(),
             )
         };
@@ -3583,7 +3596,7 @@ impl Error {
             return goals
                 .iter()
                 .map(|goal| {
-                    let spelling = for_reader(goal.reader());
+                    let spelling = for_reader(goal.reader(), &goal.members);
                     // Said before it is asked how its terms printed, which is known once every one has.
                     let said = goal_said(goal, &spelling);
 
@@ -3595,7 +3608,10 @@ impl Error {
                 .collect();
         }
 
-        let spelling = for_reader(self.reader());
+        let members = self
+            .reader_scope()
+            .map_or(&[][..], |scope| &scope.members[..]);
+        let spelling = for_reader(self.reader(), members);
         let spelling = &Rc::new(
             spelling
                 .as_ref()

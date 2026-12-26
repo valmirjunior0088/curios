@@ -6,8 +6,11 @@ use {
     super::Solutions,
     crate::UniverseSolver,
     curios_common::Entropy,
-    curios_core::{Extent, MetavarId, Term},
-    std::collections::{BTreeMap, BTreeSet},
+    curios_core::{Extent, Free, Global, MetavarId, Term},
+    std::{
+        collections::{BTreeMap, BTreeSet},
+        rc::Rc,
+    },
 };
 
 /// A conversion the item drain surrendered to the written goals holding it up: the goals, and the two sides as a report displays them.
@@ -24,6 +27,8 @@ pub struct Attempt {
     pub solutions: Solutions,
     pub universe_solver: UniverseSolver,
     pub goals: Goals,
+    /// The declaration each local the attempt named a member of a group by stands for ([`Context::within_group`](crate::Context::within_group)), which a report writes it as. Held as long as the locals are, past the group. A witness is not among them: no program writes a name for one.
+    pub members: Rc<[(Free, Global)]>,
 }
 
 impl Default for Attempt {
@@ -33,6 +38,7 @@ impl Default for Attempt {
             solutions: Solutions::new(),
             universe_solver: UniverseSolver::new(0),
             goals: Goals::default(),
+            members: Rc::default(),
         }
     }
 }

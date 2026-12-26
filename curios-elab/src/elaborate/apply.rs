@@ -416,11 +416,9 @@ pub fn retry_discharge(
     origin: Lowered,
     frames: HeldFrames,
 ) -> Result<(), Error> {
-    let waiting = context
-        .standing_on(&frames, |context| {
-            attempt_discharge(context, slot, &bound, &at)
-        })
-        .map_err(|error| error.at_opt(origin.extent()))?;
+    let waiting = context.standing_on(&frames, |context| {
+        attempt_discharge(context, slot, &bound, &at)
+    })?;
     if waiting {
         context.repark(ParkedWork::Discharge { slot, bound, at }, origin, frames);
     }

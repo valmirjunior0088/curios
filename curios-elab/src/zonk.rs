@@ -180,6 +180,7 @@ impl<'a> Zonk<'a> {
             )
             .in_scope(ReaderScope::held(
                 entry.frames().witnesses().map(|(name, _)| *name).collect(),
+                self.members_named(),
                 entry.frames().clone(),
             )),
             // A goal elaboration never reached was never birthed, so there is no scope or type to report — unreachable in practice, since every kept item elaborates.
@@ -291,6 +292,7 @@ impl<'a> Zonk<'a> {
                 };
                 unsolved.in_scope(ReaderScope::held(
                     entry.frames().witnesses().map(|(name, _)| *name).collect(),
+                    self.members_named(),
                     entry.frames().clone(),
                 ))
             }
@@ -326,6 +328,7 @@ impl<'a> Zonk<'a> {
                     )
                     .in_scope(ReaderScope::held(
                         entry.frames().witnesses().map(|(name, _)| *name).collect(),
+                        self.members_named(),
                         entry.frames().clone(),
                     )),
                 None => Error::CannotInfer,
@@ -1156,7 +1159,8 @@ pub fn report_goals(
                 solution,
             )
             .beside(obligations, candidates, answer)
-            .less(&unreached),
+            .less(&unreached)
+            .naming(context.members_named()),
         );
     }
 

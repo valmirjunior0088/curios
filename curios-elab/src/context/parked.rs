@@ -409,6 +409,6 @@ impl<'s> Context<'s> {
             .map(|(name, _)| *name)
             .collect::<Vec<_>>();
 
-        ReaderScope::held(witnesses, self.hold_frames())
+        ReaderScope::held(witnesses, self.members_named(), self.hold_frames())
     }
 }
