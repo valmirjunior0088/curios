@@ -470,7 +470,7 @@ fn runner_names(context: &Context) -> Box<Runner> {
     ))
 }
 
-/// Whether `Monad/lift` written out could carry an action of `own` to where one of `wanted` is expected, two monads as functions of their value ([`monad_of`](crate::monad_of)): where an edge stands between the two, or a program declaring in `module` may declare it ([`may_declare`]). A monad that is a variable has no key, and an edge of it is a premise its function may take.
+/// Whether `Monad/lift` written out could carry an action of `own` to where one of `wanted` is expected, two monads as functions of their value ([`monad_of`]): where an edge stands between the two, or a program declaring in `module` may declare it ([`may_declare`]). A monad that is a variable has no key, and an edge of it is a premise its function may take.
 ///
 /// Read off the edge's key and never by resolving the embedding, which could consume a parked goal: an edge that stands and does not fit the two as they are applied, or whose premise fails, is what the lift, once written, reports.
 pub fn may_embed(context: &Context, module: Option<&Qualifier>, own: &Term, wanted: &Term) -> bool {
