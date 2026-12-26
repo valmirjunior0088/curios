@@ -298,6 +298,79 @@ fn a_premise_states_the_function_of_a_family_that_is_a_parameter() {
     }
 }
 
+// What stands beside the value may be a variable of the scope the call is written in, as no witness is declared at: the function is the one the witness states, over that variable, for a declared witness and for a premise alike, and whether the call's own arguments or the type expected of it hold the family.
+#[test]
+fn a_function_a_witness_states_is_taken_where_a_variable_of_the_scope_stands_beside_the_value() {
+    for (at, family) in [
+        ("Back(Nat, S)", "Back(Nat, Bool)"),
+        ("Fwd(S, Nat)", "Fwd(Bool, Nat)"),
+    ] {
+        let declared = families(&fill!(
+            r#"
+            let lone(@S: Type) -> ${at} => Monad/pure(1);
+            let within(@F: (Type) -> Type, @A: Type, m: F(A), use Monad(F)) -> F(A) => m;
+            let by(@S: Type, m: ${at}) -> ${at} => within(m);
+            let got: ${family} = by(lone());
+            print(Nat/to_str(got.0))
+            "#,
+            at,
+            family
+        ));
+        assert_eq!(run(&declared), b"1", "{family}");
+    }
+
+    let premise = |body: &str| {
+        families(&fill!(
+            r#"
+            let one(
+                @F: (Type, Type) -> Type,
+                @S: Type,
+                use Monad((A: Type) => F(S, A)),
+                m: F(S, Nat),
+            ) -> F(S, Nat) => ${body};
+            print(Nat/to_str(one(@(S: Type, A: Type) => Fwd(S, A), @Bool, fwd()).0))
+            "#,
+            body
+        ))
+    };
+    for (body, printed) in [
+        ("Monad/pure(2)", b"2"),
+        ("Monad/pure(@(A: Type) => F(S, A), 2)", b"2"),
+        ("Monad/bind(m, (n) => Monad/pure(n + 2))", b"3"),
+        ("let n = m!; Monad/pure(n + 3)", b"4"),
+    ] {
+        assert_eq!(run(&premise(body)), printed, "{body}");
+    }
+}
+
+// A premise is matched by what the two types leave one answer for, so one over a family nothing else names gives none of a call's own, and the argument that names another gives it, wherever the `use` slot stands and whichever form the argument has.
+#[test]
+fn an_argument_states_the_function_past_a_premise_over_another_family() {
+    for call in [
+        "before(fwd())",
+        "before(m)",
+        "after(fwd())",
+        "after(match b | true => fwd() | false => fwd() end)",
+    ] {
+        let source = families(&fill!(
+            r#"
+            let before(@F: (Type, Type) -> Type, use Monad((A: Type) => F(Bool, A)), _m: F(Bool, Nat)) -> Nat => 1;
+            let after(@F: (Type, Type) -> Type, _m: F(Bool, Nat), use Monad((A: Type) => F(Bool, A))) -> Nat => 1;
+            let by(
+                @G: (Type, Type) -> Type,
+                b: Bool,
+                m: Fwd(Bool, Nat),
+                use Monad((A: Type) => G(Bool, A)),
+            ) -> Nat => ${call};
+            print(Nat/to_str(by(@(S: Type, A: Type) => Fwd(S, A), true, fwd())))
+            "#,
+            call
+        ));
+
+        assert_eq!(run(&source), b"1", "{call}");
+    }
+}
+
 // A premise answers for a type its function is, so one over the same family that is not the region's is passed over, however near it is written: a declared witness answers past it, and so does a premise farther out. Alone, it answers nothing.
 #[test]
 fn a_premise_that_does_not_fit_the_region_is_passed_over() {

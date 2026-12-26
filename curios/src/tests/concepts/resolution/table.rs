@@ -340,3 +340,47 @@ fn a_method_passed_as_a_value_is_its_field_of_the_witness_its_use_resolves() {
 
     assert_eq!(run(source), b"1, 2, 3");
 }
+
+/// A witness is held to a goal by what the goal's type is, never by how it is written, so one at an operation of its parameters, or at a parameter applied, answers no goal: `Gap(x - y)` leaves the operands several answers, though it is written with two of them. One at a bare parameter answers the same goals.
+#[test]
+fn a_witness_answers_no_goal_that_leaves_its_parameters_open() {
+    let source = |declared: &str, goal: &str| {
+        fill!(
+            r#"
+            use /std/{Nat, List}
+            pub concept Tagged(T: Type): Type { tag: Nat }
+            pub induct Gap: (Nat) -> Type | gap(n: Nat): (n) end
+            pub struct Wrap(T: Type): Type { size: Nat }
+            satisfy ${declared} { tag = 7 }
+            pub let read(x: Nat, y: Nat, xs: List(Nat)) -> Nat => Tagged/tag(@${goal});
+            /std/print(Nat/to_str(read(5, 3, [])))
+            "#,
+            declared,
+            goal,
+        )
+    };
+
+    for (declared, goal) in [
+        ("(@a: Nat, @b: Nat) -> Tagged(Gap(a + b))", "Gap(x + y)"),
+        ("(@a: Nat, @b: Nat) -> Tagged(Gap(a - b))", "Gap(x - y)"),
+        ("(@a: Nat) -> Tagged(Gap(a - 3))", "Gap(x - 3)"),
+        (
+            "(@F: (Type) -> Type, @A: Type) -> Tagged(Wrap(F(A)))",
+            "Wrap(List(Nat))",
+        ),
+    ] {
+        let report = error(&source(declared, goal));
+        assert!(
+            report.contains(&format!("no witness\n│  wanted: `Tagged({goal})`")),
+            "{report}"
+        );
+    }
+    for (declared, goal) in [
+        ("(@n: Nat) -> Tagged(Gap(n))", "Gap(x + y)"),
+        ("(@n: Nat) -> Tagged(Gap(n))", "Gap(x - y)"),
+        ("(@a: Nat) -> Tagged(Gap(a + 3))", "Gap(x + 3)"),
+        ("(@T: Type) -> Tagged(Wrap(T))", "Wrap(List(Nat))"),
+    ] {
+        assert_eq!(run(&source(declared, goal)), b"7", "{declared}");
+    }
+}

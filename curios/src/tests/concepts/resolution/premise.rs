@@ -578,3 +578,70 @@ fn a_premise_holding_a_definition_under_a_list_is_weighed_as_it_reduces() {
         assert_eq!(run(&over(premise, "Option(Option(A))")), b"ok", "{premise}");
     }
 }
+
+/// A premise in scope is matched as a declared witness is, by a comparison that chooses nothing: at `Tagged(Gap(n - 1))` it does not say what `k` is in `Tagged(Gap(k - 1))`, and the call says so. It answers where the call says it, and where the type leaves `k` one answer.
+#[test]
+fn a_premise_in_scope_gives_a_call_no_operand_of_an_operation() {
+    let source = |premise: &str, call: &str| {
+        fill!(
+            r#"
+            use /std/{Nat}
+            pub concept Tagged(T: Type): Type { tag: Nat }
+            pub induct Gap: (Nat) -> Type | gap(n: Nat): (n) end
+            pub let get(@k: Nat, use Tagged(Gap(${premise})), n: Nat) -> Nat =>
+                Tagged/tag(@Gap(${premise})) + n;
+            pub let outer(k: Nat, use Tagged(Gap(${premise}))) -> Nat => ${call};
+            /std/print("ok")
+            "#,
+            premise,
+            call,
+        )
+    };
+
+    let report = error(&source("k - 1", "get(2)"));
+    assert!(
+        report.contains("no witness\n│  wanted: `Tagged(Gap(? - 1))`"),
+        "{report}"
+    );
+    assert_eq!(run(&source("k - 1", "get(@k, 2)")), b"ok");
+    assert_eq!(run(&source("k", "get(2)")), b"ok");
+}
+
+/// A premise over an applied family gives a call no family either: `F(Bool, A)` against `G(Bool, A)` holds at `F := G` and wherever else `F` comes to it, so where nothing but the premise names one the author writes it, and what the premise then has one answer for, it gives: `S` as `Point`, which the lambda reads.
+#[test]
+fn a_premise_in_scope_gives_a_call_no_family_its_arguments_leave_out() {
+    let source = |premise: &str, answer: &str, call: &str| {
+        fill!(
+            r#"
+            use /std/{Nat, Bool}
+            use /std/ops/{Monad}
+            struct Point: pub Type { x: Nat }
+            let inner(@F: (Type, Type) -> Type, use Monad((A: Type) => F(Bool, A))) -> Nat => 1;
+            let each(
+                @F: (Type, Type) -> Type,
+                @S: Type,
+                use Monad((A: Type) => F(S, A)),
+                _k: ({S, Nat}) -> Nat,
+            ) -> F(S, Nat) => Monad/pure(1);
+            let _by(@G: (Type, Type) -> Type, use Monad((A: Type) => ${premise})) -> ${answer} => ${call};
+            /std/print("ok")
+            "#,
+            premise,
+            answer,
+            call,
+        )
+    };
+
+    let report = error(&source("G(Bool, A)", "Nat", "inner()"));
+    assert!(
+        report.contains("no witness\n│  wanted: `Monad((A) => ?(Bool, A))`"),
+        "{report}"
+    );
+    assert_eq!(run(&source("G(Bool, A)", "Nat", "inner(@G)")), b"ok");
+
+    let each = |call| source("G(Point, A)", "G(Point, Nat)", call);
+    let report = error(&each("each((t) => t.0.x)"));
+    assert!(report.contains("no such field"), "{report}");
+    assert_eq!(run(&each("each(@G, (t) => t.0.x)")), b"ok");
+    assert_eq!(run(&each("each((t: {Point, Nat}) => t.0.x)")), b"ok");
+}
