@@ -754,6 +754,42 @@ fn a_concept_holds_no_superclass_its_premise_answers() {
     assert_eq!(run(&beside), b"ok");
 }
 
+// A type asked whether a later premise would let it check is read as any type is, each occurrence of a name in it by itself: an equation of naturals beside one of integers, and a function over any sort at a value beside the same at a proof.
+#[test]
+fn a_type_asked_again_reads_each_occurrence_of_a_name_by_itself() {
+    for held in [
+        "Eq()(x, x), Eq()(x, x)",
+        "Eq()(x, x), Eq()(i, i)",
+        "same(x, x), same(x, x)",
+        "same(x, x), same(p, p)",
+    ] {
+        let told = error(&fill!(
+            r#"
+            use /std/{Nat, Int, Bool, Eq, print}
+            use /std/ops/{Eql}
+            use /std/Bool/{Holds}
+            let same(@A: Sort, _a: A, _b: A) -> Type => Nat;
+            let f(
+                @A: Type,
+                a: A,
+                b: A,
+                x: Nat,
+                i: Int,
+                p: Holds(x == x),
+                h: {${held}, Holds(a == b)},
+                use Eql(A),
+            ) -> Nat => 0;
+            print("ok")
+            "#,
+            held
+        ));
+        assert!(
+            told.contains("premise written after its use") && told.contains("the premise `Eql(A)`"),
+            "{held}: {told}"
+        );
+    }
+}
+
 // An entry reads what stands before it, so a type that needs a dictionary written after it is refused, and is told so where the later premise is the one it needs: a parameter's and a concept's field alike, and through the later premise's own superclass. Written in the other order each is accepted, and where no later premise answers, no witness is what it is told.
 #[test]
 fn a_type_that_needs_a_later_premise_is_told_where_it_stands() {

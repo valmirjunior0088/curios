@@ -165,6 +165,41 @@ fn an_oracle_elaborates_a_term_that_writes_once() {
     assert_eq!(inside.unwrap(), 1);
 }
 
+/// Inside an oracle bracket a term that names no local is elaborated once an occurrence while its answer waits on a metavariable nothing has solved, which each occurrence's own surroundings decide, and once where what its answer holds is solved.
+#[test]
+fn an_oracle_elaborates_a_term_again_where_its_answer_is_open() {
+    let mut context = context();
+    let term = Term::intrinsic(Intrinsic::nat_add(nat(), nat()));
+    let elaborate = |context: &mut Context, solution: Option<Term>, runs: &mut usize| {
+        context
+            .get_or_init_elaborated(&embed(&term), None, |context| {
+                *runs += 1;
+                let hole = context.mint_metavar();
+                context.birth_metavar(hole, Vec::new(), Term::type_ground());
+                if let Some(solution) = solution {
+                    context.solve_metavar(hole, solution);
+                }
+                Ok::<_, ()>((term.clone(), Term::hole(hole)))
+            })
+            .expect("the run succeeds")
+    };
+
+    let runs = context.with_oracle(|context| {
+        let (mut open, mut solved) = (0, 0);
+        let (_, one) = elaborate(context, None, &mut open);
+        let (_, another) = elaborate(context, None, &mut open);
+        assert_ne!(
+            one, another,
+            "each occurrence has a metavariable of its own"
+        );
+        elaborate(context, Some(nat()), &mut solved);
+        elaborate(context, Some(nat()), &mut solved);
+        Ok((open, solved))
+    });
+
+    assert_eq!(runs.unwrap(), (2, 1));
+}
+
 /// Inside an oracle bracket a term that names a local is elaborated once where its answer holds no metavariable, and once an occurrence where it does: a metavariable is born under the binders its run opened, and another occurrence may stand outside one of them. A local given another type empties the table, so what read it at the type it had is asked again.
 #[test]
 fn an_oracle_elaborates_a_term_over_a_local_once_where_its_answer_is_settled() {
