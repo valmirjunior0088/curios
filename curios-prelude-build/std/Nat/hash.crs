@@ -38,10 +38,48 @@ let rest(n: Nat) -> Bytes =>
     end;
 
 -- The encoding in one walk: the rank counted on the way down, the first byte written where the top is left, and the bytes appended on the way back.
+let walk(n: Nat, l: Nat) -> Bytes =>
+    match n < 16
+    | true => first(l, n)
+    | false => 0x[..walk(n / 256, l + 1), Byte/low(n)]
+    end;
+
+-- The low `pow(2, k)` bytes of a number, most significant first: its two halves, each cut off by a shift and written at its width, so the number is written again once a level and not once a byte.
+let wide(n: Nat, k: Nat) -> Bytes =>
+    match k
+    | 0 => 0x[Byte/low(n)]
+    | j + 1 =>
+        let w = Nat/pow(2, j);
+        let high = Nat/shr(n, 8 * w);
+        0x[..wide(high, j), ..wide(n - Nat/shl(high, 8 * w), j)]
+    end;
+
+-- [`walk`] by halves: where a number has bytes past its low `pow(2, j)`, what is past them is written as `walk` would go on to, and they are [`wide`]'s.
+let halved(n: Nat, l: Nat, k: Nat) -> Bytes =>
+    match k
+    | 0 => walk(n, l)
+    | j + 1 =>
+        let w = Nat/pow(2, j);
+        let high = Nat/shr(n, 8 * w);
+        match high == 0
+        | true => halved(n, l, j)
+        | false => 0x[..halved(high, l + w, j), ..wide(n - Nat/shl(high, 8 * w), j)]
+        end
+    end;
+
+-- A level whose width holds a number. Any would do, since [`halved`] is [`walk`] at each.
+let start(n: Nat) -> Nat =>
+    Nat/log2(Nat/bit_length(n) + 1) - 2;
+
+-- [`walk`], which writes what is left of the number again at each byte, and so by halves once it has written eight. A step asks how many are written and never how long the number is, so a short key is compared with small numbers alone.
 let from(n: Nat, l: Nat) -> Bytes =>
     match n < 16
     | true => first(l, n)
-    | false => 0x[..from(n / 256, l + 1), Byte/low(n)]
+    | false =>
+        match l < 8
+        | true => 0x[..from(n / 256, l + 1), Byte/low(n)]
+        | false => halved(n, l, start(n))
+        end
     end;
 
 --- A natural's encoding, in the order of the numbers: a smaller number's is before a larger one's as `Bytes/ord` reads them, and no number's begins another's.
@@ -50,17 +88,197 @@ let from(n: Nat, l: Nat) -> Bytes =>
 pub let hash(n: Nat) -> Bytes =>
     from(n, 0);
 
--- The walk from a count writes the first byte of that count past the number's rank, and then the number's bytes.
-let from_count(
+-- A number with its `w` low bytes taken off, a byte at a time.
+let down(n: Nat, w: Nat) -> Nat =>
+    match w | 0 => n | v + 1 => down(n / 256, v) end;
+
+-- The `w` low bytes of a number, most significant first, a byte at a time.
+let digits(n: Nat, w: Nat) -> Bytes =>
+    match w
+    | 0 => 0x[]
+    | v + 1 => 0x[..digits(n / 256, v), Byte/low(n)]
+    end;
+
+let down_at_most(n: Nat, w: Nat) -> Holds(down(n, w) <= n) =>
+    match w
+    | 0 => Nat/le/refl(n)
+    | v + 1 =>
+        let _ = down_at_most(n / 256, v);
+        let _ = Nat/DivMod/of(n, 256);
+        let at_most: Holds(down(n / 256, v) <= n) = prove();
+        at_most
+    end;
+
+-- A multiple of 256 added to a number goes to its quotient, and leaves its remainder.
+let past(
+    x: Nat,
+    r: Nat,
+) -> {
+    quotient: Eq()(x + r / 256, (256 * x + r) / 256),
+    remainder: Eq()(r % 256, (256 * x + r) % 256)} =>
+    let euclid = Nat/DivMod/of(r, 256);
+    Nat/DivMod/unique(256 * x + r, 256, x + r / 256, r % 256, prove(), euclid.bounded);
+
+-- Past a multiple of the power at `w` bytes, those bytes are the ones of what is added to it, and what is left without them is the multiplier.
+let parts(
+    q: Nat,
+    r: Nat,
+    w: Nat,
+    small: Holds(r < Nat/pow(256, w)),
+) -> {
+    left: Eq()(down(q * Nat/pow(256, w) + r, w), q),
+    low: Eq()(digits(q * Nat/pow(256, w) + r, w), digits(r, w))} =>
+    match w
+    | 0 =>
+        let left: Eq()(q * 1 + r, q) = prove();
+        (left = left, low = Eq/refl())
+    | v + 1 =>
+        let n = 256 * (q * Nat/pow(256, v)) + r;
+        let step = past(q * Nat/pow(256, v), r);
+        let below = Nat/DivMod/div_lt_of_lt_mul(Nat/pow(256, v), r, 256, prove());
+        let inner = parts(q, r / 256, v, below);
+        let last: Eq()(Byte/low(n), Byte/low(r)) =
+            Byte/to_nat_inj(Byte/low(n), Byte/low(r), Eq/sym(step.remainder));
+        (
+            left = Eq/trans(Eq/cong((z: Nat) => down(z, v), Eq/sym(step.quotient)), inner.left),
+            low =
+                Eq/cong2(
+                    (z: Bytes, b: Byte) => 0x[..z, b],
+                    Eq/trans(Eq/cong((z: Nat) => digits(z, v), Eq/sym(step.quotient)), inner.low),
+                    last))
+    end;
+
+-- The low `a + b` bytes are the `b` past the first `a`, and those.
+let digits_join(
+    n: Nat,
+    a: Nat,
+    b: Nat,
+) -> Eq()(digits(n, a + b), 0x[..digits(down(n, a), b), ..digits(n, a)]) =>
+    match a
+    | 0 => Eq/sym(Bytes/concat/empty_r(digits(n, b)))
+    | c + 1 =>
+        Eq/trans(
+            Eq/cong((z: Bytes) => 0x[..z, Byte/low(n)], digits_join(n / 256, c, b)),
+            Bytes/concat/assoc(digits(down(n / 256, c), b), digits(n / 256, c), 0x[Byte/low(n)]))
+    end;
+
+-- A shift takes off the bytes that are taken off one at a time, and what it leaves below it holds the same ones.
+let cut(
+    n: Nat,
+    w: Nat,
+) -> {
+    left: Eq()(down(n, w), Nat/shr(n, 8 * w)),
+    low: Eq()(digits(n, w), digits(n - Nat/shl(Nat/shr(n, 8 * w), 8 * w), w))} =>
+    let high = Nat/shr(n, 8 * w);
+    let under = n - Nat/shl(high, 8 * w);
+    let _ = Nat/shr/bounds(n, 8 * w);
+    let small: Holds(under < Nat/pow(2, 8 * w)) = prove();
+    let joined: Eq()(high * Nat/pow(2, 8 * w) + under, n) = prove();
+    let scale: Eq()(Nat/pow(2, 8 * w), Nat/pow(256, w)) = Eq/sym(Nat/pow/of_pow(2, 8, w));
+    let rejoined: Eq()(high * Nat/pow(256, w) + under, n) =
+        Eq/subst((p: Nat) => Eq()(high * p + under, n), scale, joined);
+    let taken = parts(high, under, w, Eq/subst((p: Nat) => Holds(under < p), scale, small));
+    (
+        left = Eq/subst((z: Nat) => Eq()(down(z, w), high), rejoined, taken.left),
+        low = Eq/subst((z: Nat) => Eq()(digits(z, w), digits(under, w)), rejoined, taken.low));
+
+let wide_digits(n: Nat, k: Nat) -> Eq()(wide(n, k), digits(n, Nat/pow(2, k))) =>
+    match k
+    | 0 => Eq/refl()
+    | j + 1 =>
+        let w = Nat/pow(2, j);
+        let high = Nat/shr(n, 8 * w);
+        let taken = cut(n, w);
+        Eq/trans(
+            Eq/cong2(
+                (a: Bytes, b: Bytes) => 0x[..a, ..b],
+                Eq/trans(
+                    wide_digits(high, j),
+                    Eq/cong((z: Nat) => digits(z, w), Eq/sym(taken.left))),
+                Eq/trans(wide_digits(n - Nat/shl(high, 8 * w), j), Eq/sym(taken.low))),
+            Eq/sym(digits_join(n, w, w)))
+    end;
+
+-- A number that reaches past its low `w` bytes has them written last, whatever is written of the rest.
+let walked(
     n: Nat,
     l: Nat,
-) -> Eq()(from(n, l), 0x[..first(l + rank(n), top(n), @top_below(n)), ..rest(n)]) =>
+    w: Nat,
+    reaches: Holds(0 < down(n, w)),
+) -> Eq()(walk(n, l), 0x[..walk(down(n, w), l + w), ..digits(n, w)]) =>
+    match w
+    | 0 => Eq/sym(Bytes/concat/empty_r(walk(n, l)))
+    | v + 1 =>
+        let inner: Holds(0 < down(n / 256, v)) = reaches;
+        let _ = down_at_most(n / 256, v);
+        let _ = Nat/DivMod/of(n, 256);
+        match n < 16
+        | true => match prove(@False) end
+        | false =>
+            Eq/trans(
+                Eq/cong((z: Bytes) => 0x[..z, Byte/low(n)], walked(n / 256, l + 1, v, inner)),
+                Bytes/concat/assoc(
+                    walk(down(n / 256, v), l + 1 + v),
+                    digits(n / 256, v),
+                    0x[Byte/low(n)]))
+        end
+    end;
+
+let halved_walks(n: Nat, l: Nat, k: Nat) -> Eq()(halved(n, l, k), walk(n, l)) =>
+    match k
+    | 0 => Eq/refl()
+    | j + 1 =>
+        let w = Nat/pow(2, j);
+        let high = Nat/shr(n, 8 * w);
+        let taken = cut(n, w);
+        match high == 0
+        | true => halved_walks(n, l, j)
+        | false =>
+            let positive: Holds(0 < high) = prove();
+            let reaches: Holds(0 < down(n, w)) =
+                Eq/subst((z: Nat) => Holds(0 < z), Eq/sym(taken.left), positive);
+            Eq/trans(
+                Eq/cong2(
+                    (a: Bytes, b: Bytes) => 0x[..a, ..b],
+                    Eq/trans(
+                        halved_walks(high, l + w, j),
+                        Eq/cong((z: Nat) => walk(z, l + w), Eq/sym(taken.left))),
+                    Eq/trans(wide_digits(n - Nat/shl(high, 8 * w), j), Eq/sym(taken.low))),
+                Eq/sym(walked(n, l, w, reaches)))
+        end
+    end;
+
+-- However it is written, an encoding is what the walk writes.
+let as_walked(n: Nat, l: Nat) -> Eq()(from(n, l), walk(n, l)) =>
+    Nat/descend(
+        (m: Nat) => m,
+        (m) => (l: Nat) -> Eq()(from(m, l), walk(m, l)),
+        (m, ih) =>
+            (l) =>
+                match m < 16
+                | true => Eq/refl()
+                | false =>
+                    match l < 8
+                    | true =>
+                        let _ = Nat/DivMod/of(m, 256);
+                        Eq/cong((z: Bytes) => 0x[..z, Byte/low(m)], ih(m / 256, prove())(l + 1))
+                    | false => halved_walks(m, l, start(m))
+                    end
+                end,
+        n)(
+        l);
+
+-- The walk from a count writes the first byte of that count past the number's rank, and then the number's bytes.
+let walk_count(
+    n: Nat,
+    l: Nat,
+) -> Eq()(walk(n, l), 0x[..first(l + rank(n), top(n), @top_below(n)), ..rest(n)]) =>
     Nat/descend(
         (m: Nat) => m,
         (m) =>
             (
                 l: Nat,
-            ) -> Eq()(from(m, l), 0x[..first(l + rank(m), top(m), @top_below(m)), ..rest(m)]),
+            ) -> Eq()(walk(m, l), 0x[..first(l + rank(m), top(m), @top_below(m)), ..rest(m)]),
         (m, ih) =>
             (l) =>
                 match m < 16
@@ -76,6 +294,10 @@ let from_count(
                 end,
         n)(
         l);
+
+-- An encoding is its first byte and then its bytes.
+let encoded(n: Nat) -> Eq()(hash(n), 0x[..first(rank(n), top(n), @top_below(n)), ..rest(n)]) =>
+    Eq/trans(as_walked(n, 0), walk_count(n, 0));
 
 -- A smaller number has no more bytes.
 let rank_mono(a: Nat, b: Nat, le: Holds(a <= b)) -> Holds(rank(a) <= rank(b)) =>
@@ -361,11 +583,11 @@ let split(
 ) -> Holds(Bytes/ord/below(hash(a), hash(b))) =>
     Eq/subst(
         (z: Bytes) => Holds(Bytes/ord/below(z, hash(b))),
-        Eq/sym(from_count(a, 0)),
+        Eq/sym(encoded(a)),
         Eq/subst(
             (z: Bytes) =>
                 Holds(Bytes/ord/below(0x[..first(rank(a), top(a), @top_below(a)), ..rest(a)], z)),
-            Eq/sym(from_count(b, 0)),
+            Eq/sym(encoded(b)),
             parted));
 
 --- `a < b` gives `a`'s encoding below `b`'s at a byte: by their first bytes where the ranks or the tops differ, and by the bytes after them where both agree.
@@ -422,7 +644,7 @@ pub let leads(n: Nat) -> Holds(Bytes/ord/below(0x[0x7F], hash(n))) =>
     let fits: Holds(top(n) < 16) = top_below(n);
     Eq/subst(
         (z: Bytes) => Holds(Bytes/ord/below(0x[0x7F], z)),
-        Eq/sym(from_count(n, 0)),
+        Eq/sym(encoded(n)),
         match rank(n) < 7
         | true =>
             Bytes/ord/below/of_heads(
