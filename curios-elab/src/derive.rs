@@ -886,6 +886,8 @@ fn joined(
 /// **Over the order and the encoding a derivation writes, or refused.** The law sets the derived `Ord`'s comparison against the derived `Hash`'s encodings, so where the `Ord` or the `Hash` the key's superclasses resolve to computes otherwise ([`departing`]) no proof is written and the derivation refuses, naming it.
 ///
 /// **A struct, and a constructor against itself, a payload at a time from the last back** ([`Pieces::in_order`]). **Two constructors apart are closed by reduction**: there each comparison is its two constructors' positions', literals by then, and so is each encoding's first byte, so the law is `Eq/refl()`. That is an arm a pair of constructors, as the derived `Ord`'s laws over two values take.
+///
+/// **Where no constructor holds a value there is no arm for a pair** ([`positioned`]): an encoding is then its constructor's position's and nothing after it, so the law is `Nat`'s own at the two positions.
 fn key_body(
     context: &mut Context,
     site: &Site<'_>,
@@ -908,13 +910,16 @@ fn key_body(
             let sides: [Side<'_>; 2] = [&projected(&left, name), &projected(&right, name)];
             Pieces::new(ord, &parts).in_order(context, site, (row, hash), sides)?
         }
-        Subject::Induct { name, decl, params } => paired(
-            context,
-            site,
-            (name, decl, params.as_slice()),
-            (row, ord, hash),
-            [&left, &right],
-        )?,
+        Subject::Induct { name, decl, params } => {
+            let family = (name, decl, params.as_slice());
+            let sides = [&left, &right];
+            // One constructor has no position written ahead of its payloads.
+            let several = decl.constructors().len() > 1;
+            match several && !holds_a_value(context, site, family, &left)? {
+                true => positioned(context, site, family, (row, ord, hash), sides)?,
+                false => paired(context, site, family, (row, ord, hash), sides)?,
+            }
+        }
     };
 
     let mono = Lowered::func(
@@ -922,6 +927,87 @@ fn key_body(
         proof,
     );
     Ok(site.at(dictionary(context, site, [mono])))
+}
+
+/// `mono` over an inductive of several constructors, none of which holds a value: `Nat`'s own `mono` at the two positions, carried to the encodings.
+///
+/// `((i, j, s, u, p: Eq()(Nat/hash(i), s), q: Eq()(Nat/hash(j), u)) => match p | refl() => match q | refl() => match Ord/ord(i, j) | … end end end)(…)`, applied to the values' positions, to their encodings and to a proof that each encoding is its position's, which is an arm a constructor of `Eq/refl()`. The three answers are matched since `by_tag` answers `eq` past a tie and `Ord/ord` answers the tie itself. The encodings are variables there, since a match on an equation of two stuck terms solves neither.
+fn positioned(
+    context: &mut Context,
+    site: &Site<'_>,
+    family: Family<'_>,
+    (key, ord, hash): (KeyDerivation, OrdDerivation, HashDerivation),
+    values: [&Free; 2],
+) -> Result<Lowered, Error> {
+    let read = |context: &mut Context, field: ConceptField, args: Vec<Lowered>| {
+        let role = WitnessRole::Superclass(Global::Authored(field.concept.qualifier()));
+        key_read(
+            context,
+            site,
+            field,
+            &wanted_by(key.mono.concept, role),
+            args,
+        )
+    };
+    let equality = context.syntax().equality;
+    let equal = |this: Lowered, that: Lowered| {
+        site.at(Lowered::apply(syn_call(equality.family, []), [this, that]))
+    };
+    let [i, j, s, u, p, q] = [(); 6].map(|()| context.fresh(None));
+    let positions = || [&i, &j].map(Lowered::free_var);
+
+    let [left, right] = positions();
+    let ordered = site.at(syn_call(
+        ord.by_tag,
+        [left, right, site.at(syn_call(ord.eq, []))],
+    ));
+    let encoded = read(context, ord.ord, [&s, &u].map(Lowered::free_var).to_vec())?;
+    let mut answers = Vec::new();
+    for answer in [ord.lt, ord.eq, ord.gt] {
+        let law = read(context, key.mono, positions().to_vec())?;
+        answers.push((Atom::from(answer.qualifier().last()), Vec::new(), law));
+    }
+    let answered = site.at(Lowered::induct_match_marked(
+        Global::Authored(ord.lt.qualifier().without_last()),
+        read(context, ord.ord, positions().to_vec())?,
+        goal(context),
+        answers,
+        None,
+    ));
+    let proof = matched(
+        context,
+        site,
+        [&p, &q].map(Lowered::free_var).to_vec(),
+        answered,
+    );
+
+    let number = || Lowered::intrinsic(Intrinsic::NatType);
+    let bytes = || Lowered::intrinsic(Intrinsic::BytesType);
+    let position = |of: &Free| site.at(syn_call(hash.position, [Lowered::free_var(of)]));
+    let binders = [
+        (i, number()),
+        (j, number()),
+        (s, bytes()),
+        (u, bytes()),
+        (p, equal(position(&i), Lowered::free_var(&s))),
+        (q, equal(position(&j), Lowered::free_var(&u))),
+    ];
+    let law = Lowered::func(binders, Lowered::ascribed(proof, equal(ordered, encoded)));
+
+    let mut arguments = Vec::new();
+    for value in values {
+        arguments.push(ordinal(context, site, family, value));
+    }
+    for value in values {
+        arguments.push(read(context, hash.hash, vec![Lowered::free_var(value)])?);
+    }
+    for value in values {
+        arguments.push(by_constructor(context, site, family, value, |_| {
+            site.at(syn_call(equality.refl, []))
+        }));
+    }
+
+    Ok(site.at(Lowered::apply(law, arguments)))
 }
 
 /// `mono` over an inductive: a match on each value, a constructor's arm against itself the law over its payloads ([`Pieces::in_order`]) and against any other `Eq/refl()`.
@@ -2207,20 +2293,23 @@ fn order(
 }
 
 /// `value`'s constructor as its declaration position, one arm per constructor: the ordinal `by_tag` orders on, and the thing a constant default has no way to carry.
-fn ordinal(
+fn ordinal(context: &mut Context, site: &Site<'_>, family: Family<'_>, value: &Free) -> Lowered {
+    by_constructor(context, site, family, value, |index| {
+        Lowered::num_lit(Numeral::Natural(Natural::from(index)))
+    })
+}
+
+/// A match on `value` with an arm a constructor, each at what `at` writes of its declaration position, no payload read.
+fn by_constructor(
     context: &mut Context,
     site: &Site<'_>,
     (name, decl, params): Family<'_>,
     value: &Free,
+    at: impl Fn(usize) -> Lowered,
 ) -> Lowered {
     let mut arms = Vec::new();
     for (index, (tag, signature)) in decl.constructors().iter().enumerate() {
-        let constructor = Constructor {
-            owner: name,
-            tag: tag.as_str(),
-            signature,
-            params,
-        };
+        let constructor = constructor_of((name, decl, params), tag, signature);
         let binders = constructor.binders(context);
         arms.push((
             tag.clone(),
@@ -2229,7 +2318,7 @@ fn ordinal(
                 .into_iter()
                 .zip(binders)
                 .collect::<Vec<_>>(),
-            Lowered::num_lit(Numeral::Natural(Natural::from(index))),
+            at(index),
         ));
     }
 

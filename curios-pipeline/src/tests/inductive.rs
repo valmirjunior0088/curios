@@ -2,7 +2,8 @@
 
 use {
     super::test_support::*,
-    curios_core::{Bound, Enter, Match, Subterm, Term},
+    curios_common::fill,
+    curios_core::{Bound, Cases, Enter, Match, Subterm, Term},
     curios_surface::Entrypoint,
 };
 
@@ -692,5 +693,73 @@ satisfy Ord/Lawful(Side) { .. }
 "#
         ),
         0
+    );
+}
+
+/// How many arms the matches on an inductive value hold in the declarations of `source`, in their types, their values and the goals of their matches.
+fn arms_on_an_inductive(source: &str) -> usize {
+    let unit = unit_of(source);
+    let mut found = 0;
+    for item in &unit.core().items {
+        item.each_term(|term| {
+            term.walk(
+                &mut found,
+                |found, term| {
+                    if let Subterm::Match(Match {
+                        cases: Cases::Induct { cases, .. },
+                        ..
+                    }) = &**term
+                    {
+                        *found += cases.len();
+                    }
+                    Enter::Descend
+                },
+                |_, _, _| (),
+            );
+        });
+    }
+
+    found
+}
+
+/// An enumeration's key is proved through its cases' positions, so its law holds an arm for each case and none for a pair of them: twice the cases add about twice the arms, where an arm a pair adds near four times.
+#[test]
+fn a_derived_key_of_an_enumeration_holds_no_arm_for_a_pair_of_cases() {
+    let arms = |cases: usize| {
+        let cases = (0..cases)
+            .map(|case| fill!("| k${case}()", case))
+            .collect::<Vec<_>>()
+            .join("\n");
+        let ordered = fill!(
+            r#"
+use /std/{Hash}
+use /std/ops/{Eql, Cmp, Ord}
+
+pub induct Case: pub Type
+${cases}
+end
+
+satisfy Eql(Case) { .. }
+
+satisfy Eql/Lawful(Case) { .. }
+
+satisfy Cmp(Case) { .. }
+satisfy Ord(Case) { .. }
+
+satisfy Ord/Lawful(Case) { .. }
+
+satisfy Hash(Case) { .. }
+"#,
+            cases
+        );
+        let keyed = fill!("${ordered}\nsatisfy Hash/Key(Case) { .. }\n", ordered);
+
+        arms_on_an_inductive(&keyed) - arms_on_an_inductive(&ordered)
+    };
+    let (fewer, more) = (arms(6), arms(12));
+
+    assert!(
+        0 < fewer && 2 * more < 5 * fewer,
+        "{more} arms for twelve cases and {fewer} for six"
     );
 }

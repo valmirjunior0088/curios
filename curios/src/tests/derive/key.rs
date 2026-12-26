@@ -55,6 +55,36 @@ fn an_inductive_derives_its_key_its_constructors_first_and_then_their_payloads()
     assert_eq!(run(source), b"1 2 3 4 5");
 }
 
+/// An enumeration's key orders its cases by their declaration, past the sixteenth as before it, where a position's encoding takes a second byte.
+#[test]
+fn an_enumeration_derives_its_key_and_a_map_walks_its_cases_in_their_order() {
+    let cases = (0..20)
+        .map(|case| fill!("k${case}()", case))
+        .collect::<Vec<_>>();
+    let entries = [19, 3, 16, 0, 15, 17]
+        .map(|case| fill!("(Case/k${case}(), \"${case}\")", case))
+        .join(", ");
+    let source = fill!(
+        r#"
+        use /std/{Nat, Str, Hash, Map, print}
+        use /std/ops/{Cmp, Eql, Ord}
+        induct Case: pub Type | ${cases} end
+        satisfy Eql(Case) { .. }
+        satisfy Eql/Lawful(Case) { .. }
+        satisfy Cmp(Case) { .. }
+        satisfy Ord(Case) { .. }
+        satisfy Ord/Lawful(Case) { .. }
+        satisfy Hash(Case) { .. }
+        satisfy Hash/Key(Case) { .. }
+        print(Str/join(Map/values(Map/of_list([${entries}])), " "))
+        "#,
+        cases = cases.join(" | "),
+        entries
+    );
+
+    assert_eq!(run(&source), b"0 3 15 16 17 19");
+}
+
 /// A key under a premise asks its payload's key of the telescope, and its order and encoding resolve through that premise's edges.
 #[test]
 fn a_key_derives_under_a_premise_on_its_payloads_type() {
