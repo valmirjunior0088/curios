@@ -515,13 +515,7 @@ fn order_laws_beside_a_written_comparison_that_computes_otherwise_are_refused_na
             satisfy Eql/Lawful(Two) { .. }
             let rank(x: Two) -> Nat => match x | low() => 0 | high() => 1 end;
             let written(x: Two, y: Two) -> Ordering =>
-                Ordering/then(
-                    Nat/ord(rank(x), rank(y)),
-                    match x
-                    | low() => match y | low() => Ordering/eq() | _ => Ordering/eq() end
-                    | high() => match y | high() => Ordering/eq() | _ => Ordering/eq() end
-                    end,
-                );
+                Ordering/then(Nat/ord(rank(x), rank(y)), Ordering/eq());
             satisfy Cmp(Two) {
                 lt(x, y) => ${lt},
                 le(x, y) => ${le},

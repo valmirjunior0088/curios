@@ -16,9 +16,9 @@
 //!
 //! **The `Cmp` body.** `lt` and `le` are `Ordering/is_lt` and `is_le` of what the key's own `Ord` answers, its witness resolved as one left out of a call is. That `Ord` holds this `Cmp` as its superclass, so each needs the other and the two are declared as one group, whether or not the type recurses.
 //!
-//! **The `Ord` body.** The constructors decide before the payloads do, which that shape cannot express: its inner default is one *constant* for every mismatched tag, and a mismatched pair orders by which constructor is which. So `ord` matches each argument once for its constructor's declaration position and hands both ordinals, with the lockstep comparison, to `/std/ops/Ord`'s `by_tag` — which answers the tag order unless they agree and the comparison otherwise. The lockstep half is then `compare`'s shape exactly, `Ordering/eq` filling a default the tag decision has already made unreachable, and the payload answers are taken in turn, first difference wins, each past the first computed only where the ones before it are `eq` ([`Pieces::folded`]). A proof contributes no piece, which is answering `eq`. Linear in the constructor count; an arm per pair would be quadratic. The concept's superclass slots are left unfilled, so the key's `Eql` and its `Cmp` are resolved as they would be for a written literal that omitted them.
+//! **The `Ord` body.** The constructors decide before the payloads do, which that shape cannot express: its inner default is one *constant* for every mismatched tag, and a mismatched pair orders by which constructor is which. So `ord` matches each argument once for its constructor's declaration position and hands both ordinals, with the lockstep comparison, to `/std/ops/Ord`'s `by_tag` — which answers the tag order unless they agree and the comparison otherwise. The lockstep half is then `compare`'s shape over the constructors that hold a value, `Ordering/eq` answering for the rest and filling a default the tag decision has already made unreachable, and it is `Ordering/eq` itself where none holds one ([`lockstep`]); the payload answers are taken in turn, first difference wins, each past the first computed only where the ones before it are `eq` ([`Pieces::folded`]). A proof contributes no piece, which is answering `eq`. Linear in the constructor count; an arm per pair would be quadratic. The concept's superclass slots are left unfilled, so the key's `Eql` and its `Cmp` are resolved as they would be for a written literal that omitted them.
 //!
-//! **The `Ord/Lawful` body.** The five laws of the `Ord` the key resolves and of the `Cmp` beneath it, either of which may be written by hand, so its `ord` is first held to the comparison a derived `Ord` writes, its `lt` and `le` to `Ordering/is_lt` and `is_le` of that comparison, which a derived `Cmp` reads, and one conversion is certain computes otherwise is refused by name ([`departing_order`]). The two laws that tie `<` and `<=` to `ord` are then `Eq/refl()`. The three laws of the order are proved of the comparison built again, each payload's part through the `Ord/Lawful` of its type: each answer is stepped after the ones before it, the step converting with `Ordering/then`, whose laws carry `flips` ([`flipped_with_operands`]) and the chaining `trans` closes on ([`carried_across`]) from one payload to the next, and whose two answers are `eq` where it is, which gives each payload's equation ([`equal_where_tied`]). An inductive goes through `by_tag`'s laws, which ask for the payloads' part where the two positions are one: under that equation the proof matches every value at one constructor, and two values at two constructors are closed by the equation itself ([`facing`]), so a law over three values is quadratic in the constructor count where an arm a triple would be cubic.
+//! **The `Ord/Lawful` body.** The five laws of the `Ord` the key resolves and of the `Cmp` beneath it, either of which may be written by hand, so its `ord` is first held to the comparison a derived `Ord` writes, its `lt` and `le` to `Ordering/is_lt` and `is_le` of that comparison, which a derived `Cmp` reads, and one conversion is certain computes otherwise is refused by name ([`departing_order`]). The two laws that tie `<` and `<=` to `ord` are then `Eq/refl()`. The three laws of the order are proved of the comparison built again, each payload's part through the `Ord/Lawful` of its type: each answer is stepped after the ones before it, the step converting with `Ordering/then`, whose laws carry `flips` ([`flipped_with_operands`]) and the chaining `trans` closes on ([`carried_across`]) from one payload to the next, and whose two answers are `eq` where it is, which gives each payload's equation ([`equal_where_tied`]). An inductive goes through `by_tag`'s laws, which ask for the payloads' part where the two positions are one: under that equation the proof matches every value at one constructor, and two values at two constructors are closed by the equation itself ([`facing`]), so a law over three values has an arm a pair of constructors where it would have one a triple. Where no constructor holds a value, `flips` and `trans` match nothing ([`holds_a_value`]).
 
 use {
     super::{
@@ -2244,6 +2244,8 @@ fn ordinal(
 }
 
 /// The comparison of two values at one constructor: the payloads' answers folded, read where both are matched at it, and `Ordering/eq` anywhere else, which `by_tag` consults only where the ordinals already agreed.
+///
+/// **Only a constructor that holds a value has an arm.** Two values at any other are `eq` with nothing read, which the default answers for them all; and where no constructor holds one the comparison is `eq` itself, since a match with a default alone would stand until its value is known.
 fn lockstep(
     context: &mut Context,
     site: &Site<'_>,
@@ -2267,7 +2269,11 @@ fn lockstep(
             &|position| Lowered::free_var(&lefts[position]),
             &|position| Lowered::free_var(&rights[position]),
         ];
-        let compared = Pieces::new(row, &parts).compared(context, site, sides)?;
+        let pieces = Pieces::new(row, &parts);
+        if pieces.values.is_empty() {
+            continue;
+        }
+        let compared = pieces.compared(context, site, sides)?;
         let plicities = constructor.plicities();
 
         // The default is unreachable — `by_tag` consults this term only where the ordinals already agreed, so the right is at the same constructor — but a one-arm match still owes one.
@@ -2296,14 +2302,42 @@ fn lockstep(
         ));
     }
 
+    if arms.is_empty() {
+        return Ok(site.at(syn_call(row.eq, [])));
+    }
+
+    // Every constructor has its arm where each holds a value, and a default would then be reached by none.
+    let default = (arms.len() < decl.constructors().len()).then(|| site.at(syn_call(row.eq, [])));
     let goal = goal(context);
     Ok(site.at(Lowered::induct_match_marked(
         *name,
         Lowered::free_var(left),
         goal,
         arms,
-        None,
+        default,
     )))
+}
+
+/// Whether some constructor holds a value, which the comparison reads. Where none does, two values at one constructor are `eq` ([`lockstep`]), so `flips` and `trans` ask nothing of the payloads and match neither value.
+fn holds_a_value(
+    context: &mut Context,
+    site: &Site<'_>,
+    (name, decl, params): Family<'_>,
+    value: &Free,
+) -> Result<bool, Error> {
+    for (tag, signature) in decl.constructors() {
+        let constructor = constructor_of((name, decl, params), tag, signature);
+        let binders = constructor.binders(context);
+        let parts = constructor.parts(context, site, &binders, value)?;
+        if parts
+            .iter()
+            .any(|classified| matches!(classified.part, Part::Value { .. }))
+        {
+            return Ok(true);
+        }
+    }
+
+    Ok(false)
 }
 
 /// The constructor `tag` of an inductive, at the key's parameters.
@@ -2396,7 +2430,7 @@ fn facing<const N: usize>(
 
 /// `flips`: that `ord` answers the flipped answer with its operands swapped, as a function of the two.
 ///
-/// A struct's is its fields' ([`Pieces::flipped`]). An inductive's is `by_tag`'s law at the two positions, handed the payloads' part where the positions are one ([`facing`]).
+/// A struct's is its fields' ([`Pieces::flipped`]). An inductive's is `by_tag`'s law at the two positions, handed the payloads' part where the positions are one ([`facing`]), which is `Eq/refl()` where no constructor holds a value ([`holds_a_value`]).
 fn flipped_with_operands(
     context: &mut Context,
     site: &Site<'_>,
@@ -2415,14 +2449,17 @@ fn flipped_with_operands(
         Subject::Induct { name, decl, params } => {
             let family = (name, decl, params.as_slice());
             let tie = context.fresh(None);
-            let payloads = facing(
-                context,
-                site,
-                family,
-                row,
-                ([&left, &right], &[&tie]),
-                &mut |context, pieces, sides| pieces.flipped(context, site, sides),
-            )?;
+            let payloads = match holds_a_value(context, site, family, &left)? {
+                true => facing(
+                    context,
+                    site,
+                    family,
+                    row,
+                    ([&left, &right], &[&tie]),
+                    &mut |context, pieces, sides| pieces.flipped(context, site, sides),
+                )?,
+                false => reflexive(context, site),
+            };
             let tied = Lowered::func([(tie, Lowered::hole(context.mint_metavar()))], payloads);
             site.at(syn_call(row.laws.by_tag_flips, [tied]))
         }
@@ -2436,7 +2473,7 @@ fn flipped_with_operands(
 
 /// `trans`: that `ord` as a relation carries across a middle value, as a function of the three and of the two bounds.
 ///
-/// The three answers chain ([`Pieces::chained`]), a struct's through its fields and an inductive's through `by_tag`'s law at the three positions, handed the payloads' part where the positions are one ([`facing`]); and the third of three answers that chain is `lt` or `eq` where the first two are. The three comparisons that law is over are built again and written, as a step's answers are.
+/// The three answers chain ([`Pieces::chained`]), a struct's through its fields and an inductive's through `by_tag`'s law at the three positions, handed the payloads' part where the positions are one ([`facing`]), which is `True/qed()` where no constructor holds a value ([`holds_a_value`]); and the third of three answers that chain is `lt` or `eq` where the first two are. The three comparisons that law is over are built again and written, as a step's answers are.
 fn carried_across(
     context: &mut Context,
     site: &Site<'_>,
@@ -2462,14 +2499,17 @@ fn carried_across(
         Subject::Induct { name, decl, params } => {
             let family = (name, decl, params.as_slice());
             let ties = [context.fresh(None), context.fresh(None)];
-            let payloads = facing(
-                context,
-                site,
-                family,
-                row,
-                ([&first, &middle, &last], &[&ties[0], &ties[1]]),
-                &mut |context, pieces, sides| pieces.chained(context, site, sides),
-            )?;
+            let payloads = match holds_a_value(context, site, family, &first)? {
+                true => facing(
+                    context,
+                    site,
+                    family,
+                    row,
+                    ([&first, &middle, &last], &[&ties[0], &ties[1]]),
+                    &mut |context, pieces, sides| pieces.chained(context, site, sides),
+                )?,
+                false => site.at(syn_call(context.syntax().proof.true_qed, [])),
+            };
             let tied = Lowered::func(
                 ties.map(|tie| (tie, Lowered::hole(context.mint_metavar()))),
                 payloads,
