@@ -379,6 +379,16 @@ pub fn stuck_on_metavar(context: &Context, reduced: &Term) -> bool {
     waits_on_unsolved_metavar(context, reduced, MatchWaits::OnItsHead)
 }
 
+/// Whether `type_` is stuck ([`stuck_on_metavar`]) on a goal the declaration wrote, so that what it comes to is its author's to say yet.
+pub fn stuck_on_goal(context: &mut Context, type_: &Term) -> Result<bool, Error> {
+    let reduced = reduce_with(context, type_)?;
+
+    Ok(stuck_on_metavar(context, &reduced)
+        && reduced.metavars().iter().any(|id| {
+            context.goal_extent(*id).is_some() && context.metavar_solution(*id).is_none()
+        }))
+}
+
 /// Where a stuck `match` waits on a metavariable, as the question asked of it reads one.
 #[derive(Clone, Copy)]
 pub enum MatchWaits {

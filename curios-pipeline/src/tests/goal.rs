@@ -592,7 +592,7 @@ fn told_of(items: &str) -> Vec<String> {
     }
 }
 
-/// A type is asked for its goals before anything closes it, so each goal is told whatever a pass that closes one would make of it: one that speaks of the type it stands in, one in the indices of a later member, which names every binder in scope, and each goal of a record or a concept, not the first alone.
+/// A type is asked for its goals before anything closes it, so each goal is told whatever a pass that closes one would make of it: one that speaks of the type it stands in, one in the indices of a later member, which names every binder in scope, each goal of a record or a concept, not the first alone, and one that stands for a superclass.
 #[test]
 fn a_type_is_asked_for_its_goals_before_it_closes() {
     let offered = |report: &str, fit: &str| report.contains(&format!("? \u{2248} {fit}"));
@@ -609,6 +609,13 @@ fn a_type_is_asked_for_its_goals_before_it_closes() {
         let told = told_of(later);
         assert_eq!(told.len(), 1, "{later}: {told:?}");
     }
+
+    let superclass = told_of("concept C(A: Type): Type { use ?, op(A) -> A }");
+    assert_eq!(superclass.len(), 1, "{superclass:?}");
+    assert!(
+        superclass[0].contains("A : Type") && !superclass[0].contains("as a superclass"),
+        "{superclass:?}"
+    );
 
     for each in [
         "induct Twice: Type | twice(n: Nat, p: Eq()(n, ?), q: Eq()(?, n)) end",

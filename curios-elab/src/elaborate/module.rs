@@ -27,8 +27,9 @@ use {
         group_levels, hold_prop, hold_variances, member_variances, parameter_field,
         premise_answering, record_definition_totalities, record_superclasses, record_variances,
         reduce_with, register_witness, report_goals, result_sort_only_metas, sort_family_levels,
-        state_proof_binders, superclass_targets, test_program_tail, validate_entry_universes,
-        validate_universes, zonk, zonk_arity, zonk_entry, zonk_published, zonk_solved_term_metas,
+        state_proof_binders, stuck_on_goal, superclass_targets, test_program_tail,
+        validate_entry_universes, validate_universes, zonk, zonk_arity, zonk_entry, zonk_published,
+        zonk_solved_term_metas,
     },
     curios_analysis::{definition_applications, group_applications, group_totality},
     curios_common::{Candidates, Mount, Plicity, Qualifier, grown, recurse},
@@ -369,11 +370,13 @@ fn elaborate_record(
             // What each superclass edge of a concept reaches, read while the parameters its type may name are in scope.
             let supers = match context.concept(name).is_some() {
                 true => {
-                    let edges = fields
-                        .iter()
-                        .filter(|(mark, ..)| *mark == Plicity::Witness)
-                        .map(|(_, _, ty)| ty.clone())
-                        .collect::<Vec<_>>();
+                    let mut edges = Vec::new();
+                    for (mark, _, ty) in &fields {
+                        // An edge that is a goal reaches no concept until it is filled, and a concept that holds one is held for it before anything reads its edges.
+                        if *mark == Plicity::Witness && !stuck_on_goal(context, ty)? {
+                            edges.push(ty.clone());
+                        }
+                    }
                     let supers = superclass_targets(context, name, &edges)?;
                     // A dictionary the concept takes is the one its laws are about, so no edge holds another copy of it.
                     let premises = params
