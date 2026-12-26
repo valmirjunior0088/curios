@@ -47,6 +47,18 @@ fn a_declaration_skipped_with_a_broken_one_is_not_told_missing() {
     told_beside("`y` is not in scope", &below("", "y"));
 }
 
+/// A `let` with two words where its name stands may declare either, so a use of the second is no mistake of its own.
+#[test]
+fn a_name_written_past_another_is_not_told_missing() {
+    let named = |signature: &str| {
+        format!("use /std/{{Nat}}\npub let {signature};\npub let c: Nat = b;\n\n/std/print(\"\")\n")
+    };
+
+    told_alone(1, &named("mut b: Nat = 1"));
+    told_alone(1, &named("b Nat = 1"));
+    told_beside("`b` is not in scope", &named("a[n: Nat] -> Nat => n"));
+}
+
 /// The namespace of a family or a concept the parser could not read holds what nothing says, by a path, by a `use` and by a pattern.
 #[test]
 fn a_member_of_a_broken_family_or_concept_is_not_told_missing() {

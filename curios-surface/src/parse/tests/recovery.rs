@@ -245,6 +245,30 @@ fn a_broken_item_names_what_its_head_declared() {
     assert!(broken(&by_nothing[0]).declares.is_none());
 }
 
+/// A word past the name a `let` was read by leaves in doubt which of the two it declares, so it says neither; a bracket there opens parameters, and the name before one is the item's.
+#[test]
+fn a_let_with_two_words_for_a_name_says_neither() {
+    for (source, declares) in [
+        ("pub let mut b: Nat = 1;\n", None),
+        ("pub let b Nat = 1;\n", None),
+        ("pub let my-b: Nat = 1;\n", None),
+        ("pub let b[A](a: A) -> A => a;\n", Some("b")),
+        ("pub let b<A>(a: A) -> A => a;\n", Some("b")),
+        ("pub let b{A: Type}(a: A) -> A => a;\n", Some("b")),
+    ] {
+        let read = items(source);
+
+        assert_eq!(
+            broken(&read[0])
+                .declares
+                .as_ref()
+                .map(|label| label.as_str()),
+            declares,
+            "{source}"
+        );
+    }
+}
+
 /// A witness declares no name, so one that breaks within a `let` of its body says none, in the first witness and in a later one, and the item after it is read as its own.
 #[test]
 fn a_broken_witness_names_nothing_its_body_declared() {
@@ -628,7 +652,7 @@ fn told_from(text: &str) -> Vec<&str> {
         .collect()
 }
 
-/// An item of a program no final term opens as, a `let` broken before its value or a head misspelt, costs that item alone, though it committed to nothing, and the mistake after it is told too. It is told where the further of its two readings stopped.
+/// An item of a program no final term opens as, a `let` broken before its value or a head misspelt, costs that item alone, though it committed to nothing, and the mistake after it is told too.
 #[test]
 fn text_neither_an_item_nor_the_final_term_opens_with_costs_one_item() {
     for (failing, slip) in [
@@ -639,7 +663,7 @@ fn text_neither_an_item_nor_the_final_term_opens_with_costs_one_item() {
         ("let b[n: Nat] -> Nat => n;", "[n: Nat] -> Nat => n;"),
         (
             "let b{A: Type}(a: A) -> A => a;",
-            ": Type}(a: A) -> A => a;",
+            "A: Type}(a: A) -> A => a;",
         ),
         ("let my-b: Nat = 1;", "-b: Nat = 1;"),
         ("let mut b = 1;", "b = 1;"),

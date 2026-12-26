@@ -7,7 +7,8 @@ use {
         parse_func_sugar_param, parse_func_type_param, parse_identifier, parse_keyword,
         parse_label, parse_let_signature, parse_literal, parse_mark, parse_name,
         parse_named_member, parse_named_premise, parse_prop, parse_segments, parse_terminator,
-        parse_type, parse_word_raw, raised, refuse_juxtaposed_term, refuse_unnameable, sugar,
+        parse_type, parse_word_raw, raised, refuse_juxtaposed_term, refuse_past_a_name,
+        refuse_unnameable, sugar,
     },
     crate::{
         Binder, CasePayloadParam, ConceptField, DOC_BEFORE_NOTHING, Dialect, Doc, FuncTypeParam,
@@ -132,7 +133,10 @@ fn refuse_nameless_definition<'a>(state: ParserState<'a>) -> Parsed<'a, ()> {
 pub fn parse_top_let<'a>(doc: Option<Doc>, vis_pub: bool) -> impl Parser<'a, TopItem> {
     move |state: ParserState<'a>| {
         refuse_nameless_definition
-            .and_keep(parse_let_member::<Program>(doc.clone(), (), vis_pub))
+            .and_keep(
+                parse_let_member::<Program>(doc.clone(), (), vis_pub)
+                    .or(refuse_past_a_name::<_, Program>),
+            )
             .flat_map(|item| {
                 // The item declares what its head declared, so the `;` it owes is named for that.
                 let tag = item.label.to_string();

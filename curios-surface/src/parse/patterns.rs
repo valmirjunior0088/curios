@@ -18,8 +18,8 @@ use {
     curios_common::{Keyword, Plicity, Standing, recurse},
     curios_parse::{
         Mark, Parsed, Parser, ParserState, commit, fail, fail_at, fail_from, is_blank, look_ahead,
-        many0, mark, memoize, not_ahead, placed, preceded_by_space, production, pure, refusal,
-        sep_by0_trailing, take_exact, take_n, take_while, uncommit,
+        many0, many1, mark, memoize, not_ahead, placed, preceded_by_space, production, pure,
+        refusal, sep_by0_trailing, sep_by1_trailing, take_exact, take_n, take_while, uncommit,
     },
     std::iter,
 };
@@ -178,6 +178,39 @@ fn parse_struct_pattern_field<'a, D: Grammar>(
     }
 }
 
+/// What refuses a parameter written after a `let`'s name in other brackets than its list's.
+pub const PARAMETERS_SHARE_ONE_LIST: &[&str] = &[
+    "a definition's parameters stand in one parenthesized list after its name",
+    "an implicit parameter is marked `@` there, as in `(@A: Type, a: A)`",
+];
+
+// Past `Name {` after a `let`, a parameter as other languages write an implicit one, `{A: Type}`, refused at its text. It is told from a struct pattern whose field was given a `:` by what follows the brace: another list, which a pattern's never is. Nothing is read where there is none.
+pub fn refuse_braced_parameter<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, ()> {
+    look_ahead(
+        placed(sep_by1_trailing(
+            || {
+                many1(parse_label)
+                    .and_drop(parse_literal(":"))
+                    .and_drop(uncommit(parse_term::<D>))
+            },
+            || parse_literal(","),
+        ))
+        .and_drop(parse_literal("}"))
+        .and_drop(
+            parse_literal("(")
+                .or(parse_literal("{"))
+                .or(parse_literal("[")),
+        ),
+    )
+    .map(|(at, _)| Some(at))
+    .or(pure(None))
+    .flat_map(|read| match read {
+        Some(at) => fail_at(&at, PARAMETERS_SHARE_ONE_LIST).boxed(),
+        None => pure(()).boxed(),
+    })
+    .parse(state)
+}
+
 // [`parse_struct_pattern`], committed past `Name {` where `committed` says the brace discriminates it. Uncommitted it keeps the token's own refusal, since it is then one guess among the alternatives a sibling may improve on.
 fn struct_pattern<'a, D: Grammar>(committed: bool) -> impl Parser<'a, Pattern<D>> {
     let fields = move || {
@@ -187,9 +220,12 @@ fn struct_pattern<'a, D: Grammar>(committed: bool) -> impl Parser<'a, Pattern<D>
         )
     };
     let rest = match committed {
-        true => {
-            commit(fields().and_drop(parse_literal("}").map_err(UNCLOSED_STRUCT_PATTERN))).boxed()
-        }
+        true => commit(
+            refuse_braced_parameter::<D>
+                .and_keep(fields())
+                .and_drop(parse_literal("}").map_err(UNCLOSED_STRUCT_PATTERN)),
+        )
+        .boxed(),
         false => fields().and_drop(parse_literal("}")).boxed(),
     };
 

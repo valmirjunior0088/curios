@@ -1,12 +1,14 @@
 use {
     super::{
-        DEFINITION_NAMES_ITS_MEMBERS, Grammar, Read, member_ends, members, omissible,
-        parse_caller_sort, parse_func, parse_func_pattern_param, parse_func_type, parse_intrinsic,
-        parse_keyword, parse_leave, parse_let_binder, parse_literal, parse_mark, parse_match,
-        parse_name, parse_numbered_binder, parse_parens, parse_pattern, parse_premise, parse_prop,
+        DEFINITION_NAMES_ITS_MEMBERS, Grammar, PARAMETERS_SHARE_ONE_LIST, Read, member_ends,
+        members, omissible, parse_caller_sort, parse_func, parse_func_pattern_param,
+        parse_func_type, parse_intrinsic, parse_keyword, parse_label, parse_leave,
+        parse_let_binder, parse_literal, parse_mark, parse_match, parse_name,
+        parse_numbered_binder, parse_parens, parse_pattern, parse_premise, parse_prop,
         parse_qualified_name, parse_slot, parse_struct_lit, parse_terminator, parse_tuple,
         parse_tuple_type, parse_type, parse_unreadable_binder, parse_usize_raw,
-        parse_written_word_raw, refuse_word, refused, reserved_keyword, sugar,
+        parse_written_word_raw, refuse_braced_parameter, refuse_word, refused, reserved_keyword,
+        sugar,
     },
     crate::{
         Apply, Argument, Dialect, Field, FuncParam, FuncSignature, FuncSugarParam, Infix,
@@ -17,10 +19,10 @@ use {
         InfixOp, Keyword, Plicity, Span, Standing, is_identifier_char, is_reserved, recurse,
     },
     curios_parse::{
-        Parsed, Parser, ParserState, Stated, ahead, commit, decline_at, fail, fail_from, is_blank,
-        look_ahead, many0, many1, mark, memoize, miss, not_ahead, placed, preceded_by_space,
-        production, pure, sep_by0_trailing, spanned, take_exact, take_n, take_while, trivia,
-        uncommit, unseen,
+        Parsed, Parser, ParserState, Stated, ahead, commit, decline_at, fail, fail_at, fail_from,
+        is_blank, look_ahead, many0, many1, mark, memoize, miss, not_ahead, obtained, placed,
+        preceded_by_space, production, pure, sep_by0_trailing, spanned, standing, tagging,
+        take_exact, take_n, take_while, trivia, uncommit, unseen,
     },
 };
 
@@ -228,6 +230,43 @@ pub fn parse_let_signature<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a,
         .parse(state)
 }
 
+/// A `let` whose name is followed by none of what may follow one, refused at the token that stands there, under the name that was read: a word read for the name, as `mut` is in `let mut b = 1;`, is then seen to be it. Tried at the name once no reading of the `let` goes on, and told over them, each of which wants one token of the three. A bracket that opens parameters elsewhere is refused by where they stand here.
+///
+/// It declines what may follow the name, whose own reader says what broke past it, and a `/`, which goes on with a path.
+///
+/// **What the `let` declares is said only where a bracket follows**, which opens the parameters of the name before it. Past anything else the name read may be the wrong word, as `mut` is, and what a broken item is known to declare is all it is taken to: a use of `b` would be told as a second mistake.
+pub fn refuse_past_a_name<'a, T: 'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, T> {
+    parse_leave::<D>
+        .and_keep(parse_label)
+        .and(ahead())
+        .flat_map(|(name, rest)| {
+            let token = standing(rest);
+            if token.starts_with(['(', ':', '=', '/']) || name.as_str() == "_" {
+                return fail("expected: a token no name goes on with").boxed();
+            }
+
+            let owed = vec![
+                format!("obtained: {}", obtained(rest)),
+                format!(
+                    "expected: `:` and a type, `(` and parameters, or `=` and a value, after the name `{name}`"
+                ),
+                "only a local `let` may leave its type out".to_string(),
+            ];
+            let declares = matches!(token, "{" | "[" | "<");
+            let refused = spanned(take_n(token.chars().count())).flat_map(|(at, token)| match token {
+                "{" => parse_whitespace
+                    .and_keep(refuse_braced_parameter::<D>)
+                    .and_keep(fail_at(&at, owed))
+                    .boxed(),
+                "[" | "<" => fail_at(&at, PARAMETERS_SHARE_ONE_LIST).boxed(),
+                _ => fail_at(&at, owed).boxed(),
+            });
+
+            tagging(declares.then(|| name.to_string()), refused).boxed()
+        })
+        .parse(state)
+}
+
 // A local `let`'s first member: a name and a function, or a pattern and the plain form, whose type may be omitted. The two share the prefix `name(…)`, a function's parameters or a constructor's payloads, and are told apart at the `=>` a function's body follows, which never follows a pattern: `let f() -> Nat => …` and `let f(n) => …` define `f`, and `let refl() = p;` holds `p` to the case `refl`.
 fn parse_let_member<'a, D: Grammar>(
     state: ParserState<'a>,
@@ -236,6 +275,7 @@ fn parse_let_member<'a, D: Grammar>(
         .map(Pattern::from)
         .and(parse_func_let_signature(false).or(parse_local_lambda_signature))
         .or(parse_let_binder::<D>.and(parse_optional_name_signature))
+        .or(refuse_past_a_name::<_, D>)
         .parse(state)
 }
 

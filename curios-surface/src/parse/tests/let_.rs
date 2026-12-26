@@ -52,6 +52,68 @@ fn let_requires_a_type() {
     assert!(!report.contains("expected: `(`"), "reported {report}");
 }
 
+/// What the text of each `let` of `signature` is refused at, and why: a private definition, a public one and a function's own.
+fn refusals(signature: &str) -> [(String, String); 3] {
+    [
+        format!("let {signature};"),
+        format!("pub let {signature};"),
+        format!("pub let f() -> Nat =>\n    let {signature};\n    1;"),
+    ]
+    .map(|source| {
+        let report = source.parse::<Module>().expect_err(&source).report();
+        let span = report.span().expect("a syntax error is located");
+
+        (
+            source[span.start..span.end].to_string(),
+            report.message().to_string(),
+        )
+    })
+}
+
+/// A name followed by none of what may follow one is told all three, under the name that was read, wherever its `let` stands: a type left without its colon, and a word, a part of a word or an arrow another language writes there, are each told what is true of them.
+#[test]
+fn a_let_is_told_what_may_follow_the_name_it_was_read_by() {
+    for (signature, at, name) in [
+        ("b Nat = 1", "Nat", "b"),
+        ("mut b = 1", "b", "mut"),
+        ("my-b: Nat = 1", "-", "my"),
+        ("b <- read()", "<-", "b"),
+        ("add x y = x", "x", "add"),
+    ] {
+        for (refused, said) in refusals(signature) {
+            assert_eq!(refused, at, "{signature}: {said}");
+            assert!(
+                said.contains(&format!(
+                    "expected: `:` and a type, `(` and parameters, or `=` and a value, after the name `{name}`"
+                )),
+                "{signature}: {said}"
+            );
+        }
+    }
+}
+
+/// A parameter another language writes in brackets of its own is refused by where this one writes it. A struct pattern whose field was given a `:` opens no list past its brace, and is told of the pattern.
+#[test]
+fn a_parameter_outside_the_one_list_is_told_where_it_stands() {
+    for (signature, at) in [
+        ("id{A: Type}(a: A) -> A => a", "A: Type"),
+        ("id {A B : Type} (a : A) : A := a", "A B : Type"),
+        ("id[A](a: A) -> A => a", "["),
+        ("id<A>(a: A) -> A => a", "<"),
+    ] {
+        for (refused, said) in refusals(signature) {
+            assert_eq!(refused, at, "{signature}: {said}");
+            assert!(
+                said.contains("as in `(@A: Type, a: A)`"),
+                "{signature}: {said}"
+            );
+        }
+    }
+
+    let [.., (_, said)] = refusals("P { x: a } = p");
+    assert!(said.contains("a struct pattern closes with `}`"), "{said}");
+}
+
 #[test]
 fn a_test_declaration_parses_and_round_trips() {
     let source = "test the_answer_holds => Test/assert(42 == 42);";
