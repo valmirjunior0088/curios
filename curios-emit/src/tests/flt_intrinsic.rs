@@ -1,13 +1,13 @@
 //! Every `Flt` intrinsic's emitted shape: the struct it boxes into, a NaN through the model's rule, its bytes, and the guard a conversion refuses through before truncating.
 
-use {crate::test_support::*, curios_num::Rounding};
+use crate::test_support::*;
 
 // --- Flt ------------------------------------------------------------------
 
 #[test]
 fn flt_add_boxes_into_the_flt_struct() {
     let wat = wat(&intrinsic_main(
-        curios_cps::Intrinsic::FltAdd(Rounding::TiesToEven),
+        curios_cps::Intrinsic::FltAdd,
         vec![flt(1.5), flt(2.5)],
     ));
     assert_contains(&wat, "f64.add");
@@ -18,7 +18,7 @@ fn flt_add_boxes_into_the_flt_struct() {
 #[test]
 fn a_float_operation_answers_a_nan_through_the_model_s_rule() {
     for intrinsic in [
-        curios_cps::Intrinsic::FltAdd(Rounding::TiesToEven),
+        curios_cps::Intrinsic::FltAdd,
         curios_cps::Intrinsic::FltMin,
         curios_cps::Intrinsic::FltRem,
     ] {
@@ -29,7 +29,7 @@ fn a_float_operation_answers_a_nan_through_the_model_s_rule() {
     }
 
     let wat = wat(&intrinsic_main(
-        curios_cps::Intrinsic::FltSqrt(Rounding::TiesToEven),
+        curios_cps::Intrinsic::FltSqrt,
         vec![flt(2.0)],
     ));
     assert_contains(&wat, "call $flt/nan");
@@ -56,7 +56,7 @@ fn a_sign_operation_and_the_bytes_carry_a_nan_as_it_is() {
 fn flt_div_divides() {
     assert_contains(
         &wat(&intrinsic_main(
-            curios_cps::Intrinsic::FltDiv(Rounding::TiesToEven),
+            curios_cps::Intrinsic::FltDiv,
             vec![flt(3.0), flt(2.0)],
         )),
         "f64.div",
@@ -92,22 +92,6 @@ fn flt_to_nat_guards_its_domain_before_truncating() {
     ));
     assert_contains(&wat, "f64.ge");
     assert_guarded_before_truncating(&wat);
-}
-
-#[test]
-fn flt_decomposition_refuses_a_non_number_before_reading_the_fields() {
-    for part in [
-        curios_cps::Intrinsic::FltMantissa,
-        curios_cps::Intrinsic::FltExponent,
-    ] {
-        let wat = wat(&intrinsic_main(part, vec![flt(1.0)]));
-        let read = wat.find("i64.reinterpret_f64").expect("the bits read");
-        let guard = wat.find("call $refuse/invariant").expect("the refusal");
-        assert!(
-            read < guard,
-            "the field is read before the refusal decides on it"
-        );
-    }
 }
 
 #[test]

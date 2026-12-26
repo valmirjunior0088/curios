@@ -4,7 +4,7 @@ pub use /sys/{let Flt}
 pub use /sys/Flt/{add, sub, mul, div, rem, min, max, eql, lt, gt, le, ge, neg, abs, sqrt, floor,
     ceil, trunc, nearest, copysign, of_nat, of_int, to_nat, to_int, to_le_bytes, of_le_bytes}
 
---- The exact layer every rounding in this library goes through.
+--- The exact layer, by which this library rounds a number to a float.
 mod exact
 
 --- The shortest digits that read back as a float, and the digits a precision keeps, laid out as text.

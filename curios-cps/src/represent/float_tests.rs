@@ -3,7 +3,7 @@
 use {
     super::{test_support::*, *},
     crate::*,
-    curios_num::{Rounding, test_support::*},
+    curios_num::test_support::*,
 };
 
 /// A join whose parameter is read as a float, entered on one edge with a float a definition produced and on the other with `other`; `params` are the entry's own. Answers the parameter.
@@ -16,7 +16,7 @@ fn float_join(module: &mut Module, params: Vec<ValueId>, flag: ValueId, other: A
     let done = finish(module, vec![Atom::Value(read)]);
     let join_body = module.add_node(Node::LetIntrinsic {
         result: read,
-        op: Intrinsic::FltAdd(Rounding::TiesToEven),
+        op: Intrinsic::FltAdd,
         args: vec![
             Atom::Value(joined),
             Atom::Literal(Literal::Flt(floating(1.0))),
@@ -51,7 +51,7 @@ fn float_join(module: &mut Module, params: Vec<ValueId>, flag: ValueId, other: A
     });
     let body = module.add_node(Node::LetIntrinsic {
         result: float,
-        op: Intrinsic::FltAdd(Rounding::TiesToEven),
+        op: Intrinsic::FltAdd,
         args: vec![
             Atom::Literal(Literal::Flt(floating(2.0))),
             Atom::Literal(Literal::Flt(floating(3.0))),

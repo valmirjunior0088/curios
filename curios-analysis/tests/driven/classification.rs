@@ -13,7 +13,7 @@ use {
         RecGroup, RecMember, ReduceError, Reducer, Subterm, Term, Totality,
         test_support::BuildMatch,
     },
-    curios_num::{Integer, Natural, Rounding},
+    curios_num::{Integer, Natural},
 };
 
 /// Reading an argument's size through what stands before it is a probe: where the budget cannot afford the reading, the engine answers with the refusal. Reading the argument as nothing would classify the group `Unfounded`, a verdict with no cause in the term that the drivers would report as non-termination. The control is the same group with the budget to read it.
@@ -161,21 +161,19 @@ fn a_magnitude_over_two_spellings_of_its_atoms_converts_whichever_way_they_rank(
     }
 }
 
-/// A fused multiply-add is no operation of the algebra, so two of one are compared in place: each factor against the factor in its position and the addend against the addend, each up to conversion. That its two factors stand in either order is the model's, and no step of conversion.
+/// A float's product is no operation of the algebra, so two of one are compared in place: each factor against the factor in its position, up to conversion. That its two factors stand in either order is the model's, and no step of conversion.
 #[test]
-fn a_fused_multiply_add_is_compared_in_place() {
+fn a_floats_product_is_compared_in_place() {
     let flt = || Term::intrinsic(Intrinsic::FltType);
     let nat = || Term::intrinsic(Intrinsic::NatType);
     let mut certifier = certifier();
     let [x, y] = [1, 2].map(|index| Free::local(index, None));
-    let [b, c] = [3, 4].map(|index| Free::local(index, None));
+    let b = Free::local(3, None);
     let h = Free::local(10, Some("h"));
     for name in [x, y] {
         certifier.assume(&name, &nat());
     }
-    for name in [b, c] {
-        certifier.assume(&name, &flt());
-    }
+    certifier.assume(&b, &flt());
     certifier.assume(
         &h,
         &Term::func_type([(Free::local(99, None), nat())], flt()),
@@ -187,27 +185,14 @@ fn a_fused_multiply_add_is_compared_in_place() {
         ));
         Term::apply(Term::free_var(&h), [sum])
     };
-    let fused = |rounding: Rounding, left: Term, right: Term, addend: &Free| {
-        Term::intrinsic(Intrinsic::FltFma(
-            rounding,
-            left,
-            right,
-            Term::free_var(addend),
-        ))
-    };
-    let toward_zero = Rounding::TowardZero;
+    let product = |left: Term, right: Term| Term::intrinsic(Intrinsic::FltMul(left, right));
 
-    let this = fused(toward_zero, at(&x, &y), Term::free_var(&b), &c);
-    let respelled = fused(toward_zero, at(&y, &x), Term::free_var(&b), &c);
+    let this = product(at(&x, &y), Term::free_var(&b));
+    let respelled = product(at(&y, &x), Term::free_var(&b));
     assert_eq!(convert(&mut certifier, &flt(), &this, &respelled), Ok(true));
 
-    let swapped = fused(toward_zero, Term::free_var(&b), at(&y, &x), &c);
+    let swapped = product(Term::free_var(&b), at(&y, &x));
     assert_eq!(convert(&mut certifier, &flt(), &this, &swapped), Ok(false));
-    let another_direction = fused(Rounding::TowardPositive, at(&y, &x), Term::free_var(&b), &c);
-    assert_eq!(
-        convert(&mut certifier, &flt(), &this, &another_direction),
-        Ok(false)
-    );
 }
 
 /// One rule says which terms an arm's equation answers, and both reducers ask it: the key itself, and a term the carriers' readers hold equal to the key.

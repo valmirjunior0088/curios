@@ -11,7 +11,7 @@ mod integer;
 pub use integer::{ArchivedInteger, Integer};
 
 mod floating;
-pub use floating::{ArchivedFloating, ArchivedRounding, Floating, Rounding};
+pub use floating::{ArchivedFloating, ArchivedWhole, Floating, Whole};
 
 mod binary;
 pub use binary::{ArchivedBinary, Binary};

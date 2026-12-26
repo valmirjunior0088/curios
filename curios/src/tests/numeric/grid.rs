@@ -3,7 +3,7 @@
 use {
     crate::test_support::*,
     curios_native::test_support::*,
-    curios_num::{Floating, Integer, Natural, Rounding},
+    curios_num::{Floating, Integer, Natural},
 };
 
 /// The program under test: it reads `x y` pairs separated by `;` from its one line of input, so no operand is a literal a folder could reach, and prints one line of results per pair, in the order [`expected`] lists them.
@@ -128,7 +128,7 @@ fn expected(x: &Integer, y: &Integer) -> String {
     let flag = |b: bool| String::from(if b { "1" } else { "0" });
     let quotient = |result: Result<Integer, _>| result.map_or("-".into(), |q| signed(&q));
     let natural = |result: Result<Natural, _>| result.map_or("-".into(), |q| format!("{q:?}"));
-    let float = Floating::of_integer(x, Rounding::TiesToEven);
+    let float = Floating::of_integer(x);
     let bytes = float
         .to_bits()
         .to_le_bytes()

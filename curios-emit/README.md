@@ -93,13 +93,11 @@ The first three are passes over the emitted module, before locals are allocated.
 
 **Rejected.** Rewriting the operation into `Nat/shr` and `Nat/and` before emission, which takes `big/shr` and `big/bitwise` into every module that divides by a power of two and clamps the shift's count at every site, where neither the count nor the boxed half needs it.
 
-### Floats past ties to even are a helper library the emitter writes
+### A float operation is the hardware's, and a NaN is the model's
 
-**Decision.** A `Flt` operation Wasm has an instruction for — ties-to-even arithmetic, `sqrt`, `min`, `max`, the roundings to an integral value it spells — stays that instruction, followed by `r != r` and, only for a NaN, a call to `flt/nan`, which recomputes the model's NaN rule from the operands. What Wasm has no instruction for — the four other directions, `fma` in every direction, ties to away to an integral value, and the exact remainder `rem` — is `flt_emitter.rs`: integer soft-float helpers over the operands' bits, emitted on demand in `FltHelper::ALL`'s order as `big_emitter` emits its own, sharing `wasm!` splicing through `shorthand.rs`. A direction is static on each operation, so the choice is made once, at emission.
+**Decision.** A `Flt` operation Wasm has an instruction for — the arithmetic, `sqrt`, `min`, `max`, the roundings to an integral value — is that instruction, followed by `r != r` and, only for a NaN, a call to `flt/nan`, which recomputes the model's NaN rule from the operands. What Wasm has no instruction for, the exact remainder and the rounding of a `Nat` or an `Int` past the machine's integers, is a helper of `flt_emitter.rs`'s too, emitted on demand in `FltHelper::ALL`'s order as `big_emitter` emits its own.
 
-**Rationale.** The default direction runs at hardware speed and the directed ones are rare, long and cold. The check after an instruction is what makes the instruction usable: Wasm leaves a computed NaN's sign and payload to the engine, and the model pins them. The check costs one self-comparison and a branch never taken per instruction: `programs/flt_hot_loop.crs` runs five checked instructions a round, every check taken and none firing. To measure it, compile the program to `with_check`, delete `emit_flt_checked`'s store of the result, its self-comparison and the `either` after it, compile again to `without_check`, restore the emitter, and time both alternately on one input.
-
-**Rejected.** Error-free transformations over the hardware operations, which fail near underflow and overflow; a run-time direction operand, a branch the static tag decides at emission.
+**Rationale.** The check after an instruction is what makes the instruction usable: Wasm leaves a computed NaN's sign and payload to the engine, and the model pins them. The check costs one self-comparison and a branch never taken per instruction: `programs/flt_hot_loop.crs` runs five checked instructions a round, every check taken and none firing. To measure it, compile the program to `with_check`, delete `emit_flt_checked`'s store of the result, its self-comparison and the `either` after it, compile again to `without_check`, restore the emitter, and time both alternately on one input.
 
 ### A host's reply is read as its row types it, and nothing is checked
 

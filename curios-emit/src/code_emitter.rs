@@ -2,10 +2,10 @@ use {
     super::{
         BigHelper, Bitwise, Chunk, Context, EmissionArg, EmissionCode, EmissionValueName,
         FltHelper, ImmediateLayout, LiteralPayload, LoadAs, RopeData, Shape, Table, block,
-        box_instrs, br, br_if, call, concrete_val, either, get, i32_const, i32_type, null,
-        rounding_code, set, slot_zero_instrs, tee, when,
+        box_instrs, br, br_if, call, concrete_val, either, get, i32_const, i32_type, null, set,
+        slot_zero_instrs, tee, when,
     },
-    curios_num::Rounding,
+    curios_num::Whole,
 };
 
 /// Where one computed value goes: the local it is stored in, and the name the representation analysis decided about.
@@ -217,88 +217,6 @@ impl<'a, 'b, 'c> CodeEmitter<'a, 'b, 'c> {
         self.emit_store(dest, &intrinsic.result_repr());
     }
 
-    /// Lower one half of a finite float's exact value `mantissa · 2^exponent`, read off its encoding: the exponent field names a subnormal (`0`) or a normal, and the fraction gains the hidden bit in the latter. The all-ones field is an infinity or a NaN, which the `finite` evidence says cannot arrive, so it refuses as the compiler's fault exactly as [`Self::emit_flt_narrowing`]'s guard does. The exponent is an i31 on every path, `-1074` through `971`; the mantissa goes through `big/of_i64`, since `2^53` does not fit one.
-    fn emit_flt_decomposition(
-        &mut self,
-        dest: &Dest<'_>,
-        intrinsic: &curios_cps::Intrinsic,
-        operand: &EmissionValueName,
-        mantissa: bool,
-    ) {
-        let bits = self.context.push_local(
-            "flt_bits",
-            curios_wasm::ValType::Num(curios_wasm::NumType::I64),
-        );
-        let field = self.context.push_local(
-            "flt_field",
-            curios_wasm::ValType::Num(curios_wasm::NumType::I32),
-        );
-        let fraction = self.context.push_local(
-            "flt_fraction",
-            curios_wasm::ValType::Num(curios_wasm::NumType::I64),
-        );
-
-        self.emit_operand(intrinsic, 0, operand);
-        self.emit_instrs([
-            curios_wasm::Instr::I64ReinterpretF64,
-            tee(&bits),
-            curios_wasm::Instr::I64Const {
-                value: 0x000F_FFFF_FFFF_FFFF,
-            },
-            curios_wasm::Instr::I64And,
-            set(&fraction),
-            get(&bits),
-            curios_wasm::Instr::I64Const { value: 52 },
-            curios_wasm::Instr::I64ShrU,
-            curios_wasm::Instr::I32WrapI64,
-            curios_wasm::Instr::I32Const { value: 0x7FF },
-            curios_wasm::Instr::I32And,
-            tee(&field),
-            curios_wasm::Instr::I32Const { value: 0x7FF },
-            curios_wasm::Instr::I32Eq,
-            when(
-                self.context
-                    .table()
-                    .refuse_instrs(curios_cps::Panic::Invariant),
-            ),
-        ]);
-        match mantissa {
-            // `±(fraction | hidden)` for a normal, `±fraction` for a subnormal or a zero, negated when the sign bit is set.
-            true => self.emit_instrs([
-                curios_wasm::Instr::I64Const { value: 0 },
-                get(&fraction),
-                curios_wasm::Instr::I64Const { value: 1 << 52 },
-                curios_wasm::Instr::I64Or,
-                get(&fraction),
-                get(&field),
-                curios_wasm::Instr::Select { val_types: vec![] },
-                tee(&fraction),
-                curios_wasm::Instr::I64Sub,
-                get(&fraction),
-                get(&bits),
-                curios_wasm::Instr::I64Const { value: 0 },
-                curios_wasm::Instr::I64LtS,
-                curios_wasm::Instr::Select { val_types: vec![] },
-                self.big(BigHelper::OfI64),
-            ]),
-            // `field - 1075` for a normal, `-1074` for a subnormal, and `0` for a zero.
-            false => self.emit_instrs([
-                get(&field),
-                curios_wasm::Instr::I32Const { value: 1075 },
-                curios_wasm::Instr::I32Sub,
-                curios_wasm::Instr::I32Const { value: 0 },
-                curios_wasm::Instr::I32Const { value: -1074 },
-                get(&fraction),
-                curios_wasm::Instr::I64Eqz,
-                curios_wasm::Instr::Select { val_types: vec![] },
-                get(&field),
-                curios_wasm::Instr::Select { val_types: vec![] },
-                curios_wasm::Instr::RefI31,
-            ]),
-        }
-        self.emit_store(dest, &intrinsic.result_repr());
-    }
-
     /// Lower a two-operand numeric op: load each operand at its declared representation, apply `instr`, store the result the way its local holds it.
     fn emit_binary_op(
         &mut self,
@@ -357,29 +275,6 @@ impl<'a, 'b, 'c> CodeEmitter<'a, 'b, 'c> {
             rule,
             vec![get(&result)],
         ));
-        self.emit_store(dest, &intrinsic.result_repr());
-    }
-
-    /// Lower a float operation in a direction Wasm has no instruction for: the operands, the last negated when `negated`, then the direction as an `i32`, into `helper`.
-    fn emit_flt_rounded(
-        &mut self,
-        dest: &Dest<'_>,
-        intrinsic: &curios_cps::Intrinsic,
-        operands: &[EmissionValueName],
-        rounding: Rounding,
-        negated: bool,
-        helper: FltHelper,
-    ) {
-        for (index, operand) in operands.iter().enumerate() {
-            self.emit_operand(intrinsic, index, operand);
-        }
-        if negated {
-            self.emit_instr(curios_wasm::Instr::F64Neg);
-        }
-        self.emit_instr(curios_wasm::Instr::I32Const {
-            value: rounding_code(rounding),
-        });
-        self.emit_instr(call(&self.context.table().flt_func(helper)));
         self.emit_store(dest, &intrinsic.result_repr());
     }
 
@@ -663,8 +558,8 @@ impl<'a, 'b, 'c> CodeEmitter<'a, 'b, 'c> {
         self.emit_store(dest, &curios_cps::Repr::Nat);
     }
 
-    /// Lower a conversion to `Flt` in the direction named: an i31 converts exactly, whatever the direction, and a boxed value through `big/to_f64`, which rounds as the model does.
-    fn emit_to_flt(&mut self, dest: &Dest<'_>, operand: &EmissionValueName, rounding: Rounding) {
+    /// Lower a conversion to `Flt`: an i31 converts exactly, and a boxed value through `big/to_f64`, which rounds as the model does.
+    fn emit_to_flt(&mut self, dest: &Dest<'_>, operand: &EmissionValueName) {
         let operand = self.operand(operand);
         let fast = operand
             .small()
@@ -674,12 +569,7 @@ impl<'a, 'b, 'c> CodeEmitter<'a, 'b, 'c> {
         let slow = operand
             .reference()
             .into_iter()
-            .chain([
-                curios_wasm::Instr::I32Const {
-                    value: rounding_code(rounding),
-                },
-                self.big(BigHelper::ToF64),
-            ])
+            .chain([self.big(BigHelper::ToF64)])
             .collect();
 
         self.emit_split(
@@ -2390,51 +2280,35 @@ impl<'a, 'b, 'c> CodeEmitter<'a, 'b, 'c> {
                     }
                 }
             }
-            // The default direction is the hardware's, checked for a NaN; every other one, and a fused multiply-add in any, is a helper computing the model's rounding in integers.
-            curios_cps::Intrinsic::FltAdd(Rounding::TiesToEven) => self.emit_flt_checked(
+            // The hardware rounds as the model does, so each is its instruction, checked for a NaN.
+            curios_cps::Intrinsic::FltAdd => self.emit_flt_checked(
                 dest,
                 &op,
                 &[&args[0], &args[1]],
                 vec![curios_wasm::Instr::F64Add],
                 false,
             ),
-            curios_cps::Intrinsic::FltSub(Rounding::TiesToEven) => self.emit_flt_checked(
+            curios_cps::Intrinsic::FltSub => self.emit_flt_checked(
                 dest,
                 &op,
                 &[&args[0], &args[1]],
                 vec![curios_wasm::Instr::F64Sub],
                 true,
             ),
-            curios_cps::Intrinsic::FltMul(Rounding::TiesToEven) => self.emit_flt_checked(
+            curios_cps::Intrinsic::FltMul => self.emit_flt_checked(
                 dest,
                 &op,
                 &[&args[0], &args[1]],
                 vec![curios_wasm::Instr::F64Mul],
                 false,
             ),
-            curios_cps::Intrinsic::FltDiv(Rounding::TiesToEven) => self.emit_flt_checked(
+            curios_cps::Intrinsic::FltDiv => self.emit_flt_checked(
                 dest,
                 &op,
                 &[&args[0], &args[1]],
                 vec![curios_wasm::Instr::F64Div],
                 false,
             ),
-            curios_cps::Intrinsic::FltAdd(rounding) => {
-                self.emit_flt_rounded(dest, &op, args, rounding, false, FltHelper::Add)
-            }
-            // The model's difference is the sum with the subtrahend negated, which `neg` does bit for bit.
-            curios_cps::Intrinsic::FltSub(rounding) => {
-                self.emit_flt_rounded(dest, &op, args, rounding, true, FltHelper::Add)
-            }
-            curios_cps::Intrinsic::FltMul(rounding) => {
-                self.emit_flt_rounded(dest, &op, args, rounding, false, FltHelper::Mul)
-            }
-            curios_cps::Intrinsic::FltDiv(rounding) => {
-                self.emit_flt_rounded(dest, &op, args, rounding, false, FltHelper::Div)
-            }
-            curios_cps::Intrinsic::FltFma(rounding) => {
-                self.emit_flt_rounded(dest, &op, args, rounding, false, FltHelper::Fma)
-            }
             // WebAssembly has no `f64.rem`; the helper computes the exact `fmod` the folders compute (see `FltHelper::Rem`).
             curios_cps::Intrinsic::FltRem => {
                 let rem = call(&self.context.table().flt_func(FltHelper::Rem));
@@ -2480,28 +2354,19 @@ impl<'a, 'b, 'c> CodeEmitter<'a, 'b, 'c> {
                 &args[1],
                 curios_wasm::Instr::F64Copysign,
             ),
-            curios_cps::Intrinsic::FltSqrt(Rounding::TiesToEven) => self.emit_flt_checked(
+            curios_cps::Intrinsic::FltSqrt => self.emit_flt_checked(
                 dest,
                 &op,
                 &[&args[0]],
                 vec![curios_wasm::Instr::F64Sqrt],
                 false,
             ),
-            curios_cps::Intrinsic::FltSqrt(rounding) => {
-                self.emit_flt_rounded(dest, &op, args, rounding, false, FltHelper::Sqrt)
-            }
-            // Four of the five directions are an instruction each; ties away from zero is not.
-            curios_cps::Intrinsic::FltRoundIntegral(Rounding::TiesToAway) => {
-                self.emit_instrs(self.context.load_value_instrs(&args[0], LoadAs::Flt));
-                self.emit_instr(call(&self.context.table().flt_func(FltHelper::Round)));
-                self.emit_store(dest, &op.result_repr());
-            }
-            curios_cps::Intrinsic::FltRoundIntegral(rounding) => {
-                let instr = match rounding {
-                    Rounding::TowardNegative => curios_wasm::Instr::F64Floor,
-                    Rounding::TowardPositive => curios_wasm::Instr::F64Ceil,
-                    Rounding::TowardZero => curios_wasm::Instr::F64Trunc,
-                    Rounding::TiesToEven | Rounding::TiesToAway => curios_wasm::Instr::F64Nearest,
+            curios_cps::Intrinsic::FltRoundIntegral(whole) => {
+                let instr = match whole {
+                    Whole::Nearest => curios_wasm::Instr::F64Nearest,
+                    Whole::Floor => curios_wasm::Instr::F64Floor,
+                    Whole::Ceil => curios_wasm::Instr::F64Ceil,
+                    Whole::Trunc => curios_wasm::Instr::F64Trunc,
                 };
                 self.emit_flt_checked(dest, &op, &[&args[0]], vec![instr], false)
             }
@@ -2510,9 +2375,8 @@ impl<'a, 'b, 'c> CodeEmitter<'a, 'b, 'c> {
                 self.emit_instrs(self.context.load_value_instrs(&args[0], LoadAs::Null));
                 self.emit_store(dest, &op.result_repr());
             }
-            curios_cps::Intrinsic::NatToFlt(rounding)
-            | curios_cps::Intrinsic::IntToFlt(rounding) => {
-                self.emit_to_flt(dest, &args[0], rounding)
+            curios_cps::Intrinsic::NatToFlt | curios_cps::Intrinsic::IntToFlt => {
+                self.emit_to_flt(dest, &args[0])
             }
             curios_cps::Intrinsic::FltToLeBytes => {
                 let operand = &args[0];
@@ -2586,12 +2450,6 @@ impl<'a, 'b, 'c> CodeEmitter<'a, 'b, 'c> {
             }
             curios_cps::Intrinsic::FltToNat => self.emit_flt_narrowing(dest, &op, &args[0], false),
             curios_cps::Intrinsic::FltToInt => self.emit_flt_narrowing(dest, &op, &args[0], true),
-            curios_cps::Intrinsic::FltMantissa => {
-                self.emit_flt_decomposition(dest, &op, &args[0], true)
-            }
-            curios_cps::Intrinsic::FltExponent => {
-                self.emit_flt_decomposition(dest, &op, &args[0], false)
-            }
             curios_cps::Intrinsic::BytesLen => {
                 self.emit_bytes_len(&args[0]);
                 self.emit_length_settled(dest);

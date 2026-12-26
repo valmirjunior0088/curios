@@ -18,7 +18,7 @@ use {
         HeadKey, Intrinsic, Let, MetavarId, Names, Nat, Probe, Proj, Quality, Subterm, Telescope,
         Term, WitnessKey, WitnessOrigin, WitnessRole, method_labels,
     },
-    curios_num::{Floating, Integer, Natural, Rounding},
+    curios_num::{Floating, Integer, Natural},
     curios_surface::{Bang, Lowered, LoweredInfix, LoweredNumLit, Node, Numeral, embed},
     curios_tracing::profile,
     std::collections::{BTreeMap, BTreeSet},
@@ -391,7 +391,7 @@ pub fn realize(num_lit: &LoweredNumLit, carrier: &Subterm) -> Result<Option<Intr
             Subterm::Intrinsic(Intrinsic::FltType) => {
                 // Rounded by the model, as the decimal literal in `curios-module` is, so what a numeral means as a binary64 is stated once in this repository. A magnitude past the largest finite value rounds to infinity, a value no literal can spell — refused like the `Byte` range above, never minted.
                 let magnitude = numeral.magnitude();
-                let value = Floating::of_natural(&magnitude, Rounding::TiesToEven);
+                let value = Floating::of_natural(&magnitude);
                 if !value.is_finite() {
                     return Err(Error::FltLiteralOutOfRange {
                         value: magnitude.to_string(),

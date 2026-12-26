@@ -24,7 +24,6 @@ use {
     },
     curios_abi::Namespace,
     curios_common::{Qualifier, grown, recurse},
-    curios_num::Rounding,
     std::{
         collections::{BTreeMap, BTreeSet},
         fmt,
@@ -1114,11 +1113,10 @@ fn operation_name(operation: Operation) -> String {
         Operation::IntXor => "Int/xor",
         Operation::IntShl => "Int/shl",
         Operation::IntShr => "Int/shr",
-        Operation::FltAdd(rounding) => return flt_rounded(rounding, "add"),
-        Operation::FltSub(rounding) => return flt_rounded(rounding, "sub"),
-        Operation::FltMul(rounding) => return flt_rounded(rounding, "mul"),
-        Operation::FltDiv(rounding) => return flt_rounded(rounding, "div"),
-        Operation::FltFma(rounding) => return flt_rounded(rounding, "fma"),
+        Operation::FltAdd => "Flt/add",
+        Operation::FltSub => "Flt/sub",
+        Operation::FltMul => "Flt/mul",
+        Operation::FltDiv => "Flt/div",
         Operation::FltRem => "Flt/rem",
         Operation::FltEql => "Flt/eql",
         Operation::FltLt => "Flt/lt",
@@ -1128,32 +1126,20 @@ fn operation_name(operation: Operation) -> String {
         Operation::FltCopysign => "Flt/copysign",
         Operation::FltNeg => "Flt/neg",
         Operation::FltAbs => "Flt/abs",
-        Operation::FltSqrt(rounding) => return flt_rounded(rounding, "sqrt"),
-        Operation::FltRoundIntegral(rounding) => {
-            return format!("Flt/{}", rounding.integral_label());
-        }
+        Operation::FltSqrt => "Flt/sqrt",
+        Operation::FltRoundIntegral(whole) => return format!("Flt/{}", whole.label()),
         Operation::NatToInt => "Int/of_nat",
         Operation::IntAbs => "Int/abs",
-        Operation::NatToFlt(rounding) => return flt_rounded(rounding, "of_nat"),
+        Operation::NatToFlt => "Flt/of_nat",
         Operation::IntToNat => "Int/to_nat",
-        Operation::IntToFlt(rounding) => return flt_rounded(rounding, "of_int"),
+        Operation::IntToFlt => "Flt/of_int",
         Operation::FltToNat => "Flt/to_nat",
         Operation::FltToInt => "Flt/to_int",
-        Operation::FltMantissa => "Flt/mantissa",
-        Operation::FltExponent => "Flt/exponent",
         Operation::FltToLeBytes => "Flt/to_le_bytes",
         Operation::FltOfLeBytes => "Flt/of_le_bytes",
     };
 
     name.to_string()
-}
-
-/// The `/sys` path of a float operation rounded in `rounding`: `Flt/add` in the default direction, `Flt/toward_zero/add` in another.
-fn flt_rounded(rounding: Rounding, operation: &str) -> String {
-    match rounding {
-        Rounding::TiesToEven => format!("Flt/{operation}"),
-        rounding => format!("Flt/{}/{operation}", rounding.label()),
-    }
 }
 
 fn sequence_name(operation: SequenceOp) -> String {

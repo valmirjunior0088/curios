@@ -29,7 +29,7 @@ use {
     curios_abi::{Failure, StdioCodes, code_sets},
     curios_common::{RootKind, SyntaxRegistry},
     curios_module::{RootSource, SYNTAX},
-    curios_num::{Natural, Rounding},
+    curios_num::{Natural, Whole},
     curios_surface::{Intrinsic, Module, Term, TopItem},
     curios_unicode::{
         PACKED_COMPOSITE, PACKED_ENTRY, PACKED_RECORD, PACKED_RUN, class_codes, packed_mappings,
@@ -370,8 +370,33 @@ fn int_ops(syntax: &SyntaxRegistry) -> Vec<Decl> {
     ]
 }
 
-fn flt_ops(syntax: &SyntaxRegistry) -> Vec<TopItem> {
-    let decls = vec![
+fn flt_ops(syntax: &SyntaxRegistry) -> Vec<Decl> {
+    vec![
+        documented(&["Their sum."], binary("add", syntax, Intrinsic::FltAdd)),
+        documented(
+            &["`b` taken from `a`."],
+            binary("sub", syntax, Intrinsic::FltSub),
+        ),
+        documented(
+            &["Their product."],
+            binary("mul", syntax, Intrinsic::FltMul),
+        ),
+        documented(
+            &["`a` divided by `b`."],
+            binary("div", syntax, Intrinsic::FltDiv),
+        ),
+        documented(
+            &["The square root of `a`."],
+            unary("sqrt", syntax, Intrinsic::FltSqrt),
+        ),
+        documented(
+            &["The `Flt` a `Nat` rounds to."],
+            unary("of_nat", syntax, Intrinsic::NatToFlt),
+        ),
+        documented(
+            &["The `Flt` an `Int` rounds to."],
+            unary("of_int", syntax, Intrinsic::IntToFlt),
+        ),
         documented(
             &["What `a` leaves after dividing by `b`."],
             binary("rem", syntax, Intrinsic::FltRem),
@@ -413,35 +438,27 @@ fn flt_ops(syntax: &SyntaxRegistry) -> Vec<TopItem> {
             unary("abs", syntax, Intrinsic::FltAbs),
         ),
         documented(
-            &[
-                "The whole number nearest `a`, and the one farther from zero where it falls halfway.",
-            ],
-            unary("round", syntax, |a| {
-                Intrinsic::FltRoundIntegral(Rounding::TiesToAway, a)
-            }),
-        ),
-        documented(
             &["The greatest whole number at or below `a`."],
             unary("floor", syntax, |a| {
-                Intrinsic::FltRoundIntegral(Rounding::TowardNegative, a)
+                Intrinsic::FltRoundIntegral(Whole::Floor, a)
             }),
         ),
         documented(
             &["The least whole number at or above `a`."],
             unary("ceil", syntax, |a| {
-                Intrinsic::FltRoundIntegral(Rounding::TowardPositive, a)
+                Intrinsic::FltRoundIntegral(Whole::Ceil, a)
             }),
         ),
         documented(
             &["`a` with its fraction dropped, toward zero."],
             unary("trunc", syntax, |a| {
-                Intrinsic::FltRoundIntegral(Rounding::TowardZero, a)
+                Intrinsic::FltRoundIntegral(Whole::Trunc, a)
             }),
         ),
         documented(
             &["The whole number nearest `a`, and the even one where it falls halfway."],
             unary("nearest", syntax, |a| {
-                Intrinsic::FltRoundIntegral(Rounding::TiesToEven, a)
+                Intrinsic::FltRoundIntegral(Whole::Nearest, a)
             }),
         ),
         documented(
@@ -463,24 +480,6 @@ fn flt_ops(syntax: &SyntaxRegistry) -> Vec<TopItem> {
             }),
         ),
         documented(
-            &[
-                "The signed mantissa of `a`'s exact value `mantissa · 2^exponent`, under the evidence that it is finite: under `2^53` in magnitude, and `0` for a zero of either sign.",
-            ],
-            guarded_unary("mantissa", syntax, |flt, finite| Intrinsic::FltMantissa {
-                flt,
-                finite,
-            }),
-        ),
-        documented(
-            &[
-                "The exponent of `a`'s exact value `mantissa · 2^exponent`, under the evidence that it is finite: from `-1074`, the least subnormal's, and `0` for a zero of either sign.",
-            ],
-            guarded_unary("exponent", syntax, |flt, finite| Intrinsic::FltExponent {
-                flt,
-                finite,
-            }),
-        ),
-        documented(
             &["Its eight bytes, least significant first."],
             unary("to_le_bytes", syntax, Intrinsic::FltToLeBytes),
         ),
@@ -489,57 +488,6 @@ fn flt_ops(syntax: &SyntaxRegistry) -> Vec<TopItem> {
             guarded_unary("of_le_bytes", syntax, |bytes, eight_bytes| {
                 Intrinsic::FltOfLeBytes { bytes, eight_bytes }
             }),
-        ),
-    ];
-
-    let directed = Rounding::ALL
-        .into_iter()
-        .filter(|rounding| *rounding != Rounding::TiesToEven)
-        .map(|rounding| pub_mod(rounding.label(), items(flt_rounded(rounding, syntax))));
-
-    items(flt_rounded(Rounding::TiesToEven, syntax))
-        .into_iter()
-        .chain(items(decls))
-        .chain(directed)
-        .collect()
-}
-
-/// The operations IEEE computes exactly and rounds once, in the direction `rounding` names — at the root for the default, ties to even, and in `/sys/Flt/<direction>` for each other.
-fn flt_rounded(rounding: Rounding, syntax: &SyntaxRegistry) -> Vec<Decl> {
-    vec![
-        documented(
-            &["Their sum."],
-            binary("add", syntax, |a, b| Intrinsic::FltAdd(rounding, a, b)),
-        ),
-        documented(
-            &["`b` taken from `a`."],
-            binary("sub", syntax, |a, b| Intrinsic::FltSub(rounding, a, b)),
-        ),
-        documented(
-            &["Their product."],
-            binary("mul", syntax, |a, b| Intrinsic::FltMul(rounding, a, b)),
-        ),
-        documented(
-            &["`a` divided by `b`."],
-            binary("div", syntax, |a, b| Intrinsic::FltDiv(rounding, a, b)),
-        ),
-        documented(
-            &["`a` times `b`, plus `c`, rounded once."],
-            ternary("fma", syntax, |a, b, c| {
-                Intrinsic::FltFma(rounding, a, b, c)
-            }),
-        ),
-        documented(
-            &["The square root of `a`."],
-            unary("sqrt", syntax, |a| Intrinsic::FltSqrt(rounding, a)),
-        ),
-        documented(
-            &["The `Flt` a `Nat` rounds to."],
-            unary("of_nat", syntax, |a| Intrinsic::NatToFlt(rounding, a)),
-        ),
-        documented(
-            &["The `Flt` an `Int` rounds to."],
-            unary("of_int", syntax, |a| Intrinsic::IntToFlt(rounding, a)),
         ),
     ]
 }
@@ -1003,7 +951,7 @@ fn declared(syntax: &SyntaxRegistry) -> Vec<SysModule> {
             "Flt",
             &["A binary64 floating-point number."],
             constant("Flt", syntax, Intrinsic::FltType),
-            flt_ops(syntax),
+            items(flt_ops(syntax)),
         ),
         SysModule::carrier(
             "Bytes",

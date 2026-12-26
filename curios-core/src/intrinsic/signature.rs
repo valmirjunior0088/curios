@@ -229,14 +229,6 @@ impl Intrinsic {
             | Self::FltAbs(..)
             | Self::FltSqrt(..)
             | Self::FltRoundIntegral(..) => un(flt_type(), flt_type()),
-            Self::FltFma(..) => sig(
-                vec![
-                    Operand::At(flt_type()),
-                    Operand::At(flt_type()),
-                    Operand::At(flt_type()),
-                ],
-                flt_type(),
-            ),
 
             // The guarded divisions ask `divisor != 0` at both carriers, spelled as `!=` elaborates, the proposition `/std`'s `NonZero` states and `Div` and `Rem` ask through it, so the row and the concept spell one bound.
             Self::NatDiv { divisor, .. } | Self::NatRem { divisor, .. } => bounded(
@@ -304,9 +296,7 @@ impl Intrinsic {
                 ),
                 nat_type(),
             ),
-            Self::FltToInt { flt, .. }
-            | Self::FltMantissa { flt, .. }
-            | Self::FltExponent { flt, .. } => bounded(
+            Self::FltToInt { flt, .. } => bounded(
                 vec![Operand::At(flt_type())],
                 Self::BoolAnd(
                     Term::intrinsic(Self::FltLt(

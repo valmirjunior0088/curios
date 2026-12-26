@@ -4,7 +4,7 @@
 
 use {
     crate::{
-        Floating, Natural, Rounding,
+        Floating, Natural, Whole,
         floating::{INFINITE_FIELD, MANTISSA_BITS, MANTISSA_MASK, SIGN_MASK, round},
     },
     std::{collections::BTreeSet, num::NonZero, thread},
@@ -55,41 +55,30 @@ pub fn check_unary(value: f64) {
 
     agrees_bitwise("neg", case, -value, -subject);
     agrees_bitwise("abs", case, value.abs(), subject.abs());
-    agrees(
-        "sqrt",
-        case,
-        value.sqrt(),
-        subject.sqrt(Rounding::TiesToEven),
-    );
+    agrees("sqrt", case, value.sqrt(), subject.sqrt());
     agrees(
         "floor",
         case,
         value.floor(),
-        subject.round_integral(Rounding::TowardNegative),
+        subject.round_integral(Whole::Floor),
     );
     agrees(
         "ceil",
         case,
         value.ceil(),
-        subject.round_integral(Rounding::TowardPositive),
+        subject.round_integral(Whole::Ceil),
     );
     agrees(
         "trunc",
         case,
         value.trunc(),
-        subject.round_integral(Rounding::TowardZero),
+        subject.round_integral(Whole::Trunc),
     );
     agrees(
         "nearest",
         case,
         value.round_ties_even(),
-        subject.round_integral(Rounding::TiesToEven),
-    );
-    agrees(
-        "round",
-        case,
-        value.round(),
-        subject.round_integral(Rounding::TiesToAway),
+        subject.round_integral(Whole::Nearest),
     );
 }
 
@@ -148,12 +137,7 @@ pub fn sweep_low_mantissas() -> u64 {
     fields * highs.len() as u64 * (1 << 16) * 2
 }
 
-/// `magnitude · 2^exponent`, negated when `negative`, rounded once under `rounding`: the model's own rounding, over a value given exactly rather than as operands. `/std/Flt/exact/round` is its Curios twin at ties to even. An exact zero keeps the sign it is given.
-pub fn of_dyadic(
-    negative: bool,
-    magnitude: &Natural,
-    exponent: i32,
-    rounding: Rounding,
-) -> Floating {
-    round(negative, magnitude, exponent, false, rounding)
+/// `magnitude · 2^exponent`, negated when `negative`, rounded once: the model's own rounding, over a value given exactly rather than as operands. `/std/Flt/exact/round` is its Curios twin. An exact zero keeps the sign it is given.
+pub fn of_dyadic(negative: bool, magnitude: &Natural, exponent: i32) -> Floating {
+    round(negative, magnitude, exponent, false)
 }

@@ -271,21 +271,10 @@ impl Eraser<'_> {
             &curios_core::Intrinsic::Flt(value) => {
                 Ok(self.constant_outcome(curios_anf::Constant::Flt(value)))
             }
-            curios_core::Intrinsic::FltAdd(rounding, ..) => {
-                op!(curios_anf::Operation::FltAdd(*rounding))
-            }
-            curios_core::Intrinsic::FltSub(rounding, ..) => {
-                op!(curios_anf::Operation::FltSub(*rounding))
-            }
-            curios_core::Intrinsic::FltMul(rounding, ..) => {
-                op!(curios_anf::Operation::FltMul(*rounding))
-            }
-            curios_core::Intrinsic::FltDiv(rounding, ..) => {
-                op!(curios_anf::Operation::FltDiv(*rounding))
-            }
-            curios_core::Intrinsic::FltFma(rounding, ..) => {
-                op!(curios_anf::Operation::FltFma(*rounding))
-            }
+            curios_core::Intrinsic::FltAdd(..) => op!(curios_anf::Operation::FltAdd),
+            curios_core::Intrinsic::FltSub(..) => op!(curios_anf::Operation::FltSub),
+            curios_core::Intrinsic::FltMul(..) => op!(curios_anf::Operation::FltMul),
+            curios_core::Intrinsic::FltDiv(..) => op!(curios_anf::Operation::FltDiv),
             curios_core::Intrinsic::FltRem(..) => op!(curios_anf::Operation::FltRem),
             curios_core::Intrinsic::FltEql(..) => op!(curios_anf::Operation::FltEql),
             curios_core::Intrinsic::FltLt(..) => op!(curios_anf::Operation::FltLt),
@@ -295,26 +284,18 @@ impl Eraser<'_> {
             curios_core::Intrinsic::FltCopysign(..) => op!(curios_anf::Operation::FltCopysign),
             curios_core::Intrinsic::FltNeg(..) => op!(curios_anf::Operation::FltNeg),
             curios_core::Intrinsic::FltAbs(..) => op!(curios_anf::Operation::FltAbs),
-            curios_core::Intrinsic::FltSqrt(rounding, ..) => {
-                op!(curios_anf::Operation::FltSqrt(*rounding))
-            }
-            curios_core::Intrinsic::FltRoundIntegral(rounding, ..) => {
-                op!(curios_anf::Operation::FltRoundIntegral(*rounding))
+            curios_core::Intrinsic::FltSqrt(..) => op!(curios_anf::Operation::FltSqrt),
+            curios_core::Intrinsic::FltRoundIntegral(whole, ..) => {
+                op!(curios_anf::Operation::FltRoundIntegral(*whole))
             }
 
             curios_core::Intrinsic::NatToInt(..) => op!(curios_anf::Operation::NatToInt),
             curios_core::Intrinsic::IntAbs(..) => op!(curios_anf::Operation::IntAbs),
-            curios_core::Intrinsic::NatToFlt(rounding, ..) => {
-                op!(curios_anf::Operation::NatToFlt(*rounding))
-            }
+            curios_core::Intrinsic::NatToFlt(..) => op!(curios_anf::Operation::NatToFlt),
             curios_core::Intrinsic::IntToNat { .. } => op!(curios_anf::Operation::IntToNat),
-            curios_core::Intrinsic::IntToFlt(rounding, ..) => {
-                op!(curios_anf::Operation::IntToFlt(*rounding))
-            }
+            curios_core::Intrinsic::IntToFlt(..) => op!(curios_anf::Operation::IntToFlt),
             curios_core::Intrinsic::FltToNat { .. } => op!(curios_anf::Operation::FltToNat),
             curios_core::Intrinsic::FltToInt { .. } => op!(curios_anf::Operation::FltToInt),
-            curios_core::Intrinsic::FltMantissa { .. } => op!(curios_anf::Operation::FltMantissa),
-            curios_core::Intrinsic::FltExponent { .. } => op!(curios_anf::Operation::FltExponent),
             curios_core::Intrinsic::FltToLeBytes(..) => op!(curios_anf::Operation::FltToLeBytes),
             curios_core::Intrinsic::FltOfLeBytes { .. } => op!(curios_anf::Operation::FltOfLeBytes),
 

@@ -2,7 +2,7 @@
 
 use {
     super::{Atom, Bound, Literal, RowId},
-    curios_num::Rounding,
+    curios_num::Whole,
 };
 
 /// Intrinsic identity without operands. Operand order and arity live on the surrounding `LetIntrinsic`, so every analysis sees one uniform operand vector.
@@ -29,7 +29,7 @@ pub enum Intrinsic {
     NatShr,
     NatEqz,
     NatToInt,
-    NatToFlt(Rounding),
+    NatToFlt,
     IntEql,
     IntNeq,
     IntAdd,
@@ -47,12 +47,11 @@ pub enum Intrinsic {
     IntShr,
     IntEqz,
     IntToNat,
-    IntToFlt(Rounding),
-    FltAdd(Rounding),
-    FltSub(Rounding),
-    FltMul(Rounding),
-    FltDiv(Rounding),
-    FltFma(Rounding),
+    IntToFlt,
+    FltAdd,
+    FltSub,
+    FltMul,
+    FltDiv,
     FltRem,
     FltEql,
     FltNeq,
@@ -62,15 +61,13 @@ pub enum Intrinsic {
     FltMax,
     FltNeg,
     FltAbs,
-    FltSqrt(Rounding),
-    FltRoundIntegral(Rounding),
+    FltSqrt,
+    FltRoundIntegral(Whole),
     FltCopysign,
     FltToNat,
     FltToLeBytes,
     FltOfLeBytes,
     FltToInt,
-    FltMantissa,
-    FltExponent,
     BytesLen,
     BytesEql,
     BytesGet,
@@ -201,7 +198,7 @@ impl Intrinsic {
                 | Self::NatEqz
                 | Self::NatToInt
                 | Self::IntAbs
-                | Self::NatToFlt(_)
+                | Self::NatToFlt
                 | Self::IntEql
                 | Self::IntNeq
                 | Self::IntAdd
@@ -218,16 +215,15 @@ impl Intrinsic {
                 | Self::IntShr
                 | Self::IntEqz
                 | Self::IntToNat
-                | Self::IntToFlt(_),
+                | Self::IntToFlt,
                 _,
             ) => Repr::Number,
 
             (
-                Self::FltAdd(_)
-                | Self::FltSub(_)
-                | Self::FltMul(_)
-                | Self::FltDiv(_)
-                | Self::FltFma(_)
+                Self::FltAdd
+                | Self::FltSub
+                | Self::FltMul
+                | Self::FltDiv
                 | Self::FltRem
                 | Self::FltEql
                 | Self::FltNeq
@@ -237,14 +233,12 @@ impl Intrinsic {
                 | Self::FltMax
                 | Self::FltNeg
                 | Self::FltAbs
-                | Self::FltSqrt(_)
+                | Self::FltSqrt
                 | Self::FltRoundIntegral(_)
                 | Self::FltCopysign
                 | Self::FltToNat
                 | Self::FltToLeBytes
-                | Self::FltToInt
-                | Self::FltMantissa
-                | Self::FltExponent,
+                | Self::FltToInt,
                 _,
             ) => Repr::Flt,
         }
@@ -375,27 +369,24 @@ impl Intrinsic {
             | Self::NatToInt
             | Self::IntAbs
             | Self::FltToInt
-            | Self::FltMantissa
-            | Self::FltExponent
             | Self::BytesLen
             | Self::ListLen
             | Self::WindowExtent => Repr::Ref,
 
-            Self::FltAdd(_)
-            | Self::FltSub(_)
-            | Self::FltMul(_)
-            | Self::FltDiv(_)
-            | Self::FltFma(_)
+            Self::FltAdd
+            | Self::FltSub
+            | Self::FltMul
+            | Self::FltDiv
             | Self::FltRem
             | Self::FltMin
             | Self::FltMax
             | Self::FltNeg
             | Self::FltAbs
-            | Self::FltSqrt(_)
+            | Self::FltSqrt
             | Self::FltRoundIntegral(_)
             | Self::FltCopysign
-            | Self::NatToFlt(_)
-            | Self::IntToFlt(_)
+            | Self::NatToFlt
+            | Self::IntToFlt
             | Self::FltOfLeBytes => Repr::Flt,
 
             // The two tests join the predicates: each answers a `Bool`, whose carrier is a `Nat`.
@@ -457,8 +448,6 @@ impl Intrinsic {
             | Self::IntShr
             | Self::FltToNat
             | Self::FltToInt
-            | Self::FltMantissa
-            | Self::FltExponent
             | Self::BytesLen
             | Self::BytesReplicate
             | Self::ListGet
@@ -477,19 +466,18 @@ impl Intrinsic {
             | Self::NatPow
             | Self::NatEqz
             | Self::NatToInt
-            | Self::NatToFlt(_)
+            | Self::NatToFlt
             | Self::IntEql
             | Self::IntAnd
             | Self::IntOr
             | Self::IntXor
             | Self::IntEqz
             | Self::IntToNat
-            | Self::IntToFlt(_)
-            | Self::FltAdd(_)
-            | Self::FltSub(_)
-            | Self::FltMul(_)
-            | Self::FltDiv(_)
-            | Self::FltFma(_)
+            | Self::IntToFlt
+            | Self::FltAdd
+            | Self::FltSub
+            | Self::FltMul
+            | Self::FltDiv
             | Self::FltRem
             | Self::FltEql
             | Self::FltNeq
@@ -499,7 +487,7 @@ impl Intrinsic {
             | Self::FltMax
             | Self::FltNeg
             | Self::FltAbs
-            | Self::FltSqrt(_)
+            | Self::FltSqrt
             | Self::FltRoundIntegral(_)
             | Self::FltCopysign
             | Self::BytesSlice
@@ -538,20 +526,18 @@ impl Intrinsic {
             Self::NatEqz
             | Self::NatToInt
             | Self::IntAbs
-            | Self::NatToFlt(_)
+            | Self::NatToFlt
             | Self::IntEqz
             | Self::IntToNat
-            | Self::IntToFlt(_)
+            | Self::IntToFlt
             | Self::FltNeg
             | Self::FltAbs
-            | Self::FltSqrt(_)
+            | Self::FltSqrt
             | Self::FltRoundIntegral(_)
             | Self::FltToNat
             | Self::FltToLeBytes
             | Self::FltOfLeBytes
             | Self::FltToInt
-            | Self::FltMantissa
-            | Self::FltExponent
             | Self::BytesLen
             | Self::ListLen
             | Self::TupleGet(_)
@@ -591,10 +577,10 @@ impl Intrinsic {
             | Self::IntXor
             | Self::IntShl
             | Self::IntShr
-            | Self::FltAdd(_)
-            | Self::FltSub(_)
-            | Self::FltMul(_)
-            | Self::FltDiv(_)
+            | Self::FltAdd
+            | Self::FltSub
+            | Self::FltMul
+            | Self::FltDiv
             | Self::FltRem
             | Self::FltEql
             | Self::FltNeq
@@ -615,8 +601,7 @@ impl Intrinsic {
             | Self::ListSlice
             | Self::ListSet
             | Self::ListOverwrite
-            | Self::WindowExtent
-            | Self::FltFma(_) => 3,
+            | Self::WindowExtent => 3,
             Self::BytesConcat(arity)
             | Self::ListConcat(arity)
             | Self::BytesChunk(arity)
@@ -640,8 +625,6 @@ impl Intrinsic {
             | Self::IntRem
             | Self::FltToNat
             | Self::FltToInt
-            | Self::FltMantissa
-            | Self::FltExponent
             | Self::FltOfLeBytes
             | Self::BytesGet
             | Self::BytesSlice
@@ -689,7 +672,7 @@ impl Intrinsic {
             | Self::NatXor
             | Self::NatShr
             | Self::NatEqz
-            | Self::NatToFlt(_)
+            | Self::NatToFlt
             | Self::IntEql
             | Self::IntNeq
             | Self::IntLt
@@ -699,12 +682,11 @@ impl Intrinsic {
             | Self::IntXor
             | Self::IntShr
             | Self::IntEqz
-            | Self::IntToFlt(_)
-            | Self::FltAdd(_)
-            | Self::FltFma(_)
-            | Self::FltSub(_)
-            | Self::FltMul(_)
-            | Self::FltDiv(_)
+            | Self::IntToFlt
+            | Self::FltAdd
+            | Self::FltSub
+            | Self::FltMul
+            | Self::FltDiv
             | Self::FltRem
             | Self::FltEql
             | Self::FltNeq
@@ -714,7 +696,7 @@ impl Intrinsic {
             | Self::FltMax
             | Self::FltNeg
             | Self::FltAbs
-            | Self::FltSqrt(_)
+            | Self::FltSqrt
             | Self::FltRoundIntegral(_)
             | Self::FltCopysign
             | Self::BytesLen

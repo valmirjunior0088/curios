@@ -1,8 +1,8 @@
 //! The scalar operation alphabet.
 //!
-//! One variant per intrinsic operation over the scalar shapes — `Bool`, `Nat` (unbounded), `Byte`, `Int` (unbounded), `Flt` (bit-preserving binary64), and `Handle` — transcribed one-to-one from Core's intrinsic vocabulary, with the operations that round carrying their [`Rounding`] direction as Core's do. Every shape stays distinct: there are no carrier choices here (`Bool`→`Nat`, `Byte`→`Nat`, `Handle`→`Bytes` belong exclusively to explication), and no 31-bit fact appears anywhere in this alphabet. Sequence operations live in their own family ([`super::SequenceOp`]).
+//! One variant per intrinsic operation over the scalar shapes — `Bool`, `Nat` (unbounded), `Byte`, `Int` (unbounded), `Flt` (bit-preserving binary64), and `Handle` — transcribed one-to-one from Core's intrinsic vocabulary, with the rounding to a whole number saying which, by its [`Whole`], as Core's does. Every shape stays distinct: there are no carrier choices here (`Bool`→`Nat`, `Byte`→`Nat`, `Handle`→`Bytes` belong exclusively to explication), and no 31-bit fact appears anywhere in this alphabet. Sequence operations live in their own family ([`super::SequenceOp`]).
 
-use curios_num::Rounding;
+use curios_num::Whole;
 
 /// A scalar intrinsic operation. [`arity`](Operation::arity) is the single authoritative operand count; the verifier and every later consumer delegate to it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -41,11 +41,10 @@ pub enum Operation {
     IntAbs,
     IntShl,
     IntShr,
-    FltAdd(Rounding),
-    FltSub(Rounding),
-    FltMul(Rounding),
-    FltDiv(Rounding),
-    FltFma(Rounding),
+    FltAdd,
+    FltSub,
+    FltMul,
+    FltDiv,
     FltRem,
     FltEql,
     FltLt,
@@ -55,16 +54,14 @@ pub enum Operation {
     FltCopysign,
     FltNeg,
     FltAbs,
-    FltSqrt(Rounding),
-    FltRoundIntegral(Rounding),
+    FltSqrt,
+    FltRoundIntegral(Whole),
     NatToInt,
-    NatToFlt(Rounding),
+    NatToFlt,
     IntToNat,
-    IntToFlt(Rounding),
+    IntToFlt,
     FltToNat,
     FltToInt,
-    FltMantissa,
-    FltExponent,
     FltToLeBytes,
     FltOfLeBytes,
 }
@@ -77,17 +74,15 @@ impl Operation {
             | Self::NatToByte
             | Self::FltNeg
             | Self::FltAbs
-            | Self::FltSqrt(_)
+            | Self::FltSqrt
             | Self::FltRoundIntegral(_)
             | Self::NatToInt
             | Self::IntAbs
-            | Self::NatToFlt(_)
+            | Self::NatToFlt
             | Self::IntToNat
-            | Self::IntToFlt(_)
+            | Self::IntToFlt
             | Self::FltToNat
             | Self::FltToInt
-            | Self::FltMantissa
-            | Self::FltExponent
             | Self::FltToLeBytes
             | Self::FltOfLeBytes => 1,
             Self::BoolAnd
@@ -120,10 +115,10 @@ impl Operation {
             | Self::IntXor
             | Self::IntShl
             | Self::IntShr
-            | Self::FltAdd(_)
-            | Self::FltSub(_)
-            | Self::FltMul(_)
-            | Self::FltDiv(_)
+            | Self::FltAdd
+            | Self::FltSub
+            | Self::FltMul
+            | Self::FltDiv
             | Self::FltRem
             | Self::FltEql
             | Self::FltLt
@@ -131,7 +126,6 @@ impl Operation {
             | Self::FltMin
             | Self::FltMax
             | Self::FltCopysign => 2,
-            Self::FltFma(_) => 3,
         }
     }
 }

@@ -1,9 +1,6 @@
 #[cfg(test)]
 mod tests;
 
-mod rounding;
-pub use rounding::*;
-
 use {
     crate::{Binary, Integer, Natural, ScalarTrap},
     std::{
@@ -21,8 +18,6 @@ pub const MANTISSA_MASK: u64 = 0x000f_ffff_ffff_ffff;
 const NAN_BITS: u64 = 0x7ff8_0000_0000_0000;
 /// The first bit of the trailing significand: set on a quiet NaN and clear on a signaling one (§6.2.1). Quieting sets it and leaves every other bit, the payload included.
 const QUIET_BIT: u64 = 1 << 51;
-/// The largest finite magnitude, which an overflow answers where its direction does not reach the infinity.
-const MAX_FINITE_BITS: u64 = 0x7fef_ffff_ffff_ffff;
 /// A normal magnitude occupies exactly this many bits — the hidden bit included.
 const SIGNIFICAND_BITS: u32 = 53;
 /// How wide the *stored* mantissa field is — the significand without its hidden bit, and the distance the exponent field sits above bit zero.
@@ -36,11 +31,11 @@ const EXPONENT_BIAS: i32 = 1075;
 /// The field an infinity and a NaN share.
 pub const INFINITE_FIELD: i32 = 2047;
 
-/// IEEE 754-2019 binary64, every one of its 2⁶⁴ bit patterns a distinct value, computed exactly over unbounded integers and rounded once.
+/// IEEE 754-2019 binary64, every one of its 2⁶⁴ bit patterns a distinct value, computed exactly over unbounded integers and rounded once, to the nearest value and at a tie to the one whose significand is even, as the machine's own arithmetic rounds.
 ///
 /// The bit pattern is the representation and the identity: `0.0` and `-0.0` are distinct, and so is every NaN, by its sign, its kind and its payload, so the derived `Eq` and `Hash` are bitwise and decidable where IEEE's own equality is neither. Terms must be hashable and decidably equal, and a type can therefore tell every value it is handed apart.
 ///
-/// **No operation below calls an `f64` operation.** Every one unpacks its operands to a signed zero, a signed infinity, a NaN, or a `(sign, magnitude, exponent)` triple with the magnitude under `2^53`; computes exactly over [`Natural`]; and packs the result through the single `round`, which owns the subnormal grid, the carry renormalization and the overflow, each under the [`Rounding`] direction every operation that rounds is handed. That is the whole of why a float means the same thing on every host the compiler runs on, and the reason the conversion to `f64` survives at all is rendering and the tests' oracle — never semantics.
+/// **No operation below calls an `f64` operation.** Every one unpacks its operands to a signed zero, a signed infinity, a NaN, or a `(sign, magnitude, exponent)` triple with the magnitude under `2^53`; computes exactly over [`Natural`]; and packs the result through the single `round`, which owns the subnormal grid, the carry renormalization and the overflow. That is the whole of why a float means the same thing on every host the compiler runs on, and the reason the conversion to `f64` survives at all is rendering and the tests' oracle — never semantics.
 ///
 /// **Which NaN an operation answers is pinned, because IEEE leaves it open and the running program has to agree** (§6.2.3). An invalid operation with no NaN operand answers the default NaN, positive and quiet with no payload. An operation with NaN operands answers one of them made quiet, and of several the one whose quieted pattern is the greatest — a choice that does not read the operands' order, so every commutative operation stays commutative on every pattern. `neg`, `abs` and `copysign` touch the sign bit alone and never quiet, since IEEE makes them bit operations (§5.5.1).
 ///
@@ -49,6 +44,34 @@ pub const INFINITE_FIELD: i32 = 2047;
 #[curios_archive::archived]
 pub struct Floating {
     bits: u64,
+}
+
+/// Which whole number a float is taken to: the four readings of IEEE's roundToIntegral (§5.3.1) the machine has an instruction for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[curios_archive::archived]
+pub enum Whole {
+    /// The nearest, and the even one where the float falls halfway.
+    Nearest,
+    /// The greatest at or below it.
+    Floor,
+    /// The least at or above it.
+    Ceil,
+    /// The one its fraction dropped leaves.
+    Trunc,
+}
+
+impl Whole {
+    pub const ALL: [Self; 4] = [Self::Nearest, Self::Floor, Self::Ceil, Self::Trunc];
+
+    /// The name `/sys/Flt` declares the reading by, and every printer writes it by.
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Nearest => "nearest",
+            Self::Floor => "floor",
+            Self::Ceil => "ceil",
+            Self::Trunc => "trunc",
+        }
+    }
 }
 
 /// What a bit pattern denotes: the four cases binary64 has, with a finite value carried as `(-1)^negative · magnitude · 2^exponent`.
@@ -87,18 +110,21 @@ fn is_odd(value: &Natural) -> bool {
     !(value & &Natural::one()).is_zero()
 }
 
-/// The binary64 that `(-1)^negative · (magnitude + ε) · 2^exponent` rounds to under `rounding`, where `ε` is a residue in `(0, 1)` reported by `sticky` and zero when it is not.
+/// Whether a kept part steps up to the next unit, `dropped` placing what was lost against half of one: past the half it does, and on it where `tie_up`, short of it never.
+fn rounds_up(dropped: Ordering, tie_up: bool) -> bool {
+    match dropped {
+        Ordering::Greater => true,
+        Ordering::Equal => tie_up,
+        Ordering::Less => false,
+    }
+}
+
+/// The binary64 that `(-1)^negative · (magnitude + ε) · 2^exponent` rounds to, ties to even, where `ε` is a residue in `(0, 1)` reported by `sticky` and zero when it is not.
 ///
-/// The one place the format's shape is written down. It owns three things nothing above it repeats: the subnormal grid, since a result below `2^-1022` is rounded on the `2^-1074` lattice directly from the same magnitude and so is never rounded twice; the carry out of the top significand bit, which renormalizes and which crosses a subnormal into the least normal with no special case, because that encoding already agrees; and the overflow past the largest finite value, which answers the infinity or that largest value of the sign as the direction says (§7.4).
+/// The one place the format's shape is written down. It owns three things nothing above it repeats: the subnormal grid, since a result below `2^-1022` is rounded on the `2^-1074` lattice directly from the same magnitude and so is never rounded twice; the carry out of the top significand bit, which renormalizes and which crosses a subnormal into the least normal with no special case, because that encoding already agrees; and the overflow past the largest finite value, which answers the infinity of the sign (§7.4).
 ///
 /// A caller that can lose bits — the divisions and the square root — must hand in an `exponent` low enough that at least one bit is dropped here, which is what makes `sticky` meaningful. The exact operations pass `false` and are normalized instead.
-pub fn round(
-    negative: bool,
-    magnitude: &Natural,
-    exponent: i32,
-    sticky: bool,
-    rounding: Rounding,
-) -> Floating {
+pub fn round(negative: bool, magnitude: &Natural, exponent: i32, sticky: bool) -> Floating {
     if magnitude.is_zero() && !sticky {
         return Floating::zero(negative);
     }
@@ -106,12 +132,9 @@ pub fn round(
     let bits = i64::try_from(magnitude.bits()).expect("a magnitude of representable width");
     let to_grid = i64::from(MIN_EXPONENT) - i64::from(exponent);
 
-    // The whole value lies under half the least subnormal — a residue alone included — so it rounds to the zero of its sign unless the direction points away from zero, and then to the least subnormal.
+    // The whole value lies under half the least subnormal, a residue alone included, so it rounds to the zero of its sign.
     if to_grid > bits {
-        return match rounding.rounds_up(negative, Ordering::Less, false, true) {
-            true => Floating::least(negative),
-            false => Floating::zero(negative),
-        };
+        return Floating::zero(negative);
     }
 
     let to_significand = bits - i64::from(SIGNIFICAND_BITS);
@@ -129,7 +152,6 @@ pub fn round(
             negative,
             &shift_left(magnitude, left),
             exponent - left as i32,
-            rounding,
         );
     }
 
@@ -139,14 +161,8 @@ pub fn round(
     let dropped = magnitude - &shift_left(&kept, shift);
     let half = shift_left(&Natural::one(), shift - 1);
 
-    // A residue puts the exact value past the midpoint when `dropped` sits on it, and cannot lift it there from below, since `dropped` is a whole number of units.
-    let position = match (dropped.cmp(&half), sticky) {
-        (Ordering::Equal, true) => Ordering::Greater,
-        (position, _) => position,
-    };
-    let inexact = sticky || !dropped.is_zero();
-
-    let kept = match rounding.rounds_up(negative, position, is_odd(&kept), inexact) {
+    // A residue puts the exact value past the midpoint `dropped` sits on, and cannot lift it there from below, since `dropped` is a whole number of units.
+    let kept = match rounds_up(dropped.cmp(&half), sticky || is_odd(&kept)) {
         true => kept + Natural::one(),
         false => kept,
     };
@@ -154,8 +170,8 @@ pub fn round(
 
     // Rounding up can carry out of the significand: `0x1f_ffff_ffff_ffff` becomes `0x20_0000_0000_0000`, one bit wider.
     match kept.bits() > u64::from(SIGNIFICAND_BITS) {
-        true => Floating::pack(negative, &shift_right(&kept, 1), exponent + 1, rounding),
-        false => Floating::pack(negative, &kept, exponent, rounding),
+        true => Floating::pack(negative, &shift_right(&kept, 1), exponent + 1),
+        false => Floating::pack(negative, &kept, exponent),
     }
 }
 
@@ -206,13 +222,6 @@ impl Floating {
         }
     }
 
-    /// The least subnormal of the sign, the value nearest zero after zero itself.
-    fn least(negative: bool) -> Self {
-        Self {
-            bits: Self::sign_bit(negative) | 1,
-        }
-    }
-
     /// Whether this is a NaN, of either sign and either kind.
     pub fn is_nan(self) -> bool {
         self.bits & EXPONENT_MASK == EXPONENT_MASK && self.bits & MANTISSA_MASK != 0
@@ -246,8 +255,8 @@ impl Floating {
         Self::from_bits(greatest)
     }
 
-    /// Pack a finite value whose `magnitude` is either full-width (a normal) or sits at [`MIN_EXPONENT`] (a subnormal). Past the largest finite value it answers what `rounding` sends an overflow to at this sign (§7.4): the infinity, or that largest value.
-    fn pack(negative: bool, magnitude: &Natural, exponent: i32, rounding: Rounding) -> Self {
+    /// Pack a finite value whose `magnitude` is either full-width (a normal) or sits at [`MIN_EXPONENT`] (a subnormal). Past the largest finite value it answers the infinity of the sign (§7.4).
+    fn pack(negative: bool, magnitude: &Natural, exponent: i32) -> Self {
         let magnitude = u64::try_from(magnitude).expect("a significand of binary64 width");
 
         if magnitude == 0 {
@@ -264,15 +273,9 @@ impl Floating {
 
         let field = exponent + EXPONENT_BIAS;
 
-        match (
-            field >= INFINITE_FIELD,
-            rounding.overflows_to_infinity(negative),
-        ) {
-            (true, true) => Self::infinite(negative),
-            (true, false) => Self {
-                bits: Self::sign_bit(negative) | MAX_FINITE_BITS,
-            },
-            (false, _) => Self {
+        match field >= INFINITE_FIELD {
+            true => Self::infinite(negative),
+            false => Self {
                 bits: Self::sign_bit(negative)
                     | ((field as u64) << MANTISSA_BITS)
                     | (magnitude - HIDDEN_BIT),
@@ -315,52 +318,14 @@ impl Floating {
         (raise(left), raise(right), exponent)
     }
 
-    /// The exact sum of two nonzero finite values, `(negative, magnitude, exponent)` each, rounded once. An exact zero is `+0.0`, or `-0.0` rounding toward negative (§6.3).
-    fn exact_sum(
-        left: (bool, &Natural, i32),
-        right: (bool, &Natural, i32),
-        rounding: Rounding,
-    ) -> Self {
-        let (left_magnitude, right_magnitude, exponent) =
-            Self::align((left.1, left.2), (right.1, right.2));
-
-        match left.0 == right.0 {
-            true => round(
-                left.0,
-                &(left_magnitude + right_magnitude),
-                exponent,
-                false,
-                rounding,
-            ),
-            false => match left_magnitude.cmp(&right_magnitude) {
-                Ordering::Equal => Self::zero(rounding == Rounding::TowardNegative),
-                Ordering::Greater => round(
-                    left.0,
-                    &(left_magnitude - right_magnitude),
-                    exponent,
-                    false,
-                    rounding,
-                ),
-                Ordering::Less => round(
-                    right.0,
-                    &(right_magnitude - left_magnitude),
-                    exponent,
-                    false,
-                    rounding,
-                ),
-            },
-        }
-    }
-
-    /// The correctly rounded `(-1)^negative · (numerator / denominator) · 2^exponent` under `rounding`, with a nonzero denominator.
+    /// The correctly rounded `(-1)^negative · (numerator / denominator) · 2^exponent`, with a nonzero denominator.
     ///
-    /// Scaling is chosen so the integer quotient carries more bits than the significand needs *and* lands at an exponent below the subnormal grid, which is what leaves [`round`] a bit to drop and so a meaning for the sticky flag. The remainder is that flag: it says the exact value sits above the quotient without saying by how much, which is all any direction can use.
+    /// Scaling is chosen so the integer quotient carries more bits than the significand needs *and* lands at an exponent below the subnormal grid, which is what leaves [`round`] a bit to drop and so a meaning for the sticky flag. The remainder is that flag: it says the exact value sits above the quotient without saying by how much, which is all a rounding can use.
     fn rounded_quotient(
         negative: bool,
         numerator: &Natural,
         denominator: &Natural,
         exponent: i32,
-        rounding: Rounding,
     ) -> Self {
         if numerator.is_zero() {
             return Self::zero(negative);
@@ -382,7 +347,6 @@ impl Floating {
             &quotient,
             exponent - scale as i32,
             !remainder.is_zero(),
-            rounding,
         )
     }
 
@@ -393,8 +357,8 @@ impl Floating {
         }
     }
 
-    /// `self + other` under `rounding`: the exact sum, one rounding. An exact zero sum of opposite signs is `+0.0`, or `-0.0` rounding toward negative (§6.3); `∞ - ∞` is invalid.
-    pub fn sum(self, other: Self, rounding: Rounding) -> Self {
+    /// The exact sum, one rounding. An exact zero sum of opposite signs is `+0.0` (§6.3); `∞ - ∞` is invalid.
+    fn sum(self, other: Self) -> Self {
         match (self.unpack(), other.unpack()) {
             (Unpacked::Nan(nan), _) | (_, Unpacked::Nan(nan)) => nan.propagate(&[self, other]),
 
@@ -409,10 +373,7 @@ impl Floating {
             }
 
             (Unpacked::Zero { negative: left }, Unpacked::Zero { negative: right }) => {
-                Self::zero(match left == right {
-                    true => left,
-                    false => rounding == Rounding::TowardNegative,
-                })
+                Self::zero(left && right)
             }
             (Unpacked::Zero { .. }, _) => other,
             (_, Unpacked::Zero { .. }) => self,
@@ -428,21 +389,24 @@ impl Floating {
                     magnitude: right,
                     exponent: right_exponent,
                 },
-            ) => Self::exact_sum(
-                (left_negative, &left, left_exponent),
-                (right_negative, &right, right_exponent),
-                rounding,
-            ),
+            ) => {
+                let (left, right, exponent) =
+                    Self::align((&left, left_exponent), (&right, right_exponent));
+
+                match left_negative == right_negative {
+                    true => round(left_negative, &(left + right), exponent, false),
+                    false => match left.cmp(&right) {
+                        Ordering::Equal => Self::zero(false),
+                        Ordering::Greater => round(left_negative, &(left - right), exponent, false),
+                        Ordering::Less => round(right_negative, &(right - left), exponent, false),
+                    },
+                }
+            }
         }
     }
 
-    /// `self - other` under `rounding`, which is the sum with `other` negated at every pattern — a NaN's sign included, so the NaN a difference answers is the one the sum it is would.
-    pub fn difference(self, other: Self, rounding: Rounding) -> Self {
-        self.sum(-other, rounding)
-    }
-
-    /// `self · other` under `rounding`: the exact product, one rounding. `0 · ∞` is invalid.
-    pub fn product(self, other: Self, rounding: Rounding) -> Self {
+    /// The exact product, one rounding. `0 · ∞` is invalid.
+    fn product(self, other: Self) -> Self {
         let negative = self.is_negative() != other.is_negative();
 
         match (self.unpack(), other.unpack()) {
@@ -472,13 +436,12 @@ impl Floating {
                 &(left * right),
                 left_exponent + right_exponent,
                 false,
-                rounding,
             ),
         }
     }
 
-    /// `self / other` under `rounding`: the exact quotient, one rounding. Division is total: a nonzero value over zero is the infinity of the sign, which is what lets `/std/Flt` spell its infinities with it, and `0 / 0` and `∞ / ∞` are invalid.
-    pub fn quotient(self, other: Self, rounding: Rounding) -> Self {
+    /// The exact quotient, one rounding. Division is total: a nonzero value over zero is the infinity of the sign, and `0 / 0` and `∞ / ∞` are invalid.
+    fn quotient(self, other: Self) -> Self {
         let negative = self.is_negative() != other.is_negative();
 
         match (self.unpack(), other.unpack()) {
@@ -501,18 +464,12 @@ impl Floating {
                     exponent: right_exponent,
                     ..
                 },
-            ) => Self::rounded_quotient(
-                negative,
-                &left,
-                &right,
-                left_exponent - right_exponent,
-                rounding,
-            ),
+            ) => Self::rounded_quotient(negative, &left, &right, left_exponent - right_exponent),
         }
     }
 
-    /// The square root under `rounding`. `sqrt(-0.0)` is `-0.0`; the root of any other negative is invalid.
-    pub fn sqrt(self, rounding: Rounding) -> Self {
+    /// The square root, rounded once. `sqrt(-0.0)` is `-0.0`; the root of any other negative is invalid.
+    pub fn sqrt(self) -> Self {
         match self.unpack() {
             Unpacked::Nan(nan) => nan.propagate(&[self]),
             Unpacked::Zero { negative } => Self::zero(negative),
@@ -539,75 +496,13 @@ impl Floating {
                 let root = radicand.isqrt();
                 let sticky = &root * &root != radicand;
 
-                round(false, &root, half - scale as i32, sticky, rounding)
+                round(false, &root, half - scale as i32, sticky)
             }
         }
     }
 
-    /// `self · multiplicand + addend` under `rounding`, the exact result rounded once (§5.4.1 fusedMultiplyAdd). A NaN operand answers first; otherwise `0 · ∞` is invalid whatever the addend, and so is an infinite product meeting the infinity of the other sign.
-    pub fn fma(self, multiplicand: Self, addend: Self, rounding: Rounding) -> Self {
-        if let Unpacked::Nan(nan) = addend.unpack() {
-            return nan.propagate(&[self, multiplicand, addend]);
-        }
-
-        let negative = self.is_negative() != multiplicand.is_negative();
-
-        match (self.unpack(), multiplicand.unpack()) {
-            (Unpacked::Nan(nan), _) | (_, Unpacked::Nan(nan)) => {
-                nan.propagate(&[self, multiplicand, addend])
-            }
-
-            (Unpacked::Infinite { .. }, Unpacked::Zero { .. })
-            | (Unpacked::Zero { .. }, Unpacked::Infinite { .. }) => Self::nan(),
-            (Unpacked::Infinite { .. }, _) | (_, Unpacked::Infinite { .. }) => {
-                match addend.unpack() {
-                    Unpacked::Infinite { negative: other } if other != negative => Self::nan(),
-                    _ => Self::infinite(negative),
-                }
-            }
-
-            // An exact zero product: the sum with the addend is itself exact unless both are zeros, whose sign `sum` settles.
-            (Unpacked::Zero { .. }, _) | (_, Unpacked::Zero { .. }) => {
-                Self::zero(negative).sum(addend, rounding)
-            }
-
-            (
-                Unpacked::Finite {
-                    magnitude: left,
-                    exponent: left_exponent,
-                    ..
-                },
-                Unpacked::Finite {
-                    magnitude: right,
-                    exponent: right_exponent,
-                    ..
-                },
-            ) => {
-                let product = left * right;
-                let product_exponent = left_exponent + right_exponent;
-
-                match addend.unpack() {
-                    Unpacked::Infinite { negative } => Self::infinite(negative),
-                    Unpacked::Nan(nan) => nan.propagate(&[self, multiplicand, addend]),
-                    Unpacked::Zero { .. } => {
-                        round(negative, &product, product_exponent, false, rounding)
-                    }
-                    Unpacked::Finite {
-                        negative: addend_negative,
-                        magnitude: addend_magnitude,
-                        exponent: addend_exponent,
-                    } => Self::exact_sum(
-                        (negative, &product, product_exponent),
-                        (addend_negative, &addend_magnitude, addend_exponent),
-                        rounding,
-                    ),
-                }
-            }
-        }
-    }
-
-    /// The integral value `self` rounds to under `rounding` (§5.3.1 roundToIntegral): `floor` is `TowardNegative`, `ceil` `TowardPositive`, `trunc` `TowardZero`, `nearest` `TiesToEven` and `round` `TiesToAway`. A zero result keeps the operand's sign, which is why `ceil(-0.5)` is `-0.0`.
-    pub fn round_integral(self, rounding: Rounding) -> Self {
+    /// The whole number `whole` names of `self` (§5.3.1 roundToIntegral). A zero result keeps the operand's sign, which is why the ceiling of `-0.5` is `-0.0`.
+    pub fn round_integral(self, whole: Whole) -> Self {
         let (negative, magnitude, exponent) = match self.unpack() {
             Unpacked::Nan(nan) => return nan.propagate(&[self]),
             // A zero and an infinity are each their own integral part.
@@ -630,18 +525,19 @@ impl Floating {
         let fraction = magnitude - shift_left(&integral, drop);
         let half = shift_left(&Natural::one(), drop - 1);
 
-        let integral = match rounding.rounds_up(
-            negative,
-            fraction.cmp(&half),
-            is_odd(&integral),
-            !fraction.is_zero(),
-        ) {
+        let away = match whole {
+            Whole::Nearest => rounds_up(fraction.cmp(&half), is_odd(&integral)),
+            Whole::Floor => negative && !fraction.is_zero(),
+            Whole::Ceil => !negative && !fraction.is_zero(),
+            Whole::Trunc => false,
+        };
+        let integral = match away {
             true => integral + Natural::one(),
             false => integral,
         };
 
-        // Every integral value a binary64 holds is one binary64 holds exactly, so nothing is dropped a second time and the direction no longer matters.
-        round(negative, &integral, 0, false, Rounding::TiesToEven)
+        // A magnitude with a fraction is under `2^53`, and so is the whole number beside it, which a binary64 holds exactly: nothing is dropped a second time.
+        round(negative, &integral, 0, false)
     }
 
     /// The magnitude of `self` with the sign of `other`, bit for bit: a NaN on either side keeps its payload and kind, and a NaN's sign is read like any other (§5.5.1).
@@ -741,16 +637,16 @@ impl Floating {
         matches!(self.compare(other), Ok(Ordering::Less | Ordering::Equal))
     }
 
-    /// The binary64 `value` rounds to under `rounding`, total: rounding is the canonical extension of the embedding, and a magnitude past the largest finite value answers what the direction sends an overflow to.
-    pub fn of_natural(value: &Natural, rounding: Rounding) -> Self {
-        round(false, value, 0, false, rounding)
+    /// The binary64 `value` rounds to, total: rounding is the canonical extension of the embedding, and a magnitude past the largest finite value answers the infinity.
+    pub fn of_natural(value: &Natural) -> Self {
+        round(false, value, 0, false)
     }
 
     /// [`Floating::of_natural`]'s signed twin.
-    pub fn of_integer(value: &Integer, rounding: Rounding) -> Self {
+    pub fn of_integer(value: &Integer) -> Self {
         match Natural::try_from(value) {
-            Ok(magnitude) => round(false, &magnitude, 0, false, rounding),
-            Err(_) => round(true, &value.magnitude(), 0, false, rounding),
+            Ok(magnitude) => round(false, &magnitude, 0, false),
+            Err(_) => round(true, &value.magnitude(), 0, false),
         }
     }
 
@@ -777,29 +673,6 @@ impl Floating {
     /// The exact integer this truncates toward zero to, refusing a NaN or an infinity — outside the domain `/std/Flt/Finite` states.
     pub fn to_integer(self) -> Result<Integer, ScalarTrap> {
         self.truncate_integer().ok_or(ScalarTrap::ConversionRange)
-    }
-
-    /// The exact value as `mantissa · 2^exponent`, refusing a NaN or an infinity — outside the domain `/std/Flt/Finite` states. The decomposition IEEE's encoding holds: a signed mantissa under `2^53` in magnitude, and an exponent from `-1074`, the least subnormal's; a zero of either sign is `(0, 0)`.
-    pub fn to_dyadic(self) -> Result<(Integer, i32), ScalarTrap> {
-        match self.unpack() {
-            Unpacked::Nan(_) | Unpacked::Infinite { .. } => Err(ScalarTrap::ConversionRange),
-            Unpacked::Zero { .. } => Ok((Integer::from(0u32), 0)),
-            Unpacked::Finite {
-                negative,
-                magnitude,
-                exponent,
-            } => {
-                let magnitude = Integer::from(magnitude);
-
-                Ok((
-                    match negative {
-                        true => -magnitude,
-                        false => magnitude,
-                    },
-                    exponent,
-                ))
-            }
-        }
     }
 
     fn truncate_integer(self) -> Option<Integer> {
@@ -831,7 +704,7 @@ impl Floating {
         }
     }
 
-    /// The binary64 nearest `(-1)^negative · digits · 10^exponent`, correctly rounded with ties to even, with the sign applied last so a zero keeps it. This is how the lexer reads a literal, which IEEE's default direction governs.
+    /// The binary64 nearest `(-1)^negative · digits · 10^exponent`, correctly rounded with ties to even, with the sign applied last so a zero keeps it. This is how the lexer reads a literal.
     ///
     /// The clamps are what keep the exact arithmetic affordable: `digits` spelled in `d` decimal places bounds the value between `10^(d - 1 + exponent)` and `10^(d + exponent)`, which decides underflow and overflow before any power of ten is built. Inside them the numerator and denominator are exact and the quotient settles the rounding — one rounding, at the end, which is the whole difference between this and a chain of float multiplications.
     pub fn of_decimal(negative: bool, digits: &Natural, exponent: i32) -> Self {
@@ -845,16 +718,10 @@ impl Floating {
 
         // The value is under `10^magnitude` and at least `10^(magnitude - 1)`. `10^-324 < 2^-1075`, half the least subnormal; `10^309 > 2^1024`, past the rounding threshold above the largest finite value, so a magnitude of 310 is past it. A value past an end stands in for the numeral, and [`round`] answers it.
         if magnitude <= -324 {
-            return round(
-                negative,
-                &Natural::one(),
-                -1200,
-                false,
-                Rounding::TiesToEven,
-            );
+            return round(negative, &Natural::one(), -1200, false);
         }
         if magnitude >= 310 {
-            return round(negative, &Natural::one(), 1100, false, Rounding::TiesToEven);
+            return round(negative, &Natural::one(), 1100, false);
         }
 
         let ten = Natural::from(10u32);
@@ -862,8 +729,8 @@ impl Floating {
 
         match exponent >= 0 {
             // A non-negative decimal exponent is an exact integer, so there is nothing to divide and one rounding is all of it.
-            true => round(negative, &(digits * &scale), 0, false, Rounding::TiesToEven),
-            false => Self::rounded_quotient(negative, digits, &scale, 0, Rounding::TiesToEven),
+            true => round(negative, &(digits * &scale), 0, false),
+            false => Self::rounded_quotient(negative, digits, &scale, 0),
         }
     }
 
@@ -890,51 +757,42 @@ impl Floating {
                     Self::align((&left, left_exponent), (&right, right_exponent));
 
                 // The remainder of two aligned integers is one of them scaled, so it is representable and `round` drops nothing.
-                round(
-                    negative,
-                    &(left % right),
-                    exponent,
-                    false,
-                    Rounding::TiesToEven,
-                )
+                round(negative, &(left % right), exponent, false)
             }
         }
     }
 }
 
-/// The sum under the default direction, ties to even.
 impl Add for Floating {
     type Output = Self;
 
     fn add(self, other: Self) -> Self {
-        self.sum(other, Rounding::TiesToEven)
+        self.sum(other)
     }
 }
 
-/// The difference under the default direction, ties to even.
+/// The sum with `other` negated at every pattern, a NaN's sign included, so the NaN a difference answers is the one the sum it is would.
 impl Sub for Floating {
     type Output = Self;
 
     fn sub(self, other: Self) -> Self {
-        self.difference(other, Rounding::TiesToEven)
+        self.sum(-other)
     }
 }
 
-/// The product under the default direction, ties to even.
 impl Mul for Floating {
     type Output = Self;
 
     fn mul(self, other: Self) -> Self {
-        self.product(other, Rounding::TiesToEven)
+        self.product(other)
     }
 }
 
-/// The quotient under the default direction, ties to even.
 impl Div for Floating {
     type Output = Self;
 
     fn div(self, other: Self) -> Self {
-        self.quotient(other, Rounding::TiesToEven)
+        self.quotient(other)
     }
 }
 

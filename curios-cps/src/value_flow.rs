@@ -843,7 +843,7 @@ fn solve(
                         | Intrinsic::NatShr
                         | Intrinsic::NatEqz
                         | Intrinsic::NatToInt
-                        | Intrinsic::NatToFlt(_)
+                        | Intrinsic::NatToFlt
                         | Intrinsic::IntEql
                         | Intrinsic::IntNeq
                         | Intrinsic::IntAdd
@@ -861,12 +861,11 @@ fn solve(
                         | Intrinsic::IntShr
                         | Intrinsic::IntEqz
                         | Intrinsic::IntToNat
-                        | Intrinsic::IntToFlt(_)
-                        | Intrinsic::FltAdd(_)
-                        | Intrinsic::FltSub(_)
-                        | Intrinsic::FltMul(_)
-                        | Intrinsic::FltDiv(_)
-                        | Intrinsic::FltFma(_)
+                        | Intrinsic::IntToFlt
+                        | Intrinsic::FltAdd
+                        | Intrinsic::FltSub
+                        | Intrinsic::FltMul
+                        | Intrinsic::FltDiv
                         | Intrinsic::FltRem
                         | Intrinsic::FltEql
                         | Intrinsic::FltNeq
@@ -876,15 +875,13 @@ fn solve(
                         | Intrinsic::FltMax
                         | Intrinsic::FltNeg
                         | Intrinsic::FltAbs
-                        | Intrinsic::FltSqrt(_)
+                        | Intrinsic::FltSqrt
                         | Intrinsic::FltRoundIntegral(_)
                         | Intrinsic::FltCopysign
                         | Intrinsic::FltToNat
                         | Intrinsic::FltToLeBytes
                         | Intrinsic::FltOfLeBytes
                         | Intrinsic::FltToInt
-                        | Intrinsic::FltMantissa
-                        | Intrinsic::FltExponent
                         | Intrinsic::BytesLen
                         | Intrinsic::BytesEql
                         | Intrinsic::BytesGet

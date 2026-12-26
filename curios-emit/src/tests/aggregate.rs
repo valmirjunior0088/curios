@@ -1,9 +1,6 @@
 //! Tuples, list and packed literals, cells and variants — built and read at their own carriers.
 
-use {
-    crate::test_support::*,
-    curios_num::{Binary, Rounding},
-};
+use {crate::test_support::*, curios_num::Binary};
 
 #[test]
 fn tuple_construction_and_projection() {
@@ -141,7 +138,7 @@ fn an_aggregate_read_at_a_raw_carrier_is_refused() {
     let exit = module.add_node(halt(vec![curios_cps::Atom::Value(sum)]));
     let add = module.add_node(curios_cps::Node::LetIntrinsic {
         result: sum,
-        op: curios_cps::Intrinsic::FltAdd(Rounding::TiesToEven),
+        op: curios_cps::Intrinsic::FltAdd,
         args: vec![curios_cps::Atom::Value(aggregate), flt(1.0)],
         next: exit,
     });
@@ -184,7 +181,7 @@ fn an_aggregate_reaching_a_parameter_read_as_a_float_leaves_it_a_reference() {
     let exit = module.add_node(halt(vec![curios_cps::Atom::Value(sum)]));
     let add = module.add_node(curios_cps::Node::LetIntrinsic {
         result: sum,
-        op: curios_cps::Intrinsic::FltAdd(Rounding::TiesToEven),
+        op: curios_cps::Intrinsic::FltAdd,
         args: vec![curios_cps::Atom::Value(param), flt(1.0)],
         next: exit,
     });

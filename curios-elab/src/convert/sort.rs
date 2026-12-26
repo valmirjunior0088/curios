@@ -265,7 +265,6 @@ fn classify_under(
             | Intrinsic::FltCopysign(..)
             | Intrinsic::FltDiv(..)
             | Intrinsic::FltEql(..)
-            | Intrinsic::FltFma(..)
             | Intrinsic::FltLt(..)
             | Intrinsic::FltLe(..)
             | Intrinsic::FltMax(..)
@@ -280,8 +279,6 @@ fn classify_under(
             | Intrinsic::FltToInt { .. }
             | Intrinsic::FltToLeBytes(..)
             | Intrinsic::FltToNat { .. }
-            | Intrinsic::FltMantissa { .. }
-            | Intrinsic::FltExponent { .. }
             | Intrinsic::Handle(..)
             | Intrinsic::Int(..)
             | Intrinsic::IntAdd(..)

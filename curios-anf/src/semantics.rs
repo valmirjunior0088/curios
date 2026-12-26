@@ -238,11 +238,9 @@ impl Semantics {
     /// The divisions do not trap either: `/sys`'s division takes a proof that its divisor is nonzero, so a term reaching here has already been refused if it could not supply one, and `IntDiv`'s signed overflow — a *range* fact the precondition says nothing about — is a quotient past the i31, which grows into a boxed magnitude. What the classification decides is whether a statement may run later than it is written and whether one at the top level is bound where it stands, each safe for a division whatever its divisor; a guard keeps its proof by position, and nothing here moves an operation above one.
     pub fn operation(operation: Operation) -> LocalBehavior {
         match operation {
-            Operation::FltToNat
-            | Operation::FltToInt
-            | Operation::FltMantissa
-            | Operation::FltExponent
-            | Operation::FltOfLeBytes => LocalBehavior::trap(),
+            Operation::FltToNat | Operation::FltToInt | Operation::FltOfLeBytes => {
+                LocalBehavior::trap()
+            }
             Operation::NatDiv
             | Operation::NatRem
             | Operation::IntDiv
@@ -275,11 +273,10 @@ impl Semantics {
             | Operation::IntXor
             | Operation::IntShl
             | Operation::IntShr
-            | Operation::FltAdd(_)
-            | Operation::FltSub(_)
-            | Operation::FltMul(_)
-            | Operation::FltDiv(_)
-            | Operation::FltFma(_)
+            | Operation::FltAdd
+            | Operation::FltSub
+            | Operation::FltMul
+            | Operation::FltDiv
             | Operation::FltRem
             | Operation::FltEql
             | Operation::FltLt
@@ -289,13 +286,13 @@ impl Semantics {
             | Operation::FltCopysign
             | Operation::FltNeg
             | Operation::FltAbs
-            | Operation::FltSqrt(_)
+            | Operation::FltSqrt
             | Operation::FltRoundIntegral(_)
             | Operation::NatToInt
             | Operation::IntAbs
-            | Operation::NatToFlt(_)
+            | Operation::NatToFlt
             | Operation::IntToNat
-            | Operation::IntToFlt(_)
+            | Operation::IntToFlt
             | Operation::FltToLeBytes => LocalBehavior::pure(),
         }
     }
@@ -462,57 +459,34 @@ impl Semantics {
                 Operation::IntEql => Constant::Bool(int(0)? == int(1)?),
                 Operation::IntLe => Constant::Bool(int(0)? <= int(1)?),
 
-                Operation::FltAdd(rounding) => Constant::Flt(flt(0)?.sum(flt(1)?, rounding)),
-                Operation::FltSub(rounding) => Constant::Flt(flt(0)?.difference(flt(1)?, rounding)),
-                Operation::FltMul(rounding) => Constant::Flt(flt(0)?.product(flt(1)?, rounding)),
-                Operation::FltDiv(rounding) => Constant::Flt(flt(0)?.quotient(flt(1)?, rounding)),
-                Operation::FltFma(rounding) => {
-                    Constant::Flt(flt(0)?.fma(flt(1)?, flt(2)?, rounding))
-                }
+                Operation::FltAdd => Constant::Flt(flt(0)? + flt(1)?),
+                Operation::FltSub => Constant::Flt(flt(0)? - flt(1)?),
+                Operation::FltMul => Constant::Flt(flt(0)? * flt(1)?),
+                Operation::FltDiv => Constant::Flt(flt(0)? / flt(1)?),
                 Operation::FltRem => Constant::Flt(flt(0)? % flt(1)?),
                 Operation::FltMin => Constant::Flt(flt(0)?.min(flt(1)?)),
                 Operation::FltMax => Constant::Flt(flt(0)?.max(flt(1)?)),
                 Operation::FltCopysign => Constant::Flt(flt(0)?.copysign(flt(1)?)),
                 Operation::FltNeg => Constant::Flt(-flt(0)?),
                 Operation::FltAbs => Constant::Flt(flt(0)?.abs()),
-                Operation::FltSqrt(rounding) => Constant::Flt(flt(0)?.sqrt(rounding)),
-                Operation::FltRoundIntegral(rounding) => {
-                    Constant::Flt(flt(0)?.round_integral(rounding))
-                }
+                Operation::FltSqrt => Constant::Flt(flt(0)?.sqrt()),
+                Operation::FltRoundIntegral(whole) => Constant::Flt(flt(0)?.round_integral(whole)),
                 Operation::FltEql => Constant::Bool(flt(0)?.eql(flt(1)?)),
                 Operation::FltLt => Constant::Bool(flt(0)?.lt(flt(1)?)),
                 Operation::FltLe => Constant::Bool(flt(0)?.le(flt(1)?)),
 
                 Operation::NatToInt => Constant::Int(Integer::from(nat(0)?.clone())),
                 Operation::IntAbs => Constant::Nat(int(0)?.magnitude()),
-                Operation::NatToFlt(rounding) => {
-                    Constant::Flt(Floating::of_natural(nat(0)?, rounding))
-                }
+                Operation::NatToFlt => Constant::Flt(Floating::of_natural(nat(0)?)),
                 Operation::IntToNat => {
                     return Some(scalar_result(Natural::try_from(int(0)?), Constant::Nat));
                 }
-                Operation::IntToFlt(rounding) => {
-                    Constant::Flt(Floating::of_integer(int(0)?, rounding))
-                }
+                Operation::IntToFlt => Constant::Flt(Floating::of_integer(int(0)?)),
                 Operation::FltToNat => {
                     return Some(scalar_result(flt(0)?.to_natural(), Constant::Nat));
                 }
                 Operation::FltToInt => {
                     return Some(scalar_result(flt(0)?.to_integer(), Constant::Int));
-                }
-                Operation::FltMantissa => {
-                    return Some(scalar_result(
-                        flt(0)?.to_dyadic().map(|(mantissa, _)| mantissa),
-                        Constant::Int,
-                    ));
-                }
-                Operation::FltExponent => {
-                    return Some(scalar_result(
-                        flt(0)?
-                            .to_dyadic()
-                            .map(|(_, exponent)| Integer::from(exponent)),
-                        Constant::Int,
-                    ));
                 }
                 Operation::ByteToNat => Constant::Nat(Natural::from(byte(0)?)),
                 // Declines past the carrier rather than masking, so this folder produces Core's value or none — never a third one. Core refuses the same operand, and the `below` field is what promises neither is reached; the two agree by construction rather than by both truncating.
@@ -651,11 +625,10 @@ impl Semantics {
             | Operation::IntAbs
             | Operation::IntShl
             | Operation::IntShr
-            | Operation::FltAdd(_)
-            | Operation::FltSub(_)
-            | Operation::FltMul(_)
-            | Operation::FltDiv(_)
-            | Operation::FltFma(_)
+            | Operation::FltAdd
+            | Operation::FltSub
+            | Operation::FltMul
+            | Operation::FltDiv
             | Operation::FltRem
             | Operation::FltEql
             | Operation::FltLt
@@ -665,16 +638,14 @@ impl Semantics {
             | Operation::FltCopysign
             | Operation::FltNeg
             | Operation::FltAbs
-            | Operation::FltSqrt(_)
+            | Operation::FltSqrt
             | Operation::FltRoundIntegral(_)
             | Operation::NatToInt
-            | Operation::NatToFlt(_)
+            | Operation::NatToFlt
             | Operation::IntToNat
-            | Operation::IntToFlt(_)
+            | Operation::IntToFlt
             | Operation::FltToNat
             | Operation::FltToInt
-            | Operation::FltMantissa
-            | Operation::FltExponent
             | Operation::FltToLeBytes
             | Operation::FltOfLeBytes => None,
         }

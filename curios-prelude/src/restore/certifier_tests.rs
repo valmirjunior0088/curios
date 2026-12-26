@@ -278,15 +278,13 @@ const STATED_BY_THE_TYPE: [&str; 15] = [
 ];
 
 /// Each operand two applications of a function of `/sys` may be apart in and still be one, by the function, the parameter and the sorts it leaves to its caller: the proof of a bound at every sort, and at `Prop` an element, a function into a proposition, and every operand of an application that is a proof itself.
-const PASSED_OVER: [&str; 37] = [
+const PASSED_OVER: [&str; 35] = [
     "/sys/Bool/known_of_holds(h)",
     "/sys/Box/new(v) at [Prop]",
     "/sys/Box/set(v) at [Prop]",
     "/sys/Byte/of_nat(ok)",
     "/sys/Bytes/get(ok)",
     "/sys/Bytes/slice(within)",
-    "/sys/Flt/exponent(ok)",
-    "/sys/Flt/mantissa(ok)",
     "/sys/Flt/of_le_bytes(ok)",
     "/sys/Flt/to_int(ok)",
     "/sys/Flt/to_nat(ok)",

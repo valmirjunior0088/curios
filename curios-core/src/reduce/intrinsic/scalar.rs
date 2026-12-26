@@ -130,28 +130,6 @@ pub fn reduce_flt_binary(
     }))
 }
 
-/// [`reduce_flt_binary`]'s three-operand counterpart, for the fused multiply-add: every operand a literal folds, and anything symbolic rebuilds the neutral term.
-pub fn reduce_flt_ternary(
-    reducer: &mut impl Reducer,
-    (a, b, c): (&Term, &Term, &Term),
-    fold: impl FnOnce(Floating, Floating, Floating) -> Intrinsic,
-    rebuild: impl FnOnce(Term, Term, Term) -> Intrinsic,
-) -> Result<Subterm, ReduceError> {
-    let a = reducer.reduce_forced(a.clone())?;
-    let b = reducer.reduce_forced(b.clone())?;
-    let c = reducer.reduce_forced(c.clone())?;
-
-    let folded = match (a.as_flt(), b.as_flt(), c.as_flt()) {
-        (Some(x), Some(y), Some(z)) => Some(fold(x, y, z)),
-        _ => None,
-    };
-
-    Ok(Subterm::Intrinsic(match folded {
-        Some(intrinsic) => intrinsic,
-        None => rebuild(a, b, c),
-    }))
-}
-
 /// `Int` counterpart of [`reduce_nat_unary`](super::reduce_nat_unary). The fold's `None` rebuilds the neutral term: with `Int` unbounded at the type level, a conversion of a value the target cannot represent simply stays stuck.
 pub fn reduce_int_unary(
     reducer: &mut impl Reducer,

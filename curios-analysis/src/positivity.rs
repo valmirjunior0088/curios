@@ -1942,7 +1942,6 @@ impl<'a, 'd, D: Driver> Walk<'a, 'd, D> {
             | Intrinsic::FltNeg(..)
             | Intrinsic::FltAbs(..)
             | Intrinsic::FltSqrt(..)
-            | Intrinsic::FltFma(..)
             | Intrinsic::FltRoundIntegral(..)
             | Intrinsic::FltCopysign(..)
             | Intrinsic::NatToInt(..)
@@ -1951,8 +1950,6 @@ impl<'a, 'd, D: Driver> Walk<'a, 'd, D> {
             | Intrinsic::IntToNat { .. }
             | Intrinsic::IntToFlt(..)
             | Intrinsic::FltToNat { .. }
-            | Intrinsic::FltMantissa { .. }
-            | Intrinsic::FltExponent { .. }
             | Intrinsic::FltToLeBytes(..)
             | Intrinsic::FltOfLeBytes { .. }
             | Intrinsic::FltToInt { .. }

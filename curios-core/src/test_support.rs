@@ -10,7 +10,7 @@ pub use machine::{MachineHost, binder, bytes, bytes_type, nat, nat_type, non_tai
 use {
     crate::*,
     curios_common::{Plicity, Qualifier},
-    curios_num::Rounding,
+    curios_num::Whole,
     std::{
         collections::{BTreeMap, BTreeSet},
         rc::Rc,
@@ -305,13 +305,13 @@ impl Intrinsic {
         }
     }
 
-    /// A `FltMul` node rounded in `rounding`, from anything term-shaped.
-    pub fn flt_mul<F, S>(rounding: Rounding, left: F, right: S) -> Self
+    /// A `FltMul` node from anything term-shaped.
+    pub fn flt_mul<F, S>(left: F, right: S) -> Self
     where
         F: Into<Term>,
         S: Into<Term>,
     {
-        Self::FltMul(rounding, left.into(), right.into())
+        Self::FltMul(left.into(), right.into())
     }
 
     /// A `FltNeg` node from anything term-shaped.
@@ -322,31 +322,21 @@ impl Intrinsic {
         Self::FltNeg(inner.into())
     }
 
-    /// A `FltFma` node, `a · b + c` rounded once in `rounding`, from anything term-shaped.
-    pub fn flt_fma<A, B, C>(rounding: Rounding, a: A, b: B, c: C) -> Self
-    where
-        A: Into<Term>,
-        B: Into<Term>,
-        C: Into<Term>,
-    {
-        Self::FltFma(rounding, a.into(), b.into(), c.into())
-    }
-
-    /// A `FltRoundIntegral` node in `rounding`, from anything term-shaped.
-    pub fn flt_round_integral<T>(rounding: Rounding, inner: T) -> Self
+    /// A `FltRoundIntegral` node of `whole`, from anything term-shaped.
+    pub fn flt_round_integral<T>(whole: Whole, inner: T) -> Self
     where
         T: Into<Term>,
     {
-        Self::FltRoundIntegral(rounding, inner.into())
+        Self::FltRoundIntegral(whole, inner.into())
     }
 
-    /// A `FltDiv` node rounded in `rounding`, from anything term-shaped.
-    pub fn flt_div<F, S>(rounding: Rounding, left: F, right: S) -> Self
+    /// A `FltDiv` node from anything term-shaped.
+    pub fn flt_div<F, S>(left: F, right: S) -> Self
     where
         F: Into<Term>,
         S: Into<Term>,
     {
-        Self::FltDiv(rounding, left.into(), right.into())
+        Self::FltDiv(left.into(), right.into())
     }
 
     /// A `NatToInt` conversion node from anything term-shaped.

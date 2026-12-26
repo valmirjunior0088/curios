@@ -100,20 +100,17 @@ pub fn operation_explication(operation: curios_anf::Operation) -> ScalarExplicat
         curios_anf::Operation::IntShr => {
             ScalarExplication::Intrinsic(curios_cps::Intrinsic::IntShr)
         }
-        curios_anf::Operation::FltAdd(rounding) => {
-            ScalarExplication::Intrinsic(curios_cps::Intrinsic::FltAdd(rounding))
+        curios_anf::Operation::FltAdd => {
+            ScalarExplication::Intrinsic(curios_cps::Intrinsic::FltAdd)
         }
-        curios_anf::Operation::FltSub(rounding) => {
-            ScalarExplication::Intrinsic(curios_cps::Intrinsic::FltSub(rounding))
+        curios_anf::Operation::FltSub => {
+            ScalarExplication::Intrinsic(curios_cps::Intrinsic::FltSub)
         }
-        curios_anf::Operation::FltMul(rounding) => {
-            ScalarExplication::Intrinsic(curios_cps::Intrinsic::FltMul(rounding))
+        curios_anf::Operation::FltMul => {
+            ScalarExplication::Intrinsic(curios_cps::Intrinsic::FltMul)
         }
-        curios_anf::Operation::FltDiv(rounding) => {
-            ScalarExplication::Intrinsic(curios_cps::Intrinsic::FltDiv(rounding))
-        }
-        curios_anf::Operation::FltFma(rounding) => {
-            ScalarExplication::Intrinsic(curios_cps::Intrinsic::FltFma(rounding))
+        curios_anf::Operation::FltDiv => {
+            ScalarExplication::Intrinsic(curios_cps::Intrinsic::FltDiv)
         }
         curios_anf::Operation::FltRem => {
             ScalarExplication::Intrinsic(curios_cps::Intrinsic::FltRem)
@@ -138,11 +135,11 @@ pub fn operation_explication(operation: curios_anf::Operation) -> ScalarExplicat
         curios_anf::Operation::FltAbs => {
             ScalarExplication::Intrinsic(curios_cps::Intrinsic::FltAbs)
         }
-        curios_anf::Operation::FltSqrt(rounding) => {
-            ScalarExplication::Intrinsic(curios_cps::Intrinsic::FltSqrt(rounding))
+        curios_anf::Operation::FltSqrt => {
+            ScalarExplication::Intrinsic(curios_cps::Intrinsic::FltSqrt)
         }
-        curios_anf::Operation::FltRoundIntegral(rounding) => {
-            ScalarExplication::Intrinsic(curios_cps::Intrinsic::FltRoundIntegral(rounding))
+        curios_anf::Operation::FltRoundIntegral(whole) => {
+            ScalarExplication::Intrinsic(curios_cps::Intrinsic::FltRoundIntegral(whole))
         }
         curios_anf::Operation::NatToInt => {
             ScalarExplication::Intrinsic(curios_cps::Intrinsic::NatToInt)
@@ -150,26 +147,20 @@ pub fn operation_explication(operation: curios_anf::Operation) -> ScalarExplicat
         curios_anf::Operation::IntAbs => {
             ScalarExplication::Intrinsic(curios_cps::Intrinsic::IntAbs)
         }
-        curios_anf::Operation::NatToFlt(rounding) => {
-            ScalarExplication::Intrinsic(curios_cps::Intrinsic::NatToFlt(rounding))
+        curios_anf::Operation::NatToFlt => {
+            ScalarExplication::Intrinsic(curios_cps::Intrinsic::NatToFlt)
         }
         curios_anf::Operation::IntToNat => {
             ScalarExplication::Intrinsic(curios_cps::Intrinsic::IntToNat)
         }
-        curios_anf::Operation::IntToFlt(rounding) => {
-            ScalarExplication::Intrinsic(curios_cps::Intrinsic::IntToFlt(rounding))
+        curios_anf::Operation::IntToFlt => {
+            ScalarExplication::Intrinsic(curios_cps::Intrinsic::IntToFlt)
         }
         curios_anf::Operation::FltToNat => {
             ScalarExplication::Intrinsic(curios_cps::Intrinsic::FltToNat)
         }
         curios_anf::Operation::FltToInt => {
             ScalarExplication::Intrinsic(curios_cps::Intrinsic::FltToInt)
-        }
-        curios_anf::Operation::FltMantissa => {
-            ScalarExplication::Intrinsic(curios_cps::Intrinsic::FltMantissa)
-        }
-        curios_anf::Operation::FltExponent => {
-            ScalarExplication::Intrinsic(curios_cps::Intrinsic::FltExponent)
         }
         curios_anf::Operation::FltToLeBytes => {
             ScalarExplication::Intrinsic(curios_cps::Intrinsic::FltToLeBytes)

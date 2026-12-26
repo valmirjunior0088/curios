@@ -259,19 +259,6 @@ pub fn binary(
     operation(label, &["a", "b"], syntax, ctor(name("a"), name("b")))
 }
 
-pub fn ternary(
-    label: &str,
-    syntax: &SyntaxRegistry,
-    ctor: impl FnOnce(Term, Term, Term) -> Intrinsic,
-) -> Decl {
-    operation(
-        label,
-        &["a", "b", "c"],
-        syntax,
-        ctor(name("a"), name("b"), name("c")),
-    )
-}
-
 // An operation whose last operand is the proof of its bound.
 pub fn guarded_unary(
     label: &str,

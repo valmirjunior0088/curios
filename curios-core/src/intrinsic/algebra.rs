@@ -269,7 +269,6 @@ impl Intrinsic {
             | Intrinsic::FltMul { .. }
             | Intrinsic::FltDiv { .. }
             | Intrinsic::FltRem { .. }
-            | Intrinsic::FltFma { .. }
             | Intrinsic::FltMin { .. }
             | Intrinsic::FltMax { .. }
             | Intrinsic::FltCopysign { .. }
@@ -284,8 +283,6 @@ impl Intrinsic {
             | Intrinsic::IntToFlt { .. }
             | Intrinsic::FltToNat { .. }
             | Intrinsic::FltToInt { .. }
-            | Intrinsic::FltMantissa { .. }
-            | Intrinsic::FltExponent { .. }
             | Intrinsic::BytesType
             | Intrinsic::Bytes { .. }
             | Intrinsic::BytesLen { .. }

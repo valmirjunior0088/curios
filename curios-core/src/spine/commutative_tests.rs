@@ -2,7 +2,6 @@
 
 use {
     super::{test_support::*, *},
-    curios_num::Rounding,
     std::panic::{AssertUnwindSafe, catch_unwind},
 };
 
@@ -92,16 +91,15 @@ fn peel_symmetric_decides_a_swapped_bitwise_operation_equal() {
 #[test]
 fn no_peel_reads_a_swapped_float_operation() {
     let (a, b) = (sym(0, "a"), sym(1, "b"));
-    let toward_zero = Rounding::TowardZero;
 
     for (this, that) in [
         (
-            Intrinsic::FltAdd(toward_zero, a.clone(), b.clone()),
-            Intrinsic::FltAdd(toward_zero, b.clone(), a.clone()),
+            Intrinsic::FltAdd(a.clone(), b.clone()),
+            Intrinsic::FltAdd(b.clone(), a.clone()),
         ),
         (
-            Intrinsic::FltMul(toward_zero, a.clone(), b.clone()),
-            Intrinsic::FltMul(toward_zero, b.clone(), a.clone()),
+            Intrinsic::FltMul(a.clone(), b.clone()),
+            Intrinsic::FltMul(b.clone(), a.clone()),
         ),
         (
             Intrinsic::FltMin(a.clone(), b.clone()),

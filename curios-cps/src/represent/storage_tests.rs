@@ -3,7 +3,7 @@
 use {
     super::{test_support::*, *},
     crate::*,
-    curios_num::{Natural, Rounding, test_support::*},
+    curios_num::{Natural, test_support::*},
 };
 
 #[test]
@@ -157,7 +157,7 @@ fn disagreeing_raw_carriers_settle_at_conflict_rather_than_oscillating() {
     // Read as a float here...
     let float = module.add_node(Node::LetIntrinsic {
         result: second,
-        op: Intrinsic::FltAdd(Rounding::TiesToEven),
+        op: Intrinsic::FltAdd,
         args: vec![
             Atom::Value(shared),
             Atom::Literal(Literal::Flt(floating(1.0))),

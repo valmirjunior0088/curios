@@ -23,7 +23,6 @@ use {
     },
     curios_abi::Namespace,
     curios_common::{Qualifier, grown, recurse},
-    curios_num::Rounding,
     std::{
         collections::{BTreeMap, BTreeSet},
         fmt,
@@ -961,14 +960,6 @@ fn intrinsic_call_name(op: IntrinsicCall) -> &'static str {
 
 /// The name of every intrinsic, carrier first and operation last.
 ///
-/// The `/sys` path of a float operation rounded in `rounding`: `Flt/add` in the default direction, `Flt/toward_zero/add` in another.
-fn flt_rounded(rounding: Rounding, operation: &str) -> String {
-    match rounding {
-        Rounding::TiesToEven => format!("Flt/{operation}"),
-        rounding => format!("Flt/{}/{operation}", rounding.label()),
-    }
-}
-
 /// Spelled out rather than derived from the Rust variant for the reason the erased rung spells its operations rather than printing them infix: below Core there are no types left to recover a carrier from, so the carrier lives in the name. The match is exhaustive with no wildcard arm, which is what makes a new intrinsic a compile error here rather than a leaked variant name in a dump. The variadic widths do not enter the name — the operand list already says how many there are.
 fn intrinsic_name(op: &Intrinsic) -> String {
     let name = match op {
@@ -992,7 +983,7 @@ fn intrinsic_name(op: &Intrinsic) -> String {
         Intrinsic::NatEqz => "Nat/eqz",
         Intrinsic::NatToInt => "Int/of_nat",
         Intrinsic::IntAbs => "Int/abs",
-        Intrinsic::NatToFlt(rounding) => return flt_rounded(*rounding, "of_nat"),
+        Intrinsic::NatToFlt => "Flt/of_nat",
         Intrinsic::IntEql => "Int/eql",
         Intrinsic::IntNeq => "Int/neq",
         Intrinsic::IntAdd => "Int/add",
@@ -1009,12 +1000,11 @@ fn intrinsic_name(op: &Intrinsic) -> String {
         Intrinsic::IntShr => "Int/shr",
         Intrinsic::IntEqz => "Int/eqz",
         Intrinsic::IntToNat => "Int/to_nat",
-        Intrinsic::IntToFlt(rounding) => return flt_rounded(*rounding, "of_int"),
-        Intrinsic::FltAdd(rounding) => return flt_rounded(*rounding, "add"),
-        Intrinsic::FltSub(rounding) => return flt_rounded(*rounding, "sub"),
-        Intrinsic::FltMul(rounding) => return flt_rounded(*rounding, "mul"),
-        Intrinsic::FltDiv(rounding) => return flt_rounded(*rounding, "div"),
-        Intrinsic::FltFma(rounding) => return flt_rounded(*rounding, "fma"),
+        Intrinsic::IntToFlt => "Flt/of_int",
+        Intrinsic::FltAdd => "Flt/add",
+        Intrinsic::FltSub => "Flt/sub",
+        Intrinsic::FltMul => "Flt/mul",
+        Intrinsic::FltDiv => "Flt/div",
         Intrinsic::FltRem => "Flt/rem",
         Intrinsic::FltEql => "Flt/eql",
         Intrinsic::FltNeq => "Flt/neq",
@@ -1024,17 +1014,13 @@ fn intrinsic_name(op: &Intrinsic) -> String {
         Intrinsic::FltMax => "Flt/max",
         Intrinsic::FltNeg => "Flt/neg",
         Intrinsic::FltAbs => "Flt/abs",
-        Intrinsic::FltSqrt(rounding) => return flt_rounded(*rounding, "sqrt"),
-        Intrinsic::FltRoundIntegral(rounding) => {
-            return format!("Flt/{}", rounding.integral_label());
-        }
+        Intrinsic::FltSqrt => "Flt/sqrt",
+        Intrinsic::FltRoundIntegral(whole) => return format!("Flt/{}", whole.label()),
         Intrinsic::FltCopysign => "Flt/copysign",
         Intrinsic::FltToNat => "Flt/to_nat",
         Intrinsic::FltToLeBytes => "Flt/to_le_bytes",
         Intrinsic::FltOfLeBytes => "Flt/of_le_bytes",
         Intrinsic::FltToInt => "Flt/to_int",
-        Intrinsic::FltMantissa => "Flt/mantissa",
-        Intrinsic::FltExponent => "Flt/exponent",
         Intrinsic::ListLen => "List/length",
         Intrinsic::ListGet => "List/get",
         Intrinsic::ListSlice => "List/slice",

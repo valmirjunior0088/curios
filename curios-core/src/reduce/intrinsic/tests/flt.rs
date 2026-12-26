@@ -3,7 +3,7 @@
 use {
     crate::reduce::intrinsic::test_support::*,
     crate::*,
-    curios_num::{Floating, Rounding},
+    curios_num::{Floating, Whole},
 };
 
 /// Both zeros, both infinities, a subnormal, three ordinary values with fractions, the greatest finite value, and a quiet and a signaling NaN with a payload of each sign.
@@ -55,21 +55,13 @@ fn a_stuck_operation_stands_as_it_was_written() {
     let abs = |operand: Term| Term::intrinsic(Intrinsic::FltAbs(operand));
     let copysign =
         |magnitude: Term, sign: Term| Term::intrinsic(Intrinsic::FltCopysign(magnitude, sign));
-    let rounded = |rounding: Rounding, operand: Term| {
-        Term::intrinsic(Intrinsic::FltRoundIntegral(rounding, operand))
-    };
+    let rounded =
+        |whole: Whole, operand: Term| Term::intrinsic(Intrinsic::FltRoundIntegral(whole, operand));
     let one = flt(0x3FF0_0000_0000_0000);
 
     for stuck in [
-        Term::intrinsic(Intrinsic::FltSub(
-            Rounding::TiesToEven,
-            a.clone(),
-            b.clone(),
-        )),
-        rounded(
-            Rounding::TowardZero,
-            rounded(Rounding::TowardPositive, a.clone()),
-        ),
+        Term::intrinsic(Intrinsic::FltSub(a.clone(), b.clone())),
+        rounded(Whole::Trunc, rounded(Whole::Ceil, a.clone())),
         neg(neg(a.clone())),
         abs(neg(a.clone())),
         neg(copysign(a.clone(), b.clone())),

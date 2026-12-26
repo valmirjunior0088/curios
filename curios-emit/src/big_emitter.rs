@@ -11,7 +11,7 @@ mod magnitude;
 use super::{
     BigData, Chunk, FltHelper, Scope, Table, block, br, br_if, branch, call, cast, concrete_val,
     declare_helper, either, f64_type, field_get, get, i32_const, i32_type, i64_const, i64_type,
-    overflowed, repeat, set, tee, when,
+    repeat, set, signed_infinity, tee, when,
 };
 
 /// Every big-number helper, named by what it computes.
@@ -37,7 +37,7 @@ pub enum BigHelper {
     Shl,
     /// `(anyref, i64 count) -> (ref any)`: the floor of the value over `2^count`.
     Shr,
-    /// `(anyref, i32 direction) -> f64`: the float the value rounds to in the direction named, through `flt/pack` — which sends a value past the largest finite one where that direction sends an overflow.
+    /// `(anyref) -> f64`: the float the value rounds to, through `flt/pack`, which answers a value past the largest finite one with the infinity of its sign.
     ToF64,
     /// `(f64) -> (ref any)`: the float truncated toward zero, which the caller has made sure is finite.
     OfF64,
@@ -1184,11 +1184,10 @@ impl<'a, 'b> BigEmitter<'a, 'b> {
         self.add_helper(BigHelper::Shr, scope, Table::top_type(false), instrs);
     }
 
-    /// `big/to_f64`: an i31 converts exactly; a magnitude of more than 32 limbs is past every finite float, so it answers what the direction sends an overflow to ([`overflowed`]) and its bits are never counted, a count an `i32` need not hold; any other is its top 64 bits at a power of two, what lies below them sticky, rounded once in the direction named by [`FltHelper::Pack`].
+    /// `big/to_f64`: an i31 converts exactly; a magnitude of more than 32 limbs is past every finite float, so it answers the infinity of its sign and its bits are never counted, a count an `i32` need not hold; any other is its top 64 bits at a power of two, what lies below them sticky, rounded once by [`FltHelper::Pack`].
     fn emit_big_to_f64(&mut self) {
         let mut scope = Scope::default();
         let x = scope.param("x", Table::top_type(true));
-        let direction = scope.param("direction", i32_type());
         let b = scope.local("b", self.big_type());
         let m = scope.local("m", self.words_type());
         let negative = scope.local("negative", i32_type());
@@ -1328,7 +1327,7 @@ impl<'a, 'b> BigEmitter<'a, 'b> {
             i32_const(32),
             curios_wasm::Instr::I32GtU,
             when(wasm![
-                overflowed(&negative, &direction),
+                signed_infinity(&negative),
                 curios_wasm::Instr::Return,
             ]),
             get(&la),
@@ -1342,12 +1341,11 @@ impl<'a, 'b> BigEmitter<'a, 'b> {
             i32_const(64),
             curios_wasm::Instr::I32LeU,
             branch(narrow, wide),
-            // The top 64 bits of the magnitude at `2^shift`, the rest sticky, rounded once in the direction named.
+            // The top 64 bits of the magnitude at `2^shift`, the rest sticky, rounded once.
             get(&negative),
             get(&w),
             get(&shift),
             get(&sticky),
-            get(&direction),
             call(&self.table.flt_func(FltHelper::Pack)),
         ];
 

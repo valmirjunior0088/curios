@@ -12,7 +12,7 @@ use {
         WitnessOrigin, WitnessRole,
     },
     curios_module::SYNTAX,
-    curios_num::{Floating, Integer, Rounding},
+    curios_num::{Floating, Integer},
     std::rc::Rc,
 };
 
@@ -86,10 +86,7 @@ fn an_intrinsic_is_its_variant_and_a_literal_its_own_form() {
         (Intrinsic::Int(Integer::from(-3i32)), "-3"),
         (Intrinsic::Int(Integer::from(0i32)), "+0"),
         (Intrinsic::Flt(Floating::infinite(true)), "-inf.0"),
-        (
-            Intrinsic::Flt(Floating::of_natural(&3u32.into(), Rounding::TiesToEven)),
-            "+3.0",
-        ),
+        (Intrinsic::Flt(Floating::of_natural(&3u32.into())), "+3.0"),
     ] {
         let term = Term::intrinsic(value);
         assert_eq!(written(&term), text);

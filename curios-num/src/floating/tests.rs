@@ -1,8 +1,8 @@
 //! The model against two oracles — never against itself.
 //!
-//! The first is the host's `f64`, which is right about binary64 under the default direction on the machines this runs on: every case computes one operation twice and demands the same bits from a number, and a NaN from a NaN. The host is no oracle for *which* NaN, since hardware answers its own, so the NaN rule is held to a table of its own instead. The ordinary suite runs the edge grid with all its pairs, an exponent-complete corner sweep, a cancellation sweep, and a seeded sample; the exhaustive sweep of the low mantissa bits, [`sweep_low_mantissas`], is the bench's measurement `low_mantissa_sweep`, whose records hold what it read.
+//! The first is the host's `f64`, which is right about binary64 on the machines this runs on: every case computes one operation twice and demands the same bits from a number, and a NaN from a NaN. The host is no oracle for *which* NaN, since hardware answers its own, so the NaN rule is held to a table of its own instead. The ordinary suite runs the edge grid with all its pairs, an exponent-complete corner sweep, a cancellation sweep, and a seeded sample; the exhaustive sweep of the low mantissa bits, [`sweep_low_mantissas`], is the bench's measurement `low_mantissa_sweep`, whose records hold what it read.
 //!
-//! The second covers every direction, where the host has nothing to say. It computes the exact value an operation would answer with unbounded precision and range, as an [`Exact`] rational, and checks the result against the inequality that *defines* its direction — toward negative, `r ≤ e < next_up(r)`, and so on — which reads no line of `round`, so the two cannot share a mistake.
+//! The second is no machine's. It computes the exact value an operation would answer with unbounded precision and range, as an [`Exact`] rational, and checks the result against what *defines* a rounding to nearest, ties to even — it lies within the midpoints to its two neighbors, and on one only where it is even — which reads no line of `round`, so the two cannot share a mistake.
 
 use {super::*, crate::test_support::*};
 
@@ -145,57 +145,6 @@ fn a_seeded_sample_agrees_with_the_host() {
     }
 }
 
-/// `fma` against the host's `mul_add`, which rounds once as IEEE's `fusedMultiplyAdd` does: every triple of the edge grid, then a seeded sample, where the addend is drawn near the product so the cancellation that makes a fused operation differ from two roundings is exercised.
-#[test]
-fn a_fused_multiply_add_agrees_with_the_host() {
-    for left in edges() {
-        for right in edges() {
-            for addend in edges() {
-                let case = || {
-                    format!(
-                        "{:#018x}, {:#018x}, {:#018x}",
-                        left.to_bits(),
-                        right.to_bits(),
-                        addend.to_bits()
-                    )
-                };
-
-                agrees(
-                    "fma",
-                    case,
-                    left.mul_add(right, addend),
-                    floating(left).fma(floating(right), floating(addend), Rounding::TiesToEven),
-                );
-            }
-        }
-    }
-
-    let mut stream = Stream::new(0x0f0f_1e1e_2d2d_3c3c);
-
-    for _ in 0..50_000 {
-        let left = f64::from_bits(stream.next());
-        let right = f64::from_bits(stream.next());
-        let addend = -(left * right)
-            * f64::from_bits(stream.next() & 0x3fff_ffff_ffff_ffff | 0x3ff0_0000_0000_0000)
-            / 1.5;
-        let case = || {
-            format!(
-                "{:#018x}, {:#018x}, {:#018x}",
-                left.to_bits(),
-                right.to_bits(),
-                addend.to_bits()
-            )
-        };
-
-        agrees(
-            "fma",
-            case,
-            left.mul_add(right, addend),
-            floating(left).fma(floating(right), floating(addend), Rounding::TiesToEven),
-        );
-    }
-}
-
 #[test]
 fn a_conversion_agrees_with_the_host() {
     let mut stream = Stream::new(0x0fed_cba9_8765_4321);
@@ -217,7 +166,7 @@ fn a_conversion_agrees_with_the_host() {
                 "of_natural",
                 || format!("2^{power} + {offset}"),
                 expected,
-                Floating::of_natural(&value, Rounding::TiesToEven),
+                Floating::of_natural(&value),
             );
         }
     }
@@ -233,7 +182,7 @@ fn a_conversion_agrees_with_the_host() {
             "of_natural",
             || value.to_string(),
             expected,
-            Floating::of_natural(&value, Rounding::TiesToEven),
+            Floating::of_natural(&value),
         );
     }
 
@@ -259,25 +208,6 @@ fn a_conversion_agrees_with_the_host() {
         floating(-2.5).to_integer().map(|value| value.to_string()),
         Ok("-2".to_string()),
     );
-
-    // The decomposition is the encoding's own: `-2.5` is `-5 · 2^-1` held as `-(5 · 2^50) · 2^-51`, the least subnormal is `1 · 2^-1074`, a zero of either sign is `(0, 0)`, and only the non-numbers are refused.
-    let decomposed = |value: f64| {
-        floating(value)
-            .to_dyadic()
-            .map(|(mantissa, exponent)| (mantissa.to_string(), exponent))
-    };
-    assert_eq!(decomposed(-2.5), Ok(((-(5i64 << 50)).to_string(), -51)));
-    assert_eq!(decomposed(f64::from_bits(1)), Ok(("1".to_string(), -1074)));
-    assert_eq!(decomposed(-0.0), Ok(("0".to_string(), 0)));
-    assert_eq!(
-        decomposed(f64::MAX),
-        Ok((((1i64 << 53) - 1).to_string(), 971))
-    );
-    assert_eq!(
-        decomposed(f64::NEG_INFINITY),
-        Err(ScalarTrap::ConversionRange)
-    );
-    assert_eq!(decomposed(f64::NAN), Err(ScalarTrap::ConversionRange));
 }
 
 #[test]
@@ -386,85 +316,74 @@ const NANS: [u64; 6] = [
 fn a_nan_result_is_the_greatest_quieted_nan_operand_or_the_default() {
     let one = floating(1.0);
 
-    for rounding in Rounding::ALL {
-        for left in NANS {
-            let a = Floating::from_bits(left);
+    for left in NANS {
+        let a = Floating::from_bits(left);
+
+        for (label, result) in [
+            ("sum", a + one),
+            ("sum swapped", one + a),
+            ("product", one * a),
+            ("quotient", a / one),
+            ("sqrt", a.sqrt()),
+            ("nearest", a.round_integral(Whole::Nearest)),
+            ("floor", a.round_integral(Whole::Floor)),
+            ("ceil", a.round_integral(Whole::Ceil)),
+            ("trunc", a.round_integral(Whole::Trunc)),
+            ("min", a.min(one)),
+            ("max", one.max(a)),
+            ("rem", a % one),
+        ] {
+            assert_eq!(
+                result.to_bits(),
+                left | QUIET_BIT,
+                "{label} of {left:#018x}"
+            );
+        }
+
+        // A difference is the sum with the subtrahend negated, the NaN's sign included.
+        assert_eq!(
+            (one - a).to_bits(),
+            (left ^ SIGN_MASK) | QUIET_BIT,
+            "difference of {left:#018x}"
+        );
+
+        for right in NANS {
+            let b = Floating::from_bits(right);
+            let expected = (left | QUIET_BIT).max(right | QUIET_BIT);
 
             for (label, result) in [
-                ("sum", a.sum(one, rounding)),
-                ("sum", one.sum(a, rounding)),
-                ("product", one.product(a, rounding)),
-                ("quotient", a.quotient(one, rounding)),
-                ("sqrt", a.sqrt(rounding)),
-                ("fma", one.fma(one, a, rounding)),
-                ("round_integral", a.round_integral(rounding)),
-                ("min", a.min(one)),
-                ("max", one.max(a)),
-                ("rem", a % one),
+                ("sum", a + b),
+                ("sum swapped", b + a),
+                ("product", a * b),
+                ("product swapped", b * a),
+                ("quotient", a / b),
+                ("min", a.min(b)),
+                ("max", b.max(a)),
+                ("rem", a % b),
             ] {
                 assert_eq!(
                     result.to_bits(),
-                    left | QUIET_BIT,
-                    "{label} of {left:#018x} under {rounding:?}"
+                    expected,
+                    "{label} of {left:#018x} and {right:#018x}"
                 );
             }
-
-            // A difference is the sum with the subtrahend negated, the NaN's sign included.
-            assert_eq!(
-                one.difference(a, rounding).to_bits(),
-                (left ^ SIGN_MASK) | QUIET_BIT,
-                "difference of {left:#018x} under {rounding:?}"
-            );
-
-            for right in NANS {
-                let b = Floating::from_bits(right);
-                let expected = (left | QUIET_BIT).max(right | QUIET_BIT);
-
-                for (label, result) in [
-                    ("sum", a.sum(b, rounding)),
-                    ("sum swapped", b.sum(a, rounding)),
-                    ("product", a.product(b, rounding)),
-                    ("product swapped", b.product(a, rounding)),
-                    ("quotient", a.quotient(b, rounding)),
-                    ("fma", a.fma(b, one, rounding)),
-                    ("fma swapped", b.fma(a, one, rounding)),
-                    ("min", a.min(b)),
-                    ("max", b.max(a)),
-                    ("rem", a % b),
-                ] {
-                    assert_eq!(
-                        result.to_bits(),
-                        expected,
-                        "{label} of {left:#018x} and {right:#018x} under {rounding:?}"
-                    );
-                }
-            }
         }
+    }
 
-        let zero = floating(0.0);
-        let infinity = floating(f64::INFINITY);
+    let zero = floating(0.0);
+    let infinity = floating(f64::INFINITY);
 
-        for (label, result) in [
-            ("0 / 0", zero.quotient(zero, rounding)),
-            ("inf / inf", infinity.quotient(infinity, rounding)),
-            ("inf - inf", infinity.difference(infinity, rounding)),
-            ("0 * inf", zero.product(infinity, rounding)),
-            ("sqrt(-1)", floating(-1.0).sqrt(rounding)),
-            ("sqrt(-inf)", (-infinity).sqrt(rounding)),
-            ("fma(0, inf, 1)", zero.fma(infinity, one, rounding)),
-            ("fma(inf, 1, -inf)", infinity.fma(one, -infinity, rounding)),
-            ("inf % 1", infinity % one),
-            ("1 % 0", one % zero),
-        ] {
-            assert_eq!(result.to_bits(), NAN_BITS, "{label} under {rounding:?}");
-        }
-
-        // A NaN operand answers before the invalid product `0 · ∞` does.
-        let signaling = Floating::from_bits(0x7ff0_0000_0000_0001);
-        assert_eq!(
-            zero.fma(infinity, signaling, rounding).to_bits(),
-            0x7ff8_0000_0000_0001
-        );
+    for (label, result) in [
+        ("0 / 0", zero / zero),
+        ("inf / inf", infinity / infinity),
+        ("inf - inf", infinity - infinity),
+        ("0 * inf", zero * infinity),
+        ("sqrt(-1)", floating(-1.0).sqrt()),
+        ("sqrt(-inf)", (-infinity).sqrt()),
+        ("inf % 1", infinity % one),
+        ("1 % 0", one % zero),
+    ] {
+        assert_eq!(result.to_bits(), NAN_BITS, "{label}");
     }
 
     for pattern in NANS {
@@ -482,105 +401,35 @@ fn a_nan_result_is_the_greatest_quieted_nan_operand_or_the_default() {
     }
 }
 
-/// The signs and values the directions give where no rounding happens and where it runs out: an exact zero sum is `+0.0` except toward negative (§6.3), an overflow stops at the largest finite value unless the direction reaches the infinity (§7.4), a value under half the least subnormal reaches it only when the direction points away from zero, and round-to-integer keeps the operand's sign on a zero.
+/// The signs and values an operation answers where no rounding happens and where it runs out: an exact zero sum is `+0.0` unless both its operands are `-0.0` (§6.3), an overflow is the infinity of its sign (§7.4), half the least subnormal is a tie its even neighbor takes, the zero of its sign, and a rounding to a whole number keeps the operand's sign on a zero.
 #[test]
-fn an_exact_zero_and_an_overflow_take_the_sign_and_value_the_direction_names() {
+fn an_exact_zero_an_overflow_and_a_tie_answer_what_ieee_names() {
     let value = |v: f64| floating(v);
-    let bits = |v: Floating| v.to_bits();
+    let whole = |v: f64, whole: Whole| floating(v).round_integral(whole);
     let largest = f64::MAX;
     let least = f64::from_bits(1);
 
-    for rounding in Rounding::ALL {
-        let toward_negative = rounding == Rounding::TowardNegative;
-        let cancelled = f64::from(Floating::zero(toward_negative));
-
-        for (label, result, expected) in [
-            ("+0 + -0", value(0.0).sum(value(-0.0), rounding), cancelled),
-            ("-0 + +0", value(-0.0).sum(value(0.0), rounding), cancelled),
-            ("-0 + -0", value(-0.0).sum(value(-0.0), rounding), -0.0),
-            ("+0 + +0", value(0.0).sum(value(0.0), rounding), 0.0),
-            ("1 + -1", value(1.0).sum(value(-1.0), rounding), cancelled),
-            (
-                "2.5 - 2.5",
-                value(2.5).difference(value(2.5), rounding),
-                cancelled,
-            ),
-            (
-                "fma(1, 1, -1)",
-                value(1.0).fma(value(1.0), value(-1.0), rounding),
-                cancelled,
-            ),
-            (
-                "fma(-0, 1, +0)",
-                value(-0.0).fma(value(1.0), value(0.0), rounding),
-                cancelled,
-            ),
-            ("-0 * 5", value(-0.0).product(value(5.0), rounding), -0.0),
-        ] {
-            assert_eq!(
-                bits(result),
-                expected.to_bits(),
-                "{label} under {rounding:?}"
-            );
-        }
-
-        let reaches = |negative: bool| rounding.overflows_to_infinity(negative);
-        let overflow = |negative: bool| match (reaches(negative), negative) {
-            (true, false) => f64::INFINITY,
-            (true, true) => f64::NEG_INFINITY,
-            (false, false) => largest,
-            (false, true) => -largest,
-        };
-        assert_eq!(
-            bits(value(largest).product(value(2.0), rounding)),
-            overflow(false).to_bits(),
-            "overflow under {rounding:?}"
-        );
-        assert_eq!(
-            bits(value(-largest).product(value(2.0), rounding)),
-            overflow(true).to_bits(),
-            "negative overflow under {rounding:?}"
-        );
-        assert_eq!(
-            bits(value(largest).sum(value(largest), rounding)),
-            overflow(false).to_bits(),
-            "overflowing sum under {rounding:?}"
-        );
-
-        // Half the least subnormal is a tie: to even it is zero, away from zero it is the least subnormal.
-        let half_least = |negative: bool| match (rounding, negative) {
-            (Rounding::TiesToAway | Rounding::TowardPositive, false) => least,
-            (Rounding::TiesToAway | Rounding::TowardNegative, true) => -least,
-            (_, false) => 0.0,
-            (_, true) => -0.0,
-        };
-        assert_eq!(
-            bits(value(least).product(value(0.5), rounding)),
-            half_least(false).to_bits(),
-            "half the least subnormal under {rounding:?}"
-        );
-        assert_eq!(
-            bits(value(-least).product(value(0.5), rounding)),
-            half_least(true).to_bits(),
-            "minus half the least subnormal under {rounding:?}"
-        );
-    }
-
-    for (operand, rounding, expected) in [
-        (-0.5, Rounding::TowardPositive, -0.0f64),
-        (0.5, Rounding::TowardNegative, 0.0),
-        (-0.5, Rounding::TowardZero, -0.0),
-        (2.5, Rounding::TiesToAway, 3.0),
-        (-2.5, Rounding::TiesToAway, -3.0),
-        (2.5, Rounding::TiesToEven, 2.0),
-        (0.5, Rounding::TiesToEven, 0.0),
-        (-1.5, Rounding::TowardNegative, -2.0),
+    for (label, result, expected) in [
+        ("+0 + -0", value(0.0) + value(-0.0), 0.0),
+        ("-0 + +0", value(-0.0) + value(0.0), 0.0),
+        ("-0 + -0", value(-0.0) + value(-0.0), -0.0),
+        ("+0 + +0", value(0.0) + value(0.0), 0.0),
+        ("1 + -1", value(1.0) + value(-1.0), 0.0),
+        ("2.5 - 2.5", value(2.5) - value(2.5), 0.0),
+        ("-0 * 5", value(-0.0) * value(5.0), -0.0),
+        ("max * 2", value(largest) * value(2.0), f64::INFINITY),
+        ("-max * 2", value(-largest) * value(2.0), f64::NEG_INFINITY),
+        ("max + max", value(largest) + value(largest), f64::INFINITY),
+        ("least * 0.5", value(least) * value(0.5), 0.0),
+        ("-least * 0.5", value(-least) * value(0.5), -0.0),
+        ("ceil(-0.5)", whole(-0.5, Whole::Ceil), -0.0),
+        ("floor(0.5)", whole(0.5, Whole::Floor), 0.0),
+        ("floor(-1.5)", whole(-1.5, Whole::Floor), -2.0),
+        ("trunc(-0.5)", whole(-0.5, Whole::Trunc), -0.0),
+        ("nearest(2.5)", whole(2.5, Whole::Nearest), 2.0),
+        ("nearest(0.5)", whole(0.5, Whole::Nearest), 0.0),
     ] {
-        assert_eq!(
-            bits(value(operand).round_integral(rounding)),
-            expected.to_bits(),
-            "round_integral({operand}) under {rounding:?}"
-        );
+        assert_eq!(result.to_bits(), expected.to_bits(), "{label}");
     }
 }
 
@@ -711,7 +560,7 @@ fn next_up(value: Floating) -> Floating {
     let bits = value.to_bits();
 
     match (value.is_negative(), bits & !SIGN_MASK == 0) {
-        (_, true) => Floating::least(false),
+        (_, true) => Floating::from_bits(1),
         (false, false) => Floating::from_bits(bits + 1),
         (true, false) => Floating::from_bits(bits - 1),
     }
@@ -721,84 +570,48 @@ fn next_down(value: Floating) -> Floating {
     -next_up(-value)
 }
 
-/// Whether `result` is what `rounding` makes of the exact value `place` locates. `place(v)` says how `v` stands against that value — `Less` below it, `Equal` on it, `Greater` above — which is all the oracle asks, so an irrational square root is located by squaring rather than represented.
-fn directs(
+/// Whether `result` is the float nearest the exact value `place` locates, the even one where that value falls halfway. `place(v)` says how `v` stands against it — `Less` below it, `Equal` on it, `Greater` above — which is all the oracle asks, so an irrational square root is located by squaring rather than represented.
+fn nearest(
     label: &str,
     case: impl Fn() -> String,
-    rounding: Rounding,
     place: impl Fn(&Exact) -> Ordering,
     result: Floating,
 ) {
     assert!(
         !result.is_nan(),
-        "{label} on {} under {rounding:?}: a NaN from finite operands",
+        "{label} on {}: a NaN from finite operands",
         case()
     );
 
     let r = Exact::of(result);
-    let exact_sign = place(&Exact::zero()).reverse();
 
     let holds = match result.is_finite() {
-        // An infinity from finite operands is an overflow: past the midpoint to `2^1024` when rounding to nearest, past the largest finite value when directed toward it, and never toward zero.
+        // An infinity from finite operands is an overflow: at the midpoint to `2^1024` or past it.
         false => {
             let negative = result.is_negative();
             let largest = Exact::of(Floating::from_bits(
-                Floating::sign_bit(negative) | MAX_FINITE_BITS,
+                Floating::sign_bit(negative) | f64::MAX.to_bits(),
             ));
-            let midpoint = largest.add(&Exact::past_largest(negative)).half();
-            let beyond = |edge: &Exact, strict: bool| {
-                matches!(
-                    (negative, place(edge), strict),
-                    (false, Ordering::Less, _)
-                        | (true, Ordering::Greater, _)
-                        | (_, Ordering::Equal, false)
-                )
-            };
 
-            match rounding {
-                Rounding::TiesToEven | Rounding::TiesToAway => beyond(&midpoint, false),
-                Rounding::TowardPositive => !negative && beyond(&largest, true),
-                Rounding::TowardNegative => negative && beyond(&largest, true),
-                Rounding::TowardZero => false,
-            }
+            matches!(
+                (
+                    negative,
+                    place(&largest.add(&Exact::past_largest(negative)).half())
+                ),
+                (_, Ordering::Equal) | (false, Ordering::Less) | (true, Ordering::Greater)
+            )
         }
         true => {
-            let up = Exact::of(next_up(result));
-            let down = Exact::of(next_down(result));
-            // `r ≤ e < up` and `down < e ≤ r`, the two directed readings. Past the largest finite value there is no `up` to stay under: a direction that stops an overflow there answers it for every value beyond, so the bound is dropped rather than read at the infinity's stand-in.
-            let from_below = place(&r) != Ordering::Greater
-                && (!next_up(result).is_finite() || place(&up) == Ordering::Greater);
-            let from_above = (!next_down(result).is_finite() || place(&down) == Ordering::Less)
-                && place(&r) != Ordering::Less;
-
-            let nearest = || {
-                let low = place(&down.add(&r).half());
-                let high = place(&r.add(&up).half());
-                let even = result.to_bits() & 1 == 0;
-                let tie = |neighbor: &Exact| match rounding {
-                    Rounding::TiesToEven => even,
-                    _ => r.magnitude().cmp(&neighbor.magnitude()) == Ordering::Greater,
-                };
-
-                match (low, high) {
-                    (Ordering::Greater, _) | (_, Ordering::Less) => false,
-                    (Ordering::Equal, _) => tie(&down),
-                    (_, Ordering::Equal) => tie(&up),
-                    _ => true,
-                }
-            };
-
-            let placed = match rounding {
-                Rounding::TowardNegative => from_below,
-                Rounding::TowardPositive => from_above,
-                Rounding::TowardZero => match exact_sign {
-                    Ordering::Less => from_above,
-                    _ => from_below,
-                },
-                Rounding::TiesToEven | Rounding::TiesToAway => nearest(),
+            let below = Exact::of(next_down(result)).add(&r).half();
+            let above = r.add(&Exact::of(next_up(result))).half();
+            let placed = match (place(&below), place(&above)) {
+                (Ordering::Greater, _) | (_, Ordering::Less) => false,
+                (Ordering::Equal, _) | (_, Ordering::Equal) => result.to_bits() & 1 == 0,
+                _ => true,
             };
 
             // A zero that stands for a nonzero value carries its sign.
+            let exact_sign = place(&Exact::zero()).reverse();
             let signed = !(r.cmp(&Exact::zero()) == Ordering::Equal
                 && exact_sign != Ordering::Equal)
                 || result.is_negative() == (exact_sign == Ordering::Less);
@@ -809,138 +622,96 @@ fn directs(
 
     assert!(
         holds,
-        "{label} on {} under {rounding:?}: answered {:#018x}",
+        "{label} on {}: answered {:#018x}",
         case(),
         result.to_bits()
     );
 }
 
-/// Every rounded operation, under every direction, over finite operands, each held to the inequality its direction defines.
-fn check_directions(left: f64, right: f64, addend: f64) {
-    let (a, b, c) = (floating(left), floating(right), floating(addend));
+/// Every operation that rounds, over finite operands, each held to the exact value it rounds.
+fn check_nearest(left: f64, right: f64) {
+    let (a, b) = (floating(left), floating(right));
 
-    if !(a.is_finite() && b.is_finite() && c.is_finite()) {
+    if !(a.is_finite() && b.is_finite()) {
         return;
     }
 
-    let case = || {
-        format!(
-            "{:#018x}, {:#018x}, {:#018x}",
-            left.to_bits(),
-            right.to_bits(),
-            addend.to_bits()
-        )
-    };
-    let (x, y, z) = (Exact::of(a), Exact::of(b), Exact::of(c));
+    let case = || format!("{:#018x}, {:#018x}", left.to_bits(), right.to_bits());
+    let (x, y) = (Exact::of(a), Exact::of(b));
     let at = |exact: Exact| move |v: &Exact| v.cmp(&exact);
 
-    for rounding in Rounding::ALL {
-        directs("sum", case, rounding, at(x.add(&y)), a.sum(b, rounding));
-        directs(
-            "difference",
-            case,
-            rounding,
-            at(x.add(&y.negate())),
-            a.difference(b, rounding),
-        );
-        directs(
-            "product",
-            case,
-            rounding,
-            at(x.mul(&y)),
-            a.product(b, rounding),
-        );
-        directs(
-            "fma",
-            case,
-            rounding,
-            at(x.mul(&y).add(&z)),
-            a.fma(b, c, rounding),
-        );
+    nearest("sum", case, at(x.add(&y)), a + b);
+    nearest("difference", case, at(x.add(&y.negate())), a - b);
+    nearest("product", case, at(x.mul(&y)), a * b);
 
-        if y.cmp(&Exact::zero()) != Ordering::Equal {
-            directs(
-                "quotient",
-                case,
-                rounding,
-                at(x.div(&y)),
-                a.quotient(b, rounding),
-            );
-        }
+    if y.cmp(&Exact::zero()) != Ordering::Equal {
+        nearest("quotient", case, at(x.div(&y)), a / b);
+    }
 
-        if x.cmp(&Exact::zero()) == Ordering::Greater {
-            let root = |v: &Exact| match v.cmp(&Exact::zero()) {
-                Ordering::Less => Ordering::Less,
-                _ => v.mul(v).cmp(&x),
-            };
+    if x.cmp(&Exact::zero()) == Ordering::Greater {
+        let root = |v: &Exact| match v.cmp(&Exact::zero()) {
+            Ordering::Less => Ordering::Less,
+            _ => v.mul(v).cmp(&x),
+        };
 
-            directs("sqrt", case, rounding, root, a.sqrt(rounding));
-        }
+        nearest("sqrt", case, root, a.sqrt());
+    }
 
-        check_integral(a, rounding);
+    for whole in Whole::ALL {
+        check_integral(a, whole);
     }
 }
 
-/// `round_integral` held to its own definition, since its answer is an integer rather than the nearest float: an integer, within one of the operand on the side its direction names, or at most half away when rounding to nearest, with a tie broken to the even integer or away from zero.
-fn check_integral(value: Floating, rounding: Rounding) {
-    let answer = value.round_integral(rounding);
+/// `round_integral` held to its own definition, since its answer is an integer rather than the nearest float: an integer, within one of the operand on the side `whole` names, or at most half away for the nearest, the even one at a tie.
+fn check_integral(value: Floating, whole: Whole) {
+    let answer = value.round_integral(whole);
     let exact = Exact::of(value);
     let result = Exact::of(answer);
     let one = Exact::integer(Integer::from(1u32));
 
     assert!(
         result.is_integer(),
-        "round_integral({value}) under {rounding:?} is not an integer: {answer}"
+        "{whole:?} of {value} is not an integer: {answer}"
     );
 
     let below =
         result.cmp(&exact) != Ordering::Greater && exact.cmp(&result.add(&one)) == Ordering::Less;
     let above = result.cmp(&exact) != Ordering::Less
         && exact.cmp(&result.add(&one.negate())) == Ordering::Greater;
-    let holds = match rounding {
-        Rounding::TowardNegative => below,
-        Rounding::TowardPositive => above,
-        Rounding::TowardZero => match exact.cmp(&Exact::zero()) {
+    let holds = match whole {
+        Whole::Floor => below,
+        Whole::Ceil => above,
+        Whole::Trunc => match exact.cmp(&Exact::zero()) {
             Ordering::Less => above,
             _ => below,
         },
-        Rounding::TiesToEven | Rounding::TiesToAway => {
-            match exact.add(&result.negate()).magnitude().cmp(&one.half()) {
-                Ordering::Less => true,
-                Ordering::Greater => false,
-                Ordering::Equal => match rounding {
-                    Rounding::TiesToEven => result.half().is_integer(),
-                    _ => result.magnitude().cmp(&exact.magnitude()) == Ordering::Greater,
-                },
-            }
-        }
+        Whole::Nearest => match exact.add(&result.negate()).magnitude().cmp(&one.half()) {
+            Ordering::Less => true,
+            Ordering::Greater => false,
+            Ordering::Equal => result.half().is_integer(),
+        },
     };
 
     // A zero answer keeps the operand's sign.
     let signed = !answer.eql(Floating::zero(false)) || answer.is_negative() == value.is_negative();
 
-    assert!(
-        holds && signed,
-        "round_integral({value}) under {rounding:?}: answered {answer}"
-    );
+    assert!(holds && signed, "{whole:?} of {value}: answered {answer}");
 }
 
 #[test]
-fn every_direction_rounds_the_edge_grid_the_way_it_names() {
+fn every_operation_rounds_the_edge_grid_to_the_nearest() {
     let finite: Vec<f64> = edges().into_iter().filter(|v| v.is_finite()).collect();
 
     for &left in &finite {
         for &right in &finite {
-            for addend in [0.0, -0.0, 1.0, -1.0, f64::from_bits(1), f64::MAX, 1.0e-30] {
-                check_directions(left, right, addend);
-            }
+            check_nearest(left, right);
         }
     }
 }
 
-/// A seeded sample of finite triples, with a band of operands drawn near one another so sums cancel and quotients and roots carry long residues.
+/// A seeded sample of finite pairs, with a band of operands drawn near one another so sums cancel and quotients and roots carry long residues.
 #[test]
-fn every_direction_rounds_a_seeded_sample_the_way_it_names() {
+fn every_operation_rounds_a_seeded_sample_to_the_nearest() {
     let mut stream = Stream::new(0xd1ec_7ed5_eed0_0001);
 
     for round in 0..4_000 {
@@ -949,16 +720,14 @@ fn every_direction_rounds_a_seeded_sample_the_way_it_names() {
             0 => f64::from_bits(stream.next()),
             _ => -left * f64::from_bits(0x3ff0_0000_0000_0000 | (stream.next() & 0xfff)),
         };
-        let addend =
-            -(left * right) * f64::from_bits(0x3ff0_0000_0000_0000 | (stream.next() & 0xf_ffff));
 
-        check_directions(left, right, addend);
+        check_nearest(left, right);
     }
 }
 
-/// Every direction on the conversions from an unbounded integer: the ties at each 53-bit boundary up the range, a value past the largest finite one, and a seeded sample of both signs.
+/// The conversions from an unbounded integer: the ties at each 53-bit boundary up the range, a value past the largest finite one, and a seeded sample of both signs.
 #[test]
-fn every_direction_converts_an_integer_the_way_it_names() {
+fn a_conversion_rounds_an_integer_to_the_nearest() {
     let mut stream = Stream::new(0x7e57_c0de_0000_0002);
     let mut values = Vec::new();
 
@@ -975,27 +744,23 @@ fn every_direction_converts_an_integer_the_way_it_names() {
     }
 
     for value in values {
-        for rounding in Rounding::ALL {
-            let exact = Exact::integer(Integer::from(value.clone()));
+        let exact = Exact::integer(Integer::from(value.clone()));
 
-            directs(
-                "of_natural",
-                || value.to_string(),
-                rounding,
-                |v: &Exact| v.cmp(&exact),
-                Floating::of_natural(&value, rounding),
-            );
+        nearest(
+            "of_natural",
+            || value.to_string(),
+            |v: &Exact| v.cmp(&exact),
+            Floating::of_natural(&value),
+        );
 
-            let negative = -Integer::from(value.clone());
-            let exact = Exact::integer(negative.clone());
+        let negative = -Integer::from(value.clone());
+        let exact = Exact::integer(negative.clone());
 
-            directs(
-                "of_integer",
-                || format!("-{value}"),
-                rounding,
-                |v: &Exact| v.cmp(&exact),
-                Floating::of_integer(&negative, rounding),
-            );
-        }
+        nearest(
+            "of_integer",
+            || format!("-{value}"),
+            |v: &Exact| v.cmp(&exact),
+            Floating::of_integer(&negative),
+        );
     }
 }

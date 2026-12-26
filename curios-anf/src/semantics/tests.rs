@@ -100,9 +100,9 @@ macro_rules! listed {
     }};
 }
 
-/// Every scalar operation, one rounding direction standing for all of an operation that rounds: the oracle names none of them a monoid in any direction.
+/// Every scalar operation, one [`Whole`] standing for the four of the rounding to a whole number.
 fn every_operation() -> Vec<Operation> {
-    use {Operation::*, curios_num::Rounding::TiesToEven};
+    use {Operation::*, curios_num::Whole};
     listed![
         Operation;
         BoolAnd => BoolAnd,
@@ -138,11 +138,10 @@ fn every_operation() -> Vec<Operation> {
         IntAbs => IntAbs,
         IntShl => IntShl,
         IntShr => IntShr,
-        FltAdd(_) => FltAdd(TiesToEven),
-        FltSub(_) => FltSub(TiesToEven),
-        FltMul(_) => FltMul(TiesToEven),
-        FltDiv(_) => FltDiv(TiesToEven),
-        FltFma(_) => FltFma(TiesToEven),
+        FltAdd => FltAdd,
+        FltSub => FltSub,
+        FltMul => FltMul,
+        FltDiv => FltDiv,
         FltRem => FltRem,
         FltEql => FltEql,
         FltLt => FltLt,
@@ -152,16 +151,14 @@ fn every_operation() -> Vec<Operation> {
         FltCopysign => FltCopysign,
         FltNeg => FltNeg,
         FltAbs => FltAbs,
-        FltSqrt(_) => FltSqrt(TiesToEven),
-        FltRoundIntegral(_) => FltRoundIntegral(TiesToEven),
+        FltSqrt => FltSqrt,
+        FltRoundIntegral(_) => FltRoundIntegral(Whole::Nearest),
         NatToInt => NatToInt,
-        NatToFlt(_) => NatToFlt(TiesToEven),
+        NatToFlt => NatToFlt,
         IntToNat => IntToNat,
-        IntToFlt(_) => IntToFlt(TiesToEven),
+        IntToFlt => IntToFlt,
         FltToNat => FltToNat,
         FltToInt => FltToInt,
-        FltMantissa => FltMantissa,
-        FltExponent => FltExponent,
         FltToLeBytes => FltToLeBytes,
         FltOfLeBytes => FltOfLeBytes,
     ]

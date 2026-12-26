@@ -19,7 +19,7 @@ use {
         Marks, Members, Mention, Nat, Nominal, Notation, Program, Scope, Shaped, StructDecl,
         Subterm, Symbols, Term, UniverseError, WitnessKey, inconsistent_sort, suffixes_of,
     },
-    curios_num::{Binary, Floating, Integer, Natural, Rounding},
+    curios_num::{Binary, Floating, Integer, Natural},
     curios_print::{Printer, run_printer, run_printer_within},
     std::{
         cell::{Cell, RefCell},
@@ -1183,14 +1183,6 @@ fn packed_run<T: IntrinsicOperand>(operand: &T) -> Option<Vec<LiteralEntry<T>>> 
     }
 }
 
-/// The `/sys` path of a float operation rounded in `rounding`: `Flt/add` in the default direction, `Flt/toward_zero/add` in another.
-fn flt_rounded(rounding: Rounding, operation: &str) -> String {
-    match rounding {
-        Rounding::TiesToEven => format!("Flt/{operation}"),
-        rounding => format!("Flt/{}/{operation}", rounding.label()),
-    }
-}
-
 /// How a reader writes an intrinsic. The one table of it ([`intrinsic_form`]): a report prints from it under what its reader writes, and the translation a report's term is printed through builds the surface form it names. It is written over either stage's term ([`IntrinsicOperand`]), so the surface printer writes `/sys`'s own declarations through that same translation.
 #[derive(Debug, Clone)]
 pub enum IntrinsicForm<T = Term> {
@@ -1558,35 +1550,10 @@ fn operated_form<T: IntrinsicOperand>(
         },
         Intrinsic::FltType => IntrinsicForm::Named("Flt"),
         Intrinsic::Flt(flt) => IntrinsicForm::Flt(flt),
-        Intrinsic::FltAdd(Rounding::TiesToEven, l, r) => operated("+", "Flt/add", l, r),
-        Intrinsic::FltSub(Rounding::TiesToEven, l, r) => operated("-", "Flt/sub", l, r),
-        Intrinsic::FltMul(Rounding::TiesToEven, l, r) => operated("*", "Flt/mul", l, r),
-        Intrinsic::FltDiv(Rounding::TiesToEven, l, r) => operated("/", "Flt/div", l, r),
-        Intrinsic::FltAdd(rounding, l, r) => IntrinsicForm::Call {
-            path: flt_rounded(rounding, "add"),
-            implicits: vec![],
-            explicits: vec![l, r],
-        },
-        Intrinsic::FltSub(rounding, l, r) => IntrinsicForm::Call {
-            path: flt_rounded(rounding, "sub"),
-            implicits: vec![],
-            explicits: vec![l, r],
-        },
-        Intrinsic::FltMul(rounding, l, r) => IntrinsicForm::Call {
-            path: flt_rounded(rounding, "mul"),
-            implicits: vec![],
-            explicits: vec![l, r],
-        },
-        Intrinsic::FltDiv(rounding, l, r) => IntrinsicForm::Call {
-            path: flt_rounded(rounding, "div"),
-            implicits: vec![],
-            explicits: vec![l, r],
-        },
-        Intrinsic::FltFma(rounding, a, b, c) => IntrinsicForm::Call {
-            path: flt_rounded(rounding, "fma"),
-            implicits: vec![],
-            explicits: vec![a, b, c],
-        },
+        Intrinsic::FltAdd(l, r) => operated("+", "Flt/add", l, r),
+        Intrinsic::FltSub(l, r) => operated("-", "Flt/sub", l, r),
+        Intrinsic::FltMul(l, r) => operated("*", "Flt/mul", l, r),
+        Intrinsic::FltDiv(l, r) => operated("/", "Flt/div", l, r),
         Intrinsic::FltRem(l, r) => operated("%", "Flt/rem", l, r),
         Intrinsic::FltEql(l, r) => operated("==", "Flt/eql", l, r),
         Intrinsic::FltLt(l, r) => operated("<", "Flt/lt", l, r),
@@ -1616,13 +1583,13 @@ fn operated_form<T: IntrinsicOperand>(
             implicits: vec![],
             explicits: vec![i],
         },
-        Intrinsic::FltSqrt(rounding, i) => IntrinsicForm::Call {
-            path: flt_rounded(rounding, "sqrt"),
+        Intrinsic::FltSqrt(i) => IntrinsicForm::Call {
+            path: "Flt/sqrt".into(),
             implicits: vec![],
             explicits: vec![i],
         },
-        Intrinsic::FltRoundIntegral(rounding, i) => IntrinsicForm::Call {
-            path: format!("Flt/{}", rounding.integral_label()),
+        Intrinsic::FltRoundIntegral(whole, i) => IntrinsicForm::Call {
+            path: format!("Flt/{}", whole.label()),
             implicits: vec![],
             explicits: vec![i],
         },
@@ -1655,25 +1622,19 @@ fn operated_form<T: IntrinsicOperand>(
             implicits: vec![],
             explicits: vec![i],
         },
-        Intrinsic::NatToFlt(rounding, i) => IntrinsicForm::Call {
-            path: flt_rounded(rounding, "of_nat"),
+        Intrinsic::NatToFlt(i) => IntrinsicForm::Call {
+            path: "Flt/of_nat".into(),
             implicits: vec![],
             explicits: vec![i],
         },
         Intrinsic::IntToNat { int: i, non_neg } => bounded("Int/to_nat", vec![], vec![i], non_neg),
-        Intrinsic::IntToFlt(rounding, i) => IntrinsicForm::Call {
-            path: flt_rounded(rounding, "of_int"),
+        Intrinsic::IntToFlt(i) => IntrinsicForm::Call {
+            path: "Flt/of_int".into(),
             implicits: vec![],
             explicits: vec![i],
         },
         Intrinsic::FltToNat { flt: i, non_neg } => bounded("Flt/to_nat", vec![], vec![i], non_neg),
         Intrinsic::FltToInt { flt: i, finite } => bounded("Flt/to_int", vec![], vec![i], finite),
-        Intrinsic::FltMantissa { flt: i, finite } => {
-            bounded("Flt/mantissa", vec![], vec![i], finite)
-        }
-        Intrinsic::FltExponent { flt: i, finite } => {
-            bounded("Flt/exponent", vec![], vec![i], finite)
-        }
         Intrinsic::BytesType => IntrinsicForm::Named("Bytes"),
         Intrinsic::Bytes(bytes) => IntrinsicForm::Bytes(packed_atoms(&bytes)),
         Intrinsic::BytesLen(b) => IntrinsicForm::Call {

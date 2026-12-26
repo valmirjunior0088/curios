@@ -3,7 +3,6 @@
 use {
     crate::test_support::*,
     curios_abi::{ForeignFunction, WireLeaf, WireResults, WireType},
-    curios_num::Rounding,
     std::sync::Arc,
 };
 
@@ -85,7 +84,7 @@ fn a_float_result_read_as_a_float_is_never_boxed() {
 
             module.add_node(curios_cps::Node::LetIntrinsic {
                 result: sum,
-                op: curios_cps::Intrinsic::FltAdd(Rounding::TiesToEven),
+                op: curios_cps::Intrinsic::FltAdd,
                 args: vec![curios_cps::Atom::Value(bound[0]); 2],
                 next: exit,
             })
@@ -211,7 +210,7 @@ fn a_float_result_sharing_its_continuation_with_a_tuple_is_held_as_a_reference()
     let exit = module.add_node(halt_zero());
     let add = module.add_node(curios_cps::Node::LetIntrinsic {
         result: sum,
-        op: curios_cps::Intrinsic::FltAdd(Rounding::TiesToEven),
+        op: curios_cps::Intrinsic::FltAdd,
         args: vec![curios_cps::Atom::Value(value); 2],
         next: exit,
     });

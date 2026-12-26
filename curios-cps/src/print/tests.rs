@@ -2,7 +2,7 @@
 
 use {
     crate::{test_support::*, *},
-    curios_num::{Natural, Rounding},
+    curios_num::{Natural, Whole},
 };
 
 fn nat(value: u32) -> Atom {
@@ -771,24 +771,10 @@ fn no_node_identity_appears_in_a_well_formed_dump() {
 fn an_intrinsic_spells_its_carrier_and_operation() {
     for (op, expected) in [
         (Intrinsic::NatAdd, "Nat/add"),
-        (Intrinsic::IntToFlt(Rounding::TiesToEven), "Flt/of_int"),
-        (
-            Intrinsic::IntToFlt(Rounding::TowardZero),
-            "Flt/toward_zero/of_int",
-        ),
-        (
-            Intrinsic::FltAdd(Rounding::TowardPositive),
-            "Flt/toward_positive/add",
-        ),
-        (Intrinsic::FltFma(Rounding::TiesToEven), "Flt/fma"),
-        (
-            Intrinsic::FltRoundIntegral(Rounding::TowardNegative),
-            "Flt/floor",
-        ),
-        (
-            Intrinsic::FltRoundIntegral(Rounding::TiesToAway),
-            "Flt/round",
-        ),
+        (Intrinsic::IntToFlt, "Flt/of_int"),
+        (Intrinsic::FltAdd, "Flt/add"),
+        (Intrinsic::FltRoundIntegral(Whole::Floor), "Flt/floor"),
+        (Intrinsic::FltRoundIntegral(Whole::Nearest), "Flt/nearest"),
         (Intrinsic::FltOfLeBytes, "Flt/of_le_bytes"),
         (Intrinsic::BytesLen, "Bytes/length"),
         (Intrinsic::ListConcat(2), "List/concat"),

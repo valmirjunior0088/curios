@@ -1,7 +1,7 @@
 use {
     crate::{test_support::*, *},
     curios_abi::{ForeignFunction, WireResults, WireReturn, WireSignature, WireType},
-    curios_num::{Binary, Integer, Natural, Rounding, test_support::*},
+    curios_num::{Binary, Integer, Natural, test_support::*},
     std::{collections::BTreeSet, sync::Arc},
 };
 
@@ -174,7 +174,7 @@ fn identities_mint_monotonically_per_arena() {
 #[test]
 fn operation_arities_are_exact() {
     assert_eq!(Operation::NatAdd.arity(), 2);
-    assert_eq!(Operation::FltSqrt(Rounding::TiesToEven).arity(), 1);
+    assert_eq!(Operation::FltSqrt.arity(), 1);
     assert_eq!(SequenceOp::BytesSlice.arity(), SequenceArity::Exactly(3));
     assert_eq!(SequenceOp::ListConcat.arity(), SequenceArity::AnyCount);
     assert_eq!(CellOperation::Fill.arity(), 2);
@@ -207,7 +207,7 @@ fn a_rewritten_binding_states_a_carrier_only_while_its_producer_names_none() {
         Statement::Let {
             result: folded,
             rhs: Rhs::Operation {
-                operation: Operation::FltAdd(Rounding::TiesToEven),
+                operation: Operation::FltAdd,
                 operands: vec![one, one],
             },
         },

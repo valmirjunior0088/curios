@@ -1,6 +1,6 @@
 //! An intrinsic node: `#` and its Core variant's name, then its operands in the order Core holds them; in a reader's spelling, as a program writes it.
 //!
-//! **A literal form builds its own node.** A numeral is the `Nat` it spells, a signed numeral the `Int`, `+0` its zero, a decimal or a non-finite literal the `Flt`, `true` and `false` the `Bool`s, and `0x[…]` the `Bytes` holding those bytes, each the value a program's literal is where nothing pins its type; every other value of a carrier states its variant, `#Byte(7)`, `#Handle(2)`, and a NaN no literal spells its bits, `#Flt(0x7FF8000000000001)`. A `Nat` over a term is `#Nat(Succ(3, n))`. An operation's operands are its term operands, a rounding as its variant's name, a list of operands between brackets, and an instance as a decorator's universes are written: `#FltAdd(TiesToEven, a, b)`, `#BytesConcat([a, b])`. A `Flt` is the literal that reads back as it bit for bit, or its bits where no literal spells it: a NaN other than the default one of either sign.
+//! **A literal form builds its own node.** A numeral is the `Nat` it spells, a signed numeral the `Int`, `+0` its zero, a decimal or a non-finite literal the `Flt`, `true` and `false` the `Bool`s, and `0x[…]` the `Bytes` holding those bytes, each the value a program's literal is where nothing pins its type; every other value of a carrier states its variant, `#Byte(7)`, `#Handle(2)`, and a NaN no literal spells its bits, `#Flt(0x7FF8000000000001)`. A `Nat` over a term is `#Nat(Succ(3, n))`. An operation's operands are its term operands, which whole number a float is taken to as its variant's name, a list of operands between brackets, and an instance as a decorator's universes are written: `#FltRoundIntegral(Floor, a)`, `#BytesConcat([a, b])`. A `Flt` is the literal that reads back as it bit for bit, or its bits where no literal spells it: a NaN other than the default one of either sign.
 
 use {
     super::{
@@ -15,7 +15,7 @@ use {
     },
     curios_common::Span,
     curios_core::{Build, Intrinsic, Nat, Term},
-    curios_num::{Binary, Floating, Rounding},
+    curios_num::{Binary, Floating, Whole},
 };
 
 /// `intrinsic` as Curios/Core.
@@ -194,46 +194,21 @@ pub fn intrinsic_written<T: Printable, D: Rendered>(
             vec![value(sub(operand0, frame)), value(sub(operand1, frame))],
         ),
         Intrinsic::FltType => called("FltType", Vec::new()),
-        Intrinsic::FltAdd(operand0, operand1, operand2) => called(
+        Intrinsic::FltAdd(operand0, operand1) => called(
             "FltAdd",
-            vec![
-                rounding_value(operand0),
-                value(sub(operand1, frame)),
-                value(sub(operand2, frame)),
-            ],
+            vec![value(sub(operand0, frame)), value(sub(operand1, frame))],
         ),
-        Intrinsic::FltSub(operand0, operand1, operand2) => called(
+        Intrinsic::FltSub(operand0, operand1) => called(
             "FltSub",
-            vec![
-                rounding_value(operand0),
-                value(sub(operand1, frame)),
-                value(sub(operand2, frame)),
-            ],
+            vec![value(sub(operand0, frame)), value(sub(operand1, frame))],
         ),
-        Intrinsic::FltMul(operand0, operand1, operand2) => called(
+        Intrinsic::FltMul(operand0, operand1) => called(
             "FltMul",
-            vec![
-                rounding_value(operand0),
-                value(sub(operand1, frame)),
-                value(sub(operand2, frame)),
-            ],
+            vec![value(sub(operand0, frame)), value(sub(operand1, frame))],
         ),
-        Intrinsic::FltDiv(operand0, operand1, operand2) => called(
+        Intrinsic::FltDiv(operand0, operand1) => called(
             "FltDiv",
-            vec![
-                rounding_value(operand0),
-                value(sub(operand1, frame)),
-                value(sub(operand2, frame)),
-            ],
-        ),
-        Intrinsic::FltFma(operand0, operand1, operand2, operand3) => called(
-            "FltFma",
-            vec![
-                rounding_value(operand0),
-                value(sub(operand1, frame)),
-                value(sub(operand2, frame)),
-                value(sub(operand3, frame)),
-            ],
+            vec![value(sub(operand0, frame)), value(sub(operand1, frame))],
         ),
         Intrinsic::FltRem(operand0, operand1) => called(
             "FltRem",
@@ -261,31 +236,22 @@ pub fn intrinsic_written<T: Printable, D: Rendered>(
         ),
         Intrinsic::FltNeg(operand0) => called("FltNeg", vec![value(sub(operand0, frame))]),
         Intrinsic::FltAbs(operand0) => called("FltAbs", vec![value(sub(operand0, frame))]),
-        Intrinsic::FltSqrt(operand0, operand1) => called(
-            "FltSqrt",
-            vec![rounding_value(operand0), value(sub(operand1, frame))],
-        ),
+        Intrinsic::FltSqrt(operand0) => called("FltSqrt", vec![value(sub(operand0, frame))]),
         Intrinsic::FltRoundIntegral(operand0, operand1) => called(
             "FltRoundIntegral",
-            vec![rounding_value(operand0), value(sub(operand1, frame))],
+            vec![whole_value(operand0), value(sub(operand1, frame))],
         ),
         Intrinsic::FltCopysign(operand0, operand1) => called(
             "FltCopysign",
             vec![value(sub(operand0, frame)), value(sub(operand1, frame))],
         ),
         Intrinsic::NatToInt(operand0) => called("NatToInt", vec![value(sub(operand0, frame))]),
-        Intrinsic::NatToFlt(operand0, operand1) => called(
-            "NatToFlt",
-            vec![rounding_value(operand0), value(sub(operand1, frame))],
-        ),
+        Intrinsic::NatToFlt(operand0) => called("NatToFlt", vec![value(sub(operand0, frame))]),
         Intrinsic::IntToNat { int, non_neg } => called(
             "IntToNat",
             vec![value(sub(int, frame)), value(sub(non_neg, frame))],
         ),
-        Intrinsic::IntToFlt(operand0, operand1) => called(
-            "IntToFlt",
-            vec![rounding_value(operand0), value(sub(operand1, frame))],
-        ),
+        Intrinsic::IntToFlt(operand0) => called("IntToFlt", vec![value(sub(operand0, frame))]),
         Intrinsic::FltToNat { flt, non_neg } => called(
             "FltToNat",
             vec![value(sub(flt, frame)), value(sub(non_neg, frame))],
@@ -299,14 +265,6 @@ pub fn intrinsic_written<T: Printable, D: Rendered>(
         ),
         Intrinsic::FltToInt { flt, finite } => called(
             "FltToInt",
-            vec![value(sub(flt, frame)), value(sub(finite, frame))],
-        ),
-        Intrinsic::FltMantissa { flt, finite } => called(
-            "FltMantissa",
-            vec![value(sub(flt, frame)), value(sub(finite, frame))],
-        ),
-        Intrinsic::FltExponent { flt, finite } => called(
-            "FltExponent",
             vec![value(sub(flt, frame)), value(sub(finite, frame))],
         ),
         Intrinsic::BytesType => called("BytesType", Vec::new()),
@@ -587,9 +545,9 @@ fn listed_terms<T: Printable, D: Rendered>(terms: Vec<T>, frame: Frame<'_, D>) -
     )
 }
 
-/// A rounding as its variant's name.
-fn rounding_value<D: Rendered>(rounding: Rounding) -> CoreValue<D> {
-    value(word(format!("{rounding:?}")))
+/// Which whole number a float is taken to, as its variant's name.
+fn whole_value<D: Rendered>(whole: Whole) -> CoreValue<D> {
+    value(word(format!("{whole:?}")))
 }
 
 /// `#` and a variant's name, then its operands where it has any.
@@ -626,7 +584,7 @@ fn reader_intrinsic<T: Printable, D: Rendered>(
     }
 }
 
-/// An intrinsic node as Curios/Core writes it, `#` and its variant's name over its operands, each read as its variant holds it: a term, a rounding by its name, a list of terms, an instance as a decorator's universes are written; a carrier's value by what it is.
+/// An intrinsic node as Curios/Core writes it, `#` and its variant's name over its operands, each read as its variant holds it: a term, a rounding to a whole number by its name, a list of terms, an instance as a decorator's universes are written; a carrier's value by what it is.
 pub fn intrinsic_read(
     intrinsic: &CoreIntrinsic,
     reader: &mut Reader<'_>,
@@ -822,45 +780,20 @@ pub fn intrinsic_read(
             Intrinsic::FltType
         }
         "FltAdd" => {
-            let [operand0, operand1, operand2] = operands(intrinsic, span)?;
-            Intrinsic::FltAdd(
-                rounding(operand0)?,
-                term(operand1, reader)?,
-                term(operand2, reader)?,
-            )
+            let [operand0, operand1] = operands(intrinsic, span)?;
+            Intrinsic::FltAdd(term(operand0, reader)?, term(operand1, reader)?)
         }
         "FltSub" => {
-            let [operand0, operand1, operand2] = operands(intrinsic, span)?;
-            Intrinsic::FltSub(
-                rounding(operand0)?,
-                term(operand1, reader)?,
-                term(operand2, reader)?,
-            )
+            let [operand0, operand1] = operands(intrinsic, span)?;
+            Intrinsic::FltSub(term(operand0, reader)?, term(operand1, reader)?)
         }
         "FltMul" => {
-            let [operand0, operand1, operand2] = operands(intrinsic, span)?;
-            Intrinsic::FltMul(
-                rounding(operand0)?,
-                term(operand1, reader)?,
-                term(operand2, reader)?,
-            )
+            let [operand0, operand1] = operands(intrinsic, span)?;
+            Intrinsic::FltMul(term(operand0, reader)?, term(operand1, reader)?)
         }
         "FltDiv" => {
-            let [operand0, operand1, operand2] = operands(intrinsic, span)?;
-            Intrinsic::FltDiv(
-                rounding(operand0)?,
-                term(operand1, reader)?,
-                term(operand2, reader)?,
-            )
-        }
-        "FltFma" => {
-            let [operand0, operand1, operand2, operand3] = operands(intrinsic, span)?;
-            Intrinsic::FltFma(
-                rounding(operand0)?,
-                term(operand1, reader)?,
-                term(operand2, reader)?,
-                term(operand3, reader)?,
-            )
+            let [operand0, operand1] = operands(intrinsic, span)?;
+            Intrinsic::FltDiv(term(operand0, reader)?, term(operand1, reader)?)
         }
         "FltRem" => {
             let [operand0, operand1] = operands(intrinsic, span)?;
@@ -895,12 +828,12 @@ pub fn intrinsic_read(
             Intrinsic::FltAbs(term(operand0, reader)?)
         }
         "FltSqrt" => {
-            let [operand0, operand1] = operands(intrinsic, span)?;
-            Intrinsic::FltSqrt(rounding(operand0)?, term(operand1, reader)?)
+            let [operand0] = operands(intrinsic, span)?;
+            Intrinsic::FltSqrt(term(operand0, reader)?)
         }
         "FltRoundIntegral" => {
             let [operand0, operand1] = operands(intrinsic, span)?;
-            Intrinsic::FltRoundIntegral(rounding(operand0)?, term(operand1, reader)?)
+            Intrinsic::FltRoundIntegral(whole(operand0)?, term(operand1, reader)?)
         }
         "FltCopysign" => {
             let [operand0, operand1] = operands(intrinsic, span)?;
@@ -911,8 +844,8 @@ pub fn intrinsic_read(
             Intrinsic::NatToInt(term(operand0, reader)?)
         }
         "NatToFlt" => {
-            let [operand0, operand1] = operands(intrinsic, span)?;
-            Intrinsic::NatToFlt(rounding(operand0)?, term(operand1, reader)?)
+            let [operand0] = operands(intrinsic, span)?;
+            Intrinsic::NatToFlt(term(operand0, reader)?)
         }
         "IntToNat" => {
             let [int, non_neg] = operands(intrinsic, span)?;
@@ -922,8 +855,8 @@ pub fn intrinsic_read(
             }
         }
         "IntToFlt" => {
-            let [operand0, operand1] = operands(intrinsic, span)?;
-            Intrinsic::IntToFlt(rounding(operand0)?, term(operand1, reader)?)
+            let [operand0] = operands(intrinsic, span)?;
+            Intrinsic::IntToFlt(term(operand0, reader)?)
         }
         "FltToNat" => {
             let [flt, non_neg] = operands(intrinsic, span)?;
@@ -946,20 +879,6 @@ pub fn intrinsic_read(
         "FltToInt" => {
             let [flt, finite] = operands(intrinsic, span)?;
             Intrinsic::FltToInt {
-                flt: term(flt, reader)?,
-                finite: term(finite, reader)?,
-            }
-        }
-        "FltMantissa" => {
-            let [flt, finite] = operands(intrinsic, span)?;
-            Intrinsic::FltMantissa {
-                flt: term(flt, reader)?,
-                finite: term(finite, reader)?,
-            }
-        }
-        "FltExponent" => {
-            let [flt, finite] = operands(intrinsic, span)?;
-            Intrinsic::FltExponent {
                 flt: term(flt, reader)?,
                 finite: term(finite, reader)?,
             }
@@ -1233,13 +1152,13 @@ fn terms(value: &CoreValue, reader: &mut Reader<'_>) -> Result<Vec<Term>, ReadEr
         .collect()
 }
 
-/// An operand that is a rounding, by its variant's name.
-fn rounding(value: &CoreValue) -> Result<Rounding, ReadError> {
+/// An operand that says which whole number a float is taken to, by its variant's name.
+fn whole(value: &CoreValue) -> Result<Whole, ReadError> {
     let word = value_word(value)?;
-    Rounding::ALL
+    Whole::ALL
         .into_iter()
-        .find(|rounding| format!("{rounding:?}") == word)
-        .ok_or_else(|| malformed("a rounding, as Core names it", value))
+        .find(|whole| format!("{whole:?}") == word)
+        .ok_or_else(|| malformed("a rounding to a whole number, as Core names it", value))
 }
 
 /// The unsigned numeral an operand is.

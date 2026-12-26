@@ -1,9 +1,6 @@
 //! Every `Nat` intrinsic's emitted shape: the i31 fast path it computes in, the helper it grows through past it, and a literal or shift count past the i31.
 
-use {
-    crate::test_support::*,
-    curios_num::{Natural, Rounding},
-};
+use {crate::test_support::*, curios_num::Natural};
 
 // --- Nat ------------------------------------------------------------------
 
@@ -165,7 +162,7 @@ fn nat_and_combines_i31s_as_words_and_boxed_values_in_twos_complement() {
 #[test]
 fn nat_to_flt_converts_an_i31_and_rounds_a_boxed_value() {
     let wat = wat(&intrinsic_over_unknown(
-        curios_cps::Intrinsic::NatToFlt(Rounding::TiesToEven),
+        curios_cps::Intrinsic::NatToFlt,
         1,
         vec![],
     ));

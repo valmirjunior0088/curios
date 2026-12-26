@@ -3,7 +3,7 @@
 use {
     crate::test_support::*,
     curios_common::fill,
-    curios_num::{Floating, Integer, Natural, Rounding, test_support::*},
+    curios_num::{Floating, Integer, Natural, Whole, test_support::*},
 };
 
 /// The operand grid: both zeros and both infinities, the subnormal ends, the normal ends and the top power of two, odd and even significands and a value a step below one, halfway integers for the ties, a thirds and a tenth whose products and quotients are inexact, extremes whose products overflow and underflow, and two quiet NaNs with payloads of either sign.
@@ -72,20 +72,17 @@ fn expected() -> Vec<u8> {
         }
     }
     for &a in &operands {
-        push(a.sqrt(Rounding::TiesToEven));
-        push(a.round_integral(Rounding::TiesToEven));
-        push(a.round_integral(Rounding::TowardNegative));
-        push(a.round_integral(Rounding::TowardPositive));
-        push(a.round_integral(Rounding::TowardZero));
+        push(a.sqrt());
+        push(a.round_integral(Whole::Nearest));
+        push(a.round_integral(Whole::Floor));
+        push(a.round_integral(Whole::Ceil));
+        push(a.round_integral(Whole::Trunc));
         push(rounded_away(a));
     }
     for n in NATURALS {
         let natural = Natural::parse_bytes(n.as_bytes(), 10).expect("a numeral");
-        push(Floating::of_natural(&natural, Rounding::TiesToEven));
-        push(Floating::of_integer(
-            &-Integer::from(natural),
-            Rounding::TiesToEven,
-        ));
+        push(Floating::of_natural(&natural));
+        push(Floating::of_integer(&-Integer::from(natural)));
     }
 
     out
@@ -229,7 +226,7 @@ fn the_exact_rounding_executes_as_the_model_rounds() {
         let magnitude = Natural::parse_bytes(m.as_bytes(), 10).expect("a numeral");
         for e in EXPONENTS {
             for negative in [false, true] {
-                let value = of_dyadic(negative, &magnitude, e, Rounding::TiesToEven);
+                let value = of_dyadic(negative, &magnitude, e);
                 expected.push(value.to_bits());
             }
         }

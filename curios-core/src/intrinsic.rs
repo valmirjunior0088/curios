@@ -7,7 +7,7 @@ pub use signature::*;
 use {
     super::{Nat, Shaped, Subterm, Term, Visitor},
     crate::{Build, InItemsAlone, ListItems, int_sum, int_terms},
-    curios_num::{Binary, Floating, Integer, Natural, Rounding},
+    curios_num::{Binary, Floating, Integer, Natural, Whole},
     std::ptr,
 };
 
@@ -91,13 +91,10 @@ pub enum Intrinsic<T = Term> {
     IntShr(T, T),
     FltType,
     Flt(Floating),
-    /// The rounded operations carry their IEEE rounding direction as static data: the direction is fixed where the operation is written, so every folder and the emitter read the same one.
-    FltAdd(Rounding, T, T),
-    FltSub(Rounding, T, T),
-    FltMul(Rounding, T, T),
-    FltDiv(Rounding, T, T),
-    /// `a · b + c`, rounded once.
-    FltFma(Rounding, T, T, T),
+    FltAdd(T, T),
+    FltSub(T, T),
+    FltMul(T, T),
+    FltDiv(T, T),
     FltRem(T, T),
     FltEql(T, T),
     FltLt(T, T),
@@ -106,18 +103,18 @@ pub enum Intrinsic<T = Term> {
     FltMax(T, T),
     FltNeg(T),
     FltAbs(T),
-    FltSqrt(Rounding, T),
-    /// The integral value the operand rounds to in the direction named: `floor` is toward negative, `ceil` toward positive, `trunc` toward zero, `nearest` ties to even and `round` ties away.
-    FltRoundIntegral(Rounding, T),
+    FltSqrt(T),
+    /// The whole number of the operand the [`Whole`] names, fixed where the operation is written, so every folder and the emitter read the same one.
+    FltRoundIntegral(Whole, T),
     FltCopysign(T, T),
     NatToInt(T),
-    NatToFlt(Rounding, T),
+    NatToFlt(T),
     /// `non_neg` proves `0 <= int`, the domain the narrowing to `Nat` has. Carried for the reason [`Intrinsic::NatDiv`]'s bound is: a bound stated only on `/sys`'s wrapper stops constraining anything the moment that wrapper unfolds, leaving the certifier a bare narrowing to admit.
     IntToNat {
         int: T,
         non_neg: T,
     },
-    IntToFlt(Rounding, T),
+    IntToFlt(T),
     /// `non_neg` proves the operand is a non-negative *number*, which is what excludes `+inf` and every NaN alongside every negative. Carried for the reason [`Intrinsic::NatDiv`]'s bound is.
     FltToNat {
         flt: T,
@@ -131,16 +128,6 @@ pub enum Intrinsic<T = Term> {
     },
     /// `finite` proves the operand is a number — neither infinity, and not a NaN — which is the whole of what truncating toward zero needs.
     FltToInt {
-        flt: T,
-        finite: T,
-    },
-    /// The signed mantissa of the operand's exact value `mantissa · 2^exponent`, under the same `finite` proof truncation needs. It and [`Intrinsic::FltExponent`] are two operations shaped like [`Intrinsic::FltToInt`] rather than one whose result is a pair, so no stage carries a compound intrinsic result.
-    FltMantissa {
-        flt: T,
-        finite: T,
-    },
-    /// The exponent of the operand's exact value, the other half of [`Intrinsic::FltMantissa`].
-    FltExponent {
         flt: T,
         finite: T,
     },
@@ -740,13 +727,13 @@ impl<T: Shaped> Intrinsic<T> {
             Intrinsic::FltToLeBytes(t)
             | Intrinsic::NatToInt(t)
             | Intrinsic::IntAbs(t)
-            | Intrinsic::NatToFlt(_, t)
-            | Intrinsic::IntToFlt(_, t)
+            | Intrinsic::NatToFlt(t)
+            | Intrinsic::IntToFlt(t)
             | Intrinsic::ByteToNat(t)
             | Intrinsic::ByteBelow(t)
             | Intrinsic::FltNeg(t)
             | Intrinsic::FltAbs(t)
-            | Intrinsic::FltSqrt(_, t)
+            | Intrinsic::FltSqrt(t)
             | Intrinsic::FltRoundIntegral(_, t)
             | Intrinsic::BytesLen(t)
             | Intrinsic::ListType(t)
@@ -777,10 +764,10 @@ impl<T: Shaped> Intrinsic<T> {
             | Intrinsic::IntXor(a, b)
             | Intrinsic::IntShl(a, b)
             | Intrinsic::IntShr(a, b)
-            | Intrinsic::FltAdd(_, a, b)
-            | Intrinsic::FltSub(_, a, b)
-            | Intrinsic::FltMul(_, a, b)
-            | Intrinsic::FltDiv(_, a, b)
+            | Intrinsic::FltAdd(a, b)
+            | Intrinsic::FltSub(a, b)
+            | Intrinsic::FltMul(a, b)
+            | Intrinsic::FltDiv(a, b)
             | Intrinsic::FltRem(a, b)
             | Intrinsic::FltEql(a, b)
             | Intrinsic::FltLt(a, b)
@@ -810,8 +797,7 @@ impl<T: Shaped> Intrinsic<T> {
                 element: a,
                 list: b,
                 item: c,
-            }
-            | Intrinsic::FltFma(_, a, b, c) => {
+            } => {
                 visit(a);
                 visit(b);
                 visit(c);
@@ -903,9 +889,7 @@ impl<T: Shaped> Intrinsic<T> {
             | Intrinsic::IntToNat { int: a, non_neg: p }
             | Intrinsic::NatToByte { nat: a, below: p }
             | Intrinsic::FltToNat { flt: a, non_neg: p }
-            | Intrinsic::FltToInt { flt: a, finite: p }
-            | Intrinsic::FltMantissa { flt: a, finite: p }
-            | Intrinsic::FltExponent { flt: a, finite: p } => {
+            | Intrinsic::FltToInt { flt: a, finite: p } => {
                 visit(a);
                 bound(visit, p);
             }
@@ -1115,18 +1099,10 @@ impl<T> Intrinsic<T> {
             Intrinsic::IntShr(l, r) => try_binary(l, r, operand, Intrinsic::IntShr)?,
             Intrinsic::FltType => Intrinsic::FltType,
             Intrinsic::Flt(flt) => Intrinsic::Flt(*flt),
-            Intrinsic::FltAdd(rounding, l, r) => {
-                try_binary(l, r, operand, |l, r| Intrinsic::FltAdd(*rounding, l, r))?
-            }
-            Intrinsic::FltSub(rounding, l, r) => {
-                try_binary(l, r, operand, |l, r| Intrinsic::FltSub(*rounding, l, r))?
-            }
-            Intrinsic::FltMul(rounding, l, r) => {
-                try_binary(l, r, operand, |l, r| Intrinsic::FltMul(*rounding, l, r))?
-            }
-            Intrinsic::FltDiv(rounding, l, r) => {
-                try_binary(l, r, operand, |l, r| Intrinsic::FltDiv(*rounding, l, r))?
-            }
+            Intrinsic::FltAdd(l, r) => try_binary(l, r, operand, Intrinsic::FltAdd)?,
+            Intrinsic::FltSub(l, r) => try_binary(l, r, operand, Intrinsic::FltSub)?,
+            Intrinsic::FltMul(l, r) => try_binary(l, r, operand, Intrinsic::FltMul)?,
+            Intrinsic::FltDiv(l, r) => try_binary(l, r, operand, Intrinsic::FltDiv)?,
             Intrinsic::FltRem(l, r) => try_binary(l, r, operand, Intrinsic::FltRem)?,
             Intrinsic::FltEql(l, r) => try_binary(l, r, operand, Intrinsic::FltEql)?,
             Intrinsic::FltLt(l, r) => try_binary(l, r, operand, Intrinsic::FltLt)?,
@@ -1136,12 +1112,9 @@ impl<T> Intrinsic<T> {
             Intrinsic::FltCopysign(l, r) => try_binary(l, r, operand, Intrinsic::FltCopysign)?,
             Intrinsic::FltNeg(inner) => Intrinsic::FltNeg(operand(inner)?),
             Intrinsic::FltAbs(inner) => Intrinsic::FltAbs(operand(inner)?),
-            Intrinsic::FltSqrt(rounding, inner) => Intrinsic::FltSqrt(*rounding, operand(inner)?),
-            Intrinsic::FltRoundIntegral(rounding, inner) => {
-                Intrinsic::FltRoundIntegral(*rounding, operand(inner)?)
-            }
-            Intrinsic::FltFma(rounding, a, b, c) => {
-                Intrinsic::FltFma(*rounding, operand(a)?, operand(b)?, operand(c)?)
+            Intrinsic::FltSqrt(inner) => Intrinsic::FltSqrt(operand(inner)?),
+            Intrinsic::FltRoundIntegral(whole, inner) => {
+                Intrinsic::FltRoundIntegral(*whole, operand(inner)?)
             }
             Intrinsic::FltToLeBytes(inner) => Intrinsic::FltToLeBytes(operand(inner)?),
             Intrinsic::FltOfLeBytes { bytes, eight_bytes } => Intrinsic::FltOfLeBytes {
@@ -1150,25 +1123,17 @@ impl<T> Intrinsic<T> {
             },
             Intrinsic::NatToInt(inner) => Intrinsic::NatToInt(operand(inner)?),
             Intrinsic::IntAbs(inner) => Intrinsic::IntAbs(operand(inner)?),
-            Intrinsic::NatToFlt(rounding, inner) => Intrinsic::NatToFlt(*rounding, operand(inner)?),
+            Intrinsic::NatToFlt(inner) => Intrinsic::NatToFlt(operand(inner)?),
             Intrinsic::IntToNat { int, non_neg } => Intrinsic::IntToNat {
                 int: operand(int)?,
                 non_neg: operand(non_neg)?,
             },
-            Intrinsic::IntToFlt(rounding, inner) => Intrinsic::IntToFlt(*rounding, operand(inner)?),
+            Intrinsic::IntToFlt(inner) => Intrinsic::IntToFlt(operand(inner)?),
             Intrinsic::FltToNat { flt, non_neg } => Intrinsic::FltToNat {
                 flt: operand(flt)?,
                 non_neg: operand(non_neg)?,
             },
             Intrinsic::FltToInt { flt, finite } => Intrinsic::FltToInt {
-                flt: operand(flt)?,
-                finite: operand(finite)?,
-            },
-            Intrinsic::FltMantissa { flt, finite } => Intrinsic::FltMantissa {
-                flt: operand(flt)?,
-                finite: operand(finite)?,
-            },
-            Intrinsic::FltExponent { flt, finite } => Intrinsic::FltExponent {
                 flt: operand(flt)?,
                 finite: operand(finite)?,
             },

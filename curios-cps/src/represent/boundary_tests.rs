@@ -3,7 +3,7 @@
 use {
     super::{test_support::*, *},
     crate::*,
-    curios_num::{Natural, Rounding, test_support::*},
+    curios_num::{Natural, test_support::*},
 };
 
 /// A call's result reaches its continuation's parameter as a reference where the callee's results are fixed by something other than its own return edges: here a tail call through a closure, which returns at the closure type's one uniform result. The parameter is open to its uses in general, and this is what withdraws it.
@@ -49,7 +49,7 @@ fn a_call_result_a_closure_tail_call_fixes_stays_boxed() {
 fn float_read(module: &mut Module, result: ValueId, value: ValueId, next: NodeId) -> NodeId {
     module.add_node(Node::LetIntrinsic {
         result,
-        op: Intrinsic::FltAdd(Rounding::TiesToEven),
+        op: Intrinsic::FltAdd,
         args: vec![
             Atom::Value(value),
             Atom::Literal(Literal::Flt(floating(1.0))),
@@ -62,7 +62,7 @@ fn float_read(module: &mut Module, result: ValueId, value: ValueId, next: NodeId
 fn float_made(module: &mut Module, result: ValueId, next: NodeId) -> NodeId {
     module.add_node(Node::LetIntrinsic {
         result,
-        op: Intrinsic::FltAdd(Rounding::TiesToEven),
+        op: Intrinsic::FltAdd,
         args: vec![
             Atom::Literal(Literal::Flt(floating(2.0))),
             Atom::Literal(Literal::Flt(floating(3.0))),
