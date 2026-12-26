@@ -169,7 +169,7 @@ fn row_read_back<D: Rendered>(
         .iter()
         .map(|guard| match guard {
             LoweredGuard::Holds(condition) => crate::Guard::Holds(at(condition, place)),
-            LoweredGuard::Binds { pattern, value } => {
+            LoweredGuard::Binds { pattern, value, .. } => {
                 let value = at(value, place);
                 place += pattern.binders();
 

@@ -78,6 +78,8 @@ pub struct Row<T: Shaped = Lowered> {
     guards: Vec<LoweredGuard<T>>,
     body: Scope<Many, T, T::Place>,
     at: WrittenAt,
+    /// Whether this is no row an arm writes, but what a bind guard's pattern leaves ([`Row::left_by_a_guard`]).
+    left: bool,
 }
 
 impl<T: Shaped> Row<T> {
@@ -108,7 +110,26 @@ impl<T: Shaped> Row<T> {
             guards,
             body,
             at,
+            left: false,
         }
+    }
+
+    /// The row the values a bind guard's pattern leaves are taken by, in the match elaboration makes of the guard: a `_` no program writes, over what the guard's failure takes, placed where the guard's pattern is.
+    pub fn left_by_a_guard(failed: T, at: WrittenAt) -> Self {
+        Self {
+            left: true,
+            ..Self::new(
+                LoweredPattern::WILDCARD,
+                Vec::new(),
+                Scope::constant(Many(0), failed),
+                at,
+            )
+        }
+    }
+
+    /// Whether this is the row of what a bind guard's pattern leaves ([`Row::left_by_a_guard`]): where no value reaches it, the pattern cannot fail.
+    pub fn is_left_by_a_guard(&self) -> bool {
+        self.left
     }
 
     pub fn pattern(&self) -> &LoweredPattern {
@@ -157,6 +178,7 @@ impl<T: Shaped> Row<T> {
                 .collect(),
             body: visit.scope(&self.body),
             at: self.at,
+            left: self.left,
         }
     }
 
@@ -179,6 +201,8 @@ pub enum LoweredGuard<T: Shaped = Lowered> {
     Binds {
         pattern: LoweredPattern,
         value: Scope<Many, T, T::Place>,
+        /// Where the pattern is written, which is where one that cannot fail is refused.
+        at: WrittenAt,
     },
 }
 
@@ -205,9 +229,10 @@ impl<T: Shaped> LoweredGuard<T> {
     {
         match self {
             LoweredGuard::Holds(condition) => LoweredGuard::Holds(visit.scope(condition)),
-            LoweredGuard::Binds { pattern, value } => LoweredGuard::Binds {
+            LoweredGuard::Binds { pattern, value, at } => LoweredGuard::Binds {
                 pattern: pattern.clone(),
                 value: visit.scope(value),
+                at: *at,
             },
         }
     }

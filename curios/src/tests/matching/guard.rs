@@ -203,24 +203,65 @@ fn a_lone_conditions_failure_is_a_fact_at_each_place_an_arm_typed_once_reaches()
     assert_eq!(goal.matches("`Nat` expected").count(), 1, "{goal}");
 }
 
-// A bind whose pattern takes nothing apart matches every value: such a binding is a `let` of the arm's body, and is refused as a guard.
+// A bind guard's pattern is one its value's type has a case beside: a name, `_`, fields of names, the one constructor of a family and the one the indices allow match every value, so each is a `let`'s to bind and is refused at the pattern, wherever in its arm the guard stands. A pattern the type leaves a case beside is a guard, whatever the facts in scope say of the value.
 #[test]
 fn a_bind_guard_that_cannot_fail_is_refused() {
-    let report = error(
-        r#"
-        use /std/{Nat, Option}
-        let f(o: Option(Nat)) -> Nat =>
-            match
-            | let x = o => 0
-            | _ => 1
-            end;
-        /std/print(Nat/to_str(f(Option/none())))
-        "#,
-    );
-    assert!(
-        report.contains("a guard's `let` takes a pattern that can fail"),
-        "{report}"
-    );
+    let program = |guards: &str| {
+        fill!(
+            r#"
+use /std/{Bool, Eq, Nat, Option}
+struct Point: Type { x: Nat, y: Nat }
+induct One: Type | one(n: Nat) end
+induct Vect: (Nat) -> Type | nil(): (0) | cons(k: Nat, r: Vect(k)): (k + 1) end
+let f(n: Nat, o: Option(Nat), p: {Nat, Nat}, q: Point, s: One, v: Vect(3), w: Vect(n), e: Eq()(n, 2)) -> Nat =>
+    match
+    | ${guards} => 1
+    | _ => 2
+    end;
+/std/print("")
+"#,
+            guards
+        )
+    };
+
+    for (guards, pattern) in [
+        ("let m = n", "m"),
+        ("let _ = n", "_"),
+        ("let (a, b) = p", "(a, b)"),
+        ("let Point { x, y } = q", "Point { x, y }"),
+        ("let one(a) = s", "one(a)"),
+        ("let cons(k, r) = v", "cons(k, r)"),
+        ("let refl() = e", "refl()"),
+        ("let (one(a), c) = (s, n)", "(one(a), c)"),
+        ("n == 3, let one(a) = s", "one(a)"),
+        ("let one(a) = s, a == 3", "one(a)"),
+    ] {
+        let report = error(&program(guards));
+        let line = format!("    | {guards} => 1");
+        let at = line
+            .find(&format!("let {pattern} ="))
+            .expect("the guard writes the pattern")
+            + "let ".len();
+        let carets = format!("│ {}{}", " ".repeat(at), "^".repeat(pattern.len()));
+        assert!(
+            report.contains("irrefutable pattern")
+                && report.contains(&format!(
+                    "`{pattern}` matches every value of the type it stands at"
+                ))
+                && report.lines().any(|line| line.ends_with(&carets)),
+            "{guards}: {report}"
+        );
+    }
+
+    for guards in [
+        "let some(a) = o",
+        "let (3, one(a)) = (n, s)",
+        "let (one(a), some(b)) = (s, o)",
+        "let cons(k, r) = w",
+        "let nil() = v",
+    ] {
+        assert_eq!(typecheck(&program(guards)), Ok(()), "{guards}");
+    }
 }
 
 // A recursion's arm is taken at every level, and its guards run at each: a guard on the predecessor, one that reads the call at the predecessor, and one on the base case. A lone condition that fails at a level is a fact in the arms after it there: `10 / k` reads `k != 0`. Runtime-tainted, so each runs as wasm.

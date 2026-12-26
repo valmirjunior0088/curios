@@ -182,7 +182,7 @@ impl<'l, 'a, 'b> MatchCompiler<'l, 'a, 'b> {
         Ok(Arm { alternatives })
     }
 
-    /// One alternative as a row: its pattern, each guard lowered under the names written before it, and the body under all of them, each as the scope over those binders — the row placed where the pattern is written, which is where a row no value reaches is reported. A bind guard's pattern binds its names after the ones before it, and is refused where it cannot fail ([`Error::BindCannotFail`]).
+    /// One alternative as a row: its pattern, each guard lowered under the names written before it, and the body under all of them, each as the scope over those binders — the row placed where the pattern is written, which is where a row no value reaches is reported. A bind guard's pattern binds its names after the ones before it; whether it can fail is its value's type's to say, which elaboration reads.
     fn row(
         &self,
         pattern: LoweredPattern,
@@ -200,13 +200,12 @@ impl<'l, 'a, 'b> MatchCompiler<'l, 'a, 'b> {
                         .guard(|| self.scope(&binders, condition, leaf))?,
                 ),
                 Guard::Binds { pattern, value } => {
-                    if !takes_apart(&pattern.pattern) {
-                        return Err(placed(Error::BindCannotFail, pattern.span.as_ref()));
-                    }
                     let value = self.lowerer.guard(|| self.scope(&binders, value, leaf))?;
+                    let span = pattern.span.as_ref();
+                    let at = WrittenAt(span.and_then(|span| self.context.extent(span)));
                     let pattern = self.whole(&pattern.pattern, &mut binders)?;
 
-                    LoweredGuard::Binds { pattern, value }
+                    LoweredGuard::Binds { pattern, value, at }
                 }
             });
         }
@@ -434,26 +433,6 @@ fn placed(error: Error, span: Option<&Span>) -> Error {
         Some(span) => error.at(span.clone()),
         None => error,
     }
-}
-
-/// Whether `pattern` takes some part of a value apart, and so can fail: a binder or `_` takes nothing apart, and a tuple or a structure takes apart what one of its fields does.
-fn takes_apart(pattern: &MatchPattern) -> bool {
-    recurse(|| match pattern {
-        MatchPattern::Binder(_) | MatchPattern::Wildcard(_) => false,
-        MatchPattern::Tuple(fields) => fields.iter().any(|field| takes_apart(&field.value)),
-        MatchPattern::Struct(StructMatchPattern { fields, .. }) => {
-            fields.iter().any(|(_, field)| takes_apart(&field.value))
-        }
-        MatchPattern::Variant { .. }
-        | MatchPattern::Bool(_)
-        | MatchPattern::Char(_)
-        | MatchPattern::Str(_)
-        | MatchPattern::Numeral(_)
-        | MatchPattern::Successor { .. }
-        | MatchPattern::List(_)
-        | MatchPattern::Bytes(_) => true,
-        MatchPattern::Form(form) => match *form {},
-    })
 }
 
 impl<'l, 'a, 'b> std::ops::Deref for MatchCompiler<'l, 'a, 'b> {

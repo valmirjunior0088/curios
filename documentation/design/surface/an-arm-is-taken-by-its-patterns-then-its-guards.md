@@ -14,7 +14,8 @@
 
 - **`choose`, a ladder beside `match`.** One test to an arm, no test after a pattern, and no way for a ladder inside an arm to fall back to the arms beside it; it was the ordered half of case analysis where the tests belong in every arm.
 - **A failed bind guard teaching the case it leaves.** The value written as the head names that case and gets coverage for it; a guard would need the cases a pattern leaves to be one, which depends on the type.
-- **A guard that cannot fail, naming an intermediate.** A binding with no case to test is a `let` of the arm's body, and an arm whose guards cannot fail is no guarded arm.
+- **A guard that cannot fail, naming an intermediate.** A binding with no case to test is a `let` of the arm's body, and an arm whose guards cannot fail is no guarded arm. Whether a pattern can fail is its value's type's to say, a family's one constructor failing no more than a name does, so it is read off the tree the guard compiles to ([Patterns are compiled where their types are known](patterns-are-compiled-where-their-types-are-known.md)).
+- **A guard refused where the facts in scope alone rule its other case out.** A fact added to a scope would refuse a guard that stood without it, and every bind guard would be charged a search, as every written arm would be by refusing the one written for a case the facts refute.
 - **A guarded arm before an arm its pattern contains.** It would let order decide between patterns; a check before a dispatch is a match with no head around a headed one.
 - **Alternatives in a bind guard.** The value they would test is the head, where alternatives are written.
 - **A word for the bind, `term is pattern`.** A second spelling of a binding, value first, where `let` is pattern first in a body and in a guard alike.

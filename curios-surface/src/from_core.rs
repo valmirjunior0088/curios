@@ -579,7 +579,7 @@ fn written_row(row: &Row, frame: Frame) -> Option<(MatchPattern, Vec<Guard>, Ter
     for guard in row.guards() {
         read.push(match guard {
             LoweredGuard::Holds(condition) => Guard::Holds(at(condition, place)?),
-            LoweredGuard::Binds { pattern, value } => {
+            LoweredGuard::Binds { pattern, value, .. } => {
                 let value = at(value, place)?;
                 place += pattern.binders();
 

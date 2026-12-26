@@ -1428,6 +1428,7 @@ macro_rules! parts {
             }
             | Self::MatrixInconsistentShape { shapes: _ }
             | Self::MatrixDuplicateRow { covered: _ }
+            | Self::BindCannotFail { pattern: _ }
             | Self::MatrixGuardedBeforeCase {
                 general: _,
                 case: _,
@@ -1744,6 +1745,10 @@ pub enum Error {
     /// An arm no value reaches: every value it matches is taken by an arm written before it. A repeated arm is one, and so is a final `_` after arms that cover every case. `covered` is an arm before it that takes a value it matches, as that arm is written.
     MatrixDuplicateRow {
         covered: Option<String>,
+    },
+    /// A bind guard whose `pattern`, as it is written, its value's type gives no other case than: the guard passes wherever it runs, so it tests nothing, and what it binds is a `let`'s to bind. The facts in scope are not asked.
+    BindCannotFail {
+        pattern: String,
     },
     /// A value no arm matches, written as the pattern that matches it: the cases read on the way to it, and `_` wherever none was. `indexed` says the case left out is a constructor of an indexed family, which inversion excuses only where its indices clash with the scrutinee's. `refusal` is what the procedure that proves a bound said of the facts in scope where the case stands, which refute nothing there.
     MatrixUncovered {
@@ -2275,6 +2280,7 @@ variants!(Error {
     MatrixInconsistentShape,
     MatrixDefaultNamesAConstructor,
     MatrixDuplicateRow,
+    BindCannotFail,
     MatrixUncovered,
     MatrixGuarded,
     MatrixGuardedBeforeCase,

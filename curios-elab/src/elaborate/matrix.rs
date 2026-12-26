@@ -1025,12 +1025,21 @@ impl<'m> Compiler<'m> {
             }
         };
 
-        // An arm is reached by some value: one written after an arm it is a case of is not, and neither is a final `_` after arms that cover every case.
+        // An arm is reached by some value: one written after an arm it is a case of is not, and neither is a final `_` after arms that cover every case. What a bind guard's pattern leaves is reached too, or the pattern cannot fail: the tree is asked, which reads the cases off the value's type, and never the pattern's spelling.
         match (0..rows).find(|row| !self.taken[*row]) {
-            Some(row) => Err(Error::MatrixDuplicateRow {
-                covered: self.covers[row].map(|by| self.written(context, by)),
+            Some(row) => {
+                let unreached = match self.row(row).is_left_by_a_guard() {
+                    // The guard's pattern is the match's first row, and its one other.
+                    true => Error::BindCannotFail {
+                        pattern: self.written(context, 0),
+                    },
+                    false => Error::MatrixDuplicateRow {
+                        covered: self.covers[row].map(|by| self.written(context, by)),
+                    },
+                };
+
+                Err(unreached.at_opt(self.row(row).at().0))
             }
-            .at_opt(self.row(row).at().0)),
             None => Ok(compiled),
         }
     }
@@ -2941,7 +2950,7 @@ impl<'m> Compiler<'m> {
                     passed,
                 )
             }
-            LoweredGuard::Binds { pattern, value } => {
+            LoweredGuard::Binds { pattern, value, at } => {
                 let value = opened(value, values);
                 let first = values.len();
                 let names = (first..first + pattern.binders())
@@ -2964,16 +2973,11 @@ impl<'m> Compiler<'m> {
                                     &names.iter().collect::<Vec<_>>(),
                                     passed,
                                 ),
-                                WrittenAt::default(),
+                                *at,
                             )],
                         },
                         Arm {
-                            alternatives: vec![Row::new(
-                                LoweredPattern::WILDCARD,
-                                Vec::new(),
-                                Scope::constant(Many(0), failed.clone()),
-                                WrittenAt::default(),
-                            )],
+                            alternatives: vec![Row::left_by_a_guard(failed.clone(), *at)],
                         },
                     ],
                 })

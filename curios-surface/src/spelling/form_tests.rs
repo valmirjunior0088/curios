@@ -522,6 +522,7 @@ fn a_rows_guards_print_after_its_pattern_and_a_match_over_the_unit_value_prints_
                             Natural::zero(),
                         ))),
                         value: over(x, Lowered::free_var(&x)),
+                        at: WrittenAt::default(),
                     },
                 ],
                 over(x, Lowered::free_var(&x)),

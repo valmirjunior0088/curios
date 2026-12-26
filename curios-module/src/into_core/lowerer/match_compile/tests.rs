@@ -19,7 +19,6 @@ fn a_pattern_nested_twenty_thousand_deep_is_lowered() {
         }]);
     }
 
-    assert!(!takes_apart(&written));
     let mut binders = Vec::new();
     let lowered = MatchCompiler::new(&lowerer)
         .pattern(&written, &mut binders)

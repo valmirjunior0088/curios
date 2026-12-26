@@ -2186,6 +2186,14 @@ impl Displayed<'_> {
                     }
                 }
             }
+            Error::BindCannotFail { pattern } => {
+                f.text("irrefutable pattern");
+                f.stating("a guard's `let` takes a pattern that can fail");
+                f.stating(format_args!(
+                    "`{pattern}` matches every value of the type it stands at"
+                ));
+                f.stating("bind it in the arm's body, after `=>`, or ahead of the match where a guard after it reads it");
+            }
             // A case the facts in scope would have closed had they refuted it: what they were is said beneath the value, and nothing where none was read.
             Error::MatrixUncovered {
                 value,

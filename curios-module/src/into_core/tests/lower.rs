@@ -50,17 +50,6 @@ fn bang_lowers_to_the_bang_transient() {
 }
 
 #[test]
-fn a_bind_guard_that_cannot_fail_is_rejected() {
-    // `| let x = n =>` binds irrefutably — its arm takes every value, so the arms after it are dead. Refused: an unconditional binding is a `let` of the arm's body.
-    let error = run_err("match | let x = n => x | _ => 0 end");
-    assert!(
-        error.contains("irrefutable pattern")
-            && error.contains("bind it in the arm's body, after `=>`"),
-        "unexpected error: {error}"
-    );
-}
-
-#[test]
 fn a_named_final_arm_lowers_as_a_row_binding_its_name() {
     // A named final arm after arms that dispatch lowers as the `_` there does, a row that takes nothing apart, binding its name: whether the name is a constructor of what the arms take apart is elaboration's to say, which reads the scrutinee's family.
     let term = run("match m | some(x) => x | rest => 0 end");
@@ -128,23 +117,6 @@ fn a_lone_non_sequence_spread_keeps_its_concat_wrapper() {
     // A lone sequence-shaped spread still collapses to the value it already is.
     assert_eq!(run("[..[1, 2]]"), run("[1, 2]"));
     assert!(!format!("{:?}", run(r"0x[..0x[0x48]]")).contains("BytesConcat"));
-}
-
-/// A bind guard that takes nothing apart is refused at the binder it binds, the part of the arm the refusal is about.
-#[test]
-fn a_match_refusal_stands_at_the_binder_it_is_about() {
-    let (source, underlined) = (
-        "match | let some(x) = m => x | let y = m => 0 | _ => 1 end",
-        "y",
-    );
-    let report = run_err_report(source);
-    // The caret line under the source's one line: blanks to where the part begins, then a caret for each of its characters.
-    let at = source.find(underlined).expect("the part is written");
-    let carets = format!("│ {}{}", " ".repeat(at), "^".repeat(underlined.len()));
-    assert!(
-        report.lines().any(|line| line.ends_with(&carets)),
-        "{source}\n{report}"
-    );
 }
 
 #[test]
