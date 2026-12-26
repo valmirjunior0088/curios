@@ -307,18 +307,23 @@ impl Census<'_> {
                 ((lookup.absolute, lookup.path), module)
             })
             .collect::<BTreeMap<_, _>>();
+        // What each walk reached is declared as what it was: a declaration's namespace, or a module a `mod` line declares, which the root is not.
         for (_, reached) in record.walked.asked() {
-            if let Reached::Namespace(namespace) = reached {
+            let (child, declares) = match reached {
+                Reached::Namespace(namespace) => (
+                    namespace,
+                    ChildInfo::InductConstructors {
+                        vis_pub: true,
+                        rep_pub: true,
+                    },
+                ),
+                Reached::Module(module) => (module, ChildInfo::Ordinary { vis_pub: true }),
+            };
+            if !child.is_root() {
                 table
-                    .entry(namespace.without_last())
+                    .entry(child.without_last())
                     .or_insert_with(ModuleInfo::new)
-                    .holding(
-                        namespace.last(),
-                        Declares::Child(ChildInfo::InductConstructors {
-                            vis_pub: true,
-                            rep_pub: true,
-                        }),
-                    );
+                    .holding(child.last(), Declares::Child(declares));
             }
         }
         // What a binder hides is bound beside what the names it resolved are: an answer of the scope's as theirs is.
@@ -517,6 +522,7 @@ fn nothing_exported() -> PublicInterface {
     PublicInterface {
         children: BTreeMap::new(),
         bindings: BTreeMap::new(),
+        lost: false,
     }
 }
 

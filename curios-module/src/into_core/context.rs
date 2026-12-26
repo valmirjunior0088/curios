@@ -1,7 +1,7 @@
 use {
     super::{
         Consulted, Found, Held, Lookup, PublicInterface, Reach, Reached, Scoped, Shared, carriers,
-        out_of_reach, unresolved,
+        lost, out_of_reach, unresolved,
     },
     crate::{Error, OrderedMap},
     curios_common::{Entropy, Mount, Qualifier, Span, SyntaxRegistry, nearest},
@@ -413,6 +413,8 @@ pub enum ChildInfo {
     ConceptMethods {
         vis_pub: bool,
     },
+    /// The namespace of a family or a concept the parser could not read, whose members nothing says: public, as the name of a broken item is, so that a step into it from anywhere is withheld.
+    Broken,
 }
 
 impl ChildInfo {
@@ -420,6 +422,7 @@ impl ChildInfo {
         match self {
             ChildInfo::Ordinary { vis_pub } | ChildInfo::ConceptMethods { vis_pub } => vis_pub,
             ChildInfo::InductConstructors { vis_pub, rep_pub } => vis_pub && rep_pub,
+            ChildInfo::Broken => true,
         }
     }
 
@@ -458,6 +461,18 @@ pub fn concept_method<'t>(
                 target.last().to_string(),
             )
         })
+}
+
+/// Whether what was read of the units in scope declares `target`, a binding where `binding` and a module otherwise, one a unit is mounted at among them, which no line declares: a name nothing declares is one an item the parser could not read may have ([`Held::supposed`]).
+pub fn declared(table: &Scoped<'_, ModuleInfo>, target: &Qualifier, binding: bool) -> bool {
+    if !binding && table.get(target).is_some() {
+        return true;
+    }
+
+    !target.is_root()
+        && table
+            .get(&target.without_last())
+            .is_some_and(|info| info.declares(target.last(), binding).is_some())
 }
 
 /// Whether every `mod` line from `root` down to `module`, a module within it, is written `pub`, each module's table read through `info`: whether whoever may name `root` reaches the module, which is what a documentation page is made for.
@@ -571,6 +586,16 @@ impl ModuleInfo {
 
         self.children
             .insert(label.to_string(), ChildInfo::ConceptMethods { vis_pub });
+        Ok(())
+    }
+
+    /// Declare `label` as the namespace of a family or a concept the parser could not read.
+    pub(super) fn insert_broken_child(&mut self, label: &Label) -> Result<(), Error> {
+        if self.children.contains_key(label.as_str()) {
+            return Err(duplicate(label));
+        }
+
+        self.children.insert(label.to_string(), ChildInfo::Broken);
         Ok(())
     }
 
@@ -730,6 +755,7 @@ impl Shared {
             reached: RefCell::default(),
             anchoring: Anchoring::default(),
             closed: RefCell::default(),
+            supposed: RefCell::default(),
         }
     }
 
@@ -799,6 +825,8 @@ pub struct Context<'a> {
     // Where each qualifier and each binding of this scope was claimed, for the claims a place was written for: what a second claim of the label is shown.
     qualifier_claims: HashMap<String, Span>,
     binding_claims: HashMap<String, Span>,
+    // Whether this scope may hold a name nothing says: its module may ([`lost`]), or a `use` above globs a module that may.
+    lost: bool,
     syntax: &'a SyntaxRegistry,
 }
 
@@ -811,6 +839,7 @@ impl<'a> Context<'a> {
         syntax: &'a SyntaxRegistry,
     ) -> Context<'a> {
         Context {
+            lost: lost(public, &Qualifier::empty()),
             prefix: Qualifier::empty(),
             reach,
             table,
@@ -831,6 +860,7 @@ impl<'a> Context<'a> {
 
     pub fn nested(&self, label: &str) -> Context<'a> {
         Context {
+            lost: lost(self.public, &self.prefix.with(label)),
             prefix: self.prefix.with(label),
             reach: self.reach,
             table: self.table,
@@ -992,13 +1022,35 @@ impl<'a> Context<'a> {
         )
     }
 
-    // The target this module reaches through what `parent` holds under `label`, read through [`Context::held`].
+    // The target this module reaches through what `parent` holds under `label`, read through [`Context::held`]: where nothing read holds the label, the name an item the parser could not read may have declared there.
     fn step(&self, parent: &Qualifier, label: &str, binding: bool) -> Option<Qualifier> {
-        self.held(parent, label, binding)
-            .seen(&self.prefix, parent, label)
+        let held = self.held(parent, label, binding);
+
+        held.seen(&self.prefix, parent, label)
+            .or_else(|| held.supposed(self.public, parent, label))
     }
 
-    // What this body's scope binds `label` to, a binding where `binding` and a module otherwise, the read recorded: the one way resolution reads its body's scope.
+    // The child module and the binding this module reaches through what `parent` holds under `label`: what is read there of either, and only where neither is, what an item the parser could not read may have declared, which may be both.
+    fn steps(&self, parent: &Qualifier, label: &str) -> (Option<Qualifier>, Option<Qualifier>) {
+        let (module, binding) = (
+            self.held(parent, label, false),
+            self.held(parent, label, true),
+        );
+        let read = (
+            module.seen(&self.prefix, parent, label),
+            binding.seen(&self.prefix, parent, label),
+        );
+        if read.0.is_some() || read.1.is_some() {
+            return read;
+        }
+        let supposed = module
+            .supposed(self.public, parent, label)
+            .and(binding.supposed(self.public, parent, label));
+
+        (supposed, supposed)
+    }
+
+    // What this body's scope binds `label` to, a binding where `binding` and a module otherwise, the read recorded: the one way resolution reads its body's scope. Where it binds the label to nothing and may hold a name nothing says, the name is the one its module would have.
     fn bound(&self, label: &str, binding: bool) -> Option<Qualifier> {
         self.consult(|| Consulted::Scope {
             at: self.prefix.with(label),
@@ -1010,6 +1062,7 @@ impl<'a> Context<'a> {
             false => self.qualifiers.get(label),
         }
         .copied()
+        .or_else(|| self.lost.then(|| self.prefix.with(label)))
     }
 
     // What `module` exports, as a glob reads it, the read recorded.
@@ -1502,11 +1555,7 @@ impl<'a> Context<'a> {
     fn import_module_label(&mut self, parent: &Qualifier, label: &str) -> Result<Qualifier, Error> {
         match self.step(parent, label, false) {
             Some(target) => {
-                self.insert_scope(label.to_string(), self.site_span().as_ref(), target)?;
-                if let Some(site) = self.current_site {
-                    self.qualifier_sites.insert(label.to_string(), site);
-                }
-                self.record_module_import(&target, label);
+                self.bring_module(target, label)?;
                 Ok(target)
             }
             None => Err(self.unresolved_step(parent, label, curios_core::Sought::Module, true)),
@@ -1521,11 +1570,7 @@ impl<'a> Context<'a> {
     ) -> Result<Qualifier, Error> {
         match self.step(parent, label, true) {
             Some(target) => {
-                self.insert_binding(label.to_string(), self.site_span().as_ref(), target)?;
-                if let Some(site) = self.current_site {
-                    self.binding_sites.insert(label.to_string(), site);
-                }
-                self.record_import(&target, label.to_string());
+                self.bring_binding(target, label)?;
                 Ok(target)
             }
             None => Err(self.unresolved_step(parent, label, curios_core::Sought::Binding, true)),
@@ -1534,8 +1579,7 @@ impl<'a> Context<'a> {
 
     // Import both the module and binding slots of `label` — used by glob and the `Both` group item. Either or both may be absent.
     fn import_dual_label(&mut self, parent: &Qualifier, label: &str) -> Result<UseResolved, Error> {
-        let module = self.step(parent, label, false);
-        let binding = self.step(parent, label, true);
+        let (module, binding) = self.steps(parent, label);
 
         let mut result = UseResolved {
             module: None,
@@ -1543,24 +1587,81 @@ impl<'a> Context<'a> {
         };
 
         if let Some(target) = module {
-            self.insert_scope(label.to_string(), self.site_span().as_ref(), target)?;
-            if let Some(site) = self.current_site {
-                self.qualifier_sites.insert(label.to_string(), site);
-            }
-            self.record_module_import(&target, label);
+            self.bring_module(target, label)?;
             result.module = Some(target);
         }
 
         if let Some(target) = binding {
-            self.insert_binding(label.to_string(), self.site_span().as_ref(), target)?;
-            if let Some(site) = self.current_site {
-                self.binding_sites.insert(label.to_string(), site);
-            }
-            self.record_import(&target, label.to_string());
+            self.bring_binding(target, label)?;
             result.binding = Some(target);
         }
 
         Ok(result)
+    }
+
+    // Bring the module `target` into this scope as `label` for the `use` being resolved, where the scope takes it ([`Context::takes`]).
+    fn bring_module(&mut self, target: Qualifier, label: &str) -> Result<(), Error> {
+        if !self.takes(&target, label, false) {
+            return Ok(());
+        }
+        self.insert_scope(label.to_string(), self.site_span().as_ref(), target)?;
+        if let Some(site) = self.current_site {
+            self.qualifier_sites.insert(label.to_string(), site);
+        }
+        self.record_module_import(&target, label);
+
+        Ok(())
+    }
+
+    // Bring the binding `target` into this scope as `label`, as [`Context::bring_module`] brings a module.
+    fn bring_binding(&mut self, target: Qualifier, label: &str) -> Result<(), Error> {
+        if !self.takes(&target, label, true) {
+            return Ok(());
+        }
+        self.insert_binding(label.to_string(), self.site_span().as_ref(), target)?;
+        if let Some(site) = self.current_site {
+            self.binding_sites.insert(label.to_string(), site);
+        }
+        self.record_import(&target, label.to_string());
+
+        Ok(())
+    }
+
+    // Whether this scope takes `target` as `label` from the `use` being resolved, a binding where `binding` and a module otherwise. A name an item the parser could not read may have declared conflicts with none, as an export of one does: what that item declares is not known, so the label is the other claim's, whichever was written first. What reads the label may have meant either, so the line that gave way is told as used.
+    fn takes(&mut self, target: &Qualifier, label: &str, binding: bool) -> bool {
+        let (claims, sites) = match binding {
+            true => (&self.bindings, &self.binding_sites),
+            false => (&self.qualifiers, &self.qualifier_sites),
+        };
+        let Some(held) = claims.get(label) else {
+            return true;
+        };
+        let (taken, gave_way) = match (
+            declared(self.table, held, binding),
+            declared(self.table, target, binding),
+        ) {
+            (true, true) => return true,
+            (_, false) => (false, self.current_site),
+            (false, true) => (true, sites.get(label).copied()),
+        };
+
+        if let Some(site) = gave_way {
+            self.use_site(site);
+        }
+        if taken {
+            match binding {
+                true => {
+                    self.bindings.remove(label);
+                    self.binding_claims.remove(label);
+                }
+                false => {
+                    self.qualifiers.remove(label);
+                    self.qualifier_claims.remove(label);
+                }
+            }
+        }
+
+        taken
     }
 
     // Record that the binding `target` is in scope of this body under `spelling`, from here on, as it was written: which of two spellings of one binding a reader is shown is decided where one is spelled (`spell`).
@@ -1631,7 +1732,7 @@ impl<'a> Context<'a> {
         })();
         let (reached, target) = result.map_err(|e| attach(e, name))?;
         let selected = self.line_named(target);
-        self.note_line(name, &reached, &[selected], from);
+        self.note_line(name, &reached, selected.as_slice(), from);
 
         Ok(target)
     }
@@ -1663,10 +1764,8 @@ impl<'a> Context<'a> {
         let result = (|| {
             let (reached, label) = self.resolve_parent_steps(name)?;
             let parent = reached.last().copied().unwrap_or_else(Qualifier::empty);
-            let has_module = self.step(&parent, &label, false).is_some();
-            let has_binding = self.step(&parent, &label, true).is_some();
-
-            if !has_module && !has_binding {
+            let resolved = self.import_dual_label(&parent, &label)?;
+            if resolved.module.is_none() && resolved.binding.is_none() {
                 return Err(self.unresolved_step(
                     &parent,
                     &label,
@@ -1674,8 +1773,6 @@ impl<'a> Context<'a> {
                     true,
                 ));
             }
-
-            let resolved = self.import_dual_label(&parent, &label)?;
             self.note_written(name);
             Ok((reached, resolved))
         })();
@@ -1683,7 +1780,7 @@ impl<'a> Context<'a> {
         let declaration = resolved
             .binding
             .map(|binding| LineNamed::Declaration(curios_core::Global::Authored(binding)));
-        let module = resolved.module.map(|module| self.line_named(module));
+        let module = resolved.module.and_then(|module| self.line_named(module));
         let selected = declaration.into_iter().chain(module).collect::<Vec<_>>();
         self.note_line(name, &reached, &selected, from);
 
@@ -1696,14 +1793,26 @@ impl<'a> Context<'a> {
         let result = (|| {
             let reached = self.resolve_module_steps(name, name.qualifier().segments().len())?;
             let module = reached.last().copied().unwrap_or_else(Qualifier::empty);
-            let interface = self.exports(&module).ok_or_else(|| Error::ModuleNotFound {
-                path: module.join(),
-            })?;
+            let lost = lost(self.public, &module);
+            let interface = match self.exports(&module) {
+                None if !lost => {
+                    return Err(Error::ModuleNotFound {
+                        path: module.join(),
+                    });
+                }
+                exported => exported,
+            };
+            // What the glob brings in is not known, so a name missed past it may be one it did, and nobody can say that nothing reads it.
+            if lost {
+                self.lost = true;
+                if let Some(site) = self.current_site {
+                    self.use_site(site);
+                }
+            }
 
             let mut labels = interface
-                .children
-                .keys()
-                .chain(interface.bindings.keys())
+                .into_iter()
+                .flat_map(|interface| interface.children.keys().chain(interface.bindings.keys()))
                 .cloned()
                 .collect::<Vec<_>>();
             labels.sort();
@@ -1728,14 +1837,14 @@ impl<'a> Context<'a> {
         Ok(imported)
     }
 
-    // What a line names where it names the module `module`: the family or the concept whose namespace it is, or the module.
-    fn line_named(&self, module: Qualifier) -> LineNamed {
-        match self.reached_kind(module) {
+    // What a line names where it names the module `module`: the family or the concept whose namespace it is, or the module, and nothing where nothing read says which it is.
+    fn line_named(&self, module: Qualifier) -> Option<LineNamed> {
+        self.reached_kind(module).map(|reached| match reached {
             Reached::Namespace(namespace) => {
                 LineNamed::Declaration(curios_core::Global::Authored(namespace))
             }
             Reached::Module(module) => LineNamed::Module(module),
-        }
+        })
     }
 
     // Record what the `use` line being resolved writes of the path `name`, `reached` being the module each segment before the last reaches: each such segment, and the last naming each of `selected`, where the line writes it, the last stating the body's imports the line made from `from` on ([`curios_surface::LineRole::Brings`]). A glob selects nothing: its path names the module it brings the members of, and its last segment states them.
@@ -1759,20 +1868,22 @@ impl<'a> Context<'a> {
             to: count(self.in_scope.len()),
         };
         let spans = name.segment_spans();
+        // A glob's path is modules to its last segment, which is what brings its names in.
+        let bringing = spans.len().saturating_sub(1);
         let mut written = spans
             .iter()
             .zip(reached)
-            .map(|(span, module)| (span.clone(), self.line_named(*module), LineRole::Reaches))
+            .enumerate()
+            .filter_map(|(index, (span, module))| {
+                let role = match index == bringing {
+                    true => brings,
+                    false => LineRole::Reaches,
+                };
+                Some((span.clone(), self.line_named(*module)?, role))
+            })
             .collect::<Vec<_>>();
-        match spans.get(reached.len()) {
-            Some(last) => {
-                written.extend(selected.iter().map(|names| (last.clone(), *names, brings)));
-            }
-            None => {
-                if let Some((_, _, role)) = written.last_mut() {
-                    *role = brings;
-                }
-            }
+        if let Some(last) = spans.get(reached.len()) {
+            written.extend(selected.iter().map(|names| (last.clone(), *names, brings)));
         }
         for (span, names, role) in written {
             if let Some(at) =
@@ -1810,7 +1921,10 @@ impl<'a> Context<'a> {
             .zip(reached)
         {
             prefix = prefix.with(segment);
-            let kind = self.reached_kind(*module);
+            // A segment that reaches what an item that was not read may have declared names nothing a place there could answer.
+            let Some(kind) = self.reached_kind(*module) else {
+                continue;
+            };
             // What the walk reached is an answer of the declaration's, asked again before a later lowering keeps it.
             self.shared.anchoring.journal.borrow_mut().walked.record(
                 Lookup {
@@ -1837,21 +1951,19 @@ impl<'a> Context<'a> {
         }
     }
 
-    // What `module`, which a walk reached, is: a declaration's namespace — a family's or a concept's — or a module a `mod` line declares, read as resolution reads a member.
-    fn reached_kind(&self, module: Qualifier) -> Reached {
-        let declared = match module.is_root() {
-            true => None,
-            false => {
-                self.held(&module.without_last(), module.last(), false)
-                    .declared
-            }
-        };
+    // What `module`, which a walk reached, is: a declaration's namespace — a family's or a concept's — or a module a `mod` line declares, read as resolution reads a member. `None` for one no declaration that was read makes.
+    fn reached_kind(&self, module: Qualifier) -> Option<Reached> {
+        if module.is_root() {
+            return Some(Reached::Module(module));
+        }
+        let held = self.held(&module.without_last(), module.last(), false);
 
-        match declared {
-            Some(Declares::Child(
+        match held.declared? {
+            Declares::Child(
                 ChildInfo::InductConstructors { .. } | ChildInfo::ConceptMethods { .. },
-            )) => Reached::Namespace(module),
-            _ => Reached::Module(module),
+            ) => Some(Reached::Namespace(module)),
+            Declares::Child(ChildInfo::Ordinary { .. }) => Some(Reached::Module(module)),
+            Declares::Child(ChildInfo::Broken) | Declares::Binding(_) => None,
         }
     }
 
@@ -1863,14 +1975,17 @@ impl<'a> Context<'a> {
                 .resolve_module_steps(&name, name.qualifier().segments().len())
                 .ok()?;
 
-            Some(self.reached_kind(*steps.last()?))
+            self.reached_kind(*steps.last()?)
         });
 
         walked.as_ref() == Some(reached)
     }
 
-    // What the lowering reads of a name resolved to `target`: a concept's method where `target` is a binding of the namespace a concept declares ([`concept_method`]), and the declaration it is otherwise. Read off what the module holding the namespace holds under its label, through the reading every step takes, so an edit making the namespace another kind's reaches the declaration, and asking it again compares the answer.
+    // What the lowering reads of a name resolved to `target`: a concept's method where `target` is a binding of the namespace a concept declares ([`concept_method`]), and the declaration it is otherwise. Read off what the module holding the namespace holds under its label, through the reading every step takes, so an edit making the namespace another kind's reaches the declaration, and asking it again compares the answer. A target nothing read declares is recorded as one an item that was not read may have, for what reads it to be withheld.
     fn found(&self, target: Qualifier) -> Found {
+        if !declared(self.table, &target, true) {
+            self.shared.supposed.borrow_mut().insert(target);
+        }
         // A name of the root's own stands in no namespace.
         if target.is_single() {
             return Found::Declaration(target);

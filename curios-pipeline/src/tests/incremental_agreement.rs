@@ -39,6 +39,60 @@ fn a_broken_item_withholds_its_dependents_and_reports_as_the_whole_compile_does(
     );
 }
 
+/// A module, one that re-exports all it holds, and one that reads it through that.
+const RE_EXPORTED: &str = "use /std/{Nat}
+
+pub mod held {
+    pub struct Pair: pub Type { a: /std/Nat, b: /std/Nat }
+    pub let one: /std/Nat = 1;
+    pub let two: /std/Nat = one;
+}
+
+pub mod passing {
+    pub use /lib/held/*
+}
+
+pub mod reading {
+    use /lib/passing/*
+    pub let first(p: Pair) -> /std/Nat => p.a;
+    pub let sum: /std/Nat = /lib/held/two;
+}
+
+pub let last: Nat = reading/sum;
+";
+
+/// What an edit may have taken with an item the parser could not read is withheld as in a whole compile, whichever module the edit reached and whichever reads it: a name whose declaration was not read, one skipped beside a broken item, a `use` line's and a re-export's, and a name first read in the edit that took its declaration.
+#[test]
+fn a_name_an_edit_may_have_taken_is_withheld_as_in_a_whole_compile() {
+    let baseline = unit_of(RE_EXPORTED);
+
+    for (from, to) in [
+        ("struct Pair:", "struct :"),
+        ("let one:", "let :"),
+        ("= 1;\n   ", "= 1 1;"),
+        ("pub use /lib/held/*", "pub use /lib/held/{"),
+        ("use /std/{Nat}", "use /std/{Nat"),
+        (
+            "let two: /std/Nat = one;\n}",
+            "let : /std/Nat = one;\n}\npub let more: Nat = passing/three;",
+        ),
+    ] {
+        let edited = RE_EXPORTED.replacen(from, to, 1);
+        assert_ne!(edited, RE_EXPORTED, "`{from}` is written");
+        let (_guard, edited) = written("lib", &edited);
+
+        let Err(incremental) = recompile_modules(&edited, &baseline) else {
+            panic!("a unit holding a broken item does not compile");
+        };
+        let Err(whole) = compile_modules(&edited) else {
+            panic!("a unit holding a broken item does not compile");
+        };
+
+        assert_eq!(whole.matches("└─").count(), 1, "`{to}`: {whole}");
+        assert_eq!(incremental, whole, "`{to}`");
+    }
+}
+
 /// A hypothesis only a proof the elaborator writes reads, in `below`, beside one nothing reads, in `idle`.
 const CREDITED: &str = "use /std/{Nat, prove}
 use /std/Bool/{Holds}

@@ -307,6 +307,27 @@ fn a_refused_declaration_and_one_reaching_it_answer_the_lowerings_facts() {
     );
 }
 
+/// A segment of a path that reaches what an item the parser could not read may have declared names no module: the term it stands in answers, as at any place no name stands. A segment that reaches a module answers it beside such an item.
+#[test]
+fn a_segment_no_declaration_that_was_read_makes_answers_no_module() {
+    let program = "mod held {\n    pub struct : pub Type { a: /std/Nat }\n    pub induct Tree: pub Type | leaf( end\n    pub let one: /std/Nat = 1;\n}\nuse held/{Lost}\nlet lost: /std/Nat = held/Pair/of;\nlet leaf: held/Tree = held/Tree/leaf();\nlet one: /std/Nat = held/one;\n/std/print(\"\")";
+    let module = |written: &str, within: usize| {
+        at(program, written, 0, within)
+            .is_some_and(|answer| matches!(answer.stands, Stands::Module { .. }))
+    };
+
+    assert!(module("held/one", 0));
+    assert!(module("held/Pair/of", 0));
+    for (written, segment) in [
+        ("held/Pair/of", "Pair"),
+        ("held/Tree/leaf", "Tree"),
+        ("held/{Lost}", "Lost"),
+    ] {
+        let within = written.find(segment).expect("the path writes it");
+        assert!(!module(written, within), "`{segment}` of `{written}`");
+    }
+}
+
 /// Once the file checks, a declaration of its own answers the totality the certifier recorded.
 #[test]
 fn a_declaration_of_the_files_own_answers_its_totality_once_the_file_checks() {

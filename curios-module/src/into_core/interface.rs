@@ -1,6 +1,7 @@
 use {
     super::{
         Consulted, Declares, Head, Headed, Loaded, ModuleInfo, PreparedText, Reach, Scoped, Table,
+        declared,
     },
     crate::Error,
     curios_common::{Mount, Persistent, Qualifier, RootKind, nearest, recurse},
@@ -18,6 +19,8 @@ use {
 pub struct PublicInterface {
     pub children: BTreeMap<String, Entry>,
     pub bindings: BTreeMap<String, Entry>,
+    /// Whether the module may hold a name nothing says: an item of it the parser could not read may have declared one or brought one in, or a `pub use` globs a module this holds of.
+    pub lost: bool,
 }
 
 impl PublicInterface {
@@ -25,7 +28,22 @@ impl PublicInterface {
         Self {
             children: BTreeMap::new(),
             bindings: BTreeMap::new(),
+            lost: false,
         }
+    }
+}
+
+/// Whether `module` may hold a name nothing says ([`PublicInterface::lost`]). One nothing read declares is a module an item that was not read may have declared, and holds what the module it would stand in may.
+pub fn lost(public: &Scoped<'_, PublicInterface>, module: &Qualifier) -> bool {
+    let mut module = *module;
+    loop {
+        if let Some(interface) = public.get(&module) {
+            return interface.lost;
+        }
+        if module.is_root() {
+            return false;
+        }
+        module = module.without_last();
     }
 }
 
@@ -636,6 +654,17 @@ impl<'a> Held<'a> {
 
         (consumer.is_within(parent) && self.declared.is_some()).then(|| parent.with(label))
     }
+
+    /// The name an item the parser could not read may have declared under the label in `parent`, where nothing read holds the label there: what a step that finds nothing resolves to, so that what reads it is withheld as what reads a broken item's own name is. No part of what an edit compares, which is what was read.
+    pub fn supposed(
+        &self,
+        public: &Scoped<'_, PublicInterface>,
+        parent: &Qualifier,
+        label: &str,
+    ) -> Option<Qualifier> {
+        (self.exported.is_none() && self.declared.is_none() && lost(public, parent))
+            .then(|| parent.with(label))
+    }
 }
 
 /// The target of `parent`'s child module `label` as seen from `consumer`, or `None` when it is absent or out of view.
@@ -1015,7 +1044,7 @@ fn heads_of<'h>(
 
 /// The bindings whose entries in `table` and `public`, the unit's own halves, are not `baseline`'s, among `modules`, beside the modules whose entries are not: what a resolution reads of a module, read off the labels each declares or exports, and the labels a glob reads.
 ///
-/// **A binding moved where its entry did.** A step of a path reads what one module holds under one label ([`Held`]), which is what is compared here; a glob reads which labels a module exports. So the bindings that moved are read off the modules whose tables are not the baseline's, a label at a time.
+/// **A binding moved where its entry did.** A step of a path reads what one module holds under one label ([`Held`]), which is what is compared here; a glob reads which labels a module exports, and whether they are all it may hold. So the bindings that moved are read off the modules whose tables are not the baseline's, a label at a time.
 pub fn moved_between<'m>(
     baseline: &PreparedText,
     table: &Table<ModuleInfo>,
@@ -1074,12 +1103,15 @@ pub fn moved_between<'m>(
     (moved, changed)
 }
 
-/// The labels `public` exports, children and bindings: what a glob reads of a module.
-fn exported(public: Option<&PublicInterface>) -> Option<(BTreeSet<&String>, BTreeSet<&String>)> {
+/// The labels `public` exports, children and bindings, and whether it may hold a name nothing says: what a glob reads of a module.
+fn exported(
+    public: Option<&PublicInterface>,
+) -> Option<(BTreeSet<&String>, BTreeSet<&String>, bool)> {
     public.map(|interface| {
         (
             interface.children.keys().collect(),
             interface.bindings.keys().collect(),
+            interface.lost,
         )
     })
 }
@@ -1149,6 +1181,9 @@ fn seed_module(
         interface.bindings.insert(label, Entry { target });
     }
 
+    interface.lost = heads
+        .iter()
+        .any(|headed| matches!(&headed.head, Head::Broken { lost, .. } if lost.names));
     public.insert(*prefix, interface);
 
     for headed in heads {
@@ -1201,6 +1236,20 @@ fn seed_module(
                 }
                 public.insert(namespace, interface);
             }
+            // A family's or a concept's namespace nothing says the members of: each step into it is what the item may have declared.
+            Head::Broken {
+                declares: Some(label),
+                lost,
+                ..
+            } if lost.members => {
+                let namespace = prefix.with(label);
+                table.insert(namespace, ModuleInfo::new());
+                seeded.insert(namespace);
+
+                let mut interface = PublicInterface::new();
+                interface.lost = true;
+                public.insert(namespace, interface);
+            }
             _ => {}
         }
     }
@@ -1208,7 +1257,7 @@ fn seed_module(
     Ok(())
 }
 
-// Repeatedly resolve every `pub use` against the current interface graph, inserting whatever is resolvable, until a full round adds nothing.
+// Repeatedly resolve every `pub use` against the current interface graph, inserting whatever is resolvable, until a full round adds nothing, then what the rest select of modules that may hold a name nothing says ([`suppose`]), until that adds nothing either.
 fn fixed_point(
     public: &mut Scoped<'_, PublicInterface>,
     table: &Scoped<'_, ModuleInfo>,
@@ -1221,17 +1270,80 @@ fn fixed_point(
         for use_ in pub_uses {
             for (ns, label, target) in resolvable(public, table, reach, use_) {
                 let entry = Entry { target };
-                changed |= insert(public, &use_.module, ns, label, entry)
+                changed |= insert(public, table, &use_.module, ns, label, entry)
                     .map_err(|error| use_.placed(error))?;
             }
         }
 
-        if !changed {
+        if !changed && !suppose(public, table, reach, pub_uses)? {
             break;
         }
     }
 
     Ok(())
+}
+
+// What each `pub use` of a module that may hold a name nothing says ([`lost`]) exports beside what is read there: a selector nothing read answers, the name it would have in that module; a glob, no name, its own module then being one that may hold such a name too. Asked where what was read has converged, so that no name an item may have declared stands where a declaration that was read will. Returns whether anything was added.
+fn suppose(
+    public: &mut Scoped<'_, PublicInterface>,
+    table: &Scoped<'_, ModuleInfo>,
+    reach: Reach<'_>,
+    pub_uses: &[PubUse],
+) -> Result<bool, Error> {
+    let mut changed = false;
+    for use_ in pub_uses {
+        let Some(provider) = provider(public, table, reach, &use_.module, &use_.name) else {
+            continue;
+        };
+        match &use_.group {
+            UseGroup::Glob => {
+                let exporting = public.get(&use_.module).expect("seeded module");
+                if lost(public, &provider) && !exporting.lost {
+                    public.update(&use_.module, |interface| interface.lost = true);
+                    changed = true;
+                }
+            }
+            UseGroup::Named(items) => {
+                for item in items {
+                    let label = item.label().to_string();
+                    for ns in supposed(public, table, &provider, item) {
+                        let target = provider.with(&label);
+                        let entry = Entry { target };
+                        changed |= insert(public, table, &use_.module, *ns, label.clone(), entry)
+                            .map_err(|error| use_.placed(error))?;
+                    }
+                }
+            }
+        }
+    }
+
+    Ok(changed)
+}
+
+// The namespaces `item` selects of `provider` what an item the parser could not read may have declared in: each it asks for where nothing read holds its label in any of them, and none otherwise.
+fn supposed(
+    public: &Scoped<'_, PublicInterface>,
+    table: &Scoped<'_, ModuleInfo>,
+    provider: &Qualifier,
+    item: &GroupItem,
+) -> &'static [Ns] {
+    let asked: &[Ns] = match item {
+        GroupItem::Mod(_) => &[Ns::Module],
+        GroupItem::Let(_) => &[Ns::Binding],
+        GroupItem::Both(_) => &[Ns::Module, Ns::Binding],
+    };
+    let label = item.label().as_str();
+    let missed = asked.iter().all(|ns| {
+        let binding = matches!(ns, Ns::Binding);
+        Held::of(table.get(provider), public.get(provider), label, binding)
+            .supposed(public, provider, label)
+            .is_some()
+    });
+
+    match missed {
+        true => asked,
+        false => &[],
+    }
 }
 
 // The selectors of one `pub use` that resolve against the interfaces *as they currently stand*. Anything not yet present is skipped (deferred to a later round). Never errors — dead entries are classified after the fixed point.
@@ -1308,6 +1420,7 @@ fn provider(
 // Insert one resolved entry into a slot. Returns whether the map changed.
 fn insert(
     public: &mut Scoped<'_, PublicInterface>,
+    table: &Scoped<'_, ModuleInfo>,
     module: &Qualifier,
     ns: Ns,
     label: String,
@@ -1319,9 +1432,11 @@ fn insert(
         Ns::Binding => &slots.bindings,
     };
 
-    // Conflict is about *what* a slot exports, not which `pub use` claimed it: two selectors (a glob and a named item, or two paths through different re-export chains) that land on the same declaration agree, so re-deriving one is idempotent. Only genuinely divergent targets are ambiguous.
+    // Conflict is about *what* a slot exports, not which `pub use` claimed it: two selectors (a glob and a named item, or two paths through different re-export chains) that land on the same declaration agree, so re-deriving one is idempotent. Only genuinely divergent targets are ambiguous, and a target nothing read declares diverges from none: what it re-exports is not known, so the slot keeps what it holds.
+    let read = |entry: &Entry| declared(table, &entry.target, matches!(ns, Ns::Binding));
     match slot.get(&label) {
         Some(existing) if existing.target == entry.target => Ok(false),
+        Some(existing) if !read(existing) || !read(&entry) => Ok(false),
         Some(_) => Err(Error::ExportConflict { label }),
         None => {
             public.update(module, |interface| {
@@ -1347,7 +1462,13 @@ fn classify_dead(
         let provider = resolve_provider(public, table, reach, &use_.module, &use_.name)
             .map_err(|error| use_.placed(error))?;
 
-        let interface = public.get(&provider).expect("seeded module");
+        let Some(interface) = public.get(&provider) else {
+            assert!(
+                lost(public, &provider),
+                "a module a path reaches is seeded, or is one an item that was not read may have declared"
+            );
+            continue;
+        };
 
         match &use_.group {
             // A glob with a reachable provider always resolves (possibly to no labels); only an unreachable source is an error, handled above.
@@ -1373,7 +1494,7 @@ fn classify_dead(
                         GroupItem::Let(_) => binding_ok,
                     };
 
-                    if !resolved {
+                    if !resolved && supposed(public, table, &provider, item).is_empty() {
                         let ns = if in_binding { Ns::Binding } else { Ns::Module };
                         let cyclic = cycles(public, table, reach, pub_uses, &provider, ns, label);
                         let sought = match item {
@@ -1466,7 +1587,7 @@ fn producer(
     None
 }
 
-// Walk a `use` source path to its provider module, following re-export targets. Each segment is a child its parent shows this module ([`visible_child`]): a public one, or one of any visibility where the module stands within that parent, as it does within itself for a relative path's first. Each resolved hop is guarded so a consumer that did not declare it cannot follow a re-export into an internal root (`sys`) by any spelling. On failure, returns the precise error at the offending segment, using the direct-interface table to tell private from absent; `provider` is the `Option` view for callers where that is benign.
+// Walk a `use` source path to its provider module, following re-export targets. Each segment is a child its parent shows this module ([`visible_child`]): a public one, or one of any visibility where the module stands within that parent, as it does within itself for a relative path's first; where nothing read is, it is the one an item the parser could not read may have declared there ([`Held::supposed`]). Each resolved hop is guarded so a consumer that did not declare it cannot follow a re-export into an internal root (`sys`) by any spelling. On failure, returns the precise error at the offending segment, using the direct-interface table to tell private from absent; `provider` is the `Option` view for callers where that is benign.
 fn resolve_provider(
     public: &Scoped<'_, PublicInterface>,
     table: &Scoped<'_, ModuleInfo>,
@@ -1475,6 +1596,11 @@ fn resolve_provider(
     name: &Name,
 ) -> Result<Qualifier, Error> {
     let segments = name.qualifier().segments();
+    let child = |parent: &Qualifier, segment: &str| {
+        let held = Held::of(table.get(parent), public.get(parent), segment, false);
+        held.seen(module, parent, segment)
+            .or_else(|| held.supposed(public, parent, segment))
+    };
     // The refusal of a step this module may not take from `parent`.
     let step = |parent: &Qualifier, segment: &str| {
         let sought = curios_core::Sought::Module;
@@ -1536,15 +1662,14 @@ fn resolve_provider(
             });
         }
 
-        let start = visible_child(public, table, module, module, first)
-            .ok_or_else(|| step(module, first))?;
+        let start = child(module, first).ok_or_else(|| step(module, first))?;
 
         (start, &segments[1..])
     };
 
     reachable(&current, walk.first())?;
     for (index, segment) in walk.iter().enumerate() {
-        match visible_child(public, table, module, &current, segment) {
+        match child(&current, segment) {
             Some(target) => current = target,
             None => return Err(step(&current, segment)),
         }

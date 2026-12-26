@@ -43,7 +43,7 @@ pub fn lints(src: &str) -> Vec<String> {
 pub fn lints_beside(unread: usize, src: &str) -> Vec<String> {
     let entrypoint = Entrypoint::parse(&Source::inline(src)).unwrap();
     let text = lowered_text(&entrypoint);
-    assert_eq!(text.broken().len(), unread, "{:?}", text.broken());
+    assert_eq!(text.broken().items.len(), unread, "{:?}", text.broken());
 
     reported(&entrypoint, worded)
 }

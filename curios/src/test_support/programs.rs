@@ -8,10 +8,10 @@ use {
         Handle, HostOp, HostOps, Later, Mode, Refusal, SerialFlow, SerialOp, SerialParity, Settled,
         StdioMode, TtySize, Waited, for_each_host_op,
     },
-    curios_common::Qualifier,
+    curios_common::{Qualifier, Source, SourceName},
     curios_core::DEFAULT_BUDGET,
     curios_explicate::test_support::*,
-    curios_module::RootSource,
+    curios_module::{RootSource, supply_entrypoint},
     curios_native::{Compiled, ForeignBindings, TestEnd, test_support::*},
     curios_pipeline::{Fold, Judging, Stage, TestProgram, compile_with_prelude},
     curios_surface::Entrypoint,
@@ -122,6 +122,14 @@ pub fn error(source: &str) -> String {
         Ok(_) => panic!("expected an error, program succeeded"),
         Err(error) => error.to_string(),
     }
+}
+
+/// Run `source` as standard input is run — the reading that recovers past a broken item — expecting a refusal, and return its report.
+pub fn supplied_error(source: &str) -> String {
+    let (entrypoint, loader, _) = supply_entrypoint(Source::named(SourceName::stdin(), source))
+        .expect("the program parses, holes and all");
+    let (system, _io) = MockHost::builder().build();
+    run_entrypoint(&entrypoint, &loader, system).expect_err("the fixture is refused")
 }
 
 /// Compile `source` as its own test program, expecting a refusal, and return its report: [`error`] for a fixture whose refusal is in a test, which only a test program holds.

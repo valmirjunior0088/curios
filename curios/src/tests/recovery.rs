@@ -9,14 +9,6 @@ use {
     curios_surface::Entrypoint,
 };
 
-/// Run `source` as standard input is run — the reading that recovers past a broken item — expecting a refusal, and return its report.
-fn supplied_error(source: &str) -> String {
-    let (entrypoint, loader, _) = supply_entrypoint(Source::named(SourceName::stdin(), source))
-        .expect("the program parses, holes and all");
-    let (system, _io) = MockHost::builder().build();
-    run_entrypoint(&entrypoint, &loader, system).expect_err("the fixture is refused")
-}
-
 #[test]
 fn two_independent_refusals_report_both() {
     let report = error(
@@ -322,7 +314,7 @@ fn a_dependent_of_a_broken_declaration_reports_nothing_of_its_own() {
     assert!(!report.contains("unbound"), "{report}");
 }
 
-/// A witness the parser could not read declares nothing, so a name its body bound is free for a declaration after it, and is not in scope where none declares it.
+/// A witness the parser could not read declares nothing, so a name its body bound is free for a declaration after it, and is not in scope where none declares it: a `let` that begins a line of the body stands as the body's own.
 #[test]
 fn a_broken_witness_declares_no_name_its_body_bound() {
     let below = |rest: &str| {
@@ -332,7 +324,12 @@ use /std/{Nat, Str, Show}
 
 pub struct One: pub Type { value: Nat }
 
-satisfy Show(One) { show(x) => let f() -> Str => "a"; let g() -> Str => ; f() }
+satisfy Show(One) {
+    show(x) =>
+        let f() -> Str => "a";
+        let g() -> Str => ;
+        f()
+}
 
 ${rest}
 

@@ -27,19 +27,19 @@ pub use root_source::{ArchivedCompiled, Compiled, Overlay, RootSource, ScopedUni
 
 mod into_core;
 pub use into_core::{
-    AliasEdge, Aliases, ArchivedAliasEdge, ArchivedBaselineHalf, ArchivedBrokenItem,
-    ArchivedChildInfo, ArchivedConsulted, ArchivedDeclared, ArchivedEntry, ArchivedFamily,
-    ArchivedFound, ArchivedHalfEntry, ArchivedHead, ArchivedHeaded, ArchivedInlineHeads,
-    ArchivedInterface, ArchivedLabelled, ArchivedLookup, ArchivedLoweredDeclaration,
-    ArchivedLoweredItem, ArchivedModuleInfo, ArchivedNominal, ArchivedPreparedText,
-    ArchivedPublicInterface, ArchivedReached, ArchivedScan, Audiences, BaselineHalf, Bodies,
-    BrokenItem, Brought, ChildInfo, Consulted, DOCUMENT, Declared, Entry, EntryNames, Exposure,
-    Family, Found, HalfEntry, Head, Headed, Heading, HeadingMember, INTO_CORE_UNIT, InlineHeads,
-    Interface, Labelled, Lookup, LookupReaders, LoweredDeclaration, LoweredEntry, LoweredItem,
-    Mention, ModuleInfo, Nominal, PreparedText, PublicInterface, Reachability, Reached, Revision,
-    Scan, TEXTS, TEXTS_ANCHORS, TEXTS_BODIES, TEXTS_DECLARATIONS, TEXTS_LABELS, TEXTS_RESTORED,
-    Text, UnitSource, document_unit, heading, into_core_entry, into_core_unit,
-    into_core_with_prelude, prepare_prelude,
+    AliasEdge, Aliases, ArchivedAliasEdge, ArchivedBaselineHalf, ArchivedBroken,
+    ArchivedBrokenItem, ArchivedChildInfo, ArchivedConsulted, ArchivedDeclared, ArchivedEntry,
+    ArchivedFamily, ArchivedFound, ArchivedHalfEntry, ArchivedHead, ArchivedHeaded,
+    ArchivedInlineHeads, ArchivedInterface, ArchivedLabelled, ArchivedLookup,
+    ArchivedLoweredDeclaration, ArchivedLoweredItem, ArchivedModuleInfo, ArchivedNominal,
+    ArchivedPreparedText, ArchivedPublicInterface, ArchivedReached, ArchivedScan, Audiences,
+    BaselineHalf, Bodies, Broken, BrokenItem, Brought, ChildInfo, Consulted, DOCUMENT, Declared,
+    Entry, EntryNames, Exposure, Family, Found, HalfEntry, Head, Headed, Heading, HeadingMember,
+    INTO_CORE_UNIT, InlineHeads, Interface, Labelled, Lookup, LookupReaders, LoweredDeclaration,
+    LoweredEntry, LoweredItem, Mention, ModuleInfo, Nominal, PreparedText, PublicInterface,
+    Reachability, Reached, Revision, Scan, TEXTS, TEXTS_ANCHORS, TEXTS_BODIES, TEXTS_DECLARATIONS,
+    TEXTS_LABELS, TEXTS_RESTORED, Text, UnitSource, document_unit, heading, into_core_entry,
+    into_core_unit, into_core_with_prelude, prepare_prelude,
 };
 
 mod registry;

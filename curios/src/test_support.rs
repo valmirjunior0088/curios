@@ -51,8 +51,8 @@ mod programs;
 pub use programs::{
     Lying, anf, anf_optm, anf_optm_tests, census_settles, compile, core, core_elab, cps_operations,
     cps_optm, cps_optm_module, emits, error, fenced, host_writes, programs, reads_nat, run,
-    run_entrypoint, run_tests_program, run_tests_under, run_text, test_program, tests_error,
-    typecheck, typecheck_within, unlaid, workspace,
+    run_entrypoint, run_tests_program, run_tests_under, run_text, supplied_error, test_program,
+    tests_error, typecheck, typecheck_within, unlaid, workspace,
 };
 
 mod structural;

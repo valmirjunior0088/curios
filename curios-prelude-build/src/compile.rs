@@ -176,7 +176,7 @@ fn unit(
                 context.beside(helping);
             }
             // An item the parser could not read is absent from `lowered`, so what names it is withheld as a refused item's dependent is, rather than reported unbound once per mention: the report beside it is the one that says why.
-            context.set_broken(prepared.broken_names());
+            context.set_broken(prepared.broken().names());
             let elaborated = elaborate_and_zonk_unit(
                 &mut context,
                 established,
@@ -193,12 +193,7 @@ fn unit(
     // A broken item refuses the root whatever elaboration said of the rest, and its parse report comes first, with elaboration's beside it in the same build — the pipeline's `with_broken`, for the one unit it does not compile.
     let broken = prepared.broken();
     if !broken.is_empty() {
-        let parsed = Report::render_all(
-            &broken
-                .iter()
-                .map(|item| item.report.clone())
-                .collect::<Vec<_>>(),
-        );
+        let parsed = Report::render_all(&broken.reports());
         let elaboration = match &elaborated {
             Ok(_) => String::new(),
             Err(error) => reported(

@@ -648,8 +648,8 @@ pub struct PreparedText {
     lints: Vec<Lint>,
     /// The prefix of every mount some reference of this unit was *written* under — see `Context::note_written`. `None` where the unit holds an item the parser could not read, whose references nothing says.
     reached: Option<BTreeSet<Qualifier>>,
-    /// Every item the parser could not read, in reading order — see [`BrokenItem`]. Empty for any unit that compiles.
-    broken: Vec<BrokenItem>,
+    /// The items the parser could not read. Empty for any unit that compiles.
+    broken: Broken,
     /// Where each source declaration this unit was lowered from lies: what a position in one of its terms is resolved against where a report is made — see `curios_surface::Anchors`.
     ///
     /// **Stored apart from the unit**, each source's texts a blob ([`PreparedText::anchors_recorded`]): a report placed in one of the unit's declarations reads them, and a lowering over the unit, and no compilation that reports nothing.
@@ -680,14 +680,46 @@ pub struct PreparedText {
     importers: OnceCell<Persistent<Qualifier, usize>>,
 }
 
-/// An item the parser could not read, as the lowering carries it: the parser's report, and the name its head declared, registered so a reference to it resolves to this name — which the elaborator withholds, as it withholds every dependent of a refusal — rather than reporting as unbound. `None` where the head did not parse as far as a name, whose references then report as the unbound names they are.
+/// An item the parser could not read, as the lowering carries it: the parser's report, and the name its head declared, registered so a reference to it resolves to this name — which the elaborator withholds, as it withholds every dependent of a refusal — rather than reporting as unbound. `None` where the head did not parse as far as a name.
 #[derive(Debug, Clone)]
 #[curios_archive::archived]
 pub struct BrokenItem {
     /// The module whose body it stands in.
     pub module: Qualifier,
     pub declares: Option<curios_core::Global>,
+    /// What it may have declared beside that name, which nothing says.
+    pub lost: curios_surface::Lost,
     pub report: Report,
+}
+
+/// The items of a unit the parser could not read, and what they leave not known of it.
+#[derive(Debug, Clone, Default)]
+#[curios_archive::archived]
+pub struct Broken {
+    /// Each item, in reading order.
+    pub items: Vec<BrokenItem>,
+    /// Every name a reference of the unit resolved to that nothing read declares: one an item here may have.
+    pub supposed: BTreeSet<curios_core::Global>,
+}
+
+impl Broken {
+    pub fn is_empty(&self) -> bool {
+        self.items.is_empty()
+    }
+
+    /// The names whose dependents the elaborator withholds: each the head of an item declared, and each one of them may have.
+    pub fn names(&self) -> BTreeSet<curios_core::Global> {
+        self.items
+            .iter()
+            .filter_map(|item| item.declares)
+            .chain(self.supposed.iter().copied())
+            .collect()
+    }
+
+    /// The parser's report of each item.
+    pub fn reports(&self) -> Vec<Report> {
+        self.items.iter().map(|item| item.report.clone()).collect()
+    }
 }
 
 /// What a module of a unit exposes, read off the unit's lowering ([`PreparedText::exposure`]).
@@ -746,17 +778,9 @@ impl PreparedText {
         }
     }
 
-    /// Every item the parser could not read. A unit holding one is refused whatever elaboration said of the rest, and what it said is reported beside these.
-    pub fn broken(&self) -> &[BrokenItem] {
+    /// The items the parser could not read. A unit holding one is refused whatever elaboration said of the rest, and what it said is reported beside these.
+    pub fn broken(&self) -> &Broken {
         &self.broken
-    }
-
-    /// The names the broken items declared — what the elaborator withholds dependents of.
-    pub fn broken_names(&self) -> BTreeSet<curios_core::Global> {
-        self.broken
-            .iter()
-            .filter_map(|item| item.declares)
-            .collect()
     }
 
     /// See the field.
@@ -1476,9 +1500,12 @@ fn scan_module_info(heads: &[Headed]) -> Result<ModuleInfo, Error> {
             Head::Witness => {}
             // A `foreign` declaration is an ordinary binding, like a `let` — it has no body of its own, but it is called the same way.
             Head::Foreign(foreign) => info.insert_binding(&foreign.label, foreign.vis_pub)?,
-            // A broken item binds the name its head declared, public so a reference from anywhere resolves to it and is withheld rather than reported unbound; nothing can use the binding.
-            Head::Broken { declares, .. } => {
+            // A broken item binds the name its head declared, public so a reference from anywhere resolves to it and is withheld rather than reported unbound; nothing can use the binding. A family's or a concept's makes a namespace too, whose members nothing says.
+            Head::Broken { declares, lost, .. } => {
                 if let Some(label) = declares {
+                    if lost.members {
+                        info.insert_broken_child(label)?;
+                    }
                     info.insert_binding(label, true)?;
                 }
             }
@@ -1553,6 +1580,7 @@ struct Lowering<'a> {
     /// Whether the unit is lowered with its tests ([`UnitSource::compiled`]): where it is built, the walk passes every `test` declaration as if it were not written.
     tested: bool,
     foreigns: ForeignStore,
+    /// The items the walk met that the parser could not read.
     broken: Vec<BrokenItem>,
     /// What the `use` declarations of each module body read, by the module ([`BaselineHalf::uses`]): over a baseline, the baseline's, with each body whose scope does not stand recorded again.
     uses: Table<Vec<Consulted>>,
@@ -1623,8 +1651,15 @@ fn process_items(
             Head::Mod { label, .. } => {
                 context.insert_scope(label.to_string(), label.span(), context.prefixed(label))?
             }
-            Head::Broken { declares, .. } => {
+            Head::Broken { declares, lost, .. } => {
                 if let Some(label) = declares {
+                    if lost.members {
+                        context.insert_scope(
+                            label.to_string(),
+                            label.span(),
+                            context.prefixed(label),
+                        )?;
+                    }
                     context.insert_binding(
                         label.to_string(),
                         label.span(),
@@ -1709,12 +1744,17 @@ fn process_items(
         }
         match &headed.head {
             // Nothing lowers: the item is carried as its report, under the name it declared, for the compile boundary to refuse the unit by and the elaborator to withhold dependents of.
-            Head::Broken { declares, report } => {
+            Head::Broken {
+                declares,
+                lost,
+                report,
+            } => {
                 lowered.broken.push(BrokenItem {
                     module: context.prefix(),
                     declares: declares
                         .as_ref()
                         .map(|label| curios_core::Global::Authored(context.prefixed(label))),
+                    lost: *lost,
                     report: report.clone(),
                 });
                 continue;
@@ -2098,6 +2138,8 @@ struct Shared {
     anchoring: Anchoring,
     // The module bodies whose `use` declarations this lowering has recorded what they brought into scope of.
     closed: RefCell<HashSet<Qualifier>>,
+    // Every name a reference resolved to that nothing read declares, which an item the parser could not read may have — see `Broken`.
+    supposed: RefCell<BTreeSet<Qualifier>>,
 }
 
 /// The span every lowering of a unit opens, [`into_core_unit`]'s and [`into_core_entry`]'s alike.
@@ -2406,7 +2448,7 @@ fn into_core_unit_within(
         concepts,
         tested: _,
         foreigns,
-        broken,
+        broken: unread,
         mut uses,
         relisted,
         steps,
@@ -2623,6 +2665,21 @@ fn into_core_unit_within(
         }
     };
     let entry_mints = context.mints();
+
+    let broken = Broken {
+        items: unread,
+        supposed: shared
+            .supposed
+            .take()
+            .into_iter()
+            .map(curios_core::Global::Authored)
+            .collect(),
+    };
+    assert!(
+        !broken.is_empty() || broken.supposed.is_empty(),
+        "a name resolves to what nothing declares only beside an item that was not read: {:?}",
+        broken.supposed
+    );
 
     // The mounts a name was written under: what the walk and the entry reached, and, over a baseline, each a declaration or a body's `use` declarations it passed read. Taken once the entry is lowered, since the closing term is a reference the package wrote as much as a declaration is.
     let reached = broken.is_empty().then(|| {
@@ -2884,6 +2941,7 @@ fn into_core_unit_within(
     {
         // An import is read by its own body alone, so one that holds an item the parser could not read leaves none told: what that item reads is not known.
         let unread = broken
+            .items
             .iter()
             .map(|item| item.module)
             .collect::<BTreeSet<_>>();
@@ -2908,8 +2966,8 @@ fn into_core_unit_within(
         }
     }
 
-    // The audit, over the unit made: what an edit could have made fail over a baseline, and every definition and re-export otherwise.
-    {
+    // The audit, over the unit made: what an edit could have made fail over a baseline, and every definition and re-export otherwise. It refuses a signature for a name no export shows, so it is not made where an item the parser could not read may have been that export.
+    if !broken.items.iter().any(|item| item.lost.names) {
         let view = places.get().map(|places| reachability::Items {
             items: &items,
             places,
@@ -3200,7 +3258,7 @@ pub struct LoweredEntry {
     /// See [`PreparedText::lints`].
     pub lints: Vec<Lint>,
     /// See [`PreparedText::broken`].
-    pub broken: Vec<BrokenItem>,
+    pub broken: Broken,
     /// See [`PreparedText::reached`].
     pub reached: Option<BTreeSet<Qualifier>>,
     /// See [`PreparedText::anchors`].

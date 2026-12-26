@@ -73,6 +73,8 @@ pub enum Head {
     /// An item the parser could not read: the name its head declared, where it got that far, and the parser's report.
     Broken {
         declares: Option<Label>,
+        /// What it may have declared that nothing says.
+        lost: curios_surface::Lost,
         report: Report,
     },
 }
@@ -220,7 +222,9 @@ impl Headed {
             Head::Witness => {}
             Head::Foreign(foreign) => foreign.label.rebase(source),
             Head::Test(label) => label.rebase(source),
-            Head::Broken { declares, report } => {
+            Head::Broken {
+                declares, report, ..
+            } => {
                 if let Some(label) = declares {
                     label.rebase(source);
                 }
@@ -281,6 +285,7 @@ impl Head {
             TopItem::Test(test) => Head::Test(test.label.clone()),
             TopItem::Broken(broken) => Head::Broken {
                 declares: broken.declares.clone(),
+                lost: broken.lost,
                 report: broken.error.report(),
             },
         }

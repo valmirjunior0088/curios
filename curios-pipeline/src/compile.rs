@@ -27,7 +27,7 @@ use {
     curios_erase::{ErasedBaseline, Erasures, erase_program, erase_unit},
     curios_explicate::explicate_module,
     curios_module::{
-        BrokenItem, Compiled, LoweredEntry, PreparedText, RootSource, UnitSource, into_core_entry,
+        Broken, Compiled, LoweredEntry, PreparedText, RootSource, UnitSource, into_core_entry,
         into_core_unit, into_core_with_prelude,
     },
     curios_surface::{
@@ -248,18 +248,14 @@ impl From<CompileError> for String {
 }
 
 /// What a unit holding items the parser could not read compiles to: a refusal listing every broken item, ahead of whatever elaboration said of the rest — a broken item is refused as a refused item is, and the reader fixing it is owed the goals and refusals beside it in the same run. Nothing past elaboration is reached, so no unit is judged, erased or filed with a hole in it.
-pub fn with_broken<T>(
-    broken: &[BrokenItem],
-    result: Result<T, CompileError>,
-) -> Result<T, CompileError> {
+pub fn with_broken<T>(broken: &Broken, result: Result<T, CompileError>) -> Result<T, CompileError> {
     if broken.is_empty() {
         return result;
     }
 
-    let reports = broken.iter().map(|item| item.report.clone()).collect();
     Err(match result {
-        Ok(_) => CompileError::Failure(reports),
-        Err(error) => error.after_failures(reports),
+        Ok(_) => CompileError::Failure(broken.reports()),
+        Err(error) => error.after_failures(broken.reports()),
     })
 }
 
@@ -388,7 +384,7 @@ pub fn elaborating<'s, T>(
     walk: impl FnOnce(&mut Context<'s>) -> T,
 ) -> (T, Observed) {
     let mut context = context_for(judging, syntax, lowered, predecessors);
-    context.set_broken(lowered.broken_names());
+    context.set_broken(lowered.broken().names());
     let walked = walk(&mut context);
 
     (walked, context.observed())
@@ -1145,7 +1141,7 @@ pub fn elaborate_entry<'s>(
     let elab_tail = tail.closing(&lowered.entrypoint, &scheduled);
 
     context.set_imports(names.imports().clone());
-    context.set_broken(broken.iter().filter_map(|item| item.declares).collect());
+    context.set_broken(broken.names());
     context.set_reader(reader_writes({
         let spellings = Rc::clone(&spellings);
         move || Rc::clone(&**spellings)

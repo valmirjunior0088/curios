@@ -1,6 +1,6 @@
 //! `unused-import`: a selector or glob nothing resolved through, what counts as resolving through one, and the order lints are read in.
 
-use crate::into_core::test_support::*;
+use {crate::into_core::test_support::*, curios_common::fill};
 
 #[test]
 fn a_selector_nothing_resolved_through_is_reported_at_its_word() {
@@ -207,4 +207,31 @@ fn an_import_beside_an_item_that_was_not_read_is_not_told() {
         ),
         ["unused-import: unused import\n  `x` is never used\n  delete it"]
     );
+}
+
+/// What a glob brings in of a module holding an item whose name was not read is not known, nor through a re-export of all it holds, so nobody can say that nothing reads it.
+#[test]
+fn a_glob_of_a_module_that_may_hold_a_name_nothing_says_is_not_told() {
+    for module in ["/Foo", "/Bar"] {
+        assert_eq!(
+            lints_beside(
+                1,
+                &fill!(
+                    r#"
+        pub mod Foo {
+            pub let : Type = Type;
+            pub let x : Type = Type;
+        }
+        pub mod Bar {
+            pub use /Foo/*
+        }
+        use ${module}/*
+        Type
+    "#,
+                    module
+                )
+            ),
+            Vec::<String>::new()
+        );
+    }
 }
