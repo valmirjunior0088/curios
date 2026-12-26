@@ -25,9 +25,9 @@ use {
     },
     crate::{
         BoundAt, Context, Entailed, Error, HeldFrames, ParkedWork, Passed, PatternShape, Resolved,
-        TupleLiteral, Unreached, WrittenLiteral, check, computed, entail, expect_as, pending,
-        quality_of, reduce_with, resolved_for_display, stuck_on_metavar, tuple_literal,
-        written_place, zonk_solved_term_metas,
+        TupleLiteral, TypedUse, Unreached, WrittenLiteral, check, computed, entail, expect_as,
+        pending, quality_of, reduce_with, resolved_for_display, stuck_on_metavar, tuple_literal,
+        undetermined_type, written_place, zonk_solved_term_metas,
     },
     curios_common::{Plicity, SyntaxRegistry, recurse},
     curios_core::{
@@ -3554,6 +3554,11 @@ fn held_to_structure(
         }
         _ => {
             let head = head.to_string();
+            let used = TypedUse::Structure(head.clone());
+            if let Some(undetermined) = undetermined_type(context, &term, &type_, used) {
+                return Err(undetermined);
+            }
+
             Err(pending(
                 context,
                 [&written, &type_],
@@ -3577,15 +3582,22 @@ fn held_to_tuple(context: &mut Context, column: &Column, written: usize) -> Resu
             written: inferred,
             reduced: type_,
         }),
-        _ => Err(pending(
-            context,
-            [&inferred, &type_],
-            move |reporting, [inferred, type_]| Error::MatrixTupleArity {
-                written,
-                scrutinee: Box::new(resolved_for_display(reporting, &inferred).into()),
-                reduced: Box::new(resolved_for_display(reporting, &type_).into()),
-            },
-        )),
+        _ => {
+            let used = TypedUse::Tuple(written);
+            if let Some(undetermined) = undetermined_type(context, &term, &type_, used) {
+                return Err(undetermined);
+            }
+
+            Err(pending(
+                context,
+                [&inferred, &type_],
+                move |reporting, [inferred, type_]| Error::MatrixTupleArity {
+                    written,
+                    scrutinee: Box::new(resolved_for_display(reporting, &inferred).into()),
+                    reduced: Box::new(resolved_for_display(reporting, &type_).into()),
+                },
+            ))
+        }
     }
 }
 

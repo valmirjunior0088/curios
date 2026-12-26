@@ -311,8 +311,8 @@ struct Asked {
 /// What a call of `head` is asked for, where `head` is a function.
 fn asked_by(context: &mut Context, head: &Lowered) -> Option<Asked> {
     let asked = context.asking(|context| {
-        let (_, type_) = elaborate(context, head, Mode::Infer)?;
-        let function = called_at(context, &type_)?;
+        let (called, type_) = elaborate(context, head, Mode::Infer)?;
+        let function = called_at(context, &called, &type_)?;
         let marks = function.plicities();
         let parameters = marks
             .iter()

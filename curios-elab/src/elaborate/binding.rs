@@ -620,7 +620,7 @@ fn infix_method(
         .open(&[operand_type])
         .field_type_from(&witness, &field)
         .expect("a concept's own field index is in range");
-    let method_func_type = called_at(context, &method_type)?;
+    let method_func_type = called_at(context, &witness, &method_type)?;
     let plain = method_func_type
         .telescope
         .marks()

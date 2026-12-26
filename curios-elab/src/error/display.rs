@@ -9,8 +9,8 @@ use {
     super::{
         BinderSite, Callee, CycleNeed, CycleReason, DeadArm, Declined, ErasedSite, Error, Followed,
         GoalReport, LiftEdges, Need, Offer, Parted, PatternShape, RecordKeyword, Reported,
-        ShapeDiagnosis, TypeGiven, Underivable, Unfit, Unread, Watched, Whose, WrittenLiteral,
-        asked_apart,
+        ShapeDiagnosis, TypeGiven, TypedUse, Underivable, Unfit, Unread, Watched, Whose,
+        WrittenLiteral, asked_apart,
     },
     crate::{Answer, Conclusion, Origin, Refusal, ordinal, premise_label},
     curios_analysis::{
@@ -1405,6 +1405,51 @@ impl Displayed<'_> {
                     );
                 }
             }
+            Error::UndeterminedType {
+                used,
+                subject,
+                open,
+            } => {
+                f.text("undetermined type");
+                let read = match used {
+                    TypedUse::Field(field) => format!("`.{field}` reads a field of"),
+                    TypedUse::Call => "this calls".to_string(),
+                    TypedUse::Arms { none: false } => "constructor arms match".to_string(),
+                    TypedUse::Arms { none: true } => "a match with no arms is on".to_string(),
+                    TypedUse::Structure(head) => format!("a `{head}` pattern takes apart"),
+                    TypedUse::Tuple(fields) => {
+                        format!(
+                            "a tuple pattern of {} takes apart",
+                            counted(*fields, "field")
+                        )
+                    }
+                };
+                f.stating(format_args!("{read} a value whose type is not known here"));
+                match (subject, used) {
+                    (Some(subject), _) => f.stating(format_args!(
+                        "write the type where `{}` is bound",
+                        spelling.label(subject)
+                    )),
+                    (None, TypedUse::Tuple(_)) => f.stating(
+                        "write the type where the value is bound, `let x: {A, B} = ...;`, and take `x` apart",
+                    ),
+                    (None, _) => {
+                        f.stating("write the type where the value is bound, `let x: T = ...;`");
+                    }
+                }
+                if let Some(Watched::Implicit {
+                    callee: callee @ Callee::Function(func),
+                    binder,
+                    written: true,
+                }) = open.as_deref()
+                {
+                    f.stating(format_args!(
+                        "or supply {} explicitly, `{}(@...)`",
+                        callee.slot("implicit argument", binder.as_deref(), spelling),
+                        spelled_mention(func, spelling)
+                    ));
+                }
+            }
             Error::NotAFunction { head_type, reduced } => {
                 f.text("not a function");
                 let written = Code(head_type.spelled(spelling));
@@ -2245,17 +2290,6 @@ impl Displayed<'_> {
                 if !readable(reduced.held()) {
                     f.stating("which is not known here to be a structure");
                 }
-            }
-            // A scrutinee whose type nothing has settled where the pattern reads it is no tuple of another arity: what is missing is its type, which an annotation where the value is bound gives.
-            Error::MatrixTupleArity {
-                written, reduced, ..
-            } if matches!(&**reduced.held(), Subterm::Metavar(_)) => {
-                f.text("undetermined type");
-                f.stating(format_args!(
-                    "a tuple pattern of {} takes apart a value whose type is not known here",
-                    counted(*written, "field")
-                ));
-                f.stating("write the type where the value is bound, `let x: {A, B} = ...;`, and take `x` apart");
             }
             Error::MatrixTupleArity {
                 written,

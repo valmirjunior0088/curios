@@ -9,11 +9,11 @@ use {
     super::{Expectation, Fill, Misaligned, Mode, align, elaborate, stands_at},
     crate::{
         BinderSite, Context, DEAD_ARM_ALLOWANCE, DeadArm, EnteredCase, Error, InductCase, Passed,
-        ScrutineeCase, SolutionMark, SortReader, check_as, check_is_sort, contradicted_guard,
-        decided_sort_of, enter_catch_all, enter_induct_case, expect, hold_prop, is_prop, mismatch,
-        pending, quality_of, read_through_unnamed, reduce_with, refine_case, refuted_guard,
-        resolved_for_display, same_uncommitted, solve_case_indices, stuck_on_metavar,
-        zonk_solved_term_metas,
+        ScrutineeCase, SolutionMark, SortReader, TypedUse, check_as, check_is_sort,
+        contradicted_guard, decided_sort_of, enter_catch_all, enter_induct_case, expect, hold_prop,
+        is_prop, mismatch, pending, quality_of, read_through_unnamed, reduce_with, refine_case,
+        refuted_guard, resolved_for_display, same_uncommitted, solve_case_indices,
+        stuck_on_metavar, undetermined_type, zonk_solved_term_metas,
     },
     curios_analysis::{Invert, contracted, scrutinee_solution, wholly_pinned},
     curios_common::Plicity,
@@ -1374,6 +1374,10 @@ impl NominalSplit {
                 indices,
             }) => (*name, universes.clone(), params.clone(), indices.clone()),
             _ => {
+                let used = TypedUse::Arms { none: vacuous };
+                if let Some(undetermined) = undetermined_type(context, &head, &head_type, used) {
+                    return Err(undetermined);
+                }
                 return Err(refused_scrutinee(
                     context,
                     [&written, &head_type],

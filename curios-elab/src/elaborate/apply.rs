@@ -2,11 +2,11 @@ use {
     super::{Fill, Misaligned, Trivial, align, check_part, method_call, trivially_inhabited},
     crate::{
         BoundAt, Context, DEAD_ARM_ALLOWANCE, Entailed, ErasedSite, Error, Expectation,
-        FunctionTyped, HeldFrames, Mode, ParkedWork, attempt_witness_goal, bound_over_a_loop,
-        callee, check_is_sort, contradicted_guard, elaborate, entail, exhausted_bound,
-        expect_elaborated, is_prop, overruled_guard, pending, reduce_with, refuted_guard,
-        resolve_witness_goal, resolved_for_display, stuck_on_metavar, transitively_ground,
-        zonk_solved_term_metas,
+        FunctionTyped, HeldFrames, Mode, ParkedWork, TypedUse, attempt_witness_goal,
+        bound_over_a_loop, callee, check_is_sort, contradicted_guard, elaborate, entail,
+        exhausted_bound, expect_elaborated, is_prop, overruled_guard, pending, reduce_with,
+        refuted_guard, resolve_witness_goal, resolved_for_display, stuck_on_metavar,
+        transitively_ground, undetermined_type, zonk_solved_term_metas,
     },
     curios_common::{Plicity, Symbol},
     curios_core::{
@@ -469,11 +469,14 @@ fn bound_site(context: &Context, provenance: &ArgumentSite) -> ErasedSite {
     }
 }
 
-/// The function type a term at the type `written` is called at, `written` read as far as its head. A type that is none is refused as a call's head is: by the type as written, and by its reduct where reducing it took a step.
-pub fn called_at(context: &mut Context, written: &Term) -> Result<FuncType, Error> {
+/// The function type `called`, a term at the type `written`, is called at, `written` read as far as its head. A type that is none is refused as a call's head is: by the type as written, and by its reduct where reducing it took a step.
+pub fn called_at(context: &mut Context, called: &Term, written: &Term) -> Result<FuncType, Error> {
     let head_type = reduce_with(context, written)?;
     if let Subterm::FuncType(ft) = &*head_type {
         return Ok(ft.clone());
+    }
+    if let Some(undetermined) = undetermined_type(context, called, &head_type, TypedUse::Call) {
+        return Err(undetermined);
     }
 
     // Whether reducing the type took a step is read here, on the terms as they stand: shown, a reduct stuck on its argument folds back to the call it unfolded, which is the type as written.
@@ -517,7 +520,7 @@ pub fn elaborate_apply(
     // The holes the head's spine leaves open are this call's to await, as the implicits it inserts are: `Eq()(5, b)` reads its arguments against the type the head's own call left open.
     context.adopt(&written_type);
     // One call fills exactly one parameter list: the head's own. A function returning a function is called once per list — `f(a)(b)` — and a list of hidden parameters alone is no exception, so `Eq()(x, y)` is how an all-implicit list is passed on to the one after it. See documentation/design/theory/a-call-fills-one-parameter-group.md.
-    let ft = called_at(context, &written_type)?;
+    let ft = called_at(context, &head, &written_type)?;
     let mut positions = SlotPositions::default();
 
     // One walk matches the written arguments to the head's slots ([`align`]): the plain ones are the explicit slots, in order, and between two of them the hidden ones written are the first of their run, in order.

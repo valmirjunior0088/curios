@@ -1,8 +1,8 @@
 use {
     super::{FieldSource, check_dependent_fields, park_checking},
     crate::{
-        Context, Error, Mode, Occurrence, check, check_is_sort, elaborate, expect_as, pending,
-        reduce_with, resolved_for_display, stuck_on_metavar,
+        Context, Error, Mode, Occurrence, TypedUse, check, check_is_sort, elaborate, expect_as,
+        pending, reduce_with, resolved_for_display, stuck_on_metavar, undetermined_type,
     },
     curios_common::{Plicity, position_slot},
     curios_core::{
@@ -251,7 +251,7 @@ fn projected(context: &mut Context, head: &Lowered, sought: Sought) -> Result<(T
     let (head, written) = elaborate(context, head, Mode::Infer)?;
     let head_type = reduce_with(context, &written)?;
 
-    // A head whose type is still open is refused as one of any type that is no tuple and no struct is: the term the head is has completed what it awaits, so nothing read later gives it a type.
+    // A head whose type is still open is refused for its type ([`undetermined_type`]): the term the head is has completed what it awaits, so nothing read later gives it a type.
     project(context, head, [&written, &head_type], sought)
 }
 
@@ -285,6 +285,10 @@ fn project(
             (index, Some(*name))
         }
         _ => {
+            let used = TypedUse::Field(sought.named());
+            if let Some(undetermined) = undetermined_type(context, &head, head_type, used) {
+                return Err(undetermined);
+            }
             let label = match sought {
                 Sought::Written(WrittenField::Label(label)) => Some(label.to_string()),
                 Sought::Slot(_) | Sought::Written(WrittenField::Position(_)) => None,

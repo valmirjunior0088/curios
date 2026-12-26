@@ -770,6 +770,21 @@ pub enum Watched {
     Goal(Option<Extent>),
 }
 
+/// A use of a value that its type alone gives a meaning ([`Error::UndeterminedType`]).
+#[derive(Debug, Clone)]
+pub enum TypedUse {
+    /// A field of it read, as it is written after the dot: a label or a place.
+    Field(String),
+    /// A call of it.
+    Call,
+    /// A match on its constructor, whose arms may be `none`.
+    Arms { none: bool },
+    /// A structure's pattern, by the name that heads it.
+    Structure(String),
+    /// A tuple's pattern, of so many fields.
+    Tuple(usize),
+}
+
 /// Why a derivation declined a key. Each is a hard refusal at the `satisfy` extent, decided before any body is written, from the declaration's shape or from what the witnesses a derived law is proved of compute; a payload whose witness is merely missing is not among them — that reports through [`Error::NoWitness`] under the derivation's own provenance, since a later item may still register it.
 #[derive(Debug)]
 pub enum Underivable {
@@ -1036,6 +1051,18 @@ macro_rules! parts {
             } => {
                 $visit(Part::Term(action));
                 $visit(Part::Term(expected));
+            }
+            Self::UndeterminedType {
+                used: _,
+                subject,
+                open,
+            } => {
+                if let Some(subject) = subject {
+                    $visit(Part::Local(subject));
+                }
+                if let Some(open) = open {
+                    $visit(Part::Watched(open));
+                }
             }
             Self::NotAFunction { head_type, reduced } => {
                 $visit(Part::Stated(head_type));
@@ -1617,6 +1644,12 @@ pub enum Error {
         expected: Box<Reported>,
         /// What runs the action where no edge carries it, which the report names in place of the lift.
         runner: Option<Box<Runner>>,
+    },
+    /// A value used for what its type says, at a type nothing has settled: what is missing is the type, so it is refused for that and never as a type of another shape. `subject` is the value where it is a binder its reader named, and `open` what its type waits on.
+    UndeterminedType {
+        used: TypedUse,
+        subject: Option<Free>,
+        open: Option<Box<Watched>>,
     },
     /// A call whose head's type, reduced, is no function type. `head_type` is the type as written and `reduced` what it came to, where reducing it took a step: a reader recognizes the first — `format_type_with(Str, Fmt/parse(s))` — where the second may be the unfolded definition stuck on its argument, so the report spells the first, and the second only where it is a former.
     NotAFunction {
@@ -2248,6 +2281,7 @@ variants!(Error {
     BinderOutOfScope,
     StrandedSequencing,
     UnembeddedAction,
+    UndeterminedType,
     NotAFunction,
     NotAFunctionType,
     NotATuple,
@@ -3332,7 +3366,10 @@ impl Error {
     pub fn is_a_pattern_shape(&self) -> bool {
         matches!(
             self.raised(),
-            Self::MatrixStructHead { .. }
+            Self::UndeterminedType {
+                used: TypedUse::Structure(_) | TypedUse::Tuple(_),
+                ..
+            } | Self::MatrixStructHead { .. }
                 | Self::MatrixTupleArity { .. }
                 | Self::MatrixInconsistentShape { .. }
                 | Self::MatrixLiteralColumn { .. }

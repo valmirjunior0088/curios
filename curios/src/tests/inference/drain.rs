@@ -114,6 +114,60 @@ fn a_destructuring_nothing_types_is_refused_at_its_pattern() {
     );
 }
 
+// What reads a value for what its type alone says is refused, at a type nothing settled, for the type: with the binder to write it at and the argument it waits on, and never as a type that has no field, is no function or has no constructors. The type written in either place is what the program wanted.
+#[test]
+fn a_value_read_at_a_type_nothing_settled_is_refused_for_its_type() {
+    let program = |call: &str| {
+        fill!(
+            r#"
+            use /std/{Nat, Option}
+            struct P: Type { x: Nat }
+            let Pair: Type = {Nat, Nat};
+            let Step: Type = (Nat) -> Nat;
+            let read(@S: Type, k: (S) -> Nat) -> Nat => 1;
+            let used() -> Nat => ${call};
+            /std/print("ok")
+            "#,
+            call
+        )
+    };
+    for (type_, body, said) in [
+        ("P", "t.x", "`.x` reads a field of"),
+        ("Pair", "t.0", "`.0` reads a field of"),
+        ("Step", "t(1)", "this calls"),
+        (
+            "Option(Nat)",
+            "match t | none() => 0 | some(_) => 1 end",
+            "constructor arms match",
+        ),
+        (
+            "P",
+            "match t | P { x } => x end",
+            "a `P` pattern takes apart",
+        ),
+        (
+            "Pair",
+            "match t | (a, _) => a end",
+            "a tuple pattern of 2 fields takes apart",
+        ),
+    ] {
+        let report = error(&program(&format!("read((t) => {body})")));
+        assert!(
+            report.contains(&format!(
+                "undetermined type\n│  {said} a value whose type is not known here\n│  write the type where `t` is bound\n│  or supply the implicit argument `S` of `read` explicitly, `read(@...)`"
+            )),
+            "{body}: {report}"
+        );
+
+        for call in [
+            format!("read((t: {type_}) => {body})"),
+            format!("read(@{type_}, (t) => {body})"),
+        ] {
+            assert_eq!(run(&program(&call)), b"ok", "{call}");
+        }
+    }
+}
+
 // The two lambdas have their type where `Eq()`'s call completes, so the declared type is whole before the body is read, and reflexivity is refused between two whole types: the fault keeps a mismatch's words, with both sides spelled.
 #[test]
 fn reflexivity_at_two_lambdas_that_differ_is_a_mismatch() {

@@ -641,7 +641,11 @@ fn a_premise_in_scope_gives_a_call_no_family_its_arguments_leave_out() {
 
     let each = |call| source("G(Point, A)", "G(Point, Nat)", call);
     let report = error(&each("each((t) => t.0.x)"));
-    assert!(report.contains("no such field"), "{report}");
+    assert!(
+        report.contains("undetermined type")
+            && report.contains("the implicit argument `S` of `each`"),
+        "{report}"
+    );
     assert_eq!(run(&each("each(@G, (t) => t.0.x)")), b"ok");
     assert_eq!(run(&each("each((t: {Point, Nat}) => t.0.x)")), b"ok");
 }

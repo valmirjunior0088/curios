@@ -14,12 +14,13 @@ use {
         waits_as_reference, waits_for_its_goal, written_intrinsic_former, zonk_solved_term_metas,
     },
     crate::{
-        Passed, SlotPositions, TupleLiteral, at_one_instance, declared_quality, is_prop_under,
-        key_spelling, method_type, sort_of, sort_of_in, tuple_literal,
+        Passed, SlotPositions, TupleLiteral, TypedUse, at_one_instance, declared_quality,
+        is_prop_under, key_spelling, method_type, sort_of, sort_of_in, tuple_literal,
     },
     curios_analysis::{
-        Invert, RESOLVED_SPELLING_LAYERS, another_case, catch_all_tests, records_case_equation,
-        scrutinee_solution, solve_indices, unfold_kept_call, written_as_a_case,
+        Invert, RESOLVED_SPELLING_LAYERS, another_case, blocker, catch_all_tests,
+        records_case_equation, scrutinee_solution, solve_indices, unfold_kept_call,
+        written_as_a_case,
     },
     curios_common::{Plicity, Symbol},
     curios_core::{
@@ -1813,6 +1814,36 @@ fn left_to_inference(context: &Context, id: MetavarId) -> Watched {
         }
         .to_string(),
     )
+}
+
+/// The refusal of `value`, used as `used` says at the type `type_`, a weak-head reduct, where that type waits on a metavariable nothing has solved ([`stuck_on_metavar`]). `None` where it waits on none, and where it waits on a member of the recursion being elaborated, whose own report says so.
+pub fn undetermined_type(
+    context: &Context,
+    value: &Term,
+    type_: &Term,
+    used: TypedUse,
+) -> Option<Error> {
+    if !stuck_on_metavar(context, type_)
+        || type_.metavars().iter().any(|id| context.is_rec_slot(*id))
+    {
+        return None;
+    }
+    let subject = match &**value {
+        Subterm::Var(var) => var.as_free().copied().filter(Free::nameable),
+        _ => None,
+    };
+    let open = match blocker(type_).map(|leaf| &**leaf) {
+        Some(Subterm::Metavar(Metavar { id, origin, .. })) => {
+            Some(Box::new(watched(context, *id, Some(origin))))
+        }
+        _ => None,
+    };
+
+    Some(Error::UndeterminedType {
+        used,
+        subject,
+        open,
+    })
 }
 
 /// A metavariable's insertion provenance and the extent of the occurrence it was read off — what a report names a blocker by.

@@ -478,7 +478,7 @@ fn a_function_a_function_answers_waits_for_the_parts_beside_it() {
         (
             "let lone(@S: Type, read: (Nat) -> (S) -> Nat) -> Nat => 4;",
             "lone((k) => (s) => s.1)",
-            "not a tuple",
+            "undetermined type",
         ),
     ] {
         let refusal = error(&program(declared, call));
@@ -500,7 +500,7 @@ fn a_function_that_waited_in_a_field_is_refused_for_what_it_says() {
         ),
         (
             "struct Lone(S: Type): Type { read: (S) -> Nat } let h = Lone { read = (s) => s.1 };",
-            "not a tuple",
+            "undetermined type",
         ),
         (
             "let low(b: Byte) -> Nat => 4; struct Held(S: Type): Type { start: S, read: (S) -> Nat } let h = Held { start = 3, read = (s) => low(s) };",
