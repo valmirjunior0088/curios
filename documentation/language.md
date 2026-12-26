@@ -1064,6 +1064,8 @@ A value names itself only under a lambda, where it is a recursive value computed
 
 The types of a recursion hold one another in their cases and fields, never in what they are indexed by: a family's parameters and indices, and a structure's or a concept's parameters, name nothing of their recursion. So `induct S: (W) -> Prop | mk(v: W): (v) end` is refused beside `induct W: Type | base() | wrap(x: W, s: S(x)) end`.
 
+A recursion need not end: a program that runs may loop. A type or a proof computes only through a recursion the compiler finds to end, one where each round hands some argument on smaller. Smaller than an argument are a part a `match` takes out of it, a field of that part, an element `List/get` reads from it or that `List/map` and `List/fold` hand on from it, and, where it is a number a guard shows is large enough, that number less a literal, or divided by a literal of two or more. What any other function answers is not known to be a part: a recursion that goes on from what `List/find` answers is not found to end, and one that searches the list by its own `match` is. Why: [Totality of the erased program](design/soundness/totality-of-the-erased-program.md).
+
 ## Inductive declarations
 
 An inductive declaration introduces a family and its constructors.

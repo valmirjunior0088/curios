@@ -1,6 +1,6 @@
 # What an arm's facts make equal together is worked out by the elaborator
 
-**What breaks today.** Correct programs are refused, and the order or the number of a program's matches decides which. An arm knows facts, that `List/length(xs)` is `m + 1`, that a guard is `true`, and both checkers apply them by rewriting: one answer at a time, at one height, in one order. Nothing works out what the facts make equal together. Three of the eight shapes below are met by ordinary programs. None accepts anything false.
+**What breaks today.** Correct programs are refused, and the order or the number of a program's matches decides which. An arm knows facts, that `List/length(xs)` is `m + 1`, that a guard is `true`, and both checkers apply them by rewriting: one answer at a time, at one height, in one order. Nothing works out what the facts make equal together. Three of the ten shapes below are met by ordinary programs. None accepts anything false.
 
 **Not refined yet.** Its next step is a bounded investigation, the first stage: which of the programs below the design reaches, and what it costs the library. It waits on nothing.
 
@@ -19,10 +19,12 @@ Each was refused by `cargo curios check -` on 2026-12-26, and its control accept
 - **A guard whose text no longer holds what a later match answers.** Over `next(n)` answering `n + 1`, under `match next(n) + m < 10 | true` and `match next(n) | 3`, `Eq()(m < 7, true)`. Control: the two matches the other way round.
 - **A sum, or a call of a function a field holds, matched twice.** Under `match x + y | u + 1` and `match x + y | w + 1`, `Eq()(x + y, w + 1)`. Control: `f(x)` for the sum, `f` a parameter.
 - **A guard spelled through an outer match.** Over `small(o)` answering `match o | some(n) => n < 5 | none() => false end`, under `match g(y) | some(x)` and `match small(g(y)) | true`, `Holds(x < 5)`. Control: a line before it that says nothing of `x`, `let _: Eq()(same(g(5)), g(5)) = Eq/refl();`, `same` answering its argument.
+- **A fact inside the argument of another.** Over `g(n)` answering `match n | 0 => 7 | _ + 1 => 3 end` and `h: (Nat) -> Bool`, under `match g(a) | 3` and `match h(3) | true`, `Eq()(h(g(a)), true)`. Control: `h` of two arguments, the guard `h(3, a)` and the claim `h(g(a), a)`, where the guard names `a` too.
 - **A fact learned between two calls.** Under `p.0 = k(0)`, `q.0 = k(1)`, `p = (k(5), 0)` by a call and `q = (k(0), 0)` by the same call, matched in that order, `Eq()(k(0), k(1))`. Control: the first two the other way round.
+- **Two calls matched apart, then made one.** Under `match f(n)` at `u + 1`, `match f(m)` at `v + 1` and `match e | refl()` for `e: Eq()(n, m)`, `Eq()(f(m), u + 1)`. Control: `Eq()(f(m), v + 1)`, which holds, as `u + 1` does and `v + 1` does not with the first two matches exchanged: the inner match's case answers.
 - **A spelling kept past a newer fact.** Under matches at `true` on `e(0)`, `pick(e(small(e(1))), s(0), s(1))`, `e(1)`, the line `let _: Eq()(e(same(2)), e(2)) = Eq/refl();` and then `u(0)`, `Eq()(s(0), true)`. Control: without the line.
 
-**Why it is one cause.** Five of the eight have a fix of their own, and four of those add a rule to both checkers: what a settled guard keeps beside its spelling, what falls at each height, which equation is asked first, what a kept spelling remembers. One attempt at the sixth came to over a hundred lines of the certifier's, and refused programs accepted today. Each rule orders the rewriting a little better, and the next program finds the order that is left.
+**Why it is one cause.** Five of the ten have a fix of their own, and four of those add a rule to both checkers: what a settled guard keeps beside its spelling, what falls at each height, which equation is asked first, what a kept spelling remembers. One attempt at the sixth came to over a hundred lines of the certifier's, and refused programs accepted today. Each rule orders the rewriting a little better, and the next program finds the order that is left.
 
 ## What it is to be
 
@@ -43,6 +45,7 @@ Where a comparison is refused under facts, the elaborator puts the terms that st
 
 - **What of reduction enters**: terms as written, as they reduce with no fact, or again when a class gains a constructor, which is where an end has to be shown.
 - **A part whose type names an earlier part**, where one step is ill typed by itself.
+- **How what a call opens to is written.** A step written over it holds a match its author wrote at a variable, and with an expression put in the variable's place that match no longer checks ([an entry of the findings](000-findings.md) shows it, with the way out by hand). Written as a function of the call's parameters, applied, it checks as it did.
 - **A comparison with no term at its place**, inside a type's own type or beneath a binder.
 - **Which refusals ask.** Elaboration tries and takes back, so most comparisons that fail are never reported.
 - **Facts that contradict one another**: the arm left out, or told to be one no value reaches. They are no licence to equate the rest.
@@ -55,9 +58,9 @@ The rule by which a fact answers may then leave the trusted base. Five of the bo
 
 ## Stages
 
-1. **Measure it, in a scratch build.** An elaborator that builds the classes at each comparison refused under facts, and one that records which facts an accepted comparison used, run over the eight programs, `/std`, its tests and the corpus. It ends with which programs are reached, how often the classes are asked and at what cost, and how many of the 302 could be written. If the three ordinary programs are not all reached, or the library costs a tenth more to check, this specification ends and its programs go back to the findings.
+1. **Measure it, in a scratch build.** An elaborator that builds the classes at each comparison refused under facts, and one that records which facts an accepted comparison used, run over the ten programs, `/std`, its tests and the corpus. It ends with which programs are reached, how often the classes are asked and at what cost, and how many of the 302 could be written. If the three ordinary programs are not all reached, or the library costs a tenth more to check, this specification ends and its programs go back to the findings.
 2. **The classes**, in `curios-elab`, held to a model over generated facts: every claim that follows is found in every order, and none that does not.
-3. **The step written**, for an argument, a body and a bound. The eight programs are its tests, each with its control, through both checkers.
+3. **The step written**, for an argument, a body and a bound. The ten programs are its tests, each with its control, through both checkers.
 4. **One finder of what follows from facts**: the prover reads the classes, as far as the first stage showed that it can.
 5. **The decisions restated and this retired.**
 

@@ -100,6 +100,8 @@ Read whole: `curios-archive` but for `PathText`, whose every entry is the checke
 
 - **How far the removal goes.** Recommended: every published summary goes. The alternative keeps the first rung, a parameter applied in the definition's own body or handed on at its own place to its own group, so a recursion through `/std/List/any` stays total, at the cost of a published fact and its reading at each call; nothing in `/std` or `programs/` asks for it.
 
+  It takes the only spelling a recursion through a map has. Over `induct Dir: Type | file(Nat) | dir(Map(Str, Dir)) end`, a recursion that goes on from `Map/try_get(c, "a")` is not shown to end today, and the same one through `Map/fold` is; without the rule neither is, and `Map` keeps its trie private, so none can be written out. In `/std` only `Eql/Lawful(Toml)` rests on it. A recursion through `List/find` is refused with the rule and without it, and written as a search over the list's cases it is accepted either way. Seen on 2026-12-26 with the compiler built from `689a8231ab`. So a type computed from a document by a name looked up in it is refused, and what is left to its author is a list of members, as `/std/Json` holds, or `Map/fold` while the rule stands.
+
 - **What becomes of the two laws.** Recommended: they are deleted, `Json` and `Toml` keeping `Eql`, and the two tests are restated as tests that run. The alternative has the derivation write a list's traversal out for a nested type, so `Json` keeps a derived law, and deletes Toml's, which goes through `Map`.
 
 - **Each point above**: whether it is taken, and how.

@@ -40,6 +40,23 @@ end
 
 Of the values tried at that index, the list's length alone gets through a container.
 
+**A type only named in a value is refused too.** A structure generic in its container reads the length through a concept, and the type stands in the witness as an argument alone:
+
+```crs
+concept Long(S: Type): Type { length: (S) -> Nat }
+
+satisfy (@T: Type) -> Long(List(T)) { length(l) => List/length(l) }
+
+struct Sized(S: Type, n: Nat, use Long(S)): pub Type { held: S, @exact: Holds(Long/length(held) == n) }
+
+induct Tree: Type
+| leaf()
+| branch(kids: Sized(List(Tree), 2))
+end
+```
+
+This is refused as not strictly positive, and still is where the witness's function answers `0` and reads nothing. A structure over the element, `Listed(T: Type, n: Nat)` holding a `List(T)`, is accepted at `Tree`. It was accepted until a decided bound became an equation: the bound was the head of a `match` no arm read, and is an index now.
+
 ## What it may rest on
 
 **No field of a declaration takes a value of that declaration apart.** The certifier refuses an item whose fields do, or that name another declaration that does (`reads_its_cycle`, `curios-cert/src/recheck.rs`). If that covers every way a datum could depend on such a value, a datum written in a declaration's own fields is one that could be written for any type in its place, and the reason a type parameter is read past is the declaration's too. No proof would be asked of the author: that the function is written for any `T` is what shows it looks at none. The rule would then rest on that refusal, and on the elaborator holding no entry for a declaration whose fields it is still reading, and on nothing else: today strict positivity refuses behind them a second time, and would stop.
