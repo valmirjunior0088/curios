@@ -19,7 +19,7 @@ use {
         TreeHashing, masked, plain,
     },
     curios_common::{Code, OsError, Report, Unfed, open_file},
-    curios_unicode::case_folding,
+    curios_unicode::{canonical_decomposition, case_folding},
     std::{
         collections::{BTreeMap, BTreeSet, btree_map},
         fs::{self, File},
@@ -515,11 +515,22 @@ impl Git {
                 true => refused.stating(format_args!(
                     "`{one}` names two entries, and a path names one file or one directory"
                 )),
-                false => refused
-                    .stating(format_args!(
+                false => match case_folded(one) == case_folded(other) {
+                    true => refused.stating(format_args!(
                         "`{one}` and `{other}` are one name once case is folded, and a file system that folds case may hold only one of them"
-                    ))
-                    .stating("a delivered tree may hold no such pair on any machine, so that one pinned here can be fetched there"),
+                    )),
+                    // The two may print alike, so each is told by its scalars as well.
+                    false => refused
+                        .stating(format_args!(
+                            "`{one}` and `{other}` are one name in two spellings, and a file system that takes them for one may hold only one of them"
+                        ))
+                        .stating(format_args!(
+                            "the first is written `{}`, and the second `{}`",
+                            one.escape_default(),
+                            other.escape_default()
+                        )),
+                }
+                .stating("a delivered tree may hold no such pair on any machine, so that one pinned here can be fetched there"),
             });
         }
 
@@ -562,7 +573,7 @@ impl Git {
 
     /// Write each of `files` into `tree` as the blob it was committed as: no filter, conversion or attribute stands between the two.
     ///
-    /// Each file is created where nothing stands yet, so two paths this file system takes for one, which no folding of case told ([`clashing`]), are refused rather than one written over the other. Its mode is not written: the hash covers each file's path and contents and nothing else, so a mode the cabinet kept would be whichever delivery of one digest was filed first.
+    /// Each file is created where nothing stands yet, so two paths this file system takes for one by a rule [`clashing`] does not hold them to are refused rather than one written over the other. Its mode is not written: the hash covers each file's path and contents and nothing else, so a mode the cabinet kept would be whichever delivery of one digest was filed first.
     fn write(&self, files: &[Committed], tree: &Path) -> Result<(), Refused> {
         let unwritable = |path: &Path, error: io::Error| {
             Refused::of("unwritable cabinet")
@@ -577,7 +588,7 @@ impl Git {
                     "`{}` is one name with another path of the tree on this file system",
                     file.path
                 ))
-                .stating("a file system may take two spellings of one letter for one, as macOS's do, so the package's author renames one of the two")
+                .stating("a file system may take two names for one by a rule of its own, so the package's author renames one of the two")
         };
 
         self.blobs(files, (), |(), file, _, blob| {
@@ -715,7 +726,7 @@ struct Clash<'f> {
     places: [&'f str; 2],
 }
 
-/// The first two of `files` that clash: a place of one, itself or a directory over it, and a place of the other are one once case is folded, where they are spelled apart or are not both directories. Asked of the names alone, so the answer is one on every machine, whatever its file system would have made of them.
+/// The first two of `files` that clash: a place of one, itself or a directory over it, and a place of the other are one once [`folded`], where they are spelled apart or are not both directories. Asked of the names alone, so the answer is one on every machine, whatever its file system would have made of them.
 fn clashing(files: &[Committed]) -> Option<Clash<'_>> {
     let mut held = BTreeMap::<String, (&str, bool, &str)>::new();
 
@@ -749,8 +760,13 @@ fn places(path: &str) -> impl Iterator<Item = (&str, bool)> {
         .chain([(path, false)])
 }
 
-/// `place` once case is folded.
+/// `place` as every spelling of it that a file system may take for it is: its case folded and each letter spelled one way, as Unicode matches two texts by their canonical decompositions whatever their case. It is decomposed before case is folded, since U+0345 is a mark to put in its order and folds to a letter, and after, since what a letter folds to may decompose.
 fn folded(place: &str) -> String {
+    canonical_decomposition(&case_folded(&canonical_decomposition(place)))
+}
+
+/// `place` once case is folded.
+fn case_folded(place: &str) -> String {
     place.chars().flat_map(case_folding).collect()
 }
 

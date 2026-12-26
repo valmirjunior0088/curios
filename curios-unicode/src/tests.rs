@@ -8,6 +8,23 @@ fn spelled(scalars: &[u32]) -> String {
         .collect()
 }
 
+/// The columns of a case are its source and its NFC, NFD, NFKC and NFKD forms: the third is the canonical decomposition of each of the first three, and the last of the last two.
+#[test]
+fn every_conformance_case_decomposes_into_the_form_it_states() {
+    let cases = normalization_cases();
+    assert!(!cases.is_empty());
+    for case in &cases {
+        let columns = case.each_ref().map(|scalars| spelled(scalars));
+        for (place, form) in [(0, 2), (1, 2), (2, 2), (3, 4), (4, 4)] {
+            assert_eq!(
+                canonical_decomposition(&columns[place]),
+                columns[form],
+                "column {place} of {columns:?}"
+            );
+        }
+    }
+}
+
 #[test]
 fn every_conformance_case_segments_into_the_clusters_it_states() {
     let cases = grapheme_break_cases();

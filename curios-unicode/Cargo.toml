@@ -3,7 +3,7 @@ name = "curios-unicode"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "The Unicode Character Database the toolchain pins: each scalar's properties, the extended grapheme clusters of text, and the same tables packed for /sys"
+description = "The Unicode Character Database the toolchain pins: each scalar's properties, the extended grapheme clusters and the canonical decomposition of text, and the same tables packed for /sys"
 
 [lints]
 workspace = true

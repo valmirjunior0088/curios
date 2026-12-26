@@ -887,6 +887,17 @@ fn two_paths_that_clash_are_refused_naming_both() {
             ["\u{c9}t\u{e9}", "\u{e9}t\u{e9}"],
             "`\u{c9}t\u{e9}` and `\u{e9}t\u{e9}` are one name",
         ),
+        // `é` as an `e` with an accent after it: beside `É` as one scalar, which is one with it by both rules at once and by neither alone, and beside `é` as one scalar, which prints as it does.
+        (
+            [file("e\u{301}t"), file("\u{c9}t")],
+            ["e\u{301}t", "\u{c9}t"],
+            "the first is written `e\\u{301}t`, and the second `\\u{c9}t`",
+        ),
+        (
+            [directory("e\u{301}"), directory("\u{e9}")],
+            ["e\u{301}/x", "\u{e9}/x"],
+            "`e\u{301}` and `\u{e9}` are one name in two spellings",
+        ),
         ([file("a"), file("a")], ["a", "a"], "`a` names two entries"),
         (
             [file("a"), directory("a")],

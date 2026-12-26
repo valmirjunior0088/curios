@@ -1,6 +1,6 @@
 # curios-unicode
 
-The Unicode Character Database the toolchain pins, read once. The build script reads the files of one version of the database, which a step keeps beside this crate at the digest the task files pin, and writes the runs of scalars each property gives a class; the crate answers a scalar's properties from them, segments text into extended grapheme clusters by them, and hands the same tables on packed for `/sys`. What the compiler reads of a character and what a Curios program reads of it are therefore one table.
+The Unicode Character Database the toolchain pins, read once. The build script reads the files of one version of the database, which a step keeps beside this crate at the digest the task files pin, and writes the runs of scalars each property gives a class; the crate answers a scalar's properties from them, segments text into extended grapheme clusters and puts it in its canonical decomposition by them, and hands the same tables on packed for `/sys`. What the compiler reads of a character and what a Curios program reads of it are therefore one table.
 
 ## Design
 
@@ -28,7 +28,7 @@ The Unicode Character Database the toolchain pins, read once. The build script r
 
 ### A decomposition is packed whole, as entries naming a run of a table of scalars
 
-**Decision.** The canonical and the compatibility decompositions are read off field 5 of `UnicodeData.txt` and written fully decomposed, each scalar as every scalar it ends at once nothing it becomes decomposes again; the compatibility decomposition holds only the scalars whose decomposition under every mapping differs from the canonical one. `/sys` carries each as two tables: entries of seven bytes, a scalar and the place its scalars start in the second table and how many there are, and the scalars, three bytes each. The canonical combining classes are a property's runs, its code the class, and the primary composites, each pair a canonical decomposition of two scalars names but one `DerivedNormalizationProps.txt` marks `Full_Composition_Exclusion`, are records of nine bytes in the order of their pairs. The Hangul syllables decompose and compose by arithmetic, which `/std/Str`'s normalization does.
+**Decision.** The canonical and the compatibility decompositions are read off field 5 of `UnicodeData.txt` and written fully decomposed, each scalar as every scalar it ends at once nothing it becomes decomposes again; the compatibility decomposition holds only the scalars whose decomposition under every mapping differs from the canonical one. `/sys` carries each as two tables: entries of seven bytes, a scalar and the place its scalars start in the second table and how many there are, and the scalars, three bytes each. The canonical combining classes are a property's runs, its code the class, and the primary composites, each pair a canonical decomposition of two scalars names but one `DerivedNormalizationProps.txt` marks `Full_Composition_Exclusion`, are records of nine bytes in the order of their pairs. The Hangul syllables decompose and compose by arithmetic, which `/std/Str`'s normalization does, and this crate's canonical decomposition.
 
 **Rationale.** A compatibility decomposition runs to eighteen scalars, past the three a mapping's record holds, and a decomposed scalar rarely sits a constant distance from its neighbours', so a record's run buys nothing here; written whole, a lookup is one search and no recursion, and `/std` holds by reduction when it is built that every scalar of the second table is a scalar value and every entry names places the table holds, so each character a lookup builds carries its proof.
 
@@ -36,6 +36,6 @@ The Unicode Character Database the toolchain pins, read once. The build script r
 
 ### The pieces are neutral
 
-**Decision.** The crate answers what the database and UAX #29 say: each property of a scalar, and the boundaries of extended grapheme clusters. How many columns a cluster takes on a terminal is a choice over those properties, and each consumer makes its own: `curios-common`'s caret, and `/std/Tui`.
+**Decision.** The crate answers what the database, UAX #29 and UAX #15 say: each property of a scalar, the boundaries of extended grapheme clusters, and the canonical decomposition of a text. How many columns a cluster takes on a terminal is a choice over those properties, and each consumer makes its own: `curios-common`'s caret, and `/std/Tui`.
 
 **Rationale.** Terminals disagree on widths, so a width is a policy, and a shared crate offering one would make every consumer's choice its own.

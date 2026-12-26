@@ -2,9 +2,10 @@
 
 use {
     crate::{
-        ALPHABETIC, CONTROL, DEFAULT_IGNORABLE, EAST_ASIAN_WIDTH, EAST_ASIAN_WIDTH_MISSING,
-        EMOJI_PRESENTATION, EXTENDED_PICTOGRAPHIC, FOLD, GRAPHEME_BREAK, GRAPHEME_BREAK_MISSING,
-        INDIC_CONJUNCT_BREAK, INDIC_CONJUNCT_BREAK_MISSING, NUMERIC, WHITE_SPACE,
+        ALPHABETIC, COMBINING_CLASS, CONTROL, DEFAULT_IGNORABLE, EAST_ASIAN_WIDTH,
+        EAST_ASIAN_WIDTH_MISSING, EMOJI_PRESENTATION, EXTENDED_PICTOGRAPHIC, FOLD, GRAPHEME_BREAK,
+        GRAPHEME_BREAK_MISSING, INDIC_CONJUNCT_BREAK, INDIC_CONJUNCT_BREAK_MISSING, NUMERIC,
+        WHITE_SPACE,
     },
     std::cmp::Ordering,
 };
@@ -174,6 +175,11 @@ pub fn is_numeric(scalar: char) -> bool {
 /// Whether `scalar` is a control character: of the general category `Cc`.
 pub fn is_control(scalar: char) -> bool {
     held(CONTROL, scalar)
+}
+
+/// `scalar`'s `Canonical_Combining_Class`, `0` a starter's.
+pub fn combining_class(scalar: char) -> u8 {
+    class_of(COMBINING_CLASS, 0, scalar)
 }
 
 /// The scalars `scalar` folds to, its full `Case_Folding`: `scalar` itself where it has none. Two texts apart in case alone fold to one.
