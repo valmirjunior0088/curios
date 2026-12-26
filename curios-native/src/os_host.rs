@@ -741,7 +741,7 @@ pub struct OsHost {
     args: Vec<Vec<u8>>,
     /// The standard streams the program reads and writes: the process's, or three its caller handed it.
     streams: Streams,
-    /// The pipe the replies it holds for later wake it through, opened by the first `later` that files one, so a program that never waits on a reply holds none; or what the system refused it with.
+    /// The pipe the replies it holds for later wake it through, opened by the first `later` that files one, so a program that never waits on a reply holds none; or what the system refused it with. One wait reads it at a time, as a run makes one: a second on another thread would read the byte that was to wake the first.
     wake: OnceLock<Result<WakePipe, rustix::io::Errno>>,
     /// Every terminal `tty_take` took and nothing has given back, so `tty_give` and [`Drop`] undo exactly what the program set and restore what it found. Host state with an exit obligation: a terminal left raw, or on the alternate screen, outlives the process that switched it.
     taken: Arc<Mutex<Vec<Taken>>>,
@@ -2662,6 +2662,10 @@ where
 {
     loop {
         let before = held.len();
+        // `rustls` takes plaintext while its handshake is under way and keeps it until a later call ends that, so none is handed to it before then: what it kept would be told as sent, and lost where the program closes.
+        if !held.is_empty() {
+            handshaken(conn, socket)?;
+        }
         while !held.is_empty() {
             let (front, _) = held.as_slices();
             match Stream::new(&mut *conn, &mut socket).write(front) {
@@ -2684,6 +2688,27 @@ where
             return Err(Failure::WouldBlock);
         }
     }
+}
+
+/// Run a TLS stream's handshake as far as its socket carries it: `WouldBlock` while it is under way, which a watch of the stream wakes for, and `TlsError` where the peer ended inside it, as a read there answers.
+///
+/// `rustls` answers `Ok` for part of a handshake as well as for the whole, so it is asked until it says the handshake is over or the socket has nothing more.
+fn handshaken<Data>(conn: &mut ConnectionCommon<Data>, mut socket: &Socket) -> Result<(), Failure> {
+    while conn.is_handshaking() {
+        match conn.complete_io(&mut socket) {
+            Ok((0, 0)) => return Err(Failure::TlsError),
+            Ok(_) => {}
+            Err(error) => {
+                return Err(match error.kind() {
+                    std::io::ErrorKind::WouldBlock => Failure::WouldBlock,
+                    std::io::ErrorKind::UnexpectedEof => Failure::TlsError,
+                    _ => tls_failure(error),
+                });
+            }
+        }
+    }
+
+    Ok(())
 }
 
 /// Push a TLS stream's pending records to its socket until `rustls` holds none: `WouldBlock` when the socket takes no more, which a watch finds writable once it can, and a failure as [`tls_failure`] maps it.

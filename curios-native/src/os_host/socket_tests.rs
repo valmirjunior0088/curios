@@ -162,6 +162,34 @@ fn a_tls_upgrade_is_driven_by_the_reads_and_writes_that_follow() {
     host.handle_close(listener);
 }
 
+/// A TLS write is held until the handshake is over, however much of it has come: a peer's record begun and not ended leaves the write waiting, never told as sent.
+#[test]
+fn a_tls_write_is_held_until_the_handshake_is_over() {
+    let host = OsHost::with_args(vec![]);
+    let (listener, client, server) = loopback_pair(&host);
+
+    assert_eq!(
+        host.tls_start(client.clone(), Box::from(*b"localhost")),
+        Ok(())
+    );
+    assert_eq!(
+        host.handle_write(client.clone(), Box::from(*b"x")),
+        Err(Failure::WouldBlock)
+    );
+
+    // Four of the five bytes a record's header is.
+    assert_eq!(
+        host.handle_write(server.clone(), Box::from([0x16, 0x03, 0x03, 0x00])),
+        Ok(())
+    );
+    assert!(awaited(&host, &client, true, false));
+    assert_eq!(host.handle_flush(client.clone()), Err(Failure::WouldBlock));
+
+    host.handle_close(server);
+    host.handle_close(client);
+    host.handle_close(listener);
+}
+
 /// A TLS stream whose peer ends its side with no closure alert has been cut, not ended: its read reports `TlsError` where a plain socket's reads the end of the stream, so what arrived is not taken for the whole of it. The peer here ends its sending half before the handshake has begun, which `rustls` reports as it does an end after it.
 #[test]
 fn a_tls_stream_ended_without_its_alert_reads_as_a_failure() {
