@@ -106,6 +106,44 @@ let _the_order_of_bytes_reads_past_a_shared_prefix(
 ) -> Eq()(Bytes/ord(0x[..p, ..a], 0x[..p, ..b]), Bytes/ord(a, b)) =>
     Bytes/ord/past(p, a, b);
 
+-- The encoding of a number a byte at a time, as `Bytes/of_nat` is stated.
+let a_byte_at_a_time(n: Nat) -> Bytes =>
+    match n == 0
+    | true => 0x[]
+    | false => 0x[Byte/low(n), ..a_byte_at_a_time(n / 256)]
+    end;
+
+-- A number is written alike whichever way it is written: below and at each power of 256 and past it, about the eight bytes that are written one at a time and about each width a longer number is halved at from there, and at widths that are no power of two.
+test a_number_is_written_alike_whichever_way_it_is_written =>
+    let about = (k: Nat) => [Nat/pow(256, k) - 1, Nat/pow(256, k), Nat/pow(256, k) + 0x0123];
+    let numbers =
+        List/flatten(
+            List/map(
+                [0, 1, 2, 7, 8, 9, 10, 11, 12, 13, 15, 16, 17, 23, 24, 25, 39, 40, 41, 72, 100],
+                about));
+    Test/equal(List/map(numbers, Bytes/of_nat), List/map(numbers, a_byte_at_a_time));
+
+-- A number of a million bits is written in about its length: a byte at a time it is written again at each of its 125 001 bytes.
+test a_long_number_is_written_in_halves =>
+    let written = Bytes/of_nat(Nat/shl(1, 1000000));
+    Test/equal(
+        (Bytes/length(written), Bytes/try_get(written, 0), Bytes/try_get(written, 125000)),
+        (125001, Option/some(0x00), Option/some(0x01)));
+
+-- The encoding of a positive number opens with its low byte by the definition.
+let _an_encoding_opens_with_the_low_byte(
+    k: Nat,
+) -> Eq()(Bytes/try_get(Bytes/of_nat(k + 1), 0), Option/some(Byte/low(k + 1))) =>
+    Eq/refl();
+
+-- Two numbers of one encoding are one, by the encoding's injection.
+let _two_numbers_of_one_encoding_are_one(
+    a: Nat,
+    b: Nat,
+    same: Eq()(Bytes/of_nat(a), Bytes/of_nat(b)),
+) -> Eq()(a, b) =>
+    Bytes/of_nat_inj(a, b, same);
+
 -- A run of bytes read as a number: bounded by its width, and injective at one width.
 let _a_run_denotes_a_number_below_its_width(
     b: Bytes,

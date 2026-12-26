@@ -47,6 +47,7 @@ pub mod Sized
 pub use Sized/{let Sized}
 
 use /std/{List, Nat, Byte, Bool, Option, Eq, Str, Show, Spell, Fmt, Hash, prove}
+use /std/internal/low_bytes/{digits, down, down_at_most, halved, halved_walks, start}
 use /std/ops/{Eql}
 use /std/Bool/{True, False, Holds}
 
@@ -61,12 +62,62 @@ pub let try_get(b: Bytes, i: Nat) -> Option(Byte) =>
     | false => Option/none()
     end;
 
--- A direct cons, which is the shape `0x[h, ..t]` builds and the shape `to_nat` folds back, so taking one apart is the eliminator's own seam rather than the window at the far one a big-endian snoc would need.
---- The minimal encoding of `n`, least-significant byte first as the carrier reads: empty for zero, no trailing zero otherwise, so distinct numbers encode distinctly.
-pub let of_nat(n: Nat) -> Bytes =>
+-- The encoding a byte at a time, which the laws read: [`of_nat`] is this, however it is written. A direct cons, which is the shape `0x[h, ..t]` builds and the shape `to_nat` folds back, so taking one apart is the eliminator's own seam rather than the window at the far one a big-endian snoc would need.
+let walk(n: Nat) -> Bytes =>
     match n == 0
     | true => 0x[]
-    | false => 0x[Byte/low(n), ..of_nat(n / 256)]
+    | false => 0x[Byte/low(n), ..walk(n / 256)]
+    end;
+
+-- [`walk`], which writes what is left of the number again at each byte, and so by halves once it has written `k`. A step asks how many are left to it and never how long the number is, so a short number pays for its own bytes alone.
+let from(n: Nat, k: Nat) -> Bytes =>
+    match n == 0
+    | true => 0x[]
+    | false =>
+        match k
+        | 0 => halved(true, (m, _) => walk(m), n, 0, start(n))
+        | j + 1 => 0x[Byte/low(n), ..from(n / 256, j)]
+        end
+    end;
+
+--- The minimal encoding of `n`, least-significant byte first as the carrier reads: empty for zero, no trailing zero otherwise, so distinct numbers encode distinctly.
+pub let of_nat(n: Nat) -> Bytes =>
+    from(n, 8);
+
+-- A number that reaches past its low `w` bytes has them written first, whatever is written of the rest.
+let walked(
+    n: Nat,
+    w: Nat,
+    reaches: Holds(0 < down(n, w)),
+) -> Eq()(walk(n), 0x[..digits(true, n, w), ..walk(down(n, w))]) =>
+    match w
+    | 0 => Eq/refl()
+    | v + 1 =>
+        let inner: Holds(0 < down(n / 256, v)) = reaches;
+        let _ = down_at_most(n / 256, v);
+        let _ = Nat/DivMod/of(n, 256);
+        match n == 0
+        | true => match prove(@False) end
+        | false => Eq/cong((z: Bytes) => 0x[Byte/low(n), ..z], walked(n / 256, v, inner))
+        end
+    end;
+
+-- However it is written, an encoding is what the walk writes.
+let as_walked(n: Nat, k: Nat) -> Eq()(from(n, k), walk(n)) =>
+    match n == 0
+    | true => Eq/refl()
+    | false =>
+        match k
+        | 0 =>
+            halved_walks(
+                true,
+                (m, _) => walk(m),
+                (m, _, w, reaches) => walked(m, w, reaches),
+                n,
+                0,
+                start(n))
+        | j + 1 => Eq/cong((z: Bytes) => 0x[Byte/low(n), ..z], as_walked(n / 256, j))
+        end
     end;
 
 -- A cons has no length of zero: the comparison that decides the two lengths refutes the equation.
@@ -105,7 +156,7 @@ pub let to_nat_inj(
         end
     end;
 
--- The recursion `of_nat` performs terminates, which is what lets injectivity recurse the same way.
+-- The recursion [`walk`] performs terminates, which is what lets injectivity recurse the same way.
 let high_below(n: Nat, positive: Holds(0 < n)) -> Holds(n / 256 < n) =>
     let _ = Nat/DivMod/of(n, 256);
     prove();
@@ -165,26 +216,26 @@ let no_empty(k: Byte, p: Bytes, e: Eq()(0x[], 0x[k, ..p])) -> False =>
     Eq/subst((m) => Holds(0 == m), Eq/cong(length, e), True/qed());
 
 -- An encoding of zero is the encoding of zero alone: any other is a cons, and an empty encoding is none.
-let encodes_zero_alone(d: Nat, e: Eq()(of_nat(0), of_nat(d))) -> Eq()(0, d) =>
+let encodes_zero_alone(d: Nat, e: Eq()(walk(0), walk(d))) -> Eq()(0, d) =>
     match d
     | 0 => Eq/refl()
     | dp + 1 =>
-        match no_empty(Byte/low(dp + 1), of_nat((dp + 1) / 256), e) end
+        match no_empty(Byte/low(dp + 1), walk((dp + 1) / 256), e) end
     end;
 
 -- The high parts of two positive numbers whose encodings are one encode alike: the rests past the first bytes, by the cons's injection of its tail.
 let highs_encode_alike(
     x: Nat,
     y: Nat,
-    e: Eq()(of_nat(x + 1), of_nat(y + 1)),
-) -> Eq()(of_nat((x + 1) / 256), of_nat((y + 1) / 256)) =>
+    e: Eq()(walk(x + 1), walk(y + 1)),
+) -> Eq()(walk((x + 1) / 256), walk((y + 1) / 256)) =>
     cons_inj_tail(e);
 
 -- The low digits of two positive numbers whose encodings are one agree: the first bytes are one, by the cons's injection of its head, and a byte read back is the digit it was made from.
 let digits_agree(
     x: Nat,
     y: Nat,
-    e: Eq()(of_nat(x + 1), of_nat(y + 1)),
+    e: Eq()(walk(x + 1), walk(y + 1)),
 ) -> Eq()((x + 1) % 256, (y + 1) % 256) =>
     Eq/cong(Byte/to_nat, cons_inj_head(e));
 
@@ -200,11 +251,10 @@ let rejoined(
     prove();
 
 -- Course-of-values induction, because the recursion divides rather than decrements. Each step takes the encodings apart at their first bytes: zero against anything is `encodes_zero_alone`'s, and two positive numbers rejoin their high parts, alike by the induction hypothesis, with their low digits.
---- Distinct numbers encode distinctly.
-pub let of_nat_inj(a: Nat, b: Nat, same: Eq()(of_nat(a), of_nat(b))) -> Eq()(a, b) =>
+let walk_inj(a: Nat, b: Nat, same: Eq()(walk(a), walk(b))) -> Eq()(a, b) =>
     Nat/descend(
         (m: Nat) => m,
-        (m) => (d: Nat, e: Eq()(of_nat(m), of_nat(d))) -> Eq()(m, d),
+        (m) => (d: Nat, e: Eq()(walk(m), walk(d))) -> Eq()(m, d),
         (n, ih) =>
             (d, e) =>
                 match n
@@ -225,6 +275,10 @@ pub let of_nat_inj(a: Nat, b: Nat, same: Eq()(of_nat(a), of_nat(b))) -> Eq()(a, 
         a)(
         b,
         same);
+
+--- Distinct numbers encode distinctly.
+pub let of_nat_inj(a: Nat, b: Nat, same: Eq()(of_nat(a), of_nat(b))) -> Eq()(a, b) =>
+    walk_inj(a, b, Eq/trans(Eq/sym(as_walked(a, 8)), Eq/trans(same, as_walked(b, 8))));
 
 --- `b` without `prefix` at its front, or `none` when it does not begin with it.
 pub let strip_prefix(b: Bytes, prefix: Bytes) -> Option(Bytes) =>

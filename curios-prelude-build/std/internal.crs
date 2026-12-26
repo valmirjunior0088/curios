@@ -9,6 +9,9 @@ pub use Status/{let Status}
 --- The digits of a numeral a rounding reads.
 pub mod digits
 
+--- A number's low bytes, the lowest first or last, a byte at a time, which is what a law reads, and by halves, which is how a long number is written.
+pub mod low_bytes
+
 use /std/{Bytes, Str, List, Option, Io, Path, Proc, Show, rand}
 use /std/Io/{Latch, Try}
 
