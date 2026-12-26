@@ -1061,6 +1061,33 @@ fn a_dependency_not_fetched_is_told_with_the_command_that_fetches_it() {
     assert!(output.status.success());
 }
 
+/// An open document that does not parse is answered no edit: its check has said the syntax error, and a client shows a request that fails as a notification, which one that formats on save would raise at every save of a half-written file.
+#[test]
+fn an_open_document_that_does_not_parse_is_answered_no_edit() {
+    let root = temporary("format-half-written");
+    fs::create_dir_all(&root).unwrap();
+    write(&root, "scratch.crs", "/std/print(\"\")\n");
+    let uri = format!("file://{}", root.join("scratch.crs").display());
+
+    let mut editor = Editor::launch(&root);
+    editor.send(r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"capabilities":{}}}"#);
+    editor.receive();
+    editor.send(r#"{"jsonrpc":"2.0","method":"initialized","params":{}}"#);
+    editor.send(&fill!(r#"{"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":"${uri}","languageId":"curios","version":1,"text":"let x: = 1;\n/std/print(\"\")\n"}}}"#, uri));
+    let published = editor.receive();
+    assert!(
+        published.contains("publishDiagnostics") && published.contains("syntax error"),
+        "{published}"
+    );
+
+    editor.send(&fill!(r#"{"jsonrpc":"2.0","id":2,"method":"textDocument/formatting","params":{"textDocument":{"uri":"${uri}"},"options":{"tabSize":4,"insertSpaces":true}}}"#, uri));
+    let formatted = editor.response(2);
+    assert!(formatted.contains(r#""result":[]"#), "{formatted}");
+
+    let output = editor.finish();
+    assert!(output.status.success());
+}
+
 /// Formatting answers within the width the document's package states, as `curios format` reads it: the protocol carries no width, so the manifest is the one place an editor's format and the command line's agree on.
 #[test]
 fn formatting_answers_within_the_width_the_documents_package_states() {

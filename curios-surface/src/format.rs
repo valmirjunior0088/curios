@@ -253,6 +253,14 @@ impl Formatted {
         }
     }
 
+    /// Whether `source` reads as what it is `written` in. Where it does not, a failure of [`Formatted::from_source`] is the text's own syntax error, which whoever checks the text says as well; where it does, the failure is the formatter's.
+    pub fn reads(source: &Arc<Source>, written: WrittenIn) -> bool {
+        match written {
+            WrittenIn::CoreText => parse_core_for_format(source).is_ok(),
+            WrittenIn::Program => parse_for_format(source).is_ok(),
+        }
+    }
+
     /// [`Formatted::from_source`] for the file at `path`, written in what its name says ([`WrittenIn::of`]), which a refusal is about, beside the source it was made from, which a rewrite is held to. Writing a `Changed` result back is the caller's policy.
     pub fn from_path(
         path: &Path,

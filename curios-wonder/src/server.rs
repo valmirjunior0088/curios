@@ -672,11 +672,13 @@ impl Server {
         Ok(())
     }
 
-    /// `curios format`'s machinery over the document the editor holds at `uri`, or the file on disk where it holds none there: one edit replacing the whole text when the canonical form differs, none when it does not. A document that cannot be formatted — it does not parse, or the formatter refused its own output — is the request failing with the report's message and what it is about ([`refusal`]), since silently editing nothing would read as "already canonical".
+    /// `curios format`'s machinery over the document the editor holds at `uri`, or the file on disk where it holds none there: one edit replacing the whole text when the canonical form differs, none when it does not. A document that cannot be formatted is the request failing with the report's message and what it is about ([`refusal`]), since silently editing nothing would read as "already canonical".
+    ///
+    /// **An open document that does not parse is answered no edit.** Its check publishes the syntax error where it stands, and a client shows a request that fails as a notification over it, at every save where it formats on save.
     fn format(&self, uri: &Uri) -> Result<Vec<TextEdit>, String> {
-        let (path, source) = match self.documents.at(uri) {
+        let (path, source, open) = match self.documents.at(uri) {
             Some(Document { path, source, .. }) => {
-                (path.clone(), Source::held(path, source.text()))
+                (path.clone(), Source::held(path, source.text()), true)
             }
             None => {
                 let path = path_of(uri)
@@ -685,7 +687,7 @@ impl Server {
                     .read(&Overlay::default())
                     .map_err(|unread| refusal(&unread.report))?;
 
-                (path, source)
+                (path, source, false)
             }
         };
         // An editor states no width the protocol carries, so the document's format is its package's, as `curios format` reads it.
@@ -693,9 +695,13 @@ impl Server {
             .format_of_file(&path, self.manifest.as_deref(), self.cabinet.as_deref())
             .map_err(|report| refusal(&report))?;
 
-        match Formatted::from_source(&source, WrittenIn::of(&path), format, &SYNTAX)
-            .map_err(|report| refusal(&report))?
-        {
+        let written = WrittenIn::of(&path);
+        let formatted = match Formatted::from_source(&source, written, format, &SYNTAX) {
+            Err(_) if open && !Formatted::reads(&source, written) => return Ok(Vec::new()),
+            answered => answered.map_err(|report| refusal(&report))?,
+        };
+
+        match formatted {
             Formatted::Unchanged(_) => Ok(Vec::new()),
             Formatted::Changed(formatted) => Ok(vec![TextEdit {
                 range: Range {
