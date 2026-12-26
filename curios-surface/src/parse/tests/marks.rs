@@ -290,6 +290,10 @@ fn a_refused_form_names_its_rule() {
             "a `use` member is written `use _` here",
         ),
         (
+            "let f(n, use Show(n)) => n; f(1)",
+            "a `use` member is written `use _` here",
+        ),
+        (
             "(n, @Holds(0 < n)) => n",
             "after `@` a binder is read here, not a type",
         ),

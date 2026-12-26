@@ -76,7 +76,7 @@ pub fn at_every_admitted_format<T: Send>(check: impl Fn(Format) -> T + Sync) -> 
     })
 }
 
-/// Every `.crs` of the tree, by its path, with the text it holds.
+/// Every `.crs` of the tree, by its path, with the text it holds, in the order of the paths, so a test that reads some of them reads the same in every checkout.
 pub fn sources_of_the_tree() -> Vec<(PathBuf, String)> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
     let mut paths = Vec::new();
@@ -88,6 +88,7 @@ pub fn sources_of_the_tree() -> Vec<(PathBuf, String)> {
         root.display()
     );
 
+    paths.sort();
     paths
         .into_iter()
         .map(|path| {

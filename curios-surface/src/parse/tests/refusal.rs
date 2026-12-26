@@ -70,6 +70,11 @@ fn a_form_missing_its_part_is_refused_by_naming_the_part() {
             "let double(n : Nat) = n + n;\ndouble(1)",
             "a definition with parameters states its result",
         ),
+        // Its parameters are a definition's until an arrow says otherwise, so one a lambda refuses is not refused before it.
+        (
+            "let sorted(@K : Type, use Ord(K), keys : List(K))",
+            "a definition with parameters states its result",
+        ),
         // Written in parentheses, a parameter that is no pattern is refused as what it is, where it stands.
         (
             "let f = ((1)) => 1; f(1)",

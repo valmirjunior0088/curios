@@ -114,7 +114,6 @@ fn parse_local_lambda_signature<'a, D: Grammar>(
                 parse_literal(",")
             }))
             .and_drop(parse_literal(")"))
-            .flat_map(members)
             .and(
                 parse_literal("->")
                     .and_keep(parse_result_type::<D>)
@@ -122,6 +121,10 @@ fn parse_local_lambda_signature<'a, D: Grammar>(
                     .or(pure(None)),
             )
             .and_drop(parse_literal("=>"))
+            // Past the arrow this is the lambda reading, so a member it refuses is its own to report. Before it the text may yet be a definition's, whose members this one refuses.
+            .flat_map(|(params, output)| {
+                members(params).map(move |params| (params, output.clone()))
+            })
             .and(parse_body::<D>)
             .map(|((params, output), body)| LambdaSignature {
                 params,
