@@ -276,6 +276,28 @@ fn a_part_that_is_an_expression_keeps_the_name_an_arm_gives_it() {
     typecheck(&source("m + 2")).expect_err("the index is one past the payload");
 }
 
+/// What the arm of a second match answers may wait for a type settled past both, as a pair does at a type nothing states: it names the value's parts there as it does where nothing waits.
+#[test]
+fn a_second_match_answers_a_pair_whose_type_nothing_states() {
+    let source = r#"
+        use /std/{Nat, List, Str}
+
+        let number(n: Nat) -> Nat =>
+            let r = match n | 0 => (0, 0) | k + 1 => match n | 0 => (0, 0) | j + 1 => (j, k) end end;
+            r.0 + r.1;
+        let list(l: List(Nat)) -> Nat =>
+            let r = match l
+                | [] => (0, 0)
+                | [_, .._] => match l | [] => (0, 0) | [h, ..t] => (h, List/length(t)) end
+                end;
+            r.0 + r.1;
+
+        /std/print(Str/concat(Nat/to_str(number(4)), Str/concat(" ", Nat/to_str(list([5, 1, 1])))))
+        "#;
+
+    assert_eq!(run(source), b"6 7");
+}
+
 /// A second match on a value runs as the first one's arm does: it answers what the value holds, and a recursion on its names descends as one on the first match's does.
 #[test]
 fn a_value_matched_twice_is_taken_apart_once() {
