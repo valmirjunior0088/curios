@@ -93,7 +93,7 @@ fn the_self_application_girards_paradox_needs_is_refused_at_one_instance() {
     );
 
     let message = error(&source);
-    assert!(message.contains("strictly below itself"), "got: {message}");
+    assert!(message.contains(HELD), "got: {message}");
     assert!(message.contains("let omega(x: U"), "got: {message}");
 }
 
@@ -132,7 +132,7 @@ fn the_set_of_the_sets_that_are_not_members_of_themselves_is_refused() {
         "#,
     );
 
-    assert!(message.contains("strictly below itself"), "got: {message}");
+    assert!(message.contains(HELD), "got: {message}");
     assert!(
         message.contains("let R: V = V/set(Regular"),
         "got: {message}"
@@ -195,12 +195,19 @@ fn a_pair_of_a_proposition_and_its_proof_is_a_type() {
     assert_eq!(run(source), b"packed");
 }
 
+/// What every such refusal says of a type.
+const HELD: &str = "here a type would have to be one of the types it ranges over";
+
+/// What one through a local definition says to write, and one through a recursion's own call.
+const TO_THE_TOP: &str = "declare it at the top level, where each use has a `Type` of its own";
+const OUTSIDE: &str = "a call that needs another goes to a function declared outside the recursion";
+
 /// The local definition the programs below hold, as it stands in each.
 const LOCAL: &str = "            let id(@A: Type, x: A) -> A => x;";
 
 // **An honest program that reaches the refusal, and what the message owes it.** Two surface programs do: a *local* polymorphic definition applied to itself, and a recursive call at a level above its group's own. Neither is a paradox — the top-level twin of the first is admitted below, and stratification is what refuses them — so each is a program a user can write by accident and has no way to annotate out of, levels having no syntax.
 //
-// What these assert is therefore the *advice* rather than the refusal alone. A raw constraint such as `?u784+1 ≤ ?u784` gives a reader nothing to do, so the message carries the span the constraint came from, a level numbering local to the message, and the two facts that decide what to write instead. The raw metavariable id counts every level the unit has invented and moves with an edit anywhere, which is why the numbering exists and why a fixture may assert on it at all.
+// What these assert is therefore the *advice* rather than the refusal alone. A raw constraint such as `?u784+1 ≤ ?u784` gives a reader nothing to do, so the message names no level: it says what a type would have to be, stands at what its reader is to move, and says what to write instead.
 #[test]
 fn a_local_polymorphic_definition_applied_to_itself_is_refused_with_its_remedy() {
     let source = r#"
@@ -214,21 +221,22 @@ fn a_local_polymorphic_definition_applied_to_itself_is_refused_with_its_remedy()
         "#;
 
     let message = error(source);
+    assert!(message.contains(HELD), "{message}");
     assert!(
-        message.contains("this `Type` would need to be strictly below itself"),
+        message.contains("each written `Type` is its own, and holds no type built from itself"),
         "{message}"
     );
     assert!(
-        message.contains("required: `?u1+1 ≤ ?u1`"),
-        "the message numbers its levels within itself:\n{message}"
+        !message.contains("?u") && !message.contains("universe"),
+        "the message speaks of what its reader never wrote:\n{message}"
     );
     assert!(
-        message.contains("hoist a local one that is used at two levels"),
+        message.contains(TO_THE_TOP),
         "the message says what to write instead:\n{message}"
     );
     // The level on the cycle is the local definition's, and no call of a group's own member is on it: the group's remedy is no remedy here.
     assert!(
-        !message.contains("monomorphic in its own levels"),
+        !message.contains(OUTSIDE),
         "the message states only the remedy its cycle holds:\n{message}"
     );
     assert!(
@@ -237,7 +245,7 @@ fn a_local_polymorphic_definition_applied_to_itself_is_refused_with_its_remedy()
     );
 }
 
-// The level on the cycle is one the argument's type and the local definition were held at together, and only the local definition's is one a reader can hoist: the remedy is told of it whichever of the two the solver kept.
+// The level on the cycle is one the argument's type and the local definition were held at together, and only the local definition's is one a reader can move: the remedy is told of it whichever of the two the solver kept.
 #[test]
 fn a_local_definition_a_parameter_ties_to_itself_is_refused_with_its_remedy() {
     let source = r#"
@@ -253,13 +261,12 @@ fn a_local_definition_a_parameter_ties_to_itself_is_refused_with_its_remedy() {
 
     let message = error(source);
     assert!(
-        message.contains("hoist a local one that is used at two levels")
-            && message.contains(&caret_under(LOCAL, "Type", 0)),
+        message.contains(TO_THE_TOP) && message.contains(&caret_under(LOCAL, "Type", 0)),
         "the message says what to write instead, at the local definition:\n{message}"
     );
 }
 
-// The levels the conflict was raised over are the call's own, which no source wrote, and are one through the local definition's level alone: hoisting it is what ends the conflict, and the remedy is told of it.
+// The levels the conflict was raised over are the call's own, which no source wrote, and are one through the local definition's level alone: moving it is what ends the conflict, and the remedy is told of it.
 #[test]
 fn a_local_definition_that_makes_two_levels_one_is_refused_with_its_remedy() {
     let message = error(&fill!(
@@ -279,15 +286,51 @@ ${LOCAL}
     ));
 
     assert!(
-        message.contains("hoist a local one that is used at two levels")
-            && message.contains(&caret_under(LOCAL, "Type", 0)),
+        message.contains(TO_THE_TOP) && message.contains(&caret_under(LOCAL, "Type", 0)),
         "the message says what to write instead, at the local definition:\n{message}"
     );
 }
 
-// A local definition whose level only equals the one on the cycle is not told to be hoisted, which would leave the conflict standing: `g` is what is applied to itself, and `id` shares a list with it, on either side.
+// Two parameters are one through a local definition that shares a list with each, and the call that hands the one to the other is where that cannot be. The report stands at the definition, which is what its reader moves, and holds the call's argument as a place of its own: said as a line of the report, the slot would read as the definition's.
+#[test]
+fn a_local_definition_that_makes_two_parameters_one_is_refused_with_its_remedy() {
+    const ASKED: &str = "            let _both = h(k);";
+    let message = error(&fill!(
+        r#"
+        use /std/{Nat}
+
+        let used(h: (@A: Type, x: A) -> A, k: (@A: Type, x: A) -> A) -> Nat =>
+${LOCAL}
+            let _one = [h, id];
+            let _two = [k, id];
+${ASKED}
+            0;
+
+        /std/print(Nat/to_str(used((x) => x, (x) => x)))
+        "#,
+        LOCAL,
+        ASKED
+    ));
+
+    assert!(
+        message.contains(TO_THE_TOP) && message.contains(&caret_under(LOCAL, "Type", 0)),
+        "the message says what to write instead, at the local definition:\n{message}"
+    );
+    assert!(
+        message.contains("asked for here, checked as `x`, the 1st argument of `h`")
+            && message.contains(&caret_under(
+                ASKED,
+                "k",
+                ASKED.find("(k").expect("the call")
+            )),
+        "the call's argument is a place of its own:\n{message}"
+    );
+}
+
+// A local definition whose level only equals the one on the cycle is not told to be moved, which would leave the conflict standing: `g` is what is applied to itself, and `id` shares a list with it, on either side.
 #[test]
 fn a_conflict_beside_a_local_definition_states_no_remedy_of_it() {
+    const ASKED: &str = "            let k = g(g);";
     for held in ["g, id", "id, g"] {
         let message = error(&fill!(
             r#"
@@ -296,22 +339,30 @@ fn a_conflict_beside_a_local_definition_states_no_remedy_of_it() {
         let used(g: (@A: Type, x: A) -> A) -> Nat =>
 ${LOCAL}
             let both: List((@A: Type, x: A) -> A) = [${held}];
-            let k = g(g);
+${ASKED}
             List/length(both);
 
         /std/print(Nat/to_str(used((x) => x)))
         "#,
             LOCAL,
-            held
+            held,
+            ASKED
         ));
 
+        assert!(message.contains(HELD), "{held}: {message}");
         assert!(
-            message.contains("this `Type` would need to be strictly below itself"),
-            "{held}: {message}"
-        );
-        assert!(
-            !message.contains("hoist a local one") && !message.contains(LOCAL.trim()),
+            !message.contains(TO_THE_TOP) && !message.contains(LOCAL.trim()),
             "the report speaks of a definition its cycle does not hold, `[{held}]`:\n{message}"
+        );
+        // The call hands `g` to itself through an `@A` nobody wrote, and is where the conflict is told.
+        assert!(
+            message.contains("checked as `x`, the 1st argument of `g`")
+                && message.contains(&caret_under(
+                    ASKED,
+                    "g",
+                    ASKED.find("(g").expect("the call")
+                )),
+            "the report stands at the argument, `[{held}]`:\n{message}"
         );
     }
 }
@@ -344,18 +395,16 @@ fn a_recursive_call_a_level_above_its_group_is_refused_with_its_remedy() {
         "#;
 
     let message = error(source);
+    assert!(message.contains(HELD), "{message}");
     assert!(
-        message.contains("this `Type` would need to be strictly below itself"),
-        "{message}"
-    );
-    assert!(
-        message.contains("monomorphic in its own levels"),
-        "the message names the group rule:\n{message}"
+        message.contains("a recursion has one `Type` for all its calls to itself")
+            && message.contains(OUTSIDE),
+        "the message names the group rule and what to write instead:\n{message}"
     );
     // The call on the cycle is the member's own, by the slot it fills; no local definition's level is on it.
     assert!(
         message.contains("checked as `A`, the 1st `@` argument of `depth`")
-            && !message.contains("hoist a local one"),
+            && !message.contains(TO_THE_TOP),
         "the message names the slot and states only its own remedy:\n{message}"
     );
 }
@@ -418,12 +467,9 @@ fn a_conflict_a_schemes_bound_closes_names_the_declaration_instantiated() {
     );
 
     let message = error(&source);
+    assert!(message.contains(HELD), "{message}");
     assert!(
-        message.contains("this `Type` would need to be strictly below itself"),
-        "{message}"
-    );
-    assert!(
-        message.contains("required by the bounds `lt` sets on the levels it is used at"),
+        message.contains("asked for by how `lt` is declared, at the types it is used at here"),
         "the message names whose bound the cycle runs through:\n{message}"
     );
     assert!(
@@ -449,7 +495,7 @@ fn a_conflict_two_uses_close_alone_stands_at_one_and_notes_the_other() {
 
     let message = error(&source);
     assert!(
-        message.contains("required by the bounds `lt` sets on the levels it is used at"),
+        message.contains("asked for by how `lt` is declared, at the types it is used at here"),
         "{message}"
     );
     let first = caret_under(BAD, "lt", 0);
@@ -489,9 +535,32 @@ fn a_conflict_an_argument_closes_names_the_parameter_it_was_checked_as() {
         "the report stands at the argument:\n{message}"
     );
     assert!(
-        !message.contains("hoist a local one")
-            && !message.contains("monomorphic in its own levels"),
+        !message.contains(TO_THE_TOP) && !message.contains(OUTSIDE),
         "the message states no remedy its cycle does not hold:\n{message}"
+    );
+}
+
+// A conflict that runs through propositions alone is told of them: `A` ranges over every proposition a `Prop` holds, and would be one of those.
+#[test]
+fn a_conflict_among_propositions_is_told_of_a_proposition() {
+    let message = error(
+        r#"
+        let A: Prop = (P: Prop) -> (P) -> P;
+        let delta(x: A) -> A => x(A)(x);
+
+        /std/print("no")
+        "#,
+    );
+
+    assert!(
+        message.contains("proposition held in itself")
+            && message.contains(
+                "here a proposition would have to be one of the propositions it ranges over"
+            )
+            && message.contains(
+                "each written `Prop` is its own, and holds no proposition built from itself"
+            ),
+        "{message}"
     );
 }
 

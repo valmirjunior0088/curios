@@ -335,19 +335,14 @@ impl<'s> Context<'s> {
 /// `error`, refused where the levels of the declarations `owned` settle, as its reader is told it: a conflict whose cycle holds a slot calling one of `owned` is one that declaration's own calls make, a group being monomorphic in its own levels.
 fn universe_conflict(error: UniverseError, owned: &BTreeSet<Global>) -> Error {
     match error {
-        UniverseError::Inconsistency { lower, upper, path } => {
+        UniverseError::Inconsistency { path, .. } => {
             let recursive = held_at(&path).iter().any(|site| {
                 matches!(
                     site.callee,
                     CalleeId::Function(Mention::Declaration(name)) if owned.contains(&name)
                 )
             });
-            Error::UniverseInconsistency {
-                lower,
-                upper,
-                path,
-                recursive,
-            }
+            Error::UniverseInconsistency { path, recursive }
         }
         error => Error::from(error),
     }

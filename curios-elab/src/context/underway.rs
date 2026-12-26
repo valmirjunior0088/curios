@@ -9,7 +9,9 @@ use {
     },
     crate::{Helping, Resolved, SettledPlace, Traces},
     curios_common::Qualifier,
-    curios_core::{Declarations, Definitions, Extent, Free, Global, RecGroup, Sharing},
+    curios_core::{
+        ArgumentSite, Declarations, Definitions, Extent, Free, Global, RecGroup, Sharing,
+    },
     curios_surface::{Imports, Lint, Minted},
     std::{collections::BTreeSet, fmt, rc::Rc},
 };
@@ -97,6 +99,8 @@ pub struct Underway<'s> {
     pub performed: bool,
     /// What each auto-lift site named as written, under the extent its `lift` wrapper took — see [`EmbeddingSite`]. One entry per such site the unit elaborates, read only where a missing embedding is reported, so a scan serves.
     pub embedding_sites: Vec<(Extent, EmbeddingSite)>,
+    /// The term a comparison was asked for that offered the solution being checked, and the slot of the callee it fills, where it is one ([`Context::solving_for`](super::Context::solving_for)). `None` outside the check of a solution.
+    pub solving_for: Option<(Extent, Option<ArgumentSite>)>,
     /// The members of the group being elaborated, each beside the local its group names it by while it elaborates ([`Context::within_group`](super::Context::within_group)). Empty outside one.
     pub group: Vec<(Global, Free)>,
     /// The group being elaborated as it closed, where it does not descend ([`crate::Settling`]): what a read through a member names the circuit of ([`crate::Error::MemberNotKnownToTerminate`]). `None` outside a group and for one that descends or is not settled yet.
@@ -136,6 +140,7 @@ impl Default for Underway<'_> {
             declaration: None,
             performed: false,
             embedding_sites: Vec::new(),
+            solving_for: None,
             group: Vec::new(),
             withheld_group: None,
             imports: Imports::default(),

@@ -15,8 +15,8 @@ use {
     },
     curios_core::{
         ArgumentSite, Atom, Build, CalleeId, DefinitionKind, Definitions, Exhaustion, Extent, Free,
-        Global, Item, Level, Lexicon, Mention, Places, Polarity, ReduceError, Shaped, Subterm,
-        Term, UniverseConstraintOrigin, UniverseError, Unresolved, WitnessKey, WitnessRole,
+        Global, Item, Lexicon, Mention, Places, Polarity, ReduceError, Shaped, Subterm, Term,
+        UniverseConstraintOrigin, UniverseError, Unresolved, WitnessKey, WitnessRole,
         through_a_local_definition,
     },
     curios_surface::{
@@ -1371,8 +1371,6 @@ macro_rules! parts {
             // A pending report holds nothing yet: it is built before any walk reads it ([`Error::shown`]).
             Self::Pending(_)
             | Self::UniverseInconsistency {
-                lower: _,
-                upper: _,
                 path: _,
                 recursive: _,
             }
@@ -1557,9 +1555,8 @@ pub enum Error {
         /// As [`Error::ReduceExhausted`]'s.
         refusal: ReduceError,
     },
+    /// A type that would have to be one of the types it ranges over: levels no model satisfies, told by what raised them and never by the levels, which no program writes.
     UniverseInconsistency {
-        lower: Level,
-        upper: Level,
         path: Vec<UniverseConstraintOrigin>,
         /// Whether a slot on the cycle is a call of a member of the group whose levels it closes, which that member's own calls constrain and never choose afresh: what the elaborator, which holds the group, knows where the levels settle.
         recursive: bool,
@@ -3797,12 +3794,12 @@ impl Error {
                     })
                     .collect()
             }
-            // Each use whose scheme's bound is on the cycle, past the place the report itself stands at.
+            // Each use whose scheme's bound is on the cycle, past the place the report itself stands at, and each slot that asks a local definition for what it cannot be.
             Self::UniverseInconsistency { path, .. } => {
                 let here = inconsistent_at(path);
                 let mut noted = Vec::new();
-
-                path.iter()
+                let uses = path
+                    .iter()
                     .filter_map(|origin| {
                         let UniverseConstraintOrigin::Restated {
                             declaration: instantiated,
@@ -3822,7 +3819,15 @@ impl Error {
                             format!("`{}` is used here", spelling.symbol(instantiated)),
                         )
                     })
-                    .collect()
+                    .collect::<Vec<_>>();
+                let asked = asked_apart(path).into_iter().filter_map(|(extent, site)| {
+                    note(
+                        Anchors::resolved(anchors, &extent),
+                        format!("asked for here, {}", site_said(site, spelling)),
+                    )
+                });
+
+                uses.into_iter().chain(asked).collect()
             }
             _ => Vec::new(),
         }
@@ -3888,12 +3893,36 @@ impl Error {
     }
 }
 
-/// Where a universe conflict is told: at a level a definition local to another writes, where its path holds one, since that definition is what its reader is told to hoist; at the first place the path knows otherwise.
+/// Where a universe conflict is told: at a level a definition local to another writes, where its path holds one, since that definition is what its reader is told to move; at the first place the path knows otherwise.
 fn inconsistent_at(path: &[UniverseConstraintOrigin]) -> Option<Extent> {
     path.iter()
         .filter(|origin| through_a_local_definition(slice::from_ref(*origin)))
         .chain(path)
         .find_map(UniverseConstraintOrigin::extent)
+}
+
+/// The slots a universe conflict told at a local definition is asked for at, each with the place of what fills it: the report stands at the definition, so a slot is a place of its own beside it. None where it is told at no local definition, a slot then being a line of the report.
+fn asked_apart(path: &[UniverseConstraintOrigin]) -> Vec<(Extent, &ArgumentSite)> {
+    if !through_a_local_definition(path) {
+        return Vec::new();
+    }
+
+    let here = inconsistent_at(path);
+    let mut asked = Vec::<(Extent, &ArgumentSite)>::new();
+    for origin in path {
+        if let UniverseConstraintOrigin::Held {
+            extent: Some(extent),
+            site: Some(site),
+            ..
+        } = origin
+            && Some(*extent) != here
+            && asked.iter().all(|(other, _)| other != extent)
+        {
+            asked.push((*extent, site));
+        }
+    }
+
+    asked
 }
 
 /// The local `callee` is, where it is one, handed to `visit`: [`Error::visit_variables`].
@@ -3982,9 +4011,7 @@ impl Exhaustion for Error {
 impl From<UniverseError> for Error {
     fn from(error: UniverseError) -> Self {
         match error {
-            UniverseError::Inconsistency { lower, upper, path } => Self::UniverseInconsistency {
-                lower,
-                upper,
+            UniverseError::Inconsistency { path, .. } => Self::UniverseInconsistency {
                 path,
                 recursive: false,
             },

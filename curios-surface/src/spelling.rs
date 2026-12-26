@@ -17,8 +17,8 @@ use {
         Arity, Atom, Bound, Build, Cursor, Definition, DefinitionKind, Definitions, Entry, Foreign,
         Free, Func, Global, HeadKey, InductArm, Instance, Intrinsic, Item, Label, Level, Lexicon,
         Marks, Members, Mention, Nat, Nominal, Notation, Program, Scope, Shaped, StructDecl,
-        Subterm, Symbols, Term, UniverseError, Universes, WitnessKey, inconsistent_sort,
-        suffixes_of,
+        Subterm, Symbols, Term, UniverseError, Universes, WitnessKey, suffixes_of,
+        through_propositions_alone,
     },
     curios_num::{Binary, Floating, Integer, Natural},
     curios_print::{Printer, run_printer, run_printer_within},
@@ -2084,7 +2084,10 @@ fn universe_error_written(error: &UniverseError, level: impl Fn(&Level) -> Strin
         // The elaborator words a conflict for its reader itself (`curios-elab`'s `Error::UniverseInconsistency`), from the reasons on its path: this is the inequality alone.
         UniverseError::Inconsistency { lower, upper, path } => format!(
             "this {} would need to be strictly below itself ({} ≤ {})",
-            inconsistent_sort(path),
+            match through_propositions_alone(path) {
+                true => "Prop",
+                false => "Type",
+            },
             level(lower),
             level(upper),
         ),

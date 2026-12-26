@@ -430,22 +430,6 @@ impl UniverseConstraintOrigin {
     }
 }
 
-/// Whether an inconsistency's path runs through a proposition: one written, or one put below a sort.
-pub fn names_a_proposition(path: &[UniverseConstraintOrigin]) -> bool {
-    path.iter().any(|origin| {
-        matches!(
-            origin,
-            UniverseConstraintOrigin::Written(WrittenSort {
-                form: SortForm::Prop,
-                ..
-            }) | UniverseConstraintOrigin::Held {
-                proposition: true,
-                ..
-            }
-        )
-    })
-}
-
 /// The declarations whose schemes an inconsistency's path runs through, each once and in the order the path meets them: what a report names beside the constraint, since a bound a scheme states is written in no term of the declaration that broke it.
 pub fn instantiated_on(path: &[UniverseConstraintOrigin]) -> Vec<Global> {
     let mut named = Vec::new();
@@ -486,25 +470,22 @@ pub fn through_a_local_definition(path: &[UniverseConstraintOrigin]) -> bool {
     })
 }
 
-/// The sort an inconsistency is reported about, as its reader wrote it: `Prop` where its path runs through a proposition and through no type, `Type` otherwise.
-pub fn inconsistent_sort(path: &[UniverseConstraintOrigin]) -> &'static str {
-    let through_a_type = path.iter().any(|origin| {
-        matches!(
-            origin,
-            UniverseConstraintOrigin::Written(WrittenSort {
-                form: SortForm::Type,
-                ..
-            }) | UniverseConstraintOrigin::Held {
-                proposition: false,
-                ..
+/// Whether an inconsistency's path runs through a proposition, one written or one put below a sort, and through no type: it is then told of a `Prop`, and of a `Type` otherwise.
+pub fn through_propositions_alone(path: &[UniverseConstraintOrigin]) -> bool {
+    let runs_through = |sort: SortForm| {
+        path.iter().any(|origin| match origin {
+            UniverseConstraintOrigin::Written(written) => written.form == sort,
+            UniverseConstraintOrigin::Held { proposition, .. } => {
+                *proposition == (sort == SortForm::Prop)
             }
-        )
-    });
+            UniverseConstraintOrigin::Sized { .. }
+            | UniverseConstraintOrigin::Converted
+            | UniverseConstraintOrigin::Restated { .. }
+            | UniverseConstraintOrigin::Stated => false,
+        })
+    };
 
-    match names_a_proposition(path) && !through_a_type {
-        true => "Prop",
-        false => "Type",
-    }
+    runs_through(SortForm::Prop) && !runs_through(SortForm::Type)
 }
 
 /// One normalized inequality `lower ≤ upper`, and nothing of where it was raised: that is the solver's that raised it ([`UniverseConstraintOrigin`]), so a scheme says what it means and the same inequality raised twice is one constraint.

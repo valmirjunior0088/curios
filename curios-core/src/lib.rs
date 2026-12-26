@@ -82,8 +82,7 @@ pub use universe::{
     ArchivedUniverseParam, ArchivedUniverseRole, ArchivedUniverses, Level, LevelHead, Quality,
     QualityMetaId, QualityParam, SortForm, UniverseConstraint, UniverseConstraintOrigin,
     UniverseContext, UniverseError, UniverseMetaId, UniverseParam, UniverseRole, Universes,
-    WrittenSort, held_at, inconsistent_sort, instantiated_on, names_a_proposition,
-    through_a_local_definition,
+    WrittenSort, held_at, instantiated_on, through_a_local_definition, through_propositions_alone,
 };
 
 mod intrinsic;

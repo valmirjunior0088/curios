@@ -720,6 +720,28 @@ impl<'s> Context<'s> {
         self.underway.attempt.solutions.solve(id, term);
     }
 
+    /// Run `check`, which judges a solution a comparison offered for a metavariable: the comparison `extent`'s term was asked at, for the slot `site` of a callee where it fills one. A level bound raised in the check is told there ([`Context::solved_for`]), since the solution is a type its reader handed to nothing and holds the places it was written at for something else. The check of a solution inside another's is told where the other is.
+    pub(crate) fn solving_for<R>(
+        &mut self,
+        extent: Option<Extent>,
+        site: Option<&ArgumentSite>,
+        check: impl FnOnce(&mut Self) -> R,
+    ) -> R {
+        let Some(extent) = extent.filter(|_| self.underway.solving_for.is_none()) else {
+            return check(self);
+        };
+        self.underway.solving_for = Some((extent, site.cloned()));
+        let result = check(self);
+        self.underway.solving_for = None;
+
+        result
+    }
+
+    /// The term, and the slot it fills, that offered the solution being checked ([`Context::solving_for`]).
+    pub(crate) fn solved_for(&self) -> Option<&(Extent, Option<ArgumentSite>)> {
+        self.underway.solving_for.as_ref()
+    }
+
     /// Close a [`Context::solution_mark`] transaction, keeping whatever it left in place. Undoing is [`Context::rollback_solutions`]; a path that undoes still ends here.
     pub(crate) fn end_solutions(&mut self, mark: SolutionMark) {
         self.underway.attempt.universe_solver.commit(mark.universe);

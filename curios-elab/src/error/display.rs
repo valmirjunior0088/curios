@@ -10,6 +10,7 @@ use {
         BinderSite, Callee, CycleNeed, CycleReason, DeadArm, Declined, ErasedSite, Error, Followed,
         GoalReport, LiftEdges, Need, Offer, Parted, PatternShape, RecordKeyword, Reported,
         ShapeDiagnosis, TypeGiven, Underivable, Unfit, Unread, Watched, Whose, WrittenLiteral,
+        asked_apart,
     },
     crate::{Answer, Conclusion, Origin, Refusal, ordinal, premise_label},
     curios_analysis::{
@@ -20,11 +21,11 @@ use {
         Code, InfixOp, Kind, MAX_LINE_WIDTH, Plicity, Qualifier, Report, Said, Style, series,
     },
     curios_core::{
-        ArgumentSite, CallMatrix, CalleeId, Extent, Free, Global, HeadKey, Intrinsic, Level,
-        Mention, ReduceError, Size, Subterm, Term, UniverseMetaId, WitnessKey, WitnessRole,
+        ArgumentSite, CallMatrix, CalleeId, Extent, Free, Global, HeadKey, Intrinsic, Mention,
+        ReduceError, Size, Subterm, Term, WitnessKey, WitnessRole,
     },
-    curios_surface::{Anchors, FaithfulUniverse, Lowered, Spellable, Spelling, written_operator},
-    std::{collections::HashMap, fmt, rc::Rc},
+    curios_surface::{Anchors, Lowered, Spellable, Spelling, written_operator},
+    std::{fmt, rc::Rc},
 };
 
 /// Each of `items`, a list of a program's names a fact shows, in backticks and joined by commas.
@@ -305,34 +306,6 @@ fn key_noun(key: &WitnessKey) -> &'static str {
         1 => "head",
         _ => "key",
     }
-}
-
-/// One short name per level metavariable the message shows, numbered in the order the reader meets them.
-///
-/// A metavariable's own id counts every level the unit has invented, so the same two-line program reports `?u784` on one day and `?u791` on the next. The reader needs only to see which occurrences are the *same* level, which is what numbering within the message gives, and what makes the message something a fixture can asservate on.
-fn level_meta_names<'a>(
-    levels: impl IntoIterator<Item = &'a Level>,
-) -> HashMap<UniverseMetaId, String> {
-    let mut names = HashMap::new();
-    for level in levels {
-        for meta in level.metas() {
-            let next = names.len() + 1;
-            names.entry(meta).or_insert_with(|| format!("?u{next}"));
-        }
-    }
-    names
-}
-
-/// A level under those names, the rest of its spelling left to [`Level`]'s own.
-fn renamed_level(level: &Level, names: &HashMap<UniverseMetaId, String>) -> String {
-    let mut text = level.faithful();
-    // Longest first: `?u12` contains `?u1`, and replacing the shorter one first would leave `?u1` followed by a stray `2`.
-    let mut metas = names.iter().collect::<Vec<_>>();
-    metas.sort_by_key(|(meta, _)| std::cmp::Reverse(meta.to_string().len()));
-    for (meta, name) in metas {
-        text = text.replace(&meta.to_string(), name);
-    }
-    text
 }
 
 /// What the procedure that proves a bound from the facts in scope says beside a bound it refused, one line per clause under the bound's own: the facts it read, those it could not, and what its search concluded. A refusal that read nothing and searched nothing says nothing, so a bound the procedure reads nothing in reports as it would with no procedure.
@@ -1397,51 +1370,46 @@ impl Displayed<'_> {
                     }
                 }
             }
-            Error::UniverseInconsistency {
-                lower,
-                upper,
-                path,
-                recursive,
-            } => {
-                let names = level_meta_names([lower, upper]);
-                f.text("universe inconsistency");
+            // No line names a level: no program writes one, and what stands for one is the compiler's.
+            Error::UniverseInconsistency { path, recursive } => {
+                let (sort, noun) = match curios_core::through_propositions_alone(path) {
+                    true => ("`Prop`", "proposition"),
+                    false => ("`Type`", "type"),
+                };
+                f.text(format_args!("{noun} held in itself"));
                 f.stating(format_args!(
-                    "this {} would need to be strictly below itself",
-                    Code(curios_core::inconsistent_sort(path))
+                    "here a {noun} would have to be one of the {noun}s it ranges over"
                 ));
                 f.stating(format_args!(
-                    "required: {}",
-                    Code(format!(
-                        "{} ≤ {}",
-                        renamed_level(lower, &names),
-                        renamed_level(upper, &names)
-                    ))
+                    "each written {sort} is its own, and holds no {noun} built from itself"
                 ));
                 for instantiated in curios_core::instantiated_on(path) {
                     f.stating(format_args!(
-                        "required by the bounds `{}` sets on the levels it is used at",
+                        "asked for by how `{}` is declared, at the {noun}s it is used at here",
                         spelling.symbol(&instantiated)
                     ));
                 }
+                let apart = asked_apart(path);
                 for site in curios_core::held_at(path) {
-                    f.stating(site_said(site, spelling));
+                    if apart.iter().all(|(_, other)| *other != site) {
+                        f.stating(site_said(site, spelling));
+                    }
                 }
-                if curios_core::names_a_proposition(path) {
-                    f.stating(
-                        "a proposition sits at the level of what it quantifies over and of what it holds",
-                    );
-                    f.stating("so it is none of the propositions it ranges over");
-                }
-                f.stating("levels are inferred and have no syntax, so no annotation removes this");
                 // Each remedy where its cycle holds what it speaks of: a level a local definition holds, a call of the group's own member.
                 if curios_core::through_a_local_definition(path) {
-                    f.stating("a definition is generalized only at the top level");
-                    f.stating("hoist a local one that is used at two levels");
+                    f.stating(format_args!(
+                        "a local definition has one {sort} for all its uses, and shares it with what it is used beside"
+                    ));
+                    f.stating(format_args!(
+                        "declare it at the top level, where each use has a {sort} of its own"
+                    ));
                 }
                 if *recursive {
-                    f.stating("a recursion is monomorphic in its own levels");
+                    f.stating(format_args!(
+                        "a recursion has one {sort} for all its calls to itself"
+                    ));
                     f.stating(
-                        "a member's own calls constrain those levels, and never choose them afresh",
+                        "a call that needs another goes to a function declared outside the recursion",
                     );
                 }
             }

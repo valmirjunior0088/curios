@@ -1238,12 +1238,17 @@ impl Convert {
         }
     }
 
-    /// Why a sort this run puts below another is put there: the term it was asked for, held where its slot expects it, at a sort of `quality`.
-    fn held(&self, quality: Quality) -> UniverseConstraintOrigin {
+    /// Why a sort this run puts below another is put there: the term it was asked for, held where its slot expects it, at a sort of `quality`. In the check of a solution, the term that offered the solution ([`Context::solved_for`]): `h(k)` holds the type of `k` to the level of `h`'s `@A`, and `k` is what its reader wrote.
+    fn held(&self, context: &Context, quality: Quality) -> UniverseConstraintOrigin {
+        let (extent, site) = match context.solved_for() {
+            Some((extent, site)) => (Some(*extent), site.clone()),
+            None => (self.extent, self.site.clone()),
+        };
+
         UniverseConstraintOrigin::Held {
-            extent: self.extent,
+            extent,
             proposition: quality == Quality::Prop,
-            site: self.site.clone(),
+            site,
         }
     }
 
@@ -1465,7 +1470,7 @@ impl Convert {
                     return Ok(false);
                 }
                 // What is put below is named for the report: a proposition's level and a type's are told apart by nothing else on the path.
-                let origin = self.held(context.universes().quality(*below));
+                let origin = self.held(context, context.universes().quality(*below));
                 context
                     .universes_mut()
                     .add_leq(lower.clone(), upper.clone(), origin)
@@ -2883,7 +2888,10 @@ impl Convert {
 
                 // The check has three answers. A candidate that checks fits. One whose check ends where a site would have parked ([`Error::is_undecided`]) has not been judged: a type it met — the frozen type itself, while the metavariable's own type is unsolved, or one inside it — still waits on a metavariable, and outside the oracle the same check would have waited for it. Read as a rejection, that would make the verdict follow the order parked work is retried in, a candidate refused one retry short of the solution that types it. Any other failure is a meta-free, well-scoped candidate that is not validly typed here. The check is a [`Probe`]: a candidate it could not afford is no rejected candidate, and the budget's refusal propagates instead.
                 context.with_oracle(|context| {
-                    let error = match check(context, &embed(&inverted), result.clone()) {
+                    let checked = context.solving_for(self.extent, self.site.as_ref(), |context| {
+                        check(context, &embed(&inverted), result.clone())
+                    });
+                    let error = match checked {
                         Ok(rebuilt) => return Ok(Revalidated::Fits(rebuilt)),
                         Err(error) => error,
                     };
@@ -3289,7 +3297,7 @@ impl Convert {
         match &*forced {
             Subterm::Sort(Sort { quality, level }) => {
                 // What is put below is named for the report, as the relation's own rule names it.
-                let origin = self.held(context.universes().quality(*quality));
+                let origin = self.held(context, context.universes().quality(*quality));
                 let own = context
                     .universes_mut()
                     .fresh_beside(level, Some(origin.clone()))
