@@ -396,6 +396,14 @@ fn broken(recovered: &[Recovered<TopItem>]) -> Vec<ParserError> {
     errors
 }
 
+/// The report of each of `errors`, items broken by one mistake telling it once: a value left out is read on into the item after it, so both fail where that one does.
+fn told_once<'a>(errors: impl Iterator<Item = &'a ParserError>) -> Vec<Report> {
+    let mut reports = errors.map(ParserError::report).collect::<Vec<_>>();
+    reports.dedup();
+
+    reports
+}
+
 fn broken_within(item: &TopItem, errors: &mut Vec<ParserError>) {
     match item {
         TopItem::Broken(broken) => errors.push(broken.error.clone()),
@@ -548,7 +556,7 @@ impl Module {
             broken_within(item, &mut errors);
         }
 
-        errors.iter().map(ParserError::report).collect()
+        told_once(errors.iter())
     }
 
     /// What `curios-module`'s `read_module` reads, with `text` standing in for what `path` holds — an editor's unsaved buffer.
@@ -617,10 +625,7 @@ impl Unread {
 
     /// Each failure as its report, in the order they stand.
     pub fn reports(&self) -> Vec<Report> {
-        iter::once(&self.first)
-            .chain(&self.rest)
-            .map(ParserError::report)
-            .collect()
+        told_once(iter::once(&self.first).chain(&self.rest))
     }
 }
 

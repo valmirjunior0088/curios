@@ -6,7 +6,7 @@ use {
         parse_func_pattern_param, parse_func_sugar_param, parse_func_type_param, parse_identifier,
         parse_keyword, parse_let_signature, parse_literal, parse_mark, parse_name,
         parse_named_member, parse_named_premise, parse_prop, parse_segments, parse_terminator,
-        parse_type, parse_word_raw, parse_written_word, raised, sugar,
+        parse_type, parse_word_before, parse_word_raw, raised, sugar,
     },
     crate::{
         Binder, CasePayloadParam, ConceptField, DOC_BEFORE_NOTHING, Dialect, Doc, FuncTypeParam,
@@ -182,7 +182,7 @@ fn parse_wire_leaf<'a>(state: ParserState<'a>) -> Parsed<'a, WireLeaf> {
         .and_keep(mark().and(parse_identifier.map_err(wire_leaf_expected())))
         .flat_map(|(start, name)| match WireLeaf::read(name) {
             Some(leaf) => pure(leaf).boxed(),
-            // A word read here is an element type or nothing, so the refusal commits and is the diagnosis. Left to backtrack it reached no reader at all: the enclosing list took the failure for an empty one and the `)` after it complained instead, naming a paren for a mistake about a type.
+            // A word read here is an element type or nothing, so the refusal commits and is the diagnosis.
             None => commit(fail_from(
                 &start,
                 obtained_instead(wire_leaf_expected(), name),
@@ -208,7 +208,7 @@ pub fn parse_wire_type<'a>(state: ParserState<'a>) -> Parsed<'a, WireType> {
         .flat_map(
             |(start, name)| match (WireType::read(name), WireType::elemented(name)) {
                 (Some(type_), _) => pure(type_).boxed(),
-                // A word that takes an element is read, so its element follows or nothing does. Left to backtrack, an operand list came back empty and its `)` complained where the word stands.
+                // A word that takes an element is read, so its element follows or nothing does.
                 (None, Some(wrap)) => commit(
                     parse_literal("(")
                         .map_err(states_its_element(name))
@@ -239,7 +239,7 @@ type WireField = ((String, WireType), ParserError);
 
 // The label of a result's field, read as a tuple type's is — `documentation/language.md` makes a tuple's labels part of its identity — so a name, no keyword and no `_`, each refused at the word: left to the declaration's type, the refusal is the elaborator's and holds no position.
 //
-// Inside a result's braces a word is a field's label or nothing, so one with no `:` after it is refused as a field, at the word, where a backtrack would leave the closing brace to name itself for a mistake about a field.
+// Inside a result's braces a word is a field's label or nothing, so one with no `:` after it is refused as a field, at the word.
 fn parse_wire_label<'a>(state: ParserState<'a>) -> Parsed<'a, (String, ParserError)> {
     mark()
         .and(parse_identifier_raw)
@@ -573,8 +573,7 @@ pub fn parse_top_induct_case<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'
                 Some(_) => commit(fail(DOC_BEFORE_NOTHING)).boxed(),
             };
 
-            // A bar in a case list begins a case and nothing else, so past it the case owns its diagnosis; recoverable, a case with no payload list would end the list before it and the list's `end` would complain at the bar.
-            bar.and_keep(commit(
+            bar.and_keep(
                 parse_declared_label
                     .and(
                         parse_literal("(")
@@ -584,21 +583,21 @@ pub fn parse_top_induct_case<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'
                             }))
                             .and_drop(parse_literal(")")),
                     )
-                    // The case target: `: (index-exprs)` — the terminal with its mandatory part (the inductive name and the parameters) elided. A colon after the payload begins a target and nothing else, so past it the target owns its diagnosis; backtracking to no target reported a target that failed to read as one never written.
+                    // The case target: `: (index-exprs)` — the terminal with its mandatory part (the inductive name and the parameters) elided. A target that fails to read is told where it does, whatever may stand where none is written.
                     .and(
                         parse_literal(":")
-                            .and_keep(commit(
+                            .and_keep(
                                 parse_literal("(")
                                     .and_keep(sep_by0_trailing(
                                         || parse_term::<D>,
                                         || parse_literal(","),
                                     ))
                                     .and_drop(parse_literal(")")),
-                            ))
+                            )
                             .map(Some)
                             .or(pure(None)),
                     ),
-            ))
+            )
             .map(move |((label, payload), target)| TopCase {
                 doc,
                 label,
@@ -962,7 +961,7 @@ pub fn parse_top_concept<'a>(
 
 // A witness field: `label = term`, or the definition sugar `label(params) => term` — the tuple-field grammar with the label mandatory, kept as written in the AST node (`func_params`); `into_core` undoes the sugar. A witness entry has no positional form for its prefix to fall back to, so once its label and `(` are read the rest is the sugar's, and a member its list refuses or a list it cannot close is refused where it fails rather than at the label, as what the body's list expects next.
 pub fn parse_witness_field<'a>(state: ParserState<'a>) -> Parsed<'a, WitnessField> {
-    parse_written_word
+    parse_word_before(&['=', '('])
         .and(
             parse_literal("(")
                 .and_keep(commit(
@@ -1014,7 +1013,8 @@ fn parse_witness<'a>(doc: Option<Doc>) -> impl Parser<'a, TopWitness> {
             .and_keep(sep_by1_trailing(parse_func_sugar_param, || {
                 parse_literal(",")
             }))
-            .and_drop(parse_literal(")"))
+            // Committed, as a `let`'s is: each argument of a call `satisfy(…)`, which may end a program, has been read above as a member.
+            .and_drop(commit(parse_literal(")")))
             .and_drop(parse_literal("->"))
             // Past the separator this is a witness's telescope, so a member it refuses is its own to report.
             .flat_map(members)
@@ -1033,7 +1033,7 @@ fn parse_witness<'a>(doc: Option<Doc>) -> impl Parser<'a, TopWitness> {
                     .and(
                         parse_literal("{").and_keep(
                             parse_literal("..")
-                                .and_keep(commit(parse_literal("}")))
+                                .and_keep(parse_literal("}"))
                                 .map(|()| None)
                                 .or(sep_by0_trailing(parse_witness_entry, || parse_literal(","))
                                     .and_drop(parse_literal("}"))

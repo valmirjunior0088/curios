@@ -5,7 +5,7 @@ use {
         parse_binder_label, parse_block_str, parse_declared_member, parse_keyword, parse_label,
         parse_leave, parse_line_str, parse_literal, parse_mark, parse_name, parse_named_premise,
         parse_nat_digits, parse_number, parse_place, parse_qualified_name, parse_quoted_char,
-        parse_result_type, parse_word_raw, parse_written_word, refused, require_space, sugar,
+        parse_result_type, parse_word_before, parse_word_raw, refused, require_space, sugar,
         unbindable,
     },
     crate::{
@@ -17,7 +17,7 @@ use {
     curios_common::{Keyword, Plicity, Standing, recurse},
     curios_parse::{
         Mark, Parsed, Parser, ParserState, commit, fail, fail_at, fail_from, is_blank, look_ahead,
-        many0, mark, memoize, not_ahead, placed, preceded_by_space, pure, refusal,
+        many0, mark, memoize, not_ahead, placed, preceded_by_space, production, pure, refusal,
         sep_by0_trailing, take_exact, take_n, take_while, uncommit,
     },
     std::iter,
@@ -98,7 +98,9 @@ pub fn slot_of<D: Dialect>(core: D::Fields, label: Label) -> Slot<D> {
 
 // The committing prefix of a labeled pattern field: `label =`. It fails recoverably, so a positional field that merely starts with an identifier backtracks cleanly — mirrors `parse_tuple_field_prefix`, with no definition-sugar form (a pattern field is never itself a function).
 pub fn parse_pattern_field_prefix<'a>(state: ParserState<'a>) -> Parsed<'a, Label> {
-    parse_written_word.and_drop(parse_literal("=")).parse(state)
+    parse_word_before(&['='])
+        .and_drop(parse_literal("="))
+        .parse(state)
 }
 
 // A tuple-pattern / struct-pattern field: `label = pattern` or a bare positional pattern — the literal mirror of `parse_tuple_field`, with `Term` replaced by `Pattern`. A structure's bare entry, `Name { x, y }`, is read here as a pattern with no label, and elaboration reads its word as the field's name.
@@ -116,17 +118,7 @@ pub fn parse_pattern_field<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a,
         .parse(state)
 }
 
-// The comma after a tuple pattern's first field, which is what tells a tuple pattern from a pattern in parentheses, as a literal's tells a tuple from a term. A labeled field's is committed to only at the `)` the field stands alone before, so `(a = x)` is refused there as the literal is: short of one the text may be a term a pattern was tried over, a lambda's parameters being read ahead of a tuple, which `((a = s.x, b), c)` opens as, and at the `)` both readings refuse the same text for the same comma.
-fn parse_first_pattern_comma<'a>(labeled: bool) -> impl Parser<'a, ()> {
-    match labeled {
-        true => parse_literal(",")
-            .or(look_ahead(parse_literal(")")).and_keep(commit(parse_literal(","))))
-            .boxed(),
-        false => parse_literal(",").boxed(),
-    }
-}
-
-// A tuple pattern `(p1, p2, …)` / `(label = p, …)`, or `()` of no fields — the literal mirror of `parse_tuple` and `parse_empty_tuple`, with `Term` replaced by `Pattern`. A bare `(p)` with no comma is not a one-element tuple pattern (the language has no such thing, exactly like tuple literals) — it falls through to the parenthesized-pattern case in `parse_pattern` below — and a labeled field alone is refused for its comma, as a literal's is ([`parse_first_pattern_comma`]).
+// A tuple pattern `(p1, p2, …)` / `(label = p, …)`, or `()` of no fields — the literal mirror of `parse_tuple` and `parse_empty_tuple`, with `Term` replaced by `Pattern`. A bare `(p)` with no comma is not a one-element tuple pattern (the language has no such thing, exactly like tuple literals) — it falls through to the parenthesized-pattern case in `parse_pattern` below, and a labeled field alone, which that case does not read, is refused for its comma, as a literal's is.
 pub fn parse_tuple_pattern<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Pattern<D>> {
     sugar::<D, _>(
         placed(tuple_pattern_fields::<D>).map(|(span, fields)| TuplePattern {
@@ -144,7 +136,7 @@ fn tuple_pattern_fields<'a, D: Grammar>(
 ) -> Parsed<'a, Vec<PatternField<D>>> {
     parse_literal("(")
         .and_keep(parse_pattern_field::<D>)
-        .flat_map(|first| parse_first_pattern_comma(first.label.is_some()).map(move |()| first))
+        .and_drop(parse_literal(","))
         .and(sep_by0_trailing(parse_pattern_field::<D>, || {
             parse_literal(",")
         }))
@@ -212,11 +204,17 @@ fn struct_pattern<'a, D: Grammar>(committed: bool) -> impl Parser<'a, Pattern<D>
 
 // A `let`'s binder: [`parse_pattern`], with a struct pattern committed once `Name {` is read. Nothing but a pattern follows `let`, so the brace discriminates it and an unclosed one is reported as itself rather than as the signature the plain binder `Name` would have opened. A lambda's parameters, and the definition sugar's, share the prefix with a struct literal a term may hold there — `(Name { x = 1 })`, `f(Name { x = 1 })` — and go on backtracking.
 pub fn parse_let_binder<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Pattern<D>> {
-    refuse_sort_binder
-        .or(struct_pattern::<D>(true))
-        .or(parse_pattern::<D>)
-        .parse(state)
+    production(
+        A_PATTERN,
+        refuse_sort_binder
+            .or(struct_pattern::<D>(true))
+            .or(parse_pattern::<D>),
+    )
+    .parse(state)
 }
+
+/// What a pattern is called where one was expected and none began.
+const A_PATTERN: &str = "a pattern";
 
 // A binder pattern at `let`, lambda-parameter, and function-definition-sugar-parameter position (see `Pattern`): a plain name, a tuple pattern, a struct pattern, or a parenthesized pattern (pure grouping, mirroring `parse_parens`). Struct and tuple forms are tried before the bare-name case — not after, as a plain identifier prefix (e.g. `Point` in `Point { z, w = ww }`) would otherwise be consumed by the binder case before the disambiguating `{`/`,`/`=` is ever seen, exactly like `parse_struct_lit` is tried before a bare name at the term level.
 pub fn parse_pattern<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Pattern<D>> {
@@ -248,7 +246,7 @@ fn parse_ctor_pattern<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Patt
     };
 
     sugar::<D, _>(
-        parse_written_word
+        parse_word_before(&['('])
             .and_drop(parse_literal("("))
             .and(sep_by0_trailing(argument, || parse_literal(",")))
             .and_drop(parse_literal(")"))
@@ -282,7 +280,7 @@ pub fn parse_tuple_match_pattern<'a, D: Grammar>(
     sugar::<D, _>(
         parse_literal("(")
             .and_keep(parse_match_pattern_field::<D>)
-            .flat_map(|first| parse_first_pattern_comma(first.label.is_some()).map(move |()| first))
+            .and_drop(parse_literal(","))
             .and(sep_by0_trailing(parse_match_pattern_field::<D>, || {
                 parse_literal(",")
             }))
@@ -345,7 +343,7 @@ fn parse_nested<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Nested<D>>
 pub fn parse_ctor_match_pattern<'a, D: Grammar>(
     state: ParserState<'a>,
 ) -> Parsed<'a, MatchPattern<D>> {
-    parse_written_word
+    parse_word_before(&['('])
         .and_drop(parse_literal("("))
         .and(sep_by0_trailing(parse_ctor_arg::<D>, || parse_literal(",")))
         .and_drop(parse_literal(")"))
@@ -441,7 +439,6 @@ fn refuse_misread_successor<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a
         .and_drop(look_ahead(take_while(is_blank).and(take_exact("+"))))
         .and_keep(mark)
         .flat_map(|start| {
-            // The step is consumed too: the spaced form's own refusal, caught, sits right after the `+`, and a committed refusal that ties it on offset loses [`Parser::or`]'s tie-break.
             // Whether a blank stands before the `+` is read off the text behind it, since the label takes the blanks after it.
             take_while(is_blank)
                 .and_keep(preceded_by_space().map(|()| true).or(pure(false)))
@@ -578,25 +575,28 @@ pub fn parse_match_pattern<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a,
 fn parse_match_pattern_inner<'a, D: Grammar>(
     state: ParserState<'a>,
 ) -> Parsed<'a, MatchPattern<D>> {
-    refuse_sort_binder
-        .or(parse_qualified_match_pattern::<D>)
-        .or(parse_bytes_match_pattern::<D>)
-        .or(parse_struct_match_pattern::<D>)
-        .or(parse_ctor_match_pattern::<D>)
-        .or(parse_bool_match_pattern::<D>)
-        .or(parse_char_match_pattern::<D>)
-        .or(parse_str_match_pattern::<D>)
-        .or(parse_numeral_match_pattern::<D>)
-        .or(D::parse_pattern_form)
-        .or(parse_nat_succ_match_pattern::<D>)
-        .or(parse_list_match_pattern::<D>)
-        .or(parse_tuple_match_pattern::<D>)
-        .or(parse_literal("(")
-            .and_keep(parse_match_pattern::<D>)
-            .and_drop(parse_literal(")")))
-        .or(refuse_misread_successor::<D>)
-        .or(parse_slot::<D>.map(MatchPattern::from))
-        .parse(state)
+    production(
+        A_PATTERN,
+        refuse_sort_binder
+            .or(parse_qualified_match_pattern::<D>)
+            .or(parse_bytes_match_pattern::<D>)
+            .or(parse_struct_match_pattern::<D>)
+            .or(parse_ctor_match_pattern::<D>)
+            .or(parse_bool_match_pattern::<D>)
+            .or(parse_char_match_pattern::<D>)
+            .or(parse_str_match_pattern::<D>)
+            .or(parse_numeral_match_pattern::<D>)
+            .or(D::parse_pattern_form)
+            .or(parse_nat_succ_match_pattern::<D>)
+            .or(parse_list_match_pattern::<D>)
+            .or(parse_tuple_match_pattern::<D>)
+            .or(parse_literal("(")
+                .and_keep(parse_match_pattern::<D>)
+                .and_drop(parse_literal(")")))
+            .or(refuse_misread_successor::<D>)
+            .or(parse_slot::<D>.map(MatchPattern::from)),
+    )
+    .parse(state)
 }
 
 // The `: type` after a binder, which a program may leave out.
@@ -692,9 +692,17 @@ pub fn parse_unreadable_binder<'a, T: 'a, D: Grammar>(
         .and_keep(mark())
         .and(
             parse_word_raw
-                .and_then(|word| unbindable(word).ok_or("expected: a word no term can read")),
+                .and(
+                    look_ahead(parse_whitespace.and(parse_literal(":")))
+                        .map(|_| true)
+                        .or(pure(false)),
+                )
+                .and_then(|(word, annotated)| match (unbindable(word), annotated) {
+                    (Some(why), true) => Ok(why),
+                    (Some(why), false) => Err(why),
+                    (None, _) => Err("expected: a word no term can read".to_string()),
+                }),
         )
-        .and_drop(look_ahead(parse_whitespace.and(parse_literal(":"))))
         .flat_map(|(start, why)| refusal(&start, why))
         .and_drop(parse_whitespace)
         .and_drop(parse_annotation::<D>)

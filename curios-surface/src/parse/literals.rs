@@ -106,7 +106,7 @@ fn parse_num_lit<'a, D: Grammar>(sign: Sign) -> impl Parser<'a, Term<D>> {
     }
 }
 
-// `5.` refused by the rule, rather than read as the numeral `5` — or the name `5`, since a digit is an identifier character — with a `.` left over for the enclosing form to report as the token it did not expect. A dot followed by a digit is a float literal; anything else after a numeral's dot is nothing the grammar spells. Tried before the float and the numeral, since a committed refusal that ties a caught sibling on offset loses [`Parser::or`]'s tie-break to it, and the dot is consumed so the failure is past the choice point, with the caret on it.
+// `5.` refused by the rule, rather than read as the numeral `5` — or the name `5`, since a digit is an identifier character — with a `.` left over for the enclosing form to report as the token it did not expect. A dot followed by a digit is a float literal; anything else after a numeral's dot is nothing the grammar spells. Tried before the float and the numeral, which would read the digits and succeed, and it covers the dot alone.
 pub fn refuse_dangling_dot<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Term<D>> {
     take_while(|char: char| char.is_ascii_digit())
             .flat_map(|digits| match digits.is_empty() {
@@ -511,7 +511,7 @@ pub fn parse_block_str<'a>(state: ParserState<'a>) -> Parsed<'a, StrLit> {
                         ],
                     ))
                 })))
-                // Past the opener and its newline this is a block literal and nothing else, so an unterminated one says so. Recoverable, it would backtrack to the one-line form, fail there too, and leave the enclosing term to complain at the opening quotes.
+                // Past the opener and its newline this is a block literal and nothing else, so an unterminated one says so.
                 .and_keep(commit(
                     spanned(many0(parse_block_piece)).and(mark).and_drop(
                         take_exact("\"\"\"").map_err(
@@ -705,10 +705,8 @@ fn parse_bytes_entry<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Bytes
 // A `Bytes` literal `0x[0x48, b, ..rest]` (empty `0x[]`) — the packed sibling of the `List` literal, told apart by the prefix glued to the bracket, which no name can be and no numeral is, since a hexadecimal numeral takes a digit after its `0x`. Only that junction is tight: past the `[` the literal lexes like any other bracketed list, so whitespace, a trailing comma, and arbitrary (unparenthesized) element and spread terms are all free. A bracket glued to a name is no literal, so `x[1]` is not one.
 pub fn parse_bytes_literal<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Term<D>> {
     parse_literal("0x[")
-        // The prefix and bracket discriminate — `0x[1]` can be nothing but this — so what follows is the diagnosis. Left to backtrack, a bad entry would send the grammar back to reading the `0` as a numeral, which succeeds and throws the entry's report away: the enclosing form's own complaint would then stand at the bracket, asking for the `;` or `)` that follows the literal rather than naming the entry or the missing `]`. The `List` sibling below needs none of this only because nothing else consumes a bare `[`.
-        .and_keep(commit(
-            sep_by0_trailing(parse_bytes_entry, || parse_literal(",")).and_drop(parse_literal("]")),
-        ))
+        .and_keep(sep_by0_trailing(parse_bytes_entry, || parse_literal(",")))
+        .and_drop(parse_literal("]"))
         .map(|segments| Subterm::Literal(Literal::Bytes(segments)))
         .map(Into::into)
         .parse(state)

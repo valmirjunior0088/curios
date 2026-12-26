@@ -5,7 +5,10 @@
 //! **A refused form is read, held, and raised once the site is known.** `(@A, use Show(A), x)` opens a function type and a lambda alike, and only the arrow after it says which, so neither grammar may refuse a member where it stands: whichever is tried first would commit a refusal of a program that is valid as the other. A member parser therefore answers with a [`Read`] — the member, or the report [`refused`] builds over the text the form covers — and the site hands its list to [`members`] past the token that discriminates it. A site nothing else can be read as — a declaration's parameters, a payload, a field, a constructor pattern — raises where the mark stands.
 
 use {
-    super::{Grammar, parse_bound_word, parse_identifier, parse_keyword, parse_literal, slot_of},
+    super::{
+        Grammar, parse_bound_word, parse_identifier, parse_keyword, parse_label, parse_literal,
+        parse_word_before, slot_of,
+    },
     crate::{Slot, Term, parse_term},
     curios_common::{Keyword, Plicity},
     curios_parse::{
@@ -176,7 +179,7 @@ fn parse_wildcard<'a>(state: ParserState<'a>) -> Parsed<'a, ()> {
     parse_identifier
         .and_then(|word| match word {
             "_" => Ok(()),
-            _ => Err("not a wildcard"),
+            _ => Err("expected: `_`"),
         })
         .parse(state)
 }
@@ -186,7 +189,7 @@ pub fn parse_premise<'a, D: Grammar>(start: Mark) -> impl Parser<'a, Read<Term<D
     let (bound, placed) = (start.clone(), start);
 
     move |state: ParserState<'a>| {
-        parse_identifier
+        parse_word_before(&[':'])
             .and_drop(parse_literal(":"))
             .and_drop(parse_term::<D>)
             .flat_map(move |_| refused(&bound, USE_HAS_NO_BINDER))
@@ -249,7 +252,7 @@ pub fn parse_place<'a, D: Grammar>(start: Mark) -> impl Parser<'a, Read<()>> {
         parse_wildcard
             .and_drop(member_ends)
             .map(Ok)
-            .or(parse_identifier
+            .or(parse_label
                 .and_drop(member_ends)
                 .flat_map(move |_| refused(&named, USE_BINDS_NOTHING)))
             // A type, or `_` and then a type, which no term is.

@@ -156,6 +156,39 @@ fn a_chain_is_read_wherever_a_body_is() {
     }
 }
 
+/// A constructor pattern nests in a binder pattern whatever its own payloads are, a `_` among them, which no argument of the call it reads as is; and it is a local function's parameter wherever it stands among them.
+#[test]
+fn a_constructor_pattern_nests_with_a_blank_within_it() {
+    for source in [
+        "let cons(a, cons(b, _)) = v; b",
+        "let cons(cons(_, a), b) = v; b",
+        "let some(P { a = _ }) = p; x",
+        "let some((a = _, b)) = p; b",
+        "let some(@cons(_, @(a, _))) = p; a",
+        "let f(some(_), n: Nat) => n; f",
+        "let f(n: Nat, some(_)) => n; f",
+    ] {
+        let term = source
+            .parse::<Term>()
+            .unwrap_or_else(|error| panic!("{source}\n{}", error.format()));
+
+        assert!(matches!(term.as_subterm(), Subterm::Let(_)), "{source}");
+    }
+
+    // The control: a definition names its parameters, so a pattern stands for none, with a blank in it or not.
+    for source in [
+        "let f(some(_)) -> Nat => 1; f",
+        "let f(some(n)) -> Nat => 1; f",
+    ] {
+        let refusal = source.parse::<Term>().unwrap_err().format();
+
+        assert!(
+            refusal.contains("a definition names its plain"),
+            "{source}\n{refusal}"
+        );
+    }
+}
+
 /// A `let` written `name(…) =` holds its value to the case `name`, its payloads binder patterns under their marks, and prints back as written; written with `=>`, as a lambda's body is, it defines a local function, its types left out where a lambda's may be, and a result in parentheses is the result and never a lambda's parameters.
 #[test]
 fn a_let_tells_a_constructor_pattern_from_a_local_function_at_its_arrow() {

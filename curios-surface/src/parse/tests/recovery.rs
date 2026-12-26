@@ -567,6 +567,85 @@ fn a_private_let_that_fails_at_its_semicolon_costs_one_item() {
     }
 }
 
+/// What each report of `text` read as a program spans.
+fn quoted(text: &str) -> Vec<&str> {
+    let reports = match Entrypoint::parse(&Source::inline(text)) {
+        Ok(program) => program.module.unread(),
+        Err(unread) => unread.reports(),
+    };
+
+    reports
+        .iter()
+        .map(|report| {
+            let span = report.span().expect("a syntax error is located");
+            &text[span.start..span.end]
+        })
+        .collect()
+}
+
+/// A private item of a program is a declaration once it states a type, its own, a parameter's, a premise's or a result's, so a slip in one costs that item alone and the mistake after it is told too. The control is the same `let` under `pub`, which no final term begins with and no witness takes.
+#[test]
+fn a_private_item_broken_in_its_signature_costs_one_item() {
+    for (failing, slip) in [
+        ("let b: Option(List(Nat) = none();", "="),
+        ("let b(n: List(Nat; 1)) -> Nat => n;", ";"),
+        ("let b(n: List(Nat, m: Nat) -> Nat => n;", ":"),
+        ("let b(n: Nat -> Nat => n;", "->"),
+        ("let b(n: Nat, m( Nat) -> Nat => n;", "->"),
+        ("let b(n(: Nat) -> Nat => n;", ":"),
+        ("let b(use Show(Nat; 1)) -> Nat => 1;", ";"),
+        ("let b(n: Nat) -> Option(List(Nat) => none();", "=>"),
+        ("satisfy (n: List(Nat; 1)) -> Show(Nat) { show = n }", ";"),
+        ("satisfy (use Show(Nat; 1)) -> Show(Nat) { show = 1 }", ";"),
+    ] {
+        let publics: &[&str] = match failing.starts_with("let") {
+            true => &["", "pub "],
+            false => &[""],
+        };
+        for public in publics {
+            assert_eq!(
+                quoted(&format!(
+                    "let a: Nat = 1;\n{public}{failing}\nlet c: Nat = );\n1"
+                )),
+                [slip, ")"],
+                "{public}{failing}"
+            );
+        }
+    }
+}
+
+/// A value left out is read on into the item after it, so one mistake breaks both, and is told once, whether or not the program has its final term.
+#[test]
+fn a_mistake_two_items_are_broken_by_is_told_once() {
+    for (text, slip) in [
+        ("let a: Nat =\nlet b: Nat\nlet c: Nat = 1;\n1", "let"),
+        ("let a: Nat =\nlet b: Nat = (1, 2;\nlet c: Nat = 1;\n1", ";"),
+        ("let a: Nat =\nlet b: Nat = (1, 2;", ";"),
+    ] {
+        assert_eq!(quoted(text), [slip], "{text}");
+    }
+}
+
+/// What opens as such an item does and states no type is still a program's final term.
+#[test]
+fn a_tail_that_opens_as_a_private_item_does_is_still_a_tail() {
+    for tail in [
+        "satisfy(use _)",
+        "satisfy(1)",
+        "satisfy(1 + 2, use shown + 1, @_)",
+        "let x = 1; x",
+    ] {
+        let program = format!("let a: Nat = 1;\n{tail}")
+            .parse::<Entrypoint>()
+            .unwrap_or_else(|error| panic!("{tail}\n{}", error.report().render()));
+
+        assert!(
+            matches!(program.module.items.as_slice(), [TopItem::Let(_)]),
+            "{tail}"
+        );
+    }
+}
+
 /// A `concept`'s fall-through ends at its label, as a `test`'s does: past it a broken concept is its own diagnosis, and the items around it are still read.
 #[test]
 fn a_private_concept_broken_past_its_label_costs_one_item() {

@@ -385,6 +385,18 @@ fn parse_written_word<'a>(state: ParserState<'a>) -> Parsed<'a, Label> {
         .parse(state)
 }
 
+/// [`parse_written_word`] before one of `introducers`: a field's label or a constructor's tag, told from a term or a binder by what follows it. A reserved word is neither, so where none of them does it is declined where it stands, and not read for the introducer to be missed after it.
+fn parse_word_before<'a>(introducers: &'static [char]) -> impl Parser<'a, Label> {
+    parse_written_word
+        .and(ahead())
+        .and_then(move |(word, rest)| {
+            match is_reserved(word.as_str()) && !rest.starts_with(introducers) {
+                true => Err(reserved_keyword(word.as_str())),
+                false => Ok(word),
+            }
+        })
+}
+
 // [`parse_written_word`], consuming no whitespace: a projection's label, glued to its `.`.
 fn parse_written_word_raw<'a>(state: ParserState<'a>) -> Parsed<'a, Label> {
     spanned(parse_identifier_raw)
@@ -411,7 +423,7 @@ fn parse_binder_label<'a>(state: ParserState<'a>) -> Parsed<'a, Label> {
 // The word a member written `word: type` states in its name's place, read through its `:`, carrying the span of the word alone: the name its binder takes, or `_` where nothing reads one. Past the colon the word is a binder's and nothing else's, so a word no term can read is refused there, committed, with the caret on the word: uncommitted, the term the same word opens would be tried in its place and fail at the colon, naming the colon for a mistake about the name.
 fn parse_bound_word<'a>(state: ParserState<'a>) -> Parsed<'a, Label> {
     mark()
-        .and(parse_written_word)
+        .and(parse_word_before(&[':']))
         .and_drop(parse_literal(":"))
         .flat_map(|(start, word)| match unbindable(&word) {
             None => pure(word).boxed(),

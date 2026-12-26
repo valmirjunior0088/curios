@@ -63,13 +63,19 @@ fn a_plain_argument_is_never_a_placeholder() {
 // `_` is no term where a term is read, a type's place included: refused by the parser as any text that is no term is, where it was looked up as a name and the report offered the nearest one in scope.
 #[test]
 fn a_held_place_is_read_where_a_mark_opens_one_alone() {
-    for source in [
-        "use /std/{Nat, print}\nlet one: _ = 1;\nprint(\"x\")\n",
-        "use /std/{Nat, print}\nlet f: Type = (@_, x: Nat) -> Nat;\nprint(\"x\")\n",
+    for (source, wanted) in [
+        (
+            "use /std/{Nat, print}\nlet one: _ = 1;\nprint(\"x\")\n",
+            "expected: a term",
+        ),
+        (
+            "use /std/{Nat, print}\nlet f: Type = (@_, x: Nat) -> Nat;\nprint(\"x\")\n",
+            "expected: `=>`",
+        ),
     ] {
         let message = error(source);
         assert!(
-            message.contains("expected: `") && !message.contains("not in scope"),
+            message.contains(wanted) && !message.contains("not in scope"),
             "{source:?} reported {message}"
         );
     }

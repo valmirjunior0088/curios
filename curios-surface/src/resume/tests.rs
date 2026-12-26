@@ -162,6 +162,8 @@ fn a_broken_item_whose_name_was_read_lost_the_members_of_its_namespace_and_nothi
         ("pub let x : Nat = 1 1;\n", NOTHING),
         ("pub struct T: pub Type { a: Nat, b: }\n", NOTHING),
         ("test adds => 1 1;\n", NOTHING),
+        // A private `let` is an item once it states its type, so the one before it, its value left out, passes over neither.
+        ("let x : Nat =\nlet y : Nat\n", NOTHING),
         (
             "pub induct Tree: pub Type | leaf() | node(Nat end\n",
             MEMBERS,
@@ -206,8 +208,8 @@ fn a_head_that_may_stand_in_the_text_of_a_broken_item_adds_what_its_word_declare
         // At the start of a line, where the module's first item shares its own and tells none by its margin.
         ("mod m { let x : Nat = 1 1;\nlet y : Nat = 2; }\n", A_NAME),
         // At the margin, where the reading passes over a `let` that commits to nothing.
-        ("let x : Nat =\nlet y : Nat\n", A_NAME),
-        ("  let x : Nat =\nlet y : Nat\n  ", A_NAME),
+        ("let x : Nat =\nlet y\n", A_NAME),
+        ("  let x : Nat =\nlet y\n  ", A_NAME),
         // And deeper than the first item, where the word is never a body's.
         ("let x : Nat = 1 1;\n  pub let y : Nat = 2;\n", A_NAME),
         ("let x : Nat = 1 1;\n  use /std/{Nat};\n", A_NAME),

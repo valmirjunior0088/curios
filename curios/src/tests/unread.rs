@@ -203,13 +203,15 @@ fn a_name_an_unread_item_may_have_declared_conflicts_with_none() {
     }
 }
 
-/// A `let` that states its type and nothing after it commits to nothing, so the reading passes over it on its own line in the text of a broken item before it: what it declares is withheld as that item's is.
+/// A `let` that is its name alone commits to nothing, so the reading passes over it on its own line in the text of a broken item before it: what it declares is withheld as that item's is, and as it is where it is a broken item itself, which the one mistake the two hold is told of once.
 #[test]
 fn a_let_passed_over_at_the_margin_is_not_told_missing() {
-    told_alone(
-        1,
-        "let a: /std/Nat =\nlet b: /std/Nat\nlet c: /std/Nat = b;\n\n/std/print(\"\")\n",
-    );
+    for passed in ["let b", "let b: /std/Nat", "let b: /std/Nat = (1, 2;"] {
+        told_alone(
+            1,
+            &format!("let a: /std/Nat =\n{passed}\nlet c: /std/Nat = b;\n\n/std/print(\"\")\n"),
+        );
+    }
     told_beside(
         "`d` is not in scope",
         "let a: /std/Nat =\n    let b: /std/Nat = 1\n    let d: /std/Nat = 2;\n    b;\nlet c: /std/Nat = d;\n\n/std/print(\"\")\n",

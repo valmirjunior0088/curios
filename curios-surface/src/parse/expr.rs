@@ -1,9 +1,9 @@
 use {
     super::{
-        DEFINITION_NAMES_ITS_MEMBERS, Grammar, Read, members, omissible, parse_caller_sort,
-        parse_func, parse_func_pattern_param, parse_func_type, parse_intrinsic, parse_keyword,
-        parse_leave, parse_let_binder, parse_literal, parse_mark, parse_match, parse_name,
-        parse_numbered_binder, parse_parens, parse_pattern, parse_premise, parse_prop,
+        DEFINITION_NAMES_ITS_MEMBERS, Grammar, Read, member_ends, members, omissible,
+        parse_caller_sort, parse_func, parse_func_pattern_param, parse_func_type, parse_intrinsic,
+        parse_keyword, parse_leave, parse_let_binder, parse_literal, parse_mark, parse_match,
+        parse_name, parse_numbered_binder, parse_parens, parse_pattern, parse_premise, parse_prop,
         parse_qualified_name, parse_slot, parse_struct_lit, parse_terminator, parse_tuple,
         parse_tuple_type, parse_type, parse_unreadable_binder, parse_usize_raw,
         parse_written_word_raw, refused, sugar,
@@ -15,9 +15,10 @@ use {
     },
     curios_common::{InfixOp, Keyword, Plicity, Span, Standing, is_identifier_char, recurse},
     curios_parse::{
-        Parsed, Parser, ParserState, ahead, commit, fail, fail_from, is_blank, look_ahead, many0,
-        many1, mark, memoize, miss, not_ahead, placed, preceded_by_space, production, pure,
-        sep_by0_trailing, spanned, take_exact, take_n, take_while, trivia, unseen,
+        Parsed, Parser, ParserState, ahead, commit, decline_at, fail, fail_from, is_blank,
+        look_ahead, many0, many1, mark, memoize, miss, not_ahead, placed, preceded_by_space,
+        production, pure, sep_by0_trailing, spanned, take_exact, take_n, take_while, trivia,
+        uncommit, unseen,
     },
 };
 
@@ -38,18 +39,20 @@ fn parse_let_binding<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, LetBi
 }
 
 // One member of a definition telescope (`let`, `satisfy`): `use Concept(args)`, which has no binder and joins the witness scope, or under `@` or no mark a binder pattern with its type. A plain or `@` member written as its type alone is read and reported: a parameter the body cannot name is an annotation forgotten far more often than a parameter meant, and `_: T` says the second on purpose — a bound the body uses as a fact and never by name is `@_: T`.
+//
+// A type commits once its `:` or its `use` is read: every other reading of the text has the same type there, or none, and fails at the same mistake, so it is the declaration's own and the item loop resumes past it.
 pub fn parse_func_sugar_param<'a, D: Grammar>(
     state: ParserState<'a>,
 ) -> Parsed<'a, Read<FuncSugarParam<D>>> {
     mark()
         .and(parse_mark)
         .flat_map(|(start, plicity)| match plicity {
-            Plicity::Witness => parse_premise(start)
+            Plicity::Witness => commit(parse_premise(start))
                 .map(|read| read.map(FuncSugarParam::Premise))
                 .boxed(),
             Plicity::Explicit | Plicity::Implicit => parse_pattern::<D>
                 .and_drop(parse_literal(":"))
-                .and(parse_term::<D>)
+                .and(commit(parse_term::<D>))
                 .map(move |(binder, type_)| {
                     Ok(FuncSugarParam::Bound {
                         implicit: plicity == Plicity::Implicit,
@@ -57,11 +60,15 @@ pub fn parse_func_sugar_param<'a, D: Grammar>(
                         type_,
                     })
                 })
-                .or(parse_numbered_binder::<_, D>)
-                .or(parse_unreadable_binder::<_, D>)
-                // Its type alone, or its binder alone where that is `_`, which no type is.
-                .or(parse_term::<D>
+                .or(parse_numbered_binder::<_, D>.and_drop(member_ends))
+                .or(parse_unreadable_binder::<_, D>.and_drop(member_ends))
+                // Its type alone, or its binder alone where that is a pattern no term is, as `_` and `some(_)` are: whichever the list can go on after, since a term may be read off the front of a pattern.
+                .or(uncommit(parse_term::<D>)
                     .map(|_| ())
+                    .and_drop(member_ends)
+                    .or(parse_pattern::<D>.map(|_| ()).and_drop(member_ends))
+                    // The list goes on after neither: it stops there, and says why.
+                    .or(parse_term::<D>.map(|_| ()))
                     .or(parse_pattern::<D>.map(|_| ()))
                     .flat_map(move |()| refused(&start, DEFINITION_NAMES_ITS_MEMBERS)))
                 .boxed(),
@@ -79,12 +86,12 @@ pub fn parse_func_let_signature<'a, D: Grammar>(
                 .and_keep(sep_by0_trailing(parse_func_sugar_param, || {
                     parse_literal(",")
                 }))
-                .and_drop(parse_literal(")"))
+                // Committed, a member of every other reading having been read above up to where the list goes on: what is left open is the declaration's own list.
+                .and_drop(commit(parse_literal(")")))
                 .and_drop(parse_literal("->").map_err(DEFINITION_STATES_ITS_RESULT))
                 // Past the arrow this is the definition sugar, so a member it refuses is its own to report.
                 .flat_map(members)
-                .and(parse_result_type::<D>)
-                .and_drop(parse_literal("=>"))
+                .and(commit(parse_result_type::<D>.and_drop(parse_literal("=>"))))
                 .and(body(owns_body))
                 .map(|((params, output), body)| FuncSignature {
                     params,
@@ -130,10 +137,13 @@ fn parse_local_lambda_signature<'a, D: Grammar>(
 fn parse_required_name_signature<'a, D: Grammar>(
     state: ParserState<'a>,
 ) -> Parsed<'a, LetSignature<D>> {
+    // Past `let name :` a declaration is written, or a chain's `let` that is the same text and fails the same way, so the item owns every mistake after it.
     parse_literal(":")
-        .and_keep(parse_term::<D>)
-        .and_drop(parse_literal("="))
-        .and(body(true))
+        .and_keep(commit(
+            parse_term::<D>
+                .and_drop(parse_literal("="))
+                .and(parse_body::<D>),
+        ))
         .map(|(type_, body)| LetSignature::Name {
             type_: D::stated(type_),
             body,
@@ -141,7 +151,7 @@ fn parse_required_name_signature<'a, D: Grammar>(
         .parse(state)
 }
 
-/// A definition's body, committed when the signature before it could have been nothing but a declaration's: past `let name : T =` or `let name(params) -> T =>` the local reading is the same text failing the same way, so a mistake in the body is the item's own diagnosis rather than a reason to try the tail — which is what lets the item loop recover past it. A local `let` keeps its body recoverable, since the term grammar around it decides its diagnoses.
+/// A function definition's body, committed when the signature before it could have been nothing but a declaration's: past `let name(params) -> T =>` the local reading is the same text failing the same way, so a mistake in the body is the item's own diagnosis rather than a reason to try the tail — which is what lets the item loop recover past it. A local `let` keeps its body recoverable, since the term grammar around it decides its diagnoses.
 fn body<'a, D: Grammar>(owned: bool) -> impl Parser<'a, Term<D>> {
     move |state: ParserState<'a>| {
         (match owned {
@@ -238,8 +248,7 @@ pub fn parse_apply_argument<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a
             Plicity::Explicit => parse_term::<D>
                 .map(move |term| Argument { term, plicity })
                 .boxed(),
-            Plicity::Implicit | Plicity::Witness => parse_held
-                .or(parse_term::<D>)
+            Plicity::Implicit | Plicity::Witness => parse_held_or_term
                 .map(move |term| Argument { term, plicity })
                 .boxed(),
         })
@@ -260,6 +269,11 @@ pub fn parse_held<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Term<D>>
         .parse(state)
 }
 
+/// What a hidden slot takes under its mark: `_`, which holds its place, or a term.
+pub fn parse_held_or_term<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Term<D>> {
+    production(A_TERM, parse_held.or(parse_term::<D>)).parse(state)
+}
+
 pub fn parse_suffix<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Suffix<D>> {
     parse_proj_suffix
         .map(Suffix::Proj)
@@ -267,7 +281,7 @@ pub fn parse_suffix<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Suffix
             .and_keep(sep_by0_trailing(parse_apply_argument, || {
                 parse_literal(",")
             }))
-            .and_drop(commit(parse_literal(")")))
+            .and_drop(parse_literal(")"))
             .map(Suffix::Apply))
         // A postfix `!` — but not the `!=` operator, whose `!` would otherwise be eaten here as a bang, stranding the `=`.
         .or(parse_leave::<D>
@@ -460,7 +474,7 @@ pub fn parse_infix_expr<'a, D: Grammar>(min_prec: u8) -> impl Parser<'a, Term<D>
 }
 
 /// What a term is called where one was expected and none began.
-const A_TERM: &str = "a term";
+pub const A_TERM: &str = "a term";
 
 /// What an infix operator takes: an applied atom, or a form only the dialect writes.
 fn parse_operand<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Term<D>> {
@@ -504,7 +518,7 @@ fn starts_operand(char: char) -> bool {
     is_identifier_char(char) || matches!(char, '(' | '[' | '{' | '"' | '\'' | '@' | '/')
 }
 
-// An infix symbol glued to an operand on either side is refused by the rule, once the loop above has ended. `parse_infix_op` refuses it with the reason already — `preceded_by_space` and `require_space` each name the missing whitespace — but the loop's arm is caught so the loop can end at a non-operator, a caught failure is discarded, and the enclosing form would then report the token it wanted, a `;` where the `/` of `a/ 2` stands, the spelling the reference warns about, and for the glued `a+b` every other language writes. Probed without consuming, so a symbol spaced on both sides is left for the loop or an enclosing level; only the refusal consumes, reading the symbol raw so the caret underlines it alone and the failure is past the choice point.
+// An infix symbol glued to an operand on either side is refused by the rule, once the loop above has ended. `parse_infix_op` wants each blank by its own words, which say neither how the operator is written nor what the glued symbol reads as, and where the blank missing is the one before the symbol the enclosing form's words are told in their place, a `;` where the `/` of `a/ 2` stands. Probed without consuming, so a symbol spaced on both sides is left for the loop or an enclosing level; only the refusal consumes, reading the symbol raw so the caret underlines it alone and the failure is past the choice point.
 fn refuse_asymmetric_operator<'a>(state: ParserState<'a>) -> Parsed<'a, ()> {
     // The term's own parser has consumed the whitespace after it, so the probe stands at the symbol and asks the byte before it, as `parse_infix_op` does.
     look_ahead(
@@ -682,21 +696,19 @@ pub const DECLARATION_HEADS: [Keyword; 6] = [
     Keyword::Foreign,
 ];
 
-// The words of [`DECLARATION_HEADS`], refused ahead of the alternatives above, which would say that a term was expected and not why an item is refused there: a declaration written after the program's tail — after the unannotated top-level `let` that opened it, above all — is the mistake. `end`, `concept`, `satisfy` and `test` stay out: the first may follow a term and the other three may begin one.
+// The words of [`DECLARATION_HEADS`], refused ahead of the alternatives above, which would say that a term was expected and not why an item is refused there: a declaration written after the program's tail — after the unannotated top-level `let` that opened it, above all — is the mistake. `end`, `concept`, `satisfy` and `test` stay out: the first may follow a term and the other three may begin one. The word is declined where it stands and not read, so a list or a bracket it was written before the end of says that it is not closed.
 fn refuse_declaration_head<'a>(state: ParserState<'a>) -> Parsed<'a, ()> {
-    mark()
-        .and(look_ahead(take_while(is_identifier_char)))
-        .flat_map(|(start, head)| match Keyword::read(head) {
-            Some(word) if DECLARATION_HEADS.contains(&word) => take_while(is_identifier_char)
-                .and_keep(fail_from(
-                    &start,
-                    vec![
-                        format!("`{head}` begins a declaration, not a term"),
-                        "every declaration precedes the program's final term".to_string(),
-                        "an unannotated top-level `let` opens that term".to_string(),
-                    ],
-                ))
-                .boxed(),
+    look_ahead(spanned(take_while(is_identifier_char)))
+        .flat_map(|(at, head)| match Keyword::read(head) {
+            Some(word) if DECLARATION_HEADS.contains(&word) => decline_at(
+                &at,
+                vec![
+                    format!("`{head}` begins a declaration, not a term"),
+                    "every declaration precedes the program's final term".to_string(),
+                    "an unannotated top-level `let` opens that term".to_string(),
+                ],
+            )
+            .boxed(),
             _ => pure(()).boxed(),
         })
         .parse(state)

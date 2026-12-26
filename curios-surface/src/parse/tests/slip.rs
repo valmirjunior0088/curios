@@ -35,11 +35,36 @@ fn a_slip_is_told_where_it_stands() {
         ),
         ("let x: Nat = _;", "= ", "_", "a term"),
         ("let x: Nat = end;", "= ", "end", "a term"),
+        ("let x: Nat = f(end, 1);", "f(", "end", "`)`"),
+        ("let x: {end y} = 1;", "{", "end", "`}`"),
         (
             "let x: Nat = match 1 | a, ) => 1 end;",
             "a, ",
             ")",
             "a term",
+        ),
+        // A word that belongs in none of these places is told where it stands, by what may stand there.
+        (
+            "let x: List(Nat) = [1,\npub let y: Nat = 2;",
+            "[1,\n",
+            "pub",
+            "`]`",
+        ),
+        (
+            "let f(p: P) -> Nat => let (a, end) = p; a;",
+            "(a, ",
+            "end",
+            "`)`",
+        ),
+        ("let x: P = (3, 4,\nend;", "4,\n", "end", "`)`"),
+        ("let x: Nat = f(@end);", "(@", "end", "a term"),
+        ("let x: Nat = P { use end };", "use ", "end", "a term"),
+        ("struct S: Type { @end }", "@", "end", "a field"),
+        (
+            "let x: Nat = match 1 | end => 1 end;",
+            "| ",
+            "end",
+            "a pattern",
         ),
     ] {
         let report = told(source).unwrap_or_else(|| panic!("{source} is refused"));

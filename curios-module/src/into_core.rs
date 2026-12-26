@@ -725,9 +725,16 @@ impl Broken {
             .collect()
     }
 
-    /// The parser's report of each item.
+    /// The parser's report of each item, items broken by one mistake telling it once, as [`curios_surface::Module::unread`] tells them.
     pub fn reports(&self) -> Vec<Report> {
-        self.items.iter().map(|item| item.report.clone()).collect()
+        let mut reports = self
+            .items
+            .iter()
+            .map(|item| item.report.clone())
+            .collect::<Vec<_>>();
+        reports.dedup();
+
+        reports
     }
 }
 
