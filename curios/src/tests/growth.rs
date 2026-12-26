@@ -214,7 +214,7 @@ fn a_chain_of_matches_each_on_the_let_before_it_compiles_in_its_size() {
     assert_eq!(compiles(&grown(Growth::ChainedMatches, 1_000)), Ok(()));
 }
 
-/// `pick(code)`, a match whose arms each discharge two bounds over what they return, as `/std/Tui/Input/decode`'s `kitty` does: `size` literal arms, and past them a catch-all guarded by a range the bounds of its own arm are proved from.
+/// `pick(code)`, a match whose arms each discharge two bounds over what they return, as a table of a terminal's keys by their numbers does: `size` literal arms, and past them a catch-all guarded by a range the bounds of its own arm are proved from.
 fn literal_arms(size: usize) -> String {
     let arms = (1..=size)
         .map(|k| fill!("    | ${k} => take(${k})\n", k))

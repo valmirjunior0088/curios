@@ -31,12 +31,11 @@ type Chunks = &'static [&'static [u8]];
 // The alternate screen, which a session enters each time it takes the terminal, before anything else it writes: what a terminal prints of a question it does not know is then cleared by the first draw, and not left on the screen the program was started from.
 const SCREEN: &str = "\x1b[?1049h";
 
-// What a session asks the terminal where it opens: the keyboard protocol's flags, the three modes it uses where the terminal supports them, and the device attributes last.
-const ASKED: &str = "\x1b[?u\x1b[?2026$p\x1b[?2027$p\x1b[?2048$p\x1b[c";
+// What a session asks the terminal where it opens: the three modes it uses where the terminal supports them, and the device attributes last.
+const ASKED: &str = "\x1b[?2026$p\x1b[?2027$p\x1b[?2048$p\x1b[c";
 
 // Every mode a session may set, undone in reverse after the update a draw may have left open, which the host writes as it gives the terminal back.
-const LEAVE: &str =
-    "\x1b[?2026l\x1b[<u\x1b[?2048l\x1b[?2027l\x1b[?1004l\x1b[?2004l\x1b[?25h\x1b[?1049l";
+const LEAVE: &str = "\x1b[?2026l\x1b[?2048l\x1b[?2027l\x1b[?1004l\x1b[?2004l\x1b[?25h\x1b[?1049l";
 
 // The answer of a terminal that supports synchronized output and nothing else the session asks after: a chunk scripted first, so the session opens on it and leaves the keys after it to the program.
 const SYNCHRONIZED: &[u8] = b"\x1b[?2026;2$y\x1b[?62c";
@@ -71,13 +70,13 @@ fn a_session_switches_the_terminal_and_restores_it_in_reverse() {
     assert_eq!(io.raw_modes(), vec![true, false]);
 }
 
-// A terminal that answers with the keyboard protocol's flags and every mode supported is set up with all of them: the protocol pushed, grapheme clusters and in-band resize set.
+// A terminal that answers every mode supported is set up with all of them, grapheme clusters and in-band resize set.
 #[test]
 fn a_session_sets_up_what_the_terminal_confirmed() {
     let (system, io) = MockHost::builder()
         .tty_size(20, 5)
         .stdin_chunks(vec![
-            b"\x1b[?1u\x1b[?2026;2$y\x1b[?2027;2$y\x1b[?2048;2$y\x1b[?62c".to_vec(),
+            b"\x1b[?2026;2$y\x1b[?2027;2$y\x1b[?2048;2$y\x1b[?62c".to_vec(),
         ])
         .build();
     run_text(
@@ -97,7 +96,7 @@ fn a_session_sets_up_what_the_terminal_confirmed() {
     )
     .expect("expected result");
     let output = String::from_utf8_lossy(&io.output()).into_owned();
-    let enter = "\x1b[?25l\x1b[?2004h\x1b[?1004h\x1b[>1u\x1b[?2027h\x1b[?2048h";
+    let enter = "\x1b[?25l\x1b[?2004h\x1b[?1004h\x1b[?2027h\x1b[?2048h";
     assert_eq!(
         output,
         format!("{SCREEN}{ASKED}{enter}{LEAVE}inside"),
@@ -213,60 +212,40 @@ const READING_PROGRAM: &str = r#"
     program()
     "#;
 
-// A paste is told as it arrives and nothing waits for its end, its line break never an Enter: whether the terminal confirmed the keyboard protocol or not, after a key, and where its opener is cut and the wait for the rest of a key meets it. Where the end never comes, what is typed is told still, a control byte among it, only what may be the end's own beginning is held, and the paste is cut where the input ends.
+// A paste is told as it arrives and nothing waits for its end, its line break never an Enter, after a key as well, and where its opener is cut and the wait for the rest of a key meets it. Where the end never comes, what is typed is told still, a control byte among it, only what may be the end's own beginning is held, and the paste is cut where the input ends.
 #[test]
 fn a_paste_is_told_as_it_arrives() {
-    const KEYBOARD: &[u8] = b"\x1b[?1u\x1b[?62c";
-    let cases: [(&[u8], Chunks, &str); 9] = [
+    let cases: [(Chunks, &str); 8] = [
         (
-            SYNCHRONIZED,
             &[b"\x1b[200~r", b"m", b"\r", b"\x1b[2", b"01~"],
             "reads begun,r m \r ended closed",
         ),
         (
-            KEYBOARD,
-            &[b"\x1b[200~r", b"m", b"\r", b"\x1b[2", b"01~"],
-            "reads begun,r m \r ended closed",
-        ),
-        (
-            SYNCHRONIZED,
             &[b"a\x1b", b"[200~r", b"m\x1b[201~q"],
             "reads key,begun,r m,ended,key closed",
         ),
         (
-            SYNCHRONIZED,
             &[b"\x1b", b"[200~r", b"\x1b[201~"],
             "reads begun,r ended closed",
         ),
+        (&[b"\x1b[200~r", b"\x03"], "reads begun,r \x03 cut closed"),
+        (&[b"\x1b[200~r\x1b[2"], "reads begun,r cut closed"),
         (
-            SYNCHRONIZED,
-            &[b"\x1b[200~r", b"\x03"],
-            "reads begun,r \x03 cut closed",
-        ),
-        (
-            SYNCHRONIZED,
-            &[b"\x1b[200~r\x1b[2"],
-            "reads begun,r cut closed",
-        ),
-        (
-            SYNCHRONIZED,
             &[b"\x1bO\x1b[200~rm\r\x1b[201~"],
             "reads alt,begun,rm\r,ended closed",
         ),
         (
-            SYNCHRONIZED,
             &[b"\x1bo\x1b[200~rm\r\x1b[201~"],
             "reads alt,begun,rm\r,ended closed",
         ),
         (
-            SYNCHRONIZED,
             &[b"\x1b[20", b"0~rm\r\x1b[201~"],
             "reads begun,rm\r,ended closed",
         ),
     ];
     let reading = compile(READING_PROGRAM).expect("the program compiles");
-    for (opening, pieces, expected) in cases {
-        let chunks = [opening]
+    for (pieces, expected) in cases {
+        let chunks = [SYNCHRONIZED]
             .into_iter()
             .chain(pieces.iter().copied())
             .collect();
@@ -315,20 +294,15 @@ fn a_release_drops_what_no_read_has_decoded() {
             Io/pure(());
         program()
     "#;
-    const KEYBOARD: &[u8] = b"\x1b[?1u\x1b[?62c";
     let releasing = compile(RELEASING_PROGRAM).expect("the program compiles");
-    for (opening, first, expected) in [
-        (
-            SYNCHRONIZED,
-            &b"a\x1b[200~r"[..],
-            "key,begun,piece|cut|key|closed",
-        ),
-        (KEYBOARD, b"a\x1b[20", "key|key|closed"),
-        (SYNCHRONIZED, b"a", "key|key|closed"),
+    for (first, expected) in [
+        (&b"a\x1b[200~r"[..], "key,begun,piece|cut|key|closed"),
+        (b"a\x1b[20", "key|key|closed"),
+        (b"a", "key|key|closed"),
     ] {
         let (host, io) = MockHost::builder()
             .tty_size(4, 2)
-            .stdin_chunks(vec![opening, first, b"q"])
+            .stdin_chunks(vec![SYNCHRONIZED, first, b"q"])
             .build();
         releasing
             .run(host, ForeignBindings::empty())
@@ -345,12 +319,11 @@ fn a_release_drops_what_no_read_has_decoded() {
     }
 }
 
-// The start of a key is given its wait by whichever read finds it held, so an Escape is told with nothing typed after it: one that arrives while a key begun before it is waited out, and one pressed while the session opens. A key cut in pieces is one key and no empty read, whether the terminal confirmed the keyboard protocol or not, and an input already decoded is answered after one wait, not held until the key after it is whole. An Escape with a `[` or an `O` alone after it is that key with Alt held. What stands after the pause is typed once a deadline has passed.
+// The start of a key is given its wait by whichever read finds it held, so an Escape is told with nothing typed after it: one that arrives while a key begun before it is waited out, and one pressed while the session opens. A key cut in pieces is one key and no empty read, and an input already decoded is answered after one wait, not held until the key after it is whole. An Escape with a `[` or an `O` alone after it is that key with Alt held. What stands after the pause is typed once a deadline has passed.
 #[test]
 fn the_start_of_a_key_is_waited_on_by_whichever_read_finds_it() {
     const ESCAPED: &[u8] = b"\x1b[?2026;2$y\x1b[?62c\x1b";
-    const KEYBOARD: &[u8] = b"\x1b[?1u\x1b[?62c";
-    let cases: [(&[u8], Chunks, Chunks, &str); 8] = [
+    let cases: [(&[u8], Chunks, Chunks, &str); 7] = [
         (
             SYNCHRONIZED,
             &[b"\x1b", b"a\x1b"],
@@ -371,7 +344,6 @@ fn the_start_of_a_key_is_waited_on_by_whichever_read_finds_it() {
             &[],
             "reads key up closed",
         ),
-        (KEYBOARD, &[b"\x1b", b"[A"], &[], "reads up closed"),
         (SYNCHRONIZED, &[b"\x1b["], &[b"b"], "reads alt key closed"),
         (SYNCHRONIZED, &[b"\x1bO"], &[b"b"], "reads alt key closed"),
     ];

@@ -34,18 +34,6 @@ pub let cursor_show: Bytes =
 pub let cursor_hide: Bytes =
     csi("?25l");
 
---- Push the kitty keyboard protocol's enhancements, disambiguated keys alone: a key the legacy encoding cannot tell from another is sent in the protocol's form, and text stays text.
-pub let keyboard_push: Bytes =
-    csi(">1u");
-
---- Pop the enhancements `keyboard_push` pushed.
-pub let keyboard_pop: Bytes =
-    csi("<u");
-
---- Ask which enhancements of the kitty keyboard protocol are in force, which a terminal that speaks it answers.
-pub let keyboard_ask: Bytes =
-    csi("?u");
-
 --- Ask for the terminal's primary device attributes, which every terminal answers.
 pub let attributes_ask: Bytes =
     csi("c");

@@ -2,7 +2,7 @@ use /std/{Nat, Char, Spell}
 use /std/ops/{Eql}
 use /std/Bool/{Holds}
 
---- A character, or a named key, as the kitty keyboard protocol names them. The End key is `end_key`, since `end` is a reserved word.
+--- A character, or a named key. The End key is `end_key`, since `end` is a reserved word.
 pub induct Code: pub Type
 --- A character key.
 | char(Char)
@@ -34,8 +34,8 @@ pub induct Code: pub Type
 | page_up()
 --- Page Down.
 | page_down()
---- A function key, by its number: F1 to F35, the keys the protocol names.
-| f(n: Nat, @from: Holds(1 <= n), @to: Holds(n <= 35))
+--- A function key, by its number: F1 to F20, the keys a terminal has a sequence for.
+| f(n: Nat, @from: Holds(1 <= n), @to: Holds(n <= 20))
 end
 
 pub use Code/*

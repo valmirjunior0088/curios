@@ -82,36 +82,6 @@ let final_code(n: Nat) -> Option(Key/Code) =>
     | _ => Option/none()
     end;
 
--- The key the kitty keyboard protocol numbers `code`: a character by its scalar, the named keys by theirs, F13 to F35 and the keypad's keys by the private-use numbers the protocol gives them, a keypad key as the key it stands for. The protocol's other private-use keys — the media keys, the modifiers and the locks — are reported only where a session asks for every key, which none does.
-let kitty(code: Nat) -> Option(Key/Code) =>
-    match code
-    | '\r' => Option/some(Key/Code/enter())
-    | '\u{1B}' => Option/some(Key/Code/escape())
-    | '\t' => Option/some(Key/Code/tab())
-    | '\u{7F}' | '\u{8}' => Option/some(Key/Code/backspace())
-    | 57409 => Option/some(Key/Code/char('.'))
-    | 57410 => Option/some(Key/Code/char('/'))
-    | 57411 => Option/some(Key/Code/char('*'))
-    | 57412 => Option/some(Key/Code/char('-'))
-    | 57413 => Option/some(Key/Code/char('+'))
-    | 57414 => Option/some(Key/Code/enter())
-    | 57415 => Option/some(Key/Code/char('='))
-    | 57417 => Option/some(Key/Code/left())
-    | 57418 => Option/some(Key/Code/right())
-    | 57419 => Option/some(Key/Code/up())
-    | 57420 => Option/some(Key/Code/down())
-    | 57421 => Option/some(Key/Code/page_up())
-    | 57422 => Option/some(Key/Code/page_down())
-    | 57423 => Option/some(Key/Code/home())
-    | 57424 => Option/some(Key/Code/end_key())
-    | 57425 => Option/some(Key/Code/insert())
-    | 57426 => Option/some(Key/Code/delete())
-    | _, Nat/in_range(code, 57376, 57398) => Option/some(Key/Code/f(code - 57363))
-    | _, Nat/in_range(code, 57399, 57408) => Option/some(Key/Code/char(low(code - 57399 + '0')))
-    | _, Nat/in_range(code, 0xE000, 0xF8FF) => Option/none()
-    | _ => Option/map(Char/try_of_nat(code), Key/Code/char)
-    end;
-
 -- A control sequence as ECMA-48 frames it: its private marker, or 0; its parameters, each its sub-parameters; its last intermediate byte, or 0; its final byte; and where it ends.
 struct Sequence: Type {
     private: Nat,
@@ -287,13 +257,11 @@ let replied(p: Sequence) -> Step =>
             | some(state) => Step/reply(Reply/mode(mode, Nat/in_range(state, 1, 3)), p.next)
             end
         end
-    | p.intermediate == 0 && p.final == 'u' =>
-        Step/reply(Reply/keyboard(Option/unwrap_or(parameter(p, 0), 0)), p.next)
     | p.intermediate == 0 && p.final == 'c' => Step/reply(Reply/attributes(), p.next)
     | _ => Step/skip(p.next)
     end;
 
---- A sequence with no private marker and no intermediate: a key, a paste's opener, a resize or a change of focus. An omitted modifier is 1, no modifiers; the key a `~` or a `u` names has no default, both being private finals.
+--- A sequence with no private marker and no intermediate: a key, a paste's opener, a resize or a change of focus. An omitted modifier is 1, no modifiers; the key a `~` names has no default, its final being a private one.
 let sent(p: Sequence) -> Step =>
     let m = Option/unwrap_or(parameter(p, 1), 1);
     match p.final
@@ -306,11 +274,6 @@ let sent(p: Sequence) -> Step =>
             | let some(code) = tilde(n) => pressed(modified(code, m), p.next)
             | _ => Step/skip(p.next)
             end
-        end
-    | 'u' =>
-        match Option/bind(parameter(p, 0), kitty)
-        | some(code) => pressed(modified(code, m), p.next)
-        | none() => Step/skip(p.next)
         end
     | 'Z' => pressed(Key { ..modified(Key/Code/tab(), m), shift = true }, p.next)
     | 't' =>

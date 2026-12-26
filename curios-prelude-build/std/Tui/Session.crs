@@ -13,7 +13,6 @@ struct Shown: Type {
 
 -- What the terminal confirmed where the session opened.
 struct Support: Type {
-    keyboard: Bool,
     synchronized: Bool,
     clusters: Bool,
     resize: Bool,
@@ -40,7 +39,6 @@ pub struct Session: Type {
 let leaving: Bytes =
     0x[
         ..ansi/off(Mode/synchronized_output()),
-        ..ansi/keyboard_pop,
         ..ansi/off(Mode/in_band_resize()),
         ..ansi/off(Mode/grapheme_clusters()),
         ..ansi/off(Mode/focus_events()),
@@ -52,16 +50,15 @@ let leaving: Bytes =
 let screen: Bytes =
     ansi/on(Mode/alternate_screen());
 
--- What a session asks the terminal where it opens: the keyboard protocol's flags, each mode it uses where the terminal supports it, and last the device attributes, which every terminal answers. Asked on the alternate screen, since a terminal that does not know a question may print a part of it, as Apple's Terminal prints the `p` that ends one about a mode: the first draw clears it there, where on the screen the program was started from it would stay.
+-- What a session asks the terminal where it opens: each mode it uses where the terminal supports it, and last the device attributes, which every terminal answers. Asked on the alternate screen, since a terminal that does not know a question may print a part of it, as Apple's Terminal prints the `p` that ends one about a mode: the first draw clears it there, where on the screen the program was started from it would stay.
 let asked: Bytes =
     0x[
-        ..ansi/keyboard_ask,
         ..ansi/ask(Mode/synchronized_output()),
         ..ansi/ask(Mode/grapheme_clusters()),
         ..ansi/ask(Mode/in_band_resize()),
         ..ansi/attributes_ask];
 
--- What a session sets on the alternate screen once the terminal has answered: the hidden cursor, bracketed paste and focus events, and the keyboard protocol, grapheme clusters and in-band resize where the terminal confirmed them.
+-- What a session sets on the alternate screen once the terminal has answered: the hidden cursor, bracketed paste and focus events, and grapheme clusters and in-band resize where the terminal confirmed them.
 let entering(support: Support) -> Bytes =>
     let where(confirmed: Bool, b: Bytes) -> Bytes =>
         match confirmed | true => b | false => 0x[] end;
@@ -69,7 +66,6 @@ let entering(support: Support) -> Bytes =>
         ..ansi/cursor_hide,
         ..ansi/on(Mode/bracketed_paste()),
         ..ansi/on(Mode/focus_events()),
-        ..where(support.keyboard, ansi/keyboard_push),
         ..where(support.clusters, ansi/on(Mode/grapheme_clusters())),
         ..where(support.resize, ansi/on(Mode/in_band_resize()))];
 
@@ -119,17 +115,15 @@ let answered(input: Reader(Tty), so_far: Opening) -> Try(Io/Error, Opening) =>
         end
     end;
 
--- What `replies` confirm: a keyboard protocol that answered with its flags, and each mode the terminal reported supported.
+-- What `replies` confirm: each mode the terminal reported supported.
 let supported(replies: List(Reply)) -> Support =>
     let mode(m: Mode) -> Bool => List/contains(replies, Reply/mode(m, true));
     Support {
-        keyboard = List/any(replies, (r: Reply) =>
-            match r | keyboard(_) => true | _ => false end),
         synchronized = mode(Mode/synchronized_output()),
         clusters = mode(Mode/grapheme_clusters()),
         resize = mode(Mode/in_band_resize()) };
 
---- The controlling terminal taken for the rest of `s`, in raw mode and on the alternate screen, asked there what it supports and set up with it: the hidden cursor, bracketed paste and focus events, and the kitty keyboard protocol, grapheme clusters and in-band resize where the terminal confirmed them, each undone when `s` ends, however it ends. A terminal that answers nothing of what it was asked is set up without them once it has kept the session waiting a second. What it sent beside its answers is the first read's.
+--- The controlling terminal taken for the rest of `s`, in raw mode and on the alternate screen, asked there what it supports and set up with it: the hidden cursor, bracketed paste and focus events, and grapheme clusters and in-band resize where the terminal confirmed them, each undone when `s` ends, however it ends. A terminal that answers nothing of what it was asked is set up without them once it has kept the session waiting a second. What it sent beside its answers is the first read's.
 pub let open(s: Io/Scope) -> Try(Io/Error, Session) =>
     let t = Tty/open(s)!;
     let () = Tty/raw(s, t, leaving)!;
@@ -202,7 +196,7 @@ pub let draw(@w: Nat, @h: Nat, s: Session, v: View/Sized(w, h)) -> Try(Io/Error,
         Try/raise(why)
     end;
 
---- The next burst of input, waiting until one arrives; `none` once the terminal's input has ended. What arrived where the session opened is the first burst. A read that fails is raised, the one a burst opens with and the one it waits on for the rest of a key alike. A paste is told as it arrives, and its end is waited for by nobody. Where the terminal speaks the kitty keyboard protocol its Escape key is a sequence of its own, so bytes held are always the start of one and wait for the next. Elsewhere an Escape alone is the key once nothing more comes, and one with a `[` or an `O` after it is that key with Alt: either is given thirty milliseconds for its rest from when a read first finds it held, however many reads are dropped in that time, and an input already decoded is withheld for one such wait and no more. More of a sequence than that is no key by itself, and waits for its next byte. The reads of a session come one after another: two that wait at once would divide one terminal's bytes between them.
+--- The next burst of input, waiting until one arrives; `none` once the terminal's input has ended. What arrived where the session opened is the first burst. A read that fails is raised, the one a burst opens with and the one it waits on for the rest of a key alike. A paste is told as it arrives, and its end is waited for by nobody. An Escape alone is the key once nothing more comes, and one with a `[` or an `O` after it is that key with Alt: either is given thirty milliseconds for its rest from when a read first finds it held, however many reads are dropped in that time, and an input already decoded is withheld for one such wait and no more. More of a sequence than that is no key by itself, and waits for its next byte. The reads of a session come one after another: two that wait at once would divide one terminal's bytes between them.
 pub let read(s: Session) -> Try(Io/Error, Option(List(Input))) =>
     let next(from: Bool) -> Io(Result(Reader/Stop(Bool, {}), Input/Decoded)) =>
         Try/run(
@@ -241,7 +235,7 @@ pub let read(s: Session) -> Try(Io/Error, Option(List(Input))) =>
         -- What is held already is looked at before anything is waited for without a deadline, whatever left it: an earlier read, one that was dropped, or the session's opening.
         let kept = Box/get(s.kept)!;
         let held = Reader/held(s.input)!;
-        match may_be_whole(s.support, kept.pasting, held)
+        match may_be_whole(kept.pasting, held)
         | true => settled()
         | false =>
             let got = next(kept.pasting)!;
@@ -261,7 +255,7 @@ pub let read(s: Session) -> Try(Io/Error, Option(List(Input))) =>
             | success(now) =>
                 -- Kept before the wait for the rest of a key, so a read dropped in that wait has lost none of it. An arrival that completes nothing is no burst, and the read goes on.
                 let () = keep(s, now.inputs, now.pasting)!;
-                match may_be_whole(s.support, now.pasting, now.rest)
+                match may_be_whole(now.pasting, now.rest)
                 | true => settled()
                 | false => read(s)
                 end
@@ -282,10 +276,10 @@ let keep(s: Session, inputs: List(Input), pasting: Bool) -> Io({}) =>
             pasting = pasting,
             since = Option/none() });
 
--- Whether `held` may be a whole key already, which only a wait tells: an Escape, or one with the `[` or the `O` that is a key with Alt, where it stands in no paste, inside which nothing is a key, and the terminal's Escape key is no sequence of its own. More of a sequence is no key by itself, nor is a character cut between its bytes, and each waits for its next byte.
-let may_be_whole(support: Support, pasting: Bool, held: Bytes) -> Bool =>
+-- Whether `held` may be a whole key already, which only a wait tells: an Escape, or one with the `[` or the `O` that is a key with Alt, where it stands in no paste, inside which nothing is a key. More of a sequence is no key by itself, nor is a character cut between its bytes, and each waits for its next byte.
+let may_be_whole(pasting: Bool, held: Bytes) -> Bool =>
     match held
-    | 0x[0x1B] | 0x[0x1B, _] => Bool/not(support.keyboard || pasting)
+    | 0x[0x1B] | 0x[0x1B, _] => Bool/not(pasting)
     | _ => false
     end;
 
