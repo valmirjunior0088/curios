@@ -384,19 +384,23 @@ It reaches the network through programs already on the machine ([why](../curios-
 
 How long a fetch that stalls is waited for is its transport's own setting, which `curate` and `pin` leave as you have it: `git` abandons an HTTP remote that sends fewer than `http.lowSpeedLimit` bytes a second for `http.lowSpeedTime` seconds, or `GIT_HTTP_LOW_SPEED_LIMIT` and `GIT_HTTP_LOW_SPEED_TIME`, and neither is set unless you set it; `curl` reads `--speed-limit` and `--speed-time` from its `.curlrc`, and sets neither unless told; `wget` restarts a download idle for its read timeout, 900 seconds unless its startup file says otherwise, up to 20 tries. Nothing bounds a delivery's size or its count of files: what `curate` fetches is held to its pin before a tree's files are written, so one its pin refuses leaves nothing behind and takes no more of the disk than its transport brought, while `pin`, with no pin to hold it to, writes what arrives ([why](../curios-package/README.md#a-pin-is-derived-by-one-command-and-checked-everywhere-else)).
 
-Each fetch is a subject of its own — a package by the prefix it mounts, a module by its row's name — whose one node stands open while it arrives, and the last line counts what was brought in, `0 fetched` where the cabinet already held everything:
+Each fetch is a subject of its own — a package by the prefix it mounts, a module by its row's name — beside the address its row states, without what may sign you in, the name, the password or the token ahead of its `@`, and with `…` for whatever follows its `?`, whose one node stands open while it arrives, and the last line counts what was brought in, `0 fetched` where the cabinet already held everything:
 
 ```text
-/json
+/json (https://example.org/json)
 └─ fetch; 1.4s
 
-sha2
+sha2 (https://example.org/libsha2.wasm)
 └─ fetch; 0.3s
 
 2 fetched
 ```
 
 A fetch whose transport fails closes as `fetch; failed in 2.0s`, and one whose delivery is not what its row pins as `fetch; refused in 1.4s`; why follows the tree, and nothing after it is fetched.
+
+A row of the project's own manifests is fetched from wherever it says, a file of this machine included. One a delivered package states is fetched by `https`, `http`, `ssh` or `git` alone, a module's by `https` or `http`, and refused otherwise before anything is asked for it; a row of the project's own with the same `hash` is fetched in its place, so a dependency's address that no longer answers is mended by one ([why](design/tooling/a-project-is-followed-inside-itself-and-the-user-wherever-they-point.md)). A mirror your `git` configuration names by `insteadOf` serves either.
+
+`curate` and `pin` ask you nothing of their own. `git` may ask for a password and `ssh` for a passphrase, or whether to trust a host it does not know, beneath the address it is for; where there is no terminal to ask on, the fetch fails, unless your configuration names a program that answers.
 
 ## `pin`
 
@@ -494,7 +498,7 @@ curios check -           # the program on standard input
 | `unused-let` | a `let` whose value runs no action — no `!` stands in it — and none of whose binders anything references, `_` included: it does nothing, whatever its value, an action bound and never run among them; a binder a proof the elaborator wrote reads is referenced, as for `unused-binder` | deleting it, or running it with `!` where it holds an action |
 | `unit-wildcard` | a written `_` that binds `{}`, as elaboration decided what it binds: the pattern of a `let` that runs an action, a part of one, a parameter, or a match pattern's payload or component — an arm's whole `_` excepted, which takes what the arms before it left | writing `()`, which refuses a value that stops being `{}` |
 | `unused-declaration` | a non-`pub` `let`, `foreign`, `induct`, `struct` or `concept` unreachable from the unit's roots — its exported surface, its tests, its witnesses, the declarations a `_` keeps unused and its program's tail; a private `mod` none of whose declarations is reached is reported once, at the `mod` | deleting it, `pub`, or naming it `_x` |
-| `unused-dependency` | a `[dependencies]` row whose package no reference in the library or any executable names; decided over the package, so reported only by the package-entire form | deleting the row |
+| `unused-dependency` | a `[dependencies]` row whose package no reference in the library or any executable names, but for one that says where a delivered package's own dependency is fetched from; decided over the package, so reported only by the package-entire form | deleting the row |
 | `renaming-binder` | a final arm's name after arms that each take the scrutinee apart, or a match's one arm that binds the whole value, under a head written as a name: it names again what the head already names | reading the head, and writing `_` after arms, or nothing for the lone arm |
 | `unused-case` | a match of one arm — one alternative taking something apart, under no guard — whose body reads nothing its case states, no refinement or index solution the case makes, no goal the case moves and no binder its pattern writes, whose head runs no action and whose body calls no recursion it is part of: what a match whose other arms the facts refute can come to; a body that asks the refinements in force reads its case, and a reported arm's binders are no `unused-binder`'s | writing the body without the match |
 

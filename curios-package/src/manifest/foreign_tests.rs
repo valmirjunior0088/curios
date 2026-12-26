@@ -42,9 +42,7 @@ fn foreign_rows_state_a_carried_module_or_a_fetched_one() {
             .native
             .as_ref()
             .map(|native| native.module.clone()),
-        Some(Module::Fetched(
-            "https://example.com/libblake3.wasm".to_string()
-        ))
+        Some(Module::Fetched("https://example.com/libblake3.wasm".into()))
     );
 }
 
@@ -323,7 +321,7 @@ fn a_fetched_module_is_read_only_where_the_cabinet_holds_it() {
     let cabinet = Cabinet::of(&root, None);
     let bytes = b"\0asm\x01\0\0\0";
     let delivery = Delivery {
-        module: Module::Fetched("https://example/m.wasm".to_string()),
+        module: Module::Fetched("https://reader:s3cret@example/m.wasm".into()),
         hash: FileHash::of_bytes(bytes),
     };
     let read = || {

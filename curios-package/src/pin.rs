@@ -9,9 +9,9 @@ mod tests;
 
 use {
     crate::{
-        Cabinet, Delivered, Delivering, FileHash, MANIFEST, Manifest, Package, Probe, Refused, Row,
-        Step, Target, deliver_module, deliver_tree, misshapen, nearest_manifest, plain,
-        refuse_led_out, umbrella_over,
+        Address, Cabinet, Delivered, Delivering, FileHash, MANIFEST, Manifest, Package, Probe,
+        Refused, Row, Step, Target, deliver_module, deliver_tree, misshapen, nearest_manifest,
+        plain, refuse_led_out, umbrella_over,
     },
     curios_common::{
         Code, DEFECT_LINE, OsError, Report, Source, grown, identity, read_file, read_text,
@@ -554,7 +554,7 @@ fn settled_foreign(
         |url: &str, told: &mut dyn FnMut(Delivering<'_>)| -> Result<Settled, Box<Report>> {
             let hash = deliver_module(
                 cabinet,
-                url,
+                &Address::from(url),
                 target,
                 &format!("the foreign module `{name}`"),
                 written,
@@ -635,9 +635,10 @@ fn settled_dependency(
     };
 
     let mut fetched = |url: &str, rev: &str| -> Result<Settled, Box<Report>> {
-        let hash = deliver_tree(cabinet, url, rev, written, |_| Ok(()), &mut *told)?;
+        let address = Address::from(url);
+        let hash = deliver_tree(cabinet, &address, rev, written, |_| Ok(()), &mut *told)?;
         let package = declares(&cabinet.source(&hash), written)?;
-        agreed(&package.name, &format!("{url} at {rev}"))?;
+        agreed(&package.name, &format!("{address} at {rev}"))?;
         // What the walks of the graph will refuse of the package, refused before its pin is written: a row it states that its hash does not cover.
         let delivered = Delivered::of(name, written.clone());
         for (stated, row) in &package.dependencies {
@@ -699,7 +700,8 @@ fn settled_dependency(
                             "`{name}` is fetched from a repository, which is pinned to a revision"
                         ))
                         .trying(format!(
-                            "curios pin dependency {name} --git {url} --rev <REV>"
+                            "curios pin dependency {name} --git {} --rev <REV>",
+                            Address::from(url.as_str())
                         )),
                 )
             })?;

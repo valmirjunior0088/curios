@@ -104,7 +104,7 @@ fn a_nodes_lines_beneath_are_drawn_with_its_closing() {
         Event::Named {
             tree,
             subject: "/app".to_string(),
-            manifest: None,
+            beside: None,
             tested: false,
         },
         Event::Began {
@@ -145,7 +145,7 @@ fn record() -> Vec<Event> {
         Event::Named {
             tree: library,
             subject: "/app".to_string(),
-            manifest: Some("../curios.toml".to_string()),
+            beside: Some("../curios.toml".to_string()),
             tested: true,
         },
         Event::Began {
@@ -172,7 +172,7 @@ fn record() -> Vec<Event> {
         Event::Named {
             tree: program,
             subject: "/app".to_string(),
-            manifest: None,
+            beside: None,
             tested: false,
         },
         Event::Began {
@@ -237,13 +237,13 @@ fn a_plain_line_names_its_subject_whatever_is_open_beside_it() {
         Event::Named {
             tree: library,
             subject: "/lib".to_string(),
-            manifest: None,
+            beside: None,
             tested: true,
         },
         Event::Named {
             tree: program,
             subject: "app".to_string(),
-            manifest: None,
+            beside: None,
             tested: false,
         },
         Event::Began {
@@ -400,7 +400,7 @@ fn one_at_a_time() -> Vec<Event> {
         Event::Named {
             tree: unit,
             subject: "/app".to_string(),
-            manifest: None,
+            beside: None,
             tested: false,
         },
         step(unit, Step::Check, false),
@@ -411,7 +411,7 @@ fn one_at_a_time() -> Vec<Event> {
         Event::Named {
             tree: program,
             subject: "app".to_string(),
-            manifest: None,
+            beside: None,
             tested: false,
         },
         step(program, Step::Check, false),
@@ -481,7 +481,7 @@ fn a_frame_writes_the_status_unwrapped_and_returns_to_its_start() {
         Event::Named {
             tree: unit,
             subject: "/app".to_string(),
-            manifest: None,
+            beside: None,
             tested: false,
         },
     ] {
@@ -524,7 +524,7 @@ fn a_status_line_is_clipped_by_the_cells_its_clusters_take() {
         Event::Named {
             tree: unit,
             subject: "/app".to_string(),
-            manifest: None,
+            beside: None,
             tested: false,
         },
         Event::Began {
@@ -583,7 +583,7 @@ fn a_tree_is_parted_from_what_stands_above_it_by_one_blank_line() {
         Event::Named {
             tree: library,
             subject: "/app".to_string(),
-            manifest: None,
+            beside: None,
             tested: false,
         },
         Event::Began {
@@ -603,7 +603,7 @@ fn a_tree_is_parted_from_what_stands_above_it_by_one_blank_line() {
         Event::Named {
             tree: program,
             subject: "app".to_string(),
-            manifest: None,
+            beside: None,
             tested: false,
         },
         Event::Stood {
@@ -634,7 +634,7 @@ fn a_tree_is_parted_from_what_stands_above_it_by_one_blank_line() {
         Event::Named {
             tree: unit,
             subject: "/app".to_string(),
-            manifest: None,
+            beside: None,
             tested: false,
         },
         Event::Stood {
@@ -675,7 +675,7 @@ fn a_running_check_shows_how_far_it_has_come_at_the_next_tick() {
         Event::Named {
             tree: unit,
             subject: "/app".to_string(),
-            manifest: None,
+            beside: None,
             tested: false,
         },
         Event::Began {
@@ -715,7 +715,7 @@ fn a_panic_writes_the_farewell_ahead_of_what_it_says() {
             Event::Named {
                 tree: unit,
                 subject: "/app".to_string(),
-                manifest: None,
+                beside: None,
                 tested: false,
             },
             Event::Began {

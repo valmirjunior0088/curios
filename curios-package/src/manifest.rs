@@ -16,8 +16,8 @@ mod package_tests;
 
 use {
     crate::{
-        Cabinet, CompilerVersion, FileHash, FormatSettings, Refused, Row, Step, Subject, TreeHash,
-        decode, misshapen,
+        Address, Cabinet, CompilerVersion, FileHash, FormatSettings, Refused, Row, Step, Subject,
+        TreeHash, decode, misshapen,
     },
     curios_common::{
         About, Code, OsError, Report, Said, Source, grown, is_identifier, is_reserved, read_file,
@@ -190,7 +190,7 @@ pub enum Dependency {
     Catalog,
     /// A repository at an exact revision, accepted by hash.
     Git {
-        url: String,
+        url: Address,
         /// The fetch instruction — the thing a remote can be asked for. Opaque: compared for equality, never interpreted, so the compiler needs no notion of a registry, a version scheme, or a VCS.
         rev: String,
         hash: TreeHash,
@@ -522,7 +522,7 @@ impl DependencyRow {
 
         Ok(match (git, path) {
             (Some(url), _) => Dependency::Git {
-                url,
+                url: url.into(),
                 rev: require("rev", rev)?,
                 hash: TreeHash::parse(&require("hash", hash)?)
                     .map_err(|said| Refused::saying(said).value(["hash"]))?,
@@ -542,7 +542,7 @@ pub enum Module {
     /// A file the package carries, at a plain relative path from the manifest. What a small package that would rather commit its module than publish one writes, and what a project building its own into a gitignored directory names.
     Filed(PathBuf),
     /// A file fetched once and filed in the cabinet. What a package whose module is too large to live in a source tree writes.
-    Fetched(String),
+    Fetched(Address),
 }
 
 /// What a program is built to run on: the native host, or a browser.
@@ -891,7 +891,7 @@ fn delivered(
     // Where the file comes from: one spelling or the other, checked in both directions so neither is quietly ignored nor quietly defaulted — `DependencyRow`'s rule, applied to the other thing a manifest delivers.
     let module = match (path, url) {
         (Some(path), None) => Module::Filed(plain_relative(&path, name)?),
-        (None, Some(url)) => Module::Fetched(url),
+        (None, Some(url)) => Module::Fetched(url.into()),
         (Some(_), Some(_)) => {
             return Err(Refused::of("conflicting fields")
                 .stating(format_args!(

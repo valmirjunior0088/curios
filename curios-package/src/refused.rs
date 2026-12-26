@@ -6,8 +6,10 @@
 mod tests;
 
 use {
+    crate::masked,
     curios_common::{About, Report, Said, Source, Span, grown},
     std::{
+        borrow::Cow,
         fmt,
         ops::Range,
         path::{Path, PathBuf},
@@ -122,8 +124,9 @@ impl Refused {
     /// The report of this refusal in `source`, the manifest's text: about the place its steps lead to, shown with its line, and about the file as a whole where it names no place or the text holds none there.
     pub fn located(self, source: &Arc<Source>) -> Report {
         let Self { said, at, tries } = self;
+        let source = unsigned(source);
         let place = found(source.text(), &at)
-            .map(|range| About::Place(Span::new(Arc::clone(source), range.start, range.end)));
+            .map(|range| About::Place(Span::new(Arc::clone(&source), range.start, range.end)));
         let whole = || source.file().map(|file| About::Path(file.to_path_buf()));
         let report = match place.or_else(whole) {
             Some(about) => Report::about(about, said),
@@ -188,6 +191,18 @@ impl Row {
         refused
             .value(self.steps.iter().cloned().chain([Step::key(field)]))
             .located_at(&self.manifest)
+    }
+}
+
+/// `source`, a manifest, with what signs its reader in to an address masked, byte for byte, so that every place in it stands where it stood: a report shows the line it is about, and is kept where the manifest is not, in a build's log above all.
+fn unsigned(source: &Arc<Source>) -> Arc<Source> {
+    match masked(source.text()) {
+        Cow::Borrowed(_) => Arc::clone(source),
+        Cow::Owned(text) => Arc::new(Source::of(
+            source.name().cloned(),
+            source.file().map(Path::to_path_buf),
+            text,
+        )),
     }
 }
 

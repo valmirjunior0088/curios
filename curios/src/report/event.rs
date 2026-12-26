@@ -122,11 +122,11 @@ pub enum Closing {
 /// One thing the transcript is told.
 #[derive(Debug, Clone)]
 pub enum Event {
-    /// A tree for `subject`, beside the manifest that governs it as the reader would spell it where the invocation stands elsewhere, and `tested` where it compiles the subject with its tests: its line is written with its first node, or as it is left where it names the manifest.
+    /// A tree for `subject`, `beside` it the manifest that governs it, as the reader would spell it, where the invocation stands elsewhere, or the address it is fetched from, and `tested` where it compiles the subject with its tests: its line is written with its first node, or as it is left where something stands beside it.
     Named {
         tree: Opened,
         subject: String,
-        manifest: Option<String>,
+        beside: Option<String>,
         tested: bool,
     },
     /// A node of `tree` begins, `last` where its tree plans no node after it.

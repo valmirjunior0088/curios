@@ -15,8 +15,8 @@ mod tests;
 
 use {
     crate::{
-        Cabinet, FileHash, PRODUCTS, REPOSITORY_SIGNS, Refused, Row, Target, TreeHash, TreeHashing,
-        plain,
+        Address, Cabinet, FileHash, PRODUCTS, REPOSITORY_SIGNS, Refused, Row, Target, TreeHash,
+        TreeHashing, masked, plain,
     },
     curios_common::{Code, OsError, Report, Unfed, open_file},
     curios_unicode::case_folding,
@@ -34,8 +34,8 @@ use {
 /// What whoever narrates a delivery is told of it, in the order it happens: asked, arrived, described, filed. A delivery that stops says nothing more: how far it came says whether its transport failed or a rule refused what it brought.
 #[derive(Debug, Clone, Copy)]
 pub enum Delivering<'a> {
-    /// The transport is about to be asked.
-    Asked,
+    /// The transport is about to be asked for what stands at this address.
+    Asked(&'a Address),
     /// It delivered, and nothing has judged what it brought yet.
     Arrived,
     /// What a module turned out to be, said before anything believes the digest derived from it. A tree is described by nothing a narrator says.
@@ -49,14 +49,14 @@ pub enum Delivering<'a> {
 /// **What was written is hashed again**, and refused where it hashes otherwise than the commit did: a file system that respells a name or takes two of the commit's paths for one writes another tree than the commit names, and the cabinet holds bytes under their own digest alone.
 pub fn deliver_tree(
     cabinet: &Cabinet,
-    url: &str,
+    url: &Address,
     rev: &str,
     written: &Row,
     judged: impl FnOnce(&TreeHash) -> Result<(), Box<Report>>,
     mut told: impl FnMut(Delivering<'_>),
 ) -> Result<TreeHash, Box<Report>> {
     staged(cabinet, |staging| {
-        told(Delivering::Asked);
+        told(Delivering::Asked(url));
         let Transported { git, files } =
             transport_tree(staging, url, rev, || told(Delivering::Arrived))
                 .map_err(|refused| written.refuse(refused))?;
@@ -102,7 +102,7 @@ pub fn deliver_tree(
 /// Deliver the module at `url`, for `target`: fetched, hashed as it is read, described, held by `judged`, and filed under the digest it has, which is answered. `subject` names it as a refusal of the fetch says it; a refusal stands at `written`, the row that asked for it, and `told` hears each step.
 pub fn deliver_module(
     cabinet: &Cabinet,
-    url: &str,
+    url: &Address,
     target: Target,
     subject: &str,
     written: &Row,
@@ -111,7 +111,7 @@ pub fn deliver_module(
 ) -> Result<FileHash, Box<Report>> {
     staged(cabinet, |staging| {
         let module = staging.join("module");
-        told(Delivering::Asked);
+        told(Delivering::Asked(url));
         transport_module(&module, url, subject).map_err(|refused| written.refuse(refused))?;
         told(Delivering::Arrived);
 
@@ -211,7 +211,7 @@ fn attempted(
     program: &str,
     attempt: io::Result<Output>,
     subject: &str,
-    url: &str,
+    url: &Address,
 ) -> Option<Result<(), Refused>> {
     match attempt {
         Err(error) if error.kind() == io::ErrorKind::NotFound => None,
@@ -223,7 +223,7 @@ fn attempted(
             .stating(format_args!(
                 "{subject} could not be fetched from `{url}` with `{program}`"
             ))
-            .stating(String::from_utf8_lossy(&output.stderr).trim()))),
+            .stating(masked(String::from_utf8_lossy(&output.stderr).trim())))),
     }
 }
 
@@ -234,28 +234,30 @@ fn attempted(
 /// Two of them because neither is universally installed and both are ubiquitous enough that demanding a particular one would be arbitrary — the same reasoning that shells out at all rather than vendoring a client.
 ///
 /// `subject` names what is being fetched, since the two who ask describe it differently: `curate` knows the package a row was declared by, and `curios pin` is being handed the row that does not exist yet.
-fn transport_module(scratch: &Path, url: &str, subject: &str) -> Result<(), Refused> {
+fn transport_module(scratch: &Path, url: &Address, subject: &str) -> Result<(), Refused> {
     let curl = Command::new("curl")
         .args([
             "--location",
             "--fail",
             "--silent",
             "--show-error",
+            // An address names one module, and `[1-3]` in one is no list of three.
+            "--globoff",
             "--output",
         ])
         .arg(scratch)
-        .args(["--", url])
+        .args(["--", url.written()])
         .output();
 
     if let Some(outcome) = attempted("curl", curl, subject, url) {
         return outcome;
     }
 
-    // `wget` follows redirects and fails on an HTTP error rather than saving the error page without being asked, so it needs neither of curl's first two flags.
+    // `wget` follows redirects and fails on an HTTP error rather than saving the error page without being asked, so it needs neither of curl's first two flags. It says what went wrong and nothing of how far it is, where `--quiet` would say neither.
     let wget = Command::new("wget")
-        .args(["--quiet", "--output-document"])
+        .args(["--no-verbose", "--output-document"])
         .arg(scratch)
-        .args(["--", url])
+        .args(["--", url.written()])
         .output();
 
     if let Some(outcome) = attempted("wget", wget, subject, url) {
@@ -277,7 +279,7 @@ fn transport_module(scratch: &Path, url: &str, subject: &str) -> Result<(), Refu
 /// `arrived` is called once the commit has been fetched, before its tree is read: what the tree holds is judged of what arrived, and a refusal of it is no failure of the transport.
 fn transport_tree(
     scratch: &Path,
-    url: &str,
+    url: &Address,
     rev: &str,
     arrived: impl FnOnce(),
 ) -> Result<Transported, Refused> {
@@ -285,29 +287,18 @@ fn transport_tree(
     git.run(&["init", "--quiet", "--bare"])?;
 
     // A shallow fetch of the one revision is what this wants, and what it brought is `FETCH_HEAD` — which is the pin whether it named an object, a branch or a tag, and the only spelling that is.
-    let commit = match git.run(&[
-        "fetch",
-        "--quiet",
-        "--depth",
-        "1",
-        "--end-of-options",
-        url,
-        rev,
-    ]) {
+    let commit = match git.fetch(&["--depth", "1"], url, &[rev]) {
         Ok(_) => git.commit("FETCH_HEAD", rev, url)?,
 
         // A server may decline to serve one revision by object name, and the whole history is the fallback rather than the default because it is the thing worth not transferring. Its branches and tags are fetched under their own names, so the revision is resolved against them *by name*, never through `FETCH_HEAD`: a fetch of several refs points it at whichever came first, so reaching for it here would deliver another revision for any pin the shallow fetch could not serve — including one naming a revision that does not exist, which would report a wrong `rev` as a delivery disagreeing with its `hash`.
         //
         // What `git` said of the one revision goes with a refusal after the second fetch: a commit that no branch or tag holds, and that the server declined to hand out by its name, is a revision with no mistake in it.
         Err(declined) => {
-            git.run(&[
-                "fetch",
-                "--quiet",
-                "--end-of-options",
+            git.fetch(
+                &[],
                 url,
-                "+refs/heads/*:refs/heads/*",
-                "+refs/tags/*:refs/tags/*",
-            ])?;
+                &["+refs/heads/*:refs/heads/*", "+refs/tags/*:refs/tags/*"],
+            )?;
             git.commit(rev, rev, url).map_err(|missed| {
                 // The first names the command, which the line said in its place tells whoever wrote the revision.
                 let (_, reasons) = declined.said.into_parts();
@@ -387,10 +378,26 @@ impl Git {
         output(&mut self.command(arguments), &arguments.join(" "))
     }
 
+    /// Fetch `refs` of the repository at `url`, by `options`: a refusal names the command with the address as a reader is shown it.
+    fn fetch(&self, options: &[&str], url: &Address, refs: &[&str]) -> Result<(), Refused> {
+        let shown = url.to_string();
+        let [asked, spelled] = [url.written(), &shown].map(|url| {
+            [
+                &["fetch", "--quiet"][..],
+                options,
+                &["--end-of-options", url],
+                refs,
+            ]
+            .concat()
+        });
+
+        output(&mut self.command(&asked), &spelled.join(" ")).map(|_| ())
+    }
+
     /// The commit `name` names in the repository, peeled from a tag where it names one: where the fetch left what `rev` names, by which a miss is told.
     ///
     /// **`git` keeps a miss and a failure apart, and so does this.** Under `--verify --quiet` a name that resolves to no commit ends it with 1, a miss told in the delivery's words; a repository it cannot read ends it with another status, told in its own. It ends with 1 as well where the name leads to an object whose bytes are not the ones it is named by, and says so, which the miss is told with.
-    fn commit(&self, name: &str, rev: &str, url: &str) -> Result<String, Refused> {
+    fn commit(&self, name: &str, rev: &str, url: &Address) -> Result<String, Refused> {
         let peeled = format!("{name}^{{commit}}");
         let spelled = "rev-parse --verify --quiet";
         let resolved = self
@@ -413,7 +420,7 @@ impl Git {
 
                 Err(match String::from_utf8_lossy(&resolved.stderr).trim() {
                     "" => missed,
-                    said => missed.stating(said),
+                    said => missed.stating(masked(said)),
                 })
             }
             _ => Err(failed(spelled, resolved.status, &resolved.stderr)),
@@ -421,7 +428,7 @@ impl Git {
     }
 
     /// Every file of `commit`'s tree, each refused where it is no file a delivered tree may hold, any two whose paths a file system may take for one ([`clashing`]), a `.curios` ([`products_in`]), and any that show `git` a repository ([`repository_in`]).
-    fn files(&self, commit: &str, url: &str, rev: &str) -> Result<Vec<Committed>, Refused> {
+    fn files(&self, commit: &str, url: &Address, rev: &str) -> Result<Vec<Committed>, Refused> {
         let listed = self.run(&[
             "ls-tree",
             "-r",
@@ -839,7 +846,7 @@ fn failed(spelled: &str, status: ExitStatus, stderr: &[u8]) -> Refused {
 
     match String::from_utf8_lossy(stderr).trim() {
         "" => refused.stating(status),
-        said => refused.stating(said),
+        said => refused.stating(masked(said)),
     }
 }
 

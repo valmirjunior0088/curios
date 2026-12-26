@@ -82,7 +82,7 @@ fn a_git_that_fails_is_no_revision_that_names_nothing() {
     git.run(&["update-ref", "refs/tags/v1", &made])
         .expect("the tag is written");
     let asked = |name: &str| {
-        git.commit(name, "v2", "https://example.com/lib")
+        git.commit(name, "v2", &"https://example.com/lib".into())
             .map_err(|refused| Report::of(None, refused.said).render())
     };
 
@@ -134,7 +134,7 @@ fn a_commit_the_server_keeps_back_is_told_with_why() {
         git.run(&["config", "protocol.version", protocol])
             .expect("the protocol is written");
 
-        transport_tree(&staging, &url, &commit, || ())
+        transport_tree(&staging, &Address::from(url.as_str()), &commit, || ())
             .map(|transported| transported.files.len())
             .map_err(|refused| refused.said.into_parts().1)
     };

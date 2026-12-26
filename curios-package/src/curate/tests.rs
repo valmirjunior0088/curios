@@ -3,7 +3,8 @@ use {
     curios_common::{fill, test_support::*},
     std::{
         fs,
-        io::Write,
+        io::{BufRead, BufReader, Write},
+        net::{Ipv4Addr, TcpListener},
         os::unix,
         path::Path,
         process::{Command, Stdio},
@@ -64,7 +65,7 @@ fn a_delivery_failing_its_pin_is_refused_stating_what_arrived() {
     ] {
         let acquisition = Acquisition {
             name: "http".to_string(),
-            url: "https://example/http".to_string(),
+            url: "https://example/http".into(),
             snapshot: Snapshot {
                 rev: "abc123".to_string(),
                 hash: TreeHash::parse(&format!("c1:{}", "a".repeat(64))).unwrap(),
@@ -237,7 +238,7 @@ fn a_fetchable_catalog_row_is_acquired() {
     assert_eq!(wanted.len(), 1, "{:?}", wanted.len());
     let acquired = wanted.iter().next().unwrap();
     assert_eq!(acquired.name, "http");
-    assert_eq!(acquired.url, "https://example/http");
+    assert_eq!(acquired.url.written(), "https://example/http");
     assert_eq!(acquired.snapshot.rev, "abc123");
 }
 
@@ -317,7 +318,7 @@ fn a_fetched_revision_is_verified_and_placed() {
     );
     let acquisition = Acquisition {
         name: "http".to_string(),
-        url: format!("file://{}", origin.display()),
+        url: format!("file://{}", origin.display()).into(),
         snapshot: Snapshot {
             rev: revision,
             hash: expected.clone(),
@@ -373,7 +374,7 @@ fn origin(name: &str, files: &[(&str, &str)]) -> (Temporary, String) {
 fn pinned(origin: &Path, rev: &str, hash: &TreeHash) -> Acquisition {
     Acquisition {
         name: "http".to_string(),
-        url: format!("file://{}", origin.display()),
+        url: format!("file://{}", origin.display()).into(),
         snapshot: Snapshot {
             rev: rev.to_string(),
             hash: hash.clone(),
@@ -588,7 +589,7 @@ fn a_fetched_module_matching_its_pin_is_placed() {
         package: "crypto".to_string(),
         name: "sha2".to_string(),
         target: Target::Native,
-        url: format!("file://{}", module.display()),
+        url: format!("file://{}", module.display()).into(),
         hash: hash.clone(),
         written: Row::of(PathBuf::from("curios.toml"), ["foreign", "sha2", "native"]),
         keeper: Keeper::Pin,
@@ -625,7 +626,7 @@ fn a_fetched_module_failing_its_pin_is_refused_and_files_nothing() {
         package: "crypto".to_string(),
         name: "sha2".to_string(),
         target: Target::Native,
-        url: format!("file://{}", module.display()),
+        url: format!("file://{}", module.display()).into(),
         hash: pinned.clone(),
         written: Row::of(PathBuf::from("curios.toml"), ["foreign", "sha2", "native"]),
         keeper: Keeper::Pin,
@@ -1036,7 +1037,7 @@ fn a_url_or_a_rev_that_reads_as_an_option_runs_nothing() {
     for hostile in [
         pinned(&origin, &hostile, &acquisition.snapshot.hash),
         Acquisition {
-            url: hostile.clone(),
+            url: hostile.clone().into(),
             ..pinned(&origin, "HEAD", &acquisition.snapshot.hash)
         },
     ] {
@@ -1059,7 +1060,7 @@ fn a_module_address_that_reads_as_an_option_writes_nothing() {
         package: "app".to_string(),
         name: "m".to_string(),
         target: Target::Native,
-        url: format!("--output={}", marker.display()),
+        url: format!("--output={}", marker.display()).into(),
         hash: FileHash::of_bytes(b""),
         written: Row::of(PathBuf::from("curios.toml"), ["foreign", "m", "native"]),
         keeper: Keeper::Pin,
@@ -1107,6 +1108,35 @@ fn two_fetches_of_one_tree_at_once_are_both_accepted() {
     );
 }
 
+/// A module as a publisher serves one: the least a WebAssembly module holds.
+const MODULE: &[u8] = b"\0asm\x01\0\0\0";
+
+/// The address `contents` is served at over a network, by this machine, while the test runs: what a delivered package's row must name, since one that names a file of the machine is refused before it is asked for.
+fn published(contents: &'static [u8]) -> String {
+    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+    let port = listener.local_addr().unwrap().port();
+    thread::spawn(move || {
+        for peer in listener.incoming() {
+            let mut peer = BufReader::new(peer.unwrap());
+            let mut line = String::new();
+            // The request's head ends at a blank line, and one with no body is all a fetcher asks with.
+            while peer.read_line(&mut line).unwrap() > 0 && line != "\r\n" {
+                line.clear();
+            }
+            let length = contents.len();
+            let mut peer = peer.into_inner();
+            write!(
+                peer,
+                "HTTP/1.1 200 OK\r\nContent-Length: {length}\r\nConnection: close\r\n\r\n"
+            )
+            .unwrap();
+            peer.write_all(contents).unwrap();
+        }
+    });
+
+    format!("http://127.0.0.1:{port}/m.wasm")
+}
+
 /// A project whose package `app` pins `dep`, a repository on this machine holding `files` at one commit, to what those files hash to: the repository, and the project.
 fn pinning_dep(name: &str, files: &[(&str, &str)]) -> (Temporary, Temporary) {
     let expected = TreeHash::of(&tree(&format!("{name}-expected"), files)).unwrap();
@@ -1129,6 +1159,158 @@ fn pinning_dep(name: &str, files: &[(&str, &str)]) -> (Temporary, Temporary) {
     );
 
     (origin, root)
+}
+
+/// A row a delivered package states is fetched over a network alone: one that names a file of this machine is refused before `git` is asked for it, and a row of the project's own for the same tree, which may name one, is fetched in its place.
+#[test]
+fn a_delivered_packages_address_is_asked_of_a_network() {
+    let shape = &[
+        (
+            "curios.toml",
+            concat!(
+                "compiler = \"",
+                env!("CARGO_PKG_VERSION"),
+                "\"\nname = \"shape\"\n"
+            ),
+        ),
+        ("lib.crs", ""),
+    ];
+    let expected = TreeHash::of(&tree("curate-network-expected", shape)).unwrap();
+    let (origin, revision) = origin("curate-network-shape", shape);
+    let row = fill!(
+        "shape = { git = \"file://${origin}\", rev = \"${revision}\", hash = \"${expected}\" }\n",
+        origin = origin.display(),
+        revision,
+        expected
+    );
+    let delivered = fill!(
+        concat!(
+            "compiler = \"",
+            env!("CARGO_PKG_VERSION"),
+            "\"\nname = \"dep\"\n\n[dependencies]\n${row}"
+        ),
+        row
+    );
+    let (_origin, root) = pinning_dep(
+        "curate-network",
+        &[("curios.toml", &delivered), ("lib.crs", "")],
+    );
+    let governing = Governing::of(&root, None).unwrap();
+
+    let mut asked = Vec::new();
+    let refusal = curate(&governing, |fetch| {
+        if let Fetch::Package(acquisition) = fetch {
+            asked.push(acquisition.name.clone());
+        }
+    })
+    .expect_err("a publisher's row that names a file")
+    .render();
+
+    assert!(refusal.starts_with("address of no network\n"), "{refusal}");
+    assert!(refusal.contains("`dep` was delivered"), "{refusal}");
+    assert_eq!(asked, ["dep"], "nothing is asked for the row refused");
+
+    let manifest = root.join("curios.toml");
+    let stated = fs::read_to_string(&manifest).unwrap();
+    fs::write(&manifest, format!("{stated}{row}")).unwrap();
+    let governing = Governing::of(&root, None).unwrap();
+    let curated = curate(&governing, |_| {})
+        .unwrap_or_else(|refusal| panic!("the project's own word: {}", refusal.render()));
+
+    assert_eq!(curated.packages.len(), 1, "{curated:?}");
+    assert_eq!(curated.packages[0].keeper, Keeper::Pin);
+    assert!(governing.cabinet.tree(&expected).is_ok());
+    assert_eq!(
+        standing_in(&governing).expect("a graph that reads"),
+        BTreeSet::from(["shape".to_string()]),
+        "the row of one's own that `dep` needs, and not the row of `dep`"
+    );
+}
+
+/// Of two publishers' rows for one tree, the one asked of a network is fetched, whichever of the two is read first.
+#[test]
+fn a_publishers_row_asked_of_a_network_is_fetched_ahead_of_one_that_is_not() {
+    let row = |package: &str, url: &str| Acquisition {
+        name: "shape".to_string(),
+        url: url.into(),
+        snapshot: Snapshot {
+            rev: "abc123".to_string(),
+            hash: TreeHash::parse(&format!("c1:{}", "a".repeat(64))).unwrap(),
+        },
+        written: Row::of(PathBuf::from("curios.toml"), ["dependencies", "shape"]),
+        keeper: Keeper::Publisher(package.to_string()),
+    };
+
+    for unasked in ["file:///shape", "sftp://example.org/shape"] {
+        let named = BTreeSet::from([row("one", unasked), row("two", "https://example.org/shape")]);
+        let [fetched]: [Acquisition; 1] = chosen(named, &REPOSITORIES, |row| {
+            (&row.keeper, &row.url, row.hash().clone())
+        })
+        .try_into()
+        .expect("one row for one tree");
+
+        assert_eq!(
+            fetched.url.written(),
+            "https://example.org/shape",
+            "{unasked}"
+        );
+    }
+}
+
+/// A fetch that fails shows its address without what signs its reader in, in what it says, in what its transport says and in the line of the manifest it quotes: `git` itself hides what stands ahead of the first `@` alone.
+#[test]
+fn a_failed_fetch_shows_no_password() {
+    let hash = format!("c1:{}", "a".repeat(64));
+    let root = tree(
+        "curate-password",
+        &[(
+            "curios.toml",
+            &fill!(
+                concat!(
+                    "compiler = \"",
+                    env!("CARGO_PKG_VERSION"),
+                    "\"\nname = \"app\"\n\n[dependencies]\ndep = { git = \"https://reader:s3@cret@127.0.0.1:1/dep\", rev = \"HEAD\", hash = \"${hash}\" }\n"
+                ),
+                hash
+            ),
+        )],
+    );
+    let governing = Governing::of(&root, None).unwrap();
+
+    let refusal = curate(&governing, |_| {})
+        .expect_err("nothing answers there")
+        .render();
+
+    assert!(refusal.contains("https://127.0.0.1:1/dep"), "{refusal}");
+    assert!(
+        refusal.contains("https://**************@127.0.0.1:1/dep"),
+        "the line is quoted, masked: {refusal}"
+    );
+    assert!(!refusal.contains("cret"), "{refusal}");
+}
+
+/// An address names one module: brackets in it are a file's name, and no list of requests.
+#[test]
+fn an_address_that_holds_a_pattern_names_one_module() {
+    let root = tree("curate-pattern", &[]);
+    let module = root.join("m[1-3].wasm");
+    fs::write(&module, b"\0asm\x01\0\0\0").unwrap();
+    let hash = FileHash::of_bytes(b"\0asm\x01\0\0\0");
+    let acquisition = ModuleAcquisition {
+        package: "app".to_string(),
+        name: "m".to_string(),
+        target: Target::Native,
+        url: format!("file://{}", module.display()).into(),
+        hash: hash.clone(),
+        written: Row::of(PathBuf::from("curios.toml"), ["foreign", "m", "native"]),
+        keeper: Keeper::Pin,
+    };
+    let cabinet = Cabinet::of(&root, None);
+
+    fetch_module(&cabinet, &acquisition, || {})
+        .unwrap_or_else(|refusal| panic!("one file of that name: {}", refusal.render()));
+
+    assert!(cabinet.module(&hash).is_ok());
 }
 
 /// `curate` holds a delivered package to what its hash covers, as the order walk does: a row of it that leaves its tree is refused at the row that pinned it, naming the package and its row, and nothing is fetched for it.
@@ -1164,81 +1346,53 @@ fn a_row_a_delivered_package_states_outside_its_tree_is_refused() {
     assert!(!refusal.contains("try;"), "{refusal}");
 }
 
-/// A mismatch on a row of a delivered package's own manifest, a tree's or a module's, names no command: that manifest is its publisher's, and no command run in the consumer writes it.
+/// A mismatch on a row of a delivered package's own manifest names no command: that manifest is its publisher's, and no command run in the consumer writes it.
 #[test]
 fn a_mismatch_on_a_delivered_packages_own_row_names_no_command() {
-    let (sub, revision) = origin(
-        "curate-publisher-sub",
-        &[(
-            "curios.toml",
-            concat!(
-                "compiler = \"",
-                env!("CARGO_PKG_VERSION"),
-                "\"\nname = \"sub\"\n"
-            ),
-        )],
+    let manifest = fill!(
+        concat!(
+            "compiler = \"",
+            env!("CARGO_PKG_VERSION"),
+            "\"\nname = \"dep\"\n\n[foreign.m.native]\nurl = \"${module}\"\nhash = \"f1:${wrong}\"\n"
+        ),
+        module = published(MODULE),
+        wrong = "0".repeat(64)
     );
-    let module = tree("curate-publisher-module", &[("m.wasm", "\0asm\x01\0\0\0")]);
-    let wrong = "0".repeat(64);
+    let (_origin, root) = pinning_dep(
+        "curate-publisher",
+        &[("curios.toml", &manifest), ("lib.crs", "")],
+    );
+    let governing = Governing::of(&root, None).unwrap();
 
-    for rows in [
-        fill!(
-            "[dependencies]\nsub = { git = \"file://${sub}\", rev = \"${revision}\", hash = \"c1:${wrong}\" }\n",
-            sub = sub.display(),
-            revision,
-            wrong
-        ),
-        fill!(
-            "[foreign.m.native]\nurl = \"file://${module}/m.wasm\"\nhash = \"f1:${wrong}\"\n",
-            module = module.display(),
-            wrong
-        ),
-    ] {
-        let manifest = fill!(
-            concat!(
-                "compiler = \"",
-                env!("CARGO_PKG_VERSION"),
-                "\"\nname = \"dep\"\n\n${rows}"
-            ),
-            rows
-        );
-        let (_origin, root) = pinning_dep(
-            "curate-publisher",
-            &[("curios.toml", &manifest), ("lib.crs", "")],
-        );
-        let governing = Governing::of(&root, None).unwrap();
+    let refusal = curate(&governing, |_| {})
+        .expect_err("a row pinned to another hash")
+        .render();
 
-        let refusal = curate(&governing, |_| {})
-            .expect_err("a row pinned to another hash")
-            .render();
-
-        assert!(refusal.starts_with("hash mismatch\n"), "{refusal}");
-        assert!(
-            refusal.contains("`dep` was delivered, and its manifest is its publisher's"),
-            "{refusal}"
-        );
-        assert!(!refusal.contains("try;"), "{refusal}");
-    }
+    assert!(refusal.starts_with("hash mismatch\n"), "{refusal}");
+    assert!(
+        refusal.contains("`dep` was delivered, and its manifest is its publisher's"),
+        "{refusal}"
+    );
+    assert!(!refusal.contains("try;"), "{refusal}");
 }
 
 /// A tree or a module edited in the cabinet after it was filed is not held, so the `curate` after it fetches it again, replacing what was there; one held is fetched by nobody.
 #[test]
 fn what_is_edited_in_the_cabinet_is_fetched_again() {
-    let module = tree("curate-again-module", &[("m.wasm", "\0asm\x01\0\0\0")]);
     let manifest = fill!(
         concat!(
             "compiler = \"",
             env!("CARGO_PKG_VERSION"),
-            "\"\nname = \"dep\"\n\n[foreign.m.native]\nurl = \"file://${module}/m.wasm\"\nhash = \"${hash}\"\n"
+            "\"\nname = \"dep\"\n\n[foreign.m.native]\nurl = \"${module}\"\nhash = \"${hash}\"\n"
         ),
-        module = module.display(),
-        hash = FileHash::of_bytes(b"\0asm\x01\0\0\0")
+        module = published(MODULE),
+        hash = FileHash::of_bytes(MODULE)
     );
     let files = [("curios.toml", manifest.as_str()), ("lib.crs", "")];
     let (_origin, root) = pinning_dep("curate-again", &files);
     let governing = Governing::of(&root, None).unwrap();
     let hash = TreeHash::of(&tree("curate-again-measured", &files)).unwrap();
-    let module = FileHash::of_bytes(b"\0asm\x01\0\0\0");
+    let module = FileHash::of_bytes(MODULE);
 
     let first = curate(&governing, |_| {}).expect("a tree and a module to fetch");
     assert_eq!((first.packages.len(), first.modules.len()), (1, 1));

@@ -148,8 +148,8 @@ impl Wrote {
 struct Drawn {
     /// The subject's line, until the first node writes it.
     line: Option<Piece>,
-    /// Whether the line names the manifest that governs the subject, which is said however the tree ends.
-    governed: bool,
+    /// Whether the line names something beside the subject, the manifest that governs it above all, which is said however the tree ends.
+    beside: bool,
     /// Whether the node last opened is the last its tree plans, which is whether the trunk goes on beside what stands beneath it.
     last: bool,
 }
@@ -227,13 +227,13 @@ impl Trees {
             Event::Named {
                 tree,
                 subject,
-                manifest,
+                beside,
                 tested,
             } => {
-                let mut line = match &manifest {
-                    Some(manifest) => bold(subject)
+                let mut line = match &beside {
+                    Some(beside) => bold(subject)
                         .then(" ")
-                        .then(dim(format_args!("({manifest})"))),
+                        .then(dim(format_args!("({beside})"))),
                     None => bold(subject),
                 };
                 if tested {
@@ -243,7 +243,7 @@ impl Trees {
                     tree,
                     Drawn {
                         line: Some(line),
-                        governed: manifest.is_some(),
+                        beside: beside.is_some(),
                         last: false,
                     },
                 );
@@ -326,7 +326,7 @@ impl Trees {
             Event::Left { tree } => {
                 let mut drawn = self.drawn.remove(&tree).unwrap_or_default();
 
-                match drawn.governed {
+                match drawn.beside {
                     true => self.parted(drawn.headed()),
                     false => Piece::default(),
                 }

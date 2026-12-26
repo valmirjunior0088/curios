@@ -23,8 +23,8 @@ use {
 #[derive(Default)]
 struct Named {
     subject: String,
-    /// The manifest beside the subject, until a line has named it.
-    manifest: Option<String>,
+    /// What stands beside the subject, the manifest that governs it or the address it is fetched from, until a line has named it.
+    beside: Option<String>,
     /// Whether the subject is compiled with its tests, or is the program that runs them, said beside it on every line that names it.
     tested: bool,
     /// The node open on the tree, by which its closing and what its work writes are drawn.
@@ -32,11 +32,11 @@ struct Named {
 }
 
 impl Named {
-    /// The subject in backticks, the manifest beside it where no line has named it yet: `` `hello` (../curios.toml) ``.
+    /// The subject in backticks, and what stands beside it where no line has named it yet: `` `hello` (../curios.toml) ``.
     fn subject(&mut self) -> Piece {
         let mut subject = quoted(&self.subject);
-        if let Some(manifest) = self.manifest.take() {
-            subject = subject.then(" ").then(dim(format_args!("({manifest})")));
+        if let Some(beside) = self.beside.take() {
+            subject = subject.then(" ").then(dim(format_args!("({beside})")));
         }
         if self.tested {
             subject = subject.then(dim(" · tests"));
@@ -80,14 +80,14 @@ impl Lines {
             Event::Named {
                 tree,
                 subject,
-                manifest,
+                beside,
                 tested,
             } => {
                 self.named.insert(
                     tree,
                     Named {
                         subject,
-                        manifest,
+                        beside,
                         tested,
                         open: None,
                     },
@@ -172,7 +172,7 @@ impl Lines {
             Event::Left { tree } => {
                 let mut named = self.named.remove(&tree).unwrap_or_default();
 
-                match named.manifest.is_some() {
+                match named.beside.is_some() {
                     true => named.subject().then("\n"),
                     false => Piece::default(),
                 }

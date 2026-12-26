@@ -9,7 +9,7 @@ use {
     crate::{Asked, Diagnosed, Severity, Telling, answer},
     curios_common::{Kind, Qualifier, Report},
     curios_module::Overlay,
-    curios_package::Selection,
+    curios_package::{Selection, standing_in},
     curios_pipeline::Judging,
     curios_surface::{Lint, LintKind},
     std::collections::BTreeSet,
@@ -35,17 +35,19 @@ pub fn check(
     let mut checked = Checked::default();
 
     for selection in selections {
-        // A dependency is a fact of the package, so only the package entire is asked which of its dependencies nothing reached.
+        // A dependency is a fact of the package, so only the package entire is asked which of its dependencies nothing reached. One whose row says where a delivered package's own dependency is fetched from is of use unreached.
         let dependencies = match &selection {
-            Selection::Entire(entire) => Some(
-                entire
-                    .governing
-                    .package
-                    .dependencies
-                    .keys()
-                    .cloned()
-                    .collect::<Vec<_>>(),
-            ),
+            Selection::Entire(entire) => {
+                let standing = standing_in(&entire.governing)?;
+                let declared = entire.governing.package.dependencies.keys();
+
+                Some(
+                    declared
+                        .filter(|name| !standing.contains(*name))
+                        .cloned()
+                        .collect::<Vec<_>>(),
+                )
+            }
             Selection::Library(_) | Selection::Program(_) | Selection::Module(_) => None,
         };
 

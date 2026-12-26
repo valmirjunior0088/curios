@@ -61,7 +61,7 @@ fn a_package_parses() {
     );
     assert!(matches!(
         &package.dependencies["http"],
-        Dependency::Git { url, rev, .. } if url == "https://example/http" && rev == "abc123"
+        Dependency::Git { url, rev, .. } if url.written() == "https://example/http" && rev == "abc123"
     ));
 }
 

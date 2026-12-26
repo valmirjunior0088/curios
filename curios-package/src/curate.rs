@@ -7,13 +7,19 @@ mod tests;
 
 use {
     crate::{
-        Cabinet, Delivered, Delivering, Dependency, FileHash, Foreign, Governing, MANIFEST,
-        Manifest, Module, Refused, Row, Snapshot, Subject, Target, TreeHash, deliver_module,
-        deliver_tree, order,
+        Address, Cabinet, Delivered, Delivering, Dependency, FileHash, Foreign, Governing,
+        MANIFEST, Manifest, Module, Refused, Row, Snapshot, Subject, Target, TreeHash,
+        deliver_module, deliver_tree, order,
     },
     curios_common::{Code, Report},
     std::{collections::BTreeSet, fmt, path::PathBuf},
 };
+
+/// The schemes a delivered package's row may name a repository by: each asks a network.
+const REPOSITORIES: [&str; 4] = ["https", "http", "ssh", "git"];
+
+/// The schemes it may name a module by, which the transports of one ask a network by.
+const MODULES: [&str; 2] = ["https", "http"];
 
 /// One package to bring into the cabinet: which one, where from, and the snapshot that decides what to accept.
 ///
@@ -21,7 +27,7 @@ use {
 #[derive(Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Acquisition {
     pub name: String,
-    pub url: String,
+    pub url: Address,
     pub snapshot: Snapshot,
     /// The row that pins it, in the manifest of the first package the walk met writing it: where a refusal of the fetch stands.
     pub written: Row,
@@ -83,7 +89,7 @@ pub struct ModuleAcquisition {
     pub name: String,
     /// The target whose table names it, which `curios pin --target` names too.
     pub target: Target,
-    pub url: String,
+    pub url: Address,
     pub hash: FileHash,
     /// The row's table of that target, in its package's manifest: where a refusal of the fetch stands.
     pub written: Row,
@@ -142,23 +148,34 @@ pub fn curate(
     // The module set converges with the trees: each round reads further manifests, so the round that fetches nothing new is also the one whose module set is complete.
     let named = loop {
         let reachable = acquisitions(governing)?;
-        let absent = reachable
-            .packages
-            .into_iter()
-            .filter(|acquisition| reachable.unheld.contains(acquisition.hash()))
-            .collect::<Vec<_>>();
+        // Two dependents pinning one tree through two mirrors are one acquisition's worth of difference, as `Acquisition` states: the tree is fetched once, and reported once.
+        let absent = chosen(
+            reachable
+                .packages
+                .into_iter()
+                .filter(|acquisition| reachable.unheld.contains(acquisition.hash())),
+            &REPOSITORIES,
+            |acquisition| {
+                let hash = acquisition.hash().clone();
+
+                (&acquisition.keeper, &acquisition.url, hash)
+            },
+        );
 
         if absent.is_empty() {
             break reachable.fetches;
         }
 
-        // Two dependents pinning one tree through two mirrors are one acquisition's worth of difference, as `Acquisition` states: the tree is fetched once, from the first transport named for it, and reported once. The set above tells them apart by `url`, and the filter ran before anything landed, so this is where the second one learns the first already placed it.
-        let mut placed = BTreeSet::new();
+        for acquisition in &absent {
+            asked_of_a_network(
+                &acquisition.keeper,
+                &acquisition.url,
+                &REPOSITORIES,
+                &acquisition.written,
+                format_args!("the dependency `{}`", acquisition.name),
+            )?;
+        }
         for acquisition in absent {
-            if !placed.insert(acquisition.hash().clone()) {
-                continue;
-            }
-
             told(Fetch::Package(&acquisition));
             fetch(cabinet, &acquisition, || told(Fetch::Arrived))?;
             told(Fetch::Placed);
@@ -170,11 +187,30 @@ pub fn curate(
     order(governing)?;
 
     // Content-keyed like a tree, so two packages naming one module fetch it once and every project on the machine shares the entry. One the cabinet does not hold, missing or no longer hashing to its name, is fetched again.
-    for acquisition in named {
-        if cabinet.module(&acquisition.hash).is_ok() {
-            continue;
-        }
+    let absent = chosen(
+        named
+            .into_iter()
+            .filter(|acquisition| cabinet.module(&acquisition.hash).is_err()),
+        &MODULES,
+        |acquisition| {
+            let hash = acquisition.hash.clone();
 
+            (&acquisition.keeper, &acquisition.url, hash)
+        },
+    );
+    for acquisition in &absent {
+        asked_of_a_network(
+            &acquisition.keeper,
+            &acquisition.url,
+            &MODULES,
+            &acquisition.written,
+            format_args!(
+                "the foreign module `{}` of `{}`",
+                acquisition.name, acquisition.package
+            ),
+        )?;
+    }
+    for acquisition in absent {
         told(Fetch::Module(&acquisition));
         fetch_module(cabinet, &acquisition, || told(Fetch::Arrived))?;
         told(Fetch::Placed);
@@ -182,6 +218,82 @@ pub fn curate(
     }
 
     Ok(curated)
+}
+
+/// One of `named` for each hash: a row the project's own manifests state, or else a delivered package's, one asked over one of `schemes` ahead of one that is not, each in its order: `keyed` answers who keeps a row, its address and what it must hash to. So an address a publisher wrote is asked only where the project names none for the same delivery, and one that delivers nothing is mended by a row of the project's own.
+fn chosen<A, H: Ord>(
+    named: impl IntoIterator<Item = A>,
+    schemes: &[&str],
+    keyed: impl Fn(&A) -> (&Keeper, &Address, H),
+) -> Vec<A> {
+    let mut rows = named.into_iter().collect::<Vec<_>>();
+    rows.sort_by_key(|row| {
+        let (keeper, url, _) = keyed(row);
+        let published = matches!(keeper, Keeper::Publisher(_));
+
+        (published, published && !url.asked_over(schemes))
+    });
+    let mut hashes = BTreeSet::new();
+    rows.retain(|row| hashes.insert(keyed(row).2));
+
+    rows
+}
+
+/// The dependencies of the governing package whose rows stand in for one a delivered package states: pinned to the same tree, at another address, or where the publisher's may not be asked (`asked_of_a_network`). Such a row is of use with nothing naming its package, being where the tree is fetched from.
+pub fn standing_in(governing: &Governing) -> Result<BTreeSet<String>, Box<Report>> {
+    let mut published = acquisitions(governing)?.packages;
+    published.retain(|row| matches!(row.keeper, Keeper::Publisher(_)));
+    let stands_in = |name: &str, row: &Dependency| {
+        let row = match row {
+            Dependency::Catalog => catalogued(governing, name),
+            row => Some(row),
+        };
+
+        matches!(row, Some(Dependency::Git { url, hash, .. }) if published.iter().any(|theirs| {
+            theirs.hash() == hash && (theirs.url != *url || !theirs.url.asked_over(&REPOSITORIES))
+        }))
+    };
+
+    Ok(governing
+        .package
+        .dependencies
+        .iter()
+        .filter(|(name, row)| stands_in(name, row))
+        .map(|(name, _)| name.clone())
+        .collect())
+}
+
+/// Refuse the row `written`, which fetches `fetched` from `url`, where a delivered package states it and the address is asked over none of `schemes`.
+///
+/// **A publisher knows nothing of the machine that fetches**, so a file or a device their row names there is one of their consumer's, which no pin of a hash makes theirs to read. The text is judged, and never what `git` makes of it: a mirror the user configured for an address is the user's word.
+fn asked_of_a_network(
+    keeper: &Keeper,
+    url: &Address,
+    schemes: &[&str],
+    written: &Row,
+    fetched: impl fmt::Display,
+) -> Result<(), Box<Report>> {
+    let Keeper::Publisher(package) = keeper else {
+        return Ok(());
+    };
+    if url.asked_over(schemes) {
+        return Ok(());
+    }
+    let over = schemes
+        .iter()
+        .map(|scheme| format!("`{scheme}`"))
+        .collect::<Vec<_>>()
+        .join(", ");
+
+    Err(written.refuse(
+        Refused::of("address of no network")
+            .stating(format_args!("{fetched} is fetched from `{url}`"))
+            .stating(format_args!(
+                "`{package}` was delivered, and what its rows name is fetched over a network alone, by one of {over}"
+            ))
+            .stating("any other address names a place on the machine that fetches, which a publisher cannot know")
+            .stating("a row of this project's own with the same `hash` is fetched in its place"),
+    ))
 }
 
 /// What one walk of a graph's manifests found.

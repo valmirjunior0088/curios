@@ -99,6 +99,90 @@ fn curios(directory: &Path, configuration: &Path, arguments: &[&str]) -> Output 
         .expect("run the compiler")
 }
 
+/// A mirror the user's configuration names for an address delivers what a delivered package's row asks of it, a directory of this machine included, and each fetch is told beside the address its row states.
+#[test]
+fn a_users_own_mirror_delivers_a_publishers_row() {
+    let root = Temporary::new("cli-curate", "mirror");
+    let configuration = root.join("gitconfig");
+    write(&root, "gitconfig", "");
+    let url = origin(&root, &configuration, "dep", &[("lib.crs", "")]);
+    let pinned = |app: &Path, name: &str, url: &str| {
+        let arguments = ["pin", "dependency", name, "--git", url, "--rev", "HEAD"];
+        let pinned = curios(app, &configuration, &arguments);
+        assert!(pinned.status.success(), "{pinned:?}");
+    };
+
+    // What a publisher would write of `dep`: its row as a pin leaves one, at an address nothing answers.
+    let project = app(&root);
+    pinned(&project, "dep", &url);
+    let published = fs::read_to_string(project.join("curios.toml"))
+        .expect("the manifest a pin wrote")
+        .replace("name = \"app\"", "name = \"mid\"")
+        .replace(&url, "https://mirror.invalid/dep");
+    let mid = origin(
+        &root,
+        &configuration,
+        "mid",
+        &[("curios.toml", &published), ("lib.crs", "")],
+    );
+    fs::remove_dir_all(project.join(".curios")).expect("what the pin filed is taken away");
+    let project = app(&root);
+    pinned(&project, "mid", &mid);
+
+    write(
+        &root,
+        "gitconfig",
+        &fill!(
+            "[url \"file://${root}/\"]\n\tinsteadOf = https://mirror.invalid/\n",
+            root = root.display()
+        ),
+    );
+    let curated = curios(&project, &configuration, &["curate"]);
+
+    assert!(curated.status.success(), "{curated:?}");
+    let told = String::from_utf8(curated.stderr).expect("a transcript is text");
+    assert!(
+        told.contains("Fetching `/dep` (https://mirror.invalid/dep)\n"),
+        "{told}"
+    );
+
+    // A row of the project's own for that tree is of use with nothing naming the package, and `check` leaves it be, where it would have `mid`'s deleted.
+    write(&project, "lib.crs", "");
+    pinned(&project, "dep", &url);
+    let checked = curios(&project, &configuration, &["check"]);
+    let found = String::from_utf8(checked.stdout).expect("a report is text");
+    assert!(found.contains("`mid` is never used"), "{found}");
+    assert!(!found.contains("`dep` is never used"), "{found}");
+}
+
+/// Where `curl` is not installed, a module `wget` fails to fetch is refused with what `wget` said of it.
+#[test]
+fn a_module_wget_fails_to_fetch_is_refused_with_its_reason() {
+    let root = Temporary::new("cli-pin", "wget");
+    let configuration = root.join("gitconfig");
+    write(&root, "gitconfig", "");
+    let app = app(&root);
+    // Alone on `PATH`: a `wget` that fails, and says why unless it was told to be quiet.
+    write(
+        &root,
+        "bin/wget",
+        "#!/bin/sh\ncase \" $* \" in *\" --quiet \"*) ;; *) echo 'no route to that host' >&2 ;; esac\nexit 4\n",
+    );
+    fs::set_permissions(root.join("bin/wget"), fs::Permissions::from_mode(0o755))
+        .expect("the stand-in is made a program");
+
+    let refused = command(env!("CARGO_BIN_EXE_curios"), &app, &configuration)
+        .env("PATH", root.join("bin"))
+        .args(["pin", "foreign", "m", "--target", "native"])
+        .args(["--url", "https://example.invalid/m.wasm"])
+        .output()
+        .expect("run the compiler");
+
+    assert_eq!(refused.status.code(), Some(1), "{refused:?}");
+    let told = String::from_utf8(refused.stderr).expect("a report is text");
+    assert!(told.contains("no route to that host"), "{told}");
+}
+
 /// The names a module exports are shown and obeyed by no terminal: an escape sequence in one is drawn, and a line's end ends no line of the report.
 #[test]
 fn what_a_module_exports_is_shown_and_steers_nothing() {

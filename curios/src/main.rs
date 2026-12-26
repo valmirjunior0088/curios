@@ -35,8 +35,8 @@ use {
         Bundle, Compiled, GuestMap, OsHost, Stop, end_as_signalled, module_exports, start_engine,
     },
     curios_package::{
-        Delivering, Entry, Fetch, Pinning, Probe, Refused, Repoint, Target, curate, note_running,
-        pin, refuse_led_out, scaffold,
+        Address, Delivering, Entry, Fetch, Pinning, Probe, Refused, Repoint, Target, curate,
+        note_running, pin, refuse_led_out, scaffold,
     },
     curios_pipeline::{CompileError, Judgments, Rung},
     curios_profile::{CountingAllocator, Destination, Perfetto, Recorded, install},
@@ -695,19 +695,21 @@ fn dispatch() -> Result<(), Failure> {
 
             // The fetch in hand's tree, and whether its transport has delivered: each is a subject of its own, its one node open while it arrives.
             let mut fetching: Option<(Tree, bool)> = None;
-            let begun = |subject: Subject| {
-                let mut tree = Tree::of(&subject, None);
+            let begun = |subject: Subject, from: &Address| {
+                let mut tree = Tree::fetched(&subject, from);
                 tree.open(Step::Fetch, true);
 
                 Some((tree, false))
             };
             let curated = curate(&entire.governing, |fetch| match fetch {
                 Fetch::Package(acquisition) => {
-                    fetching = begun(Subject::package(&acquisition.name));
+                    fetching = begun(Subject::package(&acquisition.name), &acquisition.url);
+                    // `git` may ask for a password or a passphrase on the terminal, and `ssh` whether a host is known, which a status redrawn there would erase.
+                    settle();
                 }
                 // After the packages, in the order they are brought in: a module is named by a manifest a tree had to arrive for.
                 Fetch::Module(acquisition) => {
-                    fetching = begun(Subject::Module(acquisition.name.clone()));
+                    fetching = begun(Subject::Module(acquisition.name.clone()), &acquisition.url);
                 }
                 Fetch::Arrived => {
                     if let Some((_, arrived)) = &mut fetching {
@@ -751,10 +753,17 @@ fn dispatch() -> Result<(), Failure> {
                     check,
                     |delivering| match delivering {
                         // The line stands open while a delivery arrives: a module's on a node of its own, which what arrived then closes, and a dependency's, which nothing describes, on the pin's.
-                        Delivering::Asked => match foreign {
-                            true => tree.open(Step::Deliver, false),
-                            false => tree.open(Step::Pin, true),
-                        },
+                        Delivering::Asked(from) => {
+                            tree = Tree::fetched(&Subject::Module(name.clone()), from);
+                            match foreign {
+                                true => tree.open(Step::Deliver, false),
+                                false => {
+                                    tree.open(Step::Pin, true);
+                                    // As `curate`'s fetch of a package.
+                                    settle();
+                                }
+                            }
+                        }
                         Delivering::Arrived => fetched = true,
                         // Said as it is described, before the row is written, because the hash there is derived from this delivery and nothing else vouches for it: a pin whose write is refused has said what it fetched.
                         Delivering::Described(probe) => described(&mut tree, probe),
@@ -777,21 +786,21 @@ fn dispatch() -> Result<(), Failure> {
                 (true, true) => "recorded",
                 (true, false) => "would change",
             };
+            // The manifest holds what an address states of who asks, and a transcript does not.
+            let signless = |value: &str| Address::from(value);
             let fields = pinned
                 .change
                 .set
                 .iter()
                 .map(|(key, before, after)| match before {
-                    Some(before) => Piece::from(format!("{key}: {before} → {after}")),
-                    None => Piece::from(format!("{key}: {after}")),
+                    Some(before) => {
+                        Piece::from(format!("{key}: {} → {}", signless(before), signless(after)))
+                    }
+                    None => Piece::from(format!("{key}: {}", signless(after))),
                 })
-                .chain(
-                    pinned
-                        .change
-                        .cleared
-                        .iter()
-                        .map(|(key, before)| Piece::from(format!("{key}: {before} → removed"))),
-                )
+                .chain(pinned.change.cleared.iter().map(|(key, before)| {
+                    Piece::from(format!("{key}: {} → removed", signless(before)))
+                }))
                 .collect();
             match tree.is_open() {
                 true => tree.outcome_beneath(outcome, fields),

@@ -348,15 +348,26 @@ impl Tree {
         Self::named(subject, manifest, true)
     }
 
+    /// A tree for `subject`, a delivery fetched `from` an address, which is named beside it and so written as the fetch begins: what its transport asks the reader, a password above all, stands beneath the place it is asked for.
+    pub fn fetched(subject: &Subject, from: impl fmt::Display) -> Self {
+        Self::beside(subject, Some(from.to_string()), false)
+    }
+
     fn named(subject: &Subject, manifest: Option<&Path>, tested: bool) -> Self {
         let here = env::current_dir().and_then(|here| here.canonicalize());
+        let governed = manifest
+            .zip(here.ok())
+            .and_then(|(manifest, here)| spelled_from(manifest, &here));
+
+        Self::beside(subject, governed, tested)
+    }
+
+    fn beside(subject: &Subject, beside: Option<String>, tested: bool) -> Self {
         let opened = Opened::minted();
         tell(Event::Named {
             tree: opened,
             subject: subject.to_string(),
-            manifest: manifest
-                .zip(here.ok())
-                .and_then(|(manifest, here)| spelled_from(manifest, &here)),
+            beside,
             tested,
         });
 
