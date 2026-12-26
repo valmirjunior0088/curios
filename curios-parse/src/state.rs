@@ -1,10 +1,12 @@
 use {
-    crate::Run,
+    crate::{Carried, ParserError, Run},
     curios_common::{Source, Span},
     std::sync::Arc,
 };
 
 /// Where a parse stands in its input: what a parser is a function of. Opaque to a grammar, which hands it on.
+///
+/// **It carries the furthest failure dropped on the way to it**, where that one's reader read further than it stands: an alternative that failed before a later one succeeded, or the item a repetition ended on. The text is right up to where that reader stopped, by the one reading that got there, so whatever fails short of it is told as that failure. A parse that stands there or past it has found another reading, and lets the failure go.
 #[derive(Debug, Clone, Copy)]
 pub struct ParserState<'a> {
     offset: usize,
@@ -13,6 +15,8 @@ pub struct ParserState<'a> {
     string: &'a str,
     /// The run the parse is, which holds its source and what it remembers.
     run: &'a Run<'a>,
+    /// The failure it carries, which always read further than `offset`.
+    carried: Option<Carried>,
 }
 
 impl<'a> ParserState<'a> {
@@ -23,6 +27,7 @@ impl<'a> ParserState<'a> {
             written: 0,
             string: run.source().text(),
             run,
+            carried: None,
         }
     }
 
@@ -79,6 +84,7 @@ impl<'a> ParserState<'a> {
             },
             string: &self.string[width..],
             run: self.run,
+            carried: self.carried_past(offset),
         }
     }
 
@@ -136,6 +142,68 @@ impl<'a> ParserState<'a> {
             written: self.written.min(offset),
             string: &self.source().text()[offset..],
             run: self.run,
+            carried: self.carried_past(offset),
         }
+    }
+
+    /// The failure the state carries.
+    pub(crate) fn carried_failure(&self) -> Option<ParserError> {
+        self.carried
+            .map(|carried| self.run.dropped().failure(carried))
+    }
+
+    /// Which failure the state carries, where that one read further than `offset`.
+    fn carried_past(&self, offset: usize) -> Option<Carried> {
+        self.carried
+            .filter(|carried| self.run.dropped().stands_past(*carried, offset))
+    }
+
+    /// The state carrying nothing: what a parser is run at whose own failure is reworded or remembered, neither of which a failure dropped before it began may stand in for.
+    pub(crate) fn afresh(self) -> Self {
+        self.carrying(None)
+    }
+
+    /// This state, `error` having been dropped on the way to it: it carries the further of the two where it carried one, and nothing more where `error` read no further than here.
+    #[inline]
+    pub(crate) fn dropping(self, error: ParserError) -> Self {
+        // Nearly every failure dropped read no further than here.
+        match error.read_to() > self.offset {
+            true => self.dropping_past(error),
+            false => self,
+        }
+    }
+
+    #[cold]
+    fn dropping_past(self, error: ParserError) -> Self {
+        let dropped = self.run.dropped();
+
+        match self
+            .carried
+            .is_none_or(|carried| dropped.outranked(carried, &error))
+        {
+            true => self.carrying(Some(dropped.record(error))),
+            false => self,
+        }
+    }
+
+    /// This state, reached from `earlier` by a parser run [`afresh`](Self::afresh) there: it carries the further of what the two do.
+    pub(crate) fn resuming(self, earlier: Self) -> Self {
+        match (earlier.carried_past(self.offset), self.carried) {
+            (None, _) => self,
+            (before, None) => self.carrying(before),
+            (Some(before), Some(own)) => {
+                self.carrying(Some(self.run.dropped().further(before, own)))
+            }
+        }
+    }
+
+    /// Which failure the state carries, for a memo of what a parser left.
+    pub(crate) fn carried(&self) -> Option<Carried> {
+        self.carried
+    }
+
+    /// The state carrying `carried` alone: what a memo resumes with.
+    pub(crate) fn carrying(self, carried: Option<Carried>) -> Self {
+        Self { carried, ..self }
     }
 }

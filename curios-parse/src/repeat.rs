@@ -64,7 +64,7 @@ where
         move |state| match each.next().parse(state) {
             Ok((item, next)) => Found::Item(item, next),
             Err(error) if error.is_committed() => Found::Broken(error),
-            Err(_) => Found::Nothing,
+            Err(error) => Found::Nothing(error),
         },
         places,
     )
@@ -101,8 +101,8 @@ enum Found<'a, T> {
     Item(T, ParserState<'a>),
     Broken(ParserError),
     End(ParserState<'a>),
-    /// No item, which ends a list that names no end.
-    Nothing,
+    /// No item, which ends a list that names no end, and what an item wanted there.
+    Nothing(ParserError),
 }
 
 /// The one loop behind [`recover`]/[`recover_until`]: accumulate what `find` finds until the list ends, resuming past a broken item at one of `places`.
@@ -137,13 +137,13 @@ where
                         first,
                         began: state.offset(),
                     })
-                    .map(|place| advanced(&state, state.jump_to(place)))
+                    .map(|place| advanced(&state, state.afresh().jump_to(place)))
                     .find_map(|place| {
                         let found = find(place);
                         let stands = match &found {
                             Found::Item(..) | Found::End(_) => true,
                             Found::Broken(refusal) => refusal.is_committed(),
-                            Found::Nothing => false,
+                            Found::Nothing(_) => false,
                         };
 
                         (place.offset() >= error.read_to() || stands).then_some((place, found))
@@ -164,7 +164,7 @@ where
                     found = next;
                 }
                 Found::End(state) => return Ok((items, state)),
-                Found::Nothing => return Ok((items, state)),
+                Found::Nothing(error) => return Ok((items, state.dropping(error))),
             }
         }
     }
@@ -201,11 +201,11 @@ fn many_core<'a, T, M>(
             return Err(error);
         }
 
-        Ok((items, state))
+        Ok((items, state.dropping(error)))
     }
 }
 
-/// Zero or more repetitions of the parser `each` hands over. Takes what hands it a parser for each iteration ([`Repeated`]) rather than a parser because [`Parser`] is single-use — every iteration needs a fresh instance. Stops at the first recoverable failure; a [`commit`](crate::commit)ted failure aborts the whole parse, and a repetition that succeeds without consuming input panics rather than loop forever.
+/// Zero or more repetitions of the parser `each` hands over. Takes what hands it a parser for each iteration ([`Repeated`]) rather than a parser because [`Parser`] is single-use — every iteration needs a fresh instance. Stops at the first recoverable failure, which goes with the state it leaves for a parse that stops short of it; a [`commit`](crate::commit)ted failure aborts the whole parse, and a repetition that succeeds without consuming input panics rather than loop forever.
 pub fn many0<'a, T, M>(each: impl Repeated<'a, T, M>) -> impl Parser<'a, Vec<T>> {
     many_core(each, false)
 }
@@ -215,15 +215,21 @@ pub fn many1<'a, T, M>(each: impl Repeated<'a, T, M>) -> impl Parser<'a, Vec<T>>
     many_core(each, true)
 }
 
-/// Consumes one separator between `sep_by*` items: `Ok(Some(state))` advances past it, `Ok(None)` means it wasn't there (a recoverable failure — the caller ends the list), and a committed failure propagates. Panics on zero-width progress, like the repetition combinators. The separator step of [`sep_by_core`]'s loop.
+/// Whether a separator stood between two items, and the state a list goes on, or ends, from.
+enum Separated<'a> {
+    By(ParserState<'a>),
+    Not(ParserState<'a>),
+}
+
+/// Consumes one separator between `sep_by*` items: `Separated::By(state)` advances past it, `Separated::Not(state)` means it wasn't there (a recoverable failure, dropped on the way to that state — the caller ends the list), and a committed failure propagates. Panics on zero-width progress, like the repetition combinators. The separator step of [`sep_by_core`]'s loop.
 fn parse_separator<'a, S>(
     separator: impl Parser<'a, S>,
     state: ParserState<'a>,
-) -> Result<Option<ParserState<'a>>, ParserError> {
+) -> Result<Separated<'a>, ParserError> {
     match separator.parse(state) {
-        Ok((_, next_state)) => Ok(Some(advanced(&state, next_state))),
+        Ok((_, next_state)) => Ok(Separated::By(advanced(&state, next_state))),
         Err(error) if error.is_committed() => Err(error),
-        Err(_) => Ok(None),
+        Err(error) => Ok(Separated::Not(state.dropping(error))),
     }
 }
 
@@ -239,28 +245,26 @@ fn sep_by_core<'a, T, S, M, N>(
         let (item, mut state) = match each.next().parse(state) {
             Ok((item, next_state)) => (item, advanced(&start, next_state)),
             Err(error) if require_first || error.is_committed() => return Err(error),
-            Err(_) => return Ok((Vec::new(), state)),
+            Err(error) => return Ok((Vec::new(), state.dropping(error))),
         };
 
         let mut items = vec![item];
 
-        while let Some(next_state) = parse_separator(separator.next(), state)? {
-            let after_separator = next_state;
-            match each.next().parse(next_state) {
+        loop {
+            let after = match parse_separator(separator.next(), state)? {
+                Separated::By(after) => after,
+                Separated::Not(state) => return Ok((items, state)),
+            };
+            match each.next().parse(after) {
                 Ok((item, next_state)) => {
                     items.push(item);
-                    state = advanced(&after_separator, next_state);
+                    state = advanced(&after, next_state);
                 }
                 Err(error) if error.is_committed() => return Err(error),
                 // The separator was trailing: keep it consumed, end the list.
-                Err(_) => {
-                    state = next_state;
-                    break;
-                }
+                Err(error) => return Ok((items, after.dropping(error))),
             }
         }
-
-        Ok((items, state))
     }
 }
 

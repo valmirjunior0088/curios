@@ -1,15 +1,15 @@
 use {
     super::{
-        Argument, CoreFile, Dialect, FuncParam, FuncSugarParam, FuncTypeParam, Intrinsic, Label,
-        LetSignature, Lost, Name, PARSE, Program, Slot, Subterm, Term, Tuple, TupleType,
-        TupleTypeParam, WordAt, WrittenIn, parse_body, parse_file_head, parse_optional_term,
-        parse_program_end, parse_top_item, places_past, signature_type,
+        Argument, CoreFile, Dialect, FuncParam, FuncSugarParam, FuncTypeParam, ITEM_HEADS,
+        Intrinsic, Label, LetSignature, Lost, Name, PARSE, Program, Slot, Subterm, Term, Tuple,
+        TupleType, TupleTypeParam, WordAt, WrittenIn, parse_body, parse_file_head,
+        parse_optional_term, parse_program_end, parse_top_item, places_past, signature_type,
     },
     curios_abi::WireSignature,
-    curios_common::{Plicity, Report, Source, Span, recurse},
+    curios_common::{Keyword, Plicity, Report, Source, Span, is_identifier_char, recurse},
     curios_parse::{
-        Parser, ParserError, ParserState, Ran, Recovered, fail, pure, recover, recover_until,
-        run_parser, settled, take_eof,
+        Parsed, Parser, ParserError, ParserState, Ran, Recovered, ahead, fail, pure, recover,
+        recover_until, run_parser, settled, standing, take_eof,
     },
     curios_tracing::profile,
     std::{iter, path::Path, str::FromStr, sync::Arc},
@@ -339,9 +339,26 @@ impl TopBroken {
     }
 }
 
+/// An item of a program, where its final term may stand too: a word that heads no item is declined for that term to read, where a module's reading refuses it by name. What wanted an item there would otherwise be told over the term, which is what the program still owes.
+fn parse_program_item<'a>(state: ParserState<'a>) -> Parsed<'a, TopItem> {
+    ahead()
+        .and_then(|rest: &str| {
+            let token = standing(rest);
+            let heads = Keyword::read(token)
+                .is_some_and(|word| word == Keyword::Pub || ITEM_HEADS.contains(&word));
+
+            match token.starts_with(is_identifier_char) && !heads {
+                true => Err("expected: a top-level item"),
+                false => Ok(()),
+            }
+        })
+        .and_keep(parse_top_item)
+        .parse(state)
+}
+
 /// The items a program opens with, read past each broken one ([`recover`]) up to the text that begins none, where its final term may stand; or refused at the first broken one, when `strict`.
 fn parse_items<'a>(strict: bool) -> impl Parser<'a, Vec<Recovered<TopItem>>> {
-    recover(parse_top_item, places_past).flat_map(move |items| settled(whole(items, strict)))
+    recover(parse_program_item, places_past).flat_map(move |items| settled(whole(items, strict)))
 }
 
 /// A module's items, which are all its text holds: text that begins none is a broken one, and the reading goes on past it to the end of the input ([`recover_until`]); or refused at the first broken one, when `strict`.

@@ -58,7 +58,7 @@ fn core_text_reads_no_form_only_a_program_writes() {
     let refused_at = |error: ParserError| error.report().span().map(|span| span.start);
     for (source, at) in [
         ("f(a + b)", 4),
-        ("f(match | _ => a end)", 2),
+        ("f(match | _ => a end)", 8),
         ("f(\"text\")", 2),
         ("f(?)", 2),
     ] {

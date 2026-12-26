@@ -15,9 +15,9 @@ use {
     },
     curios_common::{InfixOp, Keyword, Plicity, Span, Standing, is_identifier_char, recurse},
     curios_parse::{
-        Parsed, Parser, ParserState, commit, fail, fail_from, is_blank, look_ahead, many0, many1,
-        mark, memoize, not_ahead, placed, preceded_by_space, production, pure, sep_by0_trailing,
-        spanned, take_exact, take_n, take_while, trivia, unseen,
+        Parsed, Parser, ParserState, ahead, commit, fail, fail_from, is_blank, look_ahead, many0,
+        many1, mark, memoize, miss, not_ahead, placed, preceded_by_space, production, pure,
+        sep_by0_trailing, spanned, take_exact, take_n, take_while, trivia, unseen,
     },
 };
 
@@ -271,8 +271,8 @@ pub fn parse_suffix<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Suffix
             .map(Suffix::Apply))
         // A postfix `!` — but not the `!=` operator, whose `!` would otherwise be eaten here as a bang, stranding the `=`.
         .or(parse_leave::<D>
+            .and_drop(not_ahead("!="))
             .and_drop(take_exact("!"))
-            .and_drop(not_ahead("="))
             .and_drop(parse_whitespace)
             .map(Suffix::Bang))
         .parse(state)
@@ -412,10 +412,40 @@ pub fn require_space<'a>(state: ParserState<'a>) -> Parsed<'a, ()> {
         .parse(state)
 }
 
+// Declines where the token ahead only begins as an operator does: the arrow `->`, a documentation block's `---`, and the `/` of an absolute path. Read as an operator it would want its blank inside that token, a character into text that is right.
+fn begins_an_operator<'a>(state: ParserState<'a>) -> Parsed<'a, ()> {
+    ahead()
+        .and_then(|rest: &str| {
+            let opens_a_path = rest
+                .strip_prefix('/')
+                .is_some_and(|path| path.starts_with(is_identifier_char));
+
+            match opens_a_path || rest.starts_with("->") || rest.starts_with("---") {
+                true => Err("expected: an infix operator"),
+                false => Ok(()),
+            }
+        })
+        .parse(state)
+}
+
+// Fails for want of a term where what stands right after an operator closes or parts a form, or nothing does: the operand is what is missing there, and not the blank before one.
+fn operand_follows<'a>(state: ParserState<'a>) -> Parsed<'a, ()> {
+    ahead()
+        .flat_map(|rest| {
+            match rest.is_empty() || rest.starts_with([')', ']', '}', ',', ';', '|']) {
+                true => miss(A_TERM).boxed(),
+                false => pure(()).boxed(),
+            }
+        })
+        .parse(state)
+}
+
 // An infix operator with a space on each side, consumed without its operands.
 pub fn parse_infix_op<'a>(state: ParserState<'a>) -> Parsed<'a, InfixOp> {
     preceded_by_space()
+        .and_drop(begins_an_operator)
         .and_keep(parse_infix_symbol)
+        .and_drop(operand_follows)
         .and_drop(require_space)
         .parse(state)
 }
@@ -440,18 +470,17 @@ fn parse_operand<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Term<D>> 
 pub fn parse_infix_rest<'a, D: Grammar>(left: Term<D>, min_prec: u8) -> impl Parser<'a, Term<D>> {
     move |state: ParserState<'a>| // One `many0` loop per precedence level, folded by move. Recursing once per operator and deep-cloning the accumulated left spine at every link would cost an N-operator chain N native frame nests and O(N²) cloned nodes — the per-element-recursion class the flat `let` block in `parse_let` avoids. Native depth is bounded by the precedence table's height (each `parse_infix_expr(precedence + 1)` descends one level), never by chain length, and the left operand is cloned zero times.
     many0(move || {
-        parse_leave::<D>.and(parse_infix_op).flat_map(move |(leave, op)| {
-            let precedence = op_precedence(op);
-
-            if precedence < min_prec {
-                // Binds looser than the caller's level: backtrack, leaving the operator for an enclosing `parse_infix_rest` to consume.
-                return fail("operator below current precedence level").boxed();
-            }
-
-            parse_infix_expr(precedence + 1)
-                .map(move |right| (leave, op, right))
-                .boxed()
-        })
+        parse_leave::<D>
+            .and(parse_infix_op.and_then(move |op| match op_precedence(op) {
+                // Binds looser than the caller's level, so it is left for an enclosing `parse_infix_rest` to consume.
+                precedence if precedence < min_prec => {
+                    Err("operator below current precedence level")
+                }
+                precedence => Ok((op, precedence)),
+            }))
+            .flat_map(move |(leave, (op, precedence))| {
+                parse_infix_expr(precedence + 1).map(move |right| (leave, op, right))
+            })
     })
     .and_drop(refuse_asymmetric_operator)
     // Each operation folded here is spanned from its left operand's start to its right operand's end, as `apply_suffixes` spans a chain's nodes: an operation that is another's operand, `10 / x` in `10 / x > 1`, otherwise carries no span of its own, and an error at it — its operator's bound — is reported at the declaration it stands in.

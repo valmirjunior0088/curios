@@ -123,6 +123,7 @@ impl ParserError {
         Self::missing(state, Message::Production(expected))
     }
 
+    /// The failure of what is not at `state`, or the one `state` carries, which read further.
     fn missing(state: ParserState, message: Message) -> Self {
         Self {
             committed: false,
@@ -133,6 +134,7 @@ impl ParserError {
             source: state.source().clone(),
             tag: None,
         }
+        .weighed(state)
     }
 
     /// The failure of the text from `start` to `end`, read and not what was wanted there: told about that text, and weighed where it begins, since another reading may take it.
@@ -184,11 +186,38 @@ impl ParserError {
         !self.refusing && self.start == state.offset()
     }
 
-    /// Of this failure and `other`, which came after it, the one a report tells: the further, at one place a refusal over what was missed, and otherwise this one.
+    /// Whether a report tells this failure over `earlier`, which came before it: it read further, or refuses where the other missed a token at one place.
+    pub(crate) fn outranks(&self, earlier: &Self) -> bool {
+        (self.read_to(), self.refusing) > (earlier.read_to(), earlier.refusing)
+    }
+
+    /// Of this failure and `other`, which came after it, the one a report tells.
     pub(crate) fn further(self, other: Self) -> Self {
-        match (self.read_to(), self.refusing) >= (other.read_to(), other.refusing) {
-            true => self,
-            false => other,
+        match other.outranks(&self) {
+            true => other,
+            false => self,
+        }
+    }
+
+    /// This failure, raised by a parse that stood at `state`: the one `state` carries in its place, committed and about what this one is, unless this one is told over it.
+    #[inline]
+    pub(crate) fn weighed(self, state: ParserState) -> Self {
+        // Nearly every failure is raised where the state carries none.
+        match state.carried() {
+            None => self,
+            Some(_) => self.weighed_against_carried(state),
+        }
+    }
+
+    #[cold]
+    fn weighed_against_carried(self, state: ParserState) -> Self {
+        match state.carried_failure() {
+            Some(dropped) if !self.outranks(&dropped) => Self {
+                committed: self.committed,
+                tag: self.tag,
+                ..dropped
+            },
+            Some(_) | None => self,
         }
     }
 

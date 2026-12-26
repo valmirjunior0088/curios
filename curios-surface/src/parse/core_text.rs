@@ -5,9 +5,9 @@
 use {
     super::{
         Grammar, parse_atomic_term, parse_block_str, parse_concept_member, parse_file_head,
-        parse_foreign_member, parse_identifier_raw, parse_keyword, parse_label, parse_let_member,
-        parse_line_str, parse_literal, parse_name, parse_sort, parse_struct_member, parse_term,
-        parse_terminator, parse_test_member, parse_top_induct_body, with_span,
+        parse_foreign_member, parse_identifier_raw, parse_label, parse_let_member, parse_line_str,
+        parse_literal, parse_name, parse_sort, parse_struct_member, parse_term, parse_terminator,
+        parse_test_member, parse_top_induct_body, with_span,
     },
     crate::{
         CoreEntry, CoreFile, CoreForm, CoreHead, CoreIntrinsic, CoreItem, CoreText, CoreValue,
@@ -237,9 +237,9 @@ fn parse_level_head<'a>(state: ParserState<'a>) -> Parsed<'a, LevelHead> {
 
 /// The `=` between a field's label and its value.
 fn field_equals<'a>(state: ParserState<'a>) -> Parsed<'a, ()> {
-    take_exact("=")
-        .and_drop(not_ahead("="))
-        .and_drop(not_ahead(">"))
+    not_ahead("==")
+        .and_drop(not_ahead("=>"))
+        .and_drop(take_exact("="))
         .and_drop(parse_whitespace)
         .parse(state)
 }
@@ -474,11 +474,9 @@ fn parse_core_item<'a>(state: ParserState<'a>) -> Parsed<'a, CoreItem> {
             )
             .map(CoreItem::Let)
             .boxed(),
-            Some(Keyword::Induct) => commit(
-                parse_top_induct_body(None, fields, false).and_drop(parse_keyword(Keyword::End)),
-            )
-            .map(CoreItem::Induct)
-            .boxed(),
+            Some(Keyword::Induct) => commit(parse_top_induct_body(None, fields, false))
+                .map(CoreItem::Induct)
+                .boxed(),
             Some(Keyword::Struct) => commit(parse_struct_member(None, fields, false))
                 .map(CoreItem::Struct)
                 .boxed(),

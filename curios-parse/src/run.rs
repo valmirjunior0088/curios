@@ -1,15 +1,16 @@
 use {
-    super::{IntoParser, Memo, Parsed, Parser, ParserError, ParserState},
+    super::{Dropped, IntoParser, Memo, Parsed, Parser, ParserError, ParserState},
     curios_common::{Source, Span, grown},
     curios_tracing::profile,
     std::{cell::RefCell, collections::BTreeMap, fmt, path::Path, sync::Arc},
 };
 
-/// One parse of one source and what it remembers: the packrat memo its [`memoize`](crate::memoize)d parsers answer from, and the spans its grammar asks it to keep ([`kept`]). Made by [`run_parser`] and dropped before it returns, so no parse reads what another remembered, and nothing a parse remembered outlives it.
+/// One parse of one source and what it remembers: the packrat memo its [`memoize`](crate::memoize)d parsers answer from, the spans its grammar asks it to keep ([`kept`]), and the failures it dropped and went on past, which its states carry. Made by [`run_parser`] and dropped before it returns, so no parse reads what another remembered, and nothing a parse remembered outlives it.
 pub struct Run<'a> {
     source: &'a Arc<Source>,
     memo: Memo,
     kept: RefCell<BTreeMap<usize, Span>>,
+    dropped: Dropped,
 }
 
 impl<'a> Run<'a> {
@@ -21,6 +22,11 @@ impl<'a> Run<'a> {
     /// The run's packrat memo.
     pub fn memo(&self) -> &Memo {
         &self.memo
+    }
+
+    /// The failures the run dropped.
+    pub fn dropped(&self) -> &Dropped {
+        &self.dropped
     }
 }
 
@@ -81,6 +87,7 @@ pub fn run_parser<A>(
             source,
             memo: Memo::default(),
             kept: RefCell::new(BTreeMap::new()),
+            dropped: Dropped::default(),
         };
         let value = parser(ParserState::new(&run)).map(|(value, _)| value)?;
 

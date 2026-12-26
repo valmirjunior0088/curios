@@ -211,9 +211,9 @@ fn parse_field_arrow<'a>(state: ParserState<'a>) -> Parsed<'a, ()> {
 
 // The `=` a labeled field's prefix ends in, guarded against `==` and `=>`.
 pub fn parse_field_equals<'a>(state: ParserState<'a>) -> Parsed<'a, ()> {
-    take_exact("=")
-        .and_drop(not_ahead("="))
-        .and_drop(not_ahead(">"))
+    not_ahead("==")
+        .and_drop(not_ahead("=>"))
+        .and_drop(take_exact("="))
         .and_drop(parse_whitespace)
         .parse(state)
 }

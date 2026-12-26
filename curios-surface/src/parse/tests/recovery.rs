@@ -538,10 +538,14 @@ fn a_final_term_that_does_not_read_is_told_after_each_broken_item() {
     );
 }
 
-/// A private `let` read to the end of its first member's body is a declaration and nothing else, so the `;` it owes is its own to report, and the items around it are still read.
+/// A private `let` read to the end of its first member's body is a declaration and nothing else, so the `;` it owes is its own to report, as an operand is that an operator before it wants, and the items around it are still read.
 #[test]
 fn a_private_let_that_fails_at_its_semicolon_costs_one_item() {
-    for failing in ["let b(n : Nat) -> Nat => n +;\n", "let b : Nat = 1\n"] {
+    for (failing, wanted) in [
+        ("let b(n : Nat) -> Nat => n\n", "expected: `;`"),
+        ("let b : Nat = 1\n", "expected: `;`"),
+        ("let b(n : Nat) -> Nat => n +;\n", "expected: a term"),
+    ] {
         let items = items(&format!("let a : Nat = 1;\n{failing}let c : Nat = 3;\n"));
 
         let [first, second, third] = items.as_slice() else {
@@ -551,7 +555,7 @@ fn a_private_let_that_fails_at_its_semicolon_costs_one_item() {
         let second = broken(second);
         assert_eq!(second.text(), failing);
         assert!(
-            second.error.report().message().contains("expected: `;`"),
+            second.error.report().message().contains(wanted),
             "{}",
             second.error.report().message()
         );

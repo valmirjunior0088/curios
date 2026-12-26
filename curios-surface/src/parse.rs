@@ -236,7 +236,7 @@ fn parse_comment<'a>(state: ParserState<'a>) -> Parsed<'a, ()> {
     // The head is recoverable, because the absence of a comment is how a run of them ends and a `---` is not a comment but the documentation syntax the caller reads next. Everything after the head is not: a `--` glued to a word is a mistake nothing else can diagnose.
     //
     // The span kept covers `--` through the end of the line, newline excluded. Keeping it is sound here because this parser never runs inside a string or character literal — literal interiors are consumed atomically by their own parsers — so every kept span is a genuine comment of the winning parse. A memoized result that skips text has kept its comments already, when it was first parsed.
-    kept(take_exact("--").and_drop(not_ahead("-")).and_drop(commit(
+    kept(not_ahead("---").and_drop(take_exact("--")).and_drop(commit(
         comment_spacing(COMMENT_SPACING).and_drop(take_while(|char| char != '\n')),
     )))
     .and_drop(take_while(is_blank))

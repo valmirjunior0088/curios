@@ -723,7 +723,7 @@ fn a_loose_module_reports_each_broken_item() {
     assert_eq!(checked.status.code(), Some(1));
     let text = stdout(&checked);
     assert!(
-        text.contains("└─ [error] <stdin>:2:17") && text.contains("└─ [error] <stdin>:4:14"),
+        text.contains("└─ [error] <stdin>:2:18") && text.contains("└─ [error] <stdin>:4:14"),
         "{text}"
     );
     let narrated = String::from_utf8_lossy(&checked.stderr);
@@ -748,7 +748,7 @@ fn a_program_that_lost_its_final_term_is_refused_with_each_broken_item() {
     assert_eq!(checked.status.code(), Some(1));
     let text = stdout(&checked);
     assert!(
-        text.contains("└─ [error] <stdin>:2:17") && text.contains("└─ [error] <stdin>:4:14"),
+        text.contains("└─ [error] <stdin>:2:18") && text.contains("└─ [error] <stdin>:4:14"),
         "{text}"
     );
     assert_eq!(

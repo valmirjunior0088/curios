@@ -21,6 +21,7 @@ mod numeric_literal;
 mod place;
 mod recovery;
 mod refusal;
+mod slip;
 mod spread;
 mod text_literal;
 mod tuples;

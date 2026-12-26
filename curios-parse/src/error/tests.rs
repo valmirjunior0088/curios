@@ -1,4 +1,4 @@
-//! Where a failure stands: the text its report underlines, and which of two failures a choice tells.
+//! Where a failure stands: the text its report underlines, which of two failures a choice tells, and which a parse fails as where it had dropped one and gone on.
 
 use {crate::*, curios_common::Source};
 
@@ -99,4 +99,108 @@ fn a_production_none_of_whose_alternatives_began_is_told_by_its_name() {
     let (text, start, report) = told("ab!", |state| production("a letter", owed).parse(state));
     assert_eq!((text.as_str(), start), ("!", 2), "{report}");
     assert!(report.contains("expected: `;`"), "{report}");
+}
+
+/// The pair `(ab)`, whose `b` a text may miss.
+fn pair<'a>(state: ParserState<'a>) -> Parsed<'a, ()> {
+    take_exact("(")
+        .and_drop(take_exact("a"))
+        .and_drop(take_exact("b"))
+        .and_drop(take_exact(")"))
+        .parse(state)
+}
+
+/// [`pair`], its result remembered.
+fn remembered<'a>(state: ParserState<'a>) -> Parsed<'a, ()> {
+    memoize(pair).parse(state)
+}
+
+#[test]
+fn a_parse_that_stops_short_of_a_failure_it_dropped_fails_as_that_one() {
+    for (text, start, report) in [
+        // An optional left out, a repetition's end, a list's item and its trailing comma, and a list that recovers.
+        told("(ac);", |state| {
+            pair.or(pure(())).and_drop(take_exact(";")).parse(state)
+        }),
+        told("(ab)(ac);", |state| {
+            many0(pair).and_drop(take_exact(";")).parse(state)
+        }),
+        told("(ac);", |state| {
+            sep_by0_trailing(pair, || take_exact(","))
+                .and_drop(take_exact(";"))
+                .parse(state)
+        }),
+        told("(ab),(ac);", |state| {
+            sep_by0_trailing(pair, || take_exact(","))
+                .and_drop(take_exact(";"))
+                .parse(state)
+        }),
+        told("(ab)(ac);", |state| {
+            recover(pair, |_| std::iter::empty())
+                .and_drop(take_exact(";"))
+                .parse(state)
+        }),
+        // Remembered, and answered again from there.
+        told("(ac);", |state| {
+            remembered
+                .or(pure(()))
+                .and_drop(remembered.or(pure(())))
+                .and_drop(take_exact(";"))
+                .parse(state)
+        }),
+    ] {
+        assert_eq!(text, "c", "{start}: {report}");
+        assert!(report.contains("expected: `b`"), "{report}");
+    }
+}
+
+#[test]
+fn a_parse_that_reads_past_a_failure_it_dropped_lets_it_go() {
+    let (text, start, report) = told("(ac)!", |state| {
+        pair.or(take_exact("(ac)"))
+            .and_drop(take_exact(";"))
+            .parse(state)
+    });
+
+    assert_eq!((text.as_str(), start), ("!", 4), "{report}");
+    assert!(report.contains("expected: `;`"), "{report}");
+}
+
+/// A commitment is the grammar's word for which failure is told, and a refusal of text read past has read more of it than the dropped failure did.
+#[test]
+fn a_committed_failure_and_a_refusal_of_what_was_read_past_are_told_over_a_dropped_one() {
+    let (text, start, report) = told("(ac)", |state| {
+        pair.or(commit(take_exact("[")))
+            .or(take_exact("(ac)"))
+            .parse(state)
+    });
+    assert_eq!((text.as_str(), start), ("(", 0), "{report}");
+    assert!(report.contains("expected: `[`"), "{report}");
+
+    let (text, start, report) = told("x(ac)", |state| {
+        placed(take_exact("x"))
+            .and_drop(pair.or(pure(())))
+            .flat_map(|(read, ())| fail_at::<(), _>(&read, "`x` is refused"))
+            .parse(state)
+    });
+    assert_eq!((text.as_str(), start), ("x", 0), "{report}");
+    assert!(report.contains("`x` is refused"), "{report}");
+}
+
+/// What a caller dropped before a remembered parser is its own: another caller at the same place, which dropped nothing, is told what the parser says.
+#[test]
+fn a_remembered_result_holds_nothing_its_caller_dropped() {
+    fn bracket<'a>(state: ParserState<'a>) -> Parsed<'a, ()> {
+        take_exact("[").parse(state)
+    }
+
+    let (text, start, report) = told("(ac)", |state| {
+        pair.or(pure(()))
+            .and_drop(memoize(bracket))
+            .or(commit(memoize(bracket)))
+            .parse(state)
+    });
+
+    assert_eq!((text.as_str(), start), ("(", 0), "{report}");
+    assert!(report.contains("expected: `[`"), "{report}");
 }

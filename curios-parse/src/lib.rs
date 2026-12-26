@@ -14,6 +14,9 @@ pub use parser::{
     tagging, trivia, uncommit,
 };
 
+mod dropped;
+use dropped::*;
+
 mod memo;
 pub use memo::memoize;
 use memo::*;

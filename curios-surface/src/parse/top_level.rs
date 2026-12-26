@@ -711,7 +711,9 @@ pub fn parse_top_induct_body<'a, D: Grammar>(
             parse_declaration_params
                 // The head's arity: `: (n : Nat) -> Prop` or `: Prop`. The sort is required — there is no implicit `Type`.
                 .and(parse_literal(":").and_keep(parse_induct_arity))
-                .and(many0(parse_top_induct_case)),
+                .and(many0(parse_top_induct_case))
+                // Read before a case is judged against the head: until the `end`, the last case may still state its target.
+                .and_drop(parse_keyword(Keyword::End)),
         )
         .flat_map(
             move |((core, label), ((params, (indices, rep_pub, result_sort)), cases))| {
@@ -748,11 +750,6 @@ pub fn parse_top_induct_body<'a, D: Grammar>(
 pub fn parse_top_induct<'a>(doc: Option<Doc>, vis_pub: bool) -> impl Parser<'a, TopItem> {
     move |state: ParserState<'a>| {
         parse_top_induct_body::<Program>(doc.clone(), (), vis_pub)
-            .flat_map(|item| {
-                // Named for the family, the `end` included.
-                let tag = item.label.to_string();
-                tagging(Some(tag), parse_keyword(Keyword::End)).map(move |()| item.clone())
-            })
             .map(TopItem::Induct)
             .parse(state)
     }
@@ -1124,7 +1121,7 @@ fn not_a_top_level_item() -> Vec<String> {
 ///
 /// **How far the fall-through reaches is the arm's to say, and `test` says: as far as the label.** The rest of the grammar catches the prefix that discriminates an alternative and lets the tail commit — `parse_func` catches `(…) =>` and reports a broken body itself. `test` may be a program's tail, but `test name` is two names in a row and so no term at all, so [`parse_top_test`] lets its own refusal backtrack no further than the label and this arm hands it the item uncaught: past the label, a mistake inside a test is the diagnosis. `concept` and `satisfy` end theirs inside themselves for the same reason. Neither can end it at the keyword — `satisfy (…) -> …` and a call `satisfy(…)` share their next token — so each commits at the first point its own grammar could be nothing else: `satisfy` at the concept's name, since `satisfy Name` is two names in a row and a `(` is no name, and `concept` at its label, since `concept Name` is two names in a row too.
 ///
-/// **A `pub` in front makes every arm commit, because it removes the fall-through those refusals stay recoverable for.** `pub` is a keyword, so no term begins with one: after reading it there is no tail for a failed item to become, and an unrecognized head after it names no item rather than ending the item loop. Leaving those arms recoverable would throw the diagnosis away where it matters most. A module keeps it, committed or not, as a broken item's — nothing else may stand there (`parse_module_items`, `module.rs`) — but an entrypoint's grammar runs `parse_term` instead, which refuses the `pub` as a declaration below the tail (`refuse_declaration_head`) in place of the real error the arm has just let backtrack. Every mistake inside a `pub let` in a program would then be told as one of place, and the refusals `parse_top_witness` and `parse_top_test` write by hand for a `pub` they cannot accept would never reach a reader.
+/// **A `pub` in front makes every arm commit, because it removes the fall-through those refusals stay recoverable for.** `pub` is a keyword, so no term begins with one: after reading it there is no tail for a failed item to become, and an unrecognized head after it names no item rather than ending the item loop. Leaving those arms recoverable would cost a program every item after a mistake. A module keeps the failure, committed or not, as a broken item's — nothing else may stand there (`parse_module_items`, `module.rs`) — but in an entrypoint an uncommitted one ends the item loop for a tail that cannot begin with the `pub`: the mistake would still be told, and nothing written after it would be read.
 ///
 /// **A documentation comment in front makes every arm commit too, and for the same reason.** Once a `---` block is read there is nothing else it can be: a program's tail is not documented, an unrecognized head after it names no item, and the block itself is the diagnosis. The head is then read committed as well, so a block at the end of a file reports itself rather than the item loop's generic end.
 pub fn parse_top_item<'a>(state: ParserState<'a>) -> Parsed<'a, TopItem> {

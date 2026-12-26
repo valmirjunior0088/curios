@@ -19,9 +19,9 @@ pub fn miss<'a, A>(wanted: &'static str) -> impl Parser<'a, A> {
     move |state: ParserState<'a>| -> Parsed<'a, A> { Err(ParserError::production(state, wanted)) }
 }
 
-/// Always fails with `error`, as it stands — for a caller that read an error out of a recovered repetition and decided the parse as a whole must not survive it.
+/// Always fails with `error` — for a caller that read an error out of a recovered repetition and decided the parse as a whole must not survive it, or that caught one with [`refusal`] to raise once it knew more.
 pub fn raise<'a, A>(error: ParserError) -> impl Parser<'a, A> {
-    move |_: ParserState<'a>| -> Parsed<'a, A> { Err(error) }
+    move |state: ParserState<'a>| -> Parsed<'a, A> { Err(error.weighed(state)) }
 }
 
 /// Succeeds with the value in hand, or fails with the error in hand as it stands: [`pure`] and [`raise`] over a result already decided, for a grammar that read a form, weighed it, and now answers one way or the other.
@@ -36,12 +36,7 @@ where
 {
     let start = start.offset();
     move |state: ParserState<'a>| -> Parsed<'a, A> {
-        Err(ParserError::refused(
-            state.source(),
-            start,
-            state.offset(),
-            message,
-        ))
+        Err(ParserError::refused(state.source(), start, state.offset(), message).weighed(state))
     }
 }
 
