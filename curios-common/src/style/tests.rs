@@ -2,8 +2,8 @@
 
 use {
     super::*,
-    crate::{Report, Said},
-    std::path::Path,
+    crate::{Report, Said, test_support::*},
+    std::{fs, os::unix, path::Path},
 };
 
 /// A path is spelled by the climb from where the reader stands and the descent to it, and one that shares only the root with there is told whole.
@@ -28,6 +28,31 @@ fn a_path_is_spelled_by_the_climb_and_the_descent_to_it() {
         "/work/app/.curios/native/app/app"
     );
     assert_eq!(between(Path::new("/work/app"), Path::new("/work/app")), ".");
+}
+
+/// A link is spelled by its own name, wherever it leads, and one over the directory the reader stands in does not hide that a path is beneath it.
+#[test]
+fn a_link_is_spelled_by_its_own_name() {
+    let root = Temporary::new("style", "links");
+    fs::create_dir_all(root.join("stands/site")).expect("where the reader stands");
+    fs::create_dir_all(root.join("elsewhere")).expect("a directory beside it");
+    fs::write(root.join("elsewhere/file"), "").expect("a file in it");
+    unix::fs::symlink("../../elsewhere", root.join("stands/site/static")).expect("a link beneath");
+    unix::fs::symlink("stands", root.join("named")).expect("a link over");
+    let reader = Style {
+        here: Some(root.join("stands")),
+        painted: false,
+    };
+
+    for (path, spelled) in [
+        ("stands/site/static", "site/static"),
+        ("stands/site/static/file", "site/static/file"),
+        ("named/site/static", "site/static"),
+        ("elsewhere/file", "../elsewhere/file"),
+        ("stands", "."),
+    ] {
+        assert_eq!(reader.spelled(&root.join(path)), spelled, "{path}");
+    }
 }
 
 #[test]

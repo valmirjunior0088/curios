@@ -226,7 +226,9 @@ fn pages_are_not_written_through_a_link() {
     let said = String::from_utf8_lossy(&refused.stderr);
     assert!(!refused.status.success(), "{said}");
     assert!(
-        said.contains("symbolic link") && said.contains("`--output`"),
+        said.contains("symbolic link")
+            && said.contains("`--output`")
+            && said.contains("[error] .curios/documentation/shapes"),
         "{said}"
     );
     let elsewhere = fs::read_to_string(root.join("elsewhere/index.html")).unwrap();

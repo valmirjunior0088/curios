@@ -170,17 +170,26 @@ impl Style {
         self.painted(Role::Aside, text)
     }
 
-    /// `path` as the reader would spell it: as it is written where it is relative, by the climb from where they stand and the descent to it where the two share more than the root, and whole anywhere else.
+    /// `path` as the reader would spell it: as it is written where it is relative, by the climb from where they stand and the descent to it where the two share more than the root, and whole anywhere else. A link beneath what the two share is spelled by its own name, and not by where it leads.
     pub fn spelled(&self, path: &Path) -> String {
         match (path.is_absolute(), &self.here) {
-            // What stands on disk is read by where it is, so a link in the way to it does not hide what the two share.
-            (true, Some(here)) => between(
-                &path.canonicalize().unwrap_or_else(|_| path.to_path_buf()),
-                here,
-            ),
+            (true, Some(here)) => between(&placed(path, here), here),
             _ => path.display().to_string(),
         }
     }
+}
+
+/// The absolute `path` with the nearest directory over it that is `here` or over `here` resolved, so a link on the way there does not hide what the two share, and what is beneath that directory as it is held.
+fn placed(path: &Path, here: &Path) -> PathBuf {
+    path.ancestors()
+        .skip(1)
+        .find_map(|over| {
+            let shared = over.canonicalize().ok()?;
+            let beneath = path.strip_prefix(over).ok()?;
+
+            here.starts_with(&shared).then(|| shared.join(beneath))
+        })
+        .unwrap_or_else(|| path.to_path_buf())
 }
 
 /// The absolute `path` as spelled from the directory `here`.
