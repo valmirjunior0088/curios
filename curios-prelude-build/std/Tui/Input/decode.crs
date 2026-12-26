@@ -316,14 +316,15 @@ let csi(bytes: Bytes, j: Nat) -> Step =>
         end
     end;
 
---- The single shift three whose final byte is at `j` of `bytes`.
+--- The single shift three whose final byte is at `j` of `bytes`, or Alt with `O` where the byte there can end none, which is read on its own.
 let ss3(bytes: Bytes, j: Nat) -> Step =>
     match at(bytes, j)
     | none() => Step/cut()
     | some(n) =>
         match final_code(n)
         | some(code) => pressed(Key/plain(code), j + 1)
-        | none() => Step/skip(j + 1)
+        | none(), Nat/in_range(n, 0x20, 0x7E) => Step/skip(j + 1)
+        | none() => pressed(Key/with_alt(Key/Code/char('O')), j)
         end
     end;
 
