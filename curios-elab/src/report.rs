@@ -14,11 +14,12 @@ use {
         Beside, Context, CycleMember, DeadArm, Error, Escaping, Folded, HeldFrames, Mode, Parted,
         Rejected, Relation, Reported, TypeGiven, applied_head, callee, circuit_through,
         contracted_redexes, decided_sort_of, differ, elaborate, is_action, locals_outside_spines,
-        monad_of, monads_differ, normalize, numeral_default, parted, quality_of,
-        read_outside_spines, reduce_forced, settle_qualities, stuck_on_metavar, watched,
+        may_embed, monad_of, monads_differ, normalize, numeral_default, parted, quality_of,
+        read_outside_spines, reduce_forced, runner, settle_qualities, stuck_on_metavar, watched,
         writes_operation, written, zonk_solved_term_metas,
     },
     curios_analysis::{By, blocker, stopped_at},
+    curios_common::Qualifier,
     curios_core::{
         Apply, ArgumentSite, Atom, Bound, Build, Cases, Enter, Field, Foreign, Free, Global,
         Instance, Intrinsic, Match, Mention, Metavar, MetavarOrigin, Proj, Quality, RecGroup, Sort,
@@ -98,12 +99,13 @@ pub fn mismatch(
     ];
     let beside = held_beside(context, beside);
     let withheld = withheld_members(context);
+    let module = context.island().copied();
 
     pending(context, [this, that], move |reporting, [this, that]| {
         if let Some(report) = read_through_withheld(reporting, &withheld, [&this, &that], false) {
             return report;
         }
-        let report = display_mismatch(reporting, &term, &sides, &this, &that);
+        let report = display_mismatch(reporting, &term, module.as_ref(), &sides, &this, &that);
         let report = with_parting(
             reporting,
             report,
@@ -941,12 +943,13 @@ fn numerals_at_their_default(context: &Context, term: &Term) -> Term {
     zonked.traverse(&mut visit)
 }
 
-/// A `type_mismatch` error naming both sides in their best-effort display form (see [`resolved_for_display`]) — unless `term`, the node the conversion was about, is the `/std/ops/Monad/bind` application a postfix `!` desugars to and the region it hoisted to has nothing to sequence in, or the sides are the sorts a specialized report names. `sides` are the two held unsettled, which [`sort_decided_twice`] reads.
+/// A `type_mismatch` error naming both sides in their best-effort display form (see [`resolved_for_display`]) — unless `term`, the node the conversion was about, is the `/std/ops/Monad/bind` application a postfix `!` desugars to and the region it hoisted to has nothing to sequence in, or the sides are the sorts a specialized report names. `module` is where it was raised, which [`unembedded_action`] reads, and `sides` are the two held unsettled, which [`sort_decided_twice`] reads.
 ///
 /// `bind` produces `M(B)`, so the generic report names a type the author never wrote, mentions neither the `!` nor the region that rejected it, and leaks the still-unsolved `B`. The specialized report names the monad the region would have to be and the type it actually has.
 fn display_mismatch(
     reporting: &mut Reporting,
     term: &Lowered,
+    module: Option<&Qualifier>,
     [this_side, that_side]: &[Term; 2],
     this: &Term,
     that: &Term,
@@ -970,7 +973,7 @@ fn display_mismatch(
     {
         return Error::stranded_sequencing(required_region_type(reporting, &this), that);
     }
-    if let Some(report) = unembedded_action(reporting, &this, &that) {
+    if let Some(report) = unembedded_action(reporting, module, &this, &that) {
         return report;
     }
     if let Some(report) = implicit_at_other_sort(reporting, &this, &that) {
@@ -1165,8 +1168,13 @@ fn implicit_at_other_sort(context: &mut Context, this: &Term, that: &Term) -> Op
     ))
 }
 
-/// The specialized report for a mismatch between the actions of two monads, which conversion tells apart as a `!` asks it ([`monads_differ`]): an action of one monad where another is expected. A `!` embeds the action it runs through the declared `Lift` witness, its monad read off the action's type, and nothing else embeds one, so this is an action no `!` runs, and `Monad/lift(action)` written out is the remedy the report names. `None` for every other mismatch, which keeps the generic report — and for one whose monads cannot be read or compared, exhaustion included, since the refusal this decorates is already the verdict.
-fn unembedded_action(context: &mut Context, this: &Term, that: &Term) -> Option<Error> {
+/// The specialized report for a mismatch between the actions of two monads, which conversion tells apart as a `!` asks it ([`monads_differ`]): an action of one monad where another is expected. A `!` embeds the action it runs through the declared `Lift` witness, its monad read off the action's type, and nothing else embeds one, so this is an action no `!` runs, and `Monad/lift(action)` written out is the remedy the report names, where an edge may carry it there from `module` ([`may_embed`]). Where none may, the report names what runs an action that may fail, if that is what stands there ([`runner`]). `None` for every other mismatch, which keeps the generic report — two actions nothing takes from the one monad to the other are told as the types they are — and for one whose monads cannot be read or compared, exhaustion included, since the refusal this decorates is already the verdict.
+fn unembedded_action(
+    context: &mut Context,
+    module: Option<&Qualifier>,
+    this: &Term,
+    that: &Term,
+) -> Option<Error> {
     let this_whnf = reduce_forced(context, this.clone()).ok()?;
     let that_whnf = reduce_forced(context, that.clone()).ok()?;
     if !is_action(context, &this_whnf).ok()? || !is_action(context, &that_whnf).ok()? {
@@ -1175,9 +1183,15 @@ fn unembedded_action(context: &mut Context, this: &Term, that: &Term) -> Option<
     let action = monad_of(context, &this_whnf, &Term::type_ground())?;
     let expected = monad_of(context, &that_whnf, &Term::type_ground())?;
 
-    monads_differ(context, &action, &expected)
-        .ok()?
-        .then(|| Error::unembedded_action(this.clone(), that.clone()))
+    if !monads_differ(context, &action, &expected).ok()? {
+        return None;
+    }
+    let runner = match may_embed(context, module, &action, &expected) {
+        true => None,
+        false => Some(runner(context, &action, &expected)?),
+    };
+
+    Some(Error::unembedded_action(this.clone(), that.clone(), runner))
 }
 
 /// Whether `term` is a call of `/std/ops/Monad`'s `bind` — what every `!` is elaborated as, and the only shape whose result type is an `M(B)` a stranded sequencing can clash on.

@@ -1366,16 +1366,33 @@ impl Displayed<'_> {
                     "a `let` with a type annotation is a declaration, and its body is its own region",
                 );
             }
-            Error::UnembeddedAction { action, expected } => {
+            Error::UnembeddedAction {
+                action,
+                expected,
+                runner,
+            } => {
                 f.text("monad mismatch");
                 f.stating(format_args!("action: {}", Code(action.spelled(spelling))));
                 f.stating(format_args!(
                     "expected: {}",
                     Code(expected.spelled(spelling))
                 ));
-                f.stating("an action of another monad is embedded only where a `!` runs it");
-                f.stating("write `Monad/lift(action)` to embed it here");
-                f.stating("which resolves the declared edge, or reports the one to declare");
+                match runner {
+                    Some(runner) => f.stating(format_args!(
+                        "{} makes it an `Io` that hands its {} back",
+                        Code(runner.run.spelled(spelling)),
+                        Code(runner.result.spelled(spelling))
+                    )),
+                    None => {
+                        f.stating(
+                            "an action of another monad is embedded only where a `!` runs it",
+                        );
+                        f.stating("write `Monad/lift(action)` to embed it here");
+                        f.stating(
+                            "which resolves the declared edge, or reports the one to declare",
+                        );
+                    }
+                }
             }
             Error::UniverseInconsistency {
                 lower,

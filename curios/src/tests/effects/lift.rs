@@ -760,6 +760,105 @@ fn an_action_of_another_monad_where_no_bang_runs_it_is_refused() {
     }
 }
 
+/// A mismatch between two actions advises a lift only where the reader could write it. Between two monads of the library that no edge joins, a pair of one former among them, the two are told as the types they are; an action that may fail where an `Io` is expected is told what runs it.
+#[test]
+fn a_mismatch_advises_no_lift_where_no_edge_may_stand() {
+    let declared = |body: &str| {
+        fill!(
+            r#"
+            use /std/{Nat, Str, List, Option, Result, Io, Test}
+            use /std/Io/{Try}
+            ${body}
+            Io/pure(())
+            "#,
+            body = body,
+        )
+    };
+    let types = "type mismatch";
+    let run = "`Try/run` makes it an `Io` that hands its `Result` back";
+
+    for (body, told) in [
+        (
+            "let entry(t: Test({})) -> Io({}) => let _ = Io/select([t])!; Io/pure(());",
+            types,
+        ),
+        ("let entry(t: Test({})) -> Try(Str, {}) => t;", types),
+        ("let entry(t: Try(Nat, {})) -> Try(Str, {}) => t;", types),
+        (
+            "let entry(r: Result(Nat, {})) -> Result(Str, {}) => r;",
+            types,
+        ),
+        ("let entry(xs: List(Nat)) -> Option(Nat) => xs;", types),
+        (
+            "let entry(t: Try(Nat, {})) -> Io({}) => let _ = Io/select([t])!; Io/pure(());",
+            run,
+        ),
+        ("let entry(t: Try(Nat, {})) -> Io({}) => t;", run),
+    ] {
+        let error = typecheck(&declared(body)).expect_err("no edge carries the one to the other");
+        assert!(error.contains(told), "{body}: {error}");
+        assert!(!error.contains("Monad/lift(action)"), "{body}: {error}");
+    }
+
+    typecheck(&declared(
+        "let entry(t: Try(Nat, {})) -> Io({}) => let _ = Io/select([Try/run(t)])!; Io/pure(());",
+    ))
+    .expect("what the report names is what a program writes");
+}
+
+/// The other half: a lift is advised where an edge stands, where this program may declare one, and where a monad is a variable, whose edge is a premise. Written as advised, each whose edge stands is accepted, and the one whose edge does not is told the edge to declare.
+#[test]
+fn a_mismatch_advises_a_lift_where_an_edge_may_stand() {
+    let declared = |body: &str| {
+        fill!(
+            r#"
+            use /std/{Nat, Str, Io, Test}
+            use /std/Io/{Try}
+            use /std/ops/{Monad}
+            pub struct Job(A: Type): pub Type {
+                Io(A),
+            }
+            satisfy Monad(Job) {
+                pure(a) => Job { Io/pure(a) },
+                bind(job, next) => Job { Io/bind(job.0, (a) => next(a).0) },
+            }
+            ${body}
+            Io/pure(())
+            "#,
+            body = body,
+        )
+    };
+
+    for (signature, stands) in [
+        ("let entry(a: Io({})) -> Test({})", true),
+        ("let entry(a: Try(Str, {})) -> Test({})", true),
+        (
+            "let entry(@M: (Type) -> Type, use Monad(M), use Monad/Lift(Io, M), a: Io(Nat)) -> M(Nat)",
+            true,
+        ),
+        ("let entry(a: Io(Nat)) -> Job(Nat)", false),
+    ] {
+        let error = typecheck(&declared(&format!("{signature} => a;")))
+            .expect_err("an action no `!` runs is no lift");
+        assert!(
+            error.contains("write `Monad/lift(action)` to embed it here"),
+            "{signature}: {error}"
+        );
+
+        let lifted = typecheck(&declared(&format!("{signature} => Monad/lift(a);")));
+        match stands {
+            true => lifted.unwrap_or_else(|error| panic!("{signature}: {error}")),
+            false => {
+                let error = lifted.expect_err("no edge is declared");
+                assert!(
+                    error.contains("wanted: `Monad/Lift(Io, Job)`"),
+                    "{signature}: {error}"
+                );
+            }
+        }
+    }
+}
+
 /// A family over values is applied as a monad is, and is none: two of its types, or two of its propositions, that differ are told as the two types they are, and never as actions to embed.
 #[test]
 fn a_family_over_values_is_told_as_no_monad() {

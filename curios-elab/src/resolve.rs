@@ -435,18 +435,11 @@ fn diagnose_embedding(
     });
 
     // An action that may fail has no edge into a monad that cannot hold a failure, so no witness is to be declared: the report names what is written instead. Where an edge is declared the region holds one, and the report names the edge.
-    let syntax = context.syntax();
-    let fallible = HeadKey::Nominal(Global::Authored(syntax.report.try_type.qualifier()));
+    let fallible = fallible(context);
     let runner = (source_key.as_ref() == Some(&fallible)
         && target_key.as_ref() != Some(&fallible)
         && !matches!(edges.as_deref(), Some(LiftEdges::One { .. })))
-    .then(|| {
-        Box::new(Runner::new(
-            global(syntax.report.try_type),
-            global(syntax.report.try_run),
-            global(syntax.report.result_type),
-        ))
-    });
+    .then(|| runner_names(context));
 
     Some(EmbeddingDiagnosis::new(
         source,
@@ -457,6 +450,46 @@ fn diagnose_embedding(
         runner,
         sequenced,
     ))
+}
+
+/// The key of the wrapper an action that may fail is.
+fn fallible(context: &Context) -> HeadKey {
+    HeadKey::Nominal(Global::Authored(
+        context.syntax().report.try_type.qualifier(),
+    ))
+}
+
+/// The names a report offers for an action that may fail ([`Runner`]).
+fn runner_names(context: &Context) -> Box<Runner> {
+    let names = context.syntax().report;
+
+    Box::new(Runner::new(
+        global(names.try_type),
+        global(names.try_run),
+        global(names.result_type),
+    ))
+}
+
+/// Whether `Monad/lift` written out could carry an action of `own` to where one of `wanted` is expected, two monads as functions of their value ([`monad_of`](crate::monad_of)): where an edge stands between the two, or a program declaring in `module` may declare it ([`may_declare`]). A monad that is a variable has no key, and an edge of it is a premise its function may take.
+///
+/// Read off the edge's key and never by resolving the embedding, which could consume a parked goal: an edge that stands and does not fit the two as they are applied, or whose premise fails, is what the lift, once written, reports.
+pub fn may_embed(context: &Context, module: Option<&Qualifier>, own: &Term, wanted: &Term) -> bool {
+    let (Some(own), Some(wanted)) = (HeadKey::of_whnf(own), HeadKey::of_whnf(wanted)) else {
+        return true;
+    };
+    let lift = Global::Authored(context.syntax().lift.lift.concept.qualifier());
+    let heads = [own, wanted];
+
+    context.witness_declared(&lift, &WitnessKey::from(heads.clone()))
+        || module.is_some_and(|module| may_declare(context, module, &lift, &heads))
+}
+
+/// What runs an action of `own` where one of `wanted` is expected, no edge joining the two: the names offered for an action that may fail where an `Io`, which cannot, is wanted. `None` between any other two.
+pub fn runner(context: &Context, own: &Term, wanted: &Term) -> Option<Box<Runner>> {
+    let runs =
+        HeadKey::of_whnf(own)? == fallible(context) && HeadKey::of_whnf(wanted)? == HeadKey::Io;
+
+    runs.then(|| runner_names(context))
 }
 
 /// `F(c̄, v)` as the monad it names, `F(c̄)`: an application of a name — at a universe instance or not — without its value slot, its explicit arguments alone, which is what a report shows of a monad. `None` unless `type_` applies a name.

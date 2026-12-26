@@ -609,7 +609,7 @@ impl LiftEdges {
     }
 }
 
-/// The names a report offers where an action that may fail meets a region with no edge for it, each a global the reader's own imports spell: the wrapper's family, the function that runs one where it stands, and the family of what that hands back.
+/// The names a report offers where an action that may fail meets a region, or stands where an action is expected, with no edge for it, each a global the reader's own imports spell: the wrapper's family, the function that runs one where it stands, and the family of what that hands back.
 #[derive(Debug)]
 pub struct Runner {
     family: Term,
@@ -977,7 +977,11 @@ macro_rules! parts {
                 }
                 $visit(Part::Term(region));
             }
-            Self::UnembeddedAction { action, expected } => {
+            Self::UnembeddedAction {
+                action,
+                expected,
+                runner: _,
+            } => {
                 $visit(Part::Term(action));
                 $visit(Part::Term(expected));
             }
@@ -1549,10 +1553,12 @@ pub enum Error {
         sequenced: Option<Box<Reported>>,
         region: Box<Reported>,
     },
-    /// An action of one monad where another is expected: both sides of a mismatch are actions, of two monads conversion tells apart. A `!` embeds the action it runs through the declared `Lift` witness, its monad read off the action's type, and nothing else embeds one: this is an action no `!` runs, and `Monad/lift(action)` written out is the remedy.
+    /// An action of one monad where another is expected: both sides of a mismatch are actions, of two monads conversion tells apart. A `!` embeds the action it runs through the declared `Lift` witness, its monad read off the action's type, and nothing else embeds one: this is an action no `!` runs, and `Monad/lift(action)` written out is the remedy, where an edge between the two stands or this program may declare one. Two actions no edge may join are a [`Error::TypeMismatch`], but for one that may fail where an `Io` is expected.
     UnembeddedAction {
         action: Box<Reported>,
         expected: Box<Reported>,
+        /// What runs the action where no edge carries it, which the report names in place of the lift.
+        runner: Option<Box<Runner>>,
     },
     /// A call whose head's type, reduced, is no function type. `head_type` is the type as written and `reduced` what it came to, where reducing it took a step: a reader recognizes the first — `format_type_with(Str, Fmt/parse(s))` — where the second may be the unfolded definition stuck on its argument, so the report spells the first, and the second only where it is a former.
     NotAFunction {
@@ -2492,10 +2498,15 @@ impl Error {
         }
     }
 
-    pub fn unembedded_action<U: Into<Term>, V: Into<Term>>(action: U, expected: V) -> Self {
+    pub fn unembedded_action<U: Into<Term>, V: Into<Term>>(
+        action: U,
+        expected: V,
+        runner: Option<Box<Runner>>,
+    ) -> Self {
         Self::UnembeddedAction {
             action: Box::new(Reported::from(action)),
             expected: Box::new(Reported::from(expected)),
+            runner,
         }
     }
 
