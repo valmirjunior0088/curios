@@ -86,7 +86,7 @@ pub let run(p: Proc, input: Bytes) -> Try(Io/Error, {exit: Exit, stdout: Bytes, 
         let c = Child/spawn(s, piped)!;
         exchange(c, input));
 
---- `p` run with its streams as wired, and how it ended. Nothing is left to read an output `p` pipes: what the child writes to it is held until the child has ended, and then dropped. Wired `Stdio/null()`, it is not held at all.
+--- `p` run with its streams as wired, and how it ended. The keys that interrupt and quit are the child's meanwhile where it talks to its user, as `Child/wait` says. Nothing is left to read an output `p` pipes: what the child writes to it is held until the child has ended, and then dropped. Wired `Stdio/null()`, it is not held at all.
 pub let status(p: Proc) -> Try(Io/Error, Exit) =>
     Try/scope((s) =>
         let c = Child/spawn(s, p)!;

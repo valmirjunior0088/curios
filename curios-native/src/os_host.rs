@@ -1,5 +1,5 @@
 use {
-    super::{Running, SerialPort, Spawned, os_child, serial_devices},
+    super::{Running, SerialPort, Spawned, os_child, serial_devices, wake_joining},
     crate::{
         Direction, blocking, failure_from_error, lookup_address, names_a_path, names_a_variable,
         serial_frame, serial_speed,
@@ -19,7 +19,7 @@ use {
         stdio::{dup2_stderr, dup2_stdin, dup2_stdout, stderr, stdin, stdout},
         termios::{
             LocalModes, OptionalActions, QueueSelector, SpecialCodeIndex, Termios, tcflush,
-            tcgetattr, tcgetwinsize, tcsetattr,
+            tcgetattr, tcgetpgrp, tcgetwinsize, tcsetattr,
         },
     },
     rustls::{
@@ -147,8 +147,13 @@ enum OsResource {
     },
     /// What a reply filed by `later` came to, until `settled` takes it.
     Settled(Settled),
-    /// A bare owned descriptor — one end of a pipe to a child, filed by `proc_spawn`, or a device opened by path, filed by `file_open`. Named by what it holds, as `File` and `Listener` are, and the one thing separating it from `File` is that it is non-blocking for real: whoever files one makes it so first, so a reader suspends on `WouldBlock` instead of blocking the run, while `handle_read`, `handle_write`, `handle_watch` and `handle_close` serve it as they serve a file.
+    /// A bare owned descriptor — the end a child's piped output is read through, filed by `proc_spawn`, or a device opened by path, filed by `file_open`. Named by what it holds, as `File` and `Listener` are, and the one thing separating it from `File` is that it is non-blocking for real: whoever files one makes it so first, so a reader suspends on `WouldBlock` instead of blocking the run, while `handle_read`, `handle_write`, `handle_watch` and `handle_close` serve it as they serve a file.
     Descriptor(Arc<OwnedFd>),
+    /// The end a child's piped input is written through, filed by `proc_spawn` and served as a `Descriptor` is, beside the child, let go of once the program closed it: a wait to write it is a wait for that child to read. The end of an output is none: it ends as the child does, before how the child ended is known, so a program left to read it would take what a key cut short for the whole.
+    Feed {
+        end: Arc<OwnedFd>,
+        child: Weak<Running>,
+    },
     /// A FIFO opened by `file_open`, non-blocking from its open. It is served as a `Descriptor` is, except that a read waits for a writer: a FIFO no writer has opened reads as its end, so its read asks first whether anything is there.
     Fifo(Arc<OwnedFd>),
     /// A serial port filed by `serial_open`, non-blocking from its open. The stream rows serve it as they serve a `Descriptor`, it is the one kind `serial_control` and `serial_drain` serve, and dropping it discards its unsent output before its descriptor closes.
@@ -226,7 +231,11 @@ impl Held {
             Some(OsResource::Connected(socket)) => drained(held, |bytes| (&**socket).write(bytes)),
             Some(OsResource::ClientTls { conn, socket }) => tls_drained(held, &mut **conn, socket),
             Some(OsResource::ServerTls { conn, socket }) => tls_drained(held, &mut **conn, socket),
-            Some(OsResource::Descriptor(fd) | OsResource::Fifo(fd)) => drained(held, |bytes| {
+            Some(
+                OsResource::Descriptor(fd)
+                | OsResource::Fifo(fd)
+                | OsResource::Feed { end: fd, .. },
+            ) => drained(held, |bytes| {
                 rustix::io::write(&**fd, bytes).map_err(std::io::Error::from)
             }),
             Some(OsResource::Serial(port)) => drained(held, |bytes| {
@@ -372,7 +381,9 @@ impl OsResource {
             | OsResource::Unconnected(socket)
             | OsResource::Listener(socket) => through(Arc::clone(socket) as _, asked, false),
             // What a path opened is a FIFO or is none, told apart where it was opened.
-            OsResource::Descriptor(fd) => through(Arc::clone(fd) as _, asked, false),
+            OsResource::Descriptor(fd) | OsResource::Feed { end: fd, .. } => {
+                through(Arc::clone(fd) as _, asked, false)
+            }
             OsResource::Fifo(fd) => through(Arc::clone(fd) as _, asked, true),
             OsResource::Serial(port) => through(Arc::clone(port) as _, asked, false),
             // The reaper's pipe read end: ready to read once the child's end is recorded, which is when `proc_wait` answers.
@@ -450,6 +461,13 @@ fn polled(answer: &mut Answer, nudge: &Arc<Nudge>) -> Poll<Settled> {
         .poll(&mut Context::from_waker(&Waker::from(Arc::clone(nudge))))
 }
 
+/// Have no read or write of `end` wait.
+fn unblocked(end: impl AsFd) -> Result<(), rustix::io::Errno> {
+    let flags = rustix::fs::fcntl_getfl(&end)?;
+
+    rustix::fs::fcntl_setfl(&end, flags | rustix::fs::OFlags::NONBLOCK)
+}
+
 /// The pipe every reply the host holds for later wakes it through: written by their wakers, and read empty before each look, so it is readable again only once a waker writes again. Both ends are non-blocking, so neither a waker nor a look ever waits on it.
 struct WakePipe {
     read: Arc<OwnedFd>,
@@ -466,10 +484,7 @@ impl WakePipe {
         let (read, write) = (OwnedFd::from(read), OwnedFd::from(write));
 
         for end in [&read, &write] {
-            rustix::fs::fcntl_setfl(
-                end,
-                rustix::fs::fcntl_getfl(end)? | rustix::fs::OFlags::NONBLOCK,
-            )?;
+            unblocked(end)?;
         }
 
         Ok(Self {
@@ -678,6 +693,8 @@ struct Waits {
     deadline: Option<std::time::Instant>,
     /// Whether a reply to come is waited on with no wake pipe to hear it come by, which no wait could end.
     stranded: bool,
+    /// The children waited for that talk to their user ([`Listening`]).
+    children: Vec<Arc<Running>>,
 }
 
 impl Waits {
@@ -708,6 +725,10 @@ pub struct OsHost {
     signals: OnceLock<()>,
     /// What the run over this host has to release, while which a terminating signal asks it to end.
     releases: Releases,
+    /// The children the run's last wait was for that talk to their user, whose the keys are while one runs.
+    listening: Arc<Listening>,
+    /// Whether the thread that meets a terminating signal has been handed those children, at the first wait for one.
+    keys: OnceLock<()>,
     /// Whether standard output and standard error are a pipe or a socket, read on the first write to each: a gated write to one is bounded by what it takes without blocking. See [`OsHost::hand_on_standard`].
     bounded: [OnceLock<bool>; 2],
     /// Whether each standard stream is a FIFO, by its place among input, output and error, read the first time one is waited on. See [`OsHost::standard_fifo`].
@@ -745,6 +766,8 @@ impl OsHost {
             taken: Arc::new(Mutex::new(Vec::new())),
             signals: OnceLock::new(),
             releases: Releases::default(),
+            listening: Arc::new(Listening::default()),
+            keys: OnceLock::new(),
             bounded: [OnceLock::new(), OnceLock::new()],
             fifos: [OnceLock::new(), OnceLock::new(), OnceLock::new()],
             closed: [
@@ -809,6 +832,7 @@ impl OsHost {
             places: Vec::new(),
             deadline: None,
             stranded: false,
+            children: Vec::new(),
         };
         let mut ready = vec![true; on.len()];
         let mut later = false;
@@ -834,9 +858,16 @@ impl OsHost {
             if let Some((target, asked)) = watch.flatten()
                 && let Some(polled) = self.shared(&target, asked)
             {
+                ready[place] = false;
+                let child = listener(&target);
+                let by_key = child.as_ref().and_then(|child| child.ended_by_key());
+                // The run a key ended the child of is asked to end, and is told so before it is told of the child: its next wait ends at that.
+                if by_key.is_some() && !self.releases.told.load(Ordering::SeqCst) {
+                    continue;
+                }
                 waits.polled.push(polled);
                 waits.places.push(place);
-                ready[place] = false;
+                waits.children.extend(child);
             }
         }
 
@@ -973,6 +1004,24 @@ impl OsHost {
         });
     }
 
+    /// Leave the keys to `children`, those the run waits for that talk to their user, until its next wait says whose they are then: the program computes between two waits of one branch while another still waits for its child. The first has the keys met by the thread that meets a terminating signal, and where the system refuses the thread each keeps its default action.
+    fn listen(&self, children: &[Arc<Running>]) {
+        *listeners(&self.listening) = children.iter().map(Arc::downgrade).collect();
+
+        if !children.is_empty() {
+            self.keys.get_or_init(|| {
+                ENDINGS
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .listening
+                    .push(Arc::downgrade(&self.listening));
+                if let Some(watching) = watching() {
+                    watching.catch(&KEYS);
+                }
+            });
+        }
+    }
+
     /// Run `apply` over the descriptor behind `handle` — a standard stream's, or an open file's, pipe's or serial port's, under its lock. `Closed` for a handle closed, and `NotFound` for one with no descriptor a terminal `ioctl` could address.
     fn with_fd<R>(
         &self,
@@ -991,7 +1040,11 @@ impl OsHost {
             }
             None => found(handle, |held| match &held.resource {
                 Some(OsResource::File(file)) => Ok(apply(file.as_fd())),
-                Some(OsResource::Descriptor(fd) | OsResource::Fifo(fd)) => Ok(apply(fd.as_fd())),
+                Some(
+                    OsResource::Descriptor(fd)
+                    | OsResource::Fifo(fd)
+                    | OsResource::Feed { end: fd, .. },
+                ) => Ok(apply(fd.as_fd())),
                 Some(OsResource::Serial(port)) => Ok(apply(port.as_fd())),
                 _ => Err(Failure::NotFound),
             }),
@@ -1015,6 +1068,7 @@ impl OsHost {
                     | OsResource::ClientTls { .. }
                     | OsResource::ServerTls { .. }
                     | OsResource::Descriptor(_)
+                    | OsResource::Feed { .. }
                     | OsResource::Fifo(_)
                     | OsResource::Serial(_),
                 ) => Ok(()),
@@ -1049,6 +1103,7 @@ pub fn standard_error_size() -> Option<(u16, u16)> {
 impl Drop for OsHost {
     fn drop(&mut self) {
         self.releases.abandoned();
+        self.listen(&[]);
         self.hand_on_standard_at_end();
         give_back_all(&self.taken);
     }
@@ -1068,17 +1123,90 @@ const ENDING: [i32; 4] = [SIGTERM, SIGHUP, SIGQUIT, SIGINT];
 /// The signals that ask a program to end, which a run with a release pending hears: Ctrl-C's, and what `kill`, a service manager and a system going down send.
 const REQUESTS: [i32; 2] = [SIGINT, SIGTERM];
 
-/// What a terminating signal is met with: how many runs have a release pending, which the first asks to end, and what one that ends the process does before it, the terminals every host still holds given back, then what the last write through [`standard_error_leaving`] left written on standard error.
+/// The signals of the keys that interrupt and quit, which a terminal sends to every process of the group in its foreground.
+const KEYS: [i32; 2] = [SIGINT, SIGQUIT];
+
+/// The children a run waits for that talk to their user ([`Running::talks_to_user`]), as its last wait stood. A key pressed while one runs is that child's ([`Endings::leave_to_children`]).
+type Listening = Mutex<Vec<Weak<Running>>>;
+
+/// The children a run waits for, held past a poison: the thread that meets a signal reads them however the program ended, and the list is replaced in one step, so it is whole wherever a panic strikes.
+fn listeners(listening: &Listening) -> MutexGuard<'_, Vec<Weak<Running>>> {
+    listening.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// The child a wait on `handle` waits for, to end or to read its input, where it is one that talks to its user.
+fn listener(handle: &Handle) -> Option<Arc<Running>> {
+    locked(handle, |held| match &held.resource {
+        Some(OsResource::Child { running }) => Some(Arc::clone(running)),
+        Some(OsResource::Feed { child, .. }) => child.upgrade(),
+        _ => None,
+    })
+    .flatten()
+    .filter(|child| child.talks_to_user())
+}
+
+/// Whether this process's group is in the foreground of its terminal, which sends its keys there and nowhere else: a signal that comes while it is not, or has no terminal, was sent by a process.
+fn in_foreground() -> bool {
+    std::fs::File::open("/dev/tty").is_ok_and(|terminal| {
+        tcgetpgrp(&terminal).is_ok_and(|group| group == rustix::process::getpgrp())
+    })
+}
+
+/// What a terminating signal is met with: how many runs have a release pending, which the first asks to end, the children each run waits for, whose a key is while they run, and what one that ends the process does before it, the terminals every host still holds given back, then what the last write through [`standard_error_leaving`] left written on standard error.
 ///
 /// Its lock is taken past a poison: the thread that meets a signal reads it however the program ended, and each field is pushed to, counted or replaced in one step, so it is whole wherever a panic strikes.
 struct Endings {
     pending: usize,
+    listening: Vec<Weak<Listening>>,
     taken: Vec<Weak<Mutex<Vec<Taken>>>>,
     farewell: Vec<u8>,
 }
 
+impl Endings {
+    /// Leave `signal` to the children the runs wait for, and say whether it is theirs.
+    ///
+    /// **While a program waits for a child that talks to its user, or to write to one, the keys that interrupt and quit are the child's**, as a shell leaves them to the command it runs: `less` stops a search at the one that ends this program, and only the child knows what it means there. The program is asked to end where the child ended by the key ([`recording_an_end`]), so one that runs `make` stops with it. The keys stay the program's where it holds a terminal, being then what its user types to, where it waits for no such child, and once it was asked to end, when a second signal ends it whoever else hears it.
+    fn leave_to_children(&self, signal: i32) -> bool {
+        let theirs = KEYS.contains(&signal)
+            && ASKED.get().is_none()
+            && self
+                .taken
+                .iter()
+                .filter_map(Weak::upgrade)
+                .all(|taken| records(&taken).is_empty());
+        if !theirs {
+            return false;
+        }
+
+        let children = self
+            .listening
+            .iter()
+            .filter_map(Weak::upgrade)
+            .flat_map(|listening| {
+                listeners(&listening)
+                    .iter()
+                    .filter_map(Weak::upgrade)
+                    .collect::<Vec<_>>()
+            })
+            .collect::<Vec<_>>();
+
+        if children.is_empty() || !in_foreground() {
+            return false;
+        }
+
+        // Each that hears it is told, however many there are.
+        let mut left = false;
+        for child in children {
+            left |= child.leave(signal);
+        }
+
+        left
+    }
+}
+
 static ENDINGS: Mutex<Endings> = Mutex::new(Endings {
     pending: 0,
+    listening: Vec::new(),
     taken: Vec::new(),
     farewell: Vec::new(),
 });
@@ -1154,7 +1282,7 @@ impl Releases {
         }
 
         Some(Polled {
-            owner: Owner::Shared(Arc::clone(&watching()?.asking) as _),
+            owner: Owner::Shared(Arc::clone(&watching()?.arrivals.asking) as _),
             asked: PollFlags::IN,
             fifo: false,
         })
@@ -1165,6 +1293,13 @@ impl Releases {
 struct Asking {
     read: std::io::PipeReader,
     write: std::io::PipeWriter,
+}
+
+impl Asking {
+    /// Ask every run to end by `signal`, and say whether they are: the process asks once, and one asked by an earlier signal is asked by no other.
+    fn ask(&self, signal: i32) -> bool {
+        ASKED.set(signal).is_ok() && (&self.write).write_all(&[0]).is_ok()
+    }
 }
 
 impl AsFd for Asking {
@@ -1225,10 +1360,36 @@ fn end_by(endings: &Endings, signal: i32) {
     let _ = emulate_default_handler(signal);
 }
 
+/// The signals that have come and nobody has met, and the pipe the runs hear by that they are asked to end.
+struct Arrivals {
+    /// The reading end of each signal's pipe, by the signal's place in [`ENDING`]: none blocks, so whoever looks first takes what has come.
+    reads: Vec<std::io::PipeReader>,
+    asking: Arc<Asking>,
+}
+
+impl Arrivals {
+    /// Meet every signal that has come: a key's is left to the child a run waits for where it is that child's, the first that asks a program to end and finds a run with a release pending asks it, and any other ends the process.
+    fn meet(&self, endings: &Endings) {
+        for (signal, mut arrivals) in ENDING.into_iter().zip(&self.reads) {
+            let mut byte = [0];
+            // A handler writes one byte a signal, and a pipe left with no writer, its handler refused, reads as ended.
+            while let Ok(read) = arrivals.read(&mut byte) {
+                let met = read == 1
+                    && (endings.leave_to_children(signal)
+                        || REQUESTS.contains(&signal)
+                            && endings.pending > 0
+                            && self.asking.ask(signal));
+                if !met {
+                    end_by(endings, signal);
+                }
+            }
+        }
+    }
+}
+
 /// The thread that meets a terminating signal, as whoever has a signal caught reaches it.
 struct Watching {
-    /// The pipe the runs hear by that they are asked to end.
-    asking: Arc<Asking>,
+    arrivals: Arc<Arrivals>,
     /// Whether the thread has ended, and each handler takes its signal's default action itself.
     unwatched: Arc<AtomicBool>,
     /// The writing end of each signal's pipe, by the signal's place in [`ENDING`], until its handler is registered and takes it: held, since a pipe with no writer reads as one written.
@@ -1250,13 +1411,15 @@ impl Watching {
     }
 }
 
-/// Start, once in the process, the thread that meets a terminating signal, or answer none where the system refuses the thread or a pipe. The first `SIGINT` or `SIGTERM` that finds a run with a release pending asks it to end, as an exit does ([`HostOps::wait`]), and whoever ran it ends the process by that signal once it has ([`end_as_signalled`]). Any other the thread meets, the second among them, ends the process at once ([`end_by`]): one that comes while no run has any, or while the run asked to end computes without waiting or waits in a release. A run asked to end whose last release runs before it has waited is ended there ([`Releases::emptied`]).
+/// The thread that meets a terminating signal, once somebody has asked for it, or none where the system refused it.
+static WATCHING: OnceLock<Option<Watching>> = OnceLock::new();
+
+/// Start, once in the process, the thread that meets a terminating signal, or answer none where the system refuses the thread or a pipe. A key left to a child ends nothing here ([`Endings::leave_to_children`]). Of the rest, the first `SIGINT` or `SIGTERM` that finds a run with a release pending asks it to end, as an exit does ([`HostOps::wait`]), and whoever ran it ends the process by that signal once it has ([`end_as_signalled`]). Any other the thread meets, the second among them, ends the process at once ([`end_by`]): one that comes while no run has any, or while the run asked to end computes without waiting or waits in a release. A run asked to end whose last release runs before it has waited is ended there ([`Releases::emptied`]).
 ///
-/// **A signal is caught only by who needs it met** ([`Watching::catch`]). The system keeps one action a signal, and a handler replaces the one the process was started with, an ignored signal's among them. So a run has the two that ask a program to end caught from its first release on, [`REQUESTS`], and leaves `SIGHUP`, which `nohup` has a program ignore, and `SIGQUIT` as they stand; who takes a terminal, or draws a status on one, has them all caught, since it must be given back.
+/// **A signal is caught only by who needs it met** ([`Watching::catch`]). The system keeps one action a signal, and a handler replaces the one the process was started with, an ignored signal's among them. So a run has the two that ask a program to end caught from its first release on, [`REQUESTS`], and leaves `SIGHUP`, which `nohup` has a program ignore, and `SIGQUIT` as they stand; one that waits for a child that talks to its user has the two a key sends caught, [`KEYS`]; who takes a terminal, or draws a status on one, has them all caught, since it must be given back.
 ///
 /// Each signal wakes the thread through a pipe of its own, which its handler writes with `write(2)`. A socket pair would be woken with `send(2)`, which a sandbox that forbids sending on sockets refuses, and the signal would be caught and never acted on. The thread is started before any handler is registered, a signal whose registration the system refuses, as none is known to refuse one of these, ends the process, its pipe left with no writer reading as written, and once the thread has ended and the process has not, as where the system refuses its wait, each handler takes that action itself ([`Watch`]), giving back no terminal and writing no farewell, so no signal is caught that nothing acts on, but one that arrives between the end of the wait and the handlers' being told.
 fn watching() -> Option<&'static Watching> {
-    static WATCHING: OnceLock<Option<Watching>> = OnceLock::new();
     WATCHING
         .get_or_init(|| {
             let pipes = ENDING
@@ -1264,10 +1427,16 @@ fn watching() -> Option<&'static Watching> {
                 .map(|_| std::io::pipe())
                 .collect::<Result<Vec<_>, _>>()
                 .ok()?;
-            let (mut reads, writes): (Vec<_>, Vec<_>) = pipes.into_iter().unzip();
+            let (reads, writes): (Vec<_>, Vec<_>) = pipes.into_iter().unzip();
+            for read in &reads {
+                unblocked(read).ok()?;
+            }
             let (read, write) = std::io::pipe().ok()?;
-            let asking = Arc::new(Asking { read, write });
-            let ask = Arc::clone(&asking);
+            let arrivals = Arc::new(Arrivals {
+                reads,
+                asking: Arc::new(Asking { read, write }),
+            });
+            let met = Arc::clone(&arrivals);
             let unwatched = Arc::new(AtomicBool::new(false));
             let watch = Watch(Arc::clone(&unwatched));
 
@@ -1276,7 +1445,8 @@ fn watching() -> Option<&'static Watching> {
                     let _watch = watch;
 
                     loop {
-                        let watched = reads
+                        let watched = met
+                            .reads
                             .iter()
                             .map(|read| Watched {
                                 fd: read.as_fd(),
@@ -1284,38 +1454,45 @@ fn watching() -> Option<&'static Watching> {
                                 fifo: true,
                             })
                             .collect::<Vec<_>>();
-                        let Ok(arrived) = ready(&watched, None) else {
+                        if ready(&watched, None).is_err() {
                             return;
-                        };
-                        let place = *arrived
-                            .first()
-                            .expect("a wait with no deadline ends where a descriptor is ready");
-                        let signal = ENDING[place];
-
-                        let endings = ENDINGS.lock().unwrap_or_else(PoisonError::into_inner);
-                        // The byte this signal's handler wrote is taken, so the next wait ends at the next signal, and handed to the runs with a release pending.
-                        let mut byte = [0];
-                        let asked = REQUESTS.contains(&signal)
-                            && endings.pending > 0
-                            && ASKED.set(signal).is_ok()
-                            && reads[place]
-                                .read_exact(&mut byte)
-                                .and_then(|()| (&ask.write).write_all(&byte))
-                                .is_ok();
-                        if !asked {
-                            return end_by(&endings, signal);
                         }
+                        met.meet(&ENDINGS.lock().unwrap_or_else(PoisonError::into_inner));
                     }
                 })
                 .ok()?;
 
             Some(Watching {
-                asking,
+                arrivals,
                 unwatched,
                 writes: Mutex::new(writes.into_iter().map(Some).collect()),
             })
         })
         .as_ref()
+}
+
+/// Run `record`, which records that a child has ended and answers the signal of a key left to it where that is what ended it, once every signal that came while it ran has been met, and before any that comes after is.
+///
+/// **A child ended by a key left to it has this process meet that key as its own**, here, where every such end passes: the run is asked to end, once however many children the key ended, and one with nothing to release is ended. Asked at the run's next wait instead, a run that computes beside the child, whose driver asks what is ready before it waits again, would be told how the child ended and never of the key.
+///
+/// A child that answers a key by exiting ends as the key's byte still stands in this process's pipe. Met once the end can be read, the key would be this program's, and end it for what its user meant for the child. The system signals the whole group before any of it can be seen to have ended, so what is left is for the thread of this process that was given the key to have run its handler, which a thread does before anything else once it wakes.
+///
+/// Both systems give a group's signal to the process's first thread where that can take it, and it waits for the guest, so it is had to wake ([`wake_joining`]), before the lock is taken. Linux lets any thread that wakes take a signal none has run yet, the lowest number first, and wakes for a child's end the thread that started the child, which is the one that calls this ([`os_child::spawn`]): it has then run the handler of a key still waiting. No standard says which thread is given a signal. Where another took the key, or a program was entered from a thread that is not the process's first, the byte may still be late, and the key ends the program, as one pressed a moment later does.
+pub fn recording_an_end(record: impl FnOnce() -> Option<i32>) {
+    wake_joining();
+
+    let endings = ENDINGS.lock().unwrap_or_else(PoisonError::into_inner);
+    let watching = WATCHING.get().and_then(Option::as_ref);
+    if let Some(watching) = watching {
+        watching.arrivals.meet(&endings);
+    }
+
+    if let (Some(key), Some(watching)) = (record(), watching)
+        && ASKED.get().is_none()
+        && !(endings.pending > 0 && watching.arrivals.asking.ask(key))
+    {
+        end_by(&endings, key);
+    }
 }
 
 /// Have every terminating signal met ([`watching`]), for who leaves a terminal in a state it must be given back from.
@@ -1678,6 +1855,7 @@ impl HostOps for OsHost {
             let wake = self.looked();
             settle_woken(&on);
             let (mut waits, ready) = self.waits(&on, std::time::Instant::now(), wake);
+            self.listen(&waits.children);
             if ready.contains(&true) {
                 return Ok(Waited::Ready);
             }
@@ -1701,7 +1879,11 @@ impl HostOps for OsHost {
                 ))
             })?;
             if !fired.is_empty() {
-                return Ok(Waited::Ready);
+                // What woke the wait may be a child a key ended, and the run is told of the key first.
+                return Ok(match self.releases.asked() {
+                    Some(signal) => Waited::Ending(signalled(signal)),
+                    None => Waited::Ready,
+                });
             }
         }
     }
@@ -1812,7 +1994,7 @@ impl HostOps for OsHost {
 
                             return tls_read_outcome(result, buffer);
                         }
-                        Some(OsResource::Descriptor(fd)) => {
+                        Some(OsResource::Descriptor(fd) | OsResource::Feed { end: fd, .. }) => {
                             rustix::io::read(&**fd, &mut buffer[..]).map_err(std::io::Error::from)
                         }
                         // A FIFO no writer has opened reads as its end, so it is read only once a wait finds a writer's bytes or its close there.
@@ -2194,16 +2376,21 @@ impl HostOps for OsHost {
             stderr,
         } = os_child::spawn(&argv, cwd.as_deref(), &env, (stdin, stdout, stderr))?;
 
-        // Each piped stream's parent end, non-blocking already, filed as a `Descriptor` the stream rows serve as they serve any pipe.
-        let file = |fd: Option<OwnedFd>| fd.map(|fd| mint(OsResource::Descriptor(Arc::new(fd))));
+        let running = Arc::new(child);
+        // Each piped stream's parent end, non-blocking already.
+        let file =
+            |end: Option<OwnedFd>| end.map(|end| mint(OsResource::Descriptor(Arc::new(end))));
 
         Ok(ChildHandles {
-            stdin: file(stdin),
+            stdin: stdin.map(|end| {
+                mint(OsResource::Feed {
+                    end: Arc::new(end),
+                    child: Arc::downgrade(&running),
+                })
+            }),
             stdout: file(stdout),
             stderr: file(stderr),
-            child: mint(OsResource::Child {
-                running: Arc::new(child),
-            }),
+            child: mint(OsResource::Child { running }),
         })
     }
 

@@ -374,10 +374,9 @@ fn on_its_terminal(name: &OsStr, command: &mut Command) -> ! {
     panic!("the command starts: {refused}");
 }
 
-/// The child half of `test` started in `root` on a pseudo-terminal, once the program it runs has taken the terminal and set it up: the near end, which has answered what a session asks, a far end held open, and the child.
-fn on_a_terminal(test: &str, root: &Path) -> (fs::File, fs::File, Child) {
+/// The child half of `test` started in `root` on a pseudo-terminal: its near end, a far end held open, and the child.
+fn started_on_a_terminal(test: &str, root: &Path) -> (fs::File, fs::File, Child) {
     let (near, name) = pseudo_terminal();
-    let mut near = fs::File::from(near);
     let held = far_end(&name);
     let child = Command::new(env::current_exe().expect("this test's own binary"))
         .args(["--exact", test, "--nocapture"])
@@ -388,6 +387,13 @@ fn on_a_terminal(test: &str, root: &Path) -> (fs::File, fs::File, Child) {
         .stderr(Stdio::null())
         .spawn()
         .expect("the test runs again as a child");
+
+    (fs::File::from(near), held, child)
+}
+
+/// The child half of `test` started in `root` on a pseudo-terminal, once the program it runs has taken the terminal and set it up: the near end, which has answered what a session asks, a far end held open, and the child.
+fn on_a_terminal(test: &str, root: &Path) -> (fs::File, fs::File, Child) {
+    let (mut near, held, child) = started_on_a_terminal(test, root);
     read_until(&near, b"\x1b[c");
     near.write_all(b"\x1b[?62c").expect("the terminal answers");
     read_until(&near, b"\x1b[?1004h");
@@ -508,6 +514,177 @@ fn what_is_pasted_behind_an_interrupt_reaches_no_shell() {
         String::from_utf8_lossy(&shown)
     );
     assert!(status.success(), "{status:?}");
+}
+
+/// A program that runs `sh` over the script `CHILD` is replaced by, on the terminal it reads, in the way `RUNS` is replaced by, and tells what it does after.
+const RUNS_A_CHILD: &str = r#"
+use /std/{Nat, Bytes, Io, Proc, Tty, print}
+use /std/Io/{Try}
+use /std/Proc/{Child}
+use /std/time/{Duration}
+let child: Proc = Proc/new("sh", ["-c", "CHILD"]);
+let waited() -> Io({}) => Io/bind(Try/run(Proc/status(child)), (_) => Io/pure(()));
+let beside() -> Io({}) =>
+    let _ = Try/run(Try/scope((s) =>
+        let _ = Child/spawn(s, child)!;
+        let () = Io/sleep(Duration/of_secs(60))!;
+        Try/pure(())))!;
+    Io/pure(());
+let spun(n: Nat, at: Nat) -> Nat => match n | 0 => at | k + 1 => spun(k, (at * 31 + 7) % 1000003) end;
+let working(n: Nat, at: Nat) -> Io({}) =>
+    let next = spun(n, at);
+    let () = match next | 1000003 => print("never|") | _ => Io/pure(()) end!;
+    let () = Io/sleep(Duration/of_millis(1))!;
+    working(n, next);
+let busy() -> Io({}) => Io/select([waited(), working(3000000, 1)]);
+let taken() -> Io({}) =>
+    let _ = Try/run(Try/scope((s) =>
+        let t = Tty/open(s)!;
+        let () = Tty/raw(s, t, 0x[])!;
+        let () = waited()!;
+        Try/pure(())))!;
+    Io/pure(());
+let fed() -> Io({}) =>
+    let _ = Try/run(Try/scope((s) =>
+        let c = Child/spawn(s, Proc { ..child, stdin = Proc/Stdio/piped() })!;
+        let () = Io/write(Child/stdin(c), Bytes/replicate(1000000, 0x41))!;
+        let () = Io/finish(Child/stdin(c))!;
+        let _ = Child/wait(c)!;
+        Try/pure(())))!;
+    Io/pure(());
+let captured() -> Io({}) =>
+    let _ = Try/run(Try/scope((s) =>
+        let c = Child/spawn(s, Proc { ..child, stdout = Proc/Stdio/piped() })!;
+        let _ = Io/read(Child/stdout(c), 4096)!;
+        let () = print("whole|")!;
+        Try/pure(())))!;
+    Io/pure(());
+let wired(stdin: Proc/Stdio, stdout: Proc/Stdio) -> Io({}) =>
+    Io/bind(Try/run(Proc/status(Proc { ..child, stdin = stdin, stdout = stdout })), (_) => Io/pure(()));
+let served() -> Io({}) => wired(Proc/Stdio/null(), Proc/Stdio/inherit());
+let helped() -> Io({}) => wired(Proc/Stdio/piped(), Proc/Stdio/piped());
+let entry() -> Io({}) =>
+    let () = Io/scope((s) =>
+        let () = Io/Scope/defer(s, (_) => print("released|"))!;
+        let () = RUNS()!;
+        print("goes on|"))!;
+    print("over|");
+entry()
+"#;
+
+// While a program waits for a child that talks to its user, or writes to one, the keys that interrupt and quit are the child's: one that answers a key, by going on or by exiting, has the program go on, and one that a key ends ends the program by the same signal, its releases run and nothing after. They are the program's where it runs a child beside what it does, where it only reads the child's output, where the child takes nothing from the user, and where it holds the terminal itself.
+#[test]
+fn a_key_pressed_while_a_program_waits_for_a_child_is_the_childs() {
+    if let Some(name) = env::var_os(TERMINAL) {
+        on_its_terminal(&name, curios().arg("run"));
+    }
+
+    const GOES_ON: &str = "ready,goes on|released|over|";
+    let answers = "trap 'printf heard,' INT; printf ready,; sleep 60; printf done,";
+    // A shell that waits for nothing runs its trap at once, so its end follows the key as closely as a child's can.
+    let exits = "trap 'exit 0' INT; printf ready,; while :; do :; done";
+    let ends = "printf ready,; exec sleep 60";
+    let ignores = "trap '' INT; printf ready,; exec sleep 60";
+    // What the child writes to the terminal reaches it where its output is the program's.
+    let logs = "trap '' INT; printf ready, > /dev/tty; exec sleep 60";
+    // It ends by the key a while after it, so its output ends with nothing else to wake the program.
+    let late = "trap 'sleep 0.2; trap - INT; kill -INT $$' INT; printf ready, > /dev/tty; while :; do sleep 1; done";
+    // A pager is handed its text through a pipe, and while it has not read it all the program waits on that pipe.
+    let read = "cat > /dev/null; trap 'printf heard,' INT; printf ready,; sleep 60; printf done,";
+    let unread = "trap 'printf heard,' INT; printf ready,; sleep 60; cat > /dev/null; printf done,";
+    for (runs, child, key, times, signal, written) in [
+        (
+            "waited",
+            answers,
+            b"\x03",
+            1,
+            None,
+            "ready,heard,done,goes on|released|over|",
+        ),
+        (
+            "fed",
+            read,
+            b"\x03",
+            1,
+            None,
+            "ready,heard,done,goes on|released|over|",
+        ),
+        (
+            "fed",
+            unread,
+            b"\x03",
+            1,
+            None,
+            "ready,heard,done,goes on|released|over|",
+        ),
+        // The key and the child's end reach the program side by side, and the key is met as the child's.
+        ("waited", exits, b"\x03", 10, None, GOES_ON),
+        ("waited", ends, b"\x03", 1, Some(2), "ready,released|"),
+        ("waited", ends, b"\x1c", 1, Some(3), "ready,released|"),
+        // A program that computes beside the child is not waiting when the key ends it, and is asked all the same.
+        ("busy", ends, b"\x03", 5, Some(2), "ready,released|"),
+        // An output the key cut short is not read as a whole one.
+        ("captured", late, b"\x03", 5, Some(2), "ready,released|"),
+        // A server that ends quietly at the key takes nothing from the user, and a helper whose input and output are the program's only logs to the terminal.
+        ("served", exits, b"\x03", 1, Some(2), "ready,released|"),
+        ("helped", logs, b"\x03", 1, Some(2), "ready,released|"),
+        ("beside", ignores, b"\x03", 1, Some(2), "ready,released|"),
+        ("taken", ignores, b"\x03", 1, Some(2), "ready,released|"),
+    ] {
+        let root = Temporary::new("run", "childs-key");
+        single(
+            &root,
+            &RUNS_A_CHILD.replace("CHILD", child).replace("RUNS", runs),
+        );
+        for _ in 0..times {
+            let (mut near, _held, mut started) = started_on_a_terminal(
+                "run::a_key_pressed_while_a_program_waits_for_a_child_is_the_childs",
+                &root,
+            );
+            let mut shown = read_until(&near, b"ready,");
+            // The program has the child to wait for once it has started it, and the child writes at once.
+            thread::sleep(Duration::from_millis(100));
+            near.write_all(key).expect("the terminal sends it");
+            let status = ended_within(&mut started, Duration::from_secs(10));
+            let last = written.rfind(['|']).map_or(0, |end| {
+                written[..end]
+                    .rfind(['|', ','])
+                    .map_or(0, |start| start + 1)
+            });
+            shown.extend(read_until(&near, &written.as_bytes()[last..]));
+            let shown = String::from_utf8_lossy(&shown)
+                .replace("^C", "")
+                .replace("^\\", "");
+
+            assert_eq!(
+                (
+                    unix::process::ExitStatusExt::signal(&status),
+                    shown.as_str()
+                ),
+                (signal, written),
+                "{runs}: {child}: {status:?}"
+            );
+        }
+    }
+}
+
+// A signal a process sends, and no key, is the program's whatever it waits for: what a service manager or a cancelled job sends has it release and end.
+#[test]
+fn a_signal_sent_to_a_program_that_waits_for_a_child_is_its_own() {
+    let source = RUNS_A_CHILD
+        .replace("CHILD", "trap '' INT TERM; printf 'ready|'; exec sleep 60")
+        .replace("RUNS", "waited");
+
+    for (signal, number) in [("INT", 2), ("TERM", 15)] {
+        // In a group of its own, the program is in no terminal's foreground, wherever the test runs.
+        let mut alone = curios();
+        unix::process::CommandExt::process_group(&mut alone, 0);
+        assert_eq!(
+            signalled(&mut alone, &source, &[("ready|", signal)]),
+            (Some(number), "ready|released|".to_string()),
+            "{signal}"
+        );
+    }
 }
 
 // The first signal that asks a program to end is heard as an exit is: every scope still open is released, waits of its releases included, and the process then ends by that signal, so what started it sees what it saw before.

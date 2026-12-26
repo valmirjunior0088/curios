@@ -239,6 +239,35 @@ impl Recorder for Counting {
     fn sampled(&self, _: Origin, _: Values<'_>) {}
 }
 
+/// A thread that waits for a guest wakes when asked, for as long as the guest runs: once it has ended there is nobody to ask, and the asking returns.
+#[test]
+fn a_thread_that_waits_for_a_guest_wakes_when_asked() {
+    let waiting = || {
+        JOINING
+            .lock()
+            .expect("no thread panics while it holds who waits")
+            .iter()
+            .filter(|asks| asks.strong_count() > 0)
+            .count()
+    };
+
+    on_guest_stack(|| {
+        assert_eq!(waiting(), 1);
+        wake_joining();
+    })
+    .expect("the guest's stack is built");
+
+    assert_eq!(waiting(), 0);
+    wake_joining();
+}
+
+/// A panic on the guest's thread reaches its caller as itself, and ends the caller's wait as a return does.
+#[test]
+#[should_panic(expected = "the guest's own")]
+fn a_guests_panic_reaches_its_caller() {
+    let _ = on_guest_stack::<()>(|| panic!("the guest's own"));
+}
+
 /// A recorder its caller set for its own thread alone is the one a module runs under on the thread built for it, so a measurement's phase and a test hear the module's host calls.
 #[test]
 fn a_module_runs_under_the_recorder_its_caller_set() {

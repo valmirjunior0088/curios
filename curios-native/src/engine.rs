@@ -11,9 +11,10 @@ use {
     curios_tracing::profile,
     std::{
         collections::{BTreeSet, HashMap, hash_map::Entry},
+        convert::Infallible,
         error::Error,
         fmt, mem, panic,
-        sync::{Arc, LazyLock, Mutex, OnceLock},
+        sync::{Arc, LazyLock, Mutex, OnceLock, PoisonError, Weak, mpsc},
         thread,
     },
     wasmtime::{
@@ -114,24 +115,63 @@ pub fn guest_store(engine: &Engine, heap: usize) -> Store<Guest> {
 /// What a host operation still has to run in when a module calls it from its deepest frame. The engine checks its limit where a module is entered and where it calls, never inside a host operation, so one called from the last frame the limit allows runs past it, and the thread has this much there.
 const HOST_RESERVE: usize = 16 << 20;
 
+/// The threads that wait for a guest to end, each by what asks it to wake ([`wake_joining`]), which its guest holds for as long as it runs.
+static JOINING: Mutex<Vec<Weak<mpsc::Sender<mpsc::Sender<Infallible>>>>> = Mutex::new(Vec::new());
+
+/// Have every thread that waits for a guest to end wake, and return once each has: a thread that wakes first runs the handler of each signal it was given, so by then it has. One whose guest has ended is not asked, and where there is none to ask this returns at once.
+pub fn wake_joining() {
+    let (word, words) = mpsc::channel();
+    for joining in JOINING
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .iter()
+        .filter_map(Weak::upgrade)
+    {
+        // One that never got to wait, its guest's thread refused, drops the word unread.
+        let _ = joining.send(word.clone());
+    }
+    drop(word);
+
+    // Nothing is ever sent: each thread drops the word it is handed, and the wait ends with the last of them.
+    let _ = words.recv();
+}
+
 /// Run `enter` on a thread whose stack is a module's, and answer what it answers.
 ///
 /// **Every entry into a module goes through here**, because the engine's limit bounds a stack and reserves none: where the thread's own stack ends first, the process aborts with no trap. So the limit [`shared_engine`] sets and the stack this thread is built with are one constant, and no caller's thread — a system's main thread, a test's two mebibytes — is what a module runs on. A panic on the thread reaches the caller as itself.
 ///
 /// **The caller's recorder goes with it** (`curios_tracing::heard`), so a recorder set for the caller's thread alone hears what the module does, its host calls among it.
+///
+/// **The caller's thread does nothing meanwhile but wake when it is asked to** ([`wake_joining`]).
 pub fn on_guest_stack<T: Send>(enter: impl FnOnce() -> T + Send) -> Result<T, Stop> {
     let enter = curios_tracing::heard(enter);
+    let (asks, asked) = mpsc::channel();
+    let asks = Arc::new(asks);
+    {
+        let mut joining = JOINING.lock().unwrap_or_else(PoisonError::into_inner);
+        joining.retain(|asks| asks.strong_count() > 0);
+        joining.push(Arc::downgrade(&asks));
+    }
+
     thread::scope(|scope| {
         let guest = thread::Builder::new()
             .name("guest".to_owned())
             .stack_size(GUEST_STACK + HOST_RESERVE)
-            .spawn_scoped(scope, enter)
+            .spawn_scoped(scope, move || {
+                // Let go as the guest ends, by a panic as by a return, which ends its caller's wait.
+                let _asks = asks;
+                enter()
+            })
             .map_err(|error| {
                 Stop::of(
                     "host failure",
                     format_args!("the program's stack could not be reserved: {error}"),
                 )
             })?;
+
+        for word in asked {
+            drop(word);
+        }
 
         match guest.join() {
             Ok(answer) => Ok(answer),

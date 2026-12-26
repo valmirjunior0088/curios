@@ -22,6 +22,8 @@ use {
 /// A pseudo-terminal: its near end, and the name its far end opens by.
 pub fn pseudo_terminal() -> (OwnedFd, Vec<u8>) {
     let near = openpt(OpenptFlags::RDWR | OpenptFlags::NOCTTY).expect("a pseudo-terminal");
+    // Held by the test alone, so what runs on the terminal is hung up on where the test ends first.
+    rustix::io::fcntl_setfd(&near, rustix::io::FdFlags::CLOEXEC).expect("the near end is kept");
     grantpt(&near).expect("its far end granted");
     unlockpt(&near).expect("its far end unlocked");
     let name = ptsname(&near, Vec::new()).expect("its far end's name");
