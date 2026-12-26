@@ -221,23 +221,23 @@ fn print_string_literal(literal: &StrLit) -> Printer {
     match (literal.block, literal.written.text()) {
         (true, written) => print_block_string(&literal.value, written),
         (false, Some(written)) => pure(format!("\"{}\"", visible(written))),
-        (false, None) => pure(format!(
-            "\"{}\"",
-            literal
-                .value
-                .chars()
-                .map(|character| match character {
-                    '"' => "\\\"".to_string(),
-                    '\\' => "\\\\".to_string(),
-                    '\n' => "\\n".to_string(),
-                    '\t' => "\\t".to_string(),
-                    '\r' => "\\r".to_string(),
-                    hidden if unseen(hidden) => braced_escape(hidden),
-                    _ => character.to_string(),
-                })
-                .collect::<String>()
-        )),
+        (false, None) => pure(format!("\"{}\"", escaped(&literal.value))),
     }
+}
+
+/// `text` by the escapes a string literal on one line writes it with, so that it reads back as the text it is: a quote, a backslash, a newline, a tab and a carriage return by their named ones, and a character no reader sees by its braced one ([`braced_escape`]).
+pub fn escaped(text: &str) -> String {
+    text.chars()
+        .map(|character| match character {
+            '"' => "\\\"".to_string(),
+            '\\' => "\\\\".to_string(),
+            '\n' => "\\n".to_string(),
+            '\t' => "\\t".to_string(),
+            '\r' => "\\r".to_string(),
+            hidden if unseen(hidden) => braced_escape(hidden),
+            _ => character.to_string(),
+        })
+        .collect()
 }
 
 /// A block string literal, printed as its lines and then its closer, each on a line of its own, at the opener's column where the opener begins its line and one level in from that line where the opener rides it (see [`hang`]), so the indentation the closer and the lines share is where the code around them puts it and a line indented past the closer keeps the difference: the lines as they were written where it was read from them, see [`visible`], and otherwise the lines of its value, each spelled to read back as itself. A line prints at the closer's column, so the leading whitespace past it is what a reader keeps, and nothing is removed here — while a value's trailing whitespace, tabs, carriage returns, backslashes and every third consecutive quote are escaped, since the reader would strip, mistake or close on them. A scalar prints as itself, as in the one-line form, but for any other control character, which prints as its braced escape.

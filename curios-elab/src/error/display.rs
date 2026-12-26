@@ -52,13 +52,20 @@ fn spent(f: &mut Said, refusal: &ReduceError) {
 
 /// A mismatch's two sides, what was found before what was expected, the found side named `side`.
 ///
-/// Reports erase universe instances, which reads better everywhere except here: when the instances *are* the disagreement, both sides render as one string and the message states nothing. Detected on the rendering rather than on the terms, so it covers every axis that could collapse two sides into one spelling and not merely the ones that are known to. Grouping is tried first because it changes nothing where no nesting is present, whereas two polymorphic instances always differ once their levels are shown, so trying the universes first would answer with two metavariable ids where the nesting was the difference.
-fn sides(f: &mut Said, spelling: &Rc<Spelling>, side: &str, found: &Reported, expected: &Reported) {
+/// Reports erase universe instances, which reads better everywhere except here: when the instances *are* the disagreement, both sides render as one string and the message states nothing. Detected on the rendering rather than on the terms, so it covers every axis that could collapse two sides into one spelling and not merely the ones that are known to. Grouping is tried first because it changes nothing where no nesting is present, whereas two polymorphic instances always differ once their levels are shown, so trying the universes first would answer with two metavariable ids where the nesting was the difference. Two spelled alike stay so where `apart`: they part in two long texts, and the line beneath says where.
+fn sides(
+    f: &mut Said,
+    spelling: &Rc<Spelling>,
+    side: &str,
+    found: &Reported,
+    expected: &Reported,
+    apart: bool,
+) {
     let plain = (
         found.spelled(spelling).to_string(),
         expected.spelled(spelling).to_string(),
     );
-    let detailed = (plain.0 == plain.1).then(|| {
+    let detailed = (plain.0 == plain.1 && !apart).then(|| {
         let render = |spelling: Spelling| {
             let spelling = Rc::new(spelling);
             (
@@ -78,16 +85,29 @@ fn sides(f: &mut Said, spelling: &Rc<Spelling>, side: &str, found: &Reported, ex
     f.stating(format_args!("expected: {}", Code(&shown_expected)));
 }
 
-/// The line a mismatch states beneath its sides where its comparison parted beneath what was written: `` `A` and `B` differ ``, and the definitions it unfolded on the way there, `` , with `X` unfolded `` or `` , with `X`, `Y` and `Z` unfolded ``. A pair spelled alike, or spelled as the sides are, states nothing the sides do not.
-fn parted_line(f: &mut Said, spelling: &Rc<Spelling>, parted: &Parted, sides: [&Reported; 2]) {
-    let [this, that] = parted
-        .pair
-        .each_ref()
-        .map(|side| side.spelled(spelling).to_string());
-    let sides = sides.map(|side| side.spelled(spelling).to_string());
-    if this == that || [&this, &that] == sides.each_ref() {
-        return;
-    }
+/// The line a mismatch states beneath its sides where its comparison parted beneath what was written: `` `A` and `B` differ ``, and the definitions it unfolded on the way there, `` , with `X` unfolded `` or `` , with `X`, `Y` and `Z` unfolded ``. A pair spelled alike, or spelled as the sides are, states nothing the sides do not, but for two long texts that part past what is printed of each: `apart` holds where ([`Spelling::texts_apart`]), and they are told from there on.
+fn parted_line(
+    f: &mut Said,
+    spelling: &Rc<Spelling>,
+    parted: &Parted,
+    apart: Option<(usize, [String; 2])>,
+    sides: [&Reported; 2],
+) {
+    let ([this, that], shared) = match apart {
+        Some((shared, texts)) => (texts, format!(", after {shared} characters they share")),
+        None => {
+            let pair = parted
+                .pair
+                .each_ref()
+                .map(|side| side.spelled(spelling).to_string());
+            let sides = sides.map(|side| side.spelled(spelling).to_string());
+            if pair[0] == pair[1] || pair == sides {
+                return;
+            }
+
+            (pair, String::new())
+        }
+    };
     let names = parted
         .unfolded
         .iter()
@@ -98,7 +118,7 @@ fn parted_line(f: &mut Said, spelling: &Rc<Spelling>, parted: &Parted, sides: [&
         false => format!(", with {} unfolded", series(&names, "and")),
     };
     f.stating(format_args!(
-        "{} and {} differ{unfolded}",
+        "{} and {} differ{shared}{unfolded}",
         Code(&this),
         Code(&that)
     ));
@@ -1163,7 +1183,7 @@ impl Displayed<'_> {
                     true => "written",
                     false => "inferred",
                 };
-                sides(f, spelling, side, inferred, expected);
+                sides(f, spelling, side, inferred, expected, false);
             }
             Error::TypeMismatch {
                 inferred,
@@ -1179,9 +1199,12 @@ impl Displayed<'_> {
                     false => ("type mismatch", "inferred"),
                 };
                 f.text(tag);
-                sides(f, spelling, side, inferred, expected);
+                let apart = parted.as_ref().and_then(|parted| {
+                    spelling.texts_apart(parted.pair.each_ref().map(Reported::held))
+                });
+                sides(f, spelling, side, inferred, expected, apart.is_some());
                 if let Some(parted) = parted {
-                    parted_line(f, spelling, parted, [inferred, expected]);
+                    parted_line(f, spelling, parted, apart, [inferred, expected]);
                 }
                 if let Some(unfilled) = unfilled {
                     f.stating(format_args!(

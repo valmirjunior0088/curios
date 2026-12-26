@@ -316,7 +316,7 @@ fn a_mismatch_marks_an_implicit_nominal_parameter() {
     assert!(error.contains("`5` and `6` differ"), "{error}");
 }
 
-/// The pair a comparison parted on is the deepest of values its reader writes whole. A text is one, given as a literal, computed by a call, or named: two built over variables are stated by the parts of them that differ, a name, a call or a literal, and by the calls that built them where no part is one. So is a value of a representation closed where the report is read, whose fields no reader there can name, and one given by a definition's name is stated as what the definition is. An open representation and a number are taken apart as before.
+/// The pair a comparison parted on is the deepest of values its reader writes whole. A text is one, given as a literal, computed by a call, or named: two built over variables are stated by the parts of them that differ, a name, a call or a literal, and by the calls that built them where no part is one. So is a value of a representation closed where the report is read, whose fields no reader there can name, and one given by a definition's name is stated as what the definition is. Two texts one past what is printed of each are stated from where they part. An open representation and a number are taken apart as before.
 #[test]
 fn a_pair_is_no_deeper_than_a_value_written_whole() {
     let told = "pub let told(n: Str) -> Str => Str/concat(n, \"bc\");";
@@ -336,6 +336,8 @@ fn a_pair_is_no_deeper_than_a_value_written_whole() {
     let named = "pub let one: Duration = Duration/of_secs(+1);
         pub let two: Duration = Duration/of_millis(+1500);
         pub let three: Duration = two;";
+    let late = ["a", "b"].map(|last| format!("\"{}{last}\"", "x".repeat(64)));
+    let late = late.join(", ");
     for (items, binders, sides, parted) in [
         ("", "", r#""abc", "b""#, r#"`"abc"` and `"b"` differ"#),
         ("", "", r#""ab", "ac""#, r#"`"ab"` and `"ac"` differ"#),
@@ -364,6 +366,7 @@ fn a_pair_is_no_deeper_than_a_value_written_whole() {
             r#"["ab", "c"], ["ab", "d"]"#,
             r#"`"c"` and `"d"` differ"#,
         ),
+        ("", "", "'a', 'b'", "`'a'` and `'b'` differ"),
         (
             "",
             "",
@@ -439,6 +442,12 @@ fn a_pair_is_no_deeper_than_a_value_written_whole() {
             "three, Duration/of_secs(+1)",
             "`Duration/of_millis(+1500)` and `Duration/of_secs(+1)` differ, with `three` and `two` unfolded",
         ),
+        (
+            "",
+            "",
+            &*late,
+            "`\"…a\"` and `\"…b\"` differ, after 64 characters they share",
+        ),
         ("", "", "-5, -6", "`-5` and `-6` differ"),
         (
             double,
@@ -500,6 +509,41 @@ fn a_pair_is_no_deeper_than_a_value_written_whole() {
         let error = compile(&source).map(|_| ()).unwrap_err();
 
         assert!(error.contains("`s` and `t` differ"), "`{literal}`: {error}");
+    }
+}
+
+/// A character is told as the literal it was written as, in a side and in a bound, as a text is, and by its escape where it closes its literal or no reader sees it.
+#[test]
+fn a_character_is_told_as_its_literal() {
+    for (program, told) in [
+        (
+            "let claim() -> Eq()('a', 'b') => Eq/refl();",
+            "expected: `Eq(@Char)('a', 'b')`",
+        ),
+        (
+            r"let claim() -> Eq()('\'', '\u{0}') => Eq/refl();",
+            r"expected: `Eq(@Char)('\'', '\u{0}')`",
+        ),
+        (
+            "let d(k: Char, @h: Holds(k == 'a')) -> Nat => 0; let _n: Nat = d('b');",
+            "nothing discharged `Holds('b' == 'a')`",
+        ),
+    ] {
+        let source = fill!(
+            r#"
+            use /std/{Nat, Char, Eq, Io}
+            use /std/Bool/{Holds}
+
+            ${program}
+
+            Io/pure(())
+            "#,
+            program,
+        );
+        let error = compile(&source).map(|_| ()).unwrap_err();
+
+        assert!(error.contains(told), "`{program}`: {error}");
+        assert!(!error.contains("code"), "`{program}`: {error}");
     }
 }
 

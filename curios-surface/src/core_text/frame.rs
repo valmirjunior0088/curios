@@ -4,10 +4,11 @@ use {
     crate::{
         Blank, CoreForm, CoreValue, Decorated, DecoratorField, ELIDED_LITERAL_CHARACTERS,
         FuncParam, FuncTypeParam, Literal, Minting, Name, Numeral, Operand, Pattern, Printable,
-        ProofLiteral, Radix, Rendered, Shown, Slot, Spelling, StrLit, core_written, member_binder,
+        ProofLiteral, Radix, Rendered, Shown, Slot, Spelling, StrLit, core_written, escaped,
+        member_binder,
     },
     curios_common::{Plicity, Qualifier, is_identifier_char, recurse},
-    curios_core::{Argument, Cursor, Free, Global, Intrinsic, Label, One, Scope, Subterm, Two},
+    curios_core::{Argument, Cursor, Free, Global, Label, One, Scope, Two},
     curios_num::Natural,
     std::{marker::PhantomData, rc::Rc},
 };
@@ -180,14 +181,6 @@ pub fn hexadecimal<D: Rendered>(magnitude: impl Into<Natural>, digits: usize) ->
         value: Numeral::Natural(magnitude.into()),
         radix: Radix::Hex(digits),
     }))
-}
-
-/// A string literal of `text`, a program's sugar.
-pub fn string<D: Rendered>(leave: D::Leave, text: impl Into<String>) -> crate::Term<D> {
-    tree(crate::Subterm::ProofLiteral(D::sugar(
-        leave,
-        ProofLiteral::Str(StrLit::line(text)),
-    )))
 }
 
 /// `head` called over `arguments`.
@@ -448,51 +441,31 @@ pub fn lambda_parameters<T: Printable, D: Rendered>(
     output
 }
 
-/// A certified string as the literal it stands for — `"body"` in place of the struct over its bytes and the proof certifying them (axis (f)). `None` unless the spelling was told which declaration that is and the head is it, and `None` for a `Str` whose bytes are not one constant — a concatenation, a slice, a binder's — or are not text, each of which has nothing shorter to say than its own spelling.
-pub fn string_literal<T: Printable, D: Rendered>(
+/// A text or a character as the literal it stands for ([`Spelling::certified_literal`]), `"body"` in place of the struct over its bytes and the proof certifying them: a text past what a report prints whole by its head, with the rest counted.
+pub fn certified_literal<T: Printable, D: Rendered>(
     name: &Global,
     fields: &[T],
     spelling: &Rc<Spelling>,
 ) -> Option<crate::Term<D>> {
-    // Curios/Core writes the structure, a string being a program's sugar.
+    // Curios/Core writes the structure, a literal of one being a program's sugar.
     let leave = D::leave()?;
-    if spelling.string_declaration() != Some(name) {
-        return None;
-    }
-
-    let Some(Subterm::Intrinsic(Intrinsic::Bytes(packed))) = fields.first()?.shape() else {
-        return None;
-    };
-
-    let text = String::from_utf8(packed.to_bytes()).ok()?;
+    let literal = spelling.certified_literal(name, fields)?;
 
     // A diagnostic quoting a page of text whole says nothing a prefix does not, and a report is where this spelling is read: the rest is counted rather than shown.
-    let shown = text.chars().count();
-    if shown > ELIDED_LITERAL_CHARACTERS {
-        let head: String = text.chars().take(ELIDED_LITERAL_CHARACTERS).collect();
-        return Some(verbatim(
-            leave,
-            format!(
-                "\"{}…\" ({} more characters)",
-                escaped(&head),
-                shown - ELIDED_LITERAL_CHARACTERS
-            ),
-        ));
+    if let ProofLiteral::Str(StrLit { value: text, .. }) = &literal {
+        let shown = text.chars().count();
+        if shown > ELIDED_LITERAL_CHARACTERS {
+            let head: String = text.chars().take(ELIDED_LITERAL_CHARACTERS).collect();
+            return Some(verbatim(
+                leave,
+                format!(
+                    "\"{}…\" ({} more characters)",
+                    escaped(&head),
+                    shown - ELIDED_LITERAL_CHARACTERS
+                ),
+            ));
+        }
     }
 
-    Some(string(leave, text))
-}
-
-/// A string's characters under the surface's escapes, so a rendered literal reads back as the one it came from.
-pub fn escaped(text: &str) -> String {
-    text.chars()
-        .map(|character| match character {
-            '\\' => "\\\\".to_string(),
-            '"' => "\\\"".to_string(),
-            '\n' => "\\n".to_string(),
-            '\t' => "\\t".to_string(),
-            '\r' => "\\r".to_string(),
-            other => other.to_string(),
-        })
-        .collect()
+    Some(tree(crate::Subterm::ProofLiteral(D::sugar(leave, literal))))
 }

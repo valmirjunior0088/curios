@@ -1,6 +1,6 @@
 //! A nominal family, a constructor's value, a record type, and a record literal.
 //!
-//! **A call of a former's definition builds that call**, so a family applied as a node of its own is the same call under `#{node = InductType}`, its parameters and then its indices each a call, marked as its declaration marks them; a record type is `#{node = StructType}` over its former's call. **A constructor's value is the call of its constructor's definition**, named under its family, under `#{node = Variant}`, its family's parameters under `@` ahead of its payload. **A record literal is the former's call and its fields between braces**, every field in declaration order, its parameters written where it has any. A certified string is the literal it stands for where the spelling names the declaration that certifies one.
+//! **A call of a former's definition builds that call**, so a family applied as a node of its own is the same call under `#{node = InductType}`, its parameters and then its indices each a call, marked as its declaration marks them; a record type is `#{node = StructType}` over its former's call. **A constructor's value is the call of its constructor's definition**, named under its family, under `#{node = Variant}`, its family's parameters under `@` ahead of its payload. **A record literal is the former's call and its fields between braces**, every field in declaration order, its parameters written where it has any. A text and a character are the literal each stands for where the spelling names their declarations.
 
 use {
     super::{
@@ -9,7 +9,7 @@ use {
     },
     crate::{
         CoreText, Frame, Printable, Rendered, StructLit, StructLitEntry, TupleField, argument,
-        name_of, nominal_arguments, string_literal, sub,
+        certified_literal, name_of, nominal_arguments, sub,
     },
     curios_common::Plicity,
     curios_core::{Atom, Global, InductType, Struct, StructType, Term, Universes, Variant},
@@ -163,7 +163,7 @@ pub fn literal_written<T: Printable, D: Rendered>(
     }: Struct<T>,
     frame: Frame<'_, D>,
 ) -> crate::Term<D> {
-    if let Some(literal) = string_literal(&name, &fields, frame.spelling) {
+    if let Some(literal) = certified_literal(&name, &fields, frame.spelling) {
         return literal;
     }
 

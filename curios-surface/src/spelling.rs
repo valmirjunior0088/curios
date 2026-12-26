@@ -3,10 +3,10 @@
 use {
     crate::{
         CoreEntry, CoreFile, CoreHead, CoreItem, CoreText, CoreValue, Decoration, DecoratorField,
-        FlatMatch, Frame, Islands, LetSignature, Lowered, Node, Printable, Rendered, Shown,
-        ShownOptions, Spellings, TopForeign, TopLet, TopTest, WordAt, bracketed, core_written,
-        decoration_fields, family_declared, from_core, level_spelled, named, nested,
-        print_core_entry, print_core_item, print_core_term, print_shown, print_shown_entry,
+        FlatMatch, Frame, Islands, LetSignature, Lowered, Node, Printable, ProofLiteral, Rendered,
+        Shown, ShownOptions, Spellings, StrLit, TopForeign, TopLet, TopTest, WordAt, bracketed,
+        core_written, decoration_fields, escaped, family_declared, from_core, level_spelled, named,
+        nested, print_core_entry, print_core_item, print_core_term, print_shown, print_shown_entry,
         print_shown_item, print_term, reader_level, record_declared, spellings_reaching,
         text_value, tree, universe_context_written, value, word_value,
     },
@@ -45,13 +45,20 @@ use {
 //
 // axis (e) — unsolved metavariables: a flag spelling every metavariable as a bare `?`. An id such as `?2677` is elaboration state — a counter a reader cannot decode and the surface cannot write — and a diagnostic carrying one reads as three placeholders competing with the disagreement they surround: the transcript case is `inferred: Prop, expected: Eq(@?2677)(?2679, ?2680)`, where `Eq(@?)(?, ?)` says what the reader needs, that *some* equality was expected. Two distinct metavariables rendering alike is not the hazard it is for levels: a mismatch is reported between rigid structure, and two unsolved metavariables facing each other unify rather than mismatch, so no diagnostic hinges on telling them apart. Diagnostics set it; `wonder --stage`'s dumps do not, for axis (c)'s reason.
 //
-// axis (f) — string literals: the identity of the certified `Str` declaration, so a literal spells as the text it stands for rather than as the struct over its bytes. A `Str` is bytes beside the proof certifying them, and a report that spells one structurally — `Str { bytes = 0x[0x62, 0x6F, 0x64, 0x79], @valid = True/qed() }` for `"body"` — buries the one thing the reader wrote under the representation that certifies it. The identity is supplied rather than spelled: no stage names a prelude declaration, so this takes the one the syntax registry names. Diagnostics and goal reports set it; `wonder --stage`'s dumps do not, for axis (c)'s reason.
+// axis (f) — certified literals: the identities of the `Str` and the `Char` declarations, so a literal of either spells as the text or the character it stands for rather than as the struct over its bytes or its code point. Each is one constant beside the proof certifying it, and a report that spells one structurally — `Str { bytes = 0x[0x62, 0x6F, 0x64, 0x79], @valid = True/qed() }` for `"body"`, `Char { code = 97 }` for `'a'` — buries the one thing the reader wrote under the representation that certifies it. The identities are supplied rather than spelled: no stage names a prelude declaration, so this takes the ones the syntax registry names. Diagnostics and goal reports set them; `wonder --stage`'s dumps do not, for axis (c)'s reason.
 //
 // axis (h) — witnesses: the witness binders in scope where a reader stands ([`ReaderPosition`]), so that a reader's printer declines a term that refers to one, the grammar writing no name beside the witness mark. Which witnesses a report's term leaves out is settled before the term reaches a printer: the elaborator writes it as a program writes it where the reader stands, a witness resolution puts back there an open slot (`curios-elab`'s `written`). This printer prints a witness as it stands, which is what a dump, a certifier's refusal and a term a reader's printer declines are read as. Reports set it. Why is `documentation/design/tooling/a-diagnostic-spells-what-its-reader-can-write.md`.
 //
 // axis (i) — proofs: a flag under which the proof an intrinsic holds of its bound is written, a call taking it after its operands under `@` and an operator giving way to its function's call, wherever the proof is no place left to elaboration (`states`). A report sets it: its terms reach a printer through the elaborator's walk (`curios-elab`'s `written`), which leaves a proof elaboration proves again where the reader stands as a held place, so what is written is what the reader must write and `n / d` stays `n / d` where its bound is a fact in scope. A render the walk never saw — an answer's type, a dump — leaves it off, and writes no proof, as a program whose bounds discharge writes none.
 //
 // `Spelling::label` consults the shorten map first (globals), then the rename map (locals); a name in neither renders verbatim.
+
+/// The declarations whose values a literal spells: a text's, `"…"`, and a character's, `'…'`.
+#[derive(Clone, Copy)]
+struct Certified {
+    text: Global,
+    character: Global,
+}
 
 /// How a term is spelled for a reader. The one a registry makes ([`Spelling::new`]) spells nothing differently, which is what a faithful render uses.
 #[derive(Clone)]
@@ -68,8 +75,8 @@ pub struct Spelling {
     nominal_plicities: Vec<Rc<Marks>>,
     /// axis (e) — whether every metavariable spells as a bare `?`.
     anonymous_metavars: bool,
-    /// axis (f) — the certified-string declaration, so a `Str` literal spells as its own text.
-    string_literal: Option<Global>,
+    /// axis (f) — the declarations a literal spells a value of, so that a text and a character spell as their literals.
+    certified: Option<Certified>,
     /// axis (i) — whether the proof an intrinsic holds is written where it is no place left to elaboration.
     stated_proofs: bool,
     /// axis (b) for a reader: how the unit's names can be written and where its definitions sit, so a global is spelled as resolution would find it from where the reader stands. Takes precedence over the shorten map, which stays what a render without a reader, a certifier's refusal, spells by.
@@ -211,7 +218,7 @@ impl Spelling {
             erase_universes: false,
             nominal_plicities: Vec::new(),
             anonymous_metavars: false,
-            string_literal: None,
+            certified: None,
             stated_proofs: false,
             names: None,
             reader: ReaderPosition::default(),
@@ -294,9 +301,12 @@ impl Spelling {
         Some(names.spell(&self.reader, global))
     }
 
-    /// Spell a certified string literal as its own text (axis (f)). `name` is the `Str` declaration a literal's head carries — [`SyntaxRegistry`]'s, since this crate may not spell it.
-    pub fn with_string_literals(mut self, name: Global) -> Self {
-        self.string_literal = Some(name);
+    /// Spell a text and a character as the literal each stands for (axis (f)), by the declarations `syntax` names, since this crate may not spell them.
+    pub fn with_certified_literals(mut self, syntax: &SyntaxRegistry) -> Self {
+        self.certified = Some(Certified {
+            text: Global::Authored(syntax.string.string.qualifier()),
+            character: Global::Authored(syntax.character.character.qualifier()),
+        });
         self
     }
 
@@ -446,9 +456,74 @@ impl Spelling {
         Rc::new((**self).clone().with_pretty_names(Rc::new(rename)))
     }
 
-    /// The certified-string declaration (axis (f)), where one is set.
-    pub fn string_declaration(&self) -> Option<&Global> {
-        self.string_literal.as_ref()
+    /// The literal the structure `name` over `fields` stands for (axis (f)): a text over constant bytes, or a character over a constant code point. `None` for any other structure, for any at all where the spelling is told of no such declaration, and for one whose constant is none — a concatenation, a slice, a binder's — or is no text's or no character's, each of which has nothing shorter to say than its own spelling.
+    pub fn certified_literal<T: Printable>(
+        &self,
+        name: &Global,
+        fields: &[T],
+    ) -> Option<ProofLiteral> {
+        let certified = self.certified?;
+        match fields.first()?.as_intrinsic()? {
+            Intrinsic::Bytes(packed) if *name == certified.text => {
+                let text = String::from_utf8(packed.to_bytes()).ok()?;
+
+                Some(ProofLiteral::Str(StrLit::line(text)))
+            }
+            Intrinsic::Nat(code) if *name == certified.character => {
+                let code = match code {
+                    Nat::Zero => 0,
+                    Nat::Succ(code, tail) => match tail.as_intrinsic() {
+                        Some(Intrinsic::Nat(Nat::Zero)) => u32::try_from(code).ok()?,
+                        _ => return None,
+                    },
+                };
+
+                char::from_u32(code).map(|character| ProofLiteral::Char(character.into()))
+            }
+            _ => None,
+        }
+    }
+
+    /// Two texts longer than a report prints one whole and one as far as it does, which it would print alike: how many characters they share, and each from there on, as far again as a text is printed, its head left out. `None` of any other two.
+    pub fn texts_apart(&self, pair: [&Term; 2]) -> Option<(usize, [String; 2])> {
+        let [Some(this), Some(that)] = pair.map(|side| self.text(side)) else {
+            return None;
+        };
+        let shared = this
+            .iter()
+            .zip(&that)
+            .take_while(|(this, that)| this == that)
+            .count();
+        let elided = |text: &[char]| text.len() > ELIDED_LITERAL_CHARACTERS;
+        if this == that || !elided(&this) || !elided(&that) || shared < ELIDED_LITERAL_CHARACTERS {
+            return None;
+        }
+        let from = |text: &[char]| {
+            let rest = &text[shared..];
+            let shown = rest
+                .iter()
+                .take(ELIDED_LITERAL_CHARACTERS)
+                .collect::<String>();
+            let more = match elided(rest) {
+                true => "…",
+                false => "",
+            };
+
+            format!("\"…{}{more}\"", escaped(&shown))
+        };
+
+        Some((shared, [from(&this), from(&that)]))
+    }
+
+    /// The characters of the text `term` is the literal of ([`Spelling::certified_literal`]), where it is one.
+    fn text(&self, term: &Term) -> Option<Vec<char>> {
+        let Subterm::Struct(literal) = &**term else {
+            return None;
+        };
+        match self.certified_literal(&literal.name, &literal.fields)? {
+            ProofLiteral::Str(text) => Some(text.value.chars().collect()),
+            ProofLiteral::Char(_) => None,
+        }
     }
 
     /// Whether the proof an intrinsic holds is written where it is no place left to elaboration (axis (i)).
@@ -542,7 +617,7 @@ impl Spelling {
         self
     }
 
-    /// How a certifier refusal of `definitions` is written: as Curios/Core proper ([`Spelling::core_text`]), a refusal being read about the compiler, with globals shortened against the lexicons of its unit and of `scope` (axis (b)), a nominal family's implicit parameters marked (axis (d)), a `Str` literal as its text (axis (f)) — and every universe shown, unlike an elaboration diagnostic, since a certifier refusal is often about the universes.
+    /// How a certifier refusal of `definitions` is written: as Curios/Core proper ([`Spelling::core_text`]), a refusal being read about the compiler, with globals shortened against the lexicons of its unit and of `scope` (axis (b)), a nominal family's implicit parameters marked (axis (d)), a text and a character as the literal each stands for (axis (f)) — and every universe shown, unlike an elaboration diagnostic, since a certifier refusal is often about the universes.
     pub fn for_refusal(
         definitions: &Definitions,
         scope: &[&Lexicon],
@@ -553,7 +628,7 @@ impl Spelling {
 
         Self::core_text(syntax)
             .with_lexicons(&own, scope)
-            .with_string_literals(Global::Authored(syntax.string.string.qualifier()))
+            .with_certified_literals(syntax)
     }
 
     /// Print a term shown to a reader as a program writes it, translated back to the surface tree, and as the compiler holds it where the translation declines.

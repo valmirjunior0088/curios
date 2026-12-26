@@ -358,13 +358,21 @@ fn a_local_binding_is_written_as_a_let() {
 #[test]
 fn literals_are_written_as_the_grammar_spells_them() {
     let source = r#"
-        use /std/{Nat, Str, List, Bytes}
+        use /std/{Nat, Str, Char, List, Bytes}
         pub let text: Str = "body";
+        pub let letter: Char = 'a';
+        pub let quote: Char = '\'';
+        pub let line: Char = '\n';
+        pub let hidden: Char = '\u{0}';
         pub let items: List(Nat) = [1, 2, 3];
         pub let bytes: Bytes = 0x[0x48, 0x69];
     "#;
 
     assert_eq!(body(source, "text"), "\"body\"");
+    assert_eq!(body(source, "letter"), "'a'");
+    assert_eq!(body(source, "quote"), r"'\''");
+    assert_eq!(body(source, "line"), r"'\n'");
+    assert_eq!(body(source, "hidden"), r"'\u{0}'");
     assert_eq!(body(source, "items"), "[1, 2, 3]");
     assert_eq!(body(source, "bytes"), "0x[0x48, 0x69]");
 }

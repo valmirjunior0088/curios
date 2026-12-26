@@ -3932,7 +3932,7 @@ fn report_spelling<T: Build>(
         .with_lexicons(&own, scope)
         .with_erased_universes()
         .with_anonymous_metavars()
-        .with_string_literals(Global::Authored(syntax.string.string.qualifier()))
+        .with_certified_literals(syntax)
 }
 
 /// What a report is read against: the unit its error arose in, and the tables that say how a name is written and where a declaration lies.

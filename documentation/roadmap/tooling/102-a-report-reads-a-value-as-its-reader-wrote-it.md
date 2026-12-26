@@ -1,12 +1,10 @@
 # A report reads a value as its reader wrote it
 
-**A bug.** A report takes a value apart where its reader wrote it whole. A text and a character are structures of `/std` that a literal builds, a literal pattern is a dispatch on a field of one, and one function alone puts a literal back, a text's, among the terms a report shows (`string_literal`, `curios-surface/src/from_core.rs`). The pair a mismatch parted on ends at a value written whole (`written_whole`, `curios-elab/src/report.rs`). Every other reader of a value works on what the literal built: a character wherever one is shown, the facts a refused bound or a missing arm lists, and the scope of a goal. Each line below is seen with the compiler built from `47bd0d017`, unless it names another.
+**A bug.** A report takes a value apart where its reader wrote it whole. A text and a character are structures of `/std` that a literal builds, and a literal pattern is a dispatch on a field of one. A term a report shows has its literals put back (`Spelling::certified_literal`, `curios-surface/src/spelling.rs`), and the pair a mismatch parted on ends at a value written whole (`written_whole`, `curios-elab/src/report.rs`). Two readers of a value still work on what the literal built: the facts a refused bound or a missing arm lists, and the scope of a goal. Each line below is seen with the compiler built from `47bd0d017`, unless it names another.
 
-**Its next step is a delivery, stage 2.** [A refusal that rests on a definition not known to terminate gives one account of it](103-a-refusal-that-rests-on-a-definition-not-known-to-terminate-gives-one-account-of-it.md) rewords the same report of a refused bound over `report.rs` and `error/display.rs`: whichever of the two lands second states its checks over the other's words.
+**Its next step is a delivery, stage 3.** [A refusal that rests on a definition not known to terminate gives one account of it](103-a-refusal-that-rests-on-a-definition-not-known-to-terminate-gives-one-account-of-it.md) rewords the same report of a refused bound over `report.rs` and `error/display.rs`: whichever of the two lands second states its checks over the other's words.
 
 ## What is wrong today
-
-**A character is shown as its structure.** `Eq/refl()` at `Eq()('a', 'b')` is told `` expected: `Eq(@Char)(Char { code = 97 }, Char { code = 98 })` ``, and a call `d('b')` whose bound `Holds(k == 'a')` fails is told `` nothing discharged `Holds(Char { code = 98 } == Char { code = 97 })` ``, where a text's reads `Holds("b" == "a")`. `Char { code = 97 }` is a program and means `'a'`, and nobody wrote it. The report's own reading of a text or a character it evaluates says a printer writes one as `"…"` or `'…'` (`spelled_texts`, `curios-elab/src/report.rs`); the printer reads a certified string so, and no certified character.
 
 **The facts a refusal lists are the representation's.** A refused bound and a missing arm list the facts in scope, and those the procedure did not read (`fact_said`, `curios-elab/src/error/display.rs`).
 
@@ -29,16 +27,11 @@
 
 - **A report reads a value at the grain its reader wrote it.** [A diagnostic spells what its reader can write](../../design/tooling/a-diagnostic-spells-what-its-reader-can-write.md) states it: a literal is one value, a representation is taken apart only where its reader can take it apart, and what a lowering opened to read a pattern is nobody's writing.
 - **One question says what is written whole** (`is_whole`, `curios-elab/src/report.rs`): a value of a text or a character, or of a representation closed where the reader stands. The pair of a mismatch asks it; the facts read no field off such a value, and a valuation assigns it whole.
-- **One function spells a certified literal** (`curios-surface/src/from_core.rs`): a `Str` over literal bytes is `"…"`, and a `Char` over a literal code point is `'…'`, by its escape where the character is no printing one. `Spelling` holds both declarations, as it holds the string's.
 - **A fact is named by what its reader wrote.** The keys that failed of one value are one line, by the literals written: `` `k` is none of `'a'`, `'b'` ``, in GHC's manner. A value with no name to show, as the one beneath `some('a')`, has a line for each of its arms: `` an arm not taken, `'a'` ``. A guard its author wrote is told as a guard still. A valuation assigns the scrutinee as it is written and the value as its literal: `` `k = '\u{0}'` ``, `` `y = 0x00` ``, `` `i = +0` ``.
 - **A goal's scope is the binders its reader wrote.** One the match compiler opened carries no written name and is not listed.
 - **A text and a character keep an open representation.** Every stage stands either way, and whether [a string literal is a transparent value](../../design/surface/a-literal-is-realized-by-its-expected-type.md) is the library's question, asked by itself.
 
 **Rejected** (decided by the user on 2026-12-22). A line for each arm, `` an arm not taken, `'a'` ``, wherever the value has a name: twenty arms are twenty lines, and beneath a nested match a line does not say which value its literal was for. A comparison over the value, `` `k != 'a'` ``: a line for each arm still, and an operator the program has not, which a type without the concept could not write.
-
-## Stage 2: a character is spelled as its literal
-
-**Check.** The sides at `Eq()('a', 'b')` read `'a'` and `'b'`, the bound reads `Holds('b' == 'a')`, and the pair the two part on reads `` `'a'` and `'b'` differ ``, where it reads their structures today. A character that is no printing one reads back by its escape. The sweep that reads the library back (`curios-pipeline/src/standard/tests.rs`) lists no `let` it did not list before.
 
 ## Stage 3: the facts of a refusal are its reader's
 

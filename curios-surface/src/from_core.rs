@@ -1299,7 +1299,7 @@ fn written_literal(literal: WrittenStruct, frame: Frame) -> Option<Term> {
     )
 }
 
-/// A structure's literal: its head, then every field under the mark and the name its declaration gives it, a plain field that has none as its value alone, and a `use` field as a call's witness argument is written — except a certified string, which is the literal it stands for.
+/// A structure's literal: its head, then every field under the mark and the name its declaration gives it, a plain field that has none as its value alone, and a `use` field as a call's witness argument is written — except a text or a character, which is the literal it stands for.
 fn written_struct(literal: curios_core::Struct<Lowered>, frame: Frame) -> Option<Term> {
     let curios_core::Struct {
         name,
@@ -1307,8 +1307,14 @@ fn written_struct(literal: curios_core::Struct<Lowered>, frame: Frame) -> Option
         fields,
         ..
     } = literal;
-    if let Some(text) = string_literal(&name, &fields, frame) {
-        return text;
+    if let Some(literal) = frame.spelling.certified_literal(&name, &fields) {
+        // A report quotes a text past what it prints whole by its head and counts the rest, which no literal spells.
+        let elided = match &literal {
+            ProofLiteral::Str(text) => text.value.chars().count() > ELIDED_LITERAL_CHARACTERS,
+            ProofLiteral::Char(_) => false,
+        };
+
+        return (!elided).then(|| Subterm::ProofLiteral(literal).into());
     }
     let Subterm::Name(head) = global(&name, frame)?.into_subterm() else {
         unreachable!("a declaration is written as a name");
@@ -1384,30 +1390,6 @@ fn written_struct(literal: curios_core::Struct<Lowered>, frame: Frame) -> Option
         })
         .into(),
     )
-}
-
-/// A certified string as the literal it stands for, `"body"` in place of the structure over its bytes and the proof certifying them. The outer `None` is a structure that is no such string: another declaration's, or a `Str` whose bytes are not one constant or are not text. The inner one is a string a report quotes a prefix of and counts the rest, which no literal spells.
-fn string_literal(
-    name: &curios_core::Global,
-    fields: &[Lowered],
-    frame: Frame,
-) -> Option<Option<Term>> {
-    if frame.spelling.string_declaration() != Some(name) {
-        return None;
-    }
-    let Some(curios_core::Subterm::Intrinsic(curios_core::Intrinsic::Bytes(packed))) =
-        fields.first()?.shape()
-    else {
-        return None;
-    };
-    let text = String::from_utf8(packed.to_bytes()).ok()?;
-    if text.chars().count() > ELIDED_LITERAL_CHARACTERS {
-        return Some(None);
-    }
-
-    Some(Some(
-        Subterm::ProofLiteral(ProofLiteral::Str(StrLit::line(text))).into(),
-    ))
 }
 
 /// What a binder a scope opened is written as: its name, or `_` where the compiler minted it with none and `body` never refers to it.
