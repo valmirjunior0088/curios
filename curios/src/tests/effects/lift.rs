@@ -1134,3 +1134,42 @@ fn an_action_that_names_no_monad_is_refused_where_its_target_has_no_embedding_in
         "expected the source to be the argument nothing gave, got: {error}"
     );
 }
+
+/// An action of a family whose value comes first lifts by its first argument, at a `!` and in an embedding written out: an embedding asks that what it embeds is a monad, so the witness that says which argument is the value answers for it, whether the edge is declared or missing.
+#[test]
+fn an_action_whose_value_comes_first_lifts_by_its_own_monad() {
+    let program = |edge: &str| {
+        fill!(
+            r#"
+        use /std/{Nat, Io, print}
+        use /std/ops/{Monad}
+        struct Back(A: Type, S: Type): pub Type { A }
+        satisfy (@S: Type) -> Monad((A: Type) => Back(A, S)) {
+            pure(a) => Back { a },
+            bind(m, next) => Back { next(m.0).0 },
+        }
+        ${edge}
+        let tick() -> Back(Nat, Nat) => Back { 1 };
+        let written() -> Io(Nat) => Monad/lift(tick());
+        let entry() -> Io({}) =>
+            let one = tick()!;
+            let two = written()!;
+            print(Nat/to_str(one + two));
+        entry()
+        "#,
+            edge
+        )
+    };
+
+    let edge =
+        "satisfy (@S: Type) -> Monad/Lift((A: Type) => Back(A, S), Io) { lift(b) => Io/pure(b.0) }";
+    assert_eq!(run(&program(edge)), b"2");
+
+    let refused = typecheck(&program("")).expect_err("no edge carries the action");
+    assert!(
+        refused.contains("no witness")
+            && refused.contains("Monad/Lift(")
+            && !refused.contains("Back(Nat,"),
+        "expected the edge from a function over the first argument, got: {refused}"
+    );
+}

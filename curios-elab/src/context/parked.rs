@@ -6,7 +6,9 @@ use {
         AwaitId, Context, Error, HeldFrames, ParkedChoice, ParkedConversion, ParkedProblem,
         ParkedWork, ReaderScope, Scoped, ShapedLiteral,
     },
-    curios_core::{Bound, Build, Extent, Mention, Metavar, MetavarId, MetavarOrigin, Term},
+    curios_core::{
+        Bound, Build, Extent, Mention, Metavar, MetavarId, MetavarOrigin, Term, WitnessOrigin,
+    },
     curios_surface::{Lowered, LoweredNumLit},
     curios_tracing::profile,
     std::collections::{BTreeMap, BTreeSet},
@@ -317,13 +319,27 @@ impl<'s> Context<'s> {
         self.underway.attempt.solutions.imitates()
     }
 
-    /// Run `work`, a `!` reading its region's monad, with an application of an unsolved metavariable imitated where conversion meets one: the region is the `!`'s expectation, so nothing read later bears on what its monad is.
-    pub(crate) fn imitating<R>(&mut self, work: impl FnOnce(&mut Self) -> R) -> R {
-        let before = self.underway.attempt.solutions.set_imitating(true);
+    /// Run `work`, a `!` reading its region's monad as `monad`, with an application of an unsolved metavariable imitated where conversion meets one: the region is the `!`'s expectation, so nothing read later bears on what its monad is.
+    pub(crate) fn imitating<R>(
+        &mut self,
+        monad: MetavarId,
+        work: impl FnOnce(&mut Self) -> R,
+    ) -> R {
+        let before = self.underway.attempt.solutions.set_imitating(Some(monad));
         let result = work(self);
         self.underway.attempt.solutions.set_imitating(before);
 
         result
+    }
+
+    /// [`Solutions::reads_monad`](super::Solutions::reads_monad).
+    pub(crate) fn reads_monad(&self, id: MetavarId) -> bool {
+        self.underway.attempt.solutions.reads_monad(id)
+    }
+
+    /// [`Solutions::witness_goals_on`](super::Solutions::witness_goals_on).
+    pub(crate) fn witness_goals_on(&self, id: MetavarId) -> Vec<(MetavarId, Term, WitnessOrigin)> {
+        self.underway.attempt.solutions.witness_goals_on(id)
     }
 
     /// [`Solutions::holds_spines`](super::Solutions::holds_spines).

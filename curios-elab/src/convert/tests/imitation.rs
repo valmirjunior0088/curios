@@ -83,7 +83,7 @@ fn type_to_type(context: &mut Context) -> Term {
 
 /// [`conv`] asked as a `!` asks of its region, and a completing term of the conversions it awaits: with an application of an unsolved metavariable imitated.
 fn imitated(context: &mut Context, this: &Term, that: &Term) -> Result<bool, ReduceError> {
-    context.imitating(|context| conv(context, this, that))
+    context.imitating(MetavarId(0), |context| conv(context, this, that))
 }
 
 /// `this ≟ that` at `Type`, as a completing term holds a conversion it awaits.
@@ -219,8 +219,9 @@ fn arity_mismatch_blocks() {
     // ?0(Nat) ≟ Vec(Nat, 3) — apply arity 1 against constructor arity 2: the right-biased imitation abstracts the index, a split `?0`'s birth kind refuses, so the goal blocks (it is not provably unequal — a constant solution could exist).
     let flex = Term::apply(Term::hole(0), [nat_type()]);
     let rigid = Term::induct_type(nominal("Vec"), [nat_type()], [nat(3)]);
-    let outcome =
-        context.imitating(|context| convert_outcome(context, &Term::type_ground(), &flex, &rigid));
+    let outcome = context.imitating(MetavarId(0), |context| {
+        convert_outcome(context, &Term::type_ground(), &flex, &rigid)
+    });
     assert!(matches!(outcome, Ok(Outcome::Blocked(_))));
     assert_eq!(context.metavar_solution(MetavarId(0)), None);
 }
@@ -234,8 +235,9 @@ fn non_function_birth_type_blocks() {
 
     let flex = Term::apply(Term::hole(0), [nat_type()]);
     let rigid = Term::induct_type(nominal("List"), [nat_type()], Vec::<Term>::new());
-    let outcome =
-        context.imitating(|context| convert_outcome(context, &Term::type_ground(), &flex, &rigid));
+    let outcome = context.imitating(MetavarId(0), |context| {
+        convert_outcome(context, &Term::type_ground(), &flex, &rigid)
+    });
     assert!(matches!(outcome, Ok(Outcome::Blocked(_))));
     assert_eq!(context.metavar_solution(MetavarId(0)), None);
 }
@@ -372,8 +374,9 @@ fn a_goal_imitation_blocks_is_compared_again_on_its_retry() {
         [(context.fresh(Some("x")), nat_type())],
         Term::free_var(&alias),
     );
-    let outcome =
-        context.imitating(|context| convert_outcome(context, &Term::type_ground(), &flex, &rigid));
+    let outcome = context.imitating(MetavarId(0), |context| {
+        convert_outcome(context, &Term::type_ground(), &flex, &rigid)
+    });
     assert!(matches!(outcome, Ok(Outcome::Blocked(_))), "{outcome:?}");
     assert_eq!(context.metavar_solution(MetavarId(0)), None);
 }

@@ -32,9 +32,9 @@ mod tests;
 use {
     super::{Context, applied_head, check, kept_unfolding, normalize_past, reduce, reduce_forced},
     crate::{
-        Conversion, Converted, Declined, Error, HeldFrames, Occurrence, Scoped,
-        locals_outside_spines, metavar_origins, metavar_spines, read_outside_spines,
-        zonk_solved_term_metas,
+        Applied, Conversion, Converted, Declined, Error, FunctionAsked, HeldFrames, Occurrence,
+        Scoped, Stated, function_stated, last_arguments, locals_outside_spines, metavar_origins,
+        metavar_spines, read_outside_spines, zonk_solved_term_metas,
     },
     curios_analysis::{
         By, ClassAsked, ClassFound, Classes, foreign_congruence, member_named, restuck,
@@ -57,6 +57,13 @@ use {
         mem,
     },
 };
+
+/// `rigid` as a variable's application, a family that is a parameter, where `flex`, headed by a metavariable, stands for it at fewer arguments. At as many, the pair is its congruence ([`Convert::compare_apply`]).
+fn applied_past(flex: &Apply, rigid: &Apply) -> Option<Applied> {
+    let past = as_metavar(&flex.head).is_some() && flex.arguments.len() < rigid.arguments.len();
+
+    past.then(|| Applied::of_variable(rigid)).flatten()
+}
 
 /// The outcome of attempting to solve a metavariable against a candidate.
 enum Solved {
@@ -3039,24 +3046,26 @@ impl Convert {
         solved.map(Some)
     }
 
-    /// Flex-apply imitation — the restricted higher-order rule: for `?m(a₁ … aₖ) ≡ T(p̄ ++ ī)` where `T` is a nominal (inductive or struct) type constructor or a unary intrinsic type former (`List`, `Box`), commit the *imitation* solution `?m := λx₁…xₖ. T(x₁, …, xₖ)` and equate arguments pairwise. This is what unifies `?M(?A) ≡ Option(Nat)` for higher-kinded concepts — the same commitment Lean's first-order approximation and Agda's constructor-headed unification make.
+    /// Flex-apply imitation — the restricted higher-order rule: for `?m(a₁ … aₖ) ≡ T(b̄)` where `T` is a nominal (inductive or struct) type constructor or a unary intrinsic type former (`List`, `Box`), commit the *imitation* solution `?m := λx₁…xₖ. T(c̄)`, each `cᵢ` an argument the function's value stands in or `bᵢ` as the rigid side has it, and equate the arguments of the first kind. This is what unifies `?M(?A) ≡ Option(Nat)` for higher-kinded concepts — the same commitment Lean's first-order approximation and Agda's constructor-headed unification make.
     ///
-    /// Taken only where it is asked for ([`Context::imitates`]): by a completing term over the conversions it awaits, each having offered its answer first, or by a `!` reading its region's monad. Anywhere else the pair blocks as it is written, since a later part of the term may state the function the imitation would guess at, and `?m(a)` against `T(b, a)` is as well answered by `(x) => T(x, a)`.
+    /// **Which arguments the value stands in is what the goals waiting on `?m` state** ([`function_stated`]): `Monad(?M)` waits, and `Monad` is declared at `(A) => Back(A, S)`, so `?M(?A)` against `Back(Nat, Bool)` is `(A) => Back(A, Bool)` at `Nat`. A premise in scope states its own as a declared witness does, where that function is the rigid side. Two goals that state two functions leave the pair to wait.
+    ///
+    /// Taken only where it is asked for ([`Context::imitates`]): by a completing term over the conversions it awaits, each having offered its answer first, or by a `!` reading its region's monad. Anywhere else the pair blocks as it is written, since a later part of the term may state the function the imitation would guess at, and `?m(a)` against `T(b, a)` is as well answered by `(x) => T(x, a)`. So a pair met before the goal that states its function needs no wait of its own: that goal is parked by the time the term completes.
     ///
     /// Deliberate restrictions (cf. the guards in `solve`):
-    /// - **right-biased** partial application — for a spine of `k` arguments against `n` rigid arguments, `k < n` commits `?m := λx₁…xₖ. T(b₁, …, b_{n−k}, x₁, …, xₖ)`, the conventional choice kind-currying makes (it is why `Monad (Either e)` works in Haskell). The fixed prefix is taken from the rigid side, which a telescope's left-to-right dependency order keeps well-scoped, and `k` is never guessed: it is the spine's own length, checked against `?m`'s frozen birth arity. An equation whose intended solution abstracts a *prefix* is guessed wrong and blocked — incompleteness moves rather than disappearing — and a kind-wrong split (abstracting an index the birth type sorts differently) is refused by the re-validation below before it commits;
-    /// - imitation only — the constant (`?m := λ_. T(b̄)`) and projection (`?m := λx. x`) solutions are never produced;
-    /// - a nominal `T` is imitated at an occurrence of its own ([`Self::occurrence_of`]), so the candidate is what a written `(x̄) => T(b̄, x̄)` elaborates to and not a function of the one instance it was solved from;
-    /// - rigid heads only — nominal constructors and the unary intrinsic formers (`List`, `Box`), whose argument rides inside the `Intrinsic` node;
+    /// - **right-biased where nothing states the function** — for a spine of `k` arguments against `n` rigid arguments, `k < n` commits `?m := λx₁…xₖ. T(b₁, …, b_{n−k}, x₁, …, xₖ)`, the conventional choice kind-currying makes (it is why `Monad (Either e)` works in Haskell). The kept arguments are taken from the rigid side, which a telescope's left-to-right dependency order keeps well-scoped, and `k` is never guessed: it is the spine's own length, checked against `?m`'s frozen birth arity. An equation whose intended solution abstracts another argument is guessed wrong and blocked, and a kind-wrong split (abstracting an index the birth type sorts differently) is refused by the re-validation below before it commits;
+    /// - imitation only — the constant (`?m := λ_. T(b̄)`) and projection (`?m := λx. x`) solutions are produced where a witness states them and never guessed;
+    /// - a nominal `T` is imitated at an occurrence of its own ([`Self::occurrence_of`]), so the candidate is what a written `(x̄) => T(c̄)` elaborates to and not a function of the one instance it was solved from;
+    /// - rigid heads only — nominal constructors and the unary intrinsic formers (`List`, `Box`), whose argument rides inside the `Intrinsic` node, and a variable applied past the spine ([`applied_past`]), a family that is a parameter, which is imitated where a goal states the function and never by the guess;
     /// - flex–flex stays blocked (dispatched before the structural match);
     /// - a rejected or postponed guess *blocks* the problem, never hard-fails it: refuting the imitation does not prove the equation unsatisfiable (a constant solution could still exist), and blocking preserves the drain's retry semantics — a permanently blocked problem surfaces as a type mismatch at its origin.
     ///
-    /// The callers' arms fire for *any* `Apply` against a nominal type; the unsolved-bare-metavariable-head test lives here, and its else branch is the `eta_expand_neutral` fallthrough every other pair takes.
+    /// The callers' arms fire for *any* `Apply` against a type former's node, and for one a metavariable heads against a variable's; the unsolved-bare-metavariable-head test lives here, and its else branch is the `eta_expand_neutral` fallthrough every other pair takes.
     fn imitate_flex_apply(
         &mut self,
         context: &mut Context,
         flex: Apply,
-        rigid: Rigid,
+        rigid: Applied,
         rigid_raw: &Term,
         problem: Problem,
     ) -> Result<bool, ReduceError> {
@@ -3068,119 +3077,110 @@ impl Convert {
             return self.block(problem);
         }
 
-        // The rigid side's arguments, how its node is rebuilt over other arguments at an instance, and, for a nominal node, the family and the instance the rigid side stands at.
-        type MkBody = Box<dyn Fn(Universes, &[Term]) -> Term>;
-        type Family = Option<(Global, Universes)>;
-        let (rigid_args, mk_body, family): (Vec<Term>, MkBody, Family) = match &rigid {
-            Rigid::Induct(induct_decl) => {
-                let name = induct_decl.name;
-                let n_params = induct_decl.params.len();
-                let args = induct_decl
-                    .params
-                    .iter()
-                    .chain(&induct_decl.indices)
-                    .cloned()
-                    .collect();
-                (
-                    args,
-                    Box::new(move |universes, vars| {
-                        let (params, indices) = vars.split_at(n_params);
-                        Term::induct_type_at(
-                            name,
-                            universes,
-                            params.iter().cloned(),
-                            indices.iter().cloned(),
-                        )
-                    }),
-                    Some((name, induct_decl.universes.clone())),
-                )
-            }
-            // Struct types carry no indices.
-            Rigid::Struct(struct_decl) => {
-                let name = struct_decl.name;
-                (
-                    struct_decl.params.clone(),
-                    Box::new(move |universes, vars| {
-                        Term::struct_type_at(name, universes, vars.iter().cloned())
-                    }),
-                    Some((name, struct_decl.universes.clone())),
-                )
-            }
-            // The unary intrinsic type formers: their argument rides inside the `Intrinsic` node, so the imitation body rebuilds the node over the binder (`?m := λT. List(T)` for `?m(?A) ≡ List(Nat)`). They carry no instance.
-            Rigid::Former(element, former) => {
-                let former = *former;
-                (
-                    vec![element.clone()],
-                    Box::new(move |_, vars| Term::intrinsic(former(vars[0].clone()))),
-                    None,
-                )
-            }
-        };
-        let arity = rigid_args.len();
-        let spine = flex.arguments.len();
-
-        // Right-biased: a spine shorter than the rigid argument list abstracts the *suffix*, with the prefix baked in from the rigid side; a longer spine has no imitation.
-        if spine > arity {
-            return self.block(problem);
-        }
-        // Asked for what an escape leaves undecided ([`escape_of`]), a guess among several is not made: with a prefix baked in, another function may solve the pair, at another of the arguments or as the argument itself, so what this one would carry out of its scope is no reason. `?M(In(n, Nat))` against `In(n, ?A)` is answered by `(X) => X`, `?A` being `Nat`, as by the `(X) => In(n, X)` guessed.
-        if self.telling && spine < arity {
-            return self.block(problem);
-        }
-
-        // The candidate's binders come from `?m`'s type where it stands, which must itself reduce to a function type of the spine's arity.
-        let Some(domains) = Self::birth_binders(context, &metavar, spine)? else {
-            return self.block(problem);
-        };
-
-        // The candidate body mirrors the rigid node's shape (for an inductive, its params/indices split — `elaborate_induct_type` re-checks the node against the full telescope during re-validation and rejects a wrong split).
-        let binder_vars = domains
-            .iter()
-            .map(|(_, binder, _)| Term::free_var(binder))
-            .collect::<Vec<_>>();
-        let (rigid_prefix, rigid_suffix) = rigid_args.split_at(arity - spine);
-
-        // The invariant `solve_at_birth` protects, upheld here by hand ([`Self::spelled_at_birth`]): where the spelling at `?m`'s birth differs, the nominal shape may be the other refinements' doing — postpone rather than commit. Asked before the candidate's instance is minted, so every return past it has one transaction to close.
-        if !Self::spelled_at_birth(context, &metavar, &rigid.term(), rigid_raw)? {
-            return self.block(problem);
-        }
-
-        // The instance is minted, paired with the rigid side's and offered to `solve` in one transaction: `solve` brackets its own re-validation alone, so a candidate it postpones or refuses before that would leave the occurrence and its equations standing with no term to hold them.
+        // One transaction: what the goals' witnesses are opened at, the instance the candidate stands at and its equations go with a candidate that is not committed, `solve` bracketing its own re-validation alone.
         let mark = context.solution_mark();
-        let instance = match &family {
-            Some((name, universes)) => Self::occurrence_of(context, name, universes),
-            None => Ok(Universes::default()),
-        };
-        // A family in the fixed prefix, a transformer's base monad, is at an occurrence of its own as the node is ([`Self::family_arguments`]).
-        let prefix = Self::family_arguments(context, rigid_prefix);
-        // `solve` supplies the occurs check, the embedded-metavariable guard, the spine inversion and scope check (against `?m`'s own birth spine), and re-validation: the candidate is `check`ed against the frozen birth type under the birth context, which is what rejects an ill-kinded imitation before it commits.
-        let solved = instance.and_then(|instance| {
-            let full_args = prefix?
-                .into_iter()
-                .chain(binder_vars.iter().cloned())
-                .collect::<Vec<_>>();
-            let candidate = Term::func_marked(domains.clone(), mk_body(instance, &full_args));
-
-            self.solve(context, &metavar, &candidate)
-        });
-        if !matches!(solved, Ok(Solved::Done)) {
+        let imitated = self.imitated(context, &metavar, &flex, &rigid, rigid_raw);
+        if !matches!(imitated, Ok(true)) {
             context.rollback_solutions(mark);
         }
         context.end_solutions(mark);
-        match solved? {
-            Solved::Done => {}
-            Solved::Postponed | Solved::Failed => return self.block(problem),
+
+        match imitated? {
+            true => Ok(true),
+            false => self.block(problem),
+        }
+    }
+
+    /// Commit `metavar` to its imitation of `rigid` ([`Self::imitate_flex_apply`]), and pose what is left to hold: each argument the value stands in, read at the spine, against the rigid side's. `false` where no candidate is built, or `solve` does not commit it: nothing is posed then, and the caller undoes what was minted for it.
+    fn imitated(
+        &mut self,
+        context: &mut Context,
+        metavar: &Metavar,
+        flex: &Apply,
+        rigid: &Applied,
+        rigid_raw: &Term,
+    ) -> Result<bool, ReduceError> {
+        // The candidate's binders come from `?m`'s type where it stands, which must itself reduce to a function type of the spine's arity.
+        let Some(domains) = Self::birth_binders(context, metavar, flex.arguments.len())? else {
+            return Ok(false);
+        };
+        let values = domains
+            .iter()
+            .map(|(plicity, binder, _)| (*plicity, *binder))
+            .collect::<Vec<_>>();
+        let arguments = flex
+            .arguments
+            .iter()
+            .map(|argument| (argument.plicity, argument.term.clone()))
+            .collect::<Vec<_>>();
+
+        // What cannot be read yet, a witness still to elaborate among it, leaves the pair undecided, as two goals that state two functions do.
+        let stated = FunctionAsked::all(context, metavar.id)
+            .and_then(|asked| function_stated(context, &asked, rigid, &values, &arguments))
+            .probed_refusal()?
+            .unwrap_or(Stated::Apart);
+        let places = match stated {
+            Stated::Places(places) => Some(places),
+            // Asked for what an escape leaves undecided ([`escape_of`]), a guess among several is not made: with an argument kept, another function may solve the pair, at another of the arguments or as the argument itself, so what this one would carry out of its scope is no reason. `?M(In(n, Nat))` against `In(n, ?A)` is answered by `(X) => X`, `?A` being `Nat`, as by the `(X) => In(n, X)` guessed.
+            Stated::Nothing if self.telling && values.len() < rigid.arguments().len() => None,
+            // A variable's application is imitated where a goal states the function, and is never guessed at: it waits for whatever else may state it.
+            Stated::Nothing if rigid.is_a_variables() => None,
+            Stated::Nothing => last_arguments(rigid.arguments().len(), &values),
+            Stated::Apart => None,
+        };
+        let Some(places) = places else {
+            return Ok(false);
+        };
+
+        // The invariant `solve_at_birth` protects, upheld here by hand ([`Self::spelled_at_birth`]): where the spelling at `?m`'s birth differs, the nominal shape may be the other refinements' doing — postpone rather than commit.
+        if !Self::spelled_at_birth(context, metavar, rigid.type_(), rigid_raw)? {
+            return Ok(false);
         }
 
-        // Equal the spine against the rigid *suffix* pairwise, at the candidate telescope's domains (mirroring `compare_apply`'s recovered argument types). The baked-in prefix needs no equations: after substitution both sides carry it verbatim.
-        for ((flex_arg, rigid_arg), (_, _, domain)) in flex
-            .arguments
-            .into_iter()
-            .map(|argument| argument.term)
-            .zip(rigid_suffix.iter().cloned())
-            .zip(domains)
-        {
-            self.enqueue(By::Type(domain), flex_arg, rigid_arg);
+        let instance = match rigid.family() {
+            Some((name, universes)) => Some(Self::occurrence_of(context, name, universes)?),
+            None => None,
+        };
+        // A family among the arguments kept, a transformer's base monad, is at an occurrence of its own as the node is ([`Self::family_arguments`]).
+        let kept = rigid
+            .arguments()
+            .iter()
+            .zip(&places)
+            .filter(|(_, place)| place.is_none())
+            .map(|(argument, _)| argument.clone())
+            .collect::<Vec<_>>();
+        let mut kept = Self::family_arguments(context, &kept)?.into_iter();
+        let arguments = places
+            .iter()
+            .map(|place| match place {
+                Some(place) => place.clone(),
+                None => kept
+                    .next()
+                    .expect("an argument is kept where no value stands"),
+            })
+            .collect();
+        let candidate = Term::func_marked(domains.clone(), rigid.at(instance, arguments));
+
+        // `solve` supplies the occurs check, the embedded-metavariable guard, the spine inversion and scope check (against `?m`'s own birth spine), and re-validation: the candidate is `check`ed against the frozen birth type under the birth context, which is what rejects an ill-kinded imitation before it commits.
+        if !matches!(self.solve(context, metavar, &candidate)?, Solved::Done) {
+            return Ok(false);
+        }
+
+        // At the candidate telescope's domain where the argument is the value itself (mirroring `compare_apply`'s recovered argument types), and by a lookup where the value stands inside it. An argument kept needs no equation: after substitution both sides carry it verbatim.
+        let applied = flex.params().collect::<Vec<_>>();
+        let binders = values.iter().map(|(_, binder)| binder).collect::<Vec<_>>();
+        for (rigid_arg, place) in rigid.arguments().iter().zip(&places) {
+            let Some(place) = place else {
+                continue;
+            };
+            let value = values
+                .iter()
+                .position(|(_, binder)| *place == Term::free_var(binder));
+            let (by, flex_arg) = match value {
+                Some(value) => (By::Type(domains[value].2.clone()), applied[value].clone()),
+                None => (By::Lookup, place.capture(&binders).instantiate(&applied)),
+            };
+            self.enqueue(by, flex_arg, rigid_arg.clone());
         }
 
         Ok(true)
@@ -4085,6 +4085,28 @@ impl Convert {
             (other, Subterm::Func(func)) if opens_literal => {
                 self.eta_expand_func(context, Side::That, func, other.into(), by.clone())?
             }
+            (Subterm::Apply(flex), Subterm::Apply(rigid))
+                if let Some(applied) = applied_past(&flex, &rigid) =>
+            {
+                self.imitate_flex_apply(
+                    context,
+                    flex,
+                    applied,
+                    &that_raw,
+                    raw_problem(&problem.by),
+                )?
+            }
+            (Subterm::Apply(rigid), Subterm::Apply(flex))
+                if let Some(applied) = applied_past(&flex, &rigid) =>
+            {
+                self.imitate_flex_apply(
+                    context,
+                    flex,
+                    applied,
+                    &this_raw,
+                    raw_problem(&problem.by),
+                )?
+            }
             // Both sides already reached `reduce`'s weak-head normal form before this dispatch (see `drain`), so a surviving `Apply` is stuck — same head or not, there is nothing further unfolding could reveal while what holds it stuck stands; `compare_apply` handles both uniformly (enqueuing the heads themselves when they differ, which recurs to a hard mismatch or resolves through whatever solves the head), at once where neither side waits on a metavariable and in a run of its own where one does ([`Self::compare_stuck_apply`]). Two folded calls are what the arm opens with, and unfolding does reveal more of them: a pair is unfolded against itself once ([`Pairs`]), and a comparison that grows past that spends the budget.
             (Subterm::Apply(this_a), Subterm::Apply(that_a)) => {
                 // The pair as it waits where a metavariable holds a side stuck and its congruence does not hold ([`Self::compare_stuck_apply`]).
@@ -4292,43 +4314,11 @@ impl Convert {
                     None => false,
                 }
             }
-            // Flex-apply imitation: a stuck application against a nominal type constructor. The unsolved-metavariable-head guard (and the `eta_expand_neutral` fallthrough for every other `Apply`) lives inside `imitate_flex_apply`.
-            (Subterm::Apply(apply), Subterm::InductType(rigid)) => self.imitate_flex_apply(
-                context,
-                apply,
-                Rigid::Induct(rigid),
-                &that_raw,
-                raw_problem(&problem.by),
-            )?,
-            (Subterm::InductType(rigid), Subterm::Apply(apply)) => self.imitate_flex_apply(
-                context,
-                apply,
-                Rigid::Induct(rigid),
-                &this_raw,
-                raw_problem(&problem.by),
-            )?,
-            (Subterm::Apply(apply), Subterm::StructType(rigid)) => self.imitate_flex_apply(
-                context,
-                apply,
-                Rigid::Struct(rigid),
-                &that_raw,
-                raw_problem(&problem.by),
-            )?,
-            (Subterm::StructType(rigid), Subterm::Apply(apply)) => self.imitate_flex_apply(
-                context,
-                apply,
-                Rigid::Struct(rigid),
-                &this_raw,
-                raw_problem(&problem.by),
-            )?,
-            (Subterm::Apply(apply), Subterm::Intrinsic(node))
-                if let Some(rigid) = Rigid::former(&node) =>
-            {
+            // Flex-apply imitation: a stuck application against a type former's node. The unsolved-metavariable-head guard (and the `eta_expand_neutral` fallthrough for every other `Apply`) lives inside `imitate_flex_apply`.
+            (Subterm::Apply(apply), node) if let Some(rigid) = Applied::of_node(&node) => {
                 self.imitate_flex_apply(context, apply, rigid, &that_raw, raw_problem(&problem.by))?
             }
-            (Subterm::Intrinsic(node), Subterm::Apply(apply))
-                if let Some(rigid) = Rigid::former(&node) =>
-            {
+            (node, Subterm::Apply(apply)) if let Some(rigid) = Applied::of_node(&node) => {
                 self.imitate_flex_apply(context, apply, rigid, &this_raw, raw_problem(&problem.by))?
             }
             (this_n, that_n) => {
@@ -4571,34 +4561,4 @@ fn both_restuck(context: &mut Context, calls: [(&Apply, &Term); 2]) -> Result<bo
     }
 
     Ok(true)
-}
-
-/// The rigid side a stuck application's head may imitate: a nominal type, or a unary intrinsic type former over its element, which rides inside the former's node.
-enum Rigid {
-    Induct(InductType),
-    Struct(StructType),
-    Former(Term, fn(Term) -> Intrinsic),
-}
-
-impl Rigid {
-    /// `node` as a unary intrinsic type former, where it is one.
-    fn former(node: &Intrinsic) -> Option<Self> {
-        match node {
-            Intrinsic::ListType(element) => {
-                Some(Self::Former(element.clone(), Intrinsic::ListType))
-            }
-            Intrinsic::BoxType(element) => Some(Self::Former(element.clone(), Intrinsic::BoxType)),
-            Intrinsic::IoType(element) => Some(Self::Former(element.clone(), Intrinsic::IoType)),
-            _ => None,
-        }
-    }
-
-    /// The rigid side as the term it is.
-    fn term(&self) -> Term {
-        match self {
-            Self::Induct(induct) => Subterm::InductType(induct.clone()).into(),
-            Self::Struct(struct_) => Subterm::StructType(struct_.clone()).into(),
-            Self::Former(element, former) => Term::intrinsic(former(element.clone())),
-        }
-    }
 }

@@ -1180,8 +1180,8 @@ fn unembedded_action(
     if !is_action(context, &this_whnf).ok()? || !is_action(context, &that_whnf).ok()? {
         return None;
     }
-    let action = monad_of(context, &this_whnf, &Term::type_ground())?;
-    let expected = monad_of(context, &that_whnf, &Term::type_ground())?;
+    let action = monad_of(context, &this_whnf, &Term::type_ground()).ok()??;
+    let expected = monad_of(context, &that_whnf, &Term::type_ground()).ok()??;
 
     if !monads_differ(context, &action, &expected).ok()? {
         return None;

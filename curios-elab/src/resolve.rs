@@ -13,6 +13,9 @@
 //!
 //! **Rule 1 beating rule 3 is why a field's own premise cannot state a law about the *registered* witness.** A field whose own telescope takes `use C(A)` states its law over an arbitrary `C` rather than the one the program registered, so no witness can discharge it. What holds of a dictionary is stated over it instead: the concept takes it as a `use` premise, whose slot resolution fills where the concept is named, and a witness at a type is declared at the dictionary resolution finds there.
 
+mod stated;
+pub use stated::{Applied, FunctionAsked, Stated, function_stated, last_arguments, monad_of};
+
 use {
     super::{
         BoundAt, Callee, Context, EmbeddingDiagnosis, Error, HeldFrames, Joining, LiftEdges, Need,
@@ -1088,19 +1091,31 @@ fn superclass_held(context: &mut Context, proj: &Proj) -> Result<Option<Term>, E
     Ok(project_literal(&proj.field, record).ok())
 }
 
-/// Instantiate a table hit: fresh metavariables for `@` binders, recursive goals for `use` premises, then unify the result type against the goal (which checks the parameters past the head), a premise the goal's dictionary names taken from it first ([`named_through_formers`]). Premise goals run through the same algorithm; a premise that parks leaves its metavariable in the built term, spliced once it solves.
-fn instantiate(
+/// A witness opened for one use of it ([`open_witness`]).
+struct OpenedWitness {
+    /// The witness, at the instance minted for the use.
+    head: Term,
+    minted: Universes,
+    /// A fresh metavariable for each of its binders, in order.
+    args: Vec<(Plicity, Term)>,
+    /// Those of its premises, each with the goal it is to answer.
+    premises: Vec<(MetavarId, Term, WitnessOrigin)>,
+    /// Those of its bounds, each with what it is to prove.
+    bounds: Vec<(MetavarId, Term, ArgumentSite)>,
+    /// The concept's application it answers, over those arguments.
+    terminal: Term,
+}
+
+/// Open `witness` for a use at `extent`: its scheme at a fresh instance, and a fresh metavariable for each of its binders.
+fn open_witness(
     context: &mut Context,
     witness: &Witness,
-    goal: &Term,
-    origin: &Lowered,
-) -> Result<Resolution, Error> {
-    // Hand-paired for the same reason as [`probe_match`]: this is the recursion, one level per nested premise, and this body is large.
-    let mark = context.solution_mark();
+    extent: Option<Extent>,
+) -> Result<OpenedWitness, Error> {
     // The witness is instantiated for the term that raised its goal, which is where a bound its scheme states is reported.
     let occurrence = Occurrence {
         instantiated: witness.name,
-        extent: origin.extent(),
+        extent,
     };
     let (signature, universes) = context.instantiate_universe_bound(
         &witness.universe_context,
@@ -1109,7 +1124,6 @@ fn instantiate(
     )?;
     let minted = universes.clone();
     let head = declared(context, witness.name, universes);
-    let extent = origin.extent();
 
     let (args, premises, bounds, terminal) = match &*signature {
         Subterm::FuncType(ft) => {
@@ -1167,6 +1181,34 @@ fn instantiate(
         }
         _ => (Vec::new(), Vec::new(), Vec::new(), signature),
     };
+
+    Ok(OpenedWitness {
+        head,
+        minted,
+        args,
+        premises,
+        bounds,
+        terminal,
+    })
+}
+
+/// Instantiate a table hit: fresh metavariables for `@` binders, recursive goals for `use` premises, then unify the result type against the goal (which checks the parameters past the head), a premise the goal's dictionary names taken from it first ([`named_through_formers`]). Premise goals run through the same algorithm; a premise that parks leaves its metavariable in the built term, spliced once it solves.
+fn instantiate(
+    context: &mut Context,
+    witness: &Witness,
+    goal: &Term,
+    origin: &Lowered,
+) -> Result<Resolution, Error> {
+    // Hand-paired for the same reason as [`probe_match`]: this is the recursion, one level per nested premise, and this body is large.
+    let mark = context.solution_mark();
+    let OpenedWitness {
+        head,
+        minted,
+        args,
+        premises,
+        bounds,
+        terminal,
+    } = open_witness(context, witness, origin.extent())?;
 
     // A premise the goal's dictionary names through the witness the head builds its own with is the goal's, before the two are unified: applied to a premise yet to be found, that witness is stuck where the goal's computes, and the unification that names a premise standing bare cannot name this one.
     let slots = premises.iter().map(|(slot, ..)| *slot).collect::<Vec<_>>();

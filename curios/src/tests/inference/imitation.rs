@@ -135,3 +135,265 @@ fn two_imitations_that_give_an_implicit_two_functions_refuse_the_call() {
         );
     }
 }
+
+/// `body` over two families that are each a monad by a witness of its own, one whose value comes first and one whose value comes last, with an action of each: whatever is written of the one reads as it does of the other.
+fn families(body: &str) -> String {
+    fill!(
+        r#"
+        use /std/{Nat, Bool, List, print}
+        use /std/ops/{Monad}
+        struct Back(A: Type, S: Type): pub Type { A }
+        satisfy (@S: Type) -> Monad((A: Type) => Back(A, S)) {
+            pure(a) => Back { a },
+            bind(m, next) => Back { next(m.0).0 },
+        }
+        struct Fwd(S: Type, A: Type): pub Type { A }
+        satisfy (@S: Type) -> Monad((A: Type) => Fwd(S, A)) {
+            pure(a) => Fwd { a },
+            bind(m, next) => Fwd { next(m.0).0 },
+        }
+        let back() -> Back(Nat, Bool) => Back { 1 };
+        let fwd() -> Fwd(Bool, Nat) => Fwd { 1 };
+        ${body}
+        "#,
+        body
+    )
+}
+
+/// The type an action of each of [`families`]' two has, beside the action.
+const FAMILIES: [(&str, &str); 2] = [("Back(Nat, Bool)", "back()"), ("Fwd(Bool, Nat)", "fwd()")];
+
+// The witness a goal awaits states which argument of the family is the value, so a call generic over a type function, a method with nothing but its expected type to go by and a `!` are each accepted wherever the value stands. A premise written after the argument that mentions its function is read as one written before it is: the application waits for the call, which has read both by then.
+#[test]
+fn a_function_the_awaited_witness_states_is_taken_wherever_the_value_stands() {
+    for (family, action) in FAMILIES {
+        let source = families(&fill!(
+            r#"
+            let before(@M: (Type) -> Type, use Monad(M), m: M(Nat)) -> M(Nat) => m;
+            let after(@M: (Type) -> Type, m: M(Nat), use Monad(M)) -> M(Nat) => m;
+            let lone() -> ${family} => Monad/pure(1);
+            let region() -> ${family} =>
+                let one = before(${action})!;
+                let two = after(${action})!;
+                let three = lone()!;
+                Monad/pure(one + two + three);
+            print(Nat/to_str(region().0))
+            "#,
+            family,
+            action
+        ));
+
+        assert_eq!(run(&source), b"3", "{family}");
+    }
+}
+
+// With no concept asked of the function nothing states it, and it is a guess still: the last argument is taken for the value, which refuses the family whose value comes first. The call answers a number, so what is refused is the guess and no reading of its result.
+#[test]
+fn a_function_no_goal_asks_about_is_guessed_at_the_last_argument() {
+    let source = |action: &str| {
+        families(&fill!(
+            r#"
+            let plain(@M: (Type) -> Type, m: M(Nat)) -> Nat => 1;
+            print(Nat/to_str(plain(${action})))
+            "#,
+            action
+        ))
+    };
+
+    assert_eq!(run(&source("fwd()")), b"1");
+    let report = error(&source("back()"));
+    assert!(
+        report.contains("the implicit argument `M` of `plain`"),
+        "{report}"
+    );
+}
+
+// Two goals of one function whose witnesses state two take neither: `Back` is a monad in its first argument and `Tag`'s in its second, so either alone is taken and the two together name nothing.
+#[test]
+fn two_awaited_witnesses_that_state_two_functions_name_none() {
+    let source = |premises: &str| {
+        families(&fill!(
+            r#"
+            concept Tag(F: (Type) -> Type): pub Type { tag: Nat }
+            satisfy (@A: Type) -> Tag((S: Type) => Back(A, S)) { tag = 0 }
+            let count(@M: (Type) -> Type, @A: Type, ${premises}, m: M(A)) -> Nat => 5;
+            print(Nat/to_str(count(back())))
+            "#,
+            premises
+        ))
+    };
+
+    assert_eq!(run(&source("use Monad(M)")), b"5");
+    assert_eq!(run(&source("use Tag(M)")), b"5");
+    let report = error(&source("use Monad(M), use Tag(M)"));
+    assert!(report.contains("of `count`"), "{report}");
+}
+
+// A function a witness is declared at is any function over types: one that puts its value at two arguments reads a type that agrees at both and no other, and one that puts it inside an argument has the rest of that argument read off the type.
+#[test]
+fn a_witness_may_state_its_value_twice_or_inside_an_argument() {
+    let twice = |region: &str| {
+        families(&fill!(
+            r#"
+            struct Both(A: Type, B: Type): pub Type { A }
+            satisfy Monad((A: Type) => Both(A, A)) {
+                pure(a) => Both { a },
+                bind(m, next) => Both { next(m.0).0 },
+            }
+            let start() -> ${region} => Both { 1 };
+            let step() -> ${region} =>
+                let n = start()!;
+                Both { n + 1 };
+            print(Nat/to_str(step().0))
+            "#,
+            region
+        ))
+    };
+    assert_eq!(run(&twice("Both(Nat, Nat)")), b"2");
+    let report = error(&twice("Both(Nat, Bool)"));
+    assert!(report.contains("not a monad"), "{report}");
+
+    let inside = families(
+        r#"
+        struct Log(T: Type): pub Type { T }
+        satisfy (@S: Type) -> Monad((A: Type) => Log({List(S), A})) {
+            pure(a) => Log { ([], a) },
+            bind(m, next) => Log { ([], next(m.0.1).0.1) },
+        }
+        let start() -> Log({List(Bool), Nat}) => Log { ([true], 4) };
+        let step() -> Log({List(Bool), Nat}) =>
+            let n = start()!;
+            Monad/pure(n + 1);
+        print(Nat/to_str(step().0.1))
+        "#,
+    );
+    assert_eq!(run(&inside), b"5");
+}
+
+// A premise states its function as a declared witness does, over a family that is a parameter itself: a `!` in a region of it reads the monad the premise names. The call writes the family, so its own goal is asked at one that is known.
+#[test]
+fn a_premise_states_the_function_of_a_family_that_is_a_parameter() {
+    for (premise, region, family, action) in [
+        ("F(A, Bool)", "F(Nat, Bool)", "Back", "back()"),
+        ("F(Bool, A)", "F(Bool, Nat)", "Fwd", "fwd()"),
+    ] {
+        let source = families(&fill!(
+            r#"
+            let within(
+                @F: (Type, Type) -> Type,
+                use Monad((A: Type) => ${premise}),
+                m: ${region},
+            ) -> ${region} =>
+                let _ = m!;
+                m;
+            print(Nat/to_str(within(@(A: Type, B: Type) => ${family}(A, B), ${action}).0))
+            "#,
+            premise,
+            region,
+            family,
+            action
+        ));
+
+        assert_eq!(run(&source), b"1", "{premise}");
+    }
+}
+
+// A premise answers for a type its function is, so one over the same family that is not the region's is passed over, however near it is written: a declared witness answers past it, and so does a premise farther out. Alone, it answers nothing.
+#[test]
+fn a_premise_that_does_not_fit_the_region_is_passed_over() {
+    let declared = families(
+        r#"
+        let swapped(
+            use Monad((A: Type) => Fwd(A, Bool)),
+            m: Fwd(Nat, List(Nat)),
+        ) -> Fwd(Nat, List(Nat)) =>
+            let s = m!;
+            Fwd { s };
+        print("ok")
+        "#,
+    );
+    assert_eq!(run(&declared), b"ok");
+
+    let over = |premises: &str| {
+        families(&fill!(
+            r#"
+            let both(
+                @F: (Type, Type) -> Type,
+                ${premises},
+                m: F(Nat, List(Nat)),
+            ) -> F(Nat, List(Nat)) =>
+                let _ = m!;
+                m;
+            print("ok")
+            "#,
+            premises
+        ))
+    };
+    let fits = "use Monad((A: Type) => F(Nat, A))";
+    let not = "use Monad((A: Type) => F(A, Bool))";
+    assert_eq!(run(&over(&format!("{fits}, {not}"))), b"ok");
+    assert_eq!(run(&over(&format!("{not}, {fits}"))), b"ok");
+    let report = error(&over(not));
+    assert!(report.contains("not a monad"), "{report}");
+}
+
+// Where two premises fit one region the nearer answers, as it answers every goal that both match, and the value a `!` gives is the one its function is applied to.
+#[test]
+fn the_nearer_of_two_premises_that_fit_says_which_argument_is_the_value() {
+    let source = |farther: &str, nearer: &str, value: &str| {
+        families(&fill!(
+            r#"
+            let near(
+                @F: (Type, Type) -> Type,
+                use Monad((A: Type) => ${farther}),
+                use Monad((A: Type) => ${nearer}),
+                m: F(Nat, Bool),
+            ) -> F(Nat, Bool) =>
+                let one = m!;
+                let held: ${value} = one;
+                m;
+            print("ok")
+            "#,
+            farther,
+            nearer,
+            value
+        ))
+    };
+
+    for (farther, nearer, value, other) in [
+        ("F(Nat, A)", "F(A, Bool)", "Nat", "Bool"),
+        ("F(A, Bool)", "F(Nat, A)", "Bool", "Nat"),
+    ] {
+        assert_eq!(run(&source(farther, nearer, value)), b"ok", "{nearer}");
+        let report = error(&source(farther, nearer, other));
+        assert!(report.contains("type mismatch"), "{nearer}: {report}");
+    }
+}
+
+// A method with nothing but its expected type to go by reads the function off a premise over a family that is a parameter, wherever the value stands, as it does off a witness over a declared one. With no premise nothing states the function, and none is guessed. The call writes the family, as the one above does.
+#[test]
+fn a_method_at_a_family_that_is_a_parameter_takes_the_premises_function() {
+    let source = |premise: &str, region: &str, family: &str, made: &str| {
+        families(&fill!(
+            r#"
+            let made(@F: (Type, Type) -> Type${premise}) -> ${region} => Monad/pure(1);
+            let one() -> ${made} => made(@(A: Type, B: Type) => ${family}(A, B));
+            print(Nat/to_str(one().0))
+            "#,
+            premise,
+            region,
+            family,
+            made
+        ))
+    };
+
+    for (body, region, family, made) in [
+        ("F(A, Bool)", "F(Nat, Bool)", "Back", "Back(Nat, Bool)"),
+        ("F(Bool, A)", "F(Bool, Nat)", "Fwd", "Fwd(Bool, Nat)"),
+    ] {
+        let premise = format!(", use Monad((A: Type) => {body})");
+        assert_eq!(run(&source(&premise, region, family, made)), b"1", "{body}");
+        let report = error(&source("", region, family, made));
+        assert!(report.contains("`M`"), "{body}: {report}");
+    }
+}

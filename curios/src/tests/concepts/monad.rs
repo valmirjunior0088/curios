@@ -81,7 +81,7 @@ fn bang_works_in_monad_generic_code() {
     assert_eq!(run(source), b"422");
 }
 
-// The use side of the partial family: a `!` inside a `Box(Str, Nat)` region pins the bind's monad by right-biased partial imitation (`?M := (A) => Box(Str, A)`), which the parametric witness then answers.
+// The use side of the partial family: a `!` inside a `Box(Str, Nat)` region reads the bind's monad off the witness declared at the family (`(A) => Box(Str, A)`), which the parametric witness then answers.
 #[test]
 fn a_bang_sequences_in_a_two_parameter_monad_region() {
     let source = r#"

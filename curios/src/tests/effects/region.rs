@@ -442,10 +442,10 @@ fn an_action_kept_by_a_pure_of_no_named_monad_is_told_as_undecided() {
     }
 }
 
-/// A guess among several is no reason for a refusal: `?F(?n)` against `Slot(3, n)` is answered by `(i) => Slot(i, n)` at `3` as well as by the function the compiler guesses, `(k) => Slot(3, k)` at `n`, which would carry `n` out. The program is told as undecided, and accepted where it writes the first.
+/// A guess among several is no reason for a refusal: `?F(?n)` against `Slot(3, n)` is answered by `(i) => Slot(i, n)` at `3` as well as by the function the compiler guesses, `(k) => Slot(3, k)` at `n`, which would carry `n` out. The program is told as undecided where nothing says which, and accepted where it writes the first or asks for a witness declared at it.
 #[test]
 fn an_escape_behind_a_guess_among_several_is_not_told() {
-    let reading = |function: &str| {
+    let reading = |call: &str| {
         typecheck(&fill!(
             r#"
             use /std/{Io, Nat}
@@ -457,15 +457,21 @@ fn an_escape_behind_a_guess_among_several_is_not_told() {
             satisfy (@k: Nat) -> Reads((i: Nat) => Slot(i, k)) {
                 read_once(s) => In { Io/pure(s.0) },
             }
+            let plain(@F: (Nat) -> Type, @n: Nat, _stream: F(n)) -> In(n, Nat) =>
+                In { Io/pure(0) };
             let out(@A: Type, _body: (n: Nat, s: Slot(3, n)) -> A) -> Nat => 0;
-            let entry(m: Nat) -> Nat => out((n, s) => Reads/read_once(${function}s)) + m;
+            let entry(m: Nat) -> Nat => out((n, s) => ${call}) + m;
             Io/pure(())
             "#,
-            function
+            call
         ))
     };
 
-    assert_eq!(reading("@(i: Nat) => Slot(i, n), "), Ok(()));
-    let report = reading("").expect_err("nothing says which function is meant");
-    assert!(!report.contains("cannot be"), "{report}");
+    assert_eq!(reading("plain(@(i: Nat) => Slot(i, n), s)"), Ok(()));
+    assert_eq!(reading("Reads/read_once(s)"), Ok(()));
+    let report = reading("plain(s)").expect_err("nothing says which function is meant");
+    assert!(
+        report.contains("of `plain`") && !report.contains("cannot be"),
+        "{report}"
+    );
 }

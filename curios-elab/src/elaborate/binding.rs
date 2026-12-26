@@ -7,7 +7,7 @@ use {
         BinderSite, Binding, Context, DomainScope, EmbeddingSite, Error, Expectation, Mode,
         Occurrence, Opened, ParkedWork, Provenance, Restriction, SlotPositions, blocked_on_metavar,
         callee, check, check_as, check_is_sort, convert, differ, elaborate, equate, expect,
-        expect_as, is_proof_in, may_be_lost, metavar_origins, metavar_spines, mismatch,
+        expect_as, is_proof_in, may_be_lost, metavar_origins, metavar_spines, mismatch, monad_of,
         read_by_value, reduce_with, resolve_witness_goal, resolve_witness_goal_or, resolves,
         states_a_type, stuck_on_metavar, written_monad, written_place, zonk_solved_term_metas,
     },
@@ -756,7 +756,7 @@ fn sequencing_witness(
     Ok(Some(witness))
 }
 
-/// The region's monad as a term — `λx. T(c̄, x)` for a region `T(c̄, v)` — read by unifying `?M(?B)` with the region: the flex-apply imitation commits the right-biased partial application, exactly the solution the bind call's own instantiation reaches, and the pairwise equation solves `?B` to the region's value slot. The imitation is asked for ([`Context::imitating`]), where a call's waits for its term to complete: the region is the `!`'s expectation, and no part read later says what its monad is. `None` where the imitation does not apply — a region whose head is no nominal or intrinsic former — and the bind call then infers the monad itself.
+/// The region's monad as a term — `λx. T(c̄, x)` for a region `T(c̄, v)` — read by unifying `?M(?B)` with the region: the flex-apply imitation commits the function the region's `Monad` witness is declared at, exactly the solution the bind call's own instantiation reaches, and the equation it leaves solves `?B` to the region's value. The imitation is asked for ([`Context::imitating`]), which says that `?M` is a monad though no goal of it is minted yet, where a call's waits for its term to complete: the region is the `!`'s expectation, and no part read later says what its monad is. `None` where the imitation does not apply — a region whose head is no nominal or intrinsic former — and the bind call then infers the monad itself.
 fn region_monad(
     context: &mut Context,
     region: &Term,
@@ -765,12 +765,12 @@ fn region_monad(
     let sort = context.universes_mut().fresh_sort();
     let binder = context.fresh(None);
     let former = Term::func_type([(binder, sort.clone())], sort.clone());
-    let monad = context.fresh_hole_metavar(former, extent);
+    let (metavar, monad) = context.fresh_hole(former, extent);
     let value = context.fresh_hole_metavar(sort.clone(), extent);
     let applied = Term::apply(monad.clone(), [value]);
     // The imitation is a probe: a conversion that fails for any reason but the budget falls back to the abstraction.
     let imitated = context
-        .imitating(|context| convert(context, &sort, &applied, region))
+        .imitating(metavar, |context| convert(context, &sort, &applied, region))
         .probed()
         .map_err(|error| {
             Error::from_reduce(error, |refusal| {
@@ -779,51 +779,8 @@ fn region_monad(
         })?;
     match imitated {
         Some(true) => Ok(Some(monad)),
-        _ => Ok(monad_of(context, region, &sort)),
+        _ => monad_of(context, region, &sort),
     }
-}
-
-/// `type_`, weak-head normal, read as a monad applied to a value: the monad, as the function of its value a bind is handed, its binder at `sort`. `None` for a type that is no former or variable applied, as `Nat` is none, and for one whose head is still open.
-///
-/// **The value is the last argument**, the one a right-biased partial application abstracts: `State(S, Nat)` is `(A) => State(S, A)` at `Nat`, and `M(Nat)`, `M` a variable of the enclosing scope, `(A) => M(A)`. Whether what is read *is* a monad is witness resolution's answer.
-///
-/// **It reads a region whose value is still unsolved**, which is not a region with no monad. A lambda handed to a parameter at `(Nat) -> Try(Io/Error, A)`, `A` the caller's implicit, has the region `Try(Io/Error, ?)`: only the value the `!` itself will solve is open. [`region_monad`] asks conversion, which leaves both the abstracted slot and the argument flexible and declines, and reads the region here instead, so annotating the enclosing type changes nothing.
-pub fn monad_of(context: &mut Context, type_: &Term, sort: &Term) -> Option<Term> {
-    let binder = context.fresh(None);
-    let slot = Term::free_var(&binder);
-    let body = match &**type_ {
-        Subterm::StructType(struct_type) => {
-            let mut struct_type = struct_type.clone();
-            *struct_type.params.last_mut()? = slot;
-            Term::from(Subterm::StructType(struct_type))
-        }
-        Subterm::InductType(induct_type) => {
-            let mut induct_type = induct_type.clone();
-            *induct_type.params.last_mut()? = slot;
-            Term::from(Subterm::InductType(induct_type))
-        }
-        Subterm::Apply(apply) if applies_a_variable(type_) => {
-            let mut apply = apply.clone();
-            apply.arguments.last_mut()?.term = slot;
-            Term::from(Subterm::Apply(apply))
-        }
-        // The intrinsic formers of one parameter, which is their value.
-        Subterm::Intrinsic(Intrinsic::IoType(_)) => Term::intrinsic(Intrinsic::IoType(slot)),
-        Subterm::Intrinsic(Intrinsic::ListType(_)) => Term::intrinsic(Intrinsic::ListType(slot)),
-        Subterm::Intrinsic(Intrinsic::BoxType(_)) => Term::intrinsic(Intrinsic::BoxType(slot)),
-        _ => return None,
-    };
-
-    Some(Term::func_marked(
-        [(Plicity::Explicit, binder, sort.clone())],
-        body,
-    ))
-}
-
-/// Whether `type_`, weak-head normal, is a variable of the enclosing scope applied, as `M(Nat)` is under a `use Monad(M)` premise.
-fn applies_a_variable(type_: &Term) -> bool {
-    matches!(&**type_, Subterm::Apply(apply)
-        if matches!(&*apply.head, Subterm::Var(var) if var.as_free().is_some()))
 }
 
 /// Whether `type_`, weak-head normal, is an action of a monad: a former under which a `Monad` witness is declared, elaborated or not — the concept the registry's bind is a method of — or a variable applied, whose witness is a premise the resolution of an embedding asks for. Asked of every witness the unit declares, so where the witness is written does not decide whether an action is embedded, and [`Error::Poisoned`] where the one that would decide it may be a witness the parser could not read.
@@ -934,7 +891,7 @@ fn elaborated_action(
     written_region: &Term,
     fallback: Option<Extent>,
 ) -> Result<Option<Lowered>, Error> {
-    let Some(here) = monad_of(context, region, &Term::type_ground()) else {
+    let Some(here) = monad_of(context, region, &Term::type_ground())? else {
         return Ok(None);
     };
     let (elaborated, type_) = elaborate(context, action, Mode::Infer)?;
@@ -946,7 +903,7 @@ fn elaborated_action(
     let type_ = reduce_with(context, &type_)?;
     // A value of no monad's type is embedded as written, so the bind names it as a value, never as a lift.
     let own = match is_action(context, &type_)? {
-        true => monad_of(context, &type_, &Term::type_ground()),
+        true => monad_of(context, &type_, &Term::type_ground())?,
         false => None,
     };
     let lifts = match own {

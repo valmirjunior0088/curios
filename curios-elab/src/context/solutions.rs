@@ -424,8 +424,8 @@ pub struct Solutions {
     oracle: bool,
     /// Whether a completing term is holding the spines of a conversion it awaits ([`Solutions::set_holding`]): conversion then takes what two spines of one definition would solve, which it otherwise leaves to that term.
     holding: bool,
-    /// Whether a `!` is reading its region's monad ([`Solutions::set_imitating`]): conversion then imitates an application of an unsolved metavariable where it meets one.
-    imitating: bool,
+    /// The metavariable a `!` is reading its region's monad as, while it does ([`Solutions::set_imitating`]): conversion then imitates an application of an unsolved metavariable where it meets one.
+    imitating: Option<MetavarId>,
     /// Every term that has awaited, by [`AwaitId`].
     awaiting: Vec<Awaiting>,
     /// The awaiting term being read, or `None` outside one: what a metavariable born now is awaited by.
@@ -487,7 +487,7 @@ impl Solutions {
             serials: 0,
             oracle: false,
             holding: false,
-            imitating: false,
+            imitating: None,
             awaiting: Vec::new(),
             reading: None,
             held_log: Vec::new(),
@@ -745,6 +745,27 @@ impl Solutions {
                         .copied()
                         .filter(|id| self.solution(*id).is_none());
                     (self.outermost(unsolved) == term).then_some(*slot)
+                }
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// The witness goals that wait on `id`, each with the slot it answers and what that slot is, in the order they were parked: what a hole for a function over types is asked to be ([`FunctionAsked`](crate::FunctionAsked)).
+    pub fn witness_goals_on(&self, id: MetavarId) -> Vec<(MetavarId, Term, WitnessOrigin)> {
+        self.parked
+            .problems()
+            .filter_map(|parked| match &parked.work {
+                ParkedWork::Witness {
+                    slot,
+                    goal,
+                    provenance,
+                } if self.solution(*slot).is_none()
+                    && self
+                        .unsolved_among(parked.watching.iter().copied())
+                        .contains(&id) =>
+                {
+                    Some((*slot, goal.clone(), provenance.clone()))
                 }
                 _ => None,
             })
@@ -1220,11 +1241,16 @@ impl Solutions {
 
     /// Whether conversion may imitate an application of an unsolved metavariable against a type former's node: a completing term is holding spines, the imitation being one more answer they give, or a `!` is reading its region's monad, which is all the region has to say.
     pub fn imitates(&self) -> bool {
-        self.imitating || self.holds_spines()
+        self.imitating.is_some() || self.holds_spines()
+    }
+
+    /// Whether a `!` is reading its region's monad as `id`: what `id` is asked to be, a monad, with no goal of it minted yet.
+    pub fn reads_monad(&self, id: MetavarId) -> bool {
+        self.imitating == Some(id)
     }
 
     /// Begin or end reading a region's monad, answering what stood before: [`Context::imitating`](crate::Context::imitating)'s bracket.
-    pub fn set_imitating(&mut self, imitating: bool) -> bool {
+    pub fn set_imitating(&mut self, imitating: Option<MetavarId>) -> Option<MetavarId> {
         mem::replace(&mut self.imitating, imitating)
     }
 

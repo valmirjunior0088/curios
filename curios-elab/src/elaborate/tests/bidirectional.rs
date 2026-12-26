@@ -242,7 +242,9 @@ fn two_monads_the_budget_cannot_compare_propagate_the_refusal() {
     let mut monad = |state: Term| {
         let action = Term::apply(Term::free_var(&former), [state, nat()]);
 
-        monad_of(&mut context, &action, &Term::type_ground()).expect("a variable applied")
+        monad_of(&mut context, &action, &Term::type_ground())
+            .expect("a variable is read with no reduction")
+            .expect("a variable applied")
     };
     let (this, that) = (monad(Term::free_var(&loop_)), monad(nat_lit(0)));
 
