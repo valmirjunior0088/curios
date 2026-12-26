@@ -45,3 +45,59 @@ fn a_path_met_twice_is_refused_as_the_trees() {
         );
     }
 }
+
+/// Three answers of one question, the third asked once the repository is taken away: a name that is there, one that is not, and a `git` that could not look, which is told as itself and never as a name to correct.
+#[test]
+fn a_git_that_fails_is_no_revision_that_names_nothing() {
+    let staging = Temporary::new("deliver", "git-that-fails");
+    fs::create_dir_all(&*staging).expect("the staging's directory is made");
+    let git = Git::in_(&staging).expect("`git` runs");
+    git.run(&["init", "--quiet", "--bare"])
+        .expect("a repository is made");
+    let line = |printed: Vec<u8>| {
+        String::from_utf8(printed)
+            .expect("a hash is text")
+            .trim()
+            .to_string()
+    };
+    fs::write(staging.join("empty"), "").expect("the tree's listing is written");
+    let tree = line(
+        git.run(&["hash-object", "-w", "-t", "tree", "empty"])
+            .expect("the tree is filed"),
+    );
+    let made = line(
+        git.run(&[
+            "-c",
+            "user.name=author",
+            "-c",
+            "user.email=author@example.com",
+            "commit-tree",
+            "-m",
+            "one",
+            &tree,
+        ])
+        .expect("the commit is filed"),
+    );
+    git.run(&["update-ref", "refs/tags/v1", &made])
+        .expect("the tag is written");
+    let asked = |name: &str| {
+        git.commit(name, "v2", "https://example.com/lib")
+            .map_err(|refused| Report::of(None, refused.said).render())
+    };
+
+    assert_eq!(asked("v1"), Ok(made));
+    let missed = asked("FETCH_HEAD").expect_err("nothing was fetched");
+    assert!(
+        missed.contains("`v2` names no commit fetched from `https://example.com/lib`"),
+        "{missed}"
+    );
+
+    fs::remove_dir_all(staging.join(REPOSITORY)).expect("the repository is taken away");
+    let failed = asked("v1").expect_err("no repository is there");
+    assert!(
+        failed.contains("`git rev-parse --verify --quiet` failed")
+            && failed.contains(REPOSITORY)
+            && !failed.contains("names no commit"),
+        "{failed}"
+    );
+}

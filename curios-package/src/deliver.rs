@@ -294,7 +294,7 @@ fn transport_tree(
         url,
         rev,
     ]) {
-        Ok(_) => git.commit("FETCH_HEAD", url)?,
+        Ok(_) => git.commit("FETCH_HEAD", rev, url)?,
 
         // A server may decline to serve one revision by object name, and the whole history is the fallback rather than the default because it is the thing worth not transferring. Its branches and tags are fetched under their own names, so the revision is resolved against them *by name*, never through `FETCH_HEAD`: a fetch of several refs points it at whichever came first, so reaching for it here would deliver another revision for any pin the shallow fetch could not serve — including one naming a revision that does not exist, which would report a wrong `rev` as a delivery disagreeing with its `hash`.
         Err(_) => {
@@ -306,7 +306,7 @@ fn transport_tree(
                 "+refs/heads/*:refs/heads/*",
                 "+refs/tags/*:refs/tags/*",
             ])?;
-            git.commit(rev, url)?
+            git.commit(rev, rev, url)?
         }
     };
 
@@ -378,10 +378,10 @@ impl Git {
         output(&mut self.command(arguments), &arguments.join(" "))
     }
 
-    /// The commit `name` names in the repository, peeled from a tag where it names one.
+    /// The commit `name` names in the repository, peeled from a tag where it names one: where the fetch left what `rev` names, by which a miss is told.
     ///
-    /// `--quiet` keeps `git` to its exit status where the name resolves to nothing, so a failure is that miss, in the delivery's words.
-    fn commit(&self, name: &str, url: &str) -> Result<String, Refused> {
+    /// **`git` keeps a miss and a failure apart, and so does this.** Under `--verify --quiet` a name that resolves to no commit ends it with 1, a miss told in the delivery's words; a repository it cannot read ends it with another status, told in its own. It ends with 1 as well where the name leads to an object whose bytes are not the ones it is named by, and says so, which the miss is told with.
+    fn commit(&self, name: &str, rev: &str, url: &str) -> Result<String, Refused> {
         let peeled = format!("{name}^{{commit}}");
         let spelled = "rev-parse --verify --quiet";
         let resolved = self
@@ -396,11 +396,18 @@ impl Git {
             .output()
             .map_err(|error| not_run(spelled, &error))?;
 
-        match resolved.status.success() {
-            true => Ok(printed(resolved.stdout, spelled)?.trim().to_string()),
-            false => Err(Refused::of("fetch failed").stating(format_args!(
-                "`{name}` names no commit fetched from `{url}`"
-            ))),
+        match resolved.status.code() {
+            Some(0) => Ok(printed(resolved.stdout, spelled)?.trim().to_string()),
+            Some(1) => {
+                let missed = Refused::of("fetch failed")
+                    .stating(format_args!("`{rev}` names no commit fetched from `{url}`"));
+
+                Err(match String::from_utf8_lossy(&resolved.stderr).trim() {
+                    "" => missed,
+                    said => missed.stating(said),
+                })
+            }
+            _ => Err(failed(spelled, &resolved.stderr)),
         }
     }
 
