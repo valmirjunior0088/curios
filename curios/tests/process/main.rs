@@ -10,6 +10,7 @@ mod document;
 mod format;
 mod harness_cli;
 mod payload;
+mod peers;
 mod profile;
 mod run;
 mod serve;

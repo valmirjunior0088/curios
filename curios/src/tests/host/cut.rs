@@ -226,7 +226,7 @@ fn an_accepted_connection_is_closed() {
 fn served_connections_are_closed() {
     swept(
         "use /std/tcp/{Listener}\n        use /std/ops/{Monad}",
-        r#"Try/raise(Listener/serve("0.0.0.0", /std/tcp/Port/of_nat(8080), (_) => Io/bind(Io/yield(), (()) => Io/yield()))!)"#,
+        r#"Try/raise(Listener/serve("0.0.0.0", /std/tcp/Port/of_nat(8080), 8, (_) => Io/bind(Io/yield(), (()) => Io/yield()))!)"#,
         || MockHost::builder().inbound(["ping", "pong"]),
         true,
     );
@@ -242,7 +242,7 @@ const SERVER_CUT: &str = r#"
         Monad/lift(Io/sleep(Duration/of_secs(3600)));
     let served() -> Io({}) =>
         Io/bind(
-            Listener/serve("0.0.0.0", /std/tcp/Port/of_nat(8080), handler),
+            Listener/serve("0.0.0.0", /std/tcp/Port/of_nat(8080), 8, handler),
             (_) => Io/pure(()));
     let cutter(k: Nat) -> Io({}) =>
         match k
@@ -283,6 +283,7 @@ fn served_tls_connections_and_their_configuration_are_closed() {
                     /std/tcp/Port/of_nat(8443),
                     Str/to_bytes("CERT"),
                     Str/to_bytes("KEY"),
+                    8,
                     (_) => Io/bind(Io/yield(), (()) => Io/yield()))!)"#,
         || MockHost::builder().inbound(["ping", "pong"]),
         true,

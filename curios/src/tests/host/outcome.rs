@@ -257,7 +257,7 @@ fn a_network_row_s_failure_is_the_error_it_names() {
             denying(bare(), HostOp::SocketAccept),
         ),
         (
-            r#"Try/raise(tcp/Listener/serve_tls("h", /std/tcp/Port/of_nat(80), 0x[], 0x[], (_) => Monad/pure(()))!)"#,
+            r#"Try/raise(tcp/Listener/serve_tls("h", /std/tcp/Port/of_nat(80), 0x[], 0x[], 8, (_) => Monad/pure(()))!)"#,
             denying(bare(), HostOp::TlsServerConfig),
         ),
         (

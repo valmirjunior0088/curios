@@ -303,6 +303,24 @@ A concept states the operations a form or generic code dispatches through. What 
 - **`Proc/run` written over the wait**, which finishes the input `run` has yet to write, and after which a process the child left behind can fill one output while the other is read.
 - **`Proc/status` refused a `Proc` whose outputs are piped**, a proof carried by every function that takes a `Proc` and asks how it ends, for bytes the child's end drops.
 
+### A server holds as many connections as it states
+
+**Decision.** `tcp/Listener/serve` and `serve_tls` take how many connections are held at once, one at least, and `http/Server` holds it as `connections`, 100 in `Server/default`. One branch accepts: a connection that comes has the next accepted beside it while fewer are open than may be, and one that ends has the next accepted where no branch waits to. An accept that fails is tried again when a connection ends, and ends the server where none is open. A connection is counted out once its scope has closed it.
+
+**Rationale.**
+
+- **A connection is a descriptor, and whoever opens a file meets the want of one first.** A server that holds as many as its process may leaves its handlers none, so the number is stated, and under the process's. A hundred connections, each with a file its handler opens, stay under 256 descriptors, what macOS lets a process hold unless told otherwise, and under Linux's 1,024.
+- **What connects past the number costs the server nothing**, waiting in the system's queue, where Ranch, Tomcat, nginx and Go's `netutil.LimitListener` leave it.
+- **A failed accept says the server is full at fewer than it stated.** What gives a descriptor back is a connection that ends, so that is when another accept is tried, and no error is told from another for it. With none open nothing will give one back, and the failure is the server's end. One that is a queued connection's own, and not the listener's, never reaches the server, the host having passed over it.
+
+**Rejected.**
+
+- **No number unless one is asked for**, as Go, hyper, Node and Kestrel have it: a peer that does nothing but connect ends the server.
+- **Answering 503 past the number**, as uvicorn does: the answer takes the descriptor the number is there to keep.
+- **As many accepting branches as the number**, which needs no count and leaves that many waits on one listener, each woken by every peer.
+- **Waiting a fixed time and accepting again**, as Go, hyper and axum do: a figure nobody stated, during which a server that could accept does not.
+- **A number of none**, which would have to be read as no limit or as one: nobody who writes it means the other, so the number is held above zero where it is written, as a `Channel`'s capacity is.
+
 ### An HTTP message is read through one framing core, and made as one a wire can carry
 
 **Decision.** `/std/http` reads a message of either direction through pieces that hold no stream: a head, a body of a stated length, each chunk of a chunked one and a body the close ends are each a function of the bytes held that answers the piece and how many of them it used, a refusal, or that more is wanted, with where to resume (`http/read`), and how a body is delimited is read once, by RFC 9112 §6.3's rules in order (`http/Framing`). The server, the client and the readers of a message held entire are three owners of a stream that ask the same pieces, and each decides what a stream that ended means. A message a program makes is one a wire can carry, by its type: a field's name is a token and its value holds no control octet but the tab, a status code is three digits, and a reply holds content only where its status carries any, each a hidden proposition a literal discharges and a run-time reader answers as an `Option`; a URL is written percent-encoded, a host held under one spelling, its letters in lower case, an escape of an unreserved character as that character and an address in the form the WHATWG URL standard writes, so two spellings of one host compare equal, while a name with a dot after it and an IPv6 address that maps an IPv4 one are hosts of their own, and which machine a name reaches is the lookup's to say, and the renderers write the framing fields, `Connection: close` and a request's `Host`, themselves, so `render` refuses nothing. A refusal is a value with the reply a server owes it, the bounds a message is read within are a value on both ends, and a connection's end is part of the protocol: a server answers, ends its sending half, reads on until its peer closes or falls quiet, and only then closes, while a client stops where a reply's framing ends and reports one its peer closed on early as `incomplete`, with what arrived.

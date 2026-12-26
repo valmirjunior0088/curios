@@ -1,4 +1,5 @@
-use /std/{Bytes, Str, Bool, Result, Io}
+use /std/{Nat, Bytes, Str, Bool, Result, Box, Io}
+use /std/Bool/{Holds}
 use /std/Io/{Future, Try}
 use /std/tcp/{Port, Socket, owned}
 use /std/tcp/resolve/{resolve}
@@ -50,33 +51,80 @@ satisfy Io/Close(Listener) {
     close(l) => Io/close(l.0),
 }
 
--- One connection's branch, a child of `s` in a scope of its own: it accepts into that scope, so the connection is owned from the step that accepts it; starts beside itself, in `s`, the branch that accepts the next; and, where `ready` says the connection may be served, hands it to `handler`, its scope releasing it as `Socket/connect`'s does once the handler ends. An accept that fails ends the branch and starts no other, which is how a server stops accepting: its failure fills `stopped`, which no other branch fills, there being none left to accept.
-let serving(
-    s: Io/Scope,
-    l: Listener,
+-- What a serving holds: how many connections are open, and whether a branch waits to accept the next.
+struct Held: Type {
+    open: Nat,
+    accepting: Bool,
+}
+
+-- What the branches of one serving share: the scope they run in, the listener they accept from, how many connections they may hold at once and what they hold, what the failure that stops them fills, and what becomes of a connection, handed to `handler` where `ready` lets it be.
+struct Serving: Type {
+    scope: Io/Scope,
+    listener: Listener,
+    connections: Nat,
+    held: Box(Held),
     stopped: Future(Io/Error),
     ready: (Socket) -> Io(Bool),
     handler: (Socket) -> Io({}),
-) -> Io({}) =>
-    Io/scope((c) =>
-        let next = Try/run(accept(c, l))!;
-        match next
-        | failure(why) => Future/fill(stopped, why)
-        | success(socket) =>
-            let _ = Io/Scope/spawn(s, serving(s, l, stopped, ready, handler))!;
-            let go = ready(socket)!;
-            match go | true => handler(socket) | false => Io/close(socket) end
-        end);
+}
 
--- Every connection of `l` served in `s`, each where `ready` lets it be, until an accept fails: the connections still open are then served to their end, and the failure that stopped the accepting is the answer.
+-- One connection's branch, a child of the serving's scope in a scope of its own: it accepts into that scope, so the connection is owned from the step that accepts it, and, where `ready` says the connection may be served, hands it to `handler`. The scope releases the connection as `Socket/connect`'s does once the handler ends, and only then is it counted out, so what it held of the process is free before another is accepted for it.
+let connection(v: Serving) -> Io({}) =>
+    let came =
+        Io/scope((c) =>
+            let next = Try/run(accept(c, v.listener))!;
+            match next
+            | failure(why) =>
+                let () = refused(v, why)!;
+                Io/pure(false)
+            | success(socket) =>
+                let () = entered(v)!;
+                let go = v.ready(socket)!;
+                let () =
+                    match go | true => v.handler(socket) | false => Io/close(socket) end!;
+                Io/pure(true)
+            end)!;
+    match came | true => left(v) | false => Io/pure(()) end;
+
+-- A branch that accepts the next connection, beside whatever runs.
+let accept_next(v: Serving) -> Io({}) =>
+    let _ = Io/Scope/spawn(v.scope, connection(v))!;
+    Io/pure(());
+
+-- One connection more, and the next accepted beside it while fewer are open than may be.
+let entered(v: Serving) -> Io({}) =>
+    let room =
+        Box/change(v.held, (h: Held) =>
+            let open = h.open + 1;
+            let room = open < v.connections;
+            (Held { open, accepting = room }, room))!;
+    match room | true => accept_next(v) | false => Io/pure(()) end;
+
+-- One connection fewer, and the next accepted where no branch waits to: as many were open as may be, or the last accept failed.
+let left(v: Serving) -> Io({}) =>
+    let idle =
+        Box/change(v.held, (h: Held) =>
+            (Held { open = h.open - 1, accepting = true }, Bool/not(h.accepting)))!;
+    match idle | true => accept_next(v) | false => Io/pure(()) end;
+
+-- An accept that failed with `why`, counted at the step it failed. A connection that ends has it tried again; where none is open none will end, and `why` is what stops the serving.
+let refused(v: Serving, why: Io/Error) -> Io({}) =>
+    let open = Box/change(v.held, (h: Held) => (Held { ..h, accepting = false }, h.open))!;
+    match open | 0 => Future/fill(v.stopped, why) | _ => Io/pure(()) end;
+
+-- The connections of `l` served in `s`, as many as `connections` at once, each where `ready` lets it be, until an accept fails with none open: that failure is the answer, once every branch has ended.
 let served(
     s: Io/Scope,
     l: Listener,
+    connections: Nat,
     ready: (Socket) -> Io(Bool),
     handler: (Socket) -> Io({}),
 ) -> Io(Io/Error) =>
+    let held = Box/new(Held { open = 0, accepting = true })!;
     let stopped = Future/new()!;
-    let _ = Io/Scope/spawn(s, serving(s, l, stopped, ready, handler))!;
+    let () =
+        accept_next(
+            Serving { scope = s, listener = l, connections, held, stopped, ready, handler })!;
     let why = Future/wait(stopped)!;
     let () = Io/Scope/join_all(s)!;
     Io/pure(why);
@@ -86,12 +134,18 @@ let ended(attempt: Try(Io/Error, Io/Error)) -> Io(Io/Error) =>
     let ending = Try/run(attempt)!;
     Io/pure(Result/unwrap_or_else(ending, (why) => why));
 
---- Every connection to `host` at `port` handed to `handler` in a branch of its own, until an accept fails, when the connections still open are served to their end. The answer is why the serving stopped, that failure or the one that kept it from starting: a server stops for no other reason, so it has no other answer. The serving runs in a scope of its own: a child of a scope around it is not waited for, and the listener is closed however the serving ends.
-pub let serve(host: Str, port: Port, handler: (Socket) -> Io({})) -> Io(Io/Error) =>
+--- Every connection to `host` at `port` handed to `handler` in a branch of its own, `connections` of them at once and no more: at that many none is accepted until one ends, and what connects meanwhile waits in the system's queue, told nothing. An accept that fails, as one does where the program is out of descriptors, is tried again when a connection ends, and ends the serving where none is open. The answer is why the serving stopped, that failure or the one that kept it from starting: a server stops for no other reason, so it has no other answer. The serving runs in a scope of its own: a child of a scope around it is not waited for, and the listener is closed however the serving ends.
+pub let serve(
+    host: Str,
+    port: Port,
+    connections: Nat,
+    @_: Holds(0 < connections),
+    handler: (Socket) -> Io({}),
+) -> Io(Io/Error) =>
     ended(
         Try/scope((s) =>
             let l = listen(s, host, port)!;
-            let why = served(s, l, (_) => Io/pure(true), handler)!;
+            let why = served(s, l, connections, (_) => Io/pure(true), handler)!;
             Try/pure(why)));
 
 --- Upgrade this socket to a TLS server stream under this configuration: `ok`, or the status of the failure.
@@ -112,6 +166,8 @@ pub let serve_tls(
     port: Port,
     cert: Bytes,
     key: Bytes,
+    connections: Nat,
+    @_: Holds(0 < connections),
     handler: (Socket) -> Io({}),
 ) -> Io(Io/Error) =>
     ended(
@@ -121,5 +177,5 @@ pub let serve_tls(
             let cfg = reply.handle;
             let () = Io/Scope/defer(s, (_) => Io/close(cfg))!;
             let l = listen(s, host, port)!;
-            let why = served(s, l, (socket) => upgraded(cfg, socket), handler)!;
+            let why = served(s, l, connections, (socket) => upgraded(cfg, socket), handler)!;
             Try/pure(why)));

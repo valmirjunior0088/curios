@@ -1,12 +1,17 @@
 use /std/{Bytes, Str, Nat, Bool, List, Option, Result, Io}
+use /std/Bool/{Holds}
 use /std/Io/{Reader, Try}
 use /std/time/{Duration, Timestamp}
 use /std/tcp/{Port, Socket, Listener}
 use /std/http/{Method, Url, Field, Status, Request, Response, Version, Limits, Refusal, Framing,
     read, stream}
 
---- How a server reads a request and ends a connection: how much of a request it takes, how long a request may take to arrive whole, and how long it reads on from a peer that has gone quiet once it has answered.
+--- What a server takes on and how it ends it: how many connections it holds, how much of a request it takes, how long a request may take to arrive whole, and how long it reads on from a peer that has gone quiet once it has answered.
 pub struct Server: pub Type {
+    --- How many connections it holds at once. At that many it accepts none until one ends, and what connects meanwhile waits in the system's queue, told nothing. A connection is answered one request, so this is how many requests are in hand at once.
+    connections: Nat,
+    --- Why it holds any.
+    @positive: Holds(0 < connections),
     --- What a request may hold. Past them it is answered 414, a request line too long; 431, a head too large; and 413, content too large.
     limits: Limits,
     --- A request that has not arrived whole within this of its connection's start is answered 408.
@@ -15,9 +20,13 @@ pub struct Server: pub Type {
     quiet: Duration,
 }
 
---- `Limits/server`'s bounds, thirty seconds for a request to arrive, and a second of quiet.
+--- A hundred connections at once, `Limits/server`'s bounds, thirty seconds for a request to arrive, and a second of quiet.
 pub let default: Server =
-    Server { limits = Limits/server, timeout = Duration/of_secs(30), quiet = Duration/of_secs(1) };
+    Server {
+        connections = 100,
+        limits = Limits/server,
+        timeout = Duration/of_secs(30),
+        quiet = Duration/of_secs(1) };
 
 -- A handler answers every request: a failure it could hand back would reach a server that can do nothing with it but drop it, where the program can log it, retry or answer it.
 --- The handler a server runs per request: given the request, it answers with the response to send, a failure of its own work answered as the program decides. The server writes it and ends the connection. A handler that opens something opens it in a scope of its own, since the server hands it none, and what it opens into a scope around the server stays open until that one ends.
@@ -218,9 +227,9 @@ pub let answer(s: Server, scheme: Url/Scheme, handler: Handler) -> (Socket) -> I
             end
         end;
 
---- Every connection to `host` at `port` answered by `handler` as `answer` answers one, in the clear: one request per connection in a branch of its own, until an accept fails, when the connections still open are answered. The answer is why the serving stopped, as `Listener/serve` answers it. A slow request holds up no other connection. Nor does one that fails, which is reported nowhere, as `answer` says.
+--- Every connection to `host` at `port` answered by `handler` as `answer` answers one, in the clear: one request per connection in a branch of its own, `s.connections` of them at once. The answer is why the serving stopped, and when it does, as `Listener/serve` says. A slow request holds up no other connection. Nor does one that fails, which is reported nowhere, as `answer` says.
 pub let serve(s: Server, host: Str, port: Port, handler: Handler) -> Io(Io/Error) =>
-    Listener/serve(host, port, answer(s, Url/Scheme/http(), handler));
+    Listener/serve(host, port, s.connections, @s.positive, answer(s, Url/Scheme/http(), handler));
 
 --- `serve` under TLS: every connection is upgraded with the certificate chain `cert` and the private key `key` before a request is read from it. A connection whose handshake fails is one of those that fail before their request is read.
 pub let serve_tls(
@@ -231,4 +240,11 @@ pub let serve_tls(
     key: Bytes,
     handler: Handler,
 ) -> Io(Io/Error) =>
-    Listener/serve_tls(host, port, cert, key, answer(s, Url/Scheme/https(), handler));
+    Listener/serve_tls(
+        host,
+        port,
+        cert,
+        key,
+        s.connections,
+        @s.positive,
+        answer(s, Url/Scheme/https(), handler));

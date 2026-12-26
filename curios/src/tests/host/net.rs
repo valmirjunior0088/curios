@@ -2,13 +2,16 @@
 
 use {
     crate::test_support::*,
-    curios_abi::{Handle, Termination},
+    curios_abi::{Failure, Handle, HostFront, HostOps, Termination},
     curios_common::fill,
     curios_module::RootSource,
     curios_native::{ForeignBindings, test_support::*},
     curios_pipeline::{Judging, compile_with_prelude},
     curios_surface::Entrypoint,
-    std::sync::{Arc, Mutex},
+    std::sync::{
+        Arc, Mutex,
+        atomic::{AtomicUsize, Ordering},
+    },
 };
 
 /// One exchange with `example.com:80` — a request written whole and the reply read to its end through a reader — its reply written out or its failure printed by name.
@@ -227,11 +230,11 @@ fn echo_server(listener: &str, prefix: &str) -> String {
     )
 }
 
-// Server network IO: `serve` binds a listener, pulls the scripted inbound connection, and runs the handler per connection — which reads the request off the socket and writes a response the host captures. The exhausted inbound queue then fails the next `accept`, ending the loop and closing the bracketed listener.
+// Server network IO: `serve` binds a listener, pulls the scripted inbound connection, and runs the handler per connection — which reads the request off the socket and writes a response the host captures. The exhausted inbound queue fails each `accept` after it, and the one tried once the connection has ended ends the serving and closes the bracketed listener.
 #[test]
 fn serve_handles_a_scripted_inbound_connection() {
     let source = echo_server(
-        r#"Listener/serve("0.0.0.0", /std/tcp/Port/of_nat(8080), handler)"#,
+        r#"Listener/serve("0.0.0.0", /std/tcp/Port/of_nat(8080), 8, handler)"#,
         "echo: ",
     );
 
@@ -240,11 +243,11 @@ fn serve_handles_a_scripted_inbound_connection() {
     assert_eq!(io.captures(), vec![b"echo: ping".to_vec()]);
 }
 
-// A server stops only where its listener fails, and `serve` answers why: the scripted host's accept fails once its connections are spent, and the server that answered the one it had answers that failure.
+// A server stops only where its listener fails with no connection open, and `serve` answers why: the scripted host's accept fails once its connections are spent, and the server that answered the one it had answers that failure.
 #[test]
 fn serve_answers_the_failure_its_accept_stopped_on() {
     let source = echo_server(
-        r#"Listener/serve("0.0.0.0", /std/tcp/Port/of_nat(8080), handler)"#,
+        r#"Listener/serve("0.0.0.0", /std/tcp/Port/of_nat(8080), 8, handler)"#,
         "echo: ",
     );
 
@@ -254,11 +257,103 @@ fn serve_answers_the_failure_its_accept_stopped_on() {
     assert_eq!(io.output(), b"not_found");
 }
 
+// A server holds as many connections at once as it states and no more, whether that is fewer than come or more: each handler waits some passes and leaves the most it saw open beside its own.
+#[test]
+fn serve_holds_as_many_connections_as_it_states() {
+    for (connections, most) in [(1, "1"), (2, "2"), (4, "4"), (9, "4")] {
+        let source = fill!(
+            r#"
+            use /std/{Nat, Box, Io}
+            use /std/tcp/{Listener, Socket}
+            let passes(k: Nat) -> Io({}) =>
+                match k
+                | 0 => Io/pure(())
+                | j + 1 => Io/bind(Io/yield(), (()) => passes(j))
+                end;
+            let handler(open: Box(Nat), most: Box(Nat)) -> (Socket) -> Io({}) =>
+                (_) =>
+                    let now = Box/change(open, (n) => (n + 1, n + 1))!;
+                    let () = Box/update(most, (m) => Nat/max(m, now))!;
+                    let () = passes(20)!;
+                    Box/update(open, (n) => n - 1);
+            let program() -> Io({}) =>
+                let open = Box/new(0)!;
+                let most = Box/new(0)!;
+                let _ = Listener/serve("0.0.0.0", /std/tcp/Port/of_nat(8080), ${connections}, handler(open, most))!;
+                let seen = Box/get(most)!;
+                /std/print(Nat/to_str(seen));
+            program()
+            "#,
+            connections
+        );
+
+        let (system, io) = MockHost::builder().inbound(["a", "b", "c", "d"]).build();
+        run_text(&source, system).expect("expected result");
+        assert_eq!(io.output(), most.as_bytes(), "{connections} stated");
+        assert_eq!(io.captures().len(), 4, "every connection is served");
+    }
+}
+
+/// A host whose accept fails for want of a descriptor at its call `refused`, counted from none, every other answered as `behind` does.
+struct Exhausted {
+    behind: MockHost,
+    accepts: AtomicUsize,
+    refused: usize,
+}
+
+impl HostFront for Exhausted {
+    type Behind = MockHost;
+
+    fn behind(&self) -> &MockHost {
+        &self.behind
+    }
+
+    fn socket_accept(&self, h: Handle) -> Result<Handle, Failure> {
+        match self.accepts.fetch_add(1, Ordering::Relaxed) == self.refused {
+            true => Err(Failure::Other(24)),
+            false => self.behind.socket_accept(h),
+        }
+    }
+}
+
+// An accept that fails while a connection is open is tried again when it ends, so the peer behind it is served; one that fails with none open is what ends the serving, and its answer.
+#[test]
+fn serve_tries_a_failed_accept_again_when_a_connection_ends() {
+    // Each handler waits some passes before it answers, so its connection is open when the accept beside it fails.
+    let source = r#"
+        use /std/{Str, Show, Io}
+        use /std/Io/{Try}
+        use /std/tcp/{Listener, Socket}
+        let handler(c: Socket) -> Io({}) =>
+            let () = Io/yield()!;
+            let () = Io/yield()!;
+            let () = Io/yield()!;
+            let _ = Try/run(Io/write(c, Str/to_bytes("served")))!;
+            Io/pure(());
+        let program() -> Io({}) =>
+            let why = Listener/serve("0.0.0.0", /std/tcp/Port/of_nat(8080), 8, handler)!;
+            /std/print(Show/show(why));
+        program()
+        "#;
+
+    for (refused, served, why) in [(1, 2, "not_found"), (0, 0, "other(24)")] {
+        let (behind, io) = MockHost::builder().inbound(["ping", "pong"]).build();
+        let system = Exhausted {
+            behind,
+            accepts: AtomicUsize::new(0),
+            refused,
+        };
+        run_text(source, system).expect("expected result");
+        assert_eq!(io.captures(), vec![b"served".to_vec(); served]);
+        assert_eq!(io.output(), why.as_bytes());
+    }
+}
+
 // A served connection is finished before it is closed: the handler's reply is written, the sending half ended, and only then the handle closed.
 #[test]
 fn serve_finishes_a_connection_before_it_closes_it() {
     let source = echo_server(
-        r#"Listener/serve("0.0.0.0", /std/tcp/Port/of_nat(8080), handler)"#,
+        r#"Listener/serve("0.0.0.0", /std/tcp/Port/of_nat(8080), 8, handler)"#,
         "echo: ",
     );
 
@@ -286,7 +381,7 @@ fn a_handler_writes_to_a_file_open_around_its_server() {
         let program() -> Try(Io/Error, {}) =>
             Try/scope((s) =>
                 let log = File/open(s, Path/of_str("log.txt"), File/Mode/write())!;
-                let _ = Listener/serve("0.0.0.0", /std/tcp/Port/of_nat(8080), (_) =>
+                let _ = Listener/serve("0.0.0.0", /std/tcp/Port/of_nat(8080), 8, (_) =>
                     let _ = Try/run(Io/write(log, Str/to_bytes("served;")))!;
                     Monad/pure(()))!;
                 Try/pure(()));
@@ -307,7 +402,7 @@ fn serve_answers_while_a_child_of_its_caller_still_runs() {
         use /std/ops/{Monad}
         Io/scope((s) =>
             let _ = Io/Scope/spawn(s, Io/select(@{}, []))!;
-            let why = Listener/serve("0.0.0.0", /std/tcp/Port/of_nat(8080), (_) => Monad/pure(()))!;
+            let why = Listener/serve("0.0.0.0", /std/tcp/Port/of_nat(8080), 8, (_) => Monad/pure(()))!;
             Monad/lift(/std/print(Show/show(why))))
         "#;
 
@@ -320,7 +415,7 @@ fn serve_answers_while_a_child_of_its_caller_still_runs() {
 #[test]
 fn serve_tls_handles_a_scripted_inbound_connection() {
     let source = echo_server(
-        r#"Listener/serve_tls("0.0.0.0", /std/tcp/Port/of_nat(8443), Str/to_bytes("CERT"), Str/to_bytes("KEY"), handler)"#,
+        r#"Listener/serve_tls("0.0.0.0", /std/tcp/Port/of_nat(8443), Str/to_bytes("CERT"), Str/to_bytes("KEY"), 8, handler)"#,
         "tls: ",
     );
 
