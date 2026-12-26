@@ -1,4 +1,7 @@
-use {super::*, std::collections::HashMap};
+use {
+    super::*,
+    std::collections::{HashMap, HashSet},
+};
 
 #[test]
 fn rope_names_match_the_wasm_vocabulary() {
@@ -6,7 +9,8 @@ fn rope_names_match_the_wasm_vocabulary() {
     let raw = HashMap::new();
     let closures = HashMap::new();
     let tuples = HashMap::new();
-    let table = Table::new(&module, &raw, &closures, &tuples);
+    let exact = HashSet::new();
+    let table = Table::new(&module, &raw, &closures, &tuples, &exact);
     let bytes = table.bytes_rope();
     let list = table.list_rope();
 

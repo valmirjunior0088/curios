@@ -54,6 +54,18 @@ pub fn count(wat: &str, needle: &str) -> usize {
     wat.matches(needle).count()
 }
 
+/// The text of one emitted function, from its header to the next function's.
+pub fn func<'a>(wat: &'a str, name: &str) -> &'a str {
+    let start = wat
+        .find(&format!("(func {name} "))
+        .expect("the function is emitted");
+    let end = wat[start + 1..]
+        .find("(func ")
+        .map_or(wat.len(), |next| start + 1 + next);
+
+    &wat[start..end]
+}
+
 /// The refusal calls a module makes besides its closing halt's: a fixture halts with the value it computed, whose narrowing to the wire can refuse whatever the operation under test did.
 pub fn refusals_besides_the_exit(wat: &str) -> usize {
     count(wat, "call $refuse/") - count(wat, "call $refuse/nat_wire")

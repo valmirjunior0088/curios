@@ -38,18 +38,6 @@ fn bytes_read_calls_the_read_helper_and_forces_its_input() {
     assert_contains(&wat, "call $bytes/force");
 }
 
-/// The text of one emitted function, from its header to the next function's.
-fn func<'a>(wat: &'a str, name: &str) -> &'a str {
-    let start = wat
-        .find(&format!("(func {name} "))
-        .expect("the function is emitted");
-    let end = wat[start + 1..]
-        .find("(func ")
-        .map_or(wat.len(), |next| start + 1 + next);
-
-    &wat[start..end]
-}
-
 /// A read of a node that was never flattened looks in its two children before it reaches for `force`, in each carrier: a read that falls in a flat child copies nothing.
 #[test]
 fn a_read_of_an_unflattened_node_looks_in_its_children_before_it_forces() {

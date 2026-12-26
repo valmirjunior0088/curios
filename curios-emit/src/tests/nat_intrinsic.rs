@@ -19,6 +19,155 @@ fn nat_add_keeps_an_i31_fast_path_and_grows_past_it() {
     assert_refuses_nothing(&wat);
 }
 
+/// `predecessor(n)`, `n ∸ 1`, called on a number, or where `suffix` the bytes past the first of the bytes it is called on, whose count is that difference of their length, held in a word: past the `0` of a switch on `n` where `shown`, and as it comes otherwise.
+fn predecessor(shown: bool, suffix: bool) -> curios_cps::Module {
+    let mut module = curios_cps::Module::new();
+    let predecessor = module.reserve_function();
+    let returned = module.reserve_continuation();
+    let n = module.add_value(Some("n".into()));
+    let less = module.add_value(Some("less".into()));
+    let bytes = suffix.then(|| module.add_value(Some("bytes".into())));
+    let answer = |module: &mut curios_cps::Module, atom| {
+        module.add_node(curios_cps::Node::ApplyCont(curios_cps::Edge {
+            target: returned,
+            args: vec![atom],
+        }))
+    };
+    let done = match bytes {
+        None => answer(&mut module, curios_cps::Atom::Value(less)),
+        Some(bytes) => {
+            let rest = module.add_value(Some("rest".into()));
+            let done = answer(&mut module, curios_cps::Atom::Value(rest));
+            module.add_node(curios_cps::Node::LetIntrinsic {
+                result: rest,
+                op: curios_cps::Intrinsic::BytesSlice,
+                args: vec![
+                    curios_cps::Atom::Value(bytes),
+                    nat(1),
+                    curios_cps::Atom::Value(less),
+                ],
+                next: done,
+            })
+        }
+    };
+    let take = module.add_node(curios_cps::Node::LetIntrinsic {
+        result: less,
+        op: curios_cps::Intrinsic::NatSub,
+        args: vec![curios_cps::Atom::Value(n), nat(1)],
+        next: done,
+    });
+    let body = match shown {
+        false => take,
+        true => {
+            let zero = bytes.map_or(nat(0), curios_cps::Atom::Value);
+            let zero = answer(&mut module, zero);
+            let [zero, past] = [zero, take].map(|body| {
+                module.add_continuation(curios_cps::Continuation {
+                    lineage: None,
+                    debug_name: None,
+                    params: vec![],
+                    body,
+                    terminates: false,
+                })
+            });
+            let to = |target| curios_cps::Edge {
+                target,
+                args: vec![],
+            };
+            let switch = module.add_node(curios_cps::Node::Switch {
+                scrutinee: curios_cps::Atom::Value(n),
+                cases: [(0, to(zero))].into(),
+                default: Some(to(past)),
+            });
+            module.add_node(curios_cps::Node::LetCont {
+                continuations: vec![zero, past],
+                body: switch,
+            })
+        }
+    };
+    let (param, body, given) = match bytes {
+        None => (n, body, nat(7)),
+        Some(bytes) => {
+            let body = module.add_node(curios_cps::Node::LetIntrinsic {
+                result: n,
+                op: curios_cps::Intrinsic::BytesLen,
+                args: vec![curios_cps::Atom::Value(bytes)],
+                next: body,
+            });
+            (bytes, body, bytes_lit(vec![1, 2, 3]))
+        }
+    };
+    module.define_function(
+        predecessor,
+        curios_cps::Function {
+            lineage: None,
+            debug_name: Some("predecessor".into()),
+            params: vec![param],
+            return_cont: returned,
+            body,
+            droppable: curios_cps::Droppable::Never,
+            terminates: false,
+        },
+    );
+
+    let main = module.reserve_function();
+    let main_return = module.reserve_continuation();
+    let resume = module.reserve_continuation();
+    let ignored = module.add_value(None);
+    let exit = module.add_node(halt_zero());
+    module.define_continuation(
+        resume,
+        curios_cps::Continuation {
+            lineage: None,
+            debug_name: None,
+            params: vec![ignored],
+            body: exit,
+            terminates: false,
+        },
+    );
+    let call = module.add_node(curios_cps::Node::ApplyFun {
+        callee: curios_cps::Callee::Known(predecessor),
+        args: vec![given],
+        return_to: resume,
+    });
+    let body = module.add_node(curios_cps::Node::LetCont {
+        continuations: vec![resume],
+        body: call,
+    });
+    let body = module.add_node(curios_cps::Node::LetFun {
+        functions: vec![predecessor],
+        body,
+    });
+    module.define_function(
+        main,
+        curios_cps::Function {
+            lineage: None,
+            debug_name: Some("main".into()),
+            params: vec![],
+            return_cont: main_return,
+            body,
+            droppable: curios_cps::Droppable::Never,
+            terminates: false,
+        },
+    );
+    module.set_entry(main);
+    module
+}
+
+/// The arm past `0` takes a predecessor of a number above it, so the subtraction stands with no clamp, where one of a number nothing is known of keeps its own: a number, whose clamp reads the difference signed, and the length of a suffix, whose clamp compares its operands unsigned.
+#[test]
+fn a_predecessor_past_a_zero_has_no_clamp() {
+    for (suffix, clamp) in [(false, "i32.gt_s"), (true, "i32.ge_u")] {
+        let [shown, unknown] = [true, false].map(|shown| wat(&predecessor(shown, suffix)));
+        let [shown, unknown] = [&shown, &unknown].map(|wat| func(wat, "$func/0$predecessor"));
+
+        for needle in ["select", clamp] {
+            assert_eq!(count(unknown, needle) - count(shown, needle), 1);
+        }
+        assert_contains(shown, "i32.sub");
+    }
+}
+
 #[test]
 fn nat_sub_is_monus_on_the_fast_path_and_nat_sub_past_it() {
     let wat = wat(&intrinsic_over_unknown(

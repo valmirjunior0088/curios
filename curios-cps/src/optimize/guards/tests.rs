@@ -208,6 +208,23 @@ fn a_suffix_past_what_the_cases_decide_keeps_its_guard() {
     assert_eq!(guards(&module), 0);
 }
 
+/// The suffix's own count, `n ∸ start`, is exact exactly where the arm shows the length no smaller than the start.
+#[test]
+fn a_difference_of_a_value_an_arm_shows_no_smaller_is_exact() {
+    for (start, entry, nested, exact) in [
+        (1, Entry::Switch(vec![0]), false, true),
+        (1, Entry::Switch(vec![0]), true, true),
+        (2, Entry::Switch(vec![0, 1]), false, true),
+        (2, Entry::Switch(vec![0]), false, false),
+        (1, Entry::Switch(vec![1]), false, false),
+        (1, Entry::SwitchAndJump, false, false),
+        (1, Entry::Jump, false, false),
+    ] {
+        let (module, _, rest) = guarded(start, entry, nested);
+        assert_eq!(exact_differences(&module).contains(&rest), exact);
+    }
+}
+
 /// An arm entered by a second transfer, or by a plain jump, has decided nothing of the length, so its guard stays.
 #[test]
 fn an_arm_entered_otherwise_keeps_its_guard() {

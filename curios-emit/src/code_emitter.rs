@@ -916,7 +916,7 @@ impl<'a, 'b, 'c> CodeEmitter<'a, 'b, 'c> {
         }
     }
 
-    /// A monus over words read unsigned: the difference where the first is no smaller, and zero otherwise.
+    /// A monus over words read unsigned: the difference where the first is no smaller, and zero otherwise, the test left out where the first is known no smaller ([`Table::is_exact`]).
     fn emit_length_monus(
         &mut self,
         dest: &Dest<'_>,
@@ -926,18 +926,23 @@ impl<'a, 'b, 'c> CodeEmitter<'a, 'b, 'c> {
             self.context.load_value_instrs(left, LoadAs::Nat),
             self.context.load_value_instrs(right, LoadAs::Nat),
         );
-        self.emit_instrs(sequence([
+        let mut instrs = sequence([
             minuend.clone(),
             subtrahend.clone(),
             vec![curios_wasm::Instr::I32Sub],
-            vec![curios_wasm::Instr::I32Const { value: 0 }],
-            minuend,
-            subtrahend,
-            vec![
-                curios_wasm::Instr::I32GeU,
-                curios_wasm::Instr::Select { val_types: vec![] },
-            ],
-        ]));
+        ]);
+        if !self.context.table().is_exact(dest.value_name) {
+            instrs.extend(sequence([
+                vec![curios_wasm::Instr::I32Const { value: 0 }],
+                minuend,
+                subtrahend,
+                vec![
+                    curios_wasm::Instr::I32GeU,
+                    curios_wasm::Instr::Select { val_types: vec![] },
+                ],
+            ]));
+        }
+        self.emit_instrs(instrs);
         self.emit_store(dest, &curios_cps::Repr::Length);
     }
 
@@ -2096,30 +2101,31 @@ impl<'a, 'b, 'c> CodeEmitter<'a, 'b, 'c> {
             {
                 self.emit_length_monus(dest, (&args[0], &args[1]));
             }
-            // Monus: the difference of two i31 naturals lies in `(-2³⁰, 2³⁰)`, and a negative one clamps to zero.
+            // Monus: the difference of two i31 naturals lies in `(-2³⁰, 2³⁰)`, and a negative one clamps to zero, which one known exact never is.
             curios_cps::Intrinsic::NatSub => {
-                let difference = self.context.push_local(
-                    "nat_sub",
-                    curios_wasm::ValType::Num(curios_wasm::NumType::I32),
-                );
+                let clamp = match self.context.table().is_exact(value_name) {
+                    true => vec![],
+                    false => {
+                        let difference = self.context.push_local(
+                            "nat_sub",
+                            curios_wasm::ValType::Num(curios_wasm::NumType::I32),
+                        );
+                        vec![
+                            tee(&difference),
+                            curios_wasm::Instr::I32Const { value: 0 },
+                            get(&difference),
+                            curios_wasm::Instr::I32Const { value: 0 },
+                            curios_wasm::Instr::I32GtS,
+                            curios_wasm::Instr::Select { val_types: vec![] },
+                        ]
+                    }
+                };
                 let slow = vec![self.big(BigHelper::NatSub)];
                 self.emit_arith(
                     dest,
                     (&args[0], &args[1]),
                     |left, right| {
-                        sequence([
-                            left,
-                            right,
-                            vec![
-                                curios_wasm::Instr::I32Sub,
-                                tee(&difference),
-                                curios_wasm::Instr::I32Const { value: 0 },
-                                get(&difference),
-                                curios_wasm::Instr::I32Const { value: 0 },
-                                curios_wasm::Instr::I32GtS,
-                                curios_wasm::Instr::Select { val_types: vec![] },
-                            ],
-                        ])
+                        sequence([left, right, vec![curios_wasm::Instr::I32Sub], clamp.clone()])
                     },
                     Fast::Small,
                     slow,

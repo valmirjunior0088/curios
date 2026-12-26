@@ -10,7 +10,7 @@ use {
     curios_abi::ForeignStore,
     curios_common::grown,
     curios_tracing::profile,
-    std::collections::{BTreeSet, HashMap},
+    std::collections::{BTreeSet, HashMap, HashSet},
 };
 
 // Declared first, under `#[macro_use]`: `wasm!` reaches every module after this one by its text, and takes no path.
@@ -113,12 +113,17 @@ fn into_wasm_within(
     let mut raw = raw_locals(&representation);
     let closures = closure_locals(&representation);
     let tuples = tuple_locals(&representation);
+    let exact = representation
+        .exact
+        .iter()
+        .map(|&value| value_name(value_id(value)))
+        .collect::<HashSet<_>>();
     let machine = lower(module, &representation.results, turns);
     let mut structured = structurize(&machine);
     raw.extend(structured.minted_registers());
     hoist_consts(&mut structured);
     let mut wasm_module = curios_wasm::Module::new("module");
-    let table = Table::new(&structured, &raw, &closures, &tuples);
+    let table = Table::new(&structured, &raw, &closures, &tuples, &exact);
     ModuleEmitter::new(&table, &mut wasm_module).emit_module(&structured);
     spill_wide_shapes(&mut wasm_module, curios_wasm::Envelope::ENGINES);
     split_jump_tables(&mut wasm_module, curios_wasm::Envelope::ENGINES);

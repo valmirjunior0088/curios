@@ -24,7 +24,7 @@ use {
     super::{
         Atom, BinderShape, Bound, Callee, ContinuationId, Edge, FunctionId, Intrinsic, Lattice,
         Literal, Module, Node, Register, Repr, ReturnArities, Slot, Solver, TailClasses, ValueExpr,
-        ValueId, built_width, nat_is_small,
+        ValueId, built_width, exact_differences, nat_is_small,
     },
     curios_abi::WireType,
     std::collections::{BTreeMap, BTreeSet},
@@ -81,6 +81,8 @@ pub struct Representation {
     pub closures: BTreeMap<ValueId, usize>,
     /// The widths of the tuples that may reach each value a tuple read takes apart, where the value flow bounds them: what the emitter tests such a read against.
     pub tuples: BTreeMap<ValueId, BTreeSet<usize>>,
+    /// The differences that never stop at zero (`exact_differences`): what the emitter writes with no clamp.
+    pub exact: BTreeSet<ValueId>,
 }
 
 /// What one decision is about: a value, or a result slot of a tail-call class, which binds no value.
@@ -783,6 +785,7 @@ pub fn representation(module: &Module) -> Representation {
         results,
         closures,
         tuples: tuples(module),
+        exact: exact_differences(module),
     }
 }
 

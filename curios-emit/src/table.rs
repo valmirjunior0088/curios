@@ -9,7 +9,7 @@ use {
     curios_num::{Integer, Natural},
     std::{
         cell::{OnceCell, RefCell},
-        collections::{BTreeMap, BTreeSet, HashMap},
+        collections::{BTreeMap, BTreeSet, HashMap, HashSet},
         sync::Arc,
     },
 };
@@ -633,6 +633,8 @@ pub struct Table<'a> {
     closures: &'a HashMap<EmissionValueName, usize>,
     /// The values a tuple read takes apart whose widths the representation analysis knows, each with every width that may reach it.
     tuples: &'a HashMap<EmissionValueName, BTreeSet<usize>>,
+    /// The differences that never stop at zero.
+    exact: &'a HashSet<EmissionValueName>,
     /// The values a closure construction binds, in a body or hoisted, with the closure each builds: each declared at that closure's own environment type.
     constructed: HashMap<&'a EmissionValueName, &'a EmissionClosureName>,
     /// The values a `Nat` or an `Int` literal binds, in a body or hoisted, with the literal.
@@ -645,11 +647,13 @@ impl<'a> Table<'a> {
         raw: &'a HashMap<EmissionValueName, curios_cps::Repr>,
         closures: &'a HashMap<EmissionValueName, usize>,
         tuples: &'a HashMap<EmissionValueName, BTreeSet<usize>>,
+        exact: &'a HashSet<EmissionValueName>,
     ) -> Self {
         Self {
             raw,
             closures,
             tuples,
+            exact,
             constructed: module.closure_constructions(),
             literals: module.number_literals(),
             special_field: curios_wasm::FieldName::from("!"),
@@ -1570,6 +1574,11 @@ impl<'a> Table<'a> {
             .filter(|width| *width > index)
             .filter(|width| reaching.is_none_or(|widths| widths.contains(width)))
             .collect()
+    }
+
+    /// Whether the difference `value_name` holds never stops at zero, so that it is written with no clamp.
+    pub fn is_exact(&self, value_name: &EmissionValueName) -> bool {
+        self.exact.contains(value_name)
     }
 
     /// Every declared row type, with the carrier of each slot its struct holds.
