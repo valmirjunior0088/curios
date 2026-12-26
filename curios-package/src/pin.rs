@@ -13,9 +13,11 @@ use {
         Step, Target, deliver_module, deliver_tree, misshapen, nearest_manifest, plain,
         refuse_led_out, umbrella_over,
     },
-    curios_common::{Code, DEFECT_LINE, OsError, Report, Source, grown, identity, rewrite_whole},
+    curios_common::{
+        Code, DEFECT_LINE, OsError, Report, Source, grown, identity, read_file, read_text,
+        rewrite_whole,
+    },
     std::{
-        fs::{self, File},
         io,
         path::{Path, PathBuf},
     },
@@ -80,7 +82,7 @@ impl Pinning {
 
 /// The text of the manifest at `manifest`, or the refusal of one that cannot be read, in the system's words.
 fn read(manifest: &Path) -> Result<String, Box<Report>> {
-    fs::read_to_string(manifest).map_err(|error| {
+    read_text(manifest).map_err(|error| {
         Refused::of("unreadable file")
             .stating(OsError(&error))
             .about_path(manifest)
@@ -533,9 +535,7 @@ fn settled_foreign(
                         .stating(OsError(&error)),
                 )
             };
-            let hash = File::open(&at)
-                .and_then(FileHash::of_reader)
-                .map_err(unreadable)?;
+            let hash = FileHash::of_bytes(&read_file(&at).map_err(unreadable)?);
             // Described like any other delivery — what it exports is worth seeing whichever way it arrived — but not flagged as fetched: a carried module is a file already in the project.
             told(Delivering::Described(
                 &Probe::of(at.clone(), false, target).map_err(unreadable)?,

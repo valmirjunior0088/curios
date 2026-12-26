@@ -1,6 +1,6 @@
 //! What a `[foreign.<handle>.browser.static]` table serves, read against the disk: every file of each entry, by the page path it is served at.
 //!
-//! **An entry is a file or a directory of the package's own.** A file is served at its key, and a directory as every file under it, at its key joined with the file's path inside, so a page lays out a directory as the package holds it. Inside a directory a file or directory whose name starts with `.` is skipped — a `.git`, a `.DS_Store`, an editor's swap file — which a person serving a directory does not mean to publish.
+//! **An entry is a file or a directory of the package's own.** A file is served at its key, and a directory as every file under it, at its key joined with the file's path inside, so a page lays out a directory as the package holds it. Inside a directory a file or directory whose name starts with `.` is skipped — a `.git`, a `.DS_Store`, an editor's swap file — which a person serving a directory does not mean to publish. An entry that reads from under such a name is refused where the manifest is read.
 //!
 //! **Refused rather than followed: a symlink, wherever it stands.** A page serves the package's own files, and a link may name anything on the machine; the tree hash refuses a symlink in a delivered tree for the same reason. A pipe, a socket or a device is refused wherever it stands as well, since what a read of it answers is no file of the package's. An entry whose path names nothing is refused by the entry, and so is a name inside a directory that no page path can spell.
 

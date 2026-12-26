@@ -12,7 +12,7 @@
 mod tests;
 
 use {
-    curios_common::{STAGING, write_whole},
+    curios_common::{STAGING, open_file, write_whole},
     curios_unit::{PREAMBLE, framed, record_length},
     std::{
         collections::BTreeSet,
@@ -49,7 +49,7 @@ impl Opened {
 
 /// The file at `path`, read as far as its record: `None` where there is no file there, the file is not framed, or its record runs past its end.
 pub fn opened(path: &Path) -> Option<Opened> {
-    let mut file = File::open(path).ok()?;
+    let mut file = open_file(path).ok()?;
     let size = file.metadata().ok()?.len();
     let mut preamble = [0; PREAMBLE];
     file.read_exact(&mut preamble).ok()?;

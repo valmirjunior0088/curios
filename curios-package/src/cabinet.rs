@@ -8,7 +8,7 @@ mod test_support;
 
 use {
     crate::{FileHash, PRODUCTS, Refused, Row, Target, TreeHash, refuse_links},
-    curios_common::{Code, OsError, Report},
+    curios_common::{Code, OsError, Report, read_file},
     std::{
         fmt, fs, io,
         path::{Path, PathBuf},
@@ -164,7 +164,7 @@ impl Cabinet {
     pub fn module(&self, hash: &FileHash) -> Result<Vec<u8>, Unheld<FileHash>> {
         let module = self.foreign(hash);
 
-        match fs::read(&module) {
+        match read_file(&module) {
             Ok(bytes) => match FileHash::of_bytes(&bytes) {
                 found if &found == hash => Ok(bytes),
                 found => Err(Unheld::Altered(found)),

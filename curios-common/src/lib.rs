@@ -68,6 +68,9 @@ pub use staged::{
     write_whole_prepared,
 };
 
+mod whole;
+pub use whole::{open_file, read_file, read_text};
+
 mod mount;
 pub use mount::{ArchivedMount, ArchivedRootKind, Mount, RootKind};
 

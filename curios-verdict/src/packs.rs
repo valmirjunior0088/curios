@@ -20,13 +20,12 @@ mod tests;
 use {
     crate::sweep,
     curios_archive::Bytes,
-    curios_common::{Blob, Digest, write_whole},
+    curios_common::{Blob, Digest, open_file, read_file, write_whole},
     curios_unit::{Pack, pack_name, pack_names, packed, repacked},
     std::{
         cell::RefCell,
         collections::{BTreeMap, BTreeSet},
-        fs::{self, File},
-        io,
+        fs, io,
         path::PathBuf,
         rc::Rc,
         time::SystemTime,
@@ -264,7 +263,7 @@ impl Packs {
         }
         let table = match self.read.borrow().get(name) {
             Some(pack) => pack.as_deref().map(held_names),
-            None => File::open(self.path(name))
+            None => open_file(&self.path(name))
                 .ok()
                 .and_then(|mut file| pack_names(&mut file))
                 .map(Rc::from),
@@ -284,7 +283,7 @@ impl Packs {
             return read.clone();
         }
         let path = self.path(name);
-        let read = fs::read(&path).ok().and_then(|bytes| {
+        let read = read_file(&path).ok().and_then(|bytes| {
             let pack = (pack_name(&bytes) == name)
                 .then(|| Pack::read(Bytes::from(bytes)))
                 .flatten();

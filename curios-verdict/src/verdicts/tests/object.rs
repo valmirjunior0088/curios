@@ -1,8 +1,11 @@
 //! What an object answers for and what is filed: another project's source and a shared dependency, a baseline for a query or a build, a moved project, an executable's declarations, and the blobs a refiling writes.
 
 use {
-    super::test_support::*, crate::verdicts::*, curios_common::fill, curios_package::Cabinet,
-    std::path::Path,
+    super::test_support::*,
+    crate::verdicts::*,
+    curios_common::fill,
+    curios_package::Cabinet,
+    std::{fs, path::Path},
 };
 
 /// What a build's fold did to the one unit, through the cabinet itself.

@@ -1,12 +1,12 @@
 use {
-    crate::{Kind, SourceName, Style},
+    crate::{Kind, SourceName, Style, read_text},
     curios_archive::PathText,
     curios_unicode::{
         EastAsianWidth, GraphemeBreak, east_asian_width, grapheme_break, graphemes,
         is_emoji_presentation,
     },
     std::{
-        fmt, fs,
+        fmt,
         hash::{Hash, Hasher},
         io, iter,
         path::{Path, PathBuf},
@@ -143,7 +143,7 @@ impl Source {
     /// Loads the file at `file` as a source, keeping the file so a diagnostic can close on the place, `file:line:column`.
     pub fn read(file: impl Into<PathBuf>) -> io::Result<Arc<Self>> {
         let file = file.into();
-        let text = fs::read_to_string(&file)?;
+        let text = read_text(&file)?;
 
         Ok(Self::new(file, text))
     }

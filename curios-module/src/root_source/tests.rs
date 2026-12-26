@@ -355,6 +355,63 @@ fn two_modules_that_are_one_file_through_a_link_are_each_read() {
     );
 }
 
+/// Two modules whose directories are links to one are refused where the second reads from it, whichever that is, by both their names. The control gives each a directory of its own.
+#[test]
+fn two_modules_that_keep_their_modules_in_one_directory_are_refused() {
+    let root = tree(
+        "shared-directory",
+        &[
+            ("lib.crs", "pub mod a\npub mod b\n"),
+            ("a.crs", "pub mod x\n"),
+            ("b.crs", "pub mod x\n"),
+            ("kept/x.crs", ""),
+        ],
+    );
+    for name in ["a", "b"] {
+        unix::fs::symlink("kept", root.join(name)).unwrap();
+    }
+    let files = ["a/x.crs", "b/x.crs"].map(|file| root.join(file));
+    let apart = || kept_apart(files.iter().map(PathBuf::as_path));
+    assert!(!apart());
+
+    for (first, second) in [("a", "b"), ("b", "a")] {
+        let source = json(&root);
+        source
+            .load(&Qualifier::from(["json", first, "x"]))
+            .expect("a directory linked once is followed");
+        let refused = source
+            .load(&Qualifier::from(["json", second, "x"]))
+            .expect_err("the directory is another's")
+            .format();
+        let said = format!("`/json/{first}` and `/json/{second}` keep their modules in");
+        assert!(refused.contains(&said), "{refused}");
+    }
+
+    fs::remove_file(root.join("b")).unwrap();
+    fs::create_dir(root.join("b")).unwrap();
+    fs::write(root.join("b/x.crs"), "").unwrap();
+    assert!(apart());
+    assert_eq!(json(&root).reached_files().len(), 5);
+}
+
+/// A module whose directory is a link to the one it is declared in keeps its modules where its parent does, so it is refused at its first and a walk of files that declare each other ends. Followed, two such links would be a tree that doubles until the system stops counting links.
+#[test]
+fn a_directory_linked_to_the_one_above_it_ends_the_walk() {
+    let both = "pub mod a\npub mod b\n";
+    let root = tree(
+        "directory-above",
+        &[("lib.crs", both), ("a.crs", both), ("b.crs", both)],
+    );
+    for name in ["a", "b"] {
+        unix::fs::symlink(".", root.join(name)).unwrap();
+    }
+    let source = json(&root);
+
+    // The header, and beneath each of its two modules the two files that module declares, neither read.
+    assert_eq!(source.reached_files().len(), 7);
+    assert!(source.declared_files().is_err());
+}
+
 /// An entry opened for the package that declares it is named below the package's directory, and so is every file its loader reads, a directory below the manifest included.
 #[test]
 fn an_entry_opened_for_its_package_is_named_with_what_it_reads() {

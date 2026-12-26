@@ -16,11 +16,11 @@ mod package_tests;
 
 use {
     crate::{
-        Cabinet, CompilerVersion, FileHash, FormatSettings, PRODUCTS, Refused, Row, Step, Subject,
-        TreeHash, decode, misshapen,
+        Cabinet, CompilerVersion, FileHash, FormatSettings, Refused, Row, Step, Subject, TreeHash,
+        decode, misshapen,
     },
     curios_common::{
-        About, Code, OsError, Report, Said, Source, grown, is_identifier, is_reserved,
+        About, Code, OsError, Report, Said, Source, grown, is_identifier, is_reserved, read_file,
     },
     serde::Deserialize,
     std::{
@@ -688,7 +688,7 @@ impl Delivery {
             }
         };
 
-        let bytes = fs::read(&path).map_err(|error| {
+        let bytes = read_file(&path).map_err(|error| {
             written.refuse(
                 Refused::of("unreadable file")
                     .stating(format_args!(
@@ -826,14 +826,18 @@ impl GatewayRow {
             plain_static(&page, &subject, "page path").map_err(entry)?;
             held_by_the_page(&page, &subject).map_err(entry)?;
             let read = plain_static(&package, &subject, "package path").map_err(valued)?;
-            // `.curios/` is the toolchain's, and a page that served it would serve every build product the project holds.
-            if read.starts_with(PRODUCTS) {
-                return Err(Refused::of("invalid path")
-                    .stating(format_args!(
-                        "{subject} is read from `{package}`, under `{PRODUCTS}`"
-                    ))
-                    .stating("that directory is the toolchain's, and no file a page serves")
-                    .value(["static", page.as_str()]));
+            // What a name that begins with a dot holds is a repository's, a tool's or the toolchain's own, a token among it, and a page's JavaScript reads what its page serves.
+            if let Some(hidden) = package.split('/').find(|name| name.starts_with('.')) {
+                return Err(valued(
+                    Refused::of("invalid path")
+                        .stating(format_args!("{subject} is read from `{package}`"))
+                        .stating(format_args!(
+                            "a page serves nothing kept under a name that begins with a dot, as `{hidden}` does"
+                        ))
+                        .stating(format_args!(
+                            "keep it under another name, and the page has it at `{page}` all the same"
+                        )),
+                ));
             }
 
             served.insert(page, read);

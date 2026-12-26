@@ -2,7 +2,7 @@
 
 use {
     crate::{Diagnosis, Placed, Reading, Severity},
-    curios_common::{About, OsError, Qualifier, Report, Said, Source},
+    curios_common::{About, OsError, Qualifier, Report, Said, Source, read_text},
     curios_module::{
         Overlay, PackageRoot, PreparedText, RootSource, ScopedUnit, UnitSource, open_entrypoint,
         overlay_entrypoint, supply_entrypoint,
@@ -16,7 +16,7 @@ use {
     std::{
         cell::RefCell,
         collections::BTreeSet,
-        fs, io,
+        io,
         path::{Path, PathBuf},
         sync::Arc,
     },
@@ -94,7 +94,7 @@ impl Origin {
             Origin::File(path) => {
                 let text = match overlay.get(path) {
                     Some(text) => text.to_string(),
-                    None => fs::read_to_string(path).map_err(|error| {
+                    None => read_text(path).map_err(|error| {
                         let mut said = Said::line("unreadable file");
                         said.stating(OsError(&error));
 

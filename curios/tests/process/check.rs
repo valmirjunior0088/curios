@@ -76,6 +76,51 @@ fn a_library_header_that_leads_nowhere_refuses_the_package() {
     assert!(said.contains("unreadable file"), "{said}");
 }
 
+/// A source or a manifest that leads to a device refuses the package for it, where a read of one would answer an empty text or never end. The control is an empty library, which is a file.
+#[test]
+fn a_source_or_a_manifest_that_is_no_file_refuses_the_package() {
+    let checked = |name: &str, linked: Option<(&str, &str)>| {
+        let root = temporary(name);
+        write(
+            &root,
+            "curios.toml",
+            concat!(
+                "compiler = \"",
+                env!("CARGO_PKG_VERSION"),
+                "\"\nname = \"app\"\n"
+            ),
+        );
+        write(&root, "lib.crs", "");
+        if let Some((place, target)) = linked {
+            fs::remove_file(root.join(place)).unwrap();
+            unix::fs::symlink(target, root.join(place)).unwrap();
+        }
+
+        curios(&root, &["check"], "")
+    };
+
+    for (name, place, target) in [
+        ("source_null", "lib.crs", "/dev/null"),
+        ("source_zero", "lib.crs", "/dev/zero"),
+        ("manifest_null", "curios.toml", "/dev/null"),
+    ] {
+        let output = checked(name, Some((place, target)));
+        let said = format!(
+            "{}{}",
+            stdout(&output),
+            String::from_utf8_lossy(&output.stderr)
+        );
+        assert_eq!(output.status.code(), Some(1), "{name}: {said}");
+        assert!(
+            said.contains("it is neither a file nor a directory"),
+            "{name}: {said}"
+        );
+    }
+
+    let empty = checked("source_empty", None);
+    assert!(empty.status.success(), "{empty:?}");
+}
+
 /// A derived `Cmp` with no `Ord` beside it, in the standard library's own package, is refused naming the witness it wants, as in any other unit, rather than stopping the compiler: the derivation's read of `Ord/ord` records a need while `Ord` is not yet in hand, which voids the attempt until it is. Asked of a copy, so the tree's own package keeps no cabinet.
 #[test]
 fn a_derived_cmp_with_no_ord_in_the_standard_library_names_the_witness_it_wants() {

@@ -9,8 +9,23 @@ use {
     curios_package::{Governing, Unidentified, order},
     curios_pipeline::{Fold, Judging, Progress},
     curios_surface::Anchors,
-    std::{cell::RefCell, collections::BTreeMap, io, path::Path},
+    std::{cell::RefCell, collections::BTreeMap, fs, io, os::unix, path::Path},
 };
+
+/// A record is believed of files that lie in directories as many as they are spelled. A link put in the place of one leaves every text as it was and makes two of them one, which a compilation refuses, so the record is no longer what it would say.
+#[test]
+fn a_record_is_not_believed_of_two_directories_become_one() {
+    let root = temporary("directories-become-one");
+    let reads = ["a/x.crs", "b/x.crs"].map(|file| {
+        write(&root, file, "");
+        (root.join(file), digest(b""))
+    });
+    assert!(unchanged(&reads, None));
+
+    fs::remove_dir_all(root.join("b")).unwrap();
+    unix::fs::symlink("a", root.join("b")).unwrap();
+    assert!(!unchanged(&reads, None));
+}
 
 /// Three packages, each declaring the one below it and nothing further: `mid`'s `g` calls `base`'s `x`, and `top` proves that `g(0)` is `1`, which unfolds both.
 fn chained(name: &str, body: &str) -> Temporary {

@@ -205,9 +205,34 @@ fn the_page_s_own_names_are_refused() {
     }
 }
 
-/// Both sides of a `static` entry are plain relative paths naming something, and `.curios/` is no file a page serves.
+/// A page path may begin with a dot, as `.well-known` does, where the package keeps what is served there under another name.
 #[test]
-fn a_static_entry_names_plain_paths_outside_what_the_toolchain_generates() {
+fn a_page_path_that_begins_with_a_dot_is_served_from_another_name() {
+    let Manifest::Package(package) = parse(
+        r#"
+            name = "clock"
+
+            [foreign.dom.browser]
+            path = "web/dom.js"
+            hash = "f1:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+
+            [foreign.dom.browser.static]
+            ".well-known" = "well-known"
+        "#,
+    ) else {
+        panic!("a package");
+    };
+
+    let gateway = package.foreign["dom"].browser.as_ref();
+    assert_eq!(
+        gateway.expect("a browser table").statics,
+        BTreeMap::from([(".well-known".to_string(), PathBuf::from("well-known"))])
+    );
+}
+
+/// Both sides of a `static` entry are plain relative paths naming something, and what a package keeps under a name that begins with a dot is no file a page serves.
+#[test]
+fn a_static_entry_names_plain_paths_to_what_the_package_does_not_hide() {
     const PIN: &str =
         "hash = \"f1:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\"";
 
@@ -216,7 +241,15 @@ fn a_static_entry_names_plain_paths_outside_what_the_toolchain_generates() {
         ("\"art\" = \"/etc\"", "no plain relative path"),
         ("\"\" = \"art\"", "an empty page path"),
         ("\"art\" = \"\"", "an empty package path"),
-        ("\"art\" = \".curios/native\"", "under `.curios`"),
+        (
+            "\"art\" = \".curios/native\"",
+            "begins with a dot, as `.curios` does",
+        ),
+        (
+            "\"x\" = \".git/config\"",
+            "begins with a dot, as `.git` does",
+        ),
+        ("\"x\" = \"web/.env\"", "begins with a dot, as `.env` does"),
     ] {
         let refusal = refuse(&format!(
             "name = \"clock\"\n\n[foreign.dom.browser]\npath = \"web/dom.js\"\n{PIN}\n\n[foreign.dom.browser.static]\n{entry}\n"

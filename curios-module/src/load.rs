@@ -5,9 +5,9 @@ mod tests;
 
 use {
     crate::{Error, LoadError, PackageRoot, RootSource, parsed},
-    curios_common::{Qualifier, Source},
+    curios_common::{Qualifier, Source, read_text},
     curios_surface::{Entrypoint, Module, Unread},
-    std::{fs, path::Path, sync::Arc},
+    std::{path::Path, sync::Arc},
 };
 
 /// Read and parse a standalone module from the disk, through the thread's parse memo as every file-backed module is read ([`RootSource`]), read for no package.
@@ -20,7 +20,7 @@ fn read_entrypoint(
     path: &Path,
     package: Option<&PackageRoot>,
 ) -> Result<(Entrypoint, Arc<Source>), LoadError> {
-    let text = fs::read_to_string(path).map_err(|error| LoadError::Read {
+    let text = read_text(path).map_err(|error| LoadError::Read {
         path: path.into(),
         error,
     })?;

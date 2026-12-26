@@ -11,12 +11,12 @@ use {
     crate::engine_refused,
     curios_abi::{ForeignStore, RunAs, host_answers},
     curios_browser::{Linked, Placed},
-    curios_common::{OsError, Report, Said},
+    curios_common::{OsError, Report, Said, read_file},
     curios_native::{DeclaredModule, ForeignBindings, Unlinked, plugin_bindings},
     curios_package::{
         Cabinet, Governing, MANIFEST, Provider, Refused, Row, Target, declared_modules,
     },
-    std::{fs, path::Path},
+    std::path::Path,
 };
 
 /// The foreign providers of a program's package graph that answer a declaration it reaches, split by whether they state one target's table.
@@ -272,7 +272,7 @@ pub fn linked_of(
 
         let mut statics = Vec::new();
         for served in gateway.served(&name, &directory)? {
-            let bytes = fs::read(&served.file).map_err(|error| {
+            let bytes = read_file(&served.file).map_err(|error| {
                 written(&directory, &name).refuse(
                     Refused::of("unreadable file")
                         .stating(format_args!(

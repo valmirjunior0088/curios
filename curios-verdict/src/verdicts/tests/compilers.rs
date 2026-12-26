@@ -6,7 +6,7 @@ use {
     curios_archive::Bytes,
     curios_common::{candidate_name, test_support::*},
     curios_unit::{Pack, Unit, pack_name, pack_names, packed},
-    std::{cell::RefCell, collections::BTreeMap, io, path::Path},
+    std::{cell::RefCell, collections::BTreeMap, fs, io, path::Path},
 };
 
 /// A handle on the own cabinet of the project at `root`, filing as the compiler identifying itself as `compiler`, in place of the binary running the suite.

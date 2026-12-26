@@ -87,6 +87,12 @@ pub enum Error {
         module: Qualifier,
         cause: Box<LoadError>,
     },
+    /// Two modules of a unit keep their own modules in one directory, as two do whose directories are links to one. Refused where `module` reads from it, `keeper` having read from it first.
+    SharedDirectory {
+        module: Qualifier,
+        keeper: Qualifier,
+        directory: PathBuf,
+    },
     Located {
         span: Span,
         error: Box<Error>,
@@ -348,6 +354,28 @@ impl Error {
                 if let Some(fact) = read_as(module) {
                     f.stating(fact);
                 }
+            }
+            Error::SharedDirectory {
+                module,
+                keeper,
+                directory,
+            } => {
+                let named = |module: &Qualifier| match module.is_root() {
+                    true => "the unit's root".to_string(),
+                    false => format!("`{}`", module.join()),
+                };
+                f.text("shared directory");
+                f.stating(format_args!(
+                    "{} and {} keep their modules in {}",
+                    named(keeper),
+                    named(module),
+                    directory.display()
+                ));
+                f.stating("a directory holds the modules of one");
+                f.stating(format_args!(
+                    "give {} a directory of its own",
+                    named(module)
+                ));
             }
             Error::Located { error, .. } => error.say(f),
         }

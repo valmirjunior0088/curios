@@ -18,7 +18,7 @@ use {
         Cabinet, FileHash, PRODUCTS, REPOSITORY_SIGNS, Refused, Row, Target, TreeHash, TreeHashing,
         plain,
     },
-    curios_common::{Code, OsError, Report, Unfed},
+    curios_common::{Code, OsError, Report, Unfed, open_file},
     curios_unicode::case_folding,
     std::{
         collections::{BTreeMap, BTreeSet, btree_map},
@@ -865,9 +865,10 @@ pub struct Probe {
 impl Probe {
     /// Describe the file at `at`, delivered for `target`, by its length and its leading magic, which is as far as this crate can read it.
     pub(crate) fn of(at: PathBuf, fetched: bool, target: Target) -> io::Result<Self> {
-        let bytes = fs::metadata(&at)?.len();
+        let file = open_file(&at)?;
+        let bytes = file.metadata()?.len();
         let mut opening = Vec::new();
-        File::open(&at)?.take(4).read_to_end(&mut opening)?;
+        file.take(4).read_to_end(&mut opening)?;
         // The four bytes every WebAssembly module opens with. Enough to tell a module from an HTML error page a fetcher saved without being asked, which is the mistake worth catching even where nothing can read further.
         let wasm = opening.starts_with(b"\0asm");
         let (kind, magic) = match (target, wasm) {

@@ -979,7 +979,7 @@ pub mod Internal {
 }
 ```
 
-A unit's root — the file handed to `curios run`, a package's `lib.crs` or `exe.crs`, a file checked as a module of its own — loads its modules from the directory it sits in, and every module below it from its stem's directory: `mod Nat` in `main.crs` loads `Nat.crs` beside it, and `Nat`'s own modules load from `Nat/`. Below its unit's root a module's path and its file's path are one string, so `Nat/Lt` is `Nat/Lt.crs`. A root's stem is in no name, so no path names `exe`, `lib` or `main`: `util` below `main.crs` is `/util`. Roots in one directory share it, and a file two units both declare is refused ([What a package is made of](usage.md#what-a-package-is-made-of)).
+A unit's root — the file handed to `curios run`, a package's `lib.crs` or `exe.crs`, a file checked as a module of its own — loads its modules from the directory it sits in, and every module below it from its stem's directory: `mod Nat` in `main.crs` loads `Nat.crs` beside it, and `Nat`'s own modules load from `Nat/`. Below its unit's root a module's path and its file's path are one string, so `Nat/Lt` is `Nat/Lt.crs`. A root's stem is in no name, so no path names `exe`, `lib` or `main`: `util` below `main.crs` is `/util`. Roots in one directory share it, and a file two units both declare is refused ([What a package is made of](usage.md#what-a-package-is-made-of)). Two modules of one unit never keep theirs in one directory, as two would whose directories are links to one.
 
 ### Imports and re-exports
 

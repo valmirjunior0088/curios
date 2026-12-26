@@ -9,13 +9,12 @@
 use {
     super::{Error, LoadError, PackageRoot},
     curios_common::{
-        Mount, Qualifier, RootKind, Source, SourceName, identity, is_identifier, recurse,
+        Mount, Qualifier, RootKind, Source, SourceName, identity, is_identifier, read_text, recurse,
     },
     curios_surface::{Module, TopItem},
     std::{
         cell::RefCell,
-        collections::{BTreeMap, HashMap},
-        fs,
+        collections::{BTreeMap, BTreeSet, HashMap},
         path::{Path, PathBuf},
         rc::Rc,
         sync::Arc,
@@ -43,6 +42,8 @@ pub struct RootSource {
     ///
     /// Interior mutability because resolution is a `&self` operation everywhere above this, and recording what was read is not a reason to thread `&mut` through the lowering. Nothing here is `Send` — a surface module is an `Rc` tree — so this costs no bound that was not already spent.
     reads: RefCell<BTreeMap<PathBuf, Arc<Source>>>,
+    /// The module whose own modules lie in each directory a file was read from, by what the directory resolves to. See [`RootSource::kept_apart`].
+    kept: RefCell<BTreeMap<PathBuf, Qualifier>>,
 }
 
 /// What a unit is compiled for: built, for a program or a unit compiled after it, or tested, as the subject of a test compilation. A tested unit holds its `test` declarations and a built one none, so the same source is two units.
@@ -210,6 +211,7 @@ impl RootSource {
             compiled: Compiled::Built,
             overlay: Overlay::default(),
             reads: RefCell::new(BTreeMap::new()),
+            kept: RefCell::new(BTreeMap::new()),
         }
     }
 
@@ -379,7 +381,10 @@ impl RootSource {
         };
         let path = match qualifier == &mount.prefix {
             true => header.read().ok_or_else(missing)?.to_path_buf(),
-            false => file(directory, qualifier, mount.prefix.segments().len()),
+            false => self.kept_apart(
+                qualifier,
+                file(directory, qualifier, mount.prefix.segments().len()),
+            )?,
         };
         let name = package.as_ref().and_then(|package| package.name_of(&path));
 
@@ -420,7 +425,10 @@ impl RootSource {
             } => {
                 let path = match qualifier == &mount.prefix {
                     true => header.read().ok_or_else(missing)?.to_path_buf(),
-                    false => file(directory, qualifier, mount.prefix.segments().len()),
+                    false => self.kept_apart(
+                        qualifier,
+                        file(directory, qualifier, mount.prefix.segments().len()),
+                    )?,
                 };
                 let name = package.as_ref().and_then(|package| package.name_of(&path));
 
@@ -624,6 +632,28 @@ impl RootSource {
         Ok(())
     }
 
+    /// `path`, the file the module `qualifier` is read from, refused where the directory it lies in holds the modules of another module than its parent.
+    ///
+    /// **No two modules of a unit keep their own modules in one directory**, each directory taken as what it resolves to. Two that do, through a link, are one set of files read as two sets of modules, so a few directories that each hold two links to the next would hold twice the modules at every level, and one that holds a link to itself would hold modules without end. A directory linked once is followed, and one file may be two modules.
+    fn kept_apart(&self, qualifier: &Qualifier, path: PathBuf) -> Result<PathBuf, Error> {
+        let module = qualifier.without_last();
+        let directory = resolved(&path);
+        let keeper = *self
+            .kept
+            .borrow_mut()
+            .entry(directory.clone())
+            .or_insert(module);
+
+        match keeper == module {
+            true => Ok(path),
+            false => Err(Error::SharedDirectory {
+                module,
+                keeper,
+                directory,
+            }),
+        }
+    }
+
     /// The base whose prefix `qualifier` most specifically lies within.
     fn owning(&self, qualifier: &Qualifier) -> Option<(&Mount, &Base)> {
         self.bases
@@ -638,6 +668,28 @@ impl Default for RootSource {
     fn default() -> Self {
         Self::supplied()
     }
+}
+
+/// What the directory `file` lies in resolves to.
+fn resolved(file: &Path) -> PathBuf {
+    match file.parent() {
+        Some(directory) if !directory.as_os_str().is_empty() => identity(directory),
+        _ => identity(Path::new(".")),
+    }
+}
+
+/// Whether the directories `files` lie in are as many as they are spelled, each taken as what it resolves to: what a unit's modules are held to as they are read (`RootSource::kept_apart`), asked of the files a record says a unit was read from, whose texts say nothing of a link put in a directory's place since.
+pub fn kept_apart<'a>(files: impl IntoIterator<Item = &'a Path>) -> bool {
+    let spelled = files
+        .into_iter()
+        .map(|file| (file.parent(), file))
+        .collect::<BTreeMap<_, _>>();
+    let held = spelled
+        .values()
+        .map(|file| resolved(file))
+        .collect::<BTreeSet<_>>();
+
+    held.len() == spelled.len()
 }
 
 /// A unit asked about, apart from the units it is compiled after: what a question about one unit, its test run and its documentation compile, so the unit is the one asked about wherever it is read and never the last of a list.
@@ -694,7 +746,7 @@ fn sourced(
 ) -> Result<Arc<Source>, LoadError> {
     let text = match held {
         Some(text) => text.to_owned(),
-        None => fs::read_to_string(path).map_err(|error| LoadError::Read {
+        None => read_text(path).map_err(|error| LoadError::Read {
             path: path.into(),
             error,
         })?,

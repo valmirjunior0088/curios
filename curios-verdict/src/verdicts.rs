@@ -22,9 +22,9 @@ use {
     crate::{Opened, Packs, entry_address, keep, mounted_address, opened, replace, set_aside},
     curios_common::{
         Blob, Candidates, Digest, Facet, Qualifier, Source, SourceName, candidate_prefix, digest,
-        first_changed,
+        first_changed, read_file,
     },
-    curios_module::{Compiled, Overlay, PackageRoot, UnitSource},
+    curios_module::{Compiled, Overlay, PackageRoot, UnitSource, kept_apart},
     curios_package::{Cabinet, Unidentified, compiler},
     curios_pipeline::{After, Cache, Earlier, Took, complete_records},
     curios_tracing::profile,
@@ -32,7 +32,7 @@ use {
     std::{
         cell::{Cell, OnceCell, RefCell},
         collections::{BTreeMap, BTreeSet},
-        fmt, fs, io,
+        fmt, io,
         path::{Path, PathBuf},
         rc::Rc,
         sync::Arc,
@@ -866,15 +866,16 @@ fn intact(contained: &str, index: &[u8]) -> bool {
     contained == digest(index)
 }
 
-/// Whether every file in `reads` still holds the text it was recorded as — the overlay's text for a file `overlay` holds, since that is what the compilation would read, and the disk's for every other.
+/// Whether every file in `reads` still holds the text it was recorded as — the overlay's text for a file `overlay` holds, since that is what the compilation would read, and the disk's for every other — and the directories they lie in are still apart, as a compilation of them holds them ([`kept_apart`]).
 ///
 /// A file that has since vanished, changed, or become unreadable is a disagreement like any other.
 pub fn unchanged(reads: &[(PathBuf, String)], overlay: Option<&Overlay>) -> bool {
-    first_changed(reads, |path| {
-        match overlay.and_then(|overlay| overlay.get(path)) {
-            Some(text) => Some(digest(text.as_bytes())),
-            None => fs::read(path).ok().map(|bytes| digest(&bytes)),
-        }
-    })
-    .is_none()
+    kept_apart(reads.iter().map(|(path, _)| path.as_path()))
+        && first_changed(reads, |path| {
+            match overlay.and_then(|overlay| overlay.get(path)) {
+                Some(text) => Some(digest(text.as_bytes())),
+                None => read_file(path).ok().map(|bytes| digest(&bytes)),
+            }
+        })
+        .is_none()
 }

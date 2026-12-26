@@ -19,7 +19,7 @@ mod tests;
 
 use {
     crate::Cabinet,
-    curios_common::{Fingerprint, write_whole},
+    curios_common::{Fingerprint, read_text, write_whole},
     std::{
         fmt,
         fs::{self, File, Metadata},
@@ -103,7 +103,7 @@ fn identity(running: &Running, cabinet: &Cabinet) -> Result<String, Unidentified
 
     let stamp = &running.stamp;
     let record = cabinet.compiler();
-    if let Ok(recorded) = fs::read_to_string(&record)
+    if let Ok(recorded) = read_text(&record)
         && let Some((seen, digest)) = recorded.rsplit_once(' ')
         && seen == stamp
     {

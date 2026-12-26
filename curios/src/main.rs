@@ -28,7 +28,7 @@ use test_runner::*;
 use {
     curios::{CABINET, TALLIES, bindings_of, emit_exe, engine_refused},
     curios_abi::RunAs,
-    curios_common::{Code, Kind, OsError, Report, Style, rewrite_whole},
+    curios_common::{Code, Kind, OsError, Report, Style, read_file, rewrite_whole},
     curios_document::write_documentation,
     curios_module::SYNTAX,
     curios_native::{
@@ -50,7 +50,6 @@ use {
         collections::BTreeSet,
         env,
         ffi::OsString,
-        fs,
         io::{self, IsTerminal},
         iter,
         path::{Path, PathBuf},
@@ -141,7 +140,7 @@ fn described(tree: &mut Tree, probe: &Probe) {
     let read = |at| {
         let engine = curios_native::shared_engine().map_err(|stop| stop.to_string())?;
 
-        module_exports(engine, &fs::read(at).map_err(|error| error.to_string())?)
+        module_exports(engine, &read_file(at).map_err(|error| error.to_string())?)
     };
     let mut beneath = match probe.magic.then(|| read(&probe.at)) {
         None => Vec::new(),

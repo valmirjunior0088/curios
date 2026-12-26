@@ -16,14 +16,15 @@ use {
         Cabinet, EXECUTABLE, Executable, Governing, LIBRARY, Package, Products, Refused, Target,
         anything_at, module_below, module_of, order, reachable,
     },
-    curios_common::{Qualifier, Report, RootKind, STDIN_NAME, Source, SourceName, identity},
+    curios_common::{
+        Qualifier, Report, RootKind, STDIN_NAME, Source, SourceName, identity, read_text,
+    },
     curios_module::{
         LoadError, Overlay, PackageRoot, RootSource, ScopedUnit, module_entrypoint,
         open_entrypoint, overlay_entrypoint, supply_entrypoint,
     },
     curios_surface::{Entrypoint, Form, WrittenIn},
     std::{
-        fs,
         path::{Path, PathBuf},
         sync::Arc,
     },
@@ -614,7 +615,7 @@ fn loose(entry: Entry, overlay: &Overlay) -> Result<Selection, Box<Report>> {
         Entry::File(path) => {
             let text = match overlay.get(path) {
                 Some(text) => text.to_string(),
-                None => match fs::read_to_string(path) {
+                None => match read_text(path) {
                     Ok(text) => text,
                     Err(_) => return Ok(Selection::Program(Program::loose(entry, None))),
                 },

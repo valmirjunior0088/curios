@@ -6,7 +6,7 @@ use {
     curios_module::{PackageRoot, open_entrypoint},
     curios_package::{Cabinet, Governing, order},
     curios_pipeline::{Fold, Judging, Progress},
-    std::{cell::RefCell, io, path::Path},
+    std::{cell::RefCell, fs, io, path::Path},
 };
 
 /// The entry every project here compiles: it uses the dependency, so the dependency is a unit of the compilation.
