@@ -1,13 +1,13 @@
 ---
-description: Work the findings queue — the leader shows the user each finding and, on approval, lands its fix and the entry's removal in one commit, holds `main` still for each worker's landing and runs the handoff where the user asks; every crawler announces itself to the leader and takes a review task
-argument-hint: "<leader|crawler> [directions in prose — areas, entries, what to take first or leave alone]"
+description: Work the findings queue — the leader shows the user each finding and, on approval, lands its fix and the entry's removal in one commit, holds `main` still for each worker's landing and runs the handoff where the user asks; every crawler announces itself to the leader and takes a review task; `handoff` alone runs the handoff and fixes what it surfaces until it passes
+argument-hint: "<leader|crawler|handoff> [directions in prose — areas, entries, what to take first or leave alone]"
 allowed-tools: Read, Edit, Write, Grep, Glob, Monitor, Bash(rg:*), Bash(cp:*), Bash(cargo:*), Bash(git:*), Bash(df:*), Bash(mkdir:*), Bash(python3:*), Bash(systemd-run:*), WebSearch, WebFetch, AskUserQuestion, ListAgents, SendMessage
 disable-model-invocation: true
 ---
 
-Work the findings queue until the user stops it. This command starts the **leader**, as `/housekeeping leader`, or a **crawler**, as `/housekeeping crawler`. The leader holds the main checkout, which has one holder at a time, as [CLAUDE.md](../../CLAUDE.md#working-here) states, and is the one session that writes there, save a worker landing its branch; it alone asks the user about the queue. A crawler is read-only as a web crawler is: it crawls the codebase of Curios and asks the leader for whatever must be run. Each crawler is a session of its own, which the user can steer directly, whatever the leader is doing: what a crawler finds that way still goes through the leader, as everything it sends does.
+Work the findings queue until the user stops it. This command starts the **leader**, as `/housekeeping leader`, or a **crawler**, as `/housekeeping crawler`. Started as `/housekeeping handoff` it is neither, and leaves the queue alone: it performs the handoff, fixes what it surfaces and ends once it passes. The leader holds the main checkout, which has one holder at a time, as [CLAUDE.md](../../CLAUDE.md#working-here) states, and is the one session that writes there, save a worker landing its branch; it alone asks the user about the queue. A crawler is read-only as a web crawler is: it crawls the codebase of Curios and asks the leader for whatever must be run. Each crawler is a session of its own, which the user can steer directly, whatever the leader is doing: what a crawler finds that way still goes through the leader, as everything it sends does.
 
-`$ARGUMENTS` opens with the role, `leader` or `crawler`, and the rest is the user's directions in prose; without any, every area is in scope. Without the role, ask for it and start nothing. The leader reads [Part I](#part-i--the-leader), [Part III](#part-iii--review-tasks) and [Part IV](#part-iv--autonomy), a crawler [Part II](#part-ii--the-crawler) and Part III.
+`$ARGUMENTS` opens with the role, `leader`, `crawler` or `handoff`, and the rest is the user's directions in prose; without any, every area is in scope. Without the role, ask for it and start nothing. The leader reads [Part I](#part-i--the-leader), [Part III](#part-iii--review-tasks) and [Part IV](#part-iv--autonomy), a crawler [Part II](#part-ii--the-crawler) and Part III, and a handoff session [Part V](#part-v--the-handoff-session) and [The handoff](#the-handoff).
 
 **Read first:** [the findings rule](../rules/findings.md), what a finding is and how an entry is kept; [Pending work is owned by its specification](../../documentation/design/pending-work-is-owned-by-its-specification.md), what an entry and a specification hold; and [CLAUDE.md](../../CLAUDE.md), how to probe, build, check and commit. This file restates none of them. [The charters](../../documentation/roadmap/soundness/000-charters.md) are [`/hunt-false`](hunt-false.md)'s queue and a specification's stages are [`/tackle-spec`](tackle-spec.md)'s: neither is worked here.
 
@@ -100,7 +100,7 @@ A fix is a commit of its own, never folded into what landed, which other branche
 
 ### The handoff
 
-The handoff is the whole check of the tree, which the leader runs in the main checkout where the user asks for it. Why it holds these steps and no others is [Every handoff step catches what no other step does](../../documentation/design/every-handoff-step-catches-what-no-other-step-does.md); what the steps are, and what each runs after, is the task files', `xtask/tasks.toml` and `xtask/tasks/`, and `cargo xtask <subject> --help` prints a subject's.
+The handoff is the whole check of the tree, run in the main checkout where the user asks for it: by the leader, or by a session started for it alone, as [Part V](#part-v--the-handoff-session) says. Why it holds these steps and no others is [Every handoff step catches what no other step does](../../documentation/design/every-handoff-step-catches-what-no-other-step-does.md); what the steps are, and what each runs after, is the task files', `xtask/tasks.toml` and `xtask/tasks/`, and `cargo xtask <subject> --help` prints a subject's.
 
 #### What it runs
 
@@ -288,3 +288,24 @@ A question never stops the session, only its own finding. And an empty queue nev
 ### When they return
 
 Report first, in this order: anything that went wrong; what landed on `main`; the questions that could not wait; the branches, a line each. Then ask, one at a time: those questions first, then each branch in the four parts, with its evidence and what the second reader said. An approved branch is rebased onto `main`, its checks run again, and lands by fast-forward. A declined one is deleted, and its reason written into its entry.
+
+## Part V — The handoff session
+
+`/housekeeping handoff` performs [the handoff](#the-handoff), fixes what it surfaces, and ends once it has passed. It is neither a leader nor a crawler: it works no finding, tasks no crawler, clears no landing and starts nothing else. The command is the user's word to commit on `main` what a failing step needs, and nothing more: no push, no tag, no release.
+
+### Alone in the main checkout
+
+It holds the main checkout as a leader does, and shares it with nobody. Where `.claude/leader` or `.claude/gatherer` names another session that `ListAgents` still lists, say which one and stop: it does not ask for the checkout, and it does not wait for it. Otherwise write this session's name, as `ListAgents` gives it, and a newline to `.claude/leader`, where every other session looks for the holder.
+
+What another session sends the holder is answered in a line and taken no further: a worker that asks to land is told to wait for the handoff to end, and to land then as where there is no leader; a finding stays its sender's to file; a crawler is told that there is no leader.
+
+Changes that stand uncommitted are the user's. Where `git status --short` prints any, name the files and stop, since the handoff needs a clean tree and they are not this session's to commit, stash or discard.
+
+### Until it passes
+
+1. **Run it** as [How it runs](#how-it-runs) says.
+2. **Fix each step that fails** as [When a check fails](#when-a-check-fails) says, without asking for each fix, and run again what that section says is run again.
+3. **It has passed** when every step has passed over the history as it then stands. A step that passed before a fix still counts where the fix changed nothing that step reads, and is run again where it did.
+4. **Nothing is forced to pass.** What the evidence does not settle, where [When a check fails](#when-a-check-fails) stops, is left as it is while every other step goes on to its end, and the handoff has then not passed.
+5. **What fails no step is not fixed.** It is a finding, filed as [the findings rule](../rules/findings.md) says once the last step has ended.
+6. **End** by writing `.claude/leader` empty, telling each worker that asked to land that `main` is free, and giving the user [the report](#its-report), which opens with whether the handoff passed and names each commit made.
