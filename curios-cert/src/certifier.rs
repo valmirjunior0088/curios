@@ -72,7 +72,7 @@ use witness::*;
 mod test_support;
 
 use {
-    crate::Filed,
+    crate::{Beside, Filed},
     curios_analysis::{
         Classification, DeclaredPart, Driver, Erased, Judge, MemberLabel, entails, retyped,
     },
@@ -1068,6 +1068,24 @@ impl<'s> Certifier<'s> {
     pub(crate) fn applications(&self, name: &Global) -> Option<Applications> {
         self.reads.signature(name);
         self.globals.applications(name).cloned()
+    }
+
+    /// What a signature read of `name` reads beside its terms, `totality` being its verdict: what this walk, its baseline or the walk over its unit filed. No read, since a digest of what was read asks it and no judgment does.
+    pub(crate) fn beside(&self, name: &Global, totality: Totality) -> Beside<'_> {
+        (
+            totality,
+            self.globals.filed_polarities(name),
+            self.globals.filed_variances(name),
+            self.globals.applications(name),
+        )
+    }
+
+    /// The polarity and the variance vector filed for the registry entry `name`, for a record: no read, as [`Certifier::beside`] is none.
+    pub(crate) fn vectors(&self, name: &Global) -> Option<(Vec<Polarity>, Vec<Variance>)> {
+        let polarities = self.globals.filed_polarities(name)?;
+        let variances = self.globals.filed_variances(name)?;
+
+        Some((polarities.to_vec(), variances.to_vec()))
     }
 
     /// A read of the verdict on `name`: a read of its signature, whose digest holds the verdict. One is asked of every name an item or the entry mentions outside itself, before it is judged ([`Totals::outside`](crate::Totals::outside)), the one read of a name in an arm no reduction takes, which no rule types; and of every name a proof reaches as it reduces ([`Totals::partial`](crate::Totals::partial)), the one read of a name the item does not mention and nothing unfolds.

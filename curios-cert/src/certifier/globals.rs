@@ -434,8 +434,7 @@ impl<'s> Environment<'s> {
         }
 
         let adopted = self
-            .baseline
-            .filter(|_| self.adopted.contains(name) || self.passed(name))
+            .passed_baseline(name)
             .and_then(|baseline| baseline.held(name));
 
         adopted.or_else(|| self.scope.and_then(|scope| scope.held(name)))
@@ -549,6 +548,13 @@ impl<'s> Environment<'s> {
 
     /// How two instances of the family `name` compare in its `index`th universe parameter, by the vector this walk filed for it or the record of its unit files: [`Variance::Invariant`] where neither holds one, and past the end of one, which is the equality every level was compared at before a vector existed.
     pub fn variance(&self, name: &Global, index: usize) -> Variance {
+        self.filed_variances(name)
+            .and_then(|vector| vector.get(index).copied())
+            .unwrap_or(Variance::Invariant)
+    }
+
+    /// The variance vector filed for the family `name`, where a walk filed one.
+    pub fn filed_variances(&self, name: &Global) -> Option<&[Variance]> {
         self.variances
             .get(name)
             .map(Vec::as_slice)
@@ -557,8 +563,6 @@ impl<'s> Environment<'s> {
                     .and_then(|baseline| baseline.variances(name))
             })
             .or_else(|| self.scope.and_then(|scope| scope.variances(name)))
-            .and_then(|vector| vector.get(index).copied())
-            .unwrap_or(Variance::Invariant)
     }
 
     /// File how the definition `name` applies its parameters: what the walk in progress concluded of it, or took, read from then on by every judgment that hands it a callback.
@@ -605,7 +609,7 @@ impl<'s> Environment<'s> {
     }
 
     /// The polarity vector filed for the family `name`, where a walk filed one.
-    fn filed_polarities(&self, name: &Global) -> Option<&[Polarity]> {
+    pub fn filed_polarities(&self, name: &Global) -> Option<&[Polarity]> {
         self.vectors
             .get(name)
             .map(Vec::as_slice)
@@ -616,9 +620,10 @@ impl<'s> Environment<'s> {
             .or_else(|| self.scope.and_then(|scope| scope.polarities(name)))
     }
 
-    /// The baseline, where `name` is a declaration the walk does not visit and has passed: whose registry entry and filed vectors are read from there on, as they stand where a walk adopts the declaration.
+    /// The baseline, where `name` is a declaration whose verdict the walk adopted, or one it does not visit and has passed: what it holds and what its record files are read from there on.
     fn passed_baseline(&self, name: &Global) -> Option<Filed<'s>> {
-        self.baseline.filter(|_| self.passed(name))
+        self.baseline
+            .filter(|_| self.adopted.contains(name) || self.passed(name))
     }
 
     /// An `induct` registry entry, as data. See the module documentation on why a typing rule wants the checked handle instead.

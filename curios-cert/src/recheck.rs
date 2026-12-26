@@ -109,10 +109,9 @@ use {
     curios_core::{
         Abroad, Applications, Bound, Build, Cases, Certification, Certified, Changes, Concluded,
         Definition, Definitions, Enter, Entrypoint, Field, Global, Hearing, HeldReads, InductDecl,
-        Item, ItemRun, Level, Made, Match, MetavarId, Notation, Places, Polarity, Probe, Program,
-        Proj, ReadRecord, ReadTable, Reads, Sharing, StructDecl, Subterm, Term, Totality, Variance,
-        Visited, free_locals_of, open_positions_of, open_quality, rewrite_universe_levels,
-        universe_metas,
+        Item, ItemRun, Level, Made, Match, MetavarId, Notation, Places, Probe, Program, Proj,
+        ReadRecord, ReadTable, Reads, Sharing, StructDecl, Subterm, Term, Variance, Visited,
+        free_locals_of, open_positions_of, open_quality, rewrite_universe_levels, universe_metas,
     },
     curios_tracing::profile,
     std::{
@@ -1175,15 +1174,8 @@ pub fn verdicts_visiting<'s>(
     certifier.take_reads();
     // The definitions not known to terminate, as the walk comes to know them: the environment's, then each item's as it is judged.
     let mut totals = Totals::seeded(globals);
-    // The vector the walk filed for each registry entry it accepted.
-    let mut polarities: BTreeMap<Global, Vec<Polarity>> = BTreeMap::new();
-    let mut variances: BTreeMap<Global, Vec<Variance>> = BTreeMap::new();
-    // How each definition the walk settled applies its parameters, where it applies one every use of which is seen.
-    let mut applications: BTreeMap<Global, Applications> = BTreeMap::new();
     // The records the walk took a verdict from, of a cabinet, by the name each was filed under.
     let mut taken = BTreeMap::<Global, HeldReads>::new();
-    // The names of the declarations the walk has settled, judged or adopted: what a record a cabinet holds may be held to.
-    let mut settled = BTreeSet::<Global>::new();
     // Where the module holds each name, for the digest of a part of it: asked for by a verdict taken or told of, and by nothing else.
     let own_places = OnceCell::new();
     let places = || match over {
@@ -1223,11 +1215,7 @@ pub fn verdicts_visiting<'s>(
                     stated: &stated,
                     places: places(),
                     baseline: over.map(|over| over.baseline),
-                    settled: &settled,
                     totals: &totals,
-                    polarities: &polarities,
-                    variances: &variances,
-                    applications: &applications,
                     parts: &parts,
                 };
                 telling.tell(globals, certifier, &now, &certified, &taken);
@@ -1270,29 +1258,15 @@ pub fn verdicts_visiting<'s>(
                     || read_stands(globals, adopting.baseline(), &abroad, name, body)
             })
         {
-            let adopted = adopt(certifier, adopting.baseline(), item, &totalities);
-            verdicts.extend(adopted.refusals);
-            for (name, totality) in adopted.totalities {
+            verdicts.extend(adopt(certifier, item));
+            for (name, totality) in item.declared_names().into_iter().zip(totalities) {
                 totals.adopt(name, totality);
-            }
-            for (name, vector) in adopted.vectors {
-                polarities.insert(name, vector);
-            }
-            for (name, vector) in adopted.variances {
-                variances.insert(name, vector);
-            }
-            for name in item.declared_names() {
-                if let Some(applied) = adopting.baseline().applications(&name) {
-                    certifier.file_applications(&name, applied.clone());
-                    applications.insert(name, applied.clone());
-                }
             }
             adopting.adopted(item);
             // Its families stand as the baseline's walk stated them, as the item does.
             for (name, declaration) in carried(&stated.items[place]).0 {
                 certifier.restate_induct(&name, &declaration);
             }
-            settled.extend(item.declared_names());
             continue;
         }
 
@@ -1304,11 +1278,7 @@ pub fn verdicts_visiting<'s>(
                     stated: &stated,
                     places: places(),
                     baseline: over.map(|over| over.baseline),
-                    settled: &settled,
                     totals: &totals,
-                    polarities: &polarities,
-                    variances: &variances,
-                    applications: &applications,
                     parts: &parts,
                 };
                 stored(alongside.records, globals, certifier, &now, place, item)
@@ -1320,13 +1290,10 @@ pub fn verdicts_visiting<'s>(
                 totals.adopt(name, made.totality);
                 if !made.applications.states_nothing() {
                     certifier.file_applications(&name, made.applications.clone());
-                    applications.insert(name, made.applications.clone());
                 }
                 if let Some((vector, variance)) = made.vectors.clone() {
-                    certifier.file_polarities(&name, vector.clone());
-                    certifier.file_variances(&name, variance.clone());
-                    polarities.insert(name, vector);
-                    variances.insert(name, variance);
+                    certifier.file_polarities(&name, vector);
+                    certifier.file_variances(&name, variance);
                 }
                 match over {
                     Some(_) => {
@@ -1348,15 +1315,9 @@ pub fn verdicts_visiting<'s>(
             }
             if let Some(adopting) = &mut adopting {
                 adopting.judged((&stated, places()), item, |name| {
-                    (
-                        totals.totality(certifier, name),
-                        polarities.get(name).map(Vec::as_slice),
-                        variances.get(name).map(Vec::as_slice),
-                        applications.get(name),
-                    )
+                    certifier.beside(name, totals.totality(certifier, name))
                 });
             }
-            settled.extend(item.declared_names());
             continue;
         }
 
@@ -1397,7 +1358,6 @@ pub fn verdicts_visiting<'s>(
                     },
                 );
             }
-            settled.extend(own);
             continue;
         };
 
@@ -1429,7 +1389,6 @@ pub fn verdicts_visiting<'s>(
                             match definition_applications(certifier, &definition.body).probed() {
                                 Ok(Some(Some(applied))) => {
                                     certifier.file_applications(&definition.name, applied.clone());
-                                    applications.insert(definition.name, applied.clone());
                                     applied
                                 }
                                 Ok(Some(None) | None) => Applications::default(),
@@ -1508,7 +1467,6 @@ pub fn verdicts_visiting<'s>(
                             for ((name, _), applied) in members.iter().zip(&applied) {
                                 if !applied.states_nothing() {
                                     certifier.file_applications(name, applied.clone());
-                                    applications.insert(*name, applied.clone());
                                 }
                             }
                             (proofs, applied, unfounded)
@@ -1573,14 +1531,7 @@ pub fn verdicts_visiting<'s>(
 
         // The registry entries the item holds, accepted with it: an item follows every name its entries' telescopes mention, so each is defined by now.
         let (carried_inducts, carried_structs) = carried(item);
-        let accepted = accept(
-            certifier,
-            &carried_inducts,
-            &carried_structs,
-            &mut verdicts,
-            &mut polarities,
-            &mut variances,
-        );
+        let accepted = accept(certifier, &carried_inducts, &carried_structs, &mut verdicts);
 
         // A family's constructors are names the item declares beside its definitions, each defined as its family's entry makes it, once the entry it is made of is accepted: nothing judges one apart from that entry.
         let constructors = item.constructors();
@@ -1645,15 +1596,9 @@ pub fn verdicts_visiting<'s>(
         put(&mut stated, place, item.clone());
         if let Some(adopting) = &mut adopting {
             adopting.judged((&stated, places()), item, |name| {
-                (
-                    totals.totality(certifier, name),
-                    polarities.get(name).map(Vec::as_slice),
-                    variances.get(name).map(Vec::as_slice),
-                    applications.get(name),
-                )
+                certifier.beside(name, totals.totality(certifier, name))
             });
         }
-        settled.extend(item.declared_names());
     }
     // Past every item: the entry reads them all, and declares none of them.
     certifier.at(usize::MAX);
@@ -1703,14 +1648,13 @@ pub fn verdicts_visiting<'s>(
 
     let certification = match over.zip(changed) {
         Some((over, changed)) => revised(
+            certifier,
             globals,
             over.baseline,
             &changed,
             Judged {
                 certified: &certified,
                 taken: &taken,
-                polarities: &polarities,
-                variances: &variances,
             },
         ),
         // A walk over no baseline visits every item and takes no cabinet's record, so it judged every name its module declares.
@@ -1734,6 +1678,11 @@ pub fn verdicts_visiting<'s>(
             }
 
             // The record of what this walk concluded: every judged definition's totality, from the set each was classified into, with what its judgment read, and every accepted entry's polarity vector — so a later walk reading it needs nothing of this one's.
+            let (polarities, variances) = certified
+                .keys()
+                .filter_map(|name| Some((*name, certifier.vectors(name)?)))
+                .map(|(name, (polarities, variances))| ((name, polarities), (name, variances)))
+                .unzip::<_, _, Vec<_>, Vec<_>>();
             Certification::of(certified, polarities, variances, read_abroad)
         }
     };
@@ -1747,13 +1696,11 @@ pub fn verdicts_visiting<'s>(
     }
 }
 
-/// What a walk over a baseline concluded of the declarations it judged: the record it built of each, the record of a cabinet it took for each it took a verdict from, and the vectors of the entries it accepted.
+/// What a walk over a baseline concluded of the declarations it judged: the record it built of each, and the record of a cabinet it took for each it took a verdict from.
 struct Judged<'w> {
     certified: &'w BTreeMap<Global, Certified>,
     /// The records of a cabinet the walk took verdicts from, which are filed as they were taken.
     taken: &'w BTreeMap<Global, HeldReads>,
-    polarities: &'w BTreeMap<Global, Vec<Polarity>>,
-    variances: &'w BTreeMap<Global, Vec<Variance>>,
 }
 
 impl Judged<'_> {
@@ -1773,6 +1720,7 @@ impl Judged<'_> {
 ///
 /// **What was read of other units, kept by its changes.** The baseline's record holds a digest of each part its walk read of a declaration of another unit, and what reads each changed only where a declaration was judged or dropped: a part a judged declaration reads is recorded, digested again where nothing was recorded of it or the unit declaring it moved; a part a declaration judged or dropped read, which no declaration reads now, is taken out. A part an adopted or unvisited declaration reads of a unit that moved digests to what it did, or the declaration would have been judged, so its record stands.
 fn revised(
+    certifier: &Certifier,
     globals: &Globals,
     baseline: Filed<'_>,
     changed: &Changed,
@@ -1786,12 +1734,7 @@ fn revised(
         revision.adopted(*name, Rc::clone(record));
     }
     for (name, _) in judged.reads() {
-        let vectors = judged
-            .polarities
-            .get(name)
-            .zip(judged.variances.get(name))
-            .map(|(polarities, variances)| (polarities.clone(), variances.clone()));
-        revision.vectors(*name, vectors);
+        revision.vectors(*name, certifier.vectors(name));
     }
     for name in &changed.lost {
         revision.dropped(name);
@@ -2030,7 +1973,7 @@ fn read_stands(
     stands
 }
 
-/// What a walk has settled where it asks whether a record a cabinet holds stands: its module, where the module holds each name, the baseline beneath it, the names settled so far, and the verdicts and vectors it holds of them.
+/// What a walk has settled where it asks whether a record a cabinet holds stands: its module, where the module holds each name, the baseline beneath it, and the verdicts settled so far.
 struct Settled<'w> {
     /// The module as it arrived, whose items a cabinet files its records by.
     definitions: &'w Definitions,
@@ -2038,11 +1981,7 @@ struct Settled<'w> {
     stated: &'w Definitions,
     places: &'w Places,
     baseline: Option<Filed<'w>>,
-    settled: &'w BTreeSet<Global>,
     totals: &'w Totals<'w>,
-    polarities: &'w BTreeMap<Global, Vec<Polarity>>,
-    variances: &'w BTreeMap<Global, Vec<Variance>>,
-    applications: &'w BTreeMap<Global, Applications>,
     /// What each part digests as, by the declaration's name and whether it is the body, once it was asked.
     parts: &'w RefCell<HashMap<(Global, bool), Digested>>,
 }
@@ -2077,17 +2016,8 @@ impl Settled<'_> {
         body: bool,
     ) -> Option<Digested> {
         if self.places.place(read).is_some() {
-            let verdict = match (self.settled.contains(read), self.baseline) {
-                (true, _) => (
-                    self.totals.totality(certifier, read),
-                    self.polarities.get(read).map(Vec::as_slice),
-                    self.variances.get(read).map(Vec::as_slice),
-                    self.applications.get(read),
-                ),
-                (false, Some(baseline)) if certifier.passed(read) => baseline.beside(read),
-                (false, _) => return None,
-            };
-            return held_digest(self.stated, self.places, read, verdict, body)
+            let beside = certifier.beside(read, self.totals.verdict(certifier, read)?);
+            return held_digest(self.stated, self.places, read, beside, body)
                 .ok()
                 .and_then(|digest| part_bytes(digest.as_deref()))
                 .map(Some);
@@ -2352,20 +2282,18 @@ fn completed(
                 ),
                 (None, None) => return None,
             };
+            let totality = now.totals.totality(certifier, &name);
+            let (.., applications) = certifier.beside(&name, totality);
             let record = ReadRecord::new(reads.clone());
             record.complete(Some(Concluded {
                 input,
                 signatures: digests(&reads.signatures, false)?,
                 bodies: digests(&reads.bodies, true)?,
-                totality: now.totals.totality(certifier, &name),
+                totality,
                 // Filed only of a name that applies something.
-                applications: now.applications.get(&name).cloned().unwrap_or_default(),
+                applications: applications.cloned().unwrap_or_default(),
                 withdrew,
-                vectors: now
-                    .polarities
-                    .get(&name)
-                    .zip(now.variances.get(&name))
-                    .map(|(polarities, variances)| (polarities.clone(), variances.clone())),
+                vectors: certifier.vectors(&name),
             }));
 
             Some((name, Rc::new(record)))
@@ -2482,59 +2410,18 @@ fn put(definitions: &mut Definitions, place: usize, item: Item) {
     }
 }
 
-/// What adopting one item's verdict files: the refusals met on the way, each name's verdict as the baseline's record holds it, and the polarity vector of each registry entry the item declares.
-struct Adopted {
-    refusals: Vec<Refusal>,
-    totalities: Vec<(Global, Totality)>,
-    vectors: Vec<(Global, Vec<Polarity>)>,
-    variances: Vec<(Global, Vec<Variance>)>,
-}
-
-/// Take the baseline's verdict on `item`: each of its names stands as the walk leaves an item it does not judge, at its type with its real body, read where the baseline holds it; its registry entries' polarity vectors are filed in the environment; and what the baseline's record holds for it is handed back.
-///
-/// `totalities` is the baseline's verdict on each name `item` declares, in the order it declares them ([`Adopting::adopts`]).
-fn adopt(
-    certifier: &mut Certifier,
-    baseline: Filed<'_>,
-    item: &Item,
-    totalities: &[Totality],
-) -> Adopted {
+/// Take the baseline's verdict on `item`: each of its names stands as the walk leaves an item it does not judge, at its type with its real body, and is read, with all its record files of it, where the baseline holds it ([`Certifier::adopt`]). What taking a name refuses is handed back. A registry entry whose vectors the record lacked would be read by the strictest of each, `Mixed` and `Invariant`, which refuses more and accepts nothing; an accepted walk files both.
+fn adopt(certifier: &mut Certifier, item: &Item) -> Vec<Refusal> {
     let names = item.declared_names();
-    let mut adopted = Adopted {
-        refusals: names
-            .iter()
-            .filter_map(|name| certifier.adopt(name).err())
-            .map(|error| Refusal {
-                name: names.first().copied(),
-                error,
-            })
-            .collect(),
-        totalities: Vec::new(),
-        vectors: Vec::new(),
-        variances: Vec::new(),
-    };
 
-    for (name, totality) in names.into_iter().zip(totalities) {
-        adopted.totalities.push((name, *totality));
-        if item.nominal(&name).is_some() {
-            let vector = baseline
-                .certification
-                .polarities(&name)
-                .expect("an adopted declaration's registry entries were filed vectors")
-                .to_vec();
-            certifier.file_polarities(&name, vector.clone());
-            adopted.vectors.push((name, vector));
-            let vector = baseline
-                .certification
-                .variances(&name)
-                .expect("an adopted declaration's registry entries were filed vectors")
-                .to_vec();
-            certifier.file_variances(&name, vector.clone());
-            adopted.variances.push((name, vector));
-        }
-    }
-
-    adopted
+    names
+        .iter()
+        .filter_map(|name| certifier.adopt(name).err())
+        .map(|error| Refusal {
+            name: names.first().copied(),
+            error,
+        })
+        .collect()
 }
 
 /// The registry entries `item` holds, as the two maps a set of declarations is accepted as: a family's, and a record's, a structure's or the one a concept's witnesses are values of.
@@ -2582,9 +2469,9 @@ fn positivity_refusal(refusal: PositivityRefusal<Error>) -> Refusal {
 ///
 /// **Over these entries alone.** A group's formers are one item, so the families that mention one another arrive together; every other family the telescopes mention belongs to a declaration judged before this one — the item follows what its entries reach — or to a unit in scope, and answers from what the certifier holds of it: the vectors it filed for strict positivity and for variance.
 ///
-/// **Strict positivity** is recomputed here and filed, in the environment for the declarations judged after this one and in `polarities` for the walk's record; the vector an entry carries is elaboration's and is read by nothing. An entry the analysis refuses is filed no vector, and answers `Mixed` from then on.
+/// **Strict positivity** is recomputed here and filed in the environment, for the declarations judged after this one and for the walk's record; the vector an entry carries is elaboration's and is read by nothing. An entry the analysis refuses is filed no vector, and answers `Mixed` from then on.
 ///
-/// **Variance** is computed here and filed, as strict positivity is: in the environment, where every comparison of two instances judged after this one reads it, and in `variances` for the walk's record. The vector an entry carries is elaboration's, which the elaborator of a later unit compares by, so an irrelevance it claims past the computed one refuses the entry, and a carried invariance the walk would have granted is denied nothing. A walk the budget cut short files nothing and is reported as the budget's. A family of a unit in scope answers from the vector its unit's record files.
+/// **Variance** is computed here and filed as strict positivity is, where every comparison of two instances judged after this one reads it. The vector an entry carries is elaboration's, which the elaborator of a later unit compares by, so an irrelevance it claims past the computed one refuses the entry, and a carried invariance the walk would have granted is denied nothing. A walk the budget cut short files nothing and is reported as the budget's. A family of a unit in scope answers from the vector its unit's record files.
 ///
 /// **Sizing** — a literal result sort, sized constructors, each index target typed against the arity — is the clause the item's typing cannot supply, because it computes each signature's sort and compares it to nothing.
 ///
@@ -2594,8 +2481,6 @@ fn accept(
     inducts: &BTreeMap<Global, InductDecl>,
     structs: &BTreeMap<Global, StructDecl>,
     verdicts: &mut Vec<Refusal>,
-    polarities: &mut BTreeMap<Global, Vec<Polarity>>,
-    variances: &mut BTreeMap<Global, Vec<Variance>>,
 ) -> Reads {
     if inducts.is_empty() && structs.is_empty() {
         return Reads::default();
@@ -2605,8 +2490,7 @@ fn accept(
     match positivity_vectors(certifier, Declarations::of(inducts, structs)) {
         Ok(vectors) => {
             for (name, vector) in vectors {
-                certifier.file_polarities(&name, vector.clone());
-                polarities.insert(name, vector);
+                certifier.file_polarities(&name, vector);
             }
         }
         Err(refusal) => {
@@ -2651,8 +2535,7 @@ fn accept(
                 }
             }
             for (name, vector) in recomputed.vectors {
-                certifier.file_variances(&name, vector.clone());
-                variances.insert(name, vector);
+                certifier.file_variances(&name, vector);
             }
         }
     }

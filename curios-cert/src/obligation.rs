@@ -60,7 +60,7 @@ impl<'g> Totals<'g> {
     }
 
     /// The verdict on `name`, as far as the walk has come: its own, the baseline's record where `certifier` reads `name` as a declaration it does not visit, or the record of the unit in scope that holds it. `None` where none of them answers for it.
-    fn verdict(&self, certifier: &Certifier, name: &Global) -> Option<Totality> {
+    pub fn verdict(&self, certifier: &Certifier, name: &Global) -> Option<Totality> {
         self.settled
             .get(name)
             .copied()
