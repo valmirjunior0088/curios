@@ -195,7 +195,7 @@ const READING_PROGRAM: &str = r#"
 fn the_start_of_a_key_is_waited_on_by_whichever_read_finds_it() {
     const ESCAPED: &[u8] = b"\x1b[?2026;2$y\x1b[?62c\x1b";
     const KEYBOARD: &[u8] = b"\x1b[?1u\x1b[?62c";
-    let cases: [(&[u8], Chunks, Chunks, &str); 6] = [
+    let cases: [(&[u8], Chunks, Chunks, &str); 8] = [
         (
             SYNCHRONIZED,
             &[b"\x1b", b"a\x1b"],
@@ -217,6 +217,18 @@ fn the_start_of_a_key_is_waited_on_by_whichever_read_finds_it() {
             "reads key up closed",
         ),
         (KEYBOARD, &[b"\x1b", b"[A"], &[], "reads up closed"),
+        (
+            SYNCHRONIZED,
+            &[b"\x1b["],
+            &[b"b"],
+            "reads escape,key key closed",
+        ),
+        (
+            SYNCHRONIZED,
+            &[b"\x1bO"],
+            &[b"b"],
+            "reads escape,key key closed",
+        ),
     ];
     for (opening, before, after, expected) in cases {
         let chunks = [opening]
@@ -268,10 +280,10 @@ const DROPPING_PROGRAM: &str = r#"
     program()
     "#;
 
-// A read dropped where it waits has lost nothing, and the wait for the rest of a key is the key's and not the read's. In order: an input decoded before the drop is the next read's, and the arrow cut behind it is one arrow; an Escape is told thirty milliseconds after it was found, though no read waits that long; an arrow whose rest arrived while the program was at work is read whole, with nothing left of its wait; and a character cut between its bytes is never taken for a key. Each group of chunks stands behind a pause, and an empty group makes the pause two deadlines long.
+// A read dropped where it waits has lost nothing, and the wait for the rest of a key is the key's and not the read's. In order: an input decoded before the drop is the next read's, and the arrow cut behind it is one arrow; an Escape is told thirty milliseconds after it was found, though no read waits that long; an arrow whose rest arrived while the program was at work is read whole, with nothing left of its wait; a character cut between its bytes is never taken for a key; and a sequence cut past its second byte waits for its rest however long that takes. Each group of chunks stands behind a pause, and an empty group makes the pause two deadlines long.
 #[test]
 fn a_dropped_read_loses_nothing_and_starts_no_wait_again() {
-    let cases: [(&[Chunks], &str, &str); 4] = [
+    let cases: [(&[Chunks], &str, &str); 5] = [
         (
             &[&[SYNCHRONIZED, b"a\x1b"], &[b"[A"]],
             "0",
@@ -291,6 +303,11 @@ fn a_dropped_read_loses_nothing_and_starts_no_wait_again() {
             &[&[SYNCHRONIZED, b"\xc3"], &[], &[b"\xa9"]],
             "0",
             "reads dropped dropped key closed",
+        ),
+        (
+            &[&[SYNCHRONIZED, b"\x1b[1"], &[], &[b";5A"]],
+            "0",
+            "reads dropped dropped up closed",
         ),
     ];
     for (groups, work, expected) in cases {

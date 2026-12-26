@@ -189,7 +189,7 @@ pub let draw(@w: Nat, @h: Nat, s: Session, v: View/Sized(w, h)) -> Try(Io/Error,
         Try/raise(why)
     end;
 
---- The next burst of input, waiting until one arrives; `none` once the terminal's input has ended. What arrived where the session opened is the first burst. A read that fails is raised, the one a burst opens with and the one it waits on for the rest of a key alike. Where the terminal speaks the kitty keyboard protocol its Escape key is a sequence of its own, so bytes held are always the start of one and wait for the next. Elsewhere a lone Escape is the key once nothing more comes: the start of a key is given thirty milliseconds for its rest from when a read first finds it held, however many reads are dropped in that time, and an input already decoded is withheld for one such wait and no more. The reads of a session come one after another: two that wait at once would divide one terminal's bytes between them.
+--- The next burst of input, waiting until one arrives; `none` once the terminal's input has ended. What arrived where the session opened is the first burst. A read that fails is raised, the one a burst opens with and the one it waits on for the rest of a key alike. Where the terminal speaks the kitty keyboard protocol its Escape key is a sequence of its own, so bytes held are always the start of one and wait for the next. Elsewhere a lone Escape is the key once nothing more comes: an Escape, alone or with the `[` or the `O` after it, is given thirty milliseconds for its rest from when a read first finds it held, however many reads are dropped in that time, and an input already decoded is withheld for one such wait and no more. More of a sequence than that is no key by itself, and waits for its next byte. The reads of a session come one after another: two that wait at once would divide one terminal's bytes between them.
 pub let read(s: Session) -> Try(Io/Error, Option(List(Input))) =>
     let next: Io(
         Result(Reader/Stop(Bool, {}), {inputs: List(Input), replies: List(Reply), rest: Bytes})) =
@@ -227,7 +227,7 @@ pub let read(s: Session) -> Try(Io/Error, Option(List(Input))) =>
     | [] =>
         -- What is held already is looked at before anything is waited for without a deadline, whatever left it: an earlier read, one that was dropped, or the session's opening.
         let held = Reader/held(s.input)!;
-        match begun(s.support, held)
+        match may_be_whole(s.support, held)
         | true => settled()
         | false =>
             let got = next!;
@@ -240,7 +240,7 @@ pub let read(s: Session) -> Try(Io/Error, Option(List(Input))) =>
             | success(now) =>
                 -- Kept before the wait for the rest of a key, so a read dropped in that wait has lost none of it. An arrival that completes nothing is no burst, and the read goes on.
                 let () = keep(s, now.inputs)!;
-                match begun(s.support, now.rest)
+                match may_be_whole(s.support, now.rest)
                 | true => settled()
                 | false => read(s)
                 end
@@ -257,12 +257,11 @@ let keep(s: Session, inputs: List(Input)) -> Io({}) =>
     Box/update(s.kept, (kept: Kept) =>
         Kept { ..kept, pending = [..kept.pending, ..inputs], since = Option/none() });
 
--- Whether `held` is the start of a key that a wait tells from the key itself: it begins with an Escape, and the terminal's Escape key is no sequence of its own. A character cut between its bytes is no key by itself, and waits for the rest.
-let begun(support: Support, held: Bytes) -> Bool =>
+-- Whether `held` may be a whole key already, which only a wait tells: an Escape, or one with the `[` or the `O` that is a key with Alt, where the terminal's Escape key is no sequence of its own. More of a sequence is no key by itself, nor is a character cut between its bytes, and each waits for its next byte.
+let may_be_whole(support: Support, held: Bytes) -> Bool =>
     match held
-    | 0x[] => false
-    | 0x[head, .._] =>
-        match head | 0x1B => Bool/not(support.keyboard) | _ => false end
+    | 0x[0x1B] | 0x[0x1B, _] => Bool/not(support.keyboard)
+    | _ => false
     end;
 
 -- What is left of the wait for the rest of the key held: thirty milliseconds from when a read first found its start, which is now where none had; nothing or less once they have passed.
