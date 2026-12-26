@@ -58,6 +58,7 @@ pub fn collect_project(root: &Path, now: SystemTime) {
                 .flat_map(addresses)
                 .chain(payloads.iter().cloned())
                 .map(|address| cabinet.object(&compiler, &address)),
+            cabinet.objects_beside(&compiler),
             now,
         );
         // An executable's object holds a payload for each target, and nothing a target does not name.
@@ -72,11 +73,13 @@ pub fn collect_project(root: &Path, now: SystemTime) {
     keep_nested(
         &families.sources,
         reach.trees.iter().map(|tree| cabinet.source(tree)),
+        [],
         now,
     );
     keep_nested(
         &families.foreign,
         reach.modules.iter().map(|module| cabinet.foreign(module)),
+        [],
         now,
     );
 }
@@ -112,8 +115,13 @@ fn payloads(package: &Reached) -> Vec<String> {
         .collect()
 }
 
-/// Take away every entry of the family at `family` but `kept`, each two levels down, under its hash scheme's directory or its compiler's, and every such directory holding none of them, a staging only once it is [`STALE`](crate::STALE) at `now`.
-fn keep_nested(family: &Path, kept: impl IntoIterator<Item = PathBuf>, now: SystemTime) {
+/// Take away every entry of the family at `family` but `kept`, each two levels down, under its hash scheme's directory or its compiler's, and every such directory holding none of them and not of `whole`, which are left as they stand, a staging only once it is [`STALE`](crate::STALE) at `now`.
+fn keep_nested(
+    family: &Path,
+    kept: impl IntoIterator<Item = PathBuf>,
+    whole: impl IntoIterator<Item = PathBuf>,
+    now: SystemTime,
+) {
     let kept = kept.into_iter().collect::<BTreeSet<_>>();
     let holding = kept
         .iter()
@@ -121,7 +129,7 @@ fn keep_nested(family: &Path, kept: impl IntoIterator<Item = PathBuf>, now: Syst
         .map(Path::to_path_buf)
         .collect::<BTreeSet<_>>();
 
-    keep(family, holding.iter().cloned(), now);
+    keep(family, holding.iter().cloned().chain(whole), now);
     for directory in &holding {
         keep(
             directory,

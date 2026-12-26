@@ -165,7 +165,7 @@ impl Verdicts {
             Ok(record) => record,
             Err(why) => return unserialized(why),
         };
-        let filed = replace(&path, &record, bytes);
+        let filed = replace(&path, &record, bytes).map_err(|error| self.unfiled(error));
 
         // What an interrupted filing left staged in the executable's object, swept by the filing that lands a payload there: each is a whole executable, and no other process renames it. Best effort, as the filing is.
         if let Some(object) = path.parent() {

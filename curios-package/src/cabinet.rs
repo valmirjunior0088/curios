@@ -8,10 +8,11 @@ mod test_support;
 
 use {
     crate::{FileHash, PRODUCTS, Refused, Row, Target, TreeHash, refuse_links},
-    curios_common::{Code, OsError, Report, read_file},
+    curios_common::{Code, OsError, Report, identity, read_file},
     std::{
         fmt, fs, io,
-        path::{Path, PathBuf},
+        os::unix::fs::MetadataExt,
+        path::{self, Path, PathBuf},
     },
 };
 
@@ -33,7 +34,7 @@ const UNIT: &str = "unit";
 /// The file of an object holding the record its `unit` replaced, and that record's index.
 const REPLACED: &str = "replaced";
 
-/// The file of this machine's memo of its compiler's digest.
+/// The file of this machine's memo of its compiler's digest, which marks a project's own cabinet ([`Cabinet::mark`]).
 const COMPILER: &str = "compiler";
 
 /// What a delivery's staging is named by, ahead of the one claim ([`Cabinet::staging`]).
@@ -46,19 +47,23 @@ const STAGED: &str = "staging.";
 pub struct Cabinet {
     /// The directory the families stand in.
     directory: PathBuf,
+    /// Whether whoever ran the command named it, for every project they work on, and so vouches for what it holds. A project's own is somebody's word only as far as it was filled where it stands ([`Cabinet::mark`]).
+    named: bool,
 }
 
 impl Cabinet {
-    /// The cabinet the project at `project` files into: the directory `named` names, where whoever ran the command named one for every project it sees; the cabinet that delivered it, where the project is a delivered tree or stands in one ([`holding`](Self::holding)); and the project's own otherwise.
+    /// The cabinet the project at `project` files into: the directory `named` names, where whoever ran the command named one for every project it sees, which is the project's own all the same where it stands inside the project; the cabinet that delivered it, where the project is a delivered tree or stands in one ([`holding`](Self::holding)); and the project's own otherwise.
     ///
     /// Named by the caller and never looked for: what names one is the command line's to read, so no cabinet a suite opens is any but the one it names.
     pub fn of(project: &Path, named: Option<&Path>) -> Self {
         match named {
             Some(directory) => Self {
                 directory: directory.to_path_buf(),
+                named: !stands_in(directory, project),
             },
             None => Self::holding(project).unwrap_or_else(|| Self {
                 directory: project.join(PRODUCTS).join(OWN),
+                named: false,
             }),
         }
     }
@@ -73,18 +78,19 @@ impl Cabinet {
             let hash = TreeHash::parse(&format!("{scheme}:{digest}")).ok()?;
             let cabinet = Self {
                 directory: tree.ancestors().nth(3)?.to_path_buf(),
+                named: false,
             };
 
             (cabinet.source(&hash) == tree).then_some(cabinet)
         })
     }
 
-    /// The cabinet [`of`](Self::of) names, for a command that files into it or collects it: a project's own, or the one that delivered it, is refused where a link stands in its way (`refuse_links`). One the caller named is where they placed it, links and all.
+    /// The cabinet [`of`](Self::of) names, for a command that files into it or collects it: a project's own, or the one that delivered it, is refused where a link stands in its way (`refuse_links`). One the caller named outside the project is where they placed it, links and all.
     ///
     /// **Asked of each directory a command makes a file in or lists**, so an entry of a family is asked itself and not listed. A delivered tree's hash refuses a link wherever it is read, and an object holds files alone, each renamed into its place, which replaces a link and writes through none. A delivery's staging is asked itself too: the delivery made it, what `git` put in it may hold links, and a refusal would keep the collection from ever taking away one that was interrupted.
     pub fn opened(project: &Path, named: Option<&Path>) -> Result<Self, Box<Report>> {
         let cabinet = Self::of(project, named);
-        if named.is_none() {
+        if !cabinet.named {
             let elsewhere = "`CURIOS_CABINET` names another directory for what is kept for reuse";
             let families = cabinet.families();
             let kinds = [families.sources, families.foreign, families.objects];
@@ -178,7 +184,59 @@ impl Cabinet {
         }
     }
 
-    /// The directory the objects `compiler` filed are kept in: the family's own for that compiler, named by the identity [`compiler`](fn@crate::compiler) gives it.
+    /// What tells a project's own cabinet from every copy of it: the inode of its compiler's memo, and that file's change time, which the kernel writes and nothing else can set. Read once the memo stands and names the compiler that asks ([`compiler`](fn@crate::compiler)).
+    ///
+    /// **Whoever wrote a project cannot say what its cabinet's is.** A clone, an unpacked archive and a copy each make the file anew, whatever else they set of it, so what a cabinet came with lies under a mark nobody asks for; the memo that came with it is believed where it names this compiler, and marks the copy as itself. A file system somebody else made is the one that keeps what they saw: a disk image is its author's word.
+    ///
+    /// **It moves with the compiler alone**, the memo being written again only where another one is running, whose filing takes away what the mark before it marked.
+    ///
+    /// A file's change time rather than its directory's time of creation, which unpacking an archive sets on macOS, which not every file system keeps, and which a container's first write moves.
+    fn mark(&self) -> io::Result<String> {
+        let memo = fs::symlink_metadata(self.compiler())?;
+        if !memo.is_file() {
+            return Err(io::Error::other(format!("`{COMPILER}` in it is no file")));
+        }
+
+        Ok(format!(
+            "{}-{}-{}",
+            memo.ino(),
+            memo.ctime(),
+            memo.ctime_nsec()
+        ))
+    }
+
+    /// Whether whoever ran the command named it, for every project they work on ([`Cabinet::of`]).
+    pub(crate) fn is_named(&self) -> bool {
+        self.named
+    }
+
+    /// The name the compiler of `identity` files under here: its identity alone in a cabinet named for every project, and followed by the cabinet's [`mark`](Self::mark) in a project's own.
+    ///
+    /// Nothing prints one with a mark in it: what a project's cabinet holds under it is believed, and a later commit could bring files under a name its author had read.
+    pub(crate) fn name_of(&self, identity: String) -> io::Result<String> {
+        match self.named {
+            true => Ok(identity),
+            false => Ok(format!("{identity}-{}", self.mark()?)),
+        }
+    }
+
+    /// The directories of the objects the compiler that files here as `compiler` may have under another name: this one directory is a project's own to one command and named to another, and neither takes away the objects the other filed. A tree or a module goes by one name for both, so what another project had delivered here goes as this one collects.
+    pub fn objects_beside(&self, compiler: &str) -> Vec<PathBuf> {
+        let identity = compiler
+            .split_once('-')
+            .map_or(compiler, |(identity, _)| identity);
+        // A cabinet with no mark to read has no objects under one.
+        let marked = self.mark().map(|mark| format!("{identity}-{mark}"));
+
+        [Some(identity.to_string()), marked.ok()]
+            .into_iter()
+            .flatten()
+            .filter(|name| name != compiler)
+            .map(|name| self.objects_of(&name))
+            .collect()
+    }
+
+    /// The directory the objects `compiler` filed are kept in: the family's own for that compiler, by the name [`compiler`](fn@crate::compiler) gives it here.
     ///
     /// A directory for each compiler rather than a mark on what it filed, because what a compiler files is laid out as that compiler lays it out: one that reads under its own name alone reads nothing another archived, with no lock and whichever of two files first. A cabinet keeps one compiler's objects, and what takes another's away is `curios-verdict`'s.
     pub fn objects_of(&self, compiler: &str) -> PathBuf {
@@ -228,6 +286,21 @@ impl Cabinet {
             compiler: self.compiler(),
         }
     }
+}
+
+/// Whether `directory` stands in `project`, as it is written or as the system resolves as much of it as is there. One no system can place is taken to, which believes less.
+fn stands_in(directory: &Path, project: &Path) -> bool {
+    let Ok(written) = path::absolute(directory) else {
+        return true;
+    };
+    let project = identity(project);
+    let resolved = written.ancestors().find_map(|there| {
+        let missing = written.strip_prefix(there).ok()?;
+
+        Some(there.canonicalize().ok()?.join(missing))
+    });
+
+    written.starts_with(&project) || resolved.is_some_and(|resolved| resolved.starts_with(&project))
 }
 
 /// Why the cabinet does not hold the entry a hash names ([`Cabinet::tree`], [`Cabinet::module`]): nothing is filed under it, what is filed there hashes to another, or it cannot be hashed.

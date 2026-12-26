@@ -15,7 +15,9 @@
 //!     objects/        <compiler>/       what one compiler filed, an object an address: a judged unit's
 //!                       <address>/      `unit` file and the one it replaced, with the packs of the blobs
 //!                                       they name; or an executable's precompiled payloads, a file a target
-//!     compiler                          this machine's memo of the digest of the compiler running now
+//!     compiler                          this machine's memo of the digest of the compiler running now,
+//!                                       whose inode and change time are in the name a compiler files
+//!                                       under here, so no copy of the cabinet has it
 //! ```
 //!
 //! Two transient entries pass through the cabinet beside its families, each renamed into its place or removed: `staging.<pid>.<n>`, where `curios curate` and `curios pin` stage a delivery whose digest they have yet to compute ([`Cabinet::staging`](crate::Cabinet::staging)), and `compiler.<pid>.part`, the memo as it is written.

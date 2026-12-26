@@ -126,6 +126,31 @@ fn a_compiler_change_files_the_address_again_and_takes_the_other_compilers_objec
     );
 }
 
+/// One directory is a project's own to one command and named to another, and what the compiler filed there under either name stays as it files under the other; what it filed under a mark the cabinet no longer has goes.
+#[test]
+fn what_a_compiler_filed_under_its_other_name_stays() {
+    let root = project("both-names");
+    let own = own(&root);
+    let named = Cabinet::of(&root.join("elsewhere"), Some(own.directory()));
+    let names = || {
+        fs::read_dir(own.objects())
+            .expect("objects")
+            .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+            .collect::<BTreeSet<_>>()
+    };
+
+    assert!(!reused(&root));
+    assert!(!reused_in(&root, &named));
+    let filed = names();
+    assert_eq!(filed.len(), 2, "each under a name of its own: {filed:?}");
+
+    let compiler = filed.first().expect("the compiler's identity alone");
+    fs::create_dir_all(own.objects_of(&format!("{compiler}-1-2-3"))).unwrap();
+    write(&root, "shape/lib.crs", &library("second"));
+    assert!(!reused(&root));
+    assert_eq!(names(), filed);
+}
+
 /// What an earlier layout left among the objects, a unit's directory at the family's own level, is neither read nor kept: a compiler reads under its own name alone, and its filing takes away every other entry of the family.
 #[test]
 fn an_object_an_earlier_layout_filed_is_neither_read_nor_kept() {

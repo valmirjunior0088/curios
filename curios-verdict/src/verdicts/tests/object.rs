@@ -287,16 +287,37 @@ fn an_object_answers_for_another_project_holding_its_texts() {
     assert!(reused_in(&mine, &cabinet));
 }
 
-/// A project moved to another directory keeps its stored units: a record names each file by its package, and the package's files hold the texts they did wherever it stands.
+/// A project moved within its file system keeps its stored units: its cabinet is the one it was, a record names each file by its package, and the package's files hold the texts they did wherever it stands.
 #[test]
 fn a_moved_project_keeps_its_stored_units() {
     let root = project("moved-from");
     assert!(!reused(&root), "nothing is stored for the first compile");
 
-    let moved = temporary("moved-to");
-    copied(&root, &moved);
+    let beneath = temporary("moved-to");
+    fs::create_dir_all(&beneath).unwrap();
+    let moved = beneath.join("project");
+    fs::rename(&root, &moved).unwrap();
 
     assert!(reused(&moved));
+}
+
+/// A copy of a project believes nothing its cabinet came with, whoever names that cabinet, and what it files itself from then on; a cabinet named for every project is believed wherever it was copied to, since whoever names it vouches for it.
+#[test]
+fn a_copied_project_believes_what_is_filed_there_alone() {
+    let root = project("copied-from");
+    let vouched = temporary("copied-named");
+    assert!(!reused(&root), "nothing is stored for the first compile");
+    assert!(!reused_in(&root, &shared(&vouched)), "nor in the one named");
+
+    let copy = temporary("copied-to");
+    copied(&root, &copy);
+    let itself = Cabinet::of(&copy, Some(own(&copy).directory()));
+    assert!(!reused_in(&copy, &itself), "it came with the project");
+    assert!(reused(&copy), "and this was filed here");
+
+    let again = temporary("copied-named-again");
+    copied(&vouched, &again);
+    assert!(reused_in(&root, &shared(&again)));
 }
 
 /// A program's declarations are a unit, filed by the executable it is. Two entries each claim the empty prefix and are filed apart, so each finds its own unit where it left it; an edit to one's declarations compiles it over the unit it filed, and leaves the other's where it was.

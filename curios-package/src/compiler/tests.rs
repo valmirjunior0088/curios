@@ -2,11 +2,11 @@ use {super::*, curios_common::test_support::*};
 
 /// A cabinet of its own, in a directory that goes away with the test, beside the guard that removes it.
 ///
-/// Hermetic by construction: the cabinet is the project's own, which nothing names elsewhere, so no test can reach a developer's real one.
+/// Hermetic by construction: the cabinet is the directory named here, so no test can reach a developer's real one. Named as for every project, so what a compiler files under in it is its identity and nothing more.
 fn cabinet(name: &str) -> (Temporary, Cabinet) {
     let root = Temporary::new("compiler", name);
     fs::create_dir_all(&root).unwrap();
-    let cabinet = Cabinet::of(&root, None);
+    let cabinet = Cabinet::of(&root.join("project"), Some(&root));
 
     (root, cabinet)
 }
@@ -60,16 +60,55 @@ fn a_record_describing_another_binary_is_recomputed() {
     );
 }
 
+/// The same build at another file, installed again or in a second place, leaves the memo as it stands, so a project's own cabinet keeps its mark and the build its name there, whichever of the two asks. Another build writes the memo again.
+#[test]
+fn a_build_keeps_its_name_at_another_file() {
+    let root = Temporary::new("compiler", "compiler-again");
+    fs::create_dir_all(&root).unwrap();
+    let own = Cabinet::of(&root, None);
+    let name = |file: &str, contents: &[u8]| {
+        let path = root.join(file);
+        fs::write(&path, contents).unwrap();
+        let running = Running::at(path).unwrap();
+        let identity = identity(&running, &own).expect("the file stands");
+
+        own.name_of(identity).expect("the memo stands")
+    };
+
+    let first = name("first", b"a build");
+    let memo = fs::read_to_string(own.compiler()).unwrap();
+    for file in ["second", "first", "second"] {
+        assert_eq!(name(file, b"a build"), first, "{file}");
+    }
+    assert_eq!(fs::read_to_string(own.compiler()).unwrap(), memo);
+
+    assert_ne!(name("another", b"another build"), first);
+    assert_ne!(fs::read_to_string(own.compiler()).unwrap(), memo);
+}
+
+/// Where the memo cannot be written, a named cabinet costs another digest the next time and no more, and a project's own has no mark, so its compiler has no name to file under there until it can be.
+#[test]
+fn a_memo_that_cannot_be_written_leaves_a_projects_own_cabinet_unmarked() {
+    let root = Temporary::new("compiler", "compiler-unwritten");
+    let own = Cabinet::of(&root, None);
+    let named = Cabinet::of(&root.join("project"), Some(own.directory()));
+    // A directory stands where the memo would be renamed to.
+    fs::create_dir_all(own.compiler()).unwrap();
+
+    compiler(&named).expect("a compiler that can identify itself");
+    assert!(matches!(compiler(&own), Err(Unidentified::Unmarked(_))));
+
+    fs::remove_dir(own.compiler()).unwrap();
+    compiler(&own).expect("a cabinet that can be marked");
+}
+
 /// A compiler whose file is replaced while it runs has no identity from then on, and the cabinet's memo still names the one that ran: what it goes on to conclude is filed for no compiler, and never for the one now at its path.
 #[test]
 fn a_compiler_replaced_while_it_runs_has_no_identity() {
     let (root, cabinet) = cabinet("compiler-replaced");
     let path = root.join("curios");
     fs::write(&path, b"a compiler").unwrap();
-    let running = Running {
-        stamp: stamp(&path).unwrap(),
-        path: path.clone(),
-    };
+    let running = Running::at(path.clone()).unwrap();
     let own = identity(&running, &cabinet).expect("the file it started from stands");
 
     let next = root.join("next");

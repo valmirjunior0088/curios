@@ -72,17 +72,12 @@ pub fn opened(path: &Path) -> Option<Opened> {
 ///
 /// Shared by both families, so the argument holds in one place rather than twice: a payload and an object's `unit` file differ in what they hold and in nothing about how it is put there.
 pub fn replace(path: &Path, record: &[u8], artifact: &[u8]) -> io::Result<()> {
-    // Every failure names the file it happened at: an error reading `Permission denied` alone leaves a reader guessing which family under `.curios/` refused.
-    let at =
-        |error: io::Error| io::Error::new(error.kind(), format!("{}: {error}", path.display()));
-
-    let family = path
+    let object = path
         .parent()
-        .ok_or_else(|| io::Error::other("a filed file has a directory"))
-        .map_err(at)?;
-    fs::create_dir_all(family).map_err(at)?;
+        .ok_or_else(|| io::Error::other("a filed file has a directory"))?;
+    fs::create_dir_all(object)?;
 
-    write_whole(path, &framed(record, artifact)).map_err(at)
+    write_whole(path, &framed(record, artifact))
 }
 
 /// Put the file at `path` under `aside`, replacing what was there, before a filing puts another at `path`. Nothing where no file is at `path`.
@@ -92,10 +87,7 @@ pub fn replace(path: &Path, record: &[u8], artifact: &[u8]) -> io::Result<()> {
 /// Never a link: a rename between two names of one file does nothing and says it succeeded, so a filer stopped with both names on one file would leave the next its staging name to trip on.
 pub fn set_aside(path: &Path, aside: &Path) -> io::Result<()> {
     match fs::rename(path, aside) {
-        Err(error) if error.kind() != io::ErrorKind::NotFound => Err(io::Error::new(
-            error.kind(),
-            format!("{}: {error}", aside.display()),
-        )),
+        Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
         _ => Ok(()),
     }
 }

@@ -39,7 +39,7 @@ pub fn own(root: &Path) -> Cabinet {
 
 /// One cabinet `shared` names, which two projects file into as two projects under one named cabinet do.
 pub fn shared(shared: &Path) -> Cabinet {
-    Cabinet::of(shared, Some(shared))
+    Cabinet::of(&shared.join("project"), Some(shared))
 }
 
 /// Whether the one mounted unit of a compilation came from the cabinet.

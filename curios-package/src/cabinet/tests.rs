@@ -1,6 +1,6 @@
 use {
     super::*,
-    crate::Products,
+    crate::{Products, compiler},
     curios_common::test_support::*,
     std::os::{unix, unix::fs::PermissionsExt},
 };
@@ -211,7 +211,7 @@ fn a_delivered_tree_files_into_the_cabinet_that_delivered_it() {
     }
 }
 
-/// A project's own cabinet is refused where a link stands at `.curios/`, at the cabinet, or at a place in it a command lists or makes a file in; the control holds a directory there. One the caller named is not asked of.
+/// A project's own cabinet is refused where a link stands at `.curios/`, at the cabinet, or at a place in it a command lists or makes a file in; the control holds a directory there. One the caller named is not asked of, unless what they named is this one.
 #[test]
 fn a_link_in_the_way_of_a_projects_own_cabinet_is_refused() {
     let root = Temporary::new("cabinet", "linked");
@@ -249,7 +249,71 @@ fn a_link_in_the_way_of_a_projects_own_cabinet_is_refused() {
             Cabinet::opened(&project, Some(&elsewhere)).is_ok(),
             "{place}"
         );
+        assert!(
+            Cabinet::opened(&project, Some(&project.join(".curios/cabinet"))).is_err(),
+            "{place}"
+        );
     }
+}
+
+/// A compiler has one name in a project's own cabinet as long as its memo there stands, wherever the project moves. It has another in a copy, whose memo names it and so is not written again, whatever stamp stands beside the digest; and another once the memo was another compiler's.
+#[test]
+fn a_cabinet_is_marked_apart_from_its_copies() {
+    let root = Temporary::new("cabinet", "marked");
+    let of = |project: &str| Cabinet::of(&root.join(project), None);
+    let name = |project: &str| compiler(&of(project)).expect("a running binary");
+    let first = name("first");
+    assert_eq!(name("first"), first);
+
+    fs::rename(root.join("first"), root.join("moved")).unwrap();
+    assert_eq!(name("moved"), first);
+
+    let memo = fs::read_to_string(of("moved").compiler()).unwrap();
+    let (_, digest) = memo.rsplit_once(' ').expect("a stamp and a digest");
+    for (copy, came_with) in [
+        ("copied", memo.clone()),
+        ("published", format!("0 0 {digest}")),
+    ] {
+        fs::create_dir_all(of(copy).directory()).unwrap();
+        fs::write(of(copy).compiler(), came_with).unwrap();
+        let own = of(copy).mark().unwrap();
+
+        assert_eq!(name(copy), format!("{digest}-{own}"), "{copy}");
+        assert_eq!(of(copy).mark().unwrap(), own, "{copy}");
+        assert_ne!(name(copy), first, "{copy}");
+    }
+
+    fs::write(of("moved").compiler(), "0 0 another").unwrap();
+    assert_ne!(name("moved"), first);
+}
+
+/// A directory named outside the project is vouched for, and a compiler files there under its identity alone; one inside it is the project's own however it is written, before it is there and after, and a compiler's name there holds the cabinet's mark.
+#[test]
+fn a_cabinet_named_inside_its_project_is_the_projects_own() {
+    let root = Temporary::new("cabinet", "inside");
+    let project = root.join("project");
+    fs::create_dir_all(project.join("below")).unwrap();
+    unix::fs::symlink(&project, root.join("link")).unwrap();
+    let named = |directory: PathBuf| Cabinet::of(&project, Some(&directory)).named;
+
+    for _ in 0..2 {
+        for inside in [
+            project.join(".curios/cabinet"),
+            project.join("below/../.curios/cabinet"),
+            root.join("link/.curios/cabinet"),
+            root.join("project/../project/below"),
+        ] {
+            assert!(!named(inside.clone()), "{}", inside.display());
+        }
+        assert!(named(root.join("elsewhere")));
+        assert!(named(root.join("project-beside")));
+        fs::create_dir_all(project.join(".curios/cabinet")).unwrap();
+    }
+
+    let name = |cabinet: &Cabinet| compiler(cabinet).expect("a running binary");
+    let own = Cabinet::of(&project, None);
+    let identity = name(&Cabinet::of(&project, Some(&root.join("elsewhere"))));
+    assert_eq!(name(&own), format!("{identity}-{}", own.mark().unwrap()));
 }
 
 /// A link no command writes through stops nothing: one in what an interrupted delivery left, which `git` may have put there, and one in the place of an object's file, which a filing renames over.

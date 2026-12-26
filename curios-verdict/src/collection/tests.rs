@@ -196,10 +196,17 @@ fn a_payload_stays_where_an_executable_or_its_tests_are_filed() {
         .object(&running, &payload_address("app", "app"))
         .join("wasi");
     put(&elsewhere, "for a target no compiler builds for");
+    // Filed by a command that this directory was named to, for a project this one knows nothing of.
+    let [beside] = cabinet
+        .objects_beside(&running)
+        .try_into()
+        .expect("the compiler's one other name");
+    let another = beside.join("0f/unit");
+    put(&another, "another project's");
 
     collect_project(&root, SystemTime::now());
 
-    for path in &kept {
+    for path in kept.iter().chain([&another]) {
         assert!(path.exists(), "{}", path.display());
     }
     assert!(!gone.exists());

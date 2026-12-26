@@ -188,15 +188,9 @@ impl Packs {
 
     /// The bytes of a pack filed under their name, over whatever stands there: a pack that bears its name and does not hold its bytes is damaged. The pack is held as read, since its bytes are in hand.
     fn put(&self, bytes: Vec<u8>) -> io::Result<String> {
-        let at = |error: io::Error| {
-            io::Error::new(
-                error.kind(),
-                format!("{}: {error}", self.directory.display()),
-            )
-        };
-        fs::create_dir_all(&self.directory).map_err(at)?;
+        fs::create_dir_all(&self.directory)?;
         let name = pack_name(&bytes);
-        write_whole(&self.path(&name), &bytes).map_err(at)?;
+        write_whole(&self.path(&name), &bytes)?;
         let pack = Pack::read(Bytes::from(bytes)).map(Rc::new);
         self.names
             .borrow_mut()

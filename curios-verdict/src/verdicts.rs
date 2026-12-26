@@ -497,13 +497,27 @@ impl Verdicts {
             .map(|unit| unit.read_for(source.packages()))
     }
 
-    /// Collect what a filing leaves: `packs`, this compiler's at the address it filed at, keeping `kept`, what its object's two records name ([`Packs::collect`]), and every other compiler's objects, whole, since a cabinet keeps one compiler's ([`keep`]). Best effort: what is left costs disk alone, and the next filing at the address collects it.
+    /// A filing's `error`, naming the family it was met in: `Permission denied` alone leaves a reader guessing what under `.curios/` refused. Not the object, whose path holds the name this compiler files under here, which nobody but it is to learn ([`Cabinet::objects_of`]).
+    pub(crate) fn unfiled(&self, error: io::Error) -> io::Error {
+        match &self.cabinet {
+            Some(cabinet) => io::Error::new(
+                error.kind(),
+                format!("{}: {error}", cabinet.families().objects.display()),
+            ),
+            None => error,
+        }
+    }
+
+    /// Collect what a filing leaves: `packs`, this compiler's at the address it filed at, keeping `kept`, what its object's two records name ([`Packs::collect`]), and every other compiler's objects, whole, since a cabinet keeps one compiler's ([`keep`]), under either name it has here ([`Cabinet::objects_beside`]). Best effort: what is left costs disk alone, and the next filing at the address collects it.
     fn collect(&self, packs: &Packs, kept: &BTreeSet<Digest>) {
         let _ = packs.collect(kept);
         if let (Some(cabinet), Some(compiler)) = (self.cabinet.as_ref(), self.compiler()) {
             keep(
                 &cabinet.families().objects,
-                [cabinet.objects_of(compiler)],
+                cabinet
+                    .objects_beside(compiler)
+                    .into_iter()
+                    .chain([cabinet.objects_of(compiler)]),
                 SystemTime::now(),
             );
         }
@@ -803,7 +817,7 @@ impl Cache for Verdicts {
         };
 
         let kept = kept(&placement.path, &placement.replaced, &placement.stored);
-        let took = placement.file();
+        let took = placement.file().map_err(|error| self.unfiled(error));
         // Best effort: a cabinet that cannot be written costs the next compilation the work it would have saved, and nothing else. What it must never do is cost the verdict — so this unit takes its place below whether or not any of it landed, and the refusal is answered to the caller, which goes on.
         if matches!(took, Ok(Took::Stored)) {
             // The session holds this very unit, now the bytes the object holds: a later hit on them is answered with it.

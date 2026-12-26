@@ -553,7 +553,7 @@ fn an_unwritable_cabinet_refuses_once_and_stops_nothing() {
         "the compilation is unaffected by a cabinet it cannot write"
     );
     assert!(
-        matches!(first.took, Some(Err(_))),
+        matches!(first.took, Some(Ok(Took::Skipped(_)))),
         "and the reason is answered rather than raised"
     );
 

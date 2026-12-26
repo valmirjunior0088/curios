@@ -48,7 +48,7 @@ impl Reach {
             trees: BTreeSet::new(),
             modules: BTreeSet::new(),
         };
-        // The one cabinet of them all, handed on by its directory, so it is not asked for links again at each: whoever takes away by this reach asks once it is read.
+        // The one cabinet of them all, handed on by its directory, which stands in the root and so is the project's own again.
         let cabinet = Cabinet::of(root, None);
         for directory in directories {
             let governing = Governing::at(&directory.join(MANIFEST), Some(cabinet.directory()))?;
