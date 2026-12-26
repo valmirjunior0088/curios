@@ -2453,3 +2453,50 @@ fn a_wrong_index_the_guards_after_it_read_is_reported() {
     assert!(hole.contains("`Nat` expected"), "{hole}");
     typecheck(&row("List/get(p, i + 1)")).expect("the right index is accepted");
 }
+
+/// A fact is found under a match on a polymorphic call whatever a line above has joined: the match answers a call at an instance of its own, a local's and the bound's own among them, which no line above could have joined to the match's. A fact about another number proves nothing at either.
+#[test]
+fn a_fact_is_found_at_any_instance_of_the_call_a_match_is_on() {
+    let program = |above: &str, asked: &str, fact: &str| {
+        fill!(
+            r#"
+            ${HEADER}
+            let size(@A: Type, xs: List(A)) -> Nat => List/fold(xs, 0, (_, n) => n + 1);
+            induct Good: (Nat) -> Prop
+            | good(n: Nat): (n)
+            end
+            let need(n: Nat, @_: Good(n)) -> Nat => 1;
+            let go(xs: List(Nat)) -> Nat =>
+                match size(xs)
+                | 0 => 0
+                | k + 1 =>
+                    let a = size(xs);
+                    ${above}
+                    let fact: Good(${fact}) = Good/good(${fact});
+                    need(${asked})
+                end;
+            Io/pure(())
+            "#,
+            HEADER,
+            above,
+            fact,
+            asked
+        )
+    };
+
+    let joined = "let _: Eq()(a, k + 1) = Eq/refl();";
+    for (above, asked) in [
+        ("", "a"),
+        (joined, "a"),
+        ("", "size(xs)"),
+        (joined, "size(xs)"),
+    ] {
+        typecheck(&program(above, asked, "k + 1"))
+            .unwrap_or_else(|refusal| panic!("`{asked}` after `{above}`: {refusal}"));
+        let refusal = error(&program(above, asked, "k + 2"));
+        assert!(
+            refusal.contains("undischarged bound"),
+            "`{asked}` after `{above}`: {refusal}"
+        );
+    }
+}

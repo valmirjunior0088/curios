@@ -282,12 +282,30 @@ fn found_uncommitted(
     })
 }
 
-/// What the elaborator's conversion answers a classing's question (`curios-analysis`'s `Classes::of`): whether two atoms are one with nothing committed, and of atoms an open level or sort stood between, whether they are one once those are joined, the join committed where `asked` is [`ClassAsked::Joined`]. The one statement of the join, which a classing asks of its atoms and reduction of a stuck call beside an equation's scrutinee (`reduce`'s `asked_scrutinee`).
+/// What the elaborator's conversion answers a classing's question (`curios-analysis`'s `Classes::of`): whether two atoms are one with nothing committed, and of atoms an open level or sort stood between, whether they are one once those are joined, the join committed where `asked` is [`ClassAsked::Joined`]. What a classing asks of its atoms; whoever has two terms alone asks [`one_once_joined`].
 pub fn asked_of_atoms(
     context: &mut Context,
     asked: ClassAsked<'_>,
 ) -> Result<ClassFound, ReduceError> {
     asked_of_atoms_inside(context, &Pairs::default(), asked)
+}
+
+/// Whether `this` and `that` are one with no term metavariable solved, once each level and sort still open between them is joined, the join kept where they are one and `kept` asks for it, and nothing committed otherwise.
+///
+/// **Joined, and not read as the levels stand.** Each written call of a polymorphic definition takes an instance of its own, and a match on one answers a call at another by joining the two ([`hold_at_one_instance`]). So two terms read as their levels stand would be one or not by whether something asked before had joined them. Who compares the two again afterwards, as a proof is checked against its bound, leaves the join to that; who puts one for the other keeps it.
+pub fn one_once_joined(
+    context: &mut Context,
+    this: &Term,
+    that: &Term,
+    kept: bool,
+) -> Result<bool, ReduceError> {
+    let pairs = Pairs::default();
+    let found = match found_uncommitted(context, &pairs, this, that)? {
+        ClassFound::Withheld => joined(context, &pairs, this, [that], kept)?,
+        found => found,
+    };
+
+    Ok(found == ClassFound::One)
 }
 
 /// [`asked_of_atoms`] for atoms asked about inside the unfolding of `pairs`, as conversion's own classing asks of its atoms.

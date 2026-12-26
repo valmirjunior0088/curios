@@ -46,7 +46,7 @@ mod tests;
 use {
     crate::{
         Context, Error, Expectation, LinearForm, LinearViews, Mode, Reported, Trivial, convert,
-        elaborate, is_prop, reduce_with, resolves, same_uncommitted, trivially_inhabited,
+        elaborate, is_prop, one_once_joined, reduce_with, resolves, trivially_inhabited,
         unfolded_with, zonk_solved_term_metas,
     },
     curios_algebra::Monomial,
@@ -259,7 +259,7 @@ pub fn states_a_fact(context: &mut Context, name: &Free, type_: &Term) -> Result
 
 /// What the fact that states `bound` outright makes of it, its proof where that checks: the first hypothesis, proof field one level down, or conjunct of a conjunction either states, in the order [`binders`] hands them, and then the first conjunct a live guard's true arm decides ([`conjuncts`], [`guard_conjuncts`]), whose statement converts with the bound and checks against it.
 ///
-/// **Conversion alone, and nothing solved.** A statement is put to the bound only where the two convert with no metavariable assigned and no universe constrained, so the step makes no solving choice: a bound still waiting on its subject is stated by no fact yet, and is asked again once the subject is known. Congruence and a fact's consequences are no part of it — within its fragment they are the linear half's, and past it the author's — but a conjunct is no consequence: a conjunction its heads open to, or its reduct is, states each conjunct as its own statement, at any type, as the linear half reads it for its comparisons. The reducts are read by an asking of their own ([`StatedBy`]), which leaves out the statements the first compared whole.
+/// **Conversion alone, and nothing solved.** A statement is put to the bound only where the two convert with no metavariable assigned, each level still open between them joined, so the step makes no solving choice: a bound still waiting on its subject is stated by no fact yet, and is asked again once the subject is known. Congruence and a fact's consequences are no part of it — within its fragment they are the linear half's, and past it the author's — but a conjunct is no consequence: a conjunction its heads open to, or its reduct is, states each conjunct as its own statement, at any type, as the linear half reads it for its comparisons. The reducts are read by an asking of their own ([`StatedBy`]), which leaves out the statements the first compared whole.
 ///
 /// **Any proposition.** The bound need be nothing the search reads: a proposition is proof-irrelevant, so the fact that states it is as good a proof as any, and which fact is taken decides nothing.
 ///
@@ -307,9 +307,9 @@ fn stating(
     }
 }
 
-/// Whether `this` and `that`, compared for a proof of `bound`, convert with no metavariable solved and no universe constrained.
+/// Whether `this` and `that`, compared for a proof of `bound`, are one ([`one_once_joined`]), a join left to the check of the proof against the bound, which makes it as a line of the program would.
 fn converted(context: &mut Context, this: &Term, that: &Term, bound: &Term) -> Result<bool, Error> {
-    same_uncommitted(context, this, that).map_err(|error| {
+    one_once_joined(context, this, that, false).map_err(|error| {
         Error::from_reduce(error, |refusal| {
             Error::reduce_exhausted(bound.clone(), refusal)
         })

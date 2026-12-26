@@ -26,12 +26,12 @@ use {
     },
     crate::{
         Binders, Error, SortReader, apply_param_types, asked_of_atoms, classing, is_prop,
-        is_prop_to, locals_outside_spines, looked_up, reduce_with, same_uncommitted, sort_of,
-        unfolded_with, written_sort_of,
+        is_prop_to, locals_outside_spines, looked_up, one_once_joined, reduce_with,
+        same_uncommitted, sort_of, unfolded_with, written_sort_of,
     },
     curios_analysis::{
-        Answered, ClassAsked, ClassFound, Classes, Driver, HeldHeads, IntrinsicDriver, Judge,
-        ReadsProofs, ReductionDriver, RefinedWritten, Thresholds, WeakHeadHost, Within, answers,
+        Answered, ClassFound, Classes, Driver, HeldHeads, IntrinsicDriver, Judge, ReadsProofs,
+        ReductionDriver, RefinedWritten, Thresholds, WeakHeadHost, Within, answers,
         answers_classed, atoms_within, canonical_operands, case_target_indices, could_answer,
         equation_threshold, force, pinned_instance, probe_thresholds, read_operands, refold,
         unfold_kept_call, unfold_rec_apply, weak_head,
@@ -52,7 +52,6 @@ use {
     std::{
         collections::{BTreeSet, HashMap},
         rc::Rc,
-        slice,
     },
 };
 
@@ -1120,7 +1119,7 @@ fn asked_within(context: &mut Context, within: &mut Within) -> Result<(), Reduce
 
 /// Whether `term` is the scrutinee of `entry`, whose reduced spelling is `key`, as reduction asks conversion of two stuck forms that are no operations of the algebra: compared in the view the spelling was settled in ([`Context::settling`]), since under its own equation the key reduces to the case value.
 ///
-/// **The two are put to conversion whole, as a classing puts two atoms** ([`asked_of_atoms`]), and as the certifier compares them. Each written call of a universe-polymorphic definition takes an instance of its own, and a comparison that commits nothing answers no to two instances still open, so two calls of a recursive one would never be one here however their arguments stand: where an open level or sort stood between the two, they are joined where that makes them one, the join committed as a key's hit commits its two ([`hold_at_one_instance`]), so the certifier compares them at the levels they close at.
+/// **The two are put to conversion whole**, as the certifier compares them, and once their open levels are joined ([`one_once_joined`]). The join is kept, as a key's hit commits its two ([`hold_at_one_instance`]), so the certifier compares them at the levels they close at.
 fn asked_scrutinee(
     context: &mut Context,
     entry: &EntryName,
@@ -1132,17 +1131,9 @@ fn asked_scrutinee(
     let height = context.scrutinee_height();
     context.plainly(|context| {
         context.settling(entry, height, |context| {
-            let put = |context: &mut Context, asked| -> Result<ClassFound, ReduceError> {
-                Ok(asked_of_atoms(context, asked)
-                    .probed()?
-                    .unwrap_or(ClassFound::Apart))
-            };
-            Ok(match put(context, ClassAsked::One(term, key))? {
-                ClassFound::Withheld => {
-                    put(context, ClassAsked::Joined(term, slice::from_ref(key)))? == ClassFound::One
-                }
-                found => found == ClassFound::One,
-            })
+            Ok(one_once_joined(context, term, key, true)
+                .probed()?
+                .unwrap_or(false))
         })
     })
 }
