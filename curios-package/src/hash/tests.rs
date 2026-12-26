@@ -167,6 +167,23 @@ fn a_symlink_in_a_delivered_tree_is_refused() {
     assert!(refusal.ends_with("alias.crs"), "{refusal}");
 }
 
+/// Of two links the first by its name is the one a refusal names, whichever was made first: a directory lists its entries in an order of its own.
+#[test]
+fn a_tree_of_two_links_is_refused_for_the_first_by_name() {
+    for (name, links) in [("ab", ["a.crs", "b.crs"]), ("ba", ["b.crs", "a.crs"])] {
+        let root = tree(&format!("two-links-{name}"), &[("lib.crs", "")]);
+        for link in links {
+            unix::fs::symlink("lib.crs", root.join(link)).unwrap();
+        }
+
+        let refusal = TreeHash::of(&root)
+            .map(|_| ())
+            .expect_err("a delivered tree may hold no symlink")
+            .render();
+        assert!(refusal.ends_with("a.crs"), "{refusal}");
+    }
+}
+
 /// What is neither a regular file nor a directory is refused before it is opened: a pipe would be read until a writer came. Its path must fit a socket's address, about a hundred bytes.
 #[test]
 fn a_special_file_in_a_delivered_tree_is_refused() {

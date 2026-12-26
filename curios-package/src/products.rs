@@ -35,7 +35,7 @@ use {
     crate::{Refused, Target},
     curios_common::{OsError, Report},
     std::{
-        fs::{self, FileType},
+        fs::{self, DirEntry, FileType},
         io,
         path::{Path, PathBuf},
     },
@@ -140,8 +140,12 @@ pub fn refuse_links(
                 _ => return Err(unread(&at, &error)),
             },
         };
+        // In the order of their names, so of two links one is named on every machine.
+        let mut entries = entries
+            .collect::<io::Result<Vec<_>>>()
+            .map_err(|error| unread(&at, &error))?;
+        entries.sort_by_cached_key(DirEntry::file_name);
         for entry in entries {
-            let entry = entry.map_err(|error| unread(&at, &error))?;
             left.extend(asked(entry.path(), entry.file_type())?);
         }
     }

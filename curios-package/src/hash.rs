@@ -9,7 +9,7 @@ use {
     std::{
         ffi::OsStr,
         fmt,
-        fs::{self, File},
+        fs::{self, DirEntry, File},
         io,
         path::{Path, PathBuf},
     },
@@ -200,14 +200,16 @@ fn unreadable(tag: &str, path: &Path, error: io::Error) -> Box<Report> {
     Refused::of(tag).stating(OsError(&error)).about_path(path)
 }
 
-/// Every regular file under `directory` ([`Leaf`]). `at` is the path from the root to `directory`, one checked segment per component, which is what lets the spelling be joined rather than converted.
+/// Every regular file under `directory` ([`Leaf`]), read in the order of their names, so a tree refused for two of them is refused for one on every machine. `at` is the path from the root to `directory`, one checked segment per component, which is what lets the spelling be joined rather than converted.
 fn collect(
     directory: &Path,
     at: &mut Vec<String>,
     files: &mut Vec<Leaf>,
 ) -> Result<(), Box<Report>> {
-    let entries = fs::read_dir(directory)
+    let mut entries = fs::read_dir(directory)
+        .and_then(Iterator::collect::<io::Result<Vec<_>>>)
         .map_err(|error| unreadable("unreadable directory", directory, error))?;
+    entries.sort_by_cached_key(DirEntry::file_name);
 
     if let Some(place) = standing(directory, &[PRODUCTS])? {
         return Err(Refused::of("products in a tree")
@@ -225,7 +227,6 @@ fn collect(
     }
 
     for entry in entries {
-        let entry = entry.map_err(|error| unreadable("unreadable directory", directory, error))?;
         let path = entry.path();
 
         // `symlink_metadata` rather than `metadata`, because the question is what the entry *is*, not what it points at.
