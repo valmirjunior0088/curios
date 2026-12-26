@@ -207,6 +207,8 @@ pub fn stated_marks(certifier: &mut Certifier, item: &Item) -> Item {
             )))
         }
         Item::Nominal(nominals) => {
+            certifier.assume_universes(nominals.universe_context());
+
             Item::Nominal(nominals.clone().with_entries(|_, entry| match entry {
                 Nominal::Inductive(declaration) => {
                     Some(Nominal::Inductive(stated_entry(certifier, declaration)))

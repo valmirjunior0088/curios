@@ -343,6 +343,32 @@ end
     ));
 }
 
+// A record's walks read it under its own constraints, whatever was declared before it: `Held`'s field is a match on a proof of `Pinned.{u, v}`, an instance only `u + 1 <= v` allows, so under it the match is its arm and `u`, which its goal alone states, is irrelevant. Read under the constraints of `between`, which has none, the match stands and the honest vector is denied. With nothing between, the declaration before states the same constraint and hides it. It fails where stating a record leaves the constraints of another item assumed.
+#[test]
+fn a_records_levels_are_read_under_its_own_constraints() {
+    for between in ["", "let /between: #NatType =\n    0;\n"] {
+        let module = fill!(
+            r#"
+#{universe_context = {parameter_count = 2, constraints = [u + 1 <= v]}}
+induct /Pinned: (n: #NatType) -> pub Prop
+| pin(n: #NatType): (n)
+end
+
+${between}
+#{universe_context = {parameter_count = 2, constraints = [u + 1 <= v]}, variances = [Irrelevant, Irrelevant]}
+struct /Held(h: #{node = InductType, universes = {levels = [u, v]}} /Pinned()(0)): pub #{level = u} Type {
+    x:
+        #{goal = #{level = u} Type, cases = {family = /Pinned, stated = #{node = InductType, universes = {levels = [u, v]}} /Pinned()(0)}}
+        match h | pin(n) => #NatType end,
+}
+"#,
+            between
+        );
+
+        assert_eq!(refusals(&module), Vec::new(), "after `{between}`");
+    }
+}
+
 // `Held` reaches `Box` only through `Pick`, a definition whose value is `Box.{l}` and names its second level nowhere: the walk reads the payload's reduct, so the first level stands at `Box`'s invariant position and the unfolding drops the second. Two instances apart in the first are refused at the coercion and nowhere else, two apart in the second convert, and carried as irrelevant in the first the declaration is denied.
 #[test]
 fn a_level_reached_through_a_definition_the_walk_unfolds_is_invariant() {
