@@ -20,8 +20,8 @@
 
 use {
     super::Intrinsic,
-    crate::{Build, Global, Nat, Subterm, Term, Universes},
-    curios_common::{SyntaxName, SyntaxRegistry},
+    crate::{Build, Free, Nat, Subterm, Term},
+    curios_common::SyntaxRegistry,
     curios_num::{Floating, Integer},
 };
 
@@ -52,6 +52,27 @@ pub enum Produced {
 pub struct Signature {
     pub operands: Vec<Operand>,
     pub produced: Produced,
+    /// The decision the operation's bound says is `true`: the bound its last operand proves ([`Intrinsic::bound`]), or the one `ByteBelow` hands back. `None` where it states none. A checker reads the bound; what reads this states the bound in the library's own words, a declaration of `/sys` and a report.
+    pub decision: Option<Term>,
+}
+
+/// That `decision` is `true`, as an operation states its bound and `ByteBelow` hands one back: for any family of propositions over `Bool`, its value at `decision` from its value at `true`. An equation of the two gives as much, and this names no declaration to say it.
+///
+/// One closed function of a `Bool`, applied, so the binders it is written over are captured before `decision` is met and hold nothing of it.
+fn known(decision: Term) -> Term {
+    let bool_type = || Term::intrinsic(Intrinsic::BoolType);
+    let [decided, family, value, any] = [0, 1, 2, 3].map(|index| Free::local(index, None));
+    let at = |value: Term| Term::apply(Term::free_var(&family), [value]);
+    let over_bool = Term::func_type([(any, bool_type())], Term::prop());
+    let stated = Term::func_type(
+        [
+            (family, over_bool),
+            (value, at(Term::intrinsic(Intrinsic::Bool(true)))),
+        ],
+        at(Term::free_var(&decided)),
+    );
+
+    Term::apply(Term::func([(decided, bool_type())], stated), [decision])
 }
 
 impl Intrinsic {
@@ -99,7 +120,7 @@ impl Intrinsic {
     /// The operand types and result of this operation, with operands in [`traverse`](Intrinsic::traverse) order.
     ///
     /// Order is the contract: a walker zips this against the operands `traverse` yields, so the two are written to be read together and a mismatch in length is a bug this crate can assert on rather than a silent misalignment downstream.
-    pub fn signature(&self, syntax: &SyntaxRegistry) -> Signature {
+    pub fn signature(&self, _syntax: &SyntaxRegistry) -> Signature {
         let bool_type = || Term::intrinsic(Intrinsic::BoolType);
         let nat_type = || Term::intrinsic(Intrinsic::NatType);
         let byte_type = || Term::intrinsic(Intrinsic::ByteType);
@@ -116,20 +137,20 @@ impl Intrinsic {
         let io_type = |result: Term| Term::intrinsic(Intrinsic::IoType(result));
         let unit = Term::tuple_type_unit;
 
-        let decided = |slot: SyntaxName, args: Vec<Term>| {
-            Term::apply(
-                Term::instance(Global::Authored(slot.qualifier()), Universes::default()),
-                args,
-            )
-        };
-
-        // A bound stated over a comparison this table can build: `Holds` applied to the decision itself, rather than a proposition named per operand shape. Named propositions — `Lt`, `Le`, `NonZero`, `NonNeg`, and `Flt`'s `Finite` and `NonNeg` — would each be a comparison or a conjunction of two under the same reflection, and naming them would make the `/sys` roster reference a root above it.
-        let holds =
-            |decision: Intrinsic| decided(syntax.proof.holds, vec![Term::intrinsic(decision)]);
-
         let sig = |operands: Vec<Operand>, produced: Term| Signature {
             operands,
             produced: Produced::Fixed(produced),
+            decision: None,
+        };
+        // An operation that holds the proof of its bound, its last operand: `decision`, a comparison this table can build, is what the bound says is `true`.
+        let bounded = |mut operands: Vec<Operand>, decision: Intrinsic, produced: Term| {
+            let decision = Term::intrinsic(decision);
+            operands.push(Operand::At(known(decision.clone())));
+
+            Signature {
+                decision: Some(decision),
+                ..sig(operands, produced)
+            }
         };
         let nullary = |produced: Term| sig(Vec::new(), produced);
         let un = |operand: Term, produced: Term| sig(vec![Operand::At(operand)], produced);
@@ -143,6 +164,7 @@ impl Intrinsic {
         let former = || Signature {
             operands: vec![Operand::IsType],
             produced: Produced::Sort,
+            decision: None,
         };
 
         match self {
@@ -221,30 +243,20 @@ impl Intrinsic {
             ),
 
             // The guarded divisions ask `divisor != 0` at both carriers, spelled as `!=` elaborates, the proposition `/std`'s `NonZero` states and `Div` and `Rem` ask through it, so the row and the concept spell one bound.
-            Self::NatDiv { divisor, .. } | Self::NatRem { divisor, .. } => sig(
-                vec![
-                    Operand::At(nat_type()),
-                    Operand::At(nat_type()),
-                    Operand::At(holds(
-                        Self::NatEql(divisor.clone(), Term::intrinsic(Self::Nat(self::Nat::Zero)))
-                            .negated(),
-                    )),
-                ],
+            Self::NatDiv { divisor, .. } | Self::NatRem { divisor, .. } => bounded(
+                vec![Operand::At(nat_type()), Operand::At(nat_type())],
+                Self::NatEql(divisor.clone(), Term::intrinsic(Self::Nat(self::Nat::Zero)))
+                    .negated(),
                 nat_type(),
             ),
             // Euclid's remainder lies in `[0, |d|)`, so it is a natural; the quotient is an integer.
-            Self::IntDiv { divisor, .. } | Self::IntRem { divisor, .. } => sig(
-                vec![
-                    Operand::At(int_type()),
-                    Operand::At(int_type()),
-                    Operand::At(holds(
-                        Self::IntEql(
-                            divisor.clone(),
-                            Term::intrinsic(Self::Int(Integer::from(0))),
-                        )
-                        .negated(),
-                    )),
-                ],
+            Self::IntDiv { divisor, .. } | Self::IntRem { divisor, .. } => bounded(
+                vec![Operand::At(int_type()), Operand::At(int_type())],
+                Self::IntEql(
+                    divisor.clone(),
+                    Term::intrinsic(Self::Int(Integer::from(0))),
+                )
+                .negated(),
                 match self {
                     Self::IntRem { .. } => nat_type(),
                     _ => int_type(),
@@ -254,80 +266,71 @@ impl Intrinsic {
             // Conversions preserve the number, never the bits — a bit view belongs to the explicit `Bytes` casts below.
             Self::ByteToNat(..) => un(byte_type(), nat_type()),
             // The bound `NatToByte` demands of its operand, stated of the number read back: through the constructor the two are one proposition.
-            Self::ByteBelow(byte) => un(
-                byte_type(),
-                holds(Self::nat_lt(
+            Self::ByteBelow(byte) => {
+                let decision = Term::intrinsic(Self::nat_lt(
                     Term::intrinsic(Self::ByteToNat(byte.clone())),
                     Term::intrinsic(Self::Nat(self::Nat::new(256u32))),
-                )),
-            ),
-            Self::NatToByte { nat, .. } => sig(
-                vec![
-                    Operand::At(nat_type()),
-                    Operand::At(holds(Self::nat_lt(
-                        nat.clone(),
-                        Term::intrinsic(Self::Nat(self::Nat::new(256u32))),
-                    ))),
-                ],
+                ));
+
+                Signature {
+                    decision: Some(decision.clone()),
+                    ..un(byte_type(), known(decision))
+                }
+            }
+            Self::NatToByte { nat, .. } => bounded(
+                vec![Operand::At(nat_type())],
+                Self::nat_lt(
+                    nat.clone(),
+                    Term::intrinsic(Self::Nat(self::Nat::new(256u32))),
+                ),
                 byte_type(),
             ),
             Self::NatToInt(..) => un(nat_type(), int_type()),
             Self::IntAbs(..) => un(int_type(), nat_type()),
             Self::NatToFlt(..) => un(nat_type(), flt_type()),
-            Self::IntToNat { int, .. } => sig(
-                vec![
-                    Operand::At(int_type()),
-                    Operand::At(holds(Self::IntLe(
-                        Term::intrinsic(Self::Int(Integer::from(0))),
-                        int.clone(),
-                    ))),
-                ],
+            Self::IntToNat { int, .. } => bounded(
+                vec![Operand::At(int_type())],
+                Self::IntLe(Term::intrinsic(Self::Int(Integer::from(0))), int.clone()),
                 nat_type(),
             ),
             Self::IntToFlt(..) => un(int_type(), flt_type()),
-            Self::FltToNat { flt, .. } => sig(
-                vec![
-                    Operand::At(flt_type()),
-                    Operand::At(holds(Self::BoolAnd(
-                        Term::intrinsic(Self::FltLe(
-                            Term::intrinsic(Self::Flt(Floating::zero(false))),
-                            flt.clone(),
-                        )),
-                        Term::intrinsic(Self::FltLt(
-                            flt.clone(),
-                            Term::intrinsic(Self::Flt(Floating::infinite(false))),
-                        )),
-                    ))),
-                ],
+            Self::FltToNat { flt, .. } => bounded(
+                vec![Operand::At(flt_type())],
+                Self::BoolAnd(
+                    Term::intrinsic(Self::FltLe(
+                        Term::intrinsic(Self::Flt(Floating::zero(false))),
+                        flt.clone(),
+                    )),
+                    Term::intrinsic(Self::FltLt(
+                        flt.clone(),
+                        Term::intrinsic(Self::Flt(Floating::infinite(false))),
+                    )),
+                ),
                 nat_type(),
             ),
             Self::FltToInt { flt, .. }
             | Self::FltMantissa { flt, .. }
-            | Self::FltExponent { flt, .. } => sig(
-                vec![
-                    Operand::At(flt_type()),
-                    Operand::At(holds(Self::BoolAnd(
-                        Term::intrinsic(Self::FltLt(
-                            Term::intrinsic(Self::Flt(Floating::infinite(true))),
-                            flt.clone(),
-                        )),
-                        Term::intrinsic(Self::FltLt(
-                            flt.clone(),
-                            Term::intrinsic(Self::Flt(Floating::infinite(false))),
-                        )),
-                    ))),
-                ],
+            | Self::FltExponent { flt, .. } => bounded(
+                vec![Operand::At(flt_type())],
+                Self::BoolAnd(
+                    Term::intrinsic(Self::FltLt(
+                        Term::intrinsic(Self::Flt(Floating::infinite(true))),
+                        flt.clone(),
+                    )),
+                    Term::intrinsic(Self::FltLt(
+                        flt.clone(),
+                        Term::intrinsic(Self::Flt(Floating::infinite(false))),
+                    )),
+                ),
                 int_type(),
             ),
             Self::FltToLeBytes(..) => un(flt_type(), bytes_type()),
-            Self::FltOfLeBytes { bytes, .. } => sig(
-                vec![
-                    Operand::At(bytes_type()),
-                    Operand::At(holds(Self::NatEql(
-                        bytes_len(bytes.clone()),
-                        Term::intrinsic(Self::Nat(self::Nat::new(8u32))),
-                    ))),
-                ],
+            Self::FltOfLeBytes { bytes, .. } => bounded(
+                vec![Operand::At(bytes_type())],
+                Self::NatEql(
+                    bytes_len(bytes.clone()),
+                    Term::intrinsic(Self::Nat(self::Nat::new(8u32))),
+                ),
                 flt_type(),
             ),
 
@@ -335,12 +338,9 @@ impl Intrinsic {
             Self::BytesLen(_) => un(bytes_type(), nat_type()),
             Self::BytesEql(..) => bytes_op(bytes_type(), bool_type()),
             // The two bounded `Bytes` accessors. `Bytes/length` is the *intrinsic* here rather than `/sys`'s wrapper, because a signature states what the operand must be and this table is below `/sys`.
-            Self::BytesGet { bytes, index, .. } => sig(
-                vec![
-                    Operand::At(bytes_type()),
-                    Operand::At(nat_type()),
-                    Operand::At(holds(Self::nat_lt(index.clone(), bytes_len(bytes.clone())))),
-                ],
+            Self::BytesGet { bytes, index, .. } => bounded(
+                vec![Operand::At(bytes_type()), Operand::At(nat_type())],
+                Self::nat_lt(index.clone(), bytes_len(bytes.clone())),
                 byte_type(),
             ),
             Self::BytesSlice {
@@ -348,16 +348,16 @@ impl Intrinsic {
                 start,
                 length,
                 ..
-            } => sig(
+            } => bounded(
                 vec![
                     Operand::At(bytes_type()),
                     Operand::At(nat_type()),
                     Operand::At(nat_type()),
-                    Operand::At(holds(Self::NatLe(
-                        Term::intrinsic(Self::NatAdd(start.clone(), length.clone())),
-                        bytes_len(bytes.clone()),
-                    ))),
                 ],
+                Self::NatLe(
+                    Term::intrinsic(Self::NatAdd(start.clone(), length.clone())),
+                    bytes_len(bytes.clone()),
+                ),
                 bytes_type(),
             ),
             Self::BytesAppend { .. } => sig(
@@ -389,16 +389,13 @@ impl Intrinsic {
                 list,
                 index,
                 ..
-            } => sig(
+            } => bounded(
                 vec![
                     Operand::IsType,
                     Operand::At(list_type(element.clone())),
                     Operand::At(nat_type()),
-                    Operand::At(holds(Self::nat_lt(
-                        index.clone(),
-                        list_len(element.clone(), list.clone()),
-                    ))),
                 ],
+                Self::nat_lt(index.clone(), list_len(element.clone(), list.clone())),
                 element.clone(),
             ),
             Self::ListSlice {
@@ -407,17 +404,17 @@ impl Intrinsic {
                 start,
                 length,
                 ..
-            } => sig(
+            } => bounded(
                 vec![
                     Operand::IsType,
                     Operand::At(list_type(element.clone())),
                     Operand::At(nat_type()),
                     Operand::At(nat_type()),
-                    Operand::At(holds(Self::NatLe(
-                        Term::intrinsic(Self::NatAdd(start.clone(), length.clone())),
-                        list_len(element.clone(), list.clone()),
-                    ))),
                 ],
+                Self::NatLe(
+                    Term::intrinsic(Self::NatAdd(start.clone(), length.clone())),
+                    list_len(element.clone(), list.clone()),
+                ),
                 list_type(element.clone()),
             ),
             // `get`'s bound, for the element an update writes is one `get` reads at the same index.
@@ -426,17 +423,14 @@ impl Intrinsic {
                 list,
                 index,
                 ..
-            } => sig(
+            } => bounded(
                 vec![
                     Operand::IsType,
                     Operand::At(list_type(element.clone())),
                     Operand::At(nat_type()),
                     Operand::At(element.clone()),
-                    Operand::At(holds(Self::nat_lt(
-                        index.clone(),
-                        list_len(element.clone(), list.clone()),
-                    ))),
                 ],
+                Self::nat_lt(index.clone(), list_len(element.clone(), list.clone())),
                 list_type(element.clone()),
             ),
             Self::ListAppend { element, .. } => sig(

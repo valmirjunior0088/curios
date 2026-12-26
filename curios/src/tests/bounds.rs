@@ -2566,3 +2566,30 @@ fn a_fact_is_found_at_any_instance_of_the_call_a_match_is_on() {
         );
     }
 }
+
+/// A guard over an operation that holds a proof of its bound, `List/get`, is still the guard once a match says more of a field beside it, whichever of the two stands around the other: the bound after them is proved from it, and one past it is refused. The operation's proof is no part of what the guard says.
+#[test]
+fn a_guard_over_an_item_read_in_bounds_is_met_past_a_match_on_a_field() {
+    let program = |body: &str, asked: &str| {
+        fill!(
+            r#"
+            use /std/{Nat, Bool, List}
+            use /std/Bool/{Holds}
+            struct Cell: pub Type { at: Nat, tag: Nat }
+            let told(b: Bool, @_: Holds(b)) -> Nat => 1;
+            let f(xs: List(Nat), r: Cell, i: Nat, @ok: Holds(i < List/length(xs))) -> Nat => ${body};
+            /std/print(Nat/to_str(f([4, 5], Cell { at = 0, tag = 2 }, 1)))
+            "#,
+            body = body.replace("ASKED", asked)
+        )
+    };
+
+    for body in [
+        "match List/get(xs, i) + r.tag < 9 | true => match r.tag | 0 => 0 | w + 1 => told(ASKED) end | false => 0 end",
+        "match r.tag | 0 => 0 | w + 1 => match List/get(xs, i) + r.tag < 9 | true => told(ASKED) | false => 0 end end",
+    ] {
+        assert_eq!(run(&program(body, "w <= 7")), b"1", "{body}");
+        let refusal = error(&program(body, "w <= 6"));
+        assert!(refusal.contains("undischarged bound"), "{body}: {refusal}");
+    }
+}

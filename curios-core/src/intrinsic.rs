@@ -121,6 +121,7 @@ pub fn foreign_signature(
     Signature {
         operands: foreign_operands(function, syntax),
         produced: Produced::Fixed(foreign_produced(function, operands, syntax, fresh)),
+        decision: None,
     }
 }
 

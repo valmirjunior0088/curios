@@ -182,6 +182,21 @@ let /std/Bool/Holds : (b: #BoolType) -> Prop =
         end;
 "#;
 
+/// The step from a proof of `Holds(b)` to the bound an operation's row states of `b`, as `/sys/Bool/known_of_holds` is: what a fixture hands an operation its proof through, as every declaration of `/sys` does. It stands over [`PROPOSITIONS`].
+pub const KNOWN_OF_HOLDS: &str = r#"
+#{proof = true}
+let /known : (b: #BoolType, h: /std/Bool/Holds(b)) -> (family: (any: #BoolType) -> Prop, value: family(true)) -> family(b) =
+    (b: #BoolType, h: /std/Bool/Holds(b)) =>
+        (family: (any: #BoolType) -> Prop, value: family(true)) =>
+            #{goal = family(b)}
+            match b
+            | false =>
+                #{goal = family(b), cases = {family = /std/Bool/False}} match h end
+            | true =>
+                value
+            end;
+"#;
+
 /// What `text` writes, Curios/Core read with nothing in scope: the module, and the term it closes with where it closes with one.
 fn core_text_read(text: &str) -> (Definitions, Option<Entrypoint>) {
     put()

@@ -400,8 +400,10 @@ pub struct ProofSyntax {
     pub false_type: SyntaxName,
     /// The reflection of a decided comparison into a proposition — `Holds(b)`, which reduces to [`ProofSyntax::true_type`] on a refined scrutinee, and that is what lets an obligation be discharged without a written proof.
     ///
-    /// **Every bound stated over an intrinsic comparison is built from this one rather than named.** A comparison is a term the table already holds the operands of, so naming four separate propositions — `Lt`, `Le`, `NonZero`, `NonNeg` — would make the roster reach into a root above it for what it can spell itself.
+    /// **Every bound a declaration of `/sys` states is this one of a decision, rather than a proposition of its own.** The decision is a term core's table already builds (`Signature::decision`), so naming four separate propositions — `Lt`, `Le`, `NonZero`, `NonNeg` — would make the roster reach into a root above it for what it can spell itself.
     pub holds: SyntaxName,
+    /// The step from a proof of `Holds(b)` to the bound an intrinsic operation asks for of `b`, which core states in its own function types and by no declaration: what a declaration of `/sys` makes of the proof its call hands it, and what a report reads that proof back through.
+    pub known_of_holds: SyntaxName,
 }
 
 impl ProofSyntax {
@@ -411,9 +413,10 @@ impl ProofSyntax {
             true_type,
             false_type,
             holds,
+            known_of_holds,
         } = self;
 
-        [true_qed, true_type, false_type, holds].into_iter()
+        [true_qed, true_type, false_type, holds, known_of_holds].into_iter()
     }
 }
 

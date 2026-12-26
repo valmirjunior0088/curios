@@ -75,7 +75,7 @@ end
                 ) -> /std/Bool/False,
                 payload,
                 0,
-                h3
+                /known(#NatLe(1, #ListLen((refuted: {m: #NatType, x: #{node = InductType} /Bad()(m), h: /std/Bool/Holds(#NatLe(1, m))}) -> /std/Bool/False, payload)), h3)
             )(p)
     end)(hp))((p).0, (p).1, (p).2))(
     (
@@ -135,7 +135,7 @@ end
                                     ) -> /std/Bool/False,
                                     payload2,
                                     0,
-                                    h5
+                                    /known(#NatLe(1, #ListLen((refuted: {m: #NatType, x: #{node = InductType} /Bad()(m), h: /std/Bool/Holds(#NatLe(1, m))}) -> /std/Bool/False, payload2)), h5)
                                 )(p2)
                         end)(hp2))((p2).0, (p2).1, (p2).2)]
             )
@@ -150,8 +150,9 @@ end
 #[test]
 fn curry_through_a_list_is_refused_at_the_family_alone() {
     let verdicts = core_text_refusals(&fill!(
-        "${PROPOSITIONS}\n${CURRY_THROUGH_A_LIST}",
+        "${PROPOSITIONS}\n${KNOWN_OF_HOLDS}\n${CURRY_THROUGH_A_LIST}",
         PROPOSITIONS,
+        KNOWN_OF_HOLDS,
         CURRY_THROUGH_A_LIST
     ));
 

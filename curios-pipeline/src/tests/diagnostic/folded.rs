@@ -64,6 +64,41 @@ fn an_abstract_witness_folds_back_in_a_mismatch_too() {
     );
 }
 
+/// A step into a function is said by the operation its body holds, the proof of its bound left out where a hypothesis in scope proves it again: a quotient by its operator, and a read by its call.
+#[test]
+fn a_step_into_a_function_is_said_by_the_bounded_operation_it_holds() {
+    let divided = refused(
+        r#"
+        use /std/{Eq, Nat, Io}
+
+        let part(n: Nat, d: Nat, @h: Nat/NonZero(d)) -> Nat => n / d;
+        let wrong(n: Nat, d: Nat, @h: Nat/NonZero(d)) -> Eq()(part(n, d), 7) => Eq/refl();
+
+        Io/pure(())
+    "#,
+    );
+    assert!(
+        divided.contains("`n / d` and `7` differ, with `part` unfolded"),
+        "unexpected report: {divided}"
+    );
+
+    let read = refused(
+        r#"
+        use /std/{Eq, List, Nat, Io}
+        use /std/Bool/{Holds}
+
+        let head(xs: List(Nat), @h: Holds(0 < List/length(xs))) -> Nat => List/get(xs, 0);
+        let wrong(xs: List(Nat), @h: Holds(0 < List/length(xs))) -> Eq()(head(xs), 7) => Eq/refl();
+
+        Io/pure(())
+    "#,
+    );
+    assert!(
+        read.contains("`List/get(@Nat, xs, 0)` and `7` differ, with `head` unfolded"),
+        "unexpected report: {read}"
+    );
+}
+
 /// A report writes a call that holds the proof of its bound as its reader must write it. Where nothing proves the proof again where the reader stands, the pair a comparison parts on states it, after the operands the call takes.
 #[test]
 fn an_intrinsic_keeps_the_proof_its_reader_cannot_prove_again() {

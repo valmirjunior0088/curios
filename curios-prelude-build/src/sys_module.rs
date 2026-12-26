@@ -1,8 +1,8 @@
 //! The roster of `/sys`: every intrinsic type and operation the language provides, built directly as `text` AST and compiled as the prelude's `/sys` unit, so intrinsics participate in the module system like any other binding.
 //!
-//! Bodies bake `Intrinsic` nodes in directly, so the roster needs no internal name resolution — with one exception, `Holds`, the proposition a bound is stated in, which is `/sys`'s own and is named absolutely so a declaration resolves wherever the roster puts it.
+//! Bodies bake `Intrinsic` nodes in directly, so the roster needs no internal name resolution — but for `/sys/Bool`'s own `Holds`, the proposition a declaration states its bound in, the proof of `True`, and `known_of_holds`, the step to the bound the node asks for, each named absolutely so a declaration resolves wherever the roster puts it.
 //!
-//! Ordinary polymorphic inductives are parsed from declarations so a repeated lowering of each written `Type` retains its universe identity. Intrinsic bodies have no surface spelling and are built structurally; their declarations are assembled beside them.
+//! `Option` and `known_of_holds` are parsed from declarations so a repeated lowering of each written `Type` or `Prop` retains its universe identity. Intrinsic bodies have no surface spelling and are built structurally; their declarations are assembled beside them.
 //!
 //! **An entry states its name, its parameters' names and its node; its types are `Intrinsic::signature`'s.** The table is `curios-core`'s and both checkers type a node by it, and a declaration here is that row read into a signature (`projected.rs`), so the roster cannot disagree with the checkers and there is no second statement to keep in step. What is the roster's own is which node a name builds: `gt` is `lt` with its operands the other way round, and `Flt/of_nat` rounds ties to even.
 //!
@@ -124,6 +124,18 @@ fn holds() -> Decl {
             .into(),
         ),
     )
+}
+
+// The step from `Holds(b)`, which a declaration states its bound in, to the bound a node asks for of `b` (`Intrinsic::signature`): every operation that holds a proof crosses by it, so the two are met in one place. No syntax writes a level, so it is generic in that of the `Prop` it writes, and each use settles at the `Prop 0` a node asks at.
+fn known_of_holds() -> TopItem {
+    let module: Module = r#"
+        --- What is so of `true` is so of `b`, where `b` holds: the bound an operation of the language asks for, from the claim a declaration states.
+        pub let known_of_holds(b: Bool, h: Holds(b)) -> (family: (Bool) -> Prop, value: family(true)) -> family(b) =>
+            (family, value) => match b | true => value | false => match h end end;
+    "#
+    .parse()
+    .expect("the step between the two bounds parses");
+    module.items.into_iter().next().expect("one declaration")
 }
 
 fn nat_succ(syntax: &SyntaxRegistry) -> Decl {
@@ -997,14 +1009,19 @@ fn declared(syntax: &SyntaxRegistry) -> Vec<SysModule> {
             constant("Bytes", syntax, Intrinsic::BytesType),
             items(bytes_ops(syntax)),
         ),
-        // The propositions `/sys`'s own operations state their preconditions in sit beside the decision they reflect: `Holds` is written beside every bound in the roster, and `True` and `False` are what it reduces to.
+        // The propositions `/sys`'s own operations state their preconditions in sit beside the decision they reflect: `Holds` is written beside every bound in the roster, `True` and `False` are what it reduces to, and `known_of_holds` takes a proof of it to the bound a node asks for.
         SysModule::carrier(
             "Bool",
             &["The two truth values, `true` and `false`."],
             constant("Bool", syntax, Intrinsic::BoolType),
             [
                 items(bool_ops(syntax)),
-                vec![true_prop(), false_prop(), holds().into_item()],
+                vec![
+                    true_prop(),
+                    false_prop(),
+                    holds().into_item(),
+                    known_of_holds(),
+                ],
             ]
             .concat(),
         ),

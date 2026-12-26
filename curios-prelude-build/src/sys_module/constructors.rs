@@ -3,12 +3,13 @@
 //! Split from the roster itself so that `sys_module.rs` reads as *what `/sys` declares* and this reads as *how a declaration is built*. Nothing here knows what is in the roster; everything here is a shape. Its sibling `helpers.rs` sits one rung below: that builds terms, this builds declarations out of them.
 
 use {
-    super::{Projection, intrinsic, name, projection},
+    super::{Projection, absolute, applied, intrinsic, name, projection},
     curios_common::{Plicity, SyntaxRegistry},
     curios_surface::{
         Doc, FuncSignature, FuncSugarParam, GroupItem, Intrinsic, LetSignature, Module, Name,
         Pattern, Term, TopItem, TopLet, TopMod, TopUse, UseGroup,
     },
+    std::convert::Infallible,
 };
 
 /// Whether a `/sys` declaration is a constant or a function: stated where the declaration is written, and never read off how many parameters it has.
@@ -178,16 +179,41 @@ pub fn pub_fn_marked(
 ///
 /// **An entry states what is its own, and nothing the table gives.** Its label, the names its parameters take and the node are the roster's, and which node a name builds is a decision: `gt` is `lt` mirrored, and `Flt/of_nat` rounds ties to even. Each parameter's type and plicity, every bound and the result are `Intrinsic::signature`'s, read by [`projection`], so an entry cannot state a type the table does not.
 ///
-/// A proof parameter is an operand like any other, which is what carries its bound into Core: the node holds the proof, and the certifier re-checks it against the same row this declaration's type was read from.
+/// A proof parameter is an operand like any other, which is what carries its bound into Core: the node holds what `known_of_holds` makes of the proof, and the certifier re-checks it against the same row this declaration's type was read from. An operation that hands its bound back is that bound at `Holds`, from the proof of `True`.
 pub fn operation(label: &str, params: &[&str], syntax: &SyntaxRegistry, node: Intrinsic) -> Decl {
     let Some(Projection {
         params: telescope,
         output,
+        bound,
     }) = projection(params, &node, syntax)
     else {
         panic!(
             "core's table types no declaration for `{label}`: an operand is not one of its parameters, or a type it states has no surface reading"
         );
+    };
+    let body = match bound {
+        Some((decision, Some(index))) => {
+            let proof = name(params[index]);
+            let known = applied(
+                absolute(&syntax.proof.known_of_holds.qualifier()),
+                vec![decision, proof.clone()],
+            );
+            let Ok(node) = node.try_map(&mut |operand: &Term| {
+                Ok::<_, Infallible>(match *operand == proof {
+                    true => known.clone(),
+                    false => operand.clone(),
+                })
+            });
+
+            intrinsic(node)
+        }
+        Some((_, None)) => {
+            let family = absolute(&syntax.proof.holds.qualifier());
+            let value = applied(absolute(&syntax.proof.true_qed.qualifier()), Vec::new());
+
+            applied(intrinsic(node), vec![family, value])
+        }
+        None => intrinsic(node),
     };
 
     Decl {
@@ -206,7 +232,7 @@ pub fn operation(label: &str, params: &[&str], syntax: &SyntaxRegistry, node: In
                 .collect(),
         ),
         output,
-        body: intrinsic(node),
+        body,
     }
 }
 

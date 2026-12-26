@@ -643,7 +643,7 @@ let /window : (
     p: /std/Bool/Holds(#NatLe(#NatAdd(s, l), #BytesLen(xs))),
     v:
         #{node = InductType}
-        /By()(#BytesSlice(xs, s, l, p))
+        /By()(#BytesSlice(xs, s, l, /known(#NatLe(#NatAdd(s, l), #BytesLen(xs)), p)))
 ) -> /std/Bool/False =
     (
         xs: #BytesType,
@@ -652,7 +652,7 @@ let /window : (
         p: /std/Bool/Holds(#NatLe(#NatAdd(s, l), #BytesLen(xs))),
         v:
             #{node = InductType}
-            /By()(#BytesSlice(xs, s, l, p))
+            /By()(#BytesSlice(xs, s, l, /known(#NatLe(#NatAdd(s, l), #BytesLen(xs)), p)))
     ) =>
         #{goal = /std/Bool/False, cases = {family = /By}} match v
         end;
@@ -760,8 +760,9 @@ let /filled : (
 #[test]
 fn an_arm_absent_where_a_carriers_index_may_meet_its_target_is_refused() {
     let verdicts = core_text_refusals(&fill!(
-        "${PROPOSITIONS}\n${AN_ARM_ABSENT_WHERE_A_CARRIERS_INDEX_MAY_MEET_ITS_TARGET}",
+        "${PROPOSITIONS}\n${KNOWN_OF_HOLDS}\n${AN_ARM_ABSENT_WHERE_A_CARRIERS_INDEX_MAY_MEET_ITS_TARGET}",
         PROPOSITIONS,
+        KNOWN_OF_HOLDS,
         AN_ARM_ABSENT_WHERE_A_CARRIERS_INDEX_MAY_MEET_ITS_TARGET
     ));
     let missing = |name: &str, family: &str, tag: &str| {
@@ -1224,12 +1225,12 @@ let /window : (
     xs: #ListType(#NatType),
     s: #NatType,
     p: /std/Bool/Holds(#NatLe(#NatAdd(s, 1), #ListLen(#NatType, xs))),
-    v: #{node = InductType} /Ln()(#ListSlice(#NatType, xs, s, 1, p))) -> /std/Bool/False =
+    v: #{node = InductType} /Ln()(#ListSlice(#NatType, xs, s, 1, /known(#NatLe(#NatAdd(s, 1), #ListLen(#NatType, xs)), p)))) -> /std/Bool/False =
     (
         xs: #ListType(#NatType),
         s: #NatType,
         p: /std/Bool/Holds(#NatLe(#NatAdd(s, 1), #ListLen(#NatType, xs))),
-        v: #{node = InductType} /Ln()(#ListSlice(#NatType, xs, s, 1, p))) =>
+        v: #{node = InductType} /Ln()(#ListSlice(#NatType, xs, s, 1, /known(#NatLe(#NatAdd(s, 1), #ListLen(#NatType, xs)), p)))) =>
         #{goal = /std/Bool/False, cases = {family = /Ln}} match v end;
 let /twice : (
     v: #{node = InductType} /D()(#List(#{node = InductType} /Pr(), [/Pr/a()]), #List(#{node = InductType} /Pr(), [/Pr/b()]))) -> /std/Bool/False =
@@ -1245,8 +1246,9 @@ let /bytes : (c: #ByteType, v: #{node = InductType} /E()(#BytesAppend(0x[], c), 
 #[test]
 fn two_lists_that_meet_their_case_at_some_value_are_no_clash() {
     let verdicts = core_text_refusals(&fill!(
-        "${PROPOSITIONS}\n${TWO_LISTS_THAT_MEET_THEIR_CASE_AT_SOME_VALUE}",
+        "${PROPOSITIONS}\n${KNOWN_OF_HOLDS}\n${TWO_LISTS_THAT_MEET_THEIR_CASE_AT_SOME_VALUE}",
         PROPOSITIONS,
+        KNOWN_OF_HOLDS,
         TWO_LISTS_THAT_MEET_THEIR_CASE_AT_SOME_VALUE
     ));
     let missing = |name: &str, family: &str, tag: &str| {

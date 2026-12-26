@@ -3,20 +3,9 @@
 use {
     crate::certifier::infer::test_support::*,
     crate::{test_support::*, *},
-    curios_common::{fill, test_support::*},
-    curios_core::{Global, Level, Term, UniverseContext},
+    curios_common::fill,
+    curios_core::{Level, Term},
 };
-
-/// Declare `Holds` in `certifier` as the predicate a bound's proof inhabits, with no body: the fixture registry only names it, and opaque is enough.
-fn declare_holds(certifier: &mut Certifier) {
-    certifier
-        .declare(
-            &Global::Authored(SYNTAX.proof.holds.qualifier()),
-            &term("(b: #BoolType) -> Prop"),
-            &UniverseContext::default(),
-        )
-        .expect("a name is declared once");
-}
 
 #[test]
 fn a_box_is_made_holding_a_value_of_its_element() {
@@ -45,14 +34,13 @@ fn an_intrinsic_operand_of_the_wrong_type_is_refused() {
 
 /// A bound stated only on `/sys`'s wrapper is re-checked wherever that application survives and nowhere else: one unfolding leaves the bare operation, which a signature reading its operand alone would admit. Carrying the proof as an operand is what makes the check a property of the node, so it is this crate — not the elaborator that built the node — that decides the narrowing was justified.
 ///
-/// `Holds` is declared rather than defined, since the fixture registry only names it. Opaque is enough: what is under test is that the operand is checked against the proposition at all — the reflection of a comparison the signature builds.
+/// The bound is written as the row states it, what is so of `true` being so of the decision, and nothing is declared for it: what is under test is that the operand is checked against that at all.
 #[test]
 fn a_narrowing_to_nat_is_refused_without_its_bound() {
     let mut certifier = certifier();
-    declare_holds(&mut certifier);
     let [narrowed, unproved] = under(
         &mut certifier,
-        "x: #IntType, ok: /std/Bool/Holds(#IntLe(+0, x))",
+        "x: #IntType, ok: (family: (any: #BoolType) -> Prop, value: family(true)) -> family(#IntLe(+0, x))",
         "#IntToNat(x, ok), #IntToNat(x, 1)",
     );
 

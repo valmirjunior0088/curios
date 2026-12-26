@@ -7,27 +7,16 @@ use {
     curios_core::{Declaration, Intrinsic, Reducer, Subterm, Term, Visit},
 };
 
-/// The vocabulary a bound is stated in, defined as `/sys` defines it — `True` with its one proof, a proposition with none, and `Holds(b)` reducing to one or the other — so a bound is discharged by its decision reducing, as a program's is, rather than assumed.
-const BOUNDS: &str = r#"
-induct /std/Bool/True: pub Prop
-| qed()
-end
-induct /False: pub Prop
-end
-let /std/Bool/Holds: (b: #BoolType) -> Prop =
-    (b: #BoolType) => #{goal = Prop} match b | false => #{node = InductType} /False() | true => #{node = InductType} /std/Bool/True() end;
-"#;
-
-/// A certifier holding [`BOUNDS`].
-fn certifier_with_bounds() -> Certifier<'static> {
-    let mut certifier = certifier();
-    declared(&mut certifier, BOUNDS);
-
-    certifier
+/// The bound a row states of `decision`: what is so of `true` is so of it, for any family of propositions over `Bool`.
+fn known(decision: &str) -> String {
+    fill!(
+        "(family: (any: #BoolType) -> Prop, value: family(true)) -> family(${decision})",
+        decision
+    )
 }
 
-/// The one proof of `True`, which closes every bound whose decision reduces to `true` and no other.
-const QED: &str = "#{node = Variant} /std/Bool/True/qed()";
+/// The proof of the bound of `true`, which closes every bound whose decision reduces to `true` and no other.
+const QED: &str = "(family: (any: #BoolType) -> Prop, value: family(true)) => value";
 
 /// `template` with its bound closed by [`QED`], which it writes `${qed}`.
 fn proved(template: &str) -> String {
@@ -206,7 +195,7 @@ fn outside() -> Vec<Term> {
 #[test]
 fn every_fold_lands_in_the_carrier_its_row_states() {
     for application in inside() {
-        let mut certifier = certifier_with_bounds();
+        let mut certifier = certifier();
 
         let stated = infer(&mut certifier, &application)
             .unwrap_or_else(|error| panic!("{application:?} is refused: {error:?}"));
@@ -232,7 +221,7 @@ fn every_fold_lands_in_the_carrier_its_row_states() {
 #[test]
 fn a_bounded_row_is_refused_one_step_past_its_folds_domain() {
     for application in outside() {
-        let mut certifier = certifier_with_bounds();
+        let mut certifier = certifier();
 
         assert!(
             matches!(
@@ -272,7 +261,7 @@ fn an_operation_is_declared_to_the_algebra_at_the_carrier_its_row_types() {
         };
         declared += 1;
 
-        let mut certifier = certifier_with_bounds();
+        let mut certifier = certifier();
         let mut typed = |term: &Term| {
             infer(&mut certifier, term)
                 .unwrap_or_else(|error| panic!("{term:?} is refused: {error:?}"))
@@ -358,21 +347,21 @@ fn the_operands_an_operation_is_declared_over_are_the_first_its_traversal_meets(
     }
 }
 
-/// The one row that produces a proof hands a byte's bound back, and it states the bound `NatToByte` demands, of the byte's own number: checked at that bound and refused at one tighter, `True` at the byte `255`, and past the edge, under the impossible proof a narrowing there takes, the false proposition that proof states. No fold answers it, a proof unfolding to nothing, so reduction leaves each the node it was.
+/// The one row that produces a proof hands a byte's bound back, and it states the bound `NatToByte` demands, of the byte's own number: checked at that bound and refused at one tighter, the bound of `true` at the byte `255`, and past the edge, under the impossible proof a narrowing there takes, the false proposition that proof states. No fold answers it, a proof unfolding to nothing, so reduction leaves each the node it was.
 #[test]
 fn the_row_that_hands_a_bytes_bound_back_states_the_bound_its_constructor_takes() {
-    let mut certifier = certifier_with_bounds();
+    let mut certifier = certifier();
     let [open, bound, tighter, edge, truth, past, falsity]: [Term; 7] = under(
         &mut certifier,
-        "b: #ByteType, impossible: /std/Bool/Holds(#NatLe(257, 256))",
+        &format!("b: #ByteType, impossible: {}", known("#NatLe(257, 256)")),
         &[
-            "#ByteBelow(b)",
-            "/std/Bool/Holds(#NatLe(#NatAdd(#ByteToNat(b), 1), 256))",
-            "/std/Bool/Holds(#NatLe(#NatAdd(#ByteToNat(b), 1), 255))",
-            "#ByteBelow(#Byte(255))",
-            "#{node = InductType} /std/Bool/True()",
-            "#ByteBelow(#NatToByte(256, impossible))",
-            "#{node = InductType} /False()",
+            "#ByteBelow(b)".to_string(),
+            known("#NatLe(#NatAdd(#ByteToNat(b), 1), 256)"),
+            known("#NatLe(#NatAdd(#ByteToNat(b), 1), 255)"),
+            "#ByteBelow(#Byte(255))".to_string(),
+            known("true"),
+            "#ByteBelow(#NatToByte(256, impossible))".to_string(),
+            known("false"),
         ]
         .join(", "),
     );
@@ -399,7 +388,7 @@ fn the_row_that_hands_a_bytes_bound_back_states_the_bound_its_constructor_takes(
 /// The rows no fold answers and that produce no proof are the effect carrier's: its two constructors, and the latch and box operations. Nothing computes against them, and the one thing a wrong row among them could do to admit is hand out what a description yields — `Io` has no eliminator only while no row is one, and a host call that diverges inhabits `Io` at any type. So each is typed at an `Io`, and reduction leaves each the node it was: `bind(pure(x), f)` is not `f(x)`.
 #[test]
 fn every_row_no_fold_answers_produces_an_inert_description() {
-    let mut certifier = certifier_with_bounds();
+    let mut certifier = certifier();
     let rows: [Term; 8] = under(
         &mut certifier,
         "latch: #LatchType, held: #BoxType(#NatType)",

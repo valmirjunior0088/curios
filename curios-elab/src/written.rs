@@ -19,8 +19,8 @@ use {
         Apply, Argument, Arity, Atom, Bound, Build, CalleeId, Carrier, Cases, Entry, Field, Free,
         Func, FuncType, Global, InductArm, InductType, Instance, Intrinsic, Keys, Let, LetBinding,
         Match, Mention, MetavarSpine, Nat, Operand, Produced, Proj, Scope, Struct, StructType,
-        Subterm, Telescope, Term, Traverse, TupleType, Two, Var, Variant, Visit, Visitor,
-        WitnessOrigin, method_labels,
+        Subterm, Telescope, Term, Traverse, TupleType, Two, Universes, Var, Variant, Visit,
+        Visitor, WitnessOrigin, method_labels,
     },
     curios_num::Binary,
     curios_surface::{
@@ -1209,29 +1209,26 @@ impl Writing {
         arm
     }
 
-    /// The operand of `intrinsic` that is the proof of its bound ([`Intrinsic::bound`]), by its place among the node's operands ([`Intrinsic::bound_slot`]), where elaboration would prove it again were the operation written without it where the walk stands ([`proved_there`]): the bound is the one the node's row demands of that operand ([`Intrinsic::signature`]), read under the binders entered. None for an operation that holds no proof, for a proof that is an open slot already, and under an arm whose equations were not installed.
+    /// The operand of `intrinsic` that is the proof of its bound ([`Intrinsic::bound`]), by its place among the node's operands ([`Intrinsic::bound_slot`]), where elaboration would prove it again were the operation written without it where the walk stands ([`proved_there`]): what a call of it asks is `Holds` of the decision the node's row states ([`Intrinsic::signature`]), read under the binders entered. None for an operation that holds no proof, for a proof that is an open slot already, and under an arm whose equations were not installed.
     fn proved_again_there(
         &mut self,
         context: &mut Context,
         intrinsic: &Intrinsic,
     ) -> Option<usize> {
-        let proof = intrinsic.bound()?;
-        if matches!(&**proof, Subterm::Metavar(_)) {
+        let (slot, proof) = handed(context, intrinsic)?;
+        if matches!(&*proof, Subterm::Metavar(_)) {
             return None;
         }
         self.asked = true;
         if self.unrefined > 0 {
             return None;
         }
-        let slot = intrinsic.bound_slot()?;
-        let Operand::At(bound) = intrinsic
-            .signature(&context.syntax())
-            .operands
-            .swap_remove(slot)
-        else {
-            return None;
-        };
-        let bound = self.instantiated(&bound);
+        let decision = intrinsic.signature(&context.syntax()).decision?;
+        let holds = Global::Authored(context.syntax().proof.holds.qualifier());
+        let bound = self.instantiated(&Term::apply(
+            Term::instance(holds, Universes::default()),
+            [decision],
+        ));
 
         context
             .asking(|context| proved_there(context, &bound))
@@ -1270,12 +1267,17 @@ impl Writing {
             .collect()
     }
 
-    /// A node of no rule of its own: each child term walked where it stands, under a variable of no type for every binder between the node and it, and the node rebuilt over what came back. Each child at a position `held_at` names is left as a held place instead ([`held`]): the proof an intrinsic holds, which elaboration proves again there, and a type operand it infers again.
+    /// A node of no rule of its own: each child term walked where it stands, under a variable of no type for every binder between the node and it, and the node rebuilt over what came back. Each child at a position `held_at` names is left as a held place instead ([`held`]): the proof an intrinsic holds, which elaboration proves again there, and a type operand it infers again. The proof of an intrinsic's bound is written as its call was handed it ([`handed`]).
     fn children(&mut self, context: &mut Context, term: &Term, held_at: &[usize]) -> Lowered {
+        let handed = match &**term {
+            Subterm::Intrinsic(intrinsic) => handed(context, intrinsic),
+            _ => None,
+        };
         let mut children = Children {
             writing: self,
             context,
             held_at,
+            handed,
             met: 0,
             depth: 0,
         };
@@ -1320,6 +1322,8 @@ struct Children<'w, 's> {
     writing: &'w mut Writing,
     context: &'w mut Context<'s>,
     held_at: &'w [usize],
+    /// The proof an intrinsic's call was handed, by the place of the operand it stands for.
+    handed: Option<(usize, Term)>,
     /// How many of the node's terms the walk has met.
     met: usize,
     /// How many binders stand between the node and the term the walk is at.
@@ -1333,6 +1337,8 @@ impl Visitor<Term, Lowered> for Children<'_, '_> {
         if self.held_at.contains(&slot) {
             return held(self.context);
         }
+        let handed = self.handed.take_if(|(at, _)| *at == slot);
+        let child = handed.as_ref().map_or(child, |(_, proof)| proof);
         let before = self.writing.entered.len();
         for _ in 0..self.depth {
             let binder = self.context.fresh(None);
@@ -1577,6 +1583,21 @@ fn local_root(term: &Term) -> Option<&Free> {
             _ => return None,
         }
     }
+}
+
+/// The proof a call of the operation `intrinsic` is handed for its bound, by the place of the operand it stands for, where the operation holds one. The node holds what `/sys` makes of that proof ([`known_of_holds`](curios_common::ProofSyntax::known_of_holds)), which no program writes; an operand that is not so made is handed as it stands.
+fn handed(context: &Context, intrinsic: &Intrinsic) -> Option<(usize, Term)> {
+    let known = Global::Authored(context.syntax().proof.known_of_holds.qualifier());
+    let held = intrinsic.bound()?;
+    let proof = match &**held {
+        Subterm::Apply(Apply { head, arguments }) => match (&**head, &arguments[..]) {
+            (Subterm::Instance(instance), [_, proof]) if instance.name == known => &proof.term,
+            _ => held,
+        },
+        _ => held,
+    };
+
+    Some((intrinsic.bound_slot()?, proof.clone()))
 }
 
 /// Whether elaboration fills an omitted hidden member of type `bound` where the context stands with a proof, as it fills an omitted `@` argument: `bound` is a proposition its reduct's one inhabitant proves, or the procedure that proves a bound from the facts in scope does. Any proof does where one is asked, a proposition being proof-irrelevant.

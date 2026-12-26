@@ -25,7 +25,7 @@ let /Cut: (
             #NatType,
             #ListConcat(#NatType, [#List(#NatType, [0]), #List(#NatType, [k]), t]),
             n,
-            w);
+            (#{universes = {levels = [0]}} /sys/Bool/known_of_holds)(#NatLe(#Nat(Succ(1, n)), #ListLen(#NatType, #ListConcat(#NatType, [#List(#NatType, [0]), #List(#NatType, [k]), t]))), w));
 
 let /Claim: (v: #NatType) -> Prop =
     (v: #NatType) => /sys/Bool/Holds(#NatEql(v, 0));

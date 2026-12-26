@@ -13,7 +13,7 @@ let /Cut: (
         n: #NatType,
         @w: /sys/Bool/Holds(
             #NatLe(#NatAdd(0, n), #BytesLen(#BytesConcat([#BytesAppend(0x[], h), t])))),
-    ) => #BytesSlice(#BytesConcat([#BytesAppend(0x[], h), t]), 0, n, w);
+    ) => #BytesSlice(#BytesConcat([#BytesAppend(0x[], h), t]), 0, n, (#{universes = {levels = [0]}} /sys/Bool/known_of_holds)(#NatLe(#NatAdd(0, n), #BytesLen(#BytesConcat([#BytesAppend(0x[], h), t]))), w));
 
 let /Empty: (b: #BytesType) -> Prop =
     (b: #BytesType) => /sys/Bool/Holds(#NatEql(#BytesLen(b), 0));

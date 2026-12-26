@@ -40,47 +40,31 @@ entry
 #[test]
 fn bool_and_byte_keep_their_shapes() {
     let b = fresh(Some("b"));
-    let (held, p, proof) = (fresh(Some("b")), fresh(Some("P")), fresh(Some("p")));
-    // The bound a narrowing carries is `Holds(7 < 256)`, so the registry's `Holds` is declared, as a proposition its proof inhabits whatever it holds of.
-    let true_ = curios_core::Term::func_type(
+    // The proof of the narrowing's bound, that `7 < 256` is `true`, as an operation states one: for any family of propositions over `Bool`, its value at the decision from its value at `true`.
+    let (any, family, value) = (fresh(None), fresh(Some("family")), fresh(Some("value")));
+    let known = curios_core::Term::func(
         [
-            (p, curios_core::Term::prop()),
-            (proof, curios_core::Term::free_var(&p)),
-        ],
-        curios_core::Term::free_var(&p),
-    );
-    let holds = curios_core::Item::Let(Box::new(curios_core::Definition {
-        name: curios_core::Global::Authored(Qualifier::from(["std", "Bool", "Holds"])),
-        ..match definition(
-            "Holds",
-            curios_core::Term::func_type(
-                [(
-                    held,
-                    curios_core::Term::intrinsic(curios_core::Intrinsic::BoolType),
-                )],
-                // Quantifying over `Prop` lands a level up.
-                curios_core::Term::prop_at(curios_core::Level::constant(1)),
+            (
+                family,
+                curios_core::Term::func_type(
+                    [(
+                        any,
+                        curios_core::Term::intrinsic(curios_core::Intrinsic::BoolType),
+                    )],
+                    curios_core::Term::prop(),
+                ),
             ),
-            curios_core::Term::func(
-                [(
-                    held,
-                    curios_core::Term::intrinsic(curios_core::Intrinsic::BoolType),
-                )],
-                true_,
+            (
+                value,
+                curios_core::Term::apply(
+                    curios_core::Term::free_var(&family),
+                    [curios_core::Term::intrinsic(curios_core::Intrinsic::Bool(
+                        true,
+                    ))],
+                ),
             ),
-        ) {
-            curios_core::Item::Let(definition) => *definition,
-            curios_core::Item::Rec(_) | curios_core::Item::Nominal(_) => {
-                unreachable!("a fixture's definition is a `let`")
-            }
-        }
-    }));
-    let qed = curios_core::Term::func(
-        [
-            (p, curios_core::Term::prop()),
-            (proof, curios_core::Term::free_var(&p)),
         ],
-        curios_core::Term::free_var(&proof),
+        curios_core::Term::free_var(&value),
     );
     // Bool stays Bool-shaped and Byte stays Byte-shaped: the conjunction is an operation on booleans and the narrowing answers a byte, and the one natural is the literal the program narrows.
     let body = curios_core::Term::let_(
@@ -95,24 +79,20 @@ fn bool_and_byte_keep_their_shapes() {
             curios_core::Term::intrinsic(curios_core::Intrinsic::Nat(curios_core::Nat::new(
                 7usize,
             ))),
-            qed,
+            known,
         )),
     );
     let erased = erase(
-        &module(vec![holds], body),
+        &module(Vec::new(), body),
         curios_core::Term::intrinsic(curios_core::Intrinsic::ByteType),
     );
     assert_eq!(
         curios_anf::test_support::shape(&erased),
         "\
-items
-  Functions
-    function ~f0$/std/Bool/Holds(~v0$b)
-      Return Unit
 entry
-  Let ~v1$b = Operation BoolAnd [Bool(true), Bool(false)]
-  Let ~v2 = Operation NatToByte [Nat(7)]
-  Return ~v2
+  Let ~v0$b = Operation BoolAnd [Bool(true), Bool(false)]
+  Let ~v1 = Operation NatToByte [Nat(7)]
+  Return ~v1
 "
     );
 }

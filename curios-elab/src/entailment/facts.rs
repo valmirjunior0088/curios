@@ -38,7 +38,7 @@ use {
     curios_common::{BoundLaws, Plicity, SyntaxName, recurse},
     curios_core::{
         Apply, Build, Cases, Enter, Entry, Free, Global, HeadKey, Instance, Intrinsic, Match, Nat,
-        Probe, Proj, StructType, Subterm, Term, TupleType, Universes, WitnessKey,
+        Probe, Proj, StructType, Subterm, Term, Traverse, TupleType, Universes, Visit, WitnessKey,
         instantiate_universes, project_literal,
     },
     curios_num::{Integer, Natural},
@@ -323,12 +323,46 @@ impl<'a> Respelling<'a> {
         Self(ordered)
     }
 
-    /// `term` with each reduct written as the operand stated beside it.
+    /// `term` with each reduct written as the operand stated beside it, outside the proofs its operations hold ([`respelled`]).
     pub fn write(&self, term: &Term) -> Term {
         self.0.iter().fold(term.clone(), |term, (reduct, stated)| {
-            term.replace_term(reduct, stated)
+            respelled(&term, reduct, stated)
         })
     }
+}
+
+/// `term` with `reduct` written as `stated` wherever it stands but inside a proof an operation holds of its bound ([`Intrinsic::bound`]), which is left as it is.
+///
+/// **No reduction reads that proof, so nothing would bring it back.** Every other operand is reduced where its operation is, and comes to one term however it was written. The proof says of what decision it is one, so written another way it leaves a stuck operation another spelling of the atom it is. Conversion holds the two one, but a guard whose spelling an arm's equation moved, `f(x) + r.tag < 9` once `r.tag` is `w + 1`, is answered by that spelling and by no other.
+fn respelled(term: &Term, reduct: &Term, stated: &Term) -> Term {
+    if term == reduct {
+        return stated.clone();
+    }
+    if !term.mentions_term(reduct) {
+        return term.clone();
+    }
+    let (mut proofs, mut seen) = (HashSet::new(), HashSet::new());
+    term.walk(
+        &mut proofs,
+        |proofs, term| {
+            if !seen.insert(term.identity()) {
+                return Enter::Skip(());
+            }
+            if let Subterm::Intrinsic(operation) = &**term {
+                proofs.extend(operation.bound().map(Term::identity));
+            }
+            Enter::Descend
+        },
+        |_, _, _| (),
+    );
+    let (reduct, stated) = (reduct.clone(), stated.clone());
+
+    term.traverse(&mut Visit::rewriting_shared(Box::new(
+        move |_, term: &Term| match proofs.contains(&term.identity()) {
+            true => Some(term.clone()),
+            false => (*term == reduct).then(|| stated.clone()),
+        },
+    )))
 }
 
 /// Whether `reduct` is a numeral or a truth value ([`Respelling`]).

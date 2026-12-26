@@ -420,7 +420,7 @@ fn a_mounted_definition_marked_a_proof_publishes_no_value_sort() {
     }
 }
 
-/// The reflection every intrinsic bound is stated in, declared again under the name the registry knows it by and true of every decision, and the reflection again under a name of the module's own, `/G`, by which every byte is below 256 with nothing written: were the name the module's to state, a byte narrowed from 300 would carry its bound by `qed`, and `/G` at it is `/G(300 < 256)`, which is `False`.
+/// The reflection a library states its bounds in, declared again under the name the registry knows it by and true of every decision, and the reflection again under a name of the module's own, `/G`, by which every byte is below 256 with nothing written: were a bound stated by that name, a byte narrowed from 300 would carry its own by `qed`, and `/G` at it is `/G(300 < 256)`, which is `False`.
 const HOLDS_RESTATED_TO_GAUGE_A_BYTE: &str = r#"
 let /std/Bool/Holds : (b: #BoolType) -> Prop =
     (b: #BoolType) => /std/Bool/True;
@@ -447,9 +447,7 @@ let /G : (b2: #BoolType) -> Prop =
 )
 "#;
 
-/// A module cannot make a name the certifier's registry knows stand for something else: every bound `Intrinsic::signature` states is built from the registry's `Holds`, so the one declared over an environment holding it is refused for the name before anything is judged, the closing term among it.
-///
-/// Put with nothing in scope, `HOLDS_RESTATED_TO_GAUGE_A_BYTE` is admitted, its closing term a proof of `False`: the bound's whole force is what the registry's name means.
+/// A module cannot make a name already in scope stand for something else: a `Holds` declared over an environment holding it is refused for the name before anything is judged, the closing term among it.
 #[test]
 fn the_registrys_reflection_is_not_declared_again() {
     let environment = core_text_module(PROPOSITIONS);
@@ -460,4 +458,24 @@ fn the_registrys_reflection_is_not_declared_again() {
     let holds = Global::Authored(SYNTAX.proof.holds.qualifier());
 
     assert!(redeclares(&verdicts, &holds), "{verdicts:?}");
+}
+
+/// A bound is stated in the calculus's own function types and names no declaration (`Intrinsic::signature`), so what a module calls `Holds` moves none: declared where no other `Holds` stands, `HOLDS_RESTATED_TO_GAUGE_A_BYTE` is refused for the narrowing, whose bound its `qed` is no proof of.
+#[test]
+fn a_reflection_a_module_states_for_itself_moves_no_bound() {
+    let verdicts = core_text_refusals(&fill!(
+        "induct /std/Bool/False: pub Prop\nend\ninduct /std/Bool/True: pub Prop\n| qed()\nend\n${HOLDS_RESTATED_TO_GAUGE_A_BYTE}",
+        HOLDS_RESTATED_TO_GAUGE_A_BYTE
+    ));
+
+    assert!(
+        matches!(
+            &verdicts[..],
+            [Refusal {
+                name: None,
+                error: Error::Mismatch { .. }
+            }]
+        ),
+        "{verdicts:?}"
+    );
 }

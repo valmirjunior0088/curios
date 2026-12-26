@@ -70,6 +70,7 @@ pub const SYNTAX: SyntaxRegistry = SyntaxRegistry {
         true_type: name(&[SYS, "Bool", "True"]),
         false_type: name(&[SYS, "Bool", "False"]),
         holds: name(&[SYS, "Bool", "Holds"]),
+        known_of_holds: name(&[SYS, "Bool", "known_of_holds"]),
     },
     equality: EqualitySyntax {
         family: name(&[STD, "Eq", "Eq"]),

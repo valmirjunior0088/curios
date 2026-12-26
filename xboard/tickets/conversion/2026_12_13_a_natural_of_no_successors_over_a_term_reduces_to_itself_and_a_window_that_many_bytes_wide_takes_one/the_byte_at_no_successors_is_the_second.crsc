@@ -12,7 +12,7 @@ let /Cut: (
         n: #NatType,
         @w: /sys/Bool/Holds(
             #NatLe(#Nat(Succ(1, n)), #BytesLen(#BytesConcat([0x[0], #BytesAppend(0x[], k), t])))),
-    ) => #BytesGet(#BytesConcat([0x[0], #BytesAppend(0x[], k), t]), n, w);
+    ) => #BytesGet(#BytesConcat([0x[0], #BytesAppend(0x[], k), t]), n, (#{universes = {levels = [0]}} /sys/Bool/known_of_holds)(#NatLe(#Nat(Succ(1, n)), #BytesLen(#BytesConcat([0x[0], #BytesAppend(0x[], k), t]))), w));
 
 let /Claim: (v: #ByteType) -> Prop =
     (v: #ByteType) => /sys/Bool/Holds(#NatEql(#ByteToNat(v), 0));

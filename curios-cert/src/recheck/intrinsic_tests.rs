@@ -6,13 +6,12 @@ use {
     curios_common::{fill, test_support::*},
 };
 
-/// Every byte is below 256, which a byte hands back as the proof its constructor took; a byte narrowed from 300 would read back as 300, and the bound handed back of it is a proof of `Holds(300 < 256)`, which is `False`. The narrowing's bound is stated over its own operand, `Holds(300 < 256)`, and `qed` proves `True`.
+/// Every byte is below 256, which a byte hands back as the proof its constructor took; a byte narrowed from 300 would read back as 300, and the bound handed back of it would prove whatever is so of `true` to be so of `300 < 256`, `False` by `Holds`. The narrowing's bound is stated over its own operand, `300 < 256`, and the proof written is the one of `true`.
 const NARROWED_PAST_ITS_DOMAIN: &str = r#"
 #ByteBelow(
     #NatToByte(
         300,
-        #{node = Variant}
-        /std/Bool/True/qed()
+        (family: (any: #BoolType) -> Prop, value: family(true)) => value
     )
 )
 "#;
@@ -38,21 +37,23 @@ fn a_narrowing_bound_is_a_proof_about_its_own_operand() {
     );
 }
 
-/// A narrowing past the carrier and a division by zero, each under a hypothesis stating that its domain holds, which is the impossible: the bound's operand makes each node well typed, so the folds leave both stuck and the declarations holding them are judged as any other, `absurd` proving `False` from `Holds(300 < 256)` as the bound a byte hands back is stated of the `300` the narrowing reads back to.
+/// A narrowing past the carrier and a division by zero, each under a hypothesis stating that its domain holds, which is the impossible: the bound's operand makes each node well typed, so the folds leave both stuck and the declarations holding them are judged as any other, `absurd` proving `False` from `Holds(300 < 256)` as the bound a byte hands back, put at `Holds` and the proof of `True`, is stated of the `300` the narrowing reads back to.
 const PAST_THEIR_DOMAINS: &str = r#"
 #{proof = true}
 let /absurd : (h: /std/Bool/Holds(#NatLe(301, 256))) -> #{node = InductType} /std/Bool/False() =
-    (h: /std/Bool/Holds(#NatLe(301, 256))) => #ByteBelow(#NatToByte(300, h));
+    (h: /std/Bool/Holds(#NatLe(301, 256))) =>
+        #ByteBelow(#NatToByte(300, /known(#NatLe(301, 256), h)))(/std/Bool/Holds, /std/Bool/True/qed());
 #{proof = true}
-let /divided : (h: /std/Bool/Holds(#BoolXor(#NatEql(0, 0), true))) -> /std/Bool/Holds(#NatEql(#NatSub(#NatDiv(7, 0, h), #NatDiv(7, 0, h)), 0)) =
+let /divided : (h: /std/Bool/Holds(#BoolXor(#NatEql(0, 0), true))) -> /std/Bool/Holds(#NatEql(#NatSub(#NatDiv(7, 0, /known(#BoolXor(#NatEql(0, 0), true), h)), #NatDiv(7, 0, /known(#BoolXor(#NatEql(0, 0), true), h))), 0)) =
     (h: /std/Bool/Holds(#BoolXor(#NatEql(0, 0), true))) => /std/Bool/True/qed();
 "#;
 
 #[test]
 fn a_narrowing_and_a_division_past_their_domains_are_stuck_under_hypotheses_stating_them() {
     let module = core_text_module(&fill!(
-        "${PROPOSITIONS}\n${PAST_THEIR_DOMAINS}",
+        "${PROPOSITIONS}\n${KNOWN_OF_HOLDS}\n${PAST_THEIR_DOMAINS}",
         PROPOSITIONS,
+        KNOWN_OF_HOLDS,
         PAST_THEIR_DOMAINS
     ));
 
