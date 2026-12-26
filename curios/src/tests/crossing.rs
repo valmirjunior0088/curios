@@ -1,6 +1,9 @@
 //! An equation proved from `==`: it is crossed by the laws of that equality, which are asked for by name where none resolve, are of one dictionary and no other, and are waited for where they are not yet known.
 
-use {crate::test_support::*, curios_common::fill};
+use {
+    crate::test_support::*,
+    curios_common::{DEFECT_LINE, fill},
+};
 
 /// The names these programs use, and a type whose `==` reads one of its two fields, so two of its values may be `==` and not one.
 const NAMES: &str = r#"
@@ -48,7 +51,7 @@ fn an_equality_without_laws_answers_and_proves_no_equation() {
             assert!(
                 report.contains(&fill!("nothing discharged `Eq(@${at})(a, b)`", at))
                     && report.contains(&fill!("wanted: `Eql/Lawful(${at})`", at))
-                    && !report.contains("compiler's fault"),
+                    && !report.contains(DEFECT_LINE),
                 "{report}"
             );
         }
@@ -192,7 +195,7 @@ fn an_equation_is_crossed_alike_whenever_its_laws_are_known() {
             let report = error(&program(at, "false", before));
             assert!(
                 report.contains(&fill!("wanted: `Eql/Lawful(${at})`", at))
-                    && !report.contains("compiler's fault"),
+                    && !report.contains(DEFECT_LINE),
                 "{report}"
             );
         }
@@ -292,7 +295,7 @@ fn a_goal_on_an_equation_names_the_laws_it_wants() {
         assert!(
             report.contains("wanted: `Eql/Lawful(A)`")
                 && !report.contains("\u{2248} prove()")
-                && !report.contains("compiler's fault"),
+                && !report.contains(DEFECT_LINE),
             "{report}"
         );
     }

@@ -4,7 +4,7 @@ use {
     super::*,
     crate::Callee,
     curios_algebra::{Atom, Monomial},
-    curios_common::test_support::*,
+    curios_common::{DEFECT_LINE, test_support::*},
     curios_core::Intrinsic,
     curios_num::{Integer, Natural},
     std::slice,
@@ -405,7 +405,9 @@ fn a_written_proof_its_check_refuses_is_reported_with_what_the_check_said() {
 
     assert_eq!(
         report.faithful(&SYNTAX).to_string(),
-        "undischarged bound\n  the bound of the function called here was not discharged\n  nothing discharged `Nat`\n  a proof was found and did not check\n  type mismatch\n    inferred: `Type.{1}`\n    expected: `Nat`\n  that is the compiler's fault: please report it\n  supply it explicitly at the call site"
+        format!(
+            "undischarged bound\n  the bound of the function called here was not discharged\n  nothing discharged `Nat`\n  a proof was found and did not check\n  type mismatch\n    inferred: `Type.{{1}}`\n    expected: `Nat`\n  {DEFECT_LINE}\n  supply it explicitly at the call site"
+        )
     );
 }
 

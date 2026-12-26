@@ -18,7 +18,8 @@ use {
         Undescended,
     },
     curios_common::{
-        Code, InfixOp, Kind, MAX_LINE_WIDTH, Plicity, Qualifier, Report, Said, Style, series,
+        Code, DEFECT_LINE, InfixOp, Kind, MAX_LINE_WIDTH, Plicity, Qualifier, Report, Said, Style,
+        series,
     },
     curios_core::{
         ArgumentSite, CallMatrix, CalleeId, Extent, Free, Global, HeadKey, Intrinsic, Mention,
@@ -369,7 +370,7 @@ fn refused(said: &mut Said, refusal: &Refusal, spelling: &Rc<Spelling>) {
             said.stating("a proof was found and did not check");
             // One fact: what the check said, its own facts beneath its tag.
             said.stating(checked);
-            said.stating("that is the compiler's fault: please report it");
+            said.stating(DEFECT_LINE);
         }
         Conclusion::Lawless(wanted) => {
             said.stating(

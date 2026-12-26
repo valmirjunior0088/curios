@@ -1,6 +1,9 @@
 //! Which guards an arm records an equation under: only a spelling that mentions a local, the same rule in both checkers, so a dead arm under a closed guard is refused where it is written rather than accepted and then refused by the certifier.
 
-use {crate::test_support::*, curios_common::fill};
+use {
+    crate::test_support::*,
+    curios_common::{DEFECT_LINE, fill},
+};
 
 /// The refusal a proof resting on a guard that records nothing gets: the proof's own mismatch, and the note that the arm is never taken.
 fn assert_refused_in_a_dead_arm(source: &str) {
@@ -211,7 +214,7 @@ fn a_bound_given_up_under_guards_that_contradict_each_other_says_so() {
             report.contains("undischarged bound")
                 && report.contains(&format!("this arm is never taken\n│  {said}"))
                 && !report.contains("a proof was found")
-                && !report.contains("the compiler's fault"),
+                && !report.contains(DEFECT_LINE),
             "expected the report to say the arm is dead and no more, got: {report}"
         );
     }
@@ -521,7 +524,7 @@ fn a_contradiction_claimed_in_a_dead_arm_is_refused_as_one_that_does_not_follow(
         "#,
     );
     assert!(
-        !error.contains("the compiler's fault") && !error.contains("certifier refusal"),
+        !error.contains(DEFECT_LINE) && !error.contains("certifier refusal"),
         "expected the bound to be refused as not following, got: {error}"
     );
 }
