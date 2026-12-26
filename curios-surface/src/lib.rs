@@ -112,6 +112,7 @@ pub use parse::{PARSE, witness_named};
 
 mod resume;
 use resume::*;
+pub use resume::{ArchivedLost, Lost};
 
 mod module;
 use module::*;

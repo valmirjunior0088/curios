@@ -1,4 +1,4 @@
-//! Where parsing resumes past a broken item, and where an inline module that nothing closes ends: read off where the items around it stand, and never off where the parser gave up, which `README.md` decides.
+//! Where parsing resumes past a broken item, and where an inline module that nothing closes ends: read off where the items around it stand, and never off where the parser gave up, which `README.md` decides. Beside them, what the text skipped may have declared ([`Lost`]).
 
 #[cfg(test)]
 mod tests;
@@ -6,7 +6,9 @@ mod tests;
 use {
     crate::*,
     curios_common::{Keyword, Span, is_identifier_char, recurse},
-    curios_parse::{Breakage, Parsed, Parser, ParserState, ahead, is_blank, memoize, take_n},
+    curios_parse::{
+        Breakage, Parsed, Parser, ParserError, ParserState, ahead, is_blank, memoize, take_n,
+    },
     std::iter,
 };
 
@@ -164,6 +166,107 @@ fn past_comments(text: &str, mut at: usize) -> usize {
             None => return at,
         }
     }
+}
+
+/// What a broken item may have declared that nothing says, read off the text the parser skipped: what a name or a witness missed beside it may be.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[curios_archive::archived]
+pub struct Lost {
+    /// Whether it may have declared a name in its module, or brought one into its scope.
+    pub names: bool,
+    /// Whether it may have been a witness, or held one.
+    pub witnesses: bool,
+    /// Whether the name it is known to declare is a family's or a concept's, whose namespace holds what nothing says.
+    pub members: bool,
+}
+
+impl Lost {
+    /// What an item headed by `word` declares, or one whose head is no item's, which may have been any.
+    fn headed(word: Option<Keyword>) -> Self {
+        let (names, witnesses) = match word {
+            Some(Keyword::Satisfy) => (false, true),
+            // No name resolves to a test.
+            Some(Keyword::Test) => (false, false),
+            // A module's body may hold a witness, which stands for its unit wherever it is written.
+            Some(Keyword::Mod) | None => (true, true),
+            Some(_) => (true, false),
+        };
+
+        Self {
+            names,
+            witnesses,
+            members: false,
+        }
+    }
+
+    /// What the broken item at `broken`, whose reading failed with `error`, may have declared beside the name it is known to declare: what its own head's word does, where its name was not read, and what each further head that may stand in its text does. `first` is where its module's first item stands.
+    ///
+    /// **A head is one by where it stands, as a place to resume at is** ([`places_past`]), and what is no place because a body may go on with the word is one here: a `let` past a `;` on the line may be the next item or the body's own. It stands past a `;`, a `}` or an `end` on its line, where the reading failed, at the start of a line no deeper than its module's first item, which is a place the reading passed over where what began there committed to nothing, at the start of any where the module has no margin to tell its items by, and, for a word that is never a body's ([`DECLARATION_HEADS`]), at the start of any. No bracket is counted, since a broken item is often broken by one left open. What this leaves is a `let`, a `concept`, a `satisfy` or a `test` that begins a line deeper than its module's first item, which stands as a body's own does.
+    pub(crate) fn beside(error: &ParserError, broken: &Span, first: usize) -> Self {
+        let text = &broken.source.text()[..broken.end];
+        let margin = indentation(text, first);
+        let began = past_comments(text, broken.start);
+        let head = heading(&text[began..]);
+        let mut lost = match error.tagged() {
+            Some(_) => Self {
+                names: false,
+                witnesses: false,
+                members: matches!(head, Some((Keyword::Induct | Keyword::Concept, _))),
+            },
+            None => Self::headed(head.map(|(word, _)| word)),
+        };
+
+        let mut at = head.map_or(began, |(_, rest)| text.len() - rest.len());
+        // Where the word before ends, whether it ends an item, and whether a line has ended since.
+        let (mut past, mut ends, mut line) = (at, false, false);
+        while let Some(char) = text[at..].chars().next() {
+            let rest = &text[at..];
+            if char.is_whitespace() {
+                line |= char == '\n';
+                at += char.len_utf8();
+                continue;
+            }
+            if let Some(extent) = comment_extent(rest) {
+                at += extent;
+                continue;
+            }
+
+            if let Some((word, _)) = heading(rest) {
+                let stands = match line {
+                    true => {
+                        margin.is_none_or(|margin| {
+                            indentation(text, at).is_some_and(|deep| deep <= margin)
+                        }) || begins_declaration(rest)
+                    }
+                    false => ends || (past..=at).contains(&error.start()),
+                };
+                if stands {
+                    let headed = Self::headed(Some(word));
+                    lost.names |= headed.names;
+                    lost.witnesses |= headed.witnesses;
+                }
+            }
+            let extent = literal_extent(rest).unwrap_or_else(|| {
+                let word = rest.find(|char| !is_identifier_char(char));
+                word.unwrap_or(rest.len()).max(char.len_utf8())
+            });
+            ends = matches!(&rest[..extent], ";" | "}" | "end");
+            at += extent;
+            (past, line) = (at, false);
+        }
+
+        lost
+    }
+}
+
+/// The word that says what the item `text` opens with declares, past a `pub`, and what follows it: `None` where `text` opens with no item's head.
+fn heading(text: &str) -> Option<(Keyword, &str)> {
+    let (word, rest) = match keyword(text)? {
+        (Keyword::Pub, rest) => keyword(rest)?,
+        read => read,
+    };
+
+    ITEM_HEADS.contains(&word).then_some((word, rest))
 }
 
 /// Whether `text` opens with an item's head: `pub` or a declaring word, and a blank after it.

@@ -1,9 +1,9 @@
 use {
     super::{
         Argument, CoreFile, Dialect, FuncParam, FuncSugarParam, FuncTypeParam, Intrinsic, Label,
-        LetSignature, Name, PARSE, Program, Slot, Subterm, Term, Tuple, TupleType, TupleTypeParam,
-        WordAt, WrittenIn, parse_body, parse_file_head, parse_optional_term, parse_program_end,
-        parse_top_item, places_past, signature_type,
+        LetSignature, Lost, Name, PARSE, Program, Slot, Subterm, Term, Tuple, TupleType,
+        TupleTypeParam, WordAt, WrittenIn, parse_body, parse_file_head, parse_optional_term,
+        parse_program_end, parse_top_item, places_past, signature_type,
     },
     curios_abi::WireSignature,
     curios_common::{Plicity, Report, Source, Span, recurse},
@@ -321,6 +321,8 @@ pub struct TopBroken {
     pub error: ParserError,
     /// `None` when the head did not parse as far as a name, for a `mod`, which declares a scope rather than a binding, and for a `satisfy`, which declares no name.
     pub declares: Option<Label>,
+    /// What it may have declared that nothing says.
+    pub lost: Lost,
 }
 
 // One text read from one offset breaks one way, so the error tells no two broken items apart that the span does not.
@@ -419,12 +421,17 @@ fn ends_broken(module: &Module) -> bool {
 
 /// The recovered list as a module, a broken item carried as [`TopItem::Broken`], each item with the text its parse consumed.
 pub fn into_module(recovered: Vec<Recovered<TopItem>>) -> Module {
+    let mut first = None;
     let (items, spans) = recovered
         .into_iter()
         .map(|item| match item {
-            Recovered::Item { item, span } => (item, span),
+            Recovered::Item { item, span } => {
+                first.get_or_insert(span.start);
+                (item, span)
+            }
             Recovered::Broken { error, span } => (
                 TopItem::Broken(TopBroken {
+                    lost: Lost::beside(&error, &span, *first.get_or_insert(span.start)),
                     declares: error.tagged().map(Label::from),
                     error,
                     span: span.clone(),

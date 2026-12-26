@@ -72,7 +72,7 @@ enum Message {
     Keyword(&'static str),
 }
 
-/// A parse failure: a message at a byte offset into its source. It also carries the commitment flag: an error [`commit`](crate::commit) marked aborts [`Parser::or`](crate::Parser::or) and the repetition combinators instead of being backtracked, and every other error backtracks. Outside this crate its fields are private: a report is read through [`ParserError::report`] or [`ParserError::format`], and a caller recovering past the failure reads what it was about through [`ParserError::tagged`].
+/// A parse failure: a message at a byte offset into its source. It also carries the commitment flag: an error [`commit`](crate::commit) marked aborts [`Parser::or`](crate::Parser::or) and the repetition combinators instead of being backtracked, and every other error backtracks. Outside this crate its fields are private: a report is read through [`ParserError::report`] or [`ParserError::format`], and a caller recovering past the failure reads what it was about through [`ParserError::tagged`] and where it is told through [`ParserError::start`].
 #[derive(Debug, Clone)]
 pub struct ParserError {
     committed: bool,
@@ -96,6 +96,11 @@ impl ParserError {
     /// Where the failure sits, a byte offset into its source.
     pub(crate) fn offset(&self) -> usize {
         self.offset
+    }
+
+    /// Where the failure's report begins, a byte offset into its source: at the run of text it is about, where it named one, and where the parser stopped otherwise.
+    pub fn start(&self) -> usize {
+        self.from.unwrap_or(self.offset)
     }
 
     /// Whether the failure sits where `state` stands: one its parser raised before reading anything.
@@ -231,11 +236,7 @@ impl ParserError {
     /// The error as data: what it says at a span ending at the failure offset — empty, at the point the parser stopped, unless the failure named the run of text it is about — which is what the caret of [`format`](Self::format) points at, so a consumer reading the span sees exactly where the rendering does.
     pub fn report(&self) -> Report {
         Report::of(
-            Some(Span::new(
-                self.source.clone(),
-                self.from.unwrap_or(self.offset),
-                self.offset,
-            )),
+            Some(Span::new(self.source.clone(), self.start(), self.offset)),
             self.said(),
         )
     }

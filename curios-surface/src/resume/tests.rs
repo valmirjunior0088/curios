@@ -1,4 +1,4 @@
-//! The rule put to every source of the tree, which holds nothing broken: no line within an item is one to resume at, and no margin ends a module.
+//! The rule put to every source of the tree, which holds nothing broken: no line within an item is one to resume at, and no margin ends a module. Then what a broken item may have declared: what its first word says, and what another item's head says where one may stand in the text skipped.
 
 use {super::*, crate::format::test_support::*, curios_common::Source, std::path::Path};
 
@@ -92,4 +92,125 @@ fn a_source_of_the_tree_reads_the_same_at_the_margin_of_a_closed_module() {
     }
 
     assert!(read > 0);
+}
+
+/// What the first broken item of `text`, or of an inline module it opens with, may have declared that nothing says: its names, its witnesses, its members.
+fn lost(text: &str) -> (bool, bool, bool) {
+    fn first(module: &Module) -> Option<Lost> {
+        module.items.iter().find_map(|item| match item {
+            TopItem::Broken(broken) => Some(broken.lost),
+            TopItem::Mod(TopMod {
+                module: Some(module),
+                ..
+            }) => first(module),
+            _ => None,
+        })
+    }
+    let module = Module::parse(&Source::inline(text)).expect("a file's head reads");
+    let Lost {
+        names,
+        witnesses,
+        members,
+    } = first(&module).unwrap_or_else(|| panic!("nothing broke in {text}"));
+
+    (names, witnesses, members)
+}
+
+const NOTHING: (bool, bool, bool) = (false, false, false);
+const A_NAME: (bool, bool, bool) = (true, false, false);
+const A_WITNESS: (bool, bool, bool) = (false, true, false);
+const EITHER: (bool, bool, bool) = (true, true, false);
+const MEMBERS: (bool, bool, bool) = (false, false, true);
+
+#[test]
+fn a_broken_item_may_have_declared_what_its_first_word_does_where_its_name_was_not_read() {
+    for (text, expected) in [
+        ("use /std/{Nat, Str\n", A_NAME),
+        ("pub use /std/{Nat, Str\n", A_NAME),
+        ("satisfy Show(One) { show(x) => }\n", A_WITNESS),
+        ("satisfy Show( { show(x) => x }\n", A_WITNESS),
+        ("pub mod = area;\n", EITHER),
+        ("let : Nat = 1;\n", A_NAME),
+        ("pub struct : pub Type { a: Nat }\n", A_NAME),
+        ("foreign : Nat;\n", A_NAME),
+        ("induct : Type | a() end\n", A_NAME),
+        ("concept (A: Type): Type { a: A }\n", A_NAME),
+        ("test => 1;\n", NOTHING),
+        ("lte y : Nat = 1;\n", EITHER),
+        ("pub lte y : Nat = 1;\n", EITHER),
+    ] {
+        assert_eq!(lost(text), expected, "{text}");
+    }
+}
+
+#[test]
+fn a_broken_item_whose_name_was_read_lost_the_members_of_its_namespace_and_nothing_else() {
+    for (text, expected) in [
+        ("pub let x : Nat = 1 1;\n", NOTHING),
+        ("pub struct T: pub Type { a: Nat, b: }\n", NOTHING),
+        ("test adds => 1 1;\n", NOTHING),
+        (
+            "pub induct Tree: pub Type | leaf() | node(Nat end\n",
+            MEMBERS,
+        ),
+        (
+            "pub concept Size(A: Type): pub Type { size: (A) -> }\n",
+            MEMBERS,
+        ),
+        (
+            "--- A tree.\npub induct Tree: pub Type | leaf() | node(Nat end\n",
+            MEMBERS,
+        ),
+    ] {
+        assert_eq!(lost(text), expected, "{text}");
+    }
+}
+
+/// Another item's head may stand in the text skipped wherever an item could begin, and is read as one though a body may go on with its word: nothing there says which it is.
+#[test]
+fn a_head_that_may_stand_in_the_text_of_a_broken_item_adds_what_its_word_declares() {
+    for (text, expected) in [
+        // Past a `;`, a `}` and an `end` on its line.
+        ("let x : Nat = 1 1; let y : Nat = 2;\n", A_NAME),
+        (
+            "let x : Nat = 1 1; satisfy Show(One) { show(x) => x }\n",
+            A_WITNESS,
+        ),
+        ("struct T: Type { a: } let y : Nat = 2;\n", A_NAME),
+        (
+            "induct T: Type | a(+) end satisfy Show(One) { show(x) => x }\n",
+            (false, true, true),
+        ),
+        // Within a bracket nothing closes.
+        ("let x : Nat = f(1; let y : Nat = 2;\n", A_NAME),
+        // Where the reading failed, a `;` left out.
+        ("let x : Nat = 1 let y : Nat = 2;\n", A_NAME),
+        // At the start of a line, where the module's first item shares its own and tells none by its margin.
+        ("mod m { let x : Nat = 1 1;\nlet y : Nat = 2; }\n", A_NAME),
+        // At the margin, where the reading passes over a `let` that commits to nothing.
+        ("let x : Nat =\nlet y : Nat\n", A_NAME),
+        ("  let x : Nat =\nlet y : Nat\n  ", A_NAME),
+        // And deeper than the first item, where the word is never a body's.
+        ("let x : Nat = 1 1;\n  pub let y : Nat = 2;\n", A_NAME),
+        ("let x : Nat = 1 1;\n  use /std/{Nat};\n", A_NAME),
+    ] {
+        assert_eq!(
+            lost(&format!("{text}let z : Nat = 3;\n")),
+            expected,
+            "{text}"
+        );
+    }
+}
+
+/// A word that heads an item is none where no item could begin: within a body, a string or a comment, and at the start of a line deeper than the module's first item, where a body's own `let` stands.
+#[test]
+fn a_word_that_heads_an_item_where_none_could_begin_adds_nothing() {
+    for text in [
+        "let x : Nat = 1 1 + let;\n",
+        "let x : Nat = f(\"; let y : Nat = 2;\") 1;\n",
+        "let x : Nat = 1 1; -- ; let y : Nat = 2;\n",
+        "let x : Nat =\n    let a = 1;\n    let b = 2;\n    a b;\n",
+    ] {
+        assert_eq!(lost(text), NOTHING, "{text}");
+    }
 }
