@@ -552,13 +552,13 @@ pub let twig_moved(
             sound = twig.sound,
             under = twig.under,
             placed = twig.placed,
-            agree = (j, under) => Eq/trans(twig.agree(j, under), agree(j, under)) }
+            agree(j, under) => Eq/trans(twig.agree(j, under), agree(j, under)) }
     | branch(_, _) =>
         Placed {
             sound = twig.sound,
             under = twig.under,
             placed = twig.placed,
-            agree = (j, under) => Eq/trans(twig.agree(j, under), agree(j, under)) }
+            agree(j, under) => Eq/trans(twig.agree(j, under), agree(j, under)) }
     end;
 
 --- Twigs placed under one first key are placed under another that agrees with it below the branch's position.
@@ -762,7 +762,7 @@ pub let restand(
             sound = stands.sound,
             under = held.under,
             placed = Eq/trans(held.agree(at, prove()), old.placed),
-            agree = (j, under) => Eq/trans(held.agree(j, prove()), old.agree(j, under)) });
+            agree(j, under) => Eq/trans(held.agree(j, prove()), old.agree(j, under)) });
 
 --- A sound branch with one twig updated to a node that stands at its digit and holds something may stand where the branch did.
 pub let branch_stands(
@@ -813,24 +813,13 @@ pub let branch_stands(
                                 first_agrees(List/set(l, i, n), at, 0, a, twigs, some, j, under))),
                 many = more },
         filled = True/qed(),
-        kept =
-            (c, past) =>
-                Held {
-                    under = past,
-                    agree =
-                        (j, within) =>
-                            Eq/trans(
-                                first_agrees(List/set(l, i, n), at, 0, a, twigs, some, j, prove()),
-                                Eq/sym(
-                                    first_agrees(
-                                        l,
-                                        at,
-                                        0,
-                                        a,
-                                        sound.twigs,
-                                        old_some,
-                                        j,
-                                        prove()))) } };
+        kept(c, past) =>
+            Held {
+                under = past,
+                agree(j, within) =>
+                    Eq/trans(
+                        first_agrees(List/set(l, i, n), at, 0, a, twigs, some, j, prove()),
+                        Eq/sym(first_agrees(l, at, 0, a, sound.twigs, old_some, j, prove()))) } };
 
 --- A run apart from a second at a position is apart at it from a third that agrees with the second through it.
 pub let rebased(
@@ -1000,16 +989,15 @@ let wedge_twigs(
                 sound = sound,
                 under = past,
                 placed = at_d,
-                agree = (j, under) => Eq/sym(apart.below(j, under)) });
+                agree(j, under) => Eq/sym(apart.below(j, under)) });
     let twig_leaf: Twig(Node/leaf(key, v), c, 0 + digit(k, c), k) =
         Placed {
             sound = True/qed(),
             under = True/qed(),
             placed = match Eq/sym(same) | refl() => Eq/refl() end,
-            agree =
-                (_, _) =>
-                    let refl() = Eq/sym(same);
-                    Eq/refl() };
+            agree(_, _) =>
+                let refl() = Eq/sym(same);
+                Eq/refl() };
     twigs_set(
         List/set(e, d, h),
         c,
@@ -1370,7 +1358,7 @@ let leaf_inserted(
             @Stands {
                 sound = True/qed(),
                 filled = True/qed(),
-                kept = (_, _) => Held { under = True/qed(), agree = (_, _) => Eq/refl() } },
+                kept(_, _) => Held { under = True/qed(), agree(_, _) => Eq/refl() } },
             @leaf_answers(k0, v0, v, k, prove()),
             @True/qed())
     | false =>
@@ -1442,10 +1430,9 @@ let vacant_inserted(
                     sound = True/qed(),
                     under = True/qed(),
                     placed = match Eq/sym(same) | refl() => Eq/refl() end,
-                    agree =
-                        (j, under) =>
-                            let refl() = Eq/sym(same);
-                            found.below(j, prove()) };
+                    agree(j, under) =>
+                        let refl() = Eq/sym(same);
+                        found.below(j, prove()) };
             Inserted/added(
                 Node/branch(at, Sized/set(tw, i, Node/leaf(key, v))),
                 @branch_stands(at, tw, sound, i, @s, Node/leaf(key, v), twig_leaf, True/qed()),
@@ -1495,11 +1482,10 @@ let wedged_inserted(
             sound = wedged(c, d, h, key, k, v, same, sound_h, wedging),
             under = prove(),
             placed = wedge_first(c, d, h, key, k, v, same, sound_h, wedging, at, prove()),
-            agree =
-                (j, under) =>
-                    Eq/trans(
-                        wedge_first(c, d, h, key, k, v, same, sound_h, wedging, j, prove()),
-                        Eq/trans(apart.below(j, prove()), old.agree(j, under))) };
+            agree(j, under) =>
+                Eq/trans(
+                    wedge_first(c, d, h, key, k, v, same, sound_h, wedging, j, prove()),
+                    Eq/trans(apart.below(j, prove()), old.agree(j, under))) };
     let stands =
         branch_stands(
             at,
@@ -1979,24 +1965,13 @@ pub let branch_emptied(
                         (j, under) => Eq/sym(first_agrees(l2, at, 0, a, twigs, some, j, under))),
                 many = many },
         filled = True/qed(),
-        kept =
-            (c, past) =>
-                Held {
-                    under = past,
-                    agree =
-                        (j, within) =>
-                            Eq/trans(
-                                first_agrees(l2, at, 0, a, twigs, some, j, prove()),
-                                Eq/sym(
-                                    first_agrees(
-                                        l,
-                                        at,
-                                        0,
-                                        a,
-                                        sound.twigs,
-                                        old_some,
-                                        j,
-                                        prove()))) } };
+        kept(c, past) =>
+            Held {
+                under = past,
+                agree(j, within) =>
+                    Eq/trans(
+                        first_agrees(l2, at, 0, a, twigs, some, j, prove()),
+                        Eq/sym(first_agrees(l, at, 0, a, sound.twigs, old_some, j, prove()))) } };
 
 --- What is left of a sound branch whose twig at `k`'s digit came back as it was, the key absent from it: the branch as it was, which answers nothing at `k`.
 let absent_removed(
@@ -2086,11 +2061,10 @@ let emptied_removed(
             Stands {
                 sound = left.0,
                 filled = left.1,
-                kept =
-                    (c, past) =>
-                        Held {
-                            under = deeper_down(lone(l2), at, c, left.2, prove()),
-                            agree = (j, within) => left.3(j, prove()) } };
+                kept(c, past) =>
+                    Held {
+                        under = deeper_down(lone(l2), at, c, left.2, prove()),
+                        agree(j, within) => left.3(j, prove()) } };
         Removed/kept(
             lone(l2),
             @stands,
@@ -2497,12 +2471,11 @@ pub let mapped_in(
                             (b: Bytes) => Eq()(digit(b, at), d),
                             Eq/sym(map_first(h, f)),
                             twigs.0.placed),
-                    agree =
-                        (j, under) =>
-                            Eq/subst(
-                                (b: Bytes) => Eq()(digit(b, j), digit(a, j)),
-                                Eq/sym(map_first(h, f)),
-                                twigs.0.agree(j, under)) }
+                    agree(j, under) =>
+                        Eq/subst(
+                            (b: Bytes) => Eq()(digit(b, j), digit(a, j)),
+                            Eq/sym(map_first(h, f)),
+                            twigs.0.agree(j, under)) }
             end,
             mapped_in(r, f, at, d + 1, a, twigs.1))
     end;
@@ -2600,11 +2573,10 @@ pub let across(
         Hash/hash(y),
         at,
         Apart {
-            below =
-                (m, under) =>
-                    Eq/trans(
-                        twig_agree(h, at, d, a, twig, x, i, m, under),
-                        Eq/sym(within_in(r, at, d + 1, a, twigs, y, j, m, under))),
+            below(m, under) =>
+                Eq/trans(
+                    twig_agree(h, at, d, a, twig, x, i, m, under),
+                    Eq/sym(within_in(r, at, d + 1, a, twigs, y, j, m, under))),
             differs = prove() },
         prove());
 

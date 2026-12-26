@@ -135,15 +135,14 @@ let lifted(
     apart: Apart(t, r, p),
 ) -> Apart(0x[h, ..t], 0x[h, ..r], p + 4) =>
     Apart {
-        below =
-            (j, under) =>
-                match j < 4
-                | true => led(h, t, r, j, True/qed())
-                | false =>
-                    Eq/trans(
-                        onward(h, t, j, prove()),
-                        Eq/trans(apart.below(j - 4, prove()), Eq/sym(onward(h, r, j, prove()))))
-                end,
+        below(j, under) =>
+            match j < 4
+            | true => led(h, t, r, j, True/qed())
+            | false =>
+                Eq/trans(
+                    onward(h, t, j, prove()),
+                    Eq/trans(apart.below(j - 4, prove()), Eq/sym(onward(h, r, j, prove()))))
+            end,
         differs = apart.differs };
 
 -- Two runs apart four positions on or more past one first byte are apart past it.
@@ -156,7 +155,7 @@ let lowered(
     over: Holds(4 <= c),
 ) -> Apart(t, r, c - 4) =>
     Apart {
-        below = (j, under) => apart.below(j + 4, prove()),
+        below(j, under) => apart.below(j + 4, prove()),
         differs =
             Eq/subst(
                 (v: Nat) => Holds(digit(0x[h, ..t], v) != digit(0x[h, ..r], v)),
@@ -164,10 +163,10 @@ let lowered(
                 apart.differs) };
 
 let ended(k: Byte, r: Bytes) -> Apart(0x[], 0x[k, ..r], 0) =>
-    Apart { below = (_, under) => match under end, differs = True/qed() };
+    Apart { below(_, under) => match under end, differs = True/qed() };
 
 let outlasted(h: Byte, t: Bytes) -> Apart(0x[h, ..t], 0x[], 0) =>
-    Apart { below = (_, under) => match under end, differs = True/qed() };
+    Apart { below(_, under) => match under end, differs = True/qed() };
 
 -- Two bytes alike in both nibbles are one byte.
 let joined(
@@ -227,12 +226,11 @@ let spec(a: Bytes, b: Bytes, g: Nat) -> Found(a, b, g, parts(a, b, g)) =>
                         match Nat/le/antisym(1, 4 * g + 1 - 4 * g, prove(), prove())
                         | refl() =>
                             Apart {
-                                below =
-                                    (j, under) =>
-                                        match j
-                                        | 0 => Eq/refl()
-                                        | _ + 1 => match under end
-                                        end,
+                                below(j, under) =>
+                                    match j
+                                    | 0 => Eq/refl()
+                                    | _ + 1 => match under end
+                                    end,
                                 differs = True/qed() }
                         end }
             | true =>
@@ -242,13 +240,12 @@ let spec(a: Bytes, b: Bytes, g: Nat) -> Found(a, b, g, parts(a, b, g)) =>
                         match Nat/le/antisym(2, 4 * g + 2 - 4 * g, prove(), prove())
                         | refl() =>
                             Apart {
-                                below =
-                                    (j, under) =>
-                                        match j
-                                        | 0 => Eq/refl()
-                                        | 1 => prove()
-                                        | _ + 2 => match under end
-                                        end,
+                                below(j, under) =>
+                                    match j
+                                    | 0 => Eq/refl()
+                                    | 1 => prove()
+                                    | _ + 2 => match under end
+                                    end,
                                 differs = low_differs(h, k, True/qed(), True/qed()) }
                         end }
             end
@@ -271,7 +268,7 @@ pub let parting(a: Bytes, b: Bytes) -> Parting(a, b, crit(a, b)) =>
 
 --- Two runs apart at a position are apart at it either way round.
 pub let turned(a: Bytes, b: Bytes, c: Nat, apart: Apart(a, b, c)) -> Apart(b, a, c) =>
-    Apart { below = (j, under) => Eq/sym(apart.below(j, under)), differs = prove() };
+    Apart { below(j, under) => Eq/sym(apart.below(j, under)), differs = prove() };
 
 --- A run that agrees with another through a position is apart at that position from whatever the other is.
 pub let reheaded(
@@ -283,7 +280,7 @@ pub let reheaded(
     agree: (j: Nat, within: Holds(j <= c)) -> Eq()(digit(n, j), digit(a, j)),
 ) -> Apart(n, b, c) =>
     Apart {
-        below = (j, under) => Eq/trans(agree(j, prove()), apart.below(j, under)),
+        below(j, under) => Eq/trans(agree(j, prove()), apart.below(j, under)),
         differs =
             match Eq/sym(agree(c, prove())) | refl() => apart.differs end };
 
