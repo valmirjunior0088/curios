@@ -636,16 +636,57 @@ fn a_mismatch_that_stops_at_a_definition_holding_a_goal_names_it() {
     }
 }
 
-/// What the goals of a type are told, over `use /std/{Nat, Eq}`: a report each, with nothing else told of the program.
+/// What the goals of a program are told: a report each, with nothing else told of the program.
+fn told_in(program: &str) -> Vec<String> {
+    let entrypoint = entrypoint_of(program);
+
+    match compile_with_prelude(
+        &Judging::default(),
+        &entrypoint,
+        &RootSource::none(),
+        |_| {},
+    ) {
+        Err(CompileError::Incomplete(reports)) => reports.iter().map(Report::render).collect(),
+        other => panic!("{program}: its goals alone are told, got {:?}", other.err()),
+    }
+}
+
+/// [`told_in`] of the declarations `items`, over `use /std/{Nat, Eq}`.
 fn told_of(items: &str) -> Vec<String> {
-    let program = entrypoint_of(&fill!(
+    told_in(&fill!(
         "use /std/{Nat, Eq}\n${items}\n/std/print(\"x\")\n",
         items
-    ));
+    ))
+}
 
-    match compile_with_prelude(&Judging::default(), &program, &RootSource::none(), |_| {}) {
-        Err(CompileError::Incomplete(reports)) => reports.iter().map(Report::render).collect(),
-        other => panic!("{items}: its goals alone are told, got {:?}", other.err()),
+/// A goal is told wherever it is written, one in an arm the compiler drops as any other. A match on a term an arm around it is on is one arm of its own, and the goal of another is told with its scope and what fits it: over a number and over a call, in a declaration and in a program's last line. The control is the same goal in an arm that is kept.
+#[test]
+fn a_goal_in_an_arm_the_compiler_drops_is_told_as_any_other() {
+    let nested = |outer: &str, inner: &str| {
+        fill!(
+            "let f(g: (Nat) -> Nat, n: Nat) -> Nat => match ${outer} | 0 => 0 | k + 1 => match ${inner} | 0 => ? | m + 1 => m end end;",
+            outer,
+            inner
+        )
+    };
+    let last = |f: &str| {
+        fill!(
+            "use /std/{Nat, print}\nmatch true | true => ${f} print(Nat/to_str(f((n) => n, 3))) | false => print(\"\") end\n",
+            f
+        )
+    };
+
+    for (outer, inner) in [("n", "k"), ("n", "n"), ("g(n)", "g(n)")] {
+        let f = nested(outer, inner);
+        for told in [told_of(&f), told_in(&last(&f))] {
+            assert_eq!(told.len(), 1, "{f}: {told:?}");
+            assert!(
+                ["`Nat` expected", "k : Nat", "? \u{2248} "]
+                    .iter()
+                    .all(|said| told[0].contains(said)),
+                "{f}: {told:?}"
+            );
+        }
     }
 }
 

@@ -23,7 +23,7 @@ use {
         Published, Readers, RecordKeyword, Settling, Traces, Vectors, Zonked, body_is_unfolded_to,
         body_levels, check, check_concept_registry, check_is_sort, check_proof_totality,
         check_type_totality, classify_totality, compared_levels, decide_polarities,
-        definition_variances, field_variances, finalize_definition, finalize_signature, goals_met,
+        definition_variances, field_variances, finalize_definition, finalize_signature,
         goals_written, group_levels, hold_prop, hold_variances, member_variances, parameter_field,
         premise_answering, record_definition_totalities, record_superclasses, record_variances,
         reduce_with, register_witness, report_goals, result_sort_only_metas, sort_family_levels,
@@ -609,11 +609,11 @@ fn elaborate_module_let(
         Some(own) => Item::Rec(RecItem::try_new(vec![(own, definition)]).map_err(Error::from)?),
         None => Item::Let(Box::new(definition)),
     };
-    if let Some(goals) = goals_held(context, || item.clone()) {
+    if context.holds_goals() {
         let types = (!context.is_witness_declaration(&def.name))
             .then(|| vec![(def.name, type_, universe_context)]);
         context.restore_checked_site(outer_site);
-        return Ok(Reached::Holding { item, goals, types });
+        return Ok(Reached::Holding { item, types });
     }
 
     // What the witness recorded while its own name was its local names it by its declaration from here on, as what a group stores outside itself does.
@@ -717,7 +717,7 @@ fn spelled(context: &Context, name: &Global) -> Made {
 ///
 /// **Inside its item a member is the item's binder, and it is its declaration once the item is whole.** Each member is a local at the type its former's signature elaborates to ([`Context::within_group`]), as a recursion's member is, so a domain written after it, a payload or a field names it and applies it, and nothing reads its cases or its fields: no registry holds an entry for it, since its entry is what the item is elaborating ([`elaborate_entries`]). Once every entry is elaborated each local gives way to its former as its entry spells it ([`Made::former`]), an application of one over its whole parameter list being the node (`documentation/design/theory/a-type-former-applied-in-full-is-its-node.md`), and the entries are registered, whole. The item's levels then close over its entries as a group's close over its signatures ([`close_group_levels`]), and each former is declared as its finished entry makes it.
 ///
-/// **It is asked for its goals once its entries are elaborated, and one that holds any goes no further**: they are handed back beside the entries as they stand ([`goals_held`]).
+/// **It is asked for its goals once its entries are elaborated, and one that holds any goes no further**: its entries are handed back as they stand ([`Reached::Holding`]).
 fn elaborate_module_nominal(
     context: &mut Context,
     nominals: &Nominals<Lowered>,
@@ -742,14 +742,13 @@ fn elaborate_module_nominal(
     let elaborated = context.with_frame(|context| {
         context.within_group(members.clone(), |context| {
             let (types, entries) = elaborate_entries(context, nominals, &locals)?;
-            match goals_held(context, || of_entries(&names, &entries)) {
-                Some(goals) => Ok((types, entries, Some(goals))),
-                None => materialized(context, types, entries)
-                    .map(|(types, entries)| (types, entries, None)),
+            match context.holds_goals() {
+                true => Ok((types, entries)),
+                false => materialized(context, types, entries),
             }
         })
     });
-    let (types, entries, goals) = match elaborated {
+    let (types, entries) = match elaborated {
         Ok(elaborated) => elaborated,
         Err(error) => {
             // The refusal is built here, to be read for the member it found no cases or fields of.
@@ -762,10 +761,9 @@ fn elaborate_module_nominal(
         }
     };
 
-    if let Some(goals) = goals {
+    if context.holds_goals() {
         return Ok(Reached::Holding {
             item: of_entries(&names, &entries),
-            goals,
             types: None,
         });
     }
@@ -1131,7 +1129,7 @@ fn elaborate_module_rec(context: &mut Context, rec: &RecItem<Lowered>) -> Result
         })
         .collect::<Vec<_>>();
     let rec = RecItem::try_new(locals.iter().copied().zip(definitions).collect())?;
-    if let Some(goals) = goals_held(context, || Item::Rec(rec.clone())) {
+    if context.holds_goals() {
         let witness = names
             .iter()
             .any(|name| context.is_witness_declaration(name));
@@ -1141,7 +1139,6 @@ fn elaborate_module_rec(context: &mut Context, rec: &RecItem<Lowered>) -> Result
         };
         return Ok(Reached::Holding {
             item: Item::Rec(rec),
-            goals,
             types,
         });
     }
@@ -1624,13 +1621,10 @@ fn elaborate_module_item(context: &mut Context, item: &Item<Lowered>) -> Result<
 
     let (elaborated, vectors) = match reached {
         Reached::Closed(elaborated, vectors) => (elaborated, vectors),
-        Reached::Holding {
-            item: held,
-            goals,
-            types,
-        } => {
+        Reached::Holding { item: held, types } => {
             let written = goals_written(item);
-            let sites = goals
+            let sites = context
+                .goals()
                 .into_iter()
                 .map(|id| {
                     let owner = written.get(&id).expect("an item's goal is written in it");
@@ -1749,38 +1743,23 @@ fn settle_published(
 enum Reached {
     /// Closed, with the vectors of each definition it declares.
     Closed(Item, Vec<(Global, Vectors)>),
-    /// Asked for its goals where its elaboration ended ([`goals_held`]) and holding these, it went no further: the item as it stands.
+    /// It wrote a goal ([`Context::holds_goals`]) and went no further: the item as it stands.
+    ///
+    /// **An item is asked once, where its elaboration ends and before anything closes it**: a type once its entries are elaborated, a definition, a recursion and a witness once their levels are settled. Each pass past that place was written for an item with no goal in it: one refuses it, one stops on a former named in it, and the restatement of a recursion rewrites what a report reads.
+    ///
+    /// **What was written answers, and not the item**, which holds no more of it than elaboration had a use for.
     Holding {
         item: Item,
-        goals: Vec<MetavarId>,
         /// Each definition's name at the type it is declared by meanwhile, naming no local of the item's. `None` for a family, a record, a concept and a witness, which are read by more than their types, an entry of a registry or of the witness table, so one that holds a goal is taken out, and what reads it is withheld.
         types: Option<Vec<(Global, Term, UniverseContext)>>,
     },
-}
-
-/// The goals `item` holds, or `None` where it holds none.
-///
-/// **An item is asked once, where its elaboration ends and before anything closes it**: a type once its entries are elaborated, a definition, a recursion and a witness once their levels are settled. Each pass past that place was written for an item with no goal in it: one refuses it, one stops on a former named in it, and the restatement of a recursion rewrites what a report reads.
-fn goals_held(context: &Context, item: impl FnOnce() -> Item) -> Option<Vec<MetavarId>> {
-    if !context.holds_goals() {
-        return None;
-    }
-    let goals = goals_met(
-        context,
-        &Definitions {
-            items: vec![item()].into(),
-        },
-        None,
-    );
-
-    (!goals.is_empty()).then_some(goals)
 }
 
 /// What one attempt at an item came to.
 enum Elaborated {
     /// The item, zonked, as the context now holds it, with the erasure obligations it breaks.
     Published { item: Item, obligations: Vec<Error> },
-    /// The item as it elaborated, where it holds each goal it wrote, and whether it was published by its types alone or has to be taken out.
+    /// The item as it elaborated, each goal it wrote, and whether it was published by its types alone or has to be taken out.
     Held {
         item: Item,
         sites: Vec<GoalSite>,
@@ -2103,10 +2082,7 @@ fn elaborate_definitions_suffix<'s>(
     };
 
     // A goal is offered each name its unit declares, so one the walk kept is published where a goal is to be reported, whether or not anything read it.
-    let nothing = Definitions {
-        items: Vec::new().into(),
-    };
-    let goals = !held.is_empty() || !goals_met(context, &nothing, entry.as_ref()).is_empty();
+    let goals = !held.is_empty() || (entry.is_some() && context.holds_goals());
     let whole = (goals || !refusals.is_empty()).then(|| {
         let kept = match over {
             Some(over) => over.kept(&made).cloned().collect::<Vec<_>>(),
@@ -2226,10 +2202,7 @@ fn settle_entry(context: &mut Context, entry: Option<Entrypoint>) -> Result<Sett
             .type_
             .map(|_| entry_terms.next().expect("entry type was finalized")),
     });
-    let nothing = Definitions {
-        items: Vec::new().into(),
-    };
-    let whole = entry.is_some() && goals_met(context, &nothing, entry.as_ref()).is_empty();
+    let whole = entry.is_some() && !context.holds_goals();
     if !(whole || entry.is_none()) {
         return Ok(SettledEntry {
             entry,
@@ -2289,14 +2262,14 @@ fn finalize_and_check(
     obligations: Vec<Error>,
 ) -> Result<Finalized, Error> {
     profile!("finalize_and_check");
-    let nothing = Definitions {
-        items: Vec::new().into(),
-    };
-    // Written goals report as one complete batch: the items', each found as its item finished (`held`), then the entry's, whose collection meets exactly the set strict zonk would (committed solutions included), so a goal-bearing program fails with every goal located rather than with the first (`goals_met`). A goal of the entry's is written in no declaration.
-    let sites = goals_met(context, &nothing, entry.as_ref())
-        .into_iter()
-        .map(|id| (id, None))
-        .collect::<Vec<_>>();
+    // Written goals report as one complete batch: the items', each found as its item finished (`held`), then the entry's, whose state is the context's own, so a goal-bearing program fails with every goal located rather than with the first. A goal of the entry's is written in no declaration, and an entry refused has none told.
+    let sites = match &entry {
+        Some(_) => context.goals(),
+        None => Vec::new(),
+    }
+    .into_iter()
+    .map(|id| (id, None))
+    .collect::<Vec<_>>();
     if !(held.is_empty() && sites.is_empty()) {
         let goals = Error::goals(report_written_goals(
             context,

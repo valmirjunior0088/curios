@@ -10,11 +10,11 @@ use {
     crate::Reported,
     curios_common::recurse,
     curios_core::{
-        Apply, Argument, Bound, Build, Carrier, Cases, ConceptDecl, Definition, Definitions,
-        Entrypoint, Foreign, Free, Func, FuncType, Global, GroundSort, InductDecl, InductType,
-        Instance, Intrinsic, Item, Let, LetBinding, Match, Metavar, MetavarId, MetavarOrigin,
-        MetavarSpine, NodeMemo, Nominal, Nominals, Proj, Sort, Struct, StructDecl, StructType,
-        Subterm, Telescope, Term, Tuple, TupleType, Universes, Variant, Visit,
+        Apply, Argument, Bound, Build, Carrier, Cases, ConceptDecl, Definition, Entrypoint,
+        Foreign, Free, Func, FuncType, Global, GroundSort, InductDecl, InductType, Instance,
+        Intrinsic, Item, Let, LetBinding, Match, Metavar, MetavarId, MetavarOrigin, MetavarSpine,
+        NodeMemo, Nominal, Nominals, Proj, Sort, Struct, StructDecl, StructType, Subterm,
+        Telescope, Term, Tuple, TupleType, Universes, Variant, Visit,
     },
     curios_surface::{Lowered, Node},
     std::{
@@ -870,103 +870,8 @@ pub fn zonk_entry(context: &Context, entry: &Entrypoint) -> Result<Entrypoint, E
     Ok(entry)
 }
 
-/// Which written goal was met: its id, and the declaration it is written in, whose imports spell its report and are what it may be offered, and which the suggestion pools exclude; `None` in a program's last line. Where it was written is its birth's record (`Context::goal_extent`), not an occurrence's: an occurrence a substitution placed — inside a type, or an argument a method named by its path was opened at — stands where the variable it replaced was written, which is not where the `?` is.
+/// A written goal: its id, and the declaration it is written in, whose imports spell its report and are what it may be offered, and which the suggestion pools exclude; `None` in a program's last line. Where it was written is its birth's record (`Context::goal_extent`), not an occurrence's: an occurrence a substitution placed — inside a type, or an argument a method named by its path was opened at — stands where the variable it replaced was written, which is not where the `?` is.
 pub type GoalSite = (MetavarId, Option<Global>);
-
-/// Find every written goal one successful elaboration reached — the same set strict zonking would meet — in discovery order.
-///
-/// The walk covers what strict zonking covers, in its order (items in declaration order, then the entrypoint body and annotation, then the registry telescopes that flow into erase), recording each `Goal`-origin metavariable once, where it is first met. Goals can also hide inside committed solutions of ordinary metavariables the module references — strict zonk would splice through them — so referenced solutions are scanned transitively afterwards, in discovery order.
-///
-/// Where a goal is met does not say whose it is: a member of a recursion holds the type of another it names, goals included, wherever a type is inferred. That is read off the item as it was lowered ([`goals_written`]).
-pub fn goals_met(
-    context: &Context,
-    definitions: &Definitions,
-    entry: Option<&Entrypoint>,
-) -> Vec<MetavarId> {
-    /// The metavariables met so far, shared into the scan closures.
-    type Met = Rc<RefCell<Vec<MetavarId>>>;
-
-    let goals: Met = Rc::new(RefCell::new(Vec::new()));
-    let seen_goals = Rc::new(RefCell::new(BTreeSet::new()));
-    // Append-only discovery log of ordinary metavariables, drained below by index so solution scans that append more keep a stable order.
-    let referenced: Met = Rc::new(RefCell::new(Vec::new()));
-
-    fn scan<B: Bound>(
-        value: &B,
-        goals: &Met,
-        seen_goals: &Rc<RefCell<BTreeSet<MetavarId>>>,
-        referenced: &Met,
-    ) {
-        let goals = Rc::clone(goals);
-        let seen_goals = Rc::clone(seen_goals);
-        let referenced = Rc::clone(referenced);
-        // Memoized on node identity: a goal is latched by its first occurrence, which a memoized walk still reaches first, and the log of the rest is drained through `scanned`, so logging each node once rather than each path through it changes nothing it yields. A definition can hold a solution stored as a reduct, whose tree can be exponential in its depth.
-        let mut visit = Visit::rewriting_shared(Box::new(move |_, term| {
-            if let Subterm::Metavar(Metavar { id, origin, .. }) = &**term {
-                match origin {
-                    MetavarOrigin::Goal => {
-                        if seen_goals.borrow_mut().insert(*id) {
-                            goals.borrow_mut().push(*id);
-                        }
-                    }
-                    _ => referenced.borrow_mut().push(*id),
-                }
-            }
-            None
-        }));
-        let _: B = value.traverse(&mut visit);
-    }
-
-    let mut scan_definition = |def: &Definition| {
-        scan(&def.type_, &goals, &seen_goals, &referenced);
-        scan(&def.body, &goals, &seen_goals, &referenced);
-    };
-    for item in &definitions.items {
-        match item {
-            Item::Let(def) => scan_definition(def),
-            Item::Rec(rec) => rec.definitions().iter().for_each(&mut scan_definition),
-            Item::Foreign(foreign) => scan(&foreign.signature, &goals, &seen_goals, &referenced),
-            // Its entries are scanned with every registry telescope below.
-            Item::Nominal(_) => {}
-        }
-    }
-    if let Some(entry) = entry {
-        scan(&entry.body, &goals, &seen_goals, &referenced);
-        if let Some(type_) = &entry.type_ {
-            scan(type_, &goals, &seen_goals, &referenced);
-        }
-    }
-    for induct_decl in definitions.induct_decls().values() {
-        scan(induct_decl.arity(), &goals, &seen_goals, &referenced);
-        for (_, param) in induct_decl.constructors() {
-            scan(param.payload(), &goals, &seen_goals, &referenced);
-        }
-    }
-    for struct_decl in definitions.struct_decls().values() {
-        scan(&struct_decl.arity, &goals, &seen_goals, &referenced);
-    }
-
-    let mut scanned = BTreeSet::new();
-    let mut index = 0;
-    loop {
-        let id = {
-            let referenced = referenced.borrow();
-            match referenced.get(index) {
-                Some(id) => *id,
-                None => break,
-            }
-        };
-        index += 1;
-        if !scanned.insert(id) {
-            continue;
-        }
-        if let Some(solution) = context.metavar_solution(id) {
-            scan(solution, &goals, &seen_goals, &referenced);
-        }
-    }
-
-    goals.take()
-}
 
 /// The declaration each goal of `item` is written in, by the goal: read off the item as lowering wrote it and its attempt opened it, where a goal stands under the declaration whose text holds it and under no other.
 pub fn goals_written(item: &Item<Lowered>) -> BTreeMap<MetavarId, Global> {
@@ -998,7 +903,7 @@ pub fn goals_written(item: &Item<Lowered>) -> BTreeMap<MetavarId, Global> {
     goals
 }
 
-/// Report the goals met at `sites` ([`goals_met`]) as display-ready reports, in the state they were written in — the only one that knows them — each with the candidates that fit it, drawn from `items`, the unit's items as they elaborated, and a program's entry.
+/// Report the goals of `sites` as display-ready reports, in the state they were written in — the only one that knows them — each with the candidates that fit it, drawn from `items`, the unit's items as they elaborated, and a program's entry.
 ///
 /// Each report's scope, type, and solution are shown as a refusal's sides are ([`goal_shown`]), read through the tolerant [`zonk_solved_term_metas`], so committed substitutions appear while goal-origin and unsolved metavariables stay visible as neutral terms; each is then written as a program writes it where the goal stands ([`written`](fn@crate::written)), standing on the frames the goal was born under, and it is printed with its universe instances left out (`Spelling::with_erased_universes`), so every reported term is spelled the way the source could write it. An unsolved goal additionally carries sandboxed candidate suggestions ([`suggest_candidates`]), displayed through the same pipeline.
 pub fn report_goals(
@@ -1041,10 +946,10 @@ pub fn report_goals(
 
     let mut reports = Vec::with_capacity(sites.len());
     for ((id, owner), suggestions) in sites.iter().zip(all_candidates) {
-        // Every goal occurrence in the elaborated module was rebuilt by `elaborate_metavar`, which births on first sight in either mode — so the entry exists.
+        // A goal is noted as it is born, so the entry exists.
         let entry = context
             .metavar_entry(*id)
-            .expect("a collected goal has a birth entry");
+            .expect("a written goal has a birth entry");
         let frames = entry.frames().clone();
         let witnesses = entry
             .frames()

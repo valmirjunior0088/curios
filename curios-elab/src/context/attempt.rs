@@ -68,6 +68,11 @@ impl Goals {
         !self.spans.is_empty()
     }
 
+    /// Every goal the attempt wrote, in the order its lowering numbered them, whatever the terms it settled on hold: an arm a match is known not to take is typed and dropped, with the goal it holds.
+    pub fn written(&self) -> impl Iterator<Item = MetavarId> {
+        self.spans.keys().copied()
+    }
+
     /// Record a conversion the drain dropped because the written goals in `goals` were all that held it up, with its two sides already in display form. A program holding a goal never compiles, so nothing is lost by not deciding it; what is kept is the constraint the hole must satisfy, which the goal's report shows beside its type.
     pub fn note_obligation(&mut self, goals: BTreeSet<MetavarId>, this: Term, that: Term) {
         self.obligations.push(GoalObligation { goals, this, that });

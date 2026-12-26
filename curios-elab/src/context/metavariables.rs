@@ -71,6 +71,11 @@ impl<'s> Context<'s> {
         self.underway.attempt.goals.any()
     }
 
+    /// Every goal the declaration being elaborated wrote ([`Goals::written`](super::Goals::written)).
+    pub(crate) fn goals(&self) -> Vec<MetavarId> {
+        self.underway.attempt.goals.written().collect()
+    }
+
     /// Materialize a metavariable's birth record where the context stands — its telescope the local binders in scope, taken with the frames that stand ([`Scoped::Held`]) — and hand back its identity spine.
     pub(crate) fn birth_here(&mut self, id: MetavarId, result: Term) -> SharedSpine {
         let (telescope, spine) = self.identity_snapshot();
