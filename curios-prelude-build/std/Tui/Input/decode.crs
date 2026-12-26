@@ -446,10 +446,12 @@ let resume_from(
 pub let resume(bytes: Bytes, from: Bool) -> Decoded =>
     resume_from(bytes, 0, from, [], []);
 
---- `rest` once nothing more came: a leading Escape is the Escape key, and what follows it is read again on its own. For a rest left outside a paste, inside which no byte is a key.
+--- `rest` once nothing more came: an Escape with a `[` or an `O` alone after it is that key with Alt held, as before any other character; any other leading Escape is the Escape key, and what follows it is read again on its own. For a rest left outside a paste, inside which no byte is a key.
 pub let flush(rest: Bytes) -> {inputs: List(Input), replies: List(Reply)} =>
     match rest
     | 0x[] => (inputs = [], replies = [])
+    | 0x[0x1B, '['] => (inputs = [Input/key(Key/with_alt(Key/Code/char('[')))], replies = [])
+    | 0x[0x1B, 'O'] => (inputs = [Input/key(Key/with_alt(Key/Code/char('O')))], replies = [])
     | 0x[head, ..tail] =>
         let first: List(Input) =
             match head

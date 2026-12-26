@@ -347,13 +347,19 @@ test every_cut_of_an_input_decodes_as_the_whole =>
                     '[', 'I']],
             cut_anywhere));
 
--- Once the clock says nothing more is coming, a lone Escape is the Escape key and what followed it is read as itself.
-test flush_reads_a_lone_escape_as_the_key =>
+-- Once the clock says nothing more is coming, a lone Escape is the Escape key, one with what may begin a sequence is that key with Alt, and one ahead of the start of a sequence is the key and what followed it.
+test flush_reads_what_may_have_begun_a_sequence_as_a_key =>
     Test/all([
         Test/equal(Input/flush(0x[0x1B]).inputs, [k(Key/Code/escape())]),
         Test/equal(
             Input/flush(0x[0x1B, '[']).inputs,
-            [k(Key/Code/escape()), k(Key/Code/char('['))])]);
+            [Input/key(Key/with_alt(Key/Code/char('[')))]),
+        Test/equal(
+            Input/flush(0x[0x1B, 'O']).inputs,
+            [Input/key(Key/with_alt(Key/Code/char('O')))]),
+        Test/equal(
+            Input/flush(0x[0x1B, '[', '1']).inputs,
+            [k(Key/Code/escape()), k(Key/Code/char('[')), k(Key/Code/char('1'))])]);
 
 -- `rest` is a suffix of the input: nothing is invented and nothing before the cut is kept. An open claim rather than a test, because the certifier does not settle it — the declaration below states it over the inputs whose branches it is worth stating over.
 let rest_is_a_suffix(b: Bytes) -> Test({}) =>

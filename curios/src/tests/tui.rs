@@ -177,6 +177,7 @@ const READING_PROGRAM: &str = r#"
             | ended() => "ended"
             | cut() => "cut"
             end
+        | key(k), k.alt => "alt"
         | key(k) => match k.code | escape() => "escape" | up() => "up" | _ => "key" end
         | _ => "other"
         end;
@@ -235,12 +236,12 @@ fn a_paste_is_told_as_it_arrives() {
         (
             SYNCHRONIZED,
             &[b"\x1bO\x1b[200~rm\r\x1b[201~"],
-            "reads key,begun,rm\r,ended closed",
+            "reads alt,begun,rm\r,ended closed",
         ),
         (
             SYNCHRONIZED,
             &[b"\x1bo\x1b[200~rm\r\x1b[201~"],
-            "reads key,begun,rm\r,ended closed",
+            "reads alt,begun,rm\r,ended closed",
         ),
         (
             SYNCHRONIZED,
@@ -323,7 +324,7 @@ fn a_release_drops_what_no_read_has_decoded() {
     }
 }
 
-// The start of a key is given its wait by whichever read finds it held, so an Escape is told with nothing typed after it: one that arrives while a key begun before it is waited out, and one pressed while the session opens. A key cut in pieces is one key and no empty read, whether the terminal confirmed the keyboard protocol or not, and an input already decoded is answered after one wait, not held until the key after it is whole. What stands after the pause is typed once a deadline has passed.
+// The start of a key is given its wait by whichever read finds it held, so an Escape is told with nothing typed after it: one that arrives while a key begun before it is waited out, and one pressed while the session opens. A key cut in pieces is one key and no empty read, whether the terminal confirmed the keyboard protocol or not, and an input already decoded is answered after one wait, not held until the key after it is whole. An Escape with a `[` or an `O` alone after it is that key with Alt held. What stands after the pause is typed once a deadline has passed.
 #[test]
 fn the_start_of_a_key_is_waited_on_by_whichever_read_finds_it() {
     const ESCAPED: &[u8] = b"\x1b[?2026;2$y\x1b[?62c\x1b";
@@ -333,13 +334,13 @@ fn the_start_of_a_key_is_waited_on_by_whichever_read_finds_it() {
             SYNCHRONIZED,
             &[b"\x1b", b"a\x1b"],
             &[b"b"],
-            "reads key escape key closed",
+            "reads alt escape key closed",
         ),
         (
             SYNCHRONIZED,
             &[b"\x1b", b"a\x1b"],
             &[],
-            "reads key escape closed",
+            "reads alt escape closed",
         ),
         (ESCAPED, &[], &[b"b"], "reads escape key closed"),
         (SYNCHRONIZED, &[b"\x1b", b"[", b"A"], &[], "reads up closed"),
@@ -350,18 +351,8 @@ fn the_start_of_a_key_is_waited_on_by_whichever_read_finds_it() {
             "reads key up closed",
         ),
         (KEYBOARD, &[b"\x1b", b"[A"], &[], "reads up closed"),
-        (
-            SYNCHRONIZED,
-            &[b"\x1b["],
-            &[b"b"],
-            "reads escape,key key closed",
-        ),
-        (
-            SYNCHRONIZED,
-            &[b"\x1bO"],
-            &[b"b"],
-            "reads escape,key key closed",
-        ),
+        (SYNCHRONIZED, &[b"\x1b["], &[b"b"], "reads alt key closed"),
+        (SYNCHRONIZED, &[b"\x1bO"], &[b"b"], "reads alt key closed"),
     ];
     for (opening, before, after, expected) in cases {
         let chunks = [opening]
