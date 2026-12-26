@@ -1781,7 +1781,7 @@ pub fn watched(context: &Context, id: MetavarId, origin: Option<&MetavarOrigin>)
         // Named by the extent the goal was born with, never by an occurrence's: substituted into a declaration's type, the goal rides the extent of the binder it replaced, which would name the declaration rather than the `?`. Where that is in a file is the report's to say.
         Some(MetavarOrigin::Goal) => Watched::Goal(context.goal_extent(id).copied()),
         Some(MetavarOrigin::Domain(binder)) => Watched::Described(match binder {
-            Some(binder) => format!("the type of parameter '{binder}'"),
+            Some(binder) => format!("the type of the parameter `{binder}`"),
             None => "the type of a parameter".to_string(),
         }),
         Some(MetavarOrigin::Hole) | None => Watched::Described("an inferred hole".to_string()),

@@ -501,7 +501,7 @@ pub fn elaborate_apply(
 
     // Insertion provenance: name the applied function in the uninferred-implicit report.
     //
-    // Through the spine, not just at its top: a curried call — `Fmt/print(fmt)(a)(b)`, and every partial application — heads the outer apply with another *apply*, so reading only the outermost node would report `<function>` for exactly the calls a reader most needs named. The innermost reference is the one the program wrote.
+    // Through the spine, not just at its top: a curried call — `Fmt/print(fmt)(a)(b)`, and every partial application — heads the outer apply with another *apply*, so reading only the outermost node would name nothing for exactly the calls a reader most needs named. The innermost reference is the one the program wrote.
     let func_label = match &**head {
         Node::Transient(Transient::Method(Method { concept, field })) => CalleeId::Method {
             concept: *concept,

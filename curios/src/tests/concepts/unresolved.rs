@@ -38,7 +38,7 @@ fn missing_witness_in_constructor_index_names_the_concept() {
     assert!(message.contains("Add(Wrap)"), "got: {message}");
 }
 
-// Which call needs the witness. A curried application — every partial application, and `Fmt/print(fmt)(a)(b)` in particular — heads its outer apply with another apply, so reading only the outermost node named `<function>` for exactly the calls a reader most needs identified.
+// Which call needs the witness. A curried application — every partial application, and `Fmt/print(fmt)(a)(b)` in particular — heads its outer apply with another apply, so reading only the outermost node named nothing for exactly the calls a reader most needs identified.
 //
 // The argument is a *labeled* tuple deliberately: `/std/tuple` shows every positional shape, and labels are part of a tuple type's identity, so the labeled product is what still has no `Show`.
 #[test]
@@ -53,6 +53,23 @@ fn a_missing_witness_names_a_curried_head_by_its_innermost_reference() {
     assert!(
         report.contains("needed by `Fmt/print`"),
         "expected the head named through the spine:\n{report}"
+    );
+}
+
+// A call whose head is no name, as a field's function is called, has nothing to quote: the report stands at the argument and says whose it is in words.
+#[test]
+fn an_argument_of_a_field_s_function_is_told_as_the_function_called_here() {
+    let source = r#"
+        use /std/{Nat, Str}
+        struct Step: Type { run: (n: Nat) -> Str }
+        let go(step: Step) -> Str => step.run("x");
+        /std/print("unreachable")
+        "#;
+
+    let report = error(source);
+    assert!(
+        report.contains("checked as `n`, the 1st argument of the function called here"),
+        "{report}"
     );
 }
 

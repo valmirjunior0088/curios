@@ -263,7 +263,7 @@ struct Payload {
     label: String,
     /// Its position among the plain payloads or fields, from one: what a report counts it by where it has no label.
     ordinal: usize,
-    /// ``payload `x` ``, `field #2`: how a refusal of the derivation names it.
+    /// ``payload `x` ``, `the 2nd field`: how a refusal of the derivation names it.
     described: String,
 }
 
@@ -274,7 +274,7 @@ impl Payload {
             None => "field",
         };
         let described = match label.is_empty() {
-            true => format!("{noun} #{ordinal}"),
+            true => format!("the {} {noun}", crate::ordinal(ordinal - 1)),
             false => format!("{noun} `{label}`"),
         };
         // A constructor's own path is its type's with the tag appended; a struct is named by its declaration directly.

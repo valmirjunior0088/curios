@@ -497,7 +497,7 @@ fn a_pattern_over_a_type_that_does_not_reduce_says_what_is_not_known() {
         ),
         (
             "",
-            "a match with no arms eliminates only a type with no constructors",
+            "a match with no arms matches a value of a type with no constructors",
             "an inductive type",
         ),
         (

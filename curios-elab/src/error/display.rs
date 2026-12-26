@@ -930,7 +930,7 @@ fn role_said(role: &WitnessRole, callee: &Callee, spelling: &Rc<Spelling>) -> St
         WitnessRole::Implementation(field) => format!("its `{}` implementation", field.as_str()),
         WitnessRole::Payload {
             label,
-            ordinal,
+            ordinal: place,
             premise,
         } => {
             let noun = match callee {
@@ -939,7 +939,7 @@ fn role_said(role: &WitnessRole, callee: &Callee, spelling: &Rc<Spelling>) -> St
             };
             let described = match label {
                 Some(label) => format!("{noun} `{}`", label.as_str()),
-                None => format!("{noun} #{ordinal}"),
+                None => format!("the {} {noun}", ordinal(place - 1)),
             };
             match premise {
                 Some(premise) => format!(
@@ -1029,22 +1029,27 @@ pub fn site_said(site: &ArgumentSite, spelling: &Spelling) -> String {
     };
 
     format!(
-        "checked as {parameter}the {} {mark}{noun} of `{}`",
+        "checked as {parameter}the {} {mark}{noun} of {}",
         ordinal(site.position),
-        spelled_callee(&site.callee, spelling)
+        callee_said(&site.callee, spelling)
     )
 }
 
-/// A callee identity spelled the same way, for the reports that carry one whole rather than destructured.
-fn spelled_callee(callee: &CalleeId, spelling: &Spelling) -> String {
-    match callee {
+/// What a call whose head is no name calls, as a field's function or a match's answer is called: said in words, since there is nothing its reader wrote to quote.
+const CALLED_HERE: &str = "the function called here";
+
+/// A callee identity as a sentence names it, for the reports that carry one whole rather than destructured: quoted, or in words where it has no name ([`CALLED_HERE`]).
+fn callee_said(callee: &CalleeId, spelling: &Spelling) -> String {
+    let name = match callee {
         CalleeId::Function(name) => spelled_mention(name, spelling),
         CalleeId::Constructor { owner, tag } => format!("{}/{tag}", spelling.symbol(owner)),
         CalleeId::Method { concept, field } => format!("{}/{field}", spelling.symbol(concept)),
         CalleeId::Witness(global) | CalleeId::Structure(global) => spelling.symbol(global),
         CalleeId::Operator(op) => op.symbol().to_string(),
-        CalleeId::Anonymous => "<function>".to_string(),
-    }
+        CalleeId::Anonymous => return CALLED_HERE.to_string(),
+    };
+
+    format!("`{name}`")
 }
 
 impl Callee {
@@ -1055,7 +1060,7 @@ impl Callee {
             Callee::Constructor { owner, tag } => {
                 format!("`{}/{tag}`", spelling.symbol(owner))
             }
-            Callee::Anonymous => "`<function>`".to_string(),
+            Callee::Anonymous => CALLED_HERE.to_string(),
             Callee::Structure(name) => format!("`{}`", spelling.symbol(name)),
             Callee::Operator { op, .. } => format!("the `{}` operator", op.symbol()),
             Callee::Witness { concept, key } => format!(
@@ -1455,8 +1460,8 @@ impl Displayed<'_> {
                         None => String::new(),
                     };
                     f.stating(format_args!(
-                        "`{}` takes a function as {name}its {} argument",
-                        spelled_callee(&hint.callee, spelling),
+                        "{} takes a function as {name}its {} argument",
+                        callee_said(&hint.callee, spelling),
                         ordinal(hint.position)
                     ));
                 }
@@ -1698,7 +1703,7 @@ impl Displayed<'_> {
             } => {
                 f.text("not an inductive type");
                 f.stating(match no_arms {
-                    true => "a match with no arms eliminates only a type with no constructors",
+                    true => "a match with no arms matches a value of a type with no constructors",
                     false => "constructor arms match a value of an inductive type",
                 });
                 f.stating(format_args!(
@@ -1767,7 +1772,7 @@ impl Displayed<'_> {
             Error::LargeElimOfProp { name } => {
                 f.text("proof matched into data");
                 f.stating(format_args!(
-                    "the proposition `{}` is matched into a relevant result",
+                    "the proposition `{}` is matched, and the match answers data",
                     spelling.symbol(name)
                 ));
                 f.stating("a proposition is matched into data only where no constructor applies");
@@ -2680,7 +2685,7 @@ impl Displayed<'_> {
                 f.stating("hidden members are written in order from the first of their run");
                 f.stating("the rest of the run may be left out");
                 f.stating(format_args!(
-                    "write `{placeholder}` first to leave that one to the elaborator"
+                    "write `{placeholder}` first to have that one filled"
                 ));
             }
             Error::NoHiddenParameter { callee, written } => {
@@ -2712,7 +2717,7 @@ impl Displayed<'_> {
                     .collect::<Vec<_>>();
                 f.text("declaration cycle");
                 f.stating(format_args!("{} need one another", series(&named, "and")));
-                f.stating("each reads another before it can be elaborated, so none can be first");
+                f.stating("each reads another before it can be checked, so none can be first");
                 for need in needs {
                     f.stating(need.said(spelling));
                 }
@@ -3129,7 +3134,7 @@ impl Displayed<'_> {
                     "this witness of `{}` is for the {noun} `{key}`, which its signature does not spell",
                     spelling.symbol(concept)
                 ));
-                f.stating("a witness is known by its key before anything is elaborated");
+                f.stating("a witness is known by its key before any declaration is checked");
                 f.stating("so each parameter of its concept is written as the type it is");
                 f.stating("a declared type, applied or not, a name for one, a tuple type, or a function to an applied type");
                 if let Some(spelled) = spelled {
@@ -3154,10 +3159,7 @@ impl Displayed<'_> {
             Error::WitnessNotAConcept { found } => {
                 f.text("not a concept");
                 f.stating("this witness witnesses no concept");
-                f.stating(format_args!(
-                    "its annotation elaborates to: {}",
-                    found.spelled(spelling)
-                ));
+                f.stating(format_args!("found: {}", Code(found.spelled(spelling))));
             }
             Error::WitnessHeadNotAConcept { written } => {
                 f.text("not a concept");

@@ -104,7 +104,7 @@ fn an_ineligible_key_is_refused_by_its_shape() {
         "#;
     let report = error(type_valued);
     assert!(
-        report.contains("`Spell` cannot be derived for Holder\n│  payload #1 of `Holder/holds` is a type, which no value spells\n│  write the body"),
+        report.contains("`Spell` cannot be derived for Holder\n│  the 1st payload of `Holder/holds` is a type, which no value spells\n│  write the body"),
         "{report}"
     );
 
@@ -117,7 +117,7 @@ fn an_ineligible_key_is_refused_by_its_shape() {
         "#;
     let report = error(recursive);
     assert!(
-        report.contains("`Spell` cannot be derived for R\n│  payload #2 of `R/node` is a type, which no value spells\n│  write the body"),
+        report.contains("`Spell` cannot be derived for R\n│  the 2nd payload of `R/node` is a type, which no value spells\n│  write the body"),
         "{report}"
     );
 }
@@ -153,7 +153,7 @@ fn a_missing_premise_is_advised_as_its_reader_spells_the_concept() {
     let report = error(advised);
     assert!(
         report.contains(
-            "needed by `Tree/leaf` for payload #1 — add `use /std/Spell(A)` to the telescope"
+            "needed by `Tree/leaf` for the 1st payload — add `use /std/Spell(A)` to the telescope"
         ),
         "{report}"
     );
@@ -176,7 +176,7 @@ fn a_missing_payload_witness_names_the_payload_and_the_premise_to_add() {
         "#;
     let report = error(premise);
     assert!(
-        report.contains("wanted: `Spell(A)`\n│  needed by `Box/boxed` for payload #1 — add `use Spell(A)` to the telescope"),
+        report.contains("wanted: `Spell(A)`\n│  needed by `Box/boxed` for the 1st payload — add `use Spell(A)` to the telescope"),
         "{report}"
     );
 

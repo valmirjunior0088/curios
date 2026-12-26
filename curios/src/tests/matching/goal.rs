@@ -217,7 +217,7 @@ fn a_match_nothing_expects_over_a_proposition_is_refused_where_its_arms_are_data
 
     let report = error(source);
     assert!(
-        report.contains("the proposition `Two` is matched into a relevant result"),
+        report.contains("the proposition `Two` is matched, and the match answers data"),
         "{report}"
     );
 }
@@ -260,7 +260,7 @@ fn a_goal_that_is_a_match_takes_the_sort_its_arms_decide() {
     assert_eq!(run(&inversion), b"held");
     let report = error(&data);
     assert!(
-        report.contains("the proposition `In` is matched into a relevant result"),
+        report.contains("the proposition `In` is matched, and the match answers data"),
         "{report}"
     );
 }

@@ -157,7 +157,7 @@ The first line is a tag: a few words that name the kind of thing reported, the s
 ```text
 declaration cycle
 │  `Tree` and `Forest` need one another
-│  each reads another before it can be elaborated, so none can be first
+│  each reads another before it can be checked, so none can be first
 │  `Tree` names `Forest`
 │  `Forest` names `Tree`
 │  definitions and witnesses may need one another, and so may types of one kind

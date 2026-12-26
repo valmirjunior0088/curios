@@ -179,14 +179,14 @@ fn a_payload_without_laws_is_reported_against_the_payload() {
     let report = error(&program("", premise));
     assert!(
         report.contains("wanted: `Eql/Lawful(Inner)`")
-            && report.contains("needed by `Held/held` for payload #2"),
+            && report.contains("needed by `Held/held` for the 2nd payload"),
         "{report}"
     );
     let report = error(&program(lawful, ""));
     assert!(
         report.contains("wanted: `Eql/Lawful(A)`")
             && report.contains(
-                "needed by `Held/held` for payload #1 — add `use Eql/Lawful(A)` to the telescope"
+                "needed by `Held/held` for the 1st payload — add `use Eql/Lawful(A)` to the telescope"
             ),
         "{report}"
     );
@@ -630,14 +630,14 @@ fn a_payload_without_order_laws_is_reported_against_the_payload() {
     let report = error(&program("", premise));
     assert!(
         report.contains("wanted: `Ord/Lawful(Inner)`")
-            && report.contains("needed by `Held/held` for payload #2"),
+            && report.contains("needed by `Held/held` for the 2nd payload"),
         "{report}"
     );
     let report = error(&program(lawful, ", use Eql/Lawful(A)"));
     assert!(
         report.contains("wanted: `Ord/Lawful(A)`")
             && report.contains(
-                "needed by `Held/held` for payload #1 — add `use Ord/Lawful(A)` to the telescope"
+                "needed by `Held/held` for the 1st payload — add `use Ord/Lawful(A)` to the telescope"
             ),
         "{report}"
     );

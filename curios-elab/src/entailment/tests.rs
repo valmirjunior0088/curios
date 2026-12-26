@@ -405,7 +405,7 @@ fn a_written_proof_its_check_refuses_is_reported_with_what_the_check_said() {
 
     assert_eq!(
         report.faithful(&SYNTAX).to_string(),
-        "undischarged bound\n  the bound of `<function>` was not discharged\n  nothing discharged `Nat`\n  a proof was found and did not check\n  type mismatch\n    inferred: `Type.{1}`\n    expected: `Nat`\n  that is the compiler's fault: please report it\n  supply it explicitly at the call site"
+        "undischarged bound\n  the bound of the function called here was not discharged\n  nothing discharged `Nat`\n  a proof was found and did not check\n  type mismatch\n    inferred: `Type.{1}`\n    expected: `Nat`\n  that is the compiler's fault: please report it\n  supply it explicitly at the call site"
     );
 }
 

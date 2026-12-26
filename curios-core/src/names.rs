@@ -134,7 +134,7 @@ pub enum CalleeId {
     Method { concept: Global, field: String },
     /// An infix operator, which has no path to render at all.
     Operator(InfixOp),
-    /// A head with no name to report: a computed function. Reported as `<function>`.
+    /// A head with no name to report: a computed function, which a report says in words.
     Anonymous,
     /// A structure, where a literal of it left a hidden field to be filled: the slot is a field and is written in braces, which a report must say where a function's would say an argument.
     Structure(Global),

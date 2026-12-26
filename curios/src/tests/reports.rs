@@ -233,7 +233,7 @@ fn each_refusal_kind_reads_as_its_reader_wrote_at_its_place() {
         // Declaration cycle.
         (
             "induct Tree: Type | leaf() | node(Forest) end\nlet Forest: Type = Tree;\n/std/print(\"\")\n",
-            "declaration cycle\n│  `Tree` and `Forest` need one another\n│  each reads another before it can be elaborated, so none can be first\n│  `Tree` names `Forest`\n│  `Forest` names `Tree`\n│  definitions and witnesses may need one another, and so may types of one kind\n│  a type and a definition or a witness may not, and neither may types of two kinds\n",
+            "declaration cycle\n│  `Tree` and `Forest` need one another\n│  each reads another before it can be checked, so none can be first\n│  `Tree` names `Forest`\n│  `Forest` names `Tree`\n│  definitions and witnesses may need one another, and so may types of one kind\n│  a type and a definition or a witness may not, and neither may types of two kinds\n",
             "│  2 │ let Forest: Type = Tree;\n│    │     ^^^^^^",
         ),
         // Undischarged bound under guards.
