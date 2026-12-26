@@ -20,7 +20,7 @@ use {
         time::Duration,
     },
     tar::Archive,
-    ureq::{Agent, Error, tls::TlsConfig},
+    ureq::{Agent, tls::TlsConfig},
 };
 
 /// How long a download waits for anything to come.
@@ -411,7 +411,25 @@ fn partial(place: &Path) -> PathBuf {
 /// The most of a body read at once, in bytes.
 const PIECE: usize = 64 * 1024;
 
-/// What `url` answers, nothing waited for past `patience`: the host's address, a connection, the head of the answer, or more of its body.
+/// What `ask` answers, asked on a thread of its own and waited for no longer than `wait`: `None` once that is over, the thread left waiting and ended with the run, which the refusal ends.
+///
+/// The client could hold a wait itself, by a timeout on its socket. But it holds none to one read of a body, only to the whole, which would refuse a slow network a large file; and on Linux a read of a socket that has a timeout fails where the process is stopped and resumed, as Ctrl-Z and `fg` do ([signal(7)](https://man7.org/linux/man-pages/man7/signal.7.html)).
+fn within<T: Send + 'static>(
+    wait: Duration,
+    ask: impl FnOnce() -> T + Send + 'static,
+) -> Option<T> {
+    let (answer, answered) = mpsc::channel();
+    thread::spawn(move || answer.send(ask()));
+    match answered.recv_timeout(wait) {
+        Ok(answer) => Some(answer),
+        Err(mpsc::RecvTimeoutError::Timeout) => None,
+        Err(mpsc::RecvTimeoutError::Disconnected) => {
+            unreachable!("what is asked ends by an answer, and sends it")
+        }
+    }
+}
+
+/// What `url` answers, nothing waited for past `patience`: the head of the answer, from the request on, or more of its body.
 fn download(url: &str, patience: &Patience) -> Result<Vec<u8>, String> {
     let agent = Agent::config_builder()
         .tls_config(
@@ -419,46 +437,29 @@ fn download(url: &str, patience: &Patience) -> Result<Vec<u8>, String> {
                 .unversioned_rustls_crypto_provider(Arc::new(aws_lc_rs::default_provider()))
                 .build(),
         )
-        .timeout_resolve(Some(patience.wait))
-        .timeout_connect(Some(patience.wait))
-        .timeout_recv_response(Some(patience.wait))
         .build()
         .new_agent();
-    let response = agent.get(url).call().map_err(|error| match error {
-        Error::Timeout(_) => format!("GET {url} failed: {error}, after {patience}"),
-        _ => format!("GET {url} failed: {error}"),
-    })?;
+    let request = agent.get(url);
+    let response = within(patience.wait, move || request.call())
+        .ok_or_else(|| format!("GET {url} failed: no answer came, after {patience}"))?
+        .map_err(|error| format!("GET {url} failed: {error}"))?;
     let failed = |why: &dyn fmt::Display| format!("reading the response from {url} failed: {why}");
 
-    // On a thread of its own, since the client limits the whole of a body and no one read of it, and a limit on the whole would refuse a slow network a large file. Given up on, it is left waiting and ends with the run, which the refusal ends.
     let mut body = response.into_body().into_reader();
-    let (pieces, arriving) = mpsc::channel();
-    thread::spawn(move || {
-        loop {
-            let mut piece = vec![0; PIECE];
-            let read = match body.read(&mut piece) {
-                Err(error) if error.kind() == ErrorKind::Interrupted => continue,
-                read => read.map(|length| piece[..length].to_vec()),
-            };
-            let last = !matches!(&read, Ok(piece) if !piece.is_empty());
-            if pieces.send(read).is_err() || last {
-                return;
-            }
-        }
-    });
-
     let mut bytes = Vec::new();
     loop {
-        match arriving.recv_timeout(patience.wait) {
-            Ok(Ok(piece)) if piece.is_empty() => return Ok(bytes),
-            Ok(Ok(piece)) => bytes.extend(piece),
-            Ok(Err(error)) => return Err(failed(&error)),
-            Err(mpsc::RecvTimeoutError::Timeout) => {
-                return Err(failed(&format!("no more of it came, after {patience}")));
-            }
-            Err(mpsc::RecvTimeoutError::Disconnected) => {
-                unreachable!("the reading ends by a last piece or an error, and sends either");
-            }
+        let (rest, read) = within(patience.wait, move || {
+            let mut piece = vec![0; PIECE];
+            let read = body.read(&mut piece);
+            (body, read.map(|length| piece[..length].to_vec()))
+        })
+        .ok_or_else(|| failed(&format!("no more of it came, after {patience}")))?;
+        body = rest;
+        match read {
+            Ok(piece) if piece.is_empty() => return Ok(bytes),
+            Ok(piece) => bytes.extend(piece),
+            Err(error) if error.kind() == ErrorKind::Interrupted => {}
+            Err(error) => return Err(failed(&error)),
         }
     }
 }

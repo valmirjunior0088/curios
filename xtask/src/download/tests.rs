@@ -225,7 +225,7 @@ fn a_server_that_never_answers_is_refused_by_the_wait_it_outlasted() {
 
     assert_eq!(
         refused,
-        format!("GET {url} failed: timeout: receive response, after 50ms, which a line sets")
+        format!("GET {url} failed: no answer came, after 50ms, which a line sets")
     );
 }
 
