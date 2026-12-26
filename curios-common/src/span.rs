@@ -360,7 +360,7 @@ fn window(text: &str, line_start: usize, line_end: usize, at: usize) -> (usize, 
 }
 
 /// A diagnostic as data: the message, and the span it is about when it is about one. Every stage's error renders through this — [`Report::rendered`] is the one shape a Curios diagnostic has — so a consumer that wants the location gets it as a span rather than by parsing the place back out of the text. The message is text rather than the stage's own error, deliberately: a report is what a stage *said*, and it survives the crate boundary that the error, with its terms and spellings, does not.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 #[curios_archive::archived]
 pub struct Report {
     /// What the report is about, which its last line names, where it is about anything a reader can be pointed at.
@@ -376,7 +376,7 @@ pub struct Report {
 }
 
 /// What a report is about: a place in a text, shown with its line; a file or a directory as a whole, spelled from where its reader stands; or a thing by its own name, standard input among them.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 #[curios_archive::archived]
 pub enum About {
     Place(Span),
@@ -498,7 +498,7 @@ impl fmt::Display for Said {
 }
 
 /// A further place a report is about, with the line that says what stands there: the first declaration of a name declared twice, each other member of a cycle. A report is one thing said, and some things are said about two places; a note is how the second is a span rather than a line number in the message, so a consumer placing a diagnostic can show it and a reader is shown its text.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 #[curios_archive::archived]
 pub struct Note {
     pub span: Span,

@@ -148,6 +148,61 @@ fn a_module_holding_an_unread_item_is_reprinted_with_its_report_beside_it() {
     assert!(told.contains("└─ [error] <stdin>:1:26"), "{told}");
 }
 
+/// An answer that counts or lists witnesses over a module holding a `satisfy` that could not be read is short of it and says so, the item's report on standard error beside it: at `--name`, at its listing, at the declaration's text and at a place that names it, and the exit is 0. A rung past the text elaborates the module, which is refused for the item it could not read. A witness read and then refused is counted, and an item that could have been no witness is not told.
+#[test]
+fn an_answer_short_of_a_witness_that_was_not_read_says_so() {
+    let root = temporary("unread-witness");
+    fs::create_dir_all(&root).unwrap();
+    let asked = |last: &str, question: &[&str]| {
+        write(
+            &root,
+            "two.crs",
+            &format!(
+                "pub struct One: pub Type {{ value: /std/Nat }}\npub struct Two: pub Type {{ value: /std/Nat }}\nsatisfy /std/Show(One) {{ show(x) => \"one\" }}\n{last}\npub let z: /std/Nat = 1;\n"
+            ),
+        );
+        let ran = curios(&root, question, "");
+        assert_eq!(ran.status.code(), Some(0), "{last}: {question:?}");
+        let answered = stdout(&ran);
+        let (count, _) = answered
+            .split_once("witnesses: ")
+            .and_then(|(_, rest)| rest.split_once(" in scope"))
+            .unwrap_or_else(|| panic!("{answered}"));
+
+        (
+            count.parse::<usize>().expect("a count"),
+            String::from_utf8_lossy(&ran.stderr).into_owned(),
+        )
+    };
+
+    for question in [
+        &["wonder", "--name", "/std/Show", "two.crs"][..],
+        &["wonder", "--name", "/std/Show", "--witnesses", "two.crs"],
+        &[
+            "wonder",
+            "--name",
+            "/std/Show",
+            "--stage",
+            "text",
+            "two.crs",
+        ],
+        &["wonder", "--at", "two.crs:3:14"],
+    ] {
+        let (short, told) = asked("satisfy /std/Show(Two) { show(x) => }", question);
+        assert!(told.contains("[error] two.crs:4:"), "{question:?}: {told}");
+
+        for (last, more) in [
+            ("satisfy /std/Show(Two) { show(x) => \"two\" }", 1),
+            ("satisfy /std/Show(Two) { show(x) => \"a\" + 1 }", 1),
+            ("pub let lost: /std/Nat = ;", 0),
+        ] {
+            let (whole, told) = asked(last, question);
+            assert_eq!(whole, short + more, "{question:?}: {last}");
+            assert!(!told.contains("[error]"), "{question:?}: {last}: {told}");
+        }
+    }
+}
+
 /// A declared executable is a program by its declaration, so an entry of declarations alone is refused by the program grammar, in its words, whichever command reads it: the check answers the refusal and `run` stops on it, one sentence in both.
 #[test]
 fn an_entry_of_declarations_alone_is_refused_for_its_term_by_every_reader() {

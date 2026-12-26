@@ -9,7 +9,7 @@ use {
         Answer, Classed, Declaration, DeclaredTest, Described, Diagnosed, Diagnosis, Exported,
         Fact, Fate, Origin, PartRefusal, Referent, Refusal, Rendering, Row, Severity, Stands,
         Subject, Unanswered, Unfooted, UnitPartRefusal, UnitRendering, Unput, checked, classed,
-        core_text_unit_stage, declared_tests, described, diagnostics, exposing, falsified,
+        core_text_unit_stage, declared_tests, described, diagnostics, errors, exposing, falsified,
         footprint, named_part, named_unit_stage, placed, referent, stage, unit_stage,
     },
     curios_common::{
@@ -650,14 +650,14 @@ fn no_lowering(rung: Rung) -> CompileError {
         .into()
 }
 
-/// `wonder --name PATH --stage STAGE [SUBJECT]`: the declaration `path` names in `scope`, at a rung a unit has, to stdout — the block `--name` answers with, without the source it holds there, then, a blank line before, its part of the rung, printed as the rung prints its whole (`named_unit_stage`). A path that names nothing in scope is refused, as `core` is of a unit in scope's declaration, with the command that asks it of the file that holds it. `telling` is told as [`check()`](crate::check())'s is.
+/// `wonder --name PATH --stage STAGE [SUBJECT]`: the declaration `path` names in `scope`, at a rung a unit has, to stdout — the block `--name` answers with, without the source it holds there, then, a blank line before, its part of the rung, printed as the rung prints its whole (`named_unit_stage`). A path that names nothing in scope is refused, as `core` is of a unit in scope's declaration, with the command that asks it of the file that holds it. What the block's count of witnesses may be short of comes back, for the caller to say beside the answer. `telling` is told as [`check()`](crate::check())'s is.
 pub fn wonder_named_stage(
     judging: &Judging,
     scope: Scope,
     path: &Global,
     rung: UnitRung,
     telling: &mut dyn Telling,
-) -> Result<(), CompileError> {
+) -> Result<Vec<Diagnosis>, CompileError> {
     viewed(path)?;
     let reader = telling.reader();
     let staged =
@@ -677,7 +677,7 @@ pub fn wonder_named_stage(
             if !part.is_empty() {
                 answer(format_args!("\n{part}\n"));
             }
-            Ok(())
+            Ok(short_of(&described))
         }
         Ok(None) => Err(unknown_declaration(path, None)),
         Err(UnitPartRefusal::Unanswered(unanswered)) => {
@@ -874,13 +874,13 @@ impl FromStr for Place {
     }
 }
 
-/// `wonder --at FILE:LINE:COLUMN`: what stands at `place`, `staged` being what its file is admitted as, to stdout ([`placed`]) — for a name, the block a declaration is answered with, its source the one entry on it, opened on the path it is exposed at; for a term no name stands at, a block of what is written there, quoted at its place — and refused where nothing stands there, as a path that names nothing is. The block names the command that lists a declaration's witnesses where it has any, asked in the scope of the place's file. `telling` is told as [`check()`](crate::check())'s is.
+/// `wonder --at FILE:LINE:COLUMN`: what stands at `place`, `staged` being what its file is admitted as, to stdout ([`placed`]) — for a name, the block a declaration is answered with, its source the one entry on it, opened on the path it is exposed at; for a term no name stands at, a block of what is written there, quoted at its place — and refused where nothing stands there, as a path that names nothing is. The block names the command that lists a declaration's witnesses where it has any, asked in the scope of the place's file. What its count of them may be short of comes back, for the caller to say beside the answer. `telling` is told as [`check()`](crate::check())'s is.
 pub fn wonder_at(
     judging: &Judging,
     staged: Staged,
     place: &Place,
     telling: &mut dyn Telling,
-) -> Result<(), CompileError> {
+) -> Result<Vec<Diagnosis>, CompileError> {
     let overlay = Overlay::default();
     let reader = telling.reader();
     let (asked, file) = asked_about(staged)?;
@@ -909,7 +909,7 @@ pub fn wonder_at(
                 )
             ));
 
-            return Ok(());
+            return Ok(short_of(described));
         }
         Stands::Module { path, place: at } => {
             let about = match at {
@@ -921,7 +921,7 @@ pub fn wonder_at(
                 .trying(naming(path, place.subject()));
             answer(format_args!("{}\n", report.rendered(Kind::Module, &reader)));
 
-            return Ok(());
+            return Ok(Vec::new());
         }
         Stands::Local { name, bound, .. } => (
             bound.clone().unwrap_or_else(|| answered.range.clone()),
@@ -952,7 +952,7 @@ pub fn wonder_at(
         report.listing(kind, &reader, entries.as_slice())
     ));
 
-    Ok(())
+    Ok(Vec::new())
 }
 
 /// `wonder --classes [SUBJECT]`: every span of the file the subject is asked through that the compiler classes, `staged` being what its file is admitted as, to stdout, a row a line in the order they are written ([`classed`]), four fields joined by tabs: its place as a report closes on one, its length in scalar values as a column counts them, its class by its name, and its modifiers, a space between them — `declaration` where the span is where what it names is declared, and `default-library` where what it names lies in the library the compiler was built with — or `-` where it has none, so every row splits alike. What no row covers is left to a grammar. `telling` is told as [`check()`](crate::check())'s is.
@@ -1002,14 +1002,14 @@ pub fn wonder_classes(
     Ok(())
 }
 
-/// `wonder --name PATH [SUBJECT]`: what `path` names in `scope`, to stdout — a declaration by a block holding its source as one entry, the block naming the command that lists its witnesses where it has any, `subject` as the command line wrote it, and one whose source no block shows, Curios/Core's, by its block and then its whole text; a module by a block holding an entry for each thing it exposes ([`Report::listing`]); and a facade's path, which names both, by the declaration and then the module, a blank line between, the module's block listing what it exposes beside that declaration. A path that names nothing in scope is refused. `telling` is told as [`check()`](crate::check())'s is.
+/// `wonder --name PATH [SUBJECT]`: what `path` names in `scope`, to stdout — a declaration by a block holding its source as one entry, the block naming the command that lists its witnesses where it has any, `subject` as the command line wrote it, and one whose source no block shows, Curios/Core's, by its block and then its whole text; a module by a block holding an entry for each thing it exposes ([`Report::listing`]); and a facade's path, which names both, by the declaration and then the module, a blank line between, the module's block listing what it exposes beside that declaration. A path that names nothing in scope is refused. What the count of witnesses may be short of comes back, for the caller to say beside the answer. `telling` is told as [`check()`](crate::check())'s is.
 pub fn wonder_name(
     judging: &Judging,
     scope: Scope,
     path: &Global,
     subject: Option<&str>,
     telling: &mut dyn Telling,
-) -> Result<(), CompileError> {
+) -> Result<Vec<Diagnosis>, CompileError> {
     let reader = telling.reader();
     let named = scope
         .asked()?
@@ -1055,16 +1055,16 @@ pub fn wonder_name(
         ));
     }
 
-    Ok(())
+    Ok(declaration.iter().flat_map(short_of).collect())
 }
 
-/// `wonder --name PATH --witnesses [SUBJECT]`: the witnesses in scope the declaration `path` names takes part in, to stdout — the block `--name` answers with, an entry on it for each witness ([`Report::listing`]): its head as its author wrote it, closed as a block closes a further place, behind `;`, by where it is written, or by the module that declares it where no file holds it. A path that names nothing in scope is refused. `telling` is told as [`check()`](crate::check())'s is.
+/// `wonder --name PATH --witnesses [SUBJECT]`: the witnesses in scope the declaration `path` names takes part in, to stdout — the block `--name` answers with, an entry on it for each witness ([`Report::listing`]): its head as its author wrote it, closed as a block closes a further place, behind `;`, by where it is written, or by the module that declares it where no file holds it. A path that names nothing in scope is refused. What the listing may be short of comes back, for the caller to say beside the answer. `telling` is told as [`check()`](crate::check())'s is.
 pub fn wonder_witnesses(
     judging: &Judging,
     scope: Scope,
     path: &Global,
     telling: &mut dyn Telling,
-) -> Result<(), CompileError> {
+) -> Result<Vec<Diagnosis>, CompileError> {
     viewed(path)?;
     let reader = telling.reader();
     let described = declaration(judging, scope, path, telling)?;
@@ -1087,7 +1087,7 @@ pub fn wonder_witnesses(
         block(&described, None).listing(Kind::Declaration, &reader, &entries)
     ));
 
-    Ok(())
+    Ok(short_of(&described))
 }
 
 /// What a module is answered with, a block: its path, whether its `mod` line is written `pub` — a root, which no line declares, is a module and no more — and how many names and modules it exposes ([`exposing`]), `more` saying a declaration answered before it stands at its path, closed on where its `mod` line names it, or on its path where the line is no place to open.
@@ -1122,6 +1122,11 @@ fn listing(path: &str, subject: Option<&str>) -> String {
         Some(subject) => format!("curios wonder --name {path} --witnesses {subject}"),
         None => format!("curios wonder --name {path} --witnesses"),
     }
+}
+
+/// What is said beside an answer that counts or lists the witnesses `described` takes part in: the report of each item it may be short of ([`Described::unread`]), for the caller to say as it says what stopped a rung ([`wonder_stage`]).
+fn short_of(described: &Described) -> Vec<Diagnosis> {
+    errors(described.unread.to_vec())
 }
 
 /// The declaration `path` names in `scope` ([`described`]), an answer about to be written; refused where the path names nothing in scope, and where the subject stops before the answer, as a build stops.

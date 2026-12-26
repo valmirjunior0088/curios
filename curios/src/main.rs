@@ -42,9 +42,9 @@ use {
     curios_profile::{CountingAllocator, Destination, Perfetto, Recorded, install},
     curios_surface::Formatted,
     curios_wonder::{
-        Checked, answer, check, serve, std_documentation, wonder_at, wonder_classes, wonder_false,
-        wonder_footprint, wonder_name, wonder_named_part, wonder_named_stage, wonder_stage,
-        wonder_tests, wonder_unit_stage, wonder_witnesses,
+        Checked, Diagnosis, answer, check, serve, std_documentation, wonder_at, wonder_classes,
+        wonder_false, wonder_footprint, wonder_name, wonder_named_part, wonder_named_stage,
+        wonder_stage, wonder_tests, wonder_unit_stage, wonder_witnesses,
     },
     std::{
         collections::BTreeSet,
@@ -75,6 +75,13 @@ fn install_recorder(stream: PathBuf, recorded: Recorded) {
         Perfetto::new(Destination::File(stream)).and_then(|perfetto| install(perfetto, recorded))
     {
         said(format!("recording unavailable: {error}"));
+    }
+}
+
+/// Say what comes back beside an answer, on standard error, so a pipeline reading the answer is unaffected: what stopped a compilation past the rung it reached, and what a count of witnesses may be short of.
+fn beside(diagnoses: Vec<Diagnosis>) {
+    for diagnosis in &diagnoses {
+        said(Piece::rendered(|style| diagnosis.rendered(style)));
     }
 }
 
@@ -966,51 +973,45 @@ fn dispatch() -> Result<(), Failure> {
                     contract.admit_any(subject, manifest, &here()?, cabinet, &stdin)?,
                     &mut Asking::checking(answered.clone()),
                 )?,
-                Query::Stage(rung) => {
-                    // A rung a unit has is a library's or a loose module's as well as a program's, and a rung past them a program's alone.
-                    let beside = match rung {
-                        Rung::Unit(rung) => wonder_unit_stage(
-                            &elaboration.judging(judgments.as_ref()),
-                            rung,
-                            contract.admit_staged(subject, manifest, &here()?, cabinet, &stdin)?,
-                            &mut Asking::reading(answered.clone()),
-                        )?,
-                        Rung::Part(_) => wonder_stage(
-                            &elaboration.judging(judgments.as_ref()),
-                            rung,
-                            contract.admit_program(subject, manifest, &here()?, cabinet, &stdin)?,
-                            &mut Asking::reading(answered.clone()),
-                        )?,
-                    };
-                    // What stopped the compilation past the rung is said beside it, on standard error, so a pipeline reading the rung is unaffected.
-                    for diagnosis in &beside {
-                        said(Piece::rendered(|style| diagnosis.rendered(style)));
-                    }
-                }
-                Query::At(place) => wonder_at(
+                // A rung a unit has is a library's or a loose module's as well as a program's, and a rung past them a program's alone.
+                Query::Stage(rung) => beside(match rung {
+                    Rung::Unit(rung) => wonder_unit_stage(
+                        &elaboration.judging(judgments.as_ref()),
+                        rung,
+                        contract.admit_staged(subject, manifest, &here()?, cabinet, &stdin)?,
+                        &mut Asking::reading(answered.clone()),
+                    )?,
+                    Rung::Part(_) => wonder_stage(
+                        &elaboration.judging(judgments.as_ref()),
+                        rung,
+                        contract.admit_program(subject, manifest, &here()?, cabinet, &stdin)?,
+                        &mut Asking::reading(answered.clone()),
+                    )?,
+                }),
+                Query::At(place) => beside(wonder_at(
                     &elaboration.judging(judgments.as_ref()),
                     contract.admit_staged(subject, manifest, &here()?, cabinet, &stdin)?,
                     &place,
                     &mut Asking::reading(answered.clone()),
-                )?,
+                )?),
                 Query::Classes => wonder_classes(
                     &elaboration.judging(judgments.as_ref()),
                     contract.admit_staged(subject, manifest, &here()?, cabinet, &stdin)?,
                     &mut Asking::reading(answered.clone()),
                 )?,
-                Query::Name(path, None) => wonder_name(
+                Query::Name(path, None) => beside(wonder_name(
                     &elaboration.judging(judgments.as_ref()),
                     contract.admit_scope(subject, manifest, &here()?, cabinet, &stdin)?,
                     &path,
                     subject,
                     &mut Asking::reading(answered.clone()),
-                )?,
-                Query::Name(path, Some(View::Witnesses)) => wonder_witnesses(
+                )?),
+                Query::Name(path, Some(View::Witnesses)) => beside(wonder_witnesses(
                     &elaboration.judging(judgments.as_ref()),
                     contract.admit_scope(subject, manifest, &here()?, cabinet, &stdin)?,
                     &path,
                     &mut Asking::reading(answered.clone()),
-                )?,
+                )?),
                 Query::Name(path, Some(View::Footprint)) => wonder_footprint(
                     &elaboration.judging(judgments.as_ref()),
                     contract.admit_program(subject, manifest, &here()?, cabinet, &stdin)?,
@@ -1018,13 +1019,15 @@ fn dispatch() -> Result<(), Failure> {
                     &mut Asking::reading(answered.clone()),
                 )?,
                 // A unit's rung takes any scope `--name` takes, and a rung past them a program.
-                Query::Name(path, Some(View::Stage(Rung::Unit(rung)))) => wonder_named_stage(
-                    &elaboration.judging(judgments.as_ref()),
-                    contract.admit_scope(subject, manifest, &here()?, cabinet, &stdin)?,
-                    &path,
-                    rung,
-                    &mut Asking::reading(answered.clone()),
-                )?,
+                Query::Name(path, Some(View::Stage(Rung::Unit(rung)))) => {
+                    beside(wonder_named_stage(
+                        &elaboration.judging(judgments.as_ref()),
+                        contract.admit_scope(subject, manifest, &here()?, cabinet, &stdin)?,
+                        &path,
+                        rung,
+                        &mut Asking::reading(answered.clone()),
+                    )?);
+                }
                 Query::Name(path, Some(View::Stage(Rung::Part(rung)))) => wonder_named_part(
                     &elaboration.judging(judgments.as_ref()),
                     contract.admit_program(subject, manifest, &here()?, cabinet, &stdin)?,

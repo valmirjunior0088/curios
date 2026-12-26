@@ -739,6 +739,8 @@ struct Saying<'s> {
     own: &'s PreparedText,
     outside: Spellings,
     spelling: Spelling,
+    /// The report of each item of the subject the parser could not read that may have been a witness, or held one ([`Described::unread`]).
+    unread: Arc<[Report]>,
 }
 
 impl<'s> Saying<'s> {
@@ -772,11 +774,20 @@ impl<'s> Saying<'s> {
             &SYNTAX,
         );
 
+        let unread = own
+            .broken()
+            .items
+            .iter()
+            .filter(|item| item.lost.witnesses)
+            .map(|item| item.report.clone())
+            .collect();
+
         Self {
             scope,
             own,
             outside,
             spelling,
+            unread,
         }
     }
 
@@ -800,6 +811,7 @@ impl<'s> Saying<'s> {
                 .and_then(|unit| unit.certification().totality(&name)),
             members: said.members,
             witnesses: said.witnesses,
+            unread: said.unread,
         })
     }
 
@@ -875,6 +887,8 @@ pub struct Described {
     pub members: Vec<String>,
     /// The witnesses in scope it takes part in, each unit's together in scope order and by place within it: a concept's, and a type's — none where it is neither.
     pub witnesses: Option<Vec<Witnessed>>,
+    /// What `witnesses` may be short of: the report of each item of the subject the parser could not read that may have been a witness, or held one. None where no witnesses are answered.
+    pub unread: Arc<[Report]>,
 }
 
 /// What a declaration's source says of it, as a block shows it.
@@ -1065,6 +1079,7 @@ struct Outline {
     stated: Option<Stated>,
     members: Vec<String>,
     witnesses: Option<Vec<Witnessed>>,
+    unread: Arc<[Report]>,
 }
 
 /// What `asked` names, declared, where, at what type, and with which members and witnesses, by the unit of the subject's scope that declares it — the subject itself among them. A path names a declaration at it, or one some module exports there for a reader outside every module ([`PreparedText::named_by`]). The subject is lowered, which finds the unit, and elaborated only where it declares the name itself: a subject that does not elaborate then stops the question as it stops a build, and a name a unit in scope declares is answered off that unit whatever the subject is. `None` where the path names nothing in scope. `overlay` and `cache` behave as they do for `diagnostics`.
@@ -1156,6 +1171,7 @@ pub fn described_in_text(prelude: &[&Unit], unit: &Unit, asked: &Global) -> Opti
         stated: None,
         members: members(unit.lexicon(), &name, declared),
         witnesses: None,
+        unread: Arc::default(),
     };
     let scope = prelude
         .iter()
@@ -1930,6 +1946,10 @@ fn texts<'s>(scope: &[&'s Unit]) -> Vec<&'s PreparedText> {
 fn said_of<'s>(saying: &Saying<'s>, name: Global) -> Option<(Outline, Option<&'s Unit>)> {
     let found = found(saying.scope, saying.own, &name)?;
     let witnesses = witnesses(saying, &found, &name);
+    let unread = match witnesses {
+        Some(_) => Arc::clone(&saying.unread),
+        None => Arc::default(),
+    };
 
     Some((
         Outline {
@@ -1946,6 +1966,7 @@ fn said_of<'s>(saying: &Saying<'s>, name: Global) -> Option<(Outline, Option<&'s
             declaration: found.declaration,
             members: members(&found.lowered.lexicon(), &name, found.declared),
             witnesses,
+            unread,
         },
         found.unit,
     ))
@@ -2123,6 +2144,7 @@ fn spelled(
             .and_then(|certification| certification.totality(&name)),
         members: said.members,
         witnesses: said.witnesses,
+        unread: said.unread,
     }
 }
 
