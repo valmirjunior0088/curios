@@ -487,3 +487,75 @@ fn a_report_enters_the_arm_of_a_match_on_a_call_as_it_was_typed() {
         "{report}"
     );
 }
+
+/// A report leaves out a hidden argument where the call as written gives it back, and writes it where it would not: `low(p)` says both its sides, stated by a comparison, and of `less(g)`, whose difference `7` has several answers, one side is written and the other follows from it.
+#[test]
+fn a_report_leaves_out_the_hidden_arguments_a_call_gives_back() {
+    let report = error(
+        r#"
+        use /std/{Nat}
+        use /std/Bool/{Holds}
+        induct Gap: (Nat) -> Type | gap(n: Nat): (n) end
+        let low(@a: Nat, @b: Nat, _p: Holds(a <= b)) -> Nat => a + b;
+        let less(@a: Nat, @b: Nat, _g: Gap(a - b)) -> Nat => a + b;
+        let used(x: Nat, y: Nat, p: Holds(x <= y), g: Gap(x - y), s: Gap(7)) ->
+            {Gap(low(p) * less(g) * less(@9, @2, s)), Gap(1)} =>
+            (Gap/gap(low(p)), Gap/gap(2));
+        /std/print("no")
+        "#,
+    );
+
+    assert!(
+        report.contains("low(p)") && report.contains("less(g)"),
+        "{report}"
+    );
+    assert!(report.contains("less(@_, @2, s)"), "{report}");
+}
+
+/// A hidden argument the call's result names is written where the plain ones leave it several answers, since the type a paste stands at may offer another: `kept(@x, g)` answers `Gap(x)`, and `g: Gap(x - y)` alone has one answer for `y` once `x` is written and none that is `x`'s own. One its argument states bare is left out, though the result names it.
+#[test]
+fn a_report_writes_a_hidden_argument_the_calls_result_names_and_its_parts_leave_open() {
+    let report = error(
+        r#"
+        use /std/{Nat, Eq}
+        induct Gap: (Nat) -> Type | gap(n: Nat): (n) end
+        let kept(@a: Nat, @b: Nat, _g: Gap(a - b)) -> Gap(a) => Gap/gap(a);
+        let same(@a: Nat, g: Gap(a)) -> Gap(a) => g;
+        let _used(x: Nat, y: Nat, g: Gap(x - y)) -> Eq()(same(kept(@x, @y, g)), Gap/gap(x)) => 3;
+        /std/print("no")
+        "#,
+    );
+
+    assert!(report.contains("same(kept(@x, g))"), "{report}");
+}
+
+/// A witness a report leaves out is a goal of the pasted call, so a hidden argument its type names is left out only where the call finds the witness without it: `Monad((A) => ?(Bool, A))` is found by none, and `Eql(?)` once `x` says what the type is.
+#[test]
+fn a_report_writes_a_hidden_argument_a_witness_it_leaves_out_waits_on() {
+    let report = error(
+        r#"
+        use /std/{Nat, Bool}
+        use /std/ops/{Eql, Monad}
+        struct Fwd(S: Type, A: Type): pub Type { A }
+        satisfy (@S: Type) -> Monad((A: Type) => Fwd(S, A)) {
+            pure(a) => Fwd { a },
+            bind(m, next) => Fwd { next(m.0).0 },
+        }
+        induct Gap: (Nat) -> Type | gap(n: Nat): (n) end
+        let before(@F: (Type, Type) -> Type, use Monad((A: Type) => F(Bool, A)), _m: F(Bool, Nat)) -> Nat => 1;
+        let alike(@A: Type, use Eql(A), a: A) -> Bool => a == a;
+        let counted(b: Bool, n: Nat) -> Nat => match b | true => n | false => 0 end;
+        let _used(
+            x: Nat,
+            m: Fwd(Bool, Nat),
+            g: Gap(counted(alike(@Nat, x), before(@(S: Type, A: Type) => Fwd(S, A), m))),
+        ) -> Gap(2) => g;
+        /std/print("no")
+        "#,
+    );
+
+    assert!(
+        report.contains("counted(alike(x), before(@Fwd, m))"),
+        "{report}"
+    );
+}

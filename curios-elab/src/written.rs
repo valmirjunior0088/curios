@@ -8,11 +8,11 @@
 
 use {
     crate::{
-        Binders, Context, Entailed, InductCase, Occurrence, Opened, Outcome, Passed, Resolution,
-        ScrutineeCase, Trivial, convert_outcome, entail, enter_catch_all, enter_induct_case,
-        is_prop, method_type, read_through_unnamed, reduce_with, reference, refine_case,
-        resolve_witness, sort_of, states_a_fact, subsume_outcome, synth_neutral,
-        trivially_inhabited, zonk_solved_term_metas,
+        Binders, Context, Entailed, Error, InductCase, Occurrence, Opened, Outcome, Passed,
+        Resolution, ScrutineeCase, SlotPositions, Trivial, convert_outcome, entail,
+        enter_catch_all, enter_induct_case, expect, insert_witness_argument, is_prop, method_type,
+        read_through_unnamed, reduce_with, reference, refine_case, resolve_witness, sort_of,
+        states_a_fact, synth_neutral, trivially_inhabited, zonk_solved_term_metas,
     },
     curios_common::{InfixOp, Keyed, Plicity, recurse},
     curios_core::{
@@ -29,7 +29,7 @@ use {
         intrinsic_global, left_to_elaboration,
     },
     std::{
-        collections::HashMap,
+        collections::{BTreeSet, HashMap},
         hash::{Hash, Hasher},
         mem,
     },
@@ -238,7 +238,7 @@ impl Writing {
                     .map(|argument| (argument.plicity, &argument.term))
                     .collect::<Vec<_>>();
                 let opened = self.instantiated(head);
-                let filled = self.filled_again(context, &members, |context| {
+                let filled = self.filled_again(context, &callee, &members, |context| {
                     let named = as_named(context, &opened)?;
                     parameters_of(context, &named)
                 });
@@ -345,6 +345,7 @@ impl Writing {
                 let params = self.instantiated_all(&variant.params);
                 let filled = self.filled_again(
                     context,
+                    &callee,
                     &with_marks(&variant.payload, &payload),
                     |context| {
                         let declaration = context.induct_decl(&variant.name)?;
@@ -389,8 +390,11 @@ impl Writing {
                     (declaration.arity.marks(), declaration.fields().marks());
                 let callee = CalleeId::Structure(literal.name);
                 let params = self.instantiated_all(&literal.params);
-                let filled =
-                    self.filled_again(context, &with_marks(&literal.fields, &fields), |context| {
+                let filled = self.filled_again(
+                    context,
+                    &callee,
+                    &with_marks(&literal.fields, &fields),
+                    |context| {
                         let declaration = context.struct_decl(&literal.name)?;
                         let universe_context = declaration.universe_context.clone();
                         let arity = declaration.arity.clone();
@@ -402,7 +406,8 @@ impl Writing {
                             .instantiate_universe_bound(&universe_context, &arity, occurrence)
                             .ok()?;
                         Some(arity.open(&params.iter().collect::<Vec<_>>()))
-                    });
+                    },
+                );
                 rebuilt(
                     term,
                     Subterm::Struct(Struct {
@@ -475,10 +480,11 @@ impl Writing {
             .collect()
     }
 
-    /// Which of `members`, filled at one site against the telescope `telescope_of` reads where the walk stands, elaboration would fill again there were it left out: a hidden member whose type is a proposition the fill proves, or the procedure that proves a bound from the facts in scope ([`proved_there`]), and any other hidden member unification solves to it from the explicit members after it ([`determined`]). The telescope is the declaration's at levels of its own, as the name the reader writes is read, and each member's type is read with the members before it as they stand. None where the telescope cannot be read, and none under an arm whose equations were not installed.
+    /// Which of `members`, filled at one site against the telescope `telescope_of` reads where the walk stands, elaboration would fill again there were it left out: a hidden member whose type is a proposition the fill proves, or the procedure that proves a bound from the facts in scope ([`proved_there`]), and any other hidden member the inference of the call gives back where it is left out with those before it that are, the call posing for itself every witness the report leaves out ([`given_back`], [`Writing::restored`]). `callee` is what the site calls. The telescope is the declaration's at levels of its own, as the name the reader writes is read, and each member's type is read with the members before it as they stand. None where the telescope cannot be read, and none under an arm whose equations were not installed.
     fn filled_again<B: Bound>(
         &mut self,
         context: &mut Context,
+        callee: &CalleeId,
         members: &[(Plicity, &Term)],
         telescope_of: impl FnOnce(&mut Context) -> Option<Telescope<B>>,
     ) -> Vec<bool> {
@@ -498,6 +504,16 @@ impl Writing {
             .iter()
             .map(|(_, member)| self.instantiated(*member))
             .collect::<Vec<_>>();
+        let mut places = members
+            .iter()
+            .zip(&opened)
+            .map(|((mark, member), opened)| match (mark, &***member) {
+                (_, Subterm::Metavar(_)) => Place::Standing,
+                (Plicity::Witness, _) if is_underway(context, opened) => Place::Standing,
+                (Plicity::Witness, _) if self.restored(context, member) => Place::Posed,
+                _ => Place::Written,
+            })
+            .collect::<Vec<_>>();
 
         context.asking_comparison(|context| {
             let Some(telescope) = telescope_of(context) else {
@@ -508,12 +524,22 @@ impl Writing {
                 let Some(Entry { domain: bound, .. }) = cursor.entry() else {
                     return;
                 };
-                filled[slot] = asked(member) && proved_there(context, &bound);
+                if asked(member) && proved_there(context, &bound) {
+                    filled[slot] = true;
+                    places[slot] = Place::Standing;
+                }
                 cursor.advance(opened.clone());
             }
             for slot in 0..members.len() {
-                if !filled[slot] && asked(&members[slot]) {
-                    filled[slot] = determined(context, &telescope, members, &opened, slot);
+                if filled[slot] || !asked(&members[slot]) {
+                    continue;
+                }
+                places[slot] = Place::LeftOut;
+                filled[slot] = given_back(context, |context| {
+                    read_members(context, callee, &telescope, members, &opened, &places)
+                });
+                if !filled[slot] {
+                    places[slot] = Place::Written;
                 }
             }
         });
@@ -550,10 +576,7 @@ impl Writing {
             return false;
         };
 
-        let own = matches!(
-            opened.head_name(),
-            Some(Mention::Local(name)) if context.is_recursive_member(&name)
-        );
+        let own = is_underway(context, &opened);
         let origin = embed(&opened);
         let found = context.asking(|context| {
             Ok(match resolve_witness(context, &goal, None, &origin)? {
@@ -597,6 +620,10 @@ impl Writing {
         // What the dictionary's type reduces to is read below as well, whatever is answered here.
         self.asked = true;
         let restored = self.restored(context, dictionary);
+        let callee = CalleeId::Method {
+            concept,
+            field: label.clone(),
+        };
 
         // An operator takes no written argument, so it stands only where resolution would put the dictionary back.
         if restored
@@ -608,7 +635,7 @@ impl Writing {
             && filled
                 .iter()
                 .all(|argument| argument.plicity == Plicity::Implicit)
-            && self.proved_again(context, dictionary, &concept, index, arguments)
+            && self.proved_again(context, dictionary, &callee, &concept, index, arguments)
         {
             let left = self.term(context, &left.term);
             let right = self.term(context, &right.term);
@@ -643,10 +670,6 @@ impl Writing {
         let merged = method_type(context, &method).is_some_and(|type_| {
             matches!(&*type_, Subterm::FuncType(function) if function.plicities().len() > params.len() + 1)
         });
-        let callee = CalleeId::Method {
-            concept,
-            field: method.field.clone(),
-        };
         let witness = match restored {
             true => embed(&context.open_witness_slot(WitnessOrigin {
                 func: callee.clone(),
@@ -694,7 +717,7 @@ impl Writing {
                             .map(|argument| (argument.plicity, &argument.term)),
                     )
                     .collect::<Vec<_>>();
-                let filled = self.filled_again(context, &members, |context| {
+                let filled = self.filled_again(context, &callee, &members, |context| {
                     match Term::unwrap_or_clone(method_type(context, &method)?) {
                         Subterm::FuncType(FuncType { telescope }) => Some(telescope),
                         _ => None,
@@ -747,6 +770,7 @@ impl Writing {
         &mut self,
         context: &mut Context,
         dictionary: &Term,
+        callee: &CalleeId,
         concept: &Global,
         index: usize,
         arguments: &[Argument],
@@ -762,7 +786,7 @@ impl Writing {
             .iter()
             .map(|argument| (argument.plicity, &argument.term))
             .collect::<Vec<_>>();
-        let filled = self.filled_again(context, &members, |context| {
+        let filled = self.filled_again(context, callee, &members, |context| {
             parameters_of(context, &projection)
         });
 
@@ -1239,7 +1263,7 @@ impl Writing {
             .then_some(slot)
     }
 
-    /// The type operands of `intrinsic` elaboration infers again where the walk stands, each by its position among the operands: one a later operand's type determines, which unification solves to it from that operand ([`typed_again`]) as it solves a call's hidden argument ([`determined`]). A program writes the operation by its call, `List/length(xs)`, and the type it was taken at is the elaborator's to fill.
+    /// The type operands of `intrinsic` elaboration infers again where the walk stands, each by its position among the operands: one the operation's own inference gives back from the operands after it ([`given_back`]), as a call's gives back a hidden argument. A program writes the operation by its call, `List/length(xs)`, and the type it was taken at is the elaborator's to fill.
     fn typed_again_there(&mut self, context: &mut Context, intrinsic: &Intrinsic) -> Vec<usize> {
         let signature = intrinsic.signature().operands;
         if !signature
@@ -1265,12 +1289,20 @@ impl Writing {
             })
             .collect::<Vec<_>>();
 
-        (0..operands.len())
-            .filter(|&slot| matches!(signature.get(slot), Some(Operand::IsType)))
-            .filter(|&slot| {
-                context.asking_comparison(|context| typed_again(context, &operands, &types, slot))
-            })
-            .collect()
+        let mut inferred = BTreeSet::new();
+        for (slot, operand) in signature.iter().enumerate() {
+            if !matches!(operand, Operand::IsType) {
+                continue;
+            }
+            inferred.insert(slot);
+            if !given_back(context, |context| {
+                read_operation(context, &operands, &types, &inferred)
+            }) {
+                inferred.remove(&slot);
+            }
+        }
+
+        inferred.into_iter().collect()
     }
 
     /// A node of no rule of its own: each child term walked where it stands, under a variable of no type for every binder between the node and it, and the node rebuilt over what came back. Each child at a position `held_at` names is left as a held place instead ([`held`]): the proof an intrinsic holds, which elaboration proves again there, and a type operand it infers again. The proof of an intrinsic's bound is written as its call was handed it ([`handed`]).
@@ -1622,60 +1654,181 @@ pub fn proved_there(context: &mut Context, bound: &Term) -> bool {
     }
 }
 
-/// Whether unification, asked where the context stands, solves the type operand at `slot` of an intrinsic over `operands` to the operand it stands for, from the operands after it: a hole put where the operand stands in the type each later one is checked at, as `types` states it, that operand's own type held to it, and the hole's solution is the operand. A type no later operand's type names is not one elaboration infers.
-fn typed_again(
+/// Whether `dictionary` is the witness being declared, named by the local its declaration elaborates under: no goal finds it until it is declared, and what is written there finds it once it is.
+fn is_underway(context: &Context, dictionary: &Term) -> bool {
+    matches!(
+        dictionary.head_name(),
+        Some(Mention::Local(name)) if context.is_recursive_member(&name)
+    )
+}
+
+/// How a member of a call stands as the call is read ([`read_members`]).
+#[derive(Clone, Copy)]
+enum Place {
+    /// Written, and an explicit one held to the type its slot asks.
+    Written,
+    /// Hidden and left out, for the call to infer: a hole.
+    LeftOut,
+    /// A witness left out, for the call to resolve: a goal, posed as a call poses the slot.
+    Posed,
+    /// As the term holds it: a proof the call proves again, any proof being as good, a slot open already, or the witness being declared ([`is_underway`]).
+    Standing,
+}
+
+/// A member of a call left out of it as it is read: the hole in its place, the type its slot asks, and the member the term holds there.
+struct LeftOut {
+    hole: Term,
+    type_: Term,
+    member: Term,
+}
+
+/// Whether the call `read` reads, where the context stands, gives back every member it leaves out: read as any term is, its parts held to what their slots ask and the choices left taken once all are ([`Context::awaiting`]), each hole comes to the member it stands for. A call that is refused, or in which something still waits, gives back none.
+fn given_back(
+    context: &mut Context,
+    read: impl FnOnce(&mut Context) -> Result<Vec<LeftOut>, Error>,
+) -> bool {
+    let answered = context.asking(|context| {
+        for LeftOut {
+            hole,
+            type_,
+            member,
+        } in context.awaiting(read)?
+        {
+            let solved = zonk_solved_term_metas(context, &hole);
+            if context.any_unsolved([&solved]) {
+                return Ok(false);
+            }
+            let compared = convert_outcome(context, &type_, &solved, &member).map_err(|error| {
+                Error::from_reduce(error, |refusal| {
+                    Error::convert_exhausted(solved.clone(), member.clone(), refusal)
+                })
+            })?;
+            if !matches!(compared, Outcome::Converts) {
+                return Ok(false);
+            }
+        }
+
+        Ok(true)
+    });
+
+    matches!(answered, Ok(true))
+}
+
+/// Read a call of `callee` over `members` against `telescope`, each member opened as `opened` holds it and standing as `places` says: a written explicit one held to the type its slot asks ([`hold`]), and one left out inferred or resolved with the rest.
+///
+/// **A member the call's result names is given back only where the parts leave it one answer.** The type a paste is checked at is not read here, and may be written otherwise than the result is: `Holds(a + 1 <= c + 1)` is what `trans(@a, @b, @c, p, q)` answers, and offers `a + 1` where `p` offers `a`. What the parts leave several answers for, the operands of `<=` among them, is a choice, and two choices apart refuse the paste. A witness is no choice of the parts: the type names the one the term holds, or resolution finds it.
+fn read_members<B: Bound>(
+    context: &mut Context,
+    callee: &CalleeId,
+    telescope: &Telescope<B>,
+    members: &[(Plicity, &Term)],
+    opened: &[Term],
+    places: &[Place],
+) -> Result<Vec<LeftOut>, Error> {
+    let mut positions = SlotPositions::default();
+    let mut inferred = Vec::new();
+    let mut resolved = Vec::new();
+    let mut cursor = telescope.cursor();
+    for (((plicity, _), member), place) in members.iter().zip(opened).zip(places) {
+        let Some(Entry { domain, .. }) = cursor.entry() else {
+            break;
+        };
+        let position = positions.next(*plicity);
+        let left_out = |hole: &Term| LeftOut {
+            hole: hole.clone(),
+            type_: domain.clone(),
+            member: member.clone(),
+        };
+        let argument = match place {
+            Place::Standing => member.clone(),
+            Place::Written => {
+                if *plicity == Plicity::Explicit {
+                    hold(context, member, &domain)?;
+                }
+                member.clone()
+            }
+            Place::LeftOut => {
+                let hole = context.fresh_hole_metavar(domain.clone(), None);
+                inferred.push(left_out(&hole));
+                hole
+            }
+            Place::Posed => {
+                let at = held(context);
+                let named = cursor.binder_used();
+                let goal =
+                    insert_witness_argument(context, &domain, callee, &at, position, named, None)?;
+                resolved.push(left_out(&goal));
+                goal
+            }
+        };
+        cursor.advance(argument);
+    }
+    let mut named = BTreeSet::new();
+    cursor
+        .body()
+        .ok_or(Error::CannotInfer)?
+        .any_term(&mut |term| {
+            named.extend(term.metavars());
+            false
+        });
+    let is_open_in_the_result = |LeftOut { hole, .. }: &LeftOut| {
+        !named.is_disjoint(&hole.metavars()) && context.any_unsolved([hole])
+    };
+    if inferred.iter().any(is_open_in_the_result) {
+        return Err(Error::CannotInfer);
+    }
+    inferred.append(&mut resolved);
+
+    Ok(inferred)
+}
+
+/// Read an operation over `operands`, the type operands at `left_out` left out of it, each operand after one held to its type in `types` with a hole put where the one left out stands. An operand no sort is read of, one naming a local this writer opened, is none elaboration infers.
+fn read_operation(
     context: &mut Context,
     operands: &[Term],
     types: &[Option<Term>],
-    slot: usize,
-) -> bool {
-    let operand = &operands[slot];
-    // An operand no sort is read of, one naming a local this writer opened, is not one elaboration infers.
-    let Ok(Some(sort)) = sort_of(context, operand) else {
-        return false;
-    };
-    let sort = sort.term();
-    let trial = context.solution_mark();
-    let hole = context.fresh_hole_metavar(sort.clone(), None);
-    let mut met = false;
-    let mut agreed = true;
-    for (later, type_) in operands.iter().zip(types).skip(slot + 1) {
-        let Some(type_) = type_ else {
-            continue;
-        };
-        let holed = replaced(type_, operand, &hole);
-        if holed == *type_ {
-            continue;
+    left_out: &BTreeSet<usize>,
+) -> Result<Vec<LeftOut>, Error> {
+    let mut holes = Vec::<LeftOut>::new();
+    for (slot, (operand, type_)) in operands.iter().zip(types).enumerate() {
+        if left_out.contains(&slot) {
+            let sort = sort_of(context, operand)
+                .map_err(|error| {
+                    Error::from_reduce(error, |refusal| {
+                        Error::reduce_exhausted(operand.clone(), refusal)
+                    })
+                })?
+                .ok_or(Error::CannotInfer)?
+                .term();
+            holes.push(LeftOut {
+                hole: context.fresh_hole_metavar(sort.clone(), None),
+                type_: sort,
+                member: operand.clone(),
+            });
+        } else if let Some(type_) = type_ {
+            let asked = holes
+                .iter()
+                .fold(type_.clone(), |type_, LeftOut { hole, member, .. }| {
+                    replaced(&type_, member, hole)
+                });
+            hold(context, operand, &asked)?;
         }
-        // An operand that decides nothing confirms nothing, so the operand it follows is kept.
-        if meets(context, later, &holed) != Some(true) {
-            agreed = false;
-            break;
-        }
-        met = true;
     }
-    let restored = met && agreed && {
-        let solved = zonk_solved_term_metas(context, &hole);
-        !context.any_unsolved([&solved])
-            && matches!(
-                convert_outcome(context, &sort, &solved, operand),
-                Ok(Outcome::Converts)
-            )
-    };
-    context.rollback_solutions(trial);
-    context.end_solutions(trial);
 
-    restored
+    Ok(holes)
 }
 
-/// Whether `member`, read as a paste of it is read, meets the type `domain` its slot asks, solving what of `domain` it decides: a member whose type is synthesized, by that type; a lambda applied where it stands, by what it comes to, its binders stating what it takes; and a list literal by its pieces, each element held to the element type `domain` asks and each spread to `domain`, as elaboration checks one, met where a piece is and none is refused. `None` where the member decides nothing: one whose type no synthesis gives, a literal among them, and a list literal of such pieces or of none, each of which a paste leaves to the type expected of it.
-fn meets(context: &mut Context, member: &Term, domain: &Term) -> Option<bool> {
-    if let Ok(Some(type_)) = synth_neutral(context, &Binders::default(), &Opened::default(), member)
-    {
-        return Some(matches!(
-            subsume_outcome(context, &type_, domain, None, None),
-            Ok(Outcome::Converts)
-        ));
+/// Hold `member`, read as a paste of it is read, to the type `domain` its slot asks ([`expect`]): by the type synthesis gives it; a lambda applied where it stands, by what it comes to, its binders stating what it takes; or a list literal, by its pieces, each element held to the element type `domain` asks and each spread to `domain`, as elaboration checks one. Any other member says nothing, a literal among them: a paste leaves it to the type expected of it. What waits is anchored at a held place, a member standing in no text.
+fn hold(context: &mut Context, member: &Term, domain: &Term) -> Result<(), Error> {
+    let synthesized = synth_neutral(context, &Binders::default(), &Opened::default(), member)
+        .map_err(|error| {
+            Error::from_reduce(error, |refusal| {
+                Error::convert_exhausted(member.clone(), domain.clone(), refusal)
+            })
+        })?;
+    if let Some(type_) = synthesized {
+        let place = held(context);
+        return expect(context, &place, &type_, domain);
     }
     if let Subterm::Apply(Apply { head, arguments }) = &**member
         && let Subterm::Func(Func { telescope }) = &**head
@@ -1687,42 +1840,23 @@ fn meets(context: &mut Context, member: &Term, domain: &Term) -> Option<bool> {
             .collect::<Vec<_>>();
         let body = telescope.open(&taken);
 
-        return recurse(|| meets(context, &body, domain));
+        return recurse(|| hold(context, &body, domain));
     }
-    let (elements, spreads): (Vec<&Term>, Vec<&Term>) = match &**member {
-        Subterm::Intrinsic(Intrinsic::List { items, .. }) => (items.iter().collect(), Vec::new()),
-        Subterm::Intrinsic(Intrinsic::ListConcat { operands, .. }) => {
-            let mut elements = Vec::new();
-            let mut spreads = Vec::new();
-            for operand in operands {
-                match &**operand {
-                    Subterm::Intrinsic(Intrinsic::List { items, .. }) => elements.extend(items),
-                    _ => spreads.push(operand),
-                }
-            }
-            (elements, spreads)
+    match &**member {
+        Subterm::Intrinsic(Intrinsic::ListConcat { operands, .. }) => operands
+            .iter()
+            .try_for_each(|operand| hold(context, operand, domain)),
+        Subterm::Intrinsic(Intrinsic::List { items, .. }) => {
+            let reduced = reduce_with(context, domain)?;
+            let Subterm::Intrinsic(Intrinsic::ListType(element)) = &*reduced else {
+                return Ok(());
+            };
+            items
+                .iter()
+                .try_for_each(|item| hold(context, item, element))
         }
-        _ => return None,
-    };
-    let reduced = reduce_with(context, domain).ok()?;
-    let Subterm::Intrinsic(Intrinsic::ListType(element)) = &*reduced else {
-        return None;
-    };
-
-    let mut met = None;
-    let pieces = elements
-        .into_iter()
-        .map(|piece| (piece, element))
-        .chain(spreads.into_iter().map(|piece| (piece, domain)));
-    for (piece, asked) in pieces {
-        match meets(context, piece, asked) {
-            Some(false) => return Some(false),
-            Some(true) => met = Some(true),
-            None => {}
-        }
+        _ => Ok(()),
     }
-
-    met
 }
 
 /// `term` with every occurrence of `operand` in it standing as `hole`.
@@ -1733,50 +1867,6 @@ fn replaced(term: &Term, operand: &Term, hole: &Term) -> Term {
     }));
 
     term.traverse(&mut visit)
-}
-
-/// Whether unification, asked where the context stands, solves the hidden member at `slot` of `members`, read against `telescope` with each member opened as `opened` holds it, to the member it stands for: a hole put in its place, the type of each explicit member after it is held to the type its slot asks, and the hole's solution is the member. What a call left out is solved so where it is pasted, which reads its explicit arguments as these are read; the expected type a paste also meets can only solve more.
-fn determined<B: Bound>(
-    context: &mut Context,
-    telescope: &Telescope<B>,
-    members: &[(Plicity, &Term)],
-    opened: &[Term],
-    slot: usize,
-) -> bool {
-    let trial = context.solution_mark();
-    let mut cursor = telescope.cursor();
-    let mut hole = None;
-    for (index, ((plicity, _), opened)) in members.iter().zip(opened).enumerate() {
-        let Some(Entry { domain, .. }) = cursor.entry() else {
-            break;
-        };
-        if index == slot {
-            let open = context.fresh_hole_metavar(domain.clone(), None);
-            hole = Some((open.clone(), domain));
-            cursor.advance(open);
-            continue;
-        }
-        if index > slot
-            && *plicity == Plicity::Explicit
-            && meets(context, opened, &domain) == Some(false)
-        {
-            hole = None;
-            break;
-        }
-        cursor.advance(opened.clone());
-    }
-    let restored = hole.is_some_and(|(hole, domain)| {
-        let solved = zonk_solved_term_metas(context, &hole);
-        !context.any_unsolved([&solved])
-            && matches!(
-                convert_outcome(context, &domain, &solved, &opened[slot]),
-                Ok(Outcome::Converts)
-            )
-    });
-    context.rollback_solutions(trial);
-    context.end_solutions(trial);
-
-    restored
 }
 
 /// A place held for elaboration to fill, as `@_` holds one: the hole it lowers to.

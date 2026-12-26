@@ -47,7 +47,7 @@ fn an_abstract_witness_folds_back_in_a_mismatch_too() {
     );
 }
 
-/// A step into a function is said by the operation its body holds, the proof of its bound left out where a hypothesis in scope proves it again: a quotient by its operator, and a read by its call.
+/// A step into a function is said by the operation its body holds, the proof of its bound left out where a hypothesis in scope proves it again: a quotient by its operator, and a read by its call, whose list says what its elements are.
 #[test]
 fn a_step_into_a_function_is_said_by_the_bounded_operation_it_holds() {
     let divided = refused(
@@ -77,7 +77,7 @@ fn a_step_into_a_function_is_said_by_the_bounded_operation_it_holds() {
     "#,
     );
     assert!(
-        read.contains("`List/get(@Nat, xs, 0)` and `7` differ, with `head` unfolded"),
+        read.contains("`List/get(xs, 0)` and `7` differ, with `head` unfolded"),
         "unexpected report: {read}"
     );
 }

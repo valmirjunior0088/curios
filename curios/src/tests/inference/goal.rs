@@ -172,3 +172,26 @@ fn a_binder_is_offered_for_no_slot_whose_type_waits() {
         assert!(!report.contains("≈ shaped("), "{report}");
     }
 }
+
+/// A witness being declared answers no goal of its own yet, and will once it is declared, so what is reported from inside it leaves out what the call takes from its arguments as a report outside it does: the call's `use` slot is held as it stands, and not looked for.
+#[test]
+fn a_report_inside_a_witness_leaves_out_what_a_call_over_it_gives_back() {
+    let report = error(
+        r#"
+        use /std/{Nat}
+        use /std/ops/{Eql}
+        induct Gap: (Nat) -> Type | gap(n: Nat): (n) end
+        let alike(@A: Type, use Eql(A), a: A, n: Nat) -> Nat =>
+            match a == a | true => n | false => 0 end;
+        struct Own: pub Type { Nat }
+        satisfy Eql(Own) {
+            eql(a, b) =>
+                let _kept(g: Gap(alike(@Own, a, b.0))) -> Gap(2) => ?;
+                true,
+        }
+        /std/print("no")
+        "#,
+    );
+
+    assert!(report.contains("g : Gap(alike(a, b.0))"), "{report}");
+}

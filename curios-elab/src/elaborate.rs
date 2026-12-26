@@ -5,7 +5,8 @@ use align::*;
 mod apply;
 use apply::*;
 pub use apply::{
-    SlotPositions, attempt_discharge, called_at, ordinal, premise_label, retry_discharge,
+    SlotPositions, attempt_discharge, called_at, insert_witness_argument, ordinal, premise_label,
+    retry_discharge,
 };
 
 mod aggregate;
