@@ -259,6 +259,32 @@ fn a_local_definition_a_parameter_ties_to_itself_is_refused_with_its_remedy() {
     );
 }
 
+// The levels the conflict was raised over are the call's own, which no source wrote, and are one through the local definition's level alone: hoisting it is what ends the conflict, and the remedy is told of it.
+#[test]
+fn a_local_definition_that_makes_two_levels_one_is_refused_with_its_remedy() {
+    let message = error(&fill!(
+        r#"
+        use /std/{Nat}
+
+        let applied(f: (@A: Type, x: A) -> A, g: (@B: Type, y: B) -> B) -> Nat =>
+            let _one = g(f);
+            0;
+        let used() -> Nat =>
+${LOCAL}
+            applied(id, id);
+
+        /std/print(Nat/to_str(used()))
+        "#,
+        LOCAL
+    ));
+
+    assert!(
+        message.contains("hoist a local one that is used at two levels")
+            && message.contains(&caret_under(LOCAL, "Type", 0)),
+        "the message says what to write instead, at the local definition:\n{message}"
+    );
+}
+
 // A local definition whose level only equals the one on the cycle is not told to be hoisted, which would leave the conflict standing: `g` is what is applied to itself, and `id` shares a list with it, on either side.
 #[test]
 fn a_conflict_beside_a_local_definition_states_no_remedy_of_it() {

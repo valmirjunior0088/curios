@@ -219,6 +219,62 @@ fn an_inconsistency_path_names_the_level_its_constraint_was_raised_over() {
     }
 }
 
+/// Two levels a conflict was raised over are one through a third that no constraint names, so the third is told as well: without its equations nothing conflicts. A fourth that only equals the third closes nothing and is not told, nor is the third once its equations are taken back.
+#[test]
+fn an_inconsistency_path_names_the_level_that_made_two_of_its_levels_one() {
+    let written = |start: u32| {
+        UniverseConstraintOrigin::Written(WrittenSort {
+            extent: Some(Extent {
+                anchor: Anchor::of(Anchored::Entry),
+                start,
+                end: start + 4,
+                stamp: 0,
+            }),
+            form: SortForm::Type,
+            local: false,
+        })
+    };
+    let mut solver = UniverseSolver::new(0);
+    let [lower, upper, joining, beside] = [1, 2, 3, 4]
+        .map(|start| Level::meta(solver.fresh(UniverseRole::Flexible, Some(written(start)))));
+    solver
+        .add_leq(
+            lower.clone().succ().unwrap(),
+            upper.clone(),
+            UniverseConstraintOrigin::Converted,
+        )
+        .unwrap();
+    let equate = |solver: &mut UniverseSolver, left: &Level, right: &Level| {
+        solver
+            .add_eq(
+                left.clone(),
+                right.clone(),
+                UniverseConstraintOrigin::Converted,
+            )
+            .unwrap();
+    };
+
+    let mark = solver.mark();
+    equate(&mut solver, &joining, &beside);
+    equate(&mut solver, &lower, &joining);
+    solver.rollback(mark);
+    solver.commit(mark);
+    solver.check_consistent().unwrap();
+
+    equate(&mut solver, &joining, &beside);
+    equate(&mut solver, &lower, &joining);
+    equate(&mut solver, &upper, &joining);
+    let error = solver.check_consistent().unwrap_err();
+
+    let UniverseError::Inconsistency { path, .. } = &error else {
+        panic!("{error:?}");
+    };
+    for told in [1, 2, 3] {
+        assert!(path.contains(&written(told)), "{told}: {path:?}");
+    }
+    assert!(!path.contains(&written(4)), "{path:?}");
+}
+
 #[test]
 fn solver_rejects_cycles_hidden_behind_right_hand_maxima() {
     let mut solver = UniverseSolver::new(0);

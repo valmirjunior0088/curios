@@ -56,6 +56,7 @@ pub struct UniverseMark {
     quality_log_len: usize,
     quality_joins_len: usize,
     weak_len: usize,
+    equated_len: usize,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -124,6 +125,8 @@ pub struct UniverseSolver {
     quality_joins: Vec<(Quality, Quality, Option<Extent>)>,
     /// The pairs conversion met at positions a nominal family or a definition is irrelevant in, in the order it met them. None is a constraint, since no checker compares the two levels of one; each is tried where its declaration's levels settle ([`UniverseSolver::join_weak_equations`]).
     weak: Vec<(Level, Level)>,
+    /// The two levels each equation made one of, as it was asked of them, taken back with the solution it made: every pair joins two levels that were not one, so the pairs are a forest, and the way between two levels in it is the equations that made them one ([`UniverseSolver::between`]).
+    equated: Vec<(UniverseMetaId, UniverseMetaId)>,
     /// The weak equations the last join dropped, the store refusing each ([`UniverseSolver::dropped_weak`]): cleared as each join begins, so it holds one close's at most.
     dropped_weak: Vec<(Level, Level)>,
     /// What [`UniverseSolver::zonk`] has made of a solved metavariable, kept once it names no metavariable at all, so a chain of solutions is followed once rather than at every read of a level that names its head ([`ZonkedLevels`]).
@@ -247,6 +250,7 @@ impl UniverseSolver {
             quality_log: Vec::new(),
             quality_joins: Vec::new(),
             weak: Vec::new(),
+            equated: Vec::new(),
             dropped_weak: Vec::new(),
             zonked: RefCell::default(),
             scheme_open: false,
@@ -330,6 +334,7 @@ impl UniverseSolver {
             quality_log_len: self.quality_log.len(),
             quality_joins_len: self.quality_joins.len(),
             weak_len: self.weak.len(),
+            equated_len: self.equated.len(),
         }
     }
 
@@ -363,12 +368,14 @@ impl UniverseSolver {
         self.quality_joins.truncate(mark.quality_joins_len);
         self.constraints.rollback(mark.constraints);
         self.weak.truncate(mark.weak_len);
+        self.equated.truncate(mark.equated_len);
     }
 
     /// Release inference constraints after their enclosing declaration has finalized. Any relation that remains externally meaningful has already been projected into that declaration's [`UniverseContext`]; later uses reinsert the stored residual context at fresh instances.
     pub fn clear_constraints(&mut self) {
         self.constraints.clear();
         self.weak.clear();
+        self.equated.clear();
     }
 
     /// Close every speculative scope at once and drop the journal. Sound only where no bracket is live: an item boundary a refusal reached by unwinding the recursion the hand-paired brackets sit on, past every `commit` they would have called. Anywhere a scope is still open the journal is what its rollback restores from, which is why this is the one place the depth is reset outright rather than restored.
@@ -640,6 +647,7 @@ impl UniverseSolver {
     ///
     /// The direction solves the lesser [`Provenance`] toward the greater — an inferred level toward an occurrence's, an occurrence's toward a chosen one — so the pair keeps the member that decides how it settles; of a pair of one provenance the older stands, as where a declaration merges what it forces equal ([`Self::merge_forced_equalities`]). So the level a signature minted stands over its body's, which are newer, and which of two stands is read off the pair and off nothing else the store holds. An assignment rewrites each constraint that names what it solves, so a chain of pairs met from the outside in, as the search for a witness meets one, a level minted at each step, rewrites nothing, where the newer put in the older's place would rewrite at each step what every step before it raised. A chain met from the inside out rewrites that much this way round, and no program is known to raise a constraint at each step of one. The commitment is deliberately incomplete — `max(1, α) = max(1, β)` also admits solutions with the metas apart below the shared constant — so a program that genuinely needs distinct shape-equal instances is refused rather than over-generalized.
     fn default_shape_equal(&mut self, left: &Level, right: &Level) -> Result<(), UniverseError> {
+        let asked = [left, right];
         let left = self.zonk(left)?;
         let right = self.zonk(right)?;
         if left.constant != right.constant {
@@ -674,7 +682,27 @@ impl UniverseSolver {
             std::cmp::Ordering::Greater => (b, a),
             std::cmp::Ordering::Equal => (a.max(b), a.min(b)),
         };
+        let pair = (self.asked_for(asked[0], a)?, self.asked_for(asked[1], b)?);
+        self.equated.push(pair);
         self.assign(from, Level::meta(to))
+    }
+
+    /// The level of `asked` that `representative` stands for now, which is the one an equation of `asked` was asked of.
+    fn asked_for(
+        &self,
+        asked: &Level,
+        representative: UniverseMetaId,
+    ) -> Result<UniverseMetaId, UniverseError> {
+        if let Some(meta) = bare_meta(asked) {
+            return Ok(meta);
+        }
+        for meta in asked.metas() {
+            if bare_meta(&self.zonk(&Level::meta(meta))?) == Some(representative) {
+                return Ok(meta);
+            }
+        }
+
+        Ok(representative)
     }
 
     /// Record an inequality. Consistency is *not* decided here.
@@ -1704,17 +1732,53 @@ impl UniverseSolver {
         kept
     }
 
-    /// Word a conflict: the constraint of it raised last as what is required, and as where it was required, the origins of every constraint in it and of every level each was raised over.
+    /// The levels that stand between two of `over` on the way the equations made them one ([`UniverseSolver::equated`]), `over` left out: what is left of the forest once each level nothing past it leads to one of `over` is taken off its end.
+    fn between(&self, over: &BTreeSet<UniverseMetaId>) -> BTreeSet<UniverseMetaId> {
+        let mut beside = BTreeMap::<UniverseMetaId, BTreeSet<UniverseMetaId>>::new();
+        for (left, right) in &self.equated {
+            beside.entry(*left).or_default().insert(*right);
+            beside.entry(*right).or_default().insert(*left);
+        }
+        let ends = |meta: &UniverseMetaId, next: &BTreeSet<UniverseMetaId>| {
+            next.len() <= 1 && !over.contains(meta)
+        };
+
+        let mut loose = beside
+            .iter()
+            .filter(|(meta, next)| ends(meta, next))
+            .map(|(meta, _)| *meta)
+            .collect::<Vec<_>>();
+        while let Some(meta) = loose.pop() {
+            for next in beside.remove(&meta).into_iter().flatten() {
+                if let Some(rest) = beside.get_mut(&next) {
+                    rest.remove(&meta);
+                    if ends(&next, rest) {
+                        loose.push(next);
+                    }
+                }
+            }
+        }
+
+        beside
+            .into_keys()
+            .filter(|meta| !over.contains(meta))
+            .collect()
+    }
+
+    /// Word a conflict: the constraint of it raised last as what is required, and as where it was required, the origins of every constraint in it, of every level each was raised over, and of the levels that made two of those one ([`UniverseSolver::between`]).
     fn inconsistency(&self, conflict: &[usize]) -> UniverseError {
         let mut origins = conflict
             .iter()
             .filter_map(|index| self.constraints.origin(*index).cloned())
             .collect::<Vec<_>>();
-        for meta in conflict
+        let over = conflict
             .iter()
             .filter_map(|index| self.constraints.over(*index))
             .flatten()
-        {
+            .copied()
+            .collect::<Vec<_>>();
+        let between = self.between(&over.iter().copied().collect());
+        for meta in over.iter().chain(&between) {
             if let Some(origin) = self.origin(*meta)
                 && !origins.contains(origin)
             {
