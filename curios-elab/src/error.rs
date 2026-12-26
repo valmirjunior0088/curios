@@ -534,8 +534,8 @@ pub struct EmbeddingDiagnosis {
     source_is_monad: bool,
     /// The goal spelled with the monads the auto-lift named as written, which the report leads with in place of the goal unification solved — present where the site recorded them.
     goal: Option<Box<Reported>>,
-    /// A chain of declared edges from source to target, each hop `(key display, declaring module)`. Non-empty means the embeddings exist but were never composed — embeddings never chain automatically. The module rides as its [`Qualifier`] so rendering stays with `declaring_module`, the one spelling of "declared in …".
-    chain: Vec<(String, Qualifier)>,
+    /// The declared edges from source to target, where a way of them leads there.
+    edges: Option<Box<LiftEdges>>,
     /// Present where the source is the fallible wrapper the registry names and the target is no instance of it: a failure has no edge into a monad that cannot hold one, so the report names the two ways the action is written instead.
     runner: Option<Box<Runner>>,
     /// Whether a `!` runs the action, the one site that records what it embeds; `false` for an embedding written out, `Monad/lift(action)`.
@@ -548,7 +548,7 @@ impl EmbeddingDiagnosis {
         target: Term,
         source_is_monad: bool,
         goal: Option<Box<Term>>,
-        chain: Vec<(String, Qualifier)>,
+        edges: Option<Box<LiftEdges>>,
         runner: Option<Box<Runner>>,
         sequenced: bool,
     ) -> Self {
@@ -557,10 +557,43 @@ impl EmbeddingDiagnosis {
             target: Box::new(target.into()),
             source_is_monad,
             goal: goal.map(|goal| Box::new((*goal).into())),
-            chain,
+            edges,
             runner,
             sequenced,
         }
+    }
+}
+
+/// The declared edges an embedding's report names, each module as its [`Qualifier`], which the report spells for its reader.
+#[derive(Debug)]
+pub enum LiftEdges {
+    /// One edge leads from the action's monad to the region's, and did not answer: the type its witness is declared at, which states what the edge asks of the two, and the module that declares it. `open` where a part of the two is not settled, which the edge waits for and does not refuse.
+    One {
+        declared: Reported,
+        module: Qualifier,
+        open: bool,
+    },
+    /// Two edges or more lead there, each hop `(key display, declaring module)`: they exist and were never composed, since embeddings never chain automatically.
+    Chain(Vec<(String, Qualifier)>),
+}
+
+impl LiftEdges {
+    /// The type a lone edge is declared at, the one term its report shows.
+    fn terms(&self) -> impl Iterator<Item = &Reported> {
+        match self {
+            Self::One { declared, .. } => Some(declared),
+            Self::Chain(_) => None,
+        }
+        .into_iter()
+    }
+
+    /// [`LiftEdges::terms`], to be written over.
+    fn terms_mut(&mut self) -> impl Iterator<Item = &mut Reported> {
+        match self {
+            Self::One { declared, .. } => Some(declared),
+            Self::Chain(_) => None,
+        }
+        .into_iter()
     }
 }
 
@@ -1148,7 +1181,7 @@ macro_rules! parts {
                         target,
                         source_is_monad: _,
                         goal,
-                        chain: _,
+                        edges,
                         runner: _,
                         sequenced: _,
                     })) => {
@@ -1156,6 +1189,11 @@ macro_rules! parts {
                         $visit(Part::Term(target));
                         if let Some(goal) = goal {
                             $visit(Part::Term(goal));
+                        }
+                        if let Some(edges) = edges {
+                            for term in edges.$terms() {
+                                $visit(Part::Term(term));
+                            }
                         }
                     }
                     Some(Need::Closing(type_) | Need::Testing(type_)) => {

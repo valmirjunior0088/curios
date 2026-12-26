@@ -599,6 +599,56 @@ fn a_missing_composite_reports_the_declared_chain() {
     );
 }
 
+/// An edge that is declared and does not fit is told by the type it is declared at, which states that the action and the region fail with one thing, and no composite is asked for.
+#[test]
+fn an_edge_that_does_not_fit_is_told_by_its_declared_type() {
+    let error = typecheck(
+        r#"
+        use /std/{Nat, Str, Result, Try, Io}
+        let parsed() -> Result(Str, Nat) =>
+            Result/failure("no");
+        let read() -> Try(Io/Error, Nat) =>
+            let n = parsed()!;
+            Try/pure(n);
+        let _ = Try/run(read())!;
+        Io/pure(())
+        "#,
+    )
+    .expect_err("a `Str` is no `Io/Error`");
+
+    for said in [
+        "one embedding is declared between the two, in the module `/std/Try`:",
+        "(@E: Type) -> ",
+        "it does not fit the two as they are applied here",
+    ] {
+        assert!(error.contains(said), "expected {said:?}, got: {error}");
+    }
+    assert!(!error.contains("never chain"), "{error}");
+}
+
+/// An edge that waits for a part of the action nothing settles is told so: here the failure of an action that raises nothing, in a test, whose edge asks how a failure is shown.
+#[test]
+fn an_edge_that_waits_for_what_nothing_settles_is_told_so() {
+    let error = typecheck(
+        r#"
+        use /std/{Nat, Try, Io, Test}
+        let counted() -> Test({}) =>
+            let n = Try/scope((_) => Try/pure(1))!;
+            Test/equal(n, 1);
+        Io/pure(())
+        "#,
+    )
+    .expect_err("nothing says what the scope fails with");
+
+    for said in [
+        "one embedding is declared between the two, in the module `/std/Test`:",
+        "it waits for a part of them that nothing here settles",
+    ] {
+        assert!(error.contains(said), "expected {said:?}, got: {error}");
+    }
+    assert!(!error.contains("never chain"), "{error}");
+}
+
 /// An action that may fail has no edge into a monad that cannot hold a failure, so no witness is to be declared: the refusal names the function that hands the outcome back where the action stands, and that a region which is itself a `Try` sequences it.
 #[test]
 fn a_try_sequenced_in_a_region_with_no_edge_for_it_is_told_what_is_written_instead() {

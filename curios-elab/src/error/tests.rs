@@ -120,7 +120,7 @@ fn two_locals_of_one_name_are_spelled_apart_wherever_a_report_shows_them() {
                     Term::free_var(&first),
                     true,
                     Some(Box::new(Term::free_var(&second))),
-                    Vec::new(),
+                    None,
                     None,
                     true,
                 ))),

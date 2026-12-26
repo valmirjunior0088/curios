@@ -15,8 +15,8 @@
 
 use {
     super::{
-        BoundAt, Callee, Context, EmbeddingDiagnosis, Error, HeldFrames, Joining, Need, Occurrence,
-        OpenKey, Outcome, ParkedWork, Reporting, Runner, ShapeDiagnosis, Witness,
+        BoundAt, Callee, Context, EmbeddingDiagnosis, Error, HeldFrames, Joining, LiftEdges, Need,
+        Occurrence, OpenKey, Outcome, ParkedWork, Reporting, Runner, ShapeDiagnosis, Witness,
         attempt_discharge, convert_outcome, declared, normalize, normalize_whole, pending,
         reduce_with, resolved_for_display, zonk_solved_term_metas,
     },
@@ -401,9 +401,12 @@ fn diagnose_embedding(
         None => false,
     };
 
-    let chain = match (&source_key, &target_key) {
-        (Some(from), Some(to)) if from != to => lift_chain(context, &concept_name, from, to),
-        _ => Vec::new(),
+    let open = context.any_unsolved([&source_whnf, &target_whnf]);
+    let edges = match (&source_key, &target_key) {
+        (Some(from), Some(to)) if from != to => {
+            declared_edges(context, &concept_name, from, to, open)
+        }
+        _ => None,
     };
 
     let written = site
@@ -431,24 +434,26 @@ fn diagnose_embedding(
         _ => None,
     });
 
-    // An action that may fail has no edge into a monad that cannot hold a failure, so no witness is to be declared: the report names what is written instead.
+    // An action that may fail has no edge into a monad that cannot hold a failure, so no witness is to be declared: the report names what is written instead. Where an edge is declared the region holds one, and the report names the edge.
     let syntax = context.syntax();
     let fallible = HeadKey::Nominal(Global::Authored(syntax.report.try_type.qualifier()));
-    let runner = (source_key.as_ref() == Some(&fallible) && target_key.as_ref() != Some(&fallible))
-        .then(|| {
-            Box::new(Runner::new(
-                global(syntax.report.try_type),
-                global(syntax.report.try_run),
-                global(syntax.report.result_type),
-            ))
-        });
+    let runner = (source_key.as_ref() == Some(&fallible)
+        && target_key.as_ref() != Some(&fallible)
+        && !matches!(edges.as_deref(), Some(LiftEdges::One { .. })))
+    .then(|| {
+        Box::new(Runner::new(
+            global(syntax.report.try_type),
+            global(syntax.report.try_run),
+            global(syntax.report.result_type),
+        ))
+    });
 
     Some(EmbeddingDiagnosis::new(
         source,
         target,
         source_is_monad,
         written_goal,
-        chain,
+        edges,
         runner,
         sequenced,
     ))
@@ -510,6 +515,30 @@ fn declared_result(context: &mut Context, action: &Lowered) -> Option<Term> {
         .iter()
         .all(|binder| !result.mentions_free(binder))
         .then_some(result)
+}
+
+/// The declared edges from `from` to `to` a report names, `open` saying whether a part of the two monads is unsettled: a chain of two or more as its hops ([`lift_chain`]), and one alone as the type its witness is declared at. `None` where no way leads there, and where the one edge is a declaration that did not elaborate, which its own report tells.
+fn declared_edges(
+    context: &mut Reporting,
+    lift: &Global,
+    from: &HeadKey,
+    to: &HeadKey,
+    open: bool,
+) -> Option<Box<LiftEdges>> {
+    let chain = lift_chain(context, lift, from, to);
+    match chain.as_slice() {
+        [] => None,
+        [_] => {
+            let witness = context.witness(lift, &WitnessKey::from([from.clone(), to.clone()]))?;
+
+            Some(Box::new(LiftEdges::One {
+                declared: resolved_for_display(context, &witness.signature).into(),
+                module: witness.module,
+                open,
+            }))
+        }
+        [_, _, ..] => Some(Box::new(LiftEdges::Chain(chain))),
+    }
 }
 
 /// A shortest chain of declared `Lift` edges from `from` to `to`, each hop rendered as its key and declaring module — breadth-first over the keys the concept's witnesses stand under, elaborated or not, so the result is minimal and the same whenever it is asked.

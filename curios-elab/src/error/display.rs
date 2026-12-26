@@ -8,8 +8,8 @@ mod tests;
 use {
     super::{
         BinderSite, Callee, CycleNeed, CycleReason, DeadArm, Declined, ErasedSite, Error, Followed,
-        GoalReport, Need, Parted, PatternShape, RecordKeyword, Reported, ShapeDiagnosis, TypeGiven,
-        Underivable, Unfit, Unread, Watched, Whose, WrittenLiteral,
+        GoalReport, LiftEdges, Need, Parted, PatternShape, RecordKeyword, Reported, ShapeDiagnosis,
+        TypeGiven, Underivable, Unfit, Unread, Watched, Whose, WrittenLiteral,
     },
     crate::{Answer, Conclusion, Origin, Refusal, ordinal, premise_label},
     curios_analysis::{
@@ -2810,21 +2810,39 @@ impl Displayed<'_> {
                             f.stating(format_args!("{} is not a monad", Code(&source)));
                             f.stating("no `Monad` witness exists for it, so no embedding out of it can be declared");
                         }
-                        if !diagnosis.chain.is_empty() {
-                            // One fact: the heading, and each embedding it heads on a line beneath it.
-                            f.stating(format_args!(
-                                "declared embeddings chain from {} to {}:",
-                                Code(&source),
-                                Code(&target)
-                            ));
-                            for (pair, module) in &diagnosis.chain {
-                                let module = declaring_module(module);
-                                f.text(format_args!("\n  `Lift{pair}`, declared in {module}"));
+                        match diagnosis.edges.as_deref() {
+                            None => {}
+                            Some(LiftEdges::One {
+                                declared,
+                                module,
+                                open,
+                            }) => {
+                                f.stating(format_args!(
+                                    "one embedding is declared between the two, in {}:",
+                                    declaring_module(module)
+                                ));
+                                f.text(format_args!("\n  {}", Code(declared.spelled(spelling))));
+                                f.stating(match open {
+                                    true => "it waits for a part of them that nothing here settles",
+                                    false => "it does not fit the two as they are applied here",
+                                });
                             }
-                            f.stating("embeddings never chain automatically");
-                            f.stating(format_args!(
-                                "declare the composite `Lift({source}, {target})` edge beside one of the two monads"
-                            ));
+                            Some(LiftEdges::Chain(chain)) => {
+                                // One fact: the heading, and each embedding it heads on a line beneath it.
+                                f.stating(format_args!(
+                                    "declared embeddings chain from {} to {}:",
+                                    Code(&source),
+                                    Code(&target)
+                                ));
+                                for (pair, module) in chain {
+                                    let module = declaring_module(module);
+                                    f.text(format_args!("\n  `Lift{pair}`, declared in {module}"));
+                                }
+                                f.stating("embeddings never chain automatically");
+                                f.stating(format_args!(
+                                    "declare the composite `Lift({source}, {target})` edge beside one of the two monads"
+                                ));
+                            }
                         }
                     }
                 }
