@@ -316,6 +316,193 @@ fn a_mismatch_marks_an_implicit_nominal_parameter() {
     assert!(error.contains("`5` and `6` differ"), "{error}");
 }
 
+/// The pair a comparison parted on is the deepest of values its reader writes whole. A text is one, given as a literal, computed by a call, or named: two built over variables are stated by the parts of them that differ, a name, a call or a literal, and by the calls that built them where no part is one. So is a value of a representation closed where the report is read, whose fields no reader there can name, and one given by a definition's name is stated as what the definition is. An open representation and a number are taken apart as before.
+#[test]
+fn a_pair_is_no_deeper_than_a_value_written_whole() {
+    let told = "pub let told(n: Str) -> Str => Str/concat(n, \"bc\");";
+    let long = format!(
+        "pub let told(n: Str) -> Str => Str/concat(n, \"{}\");",
+        "x".repeat(64)
+    );
+    let sealed = "pub mod m {
+        use /std/{Nat}
+        pub struct Sealed: Type { inner: Nat, twice: Nat }
+        pub let make(n: Nat) -> Sealed => Sealed { inner = n + 1, twice = n + n };
+        pub let more(v: Sealed, n: Nat) -> Sealed => Sealed { inner = v.inner + n, twice = v.twice + n };
+    }";
+    let open = "pub struct Open: pub Type { inner: Nat }";
+    let double = "pub let double(n: Nat) -> Nat => n + n;";
+    let name = "pub let name(s: Str, n: Nat) -> Str => Str/concat(s, Nat/to_str(n));";
+    let named = "pub let one: Duration = Duration/of_secs(+1);
+        pub let two: Duration = Duration/of_millis(+1500);
+        pub let three: Duration = two;";
+    for (items, binders, sides, parted) in [
+        ("", "", r#""abc", "b""#, r#"`"abc"` and `"b"` differ"#),
+        ("", "", r#""ab", "ac""#, r#"`"ab"` and `"ac"` differ"#),
+        ("", "c: Char, d: Char", "c, d", "`c` and `d` differ"),
+        (
+            "",
+            "s: List(Nat), t: List(Nat)",
+            "[1, ..s], [1, ..t]",
+            "`s` and `t` differ",
+        ),
+        (
+            told,
+            "",
+            r#"told("a"), "b""#,
+            r#"`"abc"` and `"b"` differ, with `told` unfolded"#,
+        ),
+        (
+            &*long,
+            "",
+            r#"told("a"), "b""#,
+            r#"and `"b"` differ, with `told` unfolded"#,
+        ),
+        (
+            "",
+            "",
+            r#"["ab", "c"], ["ab", "d"]"#,
+            r#"`"c"` and `"d"` differ"#,
+        ),
+        (
+            "",
+            "",
+            r#"Str/concat("ab", "c"), Str/concat("ab", "d")"#,
+            r#"`"abc"` and `"abd"` differ, with `Str/concat` unfolded"#,
+        ),
+        ("", "s: Str", r#"s, "b""#, r#"`s` and `"b"` differ"#),
+        ("", "s: Str", r#""b", s"#, r#"`"b"` and `s` differ"#),
+        (
+            open,
+            "o: Open",
+            "o, Open { inner = 1 }",
+            "`o.inner` and `1` differ",
+        ),
+        ("", "s: Str, t: Str", "s, t", "`s` and `t` differ"),
+        (
+            "",
+            "s: Str",
+            r#"Str/concat(s, "a"), Str/concat(s, "b")"#,
+            r#"`"a"` and `"b"` differ, with `Str/concat` unfolded"#,
+        ),
+        (
+            "",
+            "s: Str, t: Str",
+            r#"Str/concat(s, "a"), Str/concat(t, "a")"#,
+            "`s` and `t` differ, with `Str/concat` unfolded",
+        ),
+        (
+            name,
+            "s: Str, n: Nat, m: Nat",
+            "name(s, n), name(s, m)",
+            "`Nat/to_str(n)` and `Nat/to_str(m)` differ, with `name` unfolded",
+        ),
+        (
+            sealed,
+            "v: m/Sealed, w: m/Sealed",
+            "m/more(v, 1), m/more(w, 1)",
+            "`v` and `w` differ, with `m/more` unfolded",
+        ),
+        (
+            sealed,
+            "",
+            "m/make(1), m/make(2)",
+            "`m/make(1)` and `m/make(2)` differ",
+        ),
+        (
+            "",
+            "",
+            "Duration/of_secs(+1), Duration/of_secs(+2)",
+            "`Duration/of_secs(+1)` and `Duration/of_secs(+2)` differ",
+        ),
+        (
+            "",
+            "",
+            "Set/of_list([1]), Set/of_list([2])",
+            "`Set/of_list(@Nat, [1])` and `Set/of_list(@Nat, [2])` differ",
+        ),
+        (
+            open,
+            "",
+            "Open { inner = 1 }, Open { inner = 2 }",
+            "`1` and `2` differ",
+        ),
+        (
+            named,
+            "",
+            "one, two",
+            "`Duration/of_secs(+1)` and `Duration/of_millis(+1500)` differ, with `one` and `two` unfolded",
+        ),
+        (
+            named,
+            "",
+            "three, Duration/of_secs(+1)",
+            "`Duration/of_millis(+1500)` and `Duration/of_secs(+1)` differ, with `three` and `two` unfolded",
+        ),
+        ("", "", "-5, -6", "`-5` and `-6` differ"),
+        (
+            double,
+            "",
+            "double(1), 3",
+            "`2` and `3` differ, with `double` unfolded",
+        ),
+    ] {
+        let source = fill!(
+            r#"
+            use /std/{Nat, Str, Char, List, Eq, Set, Io}
+            use /std/time/{Duration}
+
+            ${items}
+
+            let claim(${binders}) -> Eq()(${sides}) => Eq/refl();
+
+            Io/pure(())
+            "#,
+            items,
+            binders,
+            sides,
+        );
+        let error = compile(&source).map(|_| ()).unwrap_err();
+        // A fact too wide for its line goes on on the next.
+        let facts = error
+            .lines()
+            .map(|line| line.trim_start_matches(['│', ' ']))
+            .collect::<Vec<_>>()
+            .join(" ");
+
+        assert!(facts.contains(parted), "`{sides}`: {error}");
+        assert_eq!(facts.matches("` differ").count(), 1, "`{sides}`: {error}");
+        assert_eq!(
+            facts.contains("` differ, with `"),
+            parted.contains(", with `"),
+            "`{sides}`: {error}"
+        );
+        assert!(!facts.contains("0x["), "`{sides}`: {error}");
+    }
+
+    // Inside a literal's own arm its value's field is known, and the value is still the name its reader wrote.
+    for (carrier, literal) in [("Str", "\"\""), ("Char", "'a'")] {
+        let source = fill!(
+            r#"
+            use /std/{Nat, Str, Char, Eq, Io}
+
+            let claim(s: ${carrier}, t: ${carrier}) -> Nat =>
+                match s
+                | ${literal} => let p: Eq()(s, t) = Eq/refl(); 0
+                | _ => 1
+                end;
+
+            Io/pure(())
+            "#,
+            carrier,
+            literal,
+        );
+        let error = compile(&source).map(|_| ()).unwrap_err();
+
+        assert!(error.contains("`s` and `t` differ"), "`{literal}`: {error}");
+    }
+}
+
 #[test]
 fn a_mismatch_leaves_an_explicit_nominal_parameter_unmarked() {
     // The other side of the same rule: `Option(A : Type)` declares its parameter explicit, so `Option(Nat)` is already what a use site writes and gains no mark. A blanket "parameters are implicit" rule would have spelled this `Option(@Nat)`.

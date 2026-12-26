@@ -757,6 +757,23 @@ pub enum Relation {
     Below,
 }
 
+/// Which side of a pair a term stands on. What a literal is opened to by its eta is posed on the literal's side, so a pair beneath reads its two sides as the pair above does, and a mismatch states what was found before what was expected however deep it parted.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Side {
+    This,
+    That,
+}
+
+impl Side {
+    /// `term`, which stands on this side, and `other`, which stands on the other, in the order of the pair they are.
+    fn pair(self, term: Term, other: Term) -> [Term; 2] {
+        match self {
+            Side::This => [term, other],
+            Side::That => [other, term],
+        }
+    }
+}
+
 /// Which side of a problem at below a metavariable stands on: the direction a level of its own is bounded in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Standing {
@@ -1962,8 +1979,19 @@ impl Convert {
         that: Vec<Term>,
         telescope: Option<Telescope<B>>,
     ) {
+        self.enqueue_fields_at(Side::This, this, that, telescope);
+    }
+
+    /// [`Self::enqueue_fields`] with each `rest` opened at the values of `read`, which stand on `side` of each pair.
+    fn enqueue_fields_at<B: Bound>(
+        &mut self,
+        side: Side,
+        read: Vec<Term>,
+        beside: Vec<Term>,
+        telescope: Option<Telescope<B>>,
+    ) {
         let mut cursor = telescope.as_ref().map(Telescope::cursor);
-        for (a, b) in this.into_iter().zip(that) {
+        for (a, b) in read.into_iter().zip(beside) {
             let domain = cursor
                 .as_ref()
                 .and_then(Cursor::entry)
@@ -1975,7 +2003,8 @@ impl Convert {
                 }
                 _ => By::Lookup,
             };
-            self.enqueue(by, a, b);
+            let [this, that] = side.pair(a, b);
+            self.enqueue(by, this, that);
         }
     }
 
@@ -2394,16 +2423,24 @@ impl Convert {
     fn eta_expand_func(
         &mut self,
         context: &mut Context,
+        side: Side,
         func: Func,
         other: Term,
         by: By,
     ) -> Result<bool, ReduceError> {
         let (ys, body, output) = self.func_eta_args(context, &func.telescope, &by)?;
-        self.enqueue(output, body, Term::apply(other, ys));
+        let [this, that] = side.pair(body, Term::apply(other, ys));
+        self.enqueue(output, this, that);
         Ok(true)
     }
 
-    fn eta_expand_tuple(&mut self, tuple: Tuple, other: Term, by: By) -> Result<bool, ReduceError> {
+    fn eta_expand_tuple(
+        &mut self,
+        side: Side,
+        tuple: Tuple,
+        other: Term,
+        by: By,
+    ) -> Result<bool, ReduceError> {
         let n = tuple.fields.len();
         let cur = match by.type_().map(|type_| &**type_) {
             Some(Subterm::TupleType(TupleType { telescope, .. })) if telescope.len() == n => {
@@ -2416,7 +2453,7 @@ impl Convert {
         let projections = (0..n)
             .map(|i| Term::proj(other.clone(), i))
             .collect::<Vec<_>>();
-        self.enqueue_fields(tuple.fields, projections, cur);
+        self.enqueue_fields_at(side, tuple.fields, projections, cur);
 
         Ok(true)
     }
@@ -2424,6 +2461,7 @@ impl Convert {
     fn eta_expand_struct(
         &mut self,
         context: &mut Context,
+        side: Side,
         struct_: Struct,
         other: Term,
         by: By,
@@ -2452,7 +2490,7 @@ impl Convert {
         let projections = (0..n)
             .map(|i| Term::proj_struct(other.clone(), struct_.name, i))
             .collect::<Vec<_>>();
-        self.enqueue_fields(struct_.fields, projections, cur);
+        self.enqueue_fields_at(side, struct_.fields, projections, cur);
 
         Ok(true)
     }
@@ -4042,10 +4080,10 @@ impl Convert {
                 self.compare_func(context, this, that, by.clone())?
             }
             (Subterm::Func(func), other) if opens_literal => {
-                self.eta_expand_func(context, func, other.into(), by.clone())?
+                self.eta_expand_func(context, Side::This, func, other.into(), by.clone())?
             }
             (other, Subterm::Func(func)) if opens_literal => {
-                self.eta_expand_func(context, func, other.into(), by.clone())?
+                self.eta_expand_func(context, Side::That, func, other.into(), by.clone())?
             }
             // Both sides already reached `reduce`'s weak-head normal form before this dispatch (see `drain`), so a surviving `Apply` is stuck — same head or not, there is nothing further unfolding could reveal while what holds it stuck stands; `compare_apply` handles both uniformly (enqueuing the heads themselves when they differ, which recurs to a hard mismatch or resolves through whatever solves the head), at once where neither side waits on a metavariable and in a run of its own where one does ([`Self::compare_stuck_apply`]). Two folded calls are what the arm opens with, and unfolding does reveal more of them: a pair is unfolded against itself once ([`Pairs`]), and a comparison that grows past that spends the budget.
             (Subterm::Apply(this_a), Subterm::Apply(that_a)) => {
@@ -4209,10 +4247,10 @@ impl Convert {
                 self.compare_tuple(this, that, by.clone())?
             }
             (Subterm::Tuple(tuple), other) if opens_literal => {
-                self.eta_expand_tuple(tuple, other.into(), by.clone())?
+                self.eta_expand_tuple(Side::This, tuple, other.into(), by.clone())?
             }
             (other, Subterm::Tuple(tuple)) if opens_literal => {
-                self.eta_expand_tuple(tuple, other.into(), by.clone())?
+                self.eta_expand_tuple(Side::That, tuple, other.into(), by.clone())?
             }
             (Subterm::Proj(this), Subterm::Proj(that)) => self.compare_proj(this, that)?,
             (Subterm::InductType(this), Subterm::InductType(that)) => {
@@ -4228,10 +4266,10 @@ impl Convert {
                 self.compare_struct(context, this, that)?
             }
             (Subterm::Struct(struct_), other) if opens_literal => {
-                self.eta_expand_struct(context, struct_, other.into(), by.clone())?
+                self.eta_expand_struct(context, Side::This, struct_, other.into(), by.clone())?
             }
             (other, Subterm::Struct(struct_)) if opens_literal => {
-                self.eta_expand_struct(context, struct_, other.into(), by.clone())?
+                self.eta_expand_struct(context, Side::That, struct_, other.into(), by.clone())?
             }
             // A member named bare against anything that is none steps to its body.
             (Subterm::Instance(head), other) if members[0].is_some() => {

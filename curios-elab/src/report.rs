@@ -11,20 +11,21 @@ mod tests;
 
 use {
     super::{
-        Beside, Context, CycleMember, DeadArm, Error, Escaping, Folded, HeldFrames, Parted,
+        Beside, Context, CycleMember, DeadArm, Error, Escaping, Folded, HeldFrames, Mode, Parted,
         Rejected, Relation, Reported, TypeGiven, applied_head, callee, circuit_through,
-        contracted_redexes, decided_sort_of, differ, is_action, locals_outside_spines, monad_of,
-        monads_differ, normalize, numeral_default, parted, quality_of, read_outside_spines,
-        reduce_forced, settle_qualities, stuck_on_metavar, watched, writes_operation, written,
-        zonk_solved_term_metas,
+        contracted_redexes, decided_sort_of, differ, elaborate, is_action, locals_outside_spines,
+        monad_of, monads_differ, normalize, numeral_default, parted, quality_of,
+        read_outside_spines, reduce_forced, settle_qualities, stuck_on_metavar, watched,
+        writes_operation, written, zonk_solved_term_metas,
     },
     curios_analysis::{By, blocker, stopped_at},
     curios_core::{
         Apply, ArgumentSite, Atom, Bound, Build, Cases, Enter, Field, Foreign, Free, Global,
-        Intrinsic, Match, Mention, Metavar, MetavarOrigin, Proj, Quality, RecGroup, Sort, Struct,
-        Subterm, Term, Totality, Traverse, Universes, Var, Variant, Visit,
+        Instance, Intrinsic, Match, Mention, Metavar, MetavarOrigin, Proj, Quality, RecGroup, Sort,
+        Struct, Subterm, Term, Totality, Traverse, Universes, Var, Variant, Visit,
+        instantiate_universes,
     },
-    curios_surface::{Lowered, Method, Node, Transient},
+    curios_surface::{Lowered, Method, Node, Transient, syn_call},
     std::{
         collections::{BTreeMap, HashMap, HashSet, VecDeque},
         fmt, mem,
@@ -247,7 +248,7 @@ fn unfilled(context: &Context, pair: [&Term; 2]) -> Option<Global> {
     })
 }
 
-/// Where the comparison of `sides` by `by` at `relation` parted beneath what was written. It is asked again ([`parted`]) and its route followed down, outermost first, while no step brings a body its pair above did not hold ([`opens_a_body`]), which is a definition's and nobody's writing: a side a step reduced to another former ([`same_former`]) is taken as it was reduced, and the definition it was a call of counts as unfolded beside that pair; one a step opened counts beside the pair it opened it to pose, the next step's. Of the pairs on the way, the deepest whose sides name no binder the comparison opened, and which its reader writes as each is shown ([`resolved_for_display`]). `None` where the second asking is not refused, where the budget refuses it, and where no pair on the way is one its reader writes: the report states what it has.
+/// Where the comparison of `sides` by `by` at `relation` parted beneath what was written. It is asked again ([`parted`]) and its route followed down, outermost first, while no step brings a body its pair above did not hold ([`opens_a_body`]), which is a definition's and nobody's writing: a side a step reduced to another former ([`same_former`]) is taken as it was reduced, and the definition it was a call of counts as unfolded beside that pair; one a step opened counts beside the pair it opened it to pose, the next step's. A side that was a definition's name is taken as what it is defined as too ([`defined_as`]), between the name and what that reduced to. Beneath a value its reader writes whole ([`is_whole`]) lies its representation, and a pair there is taken as the values it is read off, where it is ([`read_back`]). Of the pairs on the way, the deepest whose sides name no binder the comparison opened, neither of them a text or a character that comes to no literal, as one built over a variable, and which its reader writes as each is shown ([`resolved_for_display`]). `None` where the second asking is not refused, where the budget refuses it, and where no pair on the way is one its reader writes: the report states what it has.
 fn parting(
     reporting: &mut Reporting,
     by: By,
@@ -262,6 +263,8 @@ fn parting(
     let mut above = sides.map(|side| held_contracted(reporting, side));
     // Which side of the pair above a step reduced to it.
     let mut reduced_above = [false; 2];
+    // The declaration of the outermost value written whole whose representation the pair lies in.
+    let mut beneath = None;
     for step in &route {
         let posed = [&step.this, &step.that].map(|side| held_contracted(reporting, side));
         let reduced = match &step.reduced {
@@ -273,10 +276,21 @@ fn parting(
         if opens_a_body(&posed, &above) {
             break;
         }
+        beneath = match beneath {
+            Some(_) if goes_on_from_fields(reporting, &posed, &above) => None,
+            None => reads_a_whole(reporting, &posed, &above),
+            outermost => outermost,
+        };
         let names_a_binder =
             |pair: &[Term; 2]| pair.iter().any(|side| step.binders.names_one_in(side));
-        if !names_a_binder(&posed) {
-            candidates.push((posed.clone(), unfolded.clone()));
+        let stated = match &beneath {
+            Some(whole) => read_back(reporting, whole, &posed),
+            None => Some(posed.clone()),
+        };
+        if let Some(stated) = stated
+            && !names_a_binder(&stated)
+        {
+            candidates.push((stated, unfolded.clone()));
         }
         // A side posed as the reduct above it stands is that reduct still.
         let came = [0, 1].map(|side| {
@@ -290,6 +304,28 @@ fn parting(
         if opens_a_body(&pair, &above) {
             break;
         }
+        let defined = [0, 1].map(|side| match beneath.is_none() && came[side] {
+            true => defined_as(reporting, &posed[side]),
+            false => None,
+        });
+        if defined.iter().any(Option::is_some) {
+            let mut passed = unfolded.clone();
+            let pair = [0, 1].map(|side| match &defined[side] {
+                Some((defined, names)) => {
+                    for name in names {
+                        if !passed.contains(name) {
+                            passed.push(name.clone());
+                        }
+                    }
+
+                    defined.clone()
+                }
+                None => posed[side].clone(),
+            });
+            if !opens_a_body(&pair, &above) && !names_a_binder(&pair) {
+                candidates.push((pair, passed));
+            }
+        }
         for side in (0..2).filter(|&side| came[side]) {
             if let Some(name) = unfolded_name(reporting, &posed[side], Some(&reduced[side]))
                 && !unfolded.contains(&name)
@@ -297,9 +333,10 @@ fn parting(
                 unfolded.push(name);
             }
         }
-        if came != [false; 2] && !names_a_binder(&pair) {
+        if beneath.is_none() && came != [false; 2] && !names_a_binder(&pair) {
             candidates.push((pair.clone(), unfolded.clone()));
         }
+        beneath = beneath.or_else(|| pair.iter().find_map(|side| whole_of(reporting, side)));
         // A definition the step opened posed the pair beneath it, which the pair it opened it in still calls.
         for side in (0..2).filter(|&side| step.opened[side]) {
             if let Some(name) = unfolded_name(reporting, &pair[side], None)
@@ -315,7 +352,11 @@ fn parting(
         let shown = pair
             .each_ref()
             .map(|side| resolved_for_display(reporting, side));
-        if reader_writes(reporting, &shown[0]) && reader_writes(reporting, &shown[1]) {
+        let unspelled = shown
+            .iter()
+            .any(|side| comes_to_no_literal(reporting, side));
+        if !unspelled && reader_writes(reporting, &shown[0]) && reader_writes(reporting, &shown[1])
+        {
             return Some(Parted {
                 pair: shown.map(Reported::from),
                 unfolded: unfolded.into_iter().map(Reported::from).collect(),
@@ -324,6 +365,153 @@ fn parting(
     }
 
     None
+}
+
+/// What `side` is defined as, where it is a definition's name and no call of one, beside each name passed on the way there, a definition that is another's name standing for what that one is: its author's writing, where what it reduces to may be nobody's.
+fn defined_as(reporting: &mut Reporting, side: &Term) -> Option<(Term, Vec<Term>)> {
+    let mut defined = side.clone();
+    let mut passed = Vec::new();
+    while let Some(name) = unfolded_name(reporting, &defined, None)
+        && !passed.contains(&name)
+        && let Some(value) = value_of(reporting, &defined)
+    {
+        passed.push(name);
+        defined = held_contracted(reporting, &value);
+    }
+
+    (!passed.is_empty()).then_some((defined, passed))
+}
+
+/// The value of the definition `term` names, a local's or a declaration's at the instance it is named at, where it names one.
+fn value_of(context: &Context, term: &Term) -> Option<Term> {
+    match &**term {
+        Subterm::Var(var) => context.definition_body(var.as_free()?).cloned(),
+        Subterm::Instance(Instance { name, universes }) => {
+            instantiate_universes(context.value_at(name, universes)?, universes).ok()
+        }
+        _ => None,
+    }
+}
+
+/// The two structures a literal spells: a text, `"…"`, and a character, `'…'`.
+fn literal_carriers(context: &Context) -> [Global; 2] {
+    let syntax = context.syntax();
+
+    [syntax.string.string, syntax.character.character]
+        .map(|carrier| Global::Authored(carrier.qualifier()))
+}
+
+/// Whether the representation the declaration `name` gives, a structure's or a family's, is open where the reader stands ([`Context::closed_representation`]), so that they write a literal of it, read a field off one and take a constructor apart. A declaration the report's scope does not hold is one it cannot say they open.
+fn opens(context: &Context, name: &Global) -> bool {
+    context
+        .struct_decl(name)
+        .map(|decl| decl.rep_public)
+        .or_else(|| context.induct_decl(name).map(|decl| decl.rep_public()))
+        .is_some_and(|rep_public| !context.closed_representation(name, rep_public))
+}
+
+/// Whether the reader writes a value of the declaration `name` whole, so that a report takes none apart for them: a text or a character, which a literal spells, and a value of a representation they cannot open ([`opens`]).
+fn is_whole(context: &Context, name: &Global) -> bool {
+    literal_carriers(context).contains(name) || !opens(context, name)
+}
+
+/// The declaration `term` is a value of, where it is one its reader writes whole ([`is_whole`]), a structure or a constructor applied.
+fn whole_of(context: &Context, term: &Term) -> Option<Global> {
+    match &**term {
+        Subterm::Struct(Struct { name, .. }) | Subterm::Variant(Variant { name, .. }) => {
+            is_whole(context, name).then_some(*name)
+        }
+        _ => None,
+    }
+}
+
+/// What `term` is a field read of, where that is of a declaration whose values its reader writes whole ([`is_whole`]), with the declaration and the field's place.
+fn field_read<'t>(context: &Context, term: &'t Term) -> Option<(&'t Term, Global, usize)> {
+    match &**term {
+        Subterm::Proj(Proj {
+            head,
+            field: Field::Struct(name, place),
+        }) if is_whole(context, name) => Some((head, *name, *place)),
+        _ => None,
+    }
+}
+
+/// `pair`, which lies in the representation of a value of `whole`, as the two values it is read off, which its reader writes: two reads of one field as what they are read of, and a text's bytes or a character's code as its literal ([`literal_of`]), against such a read or another literal. `None` of any other pair, a number a closed structure holds among them, and of one read off one value twice.
+fn read_back(reporting: &mut Reporting, whole: &Global, pair: &[Term; 2]) -> Option<[Term; 2]> {
+    let reads = pair.each_ref().map(|side| {
+        field_read(reporting, side).map(|(of, name, place)| (of.clone(), (name, place)))
+    });
+    let constant = (*whole, 0);
+    let back = match reads {
+        [Some((this, field)), Some((that, other))] if field == other => [this, that],
+        [Some((this, field)), None] if field == constant => {
+            [this, literal_of(reporting, whole, &pair[1])?]
+        }
+        [None, Some((that, field))] if field == constant => {
+            [literal_of(reporting, whole, &pair[0])?, that]
+        }
+        [None, None] => [
+            literal_of(reporting, whole, &pair[0])?,
+            literal_of(reporting, whole, &pair[1])?,
+        ],
+        _ => return None,
+    };
+
+    (back[0] != back[1]).then_some(back)
+}
+
+/// The text or the character of `whole` whose first field is `constant`, bytes that spell a text or a code a character has: what a literal of it builds.
+fn literal_of(reporting: &mut Reporting, whole: &Global, constant: &Term) -> Option<Term> {
+    let [text, character] = literal_carriers(reporting);
+    let spells = match &**constant {
+        Subterm::Intrinsic(Intrinsic::Bytes(bytes)) => {
+            *whole == text && String::from_utf8(bytes.to_bytes()).is_ok()
+        }
+        Subterm::Intrinsic(Intrinsic::Nat(code)) => {
+            *whole == character
+                && code
+                    .to_natural()
+                    .and_then(|code| u32::try_from(&code).ok())
+                    .is_some_and(|code| char::from_u32(code).is_some())
+        }
+        _ => false,
+    };
+    if !spells {
+        return None;
+    }
+    let certified = syn_call(reporting.syntax().proof.true_qed, []);
+    let (certified, _) = reporting
+        .with_oracle(|context| elaborate(context, &certified, Mode::Infer))
+        .ok()?;
+
+    Some(Term::struct_(
+        *whole,
+        Vec::<Term>::new(),
+        [constant.clone(), certified],
+    ))
+}
+
+/// Whether `side`, as a report shows it, is a text or a character that comes to no literal, as one built over a variable: a structure of the library's making, which its reader did not write.
+fn comes_to_no_literal(context: &Context, side: &Term) -> bool {
+    match &**side {
+        Subterm::Struct(built) => {
+            literal_carriers(context).contains(&built.name) && !is_spelled(built)
+        }
+        _ => false,
+    }
+}
+
+/// The declaration a side of `pair` reads a field of, off the same side of `above`, where its reader writes its values whole ([`is_whole`]): what a comparison poses of two names of a structure's type, or of two calls, which no value shows.
+fn reads_a_whole(context: &Context, pair: &[Term; 2], above: &[Term; 2]) -> Option<Global> {
+    (0..2).find_map(|side| {
+        field_read(context, &pair[side])
+            .and_then(|(of, name, _)| (*of == above[side]).then_some(name))
+    })
+}
+
+/// Whether `pair` is what the two field reads of `above` are read of ([`field_read`]): a comparison goes on so from two stuck reads, out of the representation the fields are of.
+fn goes_on_from_fields(context: &Context, pair: &[Term; 2], above: &[Term; 2]) -> bool {
+    (0..2).all(|side| field_read(context, &above[side]).is_some_and(|(of, _, _)| *of == pair[side]))
 }
 
 /// Whether a side of `pair` holds a body the same side of `above` does not ([`holds_a_body`]): one an unfolding brought, which nobody wrote where the comparison was asked.
@@ -630,11 +818,7 @@ fn evaluated(reporting: &mut Reporting, term: &Term) -> Term {
 
 /// `term` with each text and character that is no literal written as the literal its value is, where it evaluates to one: the language spells a text one way, and how the compiler built one — a format's parse, a character at a time — is no part of what its reader wrote.
 fn spelled_texts(reporting: &mut Reporting, term: &Term) -> Term {
-    let syntax = reporting.syntax();
-    let texts = [
-        Global::Authored(syntax.string.string.qualifier()),
-        Global::Authored(syntax.character.character.qualifier()),
-    ];
+    let texts = literal_carriers(reporting);
     let mut built = Vec::new();
     term.walk(
         &mut HashSet::new(),
@@ -685,7 +869,7 @@ fn is_spelled(literal: &Struct) -> bool {
     )
 }
 
-/// Whether a program of the reader's writes `term` where they stand ([`written`](fn@crate::written)): every declaration it names, and every row it calls by its declaration, is one they reach ([`Context::reader_writes`]), so is every operation of `/sys` it holds ([`writes_operation`]), and it holds no literal, field read or constructor taken apart of a representation closed where they stand ([`Context::closed_representation`]).
+/// Whether a program of the reader's writes `term` where they stand ([`written`](fn@crate::written)): every declaration it names, and every row it calls by its declaration, is one they reach ([`Context::reader_writes`]), so is every operation of `/sys` it holds ([`writes_operation`]), and it holds no literal, field read or constructor taken apart of a representation closed where they stand ([`opens`]).
 fn reader_writes(reporting: &mut Reporting, term: &Term) -> bool {
     let written = written(reporting, term);
     if !Bound::<Lowered>::mentions(&written)
@@ -702,21 +886,17 @@ fn reader_writes(reporting: &mut Reporting, term: &Term) -> bool {
         writes &= match node {
             Subterm::Intrinsic(operation) => writes_operation(reporting, operation),
             Subterm::Foreign(Foreign { declared, .. }) => reporting.reader_writes(declared),
-            // A literal, a field read and a constructor taken apart are a representation's, so a reader writes them where it is open to them; a declaration the report's scope does not hold is one it cannot say they write.
+            // A literal, a field read and a constructor taken apart are a representation's, so a reader writes them where it is open to them.
             Subterm::Struct(Struct { name, .. })
             | Subterm::Proj(Proj {
                 field: Field::Struct(name, _),
                 ..
-            }) => reporting
-                .struct_decl(name)
-                .is_some_and(|decl| !reporting.closed_representation(name, decl.rep_public)),
-            Subterm::Variant(Variant { name, .. })
+            })
+            | Subterm::Variant(Variant { name, .. })
             | Subterm::Match(Match {
                 cases: Cases::Induct { family: name, .. },
                 ..
-            }) => reporting
-                .induct_decl(name)
-                .is_some_and(|decl| !reporting.closed_representation(name, decl.rep_public())),
+            }) => opens(reporting, name),
             // A form of the grammar's own, whose names are read above.
             Subterm::Sort(_)
             | Subterm::FuncType(_)
