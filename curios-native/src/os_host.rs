@@ -1984,6 +1984,8 @@ impl HostOps for OsHost {
         let leave = leave.into_vec();
         let outcome = self.with_fd(&io, |fd| {
             let current = tcgetattr(fd)?;
+            // Before the terminal is changed, so no signal finds it raw with nobody to give it back, and before the records are held, which the thread that meets one takes after the lock this takes.
+            self.give_back_on_signals();
             let mut records = records(&self.taken);
 
             match records.iter_mut().find(|taken| taken.handle == io) {
@@ -2007,11 +2009,7 @@ impl HostOps for OsHost {
         });
 
         match outcome? {
-            Ok(()) => {
-                self.give_back_on_signals();
-
-                Ok(())
-            }
+            Ok(()) => Ok(()),
             Err(errno) => Err(failure_from_error(std::io::Error::from(errno))),
         }
     }
