@@ -70,6 +70,12 @@ impl Convert {
                 }
                 Ok(true)
             }
+            Outcome::Heads(parts) | Outcome::Joined(parts) => {
+                for Obligation { by, this, that } in parts {
+                    self.enqueue(by, this, that);
+                }
+                Ok(true)
+            }
         }
     }
 

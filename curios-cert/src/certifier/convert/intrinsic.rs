@@ -40,14 +40,17 @@ pub fn convert_intrinsic(
             Some(operands) => obligations_convert(certifier, pairs, operands),
             None => Ok(false),
         },
+        Outcome::Heads(parts) | Outcome::Joined(parts) => {
+            obligations_convert(certifier, pairs, parts)
+        }
     }
 }
 
-/// Each operand pair of a congruence in order, by what the chain says it is compared by, stopping at the first that fails.
+/// Each pair the chain hands back in order, by what the chain says it is compared by, stopping at the first that fails.
 fn obligations_convert(
     certifier: &mut ByValue,
     pairs: &mut Pairs,
-    operands: Vec<Obligation>,
+    operands: impl IntoIterator<Item = Obligation>,
 ) -> Result<bool, Error> {
     for Obligation { by, this, that } in operands {
         if !compare(certifier, pairs, &by, &this, &that)? {

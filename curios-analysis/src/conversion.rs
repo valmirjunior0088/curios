@@ -56,6 +56,12 @@ pub enum Outcome {
     Residual(Term, Term),
     /// The two sides as one operation: what is left is its congruence.
     Congruence(Congruence),
+    /// The two sides as two sequences that each open with a generator, the two generators and what follows each: the sides are one exactly where both pairs are, a generator being a constructor.
+    ///
+    /// This and [`Outcome::Joined`] are told from a congruence for the elaborator, which keeps what has one answer. The certifier, with nothing to solve, reads the three alike.
+    Heads([Obligation; 2]),
+    /// The two sides as two concatenations that each open with an operand no generator is read off, the two operands and what follows each: the sides are one where both pairs are, and may be one where neither is. Where the first pair is one, they are one exactly where the second is.
+    Joined([Obligation; 2]),
     /// The two sides as one commutative operation with no operand of one paired with an operand of the other. To the certifier, which is handed finished terms, they are unequal; to the elaborator they are unequal unless a metavariable still stands in one, which may pair them once it is solved.
     Unpaired,
 }
@@ -183,9 +189,13 @@ impl Pass {
                 | Outcome::Unpaired
                 | Outcome::Congruence(Congruence { operands: None }),
             ) => curios_tracing::Outcome::Mismatch,
-            Pass::Settled(Outcome::Residual(..) | Outcome::Congruence(_)) | Pass::Atoms(_) => {
-                curios_tracing::Outcome::Reduced
-            }
+            Pass::Settled(
+                Outcome::Residual(..)
+                | Outcome::Congruence(_)
+                | Outcome::Heads(_)
+                | Outcome::Joined(_),
+            )
+            | Pass::Atoms(_) => curios_tracing::Outcome::Reduced,
         }
     }
 }
@@ -330,27 +340,25 @@ pub fn read(
 ) -> Result<Option<(Outcome, &'static str)>, ReduceError> {
     // Two values of `Bytes` or of `List` are no other rule's shape below, so what their generators come to is the whole answer.
     if let Some((sequence, read)) = paired_fronts(this, that, &mut |cost| reducer.spend(cost))? {
+        let parts = |read: Fronts| {
+            let parts = read.parts(&sequence)?;
+            Some(parts.map(|(type_, this, that)| Obligation {
+                by: By::Type(type_),
+                this,
+                that,
+            }))
+        };
         return Ok(match read {
             Fronts::Equal => Some((Outcome::Equal, "peel")),
             Fronts::Apart => Some((Outcome::Unequal, "peel")),
             Fronts::Rest(left, right) => Some((Outcome::Residual(left, right), "peel")),
-            read => read.parts(&sequence).map(|parts| {
-                let operands = parts
-                    .into_iter()
-                    .map(|(type_, this, that)| Obligation {
-                        by: By::Type(type_),
-                        this,
-                        that,
-                    })
-                    .collect();
-
-                (
-                    Outcome::Congruence(Congruence {
-                        operands: Some(operands),
-                    }),
-                    "sequence",
-                )
-            }),
+            read @ Fronts::Heads { .. } => {
+                parts(read).map(|parts| (Outcome::Heads(parts), "sequence"))
+            }
+            read @ Fronts::Operands { .. } => {
+                parts(read).map(|parts| (Outcome::Joined(parts), "sequence"))
+            }
+            Fronts::Undecided => None,
         });
     }
 
