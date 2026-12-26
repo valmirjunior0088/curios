@@ -129,7 +129,7 @@ fn a_family_is_indexed_by_nothing_that_holds_it() {
     }
 }
 
-// The other index position: a constructor's index *targets*. A `Bad(t)` holds exactly where `t` is the target, so a target that names the family is an equation the family stands inside: admitted, `c`'s would make `Bad(True)` a proof that `True` is `(Bad(True)) -> False`, which refutes propositional extensionality. `Same` states that equation as a payload, refused already. `Rose` states one index both ways and is refused in both. In a group, a target names freely a member that holds nothing of the family, and is refused one that does.
+// The other index position: a constructor's index *targets*. A `Bad(t)` holds exactly where `t` is the target, so a target that names the family is an equation the family stands inside: admitted, `c`'s would make `Bad(True)` a proof that `True` is `(Bad(True)) -> False`, which refutes propositional extensionality. `Same` states that equation as a payload, refused already. In a group, a target names freely a member that holds nothing of the family, and is refused one that does.
 #[test]
 fn a_family_its_own_target_names_is_refused() {
     for (declared, name, edit) in [
@@ -137,16 +137,6 @@ fn a_family_its_own_target_names_is_refused() {
             "induct Bad: (t: Prop) -> pub Prop\n| c(): ((False) -> False)\nend",
             "/Bad",
             ("((False) -> False)", "((Bad(True)) -> False)"),
-        ),
-        (
-            "induct Rose: (n: Nat) -> pub Type\n| node(kids: List({m: Nat, kid: Nat})): (List/length(kids))\nend",
-            "/Rose",
-            ("kid: Nat", "kid: Rose(m)"),
-        ),
-        (
-            "induct Rose: (n: Nat) -> pub Type\n| node(@n: Nat, kids: List({m: Nat, kid: Nat}), e: Eq()(n, List/length(kids))): (n)\nend",
-            "/Rose",
-            ("kid: Nat", "kid: Rose(m)"),
         ),
         (
             "induct Same(Q: Prop): (t: Prop) -> pub Prop\n| same(): (Q)\nend\n\ninduct Bad(t: Prop): pub Prop\n| c(e: Same((False) -> False)(t))\nend",
@@ -165,7 +155,6 @@ fn a_family_its_own_target_names_is_refused() {
         control(
             &format!(
                 r#"
-        use /std/{{Eq, List, Nat}}
         use /std/Bool/{{True, False}}
 
         {declared}
@@ -177,6 +166,43 @@ fn a_family_its_own_target_names_is_refused() {
         )
         .refused(&[edit])
         .by_elaborator_in(name, |error| {
+            matches!(
+                error,
+                Error::NotStrictlyPositive {
+                    polarity: Polarity::Mixed,
+                    ..
+                }
+            )
+        });
+    }
+}
+
+// An index is read one way whether a target states it or a proof beside it does. The count of its own children says nothing of what they are, so `Rose` stands at it stated either way, and any other number computed from them names `Rose` at an index and is refused: here the sum of the numbers they stand at. `curios-cert`'s `recheck::positivity_tests` puts the first declaration to the certifier under this name. Rename both or neither.
+#[test]
+fn a_family_is_indexed_by_how_many_children_it_has() {
+    for case in [
+        "node(kids: List({m: Nat, kid: Rose(m)})): (List/length(kids))",
+        "node(@n: Nat, kids: List({m: Nat, kid: Rose(m)}), e: Eq()(n, List/length(kids))): (n)",
+    ] {
+        control(
+            &format!(
+                r#"
+        use /std/{{Eq, List, Nat}}
+
+        induct Rose: (n: Nat) -> pub Type
+        | {case}
+        end
+
+        /std/print("rose")
+        "#
+            ),
+            b"rose",
+        )
+        .refused(&[(
+            "List/length(kids)",
+            "List/fold(kids, 0, (k, sum) => k.m + sum)",
+        )])
+        .by_elaborator_in("/Rose", |error| {
             matches!(
                 error,
                 Error::NotStrictlyPositive {

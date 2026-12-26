@@ -499,32 +499,54 @@ end
 /std/Bool/True/qed()
 "#;
 
-// An index at `Nat` is a datum, which no type parameter of the family reaches, but a declaration it names may take a value of the family apart, and to do so names the family: stored ahead of it, the declaration finds no entry, and the family reads its own item back through it, refused before the walk.
+/// As [`A_DATUM_TAKING_ITS_FAMILY_APART`], the datum a length: `/kept` answers the list a `/T` holds, and `/T`'s `node` holds a `/Zero` indexed by how long that list is.
+const A_LENGTH_TAKING_ITS_FAMILY_APART: &str = r#"
+let /kept: (t: #{node = InductType} /T()) -> #ListType(#{node = InductType} /T()) =
+    (t: #{node = InductType} /T()) =>
+        #{goal = #ListType(#{node = InductType} /T()), cases = {family = /T}}
+        match t
+        | leaf() => #List(#{node = InductType} /T(), [])
+        | node(us, u, ok) => us
+        end;
+induct /Zero: (n: #NatType) -> pub Type
+| here(): (0)
+end
+induct /T: pub Type
+| leaf()
+| node(
+    us: #ListType(#{node = InductType} /T()),
+    u: #{node = InductType} /T(),
+    ok: #{node = InductType} /Zero()(#ListLen(#{node = InductType} /T(), /kept(u))))
+end
+/std/Bool/True/qed()
+"#;
+
+// An index at `Nat` is a datum, which no type parameter of the family reaches, but a declaration it names may take a value of the family apart, and to do so names the family: stored ahead of it, the declaration finds no entry, and the family reads its own item back through it, refused before the walk. A length whose list is made so is refused there too, and the walk would refuse it as well, reading the list, whose `match` names the family in its goal.
 #[test]
 fn a_datum_taking_its_family_apart_reaches_the_family() {
-    let verdicts = core_text_refusals(&fill!(
-        "${PROPOSITIONS}\n${A_DATUM_TAKING_ITS_FAMILY_APART}",
-        PROPOSITIONS,
-        A_DATUM_TAKING_ITS_FAMILY_APART
-    ));
+    for (declared, through) in [
+        (A_DATUM_TAKING_ITS_FAMILY_APART, "size"),
+        (A_LENGTH_TAKING_ITS_FAMILY_APART, "kept"),
+    ] {
+        let verdicts = core_text_refusals(&fill!(
+            "${PROPOSITIONS}\n${declared}",
+            PROPOSITIONS,
+            declared
+        ));
 
-    assert!(
-        verdicts
-            .iter()
-            .any(|verdict| verdict.name == Some(global("size"))
-                && verdict.error == Error::Undeclared(global("T"))),
-        "{verdicts:?}"
-    );
-    assert!(
-        verdicts
-            .iter()
-            .any(|verdict| verdict.name == Some(global("T"))
-                && verdict.error
-                    == Error::ReadsItsGroup {
-                        through: global("size")
-                    }),
-        "{verdicts:?}"
-    );
+        assert!(
+            refuses(&verdicts, Some(through), |error| *error
+                == Error::Undeclared(global("T"))),
+            "{verdicts:?}"
+        );
+        assert!(
+            refuses(&verdicts, Some("T"), |error| *error
+                == Error::ReadsItsGroup {
+                    through: global(through)
+                }),
+            "{verdicts:?}"
+        );
+    }
 }
 
 /// `/R(X, k)` is `X` at zero and `(/R(X, k')) -> Void` past it, and `/S(X)` holds an `/Opt(/R(X, n))` beside `/G`, which holds an `/S` of itself: a recursion handed the declaration's parameter, met first as `/Opt`'s argument, so it is unfolded once before its call is met again under itself.
@@ -1144,8 +1166,8 @@ fn two_recursions_that_lead_back_to_each_other_are_read_by_the_two_unfoldings() 
     );
 }
 
-/// `/Sized(T, n)`, a list beside the equation with `true` of the decision that it is `n` long; `/Node(T)`, a list of `T` beside a `/Sized` of as many numbers; and `/Tree`, whose one case holds `payload`.
-fn a_family_counting_children(payload: &str) -> Vec<Refusal> {
+/// What the certifier refuses of `declared` beside `/Sized(T, n)`, a list and the equation with `true` of the decision that it is `n` long, and `/Node(T)`, a list of `T` and a `/Sized` of as many numbers.
+fn beside_a_sized_list(declared: &str) -> Vec<Refusal> {
     text_refusals(&fill!(
         r#"
 induct /Eq(A: Type): (x: A, y: A) -> pub Prop
@@ -1162,32 +1184,119 @@ struct /Node(T: Type): pub Type {
     weights: #{node = StructType} /Sized(#NatType, #ListLen(T, kids)),
 }
 
-induct /Tree: pub Type
-| node(${payload})
-end
+${declared}
 "#,
-        payload
+        declared
     ))
 }
 
-// `/Sized` states its count in an index, and an index is read both ways, so `/Tree`, handing one the count of its own children, reaches itself both ways. `/Node` counts them at a type parameter, which a count, a number whatever the parameter is given, is read past. `curios`'s `tests::rules::positivity_datum` puts the same declarations to the elaborator under this name. Rename both or neither.
+/// Whether `verdicts` refuse `family` for reaching itself through a path that is not strict.
+fn not_positive(verdicts: &[Refusal], family: &str) -> bool {
+    refuses(verdicts, Some(family), |error| {
+        matches!(error, Error::NotPositive { .. })
+    })
+}
+
+// `/Sized` states its count in an index, and an index is read both ways, but a length is one number whatever a map makes of the items, so the walk reads the list it is asked of and not what its items are, and `/Tree` counts its own children, at a type parameter of `/Node` or by itself. The rule is the length's alone: a fold names `/Tree` as its items' type. A list of functions from `/Tree` is refused where it is stored. `curios`'s `tests::rules::positivity_datum` puts the same declarations to the elaborator under this name. Rename both or neither.
 #[test]
-fn a_family_counts_its_own_children_at_a_parameter_alone() {
-    let verdicts = a_family_counting_children(
-        "kids: #ListType(#{node = InductType} /Tree()), weights: #{node = StructType} /Sized(#NatType, #ListLen(#{node = InductType} /Tree(), kids))",
-    );
-    assert!(
-        verdicts
-            .iter()
-            .any(|verdict| verdict.name == Some(global("Tree"))
-                && matches!(verdict.error, Error::NotPositive { .. })),
-        "{verdicts:?}"
-    );
+fn a_family_counts_its_own_children() {
+    let tree = "#{node = InductType} /Tree()";
+    let holding = |payload: &str| {
+        beside_a_sized_list(&fill!(
+            "induct /Tree: pub Type\n| node(${payload})\nend",
+            payload
+        ))
+    };
+    let counting = |item: &str, count: &str| {
+        holding(&fill!(
+            "kids: #ListType(${item}), weights: #{node = StructType} /Sized(#NatType, ${count})",
+            item,
+            count
+        ))
+    };
 
     assert_eq!(
-        a_family_counting_children("n: #{node = StructType} /Node(#{node = InductType} /Tree())"),
+        holding(&fill!("n: #{node = StructType} /Node(${tree})", tree)),
         Vec::new()
     );
+    assert_eq!(
+        counting(tree, &fill!("#ListLen(${tree}, kids)", tree)),
+        Vec::new()
+    );
+
+    let folded = counting(
+        tree,
+        &fill!(
+            "#ListFold(${tree}, #NatType, kids, 0, (kid: ${tree}, n: #NatType) => #NatAdd(n, 1))",
+            tree
+        ),
+    );
+    assert!(not_positive(&folded, "Tree"), "{folded:?}");
+
+    let from_tree = fill!("(x: ${tree}) -> #NatType", tree);
+    let stored = counting(
+        &from_tree,
+        &fill!("#ListLen(${from_tree}, kids)", from_tree),
+    );
+    assert!(not_positive(&stored, "Tree"), "{stored:?}");
+}
+
+// `/Rose` stands at the count of its own children, which says nothing of what they are, and is refused at any other number computed from them. `curios`'s `tests::rules::positivity_index` puts the same declaration to the elaborator under this name. Rename both or neither.
+#[test]
+fn a_family_is_indexed_by_how_many_children_it_has() {
+    let item = "{m: #NatType, kid: #{node = InductType} /Rose()(m)}";
+    let indexed = |count: &str| {
+        text_refusals(&fill!(
+            "induct /Rose: (n: #NatType) -> pub Type\n| node(kids: #ListType(${item})): (${count})\nend",
+            item,
+            count
+        ))
+    };
+
+    assert_eq!(indexed(&fill!("#ListLen(${item}, kids)", item)), Vec::new());
+    let folded = indexed(&fill!(
+        "#ListFold(${item}, #NatType, kids, 0, (kid: ${item}, n: #NatType) => #NatAdd(n, 1))",
+        item
+    ));
+    assert!(not_positive(&folded, "Rose"), "{folded:?}");
+}
+
+// The list a length is asked of is read whole: `/Keep` stores the list its length is read of, and is refused for storing functions from the family; `pick` could answer by the type it is handed, so a number it settles is no count of what the family holds. `curios`'s `tests::rules::positivity_datum` puts the same declarations to the elaborator under this name. Rename both or neither.
+#[test]
+fn the_list_a_length_is_asked_of_is_read_whole() {
+    let kept = |item: &str, held: &str| {
+        beside_a_sized_list(&fill!(
+            r#"struct /Keep(T: Type): pub Type { fs: #ListType(${item}) }
+
+induct /Bad: pub Type
+| tip()
+| c(
+    k: #{node = StructType} /Keep(#{node = InductType} /Bad()),
+    w: #{node = StructType} /Sized(#NatType, #ListLen(${held}, #{field = Struct(/Keep, 0)} k.0)))
+end"#,
+            item,
+            held
+        ))
+    };
+    let picked = |item: &str| {
+        beside_a_sized_list(&fill!(
+            r#"induct /Bad(pick: (T: Type) -> #ListType(T)): pub Type
+| c(w: #{node = StructType} /Sized(#NatType, #ListLen(${item}, pick(${item}))))
+end"#,
+            item
+        ))
+    };
+
+    assert_eq!(kept("T", "#{node = InductType} /Bad()"), Vec::new());
+    let stored = kept(
+        "(x: T) -> #NatType",
+        "(x: #{node = InductType} /Bad()) -> #NatType",
+    );
+    assert!(not_positive(&stored, "Bad"), "{stored:?}");
+
+    assert_eq!(picked("#NatType"), Vec::new());
+    let settled = picked("#{node = InductType} /Bad(pick)");
+    assert!(not_positive(&settled, "Bad"), "{settled:?}");
 }
 
 /// `/D(Z, n)` is `Z` at zero and `/D((x: /A) -> /Void, k)` past it, placed before `/A`, which holds a `/D(Nat, n)`: `/A` stands in no arm, only in the argument the recursive call is handed, which lands in the first arm one unfolding down, left of an arrow.

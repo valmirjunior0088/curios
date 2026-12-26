@@ -200,7 +200,7 @@ fn a_head_carrying_a_type_into_an_arm_is_read_at_mixed() {
     );
 }
 
-// A list `match`'s element type annotates it and stands in no arm's reduct, so a type parameter named only there is no occurrence: `T` is strict in `L` through its list, and `N`, holding an `L` of itself, is admitted. The control names the family itself as the element type, which is read as anywhere: an annotation naming a family is the only witness that a type takes apart a value of it.
+// A list `match`'s element type annotates it and stands in no arm's reduct, so a type parameter named only there is no occurrence: `T` is strict in `L` through its list, and `N`, holding an `L` of itself, is admitted. The control names the family itself as the element type, and a declaration an annotation names is read.
 #[test]
 fn a_list_matchs_element_type_is_read_for_its_declarations_alone() {
     control(

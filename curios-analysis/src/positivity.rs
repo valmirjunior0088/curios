@@ -12,9 +12,9 @@
 //!
 //! # Read through what a type computes
 //!
-//! A type-level definition is forced to the form it reduces to, and a `match` that form is stuck on is read as the arms it reduces to at every instance ([`crate::opened`]): each at the polarity the `match` stands at, and what supplies an arm's binders, the head or the instance definitional K fires on, at `Mixed` where an arm reads one. Its annotations — the goal, a list's element type, and a supplier no arm reads — stand in no reduct, so no parameter is read in them; a declaration they name is read at `Mixed`, since a `match` does not say which family it takes apart and an annotation naming one is the only witness that a type computes by taking apart a value of it. Every other form the walk cannot see through is read whole at `Mixed` ([`Walk::opaque`]).
+//! A type-level definition is forced to the form it reduces to, and a `match` that form is stuck on is read as the arms it reduces to at every instance ([`crate::opened`]): each at the polarity the `match` stands at, and what supplies an arm's binders, the head or the instance definitional K fires on, at `Mixed` where an arm reads one. Its annotations — the goal, a list's element type, and a supplier no arm reads — stand in no reduct, so no parameter is read in them; a declaration they name is read at `Mixed`, as caution, since each checker refuses a payload that takes apart a value of a family of its own item. Every other form the walk cannot see through is read whole at `Mixed` ([`Walk::opaque`]).
 //!
-//! A value standing where data is expected is a datum ([`crate::Data`]): an index of a family occurrence, or one a constructor targets, at its index telescope's type, a value parameter of a family or record occurrence at its parameter telescope's, the head of a `match` whose cases state a data carrier, and a `match` whose goal is data. A datum is the same value at every instance of the declaration's type parameters — no part of it is a type, and no term computes on one — so no type parameter is read inside it ([`answers_a_type`]); a value parameter and a declaration are read there as anywhere, a datum being free to compute on the one and to take apart a value of the other.
+//! A value standing where data is expected is a datum ([`crate::Data`]): an index of a family occurrence, or one a constructor targets, at its index telescope's type, a value parameter of a family or record occurrence at its parameter telescope's, the head of a `match` whose cases state a data carrier, and a `match` whose goal is data. A datum is the same value at every instance of the declaration's type parameters — no part of it is a type, and no term computes on one — so no type parameter is read inside it ([`answers_a_type`]); a value parameter and a declaration are read there as anywhere, the one since a datum is free to compute on it, the other as caution, as in an annotation. One operation is read short there, and in an annotation: a list's length, at the list and not at the element type it carries, since it is one number whatever a map makes of the items.
 //!
 //! A recursive call reduction leaves folded — stuck, no unfolding of it getting anywhere — and a member the walk meets again on its own path, a call read as reduction reads one ([`curios_core::Reducer::called_member`]), are not forced further, which would expose the same node one level deeper forever. Each is read by the least fixpoint of its group's unfolding ([`Summary`]): the polarity each of its parameters stands at in its body, and every other target the body reaches, its type read as an annotation, computed for the group's members together from `Unused` ([`crate::Climbs`]) and kept for the reading of one declaration, since what it says of the set is an estimate until the set's fixpoint closes. Only a group that terminates is read so, a driver answering for no member of another ([`curios_core::Reducer::member`]): one that may not is read as written, at `Mixed`, its unfolding being one neither checker makes.
 //!
@@ -1154,9 +1154,9 @@ fn type_parameters<D: Driver, B: Bound>(
 enum Reading {
     /// What a type holds: every target where it stands.
     Content,
-    /// A value standing where data is expected ([`Data`]): one value at every instance of the declaration's type parameters, so none of them is recorded; a value parameter and a declaration are, where they stand.
+    /// A value standing where data is expected ([`Data`]): one value at every instance of the declaration's type parameters, so none of them is recorded; a value parameter and a declaration are, where they stand. The element type a list's length carries is not read, here or in an annotation.
     Datum,
-    /// What annotates a term and stands in none of its reducts — a stuck `match`'s goal and a list's element type, and a head no arm reads a binder of. No parameter reaches a type through it, so none is recorded; a declaration is, at `Mixed`, since an annotation naming a family is the only witness that a type takes apart a value of it.
+    /// What annotates a term and stands in none of its reducts — a stuck `match`'s goal and a list's element type, and a head no arm reads a binder of. No parameter reaches a type through it, so none is recorded; a declaration is, at `Mixed`, as caution, no payload taking apart a value of a family of its own item.
     Annotation,
 }
 
@@ -1888,6 +1888,11 @@ impl<'a, 'd, D: Driver> Walk<'a, 'd, D> {
             //
             // This is the rule that admits a step whose continuation is computed by performing an effect — `Step(A) | step(next: Io(Step(A)))`.
             Intrinsic::IoType(result) => self.walk(result, polarity),
+
+            // A length is one number whatever a map makes of the items, so inside a datum or an annotation what the items are is not read. The list is, whole, and says itself what of a declaration it rests on. This is the one operation on a list that answers neither an item nor a list and is handed no function, and the one read so.
+            Intrinsic::ListLen { list, .. } if self.reading != Reading::Content => {
+                self.walk(list, Polarity::Mixed)
+            }
 
             // Everything remaining is a value or an operation over values, not a type former. Its operands are terms; whatever they mention, they mention at `Mixed`.
             Intrinsic::Bool(_)
