@@ -1,4 +1,4 @@
-//! What the optimizer writes a list's update as: each `List/set` it leaves, which answers a version of its list, against each `List/overwrite`, which the rebuild in place proved has the list to itself, at `cps-optm`, over one program for each cause compilation/103 (`documentation/roadmap/compilation/103-a-lists-update-writes-in-place-and-an-older-version-remembers-the-difference.md`) names and its control.
+//! What the optimizer writes a list's update as: each `List/set` it leaves, which answers a version of its list, against each `List/overwrite`, which the rebuild in place proved has the list to itself, at `cps-optm`, over one program for each reason that proof falls short and its control; and what a list that has versions costs, against one that is copied. The version is `curios-emit/README.md`'s decision "A list that is written has a version", and what the proof reaches `documentation/design/compilation/a-value-costs-when-it-is-kept-not-when-it-is-named.md`'s.
 
 use {
     super::cps_optm_module,
@@ -86,7 +86,7 @@ fn writes(module: &Module, op: Intrinsic) -> u64 {
         .count() as u64
 }
 
-/// How each of compilation/103's programs has its list written: each by a `List/set` that 103 names the cause of, and the control by a `List/overwrite`.
+/// How a list is written where the proof that nothing else holds it falls short, each program short of it for one reason: it holds what a step of `Io` answered, a constant may be the list, a loop of `Io` captures it in a closure, or a `List/map` answered it. Each is written by a `List/set`, and the control by a `List/overwrite`.
 ///
 /// # How to take it
 ///
