@@ -383,16 +383,13 @@ fn every_step_that_builds_no_product_shares_the_workspace_s_one_build() {
     for name in ["curios", "xboard", "xbench"] {
         assert_eq!(
             config["alias"][name].as_str(),
-            Some(
-                format!("run --bin prelude --all-features -- run --bin {name} --all-features --")
-                    .as_str()
-            ),
+            Some(format!("run --bin {name} --all-features --").as_str()),
             "`cargo {name}`"
         );
     }
 }
 
-/// Every command that compiles `curios-prelude` runs once the standard library's images are made: by `compiler prelude`, whose images its step consumes, or by the maker run ahead of it in the step, under the step's own flags. The crate refuses to compile on any others, so a step that forgot them fails on the first tree that holds none.
+/// Every command that compiles `curios-prelude` runs once the standard library's images are made: by `compiler prelude`, whose images its step consumes. The crate refuses to compile on any others, so a step that forgot them fails on the first tree that holds none.
 ///
 /// Two are excused by name, which go on past what they cannot compile and have the rest to say: behind the images they would be silent over a checker that does not compile, or that refuses the library, where they lint and document it all the same.
 #[test]
@@ -406,7 +403,6 @@ fn every_step_that_builds_the_prelude_makes_its_images_first() {
     let mut held = 0;
 
     for group in tree.groups.keys().filter(|name| name.len() == 1) {
-        let mut made = BTreeSet::new();
         for (step, words) in commands_of(&tree, &group[0]) {
             let named = |flag: &str| {
                 words
@@ -414,10 +410,6 @@ fn every_step_that_builds_the_prelude_makes_its_images_first() {
                     .find(|pair| pair[0] == flag)
                     .map(|pair| pair[1].as_str())
             };
-            if named("--bin") == Some("prelude") {
-                made.insert(&step.name);
-                continue;
-            }
             let builds = words.iter().any(|word| word == "--workspace")
                 || matches!(named("--bin"), Some("curios" | "xboard" | "xbench"))
                 || matches!(named("--package"), Some("curios" | "curios-js"));
@@ -433,7 +425,7 @@ fn every_step_that_builds_the_prelude_makes_its_images_first() {
                 continue;
             }
             assert!(
-                step.consumes.contains(images) || made.contains(&step.name),
+                step.consumes.contains(images),
                 "{}: {words:?}",
                 dotted(&step.name)
             );

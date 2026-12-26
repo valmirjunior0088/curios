@@ -1,6 +1,12 @@
 //! What a run reports, from task files of the test's own whose commands are `true` and `false`, which every platform the runner builds for has, each run in a setting of the test's own.
 
-use {super::*, crate::test_support::*, crate::tree::test_support::*, crate::*};
+use {
+    super::*,
+    crate::test_support::*,
+    crate::tree::test_support::*,
+    crate::*,
+    std::time::{SystemTime, UNIX_EPOCH},
+};
 
 /// The tree whose file `a` holds `steps`, read in `setting`.
 fn tree(setting: &Setting, steps: &str) -> Tree {
@@ -292,4 +298,37 @@ fn a_template_refuses_a_mark_and_a_value_of_two_words() {
     for (refusal, reason) in refused {
         assert!(refusal.contains(reason), "{refusal}");
     }
+}
+
+/// Each step is handed when it began, not when the run did: a step before it may have written what a program the step has built reads.
+#[test]
+fn a_step_is_handed_when_it_began() {
+    let setting = scratch("started");
+    let step = |name: &str| {
+        format!(
+            "[{name}]\nwhat = \"S\"\nrun = [{{ write = \"{name}\", contents = \"{{!started}}\" }}, [\"sleep\", \"0.01\"]]\n"
+        )
+    };
+    let tree = tree(&setting, &format!("{}{}", step("first"), step("second")));
+    let nanoseconds = || {
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    };
+
+    let before = nanoseconds();
+    assert_eq!(
+        perform(&setting, &tree, &group(), &GivenValues::new()),
+        Ok(true)
+    );
+    let [first, second] = ["first", "second"].map(|name| {
+        fs::read_to_string(setting.root.join(name))
+            .unwrap()
+            .parse::<u128>()
+            .unwrap()
+    });
+    assert!(before <= first && first + 10_000_000 <= second && second <= nanoseconds());
+
+    fs::remove_dir_all(&setting.root).unwrap();
 }

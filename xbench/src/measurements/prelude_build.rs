@@ -22,9 +22,9 @@ const STAGES: [(&str, &str); 5] = [
     ("document", DOCUMENT),
 ];
 
-/// What the prelude's build costs: [`compile`] does what the program `prelude` does where it makes the images, every root lowered, elaborated, erased and certified, as one phase under the recorder.
+/// What the prelude's build costs: [`compile`] does what the program of `curios-prelude-build` does where it makes the images, every root lowered, elaborated, erased and certified, as one phase under the recorder.
 ///
-/// **A measurement is asked, and no build is.** A build script takes no argument, so nothing can ask one for a stream, and one that recorded for carrying its instrumentation would record every build; and a program of the build's own crate would have an edit to the recorder make the prelude's images again. The images it builds go to a directory of its own, removed when it is done: the ones the compiler embeds are the build script's.
+/// **A measurement is asked, and no build is.** A maker that recorded for carrying its instrumentation would record every build, and an edit to the recorder would make the prelude's images again. The images it builds go to a directory of its own, removed when it is done: the ones the compiler embeds are the step's, `cargo xtask compiler prelude`.
 ///
 /// # How to take it
 ///

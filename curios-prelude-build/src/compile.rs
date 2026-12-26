@@ -1,6 +1,6 @@
 //! The fixed prelude's build: `/sys` and `/std` lowered, elaborated, certified and erased through the certifier that certified them, each imaged as the certified unit the compiler restores.
 //!
-//! Two programs run it. This crate's own, `prelude`, makes the images the compiler embeds; the bench's `prelude_build_measurements` runs the same work under a recorder for whoever asks, into a directory of its own.
+//! Two programs run it. This crate's own makes the images the compiler embeds; the bench's `prelude_build_measurements` runs the same work under a recorder for whoever asks, into a directory of its own.
 
 use {
     crate::{std_source, sys_source},

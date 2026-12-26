@@ -1,6 +1,6 @@
 //! Hands the library the prelude's images to embed, where they are of the sources as they stand, and refuses the build where they are not.
 //!
-//! `curios-prelude-build`'s `prelude` makes them, as a program Cargo builds of the libraries the compiler is built of. This script makes none and links nothing of the compiler, whose front half would be compiled again for it, and once more for Clippy. What it asks is what the maker asks: whether every file on the images' list still holds what the list says, the images among them.
+//! `cargo xtask compiler prelude` makes them, by the program of `curios-prelude-build`, which Cargo builds of the libraries the compiler is built of. This script makes none and links nothing of the compiler, whose front half would be compiled again for it, and once more for Clippy. What it asks is what the maker asks: whether every file on the images' list still holds what the list says, the images among them.
 
 use {
     curios_common::{digest, first_changed},
@@ -11,17 +11,13 @@ use {
     },
 };
 
-/// The flags Cargo hands the compiler beside a profile's, as it shows them to a build script: they name the directory the maker they were handed to files its images in.
-const FLAGS: &str = "CARGO_ENCODED_RUSTFLAGS";
-
 fn main() {
     println!("cargo:rerun-if-changed=build.rs");
-    println!("cargo:rerun-if-env-changed={FLAGS}");
 
     if let Err(refusal) = taken() {
         // `cargo::error` needs the *two*-colon form: `cargo:error` is an unknown metadata key, discarded without a word.
         println!(
-            "cargo::error=the standard library's images {refusal}: run `cargo xtask compiler prelude`, or a program by `cargo curios`, which makes them first"
+            "cargo::error=the standard library's images {refusal}: run `cargo xtask compiler prelude`"
         );
     }
 }
@@ -35,8 +31,8 @@ fn taken() -> Result<(), String> {
     let workspace = prelude
         .parent()
         .expect("the prelude's crate sits at the workspace's root");
-    let filed = Path::new(".artifacts").join(digest(asked(FLAGS).as_encoded_bytes()));
-    let directory = prelude.join(&filed);
+    let filed = Path::new(".artifacts");
+    let directory = prelude.join(filed);
     let out = PathBuf::from(asked("OUT_DIR"));
     let list = directory.join("list");
     // Cargo is told to watch each file by its path from this crate, where it looks for one that is not absolute. It keeps what it is told in the target directory, and a checkout that took its own from another, or shares it, would go on watching the other's files by their whole paths.

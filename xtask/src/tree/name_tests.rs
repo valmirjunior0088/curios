@@ -189,7 +189,7 @@ fn a_value_the_runner_does_not_fill_is_refused_naming_those_it_does() {
     )]);
     assert!(
         refusal.contains("`!host` is no value the runner fills")
-            && refusal.contains("`!place`, `!platform`"),
+            && refusal.contains("`!place`, `!platform`, `!started`"),
         "{refusal}"
     );
 }

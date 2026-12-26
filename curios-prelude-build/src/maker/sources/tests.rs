@@ -1,4 +1,4 @@
-use {super::*, curios_common::test_support::*};
+use {super::*, curios_common::test_support::*, std::time::Duration};
 
 /// A workspace of one crate, with the program Cargo built of it listing `listed` as what it was compiled from.
 fn built(name: &str, listed: &[&str]) -> (Temporary, PathBuf) {
@@ -8,7 +8,7 @@ fn built(name: &str, listed: &[&str]) -> (Temporary, PathBuf) {
         fs::create_dir_all(path.parent().unwrap()).unwrap();
         fs::write(path, file).unwrap();
     }
-    let program = root.join("target/debug/prelude");
+    let program = root.join("target/debug/curios-prelude-build");
     fs::create_dir_all(program.parent().unwrap()).unwrap();
     let listed = listed
         .iter()
@@ -55,16 +55,34 @@ fn a_program_with_no_listing_beside_it_is_refused() {
     assert!(sources(&root, &program).is_err());
 }
 
-/// Any crate Cargo did not take as it stood means the program was of another text, and it is named.
+/// A file written while the program was being built may not be the text it was built from, so it is named; one written before is what Cargo read.
 #[test]
-fn a_crate_cargo_built_again_is_named() {
-    let message = |package: &str, fresh: bool| {
-        format!(r#"{{"reason":"compiler-artifact","package_id":"{package}","fresh":{fresh}}}"#)
+fn a_source_written_since_the_build_was_asked_for_is_named() {
+    let root = Temporary::new("prelude-sources", "since");
+    fs::create_dir_all(&root).unwrap();
+    let sources = ["before.rs", "after.rs"].map(|name| (root.join(name), String::new()));
+    for (source, _) in &sources {
+        fs::write(source, "").unwrap();
+    }
+    let started = SystemTime::now();
+    let written = |source: &Path, at: SystemTime| {
+        fs::File::options()
+            .write(true)
+            .open(source)
+            .and_then(|file| file.set_modified(at))
+            .unwrap();
     };
-    let finished = r#"{"reason":"build-finished","success":true}"#.to_owned();
+    let second = Duration::from_secs(1);
+    written(&sources[0].0, started - second);
+    written(&sources[1].0, started - second);
+    assert_eq!(changed_since(&sources, started), Ok(None));
 
-    let fresh = [message("one", true), message("two", true), finished.clone()].join("\n");
-    assert_eq!(rebuilt(&fresh), Ok(None));
-    let built = [message("one", true), message("two", false), finished].join("\n");
-    assert_eq!(rebuilt(&built), Ok(Some("two".to_owned())));
+    written(&sources[1].0, started + second);
+    assert_eq!(
+        changed_since(&sources, started),
+        Ok(Some(sources[1].0.as_path()))
+    );
+
+    fs::remove_file(&sources[0].0).unwrap();
+    assert!(changed_since(&sources, started).is_err());
 }

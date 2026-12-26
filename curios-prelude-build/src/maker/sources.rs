@@ -1,4 +1,4 @@
-//! What Cargo says of this program: the files it compiled it from, and whether it would build it again.
+//! What this program was compiled from: the files Cargo names, and whether one has changed since.
 
 #[cfg(test)]
 mod tests;
@@ -7,7 +7,7 @@ use std::{
     collections::BTreeSet,
     fs,
     path::{Path, PathBuf},
-    process::{Command, Stdio},
+    time::SystemTime,
 };
 
 /// The files at the workspace's root that every crate's build reads: the manifest, the lock, and the toolchain file naming the compiler.
@@ -65,45 +65,19 @@ fn paths(listed: &str) -> Vec<PathBuf> {
     paths
 }
 
-/// A crate Cargo built again when it was asked for this program, or `None` where what runs is of the sources as they stand: Cargo alone knows when it began to read a crate, so an edit made while the compiler was at work is one only it can tell of.
-pub fn built_again(workspace: &Path) -> Result<Option<String>, String> {
-    let asked = Command::new("cargo")
-        .args([
-            "build",
-            "--message-format",
-            "json-render-diagnostics",
-            "--bin",
-            "prelude",
-        ])
-        // As the steps run it: with every feature in the workspace's one build, and by itself ahead of the compiler as it ships.
-        .args(match env!("CURIOS_PRELUDE_PROFILE") {
-            "release" => &["--release", "--package", "curios-prelude-build"][..],
-            _ => &["--all-features"],
-        })
-        .current_dir(workspace)
-        .stderr(Stdio::inherit())
-        .output()
-        .map_err(|error| format!("run cargo: {error}"))?;
-    if !asked.status.success() {
-        return Err("cargo could not say whether this program is of its sources".to_owned());
+/// The first of `sources` written after `started`, when Cargo was about to be asked for this program, or `None` where Cargo found each as it stands: by the files' times, as Cargo itself decides what it builds again. When Cargo read a file is nowhere this program can ask, so any written since is one it may have read before.
+pub fn changed_since(
+    sources: &[(PathBuf, String)],
+    started: SystemTime,
+) -> Result<Option<&Path>, String> {
+    for (source, _) in sources {
+        let written = fs::metadata(source)
+            .and_then(|metadata| metadata.modified())
+            .map_err(|error| format!("{}: {error}", source.display()))?;
+        if written > started {
+            return Ok(Some(source));
+        }
     }
-    let messages = String::from_utf8(asked.stdout)
-        .map_err(|error| format!("cargo answered no text: {error}"))?;
 
-    rebuilt(&messages)
-}
-
-/// The first crate `messages`, one a line, says was not taken as it stood.
-fn rebuilt(messages: &str) -> Result<Option<String>, String> {
-    messages
-        .lines()
-        .find(|message| message.contains("\"fresh\":false"))
-        .map(|message| {
-            message
-                .split_once("\"package_id\":\"")
-                .and_then(|(_, rest)| rest.split_once('"'))
-                .map(|(package, _)| package.to_owned())
-                .ok_or_else(|| format!("cargo names no package in {message}"))
-        })
-        .transpose()
+    Ok(None)
 }

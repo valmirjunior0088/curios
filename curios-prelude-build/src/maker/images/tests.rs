@@ -23,10 +23,15 @@ fn made(name: &str) -> Temporary {
     root
 }
 
+/// The images of `root`, in a directory of their own beneath it.
+fn images(root: &Path) -> Images<'_> {
+    Images::at(root, root.join("images"))
+}
+
 /// Make the images of `root`, answering whether the walk ran.
 fn make(root: &Path) -> bool {
     let ran = Cell::new(false);
-    Images::at(root, "")
+    images(root)
         .make(
             digested(vec![root.join("maker.rs")]).unwrap(),
             |directory| {
@@ -42,18 +47,18 @@ fn make(root: &Path) -> bool {
 #[test]
 fn images_are_current_until_a_file_on_their_list_changes() {
     let root = made("changed");
-    let images = Images::at(&root, "");
-    let image = images.directory.join("std.rkyv");
-    assert!(images.current());
+    let filed = images(&root);
+    let image = filed.directory.join("std.rkyv");
+    assert!(filed.current());
 
     for file in [&root.join("maker.rs"), &root.join("library.crs"), &image] {
         let held = fs::read(file).unwrap();
         fs::write(file, "otherwise").unwrap();
-        assert!(!images.current(), "{}", file.display());
+        assert!(!filed.current(), "{}", file.display());
         fs::remove_file(file).unwrap();
-        assert!(!images.current(), "{}", file.display());
+        assert!(!filed.current(), "{}", file.display());
         fs::write(file, held).unwrap();
-        assert!(images.current(), "{}", file.display());
+        assert!(filed.current(), "{}", file.display());
     }
 }
 
@@ -64,49 +69,41 @@ fn images_another_maker_made_meanwhile_are_not_made_again() {
     assert!(!make(&root));
 
     fs::write(root.join("library.crs"), "edited").unwrap();
-    assert!(make(&root) && Images::at(&root, "").current());
-}
-
-#[test]
-fn each_set_of_flags_keeps_its_images() {
-    let root = made("flags");
-
-    assert!(!Images::at(&root, "--cfg\u{1f}other").current());
-    assert!(Images::at(&root, "").current());
+    assert!(make(&root) && images(&root).current());
 }
 
 /// The list names a file under the workspace, so images copied into another checkout are current where its files are the same.
 #[test]
 fn images_copied_beside_the_same_files_are_current_there() {
     let (one, other) = (made("copied"), made("into"));
-    let [from, to] = [&one, &other].map(|root| Images::at(root, "").directory);
+    let [from, to] = [&one, &other].map(|root| images(root).directory);
     fs::remove_dir_all(&to).unwrap();
     fs::create_dir_all(&to).unwrap();
-    assert!(!Images::at(&other, "").current());
+    assert!(!images(&other).current());
 
     for file in ["std.rkyv", LIST] {
         fs::copy(from.join(file), to.join(file)).unwrap();
     }
-    assert!(Images::at(&other, "").current());
+    assert!(images(&other).current());
 
     fs::write(other.join("library.crs"), "its own").unwrap();
-    assert!(!Images::at(&other, "").current());
+    assert!(!images(&other).current());
 }
 
 /// A list is whole or it is none: cut short anywhere, down to nothing, it says nothing of what the images were made from.
 #[test]
 fn a_list_cut_short_is_of_nothing() {
     let root = made("damaged");
-    let images = Images::at(&root, "");
-    let list = images.directory.join(LIST);
+    let filed = images(&root);
+    let list = filed.directory.join(LIST);
     let whole = fs::read(&list).unwrap();
-    assert!(images.current());
+    assert!(filed.current());
 
     for length in 0..whole.len() {
         fs::write(&list, &whole[..length]).unwrap();
-        assert!(!images.current(), "its first {length} bytes");
+        assert!(!filed.current(), "its first {length} bytes");
     }
 
     fs::write(&list, "no list\nend\n").unwrap();
-    assert!(!images.current());
+    assert!(!filed.current());
 }

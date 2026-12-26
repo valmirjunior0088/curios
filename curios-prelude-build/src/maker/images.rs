@@ -1,4 +1,4 @@
-//! The prelude's images as the checkout keeps them: under `curios-prelude`'s `.artifacts/`, a directory for each set of flags the maker is compiled with, beside a list of what they were made from.
+//! The prelude's images as they are filed: in the directory the maker is handed, beside a list of what they were made from.
 //!
 //! **The list says whether they are current, and it is the one thing that does.** A line a file, the digest of what it held and its path under the workspace: every file the maker was compiled from, every file of the library it read, and the images themselves. They are current where each still holds what the list says, which is the one question the build script asks too before it hands them on. It is written last and whole, so images half replaced are images of no list, and its last line says that it ends, so one a stopped machine left short, or empty, is no list. Its paths are under the workspace, so a checkout elsewhere holding the same files holds current images once they are copied into it.
 
@@ -37,13 +37,11 @@ pub struct Made {
 }
 
 impl<'a> Images<'a> {
-    /// The images a maker compiled with `flags` makes in the checkout at `workspace`.
-    pub fn at(workspace: &'a Path, flags: &str) -> Self {
+    /// The images in `directory`, made of the sources of the checkout at `workspace`.
+    pub fn at(workspace: &'a Path, directory: PathBuf) -> Self {
         Self {
             workspace,
-            directory: workspace
-                .join("curios-prelude/.artifacts")
-                .join(digest(flags.as_bytes())),
+            directory,
         }
     }
 
@@ -75,7 +73,7 @@ impl<'a> Images<'a> {
 
     /// Have `walk` make the images in the directory it is handed, and list them after `sources`, what the maker was compiled from. Nothing where another maker has made them current meanwhile.
     ///
-    /// The lock is held over the walk alone, never while Cargo is asked anything: a build that holds Cargo's own may be waiting for these images.
+    /// The lock is held over the walk, so of two makers started at once the second takes what the first made, and a build that reads the images waits for them whole.
     pub fn make(
         &self,
         sources: Vec<(PathBuf, String)>,

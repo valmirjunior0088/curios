@@ -8,9 +8,9 @@ description = "The fixed prelude's build: /std as authored, the /sys roster, and
 [lints]
 workspace = true
 
-# The program that makes the images where the ones the checkout keeps are of another state of their sources, by the name the steps and the aliases run it by. Its work is the library's, whose suite holds it: a harness of its own would link the whole front end again for no test.
+# This crate's `main`, which `cargo xtask compiler prelude` runs. Its work is the library's, whose suite holds it: a harness of its own would link the whole front end again for no test.
 [[bin]]
-name = "prelude"
+name = "curios-prelude-build"
 path = "src/main.rs"
 test = false
 
