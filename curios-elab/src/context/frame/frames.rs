@@ -506,6 +506,8 @@ impl<'s> Frames<'s> {
 
     /// Whether the refinements a lookup reads now are the ones `held` registers, as sets: two frames may have recorded the same refinements in different orders. What the solver asks before it commits a spelling reduced where it stands: one that rests on a guard the metavariable's birth lacks is not the metavariable's.
     ///
+    /// **Compared by whole frames, where a view may show a frame in part.** The frame of an equation masked alone ([`Frames::withhold_equation`]) is counted with it, so what is committed there rests on no more than the birth holds. A frame shown up to one of its equations ([`Frames::withhold_from_equation`]) is left out, with the equations of it a lookup still reads. Comparing what a lookup reads would hold a masked view to be the birth's, and what is judged at the birth would then read the equation inside its own settlement.
+    ///
     /// It marks no case read, comparing what the two sides register and answering nothing of either: where they differ, what is judged is judged again at the birth, and an answer that rests on a case is a lookup's, which marks it.
     pub fn reads_the_refinements_of(&self, held: &HeldFrames) -> bool {
         self.read_scope();
