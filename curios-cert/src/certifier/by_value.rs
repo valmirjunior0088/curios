@@ -4,7 +4,7 @@
 //!
 //! **A door keeps the name and the signature it had**, so typing, erasure's [`Reader`](super::Reader), the suites and the crates that call the certifier read the same functions. Where a door and its walk share a name, the walk's entry is the reading's method of that name.
 //!
-//! **A shared trait is implemented on both sides of the doors.** Shared reduction and the shared analyses call back through `Reducer`, `ClosedHost`, `IntrinsicDriver` and `Driver`: for a reading they trust what they are handed, which the walk that called them built from what it was handed; for the certifier they are doors. Which applies is the receiver the shared code was handed.
+//! **`Reducer` is implemented on both sides of the doors, and `Driver` on the certifier's alone.** Shared reduction calls back through `Reducer`, `ClosedHost` and `IntrinsicDriver`: for a reading they trust what they are handed, which the walk that called them built from what it was handed; for the certifier `Reducer` is a door. Which applies is the receiver the shared code was handed. A shared analysis is handed the certifier wherever it starts, inside a reading too ([`ByValue::held_pairs`]), so none runs over a reading: the size order could not, a door having put its solution for each variable an arm's index inversion solved, which a graded call reads as written.
 //!
 //! Why the rule is held this way, and what the peers do, is the crate README's decision, *A `let` is bound for typing and read by value*.
 
@@ -15,13 +15,13 @@ use {
     super::{Again, Certifier, Converted, Error, Settled, Sort, kept_spelling, proof_parts},
     curios_analysis::{
         By, Classification, Driver, Erased, HeldHeads, ReadsProofs, Reducts, Threshold, Thresholds,
-        equation_threshold, reduce_folded, resolved_spelling, unfold_kept_call,
+        equation_threshold, held_pairs, reduce_folded, resolved_spelling, unfold_kept_call,
     },
     curios_common::recurse,
     curios_core::{
         Advance, Applications, Build, ClosedMemo, Cost, Free, Global, Hearing, InductDecl,
-        Intrinsic, Member, Polarity, Probe, RecursionAt, ReduceError, Reducer, StructDecl, Subterm,
-        Term, Universes, Variance,
+        Intrinsic, Level, Member, Polarity, Probe, RecursionAt, ReduceError, Reducer, StructDecl,
+        Subterm, Term, Universes, Variance,
     },
     curios_tracing::profile,
     std::{mem, ops::Deref, rc::Rc},
@@ -613,91 +613,10 @@ impl ByValue<'_, '_> {
     pub(crate) fn end_closed_run(&mut self, outer: Option<ClosedMemo>) {
         self.certifier.memos.end_closed_run(outer);
     }
-}
 
-/// What a shared analysis a reading started may ask of it: the certifier's answers, and reduction that trusts what it is handed.
-impl Driver for ByValue<'_, '_> {
-    fn member(&self, name: &Global, universes: &Universes) -> Option<Member> {
-        self.member_at(name, universes)
-    }
-
-    type Error = Error;
-
-    /// Plain reduction, as the seam asks, over this reading, a call the main loop kept unfolded to the stuck `match` its unfolding is, the form every analysis reads a type in.
-    fn force(&mut self, term: &Term) -> Result<Term, Self::Error> {
-        Ok(self.plainly(|certifier| {
-            let forced = certifier.reduce_forced(term.clone())?;
-            unfold_kept_call(certifier, forced)
-        })?)
-    }
-
-    /// Plain reduction, as [`ByValue::force`] reduces: no reading grades, a call being graded by typing through its own door ([`Certifier::graded_plainly`]).
-    fn force_graded(&mut self, term: &Term) -> Result<Term, Self::Error> {
-        Driver::force(self, term)
-    }
-
-    fn reduce_graded(&mut self, term: &Term, reducts: &mut Reducts) -> Result<Term, Self::Error> {
-        Ok(self.plainly(|certifier| reduce_folded(certifier, reducts, term.clone()))?)
-    }
-
-    fn assumption(&self, name: &Free) -> Option<&Term> {
-        Driver::assumption(&**self, name)
-    }
-
-    fn is_local(&self, name: &Free) -> bool {
-        Driver::is_local(&**self, name)
-    }
-
-    fn fresh(&mut self, hint: Option<&str>) -> Free {
-        Certifier::fresh(self, hint)
-    }
-
-    fn unfold(&self, name: &Free) -> Option<&Term> {
-        Driver::unfold(&**self, name)
-    }
-
-    fn body(&self, name: &Global) -> Option<&Term> {
-        Driver::body(&**self, name)
-    }
-
-    fn induct_decl(&self, name: &Global) -> Option<&InductDecl> {
-        Driver::induct_decl(&**self, name)
-    }
-
-    fn struct_decl(&self, name: &Global) -> Option<&StructDecl> {
-        Driver::struct_decl(&**self, name)
-    }
-
-    fn polarity(&self, name: &Global, index: usize) -> Polarity {
-        Driver::polarity(&**self, name, index)
-    }
-
-    fn judged(&self, name: &Global) -> Result<bool, Self::Error> {
-        Driver::judged(&**self, name)
-    }
-
-    fn variance(&self, name: &Global, index: usize) -> Variance {
-        Driver::variance(&**self, name, index)
-    }
-
-    fn applications(&self, name: &Global) -> Option<Applications> {
-        Driver::applications(&**self, name)
-    }
-
-    fn refined(&self) -> Vec<(Term, Term)> {
-        Driver::refined(&**self)
-    }
-
-    fn universe_floor(&self) -> usize {
-        Driver::universe_floor(&**self)
-    }
-
-    fn held_kept(&self, recursion: &RecursionAt) -> Option<HeldHeads> {
-        Driver::held_kept(&**self, recursion)
-    }
-
-    fn keep_held(&mut self, recursion: RecursionAt, held: HeldHeads) {
-        Driver::keep_held(&mut *self.certifier, recursion, held);
+    /// The level pairs two instances of one member of a recursion are told apart at ([`held_pairs`]), asked of the certifier: a shared analysis reads by a door wherever it started, and one finds a reading's terms unfolded already.
+    pub(crate) fn held_pairs(&mut self, this: &Term, that: &Term) -> Option<Vec<(Level, Level)>> {
+        held_pairs(self.certifier, this, that)
     }
 }
 
@@ -710,7 +629,7 @@ impl ReadsProofs for ByValue<'_, '_> {
     }
 }
 
-/// The certifier's side of the shared-analysis seam, for an analysis typing started: its reduction a door ([`ByValue`]).
+/// The certifier's side of the shared-analysis seam: its reduction a door ([`ByValue`]).
 impl Driver for Certifier<'_> {
     fn member(&self, name: &Global, universes: &Universes) -> Option<Member> {
         self.member_at(name, universes)

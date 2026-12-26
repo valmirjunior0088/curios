@@ -31,8 +31,8 @@ mod tests;
 use {
     super::{ByValue, Certifier, Converted, Error, InductAt, concluded},
     curios_analysis::{
-        By, ClassFound, Classes, Within, case_target_indices, held_pairs, member_named,
-        pinned_instance, reads_as_settled, restuck, unfold_spelling,
+        By, ClassFound, Classes, Within, case_target_indices, member_named, pinned_instance,
+        reads_as_settled, restuck, unfold_spelling,
     },
     curios_common::recurse,
     curios_core::{
@@ -1114,7 +1114,7 @@ fn both_members(certifier: &ByValue, this: &Term, that: &Term) -> bool {
 ///
 /// This is the equation the `Instance` arm applies to its head, reaching one more head kind; a nominal node's levels compare by its family's variance instead (`Certifier::instances_eq`), and a projection keeps every level its group's unfolding holds here. Terms that differ in nothing but levels — [`Term::level_differences`], which counts a ground `Type 0` as a level and walks the pair's graph rather than its tree — denote one term in every instance satisfying the assumed constraints when each differing pair sits at depth zero and is mutually entailed under them. Nothing is erased: `wrap(Type 1)` against `wrap(Type 2)` refuses on the levels, `wrap(Type 0)` against `wrap(Type 1)` on the skeletons. What it does not decide is refused, the safe direction: `Type 0` against a `Type u` the hypotheses force to zero has two skeletons.
 ///
-/// **Only the positions the group's unfolding holds tell two instances apart.** Two instances apart at a position no unfolding of the group holds — the least fixpoint of what its members' unfoldings hold ([`held_pairs`]) — unfold to terms apart only there, again and again, so they are one, and only the pairs at held positions are compared. That fixpoint is read only where a pair is apart under the hypotheses: equal pairs need no reading.
+/// **Only the positions the group's unfolding holds tell two instances apart.** Two instances apart at a position no unfolding of the group holds — the least fixpoint of what its members' unfoldings hold ([`ByValue::held_pairs`]) — unfold to terms apart only there, again and again, so they are one, and only the pairs at held positions are compared. That fixpoint is read only where a pair is apart under the hypotheses: equal pairs need no reading.
 fn rec_instances(certifier: &mut ByValue, this: &Term, that: &Term) -> Option<bool> {
     let (left, right) = (
         member_named(certifier, this)?,
@@ -1137,7 +1137,7 @@ fn rec_instances(certifier: &mut ByValue, this: &Term, that: &Term) -> Option<bo
         return Some(true);
     }
 
-    let held = held_pairs(certifier, this, that)?;
+    let held = certifier.held_pairs(this, that)?;
     Some(
         held.iter()
             .all(|(this_level, that_level)| certifier.level_eq(this_level, that_level)),
