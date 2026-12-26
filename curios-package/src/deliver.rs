@@ -26,7 +26,7 @@ use {
         io::{self, BufRead, BufReader, Read, Write},
         panic,
         path::{Path, PathBuf},
-        process::{self, Command, Output, Stdio},
+        process::{self, Command, ExitStatus, Output, Stdio},
         str, thread,
     },
 };
@@ -297,7 +297,9 @@ fn transport_tree(
         Ok(_) => git.commit("FETCH_HEAD", rev, url)?,
 
         // A server may decline to serve one revision by object name, and the whole history is the fallback rather than the default because it is the thing worth not transferring. Its branches and tags are fetched under their own names, so the revision is resolved against them *by name*, never through `FETCH_HEAD`: a fetch of several refs points it at whichever came first, so reaching for it here would deliver another revision for any pin the shallow fetch could not serve — including one naming a revision that does not exist, which would report a wrong `rev` as a delivery disagreeing with its `hash`.
-        Err(_) => {
+        //
+        // What `git` said of the one revision goes with a refusal after the second fetch: a commit that no branch or tag holds, and that the server declined to hand out by its name, is a revision with no mistake in it.
+        Err(declined) => {
             git.run(&[
                 "fetch",
                 "--quiet",
@@ -306,7 +308,14 @@ fn transport_tree(
                 "+refs/heads/*:refs/heads/*",
                 "+refs/tags/*:refs/tags/*",
             ])?;
-            git.commit(rev, rev, url)?
+            git.commit(rev, rev, url).map_err(|missed| {
+                // The first names the command, which the line said in its place tells whoever wrote the revision.
+                let (_, reasons) = declined.said.into_parts();
+                reasons.into_iter().skip(1).fold(
+                    missed.stating(format_args!("asked for `{rev}` alone first, `git` said")),
+                    Refused::stating,
+                )
+            })?
         }
     };
 
@@ -407,7 +416,7 @@ impl Git {
                     said => missed.stating(said),
                 })
             }
-            _ => Err(failed(spelled, &resolved.stderr)),
+            _ => Err(failed(spelled, resolved.status, &resolved.stderr)),
         }
     }
 
@@ -518,8 +527,8 @@ impl Git {
             hashing
                 .file(&file.path, size, blob)
                 .map_err(|unfed| match unfed {
-                    Unfed::Unread(error) => unread(&error),
-                    Unfed::Misframed => short(file),
+                    Unfed::Unread(error) => Stopped::Refused(unread(&error)),
+                    Unfed::Misframed => Stopped::Short(file),
                 })
         })?;
 
@@ -565,11 +574,11 @@ impl Git {
     }
 
     /// The blob of each of `files`, in their order, handed to `each` as a reader of the size `git` announced for it, beside what `each` answered of the one before: the one place `git cat-file --batch` is spoken, its answers held to what was asked, each the file's blob and read to the size announced. `each` reads what it is handed to its end, so a reader left short is an answer that ended short.
-    fn blobs<A>(
+    fn blobs<'f, A>(
         &self,
-        files: &[Committed],
+        files: &'f [Committed],
         start: A,
-        mut each: impl FnMut(A, &Committed, u64, &mut dyn Read) -> Result<A, Refused>,
+        mut each: impl FnMut(A, &'f Committed, u64, &mut dyn Read) -> Result<A, Stopped<'f>>,
     ) -> Result<A, Refused> {
         let mut child = self
             .command(&["cat-file", "--batch"])
@@ -613,7 +622,7 @@ impl Git {
                 })?;
 
                 let mut blob = (&mut answered).take(size);
-                folded = each(folded, file, size, &mut blob).map_err(Stopped::Refused)?;
+                folded = each(folded, file, size, &mut blob)?;
                 let left = blob.limit();
                 let mut newline = [0; 1];
                 let whole = left == 0
@@ -623,7 +632,7 @@ impl Git {
                         Err(error) => return Err(Stopped::Refused(unread(&error))),
                     };
                 if !whole {
-                    return Err(Stopped::Refused(short(file)));
+                    return Err(Stopped::Short(file));
                 }
             }
 
@@ -647,12 +656,26 @@ impl Git {
 
         match (read, finished.status.success()) {
             (Ok(folded), true) => Ok(folded),
-            (Ok(_) | Err(Stopped::Ended(_)), false) => {
-                Err(failed("cat-file --batch", &finished.stderr))
+            (Ok(_), false) => Err(failed(
+                "cat-file --batch",
+                finished.status,
+                &finished.stderr,
+            )),
+            (Err(Stopped::Ended(file) | Stopped::Short(file)), false) => {
+                Err(
+                    failed("cat-file --batch", finished.status, &finished.stderr)
+                        .stating(format_args!("it was asked for `{}`", file.path)),
+                )
             }
             (Err(Stopped::Ended(file)), true) => {
                 Err(Refused::of("fetch failed").stating(format_args!(
                     "`git cat-file --batch` ended before it answered for `{}`",
+                    file.path
+                )))
+            }
+            (Err(Stopped::Short(file)), true) => {
+                Err(Refused::of("fetch failed").stating(format_args!(
+                    "`git cat-file` ended `{}` short of what it announced",
                     file.path
                 )))
             }
@@ -747,8 +770,16 @@ fn repository_in(files: &[Committed]) -> Option<Vec<&str>> {
 enum Stopped<'f> {
     /// The answers ended before the one for this file began: `git` stopped, and where it failed what it said is the reason.
     Ended(&'f Committed),
+    /// The one for this file ended short of the size announced for it: told as [`Stopped::Ended`] is.
+    Short(&'f Committed),
     /// What was read, or what was made of it, is refused.
     Refused(Refused),
+}
+
+impl From<Refused> for Stopped<'_> {
+    fn from(refused: Refused) -> Self {
+        Self::Refused(refused)
+    }
 }
 
 /// The refusal of a `git cat-file --batch` whose answers could not be read, in the system's words.
@@ -756,14 +787,6 @@ fn unread(error: &io::Error) -> Refused {
     Refused::of("fetch failed")
         .stating("what `git cat-file --batch` answered could not be read")
         .stating(OsError(error))
-}
-
-/// The refusal of a blob `git cat-file --batch` ended short of the size it announced for `file`.
-fn short(file: &Committed) -> Refused {
-    Refused::of("fetch failed").stating(format_args!(
-        "`git cat-file` ended `{}` short of what it announced",
-        file.path
-    ))
 }
 
 /// The repository a delivery fetches into, beside the tree it writes.
@@ -789,7 +812,7 @@ fn output(command: &mut Command, spelled: &str) -> Result<Vec<u8>, Refused> {
 
     match output.status.success() {
         true => Ok(output.stdout),
-        false => Err(failed(spelled, &output.stderr)),
+        false => Err(failed(spelled, output.status, &output.stderr)),
     }
 }
 
@@ -810,11 +833,14 @@ fn not_run(spelled: &str, error: &io::Error) -> Refused {
         .stating("a delivery asks the `git` on this machine for a package's tree")
 }
 
-/// The refusal of a `git` that ran and failed, in its own words.
-fn failed(spelled: &str, stderr: &[u8]) -> Refused {
-    Refused::of("fetch failed")
-        .stating(format_args!("`git {spelled}` failed"))
-        .stating(String::from_utf8_lossy(stderr).trim())
+/// The refusal of a `git` that ran and failed, in its own words, or by how it ended where it left none, as one that was killed does.
+fn failed(spelled: &str, status: ExitStatus, stderr: &[u8]) -> Refused {
+    let refused = Refused::of("fetch failed").stating(format_args!("`git {spelled}` failed"));
+
+    match String::from_utf8_lossy(stderr).trim() {
+        "" => refused.stating(status),
+        said => refused.stating(said),
+    }
 }
 
 /// What a module's delivery turned out to be, for whoever pins it to read before believing the pin derived from it.

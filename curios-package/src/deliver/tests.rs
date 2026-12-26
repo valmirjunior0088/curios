@@ -46,38 +46,39 @@ fn a_path_met_twice_is_refused_as_the_trees() {
     }
 }
 
-/// Three answers of one question, the third asked once the repository is taken away: a name that is there, one that is not, and a `git` that could not look, which is told as itself and never as a name to correct.
-#[test]
-fn a_git_that_fails_is_no_revision_that_names_nothing() {
-    let staging = Temporary::new("deliver", "git-that-fails");
-    fs::create_dir_all(&*staging).expect("the staging's directory is made");
-    let git = Git::in_(&staging).expect("`git` runs");
+/// The repository a delivery fetches into, made in `staging`, and a tree's one commit in it on no branch and under no tag: its hash, asked of a repository that is its own remote.
+fn unnamed_commit(staging: &Path) -> (Git, String) {
+    fs::create_dir_all(staging).expect("the staging's directory is made");
+    let git = Git::in_(staging).expect("`git` runs");
     git.run(&["init", "--quiet", "--bare"])
         .expect("a repository is made");
-    let line = |printed: Vec<u8>| {
-        String::from_utf8(printed)
+    fs::write(staging.join("empty"), "").expect("the tree's listing is written");
+    let line = |arguments: &[&str]| {
+        String::from_utf8(git.run(arguments).expect("the object is filed"))
             .expect("a hash is text")
             .trim()
             .to_string()
     };
-    fs::write(staging.join("empty"), "").expect("the tree's listing is written");
-    let tree = line(
-        git.run(&["hash-object", "-w", "-t", "tree", "empty"])
-            .expect("the tree is filed"),
-    );
-    let made = line(
-        git.run(&[
-            "-c",
-            "user.name=author",
-            "-c",
-            "user.email=author@example.com",
-            "commit-tree",
-            "-m",
-            "one",
-            &tree,
-        ])
-        .expect("the commit is filed"),
-    );
+    let tree = line(&["hash-object", "-w", "-t", "tree", "empty"]);
+    let commit = line(&[
+        "-c",
+        "user.name=author",
+        "-c",
+        "user.email=author@example.com",
+        "commit-tree",
+        "-m",
+        "one",
+        &tree,
+    ]);
+
+    (git, commit)
+}
+
+/// Three answers of one question, the third asked once the repository is taken away: a name that is there, one that is not, and a `git` that could not look, which is told as itself and never as a name to correct.
+#[test]
+fn a_git_that_fails_is_no_revision_that_names_nothing() {
+    let staging = Temporary::new("deliver", "git-that-fails");
+    let (git, made) = unnamed_commit(&staging);
     git.run(&["update-ref", "refs/tags/v1", &made])
         .expect("the tag is written");
     let asked = |name: &str| {
@@ -100,4 +101,107 @@ fn a_git_that_fails_is_no_revision_that_names_nothing() {
             && !failed.contains("names no commit"),
         "{failed}"
     );
+}
+
+/// A commit no branch or tag holds is no wrong revision, and what kept it back is the server's to say: over `git`'s first protocol a server hands out only what it names, and its refusal, which names the commit, is told beneath the miss. Over the second it hands the same commit out.
+#[test]
+fn a_commit_the_server_keeps_back_is_told_with_why() {
+    let remote = Temporary::new("deliver", "unnamed-remote");
+    let (served, commit) = unnamed_commit(&remote);
+    let named = served
+        .run(&[
+            "-c",
+            "user.name=author",
+            "-c",
+            "user.email=author@example.com",
+            "commit-tree",
+            "-m",
+            "another",
+            &format!("{commit}^{{tree}}"),
+        ])
+        .expect("the commit a branch holds is filed");
+    let named = String::from_utf8(named).expect("a hash is text");
+    served
+        .run(&["update-ref", "refs/heads/main", named.trim()])
+        .expect("the branch is made");
+    let url = format!("file://{}", remote.join(REPOSITORY).display());
+    let asked = |protocol: &str| {
+        let staging = Temporary::new("deliver", &format!("unnamed-{protocol}"));
+        fs::create_dir_all(&*staging).expect("the staging's directory is made");
+        let git = Git::in_(&staging).expect("`git` runs");
+        git.run(&["init", "--quiet", "--bare"])
+            .expect("a repository is made");
+        git.run(&["config", "protocol.version", protocol])
+            .expect("the protocol is written");
+
+        transport_tree(&staging, &url, &commit, || ())
+            .map(|transported| transported.files.len())
+            .map_err(|refused| refused.said.into_parts().1)
+    };
+
+    assert_eq!(asked("2"), Ok(0));
+    let reasons = asked("0").expect_err("the server keeps the commit back");
+    let [missed, asked, said] = &reasons[..] else {
+        panic!("the miss, what was asked first, and the answer: {reasons:?}");
+    };
+    assert!(missed.contains("names no commit fetched"), "{missed}");
+    assert!(asked.contains("alone first"), "{asked}");
+    assert!(said.contains(&commit), "{said}");
+}
+
+/// Where `git` fails in the middle of a file, its own words are the reason, and not that the file came out short. The same file read before its object is damaged is hashed whole.
+#[test]
+fn a_file_git_cannot_finish_is_told_in_its_words() {
+    let staging = Temporary::new("deliver", "cut-short");
+    let (git, _) = unnamed_commit(&staging);
+    let text = (0..20_000_u32)
+        .map(|at| at.wrapping_mul(2_654_435_761).to_string())
+        .collect::<String>();
+    fs::write(staging.join("long"), text).expect("the file's text is written");
+    let filed = git
+        .run(&["hash-object", "-w", "long"])
+        .expect("the file is filed");
+    let blob = String::from_utf8(filed)
+        .expect("a hash is text")
+        .trim()
+        .to_string();
+    let object = staging
+        .join(REPOSITORY)
+        .join("objects")
+        .join(&blob[..2])
+        .join(&blob[2..]);
+    let files = [Committed {
+        path: "long.crs".to_string(),
+        blob,
+    }];
+
+    git.hashed(&files).expect("the file is read whole");
+
+    let held = fs::read(&object).expect("the object is read");
+    fs::remove_file(&object).expect("the object is taken away");
+    fs::write(&object, &held[..held.len() / 2]).expect("half of it is written back");
+    let (_, reasons) = git
+        .hashed(&files)
+        .map(|_| ())
+        .expect_err("half an object is no file")
+        .said
+        .into_parts();
+    let [failed, said, file] = &reasons[..] else {
+        panic!("what failed, its words, and the file: {reasons:?}");
+    };
+    assert!(failed.contains("`git cat-file --batch` failed"), "{failed}");
+    assert!(said.contains(&files[0].blob), "{said}");
+    assert!(file.contains("`long.crs`"), "{file}");
+}
+
+/// A `git` that was killed leaves no words, and how it ended is told in their place.
+#[test]
+fn a_git_that_ends_without_a_word_is_told_by_how_it_ended() {
+    let (_, reasons) = output(Command::new("sh").args(["-c", "kill -KILL $$"]), "fetch")
+        .expect_err("it was killed")
+        .said
+        .into_parts();
+
+    assert_eq!(reasons.len(), 2, "{reasons:?}");
+    assert!(reasons[1].contains("signal: 9"), "{reasons:?}");
 }
