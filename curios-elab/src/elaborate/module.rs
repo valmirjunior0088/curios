@@ -28,18 +28,18 @@ use {
         premise_answering, record_definition_totalities, record_superclasses, record_variances,
         reduce_with, register_witness, report_goals, result_sort_only_metas, sort_family_levels,
         state_proof_binders, stuck_on_goal, superclass_targets, test_program_tail,
-        validate_entry_universes, validate_universes, zonk, zonk_arity, zonk_entry, zonk_published,
-        zonk_solved_term_metas,
+        validate_entry_universes, validate_universes, zonk_arity, zonk_entry, zonk_published,
+        zonk_solved_term_metas, zonk_sort,
     },
     curios_analysis::{definition_applications, group_applications, group_totality},
     curios_common::{Candidates, Mount, Plicity, Qualifier, grown, recurse},
     curios_core::{
         Advance, Apply, Argument, Bound, Build, Constructors, Declarations, Definition,
         DefinitionKind, Definitions, Entry, Entrypoint, Foreign, Free, Func, FuncType, Global,
-        InductDecl, InductParam, Item, Items, Level, Made, MetavarId, MetavarOrigin, Names,
-        Nominal, Nominals, Order, Places, Probe, Quality, RecItem, Revised, Sort, StructDecl,
-        Subterm, Telescope, Term, Totality, UniverseConstraintOrigin, UniverseContext, Universes,
-        Visit, stamp_declaration_instance,
+        GroundSort, InductDecl, InductParam, Item, Items, Level, Made, MetavarId, MetavarOrigin,
+        Names, Nominal, Nominals, Order, Places, Probe, RecItem, Revised, StructDecl, Subterm,
+        Telescope, Term, Totality, UniverseConstraintOrigin, UniverseContext, Universes, Visit,
+        stamp_declaration_instance,
     },
     curios_surface::{Lowered, Minted, Node, Transient},
     curios_tracing::{profile, sample},
@@ -54,17 +54,9 @@ fn size_domains(
     domains: &[(Plicity, Free, Term)],
     levels: &[Level],
     uniform_count: usize,
-    result_sort: &Term,
+    result_sort: &GroundSort,
 ) -> Result<(), Error> {
-    let Subterm::Sort(Sort {
-        quality: _,
-        level: result_level,
-    }) = &**result_sort
-    else {
-        // A header writes a sort and nothing else, and its former's type ends in that sort, so a term here is a defect of whoever built the type.
-        unreachable!("a former's type ends in the sort its declaration writes");
-    };
-    let result_level = result_level.clone();
+    let result_level = result_sort.level();
 
     for (position, ((_, _, domain), level)) in domains.iter().zip(levels).enumerate() {
         let upper = match position < uniform_count {
@@ -84,6 +76,16 @@ fn size_domains(
     }
 
     Ok(())
+}
+
+/// The sort `end`, what a former's type states past its binders, is.
+fn landing(end: &Term) -> GroundSort {
+    match &**end {
+        Subterm::Sort(sort) => GroundSort::of(sort),
+        _ => None,
+    }
+    // A header writes `Type` or `Prop` and nothing else, and its former's type ends in what it writes, so anything else here is a defect of whoever built the type.
+    .unwrap_or_else(|| unreachable!("a former's type ends in the sort its declaration writes"))
 }
 
 /// A telescope's members as a walk opened them: each under its mark, at the binder minted for it.
@@ -233,7 +235,7 @@ fn elaborate_family(
                 let (targets, ()) = check_args_against(context, indices, &targets)?;
                 // The constructed type is settled as every type the declaration writes is: the member at those parameters and targets, which is the family's node once the item is whole.
                 let constructed = applied(&member, arity.marks(), params, targets.clone());
-                context.record_checked(&constructed, &result_sort);
+                context.record_checked(&constructed, &result_sort.clone().term());
 
                 Ok::<_, Error>((entries, levels, targets))
             })?;
@@ -284,7 +286,7 @@ fn family_arity(
     context: &mut Context,
     type_: &Term,
     lowered: &InductDecl<Lowered>,
-) -> (Telescope<Telescope<()>>, Term) {
+) -> (Telescope<Telescope<()>>, GroundSort) {
     let owned = |labels: Vec<&str>| {
         labels
             .iter()
@@ -306,7 +308,7 @@ fn family_arity(
     )
     .relabel(&param_refs);
 
-    (arity, result_sort)
+    (arity, landing(&result_sort))
 }
 
 /// A record's entry as it elaborates, the analogue of [`elaborate_family`] over the field telescope its parameters end in, so the field types `erase` and later construction sites consult are saturated (implicit insertion) and reduce correctly. Its parameters and its sort are its former's type `type_` as [`check_former_type`] elaborated it, opened in step with the telescope `lowered` spells them in and never checked again: elaborating them a second time would file a second set of universe instances beside the ones already in play. Its fields are checked under them, a field's type naming the item's members by their locals ([`Context::within_group`]).
@@ -335,20 +337,14 @@ fn elaborate_record(
             // Under their declared marks, so a `use` parameter is in the witness scope of the fields, as it is in the former's own function type, and a concept's superclass edge in that of the fields below it.
             let (params, result_sort, inner) =
                 opened_in_step(context, type_, &lowered.arity, count);
+            let result_sort = landing(&result_sort);
             for (mark, binder, domain) in &params {
                 context.enter(binder, domain, *mark);
             }
             let (fields, field_levels, ()) = check_telescope_entries(context, inner)?;
 
             // Soundness of a `Prop`-sorted struct: a `Prop` is governed by proof irrelevance, yet projection is an *unguarded* eliminator — it reads a field out of a value the theory believes is interchangeable with any other. That is consistent only when every field is a proof, so that every projection lands in a `Prop`, the side irrelevance governs; it is checked here at declaration time rather than per projection, so `elaborate_proj` needs no guard.
-            let declared_prop = matches!(
-                &*reduce_with(context, &result_sort)?,
-                Subterm::Sort(Sort {
-                    quality: Quality::Prop,
-                    level: _
-                })
-            );
-            if declared_prop {
+            if result_sort.is_prop() {
                 let keyword = match context.concept(name).is_some() {
                     true => RecordKeyword::Concept,
                     false => RecordKeyword::Struct,
@@ -821,7 +817,7 @@ fn elaborate_module_nominal(
     for name in &names {
         if let Some(family) = context.induct_decl(name).cloned() {
             let arity = entered.stamped(context, family.arity())?;
-            let result_sort = entered.stamped(context, family.result_sort())?;
+            let result_sort = zonk_sort(context, family.result_sort())?;
             let stored = family
                 .with_arity(arity)
                 .with_result_sort(result_sort)
@@ -833,7 +829,7 @@ fn elaborate_module_nominal(
         }
         if let Some(record) = context.struct_decl(name).cloned() {
             let arity = entered.stamped(context, &record.arity)?;
-            let result_sort = entered.stamped(context, &record.result_sort)?;
+            let result_sort = zonk_sort(context, &record.result_sort)?;
             context.update_struct(
                 name,
                 StructDecl {
@@ -938,7 +934,7 @@ fn materialized(
         .map(|entry| {
             let zonked = |context: &mut Context, record: StructDecl| {
                 let arity = zonk_arity(context, &record.arity)?;
-                let result_sort = zonk(context, &record.result_sort)?;
+                let result_sort = zonk_sort(context, &record.result_sort)?;
                 Ok::<_, Error>(StructDecl {
                     arity,
                     result_sort,
@@ -948,15 +944,9 @@ fn materialized(
             Ok(match entry {
                 Nominal::Inductive(family) => {
                     let arity = zonk_solved_term_metas(context, family.arity());
-                    let result_sort = zonk_solved_term_metas(context, family.result_sort());
-                    Nominal::Inductive(
-                        family
-                            .with_arity(arity)
-                            .with_result_sort(result_sort)
-                            .with_cases(|case| {
-                                case.rewritten(|payload| zonk_solved_term_metas(context, payload))
-                            }),
-                    )
+                    Nominal::Inductive(family.with_arity(arity).with_cases(|case| {
+                        case.rewritten(|payload| zonk_solved_term_metas(context, payload))
+                    }))
                 }
                 Nominal::Struct(record) => Nominal::Struct(zonked(context, record)?),
                 Nominal::Concept { concept, record } => Nominal::Concept {

@@ -20,11 +20,11 @@ mod test_support;
 mod walk_tests;
 
 use {
-    super::{Certifier, Counted, Error, Sort, carries_information, check, infer_type, witness},
+    super::{Certifier, Counted, Error, carries_information, check, infer_type, sort_of, witness},
     curios_analysis::{blocker, group_totality, yields_a_sort_where},
     curios_core::{
-        Bound, Build, DefinitionKind, Entry, Foreign, Free, Global, InductDecl, Level, Probe,
-        Quality, RecGroup, Recursion, RecursionAt, StructDecl, Subterm, Telescope, Term,
+        Bound, Build, DefinitionKind, Entry, Foreign, Free, Global, GroundSort, InductDecl, Level,
+        Probe, Quality, RecGroup, Recursion, RecursionAt, StructDecl, Subterm, Telescope, Term,
         UniverseContext, Universes, instantiate_qualities,
     },
     curios_tracing::profile,
@@ -126,7 +126,7 @@ fn stating(
         proof &= infer_type(certifier, &type_)?.is_prop();
         check(certifier, &body, &type_)?;
         if sorted {
-            reached.push(Sort::of(certifier, &body).probed()?.map(Sort::core));
+            reached.push(sort_of(certifier, &body).probed()?.map(GroundSort::sort));
         }
 
         Ok(())
@@ -387,13 +387,12 @@ pub fn check_rec_group(
 
 /// What a well-formed `induct` registry entry asserts — the whole statement, under the declaration's own universe hypotheses.
 ///
-/// A registry entry is not an ordinary term. The typing rules consult it as an *oracle*: `Sort::of` reads `result_sort` and that decides irrelevance, `infer` on a `Variant` reads a constructor's signature, and the arm rule and index inversion read its targets. So the entry is a premise of judgments rather than an object of one, and what it asserts has to be written down somewhere. This is that place.
+/// A registry entry is not an ordinary term. The typing rules consult it as an *oracle*: `sort_of` reads `result_sort` and that decides irrelevance, `infer` on a `Variant` reads a constructor's signature, and the arm rule and index inversion read its targets. So the entry is a premise of judgments rather than an object of one, and what it asserts has to be written down somewhere. This is that place.
 ///
 /// # The clauses
 ///
 /// 1. Its universe context is closed and satisfiable — `universe_verdict`, run before anything is assumed.
 /// 2. It carries no elaboration residue: no `Metavar` node, no level holding an unsolved universe metavariable — `induct_residue`.
-/// 3. Its `result_sort` is a *literal* sort — `check_declared_sort`. See the note below on why literal, and not merely something that reduces to one.
 /// 4. Every domain of its arity is a type — `check_arity`, which reaches the parameters as well as the indices, and so covers a family with no constructors at all.
 /// 6. Every constructor domain is well-sorted and sits at or below the family's declared level, with one rung of slack for the parameters — `check_signature`. This is the clause that keeps an inductive from containing the universe it lives in.
 /// 7. Every constructor states as many index targets as the family declares indices — `check_case_counts`.
@@ -403,7 +402,7 @@ pub fn check_rec_group(
 ///
 /// # What is unspellable rather than checked
 ///
-/// The agreements here need no clause because they cannot be violated. The indices are the terminal of the parameter telescope, so "the index telescope leads with the parameters" cannot fail. A family's cases are under distinct tags, which its sequence of cases holds where it is made ([`Constructors`](curios_core::Constructors)), so a repeated tag, which would hide the case behind it from every reader, cannot be written. And a constructor's signature terminates in its index targets alone, so a terminal naming another family, or standing at parameters other than the declaration's own, cannot be written. And a constructor's marks are its signature's entries' own, so a signature a mark short of its binders cannot be written. A variance vector's length needs no clause either: a position it does not reach reads invariant, which is equality, and an entry past the declaration's parameter count has no recomputed counterpart, so the reconciliation denies it if it claims irrelevance and nothing reads it if it does not.
+/// The agreements here need no clause because they cannot be violated. The indices are the terminal of the parameter telescope, so "the index telescope leads with the parameters" cannot fail. The sort a family is declared into is `Type` or `Prop` and nothing else ([`GroundSort`]), so neither a term that comes to one nor a sort left to its caller can stand there, and the readers that tell a proof from data read one answer. A family's cases are under distinct tags, which its sequence of cases holds where it is made ([`Constructors`](curios_core::Constructors)), so a repeated tag, which would hide the case behind it from every reader, cannot be written. And a constructor's signature terminates in its index targets alone, so a terminal naming another family, or standing at parameters other than the declaration's own, cannot be written. And a constructor's marks are its signature's entries' own, so a signature a mark short of its binders cannot be written. A variance vector's length needs no clause either: a position it does not reach reads invariant, which is equality, and an entry past the declaration's parameter count has no recomputed counterpart, so the reconciliation denies it if it claims irrelevance and nothing reads it if it does not.
 ///
 /// # How a case is closed without repeating its parameters
 ///
@@ -411,13 +410,13 @@ pub fn check_rec_group(
 ///
 /// # A declaration that leaves a sort to its caller
 ///
-/// Clause 3 is read off the entry as it is stated, so the family's own sort is one sort whatever a use states: the readers that take it literally read the entry, and an entry at an assignment would hand them a literal the entry does not hold. Every clause that types a telescope is judged at every assignment of the declaration's open sorts ([`at_every_sort`]), the entry read at each ([`InductDecl::at_qualities`](curios_core::InductDecl::at_qualities)).
+/// The family's own sort is one sort whatever a use states, its quality being none a declaration can leave open. Every clause that types a telescope is judged at every assignment of the declaration's open sorts ([`at_every_sort`]), the entry read at each ([`InductDecl::at_qualities`](curios_core::InductDecl::at_qualities)).
 ///
 /// Call once the item's own entries are declared: a signature may name its own family, and any declaration stored before it.
 pub fn check_induct_decl(certifier: &mut Certifier, declaration: &InductDecl) -> Result<(), Error> {
     profile!("check_induct_decl");
     check_case_counts(declaration)?;
-    let sort = check_declared_sort(declaration.result_sort())?;
+    let sort = declaration.result_sort();
 
     at_every_sort(
         certifier,
@@ -449,20 +448,6 @@ pub fn check_induct_decl(certifier: &mut Certifier, declaration: &InductDecl) ->
             Ok(())
         },
     )
-}
-
-/// The declared result sort, which is a *literal* sort and not a term that reduces to one: read here once, and handed to the clauses that ask what it is.
-///
-/// The typing rules reduce this field before reading it, `Sort::of` through `as_sort`, and exactly one reader does not: the `Prop`-valued index guard in [`invert_indices`](curios_analysis::invert_indices) matches `Subterm::Sort(curios_core::Sort { quality: Quality::Prop, level: _ })` on the nose. So a `result_sort` that unfolds to `Prop` would make the family a proposition to every reader but that one, which is the reader whose silence is unsound: inversion would tell a proposition's constructors apart, and the arm it excused as impossible would be reachable. Requiring the field to be literal is what makes that syntactic match correct rather than lucky; teaching each reader to reduce would instead leave the next syntactic reader to rediscover the same hole.
-///
-/// Nothing legitimate is refused: the surface grammar admits only the keywords `Type` and `Prop` after a declaration's `:`, so an entry the elaborator builds satisfies this by construction.
-fn check_declared_sort(result_sort: &Term) -> Result<Sort, Error> {
-    // A node only elaboration builds is elaboration's before it is anything else, as inference refuses it.
-    if let Subterm::Metavar(_) = &**result_sort {
-        return Err(Error::NotCore(result_sort.clone()));
-    }
-
-    Sort::written(result_sort)
 }
 
 /// Every domain of the declaration's arity is a type: its parameters, and the index telescope they terminate in.
@@ -552,14 +537,14 @@ fn check_constructed(
     Ok(())
 }
 
-/// What a well-formed `struct` registry entry asserts: its universe context (clause 1), its absence of residue (clause 2), that its `result_sort` is a literal sort (clause 3), the size condition over its field telescope (clause 6), and that a `Prop`-sorted structure carries only proofs — see `check_non_informative`. Positivity and variance are decided over the whole set as they are for an `induct`, a field read as a payload is.
+/// What a well-formed `struct` registry entry asserts: its universe context (clause 1), its absence of residue (clause 2), the size condition over its field telescope (clause 6), and that a `Prop`-sorted structure carries only proofs — see `check_non_informative`. Positivity and variance are decided over the whole set as they are for an `induct`, a field read as a payload is.
 ///
 /// A `struct` has no constructors and no index targets, so clauses 5, 7 and 8 have nothing to range over, and its fields are the terminal of its own `arity`, under its parameters by construction as a case's payload is.
 ///
 /// One that leaves a sort to its caller is read as [`check_induct_decl`] reads an `induct`'s: its own sort off the entry as stated, and its telescopes at every assignment.
 pub fn check_struct_decl(certifier: &mut Certifier, declaration: &StructDecl) -> Result<(), Error> {
     profile!("check_struct_decl");
-    let sort = check_declared_sort(&declaration.result_sort)?;
+    let sort = &declaration.result_sort;
 
     at_every_sort(
         certifier,
@@ -616,7 +601,7 @@ fn check_non_informative(certifier: &mut Certifier, declaration: &StructDecl) ->
 ///
 /// A `Prop`-sorted result bounds its telescope as a `Type`-sorted one does, and a `Prop`-sorted domain counts at its own level, whichever sort the result is. The size order reads an application of a payload as a child of its constructor, which holds only of a payload that cannot be applied at the family holding it: a payload quantifying over the sort its family sits in can, and hands back the value it was given.
 ///
-/// **Typing the domain is a separate clause from sizing it.** Nothing else covers the domains: `check_arity` reaches an `induct`'s parameters and indices but not its constructor telescopes, a `struct` has no `check_arity`, and `check_non_informative` only *classifies* each field with `Sort::of`, so a field type that lies about its own sort would stand unexamined; see `recheck::proposition_tests::a_proposition_may_not_carry_a_computed_relevant_field`.
+/// **Typing the domain is a separate clause from sizing it.** Nothing else covers the domains: `check_arity` reaches an `induct`'s parameters and indices but not its constructor telescopes, a `struct` has no `check_arity`, and `check_non_informative` only *classifies* each field with `sort_of`, so a field type that lies about its own sort would stand unexamined; see `recheck::proposition_tests::a_proposition_may_not_carry_a_computed_relevant_field`.
 fn check_signature<B: Bound + Clone>(
     certifier: &mut Certifier,
     telescope: &Telescope<B>,
@@ -631,7 +616,8 @@ fn check_signature<B: Bound + Clone>(
         let mut cursor = telescope.cursor();
 
         while let Some(Entry { domain, .. }) = cursor.entry() {
-            let (Sort::Type(level) | Sort::Prop(level)) = infer_type(certifier, &domain)?;
+            let (GroundSort::Type(level) | GroundSort::Prop(level)) =
+                infer_type(certifier, &domain)?;
             let upper = match entries.len() < uniform {
                 true => &raised,
                 false => bound,

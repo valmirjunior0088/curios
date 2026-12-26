@@ -37,8 +37,8 @@ use {
     curios_common::{Keyed, recurse},
     curios_core::{
         Advance, Atom, Bound, Build, Carrier, Cases, Enter, Entry, Free, FuncType, Global,
-        InductDecl, InductType, Intrinsic, Match, Member, Mention, Polarity, Quality, RecursionAt,
-        Sort, StructDecl, StructType, Subterm, Telescope, Term, TupleType,
+        InductDecl, InductType, Intrinsic, Match, Member, Mention, Polarity, RecursionAt,
+        StructDecl, StructType, Subterm, Telescope, Term, TupleType,
     },
     curios_tracing::profile,
     std::{
@@ -388,14 +388,7 @@ impl<D: Driver> Holding<'_, '_, D> {
             .clone();
         let params = binders(self.driver, &declaration.arity);
         let arguments = params.iter().map(Term::free_var).collect::<Vec<_>>();
-        // Read on the nose, as a structure's sort after its `:` is written: `Type` or `Prop`, never one left to a caller.
-        let relevant = !matches!(
-            &*declaration.result_sort,
-            Subterm::Sort(Sort {
-                quality: Quality::Prop,
-                level: _
-            })
-        );
+        let relevant = !declaration.result_sort.is_prop();
         let fields = labelled(self.driver, &declaration.fields_at(&arguments));
 
         let opened = Rc::new(OpenedStructure {

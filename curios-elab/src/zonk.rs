@@ -11,10 +11,10 @@ use {
     curios_common::recurse,
     curios_core::{
         Apply, Argument, Bound, Build, Carrier, Cases, ConceptDecl, Definition, Definitions,
-        Entrypoint, Foreign, Free, Func, FuncType, Global, InductDecl, InductType, Instance,
-        Intrinsic, Item, Let, LetBinding, Match, Metavar, MetavarId, MetavarOrigin, MetavarSpine,
-        NodeMemo, Nominal, Nominals, Proj, Sort, Struct, StructDecl, StructType, Subterm,
-        Telescope, Term, Tuple, TupleType, Universes, Variant, Visit,
+        Entrypoint, Foreign, Free, Func, FuncType, Global, GroundSort, InductDecl, InductType,
+        Instance, Intrinsic, Item, Let, LetBinding, Match, Metavar, MetavarId, MetavarOrigin,
+        MetavarSpine, NodeMemo, Nominal, Nominals, Proj, Sort, Struct, StructDecl, StructType,
+        Subterm, Telescope, Term, Tuple, TupleType, Universes, Variant, Visit,
     },
     curios_surface::{Lowered, Node},
     std::{
@@ -30,6 +30,16 @@ use {
 /// Substitution replaces a metavariable node by its solution. A solution is spelled with the birth telescope's names and is *not* in general a closed term; the occurrence's spine (its delayed substitution) records what each birth binder corresponds to at the splice site, so `zonk_term` resolves by rewriting the solution through it. Every solved occurrence carries its spine — `elaborate_apply` opens telescopes with rebuilt arguments, so no bare copy of a birthed hole survives to be spliced.
 pub fn zonk(context: &Context, term: &Term) -> Result<Term, Error> {
     Zonk::new(context).zonk_term(term)
+}
+
+/// `sort` at what its level is settled to.
+pub fn zonk_sort(context: &Context, sort: &GroundSort) -> Result<GroundSort, Error> {
+    let level = context
+        .universes()
+        .zonk(sort.level())
+        .map_err(Error::from)?;
+
+    Ok(sort.at_level(level))
 }
 
 /// One strict zonk: the context it reads, and every node it has zonked.
@@ -70,7 +80,7 @@ impl<'a> Zonk<'a> {
 
     fn zonk_induct_decl(&self, induct_decl: &InductDecl) -> Result<InductDecl, Error> {
         let arity = self.zonk_arity_within(induct_decl.arity())?;
-        let result_sort = self.zonk_term(induct_decl.result_sort())?;
+        let result_sort = zonk_sort(self, induct_decl.result_sort())?;
 
         induct_decl
             .clone()
@@ -87,7 +97,7 @@ impl<'a> Zonk<'a> {
         Ok(StructDecl {
             universe_context: struct_decl.universe_context.clone(),
             arity: self.zonk_arity_within(&struct_decl.arity)?,
-            result_sort: self.zonk_term(&struct_decl.result_sort)?,
+            result_sort: zonk_sort(self, &struct_decl.result_sort)?,
             rep_public: struct_decl.rep_public,
             polarities: struct_decl.polarities.clone(),
             variances: struct_decl.variances.clone(),
@@ -931,11 +941,9 @@ pub fn goals_met(
         for (_, param) in induct_decl.constructors() {
             scan(param.payload(), &goals, &seen_goals, &referenced);
         }
-        scan(induct_decl.result_sort(), &goals, &seen_goals, &referenced);
     }
     for struct_decl in definitions.struct_decls().values() {
         scan(&struct_decl.arity, &goals, &seen_goals, &referenced);
-        scan(&struct_decl.result_sort, &goals, &seen_goals, &referenced);
     }
 
     let mut scanned = BTreeSet::new();

@@ -155,34 +155,11 @@ let /read: (V: ${variable}, h: #{node = InductType} /Fixed()(V)) -> {} =
         #{goal = {}, cases = {family = /Fixed}} match h | mk() => (let y: V = #{level = 2} Type; ()) end;
 "#;
 
-/// A declared result sort that merely *reduces* to `Prop` silences the index guard that reads it syntactically.
+/// A proposition's two constructors are one value, and no arm is excused by telling them apart.
 ///
-/// `Sort::of` decides irrelevance by reducing `result_sort`. Index inversion does not: its `Prop`-valued guard — the rule that stops a proposition's constructors from being told apart, because irrelevance says they are the same value — matches `Subterm::Sort(curios_core::Sort { quality: Quality::Prop, level: _ })` on the nose. A family declared at `((s : Type 0) => s)(Prop)` is therefore a proposition to every consumer except the one whose silence is unsound.
-///
-/// The consequence below is the vacuous-elimination route. `Two` is that family, with constructors `a` and `b`; `Held(t : Two)` has one constructor targeting `Two/a()`. Irrelevance makes `Two/a()` and `Two/b()` convertible, so `Held/mk()` inhabits `Held(Two/b())` — and then eliminating that value with *no arms at all* is accepted, because inversion clashes `Two/b()` against `Two/a()` and reports the only constructor impossible. The goal is `False`.
-///
-/// Without the literal-sort clause the walk would certify `let forged : False` from a value that exists. No `.crs` file can spell the sort — the surface grammar admits only the literal keywords `Type` and `Prop` after a declaration's `:` — and the elaborator builds no such entry, so only a fixture reaches it.
+/// `Two` is declared into `Prop` with constructors `a` and `b`, and `Held(t : Two)` has one constructor, targeting `Two/a()`. Irrelevance makes `Two/a()` and `Two/b()` convertible, so `Held/mk()` inhabits `Held(Two/b())`, and eliminating that value with *no arms at all* would be accepted if inversion clashed `Two/b()` against `Two/a()` and reported the only constructor impossible. The goal is `False`. Inversion reads the sort `Two` is declared into, as conversion does, and a declaration holds that as a sort and no term that comes to one, so the two agree on what is a proposition.
 ///
 /// The control is the same module with `Two` at `Type 0`, where the clash is genuine and the empty elimination must stay accepted — general vacuous elimination is how an indexed family rules its impossible cases out, and refusing it is how this hole would be shut with a brick.
-#[test]
-fn a_result_sort_that_only_reduces_to_a_sort_is_refused() {
-    let sort = "(((s: Type) => s)(Prop))";
-    let verdicts = text_refusals(&fill!(
-        "${TWO_HELD}${FORGED_FROM_HELD}",
-        TWO_HELD = fill!(TWO_HELD, sort),
-        FORGED_FROM_HELD
-    ));
-
-    assert!(
-        refuses(&verdicts, Some("Two"), |error| matches!(
-            error,
-            Error::NotASort(_)
-        )),
-        "the certifier accepted a closed inhabitant of `False`: {verdicts:?}",
-    );
-}
-
-/// The same route with `Two` declared at the literal `Prop`, which the inversion's tag test reads: irrelevance makes `Two/a()` and `Two/b()` one value, so `Held/mk()` is at `Held(Two/b())` and its arm cannot be excused.
 #[test]
 fn an_empty_elimination_where_a_propositions_two_constructors_differ_is_refused() {
     let sort = "Prop";
@@ -314,7 +291,7 @@ fn a_vacuous_elimination_over_two_distinct_tags_is_still_accepted() {
 
 /// A goal that lies about its own sort must not skip the large-elimination guard.
 ///
-/// `Sort::of` classifies a stuck `match` used as a type by reading its **goal** — "its goal is the sort, which every arm shares", as the arm says. Nothing in `Sort::of` establishes that: the arms are checked against the goal only where a judgment meets the elimination, and the goal may claim whatever it likes.
+/// `sort_of` classifies a stuck `match` used as a type by reading its **goal** — "its goal is the sort, which every arm shares", as the arm says. Nothing in `sort_of` establishes that: the arms are checked against the goal only where a judgment meets the elimination, and the goal may claim whatever it likes.
 ///
 /// The guard is what a lie buys. `guard_large_elimination` **returns immediately when the result is not relevant** — eliminating a proposition into a proposition needs no condition. So a goal `#{goal = Prop} match 0 | 0 => Nat | _ => Nat end` reads as `Prop`, the guard would be skipped, and the very same goal *reduces to `Nat`*, so the arms typecheck as data.
 ///
@@ -356,7 +333,7 @@ fn an_honest_goal_still_refuses_the_large_elimination() {
 ///
 /// `check_induct_arms` skips the large-elimination guard for a vacuous elimination — no arms, no catch-all — and the reason is good: the coverage loop must then prove *every* constructor impossible at the scrutinee's indices, so the eliminated instance is uninhabited and discharging it into a relevant result leaks nothing. The question this fixture settles is whether the *goal* clause inherits that skip.
 ///
-/// It does not, and the reason is not an exploit: no route from a vacuous elimination to a forged term is known, and the honest reading of that is the weak one — an attempt failed, which is not a proof that none exists. What makes the clause unconditional is that `infer` reads the elimination's **type** off the goal and hands it to the caller whether or not the elimination can run — so a goal nothing validated means a term whose type nothing validated, and `Sort::of` will classify it downstream. The module below is a vacuous elimination at an uninhabited `Held(Two/b())`, whose goal states `Prop` over arms inhabiting `Type`. What keeps the fixture pointed at the goal is the order `check` and `infer` run in, not the shape of the definition around it — see the note at the definition.
+/// It does not, and the reason is not an exploit: no route from a vacuous elimination to a forged term is known, and the honest reading of that is the weak one — an attempt failed, which is not a proof that none exists. What makes the clause unconditional is that `infer` reads the elimination's **type** off the goal and hands it to the caller whether or not the elimination can run — so a goal nothing validated means a term whose type nothing validated, and `sort_of` will classify it downstream. The module below is a vacuous elimination at an uninhabited `Held(Two/b())`, whose goal states `Prop` over arms inhabiting `Type`. What keeps the fixture pointed at the goal is the order `check` and `infer` run in, not the shape of the definition around it — see the note at the definition.
 ///
 /// It also costs nothing. The clause sits in [`check_cases`](crate::infer) above the dispatch, where every `Cases` form shares one `goal` binding, so *not* running it here would mean pushing it down into `check_induct_arms`, guarding it with the vacuous condition, and duplicating it into the three intrinsic-carrier arms. Unconditional is the cheap implementation; the skip would be the deliberate exception.
 #[test]
@@ -392,9 +369,9 @@ let /vacuous: (
 
 /// Every position at which a term stands as a *type* reaches the judgment, not the classifier — asserted at each position rather than argued once.
 ///
-/// This crate has two ways to answer what sort a type has, and only one of them checks anything: `infer_sort` types a former's parts, `Sort::of` classifies them. `curios-cert/README.md` says the lookup is reached only where typing has run, and that sentence is a grep rather than a claim — a position reaching the classifier where the judgment belongs is the defect, and it can arrive at any position: a nominal occurrence's arguments, a type former's parts, a `Prop`-sorted declaration's domains.
+/// This crate has two ways to answer what sort a type has, and only one of them checks anything: `infer_sort` types a former's parts, `sort_of` classifies them. `curios-cert/README.md` says the lookup is reached only where typing has run, and that sentence is a grep rather than a claim — a position reaching the classifier where the judgment belongs is the defect, and it can arrive at any position: a nominal occurrence's arguments, a type former's parts, a `Prop`-sorted declaration's domains.
 ///
-/// A stuck `match` is what tells the two apart, because it is the one shape in Core that *states* its own sort instead of having one derived: `Sort::of` reads the goal, and the goal is a claim the term makes about itself. Where the judgment runs, `infer` reaches `goal_sort` and the arms are checked against the goal, so `#{goal = Prop} match b | false => Nat | true => Nat end` is refused by the arm — `Nat` at `Type 0` against the `Prop` the goal claims. Where only the classifier runs, that same term reads as a proposition and carries a `Nat`, which is the forgery [`a_proposition_may_not_carry_a_computed_relevant_field`] derives `False` from.
+/// A stuck `match` is what tells the two apart, because it is the one shape in Core that *states* its own sort instead of having one derived: `sort_of` reads the goal, and the goal is a claim the term makes about itself. Where the judgment runs, `infer` reaches `goal_sort` and the arms are checked against the goal, so `#{goal = Prop} match b | false => Nat | true => Nat end` is refused by the arm — `Nat` at `Type 0` against the `Prop` the goal claims. Where only the classifier runs, that same term reads as a proposition and carries a `Nat`, which is the forgery [`a_proposition_may_not_carry_a_computed_relevant_field`] derives `False` from.
 ///
 /// So the table below is one probe per position, each refused by that arm mismatch and by nothing else. The diagnostic is asserted rather than the mere presence of a verdict, because most of these types are uninhabitable while the lie stands: a body-driven refusal would name the body's own type and would pass a test that only counted verdicts.
 ///

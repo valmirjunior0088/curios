@@ -36,11 +36,11 @@ mod test_support;
 
 use {
     super::{Arm, check_entered},
-    crate::{Certifier, Counted, Error, InductAt, Sort},
+    crate::{Certifier, Counted, Error, InductAt, sort_of},
     curios_analysis::{Invert, another_case, scrutinee_solution, solve_indices, wholly_pinned},
     curios_core::{
-        Atom, Bound, Build, Entry, Exhaustion, Free, InductArm, InductType, Probe, ReduceError,
-        Reducer, Subterm, Telescope, Term, Variant,
+        Atom, Bound, Build, Entry, Exhaustion, Free, GroundSort, InductArm, InductType, Probe,
+        ReduceError, Reducer, Subterm, Telescope, Term, Variant,
     },
 };
 
@@ -346,11 +346,11 @@ pub fn guard_large_elimination(
     certifier: &mut Certifier,
     at: &InductAt,
     family: &InductType,
-    goal_sort: Sort,
+    goal_sort: GroundSort,
     stated: bool,
 ) -> Result<(), Error> {
     let scrutinee_type: Term = Subterm::InductType(family.clone()).into();
-    if !Sort::of(certifier, &scrutinee_type)?.is_prop() {
+    if !sort_of(certifier, &scrutinee_type)?.is_prop() {
         return Ok(());
     }
 

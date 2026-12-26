@@ -7,9 +7,9 @@ use {
     curios_core::Global,
 };
 
-/// A list or a box *of* proofs is not a proposition, and the typing rule has to say so — `Sort::of` already does.
+/// A list or a box *of* proofs is not a proposition, and the typing rule has to say so — `sort_of` already does.
 ///
-/// `Sort::of` routes a parameterized former through `sort_of_intrinsic`, which lands a `Prop`-sorted element at `Type 0` on the reasoning `sort/classification_tests.rs` states: a list has a length and a box has an identity, so their inhabitants are distinguishable however indistinguishable the elements are. The typing rule must agree: reporting the *element's* sort as the former's would infer `List(P)` at `Prop` while `Sort::of(List(P))` says `Type 0`.
+/// `sort_of` routes a parameterized former through `sort_of_intrinsic`, which lands a `Prop`-sorted element at `Type 0` on the reasoning `sort/classification_tests.rs` states: a list has a length and a box has an identity, so their inhabitants are distinguishable however indistinguishable the elements are. The typing rule must agree: reporting the *element's* sort as the former's would infer `List(P)` at `Prop` while `sort_of(List(P))` says `Type 0`.
 ///
 /// Only one of those can be right, and the disagreement is a closed inhabitant of `False`. `Prop` is the type of propositions, so a former admitted there stands wherever one is wanted: at `(X : Prop, x : X, y : X) -> Same(@X)(x, y)`, an equation between two proofs of `X` — its one constructor discharges it, since irrelevance identifies any two inhabitants of `X` — instantiating `X` at `List(P)` yields `Same(@List(P))([p], [])` for a one-element list against the empty one. Congruence through `List/length` carries that to `1` and `0`, and transport turns `()` into a proof of `False`.
 ///
@@ -19,7 +19,7 @@ use {
 #[test]
 fn a_list_or_box_of_proofs_is_not_a_proposition() {
     let mut certifier = certifier();
-    // `induct P : Prop end` — an empty proposition, so `Sort::of` reads `Prop` off its declaration.
+    // `induct P : Prop end` — an empty proposition, so `sort_of` reads `Prop` off its declaration.
     declared(&mut certifier, "induct /P: pub Prop\nend");
     let [list, held, proposition] = terms(
         "(#ListType(#{node = InductType} /P()), #BoxType(#{node = InductType} /P()), #{node = InductType} /P())",
@@ -63,7 +63,7 @@ fn elaboration_only_syntax_is_refused() {
 
 /// A nominal occurrence states as many parameters as its declaration declares, and the two rules that open a `struct` arity at an occurrence's parameters must check that before opening it.
 ///
-/// `Telescope::open` asserts on a count mismatch, so an unguarded rule does not refuse the item — it **aborts the walk**, losing every other verdict, which is what makes `certify_definitions`' count a count. `check_instance` decides the *universe* width and says nothing about the parameters, so `infer`'s projection rule and `check`'s record rule reach `open` only through the checked handle, as `Sort::of` and `synth_neutral` do.
+/// `Telescope::open` asserts on a count mismatch, so an unguarded rule does not refuse the item — it **aborts the walk**, losing every other verdict, which is what makes `certify_definitions`' count a count. `check_instance` decides the *universe* width and says nothing about the parameters, so `infer`'s projection rule and `check`'s record rule reach `open` only through the checked handle, as `sort_of` and `synth_neutral` do.
 ///
 /// Neither is reachable from a surface program — the elaborator does not emit an occurrence at the wrong count — so this is the shape that needs a term built by hand, and it is a fail-open-to-abort rather than an unsoundness. Both rules are reached here at a one-parameter family occurring with none: the projection through a variable assumed at that type, and the record through its literal, which states the parameters it is built at.
 #[test]

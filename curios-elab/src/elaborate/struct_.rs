@@ -10,7 +10,7 @@ use {
     curios_core::{
         ArgumentSite, Build, CalleeId, Entry, Extent, Global, Mention, Probe, Struct, StructDecl,
         StructType, Subterm, Telescope, Term, UniverseContext, Universes, WitnessOrigin,
-        WitnessRole, instantiate_universes,
+        WitnessRole,
     },
     curios_surface::{EntryLabel, Lowered, StructEntry, WrittenStruct},
     curios_tracing::profile,
@@ -36,9 +36,10 @@ fn instantiate_struct_decl(
             occurrence,
         )?,
     };
-    let arguments = universes.clone();
-    let result_sort =
-        instantiate_universes(&struct_decl.result_sort, &arguments).map_err(Error::from)?;
+    let result_sort = struct_decl
+        .result_sort
+        .at(&universes)
+        .map_err(Error::from)?;
     Ok((
         StructDecl {
             universe_context: UniverseContext::empty(),
@@ -86,7 +87,7 @@ pub fn elaborate_struct_type(
         };
         let (parameters, universes) =
             context.instantiate_universe_bound(&universe_context, &written, occurrence)?;
-        let result_sort = instantiate_universes(&written_sort, &universes).map_err(Error::from)?;
+        let result_sort = written_sort.at(&universes).map_err(Error::from)?;
         (parameters, result_sort, universes)
     } else {
         let (parameters, result_sort) = context
@@ -126,7 +127,7 @@ pub fn elaborate_struct_type(
         }
         return Ok((
             Term::struct_type_at(*name, universes, cursor.into_args()),
-            result_sort,
+            result_sort.term(),
         ));
     }
 
@@ -142,7 +143,7 @@ pub fn elaborate_struct_type(
 
     Ok((
         Term::struct_type_at(*name, universes, elaborated),
-        result_sort,
+        result_sort.term(),
     ))
 }
 

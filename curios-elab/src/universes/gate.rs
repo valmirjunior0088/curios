@@ -247,10 +247,6 @@ fn validate_definitions_instance_arities(
     for (name, declaration) in &inducts {
         let shown = name.faithful();
         validate!(declaration.arity(), &format!("inductive {shown} arity"));
-        validate!(
-            declaration.result_sort(),
-            &format!("inductive {shown} result sort"),
-        );
         for (constructor, signature) in declaration.constructors() {
             validate!(
                 signature.payload(),
@@ -261,10 +257,6 @@ fn validate_definitions_instance_arities(
     for (name, declaration) in &structs {
         let shown = name.faithful();
         validate!(&declaration.arity, &format!("structure {shown} arity"));
-        validate!(
-            &declaration.result_sort,
-            &format!("structure {shown} result sort"),
-        );
     }
 }
 
@@ -337,7 +329,7 @@ pub fn validate_universes_in(definitions: &Definitions, places: &Places, items: 
             &format!("inductive {shown} arity"),
         );
         validate_bound_universes(
-            induct_decl.result_sort(),
+            &induct_decl.result_sort().clone().term(),
             parameter_count,
             &format!("inductive {shown} result sort"),
         );
@@ -364,7 +356,7 @@ pub fn validate_universes_in(definitions: &Definitions, places: &Places, items: 
             &format!("structure {shown} arity"),
         );
         validate_bound_universes(
-            &struct_decl.result_sort,
+            &struct_decl.result_sort.clone().term(),
             parameter_count,
             &format!("structure {shown} result sort"),
         );

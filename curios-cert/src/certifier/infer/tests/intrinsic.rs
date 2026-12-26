@@ -4,7 +4,7 @@ use {
     crate::certifier::infer::test_support::*,
     crate::{test_support::*, *},
     curios_common::fill,
-    curios_core::{Level, Term},
+    curios_core::{GroundSort, Level, Term},
 };
 
 #[test]
@@ -262,19 +262,19 @@ fn a_stuck_read_of_a_list_of_types_is_a_type_at_their_sort() {
 
     let mut certifier = certifier();
     let types = read(&mut certifier, "#{level = 1} Type");
-    assert_eq!(Sort::of(&mut certifier, &types), Ok(Sort::Type(one)));
+    assert_eq!(sort_of(&mut certifier, &types), Ok(GroundSort::Type(one)));
 
     let mut certifier = self::certifier();
     let propositions = read(&mut certifier, "Prop");
     assert_eq!(
-        Sort::of(&mut certifier, &propositions),
-        Ok(Sort::Prop(Level::zero()))
+        sort_of(&mut certifier, &propositions),
+        Ok(GroundSort::Prop(Level::zero()))
     );
 
     let mut certifier = self::certifier();
     let [number] = under(&mut certifier, "n: #NatType", "#NatAdd(n, 1),");
     assert!(matches!(
-        Sort::of(&mut certifier, &number),
+        sort_of(&mut certifier, &number),
         Err(Error::Unclassified(_))
     ));
 }

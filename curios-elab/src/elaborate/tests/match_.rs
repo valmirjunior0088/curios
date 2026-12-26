@@ -5,8 +5,9 @@ use {
     crate::*,
     curios_common::Plicity,
     curios_core::{
-        Atom, Build, Carrier, Cases, Free, InductArm, InductDecl, Intrinsic, Many, Match, Scope,
-        Subterm, Telescope, Term, Two, UniverseContext, test_support::BuildMatch,
+        Atom, Build, Carrier, Cases, Free, GroundSort, InductArm, InductDecl, Intrinsic, Level,
+        Many, Match, Scope, Subterm, Telescope, Term, Two, UniverseContext,
+        test_support::BuildMatch,
     },
     curios_surface::embed,
 };
@@ -65,7 +66,7 @@ fn register_tagged(context: &mut Context) -> Free {
                 )])
                 .try_into()
                 .unwrap(),
-                Term::type_ground(),
+                GroundSort::Type(Level::zero()),
                 true,
             ),
         )
@@ -236,7 +237,7 @@ fn register_flag(context: &mut Context) {
                 ])
                 .try_into()
                 .unwrap(),
-                Term::type_ground(),
+                GroundSort::Type(Level::zero()),
                 true,
             ),
         )

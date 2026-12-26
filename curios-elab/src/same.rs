@@ -508,7 +508,7 @@ pub fn inducts_alike(this: &InductDecl, that: &InductDecl) -> bool {
         && this.variances() == that.variances()
         && this.constructors().len() == that.constructors().len()
         && arities_alike(this.arity(), that.arity())
-        && spelled_alike(this.result_sort(), that.result_sort())
+        && this.result_sort() == that.result_sort()
         && this.constructors().iter().zip(that.constructors()).all(
             |((this_tag, this_payload), (that_tag, that_payload))| {
                 this_tag == that_tag
@@ -534,7 +534,7 @@ pub fn structs_alike(this: &StructDecl, that: &StructDecl) -> bool {
         && this.polarities == that.polarities
         && this.variances == that.variances
         && arities_alike(&this.arity, &that.arity)
-        && spelled_alike(&this.result_sort, &that.result_sort)
+        && this.result_sort == that.result_sort
 }
 
 pub fn concepts_alike(this: &ConceptDecl, that: &ConceptDecl) -> bool {

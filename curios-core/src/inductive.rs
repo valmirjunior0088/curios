@@ -1,8 +1,8 @@
 use {
     super::{
-        Atom, Bound, Entry, Free, Label, Labelled, Many, Polarity, Quality, Scope, Shaped,
-        Telescope, Term, Traverse, UniverseContext, UniverseError, Universes, Variance, Visitor,
-        instantiate_qualities, instantiate_universes,
+        Atom, Bound, Entry, Free, GroundSort, Label, Labelled, Many, Polarity, Quality, Scope,
+        Shaped, Telescope, Term, Traverse, UniverseContext, UniverseError, Universes, Variance,
+        Visitor, instantiate_qualities, instantiate_universes,
     },
     crate::{Build, Sharing},
     curios_common::Plicity,
@@ -249,8 +249,8 @@ pub struct InductDecl<T: Shaped = Term> {
     arity: Telescope<Telescope<(), T>, T>,
     /// The cases **in declaration order** — each its payload under the parameters (see [`InductParam`]), its position its runtime tag ([`Constructors`]) — each held under as many parameters as the arity states, by [`Self::new`] and every door after it.
     constructors: Constructors<T>,
-    /// The declared result sort — `Type` or `Prop` — the codomain of the type-constructor's kind. A fully-applied `InductType { name, .. }` has this sort, which `Sort::of` reads to decide propositional irrelevance.
-    result_sort: T,
+    /// The declared result sort — `Type` or `Prop` — the codomain of the type-constructor's kind. A fully-applied `InductType { name, .. }` has this sort, which `sort_of` reads to decide propositional irrelevance. Held as a sort, and no term that comes to one, so every reader reads the same.
+    result_sort: T::Sort,
     /// Whether construction and elimination are available outside the module the family is declared in, which is finer-grained than the mount that owns the declaration: nested modules under one mount do not share representation access. This metadata is elaboration-only and does not affect erased layouts.
     rep_public: bool,
     /// How this inductive uses each of its `params`, one entry per parameter in declaration order — the fact the elaborator's positivity composes through when a recursive occurrence travels via this type. The certifier composes through the vector its own walk filed ([`Certification::polarities`](super::Certification::polarities)), never this one. Computed by `curios-elab` as the declaration is published, once, and carried into the prelude archive so the standard library's are derived once per compiler build. Empty until then; read through [`Self::polarity`], never indexed directly.
@@ -276,7 +276,7 @@ impl<T: Shaped> InductDecl<T> {
     }
 
     /// The sort the family lands in.
-    pub fn result_sort(&self) -> &T {
+    pub fn result_sort(&self) -> &T::Sort {
         &self.result_sort
     }
 
@@ -306,7 +306,7 @@ impl<T: Build> InductDecl<T> {
         universe_context: UniverseContext,
         arity: Telescope<Telescope<(), T>, T>,
         constructors: Constructors<T>,
-        result_sort: T,
+        result_sort: T::Sort,
         rep_public: bool,
     ) -> Self {
         held_under(&constructors, arity.len());
@@ -364,7 +364,7 @@ impl<T: Build> InductDecl<T> {
     }
 
     /// This entry landing in `result_sort`.
-    pub fn with_result_sort(self, result_sort: T) -> Self {
+    pub fn with_result_sort(self, result_sort: T::Sort) -> Self {
         Self {
             result_sort,
             ..self
@@ -530,11 +530,9 @@ impl InductDecl {
         let mut universe_context = self.universe_context.clone();
         universe_context.quality_count = 0;
         let arity = instantiate_qualities(&self.arity, qualities);
-        let result_sort = instantiate_qualities(&self.result_sort, qualities);
 
         self.clone()
             .with_arity(arity)
-            .with_result_sort(result_sort)
             .with_cases(|case| case.rewritten(|payload| instantiate_qualities(payload, qualities)))
             .with_universe_context(universe_context)
     }
@@ -574,8 +572,8 @@ impl<'d> InductInstance<'d> {
     }
 
     /// The declared result sort, at these universes.
-    pub fn result_sort(&self) -> Result<Term, UniverseError> {
-        instantiate_universes(&self.declaration.result_sort, self.universes)
+    pub fn result_sort(&self) -> Result<GroundSort, UniverseError> {
+        self.declaration.result_sort.at(self.universes)
     }
 
     /// `tag`'s signature at these universes, or `None` where `tag` is no case of the declaration.
@@ -665,7 +663,7 @@ pub struct InductParts<'a> {
     pub universe_context: &'a UniverseContext,
     pub arity: &'a Telescope<Telescope<()>>,
     pub constructors: &'a Constructors,
-    pub result_sort: &'a Term,
+    pub result_sort: &'a GroundSort,
     pub rep_public: bool,
     pub polarities: &'a [Polarity],
     pub variances: &'a [Variance],

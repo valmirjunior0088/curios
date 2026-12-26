@@ -36,7 +36,7 @@ fn family(owner: &str, tags: &[&str]) -> Item {
             Telescope::build(Vec::<(Free, Term)>::new(), ()),
         ),
         Constructors::try_from(tags.iter().map(case).collect::<Vec<_>>()).unwrap(),
-        Term::type_ground(),
+        GroundSort::Type(Level::zero()),
         false,
     );
 

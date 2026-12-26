@@ -236,7 +236,7 @@ fn a_term_typed_aside_is_recorded_when_typed_again() {
     assert_eq!(judged(&mut aside), alone);
 }
 
-/// `alias : Type 0 = ()`, as a refused definition stands: a type to `infer_type`, which reads its declared sort, and none to `Sort::of`, which reduces it to a value.
+/// `alias : Type 0 = ()`, as a refused definition stands: a type to `infer_type`, which reads its declared sort, and none to `sort_of`, which reduces it to a value.
 const ALIAS: &str = "let /alias: Type = ();";
 
 /// `((z : alias) => 0)(())`, which checks `()` at `alias`: a position whose classification fails, recorded before the check refuses.

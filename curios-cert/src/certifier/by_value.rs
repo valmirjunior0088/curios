@@ -12,16 +12,16 @@
 mod test_support;
 
 use {
-    super::{Again, Certifier, Converted, Error, Settled, Sort, kept_spelling, proof_parts},
+    super::{Again, Certifier, Converted, Error, Settled, kept_spelling, proof_parts},
     curios_analysis::{
         By, Classification, Driver, Erased, HeldHeads, ReadsProofs, Reducts, Threshold, Thresholds,
         equation_threshold, held_pairs, reduce_folded, resolved_spelling, unfold_kept_call,
     },
     curios_common::recurse,
     curios_core::{
-        Advance, Applications, Build, ClosedMemo, Cost, Free, Global, Hearing, InductDecl,
-        Intrinsic, Level, Member, Polarity, Probe, RecursionAt, ReduceError, Reducer, StructDecl,
-        Subterm, Term, Universes, Variance,
+        Advance, Applications, Build, ClosedMemo, Cost, Free, Global, GroundSort, Hearing,
+        InductDecl, Intrinsic, Level, Member, Polarity, Probe, RecursionAt, ReduceError, Reducer,
+        StructDecl, Subterm, Term, Universes, Variance,
     },
     curios_tracing::profile,
     std::{mem, ops::Deref, rc::Rc},
@@ -136,15 +136,13 @@ pub fn convert(
     })
 }
 
-impl Sort {
-    /// Classify `type_`, which the caller must already have checked to be a type, read by value ([`ByValue::sort_of`]).
-    pub fn of(certifier: &mut Certifier, type_: &Term) -> Result<Sort, Error> {
-        certifier.read_by_value([type_], |certifier, [type_]| certifier.sort_of(&type_))
-    }
+/// Classify `type_`, which the caller must already have checked to be a type, read by value ([`ByValue::sort_of`]).
+pub fn sort_of(certifier: &mut Certifier, type_: &Term) -> Result<GroundSort, Error> {
+    certifier.read_by_value([type_], |certifier, [type_]| certifier.sort_of(&type_))
 }
 
 /// The sort `universe` reduces to, read by value ([`ByValue::as_sort`]).
-pub fn as_sort(certifier: &mut Certifier, universe: &Term) -> Result<Sort, Error> {
+pub fn as_sort(certifier: &mut Certifier, universe: &Term) -> Result<GroundSort, Error> {
     certifier.read_by_value([universe], |certifier, [universe]| {
         certifier.as_sort(&universe)
     })
@@ -161,7 +159,10 @@ pub fn synth_neutral(certifier: &mut Certifier, term: &Term) -> Result<Option<Te
 }
 
 /// The sort of an intrinsic type former, its parts read by value ([`ByValue::sort_of_intrinsic`]).
-pub fn sort_of_intrinsic(certifier: &mut Certifier, intrinsic: &Intrinsic) -> Result<Sort, Error> {
+pub fn sort_of_intrinsic(
+    certifier: &mut Certifier,
+    intrinsic: &Intrinsic,
+) -> Result<GroundSort, Error> {
     let former = Term::intrinsic(intrinsic.clone());
     certifier.read_by_value([&former], |certifier, [former]| {
         let Subterm::Intrinsic(intrinsic) = &*former else {
@@ -181,7 +182,7 @@ pub fn sort_of_intrinsic(certifier: &mut Certifier, intrinsic: &Intrinsic) -> Re
 ///
 /// Public for one reason: `curios-elab` writes this rule a second time as `is_prop`, and a compile cannot observe the two disagreeing — the elaborator refuses such a declaration before the certifier is asked — so the two are compared directly by `curios-elab`'s `typing::tests::both_checkers_decide_non_informativeness_alike`, which needs to name this one. It answers a question about a type and admits nothing on its own, so exporting it widens what the trusted base can be *asked* without widening what it can be told.
 pub fn carries_information(certifier: &mut Certifier, type_: &Term) -> Result<bool, Error> {
-    Ok(!Sort::of(certifier, type_)?.is_prop())
+    Ok(!sort_of(certifier, type_)?.is_prop())
 }
 
 /// The erased half a term judged at `type_` belongs to, `type_` read by value ([`ByValue::erased_half`]): what a recorded position (`Certifier::record_checked`) and erasure's [`Reader::erased`](super::Reader::erased) ask.
@@ -479,7 +480,7 @@ impl ByValue<'_, '_> {
     }
 
     /// The remembered sort of `type_`, read by this reading's reduction, with nothing spent and nothing minted, as every hit is. A local-free type's, read with no case equation in force, is the declaration's; one read off the scope, for a type naming a local or under an equation, is taken only while the binders it was read under stand.
-    pub(crate) fn sort_hit(&self, type_: &Term) -> Option<Sort> {
+    pub(crate) fn sort_hit(&self, type_: &Term) -> Option<GroundSort> {
         self.certifier.standing(self.certifier.memos.sort(
             type_,
             self.certifier.has_refinements(),
@@ -563,7 +564,7 @@ impl ByValue<'_, '_> {
     }
 
     /// Remember `type_`'s sort, beside the binders it rests on ([`Scope::sort_prefix`](super::scope::Scope::sort_prefix)).
-    pub(crate) fn sort_store(&mut self, type_: Term, sort: Sort) {
+    pub(crate) fn sort_store(&mut self, type_: Term, sort: GroundSort) {
         let plain = self.plain;
         let certifier = &mut *self.certifier;
         let prefix = certifier.scope.sort_prefix(&type_);

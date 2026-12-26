@@ -418,6 +418,12 @@ impl Bound<Lowered> for Lowered {
 impl Shaped for Lowered {
     /// Where the lowering wrote the binder among its declaration's written binders: what elaboration reads of a binder it opens.
     type Place = WrittenPlace;
+    /// A header's `Type` or `Prop` as any sort is lowered: a term whose level is minted where the declaration's attempt opens, under the key that places it among the sorts its declaration writes.
+    type Sort = Self;
+
+    fn sorted(sort: &Self) -> Self {
+        sort.clone()
+    }
 
     fn binder(binder: &Free) -> Self {
         Lowered::from(Subterm::Var(Var::free(*binder)))

@@ -8,9 +8,10 @@ use {
     },
     curios_common::{Plicity, Qualifier, test_support::*},
     curios_core::{
-        Atom, Bound, Build, DefinitionKind, Exhaustion, Free, Global, InductDecl, Intrinsic, Level,
-        MetavarId, MetavarOrigin, Nat, RecGroup, RecMember, Recursion, Reducer, Subterm, Telescope,
-        Term, UniverseContext, UniverseParam, Universes, looks, test_support::BuildMatch,
+        Atom, Bound, Build, DefinitionKind, Exhaustion, Free, Global, GroundSort, InductDecl,
+        Intrinsic, Level, MetavarId, MetavarOrigin, Nat, RecGroup, RecMember, Recursion, Reducer,
+        Subterm, Telescope, Term, UniverseContext, UniverseParam, Universes, looks,
+        test_support::BuildMatch,
     },
     std::rc::Rc,
 };
@@ -265,7 +266,7 @@ fn declare_none_or_some(context: &mut Context) {
                 UniverseContext::empty(),
                 Telescope::done(Telescope::done(())),
                 constructors.try_into().unwrap(),
-                Term::type_ground(),
+                GroundSort::Type(Level::zero()),
                 true,
             ),
         )
@@ -348,7 +349,7 @@ fn a_proofs_match_stands_while_the_instance_it_states_is_open() {
                 )]
                 .try_into()
                 .unwrap(),
-                Term::prop(),
+                GroundSort::Prop(Level::zero()),
                 true,
             ),
         )

@@ -714,13 +714,7 @@ fn stated(context: &mut Context, instance: &Term, tag: &Atom) -> Result<Said, Re
     else {
         return Ok(Said::Silent);
     };
-    if !matches!(
-        &*result_sort,
-        Subterm::Sort(Sort {
-            quality: Quality::Prop,
-            level: _
-        })
-    ) {
+    if !result_sort.is_prop() {
         return Ok(Said::Silent);
     }
     // Left to the ordinary rule, such a match would have its proof reduced to a constructor, which no judgment reads.

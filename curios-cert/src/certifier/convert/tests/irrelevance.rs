@@ -571,7 +571,7 @@ fn inhabitants_of_a_computed_type(
 ///
 /// `any_two_inhabitants_of_a_proposition_convert` above uses a nominal `Prop`-sorted family, which is the easy rung: the registry says outright that the type is a proposition. The elaborator's firings are at types that only *compute* to one — a stuck `match` at goal `Prop`, which is how `/std/Cli`'s `Clear` states that a command line has no problems. Here the rule is inert over every program, because a proof reaching conversion in this crate does so in an untyped child position compared at `Type`; so nothing in any program brings the rule and the shape together, and only a fixture can.
 ///
-/// The shape is worth its own fixture because of what irrelevance trusts. It accepts *without inspecting either term*, and `Sort::of` classifies a stuck `match` by its **goal** rather than by its arms — a claim the term makes about itself, which is exactly why `goal_sort` types the goal before any rule reads it. At a computed proposition the goal is therefore the whole of what this rule rests on.
+/// The shape is worth its own fixture because of what irrelevance trusts. It accepts *without inspecting either term*, and `sort_of` classifies a stuck `match` by its **goal** rather than by its arms — a claim the term makes about itself, which is exactly why `goal_sort` types the goal before any rule reads it. At a computed proposition the goal is therefore the whole of what this rule rests on.
 ///
 /// The control is the identical construction with the goal at `Type` and relevant arms in both, which must *not* converge. It separates "reads the goal" from "accepts every stuck match", and without it a rule that skipped the sort test entirely would satisfy the witness.
 #[test]

@@ -2469,11 +2469,11 @@ fn declaration_terms<T: Printable>(nominal: &Nominal<T>) -> Vec<T> {
             for (_, case) in declaration.constructors() {
                 case.payload().any_term(&mut held);
             }
-            held(declaration.result_sort());
+            held(&T::sorted(declaration.result_sort()));
         }
         Nominal::Struct(record) | Nominal::Concept { record, .. } => {
             record.arity.any_term(&mut held);
-            held(&record.result_sort);
+            held(&T::sorted(&record.result_sort));
         }
     }
 

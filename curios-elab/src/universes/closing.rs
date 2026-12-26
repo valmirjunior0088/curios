@@ -81,7 +81,7 @@ pub fn sort_family_levels(
     for name in names {
         if let Some(induct_decl) = context.induct_decl(name) {
             mentioned.extend(parameter_metas(induct_decl.arity()));
-            mentioned.extend(induct_decl.result_sort().universe_metas());
+            mentioned.extend(induct_decl.result_sort().level().metas());
             telescopes.extend(universe_metas(induct_decl.arity()));
             for constructor in induct_decl.signatures() {
                 telescopes.extend(universe_metas(constructor.payload()));
@@ -89,7 +89,7 @@ pub fn sort_family_levels(
         }
         if let Some(struct_decl) = context.struct_decl(name) {
             mentioned.extend(parameter_metas(&struct_decl.arity));
-            mentioned.extend(struct_decl.result_sort.universe_metas());
+            mentioned.extend(struct_decl.result_sort.level().metas());
             telescopes.extend(universe_metas(&struct_decl.arity));
         }
     }

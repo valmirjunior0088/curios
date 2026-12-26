@@ -79,7 +79,7 @@ fn opt_induct() -> curios_core::InductDecl {
         ])
         .try_into()
         .unwrap(),
-        curios_core::Term::type_ground(),
+        curios_core::GroundSort::Type(curios_core::Level::zero()),
         true,
     )
 }
@@ -566,7 +566,7 @@ fn unary_induct(payload: curios_core::Term) -> curios_core::InductDecl {
         )])
         .try_into()
         .unwrap(),
-        curios_core::Term::type_ground(),
+        curios_core::GroundSort::Type(curios_core::Level::zero()),
         true,
     )
 }
@@ -834,7 +834,7 @@ fn a_payload_of_a_family_that_carries_nothing_is_an_immediate() {
         curios_core::UniverseContext::empty(),
         curios_core::Telescope::done(curios_core::Telescope::done(())),
         Vec::from([bare("red"), bare("green")]).try_into().unwrap(),
-        curios_core::Term::type_ground(),
+        curios_core::GroundSort::Type(curios_core::Level::zero()),
         true,
     );
     let mut induct_decls = BTreeMap::new();

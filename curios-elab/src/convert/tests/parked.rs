@@ -6,8 +6,8 @@ use {
     curios_analysis::By,
     curios_common::Plicity,
     curios_core::{
-        Atom, Build, Constructors, InductDecl, Intrinsic, Level, MetavarId, Telescope, Term,
-        UniverseContext, test_support::BuildMatch,
+        Atom, Build, Constructors, GroundSort, InductDecl, Intrinsic, Level, MetavarId, Telescope,
+        Term, UniverseContext, test_support::BuildMatch,
     },
     curios_surface::embed,
     std::rc::Rc,
@@ -124,7 +124,12 @@ fn a_goal_surrendered_under_a_binder_is_retried_under_it() {
         Term::induct_type(nominal(path), Vec::<Term>::new(), Vec::<Term>::new())
     };
     // `induct P : Prop` and `induct Pair : Type | two(a : P, b : P)`.
-    let proposition = family(&mut context, "P", Constructors::default(), Term::prop());
+    let proposition = family(
+        &mut context,
+        "P",
+        Constructors::default(),
+        GroundSort::Prop(Level::zero()),
+    );
     let (a, b) = (context.fresh(Some("a")), context.fresh(Some("b")));
     let pair = family(
         &mut context,
@@ -142,7 +147,7 @@ fn a_goal_surrendered_under_a_binder_is_retried_under_it() {
         )])
         .try_into()
         .unwrap(),
-        Term::type_ground(),
+        GroundSort::Type(Level::zero()),
     );
     let scrutinee = context.fresh(Some("t"));
     context.assume(&scrutinee, &pair);

@@ -1057,7 +1057,7 @@ pub fn former_spelling<T: Build>(
     name: Global,
     universe_context: &UniverseContext,
     arity: &Telescope<Telescope<(), T>, T>,
-    result_sort: &T,
+    result_sort: &T::Sort,
     family: bool,
 ) -> (T, T) {
     let universes = universe_context.identity_instance();
@@ -1106,7 +1106,7 @@ pub fn former_spelling<T: Build>(
         .into_iter()
         .filter(|group| !group.is_empty())
         .rev()
-        .fold((result_sort.clone(), applied), |(type_, body), group| {
+        .fold((T::sorted(result_sort), applied), |(type_, body), group| {
             (
                 T::func_type_marked(group.clone(), type_),
                 T::func_marked(group, body),
@@ -2004,10 +2004,9 @@ impl<T: Shaped> Item<T> {
 }
 
 impl<T: Shaped> InductDecl<T> {
-    /// The top-level names this declaration reaches: through its arity, its result sort and its constructors' signatures.
+    /// The top-level names this declaration reaches: through its arity and its constructors' signatures.
     pub fn reaches(&self) -> BTreeSet<Global> {
         let mut names = arity_reaches(self.arity());
-        names.extend(self.result_sort().reaches());
         for (_, constructor) in self.constructors() {
             names.extend(payload_reaches(constructor.payload().body()));
         }
@@ -2034,11 +2033,9 @@ impl<T: Shaped> InductDecl<T> {
 }
 
 impl<T: Shaped> StructDecl<T> {
-    /// The top-level names this declaration reaches: through its arity, fields included, and its result sort.
+    /// The top-level names this declaration reaches: through its arity, fields included.
     pub fn reaches(&self) -> BTreeSet<Global> {
-        let mut names = arity_reaches(&self.arity);
-        names.extend(self.result_sort.reaches());
-        names
+        arity_reaches(&self.arity)
     }
 
     /// The domains its former ranges over: its parameters' types. What the record is indexed by, as against what its fields hold.
@@ -2192,14 +2189,12 @@ fn item_positions<T: Build>(
     for (name, nominal) in item.nominals() {
         if let Some(declaration) = nominal.inductive() {
             visit(Some(name), declaration.arity());
-            visit(Some(name), declaration.result_sort());
             for (_, constructor) in declaration.constructors() {
                 visit(Some(name), constructor.payload());
             }
         }
         if let Some(record) = nominal.record() {
             visit(Some(name), &record.arity);
-            visit(Some(name), &record.result_sort);
         }
     }
 }

@@ -174,19 +174,13 @@ fn classify_under(
         Subterm::InductType(InductType {
             name, universes, ..
         }) => match context.induct_facet(name, universes, |at| at.result_sort()) {
-            Some(result_sort) => {
-                let result_sort = result_sort.map_err(ReduceError::Universe)?;
-                sort_from_universe(context, &result_sort)?
-            }
+            Some(sort) => sort.map_err(ReduceError::Universe)?.sort(),
             None => return Err(NoSort::Untyped),
         },
         Subterm::StructType(StructType {
             name, universes, ..
         }) => match context.struct_facet(name, universes, |at| at.result_sort()) {
-            Some(result_sort) => {
-                let result_sort = result_sort.map_err(ReduceError::Universe)?;
-                sort_from_universe(context, &result_sort)?
-            }
+            Some(sort) => sort.map_err(ReduceError::Universe)?.sort(),
             None => return Err(NoSort::Untyped),
         },
         // A *non-empty* record of propositions is a proposition. The empty tuple `{}` is unit rather than a proposition, so it stays `Type` (the `_` arm): a computation answering it is data, kept and run, where one at a proposition is a proof, erased unevaluated and owing proof totality; and it fits a `Type` parameter, the `A` of the `bind` every `!` calls among them, which no proposition does.

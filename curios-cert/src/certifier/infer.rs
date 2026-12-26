@@ -1,6 +1,6 @@
 //! The typing judgment: what type a term has, and whether it has the one it was supposed to.
 //!
-//! This is the rule set. Everything else in the certifier exists to serve it — `whnf` so a type can be looked at, `Sort::of` so a proposition can be recognized, `convert` so two types can be compared. What is written here is the language's typing rules, one per term form, and it is meant to be read that way.
+//! This is the rule set. Everything else in the certifier exists to serve it — `whnf` so a type can be looked at, `sort_of` so a proposition can be recognized, `convert` so two types can be compared. What is written here is the language's typing rules, one per term form, and it is meant to be read that way.
 //!
 //! # Bidirectional, but only just
 //!
@@ -28,15 +28,15 @@ mod tests;
 
 use {
     super::{
-        Certifier, Counted, Error, Sort, as_sort, binds_a_value, concluded, convert, infer_sort,
+        Certifier, Counted, Error, as_sort, binds_a_value, concluded, convert, infer_sort, sort_of,
         synth_neutral, typed,
     },
     curios_analysis::{Applied, Segment, call_path},
     curios_common::recurse,
     curios_core::{
-        Bound, Build, Carrier, Cases, Cost, Entry, Field, Free, Func, FuncType, Hearing,
-        InductType, Intrinsic, LetBinding, Lockstep, Many, Proj, Quality, Reducer, Scope, Step,
-        Struct, StructType, Subterm, Telescope, Term, Tuple, TupleType, Variant,
+        Bound, Build, Carrier, Cases, Cost, Entry, Field, Free, Func, FuncType, GroundSort,
+        Hearing, InductType, Intrinsic, LetBinding, Lockstep, Many, Proj, Quality, Reducer, Scope,
+        Step, Struct, StructType, Subterm, Telescope, Term, Tuple, TupleType, Variant,
     },
     curios_tracing::judged,
 };
@@ -382,7 +382,7 @@ fn infer_within(certifier: &mut Certifier, term: &Term, spine_head: bool) -> Res
 
         // A fully applied nominal family has the sort its declaration states, and its arguments have the types the declaration states *them* at.
         //
-        // Every rule that consults a declaration reads those arguments — `Sort::of` for the sort, the arm rule for a constructor's signature, inversion for its index targets, `induct_type_args` for a comparison — and each reads them at the declared domain. Nothing established they inhabit it. Counts are the boundary's job and are checked there; the shapes are typing's, and reading one unestablished would admit `Eq(@True)(0, 1)` as a type: `0` and `1` are `Nat`s claiming a `Prop`-sorted domain, so `induct_type_args` would discharge both by irrelevance and `refl` would inhabit the forgery, whose elimination then transports between two instances of a relevant family.
+        // Every rule that consults a declaration reads those arguments — `sort_of` for the sort, the arm rule for a constructor's signature, inversion for its index targets, `induct_type_args` for a comparison — and each reads them at the declared domain. Nothing established they inhabit it. Counts are the boundary's job and are checked there; the shapes are typing's, and reading one unestablished would admit `Eq(@True)(0, 1)` as a type: `0` and `1` are `Nat`s claiming a `Prop`-sorted domain, so `induct_type_args` would discharge both by irrelevance and `refl` would inhabit the forgery, whose elimination then transports between two instances of a relevant family.
         Subterm::InductType(family) => {
             let sort = infer_sort(certifier, term)?;
             let at = certifier.induct_at(family)?;
@@ -541,25 +541,25 @@ fn infer_within(certifier: &mut Certifier, term: &Term, spine_head: bool) -> Res
 
 /// Establish that `type_` is a type by **typing** it, and hand back the sort it lands in.
 ///
-/// `Sort::of` classifies a term structurally without typing it, and only this is a judgment: a declared type accepted by the classifier would reach reduction, conversion and erasure having been *read* rather than *checked*, and every function downstream would trust a shape nothing established.
+/// `sort_of` classifies a term structurally without typing it, and only this is a judgment: a declared type accepted by the classifier would reach reduction, conversion and erasure having been *read* rather than *checked*, and every function downstream would trust a shape nothing established.
 ///
 /// Coq's `type_of_case` and `infer_type` are this rule: compute the term's type, reduce it, destruct it as a sort. Lean's kernel enters through `inferType`; Agda carries the sort on the type itself so a type in hand is one that was checked. None of them has a second, weaker way to accept a type, and neither does this crate.
 ///
 /// **The type is typed as written**, never its reduct, which would accept what a redex dropped — an argument or an arm — with nothing having typed it. The elaborator settles an occurrence at its recorded floor, its argument's level (`curios-elab`'s `UniverseSolver::finalize`), so an occurrence adds nothing to a written type's level. A call still sits at its declaration's answer, which may be above its reduct's, and there the constructor size condition refuses more than the reduct would and accepts nothing more.
-pub fn infer_type(certifier: &mut Certifier, type_: &Term) -> Result<Sort, Error> {
+pub fn infer_type(certifier: &mut Certifier, type_: &Term) -> Result<GroundSort, Error> {
     let inferred = infer(certifier, type_)?;
 
     as_sort(certifier, &inferred)
 }
 
-/// A goal is a claim the term makes about its own type, and two rules downstream read it: `infer` takes the elimination's type from it, and `Sort::of` classifies a type-valued `match` by it. So it is checked here, where it stands, and required to land in a sort, whose answer the large-elimination guard needs: a goal stating `Prop` while its arms inhabit `Type` would skip the guard, which returns immediately when the result is not relevant, and certify a two-constructor proposition eliminated into `Nat`. Coq's `type_of_case` is this clause.
+/// A goal is a claim the term makes about its own type, and two rules downstream read it: `infer` takes the elimination's type from it, and `sort_of` classifies a type-valued `match` by it. So it is checked here, where it stands, and required to land in a sort, whose answer the large-elimination guard needs: a goal stating `Prop` while its arms inhabit `Type` would skip the guard, which returns immediately when the result is not relevant, and certify a two-constructor proposition eliminated into `Nat`. Coq's `type_of_case` is this clause.
 ///
 /// Asked before [`check_cases`] dispatches, so it covers every `Cases` form with one clause and does not inherit `check_induct_arms`'s skip for a vacuous elimination: an elimination that cannot run still hands its caller its goal as its type.
 ///
 /// The goal's own sort *is* its type read as one: a goal typed `Prop` is a proposition, a goal typed `Type u` is relevant. So the well-formedness check and the answer the guard needs are one step.
 ///
 /// A budget failure is not a malformed goal, so it keeps its own diagnostic — on the way to the type and on the way from the type to its sort alike, the second being a reduction as the first is. Every other refusal is reported as the rule that was violated rather than as whichever mismatch happened to expose it.
-fn goal_sort(certifier: &mut Certifier, goal: &Term) -> Result<Sort, Error> {
+fn goal_sort(certifier: &mut Certifier, goal: &Term) -> Result<GroundSort, Error> {
     let refusal = |error| match error {
         error @ Error::Reduce(_) => error,
         refusal => Error::NotAGoal {
@@ -579,7 +579,7 @@ fn check_cases(
     certifier: &mut Certifier,
     family: Option<&InductType>,
     goal: &Term,
-    goal_sort: Sort,
+    goal_sort: GroundSort,
     cases: &Cases,
     scrutinee: Scrutinee<'_>,
     scrutinee_type: &Term,
@@ -607,7 +607,7 @@ fn check_cases(
             // The instance a match states is held to the type its scrutinee was inferred at, and typed, so that a call in it is one this check graded: reduction reads the payload of the one arm off it and looks no binder up ([`unread_payload`](super::unread_payload)). It is held to a proposition too, since a match that states one reads nothing of its scrutinee where it is closed, which is the step a proof's totality licenses and a value's does not.
             if let Some(stated) = stated {
                 let family_type: Term = Subterm::InductType(family.clone()).into();
-                if !Sort::of(certifier, &family_type)?.is_prop() {
+                if !sort_of(certifier, &family_type)?.is_prop() {
                     return Err(Error::StatedOverData {
                         family: family.name,
                     });

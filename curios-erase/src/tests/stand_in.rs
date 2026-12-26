@@ -256,7 +256,7 @@ fn top_induct() -> curios_core::InductDecl {
         )])
         .try_into()
         .unwrap(),
-        curios_core::Term::prop(),
+        curios_core::GroundSort::Prop(curios_core::Level::zero()),
         true,
     )
 }

@@ -5,8 +5,9 @@ use {
     crate::*,
     curios_common::Plicity,
     curios_core::{
-        Atom, Build, DefinitionKind, Free, InductDecl, Intrinsic, Level, ReduceError, Subterm,
-        Telescope, Term, UniverseContext, UniverseMetaId, UniverseRole, test_support::BuildMatch,
+        Atom, Build, DefinitionKind, Free, GroundSort, InductDecl, Intrinsic, Level, ReduceError,
+        Subterm, Telescope, Term, UniverseContext, UniverseMetaId, UniverseRole,
+        test_support::BuildMatch,
     },
     curios_num::{Binary, Integer},
 };
@@ -92,7 +93,7 @@ fn value_conversion_does_not_identify_distinct_type_payloads() {
         )]
         .try_into()
         .unwrap(),
-        Term::type_at(three),
+        GroundSort::Type(three),
         true,
     );
 

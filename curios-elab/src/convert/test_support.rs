@@ -7,8 +7,8 @@ use {
     curios_analysis::By,
     curios_common::{Qualifier, test_support::*},
     curios_core::{
-        Atom, Build, Constructors, Free, Global, InductDecl, InductParam, Intrinsic, Level, Nat,
-        ReduceError, StructDecl, StructType, Subterm, Telescope, Term, UniverseContext,
+        Atom, Build, Constructors, Free, Global, GroundSort, InductDecl, InductParam, Intrinsic,
+        Level, Nat, ReduceError, StructDecl, StructType, Subterm, Telescope, Term, UniverseContext,
         UniverseParam, Universes, Variance,
     },
 };
@@ -70,7 +70,7 @@ pub fn declare_family(
     context: &mut Context,
     path: &str,
     indices: Telescope<()>,
-    sort: Term,
+    sort: GroundSort,
 ) -> Global {
     register(context, path, indices, Vec::new(), sort)
 }
@@ -81,7 +81,7 @@ pub fn register(
     path: &str,
     indices: Telescope<()>,
     constructors: Vec<(Atom, InductParam)>,
-    sort: Term,
+    sort: GroundSort,
 ) -> Global {
     context
         .register_induct(
@@ -107,7 +107,7 @@ pub fn declare_struct(context: &mut Context, path: &str, fields: Telescope<()>) 
             StructDecl {
                 universe_context: UniverseContext::empty(),
                 arity: Telescope::done(fields),
-                result_sort: Term::type_ground(),
+                result_sort: GroundSort::Type(Level::zero()),
                 rep_public: true,
                 polarities: Vec::new(),
                 variances: Vec::new(),
@@ -131,7 +131,7 @@ pub fn declare_proposition(context: &mut Context, path: &str) -> Term {
                 UniverseContext::empty(),
                 Telescope::done(Telescope::done(())),
                 Constructors::default(),
-                Term::prop(),
+                GroundSort::Prop(Level::zero()),
                 true,
             ),
         )
@@ -143,7 +143,7 @@ pub fn declare_proposition(context: &mut Context, path: &str) -> Term {
 /// `induct Wrap.{u}(A: Type u): Type u` with no constructor, registered carrying `variance` for its one level.
 pub fn declare_wrap(context: &mut Context, variance: Variance) {
     let carrier = context.fresh(Some("A"));
-    let sort = Term::type_at(Level::param(UniverseParam(0)));
+    let sort = GroundSort::Type(Level::param(UniverseParam(0)));
 
     context
         .register_induct(
@@ -154,7 +154,7 @@ pub fn declare_wrap(context: &mut Context, variance: Variance) {
                     quality_count: 0,
                     constraints: Vec::new(),
                 },
-                Telescope::build([(carrier, sort.clone())], Telescope::done(())),
+                Telescope::build([(carrier, sort.clone().term())], Telescope::done(())),
                 Constructors::default(),
                 sort,
                 true,

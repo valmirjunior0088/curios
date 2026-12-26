@@ -37,9 +37,9 @@ use {
     curios_common::recurse,
     curios_core::{
         Apply, Atom, Bound, Build, Carrier, Cases, Cost, Cursor, Entry, FuncType, Global, Hearing,
-        InductType, Instance, Inward, Lockstep, Match, Operand, Paired, Probe, Proj, Quality,
-        ReduceError, Reducer, Step, Struct, StructType, Subterm, Telescope, Term, Tuple, TupleType,
-        Universes, Variant, instantiate_universes, keys_paired, paired,
+        InductType, Instance, Inward, Lockstep, Match, Operand, Paired, Probe, Proj, ReduceError,
+        Reducer, Step, Struct, StructType, Subterm, Telescope, Term, Tuple, TupleType, Universes,
+        Variant, instantiate_universes, keys_paired, paired,
     },
     curios_tracing::{judged, profile},
 };
@@ -1170,7 +1170,7 @@ fn cons_binders(certifier: &mut ByValue, carrier: &Carrier) -> Vec<Term> {
         .collect()
 }
 
-/// What `compare` reads of an arm of `tag`'s case opened at its payload: the payload at the constructor's telescope over the scrutinee's parameters, where a lookup typed the scrutinee as `family` and the family states a constructor of the arm's `arity`, and opaque binders otherwise. Those are assumed at the stand-in `Type`, which `Sort::of` reads like any recorded type: it is the least informative answer it can give a binder, so the stand-in can only lose an accepting rule, never gain one — `tests::irrelevance`'s `a_binders_stand_in_type_decides_a_goal_the_way_a_relevant_type_does` holds that.
+/// What `compare` reads of an arm of `tag`'s case opened at its payload: the payload at the constructor's telescope over the scrutinee's parameters, where a lookup typed the scrutinee as `family` and the family states a constructor of the arm's `arity`, and opaque binders otherwise. Those are assumed at the stand-in `Type`, which `sort_of` reads like any recorded type: it is the least informative answer it can give a binder, so the stand-in can only lose an accepting rule, never gain one — `tests::irrelevance`'s `a_binders_stand_in_type_decides_a_goal_the_way_a_relevant_type_does` holds that.
 fn compare_arm(
     certifier: &mut ByValue,
     pairs: &mut Pairs,
@@ -1691,13 +1691,7 @@ fn stated(
     let Ok(at) = certifier.induct_at(family) else {
         return Ok(None);
     };
-    if !matches!(
-        &**at.result_sort(),
-        Subterm::Sort(curios_core::Sort {
-            quality: Quality::Prop,
-            level: _
-        })
-    ) {
+    if !at.result_sort().is_prop() {
         return Ok(None);
     }
     let Ok(Some(signature)) = at.signature(certifier, tag) else {

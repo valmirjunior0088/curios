@@ -9,8 +9,8 @@ use {
     curios_common::Qualifier,
     curios_core::{
         Atom, Build, Constructors, Definition, DefinitionKind, Definitions, Free, Global,
-        InductDecl, InductParam, Intrinsic, Item, Nominal, Nominals, RecItem, Telescope, Term,
-        Totality, UniverseContext,
+        GroundSort, InductDecl, InductParam, Intrinsic, Item, Level, Nominal, Nominals, RecItem,
+        Telescope, Term, Totality, UniverseContext,
     },
 };
 
@@ -101,7 +101,7 @@ fn family() -> Item {
             InductParam::over::<Free>(&[], payload),
         )])
         .expect("one case has one tag"),
-        Term::type_ground(),
+        GroundSort::Type(Level::zero()),
         false,
     );
 

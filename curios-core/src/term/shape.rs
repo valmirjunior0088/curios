@@ -997,6 +997,72 @@ impl Sort {
     }
 }
 
+/// A sort whose quality is ground ([`Quality::is_ground`]): `Type` or `Prop`, never one left to a caller and never one still to be settled. It is what a judgment answers of a type, and what a family or a record is declared into, whose every use reads the one sort its entry holds.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[curios_archive::archived]
+pub enum GroundSort {
+    Type(Level),
+    Prop(Level),
+}
+
+impl GroundSort {
+    /// `sort`, where its quality is ground.
+    pub fn of(sort: &Sort) -> Option<GroundSort> {
+        match sort.quality {
+            Quality::Type => Some(GroundSort::Type(sort.level.clone())),
+            Quality::Prop => Some(GroundSort::Prop(sort.level.clone())),
+            Quality::Param(_) | Quality::Meta(_) => None,
+        }
+    }
+
+    /// This sort as a sort of any quality is held.
+    pub fn sort(self) -> Sort {
+        match self {
+            GroundSort::Type(level) => Sort::type_at(level),
+            GroundSort::Prop(level) => Sort::prop_at(level),
+        }
+    }
+
+    /// The universe term this sort denotes ([`Sort::term`]).
+    pub fn term(self) -> Term {
+        self.sort().term()
+    }
+
+    /// The level this sort is at, whichever of the two it is.
+    pub fn level(&self) -> &Level {
+        let (GroundSort::Type(level) | GroundSort::Prop(level)) = self;
+
+        level
+    }
+
+    /// This sort at `level`.
+    pub fn at_level(&self, level: Level) -> GroundSort {
+        match self {
+            GroundSort::Type(_) => GroundSort::Type(level),
+            GroundSort::Prop(_) => GroundSort::Prop(level),
+        }
+    }
+
+    /// This sort with a scheme's own parameters read as `universes` states them, as [`Sort::at`] reads a sort of any quality.
+    pub fn at(&self, universes: &Universes) -> Result<GroundSort, UniverseError> {
+        Ok(self.at_level(self.level().instantiate(&universes.levels)?))
+    }
+
+    /// Whether this is a strict proposition: the question proof irrelevance turns on.
+    pub fn is_prop(&self) -> bool {
+        matches!(self, GroundSort::Prop(_))
+    }
+}
+
+/// Rebuilt with its level, and no value of the binding discipline ([`Bound`]): it holds a level and no term, so a walk that reads a value's levels off the terms it holds would pass over this one's in silence.
+impl<T: Shaped, U: Shaped> Traverse<T, U> for GroundSort {
+    type Into = GroundSort;
+
+    fn traverse<V: Visitor<T, U>>(&self, visit: &mut V) -> GroundSort {
+        self.at_level(visit.level(self.level()))
+    }
+}
+
 /// A reference to a declaration at the levels, and the qualities, this occurrence chose: none where the declaration is monomorphic, so every reference to a declaration an elaborated term holds is one.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 #[curios_archive::archived]

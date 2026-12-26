@@ -406,9 +406,7 @@ fn induct_metavar(declaration: &InductDecl) -> Option<MetavarId> {
         true
     };
 
-    if !declaration.arity().any_metavar(&mut note)
-        && !declaration.result_sort().any_metavar(&mut note)
-    {
+    if !declaration.arity().any_metavar(&mut note) {
         for constructor in declaration.signatures() {
             if constructor.payload().body().any_metavar(&mut note) {
                 break;
@@ -427,16 +425,14 @@ fn struct_metavar(declaration: &StructDecl) -> Option<MetavarId> {
         true
     };
 
-    if !declaration.arity.any_metavar(&mut note) {
-        declaration.result_sort.any_metavar(&mut note);
-    }
+    declaration.arity.any_metavar(&mut note);
 
     found
 }
 
 /// The first unsolved *universe* metavariable one of `value`'s levels holds.
 ///
-/// A level holding one is elaboration residue exactly as a `Metavar` node is, and no judgment refuses it: `Sort::of` reads `Type(?u)` and answers `Type(?u + 1)` without ever asking whether the level is ground, and [`closed`](curios_core::UniverseContext::is_closed) inspects a `UniverseContext`'s *constraints*, never a level sitting inside a term. So this is not a question of which terms the walk reaches; it is the level algebra having no opinion about an unsolved level, which is why the refusal belongs at the boundary rather than inside a judgment.
+/// A level holding one is elaboration residue exactly as a `Metavar` node is, and no judgment refuses it: `sort_of` reads `Type(?u)` and answers `Type(?u + 1)` without ever asking whether the level is ground, and [`closed`](curios_core::UniverseContext::is_closed) inspects a `UniverseContext`'s *constraints*, never a level sitting inside a term. So this is not a question of which terms the walk reaches; it is the level algebra having no opinion about an unsolved level, which is why the refusal belongs at the boundary rather than inside a judgment.
 ///
 /// `sorts` is how many sorts `value`'s declaration leaves to its caller, which [`open_sort`] reads.
 fn universe_residue<B: Bound>(value: &B, sorts: usize) -> Option<Error> {
@@ -767,10 +763,12 @@ fn place_of(definitions: &Definitions) -> HashMap<Global, usize> {
 /// Every kind of elaboration residue an `induct` registry entry can carry.
 fn induct_residue(declaration: &InductDecl) -> Option<Error> {
     let sorts = declaration.universe_context().quality_count;
+    // As a term, whose level the readers below reach.
+    let landing = declaration.result_sort().clone().term();
     induct_metavar(declaration)
         .map(|id| Error::NotCore(Term::hole(id)))
         .or_else(|| universe_residue(declaration.arity(), sorts))
-        .or_else(|| universe_residue(declaration.result_sort(), sorts))
+        .or_else(|| universe_residue(&landing, sorts))
         .or_else(|| {
             declaration
                 .signatures()
@@ -779,7 +777,7 @@ fn induct_residue(declaration: &InductDecl) -> Option<Error> {
         .or_else(|| {
             let count = declaration.universe_context().parameter_count;
             universe_escape(declaration.arity(), count)
-                .or_else(|| universe_escape(declaration.result_sort(), count))
+                .or_else(|| universe_escape(&landing, count))
                 .or_else(|| {
                     declaration
                         .signatures()
@@ -791,14 +789,14 @@ fn induct_residue(declaration: &InductDecl) -> Option<Error> {
 /// [`induct_residue`] for a `struct` registry entry.
 fn struct_residue(declaration: &StructDecl) -> Option<Error> {
     let sorts = declaration.universe_context.quality_count;
+    let landing = declaration.result_sort.clone().term();
     struct_metavar(declaration)
         .map(|id| Error::NotCore(Term::hole(id)))
         .or_else(|| universe_residue(&declaration.arity, sorts))
-        .or_else(|| universe_residue(&declaration.result_sort, sorts))
+        .or_else(|| universe_residue(&landing, sorts))
         .or_else(|| {
             let count = declaration.universe_context.parameter_count;
-            universe_escape(&declaration.arity, count)
-                .or_else(|| universe_escape(&declaration.result_sort, count))
+            universe_escape(&declaration.arity, count).or_else(|| universe_escape(&landing, count))
         })
 }
 
@@ -1092,7 +1090,7 @@ pub fn verdicts_visiting<'s>(
 
     // The declarations refused below for residue or for a universe nothing binds, which the walk judges no further: statement and judgment read a declaration at each assignment of its own sorts and at its own levels, which only one that names none past them can be read at (`instantiate_qualities`).
     let mut residual = BTreeSet::<Global>::new();
-    // A registry entry is data; what it declares — a literal result sort, sized constructors, and each index target typed against the arity at the constructor's own parameters — is `check_induct_decl`'s to check, below. `infer` and `convert` refuse an elaboration-only node wherever a judgment meets one; this is the boundary pass that decides the same thing for the positions no judgment visits, so that "no unsolved metavariable survives" is this walk's own verdict rather than the elaborator's word.
+    // A registry entry is data; what it declares — sized constructors, and each index target typed against the arity at the constructor's own parameters — is `check_induct_decl`'s to check, below. `infer` and `convert` refuse an elaboration-only node wherever a judgment meets one; this is the boundary pass that decides the same thing for the positions no judgment visits, so that "no unsolved metavariable survives" is this walk's own verdict rather than the elaborator's word.
     for (name, declaration) in entries_among(&inducts, &checked) {
         if let Some(error) = induct_residue(declaration) {
             verdicts.push(Refusal {
@@ -2496,7 +2494,7 @@ fn positivity_refusal(refusal: PositivityRefusal<Error>) -> Refusal {
 ///
 /// **Variance** is computed here and filed as strict positivity is, where every comparison of two instances judged after this one reads it. The vector an entry carries is elaboration's, which the elaborator of a later unit compares by, so an irrelevance it claims past the computed one refuses the entry, and a carried invariance the walk would have granted is denied nothing. A walk the budget cut short files nothing and is reported as the budget's. A family of a unit in scope answers from the vector its unit's record files.
 ///
-/// **Sizing** — a literal result sort, sized constructors, each index target typed against the arity — is the clause the item's typing cannot supply, because it computes each signature's sort and compares it to nothing.
+/// **Sizing** — sized constructors, each index target typed against the arity — is the clause the item's typing cannot supply, because it computes each signature's sort and compares it to nothing.
 ///
 /// What the three read is handed back, for the record of each former to hold beside what typing it did: a registry entry is accepted as part of its type former, which every declaration has under its own name.
 fn accept(

@@ -37,11 +37,6 @@ let /f : #NatType = ${residue};\n#{rec = /f}\nlet /g : #NatType = 0;\n0",
         "induct /F(n: ${residue}): pub Type\nend\n0",
     ),
     (
-        "a family's sort",
-        Some("F"),
-        "induct /F: pub (${residue})\nend\n0",
-    ),
-    (
         "a case's payload",
         Some("F"),
         "induct /F: pub Type\n| c(x: ${residue})\nend\n0",
@@ -50,11 +45,6 @@ let /f : #NatType = ${residue};\n#{rec = /f}\nlet /g : #NatType = 0;\n0",
         "a structure's parameter",
         Some("S"),
         "struct /S(n: ${residue}): pub Type { m: #NatType }\n0",
-    ),
-    (
-        "a structure's sort",
-        Some("S"),
-        "struct /S: pub (${residue}) { m: #NatType }\n0",
     ),
     (
         "a foreign's operand",
@@ -69,6 +59,20 @@ let /f : #NatType = ${residue};\n#{rec = /f}\nlet /g : #NatType = 0;\n0",
     ("the closing term", None, "${residue}"),
 ];
 
+/// Each place a module holds a sort and no other term, as [`PLACES`] states a place: only a level is left unfinished there.
+const SORTS: &[(&str, Option<&str>, &str)] = &[
+    (
+        "a family's sort",
+        Some("F"),
+        "induct /F: pub ${residue}\nend\n0",
+    ),
+    (
+        "a structure's sort",
+        Some("S"),
+        "struct /S: pub ${residue} { m: #NatType }\n0",
+    ),
+];
+
 /// `text` with `residue` in its place, after the propositions the closing term is put at.
 fn placed(text: &str, residue: &str) -> String {
     let text = fill!(text, residue);
@@ -81,10 +85,14 @@ fn standing(name: Option<&str>) -> Option<Global> {
     name.map(|name| Global::Authored(Qualifier::from([name])))
 }
 
-/// Every place where `residue` is not refused at its declaration by an error `refuses` admits, each with what the walk said.
-fn unrefused(residue: &str, refuses: impl Fn(&Error) -> bool) -> Vec<String> {
-    PLACES
-        .iter()
+/// Every one of `places` where `residue` is not refused at its declaration by an error `refuses` admits, each with what the walk said.
+fn unrefused<'a>(
+    places: impl IntoIterator<Item = &'a (&'a str, Option<&'a str>, &'a str)>,
+    residue: &str,
+    refuses: impl Fn(&Error) -> bool,
+) -> Vec<String> {
+    places
+        .into_iter()
         .filter_map(|(place, name, text)| {
             let verdicts = core_text_refusals(&placed(text, residue));
             let held = verdicts
@@ -99,23 +107,27 @@ fn unrefused(residue: &str, refuses: impl Fn(&Error) -> bool) -> Vec<String> {
 /// A metavariable is elaboration's, in whatever place it survives.
 #[test]
 fn a_metavariable_is_refused_in_every_place_a_module_holds_a_term() {
-    let missed = unrefused("#{id = 0} ?", |error| matches!(error, Error::NotCore(_)));
+    let missed = unrefused(PLACES, "#{id = 0} ?", |error| {
+        matches!(error, Error::NotCore(_))
+    });
     assert!(missed.is_empty(), "{}", missed.join("\n"));
 }
 
 /// A level elaboration left unsolved is elaboration's, in whatever place the sort holding it survives.
 #[test]
 fn an_unsolved_level_is_refused_in_every_place_a_module_holds_a_term() {
-    let missed = unrefused("#{level = #{id = 0} ?} Type", |error| {
-        matches!(error, Error::NotCore(_))
-    });
+    let missed = unrefused(
+        PLACES.iter().chain(SORTS),
+        "#{level = #{id = 0} ?} Type",
+        |error| matches!(error, Error::NotCore(_)),
+    );
     assert!(missed.is_empty(), "{}", missed.join("\n"));
 }
 
 /// A bound variable no scope binds reads nothing, in whatever place it stands.
 #[test]
 fn a_loose_bound_variable_is_refused_in_every_place_a_module_holds_a_term() {
-    let missed = unrefused("#{binding = Bound(0)} _", |error| {
+    let missed = unrefused(PLACES, "#{binding = Bound(0)} _", |error| {
         matches!(error, Error::NotClosed { .. })
     });
     assert!(missed.is_empty(), "{}", missed.join("\n"));

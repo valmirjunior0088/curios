@@ -240,27 +240,6 @@ let /a_proof:
     assert!(verdicts.is_empty(), "{verdicts:?}");
 }
 
-/// A family's own sort is one sort whatever a use states: the rules that tell a proof from data by a declaration read the sort it declares, as written.
-#[test]
-fn a_family_whose_own_sort_is_left_to_its_caller_is_refused() {
-    let verdicts = text_refusals(
-        r#"
-#{universe_context = {quality_count = 1}}
-induct /Box(A: Sort): pub (Sort)
-| box(a: A)
-end
-"#,
-    );
-
-    assert!(
-        refuses(&verdicts, Some("Box"), |error| matches!(
-            error,
-            Error::OpenSort(_)
-        )),
-        "{verdicts:?}",
-    );
-}
-
 /// Two instances of one family apart in a sort are two types, whatever else they share: nothing of `Tagged` mentions the sort it leaves, and its instance at `Prop` is still no instance at `Type`. `curios`'s `tests::rules::subsumption` puts two such instances to the elaborator under this name. Rename both or neither.
 #[test]
 fn two_instances_of_a_family_apart_in_a_sort_are_two_types() {

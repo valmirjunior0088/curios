@@ -422,28 +422,22 @@ fn no_term_of_the_prelude_names_a_type_former() {
     });
 }
 
-/// The top-level names a nominal entry's telescopes mention by name: its arity, its result sort and, for a family, its constructors' signatures.
+/// The top-level names a nominal entry's telescopes mention by name: its arity and, for a family, its constructors' signatures.
 fn entry_mentions(entry: &Nominal) -> BTreeSet<Global> {
-    let (arity, result_sort, constructors) = match entry {
+    let (arity, constructors) = match entry {
         Nominal::Inductive(family) => (
             family.arity(),
-            family.result_sort(),
             family
                 .constructors()
                 .iter()
                 .map(|(_, constructor)| constructor.payload().mentions())
                 .collect::<Vec<_>>(),
         ),
-        Nominal::Struct(record) | Nominal::Concept { record, .. } => {
-            (&record.arity, &record.result_sort, Vec::new())
-        }
+        Nominal::Struct(record) | Nominal::Concept { record, .. } => (&record.arity, Vec::new()),
     };
 
     let mut mentions = BTreeSet::new();
-    for named in [arity.mentions(), result_sort.mentions()]
-        .into_iter()
-        .chain(constructors)
-    {
+    for named in std::iter::once(arity.mentions()).chain(constructors) {
         mentions.extend(named.declarations().copied());
     }
     mentions

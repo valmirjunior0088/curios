@@ -127,7 +127,7 @@ fn a_constraint_naming_an_undeclared_parameter_is_refused() {
 
 /// A *level* holding an unsolved universe metavariable is elaboration residue, which the walk refuses at its boundary.
 ///
-/// `validate_universes` is where the elaborator eliminates them, and its `validate_bound_universes` half is what walks a term's own levels and rejects a metavariable. [`UniverseContext::is_closed`] inspects a context's *constraints*, never a level sitting inside a term, and `Sort::of` reads `Type(?u)` and answers `Type(?u + 1)` — so without a boundary pass the walk would carry the residue rather than refusing it.
+/// `validate_universes` is where the elaborator eliminates them, and its `validate_bound_universes` half is what walks a term's own levels and rejects a metavariable. [`UniverseContext::is_closed`] inspects a context's *constraints*, never a level sitting inside a term, and `sort_of` reads `Type(?u)` and answers `Type(?u + 1)` — so without a boundary pass the walk would carry the residue rather than refusing it.
 ///
 /// Without that pass both positions below would be certified. The registry one is the shape the metavariable pass beside it covers: registry data no judgment types. The *definition type* one is sharper, because that position is fully walked — `check_definition` types it and then checks the body against it — so this is not a coverage gap in which terms the walk reaches but the level algebra having no opinion about an unsolved level at all, which is why refusing it belongs at the boundary rather than inside a judgment.
 ///
@@ -215,7 +215,7 @@ fn every_position_a_universe_context_is_assumed_from_refuses_a_loop() {
     }
 }
 
-/// A sort whose quality is open, in the two positions the boundary pass walks: a metavariable elaboration left, and a parameter no context binds.
+/// A sort whose quality is open: a metavariable elaboration left, and a parameter no context binds. The sort a family or a record is declared into can be neither ([`GroundSort`](curios_core::GroundSort)).
 ///
 /// Every rule that reads a sort reads which of `Prop` and `Type` it is: irrelevance, the large-elimination guard, the totality an erased position owes. One that states neither has no answer any of them may take, so the certifier judges a term only once each of its sorts states one. Neither module is reachable from a surface program, so only these fixtures put the refusal to the test; the control is [`a_ground_level_in_the_same_positions_is_accepted`].
 #[test]
@@ -224,32 +224,19 @@ fn a_sort_stating_neither_prop_nor_type_is_refused() {
         ("a quality metavariable", "#{quality = Meta(0)} Sort"),
         ("a quality parameter", "Sort"),
     ] {
-        for (label, refused, text) in [
-            (
-                "a definition's declared type",
-                "held",
-                fill!("let /held: ${sort} = #NatType;", sort),
-            ),
-            (
-                "a registry entry's result sort",
-                "Levelled",
-                fill!("induct /Levelled: pub (${sort})\nend", sort),
-            ),
-        ] {
-            let verdicts = text_refusals(&text);
+        let verdicts = text_refusals(&fill!("let /held: ${sort} = #NatType;", sort));
 
-            assert!(
-                refuses(&verdicts, Some(refused), |error| matches!(
-                    error,
-                    Error::OpenSort(_)
-                )),
-                "{label}: the certifier accepted a module carrying {quality}: {verdicts:?}",
-            );
-        }
+        assert!(
+            refuses(&verdicts, Some("held"), |error| matches!(
+                error,
+                Error::OpenSort(_)
+            )),
+            "the certifier accepted a module carrying {quality}: {verdicts:?}",
+        );
     }
 }
 
-/// The control for the fixture above: the same two positions at a ground level stay accepted.
+/// The control for the fixture above: the same type at a ground sort stays accepted, and so does a declaration into one.
 #[test]
 fn a_ground_level_in_the_same_positions_is_accepted() {
     for (label, text) in [
@@ -633,7 +620,7 @@ fn a_stored_body_is_forced_at_its_instances_levels() {
 
 /// The value sort the walk states of a definition is the sort its value has at its own instance's levels, so the shadowed reading cannot be laundered into a believed fact.
 ///
-/// The walk states a definition's value sort as `Sort::of` of its value, and `Sort::of`'s `published` arm then hands that stated sort to every later reader with nothing run and no `check_instance`. That is what makes this position worse than the four sites it stands beside: each of those is a lie a reader has to reach for, while this one becomes a fact recorded on the definition.
+/// The walk states a definition's value sort as `sort_of` of its value, and `sort_of`'s `published` arm then hands that stated sort to every later reader with nothing run and no `check_instance`. That is what makes this position worse than the four sites it stands beside: each of those is a lie a reader has to reach for, while this one becomes a fact recorded on the definition.
 ///
 /// `carrier@{p} : Type (p + 2) = let w : Nat = 0 in stated@{p}` has the value `Type 6` at `p := 5`, whose sort is `Type 7`. While a group bound its own levels the value reduced to `Type (q + 1)` under the reader's `q ≤ 0` — `Type 1` — and `Type 2` was the sort that reading reached. What the module says of the sort is read by nothing.
 ///

@@ -16,8 +16,8 @@ use {
     },
     curios_common::Plicity,
     curios_core::{
-        Atom, Bound, Constructors, Cursor, Free, Global, InductDecl, InductParam, Label, Polarity,
-        Shaped, StructDecl, Telescope, Term, UniverseContext, Variance,
+        Atom, Bound, Constructors, Cursor, Free, Global, GroundSort, InductDecl, InductParam,
+        Label, Polarity, Shaped, StructDecl, Subterm, Telescope, Term, UniverseContext, Variance,
     },
 };
 
@@ -154,7 +154,7 @@ pub fn family_declared<T: Printable, D: Rendered>(
             )
         })
         .collect();
-    let result_sort = sub(entry.result_sort().clone(), frame);
+    let result_sort = sub(T::sorted(entry.result_sort()), frame);
     let cases = entry
         .constructors()
         .iter()
@@ -312,9 +312,26 @@ pub fn record_declared<T: Printable, D: Rendered>(
     RecordWritten {
         params,
         rep_pub: record.rep_public,
-        result_sort: sub(record.result_sort.clone(), frame),
+        result_sort: sub(T::sorted(&record.result_sort), frame),
         fields: written,
     }
+}
+
+/// The sort a declaration's header writes: `Type` or `Prop`. A term that comes to one is refused where it stands, and so is a sort left to a caller, since a family or a record is declared into one sort whatever a use states.
+fn landing_read(
+    written: &crate::Term<CoreText>,
+    reader: &mut Reader<'_>,
+) -> Result<GroundSort, ReadError> {
+    match &*core_read(written, reader)? {
+        Subterm::Sort(sort) => GroundSort::of(sort),
+        _ => None,
+    }
+    .ok_or_else(|| {
+        ReadError::at(
+            Refusal::Malformed("a sort, `Type` or `Prop`"),
+            written.span(),
+        )
+    })
 }
 
 /// The parts of an entry its decorator sets, each in place over its template: the polarities and the variances its elaboration filed — what the writer's `entry_fields` writes of an entry beside its form.
@@ -401,7 +418,7 @@ pub fn family_entry_read(
             family.cases[repeated.position].label.span(),
         )
     })?;
-    let result_sort = core_read(&family.result_sort, reader)?;
+    let result_sort = landing_read(&family.result_sort, reader)?;
     let (mut polarities, mut variances) = (Vec::new(), Vec::new());
     entry_fields_read(fields, &mut polarities, &mut variances)?;
 
@@ -537,7 +554,7 @@ fn entry_with_fields(
     Ok(StructDecl {
         universe_context: UniverseContext::empty(),
         arity: proving_telescope(Telescope::build_marked(read, fields_read), &params),
-        result_sort: core_read(result_sort, reader)?,
+        result_sort: landing_read(result_sort, reader)?,
         rep_public: false,
         polarities: Vec::new(),
         variances: Vec::new(),

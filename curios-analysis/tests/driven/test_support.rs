@@ -4,7 +4,8 @@ use {
     curios_cert::Certifier,
     curios_common::Qualifier,
     curios_core::{
-        Atom, Constructors, Free, Global, InductDecl, InductParam, Telescope, Term, UniverseContext,
+        Atom, Constructors, Free, Global, GroundSort, InductDecl, InductParam, Telescope, Term,
+        UniverseContext,
     },
 };
 
@@ -15,7 +16,7 @@ pub fn certifier() -> Certifier<'static> {
 /// A nullary family at `result_sort` with two nullary constructors, `a` and `b`.
 ///
 /// Two constructors is the point: it gives the family two closed inhabitants that are syntactically distinct, so whether they are *interchangeable* is decided by the family's sort and by nothing else.
-pub fn declare(certifier: &mut Certifier, path: &str, result_sort: Term) -> Global {
+pub fn declare(certifier: &mut Certifier, path: &str, result_sort: GroundSort) -> Global {
     let family = Global::Authored(Qualifier::from([path]));
 
     certifier
@@ -46,7 +47,7 @@ pub fn declare(certifier: &mut Certifier, path: &str, result_sort: Term) -> Glob
 }
 
 /// A family with no constructor at `result_sort`, as `False` is.
-pub fn no_constructors(result_sort: Term) -> InductDecl {
+pub fn no_constructors(result_sort: GroundSort) -> InductDecl {
     InductDecl::new(
         UniverseContext::default(),
         Telescope::done(Telescope::done(())),
@@ -57,7 +58,7 @@ pub fn no_constructors(result_sort: Term) -> InductDecl {
 }
 
 /// A single-constructor family whose one payload is `payload_type`.
-pub fn single_payload(payload_type: Term, result_sort: Term) -> InductDecl {
+pub fn single_payload(payload_type: Term, result_sort: GroundSort) -> InductDecl {
     let binder = Free::local(0, Some("f"));
 
     InductDecl::new(

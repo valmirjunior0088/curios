@@ -3,7 +3,7 @@
 use {
     crate::{test_support::*, *},
     curios_common::fill,
-    curios_core::{Level, Reducer, Term},
+    curios_core::{GroundSort, Level, Reducer, Term},
 };
 
 /// A sum of the level below with itself, sixty levels deep over `base`, under the share keys from `keys` on.
@@ -51,7 +51,7 @@ fn let_chain() -> String {
 #[test]
 fn every_walk_answers_a_doubling_term_in_its_own_size() {
     let nat = term("#NatType");
-    let ground = Ok(Sort::Type(Level::zero()));
+    let ground = Ok(GroundSort::Type(Level::zero()));
 
     let rows: Vec<(&str, bool)> = vec![
         ("weak-head reduction", {
@@ -87,11 +87,11 @@ fn every_walk_answers_a_doubling_term_in_its_own_size() {
         ("the sort of a closed type", {
             let (mut certifier, [record]) =
                 over("", &fill!("${record},", record = record("#NatType", 0)));
-            Sort::of(&mut certifier, &record) == ground
+            sort_of(&mut certifier, &record) == ground
         }),
         ("the sort of a type over a local", {
             let (mut certifier, [record]) = over("", &fill!("${record},", record = record("a", 0)));
-            Sort::of(&mut certifier, &record) == ground
+            sort_of(&mut certifier, &record) == ground
         }),
         ("inference", {
             let (mut certifier, [pair]) = over("", &fill!("${pair},", pair = pair("n", 0)));

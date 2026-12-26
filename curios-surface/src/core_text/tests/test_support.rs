@@ -7,8 +7,8 @@ use {
     },
     curios_common::{Qualifier, Source},
     curios_core::{
-        Atom, Build, Constructors, Definition, Definitions, Free, Global, InductDecl, InductParam,
-        Intrinsic, Item, Nominal, Nominals, Telescope, Term, UniverseContext,
+        Atom, Build, Constructors, Definition, Definitions, Free, Global, GroundSort, InductDecl,
+        InductParam, Intrinsic, Item, Level, Nominal, Nominals, Telescope, Term, UniverseContext,
     },
     curios_module::SYNTAX,
     std::rc::Rc,
@@ -89,7 +89,7 @@ pub fn bit() -> InductDecl {
             Telescope::build(Vec::<(Free, Term)>::new(), ()),
         ),
         Constructors::try_from(vec![case("zero"), case("one")]).unwrap(),
-        Term::type_ground(),
+        GroundSort::Type(Level::zero()),
         false,
     )
 }

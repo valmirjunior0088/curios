@@ -30,8 +30,8 @@ use {
     curios_common::{Keyed, recurse},
     curios_core::{
         Bound, Build, Entry, Field, Free, Func, FuncType, Global, Names, Nat, Peeled, Proj,
-        Quality, Sort, StructType, Subterm, Telescope, Term, TupleType, Universes, peel_intrinsic,
-        peel_sequence, sequence_contents,
+        StructType, Subterm, Telescope, Term, TupleType, Universes, peel_intrinsic, peel_sequence,
+        sequence_contents,
     },
     curios_tracing::profile,
     std::{
@@ -335,17 +335,11 @@ fn unread(count: usize) -> Vec<(Option<Term>, Vec<usize>)> {
         .collect()
 }
 
-/// Whether the family `name` is relevant, its declared result sort read on the nose: `Some(false)` at `Prop`, and `None` where the registry cannot answer for it, which licenses neither injectivity nor a clash.
+/// Whether the family `name` is relevant, read off the sort it is declared into: `Some(false)` at `Prop`, and `None` where the registry cannot answer for it, which licenses neither injectivity nor a clash.
 pub fn relevance<D: Driver>(driver: &D, name: &Global) -> Option<bool> {
     let declaration = driver.induct_decl(name)?;
 
-    Some(!matches!(
-        **declaration.result_sort(),
-        Subterm::Sort(Sort {
-            quality: Quality::Prop,
-            level: _
-        })
-    ))
+    Some(!declaration.result_sort().is_prop())
 }
 
 /// One equation's outcome inside the walk.
@@ -733,7 +727,7 @@ impl<'f> Unifier<'f> {
                 // Injectivity and tag disjointness are claims about values a program can tell apart, and a proposition's inhabitants are not: proof irrelevance makes every one of them definitionally equal. Deciding this equation by either claim contradicts conversion — `Two/a()` against `Two/b()` reads as a clash while conversion calls them the same value, and `Tag/t(a)` against `Tag/t(7)` manufactures the *relevant* equation `a := 7` from a premise that `Tag/t(0)` satisfies equally. Both are inconsistent, and each would be a closed inhabitant of `False`: the first through a vacuous elimination, the second through the singleton rung of the large-elimination guard. So the equation is deleted — the two sides really are equal — and it yields nothing: no clash, no equations. That is strictly the refusing direction, since an arm a clash would excuse stays mandatory and a variable forced only here stays unsolved.
                 //
                 // Only a variant can reach this: an `Intrinsic` carrier is a relevant type, and a `Prop`-sorted tuple or structure has none but non-informative components, so decomposing one yields equations between proofs, which any inhabitant satisfies.
-                // Matched on the nose rather than reduced: `check_induct_decl` requires a declared result sort to be a literal sort, which is the clause this test is licensed by. Without it a family declared at a redex unfolding to `Prop` reads as relevant here and as a proposition everywhere else, and the clash below excuses an arm that irrelevance says is reachable.
+                // Read off the sort the family is declared into, which its entry holds as a sort and no term that comes to one, so a proposition to conversion is one here: read as relevant, the clash below would excuse an arm that irrelevance says is reachable.
                 // A family the registry cannot answer for is set aside rather than read as relevant: the tag test's license is the declared sort, so a lookup that answers nothing licenses nothing — falling through to the clash would decide the strong verdict out of blindness, the one direction the analyses on this seam never take.
                 match relevance(&*judge, &a.name) {
                     None => return Ok(Step::Aside),

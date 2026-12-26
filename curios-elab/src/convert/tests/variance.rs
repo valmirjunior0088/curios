@@ -6,9 +6,9 @@ use {
     curios_analysis::By,
     curios_common::{Plicity, test_support::*},
     curios_core::{
-        Atom, Build, Definition, DefinitionKind, Free, InductDecl, Level, Telescope, Term,
-        UniverseConstraintOrigin, UniverseContext, UniverseMetaId, UniverseParam, UniverseRole,
-        Variance,
+        Atom, Build, Definition, DefinitionKind, Free, GroundSort, InductDecl, Level, Telescope,
+        Term, UniverseConstraintOrigin, UniverseContext, UniverseMetaId, UniverseParam,
+        UniverseRole, Variance,
     },
     std::collections::BTreeSet,
 };
@@ -50,7 +50,7 @@ fn declare_held(context: &mut Context) {
                 )]
                 .try_into()
                 .unwrap(),
-                Term::type_at(level()),
+                GroundSort::Type(level()),
                 true,
             ),
         )

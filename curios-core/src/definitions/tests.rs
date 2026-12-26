@@ -296,7 +296,7 @@ fn record(universe_context: UniverseContext) -> Nominal {
             )],
             (),
         )),
-        result_sort: Term::type_ground(),
+        result_sort: GroundSort::Type(Level::zero()),
         rep_public: true,
         polarities: Vec::new(),
         variances: Vec::new(),
@@ -503,7 +503,7 @@ fn bits() -> (Item, InductDecl) {
             Telescope::build(Vec::<(Free, Term)>::new(), ()),
         ),
         Constructors::try_from(vec![case("zero", 0), case("one", 1), case("two", 2)]).unwrap(),
-        Term::type_ground(),
+        GroundSort::Type(Level::zero()),
         false,
     );
     let item = Item::Nominal(Nominals::new(vec![(

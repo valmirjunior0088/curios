@@ -141,9 +141,9 @@ let /boom: #{node = InductType} /False() =
 
 /// A declaration's domains are typed whatever sort the declaration lands in, a `Prop`-sorted one included.
 ///
-/// `check_signature` owes clause 6 two things — that every constructor or field domain is *well-sorted*, and that it sits at or below the family's declared level — and the first is owed whatever the second says. Nothing else covers those positions: `check_arity` reaches an `induct`'s parameters and indices but not its constructor telescopes, a `struct` reaches no `check_arity` at all, and `check_non_informative` only *classifies* each field with `Sort::of`, the lookup that reads a claim rather than checking one.
+/// `check_signature` owes clause 6 two things — that every constructor or field domain is *well-sorted*, and that it sits at or below the family's declared level — and the first is owed whatever the second says. Nothing else covers those positions: `check_arity` reaches an `induct`'s parameters and indices but not its constructor telescopes, a `struct` reaches no `check_arity` at all, and `check_non_informative` only *classifies* each field with `sort_of`, the lookup that reads a claim rather than checking one.
 ///
-/// The claim it reads is what turns the gap into a forgery. `Sort::of` classifies a stuck type-valued `match` by its **goal** — the same reading `goal_sort` closes for the large-elimination guard by typing the goal where `infer` meets the elimination. A field type is never met by `infer`, so the lie is available there: `struct Wrap(b : Bool) : Prop { held : match b : Prop | false => Nat | true => Nat end }` classifies `Prop`, so the non-informativeness rule excuses the field, while `Wrap(true)` really carries a `Nat`.
+/// The claim it reads is what turns the gap into a forgery. `sort_of` classifies a stuck type-valued `match` by its **goal** — the same reading `goal_sort` closes for the large-elimination guard by typing the goal where `infer` meets the elimination. A field type is never met by `infer`, so the lie is available there: `struct Wrap(b : Bool) : Prop { held : match b : Prop | false => Nat | true => Nat end }` classifies `Prop`, so the non-informativeness rule excuses the field, while `Wrap(true)` really carries a `Nat`.
 ///
 /// From there the derivation is the one `check_non_informative`'s own documentation predicts. `Wrap(true)` is `Prop`-sorted, so irrelevance identifies `Wrap(true){0}` with `Wrap(true){1}`, and `refl(Wrap(true), Wrap(true){0})` therefore inhabits `Eq(@Wrap(true))(Wrap(true){0}, Wrap(true){1})` — the indices being compared at a `Prop`-sorted domain, which is the rule working correctly. Transporting along it at the *honest* goal `(Held(Wrap(true) { 0 }.0)) -> Held(Wrap(true) { 1 }.0)`, whose indices the arm reads at its case, yields `(Held(0)) -> Held(1)`, and `Held`'s only constructor targets `0`, so the vacuous elimination coverage licenses proves `False`.
 ///
@@ -234,7 +234,7 @@ let /H : (x: /T) -> Prop = (x: /T) => /std/Bool/Holds(x);
 )
 "#;
 
-// A definition's value sort is a publication `Sort::of` reads with nothing run, ahead of the irrelevance gate: read as the decorator states it, `/T` would be a proposition, `true` and `false` one at it, and the two calls of `/H` one by their spines, so the closing term would stand at `Holds(false)`, which is `False`. The certifier states the sort `/T`'s value inhabits itself, `Type`, and the two calls stay apart.
+// A definition's value sort is a publication `sort_of` reads with nothing run, ahead of the irrelevance gate: read as the decorator states it, `/T` would be a proposition, `true` and `false` one at it, and the two calls of `/H` one by their spines, so the closing term would stand at `Holds(false)`, which is `False`. The certifier states the sort `/T`'s value inhabits itself, `Type`, and the two calls stay apart.
 #[test]
 fn a_value_sort_a_module_states_decides_no_comparison() {
     let verdicts = core_text_refusals(&fill!(

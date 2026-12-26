@@ -4,8 +4,8 @@ use {
     crate::convert::test_support::*,
     crate::*,
     curios_core::{
-        Build, Constructors, DefinitionKind, Free, InductDecl, Intrinsic, Level, Quality,
-        QualityParam, Telescope, Term, UniverseConstraint, UniverseContext, UniverseParam,
+        Build, Constructors, DefinitionKind, Free, GroundSort, InductDecl, Intrinsic, Level,
+        Quality, QualityParam, Telescope, Term, UniverseConstraint, UniverseContext, UniverseParam,
         UniverseRole, Universes, Variance,
     },
 };
@@ -99,7 +99,7 @@ fn declare_sorts(context: &mut Context) {
                     ),
                 ),
                 Constructors::default(),
-                Term::prop_at(level()),
+                GroundSort::Prop(level()),
                 true,
             ),
         )

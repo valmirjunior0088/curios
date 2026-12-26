@@ -284,6 +284,12 @@ pub trait Shaped: Bound<Self> {
     /// What a scope of this term keeps of a binder it closes over, beside the hint and the proof mark every label holds ([`Label`]): nothing for Core's term, and for a term a stage above Core writes, what that stage reads of its binders. No part of a scope's identity, as its label is none.
     type Place: Copy + Default + Eq + Hash + fmt::Debug;
 
+    /// What a declaration over this term states the sort it is declared into as: the sort itself for Core's term, and for a term a stage above Core writes, whose levels are not minted yet, the term that writes it.
+    type Sort: Traverse<Self, Into = Self::Sort> + Clone + Eq + fmt::Debug;
+
+    /// `sort` as this term: what the type of a declaration's former ends in.
+    fn sorted(sort: &Self::Sort) -> Self;
+
     /// The variable `binder` is, as this term: what a walk hands a reader that opens a binder.
     fn binder(binder: &Free) -> Self;
 

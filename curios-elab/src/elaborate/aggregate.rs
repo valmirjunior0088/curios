@@ -8,7 +8,7 @@ use {
     curios_core::{
         Advance, Bound, Build, Entry, Extent, Field, Global, InductType, Level, Proj, Quality,
         Sort, StructType, Subterm, Telescope, Term, Tuple, TupleType, Variant,
-        instantiate_universes, stamp_declaration_instance,
+        stamp_declaration_instance,
     },
     curios_surface::{Lowered, Node, Transient, WrittenField, WrittenProj, WrittenTuple},
     curios_tracing::profile,
@@ -445,7 +445,7 @@ pub fn elaborate_induct_type(
         };
         let (arity, universes) =
             context.instantiate_universe_bound(&universe_context, &arity, occurrence)?;
-        let result_sort = instantiate_universes(&result_sort, &universes).map_err(Error::from)?;
+        let result_sort = result_sort.at(&universes).map_err(Error::from)?;
         (arity, result_sort, universes)
     } else {
         let (arity, result_sort) = context
@@ -474,7 +474,7 @@ pub fn elaborate_induct_type(
 
     Ok((
         Term::induct_type_at(*name, universes, elaborated_params, elaborated_indices),
-        result_sort,
+        result_sort.term(),
     ))
 }
 

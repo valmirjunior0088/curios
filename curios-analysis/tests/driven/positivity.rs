@@ -6,8 +6,8 @@ use {
     curios_cert::{Certifier, test_support::*},
     curios_common::Qualifier,
     curios_core::{
-        Build, Free, Global, Intrinsic, Level, Polarity, Telescope, Term, UniverseContext,
-        Universes,
+        Build, Free, Global, GroundSort, Intrinsic, Level, Polarity, Telescope, Term,
+        UniverseContext, Universes,
     },
     std::collections::BTreeMap,
 };
@@ -23,12 +23,12 @@ fn a_negative_self_occurrence_is_refused() {
     let bad_type = Term::induct_type(bad_name, Vec::<Term>::new(), Vec::<Term>::new());
 
     let mut inducts = BTreeMap::new();
-    inducts.insert(false_name, no_constructors(Term::prop()));
+    inducts.insert(false_name, no_constructors(GroundSort::Prop(Level::zero())));
     inducts.insert(
         bad_name,
         single_payload(
             Term::func_type([(Free::local(1, Some("x")), bad_type)], false_type),
-            Term::type_ground(),
+            GroundSort::Type(Level::zero()),
         ),
     );
     for (name, entry) in &inducts {
@@ -81,12 +81,12 @@ fn a_negative_occurrence_through_an_indirection_is_refused() {
         let mut certifier = certifier();
 
         let mut inducts = BTreeMap::new();
-        inducts.insert(false_name, no_constructors(Term::prop()));
+        inducts.insert(false_name, no_constructors(GroundSort::Prop(Level::zero())));
         inducts.insert(
             bad_name,
             single_payload(
                 Term::func_type([(Free::local(1, Some("x")), devoured)], false_type.clone()),
-                Term::type_ground(),
+                GroundSort::Type(Level::zero()),
             ),
         );
         for (name, entry) in &inducts {
@@ -126,12 +126,12 @@ fn a_payload_type_the_driver_cannot_reduce_is_refused_not_admitted() {
         .expect("a name is declared once");
 
     let mut inducts = BTreeMap::new();
-    inducts.insert(false_name, no_constructors(Term::prop()));
+    inducts.insert(false_name, no_constructors(GroundSort::Prop(Level::zero())));
     inducts.insert(
         bad_name,
         single_payload(
             Term::instance(alias, Universes::default()),
-            Term::type_ground(),
+            GroundSort::Type(Level::zero()),
         ),
     );
     for (name, entry) in &inducts {
@@ -172,12 +172,12 @@ fn a_payload_behind_a_universe_instance_of_an_alias_is_refused_by_the_rule() {
         .expect("a name is declared once");
 
     let mut inducts = BTreeMap::new();
-    inducts.insert(false_name, no_constructors(Term::prop()));
+    inducts.insert(false_name, no_constructors(GroundSort::Prop(Level::zero())));
     inducts.insert(
         bad_name,
         single_payload(
             Term::instance(alias, vec![Level::zero()]),
-            Term::type_ground(),
+            GroundSort::Type(Level::zero()),
         ),
     );
     for (name, entry) in &inducts {
@@ -219,7 +219,7 @@ fn a_strict_payload_the_driver_cannot_reduce_is_refused_for_the_budget() {
             good_name,
             single_payload(
                 Term::instance(alias, Universes::default()),
-                Term::type_ground(),
+                GroundSort::Type(Level::zero()),
             ),
         );
         for (name, entry) in &inducts {
@@ -271,7 +271,7 @@ fn a_set_the_driver_cannot_finish_reading_is_refused_for_the_budget() {
             wrap_name,
             single_payload(
                 Term::apply(Term::instance(alias, Universes::default()), [wrap_type]),
-                Term::type_ground(),
+                GroundSort::Type(Level::zero()),
             ),
         );
         for (name, entry) in &inducts {
@@ -306,7 +306,10 @@ fn a_strict_self_occurrence_is_admitted() {
     let name = Global::Authored(Qualifier::from(["Chain"]));
     let self_type = Term::induct_type(name, Vec::<Term>::new(), Vec::<Term>::new());
     let mut inducts = BTreeMap::new();
-    inducts.insert(name, single_payload(self_type, Term::type_ground()));
+    inducts.insert(
+        name,
+        single_payload(self_type, GroundSort::Type(Level::zero())),
+    );
     for (entry_name, entry) in &inducts {
         certifier
             .declare_induct(entry_name, entry)
@@ -331,13 +334,13 @@ fn a_carried_polarity_vector_is_recomputed_rather_than_believed() {
     let bad_type = Term::induct_type(bad_name, Vec::<Term>::new(), Vec::<Term>::new());
 
     let mut inducts = BTreeMap::new();
-    inducts.insert(false_name, no_constructors(Term::prop()));
+    inducts.insert(false_name, no_constructors(GroundSort::Prop(Level::zero())));
     inducts.insert(
         bad_name,
         // The lie: every parameter claimed strictly positive, while the payload below is a function *out of* the family.
         single_payload(
             Term::func_type([(Free::local(0, Some("f")), bad_type)], false_type),
-            Term::type_ground(),
+            GroundSort::Type(Level::zero()),
         )
         .with_polarities(vec![Polarity::Strict]),
     );
@@ -371,7 +374,7 @@ fn a_vector_an_entry_is_handed_in_with_is_not_the_certifiers() {
     certifier
         .declare_induct(
             &wrapper_name,
-            &no_constructors(Term::type_ground())
+            &no_constructors(GroundSort::Type(Level::zero()))
                 .with_arity(Telescope::build(
                     [(Free::local(2, Some("A")), Term::type_ground())],
                     Telescope::done(()),
@@ -385,7 +388,7 @@ fn a_vector_an_entry_is_handed_in_with_is_not_the_certifiers() {
         outer_name,
         single_payload(
             Term::induct_type(wrapper_name, [outer_type], Vec::<Term>::new()),
-            Term::type_ground(),
+            GroundSort::Type(Level::zero()),
         ),
     );
     for (name, entry) in &inducts {
@@ -417,8 +420,11 @@ fn a_tower_of_negations_is_analysed_on_the_default_stack() {
     }
 
     let mut inducts = BTreeMap::new();
-    inducts.insert(false_name, no_constructors(Term::prop()));
-    inducts.insert(bad_name, single_payload(tower, Term::type_ground()));
+    inducts.insert(false_name, no_constructors(GroundSort::Prop(Level::zero())));
+    inducts.insert(
+        bad_name,
+        single_payload(tower, GroundSort::Type(Level::zero())),
+    );
     for (name, entry) in &inducts {
         certifier
             .declare_induct(name, entry)

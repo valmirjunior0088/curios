@@ -5,7 +5,7 @@ use {
     crate::{test_support::*, *},
     curios_analysis::Erased,
     curios_common::fill,
-    curios_core::{Build, Level, Term, UniverseContext},
+    curios_core::{Build, GroundSort, Level, Term, UniverseContext},
 };
 
 /// A record of two fields at one type, `depth` deep over `base`, written with each level's type named where it is met again: a graph of `depth + 1` nodes whose tree has `2^depth` fields.
@@ -17,8 +17,8 @@ fn record(base: &str, depth: usize) -> String {
 #[test]
 fn a_shared_type_is_classified_once_per_node() {
     assert_eq!(
-        Sort::of(&mut certifier(), &term(&record("#NatType", 60))),
-        Ok(Sort::Type(Level::zero())),
+        sort_of(&mut certifier(), &term(&record("#NatType", 60))),
+        Ok(GroundSort::Type(Level::zero())),
     );
 
     let mut over_a_local = certifier();
@@ -28,14 +28,14 @@ fn a_shared_type_is_classified_once_per_node() {
         &fill!("${record},", record = record("A", 60)),
     );
     assert_eq!(
-        Sort::of(&mut over_a_local, &over),
-        Ok(Sort::Type(Level::zero())),
+        sort_of(&mut over_a_local, &over),
+        Ok(GroundSort::Type(Level::zero())),
     );
 
     let mut uncached = Certifier::uncached(100_000);
     assert_eq!(
-        Sort::of(&mut certifier(), &term(&record("#NatType", 8))),
-        Sort::of(&mut uncached, &term(&record("#NatType", 8))),
+        sort_of(&mut certifier(), &term(&record("#NatType", 8))),
+        sort_of(&mut uncached, &term(&record("#NatType", 8))),
     );
 }
 
@@ -50,21 +50,21 @@ fn a_remembered_sort_does_not_outlive_the_equations_it_was_taken_under() {
                 certifier
                     .refine(universe.clone(), term(value))
                     .expect("the equation records");
-                Sort::of(certifier, &type_)
+                sort_of(certifier, &type_)
             })
         };
 
         [
             under(certifier, "Prop"),
             under(certifier, "Type"),
-            Sort::of(certifier, &type_),
+            sort_of(certifier, &type_),
         ]
     };
 
     let cached = sequence(&mut certifier());
 
-    assert_eq!(cached[0], Ok(Sort::Prop(Level::zero())));
-    assert_eq!(cached[1], Ok(Sort::Type(Level::zero())));
+    assert_eq!(cached[0], Ok(GroundSort::Prop(Level::zero())));
+    assert_eq!(cached[1], Ok(GroundSort::Type(Level::zero())));
     assert!(matches!(cached[2], Err(Error::NotASort(_))));
     assert_eq!(cached, sequence(&mut Certifier::uncached(100_000)));
 }
@@ -111,19 +111,19 @@ fn a_remembered_sort_does_not_outlive_the_type_its_local_stands_at() {
     let mut certifier = certifier();
     let (locals, type_) = opened(&mut certifier, "(h: Type) => h");
     assert_eq!(
-        Sort::of(&mut certifier, &type_),
-        Ok(Sort::Type(Level::zero()))
+        sort_of(&mut certifier, &type_),
+        Ok(GroundSort::Type(Level::zero()))
     );
 
     let shadowed = certifier.scoped(|certifier| {
         certifier.assume(&locals[0], &term("Prop"));
-        Sort::of(certifier, &type_)
+        sort_of(certifier, &type_)
     });
 
-    assert_eq!(shadowed, Ok(Sort::Prop(Level::zero())));
+    assert_eq!(shadowed, Ok(GroundSort::Prop(Level::zero())));
     assert_eq!(
-        Sort::of(&mut certifier, &type_),
-        Ok(Sort::Type(Level::zero()))
+        sort_of(&mut certifier, &type_),
+        Ok(GroundSort::Type(Level::zero()))
     );
 }
 
@@ -134,17 +134,17 @@ fn a_remembered_sort_does_not_outlive_its_binder() {
 
     let ((locals, [type_]), first) = certifier.scoped(|certifier| {
         let opened = hypotheses(certifier, "h: Type", "h,");
-        let first = Sort::of(certifier, &opened.1[0]);
+        let first = sort_of(certifier, &opened.1[0]);
 
         (opened, first)
     });
     let second = certifier.scoped(|certifier| {
         certifier.assume(&locals[0], &term("Prop"));
-        Sort::of(certifier, &type_)
+        sort_of(certifier, &type_)
     });
 
-    assert_eq!(first, Ok(Sort::Type(Level::zero())));
-    assert_eq!(second, Ok(Sort::Prop(Level::zero())));
+    assert_eq!(first, Ok(GroundSort::Type(Level::zero())));
+    assert_eq!(second, Ok(GroundSort::Prop(Level::zero())));
 }
 
 /// A local-free type an arm's equation makes a proposition, beside that equation's scrutinee. `g: (P) -> Nat` has no body, the type is `(x: P) -> match g(x) < 10 | true => Q | false => Nat`, which names no local, and the scrutinee is `g(p) < 10` over a proof `p` in scope. Under its equation `g(x) < 10` is that scrutinee to the certifier's conversion, the two calls differing in a proof, so the type is a proposition inside the arm and data outside it.
@@ -178,7 +178,7 @@ fn a_local_free_types_sort_does_not_outlive_the_equations_it_was_read_under() {
     let orders = |inside_first: bool, mut certifier: Certifier| {
         let (family, scrutinee) = family_over_a_proof(&mut certifier);
         let is_prop =
-            |certifier: &mut Certifier| Sort::of(certifier, &family).map(|sort| sort.is_prop());
+            |certifier: &mut Certifier| sort_of(certifier, &family).map(|sort| sort.is_prop());
 
         let before = (!inside_first).then(|| is_prop(&mut certifier));
         let inside = certifier.scoped(|certifier| {
@@ -269,7 +269,7 @@ fn a_sort_is_remembered_by_the_reduction_that_read_it() {
         );
     });
 
-    Sort::of(&mut certifier, &judged).expect("classifies");
+    sort_of(&mut certifier, &judged).expect("classifies");
     certifier.reading(|certifier| {
         assert!(
             certifier

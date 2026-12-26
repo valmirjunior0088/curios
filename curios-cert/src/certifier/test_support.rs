@@ -5,7 +5,7 @@
 use {
     super::*,
     curios_analysis::{By, Classification, HeldHeads},
-    curios_core::{ClosedMemo, Consumption, RecursionAt, Term},
+    curios_core::{ClosedMemo, Consumption, GroundSort, RecursionAt, Term},
     std::{mem, rc::Rc},
 };
 
@@ -31,11 +31,11 @@ impl Memo for Uncached {
 
     fn store_whnf(&mut self, _: Term, _: bool, _: bool, _: Term) {}
 
-    fn sort(&self, _: &Term, _: bool, _: bool) -> Option<(Option<Prefix>, Sort)> {
+    fn sort(&self, _: &Term, _: bool, _: bool) -> Option<(Option<Prefix>, GroundSort)> {
         None
     }
 
-    fn store_sort(&mut self, _: Term, _: bool, _: bool, _: Prefix, _: Sort) {}
+    fn store_sort(&mut self, _: Term, _: bool, _: bool, _: Prefix, _: GroundSort) {}
 
     fn infer(&self, _: &Term, _: bool) -> Option<(Option<Prefix>, Term)> {
         None

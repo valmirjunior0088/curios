@@ -209,7 +209,7 @@ pub fn newtype_struct(field: &str, type_: curios_core::Term) -> curios_core::Str
     curios_core::StructDecl {
         universe_context: curios_core::UniverseContext::empty(),
         arity: curios_core::Telescope::done(curios_core::Telescope::build([(f, type_)], ())),
-        result_sort: curios_core::Term::type_ground(),
+        result_sort: curios_core::GroundSort::Type(curios_core::Level::zero()),
         rep_public: true,
         polarities: Vec::new(),
         variances: Vec::new(),

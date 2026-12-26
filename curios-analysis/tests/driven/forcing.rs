@@ -5,8 +5,8 @@ use {
     curios_analysis::{Invert, another_case, invert_indices, solve_indices},
     curios_common::Qualifier,
     curios_core::{
-        Build, Free, Func, FuncType, Global, Intrinsic, Level, Nat, StructDecl, StructType,
-        Subterm, Telescope, Term, UniverseContext, Universes,
+        Build, Free, Func, FuncType, Global, GroundSort, Intrinsic, Level, Nat, StructDecl,
+        StructType, Subterm, Telescope, Term, UniverseContext, Universes,
     },
     curios_num::Integer,
     std::slice,
@@ -44,7 +44,7 @@ fn a_field_at_a_sort_keeps_only_a_value_its_sort_holds() {
                         )],
                         (),
                     )),
-                    result_sort: Term::type_at(Level::constant(declared + 1)),
+                    result_sort: GroundSort::Type(Level::constant(declared + 1)),
                     rep_public: true,
                     polarities: Vec::new(),
                     variances: Vec::new(),
@@ -204,7 +204,7 @@ fn a_field_at_a_function_into_a_sort_keeps_only_a_value_its_answer_holds() {
                         [(Free::local(1, Some("F")), into_type(declared))],
                         (),
                     )),
-                    result_sort: Term::type_at(Level::constant(declared + 1)),
+                    result_sort: GroundSort::Type(Level::constant(declared + 1)),
                     rep_public: true,
                     polarities: Vec::new(),
                     variances: Vec::new(),
@@ -285,19 +285,19 @@ fn a_binder_forced_twice_is_one_equation_between_its_forcings() {
     for (label, sort, opaque, expected) in [
         (
             "a proposition, whose two inhabitants irrelevance identifies",
-            Term::prop(),
+            GroundSort::Prop(Level::zero()),
             false,
             Verdict::Survives,
         ),
         (
             "a relevant family, whose two constructors a program tells apart",
-            Term::type_ground(),
+            GroundSort::Type(Level::zero()),
             false,
             Verdict::Impossible,
         ),
         (
             "a relevant family, at two values nothing tells apart or together",
-            Term::type_ground(),
+            GroundSort::Type(Level::zero()),
             true,
             Verdict::Survives,
         ),
@@ -388,12 +388,12 @@ fn a_family_the_registry_cannot_answer_for_does_not_clash() {
     for (label, sort, impossible) in [
         (
             "a relevant family's two constructors definitely clash",
-            Term::type_ground(),
+            GroundSort::Type(Level::zero()),
             true,
         ),
         (
             "a proposition's two constructors are one value and yield nothing",
-            Term::prop(),
+            GroundSort::Prop(Level::zero()),
             false,
         ),
     ] {
@@ -503,12 +503,12 @@ fn an_outer_variable_forced_twice_clashes_only_where_its_forcings_are_told_apart
     for (label, sort, impossible) in [
         (
             "a relevant family, whose two constructors a program tells apart",
-            Term::type_ground(),
+            GroundSort::Type(Level::zero()),
             true,
         ),
         (
             "a proposition, whose two inhabitants irrelevance identifies",
-            Term::prop(),
+            GroundSort::Prop(Level::zero()),
             false,
         ),
     ] {
@@ -540,8 +540,12 @@ fn an_outer_variable_forced_twice_clashes_only_where_its_forcings_are_told_apart
 #[test]
 fn a_value_is_another_case_only_where_it_names_one_that_clashes() {
     let mut certifier = certifier();
-    let relevant = declare(&mut certifier, "Relevant", Term::type_ground());
-    let proposition = declare(&mut certifier, "Proposition", Term::prop());
+    let relevant = declare(&mut certifier, "Relevant", GroundSort::Type(Level::zero()));
+    let proposition = declare(
+        &mut certifier,
+        "Proposition",
+        GroundSort::Prop(Level::zero()),
+    );
     let n = Free::local(900, Some("n"));
     let pred = Free::local(901, Some("pred"));
     let nat_type = Term::intrinsic(Intrinsic::NatType);
@@ -825,9 +829,9 @@ fn a_variable_met_against_a_constructor_holding_it_beneath_a_proof_is_no_cycle()
     let type_ =
         |path: &str| Term::induct_type(family(path), Vec::<Term>::new(), Vec::<Term>::new());
     for (path, held, sort) in [
-        ("T", "Squash", Term::type_ground()),
-        ("Squash", "T", Term::prop()),
-        ("L", "L", Term::type_ground()),
+        ("T", "Squash", GroundSort::Type(Level::zero())),
+        ("Squash", "T", GroundSort::Prop(Level::zero())),
+        ("L", "L", GroundSort::Type(Level::zero())),
     ] {
         certifier
             .declare_induct(&family(path), &single_payload(type_(held), sort))

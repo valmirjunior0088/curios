@@ -19,7 +19,8 @@
 use {
     super::{Certifier, Counted, Error, arity_matches},
     curios_core::{
-        Atom, Field, Global, InductDecl, InductType, StructDecl, Telescope, Term, Universes,
+        Atom, Field, Global, GroundSort, InductDecl, InductType, StructDecl, Telescope, Term,
+        Universes,
     },
 };
 
@@ -31,12 +32,12 @@ pub struct InductAt {
     universes: Universes,
     params: Vec<Term>,
     arity: Telescope<Telescope<()>>,
-    result_sort: Term,
+    result_sort: GroundSort,
 }
 
 impl InductAt {
     /// The family's declared result sort, at these universes.
-    pub fn result_sort(&self) -> &Term {
+    pub fn result_sort(&self) -> &GroundSort {
         &self.result_sort
     }
 
@@ -93,12 +94,12 @@ pub struct StructAt {
     name: Global,
     universes: Universes,
     params: Vec<Term>,
-    result_sort: Term,
+    result_sort: GroundSort,
 }
 
 impl StructAt {
     /// The family's declared result sort, at these universes.
-    pub fn result_sort(&self) -> &Term {
+    pub fn result_sort(&self) -> &GroundSort {
         &self.result_sort
     }
 

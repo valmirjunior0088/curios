@@ -5,9 +5,9 @@ use {
     crate::*,
     curios_common::test_support::*,
     curios_core::{
-        Build, Constructors, Exhaustion, Free, InductDecl, Intrinsic, Level, MetavarId, Quality,
-        Telescope, Term, UniverseConstraintOrigin, UniverseContext, UniverseMetaId, UniverseParam,
-        UniverseRole, Universes, Variance, test_support::BuildMatch,
+        Build, Constructors, Exhaustion, Free, GroundSort, InductDecl, Intrinsic, Level, MetavarId,
+        Quality, Telescope, Term, UniverseConstraintOrigin, UniverseContext, UniverseMetaId,
+        UniverseParam, UniverseRole, Universes, Variance, test_support::BuildMatch,
     },
     curios_surface::Faithful,
 };
@@ -691,7 +691,7 @@ struct AtTwoLevels {
 /// `induct ${family}.{u}(A: Type u): Type u` with no constructor, registered in `context` carrying `variance` for its one level.
 fn declare_family(context: &mut Context, family: &str, variance: Variance) {
     let carrier = context.fresh(Some("A"));
-    let sort = Term::type_at(Level::param(UniverseParam(0)));
+    let sort = GroundSort::Type(Level::param(UniverseParam(0)));
     context
         .register_induct(
             &nominal(family),
@@ -701,7 +701,7 @@ fn declare_family(context: &mut Context, family: &str, variance: Variance) {
                     quality_count: 0,
                     constraints: Vec::new(),
                 },
-                Telescope::build([(carrier, sort.clone())], Telescope::done(())),
+                Telescope::build([(carrier, sort.clone().term())], Telescope::done(())),
                 Constructors::default(),
                 sort,
                 true,

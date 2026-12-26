@@ -15,7 +15,7 @@ pub use at::*;
 
 mod by_value;
 pub use by_value::{
-    ByValue, as_sort, binds_a_value, carries_information, convert, erased_half, looked_up,
+    ByValue, as_sort, binds_a_value, carries_information, convert, erased_half, looked_up, sort_of,
     sort_of_intrinsic, synth_neutral,
 };
 
@@ -53,7 +53,6 @@ mod scope;
 use scope::*;
 
 mod sort;
-pub use sort::Sort;
 use sort::*;
 
 mod spend;
@@ -79,9 +78,9 @@ use {
     curios_common::{Plicity, variants},
     curios_core::{
         Advance, Applications, Argument, Atom, Build, Cost, Entry, Exhaustion, Free, Global,
-        Hearing, InductDecl, Level, LevelHead, Member, MemberDefinition, Names, Notation, Polarity,
-        Quality, Reads, Recursion, ReduceError, Reducer, StructDecl, Telescope, Term, Totality,
-        UniverseConstraint, UniverseContext, UniverseError, Universes, Variance,
+        GroundSort, Hearing, InductDecl, Level, LevelHead, Member, MemberDefinition, Names,
+        Notation, Polarity, Quality, Reads, Recursion, ReduceError, Reducer, StructDecl, Telescope,
+        Term, Totality, UniverseConstraint, UniverseContext, UniverseError, Universes, Variance,
         instantiate_qualities,
     },
     curios_tracing::Outcome,
@@ -155,7 +154,7 @@ pub enum Error {
     },
     /// A declaration leaving more sorts to its caller than [`UniverseContext::QUALITY_LIMIT`]: judging it at every assignment is two to that count judgments.
     TooManySorts { stated: usize },
-    /// An elimination's goal is not a well-typed term landing in a sort. The goal is a claim the term makes about its own type — `infer` reads the elimination's type off it and `Sort::of` classifies a type-valued `match` by it — so a goal stating one sort while its arms inhabit another would be believed by both.
+    /// An elimination's goal is not a well-typed term landing in a sort. The goal is a claim the term makes about its own type — `infer` reads the elimination's type off it and `sort_of` classifies a type-valued `match` by it — so a goal stating one sort while its arms inhabit another would be believed by both.
     NotAGoal {
         stated: Term,
         /// What typing the goal, or reading its type as a sort, met.
@@ -621,7 +620,7 @@ impl Judge for Certifier<'_> {
                 Error::Unclassified(_) | Error::NotASort(_) | Error::OpenSort(_)
             )
         };
-        let below = match Sort::of(self, type_) {
+        let below = match sort_of(self, type_) {
             Ok(sort) => sort,
             Err(error) if unread(&error) => return Ok(false),
             Err(error) => return Err(error),
@@ -633,9 +632,8 @@ impl Judge for Certifier<'_> {
         };
 
         Ok(match (below, above) {
-            (Sort::Type(lower), Sort::Type(upper)) | (Sort::Prop(lower), Sort::Prop(upper)) => {
-                self.level_leq(&lower, &upper)
-            }
+            (GroundSort::Type(lower), GroundSort::Type(upper))
+            | (GroundSort::Prop(lower), GroundSort::Prop(upper)) => self.level_leq(&lower, &upper),
             _ => false,
         })
     }

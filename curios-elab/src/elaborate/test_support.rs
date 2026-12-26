@@ -4,7 +4,8 @@ use {
     crate::*,
     curios_common::{Plicity, Qualifier, test_support::*},
     curios_core::{
-        Atom, Build, Global, InductDecl, Intrinsic, Nat, Subterm, Telescope, Term, UniverseContext,
+        Atom, Build, Global, GroundSort, InductDecl, Intrinsic, Level, Nat, Subterm, Telescope,
+        Term, UniverseContext,
     },
 };
 
@@ -53,7 +54,7 @@ pub fn register_opt(context: &mut Context) {
                 ])
                 .try_into()
                 .unwrap(),
-                Term::type_ground(),
+                GroundSort::Type(Level::zero()),
                 true,
             ),
         )

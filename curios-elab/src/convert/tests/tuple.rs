@@ -6,9 +6,9 @@ use {
     curios_analysis::By,
     curios_common::Qualifier,
     curios_core::{
-        Build, Cases, Constructors, DefinitionKind, Exhaustion, Free, Global, InductDecl,
-        Intrinsic, Match, MetavarId, RecMember, StructDecl, StructType, Subterm, Telescope, Term,
-        UniverseContext, Universes, test_support::BuildMatch,
+        Build, Cases, Constructors, DefinitionKind, Exhaustion, Free, Global, GroundSort,
+        InductDecl, Intrinsic, Level, Match, MetavarId, RecMember, StructDecl, StructType, Subterm,
+        Telescope, Term, UniverseContext, Universes, test_support::BuildMatch,
     },
 };
 
@@ -255,7 +255,7 @@ fn any_two_terms_converge_at_a_struct_with_one_inhabitant() {
                 StructDecl {
                     universe_context: UniverseContext::empty(),
                     arity: Telescope::build([(n, parameter)], Telescope::build(fields, ())),
-                    result_sort: Term::type_ground(),
+                    result_sort: GroundSort::Type(Level::zero()),
                     rep_public: true,
                     polarities: Vec::new(),
                     variances: Vec::new(),
@@ -325,7 +325,7 @@ fn a_goals_type_is_read_forced() {
                 StructDecl {
                     universe_context: UniverseContext::empty(),
                     arity: Telescope::build([(n, nat_type())], Telescope::build([(a, unit())], ())),
-                    result_sort: Term::type_ground(),
+                    result_sort: GroundSort::Type(Level::zero()),
                     rep_public: true,
                     polarities: Vec::new(),
                     variances: Vec::new(),
@@ -414,7 +414,7 @@ fn eta_by_the_goals_type_is_fired_whatever_the_two_sides_shapes() {
 /// The control is the same pair over a relevant family, refused under either spelling. The proposition's half holds by either rule — read as written both calls unfold, and the two proofs are a stuck elimination's scrutinees, which the type a lookup gives them equates — so this holds the verdict under both spellings, and reading through the solutions is what keeps the two calls folded.
 #[test]
 fn two_calls_of_one_definition_convert_by_their_spines_whatever_spells_them() {
-    let judged = |sort: Term| {
+    let judged = |sort: GroundSort| {
         let mut context = context();
         context
             .register_induct(
@@ -468,8 +468,14 @@ fn two_calls_of_one_definition_convert_by_their_spines_whatever_spells_them() {
         ]
     };
 
-    assert_eq!(judged(Term::prop()), [Ok(true), Ok(true)]);
-    assert_eq!(judged(Term::type_ground()), [Ok(false), Ok(false)]);
+    assert_eq!(
+        judged(GroundSort::Prop(Level::zero())),
+        [Ok(true), Ok(true)]
+    );
+    assert_eq!(
+        judged(GroundSort::Type(Level::zero())),
+        [Ok(false), Ok(false)]
+    );
 }
 
 /// Where a child is compared with no type, what a type directs between two neutrals is read off the type a lookup gives both: two proofs of one proposition converge, and so do two variables at the empty record, at a record of units, at a function into a unit, at a struct that declares no field, at a struct of a unit and at a recursive definition's call that unfolds to one of these, at whatever depth; and two eliminations of two such proofs, whose scrutinees are compared with no type, are one term. It is what keeps a verdict from following whether a definition's call was unfolded before the pair was posed. The certifier's twin of this proposition shares the name.
@@ -669,7 +675,12 @@ fn eta_by_a_literal_is_taken_against_a_neutral_alone() {
     let mut context = context();
     let x = context.fresh(Some("x"));
     let untyped = By::Lookup;
-    let empty = declare_family(&mut context, "E", Telescope::done(()), Term::type_ground());
+    let empty = declare_family(
+        &mut context,
+        "E",
+        Telescope::done(()),
+        GroundSort::Type(Level::zero()),
+    );
     let c = context.fresh(Some("c"));
     context.assume(
         &c,
@@ -678,7 +689,12 @@ fn eta_by_a_literal_is_taken_against_a_neutral_alone() {
     let (a, b) = (context.fresh(Some("a")), context.fresh(Some("b")));
     let fields = || [(a, nat_type()), (b, nat_type())];
     let record = declare_struct(&mut context, "S", Telescope::build(fields(), ()));
-    let built = declare_family(&mut context, "D", Telescope::done(()), Term::type_ground());
+    let built = declare_family(
+        &mut context,
+        "D",
+        Telescope::done(()),
+        GroundSort::Type(Level::zero()),
+    );
 
     // `match c end` at an ambient goal: an elimination with no arm, stuck on a variable.
     let stuck = |goal: Term| {

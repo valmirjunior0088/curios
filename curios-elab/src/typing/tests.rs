@@ -3,8 +3,8 @@ use {
     curios_cert::{Certifier, carries_information},
     curios_common::{Qualifier, test_support::*},
     curios_core::{
-        Build, Constructors, Free, Global, InductDecl, Intrinsic, Level, MetavarId, Subterm,
-        Telescope, Term, UniverseContext,
+        Build, Constructors, Free, Global, GroundSort, InductDecl, Intrinsic, Level, MetavarId,
+        Subterm, Telescope, Term, UniverseContext,
     },
 };
 
@@ -87,7 +87,7 @@ fn both_checkers_decide_non_informativeness_alike() {
         UniverseContext::default(),
         Telescope::done(Telescope::done(())),
         Constructors::default(),
-        Term::prop(),
+        GroundSort::Prop(Level::zero()),
         true,
     );
     context

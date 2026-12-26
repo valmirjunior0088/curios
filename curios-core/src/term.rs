@@ -1343,6 +1343,11 @@ impl From<Subterm> for Term {
 
 impl Shaped for Term {
     type Place = ();
+    type Sort = GroundSort;
+
+    fn sorted(sort: &GroundSort) -> Self {
+        sort.clone().term()
+    }
 
     fn binder(binder: &Free) -> Self {
         Term::free_var(binder)

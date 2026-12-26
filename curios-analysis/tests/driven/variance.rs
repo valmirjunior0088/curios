@@ -8,9 +8,9 @@ use {
     curios_cert::Certifier,
     curios_common::Qualifier,
     curios_core::{
-        Atom, Build, Constructors, Free, Global, InductDecl, InductParam, Intrinsic, Level,
-        LevelHead, StructDecl, Telescope, Term, UniverseContext, UniverseMetaId, UniverseParam,
-        Variance,
+        Atom, Build, Constructors, Free, Global, GroundSort, InductDecl, InductParam, Intrinsic,
+        Level, LevelHead, StructDecl, Telescope, Term, UniverseContext, UniverseMetaId,
+        UniverseParam, Variance,
     },
     std::collections::BTreeMap,
 };
@@ -72,7 +72,7 @@ fn family(
             ),
         )])
         .expect("each constructor's tag is its own"),
-        Term::type_ground(),
+        GroundSort::Type(Level::zero()),
         true,
     )
 }
@@ -187,7 +187,7 @@ fn a_level_an_index_type_mentions_is_invariant() {
             Telescope::build([(Free::local(300, Some("i")), Term::type_at(level(0)))], ()),
         ),
         Constructors::default(),
-        Term::type_ground(),
+        GroundSort::Type(Level::zero()),
         true,
     );
 
@@ -226,7 +226,7 @@ fn a_structs_field_is_read() {
     let declaration = |arity| StructDecl {
         universe_context: scheme(1),
         arity,
-        result_sort: Term::type_ground(),
+        result_sort: GroundSort::Type(Level::zero()),
         rep_public: true,
         polarities: Vec::new(),
         variances: Vec::new(),

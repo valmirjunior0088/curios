@@ -5,8 +5,8 @@ use {
     crate::*,
     curios_common::Plicity,
     curios_core::{
-        Build, Free, Struct, StructDecl, StructType, Subterm, Telescope, Term, UniverseContext,
-        Universes,
+        Build, Free, GroundSort, Level, Struct, StructDecl, StructType, Subterm, Telescope, Term,
+        UniverseContext, Universes,
     },
     curios_surface::{EntryLabel, Lowered, StructEntry, embed},
 };
@@ -37,7 +37,7 @@ fn register_marked(context: &mut Context) -> Term {
                     ],
                     (),
                 )),
-                result_sort: Term::type_ground(),
+                result_sort: GroundSort::Type(Level::zero()),
                 rep_public: true,
                 polarities: Vec::new(),
                 variances: Vec::new(),

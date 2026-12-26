@@ -4,7 +4,7 @@ use crate::test_support::*;
 
 #[test]
 fn let_bound_unit_effect_survives_erasure() {
-    // `{}` is unit, not a prop, so it is kept — a unit-typed effect must run after erasure. `/std/print` returns `{}`; binding its first call to an unused `let` must not drop the "a" write. Guards that the empty tuple stays runtime content (the `Sort::of` empty-tuple-is-`Type` rule).
+    // `{}` is unit, not a prop, so it is kept — a unit-typed effect must run after erasure. `/std/print` returns `{}`; binding its first call to an unused `let` must not drop the "a" write. Guards that the empty tuple stays runtime content (the `sort_of` empty-tuple-is-`Type` rule).
     let source = r#"
         use /std/{Io}
         let entry() -> /std/Io({}) =>

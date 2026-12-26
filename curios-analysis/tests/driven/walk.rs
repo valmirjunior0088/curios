@@ -9,10 +9,10 @@ use {
     curios_cert::{Certifier, Error, test_support::hold},
     curios_common::{Plicity, Qualifier},
     curios_core::{
-        Apply, Argument, Build, Carrier, Cases, Field, Free, Global, InductArm, InductType,
-        Instance, Intrinsic, Keyed, Keys, Level, Many, Match, Metavar, MetavarId, MetavarOrigin,
-        MetavarSpine, Nat, One, Proj, RecGroup, RecMember, Scope, Struct, StructType, Subterm,
-        Term, Totality, Tuple, Two, UniverseContext, Universes, Variant,
+        Apply, Argument, Build, Carrier, Cases, Field, Free, Global, GroundSort, InductArm,
+        InductType, Instance, Intrinsic, Keyed, Keys, Level, Many, Match, Metavar, MetavarId,
+        MetavarOrigin, MetavarSpine, Nat, One, Proj, RecGroup, RecMember, Scope, Struct,
+        StructType, Subterm, Term, Totality, Tuple, Two, UniverseContext, Universes, Variant,
         test_support::{BuildMatch, recursing},
     },
     curios_num::Natural,
@@ -479,7 +479,10 @@ fn a_type_a_self_calling_recursion_computes_leaves_the_walk_terminating() {
     let name = Global::Authored(Qualifier::from(["Boxed"]));
     let payload = Term::apply(count, [Term::intrinsic(Intrinsic::Nat(Nat::new(0usize)))]);
     let mut inducts = BTreeMap::new();
-    inducts.insert(name, single_payload(payload, Term::type_ground()));
+    inducts.insert(
+        name,
+        single_payload(payload, GroundSort::Type(Level::zero())),
+    );
     for (entry_name, entry) in &inducts {
         certifier
             .declare_induct(entry_name, entry)
@@ -495,8 +498,16 @@ fn a_type_a_self_calling_recursion_computes_leaves_the_walk_terminating() {
 #[test]
 fn an_application_of_a_constructor_payload_descends_only_from_a_propositions_arm() {
     for (label, sort, through_the_arm) in [
-        ("a proposition", Term::prop(), Totality::Total),
-        ("a datum", Term::type_ground(), Totality::Unfounded),
+        (
+            "a proposition",
+            GroundSort::Prop(Level::zero()),
+            Totality::Total,
+        ),
+        (
+            "a datum",
+            GroundSort::Type(Level::zero()),
+            Totality::Unfounded,
+        ),
     ] {
         let mut certifier = certifier();
 
@@ -560,7 +571,7 @@ fn a_lambda_applied_to_the_arm_payload_descends() {
     certifier
         .declare_induct(
             &name,
-            &single_payload(self_type.clone(), Term::type_ground()),
+            &single_payload(self_type.clone(), GroundSort::Type(Level::zero())),
         )
         .expect("a name is declared once");
 
@@ -609,7 +620,7 @@ fn a_let_alias_of_the_arm_payload_descends() {
     certifier
         .declare_induct(
             &name,
-            &single_payload(self_type.clone(), Term::type_ground()),
+            &single_payload(self_type.clone(), GroundSort::Type(Level::zero())),
         )
         .expect("a name is declared once");
 
@@ -706,7 +717,10 @@ fn every_walk_answers_a_doubling_term_in_its_own_size() {
             (Free::local(913, Some("b")), below),
         ])
     });
-    let inducts = BTreeMap::from([(wide, single_payload(payload, Term::type_ground()))]);
+    let inducts = BTreeMap::from([(
+        wide,
+        single_payload(payload, GroundSort::Type(Level::zero())),
+    )]);
     let declared = || {
         let mut certifier = certifier();
         certifier
@@ -795,7 +809,10 @@ fn a_payload_stuck_on_a_neutral_is_read_through_its_arms() {
             let mut certifier = certifier();
             define_guard(&mut certifier, &guard, defined);
             let mut inducts = BTreeMap::new();
-            inducts.insert(bad_name, single_payload(payload, Term::type_ground()));
+            inducts.insert(
+                bad_name,
+                single_payload(payload, GroundSort::Type(Level::zero())),
+            );
             for (name, entry) in &inducts {
                 certifier
                     .declare_induct(name, entry)
@@ -856,7 +873,7 @@ fn a_call_argument_stuck_on_a_neutral_grades_unread() {
         certifier
             .declare_induct(
                 &name,
-                &single_payload(self_type.clone(), Term::type_ground()),
+                &single_payload(self_type.clone(), GroundSort::Type(Level::zero())),
             )
             .expect("a name is declared once");
         define_guard(&mut certifier, &guard, defined);
@@ -874,7 +891,7 @@ fn a_call_argument_stuck_on_a_neutral_grades_unread() {
 #[test]
 fn an_arm_of_another_case_than_its_scrutinee_holds_no_call() {
     let mut certifier = certifier();
-    let family = declare(&mut certifier, "N", Term::type_ground());
+    let family = declare(&mut certifier, "N", GroundSort::Type(Level::zero()));
     let nat = || Term::intrinsic(Intrinsic::NatType);
     let zero = || Term::intrinsic(Intrinsic::Nat(Nat::new(0usize)));
     let f = Free::local(2, Some("f"));

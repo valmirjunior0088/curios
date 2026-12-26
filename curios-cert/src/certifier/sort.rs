@@ -8,7 +8,7 @@
 //!
 //! # Two roles, one body
 //!
-//! Asking a type's sort is two different questions depending on who asks. [`Sort::of`] is a **lookup**: it classifies a type something has already checked, which is the only thing conversion can afford to call, since typing reaches conversion and the cycle would close. [`infer_sort`] is a **judgment**: it accepts a term *as* a type, and is what [`infer`](super::infer()) calls.
+//! Asking a type's sort is two different questions depending on who asks. [`sort_of`] is a **lookup**: it classifies a type something has already checked, which is the only thing conversion can afford to call, since typing reaches conversion and the cycle would close. [`infer_sort`] is a **judgment**: it accepts a term *as* a type, and is what [`infer`](super::infer()) calls.
 //!
 //! They differ in exactly one function — [`Establish`], which says whether a type former's parts are classified or typed — and share everything else, the Π and Σ rules included. That is deliberate: the rules are subtle enough that a second copy would be a second chance to get them wrong, while the role is a one-word choice a caller has to make at the call site.
 //!
@@ -23,65 +23,19 @@ mod classification_tests;
 mod memo_tests;
 
 use {
-    super::{ByValue, Certifier, Counted, Error, infer_type},
+    super::{ByValue, Certifier, Counted, Error, infer_type, sort_of},
     curios_common::recurse,
     curios_core::{
-        Advance, Bound, Build, Entry, Field, Free, FuncType, Instance, Intrinsic, Level, Match,
-        Mention, Produced, Proj, Quality, Reducer, StructType, Subterm, Telescope, Term, TupleType,
-        instantiate_universes,
+        Advance, Bound, Build, Entry, Field, Free, FuncType, GroundSort, Instance, Intrinsic,
+        Level, Match, Mention, Produced, Proj, Quality, Reducer, StructType, Subterm, Telescope,
+        Term, TupleType, instantiate_universes,
     },
     curios_tracing::profile,
 };
 
-/// The universe a type inhabits.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Sort {
-    Type(Level),
-    Prop(Level),
-}
-
-impl Sort {
-    /// The universe term this sort denotes, which is what a type former reports as its own type.
-    pub fn term(self) -> Term {
-        self.core().term()
-    }
-
-    /// This sort as Core holds one.
-    pub fn core(self) -> curios_core::Sort {
-        match self {
-            Sort::Type(level) => curios_core::Sort::type_at(level),
-            Sort::Prop(level) => curios_core::Sort::prop_at(level),
-        }
-    }
-
-    /// The sort Core's `sort` is, one whose quality is left open being none a judgment reads.
-    pub fn from_core(sort: &curios_core::Sort) -> Result<Sort, Error> {
-        match sort.quality {
-            Quality::Prop => Ok(Sort::Prop(sort.level.clone())),
-            Quality::Type => Ok(Sort::Type(sort.level.clone())),
-            Quality::Param(_) | Quality::Meta(_) => Err(Error::OpenSort(sort.clone().term())),
-        }
-    }
-
-    /// The sort `universe` writes, with nothing reduced: what a universe standing reduced, or held to be literal, names.
-    pub fn written(universe: &Term) -> Result<Sort, Error> {
-        match &**universe {
-            Subterm::Sort(sort) => Sort::from_core(sort),
-            _ => Err(Error::NotASort(universe.clone())),
-        }
-    }
-
-    /// The level this sort is at, whichever of the two it is.
-    pub fn level(&self) -> &Level {
-        let (Sort::Type(level) | Sort::Prop(level)) = self;
-
-        level
-    }
-
-    /// Whether this is a strict proposition — the question proof irrelevance turns on.
-    pub fn is_prop(&self) -> bool {
-        matches!(self, Sort::Prop(_))
-    }
+/// Core's `sort` as a judgment reads one: a sort whose quality is left open is none.
+fn grounded(sort: &curios_core::Sort) -> Result<GroundSort, Error> {
+    GroundSort::of(sort).ok_or_else(|| Error::OpenSort(sort.clone().term()))
 }
 
 /// An occurrence supplies exactly as many parameters, or indices, as its declaration declares.
@@ -101,9 +55,14 @@ pub fn arity_matches(counted: Counted, expected: usize, actual: usize) -> Result
 impl ByValue<'_, '_> {
     /// Decode a term that is *already* a universe — a kind's codomain, a match's goal, a synthesized neutral's type — into the sort it names.
     ///
-    /// Distinct from [`ByValue::sort_of`], which classifies an arbitrary type: `as_sort(Prop u)` is `Prop u`, whereas `Sort::of(Prop u)` is `Type (u + 1)`, since the universe `Prop u` is itself `Type`-sorted.
-    pub(crate) fn as_sort(&mut self, universe: &Term) -> Result<Sort, Error> {
-        Sort::written(&self.reduce_forced(universe.clone())?)
+    /// Distinct from [`ByValue::sort_of`], which classifies an arbitrary type: `as_sort(Prop u)` is `Prop u`, whereas `sort_of(Prop u)` is `Type (u + 1)`, since the universe `Prop u` is itself `Type`-sorted.
+    pub(crate) fn as_sort(&mut self, universe: &Term) -> Result<GroundSort, Error> {
+        let reduced = self.reduce_forced(universe.clone())?;
+
+        match &*reduced {
+            Subterm::Sort(sort) => grounded(sort),
+            _ => Err(Error::NotASort(reduced.clone())),
+        }
     }
 
     /// Classify `type_`, which the caller must already have checked to be a type — the **lookup** of the two roles the module header separates, never a judgment.
@@ -111,7 +70,7 @@ impl ByValue<'_, '_> {
     /// **By value, as it is reduced:** an answer is filed under the spelling a substituted `let` leaves, so one type asked about under two `let`-bound names is one question, and everything asked beneath is a part or a reduct of a type that was ([`ByValue`]).
     ///
     /// Remembered per type, and probed here at every field and domain the rules below ask about: a type is a graph, and a record of two fields at one type asks one question where a walk per path asks two at every level. `Memos` states how long an answer stands.
-    pub(crate) fn sort_of(&mut self, type_: &Term) -> Result<Sort, Error> {
+    pub(crate) fn sort_of(&mut self, type_: &Term) -> Result<GroundSort, Error> {
         profile!("sort_of");
         if let Some(sort) = self.sort_hit(type_) {
             return Ok(sort);
@@ -119,7 +78,7 @@ impl ByValue<'_, '_> {
 
         // Depth is bought with stack, as every other walk over data-shaped depth buys it, and each level is paid for from the budget, as the reducer pays for its own: a Π whose domain reduces to the Π itself is classified by descending into a type whose classification is already in flight, and the memo is written where the computation returns, so nothing closes that cycle short of the budget. Every reduction such a cycle asks after its first can be a memo hit, which spends nothing (`let b: Type = List(b)`), so the level is the one charge it is sure to meet. Without the stack the native one goes first, and without the level the walk grows into memory until the process is killed; neither is a refusal (`documentation/design/soundness/the-soundness-board.md`).
         self.enter_level()?;
-        let sort = recurse(|| Sort::classify(self, type_));
+        let sort = recurse(|| classify(self, type_));
         self.leave_level();
         let sort = sort?;
         self.sort_store(type_.clone(), sort.clone());
@@ -128,71 +87,61 @@ impl ByValue<'_, '_> {
     }
 }
 
-impl Sort {
-    /// [`ByValue::sort_of`]'s rules, one per type former.
-    fn classify(certifier: &mut ByValue, type_: &Term) -> Result<Sort, Error> {
-        // Asked of the type as written, before anything is run to classify it.
-        if let Some(level) = declared_into_prop(certifier, type_)? {
-            return Ok(Sort::Prop(level));
+/// [`ByValue::sort_of`]'s rules, one per type former.
+fn classify(certifier: &mut ByValue, type_: &Term) -> Result<GroundSort, Error> {
+    // Asked of the type as written, before anything is run to classify it.
+    if let Some(level) = declared_into_prop(certifier, type_)? {
+        return Ok(GroundSort::Prop(level));
+    }
+    if let Some(sort) = published(certifier, type_)? {
+        return Ok(sort);
+    }
+
+    let reduced = certifier.reduce_forced(type_.clone())?;
+
+    match &*reduced {
+        // A nominal type's sort is declared, not derived: the declaration says whether the family lands in `Type` or in `Prop`, at the universes this occurrence instantiated it at.
+        Subterm::InductType(family) => Ok(certifier.induct_at(family)?.result_sort().clone()),
+        Subterm::StructType(StructType {
+            name,
+            universes,
+            params,
+        }) => Ok(certifier
+            .struct_at(name, universes, params)?
+            .result_sort()
+            .clone()),
+
+        // A *non-empty* record of propositions is a proposition. The empty tuple is unit rather than a proposition: a computation answering it is data, kept and run, where one at a proposition is a proof, erased unevaluated and owing proof totality; and it fits a `Type` parameter, the `A` of the `bind` every `!` calls among them, which no proposition does.
+        Subterm::TupleType(TupleType { telescope }) if !telescope.is_empty() => {
+            tuple_sort(certifier, telescope.clone(), ByValue::sort_of)
         }
-        if let Some(sort) = published(certifier, type_)? {
-            return Ok(sort);
+        Subterm::TupleType(_) => Ok(GroundSort::Type(Level::zero())),
+
+        Subterm::FuncType(FuncType { telescope, .. }) => {
+            func_sort(certifier, telescope.clone(), ByValue::sort_of)
         }
 
-        let reduced = certifier.reduce_forced(type_.clone())?;
+        Subterm::Intrinsic(intrinsic) => certifier.sort_of_intrinsic(intrinsic),
 
-        match &*reduced {
-            // A nominal type's sort is declared, not derived: the declaration says whether the family lands in `Type` or in `Prop`, at the universes this occurrence instantiated it at.
-            Subterm::InductType(family) => {
-                let result_sort = certifier.induct_at(family)?.result_sort().clone();
+        // A type-valued `match` (`let Lt = match n | ..` at `Prop`): its goal is the sort, which every arm shares.
+        Subterm::Match(m) => certifier.as_sort(&m.goal),
 
-                certifier.as_sort(&result_sort)
-            }
-            Subterm::StructType(StructType {
-                name,
-                universes,
-                params,
-            }) => {
-                let result_sort = certifier
-                    .struct_at(name, universes, params)?
-                    .result_sort()
-                    .clone();
-
-                certifier.as_sort(&result_sort)
-            }
-
-            // A *non-empty* record of propositions is a proposition. The empty tuple is unit rather than a proposition: a computation answering it is data, kept and run, where one at a proposition is a proof, erased unevaluated and owing proof totality; and it fits a `Type` parameter, the `A` of the `bind` every `!` calls among them, which no proposition does.
-            Subterm::TupleType(TupleType { telescope }) if !telescope.is_empty() => {
-                tuple_sort(certifier, telescope.clone(), ByValue::sort_of)
-            }
-            Subterm::TupleType(_) => Ok(Sort::Type(Level::zero())),
-
-            Subterm::FuncType(FuncType { telescope, .. }) => {
-                func_sort(certifier, telescope.clone(), ByValue::sort_of)
-            }
-
-            Subterm::Intrinsic(intrinsic) => certifier.sort_of_intrinsic(intrinsic),
-
-            // A type-valued `match` (`let Lt = match n | ..` at `Prop`): its goal is the sort, which every arm shares.
-            Subterm::Match(m) => certifier.as_sort(&m.goal),
-
-            // A neutral type — a `Prop` hypothesis, or a family application stuck on a variable. A universe instance reduction left standing is one too, read at the levels the occurrence states: a local head, whose binder answers whatever they are, or a scheme declared without a body, instantiated at them.
-            Subterm::Var(_) | Subterm::Apply(_) | Subterm::Proj(_) | Subterm::Instance(_) => {
-                sort_of_neutral(certifier, &reduced)
-            }
-
-            // `Type u : Type (u + 1)`, and `Prop u : Type (u + 1)`.
-            Subterm::Sort(curios_core::Sort {
-                quality: Quality::Type | Quality::Prop,
-                level,
-            }) => Ok(Sort::Type(level.succ()?)),
-            Subterm::Sort(curios_core::Sort {
-                quality: Quality::Param(_) | Quality::Meta(_),
-                level: _,
-            }) => Err(Error::OpenSort(reduced.clone())),
-
-            _ => Err(Error::Unclassified(reduced.clone())),
+        // A neutral type — a `Prop` hypothesis, or a family application stuck on a variable. A universe instance reduction left standing is one too, read at the levels the occurrence states: a local head, whose binder answers whatever they are, or a scheme declared without a body, instantiated at them.
+        Subterm::Var(_) | Subterm::Apply(_) | Subterm::Proj(_) | Subterm::Instance(_) => {
+            sort_of_neutral(certifier, &reduced)
         }
+
+        // `Type u : Type (u + 1)`, and `Prop u : Type (u + 1)`.
+        Subterm::Sort(curios_core::Sort {
+            quality: Quality::Type | Quality::Prop,
+            level,
+        }) => Ok(GroundSort::Type(level.succ()?)),
+        Subterm::Sort(curios_core::Sort {
+            quality: Quality::Param(_) | Quality::Meta(_),
+            level: _,
+        }) => Err(Error::OpenSort(reduced.clone())),
+
+        _ => Err(Error::Unclassified(reduced.clone())),
     }
 }
 
@@ -200,11 +149,11 @@ impl Sort {
 ///
 /// **A proposition is known by its head.** A declaration says where its applications land whatever their arguments reduce to — `/sys/Eq`'s family and `/sys/Bool/Holds: (Bool) -> Prop` say `Prop` — and [`ByValue::synth_neutral`] reads that without reducing an argument. Classified by its reduct instead, the type is run to be told what its declaration states: a proposition its definition computes by a match is run to the arm it takes, by every question that only asks whether a proof stands here — the record of erased positions, and conversion's irrelevance gate, which exists so that no proof is reduced.
 ///
-/// **Only a declaration's word is taken.** The head is a name this certifier defined, whose type it checked the body against before it stored either. A member of the group being checked is a binder assumed at the type it declares, a claim nothing here has checked yet: it is classified by what it reduces to, and [`Sort::classify`]'s neutral arm reads such a claim only where reduction leaves the spine standing.
+/// **Only a declaration's word is taken.** The head is a name this certifier defined, whose type it checked the body against before it stored either. A member of the group being checked is a binder assumed at the type it declares, a claim nothing here has checked yet: it is classified by what it reduces to, and [`classify`]'s neutral arm reads such a claim only where reduction leaves the spine standing.
 ///
 /// **Only `Prop` is answered.** A head declared into `Type` says its application is no proposition, no proposition standing where a `Type` is declared, and says nothing more: which type it is, and at which level, is its reduct's to say, so such a type is reduced as before.
 fn declared_into_prop(certifier: &mut ByValue, type_: &Term) -> Result<Option<Level>, Error> {
-    if let Some(Sort::Prop(level)) = published(certifier, type_)? {
+    if let Some(GroundSort::Prop(level)) = published(certifier, type_)? {
         return Ok(Some(level));
     }
     if !matches!(&**type_, Subterm::Apply(_)) || !heads_a_declaration(certifier, type_) {
@@ -224,14 +173,14 @@ fn declared_into_prop(certifier: &mut ByValue, type_: &Term) -> Result<Option<Le
 }
 
 /// The sort `type_` stands at where it is written as a reference to a definition stating the sort of its value ([`curios_core::Definition::value_sort`]), at the universes the reference states: this certifier checked the statement where it checked the definition, so it is read with nothing run.
-fn published(certifier: &mut ByValue, type_: &Term) -> Result<Option<Sort>, Error> {
+fn published(certifier: &mut ByValue, type_: &Term) -> Result<Option<GroundSort>, Error> {
     let Subterm::Instance(Instance { name, universes }) = &**type_ else {
         return Ok(None);
     };
 
     certifier
         .value_sort_at(name, universes)
-        .map(|sort| Sort::from_core(&sort.at(universes)?))
+        .map(|sort| grounded(&sort.at(universes)?))
         .transpose()
 }
 
@@ -245,7 +194,7 @@ fn heads_a_declaration(certifier: &Certifier, term: &Term) -> bool {
 /// This is the *whole* of what the two roles in this module differ in, beside the receiver each runs over. [`ByValue::sort_of`] is a lookup — it classifies a type that something has already checked, in a reading — and passes itself. [`infer_sort`] is a judgment — it accepts a term *as* a type, over the certifier — and passes [`infer_type`]. Everything else, the Π and Σ rules included, is shared.
 ///
 /// Naming the difference is what keeps a caller from inheriting the wrong role; the module documentation states what inheriting the lookup would admit.
-type Establish<C> = fn(&mut C, &Term) -> Result<Sort, Error>;
+type Establish<C> = fn(&mut C, &Term) -> Result<GroundSort, Error>;
 
 /// What the Π and Σ rules ask of the receiver they walk a former's binders over: a bracket, and a binder minted and opened at each domain. A lookup walks them over a reading and a judgment over the certifier, so the rules are one statement for both roles.
 trait Opens {
@@ -279,7 +228,7 @@ fn tuple_sort<C: Opens>(
     certifier: &mut C,
     telescope: Telescope<()>,
     establish: Establish<C>,
-) -> Result<Sort, Error> {
+) -> Result<GroundSort, Error> {
     certifier.scoped(|certifier| {
         sort_of_binders(
             certifier,
@@ -287,10 +236,10 @@ fn tuple_sort<C: Opens>(
             establish,
             |_, mut levels, proofs, ()| {
                 Ok(match levels.is_empty() {
-                    true => Sort::Prop(Level::max(proofs)),
+                    true => GroundSort::Prop(Level::max(proofs)),
                     false => {
                         levels.extend(proofs);
-                        Sort::Type(Level::max(levels))
+                        GroundSort::Type(Level::max(levels))
                     }
                 })
             },
@@ -303,7 +252,7 @@ fn func_sort<C: Opens>(
     certifier: &mut C,
     telescope: Telescope<Term>,
     establish: Establish<C>,
-) -> Result<Sort, Error> {
+) -> Result<GroundSort, Error> {
     certifier.scoped(|certifier| {
         sort_of_binders(
             certifier,
@@ -312,13 +261,13 @@ fn func_sort<C: Opens>(
             |certifier, mut levels, proofs, codomain| {
                 levels.extend(proofs);
                 Ok(match establish(certifier, &codomain)? {
-                    Sort::Prop(output) => {
+                    GroundSort::Prop(output) => {
                         levels.push(output);
-                        Sort::Prop(Level::max(levels))
+                        GroundSort::Prop(Level::max(levels))
                     }
-                    Sort::Type(output) => {
+                    GroundSort::Type(output) => {
                         levels.push(output);
-                        Sort::Type(Level::max(levels))
+                        GroundSort::Type(Level::max(levels))
                     }
                 })
             },
@@ -329,7 +278,7 @@ fn func_sort<C: Opens>(
 /// The sort of `type_`, having **typed** every part a type former binds rather than classifying it — [`ByValue::sort_of`]'s judgment counterpart, and the one `infer` calls.
 ///
 /// Only the two binder-carrying formers differ from the lookup, because only they hold a part nothing else establishes: a nominal occurrence's arguments are typed where the occurrence is inferred, an intrinsic former's element type by `infer_intrinsic`, and a neutral's sort is read off a binder that was assumed at a type its own telescope had checked. So every other shape delegates, on the *already reduced* term, and the memo makes that second reduction free.
-pub fn infer_sort(certifier: &mut Certifier, type_: &Term) -> Result<Sort, Error> {
+pub fn infer_sort(certifier: &mut Certifier, type_: &Term) -> Result<GroundSort, Error> {
     let reduced = certifier.reduce_forced(type_.clone())?;
 
     match &*reduced {
@@ -339,12 +288,12 @@ pub fn infer_sort(certifier: &mut Certifier, type_: &Term) -> Result<Sort, Error
         Subterm::FuncType(FuncType { telescope, .. }) => {
             func_sort(certifier, telescope.clone(), infer_type)
         }
-        _ => Sort::of(certifier, &reduced),
+        _ => sort_of(certifier, &reduced),
     }
 }
 
 /// The sort of a neutral type: what [`ByValue::synth_neutral`] reads off its head *is* its sort.
-fn sort_of_neutral(certifier: &mut ByValue, reduced: &Term) -> Result<Sort, Error> {
+fn sort_of_neutral(certifier: &mut ByValue, reduced: &Term) -> Result<GroundSort, Error> {
     let synthesized = certifier
         .synth_neutral(reduced)?
         .ok_or_else(|| Error::Unclassified(reduced.clone()))?;
@@ -363,16 +312,16 @@ fn sort_of_binders<C: Opens, B: Bound>(
     certifier: &mut C,
     telescope: Telescope<B>,
     establish: Establish<C>,
-    terminal: impl FnOnce(&mut C, Vec<Level>, Vec<Level>, B) -> Result<Sort, Error>,
-) -> Result<Sort, Error> {
+    terminal: impl FnOnce(&mut C, Vec<Level>, Vec<Level>, B) -> Result<GroundSort, Error>,
+) -> Result<GroundSort, Error> {
     let mut levels = Vec::new();
     let mut proofs = Vec::new();
     let mut cursor = telescope.cursor();
 
     while let Some(Entry { domain, .. }) = cursor.entry() {
         match establish(certifier, &domain)? {
-            Sort::Type(level) => levels.push(level),
-            Sort::Prop(level) => proofs.push(level),
+            GroundSort::Type(level) => levels.push(level),
+            GroundSort::Prop(level) => proofs.push(level),
         }
         certifier.advance_assumed(&mut cursor, &domain);
     }
@@ -387,7 +336,7 @@ impl ByValue<'_, '_> {
     /// A closed intrinsic quantifies over nothing and sits at level 0. A parameterized one carries its parameter's level: `List : Type u -> Type u`, and pinning that at 0 would claim the type is smaller than it is — the unsound direction, and what would let a large type be stored in a small universe.
     ///
     /// Reachable from `infer_intrinsic` as well, which types these formers rather than restating the rule: a second copy reading the element's sort as the former's would type a list of proofs at `Prop`.
-    pub(crate) fn sort_of_intrinsic(&mut self, intrinsic: &Intrinsic) -> Result<Sort, Error> {
+    pub(crate) fn sort_of_intrinsic(&mut self, intrinsic: &Intrinsic) -> Result<GroundSort, Error> {
         match intrinsic {
             Intrinsic::BoolType
             | Intrinsic::NatType
@@ -396,7 +345,7 @@ impl ByValue<'_, '_> {
             | Intrinsic::FltType
             | Intrinsic::BytesType
             | Intrinsic::HandleType
-            | Intrinsic::LatchType => Ok(Sort::Type(Level::zero())),
+            | Intrinsic::LatchType => Ok(GroundSort::Type(Level::zero())),
 
             // A list, box, or description *of* proofs is not itself a proposition: it has a length, an identity, or an effect, so its inhabitants are distinguishable and irrelevance does not apply. It lands in `Type`, at the proposition's own level.
             //
@@ -407,8 +356,8 @@ impl ByValue<'_, '_> {
                 let element = element.clone();
 
                 Ok(match self.sort_of(&element)? {
-                    Sort::Type(level) => Sort::Type(level),
-                    Sort::Prop(level) => Sort::Type(level),
+                    GroundSort::Type(level) => GroundSort::Type(level),
+                    GroundSort::Prop(level) => GroundSort::Type(level),
                 })
             }
 

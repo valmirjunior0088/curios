@@ -9,9 +9,10 @@ use {
     curios_common::{Plicity, Qualifier, Source},
     curios_core::{
         Build, CalleeId, Cases, Definition, DefinitionKind, Definitions, Field, Foreign, Free,
-        Global, HeadKey, Intrinsic, Item, Level, Match, MetavarId, MetavarOrigin, Nat, Nominal,
-        Nominals, Proj, Quality, QualityParam, RecItem, Sort, StructDecl, Subterm, Telescope, Term,
-        UniverseContext, UniverseParam, Universes, Var, WitnessId, WitnessKey, WitnessOrigin,
+        Global, GroundSort, HeadKey, Intrinsic, Item, Level, Match, MetavarId, MetavarOrigin, Nat,
+        Nominal, Nominals, Proj, Quality, QualityParam, RecItem, Sort, StructDecl, Subterm,
+        Telescope, Term, UniverseContext, UniverseParam, Universes, Var, WitnessId, WitnessKey,
+        WitnessOrigin,
     },
     curios_module::SYNTAX,
     curios_num::Floating,
@@ -141,7 +142,7 @@ fn every_module_written_reads_back_as_itself() {
                 [(a, Term::type_ground()), (b, Term::type_ground())],
                 Telescope::build([(fst, Term::free_var(&a)), (snd, Term::free_var(&b))], ()),
             ),
-            result_sort: Term::type_ground(),
+            result_sort: GroundSort::Type(Level::zero()),
             rep_public: true,
             polarities: Vec::new(),
             variances: Vec::new(),
@@ -300,6 +301,36 @@ fn a_value_sort_that_is_no_sort_is_refused_where_it_is_read() {
             Refusal::Malformed("a sort, `Type` or `Prop`"),
             "{sort}"
         );
+    }
+}
+
+/// A family, a structure and a concept are each declared into `Type` or `Prop`: a type is refused where a header holds it, and so are a term that comes to a sort and a sort left to a caller.
+#[test]
+fn a_declaration_into_no_ground_sort_is_refused_where_it_is_read() {
+    let read = |form: &str, sort: &str| {
+        let text = form.replace("SORT", sort);
+        let file = text
+            .parse::<CoreFile>()
+            .unwrap_or_else(|error| panic!("{text}\n{}", error.format()));
+
+        to_core(&file, &FormScope::over(SYNTAX, [])).map(|_| ())
+    };
+
+    for form in [
+        "induct /T: pub SORT\nend\n",
+        "struct /T: pub SORT { x: #NatType }\n",
+        "concept /T(A: Type): pub SORT { x: #NatType }\n",
+    ] {
+        for sort in ["Type", "Prop", "#{level = 2} Type"] {
+            read(form, sort).unwrap_or_else(|error| panic!("{form}{sort}: {error}"));
+        }
+        for sort in ["(#NatType)", "(((s: Type) => s)(Prop))", "(Sort)"] {
+            assert_eq!(
+                read(form, sort).expect_err(sort).refusal,
+                Refusal::Malformed("a sort, `Type` or `Prop`"),
+                "{form}{sort}"
+            );
+        }
     }
 }
 

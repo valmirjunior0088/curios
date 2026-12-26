@@ -5,9 +5,9 @@ use {
     crate::*,
     curios_common::{ConceptField, InfixOp, Qualifier, SyntaxName},
     curios_core::{
-        Build, CalleeId, ConceptDecl, Constructors, Cost, DefinitionKind, Free, Global, HeadKey,
-        InductDecl, Intrinsic, StructDecl, Telescope, Term, UniverseContext, Universes, WitnessKey,
-        WitnessOrigin, WitnessRole,
+        Build, CalleeId, ConceptDecl, Constructors, Cost, DefinitionKind, Free, Global, GroundSort,
+        HeadKey, InductDecl, Intrinsic, Level, StructDecl, Telescope, Term, UniverseContext,
+        Universes, WitnessKey, WitnessOrigin, WitnessRole,
     },
     curios_surface::{Lowered, embed},
     std::{
@@ -85,7 +85,7 @@ fn unit_of_entries(context: &mut Context) -> [Global; 4] {
                 UniverseContext::default(),
                 Telescope::done(Telescope::done(())),
                 Constructors::default(),
-                Term::type_ground(),
+                GroundSort::Type(Level::zero()),
                 true,
             ),
         )
@@ -96,7 +96,7 @@ fn unit_of_entries(context: &mut Context) -> [Global; 4] {
             StructDecl {
                 universe_context: UniverseContext::default(),
                 arity: Telescope::done(Telescope::done(())),
-                result_sort: Term::type_ground(),
+                result_sort: GroundSort::Type(Level::zero()),
                 rep_public: true,
                 polarities: Vec::new(),
                 variances: Vec::new(),
@@ -140,7 +140,7 @@ fn a_method_a_concept_in_hand_does_not_declare_is_refused_by_its_name() {
             StructDecl {
                 universe_context: UniverseContext::default(),
                 arity: Telescope::done(Telescope::done(())),
-                result_sort: Term::type_ground(),
+                result_sort: GroundSort::Type(Level::zero()),
                 rep_public: true,
                 polarities: Vec::new(),
                 variances: Vec::new(),
@@ -187,7 +187,7 @@ fn an_operator_over_a_concept_without_its_method_is_refused_by_the_methods_name(
             StructDecl {
                 universe_context: UniverseContext::default(),
                 arity: Telescope::done(Telescope::done(())),
-                result_sort: Term::type_ground(),
+                result_sort: GroundSort::Type(Level::zero()),
                 rep_public: true,
                 polarities: Vec::new(),
                 variances: Vec::new(),
@@ -236,7 +236,7 @@ fn an_operators_method_is_refused_as_a_call_of_it_is() {
                         [(a, Term::type_ground())],
                         Telescope::build([(Free::local(903, Some("add")), method)], ()),
                     ),
-                    result_sort: Term::type_ground(),
+                    result_sort: GroundSort::Type(Level::zero()),
                     rep_public: true,
                     polarities: Vec::new(),
                     variances: Vec::new(),

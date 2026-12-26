@@ -127,7 +127,7 @@ pub fn shaped(params: usize, indices: usize, variances: &[Variance]) -> InductDe
             ),
         ),
         Constructors::default(),
-        Term::type_ground(),
+        GroundSort::Type(Level::zero()),
         true,
     )
     .with_variances(variances.to_vec())

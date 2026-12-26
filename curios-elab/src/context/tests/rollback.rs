@@ -5,8 +5,8 @@ use {
     crate::*,
     curios_common::{Plicity, Qualifier},
     curios_core::{
-        Build, CalleeId, ConceptDecl, DefinitionKind, Free, Global, HeadKey, Intrinsic, Level,
-        MetavarId, Nat, One, Scope, StructDecl, Telescope, Term, UniverseConstraintOrigin,
+        Build, CalleeId, ConceptDecl, DefinitionKind, Free, Global, GroundSort, HeadKey, Intrinsic,
+        Level, MetavarId, Nat, One, Scope, StructDecl, Telescope, Term, UniverseConstraintOrigin,
         UniverseContext, UniverseMetaId, UniverseRole, Universes, WitnessKey, WitnessOrigin,
     },
     curios_surface::{Lowered, Minted, Mints, WrittenPlace, embed},
@@ -263,7 +263,7 @@ fn a_witness_whose_bound_waits_is_not_found_inside_an_oracle_and_parks_outside_i
             StructDecl {
                 universe_context: UniverseContext::default(),
                 arity: Telescope::build([(parameter, Term::type_ground())], Telescope::done(())),
-                result_sort: Term::type_ground(),
+                result_sort: GroundSort::Type(Level::zero()),
                 rep_public: true,
                 polarities: Vec::new(),
                 variances: Vec::new(),

@@ -12,17 +12,17 @@
 //!
 //! **Each of the two reductions keeps its own answers.** A judgment's reduction may ask the certifier's conversion which terms are one, and plain reduction asks it nothing (`ByValue::plainly`). A term that names a local therefore has a reduct under each, and whatever is read through a reduct — the sort of a type, the verdict of a comparison — is filed by the reduction that read it: each of those tables is a pair, and which of the two answers is chosen here, on the lookup as on the store. A sort and a verdict over local-free terms are filed the same way, since classifying or comparing them opens binders and what is reduced beneath names them. A local-free term's reduct is one table: nothing is asked of a term that names no local, so it is one function of the definition store under both. The typing tables are a judgment's alone, nothing being typed under plain reduction.
 //!
-//! **They are consulted at every reduction level, not only at the crate's boundary.** `whnf_within` probes on entry and stores on exit, so a scrutinee, an application's head, each turn of `force`'s loop and every other internal call is served by the same table. The elaborator's reducer does the same; probing only at the two [`Reducer`](curios_core::Reducer) methods would leave every internal call re-deriving what the table already holds. Reaching every level is safe because the admission test is one test: [`Memos::whnf`] gates the lookup exactly as [`Memos::store_whnf`] gates the store. A sort is probed the same way, at every field and domain [`Sort::of`] classifies, which is what makes a type's sort cost its graph.
+//! **They are consulted at every reduction level, not only at the crate's boundary.** `whnf_within` probes on entry and stores on exit, so a scrutinee, an application's head, each turn of `force`'s loop and every other internal call is served by the same table. The elaborator's reducer does the same; probing only at the two [`Reducer`](curios_core::Reducer) methods would leave every internal call re-deriving what the table already holds. Reaching every level is safe because the admission test is one test: [`Memos::whnf`] gates the lookup exactly as [`Memos::store_whnf`] gates the store. A sort is probed the same way, at every field and domain [`sort_of`](super::sort_of) classifies, which is what makes a type's sort cost its graph.
 //!
 //! **Every table lives exactly as long as a budget does.** [`Memos::begin_declaration`] clears them wherever `Spend::restore_budget` fires, and that alignment is what lets a hit on them be free. The paragraph above argues an entry's *content* is semantically determined — "the reduct is a function of the definition store alone" — but its *presence* is historical in any table that outlives the budget: a free hit on one would make what one declaration spends depend on which declarations were walked before it, which is the property the per-declaration budget exists to hold. Clearing removes the dependence rather than asking anyone to trust a cache policy, and it measured free on every probe. No table here outlives a declaration: a name-keyed table of definition unfolds that did, charging on a hit what its first computation spent, would count that computation's own free hits, so the declaration that unfolded a name first would decide what every later one is charged for it — and the closed machine reads a body directly, so it needs none. `documentation/design/soundness/a-reduction-step-costs-what-it-builds.md` states the rule for both checkers.
 //!
 //! **A store cannot charge.** [`Memos`] hands back the answer it was given and nothing else, so every table's hit spends nothing and mints nothing, for the reasons the `spend` module gives: a component that could both remember and charge is one that could charge twice.
 
 use {
-    super::{Prefix, Sort},
+    super::Prefix,
     curios_analysis::{By, Classification, HeldHeads},
     curios_common::Keyed,
-    curios_core::{Bound, ClosedMemo, RecursionAt, Sharing, Term},
+    curios_core::{Bound, ClosedMemo, GroundSort, RecursionAt, Sharing, Term},
     std::{collections::HashMap, hash::Hash, mem, rc::Rc},
 };
 
@@ -94,7 +94,7 @@ pub struct Aside {
     plain: bool,
     local: [HashMap<Term, Term>; 2],
     local_forced: [HashMap<Term, Term>; 2],
-    sorts: [HashMap<Term, (Prefix, Sort)>; 2],
+    sorts: [HashMap<Term, (Prefix, GroundSort)>; 2],
     types: HashMap<Term, (Prefix, Term)>,
     checked: HashMap<Checked, (Prefix, ())>,
     converted: [HashMap<Compared, (Prefix, Converted)>; 2],
@@ -137,10 +137,18 @@ pub trait Memo {
     fn store_whnf(&mut self, term: Term, forced: bool, plain: bool, reduct: Term);
 
     /// The remembered sort of `type_` as plain reduction read it where `plain`, and as a judgment's did otherwise, `in_arm` saying whether a case equation is in force, with the binders it was read under where it was read off the scope, which the caller asks the scope about before taking the answer.
-    fn sort(&self, type_: &Term, in_arm: bool, plain: bool) -> Option<(Option<Prefix>, Sort)>;
+    fn sort(&self, type_: &Term, in_arm: bool, plain: bool)
+    -> Option<(Option<Prefix>, GroundSort)>;
 
     /// Remember `type_`'s sort for the reduction that read it, in the table [`Memo::sort`] reads it from under the same `in_arm`, under the binders `prefix` holds.
-    fn store_sort(&mut self, type_: Term, in_arm: bool, plain: bool, prefix: Prefix, sort: Sort);
+    fn store_sort(
+        &mut self,
+        type_: Term,
+        in_arm: bool,
+        plain: bool,
+        prefix: Prefix,
+        sort: GroundSort,
+    );
 
     /// The remembered type of `term`, `in_arm` saying whether a case equation is in force, as [`Memo::sort`] hands back a sort.
     fn infer(&self, term: &Term, in_arm: bool) -> Option<(Option<Prefix>, Term)>;
@@ -215,8 +223,8 @@ pub struct Memos {
     /// **One pair for each of the two reductions**: the first for a judgment's, which may ask the certifier's conversion which terms are one, and the second for plain reduction, which asks nothing (`ByValue::plainly`). A local-bearing term's reduct under one is not its reduct under the other, and neither table may answer for the other. The reducts of local-free terms need no second table: nothing is asked of a term that names no local, so they are one function of the definition store under both.
     local: [HashMap<Term, Term>; 2],
     local_forced: [HashMap<Term, Term>; 2],
-    /// The sort of each type classified: [`Sort::of`]'s own answer. A type is a graph — a record of two fields at one type holds one node twice — and its sort asks each field's, so remembered by type a shared field is classified once where recomputing classifies it once per path. Free on a hit; a sort alone is kept, as a type alone is. One for each of the two reductions, as the local-bearing reducts have and in their order: a sort is read through reducts.
-    sorts: [Lives<Term, Sort>; 2],
+    /// The sort of each type classified: [`sort_of`](super::sort_of)'s own answer. A type is a graph — a record of two fields at one type holds one node twice — and its sort asks each field's, so remembered by type a shared field is classified once where recomputing classifies it once per path. Free on a hit; a sort alone is kept, as a type alone is. One for each of the two reductions, as the local-bearing reducts have and in their order: a sort is read through reducts.
+    sorts: [Lives<Term, GroundSort>; 2],
     /// The type inferred for each term: `infer`'s own answer, remembered as the reducts are. A reduct is a graph whose tree can be exponential in its depth, and so is a body read by value, its `let`s unfolded — every line a term over the function's parameters; typing walks what it meets, and remembered by term a subterm shared across that tree is typed once. Free on a hit, as every table's is — see [`Certifier::infer_hit`](super::Certifier::infer_hit) for the terms it is refused.
     types: Lives<Term, Term>,
     /// Each term checked, beside the type it was checked at. The rules that introduce a function and a record, and the one that descends a `let`, check a term without inferring it, so a tuple whose two fields are one node is checked against its record once per path unless the check itself is remembered. Only that a term checked is kept: a refusal ends its item's check.
@@ -305,13 +313,25 @@ impl Memo for Memos {
         };
     }
 
-    fn sort(&self, type_: &Term, in_arm: bool, plain: bool) -> Option<(Option<Prefix>, Sort)> {
+    fn sort(
+        &self,
+        type_: &Term,
+        in_arm: bool,
+        plain: bool,
+    ) -> Option<(Option<Prefix>, GroundSort)> {
         let life = judged(&[type_], in_arm)?;
 
         self.sorts[usize::from(plain)].get(&self.key(type_), life)
     }
 
-    fn store_sort(&mut self, type_: Term, in_arm: bool, plain: bool, prefix: Prefix, sort: Sort) {
+    fn store_sort(
+        &mut self,
+        type_: Term,
+        in_arm: bool,
+        plain: bool,
+        prefix: Prefix,
+        sort: GroundSort,
+    ) {
         if let Some(life) = judged(&[&type_], in_arm) {
             let type_ = self.key(&type_);
             self.sorts[usize::from(plain)].insert(type_, life, prefix, sort);

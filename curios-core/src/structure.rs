@@ -3,7 +3,7 @@ mod tests;
 
 use {
     super::{
-        Field, Polarity, Quality, Shaped, Telescope, Term, Traverse, UniverseContext,
+        Field, GroundSort, Polarity, Quality, Shaped, Telescope, Term, Traverse, UniverseContext,
         UniverseError, Universes, Variance, Visitor, instantiate_qualities, instantiate_universes,
         open_field,
     },
@@ -21,8 +21,8 @@ pub struct StructDecl<T: Shaped = Term> {
     ///
     /// Nested rather than two parallel telescopes, for the reason [`InductDecl::arity`](super::InductDecl) gives: the fields are scoped under the parameters *by construction*, so there is no agreement between two encodings to state and no malformed pairing for a judgment to refuse.
     pub arity: Telescope<Telescope<(), T>, T>,
-    /// The declared result sort — `Type` or `Prop` — the codomain of the type-former's kind. A fully-applied `StructType { name, .. }` has this sort, which `Sort::of` reads to decide propositional irrelevance.
-    pub result_sort: T,
+    /// The declared result sort — `Type` or `Prop` — the codomain of the type-former's kind. A fully-applied `StructType { name, .. }` has this sort, which `sort_of` reads to decide propositional irrelevance. Held as a sort, and no term that comes to one, so every reader reads the same.
+    pub result_sort: T::Sort,
     /// The inner `pub`: whether the representation — construction and projection — is exported past the module the record is declared in.
     pub rep_public: bool,
     /// How this struct uses each of its `params`, one entry per parameter in declaration order. See [`InductDecl::polarities`](super::InductDecl).
@@ -89,7 +89,6 @@ impl StructDecl {
     pub fn at_qualities(&self, qualities: &[Quality]) -> Self {
         let mut at = self.clone();
         at.arity = instantiate_qualities(&at.arity, qualities);
-        at.result_sort = instantiate_qualities(&at.result_sort, qualities);
         at.universe_context.quality_count = 0;
 
         at
@@ -123,8 +122,8 @@ impl<'d> StructInstance<'d> {
     }
 
     /// The declared result sort, at these universes.
-    pub fn result_sort(&self) -> Result<Term, UniverseError> {
-        instantiate_universes(&self.declaration.result_sort, self.universes)
+    pub fn result_sort(&self) -> Result<GroundSort, UniverseError> {
+        self.declaration.result_sort.at(self.universes)
     }
 
     /// The field telescope at these universes and `params` ([`StructDecl::fields_at`]): what a reader of every field takes.

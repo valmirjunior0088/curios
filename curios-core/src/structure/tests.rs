@@ -29,7 +29,7 @@ fn dependent() -> (StructDecl, Global) {
     let declaration = StructDecl {
         universe_context: UniverseContext::empty(),
         arity: Telescope::build([(a, Term::type_ground()), (b, Term::type_ground())], fields),
-        result_sort: Term::type_ground(),
+        result_sort: GroundSort::Type(Level::zero()),
         rep_public: true,
         polarities: Vec::new(),
         variances: Vec::new(),

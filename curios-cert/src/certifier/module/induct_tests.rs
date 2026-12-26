@@ -4,7 +4,7 @@ use {
     super::test_support::*,
     crate::{test_support::*, *},
     curios_common::Qualifier,
-    curios_core::Global,
+    curios_core::{Global, GroundSort},
 };
 
 /// `induct Bad : Type 0 | mk(x : Type 0)` contains the universe it lives in. This is the fixture no surface program can spell — levels have no syntax — and the clause the item walk cannot check, because it computes each signature's sort and compares it to nothing.
@@ -119,7 +119,10 @@ fn an_impredicative_pair_of_a_proposition_and_its_proof_is_a_type() {
     let mut certifier = certifier();
     let pair = term("{P: Prop, p: P}");
 
-    assert!(matches!(Sort::of(&mut certifier, &pair), Ok(Sort::Type(_))));
+    assert!(matches!(
+        sort_of(&mut certifier, &pair),
+        Ok(GroundSort::Type(_))
+    ));
 }
 
 /// A uniform parameter gets one rung of slack: a family at `Type 0` may take a `T : Type` parameter — the parameter's domain sorts at `1 ≤ 0 + 1` — while the same domain as a *payload* is refused above.

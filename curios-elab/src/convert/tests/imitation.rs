@@ -5,8 +5,8 @@ use {
     crate::*,
     curios_analysis::By,
     curios_core::{
-        Build, Constructors, InductDecl, Intrinsic, Level, MetavarId, MetavarOrigin, ReduceError,
-        StructDecl, Telescope, Term, UniverseContext, Variance,
+        Build, Constructors, GroundSort, InductDecl, Intrinsic, Level, MetavarId, MetavarOrigin,
+        ReduceError, StructDecl, Telescope, Term, UniverseContext, Variance,
     },
     std::collections::BTreeSet,
 };
@@ -23,7 +23,7 @@ fn register_list(context: &mut Context) {
                 UniverseContext::empty(),
                 Telescope::build([(elem, Term::type_ground())], Telescope::done(())),
                 Constructors::default(),
-                Term::type_ground(),
+                GroundSort::Type(Level::zero()),
                 true,
             ),
         )
@@ -44,7 +44,7 @@ fn register_vec(context: &mut Context) {
                     Telescope::build([(length, Term::intrinsic(Intrinsic::NatType))], ()),
                 ),
                 Constructors::default(),
-                Term::type_ground(),
+                GroundSort::Type(Level::zero()),
                 true,
             ),
         )
@@ -64,7 +64,7 @@ fn register_pair(context: &mut Context) {
                     [(first, Term::type_ground()), (second, Term::type_ground())],
                     Telescope::done(()),
                 ),
-                result_sort: Term::type_ground(),
+                result_sort: GroundSort::Type(Level::zero()),
                 rep_public: true,
                 polarities: Vec::new(),
                 variances: Vec::new(),

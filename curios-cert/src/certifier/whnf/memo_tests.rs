@@ -180,7 +180,7 @@ fn a_remembered_reducts_hit_mints_nothing() {
 /// What classifying `type_` costs `certifier`, read off what its declaration has consumed on either side.
 fn spent_classifying(certifier: &mut Certifier, type_: &Term) -> u64 {
     let before = certifier.consumed().units();
-    Sort::of(certifier, type_).expect("classifies");
+    sort_of(certifier, type_).expect("classifies");
     let after = certifier.consumed().units();
 
     after - before

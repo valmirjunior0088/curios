@@ -5,7 +5,7 @@ use {
     crate::{test_support::*, *},
     curios_analysis::Erased,
     curios_common::fill,
-    curios_core::{Category, Cost, Level, ReduceError, UniverseContext},
+    curios_core::{Category, Cost, GroundSort, Level, ReduceError, UniverseContext},
 };
 
 /// `P : Prop` and `D : Type`, each a family with no case: a base type at a known sort, which only the registry can say a nominal type is.
@@ -22,8 +22,8 @@ fn an_intrinsic_type_sits_at_level_zero() {
     let mut certifier = certifier();
 
     assert_eq!(
-        Sort::of(&mut certifier, &term("#NatType")),
-        Ok(Sort::Type(Level::zero())),
+        sort_of(&mut certifier, &term("#NatType")),
+        Ok(GroundSort::Type(Level::zero())),
     );
 }
 
@@ -33,14 +33,14 @@ fn a_universe_is_one_level_above_itself() {
     let mut certifier = certifier();
 
     assert_eq!(
-        Sort::of(&mut certifier, &term("Type")),
-        Ok(Sort::Type(
+        sort_of(&mut certifier, &term("Type")),
+        Ok(GroundSort::Type(
             Level::zero().succ().expect("level zero succeeds")
         )),
     );
     assert_eq!(
-        Sort::of(&mut certifier, &term("Prop")),
-        Ok(Sort::Type(
+        sort_of(&mut certifier, &term("Prop")),
+        Ok(GroundSort::Type(
             Level::zero().succ().expect("level zero succeeds")
         )),
     );
@@ -52,12 +52,12 @@ fn a_nominal_types_sort_is_the_one_its_declaration_states() {
     declared(&mut certifier, BASES);
 
     assert_eq!(
-        Sort::of(&mut certifier, &term("#{node = InductType} /P()")),
-        Ok(Sort::Prop(Level::zero()))
+        sort_of(&mut certifier, &term("#{node = InductType} /P()")),
+        Ok(GroundSort::Prop(Level::zero()))
     );
     assert_eq!(
-        Sort::of(&mut certifier, &term("#{node = InductType} /D()")),
-        Ok(Sort::Type(Level::zero())),
+        sort_of(&mut certifier, &term("#{node = InductType} /D()")),
+        Ok(GroundSort::Type(Level::zero())),
     );
 }
 
@@ -69,7 +69,10 @@ fn a_function_into_a_proposition_is_a_proposition() {
 
     let pi = term("(n: #NatType) -> #{node = InductType} /P()");
 
-    assert_eq!(Sort::of(&mut certifier, &pi), Ok(Sort::Prop(Level::zero())));
+    assert_eq!(
+        sort_of(&mut certifier, &pi),
+        Ok(GroundSort::Prop(Level::zero()))
+    );
 }
 
 #[test]
@@ -78,7 +81,10 @@ fn a_function_into_data_takes_the_join_of_its_parts() {
 
     let pi = term("(n: #NatType) -> #NatType");
 
-    assert_eq!(Sort::of(&mut certifier, &pi), Ok(Sort::Type(Level::zero())));
+    assert_eq!(
+        sort_of(&mut certifier, &pi),
+        Ok(GroundSort::Type(Level::zero()))
+    );
 }
 
 /// A record of nothing but propositions is a proposition — but the *empty* record is unit, not a proposition. It is what an effect returns, so calling it a proposition would erase a value the program still needs.
@@ -89,13 +95,13 @@ fn a_record_of_propositions_is_a_proposition_but_the_empty_one_is_unit() {
 
     let all_props = term("{a: #{node = InductType} /P(), b: #{node = InductType} /P()}");
     assert_eq!(
-        Sort::of(&mut certifier, &all_props),
-        Ok(Sort::Prop(Level::zero()))
+        sort_of(&mut certifier, &all_props),
+        Ok(GroundSort::Prop(Level::zero()))
     );
 
     assert_eq!(
-        Sort::of(&mut certifier, &term("{}")),
-        Ok(Sort::Type(Level::zero()))
+        sort_of(&mut certifier, &term("{}")),
+        Ok(GroundSort::Type(Level::zero()))
     );
 }
 
@@ -108,8 +114,8 @@ fn one_relevant_field_makes_a_record_relevant() {
     let mixed = term("{a: #{node = InductType} /P(), b: #NatType}");
 
     assert_eq!(
-        Sort::of(&mut certifier, &mixed),
-        Ok(Sort::Type(Level::zero()))
+        sort_of(&mut certifier, &mixed),
+        Ok(GroundSort::Type(Level::zero()))
     );
 }
 
@@ -122,8 +128,8 @@ fn a_list_of_proofs_is_not_a_proposition() {
     let list = term("#ListType(#{node = InductType} /P())");
 
     assert_eq!(
-        Sort::of(&mut certifier, &list),
-        Ok(Sort::Type(Level::zero()))
+        sort_of(&mut certifier, &list),
+        Ok(GroundSort::Type(Level::zero()))
     );
 }
 
@@ -134,9 +140,9 @@ fn a_hypothesis_takes_the_sort_of_the_type_it_was_opened_at() {
 
     // `h : Prop`: the hypothesis names a proposition, so its sort is the universe it was opened at.
     let (_, hypothesis) = opened(&mut certifier, "(h: Prop) => h");
-    let sort = Sort::of(&mut certifier, &hypothesis);
+    let sort = sort_of(&mut certifier, &hypothesis);
 
-    assert_eq!(sort, Ok(Sort::Prop(Level::zero())));
+    assert_eq!(sort, Ok(GroundSort::Prop(Level::zero())));
 }
 
 /// A slot of a record and an application of a function, each at a type a recursive member's call comes to, are typed as typing reads them, the call forced to the former it unfolds to: weak-head form keeps such a call folded, and neither would have a type. The elaborator's twin, in `curios-elab`'s `convert/neutral/tests.rs`, shares the name.
@@ -177,7 +183,7 @@ fn an_unregistered_nominal_type_is_refused_rather_than_guessed() {
     let mut certifier = certifier();
 
     assert_eq!(
-        Sort::of(&mut certifier, &term("#{node = InductType} /Missing()")),
+        sort_of(&mut certifier, &term("#{node = InductType} /Missing()")),
         Err(Error::Undeclared(nominal("Missing"))),
     );
 }
@@ -188,14 +194,14 @@ fn a_value_in_type_position_is_refused() {
     let mut certifier = certifier();
 
     assert!(matches!(
-        Sort::of(&mut certifier, &term("true")),
+        sort_of(&mut certifier, &term("true")),
         Err(Error::Unclassified(_)),
     ));
 }
 
 // === The `Instance` arm, which reads its levels ==========================
 //
-// `Sort::of` classifies a universe instance as the neutral it is, at the levels the occurrence states. `step_instance` leaves an `Instance` stuck only over a global declared without a body, while every defined scheme instantiates its body at the instance before the arm can see it.
+// `sort_of` classifies a universe instance as the neutral it is, at the levels the occurrence states. `step_instance` leaves an `Instance` stuck only over a global declared without a body, while every defined scheme instantiates its body at the instance before the arm can see it.
 
 /// A defined scheme never reaches the arm: `step_instance` instantiates its body at the stated instance first, so the sort lands at the *instance's* level — the second clause of the entry's Assumes, probed at the sort. `A<u> : Type (u + 1) = Type u` at `u := 1` classifies as `Type 2`, with no scheme parameter surviving to be captured.
 #[test]
@@ -209,8 +215,8 @@ fn a_universe_instance_over_a_defined_scheme_classifies_at_the_instances_level()
     let two = Level::constant(2);
 
     assert_eq!(
-        Sort::of(&mut certifier, &term("#{universes = {levels = [1]}} /A")),
-        Ok(Sort::Type(two)),
+        sort_of(&mut certifier, &term("#{universes = {levels = [1]}} /A")),
+        Ok(GroundSort::Type(two)),
     );
 }
 
@@ -231,18 +237,18 @@ fn a_universe_instance_over_a_bodiless_scheme_classifies_at_the_instances_level(
         .expect("a name is declared once");
 
     assert_eq!(
-        Sort::of(&mut certifier, &term("#{universes = {levels = [0]}} /A")),
-        Ok(Sort::Type(Level::constant(1))),
+        sort_of(&mut certifier, &term("#{universes = {levels = [0]}} /A")),
+        Ok(GroundSort::Type(Level::constant(1))),
     );
     assert_eq!(
-        Sort::of(&mut certifier, &term("#{universes = {levels = [1]}} /A")),
-        Ok(Sort::Type(Level::constant(2))),
+        sort_of(&mut certifier, &term("#{universes = {levels = [1]}} /A")),
+        Ok(GroundSort::Type(Level::constant(2))),
     );
 }
 
 // === A proposition known by its head ====================================
 //
-// `Sort::of` answers `Prop` for an application of a declaration that lands there before it reduces anything, and takes no other head's word. The fixtures below hold the answer, that nothing is run for it, and what it declines.
+// `sort_of` answers `Prop` for an application of a declaration that lands there before it reduces anything, and takes no other head's word. The fixtures below hold the answer, that nothing is run for it, and what it declines.
 
 /// `F : (Nat) -> ${sort}`, defined as a function that decides something of its argument before it answers `${body}` either way: applied, it is no type former, and reducing the application evaluates the argument.
 const FAMILY: &str = r#"
@@ -270,8 +276,8 @@ fn an_application_of_a_declaration_into_prop_is_a_proposition_unreduced() {
     let applied = term(&fill!("/F(${UNAFFORDABLE})", UNAFFORDABLE));
 
     assert_eq!(
-        Sort::of(&mut certifier, &applied),
-        Ok(Sort::Prop(Level::zero()))
+        sort_of(&mut certifier, &applied),
+        Ok(GroundSort::Prop(Level::zero()))
     );
     assert_eq!(
         erased_half(&mut certifier, &applied),
@@ -294,11 +300,11 @@ fn an_application_of_a_declaration_into_a_computed_prop_is_a_proposition_unreduc
     );
 
     assert_eq!(
-        Sort::of(
+        sort_of(
             &mut certifier,
             &term(&fill!("/F(${UNAFFORDABLE})", UNAFFORDABLE))
         ),
-        Ok(Sort::Prop(Level::zero()))
+        Ok(GroundSort::Prop(Level::zero()))
     );
 }
 
@@ -313,11 +319,11 @@ fn an_application_of_a_declaration_into_type_is_classified_by_its_reduct() {
     );
 
     assert_eq!(
-        Sort::of(&mut certifier, &term("/F(3)")),
-        Ok(Sort::Type(Level::zero())),
+        sort_of(&mut certifier, &term("/F(3)")),
+        Ok(GroundSort::Type(Level::zero())),
     );
     assert!(
-        Sort::of(
+        sort_of(
             &mut certifier,
             &term(&fill!("/F(${UNAFFORDABLE})", UNAFFORDABLE))
         )
@@ -341,7 +347,10 @@ fn a_tower_of_negations_is_classified_on_the_default_stack() {
     });
 
     assert!(
-        matches!(Sort::of(&mut certifier, &term(&tower)), Ok(Sort::Prop(_))),
+        matches!(
+            sort_of(&mut certifier, &term(&tower)),
+            Ok(GroundSort::Prop(_))
+        ),
         "a Π into a proposition is a proposition at every depth",
     );
 }
@@ -353,7 +362,7 @@ fn a_type_that_unfolds_to_a_list_of_itself_runs_the_budget_out() {
     declared(&mut certifier, "#{rec = /B}\nlet /B: Type = #ListType(/B);");
 
     assert!(matches!(
-        Sort::of(&mut certifier, &term("/B")),
+        sort_of(&mut certifier, &term("/B")),
         Err(Error::Reduce(ReduceError::Exhausted {
             category: Category::Depth,
             ..
@@ -367,7 +376,7 @@ fn a_bound_index_is_refused_rather_than_aborted_on() {
     let mut certifier = certifier();
 
     assert!(matches!(
-        Sort::of(&mut certifier, &term("#{binding = Bound(0)} _")),
+        sort_of(&mut certifier, &term("#{binding = Bound(0)} _")),
         Err(Error::Unclassified(_)),
     ));
 }

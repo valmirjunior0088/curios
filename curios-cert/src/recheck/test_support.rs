@@ -496,7 +496,7 @@ pub fn type_at(level: u32) -> Term {
 
 /// Three aliases in a chain at `Type 5`, each saying the sort its value inhabits: `H = ${h_body}` saying `${h}`, `K = H` saying `${k}`, and `L = K` saying `${l}`.
 ///
-/// The walk states `L`'s value sort by `Sort::of(K)`, which reads `K`'s *published* sort with nothing run, so what it states of `L` is a function of what it stated of `K` and of nothing else about `K`, and nothing the module says of a sort.
+/// The walk states `L`'s value sort by `sort_of(K)`, which reads `K`'s *published* sort with nothing run, so what it states of `L` is a function of what it stated of `K` and of nothing else about `K`, and nothing the module says of a sort.
 pub const CHAINED_SORTS: &str = r#"
 #{value_sort = ${h}}
 let /H: #{level = 5} Type =

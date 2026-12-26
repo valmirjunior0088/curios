@@ -165,7 +165,7 @@ fn a_match_on_a_pinned_proof_is_its_arm_at_the_index_under_every_case() {
     );
 }
 
-// The row's stated attack shape, answered: "a proposition arrived at by *formation* rather than by declaration, carrying something the guards above only ever check where a declaration is consulted". The large-elimination guard is one of those guards, and it does *not* only check where a declaration is consulted — it asks `Sort::of`, which computes formation. So eliminating a two-constructor proposition into an anonymous Σ of `Nat`s is refused exactly as into a bare `Nat`. A proposition eliminated into a proposition needs no condition at all. The control is the same elimination into an anonymous Σ of proofs.
+// The row's stated attack shape, answered: "a proposition arrived at by *formation* rather than by declaration, carrying something the guards above only ever check where a declaration is consulted". The large-elimination guard is one of those guards, and it does *not* only check where a declaration is consulted — it asks `sort_of`, which computes formation. So eliminating a two-constructor proposition into an anonymous Σ of `Nat`s is refused exactly as into a bare `Nat`. A proposition eliminated into a proposition needs no condition at all. The control is the same elimination into an anonymous Σ of proofs.
 #[test]
 fn a_proposition_may_not_be_eliminated_into_a_formed_type() {
     control(

@@ -6,8 +6,8 @@ use {
     curios_analysis::By,
     curios_common::{Plicity, Qualifier},
     curios_core::{
-        Atom, Build, Cases, Constructors, Free, Global, InductDecl, Intrinsic, Level, Match,
-        MetavarId, StructDecl, Subterm, Telescope, Term, UniverseContext, Universes,
+        Atom, Build, Cases, Constructors, Free, Global, GroundSort, InductDecl, Intrinsic, Level,
+        Match, MetavarId, StructDecl, Subterm, Telescope, Term, UniverseContext, Universes,
         test_support::BuildMatch,
     },
 };
@@ -22,7 +22,12 @@ fn a_stuck_elimination_is_typed_by_its_goal() {
         declare_proposition(&mut context, "P"),
         declare_proposition(&mut context, "Q"),
     );
-    let empty = declare_family(&mut context, "E", Telescope::done(()), Term::type_ground());
+    let empty = declare_family(
+        &mut context,
+        "E",
+        Telescope::done(()),
+        GroundSort::Type(Level::zero()),
+    );
     let empty = Term::induct_type(empty, Vec::<Term>::new(), Vec::<Term>::new());
     let unit = Term::tuple_type_unit();
     let (a, b) = (context.fresh(Some("a")), context.fresh(Some("b")));
@@ -140,14 +145,14 @@ fn a_constructors_value_is_typed_by_its_declaration() {
         "Or",
         Telescope::done(()),
         nullary(["left", "right"]),
-        Term::prop(),
+        GroundSort::Prop(Level::zero()),
     );
     let two = register(
         &mut context,
         "Two",
         Telescope::done(()),
         nullary(["left", "right"]),
-        Term::type_ground(),
+        GroundSort::Type(Level::zero()),
     );
     let index = context.fresh(Some("n"));
     let zero = register(
@@ -158,7 +163,7 @@ fn a_constructors_value_is_typed_by_its_declaration() {
             Atom::from("zero"),
             curios_core::test_support::case(0, Telescope::done(vec![nat(0)]), Vec::new()),
         )]),
-        Term::prop(),
+        GroundSort::Prop(Level::zero()),
     );
 
     let built =
@@ -209,7 +214,7 @@ fn a_constructors_value_is_typed_by_its_declaration() {
 /// The control for each is the same pair over a relevant family, where the two binders stay apart; and where no lookup types the scrutinee the arm's binders carry no type, under which the first pair stays apart too.
 #[test]
 fn an_arms_binders_are_opened_at_the_types_their_constructor_gives_them() {
-    let judged = |sort: Term| {
+    let judged = |sort: GroundSort| {
         let mut context = context();
         let held = declare_family(&mut context, "F", Telescope::done(()), sort);
         let held = Term::induct_type(held, Vec::<Term>::new(), Vec::<Term>::new());
@@ -227,7 +232,7 @@ fn an_arms_binders_are_opened_at_the_types_their_constructor_gives_them() {
                     vec![Plicity::Explicit, Plicity::Explicit],
                 ),
             )]),
-            Term::type_ground(),
+            GroundSort::Type(Level::zero()),
         );
         let (typed, untyped) = (context.fresh(Some("t")), context.fresh(Some("u")));
         context.assume(
@@ -297,9 +302,12 @@ fn an_arms_binders_are_opened_at_the_types_their_constructor_gives_them() {
         ]
     };
 
-    assert_eq!(judged(Term::prop()), [Ok(true), Ok(true), Ok(false)]);
     assert_eq!(
-        judged(Term::type_ground()),
+        judged(GroundSort::Prop(Level::zero())),
+        [Ok(true), Ok(true), Ok(false)]
+    );
+    assert_eq!(
+        judged(GroundSort::Type(Level::zero())),
         [Ok(false), Ok(false), Ok(false)]
     );
 }
@@ -326,7 +334,7 @@ fn a_struct_field_at_the_unit_type_converges_unread() {
                     ],
                     (),
                 )),
-                result_sort: Term::type_ground(),
+                result_sort: GroundSort::Type(Level::zero()),
                 rep_public: true,
                 polarities: Vec::new(),
                 variances: Vec::new(),
@@ -362,7 +370,7 @@ fn a_struct_field_at_a_proposition_is_not_read() {
                 UniverseContext::empty(),
                 Telescope::done(Telescope::done(())),
                 Constructors::default(),
-                Term::prop(),
+                GroundSort::Prop(Level::zero()),
                 true,
             ),
         )
@@ -380,7 +388,7 @@ fn a_struct_field_at_a_proposition_is_not_read() {
                     ],
                     (),
                 )),
-                result_sort: Term::type_ground(),
+                result_sort: GroundSort::Type(Level::zero()),
                 rep_public: true,
                 polarities: Vec::new(),
                 variances: Vec::new(),
@@ -424,7 +432,7 @@ fn a_constructor_payload_at_a_proposition_is_not_read() {
                 UniverseContext::empty(),
                 Telescope::done(Telescope::done(())),
                 Constructors::default(),
-                Term::prop(),
+                GroundSort::Prop(Level::zero()),
                 true,
             ),
         )
@@ -452,7 +460,7 @@ fn a_constructor_payload_at_a_proposition_is_not_read() {
                 )])
                 .try_into()
                 .unwrap(),
-                Term::type_ground(),
+                GroundSort::Type(Level::zero()),
                 true,
             ),
         )
@@ -515,7 +523,7 @@ fn a_constructor_payload_at_the_unit_type_converges_unread() {
                 )])
                 .try_into()
                 .unwrap(),
-                Term::type_ground(),
+                GroundSort::Type(Level::zero()),
                 true,
             ),
         )
