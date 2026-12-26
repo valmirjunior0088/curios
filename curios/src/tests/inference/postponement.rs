@@ -426,6 +426,66 @@ fn a_function_waits_for_the_parts_written_beside_it() {
     }
 }
 
+/// A function another function answers waits for the parts beside the outer one as the outer one would, whatever stands between the two: nothing, a block, one more function or an arm, and whichever part is written first. A field the pair has not is refused where it is read, and one nothing beside it speaks for is read with its parameter's type open.
+#[test]
+fn a_function_a_function_answers_waits_for_the_parts_beside_it() {
+    let program = |declared: &str, call: &str| {
+        fill!(
+            r#"
+            use /std/{Nat}
+            ${declared}
+            /std/print(Nat/to_str(${call}))
+            "#,
+            declared,
+            call
+        )
+    };
+
+    for (declared, call) in [
+        (
+            "let over(@S: Type, start: S, read: (Nat) -> (S) -> Nat) -> Nat => read(1)(start);",
+            "over((3, 4), (k) => (s) => s.1 + k)",
+        ),
+        (
+            "let over(@S: Type, start: S, read: (Nat) -> (S) -> Nat) -> Nat => read(1)(start);",
+            "over((3, 4), (k) => let j = k; (s) => s.1 + j)",
+        ),
+        (
+            "let over(@S: Type, read: (Nat) -> (S) -> Nat, start: S) -> Nat => read(1)(start);",
+            "over((k) => (s) => s.1 + k, (3, 4))",
+        ),
+        (
+            "let over(@S: Type, start: S, read: (Nat) -> (Nat) -> (S) -> Nat) -> Nat => read(1)(0)(start);",
+            "over((3, 4), (k) => (m) => (s) => s.1 + k + m)",
+        ),
+        (
+            "let over(@S: Type, start: S, read: (Nat) -> (S) -> Nat) -> Nat => read(1)(start);",
+            "over((3, 4), (k) => match k | 0 => (s) => s.0 | _ + 1 => (s) => s.1 + k end)",
+        ),
+        (
+            "let over(@S: Type, start: S, read: (Nat) -> (S) -> Nat) -> Nat => read(1)(start);",
+            "over((3, 4), (k) => (s: {Nat, Nat}) => s.1 + k)",
+        ),
+    ] {
+        assert_eq!(run(&program(declared, call)), b"5", "{call}");
+    }
+    for (declared, call, said) in [
+        (
+            "let over(@S: Type, start: S, read: (Nat) -> (S) -> Nat) -> Nat => read(1)(start);",
+            "over((3, 4), (k) => (s) => s.2)",
+            "s.2",
+        ),
+        (
+            "let lone(@S: Type, read: (Nat) -> (S) -> Nat) -> Nat => 4;",
+            "lone((k) => (s) => s.1)",
+            "not a tuple",
+        ),
+    ] {
+        let refusal = error(&program(declared, call));
+        assert!(refusal.contains(said), "{call}: {refusal}");
+    }
+}
+
 /// A function that waited is read as one that did not: a field its parameter has not is refused where it is read, a proof about what it answers is held to it, one nothing beside it speaks for is read with its parameter's type open, and a number beside it takes its default first, as one beside a call's function does.
 #[test]
 fn a_function_that_waited_in_a_field_is_refused_for_what_it_says() {

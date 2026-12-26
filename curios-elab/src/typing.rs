@@ -882,7 +882,8 @@ impl Context<'_> {
         let question = self.retried(&parked.work);
         let checked = self.retrying(question, parked.flow, |context| {
             context.standing_on(&choice.frames, |context| {
-                check_as(context, &choice.written, choice.expected.clone())
+                let expected = choice.expected.clone().read_now(&choice.written);
+                check_as(context, &choice.written, expected)
             })
         })?;
         self.fill_placeholder(choice.placeholder, checked);
@@ -2064,7 +2065,8 @@ fn retry_checking(
             return Ok(None);
         }
 
-        elaborate(context, &term, Mode::Check(expected.clone())).map(|(rebuilt, _)| Some(rebuilt))
+        let expected = expected.clone().read_now(&term);
+        elaborate(context, &term, Mode::Check(expected)).map(|(rebuilt, _)| Some(rebuilt))
     })?;
 
     match rebuilt {

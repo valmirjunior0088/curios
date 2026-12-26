@@ -85,12 +85,18 @@ impl Mode {
 pub struct Expectation {
     pub type_: Term,
     pub site: Option<ArgumentSite>,
+    /// Whether a function checked at it is read now, whoever hands it over having asked whether it waits ([`waits_for`](crate::waits_for)) or its turn having come. One reached any other way, as an outer function's body or an arm is, asks for itself.
+    pub now: bool,
 }
 
 impl Expectation {
     /// A type a frame checks against of its own making, the slot of no callee.
     pub fn own(type_: Term) -> Self {
-        Self { type_, site: None }
+        Self {
+            type_,
+            site: None,
+            now: false,
+        }
     }
 
     /// The type of the slot `site` a written term fills.
@@ -98,6 +104,7 @@ impl Expectation {
         Self {
             type_,
             site: Some(site),
+            now: false,
         }
     }
 
@@ -106,6 +113,15 @@ impl Expectation {
         Self {
             type_,
             site: self.site.clone(),
+            now: false,
+        }
+    }
+
+    /// This expectation with `term` read at it now, where it is a function: what another form hands the expectation on to, a block's tail or an arm, asks for itself.
+    pub fn read_now(self, term: &Lowered) -> Self {
+        Self {
+            now: matches!(&**term, Node::Core(Subterm::Func(_))),
+            ..self
         }
     }
 }

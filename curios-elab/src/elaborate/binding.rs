@@ -197,6 +197,15 @@ pub fn elaborate_func(
 
     match mode {
         Mode::Check(expected) => {
+            // A function read as no part of a term, an outer one's body or a block's tail or an arm, asks here what a part is asked by what reads it ([`check_part`]), where a term awaits its type: what that term has yet to read may say what the function takes.
+            if !expected.now && context.may_park() {
+                let spelled = zonk_solved_term_metas(context, &expected.type_);
+                if context.awaits_any(&spelled)
+                    && blocked_on_metavar(context, term, &spelled, &BTreeSet::new())?
+                {
+                    return park_checking(context, term, &expected.at(spelled));
+                }
+            }
             elaborate_func_check(context, telescope, &plicities, term, expected)
         }
         Mode::Infer => elaborate_func_infer(context, telescope, &plicities, None),
@@ -236,7 +245,7 @@ pub fn check_part(
         && blocked_on_metavar(context, part, &expectation.type_, pinned)?;
     match waits {
         true => park_checking(context, part, &expectation).map(|(stand_in, _)| stand_in),
-        false => check_as(context, part, expectation),
+        false => check_as(context, part, expectation.read_now(part)),
     }
 }
 

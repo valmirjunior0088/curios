@@ -194,6 +194,7 @@ pub fn check_dependent_fields(
             Expectation {
                 type_: ty,
                 site: site.clone(),
+                now: false,
             },
             &BTreeSet::new(),
         ),
