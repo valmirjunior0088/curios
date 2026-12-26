@@ -229,7 +229,7 @@ pub fn check_is_sort(context: &mut Context, term: &Lowered) -> Result<(Term, Sor
                 level: level.clone(),
             },
         )),
-        // The reduct is not what is reported: it spells a recursive name as its group, which the display form gives back its name. Located here, at the term written where a type is wanted: the refusal is raised once its elaboration has returned, so no frame of that term is left to place it.
+        // The type as inferred is what is reported, and not its reduct: the display form evaluates it where its reader cannot write it ([`resolved_for_display`]). Located here, at the term written where a type is wanted: the refusal is raised once its elaboration has returned, so no frame of that term is left to place it.
         _ => Err(pending(context, [&inferred], |reporting, [inferred]| {
             Error::type_mismatch(
                 resolved_for_display(reporting, &inferred),

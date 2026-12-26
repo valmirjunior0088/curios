@@ -119,7 +119,7 @@ fn parenthesizes_a_sum_operand() {
     );
 }
 
-// A name whose unfolding stalls keeps its name where a report evaluates a term, as it does the proposition an undischarged bound comes to. `double` is a `rec`, so unfolding `double(n + 0)` on a variable reaches the folded call's neutral, which the printer can only spell as the whole recursive group, with the author's `n` renamed against the binders the body brought in. The head stays as written and only the arguments normalize.
+// A name whose unfolding stalls keeps its name where a report evaluates a term, as it does the proposition an undischarged bound comes to. `double` is recursive, so its call on a variable is its own normal form, and its name, evaluated bare, would be spelled as the whole body, with the author's `n` renamed against the binders the body brought in. The head stays as written and only the arguments normalize.
 #[test]
 fn keeps_the_name_of_a_stalled_unfolding() {
     let source = r#"

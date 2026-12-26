@@ -86,7 +86,7 @@ pub fn elaborate_derive(
         .first()
         .cloned()
         .expect("a derivable concept takes the type it is derived for as its first parameter");
-    // Reduced once, here, because this is the term every refusal *prints*. Reducing the whole concept application above unfolds a nullary inductive's name into its recursive definition, so a refusal of `satisfy Spell(T) { .. }` would print the definition's body where the author wrote `T` — while a struct key (already a `StructType`) and a parameterized one (an `Apply` with a nominal head) print their names. One more reduction reaches the `InductType` all three share, which is the form every other diagnostic in the compiler prints.
+    // Reduced once, here, for everything that reads it: the expectation's reduct holds its parameter as it was written, and a key written by another name stands for the type its derivation is written from.
     let key = reduce_with(context, &key)?;
     let site = Site {
         concept: name,
@@ -124,7 +124,7 @@ pub fn elaborate_derive(
 /// The declaration a derivation is writing for: the concept, the key it is derived at, and the extent every refusal and goal reports at.
 struct Site<'a> {
     concept: &'a Global,
-    /// Reduced when the site was built, which is what makes it printable: an unreduced nullary inductive key is its recursion block, not its name. Every consumer wants that same form — [`subject`] classifies it, a body types its value at it, and a refusal prints it.
+    /// In weak head normal form, reduced when the site was built: [`subject`] classifies it, a body types its value at it, and a refusal prints it.
     key: &'a Term,
     extent: Option<Extent>,
 }

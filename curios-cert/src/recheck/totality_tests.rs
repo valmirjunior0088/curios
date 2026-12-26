@@ -243,7 +243,7 @@ let /held: #{node = InductType} /Vouched() = /keep(/${first}, /${second});
     }
 }
 
-/// A carried unit's definition its record calls `Unfounded` is held beneath that record with nothing to unfold to, and one it calls `Partial` with its body: what keeps a library's loop folded in every unit that reads it. `sink` encloses a group that does not descend, and `reaches` calls it.
+/// A carried unit's definition its record calls `Unfounded` is held beneath that record with nothing to unfold to, and one it calls `Partial` with its body: what keeps a library's loop folded in every unit that reads it. `sink` is a recursion that does not descend, and `reaches` calls it.
 #[test]
 fn a_carried_units_unfounded_definition_unfolds_to_nothing() {
     let library = text_certified(LIBRARY);

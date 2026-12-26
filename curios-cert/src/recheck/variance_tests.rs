@@ -720,7 +720,7 @@ fn a_level_only_the_instance_a_match_states_holds_is_invariant() {
     ));
 }
 
-/// Two instances of one group apart in `v`, which each group's unfolding holds by a route of its own: its sibling's zero arm (`by_sibling`), the argument of its own recursive call (`by_argument`), a group nested in an arm (`by_nested`), a family at a level it is invariant in (`by_family`), a constructor's value at that level under a family irrelevant in its own (`by_value`), and a definition the walk unfolds (`by_definition`). Each `coerce_*` reads `v = 0` at `v = 1`.
+/// Two instances of one group apart in `v`, which each group's unfolding holds by a route of its own: its sibling's zero arm (`by_sibling`), the argument of its own recursive call (`by_argument`), another group called in an arm (`by_nested`), a family at a level it is invariant in (`by_family`), a constructor's value at that level under a family irrelevant in its own (`by_value`), and a definition the walk unfolds (`by_definition`). Each `coerce_*` reads `v = 0` at `v = 1`.
 const LEVELS_A_GROUP_REACHES: &str = r#"
 #{universe_context = {parameter_count = 1}}
 induct /Box: pub #{level = u + 1} Type
@@ -840,7 +840,7 @@ let /coerce_definition : (n: #NatType, x: (#{universes = {levels = [3, 0]}} /by_
 /std/Bool/True/qed()
 "#;
 
-// A level a group's unfolding reaches by any route tells two of its instances apart: through a sibling the member calls, an argument it calls itself at, a group nested in an arm, a family or a constructor's value at a level the family is invariant in, and a definition the walk unfolds. Each coercion is refused, and nothing it reads is.
+// A level a group's unfolding reaches by any route tells two of its instances apart: through a sibling the member calls, an argument it calls itself at, another group called in an arm, a family or a constructor's value at a level the family is invariant in, and a definition the walk unfolds. Each coercion is refused, and nothing it reads is.
 #[test]
 fn a_level_a_groups_unfolding_reaches_by_any_route_tells_two_instances_apart() {
     let verdicts = core_text_refusals(&fill!(

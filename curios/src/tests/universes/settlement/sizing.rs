@@ -277,7 +277,7 @@ fn a_stuck_match_holds_the_levels_its_arms_reduce_to() {
     );
 }
 
-// **A recursive group holds the levels its unfolding holds.** `Held` holds a proposition `Ok` and `All` compute together, each meeting the other on its path: read by the least fixpoint of the group's unfolding, the list `match`'s element type `Rose(V)` is an annotation that holds no level, so `Held` keeps the one level a family stating the same would, irrelevant; `B` over the recursive `Balanced` alike. Read with every level the group mentions held, each took a second level, invariant. `Ok`, `All` and `Balanced` file their one level irrelevant, read off each member's projection, so the elaborator compares two instances of one as the certifier compares the projections they unfold to.
+// **A recursive group holds the levels its unfolding holds.** `Held` holds a proposition `Ok` and `All` compute together, each meeting the other on its path: read by the least fixpoint of the group's unfolding, the list `match`'s element type `Rose(V)` is an annotation that holds no level, so `Held` keeps the one level a family stating the same would, irrelevant; `B` over the recursive `Balanced` alike. Read with every level the group mentions held, each took a second level, invariant. `Ok`, `All` and `Balanced` file their one level irrelevant, read off each member as it is called, so the elaborator compares two instances of one as the certifier does.
 #[test]
 fn a_recursive_group_holds_the_levels_its_unfolding_holds() {
     let source = r#"
@@ -323,7 +323,7 @@ fn a_recursive_group_holds_the_levels_its_unfolding_holds() {
     }
 }
 
-// **A recursive member that answers no type holds no level of its group in what it answers.** `every` is `/std/List/all`'s shape: a recursion over a list answering a `Bool`, so its body mentions its group's levels and its answer holds none. Read off its group's body as written beneath its own binders, where its call to itself is the group's own local and carries no level — the least fixpoint of the group's unfolding conversion reads two instances by, with nothing reduced — its vector claims each level irrelevant, so `every_cons`, which names `every` at two levels, settles them at their least values and declares no more parameters than `every` does. Read as written, the projection held every level of its group, and `every_cons` kept both.
+// **A recursive member that answers no type holds no level of its group in what it answers.** `every` is `/std/List/all`'s shape: a recursion over a list answering a `Bool`, so its body mentions its group's levels and its answer holds none. Read off its group's body as written beneath its own binders, where its call to itself is the group's own local and carries no level — the least fixpoint of the group's unfolding conversion reads two instances by, with nothing reduced — its vector claims each level irrelevant, so `every_cons`, which names `every` at two levels, settles them at their least values and declares no more parameters than `every` does. Read as written, the member's name states every level its declaration binds, and `every_cons` would keep both.
 #[test]
 fn a_recursive_member_answering_no_type_holds_no_level_of_its_group() {
     let source = r#"

@@ -1880,7 +1880,7 @@ fn a_proof_found_of_an_implicit_statement_names_what_the_statement_names() {
     }
 }
 
-/// A recursive call the procedure read one unfolding past is named wherever a report shows it, as every other term of a report is, and never spelled as the group it unfolds to: an atom of a counterexample, under a refused bound and under a goal standing at one, a fact and an atom of a case no arm takes, and the proposition a bound reduces to.
+/// A recursive call the procedure read one unfolding past is named wherever a report shows it, as every other term of a report is, and never spelled as the body it opens to: an atom of a counterexample, under a refused bound and under a goal standing at one, a fact and an atom of a case no arm takes, and the proposition a bound reduces to.
 #[test]
 fn a_refusal_names_a_recursive_call_the_procedure_unfolded() {
     let refused = |items: &str, why: &str| {

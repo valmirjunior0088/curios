@@ -1,4 +1,4 @@
-//! Eta at a function, a record and a struct: an expansion that drops a binder or swaps components is none, a literal's eta where no type directs it, a struct's function fields, a struct eta would not end at, refused where it is declared, through a local recursion too, two neutrals at a judged struct, projected as two at a record are, and the chains an arm holds where no position gives its body a type.
+//! Eta at a function, a record and a struct: an expansion that drops a binder or swaps components is none, a literal's eta where no type directs it, a struct's function fields, a struct eta would not end at, refused where it is declared, through a recursion too, two neutrals at a judged struct, projected as two at a record are, and the chains an arm holds where no position gives its body a type.
 
 use {super::test_support::*, crate::test_support::*, curios_common::fill, curios_elab::Error};
 

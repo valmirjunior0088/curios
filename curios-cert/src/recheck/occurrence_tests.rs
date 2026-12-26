@@ -250,7 +250,7 @@ let /held: /f(3, 4) =
 ///
 /// **The arm of an elimination.** Reducing a `match` on a concrete constructor opens the matching arm at that constructor's payload. `Scope::open` asserts, so an arm binding two components of a one-component payload — or none — would **abort the walk**. The arm arity *is* checked, by `check_arm`, but only once typing reaches the elimination; reduction of a type position runs first.
 ///
-/// **The recursive twin of the β step.** `unfold_rec_apply` unfolds a folded recursive application by opening its member's telescope at the arguments, exactly as `step_apply` does, so `rec f : (a, b) -> Type = …; f(3)` in a type position would abort there.
+/// **The recursive twin of the β step.** `unfold_rec_apply` unfolds a folded recursive application by opening its member's telescope at the arguments, exactly as `step_apply` does, so `/f(3)` in a type position would abort there, `/f` a recursion of two parameters that answers a type.
 ///
 /// Both are stuck instead, the same conservative direction the β step takes — reduction that declines to fire can never admit anything, and the term is left for the typing rules to refuse with a diagnostic rather than aborting the walk and taking every other verdict with it.
 ///

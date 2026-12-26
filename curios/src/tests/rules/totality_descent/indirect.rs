@@ -41,7 +41,7 @@ fn the_library_recursion_on_a_bound_serves_a_proof() {
     assert_eq!(run(source), b"b");
 }
 
-// The same recursion at a family that is a type depending on its argument: `pick(n)` has type `Shape(n)`, the unit type at zero and `Nat` above it. Written in a type, `pick(5)` puts `recurse` and its local loop under type totality, and the checkers reduce it on the bound to `4` with no proof read; the running program computes the same value with the bound's proofs erased.
+// The same recursion at a family that is a type depending on its argument: `pick(n)` has type `Shape(n)`, the unit type at zero and `Nat` above it. Written in a type, `pick(5)` puts `Nat/descend` and the recursion it calls under type totality, and the checkers reduce it on the bound to `4` with no proof read; the running program computes the same value with the bound's proofs erased.
 #[test]
 fn the_library_recursion_on_a_bound_computes_at_a_dependent_family() {
     let source = r#"
@@ -344,7 +344,7 @@ fn zero_ruled_out_of_an_applied_lambdas_binder_is_ruled_out_of_what_it_stands_fo
     }
 }
 
-// A `let` bound before an arm over a variable the arm's index inversion solves is graded as that variable, as written, since the size order reads nothing an inversion concluded: `hop(u)` is `hop(t)`, as the inlined group's `step(t)` is, and the cycle through it descends on `j`. The loop hands `hop` the successor, which `j` is no longer below.
+// A `let` bound before an arm over a variable the arm's index inversion solves is graded as that variable, as written, since the size order reads nothing an inversion concluded: `hop(u)` is `hop(t)`, as `inlined`'s `step(t)` is, and the cycle through it descends on `j`. The loop hands `hop` the successor, which `j` is no longer below.
 #[test]
 fn a_let_over_a_variable_an_inversion_solves_is_graded_as_the_variable() {
     control(

@@ -334,7 +334,7 @@ fn an_application_of_a_constructor_payload_grades_below_the_constructor() {
     assert_eq!(shape.against(&parameter), Size::Unknown);
 }
 
-/// A tower that holds no call is passed over. The walk reads a `let`'s tail with each binder standing for its value, so sixty lines each pairing the one before with itself hand it a tail of 2⁶⁰ leaves; a term that holds no group holds no call, and the one call beside the tower is all the walk finds.
+/// A tower that holds no call is passed over. The walk reads a `let`'s tail with each binder standing for its value, so sixty lines each pairing the one before with itself hand it a tail of 2⁶⁰ leaves; a term that names no member holds no call, and the one call beside the tower is all the walk finds.
 #[test]
 fn a_tower_that_holds_no_call_is_passed_over() {
     let n = Free::local(2, Some("n"));

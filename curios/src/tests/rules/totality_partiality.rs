@@ -172,7 +172,7 @@ fn the_entrypoint_expression_is_not_a_blind_spot() {
     });
 }
 
-// A shape that would abort the compiler rather than reject the program: reducing `Bad` rebuilds an arrow whose domain is `Bad`, so elaborating the first *use* would overflow the stack long before any whole-module gate could run. This is what the local form at `rec` elaboration exists for, and the only claim it makes is that the compiler answers instead of dying. The control's arrow is out of the unit.
+// A shape that would abort the compiler rather than reject the program: reducing `Bad` rebuilds an arrow whose domain is `Bad`, so elaborating the first *use* would overflow the stack long before any whole-module gate could run. This is what the check made where a recursion is elaborated exists for, and the only claim it makes is that the compiler answers instead of dying. The control's arrow is out of the unit.
 #[test]
 fn a_type_level_rec_through_an_arrow_is_diagnosed_not_aborted() {
     control(

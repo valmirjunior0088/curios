@@ -108,7 +108,7 @@ fn an_ineligible_key_is_refused_by_its_shape() {
         "{report}"
     );
 
-    // A key the refusal must *name*: an unparameterized family whose own constructors mention it unfolds to its recursion block, and the site printed three lines of `rec #0: Type = R; #0` where the author wrote `R`. The struct and parameterized cases above never showed it, because neither reduces to one.
+    // A key the refusal must *name* where it is a family with no parameter, whose own constructors mention it, as it names the structure's and the parameterized family's above.
     let recursive = r#"
         use /std/{Str, Spell}
         induct R: pub Type | node(R, Type) | leaf() end
@@ -120,7 +120,6 @@ fn an_ineligible_key_is_refused_by_its_shape() {
         report.contains("`Spell` cannot be derived for R\n│  payload #2 of `R/node` is a type, which no value spells\n│  write the body"),
         "{report}"
     );
-    assert!(!report.contains("rec #0"), "{report}");
 }
 
 #[test]

@@ -1,6 +1,6 @@
 //! A report is built where it is reported: an error holds what reading the context gives of the terms it shows, and what reducing them gives — each as its reader can write it, the specialized report the error stands for — is built where the refusal stands.
 //!
-//! **What a raise holds is what reading the context gives.** Substituting the solutions that have landed, giving a waiting numeral its default, settling qualities and giving recursive names back each read the context, and a raise does them ([`pending`]), with the frames it was raised on held (`Context::hold_frames`). Showing a side as its reader can write it and asking which specialized report a mismatch stands for reduce, which spends a declaration's budget, mints its identities and warms its caches: they are done where a report is made, standing on the frames the raise held ([`Error::shown`]). An error raised under a bracket that rolls back, and thrown away there, costs its declaration nothing past reading.
+//! **What a raise holds is what reading the context gives.** Substituting the solutions that have landed, giving a waiting numeral its default and settling qualities each read the context, and a raise does them ([`pending`]), with the frames it was raised on held (`Context::hold_frames`). Showing a side as its reader can write it and asking which specialized report a mismatch stands for reduce, which spends a declaration's budget, mints its identities and warms its caches: they are done where a report is made, standing on the frames the raise held ([`Error::shown`]). An error raised under a bracket that rolls back, and thrown away there, costs its declaration nothing past reading.
 //!
 //! **The two sides of the line are two types.** A display is built in a [`Reporting`], which only this module makes, at the places a report is made: where a refusal stands, before what its attempt wrote is undone ([`Error::shown`]), where the drain keeps a conversion for the report a written goal gets ([`obligation_shown`]), and where a goal's report is made ([`goal_shown`]). A raise holds a `Context` and no `Reporting`, so it holds what it shows and builds nothing.
 //!
@@ -525,7 +525,7 @@ fn opens_a_body(pair: &[Term; 2], above: &[Term; 2]) -> bool {
     (0..2).any(|side| holds_a_body(&pair[side]) && !holds_a_body(&above[side]))
 }
 
-/// Whether `term` holds a lambda, a `match`, a `let` or a recursive group, each node read once, since a term is a graph.
+/// Whether `term` holds a lambda, a `match` or a `let`, each node read once, since a term is a graph.
 fn holds_a_body(term: &Term) -> bool {
     term.try_walk(
         &mut HashSet::new(),
@@ -811,7 +811,7 @@ fn held_contracted(reporting: &mut Reporting, term: &Term) -> Term {
     }
 }
 
-/// `term` deep-[`normalize`]d, for a report whose reader cannot write it as it is held ([`resolved_for_display`]), so a stuck concept-method projection standing in an index position collapses to the value it denotes (`Vec(Nat, (sys/witness~0).0(0, 1))` → `Vec(Nat, 1)`) rather than surfacing compiler-internal witness machinery, and its recursive names given back again for whatever normalization exposed. A normalization that exhausts its budget shows the term as it is held.
+/// `term` deep-[`normalize`]d, for a report whose reader cannot write it as it is held ([`resolved_for_display`]), so a stuck concept-method projection standing in an index position collapses to the value it denotes (`Vec(Nat, (sys/witness~0).0(0, 1))` → `Vec(Nat, 1)`) rather than surfacing compiler-internal witness machinery. A normalization that exhausts its budget shows the term as it is held.
 ///
 /// A call stands as it is held where what it comes to is not its reader's to write and the term it is kept in then is ([`evaluated_for_reader`]).
 ///

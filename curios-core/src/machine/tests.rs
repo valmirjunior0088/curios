@@ -104,15 +104,15 @@ fn whnf_keeps_a_recursive_application_folded() {
     assert_eq!(reduce_closed(&mut host, call, Demand::Forced), Ok(nat(0)));
 }
 
-/// A forced *bare* member selection must not answer a later plain probe for the same selection: the run-scoped value memo is keyed on the term alone, so a value recorded under a member's bare name was served back whatever demand asked for it, and at [`Demand::Whnf`] that name's value is the folded spelling itself. [`Frame::Memo`]'s guard does not reach this — it tests the recorded *value* for a folded spelling, and here it is the *key* that is one.
+/// A member forced *bare* must not answer a later plain probe for the same name: the run-scoped value memo is keyed on the term alone, so a value recorded under a member's bare name was served back whatever demand asked for it, and at [`Demand::Whnf`] that name's value is the folded spelling itself. [`Frame::Memo`]'s guard does not reach this — it tests the recorded *value* for a folded spelling, and here it is the *key* that is one.
 ///
-/// The two probes are in one run because the memo is run-scoped. The `let` value is an intrinsic operand, which the machine evaluates at [`Demand::Forced`], so the bare selection takes the member-body path that records; the tail is an ordinary application at the run's plain demand, which must come back folded.
+/// The two probes are in one run because the memo is run-scoped. The `let` value is an intrinsic operand, which the machine evaluates at [`Demand::Forced`], so the bare name takes the member-body path that records; the tail is an ordinary application at the run's plain demand, which must come back folded.
 ///
 /// Served, it would return `0` — the machine taking the recorded member body for the name's plain value, beta-reducing the recursive call and running the whole fold — where the recursive strategy returns `go(0x[0x01, 0x02, 0x03])` unopened. `curios-cert`'s `the_closed_machine_agrees_with_the_strategy` carries the same term and asks both demands of the strategy itself.
 ///
-/// The forced probe on the same term is the control: answering a projection from its shape at *every* demand, or declining the machine for `rec` altogether, would pass the probe above and fail here, because the member's body still has to be stepped into when a value is what was asked for.
+/// The forced probe on the same term is the control: answering a bare name from its shape at *every* demand, or declining the machine for a recursion altogether, would pass the probe above and fail here, because the member's body still has to be stepped into when a value is what was asked for.
 #[test]
-fn a_forced_bare_selection_does_not_answer_a_plain_probe() {
+fn a_member_forced_bare_does_not_answer_a_plain_probe() {
     let mut host = MachineHost::new(1_000_000);
     let (go, b, x) = (binder(0, "go"), binder(1, "b"), binder(6, "x"));
     let (h, t) = (binder(2, "h"), binder(3, "t"));

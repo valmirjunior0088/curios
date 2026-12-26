@@ -560,7 +560,7 @@ fn paired_fold(width: usize, paired: bool) -> String {
 
 /// **A recursive call whose result is read at two positions is evaluated once, not twice.**
 ///
-/// The machine records a forced application's value under the application itself, the path whose head is a recursive member included. That *a member selection's calls never repeat within a run because the fold argument strictly shrinks* is false for every tuple-returning recursion: `let (a, b) = go(…)` lowers to two projections of one call, so without the record each level would demand the same call twice and the fold would cost `2^n`.
+/// The machine records a forced application's value under the application itself, the path whose head is a recursive member included. That *a member's calls never repeat within a run because the fold argument strictly shrinks* is false for every tuple-returning recursion: `let (a, b) = go(…)` lowers to two projections of one call, so without the record each level would demand the same call twice and the fold would cost `2^n`.
 ///
 /// What this asserts is the *shape* rather than a figure: the pair form's increment per byte must not grow. The single-value twin is the control — it makes one demand per level, so it grows by the same amount every byte, and a regression that slowed both equally would not read as this defect. What is read is the heaviest single judgment, which here is the elaboration of the declaration that claims the fold's length. The widths stay within the eight bytes one unit of a packed payload is charged for, so no run the fold builds adds a term in its length to either curve.
 ///

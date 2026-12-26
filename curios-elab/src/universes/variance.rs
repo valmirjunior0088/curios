@@ -250,7 +250,7 @@ pub fn group_levels(group: &RecGroup, totality: Totality) -> Option<BTreeSet<Uni
     })
 }
 
-/// Which of a group member's universe parameters its value holds: for a member that answers no type, what its group's members hold ([`group_levels`]); a member that answers a type, or one of a group read as written, as [`definition_variances`] reads any definition. Read as written, the member's projection holds every level its group's types mention, so a declaration naming the member at two levels would keep both, where conversion holds the two instances one.
+/// Which of a group member's universe parameters its value holds: for a member that answers no type, what its group's members hold ([`group_levels`]); a member that answers a type, or one of a group read as written, as [`definition_variances`] reads any definition. Read as written, the member's name states every level its declaration binds, so a declaration naming the member at two levels would keep both, where conversion holds the two instances one.
 pub fn member_variances(
     context: &mut Context,
     universe_context: &UniverseContext,

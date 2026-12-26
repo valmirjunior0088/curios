@@ -198,7 +198,7 @@ impl Scrutinee {
     }
 }
 
-/// The refusal `refuse` builds of a scrutinee whose type, `written`, came to `reduced`, each shown in its display form: an eliminator holds the reduct, which spells a recursive name as its group.
+/// The refusal `refuse` builds of a scrutinee whose type, `written`, came to `reduced`, each shown as its reader can write it ([`resolved_for_display`]).
 fn refused_scrutinee(
     context: &mut Context,
     [written, reduced]: [&Term; 2],

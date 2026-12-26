@@ -368,7 +368,7 @@ fn a_solution_met_against_a_projection_off_a_local_definition_is_that_projection
     assert!(!row.contains(" + 1; "), "{row}");
 }
 
-/// A solution that holds a call of a recursive function is that call, where the function's body holds a proof the elaborator wrote. `of` leaves the bound of `of(n / 2)` to the elaborator, whose proof splits on the bound's decision and eliminates a contradiction at its goal, and `Eq/refl`'s implicit is solved to `of(n, @ok).count`. Committed as the copy of `of`'s group its reduct holds, the solution was re-validated by elaborating that group again, an inner goal came back in another spelling, and conversion unfolded the two groups side by side over arguments that grow until the budget was spent — so the budget here is one the program fits many times over and the regress does not.
+/// A solution that holds a call of a recursive function is that call, where the function's body holds a proof the elaborator wrote. `of` leaves the bound of `of(n / 2)` to the elaborator, whose proof splits on the bound's decision and eliminates a contradiction at its goal, and `Eq/refl`'s implicit is solved to `of(n, @ok).count`. The budget is one the program fits many times over.
 #[test]
 fn a_solution_holding_a_call_whose_body_holds_a_proof_the_elaborator_wrote_is_that_call() {
     typecheck_within(

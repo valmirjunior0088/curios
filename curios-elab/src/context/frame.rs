@@ -477,7 +477,7 @@ impl KeyHead {
 
 /// Entries by key, read back in the order they were recorded, persistent: a clone shares every entry, and a record into either leaves the other as it was.
 ///
-/// A hash map's own order differs from one process to the next, and a frame's entries are read in order: the guards a proof the elaborator writes is built from are admitted as they are met, so a frame holding two would yield two proofs of one bound, by the run; and a report names an unfolded recursion by the first definition it finds of that structure, so two groups of one structure would be spelled either way.
+/// A hash map's own order differs from one process to the next, and a frame's entries are read in order: the guards a proof the elaborator writes is built from are admitted as they are met, so a frame holding two would yield two proofs of one bound, by the run.
 #[derive(Clone)]
 pub struct Recorded<K, V> {
     /// Each key's place and value.

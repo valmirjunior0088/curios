@@ -1415,7 +1415,7 @@ impl<D: Driver> Walk<'_, D> {
             Subterm::Let(block) => {
                 let (bindings, tail) = (block.bindings(), block.tail());
                 let mut values: Vec<Term> = Vec::with_capacity(bindings.len());
-                // Only a value that names a member or holds a group, or names a parameter a summarizing walk keeps a record of, is worth remembering: the rest are passed over as they stand. A copy of one names the parameter again with the same arguments, applied or used otherwise where the `let` binds it. Counted, since two `let`s may bind one term and the inner one leaves first.
+                // Only a value that names a member, or a parameter a summarizing walk keeps a record of, is worth remembering: the rest are passed over as they stand. A copy of one names the parameter again with the same arguments, applied or used otherwise where the `let` binds it. Counted, since two `let`s may bind one term and the inner one leaves first.
                 let mut remembered: Vec<Term> = Vec::new();
                 let mut walked = Ok(());
                 for binding in bindings {

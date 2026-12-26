@@ -429,7 +429,7 @@ fn growing_recursive_unfolding_spends_the_budget() {
     let f = context.fresh(Some("f"));
     let g = context.fresh(Some("g"));
     let a = context.fresh(Some("a"));
-    // `λx. match x | none() => head(s(x)) | some(p) => 0 end` never recurs — every unfolding round's arm goal is structurally new, one more `s` on the folded argument — so no cycle exists to detect and the comparison rightly spends the budget: the accepted cost of fully general recursion. (The growth rides the match arm so each round refolds and returns to the drain queue; bare `f = λx. f(s(x))` growth would nest inside one `reduce` call instead.)
+    // `λx. match x | none() => head(s(x)) | some(p) => 0 end` never recurs — every unfolding round's arm goal is structurally new, one more `s` on the folded argument — so no cycle exists to detect and the comparison rightly spends the budget: the accepted cost of fully general recursion. (The growth rides the match arm so each round ends on a folded call and returns to the drain queue; bare `f = λx. f(s(x))` growth would nest inside one `reduce` call instead.)
     let growing = |head: &Free| {
         Term::func(
             [(x, Term::intrinsic(Intrinsic::NatType))],

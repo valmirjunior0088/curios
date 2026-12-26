@@ -601,7 +601,7 @@ let /G: (u: (e: #NatType) -> #NatType, v: (e: #NatType) -> #NatType, i: #NatType
     end)(false, (n2: #NatType) => n2, (n3: #NatType) => #NatEql(n3, 1), 1, 0)
 "#;
 
-// A definition's body is closed, so what it reads of the split's locals is what the guard hands it: the guard names `h`, `p` and `q`, whose types name `c`, the split restates it, its spelling settled inside goes with the restatement, and the `qed` after the split is refused at `Holds(k(0))`. Kept past the split, at `c := false`, `k := (n) => n == 1`, where the guard is `k(1)`, `true`, the goal is `Holds(0 == 1)`, so the closing term would be admitted at `False`. A member of a group standing in a term reads what it captures with no guard naming it, which the board's ticket filed at af2b2d825 holds.
+// A definition's body is closed, so what it reads of the split's locals is what the guard hands it: the guard names `h`, `p` and `q`, whose types name `c`, the split restates it, its spelling settled inside goes with the restatement, and the `qed` after the split is refused at `Holds(k(0))`. Kept past the split, at `c := false`, `k := (n) => n == 1`, where the guard is `k(1)`, `true`, the goal is `Holds(0 == 1)`, so the closing term would be admitted at `False`.
 #[test]
 fn a_guard_through_a_definition_answers_nothing_after_the_split() {
     let verdicts = core_text_refusals(&fill!(

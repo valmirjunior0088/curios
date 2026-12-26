@@ -6,7 +6,7 @@ use {
     curios_pipeline::test_support::*, curios_surface::Entrypoint,
 };
 
-/// A signature that instantiates `/std/List/zip` twice: the declared result type spells the global at the levels of `A` and `B`, while `zip_len`'s instantiated result — captured into `Eq/trans`'s solved middle term — carries an inlined copy of the same group at the levels of `a`'s and `b`'s `List` types, related to the former only by cumulativity. `same` is an identity whose universe instance is what pulls the two spellings apart.
+/// A signature that instantiates `/std/List/zip` twice: the declared result type spells the global at the levels of `A` and `B`, while `zip_len`'s instantiated result — captured into `Eq/trans`'s solved middle term — names the same global at the levels of `a`'s and `b`'s `List` types, related to the former only by cumulativity. `same` is an identity whose universe instance is what pulls the two spellings apart.
 const TWO_INSTANCES_OF_ZIP: &str = r#"
     use /std/{Nat, List, Eq, Io, prove}
     use /std/Bool/{False, Holds}
@@ -423,7 +423,7 @@ fn a_statement_is_one_with_itself_written_again_under_an_operator() {
     typecheck(&handed).expect("the proof handed back by a function");
 }
 
-/// **Two instances of a recursive witness's method are one by the levels its unfolding holds, and the groups that reading meets are read once each.** `shown` spells a tree as `Spell/spell` does, so `same` compares the derived witness's method at two instances apart in a level its unfolding does not hold. Reading what the unfolding holds meets `/std/Fmt`'s local loop and a group a reduction mints anew between the loop and itself, each reaching the other through reduction alone: a group met while it is read further out reads the estimate it has there, where reading it anew would climb the two in turn without end, so the elaborator answers within a small budget.
+/// **Two instances of a recursive witness's method are one by the levels its unfolding holds, and the groups that reading meets are read once each.** `shown` spells a tree as `Spell/spell` does, so `same` compares the derived witness's method at two instances apart in a level its unfolding does not hold. A group met again while it is read answers the estimate its reading has reached, so the elaborator answers within a small budget.
 #[test]
 fn a_derived_witness_compared_through_a_definition_elaborates_within_a_small_budget() {
     let source = r#"

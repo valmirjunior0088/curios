@@ -109,7 +109,7 @@ const FAMILY: &str = "induct /E: pub Type\n| none()\n| some(a: #NatType)\nend";
 
 /// **The differential fixture that holds the machine to the strategy.** The same closed terms are put to a certifier with the closed machine and to one without it — the recursive strategy — and the reducts must be identical, term for term, **at both demands**. The battery covers each rule the machine implements on its own: beta over eagerly-evaluated arguments, zeta's left-to-right instantiation, all four match families, projection, recursive unfolding to a value, and the two recursion shapes over a packed carrier. Both evaluators determine these completely — a first-order value at the forced demand, and at the plain one either that or the folded spelling the demand stops at — so equality here is syntactic rather than up-to-anything.
 ///
-/// Both demands are asked because the plain one is where the machine and the strategy can disagree, on the forced-then-plain terms below: a `rec` block both evaluators leave unopened at a plain demand is compared there but reaches nothing.
+/// Both demands are asked because the plain one is where the machine and the strategy can disagree, on the forced-then-plain terms below: a member's call both evaluators leave folded at a plain demand is compared there but reaches nothing.
 #[test]
 fn the_closed_machine_agrees_with_the_strategy() {
     let non_tail = fill!("/count(${bytes})", bytes = bytes(&[7; 40]));
@@ -126,7 +126,7 @@ fn the_closed_machine_agrees_with_the_strategy() {
 
     let induct = "#{goal = #NatType, cases = {family = /E}} match #{node = Variant} /E/some(#NatAdd(40, 2)) | none() => 0 | some(a) => a end";
 
-    // A run that forces a *bare* member and then asks a plain demand for a call on the same member. Both demands are exercised in one term, so that one run records at the first and is probed at the second: the `let` value is an intrinsic operand, which is forced, and its tail is an ordinary application, which must come back folded. Keyed on the term alone, the memo would answer a projection recorded at the forced demand to the plain probe, and the machine would run the whole fold where the strategy stops at the folded spelling.
+    // A run that forces a *bare* member and then asks a plain demand for a call on the same member. Both demands are exercised in one term, so that one run records at the first and is probed at the second: the `let` value is an intrinsic operand, which is forced, and its tail is an ordinary application, which must come back folded. Keyed on the term alone, the memo would answer what was recorded at the forced demand to the plain probe, and the machine would run the whole fold where the strategy stops at the folded spelling.
     let call = fill!("/walk(${bytes})", bytes = bytes(&[1, 2, 3]));
     let forced_then_plain = fill!("(let x: #NatType = #NatAdd(/walk, 1); ${call})", call);
 

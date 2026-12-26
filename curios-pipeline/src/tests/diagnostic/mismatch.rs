@@ -566,7 +566,7 @@ fn a_mismatch_leaves_an_explicit_nominal_parameter_unmarked() {
 
 #[test]
 fn a_mismatch_marks_an_implicit_struct_parameter() {
-    // Structures take the same marks through the same table: their type constructors are `let` items where an inductive's is a `rec`, which is why the table walks both.
+    // Structures take the same marks through the same table, which holds every type former's.
     let source = r#"
         use /std/{Nat, Str}
         pub struct Box(@A : Type) : pub Type { it : A }

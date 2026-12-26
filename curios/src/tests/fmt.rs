@@ -272,5 +272,4 @@ fn a_runtime_format_string_is_refused_by_its_written_type() {
         refused.contains("which does not reduce to a function type"),
         "{refused}"
     );
-    assert!(!refused.contains("rec #"), "no unfolding:\n{refused}");
 }

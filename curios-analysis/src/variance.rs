@@ -630,7 +630,7 @@ impl<'a, D: Driver> Walk<'a, D> {
                 }
             }
 
-            // An instance that survived forcing is a bare or partly applied former, or a definition that does not unfold: its levels are compared for equality, so each is invariant. A projection head's group is closed over its own scheme, which these levels instantiate.
+            // An instance that survived forcing is a bare or partly applied former, or a definition that does not unfold: its levels are compared for equality, so each is invariant.
             Subterm::Instance(Instance { universes, .. }) => {
                 for level in &universes.levels {
                     self.level(level);

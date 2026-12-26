@@ -151,7 +151,7 @@ fn a_record_handed_on_states_what_it_applied_where_it_was_answered() {
     .loops("/g", &[("y = 0,", "y = f(100),")]);
 }
 
-// A law that leaves its answers to inference holds the comparison it is over by its name, at the instance it stands at: `seq` is generalized over its element's level, and `seq_law` hands `step` the comparisons of the tails with nothing written, so the proof names `seq` where a copy of its group would be a recursion no summary is filed of. The list's witness then publishes how its law applies its premise's, and a document nested through it has a lawful witness.
+// A law that leaves its answers to inference holds the comparison it is over by its name, at the instance it stands at: `seq` is generalized over its element's level, and `seq_law` hands `step` the comparisons of the tails with nothing written, so the proof names `seq`, of which a summary is filed. The list's witness then publishes how its law applies its premise's, and a document nested through it has a lawful witness.
 #[test]
 fn a_family_nested_through_a_law_that_infers_its_answers_descends() {
     control(
@@ -763,7 +763,7 @@ fn an_argument_its_own_call_states_nothing_of_is_walked_as_any_term() {
         print(\"ok\")";
     let held = control(program, b"ok");
 
-    // A recursion inside the lambda.
+    // A call of the recursion inside the lambda.
     held.loops("/loops", &[("(_) => c, 0", "(_) => loops(c), 0")]);
     // The member itself, bare, in the lambda's place.
     held.loops("/loops", &[

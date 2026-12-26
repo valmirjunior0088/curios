@@ -694,7 +694,7 @@ pub struct Certifier<'s> {
     memos: Box<dyn Memo>,
     /// The erased positions this walk recorded — an output, not an input.
     positions: Positions,
-    /// The recursive calls this walk typed, and how many groups that do not descend it closed — an output, not an input.
+    /// The recursive calls this walk typed — an output, not an input.
     calls: Calls,
     /// What the item being judged has read of other items — an output, not an input.
     reads: ReadRecorder,
@@ -1316,7 +1316,7 @@ impl<'s> Certifier<'s> {
         }
     }
 
-    /// Take back what a walk recorded since `walked`, asked once the walk's bracket has closed: the calls it graded, the positions it classified and the groups it counted as not descending, and with them every remembered typing, since a hit answers for its term without the positions inside it ([`Memos::discard_typings`]). The one statement of what taking a walk back is: [`Certifier::tried`] asks it where its walk is refused, and [`Certifier::aside`] whatever its walk answers.
+    /// Take back what a walk recorded since `walked`, asked once the walk's bracket has closed: the calls it graded and the positions it classified, and with them every remembered typing, since a hit answers for its term without the positions inside it ([`Memos::discard_typings`]). The one statement of what taking a walk back is: [`Certifier::tried`] asks it where its walk is refused, and [`Certifier::aside`] whatever its walk answers.
     fn withdraw(&mut self, walked: Walked) {
         self.calls.take_back(walked.calls);
         self.positions.take_back(walked.positions);
@@ -1325,7 +1325,7 @@ impl<'s> Certifier<'s> {
 
     /// [`Certifier::scoped`] for a walk whose refusal is not its item's last word: where `walk` is refused, what it recorded is taken back, so the certifier stands as if it had not run.
     ///
-    /// A refusal ordinarily ends the item it is reached in, and what the walk recorded on the way — the calls it graded, the positions it classified, the groups it counted as not descending — is drained with the item. A rule that accepts another way after a refusal has no such end to rely on: what it accepts must be accepted as though the refused way had never been tried, which is what `documentation/design/soundness/an-independent-certifier-re-checks-what-the-elaborator-accepts.md` asks of a rule that does not apply.
+    /// A refusal ordinarily ends the item it is reached in, and what the walk recorded on the way — the calls it graded, the positions it classified — is drained with the item. A rule that accepts another way after a refusal has no such end to rely on: what it accepts must be accepted as though the refused way had never been tried, which is what `documentation/design/soundness/an-independent-certifier-re-checks-what-the-elaborator-accepts.md` asks of a rule that does not apply.
     ///
     /// **What is taken back is one thing**, the calls, the positions and the remembered typings together ([`Certifier::withdraw`]).
     ///

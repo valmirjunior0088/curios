@@ -353,7 +353,7 @@ enum Frame {
     PathFunc {
         folded: Term,
     },
-    /// Record the value about to be produced under `key` in the memo, in the table of the `demand` it is produced at — pushed under an application, a member selection or a match, so the second occurrence of the same closed call is one probe. This is the machine's spelling of the amortization the hosts get from their own memos, which the machine's internal steps bypass.
+    /// Record the value about to be produced under `key` in the memo, in the table of the `demand` it is produced at — pushed under an application, a member named bare, a match or an operation, so the second occurrence of the same closed call is one probe. This is the machine's spelling of the amortization the hosts get from their own memos, which the machine's internal steps bypass.
     Memo {
         key: Term,
         demand: Demand,
@@ -671,7 +671,6 @@ impl Machine {
                 let Some(reduct) = host.closed_body_at(&name, &universes).cloned() else {
                     return Ok(Step::Value(Term::instance(name, universes)));
                 };
-                // A stored body holding a projection needs no special case: a group binds no universe, so the levels its members spell are this declaration's and one walk substitutes them with every other level the instance states.
                 let reduct =
                     instantiate_universes(&reduct, &universes).map_err(ReduceError::Universe)?;
 

@@ -450,7 +450,6 @@ fn step_instance(host: &mut impl WeakHeadHost, instance: Instance) -> Result<Ste
         None => return Ok(Step::Stop(Term::instance(name, universes))),
     };
 
-    // A stored value holding a projection needs no special case: a group binds no universe, so the levels its members spell are this declaration's and one walk substitutes them with every other level the instance states.
     Ok(Step::Continue(
         instantiate_universes(&reduct, &universes).map_err(ReduceError::Universe)?,
     ))

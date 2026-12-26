@@ -1,6 +1,6 @@
 //! A `let` block read where a value is: what leaves the block names none of its locals.
 //!
-//! A block is typed by its tail, and the tail's type may name what the block binds. Nothing binds those names once the block is left, so the type the block answers reads each local as its value and a recursive member as its projection out of its group, and a candidate that names a local, for a metavariable born outside the block, is that value's. A metavariable born in the block holds each local as an argument: one the block leaves unsolved is restricted to the binders that remain, so that whatever solves it later names no local where the block's type is read.
+//! A block is typed by its tail, and the tail's type may name what the block binds. Nothing binds those names once the block is left, so the type the block answers reads each local as its value, and a candidate that names a local, for a metavariable born outside the block, is that value's. A metavariable born in the block holds each local as an argument: one the block leaves unsolved is restricted to the binders that remain, so that whatever solves it later names no local where the block's type is read.
 
 use crate::test_support::*;
 

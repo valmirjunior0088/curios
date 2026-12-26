@@ -6,8 +6,8 @@ use {
     curios_common::fill,
 };
 
-/// `Absurd`, an empty proposition, and `bad : Absurd` the member selection of `rec x : Absurd = ${body}`, closing with `bad`.
-const SELECTION: &str = r#"
+/// `Absurd`, an empty proposition, the recursion `x : Absurd` whose body is `${body}`, and `bad : Absurd`, which is `x`, closing with `bad`.
+const A_PROOF_THAT_IS_A_MEMBER: &str = r#"
 induct /Absurd: pub Prop
 end
 
@@ -49,7 +49,7 @@ fn a_recursive_member_is_certified_only_with_its_group() {
         ),
         ("a body that is not of the declared type", "()", &mismatched),
     ] {
-        let verdicts = text_refusals(&fill!(SELECTION, body));
+        let verdicts = text_refusals(&fill!(A_PROOF_THAT_IS_A_MEMBER, body));
 
         assert!(
             refuses(&verdicts, Some("x"), refusal),
@@ -94,7 +94,7 @@ fn a_recursion_at_a_datum_that_does_not_descend_is_a_program() {
 #[test]
 fn a_member_handed_bare_to_a_list_fold_does_not_descend() {
     let body = "#ListFold(#NatType, #{node = InductType} /Absurd(), #List(#NatType, []), /x, (y: #NatType, acc: #{node = InductType} /Absurd()) => acc)";
-    let verdicts = text_refusals(&fill!(SELECTION, body));
+    let verdicts = text_refusals(&fill!(A_PROOF_THAT_IS_A_MEMBER, body));
 
     assert!(
         bad_does_not_descend(&verdicts),
@@ -917,7 +917,7 @@ fn a_dead_case_of_an_applied_lambdas_binder_is_no_descent() {
 }
 
 /// `q` calls itself at `n` through `g`, which hands back the `n` it was handed and counts its own `m` down.
-const A_CALL_THROUGH_AN_INNER_GROUP: &str = r#"
+const A_CALL_THROUGH_A_SIBLING: &str = r#"
 #{rec = /q}
 let /q: (n: #NatType) -> /std/Bool/False =
     (n: #NatType) => /g(n, 0);
@@ -931,11 +931,11 @@ let /through_inner : /std/Bool/False = /q(0);
 
 // A loop through two members does not descend because one of them does on its own: round it `q` is called at the `n` it was given, whatever `g` counts down.
 #[test]
-fn a_call_an_inner_group_makes_to_an_outer_member_does_not_descend() {
+fn a_call_round_a_sibling_that_counts_down_does_not_descend() {
     let verdicts = core_text_refusals(&fill!(
-        "${PROPOSITIONS}\n${A_CALL_THROUGH_AN_INNER_GROUP}",
+        "${PROPOSITIONS}\n${A_CALL_THROUGH_A_SIBLING}",
         PROPOSITIONS,
-        A_CALL_THROUGH_AN_INNER_GROUP
+        A_CALL_THROUGH_A_SIBLING
     ));
 
     assert!(
@@ -972,7 +972,7 @@ fn a_knot_across_members_is_refused_for_not_descending() {
     assert!(refuses_undescending(&verdicts, "A"), "{verdicts:?}");
 }
 
-/// A member of a group that descends unfolds to its selection read as the scope stands where it is unfolded: `g` reads `c`, and in `m`'s `true` arm on `c`, which binds `c` to `true`, `g(3)` is `7`, so the arm's `Holds(g(3) == 7)` holds by reduction, as the elaborator reads it.
+/// A call of a member of a group that descends is read as the scope stands where it is made: `m` hands `g` its `c`, and in the `true` arm of its match on `c`, `g(c, 3)` is `7`, so the arm's `Holds(g(c, 3) == 7)` holds by reduction, as the elaborator reads it.
 #[test]
 fn a_member_read_in_an_arm_reads_what_the_arm_bound() {
     let module = r#"
@@ -997,7 +997,7 @@ let /f: (c: #BoolType) -> #NatType =
     assert_eq!(
         verdicts,
         Vec::new(),
-        "a member's selection read under an arm's solution"
+        "a member's call read under an arm's case"
     );
 }
 
