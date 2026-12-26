@@ -9,7 +9,7 @@
 
 ## Shapes past scalars and byte strings
 
-**The ceiling.** A `Handle`, a `List` and an `Option` are each refused where a signature is read (`crossing`, `curios-native/src/plugin.rs`), and a module with an allocator of its own answers one result or none: marshalling is the host copying between the guest's GC array and the plugin's linear memory, and only scalars and byte strings have a copy. The ceiling holds on either target.
+**The ceiling.** A `Handle`, a `List` and an `Option` are each refused where a signature is read (`crossing`, `curios-native/src/plugin.rs`), and a module with an allocator of its own answers one result or none: marshalling is the host copying between the guest's GC array and the plugin's linear memory, and only scalars and byte strings have a copy. The ceiling is a module's, whichever target links it: a gateway is handed all three as JavaScript values ([The page](../../usage.md#the-page)).
 
 **A list of numbers' cost.** A list of `Nat`, `Int` or `Bool` handed back into the guest is first a list of `Val`s on the host (`Lower for Vec<T>`, `curios-native/src/lower.rs`, written through `LongsCarrier` and `WordsCarrier`), 32 bytes of the host's an element of eight, or of four for a `Bool`, where Wasmtime copies a byte array whole; one handed out of the guest is read a value at a time into the vector it is (`Lift for Vec<T>`, `curios-native/src/lift.rs`). No row pays it today. The stage that marshals a list to a module reads a list's crossing at two lengths each way before it chooses the carrier.
 

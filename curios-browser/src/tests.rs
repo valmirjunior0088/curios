@@ -1,7 +1,7 @@
 //! Tests for the browser bridge helpers, the harness's host table and what the harness is configured with. Program-side `Bytes` is a rope (`$rope/bytes/leaf` / `$rope/bytes/node` structs); what crosses to a host is always the forced flat payload, which is what the bridge accessors read and write.
 
 use {
-    curios_abi::{DEADLOCK, ENTRY, HostOp, PANIC},
+    curios_abi::{DEADLOCK, DEFECT, ENTRY, HostOp, PANIC},
     curios_common::fill,
     curios_native::test_support::*,
     curios_wasm::{CompType, Export, SubType, TypeName},
@@ -269,7 +269,7 @@ fn the_configuration_holds_what_the_harness_reads() {
     let configuration =
         serde_json::from_str::<serde_json::Value>(&crate::configuration()).expect("JSON");
 
-    for key in ["status", "stdio", "deadlock", "rows"] {
+    for key in ["status", "stdio", "deadlock", "defect", "rows"] {
         assert!(
             configuration.get(key).is_some(),
             "the configuration lacks `{key}`"
@@ -287,6 +287,7 @@ fn the_configuration_holds_what_the_harness_reads() {
         configuration["status"]
     );
     assert_eq!(configuration["deadlock"], DEADLOCK);
+    assert_eq!(configuration["defect"], DEFECT);
     for op in HostOp::ALL {
         assert_eq!(configuration["rows"][op.declared().as_str()], op.name());
     }

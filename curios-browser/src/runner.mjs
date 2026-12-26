@@ -3,7 +3,7 @@
 /** The outcome reported for a page whose document loaded with no `started` posted: its loader never ran, which a gateway that fails to import causes, and a run with no timeout would otherwise wait on it forever. */
 export const NEVER_STARTED = {
   exitCode: null,
-  trap: "the loader of index.html did not start; the console names what stopped it",
+  trap: "host failure: the page never started its loader, index.js; the browser's console names what stopped it",
   records: null,
 };
 

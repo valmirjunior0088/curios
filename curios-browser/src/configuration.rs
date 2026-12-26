@@ -1,7 +1,7 @@
 //! What the harness is configured with that no program changes: the codes it answers with, the standard streams' constants, the report of a program suspended on nothing, and the name each host row is declared under beside the host method that answers it. Everything is read off `curios-abi`, so the browser cannot drift from the compiler and the native host as a hand-copied constants file could, and rendered once, as JSON.
 
 use {
-    curios_abi::{DEADLOCK, ErrnoCodes, Failure, HostOp, StdioCodes, code_sets},
+    curios_abi::{DEADLOCK, DEFECT, ErrnoCodes, Failure, HostOp, StdioCodes, code_sets},
     serde_json::{Map, Value, json},
 };
 
@@ -10,6 +10,7 @@ use {
 /// - `status`: every status code under its constant's name, as a decimal string, since a code is a `Nat` the harness answers as a `BigInt` and JSON carries no integer past 2⁵³ exactly.
 /// - `stdio`: the numbers the standard streams are, which is what they cross as.
 /// - `deadlock`: what a host reports of a program suspended on nothing.
+/// - `defect`: what closes a stop only a defect of Curios's own brings about.
 /// - `rows`: the name the standard library declares each host row under, beside the host method that answers it.
 ///
 /// The code sets the harness answers no row with are left out, which is every set but the statuses.
@@ -43,6 +44,7 @@ pub fn configuration() -> String {
         }),
     );
     configuration.insert("deadlock".to_string(), Value::from(DEADLOCK));
+    configuration.insert("defect".to_string(), Value::from(DEFECT));
     configuration.insert(
         "rows".to_string(),
         Value::Object(

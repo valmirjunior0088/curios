@@ -190,7 +190,7 @@ test("an export that is no function is refused before the program runs, naming t
   const outcome = await started(t, join(root, "app"), join(root, "page"));
 
   const refusal =
-    'the gateway dom.js of the foreign row "dom" of app exports no function twice, which answers /app/double';
+    "invalid export: the gateway `dom.js` of the foreign row `dom` of `/app` exports no function `twice`, which answers `/app/double`";
 
   assert.equal(outcome.exitCode, null);
   assert.equal(outcome.trap, refusal);

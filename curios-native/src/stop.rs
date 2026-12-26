@@ -5,6 +5,7 @@ mod tests;
 
 use {
     crate::Unlinked,
+    curios_abi::DEFECT,
     std::{error::Error, fmt, panic::Location},
 };
 
@@ -79,9 +80,6 @@ macro_rules! issues {
         concat!(env!("CARGO_PKG_REPOSITORY"), "/issues")
     };
 }
-
-/// What closes a stop only a defect of Curios's own brings about: whose it is, and where it is reported. The runtime's own words, since a stop is said on its one line, the launcher takes nothing of the compiler's to say it, and the runtime cannot tell the program the compiler wrote from itself as the side at fault.
-pub const DEFECT: &str = concat!("a bug in Curios: report it at ", issues!());
 
 /// The one line a panic of the runtime's is said on where no compiler stands beside it, in the executable `compile` writes: under `compiler fault`, a panic's tag alone, what the panic said, or that it said nothing, where it stopped, where that is known, and where it is reported. The runtime's own words, as the line closing a defect's refusal is, `DEFECT`.
 pub fn fault_line(said: Option<&str>, at: Option<&Location<'_>>) -> String {

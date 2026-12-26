@@ -22,7 +22,7 @@ The Curios browser host: `harness.mjs`, which runs a compiled program under a Ja
 
 ### The harness is configured once, as JSON
 
-**Decision.** What the harness is configured with that no program changes — the status codes, the numbers the standard streams are, the deadlock report, the name each host row is declared under — is `configuration`, and a program's rows are `rows`, each rendered once, as JSON, from `curios-abi` and the program's `ForeignStore`. `run` parses the same text, and a status code is a decimal string the harness reads as a `BigInt`.
+**Decision.** What the harness is configured with that no program changes — the status codes, the numbers the standard streams are, the deadlock report, what closes a stop only a defect of Curios's own brings about, the name each host row is declared under — is `configuration`, and a program's rows are `rows`, each rendered once, as JSON, from `curios-abi` and the program's `ForeignStore`. `run` parses the same text, and a status code is a decimal string the harness reads as a `BigInt`.
 
 **Rationale.** One rendering is one statement of each table: a live JavaScript object built in Rust beside a text a page carries would be two, free to drift. JSON carries no integer past 2⁵³ exactly, and a code is a `Nat`, so the codes cross as strings; a standard stream's number is small and crosses as itself.
 

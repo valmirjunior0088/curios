@@ -91,12 +91,16 @@ const stream = (element, log, posted) => {
 
 /** The program, fetched beside this loader and held to its integrity: a reply that is no success is refused by its status rather than compiled. */
 const fetched = async () => {
+  const unfetched = (why) =>
+    new Stop("host failure", `${page.program} could not be fetched: ${why}`);
   const response = await fetch(new URL(page.program, import.meta.url), {
     integrity: page.integrity,
+  }).catch((refused) => {
+    throw unfetched(spelled(refused));
   });
 
   if (!response.ok) {
-    throw new Error(`${page.program} answered ${response.status}`);
+    throw unfetched(`the server answered ${response.status}`);
   }
 
   return new Uint8Array(await response.arrayBuffer());
@@ -116,7 +120,7 @@ const answers = (records) => {
     for (const [declaration, name] of answers) {
       if (typeof module[name] !== "function") {
         return {
-          refusal: `the gateway ${path} of the foreign row ${JSON.stringify(row)} of ${owner} exports no function ${name}, which answers ${declaration}`,
+          refusal: `invalid export: the gateway \`${path}\` of the foreign row \`${row}\` of \`/${owner}\` exports no function \`${name}\`, which answers \`${declaration}\``,
         };
       }
 
@@ -169,7 +173,7 @@ export async function start({ program, query = globalThis.location?.search ?? ""
         hooks: { onStdout: stdout.write, onStderr: stderr.write, foreign },
       });
     } catch (error) {
-      return { stdout: new Uint8Array(0), stderr: new Uint8Array(0), exitCode: null, trap: String(error), returned: false };
+      return { stdout: new Uint8Array(0), stderr: new Uint8Array(0), exitCode: null, trap: told(error), returned: false };
     }
   })();
 

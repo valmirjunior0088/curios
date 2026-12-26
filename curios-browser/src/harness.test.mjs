@@ -309,11 +309,11 @@ test("a row that does not return is described as one, and a hook that returns fr
         },
       },
     },
-    /ffi \/abort: the hook returned, and the row does not return/,
+    /^invalid answer: \/abort: what answers it returned, and the row does not return$/,
   );
   assert.equal(handed, 3);
 
-  // A hook that keeps the row's word ends the program by throwing, and what it threw is the trap.
+  // A hook that keeps the row's word ends the program by throwing, and the trap quotes what it threw.
   await stopped(
     ABORT,
     {
@@ -323,7 +323,7 @@ test("a row that does not return is described as one, and a hook that returns fr
         },
       },
     },
-    /aborted by the hook/,
+    /^module failure: \/abort: what answers it threw: Error: aborted by the hook$/,
   );
 });
 
@@ -347,7 +347,7 @@ test("a Byte crosses whole at 0 and 255, and a hook's answer outside them stops 
     await stopped(
       BYTE,
       answering(answer),
-      /ffi \/byte: the result is .+, not an integer from 0 to 255/,
+      /^invalid answer: \/byte: the result is .+, not an integer from 0 to 255$/,
     );
   }
 });
@@ -383,9 +383,12 @@ test("a Byte outside 0 to 255, or a dropped word that is no Bool, stops the prog
   }
 
   for (const [sent, pattern] of [
-    [[256, null, 0], /ffi \/byte: a Byte arrived as 256/],
-    [[-1, null, 0], /ffi \/byte: a Byte arrived as -1/],
-    [[7, null, 2], /ffi \/byte: a Bool arrived as 2/],
+    [
+      [256, null, 0],
+      /^runtime refusal: \/byte: a Byte arrived as 256; a bug in/,
+    ],
+    [[-1, null, 0], /^runtime refusal: \/byte: a Byte arrived as -1; a bug in/],
+    [[7, null, 2], /^runtime refusal: \/byte: a Bool arrived as 2; a bug in/],
   ]) {
     operands = sent;
     await stopped(BYTE, hooks, pattern);
@@ -402,7 +405,7 @@ test("a Bool is answered as a boolean, and a 1 in its place stops the program", 
   await stopped(
     FLAG,
     answering(1),
-    /ffi \/flag: the result is number 1, not a boolean/,
+    /^invalid answer: \/flag: the result is number 1, not a boolean$/,
   );
 });
 
@@ -424,11 +427,11 @@ test("a row with several results is answered by an object keyed by exactly their
   );
   assert.deepEqual(handed.slice(0, -1), [1n, new Uint8Array()]);
   await stopped(PAIR, answering([3n, true]), /not an object of code, ok/);
-  await stopped(PAIR, answering({ code: 3n }), /the hook answered no ok/);
+  await stopped(PAIR, answering({ code: 3n }), /the answer holds no ok$/);
   await stopped(
     PAIR,
     answering({ code: 3n, ok: true, extra: 1 }),
-    /the hook answered extra, which the row has no result of/,
+    /the answer holds extra, which the row has no result of$/,
   );
   await stopped(
     PAIR,
@@ -587,12 +590,24 @@ main()
   await stopped(
     source,
     { foreign: { "/f": async () => 1 } },
-    /ffi \/f: the result is number 1, not a Uint8Array/,
+    /^invalid answer: \/f: the result is number 1, not a Uint8Array$/,
+  );
+  // A text in place of its bytes is told by its length, however long it is.
+  await stopped(
+    source,
+    { foreign: { "/f": () => "x".repeat(100_000) } },
+    /^invalid answer: \/f: the result is a string of length 100000, not a Uint8Array$/,
   );
   await stopped(
     source,
     { foreign: { "/f": () => Promise.reject(new Error("no")) } },
-    /ffi \/f: the hook's promise rejected: Error: no/,
+    /^module failure: \/f: what answers it rejected: Error: no$/,
+  );
+  // What was thrown need not be an error, nor spell itself.
+  await stopped(
+    source,
+    { foreign: { "/f": () => Promise.reject(Object.create(null)) } },
+    /^module failure: \/f: what answers it rejected: an object$/,
   );
 });
 
@@ -713,7 +728,10 @@ test("an object the program made is no handle, whatever its row says it is", asy
     },
   });
 
-  assert.match(trap, /ffi \/keep: a Handle arrived as an object/);
+  assert.match(
+    trap,
+    /^runtime refusal: \/keep: a Handle arrived as an object; a bug in/,
+  );
   assert.equal(called, false);
 });
 
@@ -783,7 +801,7 @@ let main() -> /std/Io({}) =>
 main()
 `,
     {},
-    /proc_args: the playground runs a program with no arguments/,
+    /^host failure: the program asks for its arguments, and the playground runs it with none$/,
   );
 });
 
@@ -1310,7 +1328,10 @@ main()
   );
 
   assert.equal(exitCode, null);
-  assert.match(trap, /boom/);
+  assert.equal(
+    trap,
+    "module failure: /boom: what answers it threw: Error: boom",
+  );
   assert.deepEqual(aborted, ["hang"]);
 });
 
@@ -1357,12 +1378,12 @@ test("a row the program calls needs a hook, a row it never calls needs none, and
   await stopped(
     HOOKS,
     { foreign: {} },
-    /the program calls ffi \/used, and hooks\.foreign implements no \/used/,
+    /^no implementation: the program reaches \/used, and hooks\.foreign gives nothing for it$/,
   );
   await stopped(
     HOOKS,
     { foreign: { ...used, "/other": () => 1n } },
-    /hooks\.foreign implements \/other, which the program declares no foreign row for/,
+    /^unknown declaration: hooks\.foreign answers \/other, which the program never reaches$/,
   );
 
   for (const [given, said] of [

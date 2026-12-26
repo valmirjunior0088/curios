@@ -531,6 +531,13 @@ pub const ADVANCE: &str = "func/advance";
 pub const DEADLOCK: &str =
     "deadlock: the program is waiting on no handle, and nothing else can wake it\n";
 
+/// What closes a stop only a defect of Curios's own brings about, on every host: whose it is, and where it is reported, the workspace's repository as its manifest states it. A host cannot tell the program the compiler wrote from itself as the side at fault, so it names neither.
+pub const DEFECT: &str = concat!(
+    "a bug in Curios: report it at ",
+    env!("CARGO_PKG_REPOSITORY"),
+    "/issues"
+);
+
 impl Namespace {
     /// The wasm import string: what the emitter stamps on the import and the runtime linker matches.
     pub const fn as_str(self) -> &'static str {

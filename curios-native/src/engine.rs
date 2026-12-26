@@ -1,12 +1,13 @@
 use {
     super::{
-        Asked, BundledPlugin, DEFECT, Import, Lift, Linking, Lower, Plugin, Raised, Reply, Stop,
-        Unlinked, made_from, replied, returning, taken,
+        Asked, BundledPlugin, Import, Lift, Linking, Lower, Plugin, Raised, Reply, Stop, Unlinked,
+        made_from, replied, returning, taken,
     },
     curios_abi::{
-        Answer, Answered, Carrier, ENTRY, Failure, ForeignFunction, ForeignStore, Handle, HostOp,
-        HostOps, Mode, Namespace, PANIC, RowReply, RunAs, SerialFlow, SerialOp, SerialParity,
-        Settled, StdioMode, TEST_REPORT, WireReply, WireReturn, WireType, for_each_host_op,
+        Answer, Answered, Carrier, DEFECT, ENTRY, Failure, ForeignFunction, ForeignStore, Handle,
+        HostOp, HostOps, Mode, Namespace, PANIC, RowReply, RunAs, SerialFlow, SerialOp,
+        SerialParity, Settled, StdioMode, TEST_REPORT, WireReply, WireReturn, WireType,
+        for_each_host_op,
     },
     curios_tracing::profile,
     std::{

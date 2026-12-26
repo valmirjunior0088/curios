@@ -8,10 +8,10 @@
 //
 // A program that can suspend exports `func/advance` beside its entry, and both answer turns: whether it suspended, what it yielded, the handles it waits on, its cancel and its rest. The run advances turn after turn, awaiting a deadline or a hook's promise between them, so the event loop runs while the program waits.
 
-/** Thrown by the `panic` import — the compiler's own refusal, an overflow or a read past the end — to unwind the wasm stack with the sentence the program handed over. Surfaces as the run's `trap`, behind `panic:` exactly as the native runtime says it. */
-export class PanicSignal extends Error {
-  constructor(message) {
-    super(`panic: ${message}`);
+/** What this host stops a run with, thrown to unwind the wasm stack: the tag a reader knows the kind of stop by and what there is to say of this one, on one line, exactly as the native runtime says a stop. Surfaces as the run's `trap`. */
+export class Stop extends Error {
+  constructor(tag, said) {
+    super(`${tag}: ${said}`);
   }
 }
 
@@ -44,10 +44,27 @@ const describe = (value) => {
     return String(value);
   }
 
-  return typeof value === "object"
-    ? "an object"
-    : `${typeof value} ${String(value)}`;
+  switch (typeof value) {
+    case "object":
+      return "an object";
+    case "function":
+      return "a function";
+    case "string":
+      return `a string of length ${value.length}`;
+    default:
+      return `${typeof value} ${String(value)}`;
+  }
 };
+
+/** What was thrown, as a stop quotes it: an error or a text as it spells itself, and anything else, which may spell itself as nothing or fail to, as a refusal names it. */
+const spelled = (thrown) =>
+  thrown instanceof Error || typeof thrown === "string"
+    ? String(thrown)
+    : describe(thrown);
+
+/** What a run that `error` ended is said to have stopped on: a stop's own line, and what the engine threw as the engine spells it, since no two word one alike and nothing told by an engine's text holds on another. */
+const told = (error) =>
+  error instanceof Stop ? error.message : spelled(error);
 
 /** A handle this harness makes: a watch, a deadline or a reply to come. Its state is private to this class, which is what tells one from every other object, and an object a hook is handed shows nothing of it. */
 class Made {
@@ -79,7 +96,7 @@ class Made {
  * Run a compiled program. `config` carries:
  * - `compiled`: what `compile` returned — `program`, the module bytes, and `foreigns`, the program's own `foreign` rows as `{ name, params, results }`, `never: true` in place of `results` for a row that does not return;
  * - `bridge`: the bridge module's bytes, from `bridge_bytes`;
- * - `status`, `stdio`, `deadlock`: the wire code table, the numbers the standard streams are and the report of a program suspended on nothing, from the configuration curios-browser renders;
+ * - `status`, `stdio`, `deadlock`, `defect`: the wire code table, the numbers the standard streams are, the report of a program suspended on nothing and what closes a stop only a defect of Curios's own brings about, from the configuration curios-browser renders;
  * - `rows`: from that configuration too — the name the standard library declares each of the host's rows under, beside the host method that answers it;
  * - `args`: optional, the program's name and then its arguments, each a `Uint8Array`, which a page passes and the playground does not;
  * - `hooks`: optional `{ onStdout?, onStderr?, foreign? }` — `onStdout`/`onStderr` are streaming callbacks, each handed every write to its stream as a `Uint8Array` it owns, which the run then keeps no copy of; `foreign` implements `foreign` declarations, keyed by fully qualified name (e.g. `{ "/frobnicate": fn }`), each held to its row as `checked` states, and answers a row before the host does — at once, or later by a promise, the call suspending while it is pending and the signal the hook was handed aborted where the call is cancelled or the run ends.
@@ -87,8 +104,21 @@ class Made {
  * Resolves to `{ stdout, stderr, exitCode, trap, returned }`: the output of each stream no hook took, accumulated, the code the program exited with (0 when `main` returns), the trap message if execution failed instead, and whether `main` returned, which an exit, `0` included, a deadlock and a trap do not — what a test program's runner reads a test's records by. What the entry yields is the unit every program yields, which is not read.
  */
 export async function run(config) {
-  const bridge = (await WebAssembly.instantiate(config.bridge, {})).instance
-    .exports;
+  const { instance: bridged } = await WebAssembly.instantiate(
+    config.bridge,
+    {},
+  ).catch((refused) => {
+    throw new Stop(
+      "host failure",
+      `the browser refuses the WebAssembly a program is compiled to: ${spelled(refused)}`,
+    );
+  });
+  const bridge = bridged.exports;
+
+  // A run stopped where the program and this host disagree, as no program the compiler writes and the host that runs it do.
+  const defect = (said) => {
+    throw new Stop("runtime refusal", `${said}; ${config.defect}`);
+  };
 
   // Byte strings cross the boundary through the bridge's memory in one `bytes_load`/`bytes_store` call per string; the memory starts empty and grows here, JS-side, to fit the largest string seen so far.
   const memory = bridge.memory;
@@ -134,13 +164,8 @@ export async function run(config) {
     standard.has(value) || Made.is(value) || theirs.has(value);
 
   // A handle the program hands over, refused where it is none: a module this compiler did not emit.
-  const handled = (value) => {
-    if (!isHandle(value)) {
-      throw new Error(`a handle arrived as ${describe(value)}`);
-    }
-
-    return value;
-  };
+  const handled = (value) =>
+    isHandle(value) ? value : defect(`a handle arrived as ${describe(value)}`);
 
   // A handle is ready unless it is a deadline the clock has not reached: a watch is, since the standard streams always are and nothing else here is a stream, and so is any other handle, which nothing would hold.
   const ready = (handle) => Made.entry(handle)?.ready() ?? true;
@@ -318,15 +343,16 @@ export async function run(config) {
     // The name a page runs its program under, and the arguments it passes after it. The playground has none it could truthfully call a program's, so there the call is refused, as the row's reply lets a host, rather than answered with a name and an empty list a program would read as facts; a list that holds no name is refused too.
     proc_args: () => {
       if (config.args === undefined) {
-        throw new Error(
-          "proc_args: the playground runs a program with no arguments",
+        throw new Stop(
+          "host failure",
+          "the program asks for its arguments, and the playground runs it with none",
         );
       }
 
       const [program, ...passed] = config.args;
 
       if (program === undefined) {
-        throw new Error("proc_args: the program was started under no name");
+        defect("the program was started under no name");
       }
 
       const list = bridge.list_new(passed.length);
@@ -364,7 +390,7 @@ export async function run(config) {
     // The call returns: the run keeps the code, and a code outside a byte is a module this compiler did not emit.
     proc_exit: (code) => {
       if (!Number.isInteger(code) || code < 0 || code > 255) {
-        throw new Error(`proc_exit: ${code} is not a byte`);
+        defect(`an exit was asked with ${code}, which is no byte`);
       }
 
       exitAsked ??= code;
@@ -373,7 +399,7 @@ export async function run(config) {
 
   // The compiler's own refusal: the sentence handed over is the report.
   const panic = (message) => {
-    throw new PanicSignal(new TextDecoder().decode(decodeBytes(message)));
+    throw new Stop("panic", new TextDecoder().decode(decodeBytes(message)));
   };
 
   // The host's answers under the names a program imports them by.
@@ -549,26 +575,42 @@ export async function run(config) {
     }
   }
 
-  // What stops a call of `row`, saying whose it is.
-  const failing = (row) => (what) => {
-    throw new Error(`ffi ${row.name}: ${what}`);
+  // What stops a call of `row` that hands over no value of the row's types: a module this compiler did not emit.
+  const mishanded = (row) => (what) => defect(`${row.name}: ${what}`);
+
+  // What stops a call of `row` answered with anything but its results.
+  const misanswered = (row) => (what) => {
+    throw new Stop("invalid answer", `${row.name}: ${what}`);
   };
+
+  // What stops a call of `row` whose answer never came, `ended` saying how: what answers it threw `thrown`, or its promise rejected with it.
+  const failed = (row, ended, thrown) =>
+    new Stop(
+      "module failure",
+      `${row.name}: what answers it ${ended}: ${spelled(thrown)}`,
+    );
 
   // A program's own `foreign` row, implemented by `hook`: the operands decoded into copies the hook owns, then an `AbortSignal` that fires where the call is cancelled or the run ends with it pending, and what it answers held to the row's results and copied in — nothing for a row with none, the one value for a row with one, and an object keyed by exactly the results' labels for a row with several, or a promise of one of those, which answers the row later. A row that does not return is answered by a hook that does not either, which ends the program by throwing. A violation stops the program, naming the row.
   const checked =
     (row, hook) =>
     (...operands) => {
-      const fail = failing(row);
+      const fail = misanswered(row);
 
       const controller = new AbortController();
-      const answer = hook(
-        ...row.params.map((type, i) => lifts[type](operands[i], fail)),
-        controller.signal,
+      const handed = row.params.map((type, i) =>
+        lifts[type](operands[i], mishanded(row)),
       );
+      let answer;
+
+      try {
+        answer = hook(...handed, controller.signal);
+      } catch (thrown) {
+        throw failed(row, "threw", thrown);
+      }
 
       // The guest holds no code for a return from such a row, so a hook that comes back is refused here, by the row's name, and not left to the engine's trap.
       if (row.never) {
-        return fail("the hook returned, and the row does not return");
+        return fail("what answers it returned, and the row does not return");
       }
 
       // Held to the row and copied in where it settles, since the hook may change its buffer before the call asks again. A value outside the row stops the program where the call asks again, as one answered at once does here.
@@ -588,7 +630,7 @@ export async function run(config) {
         return answer === undefined
           ? undefined
           : fail(
-              `the hook answered ${describe(answer)}, and the row answers nothing`,
+              `the answer is ${describe(answer)}, and the row answers nothing`,
             );
       case 1:
         return lower(row.results[0].type, answer, "the result", fail);
@@ -602,20 +644,20 @@ export async function run(config) {
           answer instanceof Uint8Array
         ) {
           return fail(
-            `the hook answered ${describe(answer)}, not an object of ${labels.join(", ")}`,
+            `the answer is ${describe(answer)}, not an object of ${labels.join(", ")}`,
           );
         }
 
         for (const label of Object.keys(answer)) {
           if (!labels.includes(label)) {
-            fail(`the hook answered ${label}, which the row has no result of`);
+            fail(`the answer holds ${label}, which the row has no result of`);
           }
         }
 
         return row.results.map(({ label, type }) =>
           label in answer
             ? lower(type, answer[label], label, fail)
-            : fail(`the hook answered no ${label}`),
+            : fail(`the answer holds no ${label}`),
         );
       }
     }
@@ -715,7 +757,7 @@ export async function run(config) {
   const laned =
     (row, answer) =>
     (...operands) => {
-      const dropped = truth(operands.pop(), failing(row));
+      const dropped = truth(operands.pop(), mishanded(row));
       const pending = operands.pop();
       const handle = pending === null ? null : handled(pending);
 
@@ -730,8 +772,8 @@ export async function run(config) {
         const entry = Made.entry(handle);
 
         if (entry?.settled === undefined) {
-          throw new Error(
-            `ffi ${row.name}: the call asks again with a token that names no reply this host holds`,
+          defect(
+            `${row.name}: the call asks again with a token that names no reply this host holds`,
           );
         }
 
@@ -742,9 +784,7 @@ export async function run(config) {
         Made.forget(handle);
 
         if ("rejected" in entry.outcome) {
-          throw new Error(
-            `ffi ${row.name}: the hook's promise rejected: ${String(entry.outcome.rejected)}`,
-          );
+          throw failed(row, "rejected", entry.outcome.rejected);
         }
 
         if ("refused" in entry.outcome) {
@@ -768,13 +808,15 @@ export async function run(config) {
 
     for (const [name, hook] of Object.entries(implemented)) {
       if (!rows.has(name)) {
-        throw new Error(
-          `hooks.foreign implements ${name}, which the program declares no foreign row for`,
+        throw new Stop(
+          "unknown declaration",
+          `hooks.foreign answers ${name}, which the program never reaches`,
         );
       }
 
       if (typeof hook !== "function") {
-        throw new Error(
+        throw new Stop(
+          "no implementation",
           `hooks.foreign gives ${name} ${describe(hook)}, which is no function`,
         );
       }
@@ -786,8 +828,9 @@ export async function run(config) {
       const hooked = typeof implemented[row.name] === "function";
 
       if (!hooked && !answered.has(row.name)) {
-        throw new Error(
-          `the program calls ffi ${row.name}, and hooks.foreign implements no ${row.name}`,
+        throw new Stop(
+          "no implementation",
+          `the program reaches ${row.name}, and hooks.foreign gives nothing for it`,
         );
       }
 
@@ -836,9 +879,7 @@ export async function run(config) {
         instants.length === 0 &&
         entries.every((entry) => entry.settled === undefined)
       ) {
-        throw new Error(
-          "the program waits on handles nothing in this host can ready",
-        );
+        defect("the program waits on handles nothing in this host can ready");
       }
 
       // Nothing runs between the look above and `wake` standing, so no reply settles unseen. A sleep a reply ends first is cleared, so no browser timer outlives the wait it was set for.
@@ -932,12 +973,7 @@ export async function run(config) {
       ? { ...result(), returned: true }
       : { ...result(), exitCode: exitAsked };
   } catch (error) {
-    // A panic is a trap that says why: its message is the whole report, where an engine trap is rendered as the engine spells it.
-    if (error instanceof PanicSignal) {
-      return { ...result(), exitCode: null, trap: error.message };
-    }
-
-    return { ...result(), exitCode: null, trap: String(error) };
+    return { ...result(), exitCode: null, trap: told(error) };
   } finally {
     for (const controller of awaited) {
       controller.abort();

@@ -12,7 +12,7 @@ pub use host::{
     ArchivedForeignStore, ArchivedNamespace, ArchivedWireLeaf, ArchivedWireReference,
     ArchivedWireResults, ArchivedWireReturn, ArchivedWireScalar, ArchivedWireSignature,
     ArchivedWireType, BytesCarrier, Carried, Carrier, ChildExit, ChildHandles, ClockReading,
-    ClosedCode, CommandLine, DEADLOCK, ENTRY, ElemsCarrier, Encoded, ExitAsked, F64Carrier,
+    ClosedCode, CommandLine, DEADLOCK, DEFECT, ENTRY, ElemsCarrier, Encoded, ExitAsked, F64Carrier,
     Failure, FileKind, FileStat, ForeignFunction, ForeignStore, Handle, HandleSlot, Held,
     HostFront, HostOp, HostOps, I32Carrier, I64Carrier, LANE_IN, Later, LongsCarrier, Mode, NEVER,
     Namespace, PANIC, PayloadSlots, Refusal, ReplyShape, ResultShape, RowReply, RunAs, SerialFlow,

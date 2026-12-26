@@ -91,5 +91,8 @@ test("the page follows what is appended while its reader stands at its end, and 
 test("a page whose loader never started is reported trapped, naming the loader", () => {
   assert.equal(NEVER_STARTED.records, null);
   assert.equal(NEVER_STARTED.exitCode, null);
-  assert.match(NEVER_STARTED.trap, /^the loader of index\.html did not start/);
+  assert.match(
+    NEVER_STARTED.trap,
+    /^host failure: the page never started its loader, index\.js;/,
+  );
 });
