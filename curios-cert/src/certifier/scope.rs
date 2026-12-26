@@ -192,7 +192,7 @@ struct Local {
     shadowed: Option<usize>,
     /// Which opening this is, counted over the whole walk — what a [`Prefix`] names.
     opening: u64,
-    /// Whether the binder is itself a proof — opened at a proposition — once asked: `None` until a stuck form naming it is put to the equations in force ([`ByValue::proofs_named`](super::ByValue::proofs_named)).
+    /// Whether the binder is itself a proof — opened at a proposition — once asked: `None` until a stuck form naming it is put to the equations in force where a sort is read of its type ([`ByValue::proofs_named`](super::ByValue::proofs_named)).
     proof: Option<bool>,
 }
 

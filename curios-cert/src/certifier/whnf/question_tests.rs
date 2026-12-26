@@ -470,6 +470,29 @@ fn a_stuck_elimination_takes_the_arm_the_algebra_reads() {
     }
 }
 
+/// A type no sort is read of is no answer: `h`'s is a name nothing in scope binds, so `h` is not known to be a proof and nothing is kept of it, and once the name is bound, at `Prop`, `h` is one.
+#[test]
+fn a_binder_no_sort_is_read_of_is_asked_again() {
+    let mut certifier = certifier();
+    let (claim, h) = (Free::local(900, Some("claim")), Free::local(901, Some("h")));
+    let named = Term::free_var(&h);
+    certifier.assume(&h, &Term::free_var(&claim));
+
+    assert_eq!(
+        certifier.reading(|certifier| certifier.proofs_named(&named)),
+        Ok(Vec::new())
+    );
+    assert_eq!(certifier.scope.classified(&h), None);
+
+    certifier.assume(&claim, &Term::prop());
+
+    assert_eq!(
+        certifier.reading(|certifier| certifier.proofs_named(&named)),
+        Ok(vec![h])
+    );
+    assert_eq!(certifier.scope.classified(&h), Some(true));
+}
+
 /// A binder is counted no proof while it is asked, and the answer that says so stands for the asking alone: `h`'s type is a list of lists a thousand million deep, the question runs the budget out, and no answer of `h` is left behind for a later stuck form to read as one that was asked through.
 #[test]
 fn a_proof_question_the_budget_ends_leaves_no_answer_behind() {

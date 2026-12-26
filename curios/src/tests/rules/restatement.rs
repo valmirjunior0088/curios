@@ -2,7 +2,9 @@
 //!
 //! Where what is refused is a leak out of an arm, the arm claims `h(p) - h(q)` to be `0`, which holds of units alone, so the control shows its locals typed again there: an arm that typed them as before would leak nothing and be refused all the same.
 
-use {super::test_support::*, curios_common::fill, curios_elab::Error};
+use {
+    super::test_support::*, crate::test_support::typecheck, curios_common::fill, curios_elab::Error,
+};
 
 /// A pack whose `p` and `q` are units where its `c` is `true` and numbers where it is `false`, and `test`, a guard over the pack that says `k(0)`. With `h(q)` for its second `h(p)` ([`ONE_IS_THE_OTHER`]) it says so at units alone.
 const PACK: &str = r#"
@@ -613,6 +615,47 @@ fn a_guard_between_two_matches_on_one_scrutinee_reads_the_first() {
     )
     .refused(&[("Holds(x < 5)", "Holds(z < 5)")])
     .by_elaborator_in("/f", mismatched);
+}
+
+// A binder is a proof by what every guard around it says, however early it is first asked about. `F(g(u))` is a proposition only where `g(u)` is `true`, so `w(h)` is `w(h1)` there. The arm of `e` types `h` again and restates the guards in their order, `tot(v, m)` over `w(h)` among them, which is older than the one on `g(u)`: settling it asks about `h` where that one is withheld. The control states the sort outright.
+#[test]
+fn a_binder_asked_about_before_its_sort_is_known_is_asked_again() {
+    let program = |sort: &str, claimed: &str| {
+        fill!(
+            r#"
+            use /std/{Io, Nat, Bool, Option, Eq}
+            let Kind(b: Bool) -> Type => match b | true => Prop | false => Type end;
+            let tot(o: Option(Nat), m: Nat) -> Nat => match o | none() => m | some(x) => x + m end;
+            let f(F: (b: Bool) -> ${sort}, g: (Nat) -> Bool, m: Nat, u: Nat, v: Option(Nat)) -> Nat =>
+                match tot(v, m)
+                | 9 =>
+                    match g(u)
+                    | false => 0
+                    | true =>
+                        let go(w: (F(g(u))) -> Nat, h: F(g(u)), h1: F(g(u)), e: Eq()((v, u), (Option/some(w(h)), 0))) -> Nat =>
+                            match e
+                            | refl() =>
+                                match w(h1)
+                                | 4 => let _: Eq()(w(h), ${claimed}) = Eq/refl(); 1
+                                | _ => 0
+                                end
+                            end;
+                        1
+                    end
+                | _ => 0
+                end;
+            Io/pure(())
+            "#,
+            sort,
+            claimed
+        )
+    };
+
+    for sort in ["Kind(b)", "Prop"] {
+        typecheck(&program(sort, "4")).unwrap_or_else(|error| panic!("{sort}: {error}"));
+        let error = typecheck(&program(sort, "5")).expect_err("the call is no other number");
+        assert!(!error.contains("certifier refusal"), "{error}");
+    }
 }
 
 // Two guards an equation made one, each on one of its two variables, are two equations with one spelling in an arm that solves both variables, and either answers for the other.
