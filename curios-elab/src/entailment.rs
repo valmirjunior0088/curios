@@ -12,6 +12,7 @@
 //! - Where linear arithmetic finds an assignment, through the products of pairs of facts and the negated goal, as `nlinarith` does ([`products`]): what a multiplier that is no literal needs, `Nat/div_mod`'s among them. A case a split opens multiplies its own facts by them and by one another ([`case_products`]), so the fact a case adds — each order the disequality an equality goal is refuted through makes — enters a product as an order's negated goal does.
 //! - Where the products leave one too, through the disequalities the scope states, each as the strict bound its sides' order makes of it ([`disequalities`]): `total / (n + m)` under `Holds(n != 0)`. Asked after the facts and their products, so a bound they prove is proved as it was before a disequality was read at all.
 //! - Where all of those leave one, through the bounds the facts give over the integers alone: a row whose coefficients share a factor its constant does not, rounded where the values found break it, and split on ([`roundings`]): `2 * a != 3`, which no fact is needed for. A consequence no such bound gives is refused, as `omega` without its dark and grey shadows refuses it.
+//! - Where every one of those leaves one, through the values a decision chooses, each read as the two it is chosen between, off what it computes to and under no name ([`choices`]): `Nat/min(x, y) <= x`, and a bound through a clamp a program wrote. Asked last, since each such value doubles the cases.
 //! - An empty proposition the facts refute: a bound at `False`, which is what `prove(@False)` asks for and what closes a leaf of a match no arm reaches.
 //! - A conjunction of any of these, conjunct by conjunct, the proofs joined by `and/both` ([`conjoined`]).
 //! - A match that says `&&`, `||` or `Bool/not` of its first operand, as the operator, the proof restated of the match ([`operated`]).
@@ -805,6 +806,43 @@ fn linear(
                 }
             }
         }
+    };
+    // Last of all, the values a decision chooses, `Nat/min(a, b)` among them: a split a value, so asked of nothing the stages above prove.
+    let searched = match searched {
+        Err(SearchOutcome::Counterexample(found))
+            if choices(
+                context,
+                &mut views,
+                &mut classes,
+                &mut facts,
+                target.as_ref(),
+            )? =>
+        {
+            match staged(&facts, &negated, &mut derived) {
+                Plan::Certified(certificate) => Ok(certificate),
+                // Said of nothing, as every stage asked after an assignment is: the values found before it are the report's.
+                Plan::Exhausted => Err(SearchOutcome::Counterexample(found)),
+                Plan::Satisfied(assignment) => {
+                    let values = valued(&facts, &negated, &mut derived);
+                    let rounded = roundings(
+                        context,
+                        &mut views,
+                        &mut classes,
+                        &mut facts,
+                        &negated,
+                        assignment.rounded,
+                        &mut derived,
+                    )?;
+                    match rounded {
+                        Some(Plan::Certified(certificate)) => Ok(certificate),
+                        Some(Plan::Satisfied(_) | Plan::Exhausted) | None => {
+                            Err(SearchOutcome::Counterexample(values.or(found)))
+                        }
+                    }
+                }
+            }
+        }
+        searched => searched,
     };
     // What the cap is set against: the rows one bound's stages derived, products and cases included.
     sample!("entailment::derived", derived);

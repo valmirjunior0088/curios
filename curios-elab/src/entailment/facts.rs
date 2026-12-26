@@ -10,6 +10,7 @@
 //! - What an operation a fact or the goal is read over defines: a truncated subtraction's cases and an `abs`'s ([`Reader::definitions`]). A subtraction is read too through what both of its cases state — `a - b <= a` and `a <= b + (a - b)`, each a law of the order's — and an `abs` through what every case states and a lemma of its module proves — a magnitude at least its operand and its negation — asked where the facts alone leave an assignment and before any case is opened, so a bound the facts prove is proved as it was and one that turns on no case opens none.
 //! - Where linear arithmetic over those finds an assignment, the product of each pair of them and the negated goal ([`products`]): what `nlinarith` adds, and what a multiplier that is no literal needs. A product of two sums, which the fold leaves standing, is read distributed ([`distributed_reading`]).
 //! - Where their products leave an assignment too, a disequality the scope states — an `==` guard's false arm, a `!=` guard's true one, a hypothesis or a field stating either, `Bool/not` of an equality among them — as the strict bound it is where reduction orders its sides, `n != 0` being `0 < n`, and otherwise through the two cases the order of its sides makes ([`Reader::distinct`]); and a `!=` guard's false arm as the equation it is ([`disequalities`]). Read last and by a reader of its own, so what the scope kept hands out no atom, class or spelling a search before it reads ([`Kept`]).
+//! - Where every stage before leaves an assignment, the two cases of the decision that chooses a value, what the value computes to being a match on a `Bool`: `Nat/min(a, b)`, a clamp a program wrote, a size a flag chooses. In each case the value is that arm, by the match's own step ([`Reader::choice`]).
 //! - That every monomial over naturals is at least zero, which computes: `0 <= n` is `true` by `<=`'s own equation.
 //!
 //! A local definition and a variable a match refined need no reading of their own: every statement is read reduced, so a fact stated over a `let` meets a goal stated over its value, and one over `k` meets one over the successor an arm refined `k` to.
@@ -61,7 +62,7 @@ pub enum Origin {
     },
     /// That a monomial over naturals is at least zero.
     Natural,
-    /// What an operation defines: a case of a truncated subtraction or of an `abs`.
+    /// What an operation defines, a case of a truncated subtraction or of an `abs`, or which arm a value is where a decision chooses it.
     Definition,
     /// The product of two facts, from where each came.
     Product(Box<Origin>, Box<Origin>),
@@ -205,6 +206,8 @@ struct Defined {
     subtracted: Vec<(Term, Term)>,
     /// Each `abs`.
     signed: Vec<Term>,
+    /// Each value looked at for the decision that chooses it ([`Reader::choice`]).
+    chosen: Vec<Term>,
 }
 
 /// A comparison the scope states that is read only where a search over the facts and their products leaves an assignment: a disequality, and the equation a `!=` guard's false arm gives.
@@ -323,16 +326,16 @@ fn constant(reduct: &Term) -> bool {
     }
 }
 
-/// A case split an operation defines on an order of its operands, with the facts each case adds: a truncated subtraction `a - b` on `b <= a` and an `abs` on `+0 <= a`. Operations whose guards are one comparison to conversion share one split ([`Reader::open`]).
+/// A case split on a decision, with the facts each case adds: a truncated subtraction `a - b` on `b <= a`, an `abs` on `+0 <= a`, and a value a decision chooses on that decision. Two whose guards are one decision to conversion share one split ([`Reader::open`]).
 #[derive(Clone)]
 pub struct Split {
-    /// The comparison the proof splits on.
+    /// The decision the proof splits on.
     guard: Term,
     /// The variable each case's facts cite for a proof of that case ([`split`]).
     case: Free,
     /// The guards joined to this one, each under the variable its own facts cite.
     joined: Vec<Joined>,
-    /// The guard as reduction leaves it, by which a second guard is told to be this one ([`Reader::open`]); `None` where it is no operation left standing.
+    /// The guard as reduction leaves it, by which a second guard is told to be this one ([`Reader::open`]); `None` where that is a truth value.
     asked: Option<Term>,
     /// Where it holds: the guard, and for a subtraction `b + (a - b) = a` by `add_back`.
     holds: Vec<Fact>,
@@ -993,7 +996,7 @@ impl<'a> Reader<'a> {
                 Ok(())
             })?;
             self.read.common.extend(both);
-            let guard = Intrinsic::IntLe(zero.clone(), a.clone());
+            let guard = Term::intrinsic(Intrinsic::IntLe(zero.clone(), a.clone()));
             self.cases(context, guard, |reader, context, holds, proof| {
                 reader.magnitude(context, a, holds, proof)
             })?;
@@ -1005,10 +1008,9 @@ impl<'a> Reader<'a> {
     fn cases(
         &mut self,
         context: &mut Context,
-        guard: Intrinsic,
+        guard: Term,
         mut read: impl FnMut(&mut Self, &mut Context, bool, Lowered) -> Result<(), Error>,
     ) -> Result<(), Error> {
-        let guard = Term::intrinsic(guard);
         match &*reduce_with(context, &guard)? {
             Subterm::Intrinsic(Intrinsic::Bool(holds)) => {
                 let proof = qed(context);
@@ -1065,6 +1067,82 @@ impl<'a> Reader<'a> {
                 )
             }
         }
+    }
+
+    /// Each value among the atoms read so far that a decision may choose and that is not looked at yet, with the carrier it is an atom of: a call reduction kept folded, and the match itself where a `let` names it or a bound writes it in place.
+    fn unlooked(&self, target: Option<&Target>) -> Vec<(Integral, Term)> {
+        let mut values = Vec::new();
+        for atom in self.atoms(target) {
+            let value = self.views.term(&atom);
+            if !(value.is_call() || matches!(&**value, Subterm::Match(_)))
+                || self.read.defined.chosen.contains(value)
+            {
+                continue;
+            }
+            let natural = self
+                .forms(target)
+                .any(|form| form.nonnegative.contains(&atom));
+            let carrier = match natural {
+                true => Integral::Natural,
+                false => Integral::Integer,
+            };
+            values.push((carrier, value.clone()));
+        }
+
+        values
+    }
+
+    /// `value` through the two cases of the decision that chooses it, where what it computes to is a match on one: in each, what an order says there, and that `value` is that arm. Whether it is such a value.
+    ///
+    /// It is read off what the value computes to, so `/std/Nat/min` is read as any program's own definition is. A call of a recursion's member stays folded ([`unfolded_with`]), so what opening one hands out is opened in turn and ends.
+    ///
+    /// **An arm that stands only under its own case is not read.** An arm is elaborated knowing the case it is of, and one that needs it, as `match i < n | true => List/get(xs, i) | false => 0 end` does, states nothing outside it, so its value is left the atom it is.
+    fn choice(
+        &mut self,
+        context: &mut Context,
+        carrier: Integral,
+        value: &Term,
+    ) -> Result<bool, Error> {
+        self.read.defined.chosen.push(value.clone());
+        let equality = context.syntax().equality;
+        if !in_scope(context, &[equality.family, equality.refl, equality.sym]) {
+            return Ok(false);
+        }
+        let opened = unfolded_with(context, value)?;
+        let opened = zonk_solved_term_metas(context, &opened);
+        let Subterm::Match(Match {
+            head,
+            cases:
+                Cases::Bool {
+                    false_case,
+                    true_case,
+                },
+            ..
+        }) = &*opened
+        else {
+            return Ok(false);
+        };
+        let arms = [false_case, true_case];
+        for arm in arms {
+            if stated(context, &embed(arm))?.is_none() {
+                return Ok(false);
+            }
+        }
+
+        self.cases(context, head.clone(), |reader, context, holds, proof| {
+            let origin = Origin::Definition;
+            if let Subterm::Intrinsic(comparison) = &**head
+                && let Some((_, Operation::AtMost | Operation::Less, ..)) = sides(comparison)
+            {
+                let (proof, origin) = (proof.clone(), origin.clone());
+                reader.guard(context, comparison, holds, head, proof, origin)?;
+            }
+            let arm = arms[usize::from(holds)];
+            let equation = taken(context, carrier, head, arms, holds, proof);
+            reader.equation(context, carrier, value, arm, equation, origin)
+        })?;
+
+        Ok(true)
     }
 
     /// Each truncated subtraction `a - b` among the atoms read so far, through the cases its definition makes: `b <= a`, where `b + (a - b) = a`, and `a < b`, where `a - b <= 0`. A case the scope already decides — under a guard, or where `b <= a` reduces to a truth value — is read as facts; otherwise the cases are kept as a split the search opens where it needs one, beside what both of them state — `a - b <= a`, by `sub_le`, and `a <= b + (a - b)`, by `le_add_sub` — which the search asks before it opens a case ([`Facts::common`]): a bound that does not turn on the case opens no split, where a sum of `n` subtractions would open `2ⁿ` cases. Whether it read one.
@@ -1198,9 +1276,7 @@ impl<'a> Reader<'a> {
         holds: Vec<Fact>,
         fails: Vec<Fact>,
     ) -> Result<(), Error> {
-        let asked = Some(solved(context, &guard)?).filter(|reduced| {
-            matches!(&**reduced, Subterm::Intrinsic(operation) if !matches!(operation, Intrinsic::Bool(_)))
-        });
+        let asked = Some(solved(context, &guard)?).filter(|reduced| reduced.as_bool().is_none());
         let mut joined = None;
         if let Some(asked) = &asked {
             for (at, split) in self.read.splits.iter().enumerate() {
@@ -1861,6 +1937,47 @@ pub fn disequalities(
     facts.unread.extend(read.unread);
     facts.spelled.extend(read.spelled);
     Ok(true)
+}
+
+/// What the values a decision chooses add to `facts`, `Nat/min(a, b)` being `a` where `a <= b` and `b` where it is not: a split a value ([`Reader::choice`]), read by a reader of its own over the same atoms and classes, as [`disequalities`] are. Whether there was one to read.
+///
+/// Read after every other stage, since each value multiplies the cases by two and no fact states what both its cases do: a bound proved without them is proved as it was.
+pub fn choices(
+    context: &mut Context,
+    views: &mut LinearViews,
+    classes: &mut Classes,
+    facts: &mut Facts,
+    target: Option<&Target>,
+) -> Result<bool, Error> {
+    profile!("entailment::choices");
+    let mut reader = Reader::new(views, classes);
+    // The splits already read, so a value's joins the one open on its decision.
+    reader.read.splits = std::mem::take(&mut facts.splits);
+    reader.read.defined = std::mem::take(&mut facts.defined);
+    // Lent for the atoms the scope's own facts name, and not read again.
+    reader.read.facts = std::mem::take(&mut facts.facts);
+    let mut values = reader.unlooked(target);
+    facts.facts = std::mem::take(&mut reader.read.facts);
+    let mut opened = false;
+    while !values.is_empty() {
+        for (carrier, value) in values {
+            opened |= reader.choice(context, carrier, &value)?;
+        }
+        // An arm may be a difference, a magnitude or another value a decision chooses.
+        reader.definitions(context, target)?;
+        values = reader.unlooked(target);
+    }
+    if opened {
+        reader.naturals(context, target)?;
+    }
+    let read = reader.read;
+    facts.splits = read.splits;
+    facts.defined = read.defined;
+    facts.facts.extend(read.facts);
+    facts.common.extend(read.common);
+    facts.spelled.extend(read.spelled);
+
+    Ok(opened)
 }
 
 /// The split on `rounded <= 0`, a bound a search's rows give over whole numbers and its values break ([`Assignment::rounded`](super::Assignment)), added after every other split of `facts`: whether it was.
@@ -2580,6 +2697,46 @@ fn conjunct(
         (whole, stated),
     ];
     Lowered::apply(Lowered::func(binders, body), [embed(first), proof])
+}
+
+/// That a match on `decision` with `arms`, the false one and the true one, is the arm its case takes, from `proof` of that case.
+///
+/// `(b, h) => match b | true => Eq/refl() | false => match h end end` applied to `decision` and `proof`, for the case that it holds, `h` a proof of `b`; and the arms the other way about for the case that it fails. Over a variable, for the reason [`split`] gives.
+fn taken(
+    context: &mut Context,
+    carrier: Integral,
+    decision: &Term,
+    arms: [&Term; 2],
+    holds: bool,
+    proof: Lowered,
+) -> Lowered {
+    let equality = context.syntax().equality;
+    let [variable, case] = [(); 2].map(|()| context.fresh(None));
+    let asked = case_of(context, Lowered::free_var(&variable), holds);
+    let chosen = Lowered::bool_match(
+        Lowered::free_var(&variable),
+        embed(&carrier_type(carrier)),
+        embed(arms[0]),
+        embed(arms[1]),
+    );
+    let equal = Lowered::apply(
+        Lowered::apply(global(equality.family), Vec::<Lowered>::new()),
+        [chosen, embed(arms[usize::from(holds)])],
+    );
+    let refuted = eliminate(context, Lowered::free_var(&case));
+    let same = Lowered::apply(global(equality.refl), Vec::<Lowered>::new());
+    let (fails, stands) = match holds {
+        true => (refuted, same),
+        false => (same, refuted),
+    };
+    let goal = Lowered::hole(context.mint_metavar());
+    let cases = Lowered::bool_match(Lowered::free_var(&variable), goal, fails, stands);
+    let body = bound(context, equal, cases);
+    let binders = [
+        (variable, Lowered::intrinsic(Intrinsic::BoolType)),
+        (case, asked),
+    ];
+    Lowered::apply(Lowered::func(binders, body), [embed(decision), proof])
 }
 
 /// `match refuted end`: a proof whose type reduces to an empty proposition, eliminated in the place of whatever is expected.

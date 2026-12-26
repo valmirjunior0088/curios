@@ -782,11 +782,30 @@ const ROWS: &[Row] = &[
         "Nat",
         "match k >= +0 | false => 0 | true => let kn = Int/to_nat(k); match Bool/holds(kn < List/length(ds)) | some(inside) => List/length(List/take(ds, kn)) | none() => 0 end end",
     ),
-    // An index a caller clamps by a `min`, which is `/std`'s definition and no operation the procedure reads: what it is at most is the lemma's, cited where the index is read.
+    // A value a decision chooses is read as each of the two it chooses between, off what it computes to: an index clamped by a `min`, one inside another, an integer raised to nought, a clamp a `let` writes out, and one a flag chooses, which no order says anything of.
     body(
         "xs: List(Nat), i: Nat, n: Nat, p: Holds(n <= List/length(xs)), q: Holds(i < Nat/min(n, 10))",
         "Nat",
-        "let _ = Nat/min/at_most_l(n, 10); List/get(xs, i)",
+        "List/get(xs, i)",
+    ),
+    claim(
+        "a: Nat, b: Nat, i: Nat, p: Holds(i < Nat/min(a, b))",
+        "Holds(i < a)",
+    ),
+    claim(
+        "a: Nat, b: Nat, c: Nat",
+        "Holds(Nat/min(Nat/min(a, b), c) <= a)",
+    ),
+    claim("n: Int", "Holds(+0 <= Int/max(n, +0))"),
+    body(
+        "xs: List(Nat), n: Nat",
+        "List(Nat)",
+        "let shown = match n <= List/length(xs) | true => n | false => List/length(xs) end; List/take(xs, shown)",
+    ),
+    body(
+        "wide: Bool, n: Nat",
+        "Nat",
+        "let width = match wide | true => 2 | false => 1 end; n / width",
     ),
     // A bound two guards imply through a product, `(n - i - 1) * k >= 0`, which the refinement seam leaves stuck.
     body(
@@ -1098,10 +1117,16 @@ const CONTROLS: &[Row] = &[
         "d: Nat, x: Nat, k: Nat, p: Holds(0 < d)",
         "Holds(0 < d * Nat/pow(x, k))",
     ),
-    // A bound through a `min`, which the procedure reads as an atom: `/std` defines it by a match on its operands' order, and no split is opened on what a definition's match is stuck on.
+    // A bound through a `max`, which holds in one of its two cases and not in the other.
     claim(
-        "a: Nat, b: Nat, i: Nat, p: Holds(i < Nat/min(a, b))",
+        "a: Nat, b: Nat, i: Nat, p: Holds(i < Nat/max(a, b))",
         "Holds(i < a)",
+    ),
+    // A value whose arm stands only under the decision that chooses it, an element read under its own bound: the arm states nothing outside its case, so the value stays the atom it is.
+    body(
+        "xs: List(Nat), i: Nat, p: Holds(List/length(xs) <= i)",
+        "Nat",
+        "let x = match i < List/length(xs) | true => List/get(xs, i) | false => 0 end; let _: Holds(x < 1) = prove(); 0",
     ),
     // A magnitude widened back with nothing said of its operand, which is the operand's negation below zero.
     claim("a: Int", "Holds(Int/of_nat(Int/abs(a)) <= a)"),
@@ -2389,7 +2414,6 @@ fn a_bound_is_said_to_fail_only_at_values_a_program_takes() {
     };
 
     for (binders, claim) in [
-        ("x: Nat, y: Nat", "Nat/min(x, y) <= x"),
         ("x: Nat, y: Nat", "x * y / 2 <= x"),
         ("a: Nat, c: Nat", "a == a / (c + 1)"),
         ("a: Nat, c: Nat", "a % (c + 1) <= c"),
@@ -2413,6 +2437,8 @@ fn a_bound_is_said_to_fail_only_at_values_a_program_takes() {
             "`List/length(xs) = 1`",
         ),
         ("f: (Nat) -> Nat, x: Nat", "f(x) < 1", "`f(x) = 1`"),
+        // A value a decision chooses has the value of the arm its case takes, so a program takes it.
+        ("x: Nat, y: Nat", "Nat/min(x, y) < x", "`"),
     ] {
         let refused = refusal(binders, claim);
         assert!(
