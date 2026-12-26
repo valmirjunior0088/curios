@@ -547,9 +547,9 @@ impl<'s> Context<'s> {
         }
     }
 
-    /// What `conversion` was answered to be, where the context stands as it did then ([`Caches::same`](super::Caches::same)). Nothing is answered while spines are held or a metavariable may be imitated, where conversion takes answers a run elsewhere does not.
+    /// What `conversion` was answered to be, where the context stands as it did then ([`Caches::same`](super::Caches::same)). Nothing is answered of a pair a metavariable stands in while spines are held or one may be imitated, where conversion takes answers a run elsewhere does not.
     pub(crate) fn remembered_same(&mut self, conversion: &Keyed<Conversion>) -> Option<Converted> {
-        if self.holds_spines() || self.imitates() {
+        if self.imitates() && conversion.key().holds_metavar() {
             return None;
         }
         self.typing
@@ -564,8 +564,7 @@ impl<'s> Context<'s> {
         conversion: Keyed<Conversion>,
         converted: Converted,
     ) {
-        if !self.holds_spines()
-            && !self.imitates()
+        if !(self.imitates() && conversion.key().holds_metavar())
             && self.typing.caches.stamps_unchanged(&asked.stamps)
             && self.typing.asking.declined() == asked.declined
             && self.typing.asking.apart() == asked.apart

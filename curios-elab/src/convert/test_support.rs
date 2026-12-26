@@ -42,6 +42,19 @@ pub fn convert_by(
     ))
 }
 
+/// Two terms of a type a lookup finds, as a pair a term awaits.
+pub fn posed(this: &Term, that: &Term) -> Problem {
+    Problem {
+        by: By::Lookup,
+        this: this.clone(),
+        that: that.clone(),
+        binders: Binders::default(),
+        pairs: Pairs::default(),
+        relation: Relation::Equal,
+        flow: None,
+    }
+}
+
 pub fn nat(n: usize) -> Term {
     Term::intrinsic(Intrinsic::Nat(Nat::new(n)))
 }

@@ -209,6 +209,8 @@ pub struct ParkedProblem {
     pub frames: HeldFrames,
     /// The unsolved metavariables whose solutions could unblock this — solving any of them is the wake signal.
     pub watching: BTreeSet<MetavarId>,
+    /// Whether a completing term has asked it what two calls agree on, and learned nothing. It watches every metavariable unsolved in it, and is parked anew once one is solved, so while it stands the answer does.
+    pub disagreed: bool,
     /// The number of the judgment it waits in, where a hearing wrote one: the one in force as it parked, which concludes `blocked` while it waits ([`Solutions::waits_inside`]).
     pub waited: Option<u64>,
     /// The flow its retry ends, where a hearing drew one: out of the judgment it waits in, or, for a comparison, out of the attempt that waited on its problem ([`Context::retrying`](super::Context::retrying)).
@@ -327,6 +329,8 @@ pub struct ParkedConversion {
     pub site: Option<ArgumentSite>,
     pub origin: Lowered,
     pub frames: HeldFrames,
+    /// [`ParkedProblem::disagreed`].
+    pub disagreed: bool,
 }
 
 /// What waits in a parked check a completing term has a choice for, read off the check's term: the literal the choice works on, a choice being the check's own answer where nothing else gives one, one among those it admits. Stated here once, so no consumer of the store recognizes a problem by its shape, and whoever takes a choice is handed its literal where it asks what waits and reads the term for nothing more. The order the choices are taken in is the completing term's ([`Context::complete`](crate::Context::complete)).
@@ -711,10 +715,18 @@ impl Solutions {
                     site: site.clone(),
                     origin: parked.origin.clone(),
                     frames: parked.frames.clone(),
+                    disagreed: parked.disagreed,
                 }),
                 _ => None,
             })
             .collect()
+    }
+
+    /// Note that the conversion standing at `at` learned nothing of what two calls agree on ([`ParkedProblem::disagreed`]).
+    pub fn note_disagreed(&mut self, at: u64) {
+        if let Some(parked) = self.parked.problems.get_mut(&at) {
+            parked.disagreed = true;
+        }
     }
 
     /// Drop the conversions that stand at `at`, each one a completing term has decided by holding its spines. The serials are those [`Solutions::conversions_awaited_by`] answered.
@@ -1135,6 +1147,7 @@ impl Solutions {
             origin,
             frames,
             watching,
+            disagreed: false,
             waited,
             flow,
         });

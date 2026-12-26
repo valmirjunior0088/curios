@@ -898,7 +898,7 @@ impl Context<'_> {
         Ok(())
     }
 
-    /// Ask each conversion `term` awaits again with spines held ([`hold_spines`]), for what is `sought` of it: two calls of one head inside it agree by whatever that solves, one answer among those a definition that is not injective has, and an application of an unsolved metavariable met against a type former's node is imitated, one function among those it may stand for. Every such conversion first offers what it would solve, nothing committed, and two that give one metavariable two answers refuse the term, naming the metavariable and both; then each is held, and what is decided so leaves the store, the pairs it left undecided waiting in its place. So of two that disagree neither settles the call by having been parked first. Answers whether one was held.
+    /// Ask each conversion `term` awaits again with spines held ([`hold_spines`]), for what is `sought` of it: two calls of one head inside it agree by whatever that solves, one answer among those a definition that is not injective has, and an application of an unsolved metavariable met against a type former's node is imitated, one function among those it may stand for. Every such conversion first offers what it would solve, nothing committed, and two that give one metavariable two answers refuse the term, naming the metavariable and both; then each is held but one another has answered in part, and what is decided so leaves the store, the pairs it left undecided waiting in its place. So of two that disagree neither settles the call by having been parked first. One that learned nothing of an agreement is asked for one again only once something in it is solved ([`ParkedProblem::disagreed`]). Answers whether one was held.
     fn hold_awaited_spines(
         &mut self,
         term: Option<AwaitId>,
@@ -907,10 +907,15 @@ impl Context<'_> {
         let conversions = self.conversions_awaited_by(term);
         let mut offers = Vec::new();
         for conversion in &conversions {
+            if sought == Sought::Agreement && conversion.disagreed {
+                continue;
+            }
             if let Some(HeldConversion { solved, .. }) =
                 self.spines_of(conversion, sought, Spines::Offered)?
             {
                 offers.push((conversion, solved));
+            } else if sought == Sought::Agreement {
+                self.note_disagreed(conversion.at);
             }
         }
 
@@ -959,7 +964,14 @@ impl Context<'_> {
 
         let mut held = BTreeSet::new();
         let mut left = Vec::new();
-        for (conversion, _) in &offers {
+        for (conversion, solved) in &offers {
+            // One another has answered in part is compared first as any pair is, by the retry that answer wakes.
+            if solved
+                .iter()
+                .any(|(id, _)| self.metavar_solution(*id).is_some())
+            {
+                continue;
+            }
             if let Some(decided) = self.spines_of(conversion, sought, Spines::Held)? {
                 held.insert(conversion.at);
                 left.push((*conversion, decided.left));

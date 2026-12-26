@@ -597,7 +597,7 @@ fn computed_type(context: &mut Context, goal: Term) -> Term {
     )
 }
 
-/// An intrinsic with no hand-written congruence arm is still compared operand by operand.
+/// An intrinsic with no hand-written congruence arm is still compared operand by operand: the pair waits where the two are first met, an operation giving no operand back, and is solved where the term that awaits it asks.
 ///
 /// A hand-written table short an operation would answer a *hard* mismatch rather than a postponement, refusing a metavariable standing in one of that operation's operands instead of solving it — and `convert`'s syntactic-identity short circuit would hide that for every spelling that happens to be identical. The rule reads the operands off `Intrinsic::traverse`, so the table cannot be short an operation; `ListMap` is the one put to it here.
 #[test]
@@ -631,7 +631,24 @@ fn an_intrinsic_without_a_hand_written_arm_solves_a_metavariable_in_its_operand(
         Term::instance(f, Universes::default()),
     ));
 
-    assert_eq!(conv(&mut context, &flexible, &rigid), Ok(true));
+    let problem = posed(&flexible, &rigid);
+    let met = convert_outcome(
+        &mut context,
+        &Term::intrinsic(Intrinsic::list_type(Term::intrinsic(Intrinsic::NatType))),
+        &flexible,
+        &rigid,
+    );
+    assert!(
+        matches!(&met, Ok(Outcome::Blocked(left)) if left.len() == 1),
+        "{met:?}"
+    );
+    assert_eq!(context.metavar_solution(MetavarId(0)), None);
+
+    let held = hold_spines(&mut context, &problem, Sought::Solution, Spines::Held)
+        .unwrap()
+        .expect("an operand solved");
+    assert_eq!(held.left, []);
+    assert!(context.metavar_solution(MetavarId(0)).is_some());
 }
 
 // A function type's codomain is decided at below past a domain that waits. `(x: ?0(0)) -> Prop ≤ (x: Bool) -> Prop` at a larger level: the domain is an equation that waits on `?0` and is all the run surrenders, the codomain being a level bound. With `Type` for the upper codomain the pair is refused outright, at below as at equal: no proposition stands where a type is wanted.

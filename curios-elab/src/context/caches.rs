@@ -257,6 +257,18 @@ pub struct Conversion {
     pub relation: Relation,
 }
 
+impl Conversion {
+    /// Whether a metavariable stands in it, solved or not: what is taken of an unsolved one is all that holding spines or imitating changes of an answer.
+    pub fn holds_metavar(&self) -> bool {
+        let by = match &self.by {
+            By::Type(type_) => type_.has_metavar(),
+            By::Lookup | By::Structure => false,
+        };
+
+        by || self.this.has_metavar() || self.that.has_metavar()
+    }
+}
+
 /// A comparison's remembered verdict, with the binders it can read and the pairs of heads its derivation unfolded: a fact wherever those binders stand and none of the pairs is being unfolded, since a derivation there reads each binder and unfolds each pair as this one did, as the certifier's own is within the scope it was reached in.
 #[derive(Debug, Clone)]
 pub struct Converted {

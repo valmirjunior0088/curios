@@ -85,6 +85,43 @@ fn a_part_that_agrees_is_taken_while_another_waits() {
     assert_eq!(run(&source), b"0");
 }
 
+// A pair that says nothing while a part of it is unknown is asked again once the part is: `gate` is a comparison only where `c` is `true`, which the lambda's body says, and only then is `b` the `64` the argument's type is written with.
+#[test]
+fn a_pair_that_said_nothing_is_asked_again_once_a_part_of_it_is_known() {
+    let source = program(
+        r#"
+        induct Flag: (Bool) -> Type | flag(c: Bool): (c) end
+        let gate(n: Nat, m: Nat, c: Bool) -> Bool => match c | true => n < m | false => false end;
+        let least(@a: Nat, @b: Nat, @c: Bool, p: Holds(gate(a, b, c)), q: (List/Sized(Nat, a)) -> Flag(c)) -> Nat => b;
+        let used(x: Nat, p: Holds(x < 64)) -> Nat => least(p, (_) => Flag/flag(true));
+        print(Nat/to_str(used(3, True/qed())))
+        "#,
+    );
+
+    assert_eq!(run(&source), b"64");
+}
+
+// Where no two calls the pair is spelled with agree whole, what a part of it solves is taken though the rest waits: `through(?f, e)` says what `f` is, and `?f(e)`, which says nothing until it is known, then holds.
+#[test]
+fn what_a_part_solves_is_taken_where_nothing_agrees_whole() {
+    let source = program(
+        r#"
+        induct Is: (Bool) -> Type | is(e: Bool): (e) end
+        let through(f: (Bool) -> Bool, e: Bool) -> Bool => f(f(e));
+        let same(e: Bool, f: Bool) -> Bool => e == f;
+        let lemma(@e: Bool, @f: (Bool) -> Bool, p: Holds(same(f(e), through(f, e))), q: Is(e)) -> Bool => f(e);
+        let used(
+            g: (Bool) -> Bool, c: Bool, d: Bool,
+            p: Holds(same(g(g(c && d)), through((e: Bool) => g(g(e)), c && d))),
+            q: Is(c && d),
+        ) -> Bool => lemma(p, q);
+        print(Bool/to_str(used((e) => e, true, true, True/qed(), Is/is(true))))
+        "#,
+    );
+
+    assert_eq!(run(&source), b"true");
+}
+
 // Steps end at a recursive member's call: `run(3, 0)` passes through `run(1, 2)`, a state of the run nobody wrote, and `?n` is not `1`.
 #[test]
 fn a_recursions_run_gives_no_implicit_a_state_it_passes_through() {
@@ -134,4 +171,186 @@ fn a_call_of_a_commutative_operation_gives_its_arguments_as_they_are_written() {
             error(&under(pattern, actual, declared, "b"));
         }
     }
+}
+
+// `==` says the same of its two sides whichever is written first, and its call is read as it is written all the same.
+#[test]
+fn a_call_of_an_equality_gives_its_sides_as_they_are_written() {
+    for (declared, given) in [("x: Nat, y: Nat", "7, 7"), ("y: Nat, x: Nat", "7, 7")] {
+        let source = |size: &str| {
+            program(&fill!(
+                r#"
+                let same(@a: Nat, @b: Nat, p: Holds(a == b)) -> List/Sized(Nat, a) => List/Sized/replicate(a, 0);
+                let used(${declared}, p: Holds(x == y)) -> List/Sized(Nat, ${size}) =>
+                    let r = same(p);
+                    r;
+                let _ = used(${given}, True/qed());
+                print("ok")
+                "#,
+                declared,
+                size,
+                given
+            ))
+        };
+
+        assert_eq!(run(&source("x")), b"ok");
+        error(&source("y"));
+    }
+}
+
+/// Lemmas whose sides are implicit, over a comparison of `number`s.
+fn lemmas(number: &str, body: &str) -> String {
+    program(&fill!(
+        r#"
+        use /std/{Int, Str}
+        let less(@a: ${number}, @b: ${number}, p: Holds(a < b)) -> ${number} => b;
+        let low(@a: ${number}, @b: ${number}, p: Holds(a <= b)) -> ${number} => a;
+        ${body}
+        "#,
+        number,
+        body
+    ))
+}
+
+// A bound that is a literal, a successor or a name gives the implicit alike: the two calls of `<` say what its sides are, where its rule would have said `63` of `64` and nothing of the other.
+#[test]
+fn both_sides_of_a_comparison_are_given_whatever_the_bound_is() {
+    let source = lemmas(
+        "Nat",
+        r#"
+        let literal(x: Nat, p: Holds(x < 64)) -> Nat => less(p);
+        let successor(x: Nat, y: Nat, p: Holds(x < y + 1)) -> Nat => less(p);
+        let named(x: Nat, y: Nat, p: Holds(x < y)) -> Nat => less(p);
+        print(Str/join([Nat/to_str(literal(1, True/qed())), Nat/to_str(successor(1, 6, True/qed())), Nat/to_str(named(1, 5, True/qed()))], " "))
+        "#,
+    );
+    assert_eq!(run(&source), b"64 7 5");
+
+    let source = lemmas(
+        "Int",
+        r#"
+        let literal(x: Int, p: Holds(x < +64)) -> Int => less(p);
+        let successor(x: Int, y: Int, p: Holds(x < y + +1)) -> Int => less(p);
+        print(Str/join([Int/to_str(literal(+1, True/qed())), Int/to_str(successor(+1, +6, True/qed()))], " "))
+        "#,
+    );
+    assert_eq!(run(&source), b"+64 +7");
+}
+
+// The call the two types share is under a definition of the program's own, which no first step of either spells.
+#[test]
+fn a_comparison_under_a_definition_gives_its_sides() {
+    let source = lemmas(
+        "Nat",
+        r#"
+        let small(n: Nat) -> Bool => n < 64;
+        let used(x: Nat, p: Holds(small(x))) -> Nat => less(p);
+        print(Nat/to_str(used(1, True/qed())))
+        "#,
+    );
+
+    assert_eq!(run(&source), b"64");
+}
+
+// `x < 64` is `x + 1 <= 64`, and is handed to a lemma over `<=` as that, whether its bound is a literal, whose successor a rule takes off, or a name.
+#[test]
+fn an_implicit_does_not_follow_whether_a_bound_is_a_literal() {
+    let source = lemmas(
+        "Nat",
+        r#"
+        let literal(x: Nat, p: Holds(x < 64)) -> Nat => low(p);
+        let named(x: Nat, y: Nat, p: Holds(x < y)) -> Nat => low(p);
+        print(Str/join([Nat/to_str(literal(5, True/qed())), Nat/to_str(named(5, 64, True/qed()))], " "))
+        "#,
+    );
+
+    assert_eq!(run(&source), b"6 6");
+}
+
+/// Transitivity through a middle that `p` states as `64` and `q` as `middle`.
+fn through(middle: &str) -> String {
+    program(&fill!(
+        r#"
+        let chained(x: Nat, c: Nat, p: Holds(x < 64), q: Holds(${middle} <= c)) -> Holds(x < c) => Nat/le/trans(p, q);
+        print("ok")
+        "#,
+        middle
+    ))
+}
+
+// Two proofs that state one middle are chained through it. Two that state two are refused though the second is the stronger, naming both: `63 <= c` is another fact than the one `x < 64` is chained to.
+#[test]
+fn two_proofs_are_chained_through_the_middle_both_state() {
+    assert_eq!(run(&through("64")), b"ok");
+
+    let report = error(&through("63"));
+    assert!(
+        report.contains("one: `64`") && report.contains("another: `63`"),
+        "{report}"
+    );
+}
+
+// What an operation's operands would solve waits for the arguments still to be read, so a lemma takes them in either order: `x <= 63` is `x + 1 <= 64`, which the other two state.
+#[test]
+fn an_operands_answer_is_not_taken_ahead_of_an_argument_that_states_it() {
+    for (parameters, arguments) in [
+        (
+            "p: Holds(a <= b), u: List/Sized(Nat, a), v: List/Sized(Nat, b)",
+            "p, u, v",
+        ),
+        (
+            "u: List/Sized(Nat, a), v: List/Sized(Nat, b), p: Holds(a <= b)",
+            "u, v, p",
+        ),
+    ] {
+        let source = program(&fill!(
+            r#"
+            let lemma(@a: Nat, @b: Nat, ${parameters}) -> Nat => b;
+            let used(x: Nat, p: Holds(x <= 63), u: List/Sized(Nat, x + 1), v: List/Sized(Nat, 64)) -> Nat => lemma(${arguments});
+            print("ok")
+            "#,
+            parameters,
+            arguments
+        ));
+
+        assert_eq!(run(&source), b"ok", "{arguments}");
+    }
+}
+
+// What a module's calls are solved to does not follow the order its declarations are written in.
+#[test]
+fn a_module_written_in_another_order_is_solved_alike() {
+    let mut declarations = [
+        "let less(@a: Nat, @b: Nat, p: Holds(a < b)) -> Nat => b;",
+        "let small(n: Nat) -> Bool => n < 64;",
+        "let used(x: Nat, p: Holds(small(x))) -> Nat => less(p);",
+        "let chained(x: Nat, c: Nat, p: Holds(x < 64), q: Holds(64 <= c)) -> Holds(x < c) => Nat/le/trans(p, q);",
+    ];
+    for _ in 0..declarations.len() {
+        declarations.rotate_left(1);
+        let source = program(&format!(
+            "{}\nprint(Nat/to_str(used(1, True/qed())))",
+            declarations.join("\n")
+        ));
+
+        assert_eq!(run(&source), b"64");
+    }
+}
+
+// Where one list ends and the next begins is no more an operand's to say: `[..xs, ..ys]` against `[..?s, ..?t]` waits for the argument that states `s`. A generator each opens with has one answer, and is taken where the two meet.
+#[test]
+fn where_a_list_is_parted_is_not_taken_ahead_of_an_argument_that_states_it() {
+    let source = program(
+        r#"
+        induct At: (List(Nat)) -> Type | at(xs: List(Nat)): (xs) end
+        let parted(@s: List(Nat), @t: List(Nat), p: At([..s, ..t]), q: At(s)) -> List(Nat) => t;
+        let opened(@h: Nat, @t: List(Nat), p: At([h, ..t]), q: (e: Eq()(h, h)) -> At(t)) -> Nat => h;
+        let used(xs: List(Nat), ys: List(Nat), p: At([..xs, ..ys]), q: At([])) -> List(Nat) => parted(p, q);
+        let first(x: Nat, xs: List(Nat), p: At([x, ..xs])) -> Nat => opened(p, (_) => At/at(xs));
+        let given = used([1], [2, 3], At/at([1, 2, 3]), At/at([]));
+        print(Nat/to_str(List/length(given) * 10 + first(7, [8], At/at([7, 8]))))
+        "#,
+    );
+
+    assert_eq!(run(&source), b"37");
 }

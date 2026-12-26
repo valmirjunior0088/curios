@@ -11,13 +11,13 @@ use {
 pub enum Sought {
     /// What two calls of one head agree on, met at a step of the two sides' unfolding or as two calls of a recursive member: what the program's own calls spell, taken ahead of what may read it.
     Agreement,
-    /// Whatever the comparison solves, though it still waits: an application of a metavariable imitated against a type former solves the function while its arguments wait.
+    /// Whatever the comparison solves, though it still waits: one operand of an operation holds two calls that agree while another waits, and an application of a metavariable imitated against a type former solves the function while its arguments do.
     Solution,
 }
 
 /// A question asked with spines held.
 ///
-/// **Its memory opens and closes with it.** What two calls come to with spines held is one answer among several, which conversion gives nowhere else, so the elaborator's own table of comparisons neither files it nor answers by it ([`Context::remember_same`](crate::Context::remember_same)). A question for an agreement asks one pair of arguments many times, since an argument is met again inside the body it is handed to, and a pair that did not agree is answered from here until something in it is solved, which spells it otherwise.
+/// **Its memory opens and closes with it.** What two calls come to with spines held is one answer among several, which conversion gives nowhere else, so the elaborator's own table of comparisons neither files a pair a metavariable stands in nor answers one ([`Context::remember_same`](crate::Context::remember_same)). A question for an agreement asks one pair of arguments many times, since an argument is met again inside the body it is handed to, and a pair that did not agree is answered from here until something in it is solved, which spells it otherwise.
 #[derive(Debug)]
 pub struct HeldSpines {
     sought: Sought,

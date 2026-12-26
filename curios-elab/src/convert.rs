@@ -581,6 +581,7 @@ fn argument_converts(
 
     let apart = context.left_apart();
     context.begin_unfolded();
+    let Conversion { by, this, that, .. } = conversion.key();
     let outcome = convert_under(context, binders, pairs, by, this, that);
     let unfolded = context.end_unfolded();
     let verdict = match outcome? {
@@ -812,11 +813,11 @@ enum Spun {
     Agreed,
 }
 
-/// What two applications of one recursive member came to ([`Convert::compare_same_rec_apply`]).
+/// What two applications of one recursive member came to ([`Convert::compare_same_rec_apply`]), or two of one operation ([`Convert::convert_intrinsic`]).
 enum Settled {
     /// Decided, or handed on as problems of this run: whether the pair still holds.
     Decided(bool),
-    /// Undecided until the term that awaits it holds its spines: the pair waits whole, under its raw spelling.
+    /// Undecided until the term that awaits it asks for what it would solve: the pair waits whole, under its raw spelling.
     Waits,
 }
 
@@ -1184,8 +1185,6 @@ struct Convert {
     pairs: Pairs,
     // The level pairs the levels-only shortcut left to a curried head's type, in the order it met them. Nothing compares the two levels of one where the run goes on to hold its sides one, so each is a weak equation then and nothing where it does not.
     apart: Vec<(Level, Level)>,
-    // Whether the problem next taken up is one asked again with what a step of it solved: it is compared as any pair is, its steps not taken again.
-    stepped: bool,
     // Whether two calls of one head agreed in this run by what that solved, which stands.
     agreed: bool,
     // The extent of the term this run was asked for, where it was asked for one, and the slot of the callee whose type it holds that term to, where it is one: what a level bound raised at below says of where it was raised.
@@ -1313,7 +1312,6 @@ impl Convert {
             handed: false,
             reduced: false,
             apart: Vec::new(),
-            stepped: false,
             agreed: false,
             extent,
             site,
@@ -1364,6 +1362,16 @@ impl Convert {
 
     pub fn enqueue(&mut self, by: By, this: Term, that: Term) {
         self.enqueue_at(Relation::Equal, by, this, that);
+    }
+
+    /// Say of this run's refusal what a run inside it was refused beside.
+    fn refused_beside(&mut self, beside: Option<Beside>) {
+        match beside {
+            Some(Beside::Declined(declined)) => self.declined = Some(declined),
+            Some(Beside::Rejected(rejected)) => self.rejected = Some(rejected),
+            Some(Beside::Escaping(escaping)) => self.escaping = Some(escaping),
+            None => {}
+        }
     }
 
     /// Whether `this ≡ that` compared by `by`, asked as a problem of its own under this run's binders and inside its unfoldings, in the strict reading: a pair not yet decidable is not equal.
@@ -1640,19 +1648,19 @@ impl Convert {
         Ok(true)
     }
 
-    /// [`Self::convert_intrinsic`] of two operations, taken at once where neither waits on a metavariable, and otherwise asked in a run of its own, `waiting` being the pair under its raw spelling.
+    /// [`Self::convert_intrinsic`] of two operations, taken at once where neither is `stuck` on a metavariable, and otherwise asked in a run of its own.
     ///
-    /// **A congruence under an operation a metavariable holds stuck is sufficient and never necessary**, as one under a head is ([`Self::compare_stuck_apply`]). `?w.add(4, j - 4) % 4` against `(j - 4) % 4` are one once `?w` is solved as `Nat`'s witness, where the left operand is `j - 4 + 4` and its remainder is the right side's, and posed operand by operand they are apart at `j - 4 + 4` against `j - 4`, which no solution repairs. So where the run holds, what it solved stays. Where it leaves an operand undecided the pair waits whole, what the run solved standing: an operand's pair waiting alone is refused once the metavariable is solved and the operands are apart, whatever the operation makes of them. And where it finds the two apart the pair waits whole, what the run solved on its way there withdrawn with it, and is refused once the metavariable is solved and the two are apart still.
+    /// **A congruence under an operation a metavariable holds stuck is sufficient and never necessary**, as one under a head is ([`Self::compare_stuck_apply`]). `?w.add(4, j - 4) % 4` against `(j - 4) % 4` are one once `?w` is solved as `Nat`'s witness, where the left operand is `j - 4 + 4` and its remainder is the right side's, and posed operand by operand they are apart at `j - 4 + 4` against `j - 4`, which no solution repairs. So where the run holds, what it solved stays, which is what has one answer ([`Self::convert_intrinsic`]). Where an operand is undecided, or would solve something, the pair waits whole: an operand's pair waiting alone is refused once the metavariable is solved and the operands are apart, whatever the operation makes of them. And where it finds the two apart the pair waits whole, what the run solved on its way there withdrawn with it, and is refused once the metavariable is solved and the two are apart still.
     fn convert_stuck_intrinsic(
         &mut self,
         context: &mut Context,
         this: Intrinsic,
         that: Intrinsic,
-        waiting: Option<Problem>,
-    ) -> Result<bool, ReduceError> {
-        let Some(waiting) = waiting else {
+        stuck: bool,
+    ) -> Result<Settled, ReduceError> {
+        if !stuck {
             return self.convert_intrinsic(context, this, that);
-        };
+        }
 
         let mark = context.solution_mark();
         let committed = context.solutions_committed();
@@ -1663,8 +1671,9 @@ impl Convert {
             self.site.clone(),
         );
         let outcome = match run.convert_intrinsic(context, this, that) {
-            Ok(true) => run.outcome(context),
-            Ok(false) => Ok(Outcome::Mismatch(None)),
+            Ok(Settled::Decided(true)) => run.outcome(context),
+            Ok(Settled::Decided(false)) => Ok(Outcome::Mismatch(None)),
+            Ok(Settled::Waits) => Ok(Outcome::Blocked(Vec::new())),
             Err(error) => Err(error),
         };
         match matches!(outcome, Ok(Outcome::Mismatch(_))) {
@@ -1673,12 +1682,10 @@ impl Convert {
         }
         context.end_solutions(mark);
         self.progress |= context.solutions_committed() != committed;
-        match outcome? {
-            Outcome::Converts => {}
-            Outcome::Blocked(_) | Outcome::Mismatch(_) => self.blocked.push(waiting),
-        }
-
-        Ok(true)
+        Ok(match outcome? {
+            Outcome::Converts => Settled::Decided(true),
+            Outcome::Blocked(_) | Outcome::Mismatch(_) => Settled::Waits,
+        })
     }
 
     /// The arguments of two applications of one length, each pair posed at the type the left head's telescope gives it: what is left of two applications whose heads are posed, or held one.
@@ -1784,8 +1791,8 @@ impl Convert {
             true => Spun::Open,
             false => Spun::Apart,
         };
-        // Nothing here solves a metavariable. Where an agreement is sought, the two calls are the first step of their own unfolding, which asks what they agree on ([`Convert::agree_at_a_step`]).
-        if (flexible && !context.holds_spines()) || (context.seeks_agreement() && open(context)) {
+        // Nothing here solves a metavariable. Where spines are held, the two calls are the first step of their own unfolding, which asks what they agree on ([`Convert::agree_at_a_step`]).
+        if (flexible && !context.holds_spines()) || (context.takes_steps() && open(context)) {
             return Ok(apart(context));
         }
 
@@ -3673,7 +3680,6 @@ impl Convert {
         self.rejected = None;
         self.escaping = None;
         self.reduced = false;
-        let stepped = mem::take(&mut self.stepped);
         self.binders = posed.clone();
         self.pairs = posed_pairs.clone();
         // Reflexivity needs no evaluation. In particular, do not force an identical folded recursive computation merely because it sits under a strict intrinsic operation.
@@ -3753,8 +3759,8 @@ impl Convert {
             Spun::Apart => None,
         };
 
-        // The two sides unfolded a step at a time, where the pair's term seeks what two calls of one head agree on. What that solves stands with the pair it was found for: decided, or waiting whole under its raw spelling.
-        if !stepped && context.seeks_agreement() {
+        // The two sides unfolded a step at a time, where the pair's term asks it again with spines held. What that solves stands with the pair it was found for: decided, or waiting whole under its raw spelling.
+        if context.takes_steps() {
             let problem = Problem {
                 by: by.clone(),
                 this: this_raw.clone(),
@@ -3857,12 +3863,7 @@ impl Convert {
                     return Ok(true);
                 }
                 Outcome::Mismatch(beside) => {
-                    match beside {
-                        Some(Beside::Declined(declined)) => self.declined = Some(declined),
-                        Some(Beside::Rejected(rejected)) => self.rejected = Some(rejected),
-                        Some(Beside::Escaping(escaping)) => self.escaping = Some(escaping),
-                        None => {}
-                    }
+                    self.refused_beside(beside);
                     return Ok(false);
                 }
             }
@@ -4079,17 +4080,14 @@ impl Convert {
         let members = [member_named(context, &this), member_named(context, &that)];
         let ok = match (Term::unwrap_or_clone(this), Term::unwrap_or_clone(that)) {
             (Subterm::Intrinsic(this), Subterm::Intrinsic(that)) => {
-                // The pair as it waits where a metavariable holds a side stuck and its congruence does not hold ([`Self::convert_stuck_intrinsic`]).
-                let waiting = (blocked_on_unsolved_metavar(context, &problem.this)
-                    || blocked_on_unsolved_metavar(context, &problem.that))
-                .then(|| raw_problem(&problem.by));
-                match waiting {
-                    // What its operands would solve is no agreement of two calls, whose steps have been asked.
-                    Some(waiting) if !stepped && context.seeks_agreement() => {
-                        self.blocked.push(waiting);
+                let stuck = blocked_on_unsolved_metavar(context, &problem.this)
+                    || blocked_on_unsolved_metavar(context, &problem.that);
+                match self.convert_stuck_intrinsic(context, this, that, stuck)? {
+                    Settled::Decided(converts) => converts,
+                    Settled::Waits => {
+                        self.blocked.push(raw_problem(&problem.by));
                         return Ok(true);
                     }
-                    waiting => self.convert_stuck_intrinsic(context, this, that, waiting)?,
                 }
             }
             (

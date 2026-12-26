@@ -179,6 +179,11 @@ impl<'s> Context<'s> {
         self.underway.attempt.solutions.conversions_awaited_by(term)
     }
 
+    /// [`Solutions::note_disagreed`](super::Solutions::note_disagreed).
+    pub(crate) fn note_disagreed(&mut self, at: u64) {
+        self.underway.attempt.solutions.note_disagreed(at);
+    }
+
     /// [`Solutions::drop_conversions`](super::Solutions::drop_conversions).
     pub(crate) fn drop_conversions(&mut self, at: &BTreeSet<u64>) {
         self.underway.attempt.solutions.drop_conversions(at);
@@ -348,15 +353,23 @@ impl<'s> Context<'s> {
         self.underway.attempt.solutions.holds_spines()
     }
 
-    /// Whether two calls are compared at each step of their unfolding: a completing term seeks what they agree on, and conversion is not answering a question asked with nothing committed, which takes no agreement.
+    /// What a completing term seeks of the conversion being asked with spines held, where one is.
+    pub(crate) fn sought(&self) -> Option<Sought> {
+        self.underway
+            .attempt
+            .solutions
+            .held_spines()
+            .map(HeldSpines::sought)
+    }
+
+    /// Whether two calls are compared at each step of their unfolding: a completing term holds spines, whichever it seeks of them, and conversion is not answering a question asked with nothing committed, which takes no agreement.
+    pub(crate) fn takes_steps(&self) -> bool {
+        !self.typing.asking.withholding() && self.holds_spines()
+    }
+
+    /// Whether what is sought is what two calls agree on and nothing a comparison that waits would solve beside it.
     pub(crate) fn seeks_agreement(&self) -> bool {
-        !self.typing.asking.withholding()
-            && self
-                .underway
-                .attempt
-                .solutions
-                .held_spines()
-                .is_some_and(|held| held.sought() == Sought::Agreement)
+        self.takes_steps() && self.sought() == Some(Sought::Agreement)
     }
 
     /// [`HeldSpines::disagreement`](super::HeldSpines::disagreement), in the question asked with spines held where there is one.
@@ -386,8 +399,20 @@ impl<'s> Context<'s> {
         sought: Sought,
         work: impl FnOnce(&mut Self) -> R,
     ) -> R {
-        let question = HeldSpines::new(sought);
-        let before = self.underway.attempt.solutions.set_holding(Some(question));
+        self.with_spines(Some(HeldSpines::new(sought)), work)
+    }
+
+    /// Run `work`, a comparison made inside a question that holds spines, with none held: as any pair is compared where it is first met.
+    pub(crate) fn releasing_spines<R>(&mut self, work: impl FnOnce(&mut Self) -> R) -> R {
+        self.with_spines(None, work)
+    }
+
+    fn with_spines<R>(
+        &mut self,
+        question: Option<HeldSpines>,
+        work: impl FnOnce(&mut Self) -> R,
+    ) -> R {
+        let before = self.underway.attempt.solutions.set_holding(question);
         let result = work(self);
         self.underway.attempt.solutions.set_holding(before);
 

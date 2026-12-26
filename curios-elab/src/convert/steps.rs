@@ -9,12 +9,12 @@ use {
         Binders, Convert, Outcome, Pairs, Problem, apply_param_types, argument_by,
         argument_converts,
     },
-    crate::{Context, applied_head, reduce_forced, stepped, zonk_solved_term_metas},
+    crate::{Context, applied_head, reduce_forced, stepped},
     curios_analysis::{Obligation, WeakHeadHost, step_let, written_congruence},
     curios_common::{Plicity, recurse},
     curios_core::{
-        Apply, Bound, Cost, Instance, Inward, Match, MetavarOrigin, Proj, ReduceError, Reducer,
-        Subterm, Term, instantiate_universes,
+        Apply, Cost, Instance, Inward, Match, MetavarOrigin, Proj, ReduceError, Reducer, Subterm,
+        Term, instantiate_universes,
     },
 };
 
@@ -82,9 +82,7 @@ impl Convert {
         context: &mut Context,
         problem: &Problem,
     ) -> Result<Learned, ReduceError> {
-        let open =
-            |term: &Term| term.has_metavar() && zonk_solved_term_metas(context, term).has_metavar();
-        if !open(&problem.this) && !open(&problem.that) {
+        if !context.any_unsolved([&problem.this, &problem.that]) {
             return Ok(Learned::Nothing);
         }
         let these = unfolded_forms(context, &problem.this)?;
@@ -130,21 +128,22 @@ impl Convert {
         Ok(Learned::Nothing)
     }
 
-    /// `problem` asked again with what a step solved taken, by the comparison any pair is asked by.
+    /// `problem` asked again with what a step solved taken, by the comparison any pair is asked by: with no spines held, so that nothing under it takes a step of its own.
     fn asked_again(
         &self,
         context: &mut Context,
         problem: &Problem,
     ) -> Result<Learned, ReduceError> {
         let mut run = Convert::new(problem.clone(), false, self.extent, self.site.clone());
-        run.stepped = true;
         run.telling = self.telling;
 
-        Ok(match run.outcome(context)? {
-            Outcome::Converts => Learned::Holds,
-            Outcome::Blocked(_) => Learned::Waits,
-            Outcome::Mismatch(_) => Learned::Nothing,
-        })
+        Ok(
+            match context.releasing_spines(|context| run.outcome(context))? {
+                Outcome::Converts => Learned::Holds,
+                Outcome::Blocked(_) => Learned::Waits,
+                Outcome::Mismatch(_) => Learned::Nothing,
+            },
+        )
     }
 }
 

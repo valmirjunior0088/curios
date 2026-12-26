@@ -3,7 +3,6 @@
 use {
     crate::convert::test_support::*,
     crate::*,
-    curios_analysis::By,
     curios_core::{Build, Intrinsic, MetavarId, MetavarOrigin, Term},
 };
 
@@ -20,15 +19,10 @@ fn agreed(operation: impl Fn(Term, Term) -> Intrinsic) -> Option<HeldConversion>
         context.birth_metavar(MetavarId(id), telescope.to_vec(), nat_type());
         Term::metavar_birthed(id, MetavarOrigin::Hole, vec![x.clone(), y.clone()])
     });
-    let problem = Problem {
-        by: By::Lookup,
-        this: Term::intrinsic(operation(first, second)),
-        that: Term::intrinsic(operation(x, y)),
-        binders: Binders::default(),
-        pairs: Pairs::default(),
-        relation: Relation::Equal,
-        flow: None,
-    };
+    let problem = posed(
+        &Term::intrinsic(operation(first, second)),
+        &Term::intrinsic(operation(x, y)),
+    );
 
     hold_spines(&mut context, &problem, Sought::Agreement, Spines::Offered)
         .expect("the question fits its budget")

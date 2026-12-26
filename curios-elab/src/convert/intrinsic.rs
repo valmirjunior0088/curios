@@ -5,8 +5,11 @@
 //! The rule is stated *generically* rather than as one arm per operation, and once for both checkers: `curios-analysis`'s `convert_intrinsics` runs the carriers' algebra and reads the congruence off the traversal that defines an intrinsic's operands. A hand-written pair match over a roster of upwards of a hundred entries is a list whose omissions are silent — `convert` short-circuits on syntactic identity before reaching here, so a missing arm only surfaces on two spellings that are convertible without being identical, as a *hard mismatch* rather than a postponement. What this module keeps is the elaborator's own part: its preparation, its packed-literal view, and its discharge.
 
 use {
-    super::{Convert, Pairs, asked_of_atoms_inside, classing, solved_linearly},
-    crate::{Context, Declined, zonk_solved_term_metas},
+    super::{
+        Beside, Convert, Outcome as Compared, Pairs, Settled, asked_of_atoms_inside, classing,
+        convert_under, solved_linearly,
+    },
+    crate::{Context, Declined, Sought, zonk_solved_term_metas},
     curios_algebra::{Cut, split},
     curios_analysis::{
         By, Classes, Congruence, IntrinsicDriver, Obligation, Outcome, Pass, convert_classed,
@@ -21,14 +24,26 @@ use {
     std::rc::Rc,
 };
 
+/// What one pair of operands comes to, asked on its own with nothing it would solve kept ([`Convert::operand_asked`]).
+enum Asked {
+    /// The two convert as they stand.
+    Stands,
+    /// They convert by solving something, or wait.
+    Waits,
+    /// They are apart.
+    Apart(Option<Beside>),
+}
+
 impl Convert {
-    /// Whether `this` and `that` are the same intrinsic operation on convertible operands, as far as the elaborator decides now — `curios-analysis`'s `convert_intrinsics`, the certifier's chain too, discharged the elaborator's way: a residual and every operand join the queue, and the levels compare by the elaborator's rule, which may constrain them.
+    /// Whether `this` and `that` are the same intrinsic operation on convertible operands, as far as the elaborator decides now — `curios-analysis`'s `convert_intrinsics`, the certifier's chain too, discharged the elaborator's way: a residual and what is left of a pair join the queue, and the levels compare by the elaborator's rule, which may constrain them.
+    ///
+    /// **What an operation's operands would solve is a choice.** `<=` gives its operands back no more than a definition gives its arguments, and a rule may have rewritten one side before the two meet: `x <= 63` against `?a + 1 <= ?b` is `x < 64` against `?a < ?b`, and `?b` is no `63`. So a pair one of whose operands would solve something waits whole ([`Settled::Waits`]), for the term that awaits it to ask what its calls agree on ([`Convert::agree_at_a_step`]) and, where none do, for whatever it solves. What has one answer stands where the pair is first met: a residual, the parts of two sequences that open with a generator, a type former's operands, and an equation linear in one metavariable.
     pub fn convert_intrinsic(
         &mut self,
         context: &mut Context,
         this: Intrinsic,
         that: Intrinsic,
-    ) -> Result<bool, ReduceError> {
+    ) -> Result<Settled, ReduceError> {
         let pass = convert_intrinsics(
             &mut Elaborating { cmp: self, context },
             this.clone(),
@@ -46,37 +61,142 @@ impl Convert {
                 )?
             }
         };
-        match outcome {
-            Outcome::Equal => Ok(true),
-            Outcome::Unequal => Ok(false),
+        // What a choice solves is kept where a completing term seeks whatever the pair solves, and nowhere else.
+        let kept = context.sought() == Some(Sought::Solution);
+
+        Ok(Settled::Decided(match outcome {
+            Outcome::Equal => true,
+            Outcome::Unequal => false,
             // Operands nothing paired: nothing is enqueued, so no solution is picked by the order the operands stand in. Where that is the end of it, the mismatch it becomes says the operands were not paired.
             Outcome::Unpaired => {
                 let converts = self.unsettled(context, this, that)?;
                 if !converts {
                     self.declined = Some(Declined::Unpaired);
                 }
-                Ok(converts)
+                converts
             }
             Outcome::Residual(this, that) => {
                 self.enqueue(By::Lookup, this, that);
-                Ok(true)
+                true
             }
-            Outcome::Congruence(Congruence { operands }) => {
-                let Some(operands) = operands else {
-                    return self.unsettled(context, this, that);
-                };
-                for Obligation { by, this, that } in operands {
-                    self.enqueue(by, this, that);
-                }
-                Ok(true)
+            Outcome::Congruence(Congruence { operands: None }) => {
+                self.unsettled(context, this, that)?
             }
-            Outcome::Heads(parts) | Outcome::Joined(parts) => {
-                for Obligation { by, this, that } in parts {
-                    self.enqueue(by, this, that);
+            Outcome::Congruence(Congruence {
+                operands: Some(operands),
+            }) => {
+                if !kept && !this.is_type_former() {
+                    return self.compare_operands(context, operands);
                 }
-                Ok(true)
+                self.enqueue_all(operands);
+                true
+            }
+            Outcome::Heads(parts) => {
+                self.enqueue_all(parts);
+                true
+            }
+            Outcome::Joined(parts) => {
+                if !kept {
+                    return self.compare_joined(context, parts);
+                }
+                self.enqueue_all(parts);
+                true
+            }
+        }))
+    }
+
+    fn enqueue_all(&mut self, obligations: impl IntoIterator<Item = Obligation>) {
+        for Obligation { by, this, that } in obligations {
+            self.enqueue(by, this, that);
+        }
+    }
+
+    /// The operands of two applications of one operation, nothing they would solve kept: the pair holds where each two convert as they stand, is apart where two are, and otherwise waits.
+    ///
+    /// Where an agreement is sought the pair waits at once: its steps have compared the operands as the program writes them, and what a rule has made of them is no call.
+    ///
+    /// Two with nothing unsolved are decided for good, so they are asked first, and a pair they refuse is refused though others wait. Of the rest, the first that waits ends it: what it would solve is not there for the next to read, so each asked after it would be asked in full at every level of a nest.
+    fn compare_operands(
+        &mut self,
+        context: &mut Context,
+        operands: Vec<Obligation>,
+    ) -> Result<Settled, ReduceError> {
+        let (open, closed): (Vec<_>, Vec<_>) = operands
+            .into_iter()
+            .partition(|operand| context.any_unsolved([&operand.this, &operand.that]));
+        if open.is_empty() {
+            self.enqueue_all(closed);
+            return Ok(Settled::Decided(true));
+        }
+        if context.seeks_agreement() {
+            return Ok(Settled::Waits);
+        }
+
+        for operand in closed.iter().chain(&open) {
+            match self.operand_asked(context, operand)? {
+                Asked::Stands => {}
+                Asked::Waits => return Ok(Settled::Waits),
+                Asked::Apart(beside) => {
+                    self.refused_beside(beside);
+                    return Ok(Settled::Decided(false));
+                }
             }
         }
+
+        Ok(Settled::Decided(true))
+    }
+
+    /// What two concatenations open with, and what follows it. Where nothing is unsolved in one of the two pairs, or the first converts as it stands, what is left has one answer: a part both sides share comes off either end. Otherwise where one operand ends and the next begins is a choice, and the pair waits.
+    fn compare_joined(
+        &mut self,
+        context: &mut Context,
+        parts: [Obligation; 2],
+    ) -> Result<Settled, ReduceError> {
+        if !parts
+            .iter()
+            .all(|part| context.any_unsolved([&part.this, &part.that]))
+        {
+            self.enqueue_all(parts);
+            return Ok(Settled::Decided(true));
+        }
+        if context.seeks_agreement() {
+            return Ok(Settled::Waits);
+        }
+
+        let [firsts, rests] = parts;
+        Ok(match self.operand_asked(context, &firsts)? {
+            Asked::Stands => {
+                self.enqueue_all([rests]);
+                Settled::Decided(true)
+            }
+            Asked::Waits => Settled::Waits,
+            Asked::Apart(beside) => {
+                self.refused_beside(beside);
+                Settled::Decided(false)
+            }
+        })
+    }
+
+    /// One pair of operands, asked in a run of its own that keeps nothing it solves.
+    fn operand_asked(
+        &self,
+        context: &mut Context,
+        Obligation { by, this, that }: &Obligation,
+    ) -> Result<Asked, ReduceError> {
+        let mark = context.solution_mark();
+        let committed = context.solutions_committed();
+        let outcome = convert_under(context, &self.binders, &self.pairs, by, this, that);
+        let solved = context.solutions_committed() != committed;
+        if solved {
+            context.rollback_solutions(mark);
+        }
+        context.end_solutions(mark);
+
+        Ok(match outcome? {
+            Compared::Converts if !solved => Asked::Stands,
+            Compared::Converts | Compared::Blocked(_) => Asked::Waits,
+            Compared::Mismatch(beside) => Asked::Apart(beside),
+        })
     }
 
     /// A pair the chain settled nothing of and handed nothing back for: operands unpaired, or two sides that are not one operation. Where it is an equation linear in its one unsolved metavariable, that metavariable has one solution and is solved to it, and the pair, now without it, is compared again. Otherwise it is a mismatch, which the drain parks rather than reports where either side still holds an unsolved metavariable, since solving one may yet settle it.
