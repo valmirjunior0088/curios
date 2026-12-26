@@ -524,6 +524,16 @@ impl Module {
         Ok(value.trimmed(&kept))
     }
 
+    /// The report of each item of it the parser could not read, an inline module's among them, in the order the items stand.
+    pub fn unread(&self) -> Vec<Report> {
+        let mut errors = Vec::new();
+        for item in &self.items {
+            broken_within(item, &mut errors);
+        }
+
+        errors.iter().map(ParserError::report).collect()
+    }
+
     /// What `curios-module`'s `read_module` reads, with `text` standing in for what `path` holds — an editor's unsaved buffer.
     pub fn overlaid(path: &Path, text: &str) -> Result<Self, ParserError> {
         Self::parse(&Source::held(path, text))

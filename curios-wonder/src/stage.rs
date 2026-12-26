@@ -5,8 +5,8 @@
 use {
     crate::{
         Described, Diagnosis, Origin, Overlaid, Severity, Subject, declared_where,
-        described_core_text, described_entry, described_in_text, described_unit, of_error, open,
-        overlaid,
+        described_core_text, described_entry, described_in_text, described_unit, errors, of_error,
+        open, overlaid,
     },
     curios_common::{MAX_LINE_WIDTH, Qualifier},
     curios_core::{Build, Definitions, Global, Item},
@@ -33,6 +33,14 @@ use {
 #[derive(Debug)]
 pub struct Rendering {
     /// What stopped the compilation *after* this rung was reached, if anything. A rung the driver already emitted is an answer, and a later failure does not unmake it — the transport prints these beside the rendering rather than in place of it.
+    pub diagnostics: Vec<Diagnosis>,
+}
+
+/// One rung of a unit, reprinted.
+#[derive(Debug)]
+pub struct UnitRendering {
+    pub text: String,
+    /// The report of each item of what the rung reprints that the parser could not read, which the transport prints beside the rendering as it prints a program's ([`Rendering::diagnostics`]): `text` shows such an item as written and `core` holds nothing of it.
     pub diagnostics: Vec<Diagnosis>,
 }
 
@@ -136,7 +144,7 @@ pub fn stage(
 
 /// The rung `rung` of `scoped`'s unit — a library or a loose module, compiled after its scope and the prelude — asked through `through`, as its rendering. A unit has the rungs [`UnitRung`] names and no other: every rung from `anf` on is rooted at a program's entry.
 ///
-/// **Each rung reprints what the unit holds of it, and none prints an entry.** `text` is the parse of the text asked through — a file, read through `overlay`, or the text read where it was admitted — since a unit is several files and the rung's printer reprints one. `core` is the unit's lowering, made over the units before it as a question about a place makes one, and the unit checked nowhere (`Fold::lowered_unit`). `core-elab` is its elaborated module as it stands, compiled over `cache` as a build compiles it.
+/// **Each rung reprints what the unit holds of it, and none prints an entry.** `text` is the parse of the text asked through — a file, read through `overlay`, or the text read where it was admitted — since a unit is several files and the rung's printer reprints one. `core` is the unit's lowering, made over the units before it as a question about a place makes one, and the unit checked nowhere (`Fold::lowered_unit`). `core-elab` is its elaborated module as it stands, compiled over `cache` as a build compiles it. An item the parser could not read is told beside the first two, which a unit holding one has, and refuses the last.
 pub fn unit_stage(
     judging: &Judging,
     scoped: ScopedUnit,
@@ -145,7 +153,7 @@ pub fn unit_stage(
     cache: Option<&Verdicts>,
     rung: UnitRung,
     progress: &mut dyn FnMut(Progress<'_>),
-) -> Result<String, Unanswered> {
+) -> Result<UnitRendering, Unanswered> {
     let scoped = scoped.with_overlay(overlay);
     let reached = cache.map(|cache| Overlaid::over(cache, overlay));
     let cached = reached.as_ref().map(|cache| cache as &dyn Cache);
@@ -165,20 +173,21 @@ pub fn unit_stage(
             };
 
             parsed
-                .map(|module| module.printed(&SYNTAX).to_string())
-                .map_err(|report| {
-                    vec![Diagnosis {
-                        severity: Severity::Error,
-                        report,
-                    }]
+                .map(|module| UnitRendering {
+                    text: module.printed(&SYNTAX).to_string(),
+                    diagnostics: errors(module.unread()),
                 })
+                .map_err(|report| errors(vec![report]))
         }
         UnitRung::Core => Fold::new(judging, &scoped.scope, cached)
             .lowered_unit(&scoped.unit, &mut *progress, |scope, lowered| {
-                lowered
-                    .core()
-                    .spelled(&dumped_over(scope.iter().map(|unit| unit.core())))
-                    .to_string()
+                UnitRendering {
+                    text: lowered
+                        .core()
+                        .spelled(&dumped_over(scope.iter().map(|unit| unit.core())))
+                        .to_string(),
+                    diagnostics: errors(lowered.broken().reports()),
+                }
             })
             .map_err(of_error),
         UnitRung::CoreElab => Fold::new(judging, &scoped.scope, cached)
@@ -188,7 +197,11 @@ pub fn unit_stage(
                     .map(|unit| unit.core())
                     .chain(produced.iter().map(Unit::core));
 
-                Ok(unit.core().spelled(&dumped_over(before)).to_string())
+                Ok(UnitRendering {
+                    text: unit.core().spelled(&dumped_over(before)).to_string(),
+                    // A unit holding an item that was not read is compiled to no module.
+                    diagnostics: Vec::new(),
+                })
             })
             .map_err(of_error),
     };
@@ -203,7 +216,7 @@ pub fn core_text_unit_stage(
     overlay: &Overlay,
     rung: UnitRung,
     progress: &mut dyn FnMut(Progress<'_>),
-) -> Result<String, Unanswered> {
+) -> Result<UnitRendering, Unanswered> {
     if !rung.of_core_text() {
         return Err(Unanswered::Lowered);
     }
@@ -213,10 +226,13 @@ pub fn core_text_unit_stage(
         .map_err(|refusal| Unanswered::Diagnostics(vec![*refusal]))?;
 
     Fold::new(judging, &[], None)
-        .core_text_unit(&source, &mut *progress, |prelude, unit| {
-            unit.core()
+        .core_text_unit(&source, &mut *progress, |prelude, unit| UnitRendering {
+            text: unit
+                .core()
                 .spelled(&dumped_over(prelude.iter().map(|unit| unit.core())))
-                .to_string()
+                .to_string(),
+            // A text of Curios/Core is read whole or refused.
+            diagnostics: Vec::new(),
         })
         .map_err(|error| Unanswered::Diagnostics(of_error(error)))
 }

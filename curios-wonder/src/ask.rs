@@ -8,7 +8,7 @@ use {
     crate::{
         Answer, Classed, Declaration, DeclaredTest, Described, Diagnosed, Diagnosis, Exported,
         Fact, Fate, Origin, PartRefusal, Referent, Refusal, Rendering, Row, Severity, Stands,
-        Subject, Unanswered, Unfooted, UnitPartRefusal, Unput, checked, classed,
+        Subject, Unanswered, Unfooted, UnitPartRefusal, UnitRendering, Unput, checked, classed,
         core_text_unit_stage, declared_tests, described, diagnostics, exposing, falsified,
         footprint, named_part, named_unit_stage, placed, referent, stage, unit_stage,
     },
@@ -592,7 +592,7 @@ impl Scope {
     }
 }
 
-/// `wonder --stage STAGE [SUBJECT]` at a rung a unit has: the rung of what `staged` is, a program's as [`wonder_stage`] answers it, and a library's or a loose module's its unit's, reprinted, to stdout. `telling` is told as [`check()`](crate::check())'s is.
+/// `wonder --stage STAGE [SUBJECT]` at a rung a unit has: the rung of what `staged` is, a program's as [`wonder_stage`] answers it, and a library's or a loose module's its unit's, reprinted, to stdout. What is to be said beside the rendering comes back, as [`wonder_stage`] hands it: of a unit, the report of each item of it that was not read. `telling` is told as [`check()`](crate::check())'s is.
 pub fn wonder_unit_stage(
     judging: &Judging,
     rung: UnitRung,
@@ -603,12 +603,8 @@ pub fn wonder_unit_stage(
 
     match staged {
         Staged::Program(program) => wonder_stage(judging, Rung::Unit(rung), program, telling),
-        Staged::Library(library) => {
-            library_stage(judging, rung, library, &overlay, telling).map(|()| Vec::new())
-        }
-        Staged::Module(module) => {
-            module_stage(judging, rung, module, &overlay, telling).map(|()| Vec::new())
-        }
+        Staged::Library(library) => library_stage(judging, rung, library, &overlay, telling),
+        Staged::Module(module) => module_stage(judging, rung, module, &overlay, telling),
     }
 }
 
@@ -754,7 +750,7 @@ fn library_stage(
     library: Library,
     overlay: &Overlay,
     telling: &mut dyn Telling,
-) -> Result<(), CompileError> {
+) -> Result<Vec<Diagnosis>, CompileError> {
     let file = asked_through(&library)?;
     let verdicts = Verdicts::at(library.cabinet.clone());
 
@@ -779,7 +775,7 @@ fn module_stage(
     module: LooseModule,
     overlay: &Overlay,
     telling: &mut dyn Telling,
-) -> Result<(), CompileError> {
+) -> Result<Vec<Diagnosis>, CompileError> {
     let through = origin_of(module.entry(), Some(module.read()));
 
     telling.asked(&module.named(), None);
@@ -806,24 +802,24 @@ fn module_stage(
     answered_rung(rung, reached, telling)
 }
 
-/// A unit's rung `rung` as `reached`, to stdout where it was, `telling` told how the compile ended.
+/// A unit's rung `rung` as `reached`, to stdout where it was, `telling` told how the compile ended, and what is to be said beside it.
 fn answered_rung(
     rung: UnitRung,
-    reached: Result<String, Unanswered>,
+    reached: Result<UnitRendering, Unanswered>,
     telling: &mut dyn Telling,
-) -> Result<(), CompileError> {
+) -> Result<Vec<Diagnosis>, CompileError> {
     telling.ended(match &reached {
+        Ok(rendering) => Ended::of(&rendering.diagnostics),
         Err(Unanswered::Diagnostics(diagnostics)) => Ended::of(diagnostics),
-        _ => Ended::Done,
+        Err(Unanswered::Lowered) => Ended::Done,
     });
-    if let Ok(rendered) = &reached {
-        telling.answering();
-        answer(format_args!("{rendered}\n"));
-    }
 
-    reached
-        .map(|_| ())
-        .map_err(|unanswered| unanswered_rung(Rung::Unit(rung), unanswered))
+    let UnitRendering { text, diagnostics } =
+        reached.map_err(|unanswered| unanswered_rung(Rung::Unit(rung), unanswered))?;
+    telling.answering();
+    answer(format_args!("{text}\n"));
+
+    Ok(diagnostics)
 }
 
 /// The file of `library` a question about one file is about: the one it was selected through, or its header, which leads the files a library is written in.

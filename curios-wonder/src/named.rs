@@ -32,7 +32,7 @@ use {
     },
     curios_pipeline::{
         Cache, CompileError, EntryTail, Fold, Judging, Progress, prelude_documentation,
-        spelling_at, spelling_for,
+        spelling_at, spelling_for, with_broken,
     },
     curios_surface::{
         Anchors, Imports, Lowered, ReaderPosition, Spellable, Spelling, Spellings, UnitPaths,
@@ -1184,11 +1184,12 @@ pub fn described_unit(
         .lowered_unit(&scoped.unit, &mut *progress, |scope, own| {
             said_by(asked, scope, own)
         })
+        .flatten()
         .map_err(of_error)?
     {
         None => return Ok(None),
-        Some(Ok(described)) => return Ok(Some(described)),
-        Some(Err((said, _))) => said,
+        Some(Spoken::InScope(described)) => return Ok(Some(described)),
+        Some(Spoken::Own(said, _)) => said,
     };
 
     Fold::new(judging, &scoped.scope, through)
@@ -1241,11 +1242,12 @@ pub fn described_entry(
         .lowered(entrypoint, loader, &mut *progress, |scope, own, _| {
             said_by(asked, scope, own)
         })
+        .flatten()
         .map_err(of_error)?
     {
         None => return Ok(None),
-        Some(Ok(described)) => return Ok(Some(described)),
-        Some(Err(own)) => own,
+        Some(Spoken::InScope(described)) => return Ok(Some(described)),
+        Some(Spoken::Own(said, scope)) => (said, scope),
     };
     let checked = Fold::new(judging, units, through)
         .check(
@@ -1269,15 +1271,25 @@ pub fn described_entry(
     )))
 }
 
-/// What the lowering says of `asked` over `scope` and the subject's own lowering `own`: the answer off the unit in scope that declares it, or what the lowering says of the subject's own declaration with the lexicons its scope keeps, for its elaboration to type; `None` where nothing is declared at it.
+/// What the lowering says of a name something declares ([`said_by`]).
+enum Spoken {
+    /// A unit in scope declares it, which answers it whole.
+    InScope(Described),
+    /// The subject declares it: what its lowering says, for its elaboration to type, with the lexicons its scope keeps.
+    Own(Outline, Vec<Lexicon>),
+}
+
+/// What the lowering says of `asked` over `scope` and the subject's own lowering `own`: the answer off the unit in scope that declares it, or what the lowering says of the subject's own declaration with the lexicons its scope keeps, for its elaboration to type; `None` where nothing is declared at it, which the subject answers by its refusal where an item of it was not read ([`read_whole`]).
 fn said_by(
     asked: &Global,
     scope: &[&Unit],
     own: &PreparedText,
-) -> Option<Result<Described, (Outline, Vec<Lexicon>)>> {
-    let (said, unit) = said_of(&Saying::over(scope, own), resolved(scope, own, asked))?;
+) -> Result<Option<Spoken>, CompileError> {
+    let Some((said, unit)) = said_of(&Saying::over(scope, own), resolved(scope, own, asked)) else {
+        return read_whole(scope, own, asked).map(|()| None);
+    };
 
-    Some(match unit {
+    Ok(Some(match unit {
         Some(unit) => {
             let others = scope
                 .iter()
@@ -1285,7 +1297,7 @@ fn said_by(
                 .map(|other| other.lexicon())
                 .collect::<Vec<_>>();
 
-            Ok(spelled(
+            Spoken::InScope(spelled(
                 asked,
                 said,
                 unit.core(),
@@ -1294,14 +1306,11 @@ fn said_by(
                 Some(unit.certification()),
             ))
         }
-        None => Err((
+        None => Spoken::Own(
             said,
-            scope
-                .iter()
-                .map(|unit| unit.lexicon().clone())
-                .collect::<Vec<_>>(),
-        )),
-    })
+            scope.iter().map(|unit| unit.lexicon().clone()).collect(),
+        ),
+    }))
 }
 
 /// What `asked` names in the subject's scope ([`Referent`]): the declaration, as [`described`] answers one, and the module, as [`exported_among`] lists one — both where a facade exports a declaration at its module's path. The subject is read once for the two. A path under a unit's mount that the unit's lowering declares nothing at is asked of no check ([`undeclared_among`]), so one naming a module no page shows answers where its library does not check. Where the path names nothing in scope, why: the resolver's refusal of the step a program's path would stop at ([`PreparedText::unnamed_by`]), read again for it alone, and off the lowering of the unit whose mount the path lies under, as whether it names a declaration is, so neither that unit nor one after it hides it by not checking. `overlay` and `cache` behave as they do for `diagnostics`.
@@ -1508,7 +1517,7 @@ fn mounting<'u>(
     }
 }
 
-/// Whether `asked` lies under the mount of a unit of `units` that declares nothing at it, by that unit's lowering over the units before it: asked of no check and of no unit after it, so whether a path names a declaration is answered where either is refused. `false` where no unit of `units` mounts it.
+/// Whether `asked` lies under the mount of a unit of `units` that declares nothing at it, by that unit's lowering over the units before it: asked of no check and of no unit after it, so whether a path names a declaration is answered where either is refused. `false` where no unit of `units` mounts it, and the unit's refusal where it declares nothing there and an item of it was not read ([`read_whole`]).
 fn undeclared_among(
     judging: &Judging,
     units: &[RootSource],
@@ -1524,8 +1533,14 @@ fn undeclared_among(
 
     Fold::new(judging, scope, through)
         .lowered_unit(unit, progress, |scope, own| {
-            found(scope, own, &resolved(scope, own, &Global::Authored(*asked))).is_none()
+            let asked = Global::Authored(*asked);
+
+            match found(scope, own, &resolved(scope, own, &asked)) {
+                Some(_) => Ok(false),
+                None => read_whole(scope, own, &asked).map(|()| true),
+            }
         })
+        .flatten()
         .map_err(of_error)
 }
 
@@ -1545,7 +1560,7 @@ fn unnamed_among(
         .map_err(of_error)
 }
 
-/// What the module `asked` names exposes ([`Exported`]), by the unit that declares it ([`holder`]): a unit of `scope` or the unit `atop` compiles after it, the prelude's, or the program on top `atop` holds with the source it loads through, lowered and no further, where the root is no unit's — a module its own `mod` line declares. A module a documentation page shows lists what the page lists, the record made over the units before the unit holding it as `curios document` makes one ([`Fold::documentation`]) and the prelude's the one the image carries, so a page and the listing list one set; a module no page shows — one beneath a `mod` line written without `pub`, a program's own — lists what the lowering holds of it ([`PreparedText::exposure`]), and is answered whether or not its unit checks. `None` where no module stands at the path.
+/// What the module `asked` names exposes ([`Exported`]), by the unit that declares it ([`holder`]): a unit of `scope` or the unit `atop` compiles after it, the prelude's, or the program on top `atop` holds with the source it loads through, lowered and no further, where the root is no unit's — a module its own `mod` line declares. A module a documentation page shows lists what the page lists, the record made over the units before the unit holding it as `curios document` makes one ([`Fold::documentation`]) and the prelude's the one the image carries, so a page and the listing list one set; a module no page shows — one beneath a `mod` line written without `pub`, a program's own — lists what the lowering holds of it ([`PreparedText::exposure`]), and is answered whether or not its unit checks, save by the unit's refusal where an item of it was not read, which may be one the module exposes ([`read_whole`]). `None` where no module stands at the path.
 fn exported_among(
     judging: &Judging,
     scope: &[RootSource],
@@ -1567,8 +1582,11 @@ fn exported_among(
             let Some((reached, lowered)) = Fold::new(judging, before, through).lowered_unit(
                 holding,
                 &mut *progress,
-                |scope, own| listed(scope, own, false, asked, None, facade),
-            )?
+                |scope, own| {
+                    read_whole(scope, own, &Global::Authored(*asked))
+                        .map(|()| listed(scope, own, false, asked, None, facade))
+                },
+            )??
             else {
                 return Ok(None);
             };
@@ -1602,14 +1620,13 @@ fn exported_among(
             })
         }
         None => match atop {
-            Atop::Program(entrypoint, loader) => Fold::new(judging, scope, through).lowered(
-                entrypoint,
-                loader,
-                progress,
-                |scope, own, _| {
-                    listed(scope, own, true, asked, None, facade).map(|(_, listed)| listed)
-                },
-            ),
+            Atop::Program(entrypoint, loader) => Fold::new(judging, scope, through)
+                .lowered(entrypoint, loader, progress, |scope, own, _| {
+                    read_whole(scope, own, &Global::Authored(*asked)).map(|()| {
+                        listed(scope, own, true, asked, None, facade).map(|(_, listed)| listed)
+                    })
+                })
+                .flatten(),
             Atop::Unit(_) | Atop::Nothing => Ok(None),
         },
     }
@@ -1861,6 +1878,23 @@ fn resolved(scope: &[&Unit], own: &PreparedText, asked: &Global) -> Global {
             Global::Authored(own.named_by(&texts(scope), path).unwrap_or(*path))
         }
         Global::Witness(_) => *asked,
+    }
+}
+
+/// That what the lowering `own` holds at `asked` is all its unit declares there: the unit's refusal where an item of it was not read, since what that item holds would be told as missing, by a path answered as naming nothing and by a module listed short of it. A path under the mount of a unit in `scope` is that unit's to answer, whatever `own` could not read.
+fn read_whole(scope: &[&Unit], own: &PreparedText, asked: &Global) -> Result<(), CompileError> {
+    let at = match asked {
+        Global::Authored(path) => path,
+        Global::Witness(witness) => witness.module(),
+    };
+    let elsewhere = scope
+        .iter()
+        .flat_map(|unit| unit.mounts())
+        .any(|mount| at.is_within(&mount.prefix));
+
+    match elsewhere {
+        true => Ok(()),
+        false => with_broken(own.broken(), Ok(())),
     }
 }
 

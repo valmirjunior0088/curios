@@ -2,7 +2,7 @@
 
 use {
     crate::*,
-    curios_common::{Qualifier, Source, SourceName},
+    curios_common::{Qualifier, RootKind, Source, SourceName},
     curios_core::Global,
     curios_module::{Overlay, RootSource, ScopedUnit},
     curios_pipeline::{Judging, PartRung, Rung, UnitRung},
@@ -95,9 +95,65 @@ fn a_library_is_reprinted_at_each_rung_a_unit_has() {
 
     for asked in [UnitRung::Text, UnitRung::Core, UnitRung::CoreElab] {
         let name = Rung::Unit(asked).name();
-        let handed = rung(asked).unwrap_or_else(|_| panic!("{name} is a unit's rung"));
-        assert!(handed.contains("answer"), "{name} reprinted {handed:?}");
+        let reprinted = rung(asked).unwrap_or_else(|_| panic!("{name} is a unit's rung"));
+        let text = reprinted.text;
+        assert!(text.contains("answer"), "{name} reprinted {text:?}");
+        assert!(reprinted.diagnostics.is_empty(), "{name}");
     }
+}
+
+/// An item the parser could not read is told beside each rung reached with it, as what stops a program is told beside a program's: `text` prints it as written, `core` holds nothing of it, and the rung elaboration makes is refused with it. `text` reprints one file, and tells the items of that file.
+#[test]
+fn an_item_that_was_not_read_is_told_beside_a_units_rungs() {
+    const HEADER: &str =
+        "pub mod area\npub let broken: /std/Nat = ;\npub let answer: /std/Nat = 42;\n";
+    const AREA: &str = "pub mod inner { pub let lost: /std/Nat = ; }\npub let one: /std/Nat = 1;\n";
+    let directory = Path::new("answers");
+    let overlay = Overlay::of([
+        (directory.join("lib.crs"), HEADER.to_string()),
+        (directory.join("area.crs"), AREA.to_string()),
+    ]);
+    let rung = |asked: UnitRung, file: &str| {
+        crate::unit_stage(
+            &Judging::default(),
+            ScopedUnit {
+                scope: Vec::new(),
+                unit: RootSource::mounted(
+                    "answers",
+                    RootKind::Ordinary,
+                    directory.join("lib.crs"),
+                    directory.to_path_buf(),
+                ),
+            },
+            &Origin::File(directory.join(file)),
+            &overlay,
+            None,
+            asked,
+            &mut |_| {},
+        )
+    };
+    let reached = |asked, file: &str| {
+        let reprinted = rung(asked, file).unwrap_or_else(|_| panic!("{file} is reprinted"));
+
+        (reprinted.text, reprinted.diagnostics.len())
+    };
+
+    let (header, told) = reached(UnitRung::Text, "lib.crs");
+    assert!(header.contains("pub let broken: /std/Nat = ;"), "{header}");
+    assert_eq!(told, 1);
+    let (area, told) = reached(UnitRung::Text, "area.crs");
+    assert!(area.contains("pub let lost: /std/Nat = ;"), "{area}");
+    assert_eq!(told, 1);
+    let (core, told) = reached(UnitRung::Core, "lib.crs");
+    assert!(core.contains("/answers/answer"), "{core}");
+    assert!(core.contains("/answers/area/one"), "{core}");
+    assert!(!core.contains("broken") && !core.contains("lost"), "{core}");
+    assert_eq!(told, 2);
+
+    let Err(Unanswered::Diagnostics(told)) = rung(UnitRung::CoreElab, "lib.crs") else {
+        panic!("a unit holding an unread item is compiled to no module");
+    };
+    assert_eq!(told.len(), 2);
 }
 
 /// A library's `core` rung is its lowering, made over the units before it: the library is lowered and compiled nowhere, and what is printed is the lowering, what only lowering writes in the program's spelling.
@@ -128,6 +184,7 @@ fn a_librarys_core_rung_lowers_it_and_compiles_nothing() {
     )
     .unwrap_or_else(|_| panic!("core is a unit's rung"));
 
+    let printed = printed.text;
     assert!(compiled.is_empty(), "{compiled:?}");
     assert!(printed.contains("answer"), "{printed}");
     assert!(printed.contains("40 + 2"), "{printed}");

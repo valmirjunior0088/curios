@@ -645,3 +645,75 @@ fn a_miss_under_a_dependencys_mount_is_told_whichever_unit_is_refused() {
     assert_eq!(asked(REFUSED, ANSWERS, "/alpha/answer"), None);
     assert_eq!(asked_of_beta(REFUSED, ANSWERS, "/alpha/answer"), None);
 }
+
+/// What an item the parser could not read holds is told as neither missing nor listed short of it: a path that names nothing of its unit and a module of the unit are answered by the item's report, of a module, of a program and of a dependency of either, a module at the path of a name re-exported from another unit among them. What another unit holds is answered as beside a subject read whole, and a unit read whole is told what it lacks.
+#[test]
+fn what_an_unread_item_may_hold_is_answered_by_its_report() {
+    const UNREAD: &str = "\
+pub let x: /std/Nat = ;
+pub mod m { pub let y: /std/Nat = 2; }
+pub use /std/Option/{some}
+pub mod some { pub let z: /std/Nat = 3; }
+";
+    const WHOLE: &str = "pub let y: /std/Nat = 2;\n";
+    let library = |mount: &str, text: &str| {
+        RootSource::supplied_module(mount, &Source::held(format!("{mount}.crs"), text))
+            .expect("the text is written as a module")
+    };
+    let after = |alpha: &str, beta: &str| Subject::Unit {
+        scoped: ScopedUnit {
+            scope: vec![library("alpha", alpha)],
+            unit: library("beta", beta),
+        },
+    };
+    let over = |alpha: &str| Subject::Entry {
+        units: vec![library("alpha", alpha)],
+        origin: Origin::Text {
+            source: Source::named(SourceName::stdin(), LIBRARY_USE),
+            written: WrittenIn::Program,
+        },
+        declares: None,
+        package: None,
+    };
+    let own = |text: &str| stdin_subject(text, WrittenIn::Program);
+    let asked = |subject: Subject, path: &str| {
+        crate::referent(
+            &Judging::default(),
+            subject,
+            &Global::Authored(qualified(path)),
+            &Overlay::default(),
+            None,
+            &mut |_| {},
+        )
+    };
+
+    let program = format!("{UNREAD}{LIBRARY_USE}\n");
+    for path in ["/x", "/absent", "/m", "/m/absent", "/some", "/"] {
+        for text in [UNREAD, &program] {
+            let told = asked(own(text), path).expect_err(path);
+            assert_eq!(told.len(), 1, "{path}");
+            assert_eq!(told[0].report.headline, "syntax error", "{path}");
+        }
+    }
+    for path in ["/alpha/x", "/alpha/absent", "/alpha/m", "/alpha"] {
+        for subject in [over(UNREAD), after(UNREAD, WHOLE)] {
+            let told = asked(subject, path).expect_err(path);
+            assert_eq!(told.len(), 1, "{path}");
+            assert_eq!(told[0].report.headline, "syntax error", "{path}");
+        }
+    }
+
+    let absent = |subject: Subject, path: &str| {
+        let named = asked(subject, path).unwrap_or_else(|_| panic!("{path} is answered"));
+        assert!(matches!(named, Err(Some(_))), "{path}");
+    };
+    for text in [UNREAD, &program] {
+        absent(own(text), "/std/Nope");
+        for path in ["/std/Bool/and", "/std/ops"] {
+            let named = asked(own(text), path).unwrap_or_else(|_| panic!("{path} is answered"));
+            assert!(named.is_ok(), "{path}");
+        }
+    }
+    absent(after(WHOLE, UNREAD), "/alpha/absent");
+    absent(own(WHOLE), "/absent");
+}

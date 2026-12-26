@@ -116,6 +116,38 @@ fn a_loose_module_is_reprinted_at_a_units_rungs_and_no_other() {
     }
 }
 
+/// A module holding an item that could not be read is reprinted at the rungs its text and its lowering make, the item's report on standard error, as a program is that a later stage refuses: the answer is on standard output alone and the exit is 0. The rung elaboration makes is refused by that report.
+#[test]
+fn a_module_holding_an_unread_item_is_reprinted_with_its_report_beside_it() {
+    let root = temporary("unread-rungs");
+    fs::create_dir_all(&root).unwrap();
+    let module = "pub let lost: /std/Nat = ;\npub let kept: /std/Nat = 2;\n";
+    let rung = |name: &str| {
+        let ran = curios(&root, &["wonder", "--stage", name, "-"], module);
+        let told = String::from_utf8_lossy(&ran.stderr).into_owned();
+
+        (stdout(&ran), told, ran.status.code())
+    };
+
+    let (text, told, code) = rung("text");
+    assert!(text.starts_with("pub let lost: /std/Nat = ;\n"), "{text}");
+    assert!(text.contains("pub let kept: "), "{text}");
+    assert_eq!(code, Some(0));
+    assert!(told.contains("└─ [error] <stdin>:1:26"), "{told}");
+
+    let (core, told, code) = rung("core");
+    assert!(
+        core.starts_with("let /kept: ") && !core.contains("lost"),
+        "{core}"
+    );
+    assert_eq!(code, Some(0));
+    assert!(told.contains("└─ [error] <stdin>:1:26"), "{told}");
+
+    let (elaborated, told, code) = rung("core-elab");
+    assert_eq!((elaborated.as_str(), code), ("", Some(1)));
+    assert!(told.contains("└─ [error] <stdin>:1:26"), "{told}");
+}
+
 /// A declared executable is a program by its declaration, so an entry of declarations alone is refused by the program grammar, in its words, whichever command reads it: the check answers the refusal and `run` stops on it, one sentence in both.
 #[test]
 fn an_entry_of_declarations_alone_is_refused_for_its_term_by_every_reader() {

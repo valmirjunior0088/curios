@@ -23,7 +23,7 @@ pub use compile::{
     After, COMPILE_ENTRYPOINT, Cache, Checked, CheckedProgram, CompileError, Earlier, EntryTail,
     Examined, Findings, LOWER_FROM_ANF, Obligation, Progress, ReadElaborated, Refused, Refuted,
     Runner, ScheduledTest, TestModule, TestProgram, Took, compile_units, declared_test_paths,
-    examine_entrypoint, globals, spelling_at, spelling_for,
+    examine_entrypoint, globals, spelling_at, spelling_for, with_broken,
 };
 
 mod recompile;

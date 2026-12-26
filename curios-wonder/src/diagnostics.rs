@@ -322,14 +322,19 @@ pub fn open(
             }
             .with_overlay(overlay.clone()),
         )),
-        Err(reports) => Err(reports
-            .into_iter()
-            .map(|report| Diagnosis {
-                severity: Severity::Error,
-                report,
-            })
-            .collect()),
+        Err(reports) => Err(errors(reports)),
     }
+}
+
+/// Each of `reports` as an error.
+pub fn errors(reports: Vec<Report>) -> Vec<Diagnosis> {
+    reports
+        .into_iter()
+        .map(|report| Diagnosis {
+            severity: Severity::Error,
+            report,
+        })
+        .collect()
 }
 
 /// A compile failure as records: the classification the compile path made, on every report it carries — for a mixed failure, the first `failures` reports as errors and the rest as goals, which is how it says which is which.
