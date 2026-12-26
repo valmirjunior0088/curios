@@ -491,7 +491,7 @@ fn placed(
     let directory = identity(&governing.directory);
     let package = PackageRoot::new(&governing.package.name, &directory);
 
-    // A file is a unit's when its `mod` chain reaches it, and roots that sit in one directory share it: the package's directory holds the library's modules and those of every executable beside the manifest alike. Where a file sits says which roots may declare it, and only their chains say which does. A file two of them reach is taken for the first here, and refused as that one's units are ordered (`order`). A chain that could not be read says nothing of the file, so its unit takes the file only where no chain that was read declares it: a file that only looks unlinked because its unit is broken is that unit's, whose compilation reports the fault on its own account, and a broken program claims nothing the library declares.
+    // A file is a unit's when its `mod` chain reaches it, and roots that sit in one directory share it: the package's directory holds the library's modules and those of every executable beside the manifest alike. Where a file sits says which roots may declare it, and only their chains say which does. A file two of them reach is taken for the first here, and refused as that one's units are ordered (`order`). A chain that could not be read says nothing of the file, so its unit takes the file only where no chain that was read declares it and the file is written as a module, a program being what no `mod` line declares: a module that only looks unlinked because its unit is broken is that unit's, whose compilation reports the fault on its own account, and a broken program claims nothing the library declares.
     let header = directory.join(LIBRARY);
     let mut unread = None;
     for (name, executable) in &governing.package.executables {
@@ -547,19 +547,22 @@ fn placed(
         }
     }
 
-    match unread {
-        Some(Claimant::Program(name, executable)) => Ok(Selection::Program(
+    let alone = loose(Entry::File(file.clone()), overlay)?;
+    let (Selection::Module(_), Some(claimant)) = (&alone, unread) else {
+        return Ok(alone);
+    };
+    match claimant {
+        Claimant::Program(name, executable) => Ok(Selection::Program(
             program(&governing, name, executable)?.selected_through(file),
         )),
-        Some(Claimant::Library) => match library_through(&governing, overlay, &file)? {
-            Some(library) => Ok(Selection::Library(library)),
-            None => loose(Entry::File(file), overlay),
-        },
-        None => loose(Entry::File(file), overlay),
+        Claimant::Library => Ok(match library_through(&governing, overlay, &file)? {
+            Some(library) => Selection::Library(library),
+            None => alone,
+        }),
     }
 }
 
-/// What a unit's `mod` chain answers of a file: it reaches the file, it does not, or it could not be read, its header or one on the way unreadable or unparsed.
+/// What a unit's `mod` chain answers of a file: it reaches the file, it does not, or it could not be read, its header or one on the way unreadable or unparsed, or holding an item the parser could not read that may have been the line that reaches it.
 enum Chain {
     Reaches,
     Misses,
@@ -577,7 +580,7 @@ impl Chain {
     }
 }
 
-/// A unit whose chain could not be read, which takes a file no chain that was read declares.
+/// A unit whose chain could not be read, which takes a module no chain that was read declares.
 #[derive(Clone, Copy)]
 enum Claimant<'a> {
     Program(&'a String, &'a Executable),

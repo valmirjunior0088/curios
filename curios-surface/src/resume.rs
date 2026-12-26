@@ -176,6 +176,8 @@ pub struct Lost {
     pub names: bool,
     /// Whether it may have been a witness, or held one.
     pub witnesses: bool,
+    /// Whether it may have been a `mod` line, which says that a file is its unit's.
+    pub modules: bool,
     /// Whether the name it is known to declare is a family's or a concept's, whose namespace holds what nothing says.
     pub members: bool,
 }
@@ -183,18 +185,14 @@ pub struct Lost {
 impl Lost {
     /// What an item headed by `word` declares, or one whose head is no item's, which may have been any.
     fn headed(word: Option<Keyword>) -> Self {
-        let (names, witnesses) = match word {
-            Some(Keyword::Satisfy) => (false, true),
-            // No name resolves to a test.
-            Some(Keyword::Test) => (false, false),
-            // A module's body may hold a witness, which stands for its unit wherever it is written.
-            Some(Keyword::Mod) | None => (true, true),
-            Some(_) => (true, false),
-        };
+        let modules = matches!(word, Some(Keyword::Mod) | None);
 
         Self {
-            names,
-            witnesses,
+            // No name resolves to a witness or to a test.
+            names: !matches!(word, Some(Keyword::Satisfy | Keyword::Test)),
+            // A module's body may hold a witness, which stands for its unit wherever it is written.
+            witnesses: modules || word == Some(Keyword::Satisfy),
+            modules,
             members: false,
         }
     }
@@ -211,6 +209,7 @@ impl Lost {
             Some(_) => Self {
                 names: false,
                 witnesses: false,
+                modules: false,
                 members: matches!(head, Some((Keyword::Induct | Keyword::Concept, _))),
             },
             None => Self::headed(head.map(|(word, _)| word)),
@@ -244,6 +243,7 @@ impl Lost {
                     let headed = Self::headed(Some(word));
                     lost.names |= headed.names;
                     lost.witnesses |= headed.witnesses;
+                    lost.modules |= headed.modules;
                 }
             }
             let extent = literal_extent(rest).unwrap_or_else(|| {

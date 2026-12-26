@@ -446,7 +446,7 @@ impl RootSource {
     ///
     /// The module asked about is never loaded: the `mod` that declares it is the whole answer, and what the file holds is not part of the question. Loading it would make a declared file that cannot be read answer `Err` where the truthful answer is `true`, and the caller asking whether the file is claimed would be told nothing.
     ///
-    /// `Err` is a header on the chain that could not be read or parsed — a fault the compilation reports on its own account, so a caller adds nothing beside it.
+    /// `Err` is a header on the chain that could not be read or parsed, or one that declares no such module and holds an item the parser could not read that may have been its `mod` line — a fault the compilation reports on its own account, so a caller adds nothing beside it.
     pub fn declares_module(&self, qualifier: &Qualifier) -> Result<bool, Error> {
         let Some((mount, _)) = self.owning(qualifier) else {
             return Ok(false);
@@ -477,6 +477,7 @@ impl RootSource {
             .peekable();
 
         while let Some(segment) = segments.next() {
+            let module = path;
             path = path.with(segment);
 
             let Some(declaration) = items.iter().find_map(|item| match item {
@@ -485,7 +486,18 @@ impl RootSource {
                 }
                 _ => None,
             }) else {
-                return Ok(false);
+                let unread = items.iter().find_map(|item| match item {
+                    TopItem::Broken(broken) if broken.lost.modules => Some(broken),
+                    _ => None,
+                });
+
+                return match unread {
+                    Some(broken) => Err(Error::ModuleLoadFailed {
+                        module,
+                        cause: Box::new(LoadError::Parse(broken.error.clone())),
+                    }),
+                    None => Ok(false),
+                };
             };
 
             if segments.peek().is_none() {

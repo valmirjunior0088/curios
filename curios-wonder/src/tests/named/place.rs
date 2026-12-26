@@ -3,12 +3,15 @@
 use {
     super::test_support::*,
     crate::*,
-    curios_common::{Source, SourceName},
+    curios_common::{Source, SourceName, test_support::*},
     curios_core::{Declared, Totality},
     curios_module::{Overlay, RootSource, ScopedUnit},
     curios_pipeline::Judging,
     curios_surface::WrittenIn,
-    std::path::{Path, PathBuf},
+    std::{
+        fs,
+        path::{Path, PathBuf},
+    },
 };
 
 /// What a field's label answers ([`Stands::Field`]), where the structure writes it held as its line and column.
@@ -606,4 +609,65 @@ fn a_type_over_a_computed_scrutinee_names_the_expression() {
 
         assert!(type_.contains("f(n)"), "{type_}");
     }
+}
+
+/// A file whose `mod` line could not be read is its library's, which holds nothing of it: a place in it and its words are answered by the line's report, never as a file that writes nothing. Beside a line that was read, and beside an item that is no `mod` line, the file answers.
+#[test]
+fn a_file_whose_mod_line_was_not_read_is_answered_by_the_lines_report() {
+    let asked = |name: &str, header: &str| {
+        let root = Temporary::new("wonder-place", name);
+        fs::create_dir_all(&root).unwrap();
+        fs::write(
+            root.join("curios.toml"),
+            concat!(
+                "compiler = \"",
+                env!("CARGO_PKG_VERSION"),
+                "\"\nname = \"shapes\"\n"
+            ),
+        )
+        .unwrap();
+        fs::write(root.join("lib.crs"), header).unwrap();
+        let file = root.join("area.crs");
+        fs::write(&file, "pub let one: /std/Nat = 1;\n").unwrap();
+        let overlay = Overlay::default();
+        let subject = || crate::test_support::file_subject(&file, &root, &overlay);
+        let judging = Judging::default();
+        let told = |diagnostics: Vec<Diagnosis>| {
+            diagnostics
+                .into_iter()
+                .map(|diagnosis| diagnosis.report.headline)
+                .collect::<Vec<_>>()
+        };
+
+        (
+            placed(
+                &judging,
+                subject(),
+                &file,
+                (1, 9),
+                &overlay,
+                None,
+                &mut |_| {},
+            )
+            .map(|answered| answered.answer.is_some())
+            .map_err(told),
+            classed(&judging, subject(), &file, &overlay, None, &mut |_| {})
+                .map(|answered| !answered.answer.is_empty())
+                .map_err(told),
+        )
+    };
+    let refused = || Err(vec!["syntax error".to_string()]);
+
+    assert_eq!(
+        asked("unread-line", "pub mod = area;\n"),
+        (refused(), refused())
+    );
+    assert_eq!(asked("read-line", "pub mod area\n"), (Ok(true), Ok(true)));
+    assert_eq!(
+        asked(
+            "unread-let",
+            "pub mod area\npub let : /std/Nat = 1;\npub mod = other;\n"
+        ),
+        (Ok(true), Ok(true))
+    );
 }

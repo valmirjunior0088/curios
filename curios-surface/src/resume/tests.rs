@@ -94,8 +94,8 @@ fn a_source_of_the_tree_reads_the_same_at_the_margin_of_a_closed_module() {
     assert!(read > 0);
 }
 
-/// What the first broken item of `text`, or of an inline module it opens with, may have declared that nothing says: its names, its witnesses, its members.
-fn lost(text: &str) -> (bool, bool, bool) {
+/// What the first broken item of `text`, or of an inline module it opens with, may have declared that nothing says.
+fn lost(text: &str) -> Lost {
     fn first(module: &Module) -> Option<Lost> {
         module.items.iter().find_map(|item| match item {
             TopItem::Broken(broken) => Some(broken.lost),
@@ -107,20 +107,33 @@ fn lost(text: &str) -> (bool, bool, bool) {
         })
     }
     let module = Module::parse(&Source::inline(text)).expect("a file's head reads");
-    let Lost {
-        names,
-        witnesses,
-        members,
-    } = first(&module).unwrap_or_else(|| panic!("nothing broke in {text}"));
-
-    (names, witnesses, members)
+    first(&module).unwrap_or_else(|| panic!("nothing broke in {text}"))
 }
 
-const NOTHING: (bool, bool, bool) = (false, false, false);
-const A_NAME: (bool, bool, bool) = (true, false, false);
-const A_WITNESS: (bool, bool, bool) = (false, true, false);
-const EITHER: (bool, bool, bool) = (true, true, false);
-const MEMBERS: (bool, bool, bool) = (false, false, true);
+const NOTHING: Lost = Lost {
+    names: false,
+    witnesses: false,
+    modules: false,
+    members: false,
+};
+const A_NAME: Lost = Lost {
+    names: true,
+    ..NOTHING
+};
+const A_WITNESS: Lost = Lost {
+    witnesses: true,
+    ..NOTHING
+};
+const ANYTHING: Lost = Lost {
+    names: true,
+    witnesses: true,
+    modules: true,
+    members: false,
+};
+const MEMBERS: Lost = Lost {
+    members: true,
+    ..NOTHING
+};
 
 #[test]
 fn a_broken_item_may_have_declared_what_its_first_word_does_where_its_name_was_not_read() {
@@ -129,15 +142,15 @@ fn a_broken_item_may_have_declared_what_its_first_word_does_where_its_name_was_n
         ("pub use /std/{Nat, Str\n", A_NAME),
         ("satisfy Show(One) { show(x) => }\n", A_WITNESS),
         ("satisfy Show( { show(x) => x }\n", A_WITNESS),
-        ("pub mod = area;\n", EITHER),
+        ("pub mod = area;\n", ANYTHING),
         ("let : Nat = 1;\n", A_NAME),
         ("pub struct : pub Type { a: Nat }\n", A_NAME),
         ("foreign : Nat;\n", A_NAME),
         ("induct : Type | a() end\n", A_NAME),
         ("concept (A: Type): Type { a: A }\n", A_NAME),
         ("test => 1;\n", NOTHING),
-        ("lte y : Nat = 1;\n", EITHER),
-        ("pub lte y : Nat = 1;\n", EITHER),
+        ("lte y : Nat = 1;\n", ANYTHING),
+        ("pub lte y : Nat = 1;\n", ANYTHING),
     ] {
         assert_eq!(lost(text), expected, "{text}");
     }
@@ -179,8 +192,13 @@ fn a_head_that_may_stand_in_the_text_of_a_broken_item_adds_what_its_word_declare
         ("struct T: Type { a: } let y : Nat = 2;\n", A_NAME),
         (
             "induct T: Type | a(+) end satisfy Show(One) { show(x) => x }\n",
-            (false, true, true),
+            Lost {
+                witnesses: true,
+                ..MEMBERS
+            },
         ),
+        // A `mod` written after it, which says that a file is the unit's.
+        ("let x : Nat = 1 mod area\n", ANYTHING),
         // Within a bracket nothing closes.
         ("let x : Nat = f(1; let y : Nat = 2;\n", A_NAME),
         // Where the reading failed, a `;` left out.

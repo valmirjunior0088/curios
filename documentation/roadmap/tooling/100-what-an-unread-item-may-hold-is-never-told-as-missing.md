@@ -1,14 +1,12 @@
 # What an unread item may hold is never told as missing
 
-**A bug.** One slip is told as several, and the reports after the first send the reader to mend what is not broken. An item the parser could not read, an *unread item*, stays in its unit as a hole, and what the hole may hold is told as missing: a file its `mod` line may have declared is no file of the package, and a question about the unit is answered as though nothing were wrong with it. The unread item is known where the unit is refused (`with_broken`, `curios-pipeline/src/compile.rs`), and whatever reads the unit before that reads the hole as empty.
+**A bug.** One slip is told as several, and the reports after the first send the reader to mend what is not broken. An item the parser could not read, an *unread item*, stays in its unit as a hole, and a question about the unit is answered as though nothing were wrong with it. The unread item is known where the unit is refused (`with_broken`, `curios-pipeline/src/compile.rs`), and whatever reads the unit before that reads the hole as empty.
 
-**Its next step is a delivery**: stage 4.
+**Its next step is a delivery**: stage 5.
 
 ## What is wrong today
 
 Each is a text put on standard input to the compiler of `601a0f500`, unless it says otherwise, and each is told its syntax error too, which is all it should be told.
-
-**A file whose `mod` line was not read is taken for no unit's.** Where `lib.crs` holds `pub mod = area;`, `curios check area.crs` compiles the file on its own: "`/shapes` names no module" for a dependency its package declares, and nothing of `lib.crs`. [`usage.md`](../../usage.md) states the reverse: a file no line that was read reaches is "the first unit's whose lines could not be read, which reports what it could not read" (`Chain`, `curios-package/src/selection.rs`, which asks whether a header parsed and not whether each of its items did).
 
 **A question about the unit is answered as though it were read.**
 
@@ -37,9 +35,7 @@ Read at each project's default branch in December 2026; rustc 1.99.1, javac 27, 
 
 ## The design
 
-**What an unread item may have declared is kept with it** (`Lost`, `curios-surface/src/resume.rs`), read off its text by the parser, and a name it may have declared is withheld, as [recovery decides](../../../curios-surface/README.md#a-broken-item-stays-in-the-tree-and-strparse-is-whole-or-nothing), and so is a goal it may have been the witness of ([how elaboration recovers](../../../curios-elab/README.md#a-refused-item-is-undone-and-its-dependents-are-withheld)). What is left reads the same fact.
-
-**A `mod` chain answers that it could not be read where a header on it holds an unread item that may be a `mod` line**, and the file is then that unit's.
+**What an unread item may have declared is kept with it** (`Lost`, `curios-surface/src/resume.rs`), read off its text by the parser, and a name it may have declared is withheld, as [recovery decides](../../../curios-surface/README.md#a-broken-item-stays-in-the-tree-and-strparse-is-whole-or-nothing), and so is a goal it may have been the witness of ([how elaboration recovers](../../../curios-elab/README.md#a-refused-item-is-undone-and-its-dependents-are-withheld)). A `mod` line is told the same way, a file it may have declared being its unit's. What is left is what a question answers.
 
 **A question about a unit holding an unread item is answered by the unit's refusal**, a miss and a module's page as any other name. A unit's rungs are answered as a program's: `text` and `core` printed, each unread item's report on standard error.
 
@@ -56,7 +52,6 @@ Read at each project's default branch in December 2026; rustc 1.99.1, javac 27, 
 
 ## Stages
 
-4. **A file whose `mod` line may not have been read is its unit's** (`curios-module`'s `RootSource`, `curios-package`). Check: `area.crs` is told `lib.crs`'s error; with every item of `lib.crs` read and none declaring it, it is loose.
 5. **A question about a unit says what was not read** (`curios-wonder`). Check: `--name /x` and `--name /m` are told the syntax error, and a name absent from a unit read whole is told as absent; the module at `text` and at `core` prints, with the error on standard error.
 
 The last restates what it makes stale, `usage.md`'s Wondering, which states a unit's rungs.

@@ -694,6 +694,61 @@ fn an_entry_that_cannot_be_read_claims_no_file_the_library_declares() {
     assert_eq!(other.through(), Some(root.join("other.crs").as_path()));
 }
 
+/// A header one of whose items could not be read declares what its other lines do, and a file none of them reaches is its unit's where that item may have been the line that does: the unit's compilation reports it. Where it can be no `mod` line, the file is loose, and so is one a term closes, a program being what no `mod` line declares.
+#[test]
+fn a_file_whose_mod_line_may_not_have_been_read_is_that_units() {
+    let placed = |name: &str, library: &str, area: &str| {
+        let root = tree(
+            name,
+            &[
+                (
+                    "curios.toml",
+                    concat!(
+                        "compiler = \"",
+                        env!("CARGO_PKG_VERSION"),
+                        "\"\nname = \"app\"\n"
+                    ),
+                ),
+                ("lib.crs", library),
+                ("area.crs", area),
+                ("exe.crs", "/std/print(\"\")\n"),
+            ],
+        );
+        match selection(Some("area.crs"), &root).expect("a placed file") {
+            Selection::Library(library) => library.through == Some(root.join("area.crs")),
+            Selection::Module(module) => {
+                assert_eq!(module.entry(), &Entry::File(root.join("area.crs")));
+                false
+            }
+            Selection::Program(program) => {
+                assert_eq!(program.entry(), &Entry::File(root.join("area.crs")));
+                assert!(program.home().is_none());
+                false
+            }
+            Selection::Entire(_) => panic!("one file is asked about"),
+        }
+    };
+
+    let unread = "pub mod = area\n";
+    assert!(placed("placed-unread-line", unread, ""));
+    assert!(placed("placed-unread-text", "pub mdo area\n", ""));
+    assert!(!placed(
+        "placed-read-line",
+        "pub let one : /std/Nat = 1;\n",
+        ""
+    ));
+    assert!(!placed(
+        "placed-unread-let",
+        "pub let : /std/Nat = 1;\n",
+        ""
+    ));
+    assert!(!placed(
+        "placed-unread-program",
+        unread,
+        "/std/print(\"\")\n"
+    ));
+}
+
 /// A file its package's directory holds is a unit's only where a `mod` chain reaches it: below a declared module that does not declare it, in a directory no module names, spelled as no module could be, or beside a program that does not declare it, it is loose.
 #[test]
 fn a_file_no_mod_chain_reaches_is_loose_wherever_it_sits() {

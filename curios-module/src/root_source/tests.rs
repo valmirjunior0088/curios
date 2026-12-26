@@ -151,6 +151,33 @@ fn a_module_is_declared_when_a_mod_chain_from_the_header_reaches_it() {
     }
 }
 
+/// A header that declares no such module may have declared it in a line the parser could not read, so the chain could not be read there: whether the file is the unit's is not known. A module a line that was read declares is the unit's all the same, and an item that could be no `mod` line says nothing of one.
+#[test]
+fn a_header_whose_mod_line_was_not_read_answers_that_it_could_not_be() {
+    let root = tree(
+        "declares-unread",
+        &[
+            ("lib.crs", "pub mod = area\npub mod parse\npub mod whole\n"),
+            ("parse.crs", "pub mod {\n"),
+            ("whole.crs", "pub let : /std/Nat = 1;\npub mod inner\n"),
+        ],
+    );
+    let source = json(&root);
+    let declares = |path: &str| source.declares_module(&Qualifier::from(path.split('/')));
+
+    for read in ["json/parse", "json/whole", "json/whole/inner"] {
+        assert!(declares(read).unwrap(), "{read}");
+    }
+    assert!(!declares("json/whole/area").unwrap());
+    for unread in ["json/area", "json/area/deep", "json/parse/lexer"] {
+        let error = declares(unread).expect_err(unread);
+        assert!(
+            error.report().message().contains("syntax error"),
+            "{unread}"
+        );
+    }
+}
+
 /// The walk reads through the overlay as discovery does, so a `mod` an editor has written and not saved already declares its module.
 #[test]
 fn an_unsaved_mod_declares_its_module_through_the_overlay() {

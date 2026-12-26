@@ -27,7 +27,7 @@ pub struct Diagnosed {
     pub diagnostics: Vec<Diagnosis>,
     /// `None` where it is not known: the subject did not lower, or holds an item the parser could not read, whose references nothing says.
     pub reached: Option<BTreeSet<Qualifier>>,
-    /// What the file a check was asked about writes, read off the subject's lowering in that check's own fold (`checked`): every text of the file the subject was lowered from with the names and terms each writes, and what each declaration they name is answered with. None where no file was asked about, or the subject did not lower.
+    /// What the file a check was asked about writes, read off the subject's lowering in that check's own fold (`checked`): every text of the file the subject was lowered from with the names and terms each writes, and what each declaration they name is answered with. None where no file was asked about, where the subject did not lower, and where it holds nothing of the file and an item the parser could not read may be the file's `mod` line.
     pub placed: Option<Placed>,
 }
 
@@ -68,7 +68,7 @@ impl Subject {
 ///
 /// A file an editor holds unsaved is not text — it is a file whose text is in the overlay, so its `mod` declarations still resolve where the saved file's would.
 pub enum Origin {
-    /// A file its package declares, read where the question is answered.
+    /// A file its package declares, or a module its package may declare in a line the parser could not read, read where the question is answered.
     File(PathBuf),
     /// A file no package declares, as the text it was selected by, which is not read again.
     Held { path: PathBuf, source: Arc<Source> },
@@ -165,7 +165,12 @@ fn diagnosed_reading(
     let read =
         |scope: &[&Unit], text: &PreparedText, entry: Option<&curios_core::Entrypoint<Lowered>>| {
             if let Some(reading) = &reading {
-                *placed.borrow_mut() = Some(reading.read(scope, text, entry));
+                let read = reading.read(scope, text, entry);
+                // A file the subject holds nothing of, whose `mod` line may be an item that was not read: what it writes is not known, which is told by that item's report and not as a file that writes nothing.
+                let lost = read.texts.is_empty()
+                    && text.broken().items.iter().any(|item| item.lost.modules);
+
+                *placed.borrow_mut() = (!lost).then_some(read);
             }
         };
     // What elaboration established of the subject's own declarations, told once it has, completing what the lowering answered of them.

@@ -467,6 +467,43 @@ fn a_dependency_of_a_package_that_was_not_read_whole_is_not_told() {
     ));
 }
 
+/// A file whose `mod` line could not be read is its library's still, which reports the line: checked on its own it would be told that a dependency its package declares names nothing.
+#[test]
+fn a_file_whose_mod_line_was_not_read_is_checked_as_its_librarys() {
+    let root = temporary("unread-line");
+    write(
+        &root,
+        "dep/curios.toml",
+        concat!(
+            "compiler = \"",
+            env!("CARGO_PKG_VERSION"),
+            "\"\nname = \"dep\"\n"
+        ),
+    );
+    write(&root, "dep/lib.crs", "pub let answer : /std/Nat = 42;\n");
+    write(
+        &root,
+        "app/curios.toml",
+        concat!(
+            "compiler = \"",
+            env!("CARGO_PKG_VERSION"),
+            "\"\nname = \"app\"\n\n[dependencies]\ndep = { path = \"../dep\" }\n"
+        ),
+    );
+    write(&root, "app/lib.crs", "pub mod = area\n");
+    write(
+        &root,
+        "app/area.crs",
+        "pub let a : /std/Nat = /dep/answer;\n",
+    );
+
+    let checked = curios(&root.join("app"), &["check", "area.crs"], "");
+    let text = stdout(&checked);
+    assert_eq!(checked.status.code(), Some(1), "{text}");
+    assert!(text.contains("└─ [error] lib.crs:1:"), "{text}");
+    assert_eq!(text.matches("└─").count(), 1, "{text}");
+}
+
 /// A package that checks, of a library and the one executable that reads it.
 fn checking(name: &str) -> Temporary {
     let root = temporary(name);
