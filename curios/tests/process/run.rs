@@ -758,14 +758,14 @@ fn a_signal_waits_for_a_program_that_computes_with_something_to_release() {
         signalled(&mut curios(), &source, &[("ready|", "TERM")]),
         (Some(15), "ready|computed|released|".to_string())
     );
-    assert_eq!(
-        signalled(
-            &mut curios(),
-            &source.replace("200000000", "4000000000"),
-            &[("ready|", "TERM"), ("", "TERM")]
-        ),
-        (Some(15), "ready|".to_string())
+    // Two of one signal sent before the first is taken are one, so the second is another, and the program ends by whichever it takes second.
+    let (ended, written) = signalled(
+        &mut curios(),
+        &source.replace("200000000", "4000000000"),
+        &[("ready|", "INT"), ("", "TERM")],
     );
+    assert!(matches!(ended, Some(2 | 15)), "{ended:?}: {written}");
+    assert_eq!(written, "ready|");
 }
 
 // A terminal's closing is no request to end: a program started ignoring it, as `nohup` starts one, goes on until it is asked, and one started without ends at once, no release run.
