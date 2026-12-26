@@ -8,7 +8,7 @@
 //!
 //! **The row that cannot fail**, a final row that takes nothing apart and has no guard, after rows of which one takes the scrutinee apart, states no case, so it is read where the match stands and at the match's own type, once, after the rows before it: written in place where one leaf reaches it, and bound once as a function of no argument, called from each, where more do. Where no row takes the scrutinee apart there is one leaf, and every row is read there.
 //!
-//! **Arm order decides nothing between patterns.** The rows that reach a leaf are its candidates, and the first written is taken. Each of the others either has it as a case, a general arm standing after its exception, or is a case of it, which no value reaches there; two that are neither would mean one thing in one order and another in the other, and the match is refused. A case no row reaches is entered all the same and closed by the contradiction the facts in scope prove there, as an omitted bound at `False` is proved ([`Compiler::unreached`]); where they prove none it is a value no arm matches, reported as its pattern. A truth value the scrutinee is already not at is no case left out: the match is the arm of the other ([`case_known`]). A row no leaf takes is an arm no value reaches.
+//! **Arm order decides nothing between patterns.** The rows that reach a leaf are its candidates, and the first written is taken. Each of the others either has it as a case, a general arm standing after its exception, or is a case of it, which no value reaches there; two that are neither would mean one thing in one order and another in the other, and the match is refused. A case no row reaches is entered all the same and closed by the contradiction the facts in scope prove there, as an omitted bound at `False` is proved ([`Compiler::unreached`]); where they prove none it is a value no arm matches, reported as its pattern. A case the scrutinee is known not to be at is no case left out ([`NatSplit::leaves_out`] and its kin): the match is the arm of the one it is at, which is read, and computed only where a case has no row ([`Scrutinee::uncovered`]). A row no leaf takes is an arm no value reaches.
 //!
 //! **A row with guards takes nothing for itself** ([`Compiler::guarded`]). Where it is the first candidate, its guards run, and where one fails the candidates after it are what the value takes. A row whose one guard is a `Bool` is a `Bool` split at its leaf, or at each of its leaves where it is typed once for several, its own body the true case and the candidates after it the false one, so they are read under the condition's failure; any other row with guards fails in more ways than one, so the candidates after it are read once, at the leaf, and stand wherever one of its guards fails.
 //!
@@ -19,14 +19,14 @@ mod tests;
 
 use {
     super::{
-        BoolSplit, Expectation, Mode, NatSplit, NominalSplit, Scrutinee, SecondName, Sequence,
-        SequenceSplit, SwitchSplit, absurd, elaborate, payload_fills, placed_members, plain_labels,
-        projected_over, realize, realize_truth, record_keyword, reference,
+        BoolSplit, Expectation, Front, Mode, NatSplit, NominalSplit, Scrutinee, SecondName,
+        Sequence, SequenceSplit, SwitchSplit, absurd, elaborate, payload_fills, placed_members,
+        plain_labels, projected_over, realize, realize_truth, record_keyword, reference,
     },
     crate::{
         BoundAt, Context, Entailed, Error, HeldFrames, ParkedWork, Passed, PatternShape, Resolved,
-        TupleLiteral, TypedUse, Unreached, WrittenLiteral, check, computed, entail, expect_as,
-        pending, quality_of, reduce_with, resolved_for_display, stuck_on_metavar, tuple_literal,
+        TupleLiteral, TypedUse, Unreached, WrittenLiteral, check, entail, expect_as, pending,
+        quality_of, reduce_with, resolved_for_display, stuck_on_metavar, tuple_literal,
         undetermined_type, written_place, zonk_solved_term_metas,
     },
     curios_common::{Plicity, SyntaxRegistry, recurse},
@@ -835,12 +835,24 @@ impl Walked {
         Scope::close(Many(names.len()), &names, self.body.clone()).open(&stands)
     }
 
-    /// The split on the row's one condition where a leaf stands on `cases`, its binders, and is typed at `expected`.
-    fn split_at(&self, cases: &[Free], expected: Term) -> BoolSplit {
+    /// The split on the row's one condition where a leaf stands on `cases`, its binders, and is typed at `expected`, its failure left to no row where `uncovered`.
+    fn split_at(
+        &self,
+        context: &mut Context,
+        cases: &[Free],
+        expected: Term,
+        uncovered: bool,
+    ) -> Result<BoolSplit, Error> {
         let (split, _) = self.condition();
         let stands = cases.iter().map(Term::free_var).collect::<Vec<_>>();
 
-        split.opened(&self.binders[..cases.len()], &stands, expected)
+        split.opened(
+            context,
+            &self.binders[..cases.len()],
+            &stands,
+            expected,
+            uncovered,
+        )
     }
 
     /// The row's body where a leaf stands on `cases`, its binders, and the row's one condition holds already.
@@ -859,19 +871,6 @@ impl Walked {
             .as_ref()
             .expect("a row whose one guard is a condition is split on it as it is walked")
     }
-}
-
-/// That the scrutinee of `split` is `case` where the match stands, as the line that states it: a name, the equation and its proof. `None` where it does not compute to `case`. Asked where the match leaves the other case to no row, since the match is then the arm it writes ([`BoolSplit::taken`]).
-///
-/// **The arm stands beneath that line, which nothing in it reads**: a case left out is one the certifier is handed the reason of, and with the match gone this says it.
-fn case_known(
-    context: &mut Context,
-    split: &BoolSplit,
-    case: bool,
-) -> Result<Option<(Free, Term, Term)>, Error> {
-    let known = computed(context, split.head(), case)?;
-
-    Ok(known.map(|(stated, proof)| (context.fresh(None), stated, proof)))
 }
 
 /// The pattern of the row that cannot fail, read as what it is: names, `_`, and fields of them, which take nothing apart.
@@ -1657,7 +1656,7 @@ impl<'m> Compiler<'m> {
 
     /// The first candidate at a leaf when it has guards to run, and `rest`, the candidates after it: what a value there takes where one of its guards fails.
     ///
-    /// A row whose one guard is a `Bool` is a `Bool` split on that condition: its body the true case and `rest` the false one, so each row of `rest` typed at this leaf is read where the condition is false. One typed once by its own walk is split there, and the split is opened at each leaf it reaches ([`Walked::split_at`]), so its condition is read once and its failure is a fact at every one. Any other fails in more ways than one: `rest` is read once, here, and the row is read in place over a binder of what its failures take ([`Compiler::failing`]), which is `rest` itself where the row has one guard, and where it has more a function of no argument, bound once and called at each failure. A row typed once by its own walk is read so too, its walk standing over a binder of its own for the failures. Where no candidate follows the row, what its guards refuse reaches no arm ([`Compiler::failed`]), and where its one condition holds already the row is what the value takes ([`case_known`]).
+    /// A row whose one guard is a `Bool` is a `Bool` split on that condition: its body the true case and `rest` the false one, so each row of `rest` typed at this leaf is read where the condition is false. One typed once by its own walk is split there, and the split is opened at each leaf it reaches ([`Walked::split_at`]), so its condition is read once and its failure is a fact at every one. Any other fails in more ways than one: `rest` is read once, here, and the row is read in place over a binder of what its failures take ([`Compiler::failing`]), which is `rest` itself where the row has one guard, and where it has more a function of no argument, bound once and called at each failure. A row typed once by its own walk is read so too, its walk standing over a binder of its own for the failures. Where no candidate follows the row, what its guards refuse reaches no arm ([`Compiler::failed`]), and where its one condition is known to hold the row is what the value takes ([`BoolSplit::leaves_out`]).
     fn guarded(
         &mut self,
         context: &mut Context,
@@ -1672,33 +1671,27 @@ impl<'m> Compiler<'m> {
         {
             let condition = Self::opened_at(condition, &line);
             line.guarded = false;
-            let scrutinee = Scrutinee::read(context, &condition)?;
+            let scrutinee = Scrutinee::read(context, &condition)?.uncovered(rest.is_empty());
             let goal = Lowered::hole(context.mint_metavar());
             let mode = at.mode();
 
             return context.awaiting(|context| {
                 let split = Rc::new(BoolSplit::resolve(context, scrutinee, &goal, &mode)?);
-                // No candidate follows the row, so where the condition holds already the row is what the value takes.
-                if rest.is_empty()
-                    && let Some(known) = case_known(context, &split, true)?
-                {
-                    let taken = split.taken(context, |context, expected| {
+                // No candidate follows the row, so where the condition is known to hold the row is what the value takes.
+                let holds = rest.is_empty() && split.leaves_out(false);
+                let false_case = match holds {
+                    true => None,
+                    false => Some(split.arm(context, false, |context, expected| {
                         let at = self.under(&at, expected);
-                        recurse(|| self.leaf(context, vec![line], at)).map(|(arm, _)| arm)
-                    })?;
-
-                    return Ok((Term::let_block(vec![known], taken), split.result_type()));
-                }
-                let false_case = split.arm(context, false, |context, expected| {
-                    let at = self.under(&at, expected);
-                    self.failed(context, row, rest, at).map(|(arm, _)| arm)
-                })?;
+                        self.failed(context, row, rest, at).map(|(arm, _)| arm)
+                    })?),
+                };
                 let true_case = split.arm(context, true, |context, expected| {
                     let at = self.under(&at, expected);
                     recurse(|| self.leaf(context, vec![line], at)).map(|(arm, _)| arm)
                 })?;
 
-                Ok(split.rebuild(false_case, true_case))
+                Ok(split.rebuild(false_case, Some(true_case)))
             });
         }
 
@@ -1706,16 +1699,17 @@ impl<'m> Compiler<'m> {
             && let Some((expected, outermost)) = &stray
         {
             let walked = self.walked(context, row, outermost)?;
-            let split = walked.split_at(&line.cases, expected.type_.clone());
             // As where the row is read at its one leaf: the condition is asked at each it reaches.
-            if rest.is_empty()
-                && let Some(known) =
-                    context.awaiting(|context| case_known(context, &split, true))?
-            {
-                return Ok((
-                    Term::let_block(vec![known], walked.passed(&line.cases)),
+            let split = context.awaiting(|context| {
+                walked.split_at(
+                    context,
+                    &line.cases,
                     expected.type_.clone(),
-                ));
+                    rest.is_empty(),
+                )
+            })?;
+            if rest.is_empty() && split.leaves_out(false) {
+                return Ok(split.rebuild(None, Some(walked.passed(&line.cases))));
             }
             let failure = context.awaiting(|context| {
                 split.arm(context, false, |context, expected| {
@@ -1968,6 +1962,17 @@ impl<'m> Compiler<'m> {
             if moves {
                 split = split.written_as_a_function(context)?;
             }
+            // Where a row writes a binder it takes every case no row names, so only the named ones are walked. A case no row names is left out where the scrutinee is known to be at another or inversion rules it out, and is otherwise entered and closed by the facts in scope ([`Compiler::unnamed`]): an arm of the match all the same, which the large-elimination guard counts as the certifier does.
+            let cases = split.cases(context, tags.values(), !binders.is_empty());
+            let mut unnamed = BTreeSet::new();
+            for tag in &cases {
+                if !groups.contains_key(&tag.as_string()) && !split.ruled_out(context, tag)? {
+                    unnamed.insert(tag.as_string());
+                }
+            }
+            if !unnamed.is_empty() {
+                split.learn(context, true)?;
+            }
             let split = Rc::new(split);
             let outermost = self.outermost(&at, split.result_type(), || {
                 stated
@@ -1989,13 +1994,11 @@ impl<'m> Compiler<'m> {
                 .map(|&(row, places)| (row, places + usize::from(defaulted)))
                 .collect::<Vec<_>>();
             self.strayed(&reached);
-            // Where a row writes a binder it takes every case no row names, so only the named ones are walked. A case no row names is left out where inversion rules it out, and is otherwise entered and closed by the facts in scope ([`Compiler::unnamed`]): an arm of the match all the same, which the large-elimination guard counts as the certifier does.
-            let cases = split.cases(context, tags.values(), !binders.is_empty());
-            let mut unnamed = BTreeSet::new();
-            for tag in &cases {
-                if !groups.contains_key(&tag.as_string()) && !split.ruled_out(context, tag)? {
-                    unnamed.insert(tag.as_string());
-                }
+            // Where the case the scrutinee is known to be at is among the arms, the match is that arm, and no other is asked for.
+            if let Some(known) = split.known_tag().map(Atom::as_string)
+                && (groups.contains_key(&known) || unnamed.contains(&known))
+            {
+                unnamed.retain(|tag| *tag == known);
             }
             let undecided =
                 split.admit(context, groups.is_empty() && unnamed.is_empty(), defaulted)?;
@@ -2363,6 +2366,7 @@ impl<'m> Compiler<'m> {
         let mode = at.mode();
 
         context.awaiting(|context| {
+            let scrutinee = scrutinee.uncovered(falses.is_empty() || trues.is_empty());
             let split = Rc::new(BoolSplit::resolve(context, scrutinee, &goal, &mode)?);
             let outermost = self.outermost(&at, split.result_type(), || {
                 stated
@@ -2371,40 +2375,22 @@ impl<'m> Compiler<'m> {
                     .collect()
             });
 
-            // Where every row writes one case and the scrutinee is already it, the match is that case's arm.
-            let alone = match (falses.is_empty(), trues.is_empty()) {
-                (true, false) => Some(true),
-                (false, true) => Some(false),
-                _ => None,
-            };
-            if let Some(case) = alone
-                && let Some(known) = case_known(context, &split, case)?
-            {
-                let lines = match case {
-                    false => falses,
-                    true => trues,
-                };
-                self.seen[column.seen] = Seen::Leaf(case.to_string());
-                let taken = split.taken(context, |context, expected| {
-                    let at = self.beneath(&outermost, expected);
-                    self.case(context, rest, lines, at)
-                })?;
-                self.seen[column.seen] = Seen::Any;
-                let taken = Term::let_block(vec![known], taken);
-
-                return self.settled(context, &at, taken, split.result_type());
-            }
-
             self.seen[column.seen] = Seen::Leaf("false".to_string());
-            let false_case = split.arm(context, false, |context, expected| {
-                let at = self.beneath(&outermost, expected);
-                self.case(context, rest.clone(), falses, at)
-            })?;
+            let false_case = match falses.is_empty() && split.leaves_out(false) {
+                true => None,
+                false => Some(split.arm(context, false, |context, expected| {
+                    let at = self.beneath(&outermost, expected);
+                    self.case(context, rest.clone(), falses, at)
+                })?),
+            };
             self.seen[column.seen] = Seen::Leaf("true".to_string());
-            let true_case = split.arm(context, true, |context, expected| {
-                let at = self.beneath(&outermost, expected);
-                self.case(context, rest, trues, at)
-            })?;
+            let true_case = match trues.is_empty() && split.leaves_out(true) {
+                true => None,
+                false => Some(split.arm(context, true, |context, expected| {
+                    let at = self.beneath(&outermost, expected);
+                    self.case(context, rest, trues, at)
+                })?),
+            };
             self.seen[column.seen] = Seen::Any;
             let (rebuilt, type_) = split.rebuild(false_case, true_case);
 
@@ -2597,6 +2583,7 @@ impl<'m> Compiler<'m> {
         let mode = at.mode();
 
         context.awaiting(|context| {
+            let scrutinee = scrutinee.uncovered(zeros.is_empty() || unreached);
             let split = Rc::new(NatSplit::resolve(context, scrutinee, &goal, &mode)?);
             let outermost = self.outermost(&at, split.result_type(), || {
                 stated
@@ -2606,10 +2593,13 @@ impl<'m> Compiler<'m> {
             });
 
             self.seen[column.seen] = Seen::Leaf("0".to_string());
-            let zero = split.zero(context, |context, expected| {
-                let at = self.beneath(&outermost, expected);
-                self.case(context, rest.clone(), zeros, at)
-            })?;
+            let zero = match zeros.is_empty() && split.leaves_out(Front::Empty) {
+                true => None,
+                false => Some(split.zero(context, |context, expected| {
+                    let at = self.beneath(&outermost, expected);
+                    self.case(context, rest.clone(), zeros, at)
+                })?),
+            };
 
             let places = self.parts(1);
             let (binders, mut columns, group) = self.case_parts(context, successors, &places);
@@ -2619,10 +2609,13 @@ impl<'m> Compiler<'m> {
                 true => Seen::Leaf("1".to_string()),
                 false => Seen::Successor(places[0]),
             };
-            let successor = split.successor(context, &predecessor, |context, expected| {
-                let at = self.beneath(&outermost, expected);
-                self.case(context, columns, group, at)
-            })?;
+            let successor = match unreached && split.leaves_out(Front::Cons) {
+                true => None,
+                false => Some(split.successor(context, &predecessor, |context, expected| {
+                    let at = self.beneath(&outermost, expected);
+                    self.case(context, columns, group, at)
+                })?),
+            };
             self.seen[column.seen] = Seen::Any;
             let (rebuilt, type_) = split.rebuild(zero, &predecessor, successor);
 
@@ -2711,6 +2704,7 @@ impl<'m> Compiler<'m> {
         let mode = at.mode();
 
         context.awaiting(|context| {
+            let scrutinee = scrutinee.uncovered(empties.is_empty() || conses.is_empty());
             let split = Rc::new(SequenceSplit::resolve(
                 context, sequence, scrutinee, &goal, &mode,
             )?);
@@ -2722,20 +2716,27 @@ impl<'m> Compiler<'m> {
             });
 
             self.seen[column.seen] = Seen::Empty(sequence);
-            let empty = split.empty(context, |context, expected| {
-                let at = self.beneath(&outermost, expected);
-                self.case(context, rest.clone(), empties, at)
-            })?;
+            let empty = match empties.is_empty() && split.leaves_out(Front::Empty) {
+                true => None,
+                false => Some(split.empty(context, |context, expected| {
+                    let at = self.beneath(&outermost, expected);
+                    self.case(context, rest.clone(), empties, at)
+                })?),
+            };
 
+            let left_out = conses.is_empty() && split.leaves_out(Front::Cons);
             let places = self.parts(2);
             let (binders, mut columns, group) = self.case_parts(context, conses, &places);
             columns.extend(rest);
             let binders = [binders[0], binders[1]];
             self.seen[column.seen] = Seen::Cons(sequence, places[0], places[1]);
-            let cons = split.cons(context, &binders, |context, expected| {
-                let at = self.beneath(&outermost, expected);
-                self.case(context, columns, group, at)
-            })?;
+            let cons = match left_out {
+                true => None,
+                false => Some(split.cons(context, &binders, |context, expected| {
+                    let at = self.beneath(&outermost, expected);
+                    self.case(context, columns, group, at)
+                })?),
+            };
             self.seen[column.seen] = Seen::Any;
             let (rebuilt, type_) = split.rebuild(empty, &binders, cons);
 
@@ -3044,7 +3045,8 @@ impl<'m> Compiler<'m> {
                         let mode = Mode::Check(self.mode.at(expected));
                         elaborate(context, &leaf, mode).map(|(body, _)| body)
                     })?;
-                    let (body, _) = split.rebuild(Term::free_var(&failed), taken.clone());
+                    let failure = Term::free_var(&failed);
+                    let (body, _) = split.rebuild(Some(failure), Some(taken.clone()));
 
                     Ok(Walked {
                         binders,
@@ -3398,7 +3400,7 @@ impl<'m> Compiler<'m> {
             .is_empty()
             .then(|| K::missing(context, &scrutinee, |key| groups.contains_key(key)));
 
-        let scrutinee = K::viewed(context, scrutinee);
+        let scrutinee = K::viewed(context, scrutinee).uncovered(others.is_empty());
         let goal = Lowered::hole(context.mint_metavar());
         let mode = at.mode();
 
@@ -3439,10 +3441,13 @@ impl<'m> Compiler<'m> {
                     place,
                 })
                 .collect::<Vec<_>>();
-            let default = split.default(context, &keys, &passed, |context, expected| {
-                let at = self.beneath(&outermost, expected);
-                self.case(context, rest, others, at)
-            })?;
+            let default = match others.is_empty() && split.taken(&keys).is_some() {
+                true => None,
+                false => Some(split.default(context, &keys, &passed, |context, expected| {
+                    let at = self.beneath(&outermost, expected);
+                    self.case(context, rest, others, at)
+                })?),
+            };
             self.seen[column.seen] = Seen::Any;
             let (rebuilt, type_) = split.rebuild(keys, default);
 

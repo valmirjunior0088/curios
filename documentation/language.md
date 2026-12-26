@@ -459,7 +459,7 @@ A structure pattern writes its fields by label, as its literal does, and may lea
 
 Parentheses group a pattern without changing it: `((x, y))` is `(x, y)`.
 
-A constructor pattern `tag(p, …)` holds its value to that one case, as a match's lone arm does: its payloads bind, an index the case solves refines what follows, and a value whose type has another case the facts in scope do not rule out is refused as a match missing that arm is, naming the case. It is written where a match of one arm would be:
+A constructor pattern `tag(p, …)` holds its value to that one case, as a match's lone arm does: its payloads bind, an index the case solves refines what follows, and a value whose type has another case, which neither the facts in scope nor the value itself rules out, is refused as a match missing that arm is, naming the case. It is written where a match of one arm would be:
 
 ```crs
 use /std/{Eq}
@@ -608,7 +608,7 @@ Embeddings never chain: an action of `Io` sequences in a `Sched` region only whe
 
 A `match` has a scrutinee, an arm `| pattern => body` for each case — or for several, written as [alternatives](#alternatives) — and a closing `end`. Its result is the type expected where it stands, and a match writes no result type of its own. Why: [An arm is checked in a context specialized by index inversion](design/theory/an-arm-is-checked-in-a-context-specialized-by-index-inversion.md).
 
-An arm may be left out where its constructor's indices cannot meet the scrutinee's: a match over a `Stack(T)(n + 1)` needs no `empty()` arm, and one over a type with no constructors, `match contradiction end`, writes no arm at all. An arm may also be left out where the facts in scope rule its case out, as they would prove a bound ([Bounds from the facts in scope](#bounds-from-the-facts-in-scope)): over `r: List/Sized(Nat, 3)`, `match r.list | [a, b, c] => a + b + c end` needs no arm for a list of any other length, and under `Holds(n < 3)`, `match n | 0 => … | 1 => … | 2 => … end` needs none for the naturals past `2`. So may the arm of a truth value the match is already not at: in the `false` arm of `match 1 < n`, a second `match 1 < n` needs no `true` arm, and is its `false` arm. A match left with one arm whose body reads nothing its case states decides nothing, as that one does, which `unused-case` reports ([`curios check`](usage.md#check)). Where the facts in scope contradict each other elsewhere, `prove(@False)` is the contradiction to match on.
+An arm may be left out where its constructor's indices cannot meet the scrutinee's: a match over a `Stack(T)(n + 1)` needs no `empty()` arm, and one over a type with no constructors, `match contradiction end`, writes no arm at all. An arm may also be left out where the facts in scope rule its case out, as they would prove a bound ([Bounds from the facts in scope](#bounds-from-the-facts-in-scope)): over `r: List/Sized(Nat, 3)`, `match r.list | [a, b, c] => a + b + c end` needs no arm for a list of any other length, and under `Holds(n < 3)`, `match n | 0 => … | 1 => … | 2 => … end` needs none for the naturals past `2`. So may every arm but one where the value is already known to be at that one's case: by a match around it on the same term, by how the value is written, or by what it computes to: `match 1 < 2 | true => … end` is whole, and so is `let some(y) = wrap(n);` where `wrap(n)` comes to `some(n)`. What the value holds is to be a name, a literal other than a list with elements, or a constructor with no payload, which the arm's names stand for. Over `some(half(n))` every arm is written, or `let y = half(n);` stands in place of the match, since the match is what computes `half(n)` once. In the `false` arm of `match 1 < n`, a second `match 1 < n` needs no `true` arm, and is its `false` arm; in the `some(x)` arm of `match o`, `let some(y) = o;` names the `x` again; and after `let o = some(n);` it names the `n`. A match left with one arm whose body reads nothing its case states decides nothing, as the second `match 1 < n` does, which `unused-case` reports ([`curios check`](usage.md#check)). Where the facts in scope contradict each other elsewhere, `prove(@False)` is the contradiction to match on.
 
 ### Inductive patterns
 
@@ -815,7 +815,7 @@ Arms have no priority: the order they are written in never changes what a match 
 
 - two arms that match one value, neither a case of the other: `(true, _)` and `(_, true)` meet at `(true, true)`;
 - an arm no value reaches: one written after an arm it is a case of, and a final `_` after arms that cover every case already;
-- a value no arm matches, which the facts in scope do not rule out: `(some(_), none())`, beneath it the facts read where it stands.
+- a value no arm matches, which neither the facts in scope nor the matched value itself rules out: `(some(_), none())`, beneath it the facts read where it stands.
 
 Why: [Patterns are compiled where their types are known](design/surface/patterns-are-compiled-where-their-types-are-known.md).
 
@@ -863,7 +863,7 @@ pub let size(value: Option(Nat)) -> Nat =>
 
 Where a guard fails, the value goes on to the arms after it, in the order they are written, and a value only guarded arms reach is a value no arm matches, unless the facts in scope, a lone condition's failure among them, rule it out. Guards never order patterns: two arms whose patterns meet are held to the rules of [Binders beside patterns](#binders-beside-patterns) as they would be with no guard.
 
-`let pattern = term` is one form in a guard and in a body. A body's pattern matches every value: a case its value's type has beside it is one the facts in scope rule out ([Irrefutable binder patterns](#irrefutable-binder-patterns)). A guard's can fail: one that matches every value of its type, a name, fields of names, or the one constructor the type or its indices allow, is refused as an `irrefutable pattern`, a binding with no case to test being a `let` of the arm's body. The type alone is asked there, so `let some(x) = o` is a guard even where the facts in scope say that `o` is a `some`. A `=` binds only after `let`: a guard's term that one follows, `| x, n = m =>`, is refused at the `=`, a comparison being written `==`. A guard takes no [alternatives](#alternatives); the value they would test is written as the head. A guard's term is an operand, so a lambda or a function type stands in one in parentheses, and a `let` chain in none: what it would name is bound in the arm's body. A guard holds no `!`: it decides which arm is taken, so an action it would test is bound inside an arm, `| p => let held = action!; match | held => … | _ => … end`, and one written in a guard is refused as `action in a guard`.
+`let pattern = term` is one form in a guard and in a body. A body's pattern matches every value: a case its value's type has beside it is one the facts in scope or the value itself rules out ([Irrefutable binder patterns](#irrefutable-binder-patterns)). A guard's can fail: one that matches every value of its type, a name, fields of names, or the one constructor the type or its indices allow, is refused as an `irrefutable pattern`, a binding with no case to test being a `let` of the arm's body. The type alone is asked there, so `let some(x) = o` is a guard even where the facts in scope say that `o` is a `some`. A `=` binds only after `let`: a guard's term that one follows, `| x, n = m =>`, is refused at the `=`, a comparison being written `==`. A guard takes no [alternatives](#alternatives); the value they would test is written as the head. A guard's term is an operand, so a lambda or a function type stands in one in parentheses, and a `let` chain in none: what it would name is bound in the arm's body. A guard holds no `!`: it decides which arm is taken, so an action it would test is bound inside an arm, `| p => let held = action!; match | held => … | _ => … end`, and one written in a guard is refused as `action in a guard`.
 
 `&&` is no chain of guards: `a && b` evaluates both, and `| a, b =>` evaluates `b` only where `a` holds. Why: [An arm is taken by its patterns, then its guards](design/surface/an-arm-is-taken-by-its-patterns-then-its-guards.md).
 
@@ -1630,7 +1630,7 @@ pub let moved(F: (Str) -> Type, a: Str, b: Str, h: Holds(a == b), x: F(a)) -> F(
     Eq/subst(F, prove(@Eq()(a, b)), x);
 ```
 
-A bound the facts do not imply is refused, the report naming the facts it read and values under which they hold and the bound fails, and so is a case of a match they do not rule out.
+A bound the facts do not imply is refused, the report naming the facts it read and values under which they hold and the bound fails, and so is a case of a match that neither they nor the matched value itself rules out.
 
 ## Quick reference
 

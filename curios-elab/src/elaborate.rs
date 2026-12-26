@@ -29,8 +29,8 @@ mod intrinsic;
 use intrinsic::*;
 
 mod match_;
-pub use match_::open_payload;
 use match_::*;
+pub use match_::{called_parts, open_payload};
 
 mod matrix;
 pub use matrix::waits_for_its_goal;

@@ -281,13 +281,15 @@ fn truth(value: bool) -> Term {
     Term::intrinsic(Intrinsic::Bool(value))
 }
 
-// A match that states its goal is one elaboration built: an arm its scrutinee never takes is left as it stands, and one it takes, or may take, is refused. The arm refused is a truth value where a `Nat` is due. A scrutinee whose parts are known leaves of the match the arm it takes, and the other is not refused for that.
+// A match that states its goal is one elaboration built: an arm its scrutinee never takes is left as it stands, and one it takes, or may take, is refused. The arm refused is a truth value where a `Nat` is due. A scrutinee whose case is known leaves of the match the arm it takes, and the other is not refused for that. A payload that is an expression leaves the match standing, its dead arm as it was built.
 #[test]
 fn an_arm_of_a_built_match_is_left_where_its_scrutinee_is_another_case() {
     let mut context = context();
     register_opt(&mut context);
-    let [flag, bound, atom, tail] = ["b", "n", "a", "t"].map(|name| context.fresh(Some(name)));
+    let [flag, count, bound, atom, tail] =
+        ["b", "c", "n", "a", "t"].map(|name| context.fresh(Some(name)));
     context.assume(&flag, &Term::intrinsic(Intrinsic::BoolType));
+    context.assume(&count, &nat());
 
     let on_bool = |head: Term, goal: Term| Term::bool_match(head, goal, nat_lit(0), truth(true));
     let on_nat = |head| Term::nat_match(nat_lit(head), nat(), truth(true), &bound, nat_lit(1));
@@ -319,6 +321,16 @@ fn an_arm_of_a_built_match_is_left_where_its_scrutinee_is_another_case() {
         })
         .into()
     };
+    let past = Term::intrinsic(Intrinsic::nat_add(Term::free_var(&count), nat_lit(1)));
+    let standing = Term::induct_match(
+        nominal("Opt"),
+        Term::variant(nominal("Opt"), Vec::<Term>::new(), "some", [past]),
+        nat(),
+        [
+            ("none", Vec::<Free>::new(), truth(true)),
+            ("some", vec![bound], nat_lit(1)),
+        ],
+    );
     let mut elaborated = |term: &Term| {
         elaborate(
             &mut context,
@@ -332,9 +344,10 @@ fn an_arm_of_a_built_match_is_left_where_its_scrutinee_is_another_case() {
         on_opt("none", vec![]),
         on_list(vec![]),
     ] {
-        assert_eq!(elaborated(&never_taken).unwrap().0, never_taken);
+        assert_eq!(elaborated(&never_taken).unwrap().0, nat_lit(0));
     }
     assert_eq!(elaborated(&on_nat(3)).unwrap().0, nat_lit(1));
+    assert_eq!(elaborated(&standing).unwrap().0, standing);
     for taken in [
         on_bool(truth(true), nat()),
         on_bool(Term::free_var(&flag), nat()),

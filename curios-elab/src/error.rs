@@ -118,6 +118,8 @@ impl Parted {
 }
 
 /// Why an arm is never taken, as a report on an error raised in it says: [`Error::InDeadArm`]'s reason.
+///
+/// `called` is each part of the value the scrutinee is that a call computes, which a match without the arm would compute again: with none, the arm may be left out.
 #[derive(Clone, Debug)]
 pub enum DeadArm {
     /// The guard of `arm` is always `case`, a case other than the one that arm assumes.
@@ -125,12 +127,14 @@ pub enum DeadArm {
         arm: Whose,
         guard: Reported,
         case: Reported,
+        called: Vec<Reported>,
     },
     /// The scrutinee of `arm` is written as a value, `scrutinee`, which is never `asked`, the case that arm assumes.
     Written {
         arm: Whose,
         scrutinee: Reported,
         asked: Reported,
+        called: Vec<Reported>,
     },
     /// The arm's case is of type `case` and its scrutinee of type `scrutinee`, one family at indices that clash, so the arm may be left out.
     Indices { case: Reported, scrutinee: Reported },
@@ -146,38 +150,46 @@ pub enum Whose {
 }
 
 impl DeadArm {
-    /// The two terms the reason shows.
-    fn terms(&self) -> [&Reported; 2] {
-        match self {
+    /// The terms the reason shows.
+    fn terms(&self) -> impl Iterator<Item = &Reported> {
+        let (shown, called) = match self {
             Self::Guard {
                 arm: _,
                 guard,
                 case,
-            } => [guard, case],
+                called,
+            } => ([guard, case], called.as_slice()),
             Self::Written {
                 arm: _,
                 scrutinee,
                 asked,
-            } => [scrutinee, asked],
-            Self::Indices { case, scrutinee } => [case, scrutinee],
-        }
+                called,
+            } => ([scrutinee, asked], called.as_slice()),
+            Self::Indices { case, scrutinee } => ([case, scrutinee], Default::default()),
+        };
+
+        shown.into_iter().chain(called)
     }
 
     /// [`DeadArm::terms`], to be written over.
-    fn terms_mut(&mut self) -> [&mut Reported; 2] {
-        match self {
+    fn terms_mut(&mut self) -> impl Iterator<Item = &mut Reported> {
+        let (shown, called) = match self {
             Self::Guard {
                 arm: _,
                 guard,
                 case,
-            } => [guard, case],
+                called,
+            } => ([guard, case], called.as_mut_slice()),
             Self::Written {
                 arm: _,
                 scrutinee,
                 asked,
-            } => [scrutinee, asked],
-            Self::Indices { case, scrutinee } => [case, scrutinee],
-        }
+                called,
+            } => ([scrutinee, asked], called.as_mut_slice()),
+            Self::Indices { case, scrutinee } => ([case, scrutinee], Default::default()),
+        };
+
+        shown.into_iter().chain(called)
     }
 }
 

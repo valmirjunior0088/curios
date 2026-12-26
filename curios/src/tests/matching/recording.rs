@@ -606,7 +606,7 @@ fn a_dead_arm_over_a_value_tells_the_value_and_the_case_it_never_is() {
     for (body, note) in [
         (
             r#"match Option/some(1) | none() => "no" | some(x) => x end"#,
-            "its scrutinee is `Option/some(1)`, never `Option/none()`",
+            "its scrutinee is `Option/some(1)`, never `Option/none()`\n│  the arm may be left out",
         ),
         (
             r#"match Option/some(n) | none() => match n | 0 => "no" | _ => 0 end | some(x) => x end"#,
@@ -618,7 +618,7 @@ fn a_dead_arm_over_a_value_tells_the_value_and_the_case_it_never_is() {
         ),
         (
             r#"let x = 3; match x | 0 => "no" | _ => n end"#,
-            "its guard `x` is always `3`",
+            "its guard `x` is always `3`\n│  the arm may be left out",
         ),
     ] {
         let report = error(&fill!(

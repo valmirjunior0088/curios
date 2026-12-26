@@ -1098,25 +1098,31 @@ fn check(
     verdict
 }
 
-/// That `decision` is `case` where the context stands, as a program states it, and the proof of it that computes: `None` where it does not come to `case`.
-///
-/// **It is reduced and compared, and nothing is solved to make it so.** A check of the proof alone would solve a decision that comes to a hole, an implicit nobody gave, to the case asked about. The proof is checked past that, where nothing is left to decide.
-pub fn computed(
+/// That `bound`, a local of type `type_` that stands for `term`, is `value`, the equation as a program states it, and the proof of it that computes, both read beneath `bound`. `None` where the two do not convert.
+pub fn equal_to_value(
     context: &mut Context,
-    decision: &Term,
-    case: bool,
+    (bound, type_, term): (&Free, &Term, &Term),
+    value: &Term,
 ) -> Result<Option<(Term, Term)>, Error> {
-    let reduced = reduce_with(context, decision)?;
-    if !matches!(&*reduced, Subterm::Intrinsic(Intrinsic::Bool(value)) if *value == case) {
+    let equality = context.syntax().equality;
+    if !in_scope(context, &[equality.family, equality.refl]) {
         return Ok(None);
     }
-    let written = case_of(context, embed(decision), case);
-    let Some(stated) = stated(context, &written)? else {
-        return Ok(None);
-    };
-    let proof = check(context, &qed(context), &stated)?;
+    let called = |name| Lowered::apply(global(name), Vec::<Lowered>::new());
+    let written = Lowered::apply(
+        called(equality.family),
+        [Lowered::free_var(bound), embed(value)],
+    );
 
-    Ok(proof.ok().map(|proof| (stated, proof)))
+    context.with_frame(|context| {
+        context.define_computed(bound, type_, term);
+        let Some(stated) = stated(context, &written)? else {
+            return Ok(None);
+        };
+        let proof = check(context, &called(equality.refl), &stated)?;
+
+        Ok(proof.ok().map(|proof| (stated, proof)))
+    })
 }
 
 /// Whether a proof form may apply every name in `names` ([`Context::proof_may_apply`]): a proof form writes only names in scope, which is how a declaration of `/std` the vocabulary reads behaves as it would with no procedure.

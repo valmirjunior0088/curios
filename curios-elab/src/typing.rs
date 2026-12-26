@@ -14,8 +14,9 @@ use {
         waits_as_reference, waits_for_its_goal, written_intrinsic_former, zonk_solved_term_metas,
     },
     crate::{
-        Passed, SlotPositions, TupleLiteral, TypedUse, at_one_instance, declared_quality,
-        is_prop_under, key_spelling, method_type, sort_of, sort_of_in, tuple_literal,
+        Passed, Reported, SlotPositions, TupleLiteral, TypedUse, at_one_instance, called_parts,
+        declared_quality, is_prop_under, key_spelling, method_type, sort_of, sort_of_in,
+        tuple_literal,
     },
     curios_analysis::{
         Invert, RESOLVED_SPELLING_LAYERS, another_case, blocker, catch_all_tests,
@@ -2401,10 +2402,22 @@ pub fn enter_catch_all(
     Ok(())
 }
 
+/// What `head`, a scrutinee, comes to where the context stands. The one answer to which case a scrutinee computes to: what leaves the other cases' arms unwritten asks it, and so does the report of an arm that is never taken ([`refuted_guard`]).
+///
+/// It is read by value, where a part is what its name stands for. Where that leaves a part a call computes, the names are kept instead: after `let y = half(n);`, `some(y)` holds `y`, which is computed once, where it is bound.
+pub fn comes_to(context: &mut Context, head: &Term) -> Result<Term, Error> {
+    let spelled = context.by_value(head);
+    let value = reduce_with(context, &spelled)?;
+
+    match called_parts(context, &value).is_empty() {
+        true => Ok(value),
+        false => reduce_with(context, head),
+    }
+}
+
 /// Why the arm at `value` of a match on `head` is never taken, where its own guard says so: the guard is always a case other than `value`, and an error its body raises is reported as one in a dead arm — which is where a proof resting on the guard fails, since no equation is recorded under a spelling that mentions no local ([`records_case_equation`]). `None` where the guard is the arm's own case, or no literal or constructor at all — a guard its locals decide stays stuck. Asked where the arm's own equation answers nothing, once its frame has closed or on the frames beneath it: under it the guard is the arm's case, whatever it computes to.
 pub fn refuted_guard(context: &mut Context, head: &Term, value: &Term) -> Option<DeadArm> {
-    let spelled = context.by_value(head);
-    let case = reduce_with(context, &spelled).ok()?;
+    let case = comes_to(context, head).ok()?;
     another_case(context, &case, value, &[])
         .ok()?
         .then(|| never_asked(context, Whose::Own, head, case, value))
@@ -2412,16 +2425,22 @@ pub fn refuted_guard(context: &mut Context, head: &Term, value: &Term) -> Option
 
 /// Why no value takes `arm`, whose scrutinee `head` always comes to `case` and never to `asked`, the case it assumes. A scrutinee written as a value is no guard: what it comes to is what the reader wrote, so it is told once, beside the case it never is. It is asked of `head` as written, since a local that names a value is a guard that is always it.
 fn never_asked(context: &Context, arm: Whose, head: &Term, case: Term, asked: &Term) -> DeadArm {
+    let called = called_parts(context, &case)
+        .into_iter()
+        .map(Reported::from)
+        .collect();
     match written_as_a_case(context, head) {
         true => DeadArm::Written {
             arm,
             scrutinee: case.into(),
             asked: asked.clone().into(),
+            called,
         },
         false => DeadArm::Guard {
             arm,
             guard: head.clone().into(),
             case: case.into(),
+            called,
         },
     }
 }

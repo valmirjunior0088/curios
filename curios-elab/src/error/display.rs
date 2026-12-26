@@ -22,8 +22,8 @@ use {
         series,
     },
     curios_core::{
-        ArgumentSite, CallMatrix, CalleeId, Extent, Free, Global, HeadKey, Intrinsic, LawAsked,
-        Mention, Size, Subterm, Term, WitnessKey, WitnessRole,
+        ArgumentSite, CallMatrix, CalleeId, Extent, Free, Global, HeadKey, LawAsked, Mention, Size,
+        Subterm, Term, WitnessKey, WitnessRole,
     },
     curios_surface::{Anchors, Lowered, Spellable, Spelling, written_operator},
     std::{fmt, rc::Rc},
@@ -112,11 +112,16 @@ fn parted_line(
     ));
 }
 
-/// What a report on a dead arm adds, a fact each: that the arm is never taken and what says so — its own guard or scrutinee, that of an arm around it that its case contradicts, or its scrutinee's indices. Its indices and a guard of its own that is always the other truth value also say it may be left out, as the match without it is accepted.
+/// What a report on a dead arm adds, a fact each: that the arm is never taken and what says so — its own guard or scrutinee, that of an arm around it that its case contradicts, or its scrutinee's indices. What its own scrutinee or indices say also says what to write instead ([`without_the_arm`]).
 pub fn dead_arm_note(said: &mut Said, dead: &DeadArm, spelling: &Rc<Spelling>) {
     said.stating("this arm is never taken");
     match dead {
-        DeadArm::Guard { arm, guard, case } => {
+        DeadArm::Guard {
+            arm,
+            guard,
+            case,
+            called,
+        } => {
             said.stating(format_args!(
                 "{} guard {} is always {}",
                 match arm {
@@ -126,17 +131,13 @@ pub fn dead_arm_note(said: &mut Said, dead: &DeadArm, spelling: &Rc<Spelling>) {
                 Code(guard.spelled(spelling)),
                 Code(case.spelled(spelling)),
             ));
-            if matches!(
-                (arm, &**case.held()),
-                (Whose::Own, Subterm::Intrinsic(Intrinsic::Bool(_)))
-            ) {
-                said.stating("the arm may be left out");
-            }
+            without_the_arm(said, *arm, called, spelling);
         }
         DeadArm::Written {
             arm,
             scrutinee,
             asked,
+            called,
         } => {
             let (scrutinee, asked) = (
                 Code(scrutinee.spelled(spelling)),
@@ -150,6 +151,7 @@ pub fn dead_arm_note(said: &mut Said, dead: &DeadArm, spelling: &Rc<Spelling>) {
                     "in it the scrutinee {scrutinee} is never {asked}"
                 )),
             }
+            without_the_arm(said, *arm, called, spelling);
         }
         DeadArm::Indices { case, scrutinee } => {
             said.stating(format_args!(
@@ -158,6 +160,24 @@ pub fn dead_arm_note(said: &mut Said, dead: &DeadArm, spelling: &Rc<Spelling>) {
                 Code(scrutinee.spelled(spelling)),
             ));
             said.stating("the arm may be left out");
+        }
+    }
+}
+
+/// What may be written in place of an arm its own scrutinee says is never taken: the match without it, or, where the scrutinee holds what a call computes, `called`, a `let` of that and no match, since a match without the arm is refused there. Nothing of an arm that a scrutinee around it rules out, which its own match asks for.
+fn without_the_arm(said: &mut Said, arm: Whose, called: &[Reported], spelling: &Rc<Spelling>) {
+    match (arm, called) {
+        (Whose::Around, _) => {}
+        (Whose::Own, []) => said.stating("the arm may be left out"),
+        (Whose::Own, called) => {
+            let called = called
+                .iter()
+                .map(|part| Code(part.spelled(spelling)).to_string())
+                .collect::<Vec<_>>();
+            said.stating(format_args!(
+                "name {} with a `let` in place of the match",
+                series(&called, "and")
+            ));
         }
     }
 }

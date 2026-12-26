@@ -552,11 +552,13 @@ fn a_match_in_a_type_a_call_copies_is_given_back_as_it_was_built() {
         ("Nat", "0", "k + 1"),
         ("List(Nat)", "[]", "[k, ..r]"),
         ("Option(Nat)", "none()", "some(k)"),
+        ("Nat", "3", "_"),
+        ("Bool", "false", "true"),
     ] {
         let source = |shown: &str| {
             fill!(
                 r#"
-                use /std/{Io, Nat, List, Option}
+                use /std/{Io, Nat, Bool, List, Option}
                 let grow(x: ${type_}, @A: Type, a: A) -> match x | ${first} => (A) -> Nat | ${second} => List(A) end =>
                     match x | ${first} => (_) => 0 | ${second} => [a] end;
                 let shown(x: ${type_}, n: Nat) -> Nat =>

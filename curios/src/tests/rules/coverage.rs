@@ -1,6 +1,12 @@
 //! Coverage: an elimination enumerates its constructors, a clash is told from an index that may still meet, and a case the facts in scope refute is left unwritten.
 
-use {super::test_support::*, crate::test_support::*, curios_elab::Error};
+use {
+    super::test_support::*,
+    crate::test_support::*,
+    curios_common::fill,
+    curios_elab::Error,
+    curios_pipeline::{Judging, test_support::enter_core_text_with_prelude},
+};
 
 // Coverage. A missing arm leaves an elimination undefined at that constructor, which is a proof of the goal at an index nothing established. The control writes `none`'s arm.
 #[test]
@@ -673,89 +679,82 @@ fn a_row_whose_condition_holds_already_leaves_nothing_to_take() {
     });
 }
 
-// A scrutinee that computes needs no guard around it: a comparison of literals, one over a `let` of a literal, and one whose variable the arm around it solved. None of them names a local where a checker reads it, so no arm's equation is about it. The refusals write the arm of the case it never is, and are told the one that is missing.
+// What a scrutinee computes to is known as well, whatever it is of: a comparison of literals, one over a `let` of a literal, one whose variable the arm around it solved and one an arm around it says of a call, a recursion that runs, a number, a literal, a constructor with a payload or with none, and a row's condition. The name an arm gives a part is the part. The refusals write the arm of a case the value is not at, and one has the value hold what a call computes, whose arms are all written.
 #[test]
-fn a_scrutinee_that_computes_needs_the_arm_it_takes_alone() {
+fn an_arm_a_value_computes_past_is_left_unwritten() {
     let program = control(
         r#"
-        use /std/{Nat, print}
+        use /std/{Nat, Bool, Option, Eq, print}
+
+        let wrap(n: Nat) -> Option(Nat) => Option/some(n);
+
+        let nothing(_: Nat) -> Option(Nat) => Option/none();
+
+        let six(_: Nat) -> Nat => 6;
+
+        let even(n: Nat) -> Bool => match n | 0 => true | 1 => false | p + 2 => even(p) end;
+
+        let check(n: Nat) -> Bool => match n | 0 => false | k + 1 => k < 9 end;
 
         let refuted(n: Nat) -> Nat => match 2 <= 1 | false => n end;
-
-        let holds(n: Nat) -> Nat => match 1 < 2 | true => n end;
 
         let named(n: Nat) -> Nat => let x = 3; match x < 5 | true => n end;
 
         let solved(n: Nat) -> Nat => match n | 0 => match n < 5 | true => 1 end | _ => 2 end;
 
-        print(Nat/to_str(refuted(1) + holds(10) + named(100) + solved(0) * 1000))
+        let around(n: Nat) -> Nat =>
+            match check(n)
+            | true => match n | 0 => 0 | k + 1 => match k < 9 | true => k end end
+            | false => 0
+            end;
+
+        let run(n: Nat) -> Nat => match even(4) | true => n end;
+
+        let number(n: Nat) -> Nat => match 1 + 1 | k + 1 => n + k end;
+
+        let literal(n: Nat) -> Nat => match six(n) | 6 => n end;
+
+        let called(n: Nat) -> Nat => match wrap(n) | some(y) => let _: Eq()(y, n) = Eq/refl(); y end;
+
+        let empty(n: Nat) -> Nat => match nothing(n) | none() => n end;
+
+        let guarded(n: Nat) -> Nat => match n | m, 1 < 2 => m end;
+
+        print(Nat/to_str(
+            refuted(1) + named(10) + solved(0) + around(3) + run(100) + number(1000)
+                + literal(10000) + called(100000) + empty(1000000) + guarded(10000000)
+        ))
         "#,
-        b"1111",
+        b"11111115",
     );
 
-    for (at, written, wrong, missing) in [
-        ("/refuted", "2 <= 1 | false", "2 <= 1 | true", "false"),
-        ("/holds", "1 < 2 | true", "1 < 2 | false", "true"),
-        ("/named", "x < 5 | true", "x < 5 | false", "true"),
-        ("/solved", "n < 5 | true", "n < 5 | false", "true"),
+    for (at, written, wrong) in [
+        ("/refuted", "2 <= 1 | false", "2 <= 1 | true"),
+        ("/named", "x < 5 | true", "x < 5 | false"),
+        ("/solved", "n < 5 | true", "n < 5 | false"),
+        ("/around", "k < 9 | true", "k < 9 | false"),
+        ("/run", "even(4) | true", "even(5) | true"),
+        ("/number", "| k + 1 => n + k", "| 0 => n"),
+        ("/literal", "| 6 => n", "| 5 => n"),
+        (
+            "/called",
+            "some(y) => let _: Eq()(y, n) = Eq/refl(); y",
+            "none() => n",
+        ),
+        ("/called", "match wrap(n)", "match wrap(six(n))"),
+        ("/empty", "| none() => n", "| some(y) => y"),
     ] {
         program
             .refused(&[(written, wrong)])
             .by_elaborator_in(at, |error| {
-                matches!(error, Error::MatrixUncovered { value, indexed: false, .. }
-                    if value == missing)
+                matches!(error, Error::MatrixUncovered { indexed: false, .. })
             });
     }
-}
-
-// Wherever the known case stands among what a match reads: ahead of another column, after one, and as the condition of a row, one that a binder of its own puts under several cases of the rows before it among them, asked at each. The refusals ask each what the guard around it leaves open.
-#[test]
-fn a_known_case_is_left_unwritten_beside_other_columns() {
-    let program = control(
-        r#"
-        use /std/{Nat, print}
-
-        let ahead(n: Nat, m: Nat) -> Nat =>
-            match 1 < n
-            | true => match (1 < n, m) | (true, 0) => 1 | (true, k + 1) => k end
-            | false => 0
-            end;
-
-        let after(n: Nat, m: Nat) -> Nat =>
-            match 1 < n
-            | true => match (m, 1 < n) | (0, true) => 1 | (k, true) => k end
-            | false => 0
-            end;
-
-        let several(n: Nat, m: Nat, j: Nat) -> Nat =>
-            match 1 < n
-            | true => match (m, j) | (0, 0) => 1 | (k, _), 1 < n => k end
-            | false => 0
-            end;
-
-        let plain(n: Nat) -> Nat => match n | m, 1 < 2 => m end;
-
-        print(Nat/to_str(ahead(2, 5) + after(2, 7) + several(2, 5, 0) + several(2, 0, 3) + plain(9)))
-        "#,
-        b"25",
-    );
-
-    for (at, edit) in [
-        ("/ahead", ("(1 < n, m)", "(2 < n, m)")),
-        ("/after", ("(m, 1 < n)", "(m, 2 < n)")),
-    ] {
-        program.refused(&[edit]).by_elaborator_in(at, |error| {
-            matches!(error, Error::MatrixUncovered { indexed: false, .. })
+    program
+        .refused(&[("m, 1 < 2 => m", "m, 1 < m => m")])
+        .by_elaborator_in("/guarded", |error| {
+            matches!(error, Error::MatrixGuarded { .. })
         });
-    }
-    for (at, edit) in [
-        ("/several", ("(k, _), 1 < n", "(k, _), 2 < n")),
-        ("/plain", ("m, 1 < 2 => m", "m, 1 < m => m")),
-    ] {
-        program
-            .refused(&[edit])
-            .by_elaborator_in(at, |error| matches!(error, Error::MatrixGuarded { .. }));
-    }
 }
 
 // What is known of a scrutinee is what it computes to, and never what could be chosen for it: one that comes to an implicit nobody gave is at no case, so an arm left out chooses nothing, and an implicit the scrutinee holds without coming to it is still asked for. The control gives both.
@@ -798,6 +797,318 @@ fn an_arm_left_out_chooses_no_implicit() {
     ] {
         program.refused(&[edit]).by_elaborator_in(at, |error| {
             matches!(error, Error::UninferredImplicit { .. })
+        });
+    }
+}
+
+// A computed case is a claim the program carries, which the certifier types by its own reduction with no rule for a match that is gone: the elaborator's own term is taken, and the same term claiming `1 < 2` to be `false` is refused by the certifier alone.
+#[test]
+fn a_computed_case_taken_wrongly_is_refused_by_the_certifier() {
+    let written = core_elab(
+        r#"
+        use /std/{Nat, print}
+        let holds(n: Nat) -> Nat => match 1 < 2 | true => n end;
+        print(Nat/to_str(holds(1)))
+        "#,
+    );
+    let forged = written.replace("true", "false");
+    let certified = |text: &str| {
+        enter_core_text_with_prelude(&Judging::default(), text)
+            .map(|_| ())
+            .map_err(|error| error.to_string())
+    };
+
+    assert_ne!(
+        written, forged,
+        "the term claims what `1 < 2` is:\n{written}"
+    );
+    assert_eq!(certified(&written), Ok(()), "{written}");
+    let refusal = certified(&forged).expect_err("`1 < 2` is not `false`");
+    assert!(refusal.starts_with("certifier refusal"), "{refusal}");
+}
+
+// Where the value holds what a call computes the match stands, and the report of the arm left out does not ask for one it says is never taken: it names the call to bind in place of the match. The controls bind it.
+#[test]
+fn a_missing_arm_over_what_a_call_computes_names_the_let_that_stands_for_the_match() {
+    let source = |body: &str| {
+        fill!(
+            r#"
+            use /std/{Nat, Option, print}
+            let half(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => k end;
+            let taken(n: Nat) -> Nat => ${body};
+            print(Nat/to_str(taken(3)))
+            "#,
+            body
+        )
+    };
+
+    for body in [
+        "match Option/some(half(n)) | some(y) => y end",
+        "let o = Option/some(half(n)); match o | some(y) => y end",
+    ] {
+        let report = error(&source(body));
+        assert!(
+            report.contains("missing arm")
+                && report.contains("name `half(n)` with a `let` in place of the match")
+                && !report.contains("may be left out"),
+            "{body}:\n{report}"
+        );
+    }
+    for body in [
+        "let y = half(n); y",
+        "let y = half(n); match Option/some(y) | some(z) => z end",
+    ] {
+        assert_eq!(run(&source(body)), b"2", "{body}");
+    }
+}
+
+// Wherever the known case stands among what a match reads: ahead of another column, after one, and as the condition of a row, one that a binder of its own puts under several cases of the rows before it among them, asked at each. The refusals ask each what the guard around it leaves open.
+#[test]
+fn a_known_case_is_left_unwritten_beside_other_columns() {
+    let program = control(
+        r#"
+        use /std/{Nat, print}
+
+        let ahead(n: Nat, m: Nat) -> Nat =>
+            match 1 < n
+            | true => match (1 < n, m) | (true, 0) => 1 | (true, k + 1) => k end
+            | false => 0
+            end;
+
+        let after(n: Nat, m: Nat) -> Nat =>
+            match 1 < n
+            | true => match (m, 1 < n) | (0, true) => 1 | (k, true) => k end
+            | false => 0
+            end;
+
+        let several(n: Nat, m: Nat, j: Nat) -> Nat =>
+            match 1 < n
+            | true => match (m, j) | (0, 0) => 1 | (k, _), 1 < n => k end
+            | false => 0
+            end;
+
+        print(Nat/to_str(ahead(2, 5) + after(2, 7) + several(2, 5, 0) + several(2, 0, 3)))
+        "#,
+        b"16",
+    );
+
+    for (at, edit) in [
+        ("/ahead", ("(1 < n, m)", "(2 < n, m)")),
+        ("/after", ("(m, 1 < n)", "(m, 2 < n)")),
+    ] {
+        program.refused(&[edit]).by_elaborator_in(at, |error| {
+            matches!(error, Error::MatrixUncovered { indexed: false, .. })
+        });
+    }
+    program
+        .refused(&[("(k, _), 1 < n", "(k, _), 2 < n")])
+        .by_elaborator_in("/several", |error| {
+            matches!(error, Error::MatrixGuarded { .. })
+        });
+}
+
+// A value a match around it is on, or one that is written out, is at one case, so the others may be left unwritten, whatever it is of: a constructor with a payload or with none, a number, `0`, a literal, a list's two cases, a string of bytes, a call by a name, by an operator and of a function a field holds, a field, a local under another name, one a proof solved, a value inside another. The name an arm gives a part is the part. Each refusal leaves out the case the value is at.
+#[test]
+fn an_arm_a_value_is_known_not_at_is_left_unwritten() {
+    let program = control(
+        r#"
+        use /std/{Nat, Byte, Bytes, List, Option, Eq, print}
+
+        induct Three: Type | red() | green() | blue(n: Nat) end
+
+        struct Reader: Type { read: (Nat) -> Option(Nat) }
+
+        let payload(o: Option(Nat)) -> Nat =>
+            match o | some(x) => match o | some(y) => let _: Eq()(x, y) = Eq/refl(); y end | none() => 0 end;
+
+        let nothing(o: Option(Nat)) -> Nat =>
+            match o | some(x) => x | none() => match o | none() => 1 end end;
+
+        let one_of_three(t: Three) -> Nat =>
+            match t | green() => match t | green() => 7 end | _ => 0 end;
+
+        let successor(n: Nat) -> Nat =>
+            match n | 0 => 0 | k + 1 => match n | j + 1 => let _: Eq()(j, k) = Eq/refl(); j end end;
+
+        let zero(n: Nat) -> Nat => match n | 0 => match n | 0 => 1 end | k + 1 => k end;
+
+        let literal(n: Nat) -> Nat => match n | 3 => match n | 3 => 10 end | _ => 0 end;
+
+        let element(xs: List(Nat)) -> Nat =>
+            match xs | [] => 0 | [x, ..r] => match xs | [y, ..s] => let _: Eq()(r, s) = Eq/refl(); y end end;
+
+        let empty(xs: List(Nat)) -> Nat => match xs | [] => match xs | [] => 1 end | [x, .._] => x end;
+
+        let byte(b: Bytes) -> Nat =>
+            match b | 0x[] => 0 | 0x[_, .._] => match b | 0x[y, .._] => Byte/to_nat(y) end end;
+
+        let call(g: (Nat) -> Option(Nat)) -> Nat =>
+            match g(1) | some(_) => let some(y) = g(1); y | none() => 0 end;
+
+        let operator(x: Nat, y: Nat) -> Nat =>
+            match x + y | 0 => 0 | u + 1 => match x + y | w + 1 => let _: Eq()(w, u) = Eq/refl(); w end end;
+
+        let held(r: Reader) -> Nat =>
+            match r.read(1) | some(_) => let some(y) = r.read(1); y | none() => 0 end;
+
+        let field(p: {Option(Nat), Nat}) -> Nat =>
+            match p.0 | some(_) => let some(y) = p.0; y | none() => 0 end;
+
+        let named(o: Option(Nat)) -> Nat =>
+            match o | some(_) => let q = o; let some(y) = q; y | none() => 0 end;
+
+        let solved(o: Option(Nat), e: Eq()(Option/some(3), o)) -> Nat =>
+            let refl() = e;
+            let some(y) = o;
+            y;
+
+        let inside(o: Option(Option(Nat))) -> Nat =>
+            match o | some(some(_)) => let some(some(y)) = o; y | _ => 0 end;
+
+        let written(n: Nat) -> Nat => match Option/some(n) | some(y) => y end;
+
+        let bound(n: Nat) -> Nat => let o = Option/some(n); let some(y) = o; y;
+
+        let alone(n: Nat) -> Nat => match [n] | [x, .._] => x end;
+
+        let of_nothing(o: Option(Option(Nat)), e: Eq()(Option/some(Option/none()), o)) -> Nat =>
+            let refl() = e;
+            let some(p) = o;
+            match p | none() => 1 end;
+
+        let some(n) = Option/some(4);
+        print(Nat/to_str(
+            payload(Option/some(n)) + nothing(Option/none()) + one_of_three(Three/green())
+                + successor(3) + zero(0) + literal(3) + element([5]) + empty([]) + byte(0x[0x06])
+                + call((i) => Option/some(i)) + field((Option/some(8), 0)) + named(Option/some(9))
+                + solved(Option/some(3), Eq/refl()) + inside(Option/some(Option/some(2)))
+                + written(20) + bound(30) + operator(2, 3) + alone(40)
+                + of_nothing(Option/some(Option/none()), Eq/refl())
+                + held(Reader { read = (i) => Option/some(i + 1) })
+        ))
+        "#,
+        b"157",
+    );
+
+    for (at, written, wrong) in [
+        (
+            "/payload",
+            "match o | some(y) => let _: Eq()(x, y) = Eq/refl(); y end",
+            "match o | none() => 1 end",
+        ),
+        (
+            "/nothing",
+            "match o | none() => 1 end",
+            "match o | some(y) => y end",
+        ),
+        (
+            "/one_of_three",
+            "match t | green() => 7 end",
+            "match t | red() => 7 end",
+        ),
+        (
+            "/successor",
+            "match n | j + 1 => let _: Eq()(j, k) = Eq/refl(); j end",
+            "match n | 0 => 1 end",
+        ),
+        ("/zero", "match n | 0 => 1 end", "match n | j + 1 => j end"),
+        ("/literal", "match n | 3 => 10 end", "match n | 4 => 10 end"),
+        (
+            "/element",
+            "match xs | [y, ..s] => let _: Eq()(r, s) = Eq/refl(); y end",
+            "match xs | [] => 1 end",
+        ),
+        (
+            "/empty",
+            "match xs | [] => 1 end",
+            "match xs | [y, .._] => y end",
+        ),
+        (
+            "/byte",
+            "match b | 0x[y, .._] => Byte/to_nat(y) end",
+            "match b | 0x[] => 1 end",
+        ),
+        ("/call", "let some(y) = g(1); y", "let some(y) = g(2); y"),
+        (
+            "/operator",
+            "match x + y | w + 1 => let _: Eq()(w, u) = Eq/refl(); w end",
+            "match x + y | 0 => 1 end",
+        ),
+        (
+            "/held",
+            "let some(y) = r.read(1); y",
+            "let some(y) = r.read(2); y",
+        ),
+        ("/field", "let some(y) = p.0; y", "let none() = p.0; 1"),
+        ("/named", "let some(y) = q; y", "let none() = q; 1"),
+        (
+            "/solved",
+            "            let refl() = e;\n            let some(y) = o;",
+            "            let some(y) = o;",
+        ),
+        (
+            "/inside",
+            "let some(some(y)) = o; y",
+            "let some(none()) = o; 1",
+        ),
+        (
+            "/written",
+            "match Option/some(n) | some(y) => y end",
+            "match Option/some(n) | none() => 1 end",
+        ),
+        (
+            "/bound",
+            "let o = Option/some(n); let some(y) = o; y",
+            "let o = Option/some(n); let none() = o; 1",
+        ),
+        (
+            "/alone",
+            "match [n] | [x, .._] => x end",
+            "match [n] | [] => 1 end",
+        ),
+        (
+            "/of_nothing",
+            "match p | none() => 1 end",
+            "match p | some(k) => k end",
+        ),
+    ] {
+        program
+            .refused(&[(written, wrong)])
+            .by_elaborator_in(at, |error| {
+                matches!(error, Error::MatrixUncovered { indexed: false, .. })
+            });
+    }
+}
+
+// What a catch-all leaves is which cases a value is not at, and is read by no match: the arm of the case left out before it is still to be written. So is one a fact in scope rules out by an equation alone. The controls write it.
+#[test]
+fn a_case_a_catch_all_or_an_equation_leaves_out_is_still_written() {
+    let program = control(
+        r#"
+        use /std/{Nat, Option, Eq, print}
+
+        induct Three: Type | red() | green() | blue(n: Nat) end
+
+        let past(t: Three) -> Nat =>
+            match t | red() => 0 | _ => match t | red() => 9 | green() => 1 | blue(n) => n end end;
+
+        let fact(o: Option(Nat), _: Eq()(o, Option/some(3))) -> Nat =>
+            match o | some(y) => y | none() => 9 end;
+
+        print(Nat/to_str(past(Three/blue(4)) + fact(Option/some(3), Eq/refl())))
+        "#,
+        b"7",
+    );
+
+    for (at, edit) in [
+        ("/past", (" red() => 9 |", "")),
+        (
+            "/fact",
+            ("| some(y) => y | none() => 9 end", "| some(y) => y end"),
+        ),
+    ] {
+        program.refused(&[edit]).by_elaborator_in(at, |error| {
+            matches!(error, Error::MatrixUncovered { indexed: false, .. })
         });
     }
 }

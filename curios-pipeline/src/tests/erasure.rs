@@ -325,6 +325,24 @@ fn a_scrutinee_that_computes_is_computed_once_whatever_its_arms_read() {
     }
 }
 
+/// Whether a call runs is told from the match and not from which of its arms are written: a scrutinee that comes to one case is computed once with the other's arm and once without it, whatever the call does on its way and however often the arm names its part.
+#[test]
+fn an_arm_left_out_changes_no_call() {
+    let number = "let f(n: Nat) -> Nat => n + 1;";
+    let answered = "let spin(n: Nat) -> Nat => spin(n);
+        let f(n: Nat) -> /std/Bool => let _ = spin(n); true;";
+
+    for (declared, body, other) in [
+        (number, "match f(n) | k + 1 => k * k OTHER end", "| 0 => 1"),
+        (answered, "match f(n) | true => 1 OTHER end", "| false => 2"),
+    ] {
+        for written in [other, ""] {
+            let body = body.replace("OTHER", written);
+            assert_eq!(calls_of_f(declared, &body), 1, "{body}");
+        }
+    }
+}
+
 /// An arm's goal and its facts are read off the scrutinee as it is written, where a name in another arm has it computed ahead of the match.
 #[test]
 fn a_goal_that_names_a_computed_scrutinee_is_read_at_each_case() {
