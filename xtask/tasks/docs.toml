@@ -26,5 +26,5 @@ run = [
 [links]
 what = "Hold every tracked Markdown file's links to the tree: each relative link leads to a tracked file or a directory of them, and each anchor to a heading of the file it names"
 run = [
-    ["sh", "{.docs.scripts.links}", ["{.docs.markdown[]}"]],
+    ["{.docs.scripts.links}", ["{.docs.markdown[]}"]],
 ]
