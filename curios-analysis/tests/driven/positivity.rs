@@ -4,7 +4,7 @@ use {
     super::test_support::*,
     curios_analysis::{Declarations, Driver, PositivityRefusal, positivity_vectors},
     curios_cert::{Certifier, test_support::*},
-    curios_common::{Qualifier, test_support::*},
+    curios_common::Qualifier,
     curios_core::{
         Build, Free, Global, Intrinsic, Level, Polarity, Telescope, Term, UniverseContext,
         Universes,
@@ -108,7 +108,7 @@ fn a_negative_occurrence_through_an_indirection_is_refused() {
 /// The same route to `False` behind an alias the driver cannot unfold: `Bad`'s constructor takes `D`, a definition standing for `(Bad) -> False`, and the certifier is given no budget to unfold it. A refused reduction has to leave the analysis in the refusing direction — the walk follows what the name defines at `Mixed` — where a bare name recording nothing would admit the declaration outright. The refusal is the budget's: the alias was never read, so the analysis has no verdict of its own to give.
 #[test]
 fn a_payload_type_the_driver_cannot_reduce_is_refused_not_admitted() {
-    let mut certifier = Certifier::new(0, SYNTAX);
+    let mut certifier = Certifier::new(0);
 
     let false_name = Global::Authored(Qualifier::from(["False"]));
     let bad_name = Global::Authored(Qualifier::from(["Bad"]));
@@ -202,7 +202,7 @@ fn a_strict_payload_the_driver_cannot_reduce_is_refused_for_the_budget() {
     let good_name = Global::Authored(Qualifier::from(["Good"]));
 
     for budget in [0, 100_000] {
-        let mut certifier = Certifier::new(budget, SYNTAX);
+        let mut certifier = Certifier::new(budget);
 
         let alias = Global::Authored(Qualifier::from(["D"]));
         certifier
@@ -249,7 +249,7 @@ fn a_set_the_driver_cannot_finish_reading_is_refused_for_the_budget() {
     let wrap_name = Global::Authored(Qualifier::from(["Wrap"]));
 
     for budget in [0, 100_000] {
-        let mut certifier = Certifier::new(budget, SYNTAX);
+        let mut certifier = Certifier::new(budget);
 
         let alias = Global::Authored(Qualifier::from(["D"]));
         let discarded = Free::local(1, Some("x"));

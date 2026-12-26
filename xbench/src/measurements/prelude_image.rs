@@ -56,7 +56,6 @@ pub fn stored_prelude_measurements() {
                     &globals,
                     None,
                     Alongside::default(),
-                    SYNTAX,
                 )
             });
             certification.read(&format!("{name}/certifying"), None);
@@ -72,6 +71,7 @@ pub fn stored_prelude_measurements() {
                     Erasures::of(&cores, &places, &records, &units),
                     accepted,
                     None,
+                    SYNTAX,
                 )
                 .expect("a stored prelude root re-erases")
             })

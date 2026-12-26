@@ -1,10 +1,10 @@
 //! What the search for a value costs.
 
-use {super::*, crate::test_support::*, curios_common::test_support::*};
+use {super::*, crate::test_support::*};
 
 /// The units the search spends finding a value of `/Pair(…/Pair(#NatType, ${inner})…, ${inner})`, nested `depth` deep and written under `binders`.
 fn spent(binders: &str, inner: &str, depth: usize) -> u64 {
-    let mut certifier = Certifier::new(1_000_000, SYNTAX);
+    let mut certifier = Certifier::new(1_000_000);
     declared(
         &mut certifier,
         "#{polarities = [Strict, Strict]}\nstruct /Pair(A: Type, B: Type): pub Type {\n    first: A,\n    second: B,\n}",

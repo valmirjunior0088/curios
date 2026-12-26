@@ -3,7 +3,7 @@
 use {
     super::test_support::*,
     crate::{test_support::*, *},
-    curios_common::{Qualifier, fill, test_support::*},
+    curios_common::{Qualifier, fill},
     curios_core::{Cost, Exhaustion, Global, Reducer, Term, UniverseContext},
 };
 
@@ -60,7 +60,7 @@ fn a_case_equation_reaches_the_reduct_and_not_the_memos() {
     );
     assert_eq!(outside_closed, untouched_closed);
 
-    let mut uncached = Certifier::uncached(1_000_000, SYNTAX);
+    let mut uncached = Certifier::uncached(1_000_000);
 
     assert_eq!(
         across_an_arm(&mut uncached),
@@ -103,7 +103,7 @@ fn a_remembered_reduct_does_not_outlive_the_equations_it_was_taken_under() {
     );
     assert_eq!(after, before, "and its answer does not outlive it");
 
-    let mut uncached = Certifier::uncached(1_000_000, SYNTAX);
+    let mut uncached = Certifier::uncached(1_000_000);
     assert_eq!(
         sequence(&mut uncached),
         [before, inside, after],
@@ -142,7 +142,7 @@ fn a_quotient_naming_a_local_only_in_its_bound_is_refined_within_its_arm_alone()
     );
     assert_eq!(after, before, "and its answer does not outlive the arm");
 
-    let mut uncached = Certifier::uncached(1_000_000, SYNTAX);
+    let mut uncached = Certifier::uncached(1_000_000);
     assert_eq!(
         sequence(&mut uncached),
         [before, inside, after],
@@ -175,7 +175,7 @@ fn a_case_equation_answers_a_term_the_budget_cannot_reduce() {
     let budget = Cost::FRAME.get() * 4;
     let key = fill!("#NatAdd(${chain}, n),", chain = added("0", 100_000));
 
-    let mut control = Certifier::new(budget, SYNTAX);
+    let mut control = Certifier::new(budget);
     let [unaffordable] = under(&mut control, "n: #NatType", &key);
     assert!(
         control
@@ -184,7 +184,7 @@ fn a_case_equation_answers_a_term_the_budget_cannot_reduce() {
         "the fold has to be unaffordable, or the subject's answer proves nothing"
     );
 
-    let mut subject = Certifier::new(budget, SYNTAX);
+    let mut subject = Certifier::new(budget);
     let [key] = under(&mut subject, "n: #NatType", &key);
     let answered = subject.scoped(|certifier| {
         certifier
@@ -352,7 +352,7 @@ fn a_remembered_closed_term_answers_inside_an_arm_as_an_uncached_certifier_does(
     };
 
     let cached = sequence(&mut certifier());
-    let mut uncached = Certifier::uncached(1_000_000, SYNTAX);
+    let mut uncached = Certifier::uncached(1_000_000);
 
     assert_eq!(cached, [Ok(term("7")), Ok(term("7"))]);
     assert_eq!(
@@ -400,7 +400,7 @@ fn an_equation_is_settled_again_under_an_arm_on_an_expression() {
 /// An answer a reduced spelling gave is final. Each guard is a match on `e(c)`, so an arm on `e(c)` at `true` spells it as its `true` arm. The first is assumed `(c, c)` and spelled `(c, c)`, its own value; the other two are spelled as each other's values, `(c, d)` assumed `(d, c)` and `(d, c)` assumed `(c, d)`. A form that comes to the first value is it, and one that comes to `(c, d)` is `(d, c)`: each equation answers once, and what it answers is put to no reduced spelling. The written spellings are still asked of it: the last guard is spelled `(d, d)` and assumed `f(c)`, which is a scrutinee itself, assumed `(c, c)`, so a form that comes to `(d, d)` is `(c, c)`.
 #[test]
 fn an_answer_a_reduced_spelling_gave_is_put_to_none_again() {
-    let mut certifier = Certifier::new(20_000, SYNTAX);
+    let mut certifier = Certifier::new(20_000);
     let [
         itself,
         over,
@@ -971,7 +971,7 @@ fn a_remembered_reduct_does_not_outlive_the_types_a_binding_re_assumed_its_local
     let cached = sequence(certifier());
 
     assert_eq!(cached, [Ok(false), Ok(true), Ok(false)]);
-    assert_eq!(cached, sequence(Certifier::uncached(1_000_000, SYNTAX)));
+    assert_eq!(cached, sequence(Certifier::uncached(1_000_000)));
 }
 
 /// What an equation's reduced spelling answers with is folded over its atoms as conversion classes them, as any stuck form is: the answer is put to no reduced spelling again, and a fold is none. [`FOLDING`] is assumed `h(a + b) - h(b + a)`, whose sides conversion holds one. The elaborator's `reduce::refinement_tests` holds this proposition under this name.
@@ -1165,7 +1165,7 @@ fn a_projections_equation_answers_a_term_the_budget_cannot_reduce() {
     let budget = Cost::FRAME.get() * 4;
     let projection = fill!("(#NatAdd(${chain}, n)).0,", chain = added("0", 100_000));
 
-    let mut control = Certifier::new(budget, SYNTAX);
+    let mut control = Certifier::new(budget);
     let [unaffordable] = under(&mut control, "n: #NatType", &projection);
     assert!(
         control
@@ -1174,7 +1174,7 @@ fn a_projections_equation_answers_a_term_the_budget_cannot_reduce() {
         "the base has to be unaffordable, or the subject's answer proves nothing"
     );
 
-    let mut subject = Certifier::new(budget, SYNTAX);
+    let mut subject = Certifier::new(budget);
     let [projection] = under(&mut subject, "n: #NatType", &projection);
     let answered = subject.scoped(|certifier| {
         certifier

@@ -76,7 +76,7 @@ fn metavariable_origins_are_read_once_per_node() {
 #[test]
 fn both_checkers_decide_non_informativeness_alike() {
     let mut context = Context::new(100_000, SYNTAX);
-    let mut certifier = Certifier::new(100_000, SYNTAX);
+    let mut certifier = Certifier::new(100_000);
 
     let nat = || Term::intrinsic(Intrinsic::NatType);
     let binder = |index: u64| Free::local(index, Some("x"));

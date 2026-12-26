@@ -1,10 +1,6 @@
 //! Conversion as a walk takes it: where a remembered verdict answers.
 
-use {
-    super::test_support::*,
-    crate::*,
-    curios_common::{fill, test_support::*},
-};
+use {super::test_support::*, crate::*, curios_common::fill};
 
 /// `g(x, y, z)`, which steps to `g(y, 0, z - 1)` until `z` is zero.
 const STEPPING: &str = r#"
@@ -55,8 +51,8 @@ let /second : (p: #NatType, q: #NatType, a: #NatType, b: #NatType, m: #NatType) 
     for uncached in [false, true] {
         for (asked, definitions) in [("alone", &alone), ("after the inner pair", &after)] {
             let mut certifier = match uncached {
-                false => Certifier::new(BUDGET, SYNTAX),
-                true => Certifier::uncached(BUDGET, SYNTAX),
+                false => Certifier::new(BUDGET),
+                true => Certifier::uncached(BUDGET),
             };
             let verdicts = super::refusals_from(
                 &mut certifier,

@@ -3,7 +3,7 @@
 use {
     super::test_support::*,
     crate::{test_support::refusals_of_chosen, *},
-    curios_common::{fill, test_support::*},
+    curios_common::fill,
     curios_core::{
         Abroad, Applications, Certification, Certified, Definitions, Func, Item, Places, Reads,
         Subterm, Totality,
@@ -42,7 +42,6 @@ fn a_chosen_share_is_judged_and_the_rest_stands_on_the_record() {
             BUDGET,
             &globals,
             (filed, &places),
-            SYNTAX,
         )
         .iter()
         .map(|verdict| verdict.name)
@@ -107,7 +106,7 @@ fn a_name_a_unit_in_scope_declares_written_over_a_baseline_is_refused_for_it() {
     let mut globals = environment.globals();
     globals.standing(&[false], &[false]);
     let baseline = versioned(written());
-    let certification = fixture_certified(&baseline, BUDGET, &globals, SYNTAX)
+    let certification = fixture_certified(&baseline, BUDGET, &globals)
         .certification()
         .clone();
     let edited = replaced(
@@ -118,7 +117,7 @@ fn a_name_a_unit_in_scope_declares_written_over_a_baseline_is_refused_for_it() {
     let (places, now) = (Places::of(&baseline), Places::of(&edited));
 
     let rechecked = super::refusals_from(
-        &mut Certifier::new(BUDGET, SYNTAX),
+        &mut Certifier::new(BUDGET),
         &edited,
         None,
         &globals,
@@ -850,7 +849,7 @@ fn a_read_of_a_unit_nothing_was_said_of_is_asked_again() {
     };
     let (then, now) = (scope("#NatType"), scope("#BoolType"));
     let module = versioned(core_text_module("let /three: /alias =\n    3;\n"));
-    let certification = fixture_certified(&module, BUDGET, &then.globals(), SYNTAX)
+    let certification = fixture_certified(&module, BUDGET, &then.globals())
         .certification()
         .clone();
     let refused = |scope: &AlreadyJudged| {
@@ -907,7 +906,7 @@ fn a_judgment_that_compared_two_recursions_of_another_unit_is_made_again_where_a
         |zero: &str| already_judged(&core_text_module(&fill!(TWO_RECURSIONS_OF_ONE_SHAPE, zero)));
     let (then, now) = (scope("0"), scope("1"));
     let module = versioned(core_text_module(ONE_FUNCTION));
-    let certification = fixture_certified(&module, BUDGET, &then.globals(), SYNTAX)
+    let certification = fixture_certified(&module, BUDGET, &then.globals())
         .certification()
         .clone();
     let refused = |scope: &AlreadyJudged| {

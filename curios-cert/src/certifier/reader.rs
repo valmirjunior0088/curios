@@ -14,7 +14,6 @@ use {
     super::{Arm, Certifier, enter},
     crate::{Error, erased_half, infer},
     curios_analysis::{ArmHeads, Erased, arm_heads},
-    curios_common::SyntaxRegistry,
     curios_core::{
         Cost, Free, Global, InductDecl, Reads, ReduceError, Reducer, StructDecl, Term,
         UniverseContext,
@@ -43,11 +42,6 @@ impl<'s> Certifier<'s> {
 }
 
 impl<'s> Reader<'_, 's> {
-    /// The registry the certifier was made with.
-    pub fn syntax(&self) -> SyntaxRegistry {
-        self.certifier.syntax()
-    }
-
     /// A binder no term in hand names.
     pub fn fresh(&self, hint: Option<&str>) -> Free {
         self.certifier.fresh(hint)

@@ -9,7 +9,7 @@ use {
     },
     curios_abi::ForeignFunction,
     curios_cert::Reader,
-    curios_common::grown,
+    curios_common::{SyntaxRegistry, grown},
     curios_tracing::{profile, sample},
     std::{
         borrow::Cow,
@@ -134,13 +134,15 @@ pub fn erase_unit(
     scope: Erasures<'_>,
     definitions: &curios_cert::Accepted<curios_core::Definitions>,
     baseline: Option<ErasedBaseline<'_>>,
+    syntax: SyntaxRegistry,
 ) -> Result<ErasedUnit, Error> {
     profile!(ERASE_UNIT);
     grown(|| {
         let (definitions, certification) =
             (definitions.as_definitions(), definitions.certification());
         let over = baseline.map(|baseline| ErasedOver::new(baseline, definitions, scope));
-        certifier.read(|reader| erase_items(reader, scope, (definitions, certification), over))
+        certifier
+            .read(|reader| erase_items(reader, scope, (definitions, certification), over, syntax))
     })
 }
 
@@ -152,13 +154,14 @@ pub fn erase_program(
     scope: Erasures<'_>,
     program: &curios_cert::Accepted<curios_core::Program>,
     handed: Option<&Arc<ForeignFunction>>,
+    syntax: SyntaxRegistry,
 ) -> Result<ErasedProgram, Error> {
     profile!(ERASE_UNIT);
     grown(|| {
         let accepted = (&program.as_program().definitions, program.certification());
         let (body, type_) = program.entry();
         certifier.read(|reader| {
-            let own = erase_items(reader, scope, accepted, None)?;
+            let own = erase_items(reader, scope, accepted, None, syntax)?;
             let entry = {
                 let externals = |name: &curios_core::Global, sorts: Sorts| {
                     own.find(name, sorts).or_else(|| scope.find(name, sorts))
@@ -167,7 +170,12 @@ pub fn erase_program(
                 // The entry stands under no scheme, so it is read under the empty context, as the certifier judged it (`check_entrypoint`), and not under what the item erased last assumed.
                 reader.assume_universes(&curios_core::UniverseContext::empty());
                 seal_entry(
-                    Eraser::over(&externals, (&[], Sorts::NONE), program.entry_withdrew()),
+                    Eraser::over(
+                        &externals,
+                        (&[], Sorts::NONE),
+                        program.entry_withdrew(),
+                        syntax,
+                    ),
                     reader,
                     (body, type_),
                     handed,
@@ -187,6 +195,7 @@ pub fn erase_items(
     scope: Erasures<'_>,
     (definitions, certification): (&curios_core::Definitions, &curios_core::Certification),
     mut over: Option<ErasedOver<'_>>,
+    syntax: SyntaxRegistry,
 ) -> Result<ErasedUnit, Error> {
     let shared = over.as_ref().and_then(|over| {
         over.changes()
@@ -242,7 +251,8 @@ pub fn erase_items(
                 record
             }
             (None, None) => {
-                let (erased, read) = erase_forms(reader, scope, &unit, certification, item)?;
+                let (erased, read) =
+                    erase_forms(reader, scope, &unit, certification, item, syntax)?;
                 // One sample for each item erased, with how much its erasure read.
                 sample!("erase::asked", read.len());
                 unit.push(place, item, erased);
@@ -363,6 +373,7 @@ fn erase_forms(
     unit: &ErasedUnit,
     certification: &curios_core::Certification,
     item: &curios_core::Item,
+    syntax: SyntaxRegistry,
 ) -> Result<(ErasedForms, Asked), Error> {
     let names = item.declared_names();
     // A group is judged as one item, so each name of it is filed alike.
@@ -379,7 +390,7 @@ fn erase_forms(
         reader.take_reads();
         let erased = erase_item(
             reader,
-            Eraser::over(&externals, (&names, sorts), withdrew),
+            Eraser::over(&externals, (&names, sorts), withdrew, syntax),
             (item, sorts),
         )?;
         asked.read(reader.take_reads());

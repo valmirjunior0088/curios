@@ -3,7 +3,7 @@
 use {
     crate::certifier::infer::test_support::*,
     crate::{test_support::*, *},
-    curios_common::{fill, test_support::*},
+    curios_common::fill,
     curios_core::Term,
 };
 
@@ -14,7 +14,7 @@ fn a_shared_closed_term_is_typed_once_per_node() {
 
     assert!(infer(&mut certifier(), &sum(60)).is_ok());
 
-    let mut uncached = Certifier::uncached(100_000, SYNTAX);
+    let mut uncached = Certifier::uncached(100_000);
     assert_eq!(
         infer(&mut certifier(), &sum(8)),
         infer(&mut uncached, &sum(8))
@@ -65,7 +65,7 @@ fn a_shared_term_over_a_local_is_typed_once_per_node() {
     assert!(inferred(certifier(), 60).is_ok());
     assert_eq!(
         inferred(certifier(), 8),
-        inferred(Certifier::uncached(100_000, SYNTAX), 8),
+        inferred(Certifier::uncached(100_000), 8),
     );
 }
 
@@ -128,10 +128,7 @@ fn a_remembered_type_does_not_outlive_the_equations_it_was_taken_under() {
         let cached = sequence(certifier(), judge);
 
         assert_eq!(cached, [false, true, false]);
-        assert_eq!(
-            cached,
-            sequence(Certifier::uncached(100_000, SYNTAX), judge)
-        );
+        assert_eq!(cached, sequence(Certifier::uncached(100_000), judge));
     }
 }
 
@@ -251,7 +248,7 @@ const NEVER_TAKEN: &str = "#{goal = #NatType} match ((c: #BoolType) => #{goal = 
 /// A classification that failed is asked again where its type is met next: a withdrawn arm checks a value at `alias` first, and the same check outside the match records the failure again, with the memos on as with them off.
 #[test]
 fn a_classification_that_failed_in_a_withdrawn_arm_fails_again_outside_it() {
-    for mut certifier in [certifier(), Certifier::uncached(100_000, SYNTAX)] {
+    for mut certifier in [certifier(), Certifier::uncached(100_000)] {
         declared(&mut certifier, ALIAS);
         let both = term(&fill!(
             "(${withdrawn}, ${checked})",
@@ -273,7 +270,7 @@ fn a_classification_that_failed_in_a_withdrawn_arm_fails_again_outside_it() {
 /// And a failure only a withdrawn arm met is withdrawn with it: an arm no reduction takes is one that was not typed, so nothing it classified, or could not, is the declaration's.
 #[test]
 fn a_classification_that_failed_only_in_a_withdrawn_arm_is_withdrawn_with_it() {
-    for mut certifier in [certifier(), Certifier::uncached(100_000, SYNTAX)] {
+    for mut certifier in [certifier(), Certifier::uncached(100_000)] {
         declared(&mut certifier, ALIAS);
 
         assert_eq!(
@@ -290,7 +287,7 @@ fn a_classification_that_failed_only_in_a_withdrawn_arm_is_withdrawn_with_it() {
 /// A check remembered under an arm's binding answers only while the binders it was read under stand. Binding `b` to `true`, as the arm of a `match b` at `true` does, records no equation, and no local's type names `b`, so retracting the binding clears no table: `0` checks at `match b | false => Bool | true => Nat` under the binding, and after it, where that type is stuck, the same check is refused, with the memos on as with them off.
 #[test]
 fn a_check_remembered_under_an_arms_binding_does_not_outlive_it() {
-    for mut certifier in [certifier(), Certifier::uncached(100_000, SYNTAX)] {
+    for mut certifier in [certifier(), Certifier::uncached(100_000)] {
         let (locals, [chosen]) = hypotheses(
             &mut certifier,
             "b: #BoolType",

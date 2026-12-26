@@ -4,7 +4,7 @@ use {
     super::test_support::*,
     crate::{test_support::*, *},
     curios_analysis::Erased,
-    curios_common::{fill, test_support::*},
+    curios_common::fill,
     curios_core::{Build, Level, Term, UniverseContext},
 };
 
@@ -32,7 +32,7 @@ fn a_shared_type_is_classified_once_per_node() {
         Ok(Sort::Type(Level::zero())),
     );
 
-    let mut uncached = Certifier::uncached(100_000, SYNTAX);
+    let mut uncached = Certifier::uncached(100_000);
     assert_eq!(
         Sort::of(&mut certifier(), &term(&record("#NatType", 8))),
         Sort::of(&mut uncached, &term(&record("#NatType", 8))),
@@ -66,7 +66,7 @@ fn a_remembered_sort_does_not_outlive_the_equations_it_was_taken_under() {
     assert_eq!(cached[0], Ok(Sort::Prop(Level::zero())));
     assert_eq!(cached[1], Ok(Sort::Type(Level::zero())));
     assert!(matches!(cached[2], Err(Error::NotASort(_))));
-    assert_eq!(cached, sequence(&mut Certifier::uncached(100_000, SYNTAX)));
+    assert_eq!(cached, sequence(&mut Certifier::uncached(100_000)));
 }
 
 /// What a position is recorded as lives as its type's sort does: a term at a type one arm's equation makes a proposition is a proof in that arm and nothing the obligations constrain in the arm that makes its type data, whichever is checked first.
@@ -198,10 +198,7 @@ fn a_local_free_types_sort_does_not_outlive_the_equations_it_was_read_under() {
             cached,
             ((!inside_first).then_some(Ok(false)), Ok(true), Ok(false))
         );
-        assert_eq!(
-            cached,
-            orders(inside_first, Certifier::uncached(100_000, SYNTAX))
-        );
+        assert_eq!(cached, orders(inside_first, Certifier::uncached(100_000)));
     }
 }
 

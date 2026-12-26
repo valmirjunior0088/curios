@@ -336,7 +336,6 @@ pub fn put_core_text(
         judging.budget,
         judging.hearing(syntax),
         &globals(predecessors),
-        *syntax,
     );
     let anchors = std::iter::once(&read.anchors)
         .chain(predecessors.anchors())

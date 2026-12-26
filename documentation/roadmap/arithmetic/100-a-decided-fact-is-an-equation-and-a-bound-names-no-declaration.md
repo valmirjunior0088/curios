@@ -6,7 +6,6 @@
 
 ## What is wrong today
 
-- **The trusted base carries the library's registry and reads no name of it.** `SyntaxRegistry` is handed through `curios-analysis` and `curios-cert` to whatever stands after them.
 - **One fact has two statements and a bridge.** `Holds(b)` is a match answering `True` or `False`, and `Eq()(b, true)` says the same; `/std/Bool`'s `eq_of_holds` and `holds_of_eq` cross between them, and `false_neq_true` proves by a transport what an empty match on the equation states.
 - **The prover reads how `Holds` is written.** It takes a bound's decision off the match `Holds` unfolds to, checks that the arm at `true` is `True`, and restates a bound over a conjunct by replacing that match's head (`decision_of`, `over`, `curios-elab/src/entailment.rs`): readings of a definition's text, which a definition written otherwise does not answer.
 - **An empty match on `False` rules nothing out.** `False` declares no constructor, so the match that closes a dead arm states no case and no reason; on `Eq()(false, true)` it is the one case, ruled out at the scrutinee's indices, which is what [Prop is strict, proof-irrelevant and definitionally K](../../design/theory/prop-is-strict-proof-irrelevant-and-definitionally-k.md) says a match with no arm is.

@@ -8,7 +8,7 @@ use {
     super::test_support::*,
     crate::{test_support::hold, *},
     curios_cert::Certifier,
-    curios_common::{Qualifier, test_support::*},
+    curios_common::Qualifier,
     curios_core::{
         Build, DefinitionKind, Free, Global, Intrinsic, Nat, RecMember, Recursion, Reducer,
         Subterm, Term, UniverseContext, Universes,
@@ -23,7 +23,7 @@ fn certifier() -> Certifier<'static> {
 
 /// A certifier holding each of `recursions`.
 fn certifier_over<const N: usize>(recursions: [&Recursion; N]) -> Certifier<'static> {
-    let mut certifier = Certifier::new(100_000, SYNTAX);
+    let mut certifier = Certifier::new(100_000);
     for recursion in recursions {
         curios_cert::test_support::hold(&mut certifier, recursion);
     }

@@ -25,7 +25,7 @@ curios-num = { workspace = true }
 # `BuildMatch`, by which `tests/driven/walk.rs` and `tests/driven/classification.rs` state an eliminator. A dev-dependency entry beside the normal one, because the feature must not reach a build that ships.
 curios-core = { workspace = true, features = ["test-support"] }
 curios-cert = { workspace = true, features = ["test-support"] }
-# The registry every checker and walk this crate's tests build is handed (`curios_common::test_support`). A dev-dependency entry beside the normal one, because the feature must not reach a build that ships.
+# `fill!`, by which a fixture splices a value into text whose own braces stay single. A dev-dependency entry beside the normal one, because the feature must not reach a build that ships.
 curios-common = { workspace = true, features = ["test-support"] }
 # This crate on itself, only to turn `test-support` on for its own tests: `tests/driven/` links the library as an external crate, so `#[cfg(test)]` inside the lib would not reach it and the feature is the only switch that does.
 curios-analysis = { path = ".", features = ["test-support"] }

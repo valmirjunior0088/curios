@@ -117,7 +117,7 @@ fn a_definition_well_typed_at_every_sort_is_accepted() {
 fn a_refusal_at_one_sort_restates_the_declaration_at_it() {
     let (node, sort) = ("", "Prop");
     let definitions = core_text_module(&fill!(BACK, node, sort));
-    let reports = fixture_refusals(&definitions, BUDGET, &Globals::default(), SYNTAX)
+    let reports = fixture_refusals(&definitions, BUDGET, &Globals::default())
         .iter()
         .map(|verdict| {
             verdict.rendered(

@@ -176,7 +176,7 @@ impl Eraser<'_> {
         else {
             unreachable!("erase: an option is its family at an instance")
         };
-        let syntax = context.syntax().option;
+        let syntax = self.syntax.option;
         let sorts = Sorts::of(&universes.qualities);
         Ok(Polled {
             family: self.induct_family(context, self.named(*name, sorts))?,
@@ -195,7 +195,7 @@ impl Eraser<'_> {
             unreachable!("erase: a type's type is a sort")
         };
         let option = curios_core::Term::induct_type_at(
-            curios_core::Global::Authored(context.syntax().option.family.qualifier()),
+            curios_core::Global::Authored(self.syntax.option.family.qualifier()),
             curios_core::Universes {
                 levels: vec![level.clone()],
                 qualities: vec![*quality],

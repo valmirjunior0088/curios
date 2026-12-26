@@ -7,7 +7,7 @@ use {
         positivity_vectors, variance_vectors,
     },
     curios_cert::{Certifier, Error, test_support::hold},
-    curios_common::{Plicity, Qualifier, test_support::*},
+    curios_common::{Plicity, Qualifier},
     curios_core::{
         Apply, Argument, Build, Carrier, Cases, Field, Free, Global, InductArm, InductType,
         Instance, Intrinsic, Keyed, Keys, Level, Many, Match, Metavar, MetavarId, MetavarOrigin,
@@ -27,7 +27,7 @@ fn planted() -> Free {
 #[test]
 fn a_huge_literal_call_argument_grades_without_expansion() {
     // `rec f : (n: Nat) -> Nat = (n) => f(u64::MAX); f` — grading the literal argument must read the packed spine, not peel it: a unary expansion would loop once per successor, and the value is unbounded by the source that spelled it.
-    let mut certifier = Certifier::new(100_000, SYNTAX);
+    let mut certifier = Certifier::new(100_000);
     let f = Free::local(1, Some("f"));
     let n = Free::local(2, Some("n"));
     let nat = || Term::intrinsic(Intrinsic::NatType);
@@ -54,7 +54,7 @@ fn a_huge_literal_call_argument_grades_without_expansion() {
 ///
 /// The group is `rec f : Nat = <plant(f)>`, whose member takes no lambda and so has an empty parameter vector: a self-call from it is a 0x0 matrix, idempotent with no diagonal, so the verdict is `Unfounded` exactly when [`Walk::walk`] reached the planted occurrence and `Total` exactly when it did not. Nothing here needs to be well typed — the engine is a total function of post-zonk terms and types nothing — which is what lets one probe cover every child position of every variant.
 fn call_is_seen(body: Term) -> bool {
-    let mut certifier = Certifier::new(100_000, SYNTAX);
+    let mut certifier = Certifier::new(100_000);
     let group = &RecGroup::closing(vec![RecMember {
         label: planted(),
         type_: Term::intrinsic(Intrinsic::NatType),

@@ -5,7 +5,6 @@
 use {
     super::*,
     curios_analysis::{By, Classification, HeldHeads},
-    curios_common::SyntaxRegistry,
     curios_core::{ClosedMemo, Consumption, RecursionAt, Term},
     std::{mem, rc::Rc},
 };
@@ -104,10 +103,10 @@ impl Memo for Uncached {
 
 impl Certifier<'_> {
     /// A certifier whose memo stores nothing, every reduction derived again: what a suite holds a verdict to beside the one a compile's certifier reaches, since a memo may move a resource verdict and no other.
-    pub fn uncached(budget: u64, syntax: SyntaxRegistry) -> Self {
+    pub fn uncached(budget: u64) -> Self {
         Self {
             memos: Box::new(Uncached(Memos::new())),
-            ..Self::new(budget, syntax)
+            ..Self::new(budget)
         }
     }
 

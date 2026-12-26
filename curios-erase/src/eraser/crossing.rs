@@ -66,7 +66,7 @@ impl Eraser<'_> {
             .expect("a `foreign` is declared at a path, which a witness has none of");
         let function = Arc::new(ForeignFunction {
             name: path.join(),
-            signature: context.scoped(|context| signature_crossed(context, foreign))?,
+            signature: context.scoped(|context| self.signature_crossed(context, foreign))?,
         });
         let symbol = name.faithful().to_string();
         let declaring = curios_anf::Declaring::of(Some(*path));
@@ -173,10 +173,9 @@ impl Eraser<'_> {
         if !wire.admits_null() {
             return Ok(None);
         }
-        let syntax = context.syntax();
+        let option = curios_surface::wire_term(wire, &self.syntax);
 
-        self.polled(context, &curios_surface::wire_term(wire, &syntax))
-            .map(Some)
+        self.polled(context, &option).map(Some)
     }
 
     /// The list `option` crosses as: none of a value for `none`, and the one `some` holds.
@@ -404,101 +403,107 @@ impl Eraser<'_> {
     }
 }
 
-/// What crosses to a host and back where the declaration `foreign` is called: the wire type each operand's type is, and each result's. A call that answers the type its first operand is wanted it at, and does not return.
-fn signature_crossed(
-    context: &mut Reader,
-    foreign: &curios_core::Foreign,
-) -> Result<WireSignature, Error> {
-    let mut operands = Vec::with_capacity(foreign.signature.len());
-    let mut cursor = foreign.signature.cursor();
-    while let Some(curios_core::Entry { domain, .. }) = cursor.entry() {
-        operands.push((advance_assumed(context, &mut cursor, &domain), domain));
-    }
-    let answer = cursor.body().expect("a cursor past every entry");
-    let answer = reduced(context, &answer)?;
-
-    let wanted = operands
-        .first()
-        .is_some_and(|(binder, _)| answer == curios_core::Term::free_var(binder));
-    let params = operands
-        .iter()
-        .skip(usize::from(wanted))
-        .map(|(_, type_)| wire_crossed(context, foreign.name, type_))
-        .collect::<Result<_, _>>()?;
-    let returns = match wanted {
-        true => WireReturn::Never,
-        false => WireReturn::Answers(results_crossed(context, foreign.name, &answer)?),
-    };
-
-    Ok(WireSignature { params, returns })
-}
-
-/// The results a call of `declared` answers at `answer`, a type at its head: none at the unit type, the fields of a tuple type that labels two or more, each under a label of its own, and one at any other type.
-fn results_crossed(
-    context: &mut Reader,
-    declared: curios_core::Global,
-    answer: &curios_core::Term,
-) -> Result<WireResults, Error> {
-    let curios_core::Subterm::TupleType(curios_core::TupleType { telescope }) = &**answer else {
-        return Ok(WireResults::single(wire_crossed(
-            context, declared, answer,
-        )?));
-    };
-    let unworded = || Error::Unworded {
-        declared,
-        type_: Box::new(answer.clone()),
-    };
-
-    let mut fields = Vec::<(String, WireType)>::with_capacity(telescope.len());
-    let mut cursor = telescope.cursor();
-    while let Some(curios_core::Entry { hint, domain, .. }) = cursor.entry() {
-        advance_assumed(context, &mut cursor, &domain);
-        let label = hint.ok_or_else(unworded)?.to_string();
-        // A host in JavaScript answers a record by its labels, so two alike are one field to it.
-        if fields.iter().any(|(held, _)| *held == label) {
-            return Err(unworded());
+impl Eraser<'_> {
+    /// What crosses to a host and back where the declaration `foreign` is called: the wire type each operand's type is, and each result's. A call that answers the type its first operand is wanted it at, and does not return.
+    fn signature_crossed(
+        &self,
+        context: &mut Reader,
+        foreign: &curios_core::Foreign,
+    ) -> Result<WireSignature, Error> {
+        let mut operands = Vec::with_capacity(foreign.signature.len());
+        let mut cursor = foreign.signature.cursor();
+        while let Some(curios_core::Entry { domain, .. }) = cursor.entry() {
+            operands.push((advance_assumed(context, &mut cursor, &domain), domain));
         }
-        fields.push((label, wire_crossed(context, declared, &domain)?));
+        let answer = cursor.body().expect("a cursor past every entry");
+        let answer = reduced(context, &answer)?;
+
+        let wanted = operands
+            .first()
+            .is_some_and(|(binder, _)| answer == curios_core::Term::free_var(binder));
+        let params = operands
+            .iter()
+            .skip(usize::from(wanted))
+            .map(|(_, type_)| self.wire_crossed(context, foreign.name, type_))
+            .collect::<Result<_, _>>()?;
+        let returns = match wanted {
+            true => WireReturn::Never,
+            false => WireReturn::Answers(self.results_crossed(context, foreign.name, &answer)?),
+        };
+
+        Ok(WireSignature { params, returns })
     }
-    let mut fields = fields.into_iter();
-    match (fields.next(), fields.next()) {
-        (None, _) => Ok(WireResults::none()),
-        (Some(first), Some(second)) => Ok(WireResults::record(first, second, fields.collect())),
-        (Some(_), None) => Err(unworded()),
+
+    /// The results a call of `declared` answers at `answer`, a type at its head: none at the unit type, the fields of a tuple type that labels two or more, each under a label of its own, and one at any other type.
+    fn results_crossed(
+        &self,
+        context: &mut Reader,
+        declared: curios_core::Global,
+        answer: &curios_core::Term,
+    ) -> Result<WireResults, Error> {
+        let curios_core::Subterm::TupleType(curios_core::TupleType { telescope }) = &**answer
+        else {
+            return Ok(WireResults::single(
+                self.wire_crossed(context, declared, answer)?,
+            ));
+        };
+        let unworded = || Error::Unworded {
+            declared,
+            type_: Box::new(answer.clone()),
+        };
+
+        let mut fields = Vec::<(String, WireType)>::with_capacity(telescope.len());
+        let mut cursor = telescope.cursor();
+        while let Some(curios_core::Entry { hint, domain, .. }) = cursor.entry() {
+            advance_assumed(context, &mut cursor, &domain);
+            let label = hint.ok_or_else(unworded)?.to_string();
+            // A host in JavaScript answers a record by its labels, so two alike are one field to it.
+            if fields.iter().any(|(held, _)| *held == label) {
+                return Err(unworded());
+            }
+            fields.push((label, self.wire_crossed(context, declared, &domain)?));
+        }
+        let mut fields = fields.into_iter();
+        match (fields.next(), fields.next()) {
+            (None, _) => Ok(WireResults::none()),
+            (Some(first), Some(second)) => Ok(WireResults::record(first, second, fields.collect())),
+            (Some(_), None) => Err(unworded()),
+        }
     }
-}
 
-/// The wire type a value of `type_` crosses as, for a call of `declared`: the one whose word makes the type, read at its head and at the head of an element it is of, so a type written through a name is the type it is.
-fn wire_crossed(
-    context: &mut Reader,
-    declared: curios_core::Global,
-    type_: &curios_core::Term,
-) -> Result<WireType, Error> {
-    let head = reduced(context, type_)?;
-    let read = match &*head {
-        curios_core::Subterm::Intrinsic(curios_core::Intrinsic::ListType(element)) => {
-            curios_core::Term::intrinsic(curios_core::Intrinsic::ListType(reduced(
-                context, element,
-            )?))
-        }
-        curios_core::Subterm::InductType(family) => {
-            let params = family
-                .params
-                .iter()
-                .map(|param| reduced(context, param))
-                .collect::<Result<Vec<_>, _>>()?;
+    /// The wire type a value of `type_` crosses as, for a call of `declared`: the one whose word makes the type, read at its head and at the head of an element it is of, so a type written through a name is the type it is.
+    fn wire_crossed(
+        &self,
+        context: &mut Reader,
+        declared: curios_core::Global,
+        type_: &curios_core::Term,
+    ) -> Result<WireType, Error> {
+        let head = reduced(context, type_)?;
+        let read = match &*head {
+            curios_core::Subterm::Intrinsic(curios_core::Intrinsic::ListType(element)) => {
+                curios_core::Term::intrinsic(curios_core::Intrinsic::ListType(reduced(
+                    context, element,
+                )?))
+            }
+            curios_core::Subterm::InductType(family) => {
+                let params = family
+                    .params
+                    .iter()
+                    .map(|param| reduced(context, param))
+                    .collect::<Result<Vec<_>, _>>()?;
 
-            curios_core::Subterm::InductType(curios_core::InductType {
-                params,
-                ..family.clone()
-            })
-            .into()
-        }
-        _ => head.clone(),
-    };
+                curios_core::Subterm::InductType(curios_core::InductType {
+                    params,
+                    ..family.clone()
+                })
+                .into()
+            }
+            _ => head.clone(),
+        };
 
-    curios_surface::wire_type(&read, &context.syntax()).ok_or_else(|| Error::Unworded {
-        declared,
-        type_: Box::new(type_.clone()),
-    })
+        curios_surface::wire_type(&read, &self.syntax).ok_or_else(|| Error::Unworded {
+            declared,
+            type_: Box::new(type_.clone()),
+        })
+    }
 }

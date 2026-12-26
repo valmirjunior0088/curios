@@ -3,14 +3,13 @@
 use {
     super::test_support::*,
     crate::{test_support::*, *},
-    curios_common::test_support::*,
     curios_core::{Category, Cost, Exhaustion, ReduceError, Reducer, Term},
 };
 
 /// The certifier is not strongly normalizing, and the budget is what makes every judgment terminate anyway. A group that consumes nothing spins until it runs out, which is an answer rather than a hang.
 #[test]
 fn a_non_productive_recursion_exhausts_the_budget() {
-    let mut certifier = Certifier::new(1_000, SYNTAX);
+    let mut certifier = Certifier::new(1_000);
 
     declared(
         &mut certifier,
@@ -33,7 +32,7 @@ fn a_non_productive_recursion_exhausts_the_budget() {
 /// Three *different* binders, because a term reduced once is remembered for the rest of the declaration — a local-bearing one too — and a second look at the same one would be a free hit rather than the reduction whose refusal this is about.
 #[test]
 fn restoring_the_budget_refills_it() {
-    let mut certifier = Certifier::new(Cost::FRAME.get() + Cost::STEP.get(), SYNTAX);
+    let mut certifier = Certifier::new(Cost::FRAME.get() + Cost::STEP.get());
     let [x, y, z] = <[Term; 3]>::try_from(components(&term("(x, y, z)"))).expect("three locals");
 
     assert_eq!(certifier.reduce(x.clone()), Ok(x));
@@ -48,7 +47,7 @@ fn restoring_the_budget_refills_it() {
 /// The subject is a chain of nested intrinsic operands over an *open* tip — a term the closed machine's gate declines, so the recursive strategy re-enters reduction once per link and the budget affords a handful of levels and no more. The closed twin of this chain does not trip the row at all, which is the machine's whole yield and is asserted by its own tests.
 #[test]
 fn a_deep_reduction_is_refused_and_the_refusal_names_depth() {
-    let mut certifier = Certifier::new(Cost::FRAME.get() * 4, SYNTAX);
+    let mut certifier = Certifier::new(Cost::FRAME.get() * 4);
     let chain = open_chain(&mut certifier, 64);
 
     let refusal = certifier

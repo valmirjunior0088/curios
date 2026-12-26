@@ -4,12 +4,12 @@
 
 use {
     crate::{test_support::*, *},
-    curios_common::{Qualifier, fill, test_support::*},
+    curios_common::{Qualifier, fill},
     curios_core::{Global, InductDecl, StructDecl, Term},
 };
 
 pub fn certifier() -> Certifier<'static> {
-    Certifier::new(100_000, SYNTAX)
+    Certifier::new(100_000)
 }
 
 /// The name [`family`] registers its declaration under.

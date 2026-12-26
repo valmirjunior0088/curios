@@ -66,7 +66,6 @@ pub fn certifier_disagreements() {
                 &globals,
                 None,
                 Alongside::default(),
-                SYNTAX,
             );
             verdicts.extend(rechecked.into_refusals());
         }

@@ -69,10 +69,9 @@ pub fn compiled_read_over(
                 .collect::<Vec<_>>(),
             settling: None,
         },
-        *syntax,
     );
 
-    read.made(rechecked, certifier, predecessors, mounts)
+    read.made(rechecked, certifier, predecessors, mounts, syntax)
 }
 
 /// Put `program` to the independent certifier with `predecessors` already in scope, so only what its units do not already answer for is judged — their own items resting on the verdict recorded when each was built: the compile path's rechecking, in the environment [`globals`] assembles for it, for a suite that puts a program whole.
@@ -87,7 +86,6 @@ pub fn recheck(
         judging.budget,
         judging.hearing(syntax),
         &globals(predecessors),
-        *syntax,
     )
     .0
     .into_refusals()
@@ -241,7 +239,6 @@ pub fn concluded_with_prelude(
             program,
             judging.budget,
             &globals(Predecessors::over(prelude)),
-            SYNTAX,
         )
     })
 }

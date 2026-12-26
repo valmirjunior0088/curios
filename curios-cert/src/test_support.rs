@@ -18,7 +18,7 @@ use {
     std::collections::BTreeSet,
 };
 
-/// What a candidate is put to the certifier under: the forms its text is read against, the units in scope, the registry the walk judges under, and the budget each judgment is restored to.
+/// What a candidate is put to the certifier under: the forms its text is read against, the units in scope, the registry its text names the compiler's declarations through, and the budget each judgment is restored to.
 ///
 /// **One door for every attack on Core.** The soundness board puts a ticket's module through here and this crate's suites put theirs, so a ticket's record and a test's text are two ways of writing one candidate for one walk: what the board says of a ticket is what a suite would say of its text.
 pub struct Put<'a> {
@@ -84,7 +84,7 @@ impl Put<'_> {
     ) -> Rechecked<Definitions> {
         self.under(|globals| {
             refusals_from(
-                &mut Certifier::new(self.budget, self.syntax),
+                &mut Certifier::new(self.budget),
                 definitions,
                 entry,
                 globals,
@@ -128,7 +128,6 @@ impl Put<'_> {
                         .collect::<Vec<_>>(),
                     settling: None,
                 },
-                self.syntax,
             )
             .0
         })
@@ -351,10 +350,9 @@ pub fn concluded<'s>(
     program: &Program,
     budget: u64,
     globals: &'s Globals<'s>,
-    syntax: SyntaxRegistry,
 ) -> (Vec<Refusal>, Certification) {
     refusals_from(
-        &mut Certifier::new(budget, syntax),
+        &mut Certifier::new(budget),
         &program.definitions,
         Some(&program.entrypoint),
         globals,
@@ -374,7 +372,6 @@ pub fn refusals_of_chosen<'s>(
     budget: u64,
     globals: &'s Globals<'s>,
     (baseline, places): (Filed<'s>, &'s Places),
-    syntax: SyntaxRegistry,
 ) -> Vec<Refusal> {
     let changed = Changed {
         items: chosen.clone(),
@@ -383,8 +380,8 @@ pub fn refusals_of_chosen<'s>(
         redeclares: false,
     };
     let mut certifier = match memoized {
-        true => Certifier::new(budget, syntax),
-        false => Certifier::uncached(budget, syntax),
+        true => Certifier::new(budget),
+        false => Certifier::uncached(budget),
     };
     let over = CertifiedBaseline { baseline, places };
     let visiting = Visiting {

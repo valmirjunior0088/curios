@@ -220,10 +220,9 @@ pub fn compile_read(
         &globals,
         None,
         Alongside::default(),
-        *syntax,
     );
 
-    read.made(rechecked, certifier, predecessors, mounts)
+    read.made(rechecked, certifier, predecessors, mounts, syntax)
 }
 
 impl Read {
@@ -234,6 +233,7 @@ impl Read {
         mut certifier: Certifier<'_>,
         predecessors: Predecessors<'_>,
         mounts: Vec<Mount>,
+        syntax: &SyntaxRegistry,
     ) -> Result<Unit, Unmade> {
         // The unit is the module the certifier stated, so every mark it carries is the walk's own.
         let core = match rechecked {
@@ -252,7 +252,7 @@ impl Read {
         let erased = predecessors.erased();
         let fixed = predecessors.fixed();
         let scope = Erasures::of(&cores, &scope_places, &certifications, &erased).fixed(&fixed);
-        let anf = erase_unit(&mut certifier, scope, &core, None)
+        let anf = erase_unit(&mut certifier, scope, &core, None, *syntax)
             .map_err(|error| Unmade::Erased(Box::new(error)))?;
 
         Ok(Unit::read(mounts, core, anf, self.anchors.clone()))

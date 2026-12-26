@@ -2,7 +2,7 @@
 
 use {
     crate::{test_support::*, *},
-    curios_common::{fill, test_support::*},
+    curios_common::fill,
     curios_core::{Level, Reducer, Term},
 };
 
@@ -23,7 +23,7 @@ fn pair(base: &str, keys: usize) -> String {
 
 /// A certifier with `n: Nat`, `a: Type` and the hypotheses `more` assumed, and a fresh budget — each row spends its own, so one row's cost cannot exhaust the next — and `terms` written over them.
 fn over<const N: usize>(more: &str, terms: &str) -> (Certifier<'static>, [Term; N]) {
-    let mut certifier = Certifier::new(1_000_000, SYNTAX);
+    let mut certifier = Certifier::new(1_000_000);
     let terms = under(
         &mut certifier,
         &fill!("n: #NatType, a: Type${more}", more),

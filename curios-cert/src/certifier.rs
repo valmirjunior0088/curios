@@ -76,7 +76,7 @@ use {
     curios_analysis::{
         Classification, DeclaredPart, Driver, Erased, Judge, MemberLabel, entails, retyped,
     },
-    curios_common::{Plicity, SyntaxRegistry, variants},
+    curios_common::{Plicity, variants},
     curios_core::{
         Advance, Applications, Argument, Atom, Build, Cost, Entry, Exhaustion, Free, Global,
         Hearing, InductDecl, Level, LevelHead, Member, MemberDefinition, Names, Notation, Polarity,
@@ -702,10 +702,6 @@ pub struct Certifier<'s> {
     withdrawn_arms: usize,
     /// Top-level definitions and the nominal registry: what this walk wrote, over the units it was seeded with, each read where it stands.
     globals: Environment<'s>,
-    /// The registered spellings this walk may need to *state* a type — today the propositions the guarded operations take as bounds, read through `Intrinsic::signature`.
-    ///
-    /// Handed in rather than defaulted, and deliberately not optional. An absent registry could only mean skipping the bound check, and a check that silently does not run is worse than one that is missing outright: the certifier would report a verdict it had not reached.
-    syntax: SyntaxRegistry,
     /// The constraint set of the item being checked — its own declared hypotheses, assumed while its parameters are held abstract. A generic definition is valid exactly when it checks *under* its constraints, so the level judgments below consult these; discarding them would refuse a correct polymorphic definition.
     ///
     /// The one field with no component of its own: it is a single vector replaced wholesale at each declaration boundary, and wrapping it would state nothing the type does not.
@@ -751,8 +747,8 @@ struct Walked {
 }
 
 impl<'s> Certifier<'s> {
-    /// A certifier that may spend `budget` reduction steps per judgment, stating types through `syntax`.
-    pub fn new(budget: u64, syntax: SyntaxRegistry) -> Self {
+    /// A certifier that may spend `budget` reduction steps per judgment. It is handed no name of the library's: what it judges by is Core's own, and what the module in hand and the units in scope declare.
+    pub fn new(budget: u64) -> Self {
         Self {
             scope: Scope::default(),
             spend: Spend::new(budget),
@@ -762,7 +758,6 @@ impl<'s> Certifier<'s> {
             reads: ReadRecorder::default(),
             withdrawn_arms: 0,
             globals: Environment::default(),
-            syntax,
             assumed: Vec::new(),
             universe_parameters: 0,
             machine: &Accelerable,
@@ -774,11 +769,6 @@ impl<'s> Certifier<'s> {
     /// Hand this walk `hearing`, open while it judges an item declaring the declaration asked, which its reduction answers ([`Reducer::hearing`]).
     pub(crate) fn hear(&mut self, hearing: Option<Rc<Hearing>>) {
         self.hearing = hearing;
-    }
-
-    /// The registered spellings this walk states types through.
-    pub(crate) fn syntax(&self) -> SyntaxRegistry {
-        self.syntax
     }
 
     /// Start this certifier's environment from `globals` — the scope an earlier walk established — rather than from nothing.

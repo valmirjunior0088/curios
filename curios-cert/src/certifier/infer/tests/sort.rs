@@ -3,7 +3,7 @@
 use {
     crate::certifier::infer::{subsumes, test_support::*},
     crate::{test_support::*, *},
-    curios_common::{fill, test_support::*},
+    curios_common::fill,
     curios_core::Reducer,
 };
 
@@ -178,7 +178,7 @@ fn a_type_subsumes_itself_without_being_reduced() {
     // A type a recursion computes, four hundred steps from its weak head.
     let computed = "/member(400)";
     let certifier = || {
-        let mut certifier = Certifier::new(BUDGET, SYNTAX);
+        let mut certifier = Certifier::new(BUDGET);
         declared(
             &mut certifier,
             "#{rec = /member}\nlet /member: (n: #NatType) -> Type = (n: #NatType) => #{goal = Type} match n | 0 => #NatType | pred + 1 => /member(pred) end;",

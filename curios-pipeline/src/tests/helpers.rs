@@ -136,7 +136,7 @@ fn certified(
                 helpers,
                 &globals,
                 (unit.core(), unit.traces().order()),
-                (budget, SYNTAX),
+                budget,
                 |alongside| {
                     let trailing = |item: &Digest| {
                         thread::sleep(pause);
@@ -163,7 +163,6 @@ fn certified(
                             records: &[&trailing],
                             ..alongside
                         },
-                        SYNTAX,
                     )
                     .0
                 },

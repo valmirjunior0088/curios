@@ -2,10 +2,10 @@
 //!
 //! `pub(super)` rather than private: consumed by the sibling suites across this module, and nothing outside it.
 
-use {crate::*, curios_common::test_support::*};
+use crate::*;
 
 pub fn certifier() -> Certifier<'static> {
-    Certifier::new(100_000, SYNTAX)
+    Certifier::new(100_000)
 }
 
 /// `Boxed(A: Type) { value: A }`, a structure with one parameter and one field at that parameter's type — the shape an occurrence can state the wrong parameter count for.

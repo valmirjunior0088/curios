@@ -7,7 +7,7 @@
 use {
     super::{Joining, Module, joined},
     curios_cert::{Alongside, Filed, Globals, Settling, certify_ahead},
-    curios_common::{Blob, Digest, Member, SyntaxRegistry},
+    curios_common::{Blob, Digest, Member},
     curios_core::{Certification, Definitions, Global, HeldReads, Order, Places, ReadTable},
     curios_elab::{Claim, Claimed, Shelf},
     curios_tracing::profile,
@@ -68,7 +68,6 @@ struct Begun {
     reached: Vec<BTreeSet<usize>>,
     shelf: Shelf<Records>,
     budget: u64,
-    syntax: SyntaxRegistry,
 }
 
 impl Begun {
@@ -76,7 +75,7 @@ impl Begun {
         globals: &Globals<'_>,
         definitions: &Definitions,
         order: &Order,
-        (budget, syntax): (u64, SyntaxRegistry),
+        budget: u64,
     ) -> Result<Self, String> {
         profile!("certifying::begun");
         let module = Module::of(definitions)?;
@@ -118,7 +117,6 @@ impl Begun {
             shelf: Shelf::new(reached.iter().cloned()),
             reached,
             budget,
-            syntax,
         })
     }
 
@@ -166,7 +164,6 @@ impl Begun {
                 settling: Some(&judging),
             },
             &mut order,
-            self.syntax,
         );
 
         Ok(())
@@ -308,14 +305,14 @@ impl Settling for Walking<'_> {
     }
 }
 
-/// What `walk`, the certifier's over `definitions`, stored in `order`, with `globals` in scope, answers with up to `helpers` threads judging items ahead of it, each on `budget` and `syntax`, the walk's own: `walk` is handed what they leave and who hears of what it judges itself. It is handed nothing where there are none.
+/// What `walk`, the certifier's over `definitions`, stored in `order`, with `globals` in scope, answers with up to `helpers` threads judging items ahead of it, each on `budget`, the walk's own: `walk` is handed what they leave and who hears of what it judges itself. It is handed nothing where there are none.
 ///
 /// Helpers join it as they join the elaborator's ([`elaborating_with_helpers`](super::elaborating_with_helpers)).
 pub fn certifying_with_helpers<T>(
     helpers: usize,
     globals: &Globals<'_>,
     (definitions, order): (&Definitions, &Order),
-    judged: (u64, SyntaxRegistry),
+    budget: u64,
     walk: impl FnOnce(Alongside<'_>) -> T,
 ) -> T {
     if helpers == 0 {
@@ -332,7 +329,7 @@ pub fn certifying_with_helpers<T>(
             let walking = Walking {
                 begun: &begun,
                 joining,
-                begin: &|| Begun::of(globals, definitions, order, judged),
+                begin: &|| Begun::of(globals, definitions, order, budget),
                 claimed: RefCell::default(),
             };
 

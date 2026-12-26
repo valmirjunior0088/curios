@@ -56,7 +56,6 @@ fn a_proofs_body_is_withheld_from_erasures_reader() {
         &globals,
         None,
         Alongside::default(),
-        SYNTAX,
     );
     assert!(
         rechecked.refusals().is_empty(),
@@ -167,11 +166,11 @@ fn charged(items: Vec<curios_core::Item>, bound: &curios_core::Term) -> (u64, u6
         &globals,
         None,
         Alongside::default(),
-        SYNTAX,
     );
     let accepted = accepted(rechecked);
 
-    erase_unit(&mut certifier, Erasures::nothing(), &accepted, None).expect("the unit erases");
+    erase_unit(&mut certifier, Erasures::nothing(), &accepted, None, SYNTAX)
+        .expect("the unit erases");
     // The last item is erased on a budget restored for it.
     let erasing = certifier.read(|reader| reader.consumed().units());
     let reducing = certifier.read(|reader| {

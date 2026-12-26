@@ -3,7 +3,7 @@
 use {
     crate::convert::test_support::*,
     crate::*,
-    curios_common::{Plicity, test_support::*},
+    curios_common::Plicity,
     curios_core::{
         Atom, Build, DefinitionKind, Free, InductDecl, Intrinsic, Level, ReduceError, Subterm,
         Telescope, Term, UniverseContext, UniverseMetaId, UniverseRole, test_support::BuildMatch,
@@ -102,7 +102,7 @@ fn value_conversion_does_not_identify_distinct_type_payloads() {
     let one = Level::zero().succ().expect("level zero has a successor");
 
     // The differential's fixed side: the certifier, handed the identical declaration and the identical goal, refuses it at the payloads.
-    let mut certifier = curios_cert::Certifier::new(100_000, SYNTAX);
+    let mut certifier = curios_cert::Certifier::new(100_000);
     certifier
         .declare_induct(&e, &declaration)
         .expect("a name is declared once");

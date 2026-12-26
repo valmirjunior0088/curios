@@ -4,7 +4,7 @@ use {
     super::test_support::*,
     crate::{test_support::*, *},
     curios_analysis::RESOLVED_SPELLING_LAYERS,
-    curios_common::{fill, test_support::*},
+    curios_common::fill,
     curios_core::{Cost, Exhaustion, Reducer, Term},
 };
 
@@ -201,7 +201,7 @@ fn resolving_a_dispatched_guard_forces_none_of_its_operands() {
         expensive
     );
     let certifier_over = |budget| {
-        let mut certifier = Certifier::new(budget, SYNTAX);
+        let mut certifier = Certifier::new(budget);
         declared(&mut certifier, &fill!(WITNESS, compared = "#NatLe(a, b)"));
         let [guard, resolved] = under(&mut certifier, "n: #NatType", &terms);
 

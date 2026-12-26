@@ -92,7 +92,6 @@ pub fn erase_alone(unit: &curios_core::Definitions) -> Result<ErasedUnit, Error>
         &globals,
         None,
         Alongside::default(),
-        SYNTAX,
     );
 
     erase_unit(
@@ -100,6 +99,7 @@ pub fn erase_alone(unit: &curios_core::Definitions) -> Result<ErasedUnit, Error>
         Erasures::nothing(),
         &accepted(rechecked),
         None,
+        SYNTAX,
     )
 }
 
@@ -172,14 +172,14 @@ pub fn try_erase(
 ) -> Result<curios_anf::Module, Error> {
     let program = stating(program, type_);
     let globals = Globals::default();
-    let (rechecked, mut certifier) =
-        certify_program(&program, DEFAULT_BUDGET, None, &globals, SYNTAX);
+    let (rechecked, mut certifier) = certify_program(&program, DEFAULT_BUDGET, None, &globals);
 
     erase_program(
         &mut certifier,
         Erasures::nothing(),
         &accepted(rechecked),
         None,
+        SYNTAX,
     )
     .map(ErasedProgram::into_module)
 }

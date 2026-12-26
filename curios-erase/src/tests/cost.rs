@@ -43,7 +43,6 @@ fn chain_cost(
             &globals,
             None,
             Alongside::default(),
-            SYNTAX,
         );
         let (definitions, certification) = accepted(rechecked).into_parts();
         certifier.read(|reader| {
@@ -218,7 +217,6 @@ fn an_erasure_out_of_budget_is_refused_in_erasures_words() {
         &globals,
         None,
         Alongside::default(),
-        SYNTAX,
     );
     let sum = curios_core::Term::intrinsic(curios_core::Intrinsic::nat_add(nat_lit(2), nat_lit(3)));
     let error = certifier.read(|reader| {

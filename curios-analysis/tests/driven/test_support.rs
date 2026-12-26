@@ -2,14 +2,14 @@
 
 use {
     curios_cert::Certifier,
-    curios_common::{Qualifier, test_support::*},
+    curios_common::Qualifier,
     curios_core::{
         Atom, Constructors, Free, Global, InductDecl, InductParam, Telescope, Term, UniverseContext,
     },
 };
 
 pub fn certifier() -> Certifier<'static> {
-    Certifier::new(100_000, SYNTAX)
+    Certifier::new(100_000)
 }
 
 /// A nullary family at `result_sort` with two nullary constructors, `a` and `b`.

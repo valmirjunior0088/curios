@@ -4,12 +4,12 @@
 
 use {
     crate::{test_support::*, *},
-    curios_common::{Qualifier, fill, test_support::*},
+    curios_common::{Qualifier, fill},
     curios_core::{Global, UniverseContext},
 };
 
 pub fn certifier() -> Certifier<'static> {
-    Certifier::new(100_000, SYNTAX)
+    Certifier::new(100_000)
 }
 
 /// `z() : (0)`, the case at zero.

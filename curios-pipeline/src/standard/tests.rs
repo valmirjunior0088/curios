@@ -799,7 +799,6 @@ fn every_let_of_the_library_reads_back_as_a_report_prints_it(part: usize) {
                 .certified(&places),
             ),
             Alongside::default(),
-            SYNTAX,
         );
 
         let names = |names: &BTreeSet<Global>| {

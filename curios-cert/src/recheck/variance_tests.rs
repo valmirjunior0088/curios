@@ -1,11 +1,6 @@
 //! Variance of a family's universe levels: which instances the walk compares at a level and which it treats as one, what the walk files of each level, and a carried vector held to what the walk would file.
 
-use {
-    super::test_support::*,
-    crate::*,
-    curios_common::{fill, test_support::*},
-    curios_core::Global,
-};
+use {super::test_support::*, crate::*, curios_common::fill, curios_core::Global};
 
 /// `, variances = [...]` where a declaration carries `variances`, and nothing where it carries none.
 fn carried(variances: &[&str]) -> String {
@@ -266,7 +261,7 @@ end
         )
     };
     let judged = |text: &str, scope: &AlreadyJudged| {
-        fixture_refusals(&core_text_module(text), BUDGET, &scope.globals(), SYNTAX)
+        fixture_refusals(&core_text_module(text), BUDGET, &scope.globals())
     };
     let walked_scope = |scope: &str| already_judged(&core_text_module(scope));
     let over_wrap = held(

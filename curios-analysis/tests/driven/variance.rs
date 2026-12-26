@@ -6,7 +6,7 @@ use {
     super::test_support::*,
     curios_analysis::{Declarations, held_levels, variance_vectors},
     curios_cert::Certifier,
-    curios_common::{Qualifier, test_support::*},
+    curios_common::Qualifier,
     curios_core::{
         Atom, Build, Constructors, Free, Global, InductDecl, InductParam, Intrinsic, Level,
         LevelHead, StructDecl, Telescope, Term, UniverseContext, UniverseMetaId, UniverseParam,
@@ -316,7 +316,7 @@ fn an_instance_reduction_removes_leaves_no_level() {
     let carrier = Free::local(1, Some("A"));
 
     for (budget, expected, refused) in [(100_000, "*", false), (0, "=", true)] {
-        let mut certifier = Certifier::new(budget, SYNTAX);
+        let mut certifier = Certifier::new(budget);
         certifier
             .define(
                 &alias,

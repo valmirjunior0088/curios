@@ -4,7 +4,7 @@ use {
     super::test_support::*,
     crate::{test_support::*, *},
     curios_analysis::Erased,
-    curios_common::{fill, test_support::*},
+    curios_common::fill,
     curios_core::{Category, Cost, Level, ReduceError, UniverseContext},
 };
 
@@ -332,7 +332,7 @@ fn an_application_of_a_declaration_into_type_is_classified_by_its_reduct() {
 #[test]
 fn a_tower_of_negations_is_classified_on_the_default_stack() {
     const DEPTH: u32 = 5_000;
-    let mut certifier = Certifier::new(2 * u64::from(DEPTH) * Cost::FRAME.get(), SYNTAX);
+    let mut certifier = Certifier::new(2 * u64::from(DEPTH) * Cost::FRAME.get());
     declared(&mut certifier, "induct /False: pub Prop\nend");
 
     let falsehood = "#{node = InductType} /False()";

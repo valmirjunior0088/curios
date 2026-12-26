@@ -3,7 +3,7 @@
 use {
     super::test_support::*,
     crate::{test_support::*, *},
-    curios_common::{Qualifier, fill, test_support::*},
+    curios_common::{Qualifier, fill},
     curios_core::{Global, Reducer, Term, UniverseContext},
 };
 
@@ -150,7 +150,7 @@ fn cached_spend_never_exceeds_uncached() {
     let repeated = chain(32);
 
     let mut cached = certifier();
-    let mut uncached = Certifier::uncached(1_000_000, SYNTAX);
+    let mut uncached = Certifier::uncached(1_000_000);
 
     let with_memos = spent(&mut cached, repeated.clone()) + spent(&mut cached, repeated.clone());
     let without = spent(&mut uncached, repeated.clone()) + spent(&mut uncached, repeated);

@@ -4,7 +4,7 @@ use {
     super::test_support::*,
     crate::*,
     curios_analysis::Erased,
-    curios_common::{Qualifier, fill, test_support::*},
+    curios_common::{Qualifier, fill},
     curios_core::{Abroad, Certification, Certified, Definitions, Global, Totality},
 };
 
@@ -94,7 +94,6 @@ fn carried_beneath(judged: &Definitions, certification: &Certification) -> Vec<R
         judged,
         1_000_000,
         &AlreadyJudged::with(&reaching_library(false), certification).globals(),
-        SYNTAX,
     )
 }
 
@@ -114,7 +113,7 @@ fn a_carried_units_totality_is_read_from_the_certifiers_record() {
         "carried beneath its record, the proof reaching a partial definition must be refused: {carried:?}",
     );
 
-    let judged = fixture_refusals(&reaching_library(true), BUDGET, &Globals::default(), SYNTAX);
+    let judged = fixture_refusals(&reaching_library(true), BUDGET, &Globals::default());
     assert!(
         refuses_the_proof_reaching_partiality(&judged),
         "judged fresh, the same proof must be refused for reaching a partial definition: {judged:?}",

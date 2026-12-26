@@ -3,12 +3,12 @@
 use {
     super::*,
     crate::test_support::*,
-    curios_common::{Qualifier, fill, test_support::*},
+    curios_common::{Qualifier, fill},
     curios_core::{Func, Global, Item, Subterm},
 };
 
 fn certifier() -> Certifier<'static> {
-    Certifier::new(100_000, SYNTAX)
+    Certifier::new(100_000)
 }
 
 /// `held : Type = ${body}`, under `${context}`: an item whose terms the walk states the binders of. Its type is no part of what is under test.

@@ -2,6 +2,7 @@
 
 use {
     crate::{AtSorts, Environment, Sorts},
+    curios_common::SyntaxRegistry,
     std::collections::{BTreeMap, BTreeSet, HashMap},
 };
 
@@ -49,6 +50,8 @@ pub struct Eraser<'s> {
     environment: Environment,
     /// The erased forms of the items this one may name.
     externals: Externals<'s>,
+    /// The library's declarations erasure builds a value of or reads one by: an option, which a poll and a host's row answer, and the equality a transport is over.
+    syntax: SyntaxRegistry,
     /// The names the item declares, and the sorts this form of it is read at: an occurrence of one at those sorts is the item's own, bound in this fragment at none.
     own: (Vec<curios_core::Global>, Sorts),
     /// Whether judging the item withdrew a refused arm ([`curios_core::Certification::withdrew`]): each arm is then asked, before it is read, whether it is one.

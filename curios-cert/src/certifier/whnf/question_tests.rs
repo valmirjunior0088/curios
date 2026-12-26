@@ -4,7 +4,7 @@ use {
     super::test_support::*,
     crate::{test_support::*, *},
     curios_analysis::Driver,
-    curios_common::{fill, test_support::*},
+    curios_common::fill,
     curios_core::{Build, Exhaustion, Free, Reducer, Term},
 };
 
@@ -152,7 +152,7 @@ fn a_reduct_is_remembered_by_the_reduction_that_took_it() {
     let cached = orders(&mut certifier());
     assert_eq!(cached, [[Some(true), None], [None, Some(true)]]);
     assert_eq!(
-        orders(&mut Certifier::uncached(1_000_000, SYNTAX)),
+        orders(&mut Certifier::uncached(1_000_000)),
         cached,
         "the memos changed what one reduction or the other makes of the term"
     );
@@ -328,7 +328,7 @@ fn a_verdict_is_remembered_by_the_reduction_that_reached_it() {
     let cached = orders(&mut certifier());
     assert_eq!(cached, [[true, false], [false, true]]);
     assert_eq!(
-        orders(&mut Certifier::uncached(1_000_000, SYNTAX)),
+        orders(&mut Certifier::uncached(1_000_000)),
         cached,
         "the memos changed what one reduction or the other makes of the comparison"
     );
@@ -373,7 +373,7 @@ fn a_reduced_spelling_is_settled_by_the_reduction_that_asks_for_it() {
     let cached = orders(&mut certifier());
     assert_eq!(cached, [[Some(true), None], [None, Some(true)]]);
     assert_eq!(
-        orders(&mut Certifier::uncached(1_000_000, SYNTAX)),
+        orders(&mut Certifier::uncached(1_000_000)),
         cached,
         "the memos changed what one reduction or the other makes of the term"
     );

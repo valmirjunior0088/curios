@@ -3,7 +3,7 @@
 use {
     crate::certifier::convert::test_support::*,
     crate::{test_support::*, *},
-    curios_common::{fill, test_support::*},
+    curios_common::fill,
     curios_core::Free,
 };
 
@@ -38,7 +38,7 @@ fn two_towers_built_apart_are_compared_once_per_pair_of_nodes() {
     assert_eq!(verdicts(certifier(), 60), [Ok(true), Ok(false)]);
     assert_eq!(
         verdicts(certifier(), 8),
-        verdicts(Certifier::uncached(100_000, SYNTAX), 8),
+        verdicts(Certifier::uncached(100_000), 8),
     );
 }
 
@@ -65,7 +65,7 @@ fn a_remembered_verdict_does_not_outlive_the_equations_it_was_reached_under() {
     let cached = sequence(certifier());
 
     assert_eq!(cached, [Ok(false), Ok(true), Ok(false)]);
-    assert_eq!(cached, sequence(Certifier::uncached(100_000, SYNTAX)));
+    assert_eq!(cached, sequence(Certifier::uncached(100_000)));
 }
 
 /// A verdict read off a type's *shape* lives no longer than the case that gave the type that shape. `x` and `y` at `match c | true => W | false => Nat end`, a struct of a unit under `c = true` and `Nat` under `c = false`, are apart before an arm that assumes `c = true`, one inside it where the type has one inhabitant, and apart after it. It is the shape-reading counterpart of `a_remembered_verdict_does_not_outlive_the_equations_it_was_reached_under`, which reaches `true` by the equation making its two terms one rather than by the type's shape, so neither covers the other's path. The uncached certifier agrees on all three.
@@ -95,7 +95,7 @@ fn a_one_inhabitant_verdict_does_not_outlive_the_case_that_shaped_its_type() {
     let cached = sequence(certifier());
 
     assert_eq!(cached, [Ok(false), Ok(true), Ok(false)]);
-    assert_eq!(cached, sequence(Certifier::uncached(100_000, SYNTAX)));
+    assert_eq!(cached, sequence(Certifier::uncached(100_000)));
 }
 
 /// `match c | false => Nat | true => W end`, over a `Bool` `c`: a type whose shape the case on `c` decides.

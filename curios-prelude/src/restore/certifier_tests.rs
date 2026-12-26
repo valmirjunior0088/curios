@@ -8,7 +8,6 @@ use {
         Build, DEFAULT_BUDGET, Definitions, Entry, Exhaustion, Free, FuncType, Intrinsic, Item,
         Nat, Quality, Reducer, Subterm, Telescope, Term, instantiate_qualities,
     },
-    curios_module::SYNTAX,
     std::collections::BTreeSet,
 };
 
@@ -35,7 +34,6 @@ fn memo_parity_in(part: usize) {
                     DEFAULT_BUDGET,
                     &globals,
                     (root.filed(), root.places()),
-                    SYNTAX,
                 )
             };
             let memo_free = walked(false);
@@ -212,7 +210,6 @@ fn the_certifier_types_a_declared_type_at_each_value_of_a_parameter() {
                 &globals,
                 None,
                 Alongside::default(),
-                SYNTAX,
             );
             assert!(
                 rechecked.refusals().is_empty(),

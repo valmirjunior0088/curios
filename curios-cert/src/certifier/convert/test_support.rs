@@ -6,12 +6,12 @@ use {
     super::{Pairs, compare},
     crate::{test_support::*, *},
     curios_analysis::By,
-    curios_common::{fill, test_support::*},
+    curios_common::fill,
     curios_core::Term,
 };
 
 pub fn certifier() -> Certifier<'static> {
-    Certifier::new(100_000, SYNTAX)
+    Certifier::new(100_000)
 }
 
 /// Whether `this` and `that` convert, compared by `by`: what a suite asks of two values no type directs, which no entry point poses.

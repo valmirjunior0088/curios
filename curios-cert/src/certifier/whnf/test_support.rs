@@ -4,13 +4,13 @@
 
 use {
     crate::{test_support::*, *},
-    curios_common::{fill, test_support::*},
+    curios_common::fill,
     curios_core::{Reducer, Term},
 };
 
 /// The certifier every test starts from.
 pub fn certifier() -> Certifier<'static> {
-    Certifier::new(1_000_000, SYNTAX)
+    Certifier::new(1_000_000)
 }
 
 /// What reducing `term` costs `certifier`, read off what its declaration has consumed on either side.

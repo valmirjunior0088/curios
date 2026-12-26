@@ -6,7 +6,7 @@ use {
     crate::test_support::*,
     curios_abi::{WireLeaf, WireResults, WireReturn, WireSignature, WireType},
     curios_cert::{Alongside, Globals, certify_definitions},
-    curios_common::{Lineage, Plicity, Qualifier, test_support::*},
+    curios_common::{Lineage, Plicity, Qualifier},
     curios_core::{Build, DEFAULT_BUDGET},
 };
 
@@ -442,7 +442,6 @@ fn an_erased_form_keeps_no_binder_its_erasure_opened() {
             &globals,
             None,
             Alongside::default(),
-            SYNTAX,
         );
         let (definitions, certification) = accepted(rechecked).into_parts();
         certifier.read(|reader| {

@@ -6,7 +6,7 @@ use {
     super::{Eraser, Readings},
     crate::{AtSorts, Environment, ErasedItem, Error, Export, Sorts, binder_shape, emitted},
     curios_cert::Reader,
-    curios_common::recurse,
+    curios_common::{SyntaxRegistry, recurse},
     curios_core::{Bound, Build},
     std::collections::{BTreeMap, BTreeSet},
 };
@@ -36,11 +36,13 @@ impl<'s> Eraser<'s> {
         externals: Externals<'s>,
         (own, sorts): (&[curios_core::Global], Sorts),
         withdrew: bool,
+        syntax: SyntaxRegistry,
     ) -> Self {
         Self {
             builder: curios_anf::Builder::new(),
             environment: Environment::default(),
             externals,
+            syntax,
             own: (own.to_vec(), sorts),
             withdrew,
             values: Vec::new(),

@@ -22,7 +22,6 @@ fn certified(unit: &curios_core::Definitions) -> curios_core::Certification {
             &globals,
             None,
             Alongside::default(),
-            SYNTAX,
         )
         .0,
     )
@@ -43,7 +42,6 @@ fn erase_over(
         &globals,
         None,
         Alongside::default(),
-        SYNTAX,
     );
     let accepted = accepted(rechecked);
 
@@ -52,6 +50,7 @@ fn erase_over(
         Erasures::nothing(),
         &accepted,
         Some(baseline),
+        SYNTAX,
     )
 }
 
@@ -114,13 +113,13 @@ fn identity_arena() -> ErasedProgram {
 
     let program = stating(&module(items, body), nat);
     let globals = Globals::default();
-    let (rechecked, mut certifier) =
-        certify_program(&program, DEFAULT_BUDGET, None, &globals, SYNTAX);
+    let (rechecked, mut certifier) = certify_program(&program, DEFAULT_BUDGET, None, &globals);
     erase_program(
         &mut certifier,
         Erasures::nothing(),
         &accepted(rechecked),
         None,
+        SYNTAX,
     )
     .expect("the program erases")
 }
@@ -489,10 +488,9 @@ fn an_item_elaborated_again_to_what_it_was_is_read_through_by_its_readers() {
         &globals,
         None,
         Alongside::default(),
-        SYNTAX,
     );
     let earlier = accepted(rechecked);
-    let baseline = erase_unit(&mut certifier, Erasures::nothing(), &earlier, None)
+    let baseline = erase_unit(&mut certifier, Erasures::nothing(), &earlier, None, SYNTAX)
         .expect("the baseline erases");
     let (before, certification) = earlier.into_parts();
     let then = curios_core::Places::of(&before);
@@ -519,7 +517,6 @@ fn an_item_elaborated_again_to_what_it_was_is_read_through_by_its_readers() {
             places: &now,
         }),
         Alongside::default(),
-        SYNTAX,
     );
     let later = accepted(rechecked);
     let changes = later
@@ -544,6 +541,7 @@ fn an_item_elaborated_again_to_what_it_was_is_read_through_by_its_readers() {
             recorded: later.certification(),
             candidates: None,
         }),
+        SYNTAX,
     )
     .expect("the unit erases over its baseline");
 
@@ -600,13 +598,13 @@ fn a_programs_entry_is_sealed_under_the_empty_context() {
 
     let program = stating(&module(vec![held], nat_lit(4)), nat);
     let globals = Globals::default();
-    let (rechecked, mut certifier) =
-        certify_program(&program, DEFAULT_BUDGET, None, &globals, SYNTAX);
+    let (rechecked, mut certifier) = certify_program(&program, DEFAULT_BUDGET, None, &globals);
     erase_program(
         &mut certifier,
         Erasures::nothing(),
         &accepted(rechecked),
         None,
+        SYNTAX,
     )
     .expect("the program erases");
 
@@ -617,14 +615,14 @@ fn a_programs_entry_is_sealed_under_the_empty_context() {
 fn erase_handed(entry: curios_core::Term, type_: curios_core::Term) {
     let program = stating(&module(Vec::new(), entry), type_);
     let globals = Globals::default();
-    let (rechecked, mut certifier) =
-        certify_program(&program, DEFAULT_BUDGET, None, &globals, SYNTAX);
+    let (rechecked, mut certifier) = certify_program(&program, DEFAULT_BUDGET, None, &globals);
 
     let _ = erase_program(
         &mut certifier,
         Erasures::nothing(),
         &accepted(rechecked),
         Some(&Arc::new(test_report())),
+        SYNTAX,
     );
 }
 
@@ -716,10 +714,9 @@ fn an_item_only_one_walk_withdrew_an_arm_of_is_reached_where_nothing_was_edited(
         &globals,
         None,
         Alongside::default(),
-        SYNTAX,
     );
     let earlier = accepted(rechecked);
-    let baseline = erase_unit(&mut certifier, Erasures::nothing(), &earlier, None)
+    let baseline = erase_unit(&mut certifier, Erasures::nothing(), &earlier, None, SYNTAX)
         .expect("the baseline erases");
     let (before, recorded) = earlier.into_parts();
     let places = curios_core::Places::of(&before);
@@ -740,7 +737,6 @@ fn an_item_only_one_walk_withdrew_an_arm_of_is_reached_where_nothing_was_edited(
                 places: &places,
             }),
             Alongside::default(),
-            SYNTAX,
         );
         let later = accepted(rechecked);
         let changes = later
@@ -765,6 +761,7 @@ fn an_item_only_one_walk_withdrew_an_arm_of_is_reached_where_nothing_was_edited(
                 recorded: later.certification(),
                 candidates: None,
             }),
+            SYNTAX,
         )
         .expect("the unit erases over its baseline");
 

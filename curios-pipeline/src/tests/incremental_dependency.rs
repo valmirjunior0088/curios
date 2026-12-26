@@ -5,7 +5,6 @@ use {
     crate::test_support::*,
     curios_common::fill,
     curios_core::{DEFAULT_BUDGET, Definitions},
-    curios_module::SYNTAX,
     curios_prelude::with_prelude,
     curios_unit::{Predecessors, Unit},
     std::fs,
@@ -341,7 +340,6 @@ fn certified_after(definitions: &Definitions, units: &[&Unit]) -> Vec<curios_cer
             &globals,
             None,
             curios_cert::Alongside::default(),
-            SYNTAX,
         )
         .0
         .into_refusals()

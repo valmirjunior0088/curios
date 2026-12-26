@@ -7,7 +7,7 @@ use {
         group_totality, probe_thresholds, read_scrutinee,
     },
     curios_cert::{Certifier, convert},
-    curios_common::{Qualifier, test_support::*},
+    curios_common::Qualifier,
     curios_core::{
         Build, Cases, Exhaustion, Free, Global, Intrinsic, Keyed, Keys, Level, Match, Nat,
         RecGroup, RecMember, ReduceError, Reducer, Subterm, Term, Totality,
@@ -36,7 +36,7 @@ fn a_size_the_budget_cannot_read_refuses_the_classification() {
         ),
     }]);
 
-    let mut starved = Certifier::new(0, SYNTAX);
+    let mut starved = Certifier::new(0);
     assert!(group_totality(&mut starved, group).is_err_and(|error| error.is_exhausted()));
     assert_eq!(
         group_totality(&mut certifier(), group),
@@ -631,8 +631,8 @@ fn a_spine_of_stuck_folds_reduces_alike_with_its_classifications_kept_and_withou
     };
     for term in [sum, difference] {
         assert_eq!(
-            reduced(Certifier::new(10_000_000, SYNTAX), &term),
-            reduced(Certifier::uncached(10_000_000, SYNTAX), &term),
+            reduced(Certifier::new(10_000_000), &term),
+            reduced(Certifier::uncached(10_000_000), &term),
             "{term:?}"
         );
     }

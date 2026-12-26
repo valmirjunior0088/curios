@@ -3,7 +3,7 @@
 use {
     super::test_support::*,
     crate::{test_support::*, *},
-    curios_common::{fill, test_support::*},
+    curios_common::fill,
     curios_core::ReduceError,
 };
 
@@ -152,7 +152,7 @@ fn an_ambient_case_split_whose_arm_misses_the_goal_is_refused() {
 #[test]
 fn a_result_whose_sort_the_budget_cannot_reach_is_refused_for_the_budget() {
     let attempt = |budget: u64| {
-        let mut certifier = Certifier::new(budget, SYNTAX);
+        let mut certifier = Certifier::new(budget);
         let [elimination] = under(
             &mut certifier,
             &fill!(
@@ -294,7 +294,7 @@ fn an_arm_refused_under_a_scrutinee_that_names_a_local_and_computes_is_not_typed
 #[test]
 fn a_budget_that_cannot_compute_the_scrutinee_withdraws_no_refusal() {
     let attempt = |budget: u64| {
-        let mut certifier = Certifier::new(budget, SYNTAX);
+        let mut certifier = Certifier::new(budget);
         declared(
             &mut certifier,
             "#{rec = /down}\nlet /down: (n: #NatType) -> #BoolType = (n: #NatType) => #{goal = #BoolType} match n | 0 => false | pred + 1 => /down(pred) end;",

@@ -7,8 +7,7 @@
 use {
     crate::{test_support::*, *},
     curios_common::{
-        Blob, Candidates, Digest, Facet, Member, Qualifier, SyntaxRegistry, candidate_prefix, fill,
-        test_support::*,
+        Blob, Candidates, Digest, Facet, Member, Qualifier, candidate_prefix, fill, test_support::*,
     },
     curios_core::{
         Abroad, Certification, Certified, Definitions, Entrypoint, Global, HeldReads, Item, Places,
@@ -92,13 +91,8 @@ impl Walked for Program {
 }
 
 /// The whole-module walk over a fixture: the modules built here are adversarial by design, some carrying what only elaboration leaves, and the certifier's own refusals are the thing under test.
-pub fn fixture_refusals(
-    fixture: &impl Walked,
-    budget: u64,
-    globals: &Globals,
-    syntax: SyntaxRegistry,
-) -> Vec<Refusal> {
-    fixture_certified(fixture, budget, globals, syntax).into_refusals()
+pub fn fixture_refusals(fixture: &impl Walked, budget: u64, globals: &Globals) -> Vec<Refusal> {
+    fixture_certified(fixture, budget, globals).into_refusals()
 }
 
 /// [`fixture_refusals`], with the record the walk leaves — for a fixture that mounts what one walk concluded beneath another.
@@ -106,20 +100,19 @@ pub fn fixture_certified(
     fixture: &impl Walked,
     budget: u64,
     globals: &Globals,
-    syntax: SyntaxRegistry,
 ) -> Rechecked<Definitions> {
     let (definitions, entry) = fixture.parts();
 
     Put {
         scope: None,
         globals: Some(globals),
-        syntax,
+        syntax: SYNTAX,
         budget,
     }
     .module(definitions, entry)
 }
 
-/// The door this crate's suites put a candidate through, as the soundness board puts its tickets: nothing in scope, the registry they judge under, and their budget.
+/// The door this crate's suites put a candidate through, as the soundness board puts its tickets: nothing in scope, the registry their texts are read under, and their budget.
 pub fn put() -> Put<'static> {
     Put {
         scope: None,
@@ -318,7 +311,7 @@ pub fn core_text_refusals(text: &str) -> Vec<Refusal> {
 
 /// `definitions` walked with nothing in scope and no baseline: the walk that files a baseline's record.
 pub fn walked(definitions: &Definitions) -> Rechecked<Definitions> {
-    let rechecked = fixture_certified(definitions, BUDGET, &Globals::default(), SYNTAX);
+    let rechecked = fixture_certified(definitions, BUDGET, &Globals::default());
     assert_eq!(rechecked.refusals(), Vec::new());
 
     rechecked

@@ -105,7 +105,7 @@ use {
         Declarations, PositivityRefusal, definition_applications, group_applications,
         positivity_vectors, variance_vectors,
     },
-    curios_common::{Blob, Digest, SyntaxRegistry, grown, part_bytes},
+    curios_common::{Blob, Digest, grown, part_bytes},
     curios_core::{
         Abroad, Applications, Bound, Build, Cases, Certification, Certified, Changes, Concluded,
         Definition, Definitions, Enter, Entrypoint, Field, Foreign, Global, Hearing, HeldReads,
@@ -340,9 +340,8 @@ pub fn certify_definitions<'s>(
     globals: &'s Globals<'s>,
     over: Option<CertifiedBaseline<'s>>,
     alongside: Alongside<'_>,
-    syntax: SyntaxRegistry,
 ) -> (Rechecked<Definitions>, Certifier<'s>) {
-    let mut certifier = Certifier::new(budget, syntax);
+    let mut certifier = Certifier::new(budget);
     certifier.hear(hearing);
     let rechecked =
         refusals_from(&mut certifier, definitions, None, globals, over, alongside).module();
@@ -359,9 +358,8 @@ pub fn certify_ahead(
     globals: &Globals<'_>,
     alongside: Alongside<'_>,
     order: &mut dyn Iterator<Item = usize>,
-    syntax: SyntaxRegistry,
 ) {
-    let mut certifier = Certifier::new(budget, syntax);
+    let mut certifier = Certifier::new(budget);
     let visiting = Visiting {
         order: Some(order),
         ..Visiting::default()
@@ -385,9 +383,8 @@ pub fn certify_program<'s>(
     budget: u64,
     hearing: Option<Rc<Hearing>>,
     globals: &'s Globals<'s>,
-    syntax: SyntaxRegistry,
 ) -> (Rechecked<Program>, Certifier<'s>) {
-    let mut certifier = Certifier::new(budget, syntax);
+    let mut certifier = Certifier::new(budget);
     certifier.hear(hearing);
     let rechecked = refusals_from(
         &mut certifier,

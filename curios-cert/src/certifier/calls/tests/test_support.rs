@@ -2,12 +2,12 @@
 
 use {
     crate::{test_support::*, *},
-    curios_common::{fill, test_support::*},
+    curios_common::fill,
     curios_core::{Item, RecItem},
 };
 
 pub fn certifier() -> Certifier<'static> {
-    Certifier::new(100_000, SYNTAX)
+    Certifier::new(100_000)
 }
 
 /// `/f(n: Nat) -> Type = ${body}`, the recursion every fixture declares.

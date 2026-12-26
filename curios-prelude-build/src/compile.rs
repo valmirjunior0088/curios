@@ -271,18 +271,8 @@ fn certified(
         helpers,
         &globals,
         (core, order),
-        (DEFAULT_BUDGET, SYNTAX),
-        |alongside| {
-            certify_definitions(
-                core,
-                DEFAULT_BUDGET,
-                None,
-                &globals,
-                None,
-                alongside,
-                SYNTAX,
-            )
-        },
+        DEFAULT_BUDGET,
+        |alongside| certify_definitions(core, DEFAULT_BUDGET, None, &globals, None, alongside),
     );
 
     // The root is the module the certifier stated, so every mark it carries is the walk's own.
@@ -334,6 +324,7 @@ fn certified(
             .fixed(&vec![true; predecessors.len()]),
         &stated,
         None,
+        SYNTAX,
     )
     .unwrap_or_else(|error| {
         panic!(

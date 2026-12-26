@@ -5,7 +5,7 @@ use {
         Alongside, CertifiedBaseline, Settling, certify_ahead, certify_definitions, test_support::*,
     },
     crate::*,
-    curios_common::{fill, test_support::*},
+    curios_common::fill,
     curios_core::{Certification, Certified, Definitions, Global, HeldReads, Places, Reads},
     std::{
         cell::{Cell, RefCell},
@@ -117,7 +117,6 @@ fn walked_over_beside(
             records: &records.iter().map(|held| held as _).collect::<Vec<_>>(),
             settling: Some(told),
         },
-        SYNTAX,
     )
     .0
 }
@@ -143,7 +142,6 @@ fn judged_ahead(definitions: &Definitions, names: &[&str]) -> Told {
             settling: Some(&told),
         },
         &mut order,
-        SYNTAX,
     );
 
     told

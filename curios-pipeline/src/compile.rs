@@ -1704,13 +1704,7 @@ pub fn judged(
     let globals = globals(scope);
     let (rechecked, mut certifier) = {
         profile!("certify_program");
-        certify_program(
-            &program,
-            judging.budget,
-            judging.hearing(syntax),
-            &globals,
-            *syntax,
-        )
+        certify_program(&program, judging.budget, judging.hearing(syntax), &globals)
     };
     // The program as the certifier stated it, the one it is erased from: it refused nothing of it, so it accepted it.
     let program = match rechecked {
@@ -1739,6 +1733,7 @@ pub fn judged(
             Erasures::of(&cores, &places, &certifications, &forms),
             &program,
             handed,
+            *syntax,
         )
         .map_err(|error| {
             let definitions = &program.as_program().definitions;
@@ -1815,7 +1810,6 @@ pub fn examine_entrypoint(
             judging.budget,
             judging.hearing(syntax),
             &globals(predecessors),
-            *syntax,
         )
         .0
     };
@@ -2082,7 +2076,7 @@ pub fn compile_lowered(
         helpers,
         &globals,
         (&core, traces.order()),
-        (judging.budget, *syntax),
+        judging.budget,
         |alongside| {
             let records = filed
                 .iter()
@@ -2102,7 +2096,6 @@ pub fn compile_lowered(
                     records: &records,
                     ..alongside
                 },
-                *syntax,
             )
         },
     );
@@ -2146,7 +2139,7 @@ pub fn compile_lowered(
             candidates: over.candidates,
         },
     );
-    let anf = erase_unit(&mut certifier, scope, &core, baseline).map_err(|error| {
+    let anf = erase_unit(&mut certifier, scope, &core, baseline, *syntax).map_err(|error| {
         let refusal = erasure_refusal(
             &error,
             core.as_definitions(),

@@ -4,7 +4,7 @@ use {
     super::test_support::*,
     crate::{test_support::*, *},
     curios_analysis::Erased,
-    curios_common::{fill, test_support::*},
+    curios_common::fill,
     curios_core::Global,
 };
 
@@ -698,8 +698,8 @@ fn an_erased_half_read_under_one_arm_answers_nothing_under_its_sibling() {
 
     for uncached in [false, true] {
         let mut certifier = match uncached {
-            false => Certifier::new(BUDGET, SYNTAX),
-            true => Certifier::uncached(BUDGET, SYNTAX),
+            false => Certifier::new(BUDGET),
+            true => Certifier::uncached(BUDGET),
         };
         let verdicts = super::refusals_from(
             &mut certifier,

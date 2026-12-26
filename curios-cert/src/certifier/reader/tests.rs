@@ -3,12 +3,12 @@
 use {
     crate::{test_support::*, *},
     curios_analysis::Erased,
-    curios_common::{Qualifier, fill, test_support::*},
+    curios_common::{Qualifier, fill},
     curios_core::{Cost, Free, Global, InductType, ReduceError, Subterm, Term},
 };
 
 fn certifier() -> Certifier<'static> {
-    Certifier::new(100_000, SYNTAX)
+    Certifier::new(100_000)
 }
 
 /// `Ix : (Nat) -> Type` with `z : Ix(0)` and `s(p : Nat) : Ix(p + 1)`.
@@ -248,7 +248,7 @@ fn a_reader_looks_up_and_notes_what_it_read() {
 /// A reader spends the certifier's budget, and restores it as a declaration's judgment starts on it.
 #[test]
 fn a_reader_spends_and_restores_the_certifiers_budget() {
-    let mut certifier = Certifier::new(1, SYNTAX);
+    let mut certifier = Certifier::new(1);
 
     certifier.read(|reader| {
         assert!(reader.spend(Cost::STEP).is_ok());
@@ -288,7 +288,7 @@ fn a_reader_is_handed_no_arm_the_check_may_have_withdrawn() {
 /// The question has a budget of its own: one that outruns it is refused as exhausted, with the arm unread, and leaves the reader what it had. The scrutinee counts a literal down to `false`, past the budget.
 #[test]
 fn a_question_that_outruns_its_budget_is_refused_and_leaves_the_readers_own() {
-    let mut certifier = Certifier::new(20_000, SYNTAX);
+    let mut certifier = Certifier::new(20_000);
     declared(
         &mut certifier,
         "#{rec = /down}\nlet /down: (n: #NatType) -> #BoolType = (n: #NatType) => #{goal = #BoolType} match n | 0 => false | pred + 1 => /down(pred) end;",
