@@ -1140,16 +1140,16 @@ fn variables<T: Build>(binders: &[(Plicity, Free, T)]) -> Vec<T> {
 }
 
 impl<T: Build> Definition<T> {
-    /// The definition a `test` declares under `name` with `value` its body: run where it is selected, so a function of nothing answering `value`, at the test family `family`'s type over the unit type at the least instance its entry `declaration` takes, `() -> Test({})`.
+    /// The definition a `test` declares under `name` with `value` its body: run where it is selected, so a function of nothing answering `value`, at the type of the structure `tested` over the unit type at the least instance its entry `declaration` takes, `() -> Test({})`.
     ///
     /// **The one spelling of a test's definition.** Elaboration closes a test's type at that instance, every level the unit type sets at its least and every sort a type, and a reader of Curios/Core makes a `test` form's definition so.
-    pub fn test(name: Global, value: T, family: Global, declaration: &InductDecl) -> Self {
-        let context = declaration.universe_context();
+    pub fn test(name: Global, value: T, tested: Global, declaration: &StructDecl) -> Self {
+        let context = &declaration.universe_context;
         let universes = Universes {
             levels: vec![Level::zero(); context.parameter_count],
             qualities: vec![Quality::Type; context.quality_count],
         };
-        let tested = T::induct_type_at(family, universes, [T::tuple_type_unit()], Vec::<T>::new());
+        let tested = T::struct_type_at(tested, universes, [T::tuple_type_unit()]);
         let none = Vec::<(Plicity, Free, T)>::new();
 
         Self {

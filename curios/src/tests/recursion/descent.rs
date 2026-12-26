@@ -249,33 +249,32 @@ fn a_definition_reached_on_the_way_is_noted_in_its_own_text() {
     }
 }
 
-/// A loop of the standard library is named in the library's text, where its calls are written, by the arguments its calls write: `bind`'s `@A` and `@B` are filled by unification, and neither its line nor its note lists them.
+/// A loop of the standard library is named in the library's text, where its calls are written, by the arguments its calls write: `copy`'s `@S` and `@T` are filled by unification and its two premises by resolution, and neither its line nor its note lists them.
 #[test]
 fn a_loop_of_the_standard_library_is_named_in_its_text() {
     let report = error(
         r#"
-        use /std/{Nat, Test}
+        use /std/{File, Io, Try}
         use /std/Bool/{True}
-        pub let lemma(_t: Test(Nat)) -> True => True/qed();
-        pub let p: True = lemma(Test/bind(Test/pure(0), (n: Nat) => Test/pure(n)));
+        pub let lemma(_: Try(Io/Error, {})) -> True => True/qed();
+        pub let p(from: File, to: File) -> True => lemma(Io/copy(from, to));
         /std/print("unreachable")
         "#,
     );
 
-    assert!(report.contains("reaches `Test/bind`"), "{report}");
+    assert!(report.contains("reaches `Io/copy`"), "{report}");
     assert!(
         report.contains(
-            "around the calls below no argument comes back smaller: `test` comes back of no known size and `next` at most `next`"
+            "around the calls below no argument comes back smaller: `from` comes back at most `from` and `to` at most `to`"
         ),
         "{report}"
     );
     assert!(
-        report.contains(
-            "├─ `bind` calls `bind` here, `test` of no known size and `next` at most `next`; "
-        ),
+        report
+            .contains("├─ `copy` calls `copy` here, `from` at most `from` and `to` at most `to`; "),
         "{report}"
     );
-    assert!(report.contains("; /std/Test.crs:"), "{report}");
+    assert!(report.contains("; /std/Io.crs:"), "{report}");
 }
 
 /// A recursion refused because a member's type yields a sort names the circuit that does not descend, from its first member: `Tower` alone, and the pair from `Down`.

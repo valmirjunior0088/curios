@@ -189,7 +189,7 @@ fn a_description_is_matched_only_by_its_own_module() {
         r#"
         use /std/{Io, Test}
         let t: Test({}) = Test/assert("it holds", true);
-        match t | success(_) => /std/print("leaked\n") | _ => /std/print("hidden\n") end
+        match t | Test { _ } => /std/print("leaked\n") end
         "#,
     );
     assert!(

@@ -190,20 +190,20 @@ fn foreign_definition_read(
     )))
 }
 
-/// The definition a test's form implies, `test /t => value`, made against the scope's test family.
+/// The definition a test's form implies, `test /t => value`, made against the scope's test type.
 fn test_read(test: &TopTest<CoreText>, reader: &mut Reader<'_>) -> Result<Definition, ReadError> {
     let span = test.label.span();
     Fields::of(&test.core.fields, span)?.finish()?;
     let scope = reader.scope();
-    let family = Global::Authored(scope.syntax.test.test_type.qualifier());
+    let tested = Global::Authored(scope.syntax.test.test_type.qualifier());
     let declaration = scope
         .entries
-        .get(&family)
-        .and_then(|entry| entry.inductive())
-        .ok_or_else(|| ReadError::at(Refusal::Undeclared(family.faithful().to_string()), span))?;
+        .get(&tested)
+        .and_then(|entry| entry.record())
+        .ok_or_else(|| ReadError::at(Refusal::Undeclared(tested.faithful().to_string()), span))?;
     let value = core_read(&test.body, reader)?;
 
-    Ok(Definition::test(test.core.name, value, family, declaration))
+    Ok(Definition::test(test.core.name, value, tested, declaration))
 }
 
 /// The recursion `item` states it is a member of, by the name `#{rec = /even}` gives it, beside where that is stated: a definition's or a nominal declaration's, nothing else being a member of one.

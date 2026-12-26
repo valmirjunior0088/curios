@@ -2285,8 +2285,8 @@ fn test_declared<T: Printable, D: Rendered>(
         return None;
     }
     let scope = spelling.form_scope.as_ref()?;
-    let family = Global::Authored(scope.syntax.test.test_type.qualifier());
-    let declaration = scope.entries.get(&family)?.inductive()?;
+    let tested = Global::Authored(scope.syntax.test.test_type.qualifier());
+    let declaration = scope.entries.get(&tested)?.record()?;
     let Some(Subterm::Func(Func { telescope })) = definition.body.shape() else {
         return None;
     };
@@ -2294,7 +2294,7 @@ fn test_declared<T: Printable, D: Rendered>(
         return None;
     }
     let value = telescope.terminal().clone();
-    let made = Definition::test(definition.name, value.clone(), family, declaration);
+    let made = Definition::test(definition.name, value.clone(), tested, declaration);
     if made != *definition {
         return None;
     }
