@@ -6,8 +6,9 @@ use {
         Withheld,
     },
     crate::{
-        Context, DeadArm, Error, HeldFrames, KeyHead, Question, ScrutineeEntry, at_one_instance,
-        hold_at_one_instance, key_spelling, may_be_at_one_instance, zonk_solved_term_metas,
+        Context, DeadArm, Error, HeldFrames, KeyHead, Passed, Question, ScrutineeEntry,
+        at_one_instance, hold_at_one_instance, key_spelling, may_be_at_one_instance,
+        zonk_solved_term_metas,
     },
     curios_analysis::{recorded_as_written, recorded_equation, records_case_equation, retyped},
     curios_common::{Plicity, Qualifier},
@@ -525,6 +526,17 @@ impl<'s> Context<'s> {
                         original,
                         value,
                         restates,
+                        passed: entry.passed.as_ref().map(|(depth, passed)| {
+                            let subject = self.term_at_solution(&passed.subject, solutions);
+
+                            (
+                                *depth,
+                                Passed {
+                                    subject,
+                                    ..passed.clone()
+                                },
+                            )
+                        }),
                         ..entry.clone()
                     });
                 }
@@ -563,9 +575,14 @@ impl<'s> Context<'s> {
         (scrutinee, case): &(Term, Term),
         solutions: &[(Free, Term)],
     ) -> (Term, Term) {
-        let at = |term: &Term| zonk_solved_term_metas(self, term).substitute(solutions);
+        let at = |term: &Term| self.term_at_solution(term, solutions);
 
         (at(scrutinee), at(case))
+    }
+
+    /// `term` with its solved metavariables materialized and `solutions` substituted.
+    fn term_at_solution(&self, term: &Term, solutions: &[(Free, Term)]) -> Term {
+        zonk_solved_term_metas(self, term).substitute(solutions)
     }
 
     /// What is recorded of a scrutinee and its case, each as the certifier spells it, `standing` being the equations in force so spelled, the newest last: `curios_analysis::recorded_equation`, two spellings the same where they are one now ([`at_one_instance`]), which joins no level.
@@ -644,6 +661,7 @@ impl<'s> Context<'s> {
                 withheld: false,
                 restates: false,
                 equation,
+                passed: None,
             });
         }
     }
@@ -802,8 +820,22 @@ impl<'s> Context<'s> {
                 withheld: false,
                 restates: false,
                 equation,
+                passed: None,
             });
         }
+    }
+
+    /// Run `register`, which records the failed test of a key a catch-all passed, and name the equation it registers by that key ([`ScrutineeEntry::passed`]).
+    pub(crate) fn naming<E>(
+        &mut self,
+        passed: &Passed,
+        register: impl FnOnce(&mut Self) -> Result<(), E>,
+    ) -> Result<(), E> {
+        let equation = self.typing.frames.next_equation();
+        register(self)?;
+        self.typing.frames.name_equation(equation, passed);
+
+        Ok(())
     }
 
     pub(crate) fn has_scrutinee_refinements(&self) -> bool {

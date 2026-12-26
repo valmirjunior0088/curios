@@ -124,3 +124,79 @@ fn an_int_column_refuses_what_no_signed_key_spells() {
         );
     }
 }
+
+/// A value no arm matches is told with what its reader wrote: the keys it is none of on one line, in the order of its rows, an outer match's ahead of a nested one's, each by its type's literal and a character by its own whatever it is a key of, and the value left as its type's literal. One with no name to tell it by has a line for each arm it did not take, and a guard is told as the comparison its author wrote.
+#[test]
+fn a_missing_arm_names_the_literals_its_value_is_none_of() {
+    for (declaration, told) in [
+        (
+            "let f(k: Char) -> Nat => match k | 'b' => 1 | 'a' => 2 end;",
+            &[
+                r"`k` is none of `'b'`, `'a'`",
+                r"they all hold at `k = '\u{0}'`",
+            ][..],
+        ),
+        (
+            "let f(k: Char) -> Nat => match k | 'b' => 1 | 'a' => 2 | _ => match k | 'd' => 3 | 'c' => 4 end end;",
+            &["`k` is none of `'b'`, `'a'`, `'d'`, `'c'`"],
+        ),
+        (
+            "let f(n: Nat) -> Nat => match n | 0x10 => 1 end;",
+            &["`n` is none of `16`"],
+        ),
+        (
+            "let f(y: Byte) -> Nat => match y | 0x07 => 1 end;",
+            &["`y` is none of `0x07`", "`y = 0x00`"],
+        ),
+        (
+            "let f(y: Byte) -> Nat => match y | 'a' => 1 | '0' => 2 end;",
+            &["`y` is none of `'a'`, `'0'`"],
+        ),
+        (
+            "let f(i: Int) -> Nat => match i | +3 => 1 end;",
+            &["`i` is none of `+3`", "they all hold at `i = +0`"],
+        ),
+        (
+            "let f(n: Nat) -> Nat => match n | 0 => 1 | 7 => 2 end;",
+            &["`n` is none of `0`, `7`", "they all hold at `n = 1`"],
+        ),
+        (
+            "let f(k: Char, n: Nat) -> Nat => match k | 'a' => 1 | _ => match n | 7 => 2 end end;",
+            &["`k` is none of `'a'`", "`n` is none of `7`"],
+        ),
+        (
+            "let f(p: {Char, Nat}) -> Nat => match p | ('a', _) => 1 end;",
+            &["`p.0` is none of `'a'`"],
+        ),
+        (
+            "let f(o: Option(Char)) -> Nat => match o | none() => 0 | some('a') => 1 end;",
+            &["an arm not taken, `'a'`"],
+        ),
+        (
+            "let f(n: Nat, k: Nat) -> Nat => match n | 0 => 0 | 7 => 1 | m + 1 => match k | 2 => 3 end end;",
+            &["an arm not taken, `7`", "`k` is none of `2`"],
+        ),
+        (
+            "let f(s: Str, n: Nat) -> Nat => match n | j, j == 5 => 1 end;",
+            &["a guard's false arm, `n == 5`: `n != 5`"],
+        ),
+    ] {
+        let error = error(&fill!(
+            r#"
+            use /std/{Byte, Char, Int, Nat, Option, Str}
+            ${declaration}
+            /std/print("ok")
+            "#,
+            declaration
+        ));
+        for fact in told {
+            assert!(error.contains(fact), "{declaration}: {fact}: {error}");
+        }
+        for representation in [".code", ".valid", "to_nat"] {
+            assert!(
+                !error.contains(representation),
+                "{declaration}: {representation}: {error}"
+            );
+        }
+    }
+}

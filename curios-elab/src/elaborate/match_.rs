@@ -9,7 +9,7 @@ use {
     super::{Expectation, Fill, Misaligned, Mode, align, elaborate, stands_at},
     crate::{
         BinderSite, Context, DEAD_ARM_ALLOWANCE, DeadArm, EnteredCase, Error, InductCase,
-        ParkedMark, ScrutineeCase, SolutionMark, SortReader, check_as, check_is_sort,
+        ParkedMark, Passed, ScrutineeCase, SolutionMark, SortReader, check_as, check_is_sort,
         contradicted_guard, decided_sort_of, enter_catch_all, enter_induct_case, expect, hold_prop,
         is_prop, mismatch, pending, quality_of, read_through_unnamed, reduce_with, refine_case,
         refuted_guard, resolved_for_display, same_uncommitted, solve_case_indices,
@@ -37,6 +37,8 @@ pub struct Scrutinee {
     term: Term,
     /// What the rebuilt match stands over: the term, or the local a match computed it to ahead of its arms.
     stands: Term,
+    /// The value its author matches on: the term, and the character or the text where the term is the field of it a dispatch reads.
+    subject: Term,
     written: Term,
     type_: Term,
 }
@@ -54,6 +56,7 @@ impl Scrutinee {
         let written = read_through_unnamed(context, &head_type);
 
         Ok(Self {
+            subject: term.clone(),
             term,
             stands,
             type_: reduce_with(context, &written)?,
@@ -112,6 +115,7 @@ impl Scrutinee {
         Self {
             term: Term::proj_struct(self.term, character, 0),
             stands: Term::proj_struct(self.stands, character, 0),
+            subject: self.subject,
             written: code.clone(),
             type_: code,
         }
@@ -129,6 +133,7 @@ impl Scrutinee {
         Ok(Self {
             term: Term::proj_struct(self.term, string, 0),
             stands: Term::proj_struct(self.stands, string, 0),
+            subject: self.subject,
             written: bytes.clone(),
             type_: bytes,
         })
@@ -933,6 +938,8 @@ fn elaborate_sequence_match(
 pub struct SwitchSplit {
     head: Term,
     stands: Term,
+    /// The value its author matches on ([`Scrutinee`]).
+    subject: Term,
     goal: Term,
     carrier: IntrinsicHead,
 }
@@ -947,6 +954,7 @@ impl SwitchSplit {
         mode: &Mode,
     ) -> Result<Self, Error> {
         let stands = scrutinee.stands.clone();
+        let subject = scrutinee.subject.clone();
         let (head, _) = scrutinee.of_intrinsic(context, carrier)?;
 
         let goal = resolve_goal(context, goal, mode)?;
@@ -954,9 +962,15 @@ impl SwitchSplit {
         Ok(Self {
             head,
             stands,
+            subject,
             goal,
             carrier,
         })
+    }
+
+    /// The value its author matches on, which a key it passed is named beside.
+    pub fn subject(&self) -> &Term {
+        &self.subject
     }
 
     /// The key the natural `value` spells at this dispatch: the natural at a natural's dispatch, and the byte at a byte's, whose keys a row writes as unsigned numerals and characters alike.
@@ -982,15 +996,16 @@ impl SwitchSplit {
         split_arm(context, &self.head, &self.goal, &literal, &[], body)
     }
 
-    /// What any other value takes, past every one of `keys`. It refines nothing, so it is typed at the result at the scrutinee itself, in a frame where each key's test failed, as the certifier types it (`curios_analysis::catch_all_tests`).
+    /// What any other value takes, past every one of `keys`. It refines nothing, so it is typed at the result at the scrutinee itself, in a frame where each key's test failed, as the certifier types it (`curios_analysis::catch_all_tests`), and is named by its key in `passed`.
     pub fn default(
         &self,
         context: &mut Context,
         keys: &Keys,
+        passed: &[Passed],
         body: impl FnOnce(&mut Context, Term) -> Result<Term, Error>,
     ) -> Result<Term, Error> {
         context.with_frame(|context| {
-            enter_catch_all(context, &self.head, keys)?;
+            enter_catch_all(context, &self.head, keys, passed)?;
 
             body(context, self.goal.clone())
         })
@@ -1044,7 +1059,8 @@ fn elaborate_switch(
             |arm| arm,
         )
     })?;
-    let default = split.default(context, &keys, |context, expected| {
+    let passed = Passed::of_keys(split.subject(), &keys);
+    let default = split.default(context, &keys, &passed, |context, expected| {
         check_as(context, default, mode.at(expected))
     })?;
 
@@ -1338,6 +1354,7 @@ impl NominalSplit {
             stands,
             written,
             type_: head_type,
+            ..
         } = scrutinee;
 
         let (name, universes, params, indices) = match &*head_type {
@@ -1956,6 +1973,7 @@ pub fn absurd(
         InductMatchInput {
             scrutinee: Scrutinee {
                 stands: proof.clone(),
+                subject: proof.clone(),
                 term: proof,
                 written: empty.clone(),
                 type_: empty,

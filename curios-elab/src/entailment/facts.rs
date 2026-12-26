@@ -27,7 +27,7 @@ use {
     super::{decision_of, global, in_scope, is_empty, stated},
     crate::{
         Binders, Context, Error, LinearForm, LinearView, LinearViews, Reported, answers_guard,
-        arm_spelling, asked_of_atoms, classing_among, distributed, open_layer, ordered,
+        arm_spelling, asked_of_atoms, classing_among, distributed, is_whole, open_layer, ordered,
         reduce_with, synth_neutral, unfolded_with, zonk_solved_term_metas,
     },
     curios_algebra::{Integral, Monomial, Operation},
@@ -54,11 +54,19 @@ pub enum Origin {
     Hypothesis(Reported),
     /// A proof field of one, by its label or its position.
     Field(Reported, String),
+    /// A field of a text or a character, which its literal writes and its reader does not: a report names none.
+    Certified,
     /// A guard of an arm the hole sits in: as written, the case it took, and the term reduction gives it, which a fact read off the guard as it stands is.
     Guard {
         written: Reported,
         case: bool,
         reduct: Reported,
+    },
+    /// A key a catch-all the hole sits in passed: the value matched on, the key's literal, and its place, the depth its dispatch's catch-all stands at and then its row's among that dispatch's (`Passed`, `context/frame.rs`). What is stated of it is the search's comparison, which nobody wrote.
+    Key {
+        subject: Reported,
+        key: Lowered,
+        place: [usize; 2],
     },
     /// That a monomial over naturals is at least zero.
     Natural,
@@ -75,13 +83,15 @@ pub enum Origin {
 }
 
 impl Origin {
-    /// The term the origin names: the hypothesis, or the guard as written.
+    /// The term the origin names: the hypothesis, the guard as written, or the value a key was passed of.
     pub fn named(&self) -> Option<&Reported> {
         match self {
             Origin::Hypothesis(name)
             | Origin::Field(name, _)
-            | Origin::Guard { written: name, .. } => Some(name),
-            Origin::Natural
+            | Origin::Guard { written: name, .. }
+            | Origin::Key { subject: name, .. } => Some(name),
+            Origin::Certified
+            | Origin::Natural
             | Origin::Definition
             | Origin::Product(..)
             | Origin::Negated
@@ -102,11 +112,14 @@ impl Origin {
     /// [`Origin::terms`], to be written over: a rewrite reaches a guard's reduct as it reaches the facts read off it, so a fact that is the reduct stays it.
     pub fn terms_mut(&mut self) -> impl Iterator<Item = &mut Reported> {
         let (named, reduct) = match self {
-            Origin::Hypothesis(name) | Origin::Field(name, _) => (Some(name), None),
+            Origin::Hypothesis(name)
+            | Origin::Field(name, _)
+            | Origin::Key { subject: name, .. } => (Some(name), None),
             Origin::Guard {
                 written, reduct, ..
             } => (Some(written), Some(reduct)),
-            Origin::Natural
+            Origin::Certified
+            | Origin::Natural
             | Origin::Definition
             | Origin::Product(..)
             | Origin::Negated
@@ -116,11 +129,12 @@ impl Origin {
         named.into_iter().chain(reduct)
     }
 
-    /// Whether a report names the fact: one a reader can act on, which a natural's sign, an operation's definition, a product of two facts, a rounding's case and the failure of a side of the goal are not.
+    /// Whether a report names the fact: one a reader can act on, which a natural's sign, an operation's definition, a product of two facts, a rounding's case, the failure of a side of the goal and what a text or a character holds of itself are not.
     pub(super) fn is_reported(&self) -> bool {
         !matches!(
             self,
-            Origin::Natural
+            Origin::Certified
+                | Origin::Natural
                 | Origin::Definition
                 | Origin::Product(..)
                 | Origin::Rounding
@@ -536,7 +550,7 @@ impl<'a> Reader<'a> {
         let equality = Global::Authored(context.syntax().equality.family.qualifier());
         if let Some([type_, left, right]) = equation_of(equality, &reduced)
             // The type parameter as elaborated names the carrier, `/std/Nat`, which reduces to the intrinsic it re-exports.
-            && let Some(carrier) = carrier_of(&reduce_with(context, type_)?)
+            && let Some(carrier) = integral_of(&reduce_with(context, type_)?)
         {
             return self.equation(context, carrier, left, right, proof, origin);
         }
@@ -706,11 +720,18 @@ impl<'a> Reader<'a> {
     fn guards(&mut self, context: &mut Context) -> Result<(), Error> {
         let entries = context
             .visible_scrutinee_entries()
-            .map(|(name, entry)| (name, entry.original.clone(), entry.value.clone()))
+            .map(|(name, entry)| {
+                (
+                    name,
+                    entry.original.clone(),
+                    entry.value.clone(),
+                    entry.passed.clone(),
+                )
+            })
             .collect::<Vec<_>>();
 
         let mut read = Vec::<(usize, usize, Term)>::new();
-        for (name, original, value) in entries {
+        for (name, original, value, passed) in entries {
             let Subterm::Intrinsic(Intrinsic::Bool(case)) = &*value else {
                 continue;
             };
@@ -737,10 +758,17 @@ impl<'a> Reader<'a> {
                 continue;
             }
             read.push(spelling);
-            let origin = Origin::Guard {
-                written: original.into(),
-                case,
-                reduct: spelled.clone().into(),
+            let origin = match passed {
+                Some((depth, passed)) => Origin::Key {
+                    subject: passed.subject.into(),
+                    key: passed.key,
+                    place: [depth, passed.place],
+                },
+                None => Origin::Guard {
+                    written: original.into(),
+                    case,
+                    reduct: spelled.clone().into(),
+                },
             };
             if opened.is_none()
                 && let Some((matched, reduced)) = matched
@@ -1841,6 +1869,8 @@ fn fields(
         }
         _ => return Ok(None),
     };
+    // What a text or a character holds of itself is a fact like any other, and no report's: it is shown whole, by its literal.
+    let certified = structure.is_some_and(|family| is_whole(context, &family));
     // A field is read as a projection written there is elaborated: a tuple's slot, or the structure's.
     let read = |value: Term, index: usize| match structure {
         Some(structure) => Term::proj_struct(value, structure, index),
@@ -1859,7 +1889,10 @@ fn fields(
         stated.push(Statement {
             stated: domain,
             proof: embed(&read(value.clone(), index)),
-            origin: Origin::Field(subject.clone().into(), label),
+            origin: match certified {
+                true => Origin::Certified,
+                false => Origin::Field(subject.clone().into(), label),
+            },
         });
         cursor.advance(read(subject.clone(), index));
         index += 1;
@@ -2883,7 +2916,8 @@ fn carrier_type(carrier: Integral) -> Term {
     })
 }
 
-fn carrier_of(type_: &Term) -> Option<Integral> {
+/// The carrier `type_` is, where it is one.
+pub fn integral_of(type_: &Term) -> Option<Integral> {
     match &**type_ {
         Subterm::Intrinsic(Intrinsic::NatType) => Some(Integral::Natural),
         Subterm::Intrinsic(Intrinsic::IntType) => Some(Integral::Integer),

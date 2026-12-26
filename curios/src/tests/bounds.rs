@@ -1662,7 +1662,7 @@ fn a_refused_bound_names_the_facts_it_considered_and_a_counterexample() {
 
     // An atom no fact bounds: named at the value the others were found at, without which they falsify nothing.
     let free = refusal("x: Int, y: Int", "Holds(x + y <= +3)");
-    assert!(free.contains("it fails at `x = 4`, `y = 0`\n"), "{free}");
+    assert!(free.contains("it fails at `x = +4`, `y = +0`\n"), "{free}");
 
     // A conjunction: the conjunct not proved, named at any depth, and what its own search found.
     let conjunct = refusal(
@@ -1691,7 +1691,7 @@ fn a_refused_bound_names_the_facts_it_considered_and_a_counterexample() {
     assert!(
         rational.contains("the search finds no proof from the facts in scope:")
             && rational.contains(
-                "the search finds it failing at `x = 1`, `y = 16/13`\n│  each atom is read as a number of its own"
+                "the search finds it failing at `x = +1`, `y = 16/13`\n│  each atom is read as a number of its own"
             ),
         "{rational}"
     );
@@ -1705,7 +1705,7 @@ fn a_refused_bound_names_the_facts_it_considered_and_a_counterexample() {
     assert!(
         absurd.contains("the search finds no contradiction among the facts in scope:")
             && absurd.contains(
-                "the search finds them all holding at `x = 14/11`, `y = 1`\n│  each atom is read as a number of its own"
+                "the search finds them all holding at `x = 14/11`, `y = +1`\n│  each atom is read as a number of its own"
             ),
         "{absurd}"
     );
@@ -1736,6 +1736,46 @@ fn a_refused_bound_names_the_facts_it_considered_and_a_counterexample() {
     // A decision the procedure reads nothing in says nothing new.
     let silent = refusal("b: Bool", "Holds(b)");
     assert!(!silent.contains("facts in scope"), "{silent}");
+}
+
+/// A text and a character are shown whole in what a refused bound says: no line reads the proof either holds of itself, and a code or a byte's number a bound fails at is its literal. A code no character has is no value a program gives one, so it stands as the number the search found. A program's own structure is read by its fields as ever.
+#[test]
+fn a_refused_bound_reads_no_field_of_a_text_or_a_character() {
+    let refusal = |items: &str, binders: &str, claim: &str| {
+        let program = format!(
+            "{HEADER}\n{items}\nlet row({binders}) -> {claim} => prove(@{claim});\nIo/pure(())"
+        );
+        typecheck(&program).expect_err("the control is refused")
+    };
+
+    let beside = refusal("", "s: Str, k: Char, n: Nat", "Holds(n <= 255)");
+    assert!(
+        beside.contains("it fails at `n = 256`") && !beside.contains("valid"),
+        "{beside}"
+    );
+
+    let code = refusal("", "c: Char", "Holds(c.code < 0x5B)");
+    assert!(
+        code.contains("it fails at `c = '['`") && !code.contains("valid"),
+        "{code}"
+    );
+
+    let surrogate = refusal("", "c: Char", "Holds(c.code < 0xD800)");
+    assert!(
+        surrogate.contains("the search finds it failing at `c.code = 55296`"),
+        "{surrogate}"
+    );
+
+    let byte = refusal("", "b: Byte", "Holds(Byte/to_nat(b) < 200)");
+    assert!(byte.contains("failing at `b = 0xC8`"), "{byte}");
+
+    let named = "pub struct Named: pub Type { size: Nat, label: Str, @ok: Eq()(label, \"a\") }";
+    let own = refusal(named, "v: Named", "Holds(v.size <= 255)");
+    assert!(
+        own.contains("not read: a proof field, `v.ok`")
+            && own.contains("it fails at `v.size = 256`"),
+        "{own}"
+    );
 }
 
 /// A proposition in scope the procedure cannot read is named where it mentions a local the bound does, whatever it states: a family's proposition, an equation at a type that is no carrier, and a decision the view does not open alike. An equation over a type parameter, which says nothing of `x`, and a hypothesis that is no proposition are left out.

@@ -411,7 +411,7 @@ fn opens(context: &Context, name: &Global) -> bool {
 }
 
 /// Whether the reader writes a value of the declaration `name` whole, so that a report takes none apart for them: a text or a character, which a literal spells, and a value of a representation they cannot open ([`opens`]).
-fn is_whole(context: &Context, name: &Global) -> bool {
+pub fn is_whole(context: &Context, name: &Global) -> bool {
     literal_carriers(context).contains(name) || !opens(context, name)
 }
 

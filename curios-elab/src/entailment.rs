@@ -36,9 +36,10 @@ use proof::*;
 
 mod report;
 use report::*;
-pub use report::{Answer, Conclusion, Refusal};
+pub use report::{Answer, Conclusion, Refusal, Valued};
 
 mod search;
+pub use search::Rational;
 use search::*;
 
 #[cfg(test)]
@@ -881,14 +882,15 @@ fn linear(
                 .copied(),
         );
         let mut passed = Vec::new();
-        for (origin, statement) in facts.passed() {
+        let passed_over = facts.passed().iter();
+        for (origin, statement) in passed_over.filter(|(origin, _)| origin.is_reported()) {
             let statement = zonk_solved_term_metas(context, statement);
             if statement.mentions_any(&locals) && is_prop(context, &statement)? {
                 passed.push((origin.clone(), statement));
             }
         }
-        let refusal =
-            Refusal::of(&facts, views, outcome, absurd, confirmed, passed).of_goal(decided);
+        let refusal = Refusal::of(context, &facts, views, outcome, absurd, confirmed, passed)
+            .of_goal(decided);
         let spellings = facts.report_spellings(context);
         Ok::<_, Error>(Entailed::Refused(refusal.respelled(&spellings)))
     };

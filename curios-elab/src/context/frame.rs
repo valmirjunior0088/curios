@@ -18,7 +18,10 @@ use {
     crate::DeadArm,
     curios_analysis::{Threshold, Thresholds},
     curios_common::{Ordered, Persistent, Qualifier},
-    curios_core::{DefinitionKind, Free, Global, HeadTag, MetavarSpine, Recursion, Subterm, Term},
+    curios_core::{
+        DefinitionKind, Free, Global, HeadTag, Keys, MetavarSpine, Recursion, Subterm, Term,
+    },
+    curios_surface::{Lowered, embed},
     std::{
         cell::RefCell,
         collections::{BTreeSet, HashMap, HashSet},
@@ -135,8 +138,33 @@ impl DefEntry {
     }
 }
 
+/// A key a catch-all passed, as its author wrote it: what a report names the equation of its test by ([`ScrutineeEntry::passed`]).
+#[derive(Debug, Clone)]
+pub struct Passed {
+    /// The value dispatched on: a character, where the test reads its code.
+    pub subject: Term,
+    /// The key's literal: a character as its first row writes it, and a number as its type writes one.
+    pub key: Lowered,
+    /// The key's place among those the dispatch writes, in the order of its rows.
+    pub place: usize,
+}
+
+impl Passed {
+    /// Each of `keys`, a dispatch's on `subject` that no row is at hand of, by the literal it is.
+    pub fn of_keys(subject: &Term, keys: &Keys) -> Vec<Self> {
+        keys.literals()
+            .enumerate()
+            .map(|(place, (key, _))| Self {
+                subject: subject.clone(),
+                key: embed(&key),
+                place,
+            })
+            .collect()
+    }
+}
+
 /// One stuck-application refinement: the key it is held under, which its reduced spelling is settled from, the scrutinee as *written*, and the arm's value.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone)]
 pub struct ScrutineeEntry {
     /// The spelling the entry is held under (`reduce`'s `key_spelling`), its levels and sorts as written: its own spelling's where it was registered, the spelling of the entry it sets aside where it withholds or restates one outside ([`Frame`]'s `entries_aside`), and where the frame held another spelling of its equation under a key it was one with then, that one's ([`Equations`]).
     pub key: Term,
@@ -153,6 +181,34 @@ pub struct ScrutineeEntry {
     pub restates: bool,
     /// The equation the entry spells, numbered among those its frame registers: an arm registers one equation under every spelling it is met by, and a catch-all one for each key it passed. What a view withholds alone while that equation's spelling is settled again ([`Frames::withhold_equation`](super::Frames::withhold_equation)).
     pub equation: usize,
+    /// The key whose failed test the equation is, where a catch-all passed one: a pattern its author wrote, where the equation spells a comparison nobody did. `None` for a scrutinee's case and a guard's. It stands beside the depth of the frame that catch-all is typed in, which a restatement keeps: a dispatch's keys come ahead of those of one nested in it. Reduction reads nothing of either.
+    pub passed: Option<(usize, Passed)>,
+}
+
+/// Two are one where they state one equation one way: the key a report names it by is no part of what a judgment reads.
+impl PartialEq for ScrutineeEntry {
+    fn eq(&self, other: &Self) -> bool {
+        let Self {
+            key,
+            original,
+            value,
+            written,
+            alias,
+            withheld,
+            restates,
+            equation,
+            passed: _,
+        } = self;
+
+        *key == other.key
+            && *original == other.original
+            && *value == other.value
+            && *written == other.written
+            && *alias == other.alias
+            && *withheld == other.withheld
+            && *restates == other.restates
+            && *equation == other.equation
+    }
 }
 
 /// A scrutinee entry's reduced spelling once settled: the form a probe is compared at, solved metavariables materialized, which a hit holds at the probe's instance, and the threshold a probe's form must meet for the shared rule to be asked of it (`curios_analysis::equation_threshold`).
@@ -611,6 +667,25 @@ impl Equations {
         self.entries.insert(place, entry);
 
         place
+    }
+
+    /// Name each entry in force of `equation` by `passed`, the key whose test it is beside its frame's depth ([`ScrutineeEntry::passed`]).
+    fn name(&mut self, equation: usize, passed: &(usize, Passed)) {
+        let named = self
+            .iter()
+            .filter(|(_, entry)| entry.equation == equation && !entry.withheld)
+            .map(|(place, entry)| {
+                let entry = ScrutineeEntry {
+                    passed: Some(passed.clone()),
+                    ..entry.clone()
+                };
+
+                (place, entry)
+            })
+            .collect::<Vec<_>>();
+        for (place, entry) in named {
+            self.entries.insert(place, entry);
+        }
     }
 
     /// Whether the two hold the same entries at the same places.

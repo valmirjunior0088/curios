@@ -24,7 +24,7 @@ use {
         projected_over, realize, realize_truth, record_keyword, reference,
     },
     crate::{
-        BoundAt, Context, Entailed, Error, HeldFrames, ParkedWork, PatternShape, Resolved,
+        BoundAt, Context, Entailed, Error, HeldFrames, ParkedWork, Passed, PatternShape, Resolved,
         TupleLiteral, Unreached, WrittenLiteral, check, entail, expect_as, pending, quality_of,
         reduce_with, resolved_for_display, stuck_on_metavar, tuple_literal, written_place,
         zonk_solved_term_metas,
@@ -38,7 +38,7 @@ use {
     curios_surface::{
         Arm, Ending, EntryLabel, FieldLabel, Lowered, LoweredElements, LoweredGuard, LoweredNumLit,
         LoweredPattern, LoweredSlot, Matrix, Node, Numeral, Row, Subpattern, Transient, WrittenAt,
-        WrittenPlace, WrittenProj, written_pattern,
+        WrittenPlace, WrittenProj, embed, written_pattern,
     },
     std::{
         collections::{BTreeMap, BTreeSet},
@@ -643,6 +643,21 @@ impl DispatchKey for Integer {
 
     fn viewed(_: &Context, scrutinee: Scrutinee) -> Scrutinee {
         scrutinee
+    }
+}
+
+/// `key` as `literal`, its first row's, writes it: a character as one, whatever carrier it is a key of, and a numeral as the literal the key is there. One a split around it peeled is the literal whole, which its row wrote of the value the split took apart.
+fn as_written(key: &impl DispatchKey, literal: Literal<'_>) -> Lowered {
+    match literal {
+        Literal {
+            written: LoweredNumLit::Character(character),
+            ..
+        } => Lowered::num_lit_char(*character),
+        Literal { peeled: 0, .. } => embed(&key.literal()),
+        Literal {
+            written: LoweredNumLit::Number(numeral),
+            ..
+        } => Lowered::num_lit(numeral.clone()),
     }
 }
 
@@ -3270,9 +3285,14 @@ impl<'m> Compiler<'m> {
         // A group for each key, and each case as its first row writes it.
         let mut groups: BTreeMap<K, Vec<Line<'m>>> = BTreeMap::new();
         let mut spelled = BTreeMap::new();
+        let mut passed = BTreeMap::new();
         for (written, _) in &keyed {
             if let Some(((key, literal), _)) = written {
                 groups.entry(key.clone()).or_default();
+                let place = passed.len();
+                passed
+                    .entry(key.clone())
+                    .or_insert_with(|| (place, as_written(key, *literal)));
                 spelled
                     .entry(key.clone())
                     .or_insert_with(|| key.spelled(*literal));
@@ -3341,7 +3361,15 @@ impl<'m> Compiler<'m> {
                 Keyed::new(cases)
                     .expect("a dispatch's keys are its groups', one at least, ascending"),
             );
-            let default = split.default(context, &keys, |context, expected| {
+            let passed = passed
+                .into_values()
+                .map(|(place, key)| Passed {
+                    subject: split.subject().clone(),
+                    key,
+                    place,
+                })
+                .collect::<Vec<_>>();
+            let default = split.default(context, &keys, &passed, |context, expected| {
                 let at = self.beneath(&outermost, expected);
                 self.case(context, rest, others, at)
             })?;

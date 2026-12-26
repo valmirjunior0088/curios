@@ -14,7 +14,7 @@ use {
         waits_for_its_goal, written_intrinsic_former, zonk_solved_term_metas,
     },
     crate::{
-        SlotPositions, TupleLiteral, at_one_instance, declared_quality, is_prop_under,
+        Passed, SlotPositions, TupleLiteral, at_one_instance, declared_quality, is_prop_under,
         key_spelling, method_type, sort_of, sort_of_in, tuple_literal,
     },
     curios_analysis::{
@@ -2276,11 +2276,18 @@ pub fn enter_induct_case(
     })
 }
 
-/// Enter what a dispatch on `head` takes past every one of `keys`, in the frame being elaborated: each key's test failed, as the certifier types it ([`catch_all_tests`]).
-pub fn enter_catch_all(context: &mut Context, head: &Term, keys: &Keys) -> Result<(), Error> {
+/// Enter what a dispatch on `head` takes past every one of `keys`, in the frame being elaborated: each key's test failed, as the certifier types it ([`catch_all_tests`]), and is named by the key of `passed` it is the test of, which are `keys` in their order.
+pub fn enter_catch_all(
+    context: &mut Context,
+    head: &Term,
+    keys: &Keys,
+    passed: &[Passed],
+) -> Result<(), Error> {
     let failed = Term::intrinsic(Intrinsic::Bool(false));
-    for test in catch_all_tests(head, keys) {
-        refine_head(context, &test, &failed)?;
+    let tests = catch_all_tests(head, keys).collect::<Vec<_>>();
+    assert_eq!(tests.len(), passed.len(), "each key passed is named");
+    for (test, passed) in tests.iter().zip(passed) {
+        context.naming(passed, |context| refine_head(context, test, &failed))?;
     }
 
     Ok(())

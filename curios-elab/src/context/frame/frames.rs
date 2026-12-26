@@ -13,8 +13,8 @@
 use {
     super::{
         Binding, DefEntry, EntryAt, EntryName, Frame, HeldFrames, KeptView, KeptWindow, KeyHead,
-        MemberUnderway, Prefix, Probes, Recorded, Refined, ScrutineeEntry, Settled, SpelledAgain,
-        Spelling, at, refined_apart, refined_through, stand,
+        MemberUnderway, Passed, Prefix, Probes, Recorded, Refined, ScrutineeEntry, Settled,
+        SpelledAgain, Spelling, at, refined_apart, refined_through, stand,
     },
     crate::{
         BirthTelescope, DeadArm, Defined, Established,
@@ -745,6 +745,13 @@ impl<'s> Frames<'s> {
         for spellings in frame.scrutinee_spellings.get_mut() {
             spellings.remove(&place);
         }
+    }
+
+    /// Name the equation the innermost frame registered as `equation` by the key whose test it is ([`ScrutineeEntry::passed`]), under every spelling it registered it by. No spelling moves with it, so nothing kept of one is forgotten.
+    pub fn name_equation(&mut self, equation: usize, passed: &Passed) {
+        let frame = self.innermost();
+        let passed = (frame.depth, passed.clone());
+        frame.refinement_scrutinees.name(equation, &passed);
     }
 
     /// Keep `written`, a scrutinee and its case that recorded nothing, for as long as the current frame stands.

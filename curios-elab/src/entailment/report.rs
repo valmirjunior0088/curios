@@ -3,12 +3,16 @@
 //! Terms, not strings: the report is spelled where it is displayed, for the reader the bound's own spelling is for, so a fact reads as the author would write it. What the check of a proof the procedure wrote said is the one thing said otherwise ([`Conclusion::Rejected`]): it is about the compiler, so it is said where the check stands, in Curios/Core proper, as a certifier refusal is.
 
 use {
-    super::{Facts, Origin, Rational, Respelling},
-    crate::{Context, LinearViews, Reported, goal_shown, reduce_with},
-    curios_algebra::Monomial,
+    super::{Facts, Origin, Rational, Respelling, integral_of},
+    crate::{
+        Binders, Context, LinearViews, Opened, Reported, goal_shown, reduce_with, synth_neutral,
+    },
+    curios_algebra::{Integral, Monomial},
     curios_common::Said,
-    curios_core::{Build, Free, Intrinsic, Nat, Subterm, Term},
+    curios_core::{Build, Field, Free, Global, Intrinsic, Nat, Proj, Subterm, Term},
     curios_num::{Integer, Natural},
+    curios_surface::{Lowered, Numeral, Spellable, Spelling, embed},
+    std::rc::Rc,
 };
 
 /// Why the procedure proved nothing.
@@ -38,8 +42,8 @@ pub enum Conclusion {
     /// Nothing was searched: the goal is no decision the fragment reads.
     #[default]
     Unsearched,
-    /// Every atom a value that satisfies the facts and falsifies the goal, written as an integer or a fraction: empty where the search read no atom, as a case no fact speaks of.
-    Counterexample(Vec<(Reported, String)>),
+    /// Every atom a value that satisfies the facts and falsifies the goal, each as its reader writes the two ([`Valued`]): empty where the search read no atom, as a case no fact speaks of.
+    Counterexample(Vec<(Reported, Valued)>),
     /// Values that satisfy the facts and falsify the goal, over a product they do not make of its factors': the search reads a product as an unknown of its own, and a value it gives one may be no product of its factors', so it decided nothing and names no value. So too where the search over no product, which would name the atoms' values, ran out of its cap.
     Undecided,
     /// The search ran out of its cap, a count of derived rows.
@@ -50,6 +54,35 @@ pub enum Conclusion {
     Rejected(Said),
     /// The bound is an equation at a type where no laws of its `==` resolve to prove it by: the laws it wants.
     Lawless(Reported),
+}
+
+/// What a counterexample gives an atom.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Valued {
+    /// The literal its reader writes the value by.
+    Literal(Lowered),
+    /// The number the search found, an integer or a fraction, where nothing says a literal of the atom's type is it.
+    Number(Rational),
+}
+
+impl Valued {
+    /// The value as a report writes it.
+    pub fn spelled(&self, spelling: &Rc<Spelling>) -> String {
+        match self {
+            Valued::Literal(literal) => literal.spelled(spelling).to_string(),
+            Valued::Number(number) => number.to_string(),
+        }
+    }
+
+    /// The value of `atom` as a report shows it: an integer an atom of `Int` takes as its literal, which is signed.
+    fn show(&mut self, context: &mut Context, atom: &Term) {
+        if let Valued::Number(number) = self
+            && let Some(integer) = number.integer()
+            && carrier_at(context, atom) == Some(Integral::Integer)
+        {
+            *self = Valued::Literal(Lowered::num_lit(Numeral::Integer(integer.clone())));
+        }
+    }
 }
 
 /// How a search ended, before it is spelled for the report.
@@ -166,7 +199,7 @@ impl Refusal {
             goal,
             ..
         } = self;
-        let (values, wanted): (&mut [(Reported, String)], Option<&mut Reported>) = match conclusion
+        let (values, wanted): (&mut [(Reported, Valued)], Option<&mut Reported>) = match conclusion
         {
             Conclusion::Counterexample(assignment) => (assignment.as_mut_slice(), None),
             Conclusion::Lawless(wanted) => (&mut [], Some(wanted)),
@@ -184,6 +217,11 @@ impl Refusal {
 
     /// Show every term the refusal spells as a report shows a term ([`goal_shown`]), the context standing where the report's reader does. A refusal is made while its bound is tried, in an attempt that may be dropped, so its terms are shown where the report that holds it is made, after its atoms are respelled ([`Refusal::respelled`]), which reads them as they are held.
     pub(crate) fn show(&mut self, context: &mut Context) {
+        if let Conclusion::Counterexample(values) = &mut self.conclusion {
+            for (atom, value) in values {
+                value.show(context, atom.held());
+            }
+        }
         for term in self.terms_mut() {
             term.rewrite(|held| goal_shown(context, held));
         }
@@ -207,6 +245,7 @@ impl Refusal {
 
     /// The report of a search over `facts`, read by `views`, that ended in `outcome`, beside `passed`, the propositions the reader passed over that mention the bound.
     pub(super) fn of(
+        context: &Context,
         facts: &Facts,
         views: &LinearViews,
         outcome: SearchOutcome,
@@ -217,7 +256,7 @@ impl Refusal {
         let considered = considered(facts);
         let outcome = match outcome {
             SearchOutcome::Counterexample(Some(assignment)) => {
-                counterexample(views, &assignment, confirmed)
+                counterexample(context, views, &assignment, confirmed)
             }
             SearchOutcome::Counterexample(None) => Conclusion::Undecided,
             SearchOutcome::Exhausted(cap) => Conclusion::Exhausted(cap),
@@ -229,6 +268,7 @@ impl Refusal {
             unread: facts
                 .unread()
                 .iter()
+                .filter(|(from, _)| from.is_reported())
                 .cloned()
                 .chain(passed)
                 .map(|(from, statement)| (from, statement.into()))
@@ -266,7 +306,7 @@ pub(super) fn considered(facts: &Facts) -> Vec<(Origin, Reported)> {
     // The guards are read innermost first, from the arm the bound stands in outwards; a report names them as the program writes them, outermost first, after the hypotheses.
     let (guards, others): (Vec<_>, Vec<_>) = considered
         .into_iter()
-        .partition(|(origin, _)| matches!(origin, Origin::Guard { .. }));
+        .partition(|(origin, _)| matches!(origin, Origin::Guard { .. } | Origin::Key { .. }));
     others.into_iter().chain(guards.into_iter().rev()).collect()
 }
 
@@ -294,8 +334,15 @@ impl Answer {
 
     /// Show every term the answer spells as a report shows a term ([`goal_shown`]), as a refusal's are shown ([`Refusal::show`]).
     pub(crate) fn show(&mut self, context: &mut Context) {
-        for term in self.terms_mut() {
-            term.rewrite(|held| goal_shown(context, held));
+        match self {
+            Answer::Follows(facts) => {
+                for (from, statement) in facts {
+                    for term in from.terms_mut().chain([statement]) {
+                        term.rewrite(|held| goal_shown(context, held));
+                    }
+                }
+            }
+            Answer::Refused(refusal) => refusal.show(context),
         }
     }
 
@@ -347,8 +394,9 @@ impl SearchOutcome {
     }
 }
 
-/// Each atom's term and value, where every unknown is an atom, and [`Conclusion::Undecided`] where one is a product. An atom is the reduct the view read, written as its operands state it once every spelling a report has is known ([`Refusal::respelled`]). `confirmed` says that a program takes the values: where none is known to, every atom is named, to show what the search read.
+/// Each atom's term and value, where every unknown is an atom, and [`Conclusion::Undecided`] where one is a product. An atom is the reduct the view read, written as its operands state it once every spelling a report has is known ([`Refusal::respelled`]). `confirmed` says that a program takes the values: where none is known to, every atom is named, to show what the search read. Each is said as its reader writes it ([`given`]).
 fn counterexample(
+    context: &Context,
     views: &LinearViews,
     assignment: &[(Monomial, Rational)],
     confirmed: bool,
@@ -367,7 +415,7 @@ fn counterexample(
     values.sort_by_key(|(atom, _)| atom.index());
     let values = values
         .into_iter()
-        .map(|(atom, value)| (views.term(&atom).clone(), value.to_string()))
+        .map(|(atom, value)| (views.term(&atom).clone(), value))
         .collect::<Vec<_>>();
     // An operation of the carriers' arithmetic over another atom — `List/length(xs) - 1` beside `List/length(xs)` — is what the operation makes of that one, and in values a program takes, its value follows from theirs: named beside them, the two read as a contradiction to a reader who does not know how the operation is defined. Where no program takes the values, the atom is what shows it, `Nat/pow(2, n) = 1` beside `n = 1`, and stays. A call is no such operation, whatever it names inside it: the search reads it as an unknown of its own, and so does its reader.
     let held = |atom: &Term| {
@@ -381,9 +429,68 @@ fn counterexample(
         values
             .iter()
             .filter(|(atom, _)| !held(atom))
-            .map(|(atom, value)| (atom.clone().into(), value.clone()))
+            .map(|(atom, value)| given(context, atom, value))
             .collect(),
     )
+}
+
+/// `atom` at `value`, the number a counterexample gives it, as a reader writes the two: the character or the byte the number is read off beside its literal, where it is one's, and any other atom beside the number, which a report made of it reads at the atom's type ([`Valued::show`]).
+fn given(context: &Context, atom: &Term, value: &Rational) -> (Reported, Valued) {
+    if let Some(integer) = value.integer() {
+        if let Some(character) = character_read(context, atom)
+            && let Some(literal) = character_at(integer)
+        {
+            let literal = Lowered::num_lit_char(literal);
+            return (character.clone().into(), Valued::Literal(literal));
+        }
+        if let Subterm::Intrinsic(Intrinsic::ByteToNat(byte)) = &**atom
+            && let Some(literal) = byte_at(integer)
+        {
+            let literal = embed(&Term::intrinsic(Intrinsic::Byte(literal)));
+            return (byte.clone().into(), Valued::Literal(literal));
+        }
+    }
+
+    (atom.clone().into(), Valued::Number(value.clone()))
+}
+
+/// The character whose code `term` reads, where it reads one.
+fn character_read<'t>(context: &Context, term: &'t Term) -> Option<&'t Term> {
+    let character = Global::Authored(context.syntax().character.character.qualifier());
+    match &**term {
+        Subterm::Proj(Proj {
+            head,
+            field: Field::Struct(name, 0),
+        }) if *name == character => Some(head),
+        _ => None,
+    }
+}
+
+/// The character whose code `value` is, where one has it.
+fn character_at(value: &Integer) -> Option<char> {
+    let code = Natural::try_from(value).ok()?;
+
+    char::from_u32(u32::try_from(&code).ok()?)
+}
+
+/// The byte `value` counts, where one does.
+fn byte_at(value: &Integer) -> Option<u8> {
+    let count = Natural::try_from(value).ok()?;
+
+    u8::try_from(&count).ok()
+}
+
+/// The carrier `atom` is a number of, read off its type where what it is says one. A reading the report's budget refuses says none, and the number is then told as the search found it, which it is.
+fn carrier_at(context: &mut Context, atom: &Term) -> Option<Integral> {
+    let Ok(Some(type_)) = synth_neutral(context, &Binders::default(), &Opened::default(), atom)
+    else {
+        return None;
+    };
+    let Ok(carrier) = reduce_with(context, &type_) else {
+        return None;
+    };
+
+    integral_of(&carrier)
 }
 
 /// Whether a program is sure to take `outcome`'s values, where it is a counterexample: each is an integer, no unknown is a product, and each atom is one a program may give any value ([`any_value`]), two of them that are the same at the variables' values being given one, or reduces to its own value with the variables' put in.
@@ -418,7 +525,9 @@ pub fn confirmed(context: &mut Context, views: &LinearViews, outcome: &SearchOut
     let mut given: Vec<(Term, &Integer)> = Vec::new();
     values.iter().all(|(term, value)| {
         let closed = term.substitute(&solutions);
-        if !any_value(term) {
+        // A character's code is a number a program gives it only where a character has it.
+        let codeless = character_read(context, term).is_some() && character_at(value).is_none();
+        if codeless || !any_value(term) {
             return reduce_with(context, &closed)
                 .ok()
                 .and_then(|reduced| integer(&reduced))

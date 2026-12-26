@@ -8,7 +8,7 @@
 
 use {
     crate::{
-        Binders, Context, Entailed, InductCase, Occurrence, Opened, Outcome, Resolution,
+        Binders, Context, Entailed, InductCase, Occurrence, Opened, Outcome, Passed, Resolution,
         ScrutineeCase, Trivial, convert_outcome, entail, enter_catch_all, enter_induct_case,
         is_prop, method_type, read_through_unnamed, reduce_with, reference, refine_case,
         resolve_witness, sort_of, states_a_fact, subsume_outcome, synth_neutral,
@@ -990,8 +990,9 @@ impl Writing {
         keys: &Keys,
         body: &Term,
     ) -> Lowered {
+        let passed = Passed::of_keys(head, keys);
         context.with_frame(
-            |context| match enter_catch_all(context, head, keys).is_ok() {
+            |context| match enter_catch_all(context, head, keys, &passed).is_ok() {
                 true => {
                     self.layers.push(Layer::default());
                     let written = self.term(context, body);

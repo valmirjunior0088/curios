@@ -78,7 +78,7 @@ use linear::*;
 
 mod entailment;
 use entailment::*;
-pub use entailment::{Answer, Conclusion, Origin, Refusal};
+pub use entailment::{Answer, Conclusion, Origin, Rational, Refusal, Valued};
 
 mod established;
 pub use established::{Established, Preceding};

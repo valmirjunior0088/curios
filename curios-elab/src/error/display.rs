@@ -377,7 +377,9 @@ fn refused(said: &mut Said, refusal: &Refusal, spelling: &Rc<Spelling>) {
         Conclusion::Counterexample(assignment) if !assignment.is_empty() => {
             let values = assignment
                 .iter()
-                .map(|(atom, value)| format!("`{} = {value}`", atom.spelled(spelling)))
+                .map(|(atom, value)| {
+                    format!("`{} = {}`", atom.spelled(spelling), value.spelled(spelling))
+                })
                 .collect::<Vec<_>>()
                 .join(", ");
             said.stating(match (refusal.absurd(), refusal.confirmed()) {
@@ -424,7 +426,7 @@ fn follows(said: &mut Said, facts: &[(Origin, Reported)], spelling: &Rc<Spelling
     }
 }
 
-/// One fact: `heading`, and each of `facts` on a line beneath it.
+/// One fact: `heading`, and each line `facts` are told on beneath it ([`fact_lines`]).
 fn facts_said(
     said: &mut Said,
     heading: &str,
@@ -432,8 +434,63 @@ fn facts_said(
     spelling: &Rc<Spelling>,
 ) {
     said.stating(heading);
+    for line in fact_lines(facts, spelling) {
+        said.text(format_args!("\n  {line}"));
+    }
+}
+
+/// The lines `facts` are told on: one for each, but for the keys passed of one value, which are told together where the first of them stands, an outer dispatch's ahead of a nested one's and each in the order of its rows ([`keys_said`]).
+fn fact_lines(facts: &[(Origin, Reported)], spelling: &Rc<Spelling>) -> Vec<String> {
+    let mut lines = Vec::new();
+    let mut told: Vec<&Reported> = Vec::new();
     for (from, statement) in facts {
-        said.text(format_args!("\n  {}", fact_said(from, statement, spelling)));
+        let Origin::Key { subject, .. } = from else {
+            lines.push(fact_said(from, statement, spelling));
+            continue;
+        };
+        if told.contains(&subject) {
+            continue;
+        }
+        told.push(subject);
+        let mut keys = facts
+            .iter()
+            .filter_map(|(from, _)| match from {
+                Origin::Key {
+                    subject: of,
+                    key,
+                    place,
+                } if of == subject => Some((*place, key)),
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+        keys.sort_by_key(|(place, _)| *place);
+        keys.dedup();
+        lines.extend(keys_said(
+            subject,
+            keys.into_iter().map(|(_, key)| key),
+            spelling,
+        ));
+    }
+
+    lines
+}
+
+/// The keys passed of the value `subject`, each by its literal: one line, that it is none of them, and a line for each, the arm not taken, where the value has no name its reader wrote, as what a constructor's pattern takes apart has none.
+fn keys_said<'k>(
+    subject: &Reported,
+    keys: impl IntoIterator<Item = &'k Lowered>,
+    spelling: &Rc<Spelling>,
+) -> Vec<String> {
+    let keys = keys.into_iter().map(|key| key.spelled(spelling));
+    match subject.held().mentions().locals().all(Free::nameable) {
+        true => vec![format!(
+            "{} is none of {}",
+            Code(subject.spelled(spelling)),
+            codes(keys)
+        )],
+        false => keys
+            .map(|key| format!("an arm not taken, {}", Code(key)))
+            .collect(),
     }
 }
 
@@ -454,7 +511,11 @@ fn fact_said(from: &Origin, statement: &Reported, spelling: &Rc<Spelling>) -> St
             case: false,
             ..
         } => format!("a guard's false arm, `{}`", written.spelled(spelling)),
-        Origin::Natural
+        Origin::Key { subject, key, .. } => {
+            return keys_said(subject, [key], spelling).concat();
+        }
+        Origin::Certified
+        | Origin::Natural
         | Origin::Definition
         | Origin::Product(..)
         | Origin::Negated
