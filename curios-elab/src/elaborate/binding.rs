@@ -6,16 +6,16 @@ use {
     crate::{
         BinderSite, Binding, Context, DomainScope, EmbeddingSite, Error, Expectation, Mode,
         Occurrence, Opened, ParkedWork, Provenance, Restriction, SlotPositions, callee, check,
-        check_is_sort, convert, elaborate, equate, expect, expect_as, is_proof_in, metavar_origins,
-        metavar_spines, mismatch, read_by_value, reduce_with, resolve_witness_goal,
-        resolve_witness_goal_or, resolves, states_a_type, stuck_on_metavar, written_monad,
-        written_place, zonk_solved_term_metas,
+        check_is_sort, convert, differ, elaborate, equate, expect, expect_as, is_proof_in,
+        metavar_origins, metavar_spines, mismatch, read_by_value, reduce_with,
+        resolve_witness_goal, resolve_witness_goal_or, resolves, states_a_type, stuck_on_metavar,
+        written_monad, written_place, zonk_solved_term_metas,
     },
     curios_common::{InfixOp, MethodForm, OperatorMethod, Plicity, Symbol},
     curios_core::{
         Advance, ArgumentSite, Bound, Build, CalleeId, Entry, Extent, Field, Free, Func, Global,
-        HeadKey, Intrinsic, Let, MetavarId, Names, Nat, Probe, Proj, Subterm, Telescope, Term,
-        WitnessKey, WitnessOrigin, WitnessRole, method_labels,
+        HeadKey, Intrinsic, Let, MetavarId, Names, Nat, Probe, Proj, Quality, Subterm, Telescope,
+        Term, WitnessKey, WitnessOrigin, WitnessRole, method_labels,
     },
     curios_num::{Floating, Integer, Natural, Rounding},
     curios_surface::{Bang, Lowered, LoweredInfix, LoweredNumLit, Node, Numeral, embed},
@@ -761,56 +761,119 @@ fn region_monad(
         })?;
     match imitated {
         Some(true) => Ok(Some(monad)),
-        _ => abstracted_monad(context, region, &sort),
+        _ => Ok(monad_of(context, region, &sort)),
     }
 }
 
-/// The region's monad read off the application directly, by abstracting its final argument — the fallback for a region whose *value slot* is still unsolved.
+/// `type_`, weak-head normal, read as a monad applied to a value: the monad, as the function of its value a bind is handed, its binder at `sort`. `None` for a type that is no former or variable applied, as `Nat` is none, and for one whose head is still open.
 ///
-/// **Which is not the same as a region with no monad, and reporting it as one would refuse a program the language accepts.** A lambda handed to a parameter at `(Nat) -> Try(Io, Io/Error, A)`, `A` the caller's implicit, has the region `Try(Io, Io/Error, ?)`: head rigid, both context arguments rigid, only the slot the `!` itself will solve still open. Asking [`convert`](convert()) for it leaves both the abstracted slot and the argument flexible and it declines, so `Try(Io, Io/Error, ?), which is no monad` would be reported at the `!` — while annotating the enclosing type, which changes nothing about the monad, makes the same program compile.
+/// **The value is the last argument**, the one a right-biased partial application abstracts: `State(S, Nat)` is `(A) => State(S, A)` at `Nat`, and `M(Nat)`, `M` a variable of the enclosing scope, `(A) => M(A)`. Whether what is read *is* a monad is witness resolution's answer.
 ///
-/// The rule is the one the flex-apply imitation takes of an under-applied shape ([`region_monad`]): `?M(A) = State(S, Nat)` solves `?M` as `(A) => State(S, A)`, the final argument the abstracted one. This applies it where conversion could not guess it.
-///
-/// Reached only after conversion has failed, so it turns refusals into readings and never changes a region that already elaborates. The head must be one [`monad_shape`] reads, so a flexible or computed head still declines here rather than abstracting something that names no monad; whether what is abstracted *is* a monad stays witness resolution's answer, reported as the missing `Monad` witness it is.
-fn abstracted_monad(
-    context: &mut Context,
-    region: &Term,
-    sort: &Term,
-) -> Result<Option<Term>, Error> {
-    if monad_shape(context, region)?.is_none() {
-        return Ok(None);
-    }
+/// **It reads a region whose value is still unsolved**, which is not a region with no monad. A lambda handed to a parameter at `(Nat) -> Try(Io, Io/Error, A)`, `A` the caller's implicit, has the region `Try(Io, Io/Error, ?)`: only the value the `!` itself will solve is open. [`region_monad`] asks conversion, which leaves both the abstracted slot and the argument flexible and declines, and reads the region here instead, so annotating the enclosing type changes nothing.
+pub fn monad_of(context: &mut Context, type_: &Term, sort: &Term) -> Option<Term> {
     let binder = context.fresh(None);
     let slot = Term::free_var(&binder);
-
-    // The value slot is the last *parameter*, which is where [`monad_shape`] reads the context arguments from too — so the two agree about which argument a right-biased abstraction takes, by reading the same field.
-    let body = match &**region {
+    let body = match &**type_ {
         Subterm::StructType(struct_type) => {
             let mut struct_type = struct_type.clone();
-            let Some(last) = struct_type.params.last_mut() else {
-                return Ok(None);
-            };
-            *last = slot;
+            *struct_type.params.last_mut()? = slot;
             Term::from(Subterm::StructType(struct_type))
         }
         Subterm::InductType(induct_type) => {
             let mut induct_type = induct_type.clone();
-            let Some(last) = induct_type.params.last_mut() else {
-                return Ok(None);
-            };
-            *last = slot;
+            *induct_type.params.last_mut()? = slot;
             Term::from(Subterm::InductType(induct_type))
         }
-        // The intrinsic formers a monad is declared at take their value as their one parameter: `Io(?)`, the region of a `match` sequenced whole, is `(x) => Io(x)` as `Try(Io, E, ?)` is `(x) => Try(Io, E, x)`.
+        Subterm::Apply(apply) if applies_a_variable(type_) => {
+            let mut apply = apply.clone();
+            apply.arguments.last_mut()?.term = slot;
+            Term::from(Subterm::Apply(apply))
+        }
+        // The intrinsic formers of one parameter, which is their value.
         Subterm::Intrinsic(Intrinsic::IoType(_)) => Term::intrinsic(Intrinsic::IoType(slot)),
         Subterm::Intrinsic(Intrinsic::ListType(_)) => Term::intrinsic(Intrinsic::ListType(slot)),
-        _ => return Ok(None),
+        Subterm::Intrinsic(Intrinsic::BoxType(_)) => Term::intrinsic(Intrinsic::BoxType(slot)),
+        _ => return None,
     };
 
-    Ok(Some(Term::func_marked(
+    Some(Term::func_marked(
         [(Plicity::Explicit, binder, sort.clone())],
         body,
-    )))
+    ))
+}
+
+/// Whether `type_`, weak-head normal, is a variable of the enclosing scope applied, as `M(Nat)` is under a `use Monad(M)` premise.
+fn applies_a_variable(type_: &Term) -> bool {
+    matches!(&**type_, Subterm::Apply(apply)
+        if matches!(&*apply.head, Subterm::Var(var) if var.as_free().is_some()))
+}
+
+/// Whether `type_`, weak-head normal, is an action of a monad: a former under which a `Monad` witness is declared, elaborated or not — the concept the registry's bind is a method of — or a variable applied, whose witness is a premise the resolution of an embedding asks for. Asked of every witness the unit declares, so where the witness is written does not decide whether an action is embedded.
+pub fn is_action(context: &mut Context, type_: &Term) -> Result<bool, Error> {
+    let Some(head) = HeadKey::of_whnf(type_) else {
+        return applies_a_monad(context, type_);
+    };
+    let monad = Global::Authored(context.syntax().monad.bind.concept.qualifier());
+
+    Ok(context.witness_declared(&monad, &WitnessKey::from([head])))
+}
+
+/// Whether `type_`, weak-head normal, is a variable of the enclosing scope applied as a monad is, by the variable's own type: one that takes a type last and answers a type, as `M: (Type) -> Type` does. A family over values is applied alike, and `P(n)` is no action, a proposition least of all.
+fn applies_a_monad(context: &mut Context, type_: &Term) -> Result<bool, Error> {
+    let Subterm::Apply(apply) = &**type_ else {
+        return Ok(false);
+    };
+    let Subterm::Var(var) = &*apply.head else {
+        return Ok(false);
+    };
+    let Some(assumed) = var
+        .as_free()
+        .and_then(|name| context.assumption(name))
+        .cloned()
+    else {
+        return Ok(false);
+    };
+    let Some(assumed) = reduce_with(context, &assumed).probed()? else {
+        return Ok(false);
+    };
+    let Subterm::FuncType(former) = &*assumed else {
+        return Ok(false);
+    };
+    let mut cursor = former.telescope.cursor();
+    let mut last = None;
+    while let Some(Entry { domain, .. }) = cursor.entry() {
+        cursor.advance_fresh(|hint| context.fresh(hint));
+        last = Some(domain);
+    }
+    let answer = cursor.body().expect("a cursor past every entry");
+    let Some(last) = last else {
+        return Ok(false);
+    };
+
+    Ok(is_of_types(context, &last)? && is_of_types(context, &answer)?)
+}
+
+/// Whether `sort` comes to a sort of types, `Type` at any level, and not to `Prop`.
+fn is_of_types(context: &mut Context, sort: &Term) -> Result<bool, Error> {
+    let reduced = reduce_with(context, sort).probed()?;
+
+    Ok(reduced.is_some_and(
+        |reduced| matches!(&*reduced, Subterm::Sort(sort) if sort.quality != Quality::Prop),
+    ))
+}
+
+/// Whether `this` and `that`, two monads as functions of their value ([`monad_of`]), are two: compared whole, conversion tells them apart whatever is still open ([`differ`]).
+///
+/// **So a lift is inserted only where a program was refused.** Two monads conversion tells apart stand in no one bind, and two it does not, a part of one still open among them, are left to the bind, which settles the part or refuses it.
+pub fn monads_differ(context: &mut Context, this: &Term, that: &Term) -> Result<bool, Error> {
+    let binder = context.fresh(None);
+    let former = Term::func_type([(binder, Term::type_ground())], Term::type_ground());
+
+    differ(context, &former, this, that).map_err(|error| {
+        Error::from_reduce(error, |refusal| {
+            Error::convert_exhausted(this.clone(), that.clone(), refusal)
+        })
+    })
 }
 
 /// `action` wrapped in `/std/ops/Monad/Lift`'s `lift`, whose `use` slot resolves the declared embedding into the region or reports the missing edge; the wrapper takes the action's own extent, or `fallback`, so the report anchors where the action was written.
@@ -837,86 +900,7 @@ fn note_embedding_site(context: &mut Context, wrapped: &Lowered, action: &Lowere
     );
 }
 
-/// What identifies a monad where a `!` decides a lift, read off an elaborated type: its head, and the keys of the application's *context* arguments — every argument but the last, which is the slot a right-biased partial application abstracts and so the value slot, free to differ between an action and its region. A context argument that keys on nothing, a metavariable the bind may yet solve, is `None` and compatible with anything.
-pub struct MonadShape {
-    pub head: ShapeKey,
-    pub context: Vec<Option<ShapeKey>>,
-}
-
-/// A monad's head as [`MonadShape`] keys it: a keyable former, or a rigid variable of the enclosing scope — the `M` of a `use Monad(M)` premise — known and distinct from every other.
-#[derive(Clone, PartialEq, Eq)]
-pub enum ShapeKey {
-    Head(HeadKey),
-    Rigid(Free),
-}
-
-impl ShapeKey {
-    /// The key of a weak-head-normal head, `None` for one that is neither a keyable former nor a rigid variable.
-    fn of_whnf(whnf: &Term) -> Option<ShapeKey> {
-        if let Some(key) = HeadKey::of_whnf(whnf) {
-            return Some(ShapeKey::Head(key));
-        }
-        match &**whnf {
-            Subterm::Var(var) => var.as_free().map(|free| ShapeKey::Rigid(*free)),
-            _ => None,
-        }
-    }
-}
-
-/// The shape of a weak-head-normal monad application, or `None` where its head is neither keyable nor a rigid variable. Each context argument is read as a [`Probe`].
-pub fn monad_shape(context: &mut Context, whnf: &Term) -> Result<Option<MonadShape>, Error> {
-    let (head, params): (ShapeKey, Vec<Term>) = match HeadKey::of_whnf(whnf) {
-        Some(head) => (
-            ShapeKey::Head(head),
-            match &**whnf {
-                Subterm::StructType(struct_type) => struct_type.params.clone(),
-                Subterm::InductType(induct_type) => induct_type.params.clone(),
-                _ => Vec::new(),
-            },
-        ),
-        None => match &**whnf {
-            Subterm::Apply(apply) => match ShapeKey::of_whnf(&apply.head) {
-                Some(head @ ShapeKey::Rigid(_)) => (head, apply.params().cloned().collect()),
-                _ => return Ok(None),
-            },
-            _ => return Ok(None),
-        },
-    };
-    let context_args = params.split_last().map_or(&[][..], |(_, context)| context);
-    let mut keys = Vec::with_capacity(context_args.len());
-    for arg in context_args {
-        let reduced = reduce_with(context, arg).probed()?;
-        keys.push(reduced.and_then(|whnf| ShapeKey::of_whnf(&whnf)));
-    }
-
-    Ok(Some(MonadShape {
-        head,
-        context: keys,
-    }))
-}
-
-impl MonadShape {
-    /// Whether an action of shape `action` belongs to another monad than a region of this shape, so that sequencing it needs an embedding: a different head, or a context argument both sides key and key differently. Two shapes that agree wherever both are known are one monad, and unification settles the rest.
-    pub fn embeds(&self, action: &MonadShape) -> bool {
-        self.head != action.head
-            || self
-                .context
-                .iter()
-                .zip(&action.context)
-                .any(|pair| matches!(pair, (Some(here), Some(there)) if here != there))
-    }
-}
-
-/// Whether `key` names a monad: a rigid variable, whose witness is a premise resolution of the edge asks for, or a former under which a `Monad` witness is declared, elaborated or not — the concept the registry's bind is a method of. Asked of every witness the unit declares, so where the witness is written does not decide whether an action is embedded.
-pub fn is_monad(context: &Context, key: &ShapeKey) -> bool {
-    let ShapeKey::Head(key) = key else {
-        return true;
-    };
-    let monad = Global::Authored(context.syntax().monad.bind.concept.qualifier());
-    context.witness_declared(&monad, &WitnessKey::from([key.clone()]))
-}
-
-/// `action`, whatever its form, in a region whose weak-head type is `region`, elaborated by itself once and embedded to stand in its place, wrapped in `Monad/lift` where its type's monad differs from the region's in a rigid part and is a monad: `None` where the region's monad is not read, and the action is checked in it as written. Nothing is rolled back: the action is elaborated once whichever way it is decided.
+/// `action`, whatever its form, in a region whose weak-head type is `region`, elaborated by itself once and embedded to stand in its place, wrapped in `Monad/lift` where it is an action of a monad ([`is_action`]) that is not the region's ([`monads_differ`]): `None` where the region's monad is not read ([`monad_of`]), and the action is checked in it as written. Nothing is rolled back but the comparison: the action is elaborated once whichever way it is decided.
 fn elaborated_action(
     context: &mut Context,
     action: &Lowered,
@@ -924,7 +908,7 @@ fn elaborated_action(
     written_region: &Term,
     fallback: Option<Extent>,
 ) -> Result<Option<Lowered>, Error> {
-    let Some(region_shape) = monad_shape(context, region)? else {
+    let Some(here) = monad_of(context, region, &Term::type_ground()) else {
         return Ok(None);
     };
     let (elaborated, type_) = elaborate(context, action, Mode::Infer)?;
@@ -934,11 +918,13 @@ fn elaborated_action(
         None => embedded,
     };
     let type_ = reduce_with(context, &type_)?;
-    let lifts = match monad_shape(context, &type_)? {
-        // A value of no monad's type is embedded as written, so the bind names it as a value, never as a lift.
-        Some(action_shape) => {
-            region_shape.embeds(&action_shape) && is_monad(context, &action_shape.head)
-        }
+    // A value of no monad's type is embedded as written, so the bind names it as a value, never as a lift.
+    let own = match is_action(context, &type_)? {
+        true => monad_of(context, &type_, &Term::type_ground()),
+        false => None,
+    };
+    let lifts = match own {
+        Some(own) => monads_differ(context, &own, &here)?,
         None => false,
     };
     if !lifts {

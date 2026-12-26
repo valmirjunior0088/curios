@@ -13,9 +13,9 @@ use {
     super::{
         Beside, Context, CycleMember, DeadArm, Error, Escaping, Folded, HeldFrames, Parted,
         Rejected, Relation, Reported, TypeGiven, applied_head, callee, circuit_through,
-        contracted_redexes, decided_sort_of, differ, is_monad, locals_outside_spines, monad_shape,
-        normalize, numeral_default, parted, quality_of, read_outside_spines, reduce_forced,
-        settle_qualities, stuck_on_metavar, watched, writes_operation, written,
+        contracted_redexes, decided_sort_of, differ, is_action, locals_outside_spines, monad_of,
+        monads_differ, normalize, numeral_default, parted, quality_of, read_outside_spines,
+        reduce_forced, settle_qualities, stuck_on_metavar, watched, writes_operation, written,
         zonk_solved_term_metas,
     },
     curios_analysis::{By, blocker, stopped_at},
@@ -983,17 +983,19 @@ fn implicit_at_other_sort(context: &mut Context, this: &Term, that: &Term) -> Op
     ))
 }
 
-/// The specialized report for a mismatch between two monad applications that differ in their head or a context argument: an action of one monad where another is expected. A `!` embeds the action it runs through the declared `Lift` witness, its monad read off the action's type, and nothing else embeds one, so this is an action no `!` runs, and `Monad/lift(action)` written out is the remedy the report names. `None` for every other mismatch, which keeps the generic report — and for one whose shapes cannot be read, exhaustion included, since the refusal this decorates is already the verdict.
+/// The specialized report for a mismatch between the actions of two monads, which conversion tells apart as a `!` asks it ([`monads_differ`]): an action of one monad where another is expected. A `!` embeds the action it runs through the declared `Lift` witness, its monad read off the action's type, and nothing else embeds one, so this is an action no `!` runs, and `Monad/lift(action)` written out is the remedy the report names. `None` for every other mismatch, which keeps the generic report — and for one whose monads cannot be read or compared, exhaustion included, since the refusal this decorates is already the verdict.
 fn unembedded_action(context: &mut Context, this: &Term, that: &Term) -> Option<Error> {
     let this_whnf = reduce_forced(context, this.clone()).ok()?;
     let that_whnf = reduce_forced(context, that.clone()).ok()?;
-    let action = monad_shape(context, &this_whnf).ok().flatten()?;
-    let expected = monad_shape(context, &that_whnf).ok().flatten()?;
-    let differ = expected.embeds(&action)
-        && is_monad(context, &action.head)
-        && is_monad(context, &expected.head);
+    if !is_action(context, &this_whnf).ok()? || !is_action(context, &that_whnf).ok()? {
+        return None;
+    }
+    let action = monad_of(context, &this_whnf, &Term::type_ground())?;
+    let expected = monad_of(context, &that_whnf, &Term::type_ground())?;
 
-    differ.then(|| Error::unembedded_action(this.clone(), that.clone()))
+    monads_differ(context, &action, &expected)
+        .ok()?
+        .then(|| Error::unembedded_action(this.clone(), that.clone()))
 }
 
 /// Whether `term` is a call of `/std/ops/Monad`'s `bind` — what every `!` is elaborated as, and the only shape whose result type is an `M(B)` a stranded sequencing can clash on.

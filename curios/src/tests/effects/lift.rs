@@ -271,6 +271,50 @@ fn an_action_of_a_rigid_monad_lifts_through_its_premise() {
     typecheck(source).expect("each premise carries its action");
 }
 
+/// Two monads one former makes are two where an argument of it differs, whether the two are variables or constructors: an action of the one lifts in a region of the other through the edge between them. Without the edge each is refused for it, and at one tag nothing is lifted and none is asked for.
+#[test]
+fn an_action_lifts_where_an_argument_of_its_monad_differs() {
+    let program = |edge: &str, region: &str| {
+        fill!(
+            r#"
+        use /std/{Nat, Io, print}
+        use /std/ops/{Monad}
+        induct Tag: pub Type | red() | blue() end
+        pub struct On(tag: Tag, A: Type): pub Type {
+            Io(A),
+        }
+        satisfy (@t: Tag) -> Monad((A: Type) => On(t, A)) {
+            pure(a) => On { Io/pure(a) },
+            bind(on, next) => On { Io/bind(on.0, (a) => next(a).0) },
+        }
+        ${edge}
+        pub let act(t: Tag) -> On(t, Nat) =>
+            On { Io/pure(3) };
+        ${region}
+        print("ok")
+        "#,
+            edge,
+            region
+        )
+    };
+    let edge = "satisfy (@s: Tag, @t: Tag) -> Monad/Lift((A: Type) => On(s, A), (A: Type) => On(t, A)) { lift(on) => On { on.0 } }";
+    let constructors =
+        "pub let region() -> On(Tag/red(), Nat) => let n = act(Tag/blue())!; Monad/pure(n);";
+    let variables =
+        "pub let region(s: Tag, t: Tag) -> On(t, Nat) => let n = act(s)!; Monad/pure(n);";
+    let one = "pub let region() -> On(Tag/red(), Nat) => let n = act(Tag/red())!; Monad/pure(n);";
+
+    for region in [constructors, variables] {
+        assert_eq!(typecheck(&program(edge, region)), Ok(()), "{region}");
+        let refused = typecheck(&program("", region)).expect_err("no edge carries the action");
+        assert!(
+            refused.contains("no witness") && refused.contains("Monad/Lift("),
+            "{region}: {refused}"
+        );
+    }
+    assert_eq!(typecheck(&program("", one)), Ok(()));
+}
+
 /// An `Io` action sequenced bare inside a region of a monad with a declared edge from `Io`, lifted through that edge with nothing spelled at the call site.
 #[test]
 fn an_io_action_lifts_into_a_region_with_a_declared_edge() {
@@ -641,6 +685,21 @@ fn an_action_of_another_monad_where_no_bang_runs_it_is_refused() {
                 && error.contains("write `Monad/lift(action)` to embed it here"),
             "{body}: {error}"
         );
+    }
+}
+
+/// A family over values is applied as a monad is, and is none: two of its types, or two of its propositions, that differ are told as the two types they are, and never as actions to embed.
+#[test]
+fn a_family_over_values_is_told_as_no_monad() {
+    for family in ["Type", "Prop"] {
+        let error = typecheck(&fill!(
+            "use /std/{Nat, Io}
+            pub let moved(P: (Nat) -> ${family}, f: (Nat) -> Nat, g: (Nat) -> Nat, held: P(f(0))) -> P(g(0)) => held;
+            Io/pure(())",
+            family
+        ))
+        .expect_err("two types of one family are two");
+        assert!(error.contains("type mismatch"), "{family}: {error}");
     }
 }
 

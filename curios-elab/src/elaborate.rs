@@ -16,7 +16,7 @@ use struct_::*;
 
 mod binding;
 use binding::*;
-pub use binding::{is_monad, monad_shape, numeral_default};
+pub use binding::{is_action, monad_of, monads_differ, numeral_default};
 
 mod metavar;
 use metavar::*;

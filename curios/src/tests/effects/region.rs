@@ -391,6 +391,33 @@ fn nested(open: &str, used: &str) -> Result<(), String> {
     ))
 }
 
+/// A `Try` action of one scope lifts in a `Try` region of a scope inside it, as one of no failure does, and in none its scope does not outlive: the two bases have one former, and are two for the scope each names. In its own scope nothing is lifted.
+#[test]
+fn a_try_action_of_an_outer_scope_lifts_in_an_inner_one() {
+    let taken = |held: &str, region: &str| {
+        typecheck(&fill!(
+            "use /std/{File, Io, Try}
+            use /std/ops/{Monad}
+            pub let taken(
+                @o: Io/Scope,
+                @s: Io/Scope,
+                @_: Io/Scope/Outlives(o, s),
+                f: File(${held}),
+            ) -> Try(Io/Scoped(${region}), Io/Error, Io/Chunk) =>
+                let c = Io/read(f, 8)!;
+                Try/pure(c);
+            Io/pure(())",
+            held,
+            region
+        ))
+    };
+
+    assert_eq!(taken("o", "s"), Ok(()));
+    assert_eq!(taken("s", "s"), Ok(()));
+    let refused = taken("s", "o").expect_err("an inner scope's file is read in no outer one");
+    assert!(refused.contains("Io/Scope/Outlives(s, o)"), "{refused}");
+}
+
 // What takes a resource of one scope into another takes it inward alone: a terminal is raw, and a connection accepted, for no longer than the scope the terminal or the listener is open in.
 #[test]
 fn a_resource_is_taken_into_a_scope_inside_its_own_and_not_out_of_it() {

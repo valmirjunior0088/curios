@@ -6,7 +6,7 @@ use {
     curios_common::test_support::*,
     curios_core::{
         Anchor, Anchored, Build, Entrypoint, Exhaustion, Extent, Intrinsic, MetavarId,
-        MetavarOrigin, StructType, Subterm, Term, Universes,
+        MetavarOrigin, Subterm, Term, Universes,
     },
     curios_num::{Integer, Natural, test_support::*},
     curios_surface::{HoleKey, Lowered, Numeral, embed},
@@ -225,21 +225,30 @@ fn a_num_lit_realizes_at_bool_only_for_zero_and_one() {
     );
 }
 
-/// A monad's shape reads its context arguments as probes: one the budget cannot afford propagates the refusal, rather than keying on nothing — compatible with any region — and letting the `!` oracle go ahead on that reading.
+/// Two monads the budget cannot compare propagate the refusal, rather than passing for one, compatible with any region, and letting the `!` go ahead on that reading.
 #[test]
-fn a_context_argument_the_budget_cannot_read_propagates_the_refusal() {
+fn two_monads_the_budget_cannot_compare_propagate_the_refusal() {
     let mut context = Context::new(100_000, SYNTAX);
-    let loop_ = context.fresh(Some("loop"));
+    let (loop_, former) = (context.fresh(Some("loop")), context.fresh(Some("M")));
     context.define(&loop_, &Term::free_var(&loop_), None);
-    let region = Term::from(Subterm::StructType(StructType {
-        name: nominal("Region"),
-        universes: Universes::default(),
-        params: vec![Term::free_var(&loop_), Term::type_ground()],
-    }));
+    let (state, value) = (context.fresh(None), context.fresh(None));
+    context.assume(
+        &former,
+        &Term::func_type(
+            [(state, nat()), (value, Term::type_ground())],
+            Term::type_ground(),
+        ),
+    );
+    let mut monad = |state: Term| {
+        let action = Term::apply(Term::free_var(&former), [state, nat()]);
 
-    let shape = monad_shape(&mut context, &region);
+        monad_of(&mut context, &action, &Term::type_ground()).expect("a variable applied")
+    };
+    let (this, that) = (monad(Term::free_var(&loop_)), monad(nat_lit(0)));
 
-    assert!(shape.is_err_and(|spent| spent.is_exhausted()));
+    let compared = monads_differ(&mut context, &this, &that);
+
+    assert!(compared.is_err_and(|spent| spent.is_exhausted()));
 }
 
 /// A method named by its path is called by opening its form at the arguments, and each argument keeps where it was written there, as an operator's operand does: the form's variables were written nowhere, and an argument placed by the variable it replaces would stand nowhere either.
