@@ -51,8 +51,8 @@ fn a_failure_that_closes_a_program_is_written_to_standard_error_and_ends_it_with
     let (code, output, errors) = ended(READS_A_FILE, &[]);
 
     assert_eq!(code, 1);
-    assert_eq!(errors, b"not_found\n");
-    assert_eq!(output, b"before|not_found\n");
+    assert_eq!(errors, b"nothing is there\n");
+    assert_eq!(output, b"before|nothing is there\n");
 }
 
 #[test]
@@ -104,7 +104,7 @@ fn a_test_closes_no_program_and_is_told_where_one_is_declared() {
 /// Each way a program closes is executed at its own type: an arm that prints and an arm that may fail stand in one `match`, which states no type for both.
 #[test]
 fn the_arms_of_a_match_that_closes_a_program_are_each_executed() {
-    for (choice, status, written) in [(0, 0, "usage"), (1, 1, "not_found\n")] {
+    for (choice, status, written) in [(0, 0, "usage"), (1, 1, "nothing is there\n")] {
         let source = fill!(
             r#"
             use /std/{Nat, Str, Io, File, Path, print}
@@ -233,7 +233,11 @@ fn a_program_reads_a_number_and_prints_its_double() {
         (vec![&b"21\n"[..]], 0, "42"),
         (vec![&b"many\n"[..]], 0, "not a number"),
         (vec![], 0, "not a number"),
-        (vec![&b"2\xff1\n"[..]], 1, "not_text(1)\n"),
+        (
+            vec![&b"2\xff1\n"[..]],
+            1,
+            "it is not text from byte offset 1\n",
+        ),
     ] {
         let host = MockHost::builder().stdin_chunks(typed.clone());
         let (code, output, _) = ended_under(DOUBLES, host);

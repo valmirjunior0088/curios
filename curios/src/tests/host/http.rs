@@ -252,10 +252,10 @@ fn a_refused_request_is_answered_with_its_status(server: &Compiled) {
         assert_eq!(status(&reply(server, request)), expected, "{request:.40}");
     }
 
-    // The peer is sent what the handler answered of its failure, the failure's own name, which no server of the library writes for it.
+    // The peer is sent what the handler answered of its failure, the failure's own words, which no server of the library writes for it.
     assert_eq!(
         body(&reply(server, "GET /fail HTTP/1.1\r\nHost: h\r\n\r\n")),
-        "connection_refused"
+        "the connection was refused"
     );
 
     // A peer that closes inside its request is answered too, where one that connects and says nothing is told nothing.
@@ -703,7 +703,7 @@ fn a_reply_cut_short_is_incomplete_with_what_arrived(client: &Compiled) {
     }
 }
 
-// A reply that is no reply, or one past the client's bounds, is refused with the reason; a peer that resets is a failure of the wire, by its name; and one that is not there is refused its connection.
+// A reply that is no reply, or one past the client's bounds, is refused with the reason; a peer that resets is a failure of the wire, in its own words; and one that is not there is refused its connection.
 fn a_reply_that_is_not_read_says_why(client: &Compiled) {
     for (reply, said) in [
         ("not http at all\r\n\r\n", "refused malformed: "),
@@ -723,8 +723,11 @@ fn a_reply_that_is_not_read_says_why(client: &Compiled) {
         vec!["HTTP/1.1 200 OK\r\nContent-Length: 10\r\n\r\nhel"],
     )]);
 
-    assert_eq!(got(client, reset), "net connection_reset");
-    assert_eq!(got(client, MockHost::builder()), "net connection_refused");
+    assert_eq!(got(client, reset), "net the connection was reset");
+    assert_eq!(
+        got(client, MockHost::builder()),
+        "net the connection was refused"
+    );
 }
 
 // A peer that answers before it has read the request and then stops reading is still heard: the client's write fails, and the reply that had arrived is its answer. Where none had, the failed write is what the exchange reports.
@@ -738,7 +741,7 @@ fn a_reply_sent_ahead_of_a_failed_write_is_the_answer(client: &Compiled) {
 
     let silent = MockHost::builder().net_deaf([("example.com:80", Vec::<&str>::new())]);
 
-    assert_eq!(got(client, silent), "net broken_pipe");
+    assert_eq!(got(client, silent), "net the reader has gone");
 }
 
 // A redirect goes where its `Location` resolves against the URL asked for: `//host/path` names another host, which the client connects to, rather than a path on the first. A letter of that host written as its escape is the letter, and a host that holds an escape still is one no connection is made to, whatever listens under its letters.

@@ -58,7 +58,7 @@ fn a_seeded_tree_is_inspected_listed_and_refused_removal_while_full() {
     run_text(&source, host).expect("expected result");
     assert_eq!(
         io.output(),
-        b"true true true false a.txt,sub not_empty file 3"
+        b"true true true false a.txt,sub the directory is not empty file 3"
     );
 }
 
@@ -106,7 +106,7 @@ fn create_dir_all_keeps_an_existing_prefix_and_is_idempotent() {
 
 // Three status codes, each told apart by `Show(Io/Error)` at its own `run`: a file operation on a directory, a directory operation on a file, and a listing of nothing.
 #[test]
-fn the_named_filesystem_failures_show_by_name() {
+fn the_named_filesystem_failures_show_in_words() {
     let source = program(
         r#"
             let a = Try/run(fs/remove_file(Path/of_str("data")))!;
@@ -119,12 +119,15 @@ fn the_named_filesystem_failures_show_by_name() {
 
     let (host, io) = seeded();
     run_text(&source, host).expect("expected result");
-    assert_eq!(io.output(), b"is_directory not_directory not_found");
+    assert_eq!(
+        io.output(),
+        b"it is a directory it is not a directory nothing is there"
+    );
 }
 
-// A failure the region does not catch ends the program with its name: a `stat` of nothing is `not_found` at the tail, and nothing after it runs.
+// A failure the region does not catch ends the program saying what it was: a `stat` of nothing is `not_found` at the tail, and nothing after it runs.
 #[test]
-fn an_uncaught_failure_ends_the_region_with_its_name() {
+fn an_uncaught_failure_ends_the_region_saying_what_it_was() {
     let source = program(
         r#"
             let m = fs/stat(Path/of_str("nope"))!;
@@ -134,7 +137,7 @@ fn an_uncaught_failure_ends_the_region_with_its_name() {
 
     let (host, io) = seeded();
     run_text(&source, host).expect("expected result");
-    assert_eq!(io.output(), b"not_found");
+    assert_eq!(io.output(), b"nothing is there");
 }
 
 // A walk lists every path beneath its root joined onto it, a directory before what it holds and each directory's entries in byte order, and a root that is not there fails as `not_found`.
@@ -151,7 +154,10 @@ fn a_walk_lists_every_path_beneath_its_root_in_pre_order() {
 
     let (host, io) = seeded();
     run_text(&source, host).expect("expected result");
-    assert_eq!(io.output(), b"data/a.txt,data/sub,data/sub/b.txt not_found");
+    assert_eq!(
+        io.output(),
+        b"data/a.txt,data/sub,data/sub/b.txt nothing is there"
+    );
 }
 
 /// The temporaries a program makes in a scope under a `/scratch` that `TMPDIR` names: a file written through the handle it answers and read back by its path, and a directory holding a file, each printed by its path, then whether each is still there once the scope has ended.

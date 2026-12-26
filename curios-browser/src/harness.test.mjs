@@ -627,12 +627,15 @@ test("a handle a hook answers is a standard stream's number or an object, which 
 
   assert.equal(standardError.stderr, "hi");
   assert.equal(standardError.stdout, " wrote");
-  assert.equal((await execute(WRITE, writing(0))).stdout, "other(9)");
+  assert.equal(
+    (await execute(WRITE, writing(0))).stdout,
+    "the system's error 9",
+  );
 
   for (const token of [{}, [], new Map()]) {
     const { stdout, stderr } = await execute(WRITE, writing(token));
 
-    assert.equal(stdout, "not_found");
+    assert.equal(stdout, "nothing is there");
     assert.equal(stderr, "");
   }
 
@@ -723,7 +726,10 @@ test("a stream used against its direction fails with EBADF, and a handle this ho
     },
   });
 
-  assert.equal(stdout, "other(9) other(9) eof not_found");
+  assert.equal(
+    stdout,
+    "the system's error 9 the system's error 9 eof nothing is there",
+  );
 });
 
 test("an open a page denies answers its failure and no handle", async () => {
@@ -737,7 +743,7 @@ main()
 `);
 
   assert.equal(trap, null);
-  assert.equal(stdout, "permission_denied");
+  assert.equal(stdout, "permission denied");
 });
 
 test("the working directory a page has none of is denied as the bytes it would be", async () => {
@@ -751,7 +757,7 @@ main()
 `);
 
   assert.equal(trap, null);
-  assert.equal(stdout, "permission_denied");
+  assert.equal(stdout, "permission denied");
 });
 
 test("listing a directory is denied rather than refused", async () => {
@@ -764,7 +770,7 @@ let main() -> /std/Io({}) =>
 main()
 `);
 
-  assert.equal(stdout, "permission_denied");
+  assert.equal(stdout, "permission denied");
 });
 
 test("a program that reads its arguments is refused by the row, which has none to hand it", async () => {
@@ -872,7 +878,7 @@ main()
 
   assert.deepEqual(
     [stdout, stderr, exitCode],
-    ["before", "standard output could not be written: closed\n", 1],
+    ["before", "standard output could not be written: it is closed\n", 1],
   );
 });
 

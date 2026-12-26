@@ -213,7 +213,7 @@ fn a_real_child_given_an_empty_directory_fails_as_the_system_fails_it() {
     run_text(&source, OsHost::with_args(vec![])).expect("expected result");
 
     let written = std::fs::read(&report).expect("the program wrote its report");
-    assert_eq!(written, b"exited(0) not_found");
+    assert_eq!(written, b"exited(0) nothing is there");
 }
 
 // `fs/create_dir_all` makes what `mkdir -p` makes: a path through a directory the same call makes, and one that ends in a separator. Over a file it is refused as `mkdir` refuses it, and beneath one too, the file left as it was.
@@ -254,7 +254,10 @@ fn every_missing_directory_is_made_and_a_file_in_the_way_is_refused() {
     run_text(&source, OsHost::with_args(vec![])).expect("expected result");
 
     let written = std::fs::read_to_string(&report).expect("the program wrote its report");
-    assert_eq!(written, "ok ok ok already_exists not_directory");
+    assert_eq!(
+        written,
+        "ok ok ok something is there already it is not a directory"
+    );
     assert!(root.join("g/h").is_dir() && root.join("u/v").is_dir());
     assert_eq!(
         std::fs::read_to_string(root.join("file")).expect("the file"),
@@ -379,7 +382,7 @@ fn a_drain_that_fails_after_a_cut_write_is_answered_by_the_next_flush() {
         "#,
     );
 
-    assert_eq!(String::from_utf8_lossy(&written), "cut|broken_pipe");
+    assert_eq!(String::from_utf8_lossy(&written), "cut|the reader has gone");
 }
 
 // A wait hands on what a cut write left held before the child reads the end of its input, and takes the child's output meanwhile: this one writes 938,895 bytes before it reads any, and counts every byte it was written. Against a wait that closed the input, the child counted the 65,536 bytes its pipe took; against one that handed the input on before it took the output, neither the child nor the wait went on. A first wait, cut the same way, closes nothing.

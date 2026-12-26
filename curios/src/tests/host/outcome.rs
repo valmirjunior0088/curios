@@ -575,12 +575,12 @@ fn a_last_output_lost_ends_a_returning_program_as_a_failing_print_does() {
         (
             Failure::PermissionDenied,
             1,
-            "standard output could not be written: permission_denied\n",
+            "standard output could not be written: permission denied\n",
         ),
         (
             Failure::Other(28),
             1,
-            "standard output could not be written: other(28)\n",
+            "standard output could not be written: the system's error 28\n",
         ),
     ] {
         let expected = (code, said.to_string());
@@ -591,7 +591,7 @@ fn a_last_output_lost_ends_a_returning_program_as_a_failing_print_does() {
         ended(&returning, HostOp::HandleFlush, 1, Failure::Other(28)),
         (
             1,
-            "standard error could not be written: other(28)\n".to_string()
+            "standard error could not be written: the system's error 28\n".to_string()
         )
     );
 }
@@ -696,7 +696,7 @@ fn a_resource_used_past_its_scope_is_closed() {
         );
 
         assert_eq!(told(&within), "answered", "{used}");
-        assert_eq!(told(&past), "closed", "{used}");
+        assert_eq!(told(&past), "it is closed", "{used}");
     }
 }
 
@@ -714,6 +714,6 @@ fn a_file_opened_into_a_scope_that_has_ended_is_closed_as_it_is_opened() {
         ))
     };
 
-    assert_eq!(used("Io/read(f, 8)"), "closed");
+    assert_eq!(used("Io/read(f, 8)"), "it is closed");
     assert_eq!(used("Io/close(f)"), "answered");
 }

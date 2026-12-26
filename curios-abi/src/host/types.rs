@@ -99,24 +99,24 @@ pub enum Failure {
 }
 
 impl fmt::Display for Failure {
-    /// The name `/std/Show` gives the `/std/Io/Error` it decodes into, so a line the runtime says of a failure reads as one the library says. `WouldBlock` decodes into no error, being what is waited on, and is named as its status is.
+    /// The words `/std/Show` gives the `/std/Io/Error` it decodes into, so a line the runtime says of a failure reads as one the library says. `WouldBlock` decodes into no error, being what is waited on, and has words of its own.
     fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
         formatter.write_str(match self {
-            Failure::NotFound => "not_found",
-            Failure::PermissionDenied => "permission_denied",
-            Failure::AlreadyExists => "already_exists",
-            Failure::ConnectionRefused => "connection_refused",
-            Failure::WouldBlock => "would_block",
-            Failure::TlsError => "tls",
-            Failure::NotEmpty => "not_empty",
-            Failure::IsDirectory => "is_directory",
-            Failure::NotDirectory => "not_directory",
-            Failure::ConnectionReset => "connection_reset",
-            Failure::BrokenPipe => "broken_pipe",
-            Failure::Closed => "closed",
-            Failure::WroteNothing => "wrote_nothing",
-            Failure::Unnumbered => "unnumbered",
-            Failure::Other(errno) => return write!(formatter, "other({errno})"),
+            Failure::NotFound => "nothing is there",
+            Failure::PermissionDenied => "permission denied",
+            Failure::AlreadyExists => "something is there already",
+            Failure::ConnectionRefused => "the connection was refused",
+            Failure::WouldBlock => "it would have to wait",
+            Failure::TlsError => "TLS failed",
+            Failure::NotEmpty => "the directory is not empty",
+            Failure::IsDirectory => "it is a directory",
+            Failure::NotDirectory => "it is not a directory",
+            Failure::ConnectionReset => "the connection was reset",
+            Failure::BrokenPipe => "the reader has gone",
+            Failure::Closed => "it is closed",
+            Failure::WroteNothing => "nothing was taken, and the system did not say why",
+            Failure::Unnumbered => "the system did not say why",
+            Failure::Other(errno) => return write!(formatter, "the system's error {errno}"),
         })
     }
 }

@@ -46,7 +46,7 @@ const OPEN: &str = r#"
 fn a_status_a_row_is_not_expected_to_answer_is_the_failure_it_names() {
     assert_eq!(
         written(OPEN, HostOp::FileOpen, Failure::ConnectionReset,),
-        b"connection_reset"
+        b"the connection was reset"
     );
 }
 
@@ -63,7 +63,7 @@ fn a_status_no_failure_is_named_by_is_carried_as_its_number() {
                 u32::try_from(past).expect("an errno past the largest still fits its carrier")
             ),
         ),
-        format!("other({past})").into_bytes()
+        format!("the system's error {past}").into_bytes()
     );
 }
 

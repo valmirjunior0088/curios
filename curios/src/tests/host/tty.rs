@@ -106,14 +106,14 @@ fn raw_mode_is_restored_after_a_failing_body_and_refused_without_a_terminal() {
     compiled
         .run(system, ForeignBindings::empty())
         .expect("expected result");
-    assert_eq!(io.output(), b"connection_refused");
+    assert_eq!(io.output(), b"the connection was refused");
     assert_eq!(io.raw_modes(), vec![true, false]);
 
     let (system, io) = MockHost::builder().build();
     compiled
         .run(system, ForeignBindings::empty())
         .expect("expected result");
-    assert_eq!(io.output(), b"other(6)");
+    assert_eq!(io.output(), b"the system's error 6");
     assert_eq!(io.raw_modes(), Vec::<bool>::new());
 }
 

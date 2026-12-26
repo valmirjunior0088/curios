@@ -30,12 +30,15 @@ fn read_all_reads_a_seeded_file() {
 #[test]
 fn a_path_holding_a_nul_byte_is_refused_as_invalid() {
     for (call, missing) in [
-        ("File/read_all(${path})", "not_found"),
+        ("File/read_all(${path})", "nothing is there"),
         ("File/write_all(${path}, 0x[0x61])", "done"),
-        ("fs/list(${path})", "not_found"),
+        ("fs/list(${path})", "nothing is there"),
     ] {
         for (path, answer) in [
-            ("Path/of_bytes(0x[0x61, 0x00, 0x62])", "other(22)"),
+            (
+                "Path/of_bytes(0x[0x61, 0x00, 0x62])",
+                "the system's error 22",
+            ),
             ("Path/of_str(\"nope\")", missing),
         ] {
             let call = call.replace("${path}", path);
@@ -115,7 +118,7 @@ fn a_file_read_after_it_is_closed_by_hand_is_closed() {
         .files([("data.txt", "file contents")])
         .build();
     run_text(source, system).expect("expected result");
-    assert_eq!(io.output(), b"closed");
+    assert_eq!(io.output(), b"it is closed");
 }
 
 /// A file read as text is its text, and one whose bytes are not text is refused with the length of their longest prefix that is.
@@ -123,7 +126,7 @@ fn a_file_read_after_it_is_closed_by_hand_is_closed() {
 fn read_all_text_answers_text_and_refuses_bytes_that_are_none() {
     for (contents, said) in [
         (&b"caf\xc3\xa9"[..], "caf\u{e9}"),
-        (&b"ab\xffcd"[..], "not_text(2)"),
+        (&b"ab\xffcd"[..], "it is not text from byte offset 2"),
     ] {
         let source = r#"
             use /std/{File, Path, Show, Io, print}
@@ -259,7 +262,7 @@ fn a_file_opened_to_create_refuses_a_path_something_is_at() {
 
     let (system, io) = MockHost::builder().build();
     run_text(source, system).expect("expected result");
-    assert_eq!(io.output(), b"made already_exists");
+    assert_eq!(io.output(), b"made something is there already");
     assert_eq!(io.file(b"lock"), Some(b"first".to_vec()));
 }
 

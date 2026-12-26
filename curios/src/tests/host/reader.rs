@@ -202,7 +202,10 @@ fn a_refusal_past_the_bound_leaves_the_bytes_held() {
     let (system, io) = MockHost::builder().stdin_chunks(vec!["abcdef"]).build();
 
     run_text(source, system).expect("the reads run");
-    assert_eq!(String::from_utf8_lossy(&io.output()), "too_long|abcdef|ab");
+    assert_eq!(
+        String::from_utf8_lossy(&io.output()),
+        "it is longer than the limit|abcdef|ab"
+    );
 }
 
 /// Two branches that read one reader each get a whole line, though one arrival held both and nothing follows it: the branch that takes the arrival cuts its line and leaves the other's held, which wakes the other. In the first row both have searched six bytes for a newline by then, and the second line is searched from its start, where the search made so far would pass its newline by. The program yields twice before the arrival, so both branches wait when it comes: the scope takes them up at the first yield and starts them in the pass after it.
@@ -317,7 +320,7 @@ fn a_line_is_read_as_text_or_refused_where_it_is_none() {
 
     assert_eq!(
         String::from_utf8_lossy(&io.output()),
-        "h\u{e9}llo|not_text(2)|last|<end>"
+        "h\u{e9}llo|it is not text from byte offset 2|last|<end>"
     );
 }
 
@@ -325,13 +328,21 @@ fn a_line_is_read_as_text_or_refused_where_it_is_none() {
 #[test]
 fn a_failure_reaches_every_branch_on_a_reader() {
     for (arrival, fault, expected) in [
-        ("par", FAULT, ["<other(247)>", "<other(247)>"]),
+        (
+            "par",
+            FAULT,
+            ["<the system's error 247>", "<the system's error 247>"],
+        ),
         ("par", "", ["<end>", "<par>"]),
-        (r"x\n", FAULT, ["<other(247)>", "<x>"]),
+        (r"x\n", FAULT, ["<the system's error 247>", "<x>"]),
         (r"x\n", "", ["<end>", "<x>"]),
-        (r"x\npar", FAULT, ["<other(247)>", "<x>"]),
+        (r"x\npar", FAULT, ["<the system's error 247>", "<x>"]),
         (r"x\npar", "", ["<par>", "<x>"]),
-        ("par", FAULT_THEN_MORE, ["<other(247)>", "<other(247)>"]),
+        (
+            "par",
+            FAULT_THEN_MORE,
+            ["<the system's error 247>", "<the system's error 247>"],
+        ),
         ("par", MORE, ["<end>", "<partial>"]),
     ] {
         let source = fill!(
@@ -422,7 +433,10 @@ fn a_branch_woken_by_a_failure_answers_it_and_asks_its_piece_nothing() {
 /// A reader whose stream failed answers the failure again, though the stream then ends, and still cuts a piece out of the bytes it holds. With no failure sent, the held bytes are the last line.
 #[test]
 fn a_failure_is_answered_by_every_later_read() {
-    for (fault, expected) in [(FAULT, "other(247)|other(247)|p"), ("", "par|<end>|")] {
+    for (fault, expected) in [
+        (FAULT, "the system's error 247|the system's error 247|p"),
+        ("", "par|<end>|"),
+    ] {
         let source = fill!(
             r#"${WIRE}
             ${BROKEN}
@@ -481,6 +495,6 @@ fn a_stream_is_read_on_after_a_failure_through_another_reader() {
     run_text(&source, system).expect("the reads run");
     assert_eq!(
         String::from_utf8_lossy(&io.output()),
-        "other(247)|par|tial|other(247)"
+        "the system's error 247|par|tial|the system's error 247"
     );
 }

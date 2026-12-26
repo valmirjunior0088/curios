@@ -235,7 +235,7 @@ fn a_print_after_standard_output_is_finished_ends_the_program_saying_why() {
     assert_eq!(output.stdout, b"");
     assert!(
         String::from_utf8_lossy(&output.stderr)
-            .contains("standard output could not be written: closed"),
+            .contains("standard output could not be written: it is closed"),
         "{output:?}"
     );
 }
@@ -918,7 +918,7 @@ fn a_write_to_standard_output_that_fails_is_answered_once() {
     let said = String::from_utf8_lossy(&output.stderr);
 
     assert!(
-        said.lines().any(|line| line == "broken_pipe ok"),
+        said.lines().any(|line| line == "the reader has gone ok"),
         "{output:?}"
     );
     assert!(output.status.success(), "{output:?}");

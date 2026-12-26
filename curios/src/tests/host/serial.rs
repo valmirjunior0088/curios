@@ -105,7 +105,7 @@ fn a_scope_closes_its_port_without_a_drain() {
         .serial([("/dev/ttyUSB0", Vec::<&str>::new())])
         .build();
     run_text(source, system).expect("expected result");
-    assert_eq!(io.output(), b"not_found");
+    assert_eq!(io.output(), b"nothing is there");
     assert_eq!(io.serial_written(b"/dev/ttyUSB0"), b"AT\r\n");
     assert!(io.serial_drains().is_empty());
 }
@@ -165,7 +165,7 @@ fn opens_are_refused_by_name() {
         .serial([("/dev/ttyUSB0", Vec::<&str>::new())])
         .build();
     run_text(source, system).expect("expected result");
-    assert_eq!(io.output(), b"not_found other(22)");
+    assert_eq!(io.output(), b"nothing is there the system's error 22");
 
     let framed = error(
         r#"

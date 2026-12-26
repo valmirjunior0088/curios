@@ -337,7 +337,7 @@ fn status_reports_a_signal_and_an_unknown_program_is_not_found() {
         )])
         .build();
     run_text(&source, system).expect("expected result");
-    assert_eq!(io.output(), b"signaled(9) not_found");
+    assert_eq!(io.output(), b"signaled(9) nothing is there");
 }
 
 // An exit code is the byte the host hands on, read as the `Byte` that `Proc/exit` takes: the largest a child can return shows whole, and nothing past a byte is a code a program has to answer for.
@@ -374,7 +374,7 @@ fn a_child_given_an_empty_directory_is_not_started_in_the_parents() {
         .children([("greet", "", "", ChildExit::Code(0))])
         .build();
     run_text(&source, system).expect("expected result");
-    assert_eq!(io.output(), b"exited(0) not_found");
+    assert_eq!(io.output(), b"exited(0) nothing is there");
 }
 
 // A child spawned into a scope is killed when the scope is cancelled: a timeout drops the scope while it waits on a sleep the child would outlast, and the mock records the program name when the kill does.
@@ -536,7 +536,7 @@ fn an_output_closed_after_a_wait_answers_nothing_the_wait_held() {
         .children([("greet", "hello\n", "", ChildExit::Code(0))])
         .build();
     run_text(&source, system).expect("expected result");
-    assert_eq!(io.output(), b"closed closed hello\n");
+    assert_eq!(io.output(), b"it is closed it is closed hello\n");
 }
 
 // A child holds a pipe for exactly the streams its `Proc` piped, whichever of the three they are, and its type says which: the end of a piped stream is the stream, and an inherited stream's and a null one's are the unit.

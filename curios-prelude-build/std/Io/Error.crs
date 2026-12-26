@@ -40,25 +40,26 @@ end
 
 pub use Error/*
 
+--- What the system said, in words that stand alone as well as after what was being done and a colon.
 satisfy Show(Error) {
     show(e) =>
         match e
-        | not_found() => "not_found"
-        | permission_denied() => "permission_denied"
-        | already_exists() => "already_exists"
-        | connection_refused() => "connection_refused"
-        | tls() => "tls"
-        | not_empty() => "not_empty"
-        | is_directory() => "is_directory"
-        | not_directory() => "not_directory"
-        | connection_reset() => "connection_reset"
-        | broken_pipe() => "broken_pipe"
-        | closed() => "closed"
-        | wrote_nothing() => "wrote_nothing"
-        | unnumbered() => "unnumbered"
-        | too_long() => "too_long"
-        | not_text(valid) => Fmt/render("not_text(%)")(valid)
-        | invalid_reply() => "invalid_reply"
-        | other(n) => Fmt/render("other(%)")(n)
+        | not_found() => "nothing is there"
+        | permission_denied() => "permission denied"
+        | already_exists() => "something is there already"
+        | connection_refused() => "the connection was refused"
+        | tls() => "TLS failed"
+        | not_empty() => "the directory is not empty"
+        | is_directory() => "it is a directory"
+        | not_directory() => "it is not a directory"
+        | connection_reset() => "the connection was reset"
+        | broken_pipe() => "the reader has gone"
+        | closed() => "it is closed"
+        | wrote_nothing() => "nothing was taken, and the system did not say why"
+        | unnumbered() => "the system did not say why"
+        | too_long() => "it is longer than the limit"
+        | not_text(valid) => Fmt/render("it is not text from byte offset %")(valid)
+        | invalid_reply() => "the answer was one the system cannot give"
+        | other(n) => Fmt/render("the system's error %")(n)
         end,
 }
