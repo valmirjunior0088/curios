@@ -297,10 +297,16 @@ fn a_file_reads_its_items_and_its_entry() {
     assert!(entry.type_.is_some());
 }
 
-/// A declaration of Curios/Core is named by its absolute path, or a witness's identity, never a bare label.
+/// A declaration of Curios/Core is named by its absolute path, or a witness's identity, never a bare label, and by no path that ends in `_`.
 #[test]
 fn a_declaration_of_core_text_is_named_absolutely() {
     assert!("let a : Nat = 1;\n".parse::<CoreFile>().is_err());
+    let nameless = "let /m/_ : Nat = 1;\n".parse::<CoreFile>().unwrap_err();
+    assert!(
+        nameless.format().contains("`_` is no declaration's name"),
+        "{}",
+        nameless.format()
+    );
     let file = "#{kind = Witness}\nlet /witness~/Show(Nat) : /Show(Nat) = x;\n"
         .parse::<CoreFile>()
         .unwrap();

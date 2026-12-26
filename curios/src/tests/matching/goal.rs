@@ -196,7 +196,7 @@ fn a_match_nothing_expects_over_a_proposition_is_decided_by_the_proofs_in_its_ar
         let chosen(t: Two) -> True =>
             let r = match t | a() => True/qed() | b() => True/qed() end;
             r;
-        let _ : True = chosen(Two/a());
+        let _chosen : True = chosen(Two/a());
         /std/print("ok")
         "#;
 

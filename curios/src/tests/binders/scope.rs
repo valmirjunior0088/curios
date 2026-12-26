@@ -14,7 +14,7 @@ fn lambda_annotation_names_an_earlier_binder() {
                 match q
                 | refl(@z) => Eq/refl()
                 end;
-        let _ : Eq()(2, 2) = flip(2, 2, Eq/refl());
+        let _flipped : Eq()(2, 2) = flip(2, 2, Eq/refl());
         /std/print(Nat/to_str(2))
         "#;
     assert_eq!(run(source), b"2");

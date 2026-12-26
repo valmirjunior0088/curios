@@ -249,7 +249,7 @@ fn a_proof_valued_function_in_a_kept_slot_erases_and_runs() {
         use /std/Bool/{Holds}
         let app(P: (Nat) -> Prop, f: (k: Nat) -> P(k), n: Nat) -> P(n) => f(n);
         let pf(n: Nat) -> Holds(n <= n) => app((k) => Holds(k <= k), (k) => prove(), n);
-        let _: Holds(3 <= 3) = pf(3);
+        let _proved: Holds(3 <= 3) = pf(3);
         /std/print("ok")
         "#),
         b"ok"

@@ -37,9 +37,9 @@ use {
         is_reserved, series,
     },
     curios_parse::{
-        Breakage, Parsed, Parser, ParserError, ParserState, Recovered, ahead, commit, decline_at,
-        fail, fail_after, fail_at, fail_from, is_blank, kept, look_ahead, many0, mark, miss,
-        not_ahead, placed, pure, recover, run_parser, spanned, tagging, take_eof, take_exact,
+        Breakage, Parsed, Parser, ParserError, ParserState, Recovered, Stated, ahead, commit,
+        decline_at, fail, fail_after, fail_at, fail_from, is_blank, kept, look_ahead, many0, mark,
+        miss, not_ahead, placed, pure, recover, run_parser, spanned, tagging, take_eof, take_exact,
         take_keyword, take_n, take_while, trivia, uncommit,
     },
     curios_tracing::profile,
@@ -414,12 +414,12 @@ fn parse_written_word_raw<'a>(state: ParserState<'a>) -> Parsed<'a, Label> {
 //
 // Safe as the last alternative of a choice because every keyword-valued spelling the grammar does admit is parsed by an earlier one: `parse_bool_match_pattern` precedes `parse_slot` in `parse_match_pattern_inner`.
 fn parse_label<'a>(state: ParserState<'a>) -> Parsed<'a, Label> {
-    parse_word_owning(false, unnameable).parse(state)
+    parse_word_as(unnameable).parse(state)
 }
 
 // A binder's name: [`parse_label`], refusing a sort as well, which no term can read as the binder — every term reading `Type` reads the sort. A field's label and a declaration's name keep [`parse_label`]'s refusals alone, since a projection reads `.Type` and a path `/Sort`.
 fn parse_binder_label<'a>(state: ParserState<'a>) -> Parsed<'a, Label> {
-    parse_word_owning(false, unbindable).parse(state)
+    parse_word_as(unbindable).parse(state)
 }
 
 // The word a member written `word: type` states in its name's place, read through its `:`, carrying the span of the word alone: the name its binder takes, or `_` where nothing reads one. Past the colon the word is a binder's and nothing else's, so a word no term can read is refused there, committed, with the caret on the word: uncommitted, the term the same word opens would be tried in its place and fail at the colon, naming the colon for a mistake about the name.
@@ -433,11 +433,13 @@ fn parse_bound_word<'a>(state: ParserState<'a>) -> Parsed<'a, Label> {
         .parse(state)
 }
 
-// A *declaration's own* name — the word after `let`, `mod`, `induct`, `struct`, `concept`, `foreign` or `test`, and each selector of a `use` group. [`parse_label`] with its keyword refusal committed: these positions sit past the prefix that discriminates them, so the refusal is the branch's diagnosis rather than a guess, and `Parser::or` must not discard it for a sibling that happened to read further before giving up.
+// A *declaration's own* name — the word after `let`, `mod`, `induct`, `struct`, `concept`, `foreign` or `test`, and each selector of a `use` group. [`parse_label`] past a word that can be none, refused ([`refuse_unnameable`]) and the refusal committed: these positions sit past the prefix that discriminates them, so the refusal is the branch's diagnosis rather than a guess, and `Parser::or` must not discard it for a sibling that happened to read further before giving up.
 //
 // Uncommitted, it would be weighed as a word another reading may take, and lose to any that read on: `use /std/{match}` would expect a `}`, naming the brace for a mistake about a name.
 pub fn parse_declared_label<'a>(state: ParserState<'a>) -> Parsed<'a, Label> {
-    parse_word_owning(true, unnameable).parse(state)
+    commit(refuse_unnameable(DECLARATION_HAS_A_NAME, pure(())))
+        .and_keep(parse_label)
+        .parse(state)
 }
 
 /// A declared label and what follows it, the failure of the rest named for the label ([`tagging`]): what lets a loop recovering past the item say which declaration broke.
@@ -458,32 +460,40 @@ fn named<'a, T: 'a>(
     }
 }
 
-// A word as a name, declined where `refusal` says why it cannot be one: another reading may take the word, unless the site owns the fault, as nothing else can stand there.
-fn parse_word_owning<'a>(
-    owns_the_fault: bool,
-    refusal: fn(&str) -> Option<String>,
-) -> impl Parser<'a, Label> {
+// A word as a name, declined where `refusal` says why it cannot be one: another reading may take the word.
+fn parse_word_as<'a>(refusal: fn(&str) -> Option<String>) -> impl Parser<'a, Label> {
     move |state: ParserState<'a>| {
         spanned(parse_word_raw)
-            .flat_map(move |(span, text)| match (refusal(text), owns_the_fault) {
-                (None, _) => pure(Label::spanned(text, span)).boxed(),
-                (Some(refusal), true) => commit(fail_at(&span, refusal)).boxed(),
-                (Some(refusal), false) => decline_at(&span, refusal).boxed(),
+            .flat_map(move |(span, text)| match refusal(text) {
+                None => pure(Label::spanned(text, span)).boxed(),
+                Some(refusal) => decline_at(&span, refusal).boxed(),
             })
             .and_drop(parse_whitespace)
             .parse(state)
     }
 }
 
-// A reserved word written as a field's label or a constructor's tag, refused by name at the word, `introducer` being what makes a word one there. The text is only looked at, and left alone where it holds no such word, so a site asks this ahead of its own forms: a term may open with a reserved word, and `true` is one whole, past which no later alternative is tried. What `introducer` refuses is no refusal of this one's, the text being a term's as readily.
+// A word that can be no name, written where a declaration is named, a field labelled or a constructor's tag stands, refused at the word: a keyword, a word that begins with a digit, and `_`, of which the site says what it would have named (`nameless`). `introducer` is what makes a word a name there, and what follows it is only looked at, so a site asks this ahead of its own forms: a term may open with a reserved word, and `true` and `5` are each one whole, past which no later alternative is tried. What `introducer` refuses is no refusal of this one's, the text being a term's as readily.
 //
-// The refusal is the site's to commit, where no other reading takes a reserved word with `introducer` after it.
-fn refuse_reserved_word<'a, T: 'a>(introducer: impl Parser<'a, T>) -> impl Parser<'a, ()> {
+// The refusal is the site's to commit, where no other reading takes such a word with `introducer` after it.
+fn refuse_unnameable<'a, T: 'a>(
+    nameless: &'static [&'static str],
+    introducer: impl Parser<'a, T>,
+) -> impl Parser<'a, ()> {
+    refuse_word(move |word| undeclarable(word, nameless), introducer)
+}
+
+// The word ahead refused at the word where `refusal` says what is wrong with it and `introducer` follows it, and the text left alone, unread, everywhere else.
+fn refuse_word<'a, T: 'a>(
+    refusal: impl FnOnce(&str) -> Option<Stated>,
+    introducer: impl Parser<'a, T>,
+) -> impl Parser<'a, ()> {
     look_ahead(
-        placed(parse_identifier_raw)
-            .and_then(|(span, word)| match is_reserved(word) {
-                true => Ok((span, word)),
-                false => Err("not a reserved word"),
+        placed(parse_word_raw)
+            .and_then(|(span, word)| {
+                refusal(word)
+                    .map(|refusal| (span, refusal))
+                    .ok_or("a word nothing is wrong with")
             })
             .and_drop(parse_whitespace)
             .and_drop(uncommit(introducer)),
@@ -491,7 +501,7 @@ fn refuse_reserved_word<'a, T: 'a>(introducer: impl Parser<'a, T>) -> impl Parse
     .map(Some)
     .or(pure(None))
     .flat_map(|read| match read {
-        Some((span, word)) => fail_at(&span, reserved_keyword(word)).boxed(),
+        Some((span, refusal)) => fail_at(&span, refusal).boxed(),
         None => pure(()).boxed(),
     })
 }
@@ -519,6 +529,14 @@ fn unnameable(word: &str) -> Option<String> {
         (true, _) => Some(reserved_keyword(word)),
         (false, false) => Some(digit_led(word)),
         (false, true) => None,
+    }
+}
+
+// What refuses `word` as the name of a declaration or the label of a field, where it can be neither: why it cannot be a name ([`unnameable`]), and of `_`, which stands where a name would and is none, `nameless`, what the site says of it. A binder may be `_`, which then binds nothing.
+fn undeclarable(word: &str, nameless: &'static [&'static str]) -> Option<Stated> {
+    match word {
+        "_" => Some(nameless.into()),
+        _ => unnameable(word).map(Stated::from),
     }
 }
 

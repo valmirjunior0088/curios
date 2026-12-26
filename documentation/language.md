@@ -58,7 +58,7 @@ Every comma-separated list — parameters, arguments, tuple and structure fields
 
 An identifier is a non-empty run of alphanumeric characters and `_` whose first is alphabetic or `_`: a character is alphabetic where the Unicode Character Database the toolchain pins calls it `Alphabetic`, and alphanumeric where it is alphabetic or a number, of the general category `Nd`, `Nl` or `No` ([`curios-unicode`](../curios-unicode/README.md)). A word that begins with a digit is a number wherever a term stands, so it is no name: `let 5 = 3;` is refused.
 
-A declaration whose name begins with `_` is kept unused on purpose: [`curios check`](usage.md#check) never reports it, and what it reads counts as used. `_` alone is a binder that names nothing, and `@_` is its implicit form, for a slot nothing reads. A binder has no kept form: a binder with any other name is reported where nothing reads it, whatever it begins with.
+A declaration whose name begins with `_` is kept unused on purpose: [`curios check`](usage.md#check) never reports it, and what it reads counts as used. `_` alone is no name: it stands where a binder would and binds nothing, and `@_` is its implicit form, for a slot nothing reads. So nothing is declared by it, no constructor and no method among them, and no field is labelled with it. A binder has no kept form: a binder with any other name is reported where nothing reads it, whatever it begins with.
 
 These words are reserved, and no name may be one, whether a declaration's, a constructor's, a binder's, a field's label or a path segment:
 
@@ -926,7 +926,7 @@ main()
 
 A top-level `let` states its type, by an annotation or as a function's parameters and result type. A value follows `=`, and a function's body `=>`, as a lambda's and an arm's do; a test's body and a method's follow `=>` too, and a witness's premises are its signature's, `satisfy (@A: Type, use Show(A)) -> Show(Bag(A)) { … }`.
 
-That is also what tells an item from the final term: in a program, a top-level `let` with no annotation is no item but a local `let` that opens the final term. A top-level definition's value is checked at the type its annotation states, and holds no `!`: a definition that sequences is a function, of no parameters where it takes none.
+That is also what tells an item from the final term: in a program, a top-level `let` with no annotation, or on `_`, is no item but a local `let` that opens the final term. A top-level definition's value is checked at the type its annotation states, and holds no `!`: a definition that sequences is a function, of no parameters where it takes none.
 
 A top-level value is computed the first time the program reads it, once, and not at all where nothing reads it, as a recursive value is: a program that never reads a value whose computation does not end runs to its end, and one that reads it stops where it reads it. Why: [A top-level value is computed where its unit is compiled](design/compilation/a-top-level-value-is-computed-where-its-unit-is-compiled.md).
 

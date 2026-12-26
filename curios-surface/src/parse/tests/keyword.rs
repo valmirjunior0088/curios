@@ -1,4 +1,4 @@
-//! The words a declaration may not take as its name, a keyword or one that begins with a digit, the ones the grammar spells itself, and the contextual and retired words that stay identifiers.
+//! The words a declaration may not take as its name, a keyword, one that begins with a digit or `_`, the ones the grammar spells itself, and the contextual and retired words that stay identifiers.
 
 use {
     crate::*,
@@ -89,6 +89,99 @@ fn a_word_that_begins_with_a_digit_cannot_be_a_binder_or_a_label() {
             error.format()
         );
     }
+}
+
+// `_` stands where a name would and is none, so nothing is declared by it and no field labelled with it, whatever is declared and whether or not it is `pub`: a name bound by it is one its writer meant for nothing, and another could write. The refusal says what the word would have named.
+#[test]
+fn an_underscore_names_no_declaration_and_labels_no_field() {
+    let definition = "`_` is no definition's name";
+    let declaration = "`_` is no declaration's name";
+    let field = "`_` is no field's name";
+    let constructor = "`_` is no constructor's name";
+    for (source, refusal) in [
+        ("let _ : Nat = 4;", definition),
+        ("pub let _ : Nat = 4;", definition),
+        ("--- A claim.\nlet _ : Nat = 4;", definition),
+        ("let _(n : Nat) -> Nat => n;", definition),
+        ("mod m { let _ : Nat = 4; }", definition),
+        ("struct _ : Type { n : Nat }", declaration),
+        ("pub struct _ : pub Type { n : Nat }", declaration),
+        ("induct _ : Type\nend", declaration),
+        ("induct T : Type | _(Nat) end", declaration),
+        ("concept _(A : Type) : Type { show : A }", declaration),
+        ("concept Show(A : Type) : Type { _ : A }", declaration),
+        ("mod _ { let a : Nat = 1; }", declaration),
+        ("foreign _(Nat) -> Nat;", declaration),
+        ("test _ => Test/assert(true);", declaration),
+        ("use m/{_}", declaration),
+        ("satisfy Show(Nat) { _ = 1 }", "`_` is no method's name"),
+        ("satisfy Show(Nat) { _(n) => n }", "`_` is no method's name"),
+        ("struct P : Type { _ : Nat }", field),
+        ("struct P : Type { _(n : Nat) -> Nat }", field),
+        ("let P : Type = {_ : Nat, x : Nat};", field),
+        ("let p : P = (_ = 1, x = 2);", field),
+        ("let p : P = (_(n) => n, 2);", field),
+        ("let p : P = P { _ = 1 };", field),
+        ("let f(p : P) -> Nat => let (_ = a, x = b) = p; a;", field),
+        (
+            "let f(p : P) -> Nat => match p | P { _ = a } => a end;",
+            field,
+        ),
+        (
+            "let f(t : T) -> Nat => match t | _(n) => n end;",
+            constructor,
+        ),
+    ] {
+        let error = source.parse::<Module>().unwrap_err();
+        assert!(
+            error.format().contains(refusal),
+            "{source}: {}",
+            error.format()
+        );
+    }
+}
+
+// `_` stays what binds nothing, in a parameter, a payload, a pattern and a local `let`, and begins a name as any letter does.
+#[test]
+fn an_underscore_still_stands_where_nothing_is_bound() {
+    for source in [
+        "let f(_ : Nat, @_ : Nat) -> Nat => let _ = 1; let _ : Nat = 2; 3;",
+        "let f : (_ : Nat) -> Nat = (_) => 1;",
+        "let f(p : P) -> Nat => let (_, x) = p; x;",
+        "let f(p : P) -> Nat => let (a = _, b = x) = p; x;",
+        "let f(t : T) -> Nat => match t | mk(_, n) => n | _ => 0 end;",
+        "induct T : Type | mk(_ : Nat, @_ : Nat) end",
+        "let _held : Nat = 1;",
+        "let __ : Nat = 1;",
+        "struct P : Type { _x : Nat }",
+        "let p : P = (_x = 1, 2);",
+    ] {
+        if let Err(error) = source.parse::<Module>() {
+            panic!("{source}\n{}", error.format());
+        }
+    }
+}
+
+// A program's final term may open with a `let` that binds nothing, one that states its type among them, so there `_` ends the items, where a module, which holds no term, refuses it.
+#[test]
+fn a_let_on_an_underscore_opens_a_programs_final_term() {
+    for source in [
+        "let _ = f(1); 2",
+        "let _ : Nat = f(1); 2",
+        "let _(n : Nat) -> Nat => n; 2",
+        "let x : Nat = 1; let _ : Nat = x; let y : Nat = 2; y",
+    ] {
+        let entrypoint = match source.parse::<Entrypoint>() {
+            Ok(entrypoint) => entrypoint,
+            Err(error) => panic!("{source}\n{}", error.format()),
+        };
+        assert_eq!(
+            entrypoint.module.items.len(),
+            source.matches("let x").count(),
+            "{source}"
+        );
+    }
+    assert!("pub let _ : Nat = 1; 2".parse::<Entrypoint>().is_err());
 }
 
 // A parenthesized number is a term where no arrow follows it, which the held refusal of a lambda's parameter leaves alone.

@@ -4,10 +4,11 @@
 
 use {
     super::{
-        Grammar, parse_arrow, parse_atomic_term, parse_block_str, parse_concept_member,
-        parse_file_head, parse_identifier_raw, parse_label, parse_let_member, parse_line_str,
-        parse_literal, parse_name, parse_sort, parse_struct_member, parse_term, parse_terminator,
-        parse_test_member, parse_top_induct_body, past_signature, with_span,
+        DECLARATION_HAS_A_NAME, Grammar, parse_arrow, parse_atomic_term, parse_block_str,
+        parse_concept_member, parse_file_head, parse_identifier_raw, parse_label, parse_let_member,
+        parse_line_str, parse_literal, parse_name, parse_sort, parse_struct_member, parse_term,
+        parse_terminator, parse_test_member, parse_top_induct_body, past_signature, undeclarable,
+        with_span,
     },
     crate::{
         CoreEntry, CoreFile, CoreForeign, CoreForm, CoreHead, CoreIntrinsic, CoreItem, CoreText,
@@ -451,9 +452,14 @@ fn parse_declaring_path<'a>(state: ParserState<'a>) -> Parsed<'a, (Global, Label
         .or(placed(parse_identifier_raw).flat_map(|(word, _)| fail_at(&word, ABSOLUTE)))
         .and_keep(commit(parse_name.flat_map(|name| match name.leaf_span() {
             Some(span) if name.is_abs() => {
-                let label = Label::spanned(name.last(), span.clone());
+                match undeclarable(name.last(), DECLARATION_HAS_A_NAME) {
+                    Some(refusal) => fail_at(span, refusal).boxed(),
+                    None => {
+                        let label = Label::spanned(name.last(), span.clone());
 
-                pure((Global::Authored(*name.qualifier()), label)).boxed()
+                        pure((Global::Authored(*name.qualifier()), label)).boxed()
+                    }
+                }
             }
             _ => fail(ABSOLUTE).boxed(),
         })))

@@ -150,6 +150,7 @@ fn a_name_no_path_could_spell_is_refused() {
         ("myorg/json", "no identifier"),
         ("struct", "is a keyword"),
         ("", "it is empty"),
+        ("_", "it names nothing"),
     ] {
         let refusal = refuse(&format!("name = {written:?}"));
         assert!(refusal.contains(reason), "{written:?}: {refusal}");

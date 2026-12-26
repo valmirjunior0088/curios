@@ -1,12 +1,13 @@
 use {
     super::{
-        CONCEPT_FIELD_TAKES_NO_IMPLICIT, Grammar, HIDDEN_FIELD_IS_NAMED, INDEX_TAKES_NO_MARK,
-        PAYLOAD_TAKES_NO_USE, STRUCT_FIELD_TAKES_NO_USE, members, name_from_segments,
-        parse_apply_argument, parse_declared_member, parse_field_equals, parse_field_member,
-        parse_func_pattern_param, parse_func_sugar_param, parse_func_type_param, parse_identifier,
-        parse_keyword, parse_label, parse_let_signature, parse_literal, parse_mark, parse_name,
-        parse_named_member, parse_named_premise, parse_prop, parse_segments, parse_terminator,
-        parse_type, parse_word_raw, raised, refuse_reserved_word, sugar,
+        CONCEPT_FIELD_TAKES_NO_IMPLICIT, DEFINITION_HAS_A_NAME, Grammar, HIDDEN_FIELD_IS_NAMED,
+        INDEX_TAKES_NO_MARK, METHOD_HAS_A_NAME, PAYLOAD_TAKES_NO_USE, STRUCT_FIELD_TAKES_NO_USE,
+        members, name_from_segments, parse_apply_argument, parse_declared_member,
+        parse_field_equals, parse_field_member, parse_func_pattern_param, parse_func_sugar_param,
+        parse_func_type_param, parse_identifier, parse_keyword, parse_label, parse_let_signature,
+        parse_literal, parse_mark, parse_name, parse_named_member, parse_named_premise, parse_prop,
+        parse_segments, parse_terminator, parse_type, parse_word_raw, raised, refuse_unnameable,
+        sugar,
     },
     crate::{
         Binder, CasePayloadParam, ConceptField, DOC_BEFORE_NOTHING, Dialect, Doc, FuncTypeParam,
@@ -114,10 +115,23 @@ pub fn parse_let_member<'a, D: Grammar>(
     })
 }
 
+// `_` where a top-level `let` is named. A program's final term may open with such a `let`, as with one that states no type ([`parse_let_signature`]), so it is refused uncommitted for that term to read, and [`parse_top_item`] commits it where a `pub` or a documentation comment rules a term out. A module holds no term, and is told of it in these words.
+fn refuse_nameless_definition<'a>(state: ParserState<'a>) -> Parsed<'a, ()> {
+    look_ahead(spanned(parse_word_raw))
+        .map(Some)
+        .or(pure(None))
+        .flat_map(|read| match read {
+            Some((span, "_")) => fail_at(&span, DEFINITION_HAS_A_NAME).boxed(),
+            _ => pure(()).boxed(),
+        })
+        .parse(state)
+}
+
 // A top-level `let` item, closed by its `;`.
 pub fn parse_top_let<'a>(doc: Option<Doc>, vis_pub: bool) -> impl Parser<'a, TopItem> {
     move |state: ParserState<'a>| {
-        parse_let_member::<Program>(doc.clone(), (), vis_pub)
+        refuse_nameless_definition
+            .and_keep(parse_let_member::<Program>(doc.clone(), (), vis_pub))
             .flat_map(|item| {
                 // The item declares what its head declared, so the `;` it owes is named for that.
                 let tag = item.label.to_string();
@@ -954,7 +968,7 @@ pub fn parse_top_concept<'a>(
 pub fn parse_witness_field<'a>(state: ParserState<'a>) -> Parsed<'a, WitnessField> {
     let introducer = parse_literal("(").or(parse_field_equals);
 
-    commit(refuse_reserved_word(introducer))
+    commit(refuse_unnameable(METHOD_HAS_A_NAME, introducer))
         .and_keep(parse_label)
         .and(
             parse_literal("(")

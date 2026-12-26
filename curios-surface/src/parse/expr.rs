@@ -6,16 +6,18 @@ use {
         parse_name, parse_numbered_binder, parse_parens, parse_pattern, parse_premise, parse_prop,
         parse_qualified_name, parse_slot, parse_struct_lit, parse_terminator, parse_tuple,
         parse_tuple_type, parse_type, parse_unreadable_binder, parse_usize_raw,
-        parse_written_word_raw, refuse_reserved_word, refused, sugar,
+        parse_written_word_raw, refuse_word, refused, reserved_keyword, sugar,
     },
     crate::{
         Apply, Argument, Dialect, Field, FuncSignature, FuncSugarParam, Infix, LambdaSignature,
         Let, LetBinding, LetSignature, Name, Pattern, Proj, Subterm, Term, Tuple,
         parse_identifier_raw, parse_whitespace,
     },
-    curios_common::{InfixOp, Keyword, Plicity, Span, Standing, is_identifier_char, recurse},
+    curios_common::{
+        InfixOp, Keyword, Plicity, Span, Standing, is_identifier_char, is_reserved, recurse,
+    },
     curios_parse::{
-        Parsed, Parser, ParserState, ahead, commit, decline_at, fail, fail_from, is_blank,
+        Parsed, Parser, ParserState, Stated, ahead, commit, decline_at, fail, fail_from, is_blank,
         look_ahead, many0, many1, mark, memoize, miss, not_ahead, placed, preceded_by_space,
         production, pure, sep_by0_trailing, spanned, take_exact, take_n, take_while, trivia,
         uncommit, unseen,
@@ -223,7 +225,10 @@ pub fn parse_let<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Term<D>> 
 // A glued `.index`/`.label` projection, consuming no whitespace: what [`parse_proj_suffix`] reads before the blank after it.
 pub fn parse_proj_suffix_raw<'a, D: Dialect>(state: ParserState<'a>) -> Parsed<'a, Field<D>> {
     take_exact(".")
-        .and_drop(commit(refuse_reserved_word(pure(()))))
+        .and_drop(commit(refuse_word(
+            |word| is_reserved(word).then(|| Stated::from(reserved_keyword(word))),
+            pure(()),
+        )))
         .and_keep(
             parse_usize_raw
                 .map(Field::Index)
@@ -709,7 +714,7 @@ fn refuse_declaration_head<'a>(state: ParserState<'a>) -> Parsed<'a, ()> {
                 vec![
                     format!("`{head}` begins a declaration, not a term"),
                     "every declaration precedes the program's final term".to_string(),
-                    "an unannotated top-level `let` opens that term".to_string(),
+                    "a top-level `let` with no annotation, or on `_`, opens that term".to_string(),
                 ],
             )
             .boxed(),

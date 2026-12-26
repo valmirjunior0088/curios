@@ -1110,6 +1110,7 @@ pub fn canonical(written: &str) -> Result<String, Refused> {
         // `is_identifier` rejects a `/` along with everything else a segment could not be, so the one-word rule needs no separate check for it.
         _ if !is_identifier(written) => Err(refuse("it is no identifier")),
         _ if is_reserved(written) => Err(refuse("it is a keyword")),
+        "_" => Err(refuse("it names nothing")),
         _ => Ok(written.to_string()),
     }
 }

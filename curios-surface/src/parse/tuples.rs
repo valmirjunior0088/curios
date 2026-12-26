@@ -1,22 +1,21 @@
 use {
     super::{
-        A_TERM, FIELD_HAS_A_NAME, Grammar, TUPLE_FIELD_TAKES_NO_MARK, begins_a_name, digit_led,
-        is_place, members, parse_apply_argument, parse_block_string_literal, parse_bool_intrinsic,
+        A_TERM, FIELD_HAS_A_NAME, Grammar, LABEL_HAS_A_NAME, TUPLE_FIELD_TAKES_NO_MARK, is_place,
+        members, parse_apply_argument, parse_block_string_literal, parse_bool_intrinsic,
         parse_bytes_literal, parse_char_lit, parse_decorated_label, parse_func_pattern_param,
         parse_func_type_param, parse_held, parse_held_or_term, parse_label, parse_leave,
         parse_list_literal, parse_literal, parse_mark, parse_name, parse_number,
-        parse_string_literal, parse_word_raw, refuse_dangling_dot, refuse_reserved_word, slot_of,
-        sugar,
+        parse_string_literal, refuse_dangling_dot, refuse_unnameable, slot_of, sugar,
     },
     crate::{
         Binder, Dialect, FuncParam, FuncTypeParam, Label, Slot, StructLit, StructLitEntry, Subterm,
-        Term, Tuple, TupleField, TupleType, TupleTypeParam, parse_body, parse_identifier_raw,
-        parse_term, parse_whitespace,
+        Term, Tuple, TupleField, TupleType, TupleTypeParam, parse_body, parse_term,
+        parse_whitespace,
     },
-    curios_common::{Plicity, Span},
+    curios_common::Plicity,
     curios_parse::{
-        Parsed, Parser, ParserState, ahead, commit, fail, fail_at, fail_from, look_ahead, mark,
-        not_ahead, placed, production, pure, sep_by0_trailing, take_exact,
+        Parsed, Parser, ParserState, ahead, commit, fail, fail_from, look_ahead, mark, not_ahead,
+        production, pure, sep_by0_trailing, take_exact,
     },
     std::iter,
 };
@@ -53,57 +52,62 @@ pub fn parse_tuple_type_field<'a, D: Grammar>(
 /// The leave a field's signature sugar is read under, its label under its decorator, and the parameters the sugar writes.
 type SugaredField<D> = (<D as Dialect>::Leave, Binder<D>, Vec<FuncTypeParam<D>>);
 
-// A Σ-type / struct-declaration field, past whatever mark its site takes: an optional label and the field type, or the signature sugar `label(params) -> type` — kept as written in the AST node (`func_params`); `into_core` undoes the sugar. Shared by tuple types and `struct` decls. The sugared catch spans through `->`, so a positional field that merely starts with an application (`f(x)`) backtracks cleanly.
+// A Σ-type / struct-declaration field, past whatever mark its site takes: its forms ([`parse_field_form`]), past a word that can label none, `_` among them, which a projection would read the field by and a literal set it by. Shared by tuple types and `struct` decls.
 pub fn parse_field_member<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, TupleTypeParam<D>> {
     production(
         A_FIELD,
-        commit(refuse_reserved_word(type_introducer::<D>))
-            .and_keep(refuse_underscore_field_label)
-            .or(parse_leave::<D>.and(
-                parse_decorated_label::<D>.and(
-                    parse_literal("(")
-                        .and_keep(sep_by0_trailing(parse_func_type_param, || {
-                            parse_literal(",")
-                        }))
-                        .and_drop(parse_literal(")")),
-                ),
-            ))
-            .and_drop(parse_literal("->"))
-            // Past the arrow the list is this sugar's, so a member it refuses is its own to report.
-            .flat_map(|(leave, (labelled, params))| {
-                members(params).map(move |params| (leave, labelled, params))
-            })
-            .and(parse_term::<D>)
-            .map(
-                |((leave, binder, params), output): (SugaredField<D>, Term<D>)| TupleTypeParam {
-                    binder: Some(Slot::Binder(binder)),
-                    func_params: Some(D::sugar(leave, params)),
-                    type_: output,
-                },
-            )
-            .or(parse_decorated_label::<D>
-                .and_drop(parse_literal(":"))
-                .and(parse_term::<D>)
-                .map(|(binder, type_): (Binder<D>, Term<D>)| TupleTypeParam {
-                    // What Curios/Core's decorator states of an unlabelled field's binder stands before a word, which `_` is there and nowhere else: `_` alone is refused above.
-                    binder: Some(slot_of(binder.core, binder.label)),
-                    func_params: None,
-                    type_,
-                }))
-            .or(refuse_numbered_field_label)
-            .or(parse_term::<D>.map(|type_| TupleTypeParam {
-                binder: None,
-                func_params: None,
-                type_,
-            })),
+        commit(refuse_unnameable(FIELD_HAS_A_NAME, type_introducer::<D>))
+            .and_keep(parse_field_form::<D>),
     )
     .parse(state)
+}
+
+// An optional label and the field type, or the signature sugar `label(params) -> type` — kept as written in the AST node (`func_params`); `into_core` undoes the sugar. The sugared catch spans through `->`, so a positional field that merely starts with an application (`f(x)`) backtracks cleanly.
+fn parse_field_form<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, TupleTypeParam<D>> {
+    parse_leave::<D>
+        .and(
+            parse_decorated_label::<D>.and(
+                parse_literal("(")
+                    .and_keep(sep_by0_trailing(parse_func_type_param, || {
+                        parse_literal(",")
+                    }))
+                    .and_drop(parse_literal(")")),
+            ),
+        )
+        .and_drop(parse_literal("->"))
+        // Past the arrow the list is this sugar's, so a member it refuses is its own to report.
+        .flat_map(|(leave, (labelled, params))| {
+            members(params).map(move |params| (leave, labelled, params))
+        })
+        .and(parse_term::<D>)
+        .map(
+            |((leave, binder, params), output): (SugaredField<D>, Term<D>)| TupleTypeParam {
+                binder: Some(Slot::Binder(binder)),
+                func_params: Some(D::sugar(leave, params)),
+                type_: output,
+            },
+        )
+        .or(parse_decorated_label::<D>
+            .and_drop(parse_literal(":"))
+            .and(parse_term::<D>)
+            .map(|(binder, type_): (Binder<D>, Term<D>)| TupleTypeParam {
+                // What Curios/Core's decorator states of an unlabelled field's binder stands before a word, which `_` is there and nowhere else: `_` alone is refused above.
+                binder: Some(slot_of(binder.core, binder.label)),
+                func_params: None,
+                type_,
+            }))
+        .or(parse_term::<D>.map(|type_| TupleTypeParam {
+            binder: None,
+            func_params: None,
+            type_,
+        }))
+        .parse(state)
 }
 
 /// What a declared field is called where one was expected and none began.
 const A_FIELD: &str = "a field";
 
-// What makes a word a declared field's label: its `:`, or the parameters and the arrow of the signature sugar. No type holds either past a reserved word, so the refusal of one is exact and is asked ahead of the forms: the positional one would read `true` whole and leave its `:` to be told.
+// What makes a word a declared field's label: its `:`, or the parameters and the arrow of the signature sugar. No type holds either past a word that can be no name, so the refusal of one is exact and is asked ahead of the forms: the positional one would read `true` or a number whole and leave its `:` to be told.
 fn type_introducer<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, ()> {
     parse_literal(":")
         .or(parse_literal("(")
@@ -113,42 +117,6 @@ fn type_introducer<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, ()> {
             .and_drop(parse_literal(")"))
             .and_drop(parse_literal("->"))
             .map(|_| ()))
-        .parse(state)
-}
-
-// A word that begins with a digit written where a field is labelled. Tried ahead of the positional field, which would read a number and leave the `:` to answer for a mistake about a name: no type is a number and then a colon, so the refusal is exact, and commits.
-fn refuse_numbered_field_label<'a, D: Grammar>(
-    state: ParserState<'a>,
-) -> Parsed<'a, TupleTypeParam<D>> {
-    look_ahead(
-        placed(parse_word_raw)
-            .and_drop(parse_whitespace)
-            .and_drop(parse_literal(":")),
-    )
-    .flat_map(|(span, word)| match begins_a_name(word) {
-        true => fail("not a number written as a field label").boxed(),
-        false => commit(fail_at(&span, digit_led(word))).boxed(),
-    })
-    .parse(state)
-}
-
-// The word ahead where what follows it says that a field is labelled with it, a `:` or a parameter list, and where it stands. Only looked at: a form that is there to refuse such a word wants nothing of a text that writes none.
-fn field_label_ahead<'a>(state: ParserState<'a>) -> Parsed<'a, (Span, &'a str)> {
-    look_ahead(
-        placed(parse_identifier_raw)
-            .and_drop(parse_whitespace)
-            .and_drop(parse_literal(":").or(parse_literal("("))),
-    )
-    .parse(state)
-}
-
-// `_` written where a field is labelled. A field has a name of its own, which a projection reads it by and a literal sets it by, and `_` holds a place and names nothing: tried ahead of the labelled forms, which would take it for a label, and committed, since no type is `_` and then a colon or a parameter list.
-fn refuse_underscore_field_label<'a, T: 'a>(state: ParserState<'a>) -> Parsed<'a, T> {
-    field_label_ahead
-        .flat_map(|(span, word)| match word == "_" {
-            true => commit(fail_at(&span, FIELD_HAS_A_NAME)).boxed(),
-            false => fail("not `_` written as a field label").boxed(),
-        })
         .parse(state)
 }
 
@@ -183,7 +151,7 @@ pub fn parse_tuple_type<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Te
 // A parsed labeled-field prefix: the label and, for the definition sugar, the written lambda-parameter list.
 type TupleFieldPrefix<D> = (Label, Option<Vec<FuncParam<D>>>);
 
-// What makes a word a literal's field's label: its `=`, or the parameters and the arrow of the definition sugar. No term holds either past a reserved word, `match (x)` being followed by its arms.
+// What makes a word a literal's field's label: its `=`, or the parameters and the arrow of the definition sugar. No term holds either past a word that can be no name, `match (x)` being followed by its arms.
 fn value_introducer<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, ()> {
     parse_field_equals
         .or(parse_literal("(")
@@ -200,7 +168,7 @@ fn value_introducer<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, ()> {
 pub fn parse_tuple_field_prefix<'a, D: Grammar>(
     state: ParserState<'a>,
 ) -> Parsed<'a, TupleFieldPrefix<D>> {
-    commit(refuse_reserved_word(value_introducer::<D>))
+    commit(refuse_unnameable(LABEL_HAS_A_NAME, value_introducer::<D>))
         .and_keep(parse_label)
         .and(
             parse_literal("(")

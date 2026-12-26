@@ -62,6 +62,30 @@ pub const FIELD_HAS_A_NAME: &[&str] = &[
     "name the field, `x: T`, or write a plain field as its type alone",
 ];
 
+/// What refuses `_` where a literal or a pattern labels a field.
+pub const LABEL_HAS_A_NAME: &[&str] = &[
+    "`_` is no field's name",
+    "name the field, `x = …`, or leave its label out",
+];
+
+/// What refuses `_` before a constructor pattern's payloads.
+pub const TAG_HAS_A_NAME: &[&str] = &[
+    "`_` is no constructor's name",
+    "write `_` alone where any value will do",
+];
+
+/// What refuses `_` where a witness gives a method.
+pub const METHOD_HAS_A_NAME: &[&str] = &["`_` is no method's name"];
+
+/// What refuses `_` where a declaration is named.
+pub const DECLARATION_HAS_A_NAME: &[&str] = &["`_` is no declaration's name"];
+
+/// What refuses `_` where a top-level `let` is named, which may have been written for what it checks alone.
+pub const DEFINITION_HAS_A_NAME: &[&str] = &[
+    "`_` is no definition's name",
+    "a claim to check takes a name, or is a `test`",
+];
+
 /// What refuses a type after `use` where the site binds.
 pub const BINDER_STATES_NO_USE_TYPE: &[&str] = &[
     "a `use` member is written `use _` here",
