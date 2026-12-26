@@ -39,18 +39,13 @@ fn a_listener_s_address_is_reusable() {
     host.handle_close(listener);
 }
 
-/// A listener that cannot be made is the row's failure, whichever step refused it: an address a listener already holds refuses the bind, and the failure is the system's own.
+/// A listener that cannot be made is the row's failure, whichever step refused it: an address a listener already holds refuses the bind, and the failure says so.
 #[test]
 fn a_listener_at_a_held_address_is_refused() {
     let host = OsHost::with_args(vec![]);
     let (listener, blob) = loopback_listener(&host);
 
-    assert_eq!(
-        host.socket_listen(blob.into()),
-        Err(Failure::Other(
-            rustix::io::Errno::ADDRINUSE.raw_os_error() as u32
-        ))
-    );
+    assert_eq!(host.socket_listen(blob.into()), Err(Failure::AddressInUse));
 
     host.handle_close(listener);
 }
@@ -354,7 +349,7 @@ fn a_lookup_of_no_host_or_no_port_is_refused_before_it_starts() {
     );
 }
 
-/// A lookup the resolver could not finish is no name that names nothing: a resolver that could not be reached answers `Unnumbered`, a failure of the system its errno, and only no such name, or no address for it, `NotFound`.
+/// A lookup the resolver could not finish is no name that names nothing: a resolver that could not be reached or gave up answers `LookupFailed`, a lookup asked for wrongly `Unnumbered`, a failure of the system what its errno is, and only no such name, or no address for it, `NotFound`.
 #[test]
 fn a_lookup_to_try_again_is_told_from_a_name_that_names_nothing() {
     let unread = || std::io::Error::other("failed to lookup address information");
@@ -362,10 +357,14 @@ fn a_lookup_to_try_again_is_told_from_a_name_that_names_nothing() {
 
     assert_eq!(
         lookup_failure(LookupErrorKind::Again, unread()),
-        Failure::Unnumbered
+        Failure::LookupFailed
     );
     assert_eq!(
         lookup_failure(LookupErrorKind::Fail, unread()),
+        Failure::LookupFailed
+    );
+    assert_eq!(
+        lookup_failure(LookupErrorKind::Family, unread()),
         Failure::Unnumbered
     );
     assert_eq!(
@@ -378,9 +377,7 @@ fn a_lookup_to_try_again_is_told_from_a_name_that_names_nothing() {
     );
     assert_eq!(
         lookup_failure(LookupErrorKind::System, exhausted),
-        Failure::Other(
-            u32::try_from(rustix::io::Errno::MFILE.raw_os_error()).expect("an errno is positive")
-        )
+        Failure::TooManyFiles
     );
 }
 

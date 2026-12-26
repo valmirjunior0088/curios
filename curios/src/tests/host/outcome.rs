@@ -578,9 +578,9 @@ fn a_last_output_lost_ends_a_returning_program_as_a_failing_print_does() {
             "standard output could not be written: permission denied\n",
         ),
         (
-            Failure::Other(28),
+            Failure::DiskFull,
             1,
-            "standard output could not be written: the system's error 28\n",
+            "standard output could not be written: the disk is full\n",
         ),
     ] {
         let expected = (code, said.to_string());
@@ -588,10 +588,10 @@ fn a_last_output_lost_ends_a_returning_program_as_a_failing_print_does() {
         assert_eq!(ended(&returning, HostOp::HandleFlush, 0, failure), expected);
     }
     assert_eq!(
-        ended(&returning, HostOp::HandleFlush, 1, Failure::Other(28)),
+        ended(&returning, HostOp::HandleFlush, 1, Failure::DiskFull),
         (
             1,
-            "standard error could not be written: the system's error 28\n".to_string()
+            "standard error could not be written: the disk is full\n".to_string()
         )
     );
 }
@@ -616,7 +616,7 @@ fn a_code_a_program_chose_stands_over_a_last_output_lost() {
         let exiting = entered(&format!("/std/Proc/exit(@{{}}, {code})"));
 
         assert_eq!(
-            ended(&exiting, HostOp::HandleFlush, 0, Failure::Other(28)),
+            ended(&exiting, HostOp::HandleFlush, 0, Failure::DiskFull),
             (code, String::new())
         );
     }

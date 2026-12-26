@@ -28,6 +28,22 @@ pub induct Error: pub Type
 | wrote_nothing()
 --- The host's system failed and gave no number to say why.
 | unnumbered()
+--- The disk has no room for what was written.
+| disk_full()
+--- This process, or the whole system, holds as many files open as it may.
+| too_many_files()
+--- Another socket holds the address.
+| address_in_use()
+--- The other side did not answer in the time its system gives it.
+| timed_out()
+--- The network is down, or has no way to the address.
+| unreachable()
+--- The disk takes no writes.
+| read_only_disk()
+--- The resolver could not look the name up, so whether anything has it is not known.
+| lookup_failed()
+--- The process has no terminal, or what was given is none.
+| no_terminal()
 --- What was read is past the bound its reader states.
 | too_long()
 --- What was read is not text: the length of its longest prefix that is.
@@ -57,6 +73,14 @@ satisfy Show(Error) {
         | closed() => "it is closed"
         | wrote_nothing() => "nothing was taken, and the system did not say why"
         | unnumbered() => "the system did not say why"
+        | disk_full() => "the disk is full"
+        | too_many_files() => "too many files are open"
+        | address_in_use() => "the address is in use"
+        | timed_out() => "no answer came in time"
+        | unreachable() => "the network does not reach it"
+        | read_only_disk() => "the disk is read-only"
+        | lookup_failed() => "the name could not be looked up"
+        | no_terminal() => "there is no terminal"
         | too_long() => "it is longer than the limit"
         | not_text(valid) => Fmt/render("it is not text from byte offset %")(valid)
         | invalid_reply() => "the answer was one the system cannot give"

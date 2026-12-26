@@ -77,7 +77,7 @@ code_sets! {
         OK = 0 => ok;
         /// A `handle_read` reached the end of the stream and returned no bytes. Terminal but not a fault — the guest's stream consumers stop on it rather than erroring.
         EOF = 1 => eof;
-        /// The named thing does not exist: a `file_open` path, a `proc_env` variable, or a `dns_lookup` that failed (mapped at that call site, since the OS reports it errno-less).
+        /// The named thing does not exist: a `file_open` path, a `proc_env` variable, or a name a `dns_lookup` finds nothing for (mapped at that call site, since the resolver gives no errno).
         NOT_FOUND = 2 => not_found, NotFound;
         /// The OS denied access to the path or socket op (`ErrorKind::PermissionDenied`).
         PERMISSION_DENIED = 3 => permission_denied, PermissionDenied;
@@ -105,8 +105,24 @@ code_sets! {
         WROTE_NOTHING = 14 => wrote_nothing, WroteNothing;
         /// A failure the system reported with no errno, of no kind a code above names. Named so that the errno lane carries only a number a system gave.
         UNNUMBERED = 15 => unnumbered, Unnumbered;
+        /// A write the disk has no room for (`ErrorKind::StorageFull`).
+        DISK_FULL = 16 => disk_full, DiskFull;
+        /// This process, or the whole system, holds as many descriptors as it may: `EMFILE` and `ENFILE`, for which `ErrorKind` has no stable name.
+        TOO_MANY_FILES = 17 => too_many_files, TooManyFiles;
+        /// An address another socket holds (`ErrorKind::AddrInUse`).
+        ADDRESS_IN_USE = 18 => address_in_use, AddressInUse;
+        /// The other side did not answer in the time the system gives it (`ErrorKind::TimedOut`).
+        TIMED_OUT = 19 => timed_out, TimedOut;
+        /// The network is down, or has no way to the address: `ErrorKind::NetworkDown`, `ErrorKind::NetworkUnreachable` and `ErrorKind::HostUnreachable`. One case, since Linux answers the last for a route this machine lacks as for a host that is down.
+        UNREACHABLE = 20 => unreachable, Unreachable;
+        /// A write to a disk that takes none (`ErrorKind::ReadOnlyFilesystem`).
+        READ_ONLY_DISK = 21 => read_only_disk, ReadOnlyDisk;
+        /// A `dns_lookup` the resolver could not make, so whether anything has the name is not known. Mapped at that call site, since the resolver gives no errno.
+        LOOKUP_FAILED = 22 => lookup_failed, LookupFailed;
+        /// The process has no controlling terminal, or a handle a terminal row was given is none. Mapped at those call sites, since the errnos that say it say something else of a FIFO or a serial port.
+        NO_TERMINAL = 23 => no_terminal, NoTerminal;
         /// The errno passthrough lane: `Failure::Other(errno)` crosses as `OTHER_BASE + errno`, one past the last named code, so a raw OS errno — EIO is 5, ENXIO is 6 — can never masquerade as `OK` or a named failure. The guest's `/std/internal/Status` subtracts it back out.
-        OTHER_BASE = Self::UNNUMBERED + 1 => other_base;
+        OTHER_BASE = Self::NO_TERMINAL + 1 => other_base;
         /// The largest errno the lane carries: an OS reports a positive `int`, so a code past `OTHER_BASE + ERRNO_MAX` is no failure any host can answer.
         ERRNO_MAX = i32::MAX as u64;
     }

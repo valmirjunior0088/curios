@@ -83,6 +83,9 @@ pub fn names_a_path(path: &[u8]) -> bool {
     !path.contains(&0)
 }
 
+/// The path a process opens its controlling terminal by, on every system the native host runs on.
+pub const CONTROLLING_TERMINAL: &[u8] = b"/dev/tty";
+
 /// Whether `argv`, `cwd` and `env` can name a program to start at all: an empty `argv` names none, a NUL fits in no C string, and an environment entry needs a name before its `=`. Both hosts ask it, so such a program is refused as invalid by either.
 pub fn names_a_program(argv: &[Box<[u8]>], cwd: Option<&[u8]>, env: &[Box<[u8]>]) -> bool {
     let no_nul = |bytes: &[u8]| !bytes.contains(&0);
@@ -95,7 +98,7 @@ pub fn names_a_program(argv: &[Box<[u8]>], cwd: Option<&[u8]>, env: &[Box<[u8]>]
             .all(|entry| no_nul(entry) && !entry.is_empty() && entry[0] != b'=')
 }
 
-/// Map an `io::Error` to its [`Failure`]. The named kinds map to named failures; anything else with an errno surfaces raw through `Other(errno)`, and anything else without one is `Unnumbered`, which a caller that can name it maps at the call site.
+/// Map an `io::Error` to its [`Failure`]. The named kinds map to named failures, and so do the two errnos of too many open files, whose kind is not stable; anything else with an errno surfaces raw through `Other(errno)`, and anything else without one is `Unnumbered`. A failure only its call site can name is mapped there.
 pub fn failure_from_error(error: std::io::Error) -> Failure {
     match error.kind() {
         std::io::ErrorKind::NotFound => Failure::NotFound,
@@ -109,7 +112,21 @@ pub fn failure_from_error(error: std::io::Error) -> Failure {
         std::io::ErrorKind::ConnectionReset => Failure::ConnectionReset,
         std::io::ErrorKind::BrokenPipe => Failure::BrokenPipe,
         std::io::ErrorKind::WriteZero => Failure::WroteNothing,
+        std::io::ErrorKind::StorageFull => Failure::DiskFull,
+        std::io::ErrorKind::AddrInUse => Failure::AddressInUse,
+        std::io::ErrorKind::TimedOut => Failure::TimedOut,
+        std::io::ErrorKind::NetworkDown
+        | std::io::ErrorKind::NetworkUnreachable
+        | std::io::ErrorKind::HostUnreachable => Failure::Unreachable,
+        std::io::ErrorKind::ReadOnlyFilesystem => Failure::ReadOnlyDisk,
         _ => match error.raw_os_error() {
+            Some(errno)
+                if [rustix::io::Errno::MFILE, rustix::io::Errno::NFILE]
+                    .iter()
+                    .any(|full| full.raw_os_error() == errno) =>
+            {
+                Failure::TooManyFiles
+            }
             Some(errno) => Failure::Other(errno as u32),
             None => Failure::Unnumbered,
         },

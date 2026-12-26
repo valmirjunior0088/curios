@@ -94,6 +94,22 @@ pub enum Failure {
     WroteNothing,
     /// A failure the system reported with no errno, of no kind named above.
     Unnumbered,
+    /// A write the disk has no room for (`ErrorKind::StorageFull`).
+    DiskFull,
+    /// This process, or the whole system, holds as many descriptors as it may: `EMFILE` and `ENFILE`, for which `ErrorKind` has no stable name.
+    TooManyFiles,
+    /// An address another socket holds (`ErrorKind::AddrInUse`).
+    AddressInUse,
+    /// The other side did not answer in the time the system gives it (`ErrorKind::TimedOut`).
+    TimedOut,
+    /// The network is down, or has no way to the address: `ErrorKind::NetworkDown`, `ErrorKind::NetworkUnreachable` and `ErrorKind::HostUnreachable`. One case, since Linux answers the last for a route this machine lacks as for a host that is down.
+    Unreachable,
+    /// A write to a disk that takes none (`ErrorKind::ReadOnlyFilesystem`).
+    ReadOnlyDisk,
+    /// A `dns_lookup` the resolver could not make, so whether anything has the name is not known. Mapped at that call site, since the resolver gives no errno.
+    LookupFailed,
+    /// The process has no controlling terminal, or a handle a terminal row was given is none. Mapped at those call sites, since the errnos that say it say something else of a FIFO or a serial port.
+    NoTerminal,
     /// An otherwise-unrecognized failure, carrying the OS errno that produced it.
     Other(u32),
 }
@@ -116,6 +132,14 @@ impl fmt::Display for Failure {
             Failure::Closed => "it is closed",
             Failure::WroteNothing => "nothing was taken, and the system did not say why",
             Failure::Unnumbered => "the system did not say why",
+            Failure::DiskFull => "the disk is full",
+            Failure::TooManyFiles => "too many files are open",
+            Failure::AddressInUse => "the address is in use",
+            Failure::TimedOut => "no answer came in time",
+            Failure::Unreachable => "the network does not reach it",
+            Failure::ReadOnlyDisk => "the disk is read-only",
+            Failure::LookupFailed => "the name could not be looked up",
+            Failure::NoTerminal => "there is no terminal",
             Failure::Other(errno) => return write!(formatter, "the system's error {errno}"),
         })
     }

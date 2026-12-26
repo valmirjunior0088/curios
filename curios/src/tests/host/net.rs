@@ -328,7 +328,7 @@ impl HostFront for Exhausted {
 
     fn socket_accept(&self, h: Handle) -> Result<Handle, Failure> {
         match self.accepts.fetch_add(1, Ordering::Relaxed) == self.refused {
-            true => Err(Failure::Other(24)),
+            true => Err(Failure::TooManyFiles),
             false => self.behind.socket_accept(h),
         }
     }
@@ -354,7 +354,10 @@ fn serve_tries_a_failed_accept_again_when_a_connection_ends() {
         program()
         "#;
 
-    for (refused, served, why) in [(1, 2, "nothing is there"), (0, 0, "the system's error 24")] {
+    for (refused, served, why) in [
+        (1, 2, "nothing is there"),
+        (0, 0, "too many files are open"),
+    ] {
         let (behind, io) = MockHost::builder().inbound(["ping", "pong"]).build();
         let system = Exhausted {
             behind,

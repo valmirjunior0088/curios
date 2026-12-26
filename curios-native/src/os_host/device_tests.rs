@@ -8,14 +8,9 @@ use {
     std::{io::Read, os::unix},
 };
 
-/// A descriptor that is not a terminal refuses a take and a size through the errno lane, which is how a program learns it has none, and one never taken has nothing to give back. Which errno is the platform's own — Linux answers `ENOTTY`, macOS `ENODEV` — so what is under test is the lane rather than the code. `/dev/null` rather than a standard stream, because under an interactive `cargo test` stdin *is* a terminal and a passing `tty_take` would leave it in raw mode.
+/// A descriptor that is not a terminal refuses a take and a size as `NoTerminal`, which is how a program learns it has none, whichever errno the platform says it by — Linux answers `ENOTTY`, macOS `ENODEV` — and one never taken has nothing to give back. `/dev/null` rather than a standard stream, because under an interactive `cargo test` stdin *is* a terminal and a passing `tty_take` would leave it in raw mode.
 #[test]
-fn the_tty_rows_on_a_descriptor_that_is_not_a_terminal_refuse_through_the_errno_lane() {
-    #[cfg(target_os = "linux")]
-    const NOT_A_TERMINAL: u32 = 25;
-    #[cfg(not(target_os = "linux"))]
-    const NOT_A_TERMINAL: u32 = 19;
-
+fn the_tty_rows_on_a_descriptor_that_is_not_a_terminal_say_there_is_none() {
     let host = OsHost::with_args(vec![]);
     let handle = host
         .file_open(Box::from(*b"/dev/null"), Mode::Read)
@@ -23,12 +18,9 @@ fn the_tty_rows_on_a_descriptor_that_is_not_a_terminal_refuse_through_the_errno_
 
     assert_eq!(
         host.tty_take(handle.clone(), Box::from(*b"leave")),
-        Err(Failure::Other(NOT_A_TERMINAL))
+        Err(Failure::NoTerminal)
     );
-    assert_eq!(
-        host.tty_size(handle.clone()),
-        Err(Failure::Other(NOT_A_TERMINAL))
-    );
+    assert_eq!(host.tty_size(handle.clone()), Err(Failure::NoTerminal));
     assert_eq!(host.tty_give(handle.clone()), Ok(()));
 
     host.handle_close(handle);
@@ -304,6 +296,10 @@ fn a_terminal_a_session_leader_opens_is_not_its_controlling_terminal() {
     if let Some(name) = env::var_os(LEADING_TERMINAL) {
         rustix::process::setsid().expect("a session of its own");
         let host = OsHost::with_args(vec![]);
+        assert_eq!(
+            host.file_open(CONTROLLING_TERMINAL.into(), Mode::ReadWrite),
+            Err(Failure::NoTerminal)
+        );
         let far = host
             .file_open(name.into_vec().into(), Mode::ReadWrite)
             .unwrap();

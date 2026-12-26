@@ -459,9 +459,7 @@ fn a_standard_output_the_system_will_not_let_go_of_is_not_finished() {
         setrlimit(Resource::Nofile, full).expect("the limit is lowered");
         assert_eq!(
             host.handle_finish(Handle::Stderr),
-            Err(Failure::Other(
-                rustix::io::Errno::MFILE.raw_os_error() as u32
-            ))
+            Err(Failure::TooManyFiles)
         );
         assert_eq!(write(b"two"), Ok(()));
 

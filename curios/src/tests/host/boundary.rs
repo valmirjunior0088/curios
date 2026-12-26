@@ -75,7 +75,7 @@ fn a_failure_reads_alike_from_the_runtime_and_from_the_library() {
         .iter()
         .copied()
         .filter(|failure| *failure != Failure::WouldBlock)
-        .chain([Failure::Other(28)]);
+        .chain([Failure::Other(5)]);
 
     for failure in failures {
         let (host, io) = MockHost::builder().build();

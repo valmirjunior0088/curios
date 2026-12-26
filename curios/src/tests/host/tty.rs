@@ -5,17 +5,17 @@ use {
     curios_native::{ForeignBindings, test_support::*},
 };
 
-// The size is the scripted pair on a host with a terminal, and `other(ENXIO)` on one without, from the open: the errno lane is how a program learns it has no controlling terminal, and the mock reports it as the native host does.
+// The size is the scripted pair on a host with a terminal, and `no_terminal` on one without, from the open, as the native host answers it.
 #[test]
 fn size_reads_the_scripted_dimensions_and_reports_no_terminal_otherwise() {
     let source = r#"
-        use /std/{Str, Nat, Show, Io, Tty}
+        use /std/{Show, Io, Tty}
         use /std/Io/{Try}
         use /std/ops/{Monad}
         let entry() -> /std/Io({}) =>
             match Try/run(Try/scope((s) => let opened = Tty/open(s)!; Tty/size(opened)))!
             | success(s) => /std/print(Show/show(s))
-            | failure(e) => match e | other(n) => /std/print(Str/concat("other ", Nat/to_str(n))) | _ => /std/print("error") end
+            | failure(e) => /std/print(Show/show(e))
             end;
         entry()
         "#;
@@ -31,7 +31,7 @@ fn size_reads_the_scripted_dimensions_and_reports_no_terminal_otherwise() {
     compiled
         .run(system, ForeignBindings::empty())
         .expect("expected result");
-    assert_eq!(io.output(), b"other 6");
+    assert_eq!(io.output(), b"there is no terminal");
 }
 
 // A host result crosses as the raw `i64` its bits fill and the program boxes it, so a `Nat` past the i31 and the 32-bit word — and past `2⁶³`, where the bits read signed would be negative — arrives as the number the host answered rather than being refused on the way back.
@@ -113,7 +113,7 @@ fn raw_mode_is_restored_after_a_failing_body_and_refused_without_a_terminal() {
     compiled
         .run(system, ForeignBindings::empty())
         .expect("expected result");
-    assert_eq!(io.output(), b"the system's error 6");
+    assert_eq!(io.output(), b"there is no terminal");
     assert_eq!(io.raw_modes(), Vec::<bool>::new());
 }
 

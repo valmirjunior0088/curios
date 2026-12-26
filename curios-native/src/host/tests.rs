@@ -47,6 +47,31 @@ fn a_serial_speed_is_neither_zero_nor_past_a_speed_setting() {
     assert_eq!(serial_speed(u64::from(u32::MAX) + 1), None);
 }
 
+/// What a program's user meets is named whichever number this system gives it. A quota is no full disk, and the number of a missing terminal is one other opens answer, so each stays a number here.
+#[test]
+fn an_errno_a_user_meets_is_named() {
+    use rustix::io::Errno;
+
+    let numbered = |errno: Errno| Failure::Other(errno.raw_os_error() as u32);
+
+    for (errno, failure) in [
+        (Errno::NOSPC, Failure::DiskFull),
+        (Errno::MFILE, Failure::TooManyFiles),
+        (Errno::NFILE, Failure::TooManyFiles),
+        (Errno::ADDRINUSE, Failure::AddressInUse),
+        (Errno::TIMEDOUT, Failure::TimedOut),
+        (Errno::NETDOWN, Failure::Unreachable),
+        (Errno::NETUNREACH, Failure::Unreachable),
+        (Errno::HOSTUNREACH, Failure::Unreachable),
+        (Errno::ROFS, Failure::ReadOnlyDisk),
+        (Errno::DQUOT, numbered(Errno::DQUOT)),
+        (Errno::NXIO, numbered(Errno::NXIO)),
+        (Errno::NOTTY, numbered(Errno::NOTTY)),
+    ] {
+        assert_eq!(failure_from_error(std::io::Error::from(errno)), failure);
+    }
+}
+
 /// An error the system gave no errno is `Unnumbered`, and a write that took nothing is `WroteNothing`: neither is an `Other` of a number no system gave, which one with an errno carries.
 #[test]
 fn an_error_with_no_errno_is_named_and_never_numbered() {

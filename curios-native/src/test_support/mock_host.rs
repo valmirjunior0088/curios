@@ -1,7 +1,7 @@
 use {
     crate::{
-        Direction, lookup_address, names_a_path, names_a_program, names_a_variable, serial_frame,
-        serial_speed,
+        CONTROLLING_TERMINAL, Direction, lookup_address, names_a_path, names_a_program,
+        names_a_variable, serial_frame, serial_speed,
     },
     curios_abi::{
         Answer, ChildExit, ChildHandles, ClockReading, ClosedCode, CommandLine, ErrnoCodes,
@@ -648,14 +648,14 @@ fn descriptor(handle: &Handle) -> Result<(), Failure> {
     }
 }
 
-/// Whether `handle` names the controlling terminal: `ENOTTY` through the errno lane for any other [`descriptor`], and what that answers for what is none.
+/// Whether `handle` names the controlling terminal: `NoTerminal` for any other [`descriptor`], and what that answers for what is none.
 fn terminal(handle: &Handle) -> Result<(), Failure> {
     descriptor(handle)?;
 
     named(handle, |resource| {
         matches!(resource, MockResource::Terminal)
     })
-    .map_err(|_| Failure::Other(ENOTTY))
+    .map_err(|_| Failure::NoTerminal)
 }
 
 /// Whether a watch of `handle` asking to write is ready.
@@ -760,7 +760,7 @@ pub struct MockHost {
     releases_pending: Arc<Mutex<Vec<bool>>>,
     /// Every terminal taken and not yet given back, by its handle, with the leave bytes a give writes to it.
     taken: Mutex<Vec<(Handle, Vec<u8>)>>,
-    /// Terminal sizes served in order, repeating the last; an empty script answers `ENOTTY` as a host with no terminal does.
+    /// Terminal sizes served in order, repeating the last; an empty script answers `NoTerminal` as a host with none does.
     tty_sizes: Mutex<VecDeque<(u64, u64)>>,
     /// The scripted working directory `proc_cwd` answers.
     cwd: Vec<u8>,
@@ -855,12 +855,6 @@ impl<T: Unpin> Future for Looked<T> {
 /// `SIGKILL`, the signal a killed child ends by — `9` on both release targets, Linux and macOS.
 const SIGKILL: NonZeroU32 = NonZeroU32::new(9).expect("9 is not zero");
 
-/// `ENOTTY`, the errno a terminal `ioctl` reports on a descriptor that is not a terminal — `25` on both release targets, Linux and macOS.
-const ENOTTY: u32 = 25;
-
-/// `ENXIO`, the errno an open of `/dev/tty` reports for a process with no controlling terminal — `6` on both release targets, Linux and macOS.
-const ENXIO: u32 = 6;
-
 /// That `path` names a path, or `EINVAL` where it can name nothing, as the native host answers it ([`names_a_path`]).
 fn a_path(path: &[u8]) -> Result<(), Failure> {
     match names_a_path(path) {
@@ -868,9 +862,6 @@ fn a_path(path: &[u8]) -> Result<(), Failure> {
         false => Err(Failure::Other(ErrnoCodes::EINVAL)),
     }
 }
-
-/// The path a process opens its controlling terminal by.
-const CONTROLLING_TERMINAL: &[u8] = b"/dev/tty";
 
 /// The name a program runs under where its host is told no arguments: a name and nothing after it, so a program that reads its arguments reads none.
 const PROGRAM: &[u8] = b"program";
@@ -1063,7 +1054,7 @@ impl HostOps for MockHost {
         // A host scripted with a terminal size has a controlling terminal; one with none answers as a process outside any session does.
         if path == CONTROLLING_TERMINAL {
             return match self.tty_sizes.lock().expect(UNPOISONED).is_empty() {
-                true => Err(Failure::Other(ENXIO)),
+                true => Err(Failure::NoTerminal),
                 false => Ok(self.mint(MockResource::Terminal)),
             };
         }
@@ -1645,7 +1636,7 @@ impl HostOps for MockHost {
 
         match size {
             Some((cols, rows)) => Ok(TtySize { cols, rows }),
-            None => Err(Failure::Other(ENOTTY)),
+            None => Err(Failure::NoTerminal),
         }
     }
 

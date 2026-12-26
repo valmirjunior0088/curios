@@ -1,8 +1,8 @@
 use {
     super::{Running, SerialPort, Spawned, os_child, serial_devices, wake_joining},
     crate::{
-        Direction, blocking, failure_from_error, lookup_address, names_a_path, names_a_variable,
-        serial_frame, serial_speed,
+        CONTROLLING_TERMINAL, Direction, blocking, failure_from_error, lookup_address,
+        names_a_path, names_a_variable, serial_frame, serial_speed,
     },
     curios_abi::{
         Answer, ChildExit, ChildHandles, ClockReading, CommandLine, ExitAsked, Failure, FileKind,
@@ -463,14 +463,13 @@ fn resolved(host: &str, port: u16) -> Result<Vec<Vec<u8>>, Failure> {
         .map_err(failure_from_error)
 }
 
-/// The failure a lookup the resolver refused is: a name it finds nothing for, no such name or no address, is `NotFound`; one the system failed with an errno is that errno's ([`failure_from_error`]), as is one the answer could not be read in; any other, a resolver that could not be reached among them, is `Unnumbered`, so a lookup to try again is never read as a name that names nothing.
+/// The failure a lookup the resolver refused is: a name it finds nothing for, no such name or no address, is `NotFound`; one the system failed with an errno is that errno's ([`failure_from_error`]), as is one the answer could not be read in; one the resolver could not make, because it could not be reached or gave up, is `LookupFailed`, so it is never read as a name that names nothing; and any other, a lookup asked for wrongly, is `Unnumbered`.
 fn lookup_failure(kind: LookupErrorKind, error: std::io::Error) -> Failure {
     match kind {
         LookupErrorKind::NoName | LookupErrorKind::NoData => Failure::NotFound,
         LookupErrorKind::System | LookupErrorKind::IO => failure_from_error(error),
-        LookupErrorKind::Again
-        | LookupErrorKind::Badflags
-        | LookupErrorKind::Fail
+        LookupErrorKind::Again | LookupErrorKind::Fail => Failure::LookupFailed,
+        LookupErrorKind::Badflags
         | LookupErrorKind::Family
         | LookupErrorKind::Socktype
         | LookupErrorKind::Service
@@ -1172,7 +1171,7 @@ fn listener(handle: &Handle) -> Option<Arc<Running>> {
 
 /// Whether this process's group is in the foreground of its terminal, which sends its keys there and nowhere else: a signal that comes while it is not, or has no terminal, was sent by a process.
 fn in_foreground() -> bool {
-    std::fs::File::open("/dev/tty").is_ok_and(|terminal| {
+    std::fs::File::open(std::ffi::OsStr::from_bytes(CONTROLLING_TERMINAL)).is_ok_and(|terminal| {
         tcgetpgrp(&terminal).is_ok_and(|group| group == rustix::process::getpgrp())
     })
 }
@@ -1610,7 +1609,15 @@ impl HostOps for OsHost {
                     .cast_signed(),
             )
             .open(path)
-            .map_err(failure_from_error)?;
+            .map_err(|error| {
+                // Only this path's `ENXIO` says that the process has no terminal: a FIFO nobody reads answers it too.
+                match path.as_bytes() == CONTROLLING_TERMINAL
+                    && is_errno(&error, rustix::io::Errno::NXIO)
+                {
+                    true => Failure::NoTerminal,
+                    false => failure_from_error(error),
+                }
+            })?;
         let kind = file.metadata().map_err(failure_from_error)?.file_type();
 
         // A regular file or a directory is answered by the disk, which no peer decides on, so it is read and written synchronously.
@@ -2215,10 +2222,7 @@ impl HostOps for OsHost {
             tcsetattr(fd, OptionalActions::Now, &raw)
         });
 
-        match outcome? {
-            Ok(()) => Ok(()),
-            Err(errno) => Err(failure_from_error(std::io::Error::from(errno))),
-        }
+        outcome?.map_err(terminal_failure)
     }
 
     fn tty_give(&self, io: Handle) -> Result<(), Failure> {
@@ -2244,7 +2248,7 @@ impl HostOps for OsHost {
                 cols: size.ws_col.into(),
                 rows: size.ws_row.into(),
             }),
-            Err(errno) => Err(failure_from_error(std::io::Error::from(errno))),
+            Err(errno) => Err(terminal_failure(errno)),
         }
     }
 
@@ -2555,6 +2559,14 @@ fn readable_now(fd: BorrowedFd<'_>, fifo: bool) -> bool {
 /// Whether `error` carries the OS errno `errno` — the read for the connect statuses that have no `ErrorKind`.
 fn is_errno(error: &std::io::Error, errno: rustix::io::Errno) -> bool {
     error.raw_os_error() == Some(errno.raw_os_error())
+}
+
+/// The failure `errno` is where a terminal was asked for its settings or its size: `NoTerminal` for a descriptor that is none, which Linux says by `ENOTTY` and macOS by that or `ENODEV`. A serial port answers `ENOTTY` of a line it does not have, so the number is read so by a terminal's rows alone.
+fn terminal_failure(errno: rustix::io::Errno) -> Failure {
+    match errno {
+        rustix::io::Errno::NOTTY | rustix::io::Errno::NODEV => Failure::NoTerminal,
+        _ => failure_from_error(std::io::Error::from(errno)),
+    }
 }
 
 /// The failure a TLS stream's read or write reports: `rustls`'s own errors — a failed verification, a protocol violation, a plaintext peer — arrive wrapped in an `InvalidData` error and collapse to `TlsError`, and everything else is the socket's, mapped as every other stream maps it.

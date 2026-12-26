@@ -34,7 +34,15 @@ let errors: List({Nat, Io/Error}) =
         (/sys/status/broken_pipe, Io/Error/broken_pipe()),
         (/sys/status/closed, Io/Error/closed()),
         (/sys/status/wrote_nothing, Io/Error/wrote_nothing()),
-        (/sys/status/unnumbered, Io/Error/unnumbered())];
+        (/sys/status/unnumbered, Io/Error/unnumbered()),
+        (/sys/status/disk_full, Io/Error/disk_full()),
+        (/sys/status/too_many_files, Io/Error/too_many_files()),
+        (/sys/status/address_in_use, Io/Error/address_in_use()),
+        (/sys/status/timed_out, Io/Error/timed_out()),
+        (/sys/status/unreachable, Io/Error/unreachable()),
+        (/sys/status/read_only_disk, Io/Error/read_only_disk()),
+        (/sys/status/lookup_failed, Io/Error/lookup_failed()),
+        (/sys/status/no_terminal, Io/Error/no_terminal())];
 
 --- The status `code` names: one of the named statuses, or a failure `other` with the errno the host passed through.
 pub let of_code(code: Nat) -> Status =>

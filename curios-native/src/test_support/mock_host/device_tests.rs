@@ -46,12 +46,12 @@ fn a_fixed_terminal_size_repeats_and_an_empty_script_has_no_terminal() {
     let (host, io) = MockHost::builder().tty_size(20, 5).tty_sizes([]).build();
     assert_eq!(
         host.file_open(CONTROLLING_TERMINAL.to_vec().into(), Mode::ReadWrite),
-        Err(Failure::Other(ENXIO))
+        Err(Failure::NoTerminal)
     );
-    assert_eq!(host.tty_size(Handle::Stdin), Err(Failure::Other(ENOTTY)));
+    assert_eq!(host.tty_size(Handle::Stdin), Err(Failure::NoTerminal));
     assert_eq!(
         host.tty_take(Handle::Stdin, Vec::new().into()),
-        Err(Failure::Other(ENOTTY))
+        Err(Failure::NoTerminal)
     );
     assert!(io.raw_modes().is_empty());
 }
@@ -203,7 +203,7 @@ fn giving_back_what_was_never_taken_succeeds() {
     assert!(io.raw_modes().is_empty());
     assert_eq!(
         host.tty_size(file),
-        Err(Failure::Other(ENOTTY)),
+        Err(Failure::NoTerminal),
         "a file is no terminal all the same"
     );
     assert_eq!(
