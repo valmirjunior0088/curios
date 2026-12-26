@@ -34,12 +34,12 @@ use {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
 #[curios_archive::archived]
 pub enum Totality {
-    /// Every recursive group this definition contains descends, and so does every one of what it reaches.
+    /// Its item's recursion descends, where there is one, and so does every one of what it reaches.
     Total,
     /// Not proven total: through what it reaches, its own recursion descending, or because its item was refused before it was judged.
     #[default]
     Partial,
-    /// Its item's recursion does not descend: the item's group's calls do not close to a descent, or a definition it holds encloses a group that does not. Partial too, and the verdict a checker withholds a definition's value by.
+    /// Its item's recursion does not descend: the item's group's calls do not close to a descent. Partial too, and the verdict a checker withholds a definition's value by.
     Unfounded,
 }
 

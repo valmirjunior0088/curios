@@ -202,9 +202,9 @@ pub struct CheckedGroup {
 
 /// Check every member of `group` against its declared type, answering whether the recursion ends.
 ///
-/// Each member is assumed under a *fresh binder identity* rather than opened over the group's own folded spelling. A member occurrence inside a body is then an ordinary local, gated by the scope stack like every other binder — which is what stops a body from naming a group nothing ever checked, and what stops checking a body from re-entering the check it is already inside.
+/// Each member is assumed under a *fresh binder identity* rather than spelled by its name. A member occurrence inside a body is then an ordinary local, gated by the scope stack like every other binder — which is what stops a body from naming a group nothing ever checked.
 ///
-/// Member *signatures* are checked at that opaque spelling too, and bodies at the folded one. See the note in the body for what each phase needs and what goes wrong when either takes the other's.
+/// Member *signatures* are checked at that opaque spelling too, and bodies with the members unfolding, where the recursion ends. See the note in the body for what each phase needs and what goes wrong when either takes the other's.
 ///
 /// **Whether the recursion ends is found here and nowhere stated.** Its calls are graded whole before any body is typed, by the walk both checkers find them by, and again as typing found them (`Certifier::close_group`): both must close to a descent before a member unfolds past this check, and a recursion the first shows to end and the second does not is refused. One the first does not show to end is no fault: recursion is general by design, its members stand for nothing in every judgment, and the obligation that keeps it sound is positional and whole-module — see `documentation/design/soundness/totality-of-the-erased-program.md`. What *is* asked of it here is the local gate: a member whose type yields a sort must be of a recursion that ends, since typing reads a type's value, and each member's type must have a value; a proof's descent is proof totality's, whose obligation refuses `let f : False = f`.
 fn check_group(
@@ -232,7 +232,7 @@ fn check_group(
     certifier.scoped(|certifier| {
         // Signatures first, then whether the recursion ends, then bodies, and no member is read by value before that is found.
         //
-        // A member's *type* may name the group: in `T(n : Nat) -> Type …` beside `val : T(2)`, a sibling computes `val`'s type. [`RecGroup::member_type`] hands that type back opened over the group's own folded spelling, so inferring its sort unfolds `T`, walks back into the group, and re-enters this very check without bound — aborting the process rather than refusing a term. Opened over the assumptions minted here instead, `T` is opaque and `T(2)` is a stuck neutral whose type is `Type`, which is all a sort check needs. Each member is assumed at its type so opened, and its body is checked at it.
+        // A member's *type* may name the group: in `T(n : Nat) -> Type …` beside `val : T(2)`, a sibling computes `val`'s type. Spelled by the members' names, as [`RecursionAt::member_type`] spells it, that type would name what nothing has declared yet. Opened over the assumptions minted here instead, `T` is opaque and `T(2)` is a stuck neutral whose type is `Type`, which is all a sort check needs. Each member is assumed at its type so opened, and its body is checked at it.
         //
         // A body needs a sibling's value: `val = 3` type-checks only because `T(2)` *reduces* to `Nat`. So once every signature is checked, the group is graded whole (`group_totality`), and from then on, where it ends, a member's local unfolds in reduction to its declaration's name (`Calls::member_value`), held provisionally ([`Certifier::open_recursion`]). It is graded before any body is typed, so a body reads a sibling written after it; a member unfolds before its own body is typed, and the group's acceptance waits on typing it. The locals keep their names, so a call is recorded and kept from the memo as it was, and only a reduct spells the declarations.
         //
