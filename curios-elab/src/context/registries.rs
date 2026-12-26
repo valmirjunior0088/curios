@@ -163,7 +163,7 @@ impl<'s> Context<'s> {
     }
 
     /// The totality filed of the definition `name`, where one is: what a report looks for a definition to blame by, and one with none filed is not blamed.
-    pub(crate) fn filed_totality(&self, name: &Global) -> Option<Totality> {
+    pub fn filed_totality(&self, name: &Global) -> Option<Totality> {
         self.asks(name, Question::Totality);
         self.typing.program.definition_totality(name)
     }

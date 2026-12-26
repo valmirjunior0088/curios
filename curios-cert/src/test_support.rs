@@ -1,4 +1,4 @@
-//! What another crate's suite reads of the certifier and no judgment does: its errors by name, which the soundness board's records name a refusal by, a walk with its memos off, and the one door a candidate is put to the certifier through ([`Put`]).
+//! What another crate's suite reads of the certifier and no judgment does: its errors by name, which the soundness board's records name a refusal by, a walk with its memos off, what a walk concluded of a program it refused, and the one door a candidate is put to the certifier through ([`Put`]).
 //!
 //! Behind the `test-support` feature, so no build that ships holds it, and compiled for this crate's own tests.
 
@@ -11,7 +11,7 @@ use {
     },
     curios_common::{Candidates, Digest, Facet, SyntaxRegistry, fill, grown, test_support::*},
     curios_core::{
-        Build, Certification, Definitions, Entry, Entrypoint, Free, Global, Item, Places,
+        Build, Certification, Definitions, Entry, Entrypoint, Free, Global, Item, Places, Program,
         Recursion, Subterm, Term, UniverseContext, Universes,
     },
     curios_surface::{CoreFile, FormScope, ReadError, to_core, to_core_at},
@@ -350,6 +350,24 @@ pub fn doubled(node: &str, base: &str, depth: usize, keys: usize) -> String {
             again = fill!("#{share = ${key}} _", key)
         )
     })
+}
+
+/// Every refusal a walk over `program` reached, beside what it concluded of each definition, which a walk that refused anything files nowhere ([`Rechecked::Refused`]): where a suite reads the verdict on a recursion of a program refused for reaching it.
+pub fn concluded<'s>(
+    program: &Program,
+    budget: u64,
+    globals: &'s Globals<'s>,
+    syntax: SyntaxRegistry,
+) -> (Vec<Refusal>, Certification) {
+    refusals_from(
+        &mut Certifier::new(budget, syntax),
+        &program.definitions,
+        Some(&program.entrypoint),
+        globals,
+        None,
+        Alongside::default(),
+    )
+    .concluded()
 }
 
 /// The certifier's verdicts on the items of `definitions` at `chosen` alone, with its evaluation memos on or off (`memoized`), every other item standing on `baseline`'s record of it as a walk over a baseline leaves what it does not visit: a whole unit's walk made a share at a time, each share judged in the environment the whole walk gives it.

@@ -3,11 +3,10 @@
 use {
     super::test_support::*,
     crate::test_support::{error, run, typecheck_within},
-    curios_analysis::Erased,
     curios_common::fill,
 };
 
-// A summary holds every application of its parameter however the body reaches it, or holds nothing: `h` applies `f` below `n` and nowhere else, so `spin`'s recursion through the lambda it hands `h` descends, and each refusal has `h`'s `0` arm apply `f` once more, at `n + 1`, by one route the walk summarizing `h` must follow or count as a use it does not see — directly, through a `let` alias, a closure a `let` binds, a local function, a local recursive definition, a guard, a tuple's projection, a constructor's payload, and a witness's method. Read as unseen, any one of them leaves the summary holding `f(j)` alone, below `n`, and `spin(1)`, which is `h(1, …)`, which is `h(0, …)` applying the lambda at `1`, is `spin(1)` again.
+// A summary holds every application of its parameter however the body reaches it, or holds nothing: `h` applies `f` below `n` and nowhere else, so `spin`'s recursion through the lambda it hands `h` descends, and each loop has `h`'s `0` arm apply `f` once more, at `n + 1`, by one route the walk summarizing `h` must follow or count as a use it does not see — directly, through a `let` alias, a closure a `let` binds, a local function, a local recursive definition, a guard, a tuple's projection, a constructor's payload, and a witness's method. Read as unseen, any one of them leaves the summary holding `f(j)` alone, below `n`, and `spin(1)`, which is `h(1, …)`, which is `h(0, …)` applying the lambda at `1`, is `spin(1)` again.
 #[test]
 fn a_callback_applied_by_any_route_at_a_value_not_below_is_not_graded_below() {
     let control = control(
@@ -53,30 +52,16 @@ fn a_callback_applied_by_any_route_at_a_value_not_below_is_not_graded_below() {
         "| 0 => match Box/hold(f) | hold(g) => g(n + 1) end",
         "| 0 => Runs/run(n, f, n + 1)",
     ] {
-        control
-            .refused(&[("| 0 => True/qed()", route)])
-            .by_elaborator_in("/spin", |error| {
-                matches!(error, curios_elab::Error::PartialInErasedPosition { .. })
-            })
-            .by_certifier_in("/spin", |error| {
-                matches!(
-                    error,
-                    curios_cert::Error::NotTotal {
-                        erased: Erased::Proof,
-                        ..
-                    }
-                )
-            });
+        control.loops("/spin", &[("| 0 => True/qed()", route)]);
     }
 }
 
-// The bind a `!` lowers to is a route the walk follows: `h` sequences `f(j)` with a `!`, which `/std/ops/Monad/bind` receives as its action, so `h` applies `f` below `n`, and `Spun`, a type reaching `spin`'s recursion through the lambda it hands `h`, is formed. The refusal sequences `f(n + 1)` in `h`'s `0` arm: read as unseen, it would leave `spin(1)`, which sequences `spin(1)` again, total.
+// The bind a `!` lowers to is a route the walk follows: `h` sequences `f(j)` with a `!`, which `/std/ops/Monad/bind` receives as its action, so `h` applies `f` below `n`, and `spin`'s recursion through the lambda it hands `h` descends. The loop sequences `f(n + 1)` in `h`'s `0` arm: read as unseen, it would leave `spin(1)`, which sequences `spin(1)` again, total.
 #[test]
 fn a_callback_sequenced_with_a_bang_is_graded_where_the_bind_applies_it() {
     control(
         r#"
         use /std/{Nat, Option, Bool}
-        use /std/Bool/{Holds}
 
         let h(n: Nat, f: (Nat) -> Option(Bool)) -> Option(Bool) =>
             match n
@@ -86,26 +71,20 @@ fn a_callback_sequenced_with_a_bang_is_graded_where_the_bind_applies_it() {
 
         let spin(n: Nat) -> Option(Bool) => h(n, (c) => spin(c));
 
-        let Spun(n: Nat) -> /std/Bool/True =>
-            match match spin(n) | some(_) => true | none() => false end | true => /std/Bool/True/qed() | false => /std/Bool/True/qed() end;
-
         /std/print("ok")
         "#,
         b"ok",
     )
-    .refused(&[(
-        "| 0 => Option/some(true)",
-        "| 0 => let b = f(n + 1)!; Option/some(b)",
-    )])
-    .by_elaborator_in("/Spun", |error| {
-        matches!(error, curios_elab::Error::PartialInErasedPosition { .. })
-    })
-    .by_certifier_in("/Spun", |error| {
-        matches!(error, curios_cert::Error::NotTotal { .. })
-    });
+    .loops(
+        "/spin",
+        &[(
+            "| 0 => Option/some(true)",
+            "| 0 => let b = f(n + 1)!; Option/some(b)",
+        )],
+    );
 }
 
-// A callback eta-expanded into another definition's callback is graded through both summaries: `at` applies `g` at `m` or below it, and `h` hands `at` the lambda `(x) => f(x)` with `j`, below `n`, so `f` is applied below `n` and `spin` descends. The refusal hands `at` `n` itself, where `f` is applied at `n`, and `spin(2)` is `spin(2)` again.
+// A callback eta-expanded into another definition's callback is graded through both summaries: `at` applies `g` at `m` or below it, and `h` hands `at` the lambda `(x) => f(x)` with `j`, below `n`, so `f` is applied below `n` and `spin` descends. The loop hands `at` `n` itself, where `f` is applied at `n`, and `spin(2)` is `spin(2)` again.
 #[test]
 fn a_callback_eta_expanded_into_another_definitions_callback_is_graded_through_both_summaries() {
     control(
@@ -128,22 +107,10 @@ fn a_callback_eta_expanded_into_another_definitions_callback_is_graded_through_b
         "#,
         b"ok",
     )
-    .refused(&[("at(j, (x) => f(x))", "at(n, (x) => f(x))")])
-    .by_elaborator_in("/spin", |error| {
-        matches!(error, curios_elab::Error::PartialInErasedPosition { .. })
-    })
-    .by_certifier_in("/spin", |error| {
-        matches!(
-            error,
-            curios_cert::Error::NotTotal {
-                erased: Erased::Proof,
-                ..
-            }
-        )
-    });
+    .loops("/spin", &[("at(j, (x) => f(x))", "at(n, (x) => f(x))")]);
 }
 
-// An implicit callback is a parameter as an explicit one is: `h` takes `f` under `@`, applies it below `n` and hands it on at its own place, so `spin` descends. The refusal hands `f` to `at` in `h`'s `0` arm, which applies it at `n + 1`: handed to another definition, `f` publishes nothing, where read as unseen `spin(1)` would be a total `spin(1)` again.
+// An implicit callback is a parameter as an explicit one is: `h` takes `f` under `@`, applies it below `n` and hands it on at its own place, so `spin` descends. The loop hands `f` to `at` in `h`'s `0` arm, which applies it at `n + 1`: handed to another definition, `f` publishes nothing, where read as unseen `spin(1)` would be a total `spin(1)` again.
 #[test]
 fn an_implicit_callback_handed_to_another_definition_is_graded_as_unrelated() {
     control(
@@ -165,22 +132,10 @@ fn an_implicit_callback_handed_to_another_definition_is_graded_as_unrelated() {
         "#,
         b"ok",
     )
-    .refused(&[("| 0 => True/qed()", "| 0 => at(@f, n + 1)")])
-    .by_elaborator_in("/spin", |error| {
-        matches!(error, curios_elab::Error::PartialInErasedPosition { .. })
-    })
-    .by_certifier_in("/spin", |error| {
-        matches!(
-            error,
-            curios_cert::Error::NotTotal {
-                erased: Erased::Proof,
-                ..
-            }
-        )
-    });
+    .loops("/spin", &[("| 0 => True/qed()", "| 0 => at(@f, n + 1)")]);
 }
 
-// A callback handed to a member at another place than its own publishes nothing at either: `h` applies `f` below `n` and `g` at `n + 1`, and hands both on in place, so `spin`'s recursion through the lambda it hands `h` as `f` descends. The refusal hands them on exchanged, so the lambda `spin` hands as `f` is applied as `g` one call down, at what is `n` again: read as handed on at their own places, `f` would still be summarized below `n`, and `spin(1)` would be a total `spin(1)` again.
+// A callback handed to a member at another place than its own publishes nothing at either: `h` applies `f` below `n` and `g` at `n + 1`, and hands both on in place, so `spin`'s recursion through the lambda it hands `h` as `f` descends. The loop hands them on exchanged, so the lambda `spin` hands as `f` is applied as `g` one call down, at what is `n` again: read as handed on at their own places, `f` would still be summarized below `n`, and `spin(1)` would be a total `spin(1)` again.
 #[test]
 fn a_callback_handed_to_a_member_at_another_place_is_graded_as_unrelated() {
     control(
@@ -200,22 +155,10 @@ fn a_callback_handed_to_a_member_at_another_place_is_graded_as_unrelated() {
         "#,
         b"ok",
     )
-    .refused(&[("h(k, f, g)", "h(k, g, f)")])
-    .by_elaborator_in("/spin", |error| {
-        matches!(error, curios_elab::Error::PartialInErasedPosition { .. })
-    })
-    .by_certifier_in("/spin", |error| {
-        matches!(
-            error,
-            curios_cert::Error::NotTotal {
-                erased: Erased::Proof,
-                ..
-            }
-        )
-    });
+    .loops("/spin", &[("h(k, f, g)", "h(k, g, f)")]);
 }
 
-// A callback a member answers publishes nothing: `give` hands its `g` on to `h` at the same place, inside the function it answers, so `h`'s `f` is applied below `n` and `spin` descends. The refusal has `give` answer `g` itself at `0`, which `h` applies at `n + 1`, and `spin(1)` is `spin(1)` again.
+// A callback a member answers publishes nothing: `give` hands its `g` on to `h` at the same place, inside the function it answers, so `h`'s `f` is applied below `n` and `spin` descends. The loop has `give` answer `g` itself at `0`, which `h` applies at `n + 1`, and `spin(1)` is `spin(1)` again.
 #[test]
 fn a_callback_a_member_answers_is_graded_as_unrelated() {
     control(
@@ -240,22 +183,10 @@ fn a_callback_a_member_answers_is_graded_as_unrelated() {
         "#,
         b"ok",
     )
-    .refused(&[("| 0 => (_) => True/qed()", "| 0 => g")])
-    .by_elaborator_in("/spin", |error| {
-        matches!(error, curios_elab::Error::PartialInErasedPosition { .. })
-    })
-    .by_certifier_in("/spin", |error| {
-        matches!(
-            error,
-            curios_cert::Error::NotTotal {
-                erased: Erased::Proof,
-                ..
-            }
-        )
-    });
+    .loops("/spin", &[("| 0 => (_) => True/qed()", "| 0 => g")]);
 }
 
-// A lambda handed to a member in its callback's own place is another function, whose applications of the callback are counted where the lambda is written: `h` applies `f` below `n` and hands it on, so `spin` descends. The refusal hands `h` the closure `(x) => f(x + 2)` in `f`'s place, which one call down applies `f` at what is `n` again: counted as `f` handed on, it would leave `f` summarized by `f(k)` alone, and `spin(2)` would be a total `spin(2)` again.
+// A lambda handed to a member in its callback's own place is another function, whose applications of the callback are counted where the lambda is written: `h` applies `f` below `n` and hands it on, so `spin` descends. The loop hands `h` the closure `(x) => f(x + 2)` in `f`'s place, which one call down applies `f` at what is `n` again: counted as `f` handed on, it would leave `f` summarized by `f(k)` alone, and `spin(2)` would be a total `spin(2)` again.
 #[test]
 fn a_closure_handed_in_its_callbacks_own_place_is_counted_where_it_is_written() {
     control(
@@ -275,22 +206,10 @@ fn a_closure_handed_in_its_callbacks_own_place_is_counted_where_it_is_written() 
         "#,
         b"ok",
     )
-    .refused(&[("h(k, f)", "h(k, (x) => f(x + 2))")])
-    .by_elaborator_in("/spin", |error| {
-        matches!(error, curios_elab::Error::PartialInErasedPosition { .. })
-    })
-    .by_certifier_in("/spin", |error| {
-        matches!(
-            error,
-            curios_cert::Error::NotTotal {
-                erased: Erased::Proof,
-                ..
-            }
-        )
-    });
+    .loops("/spin", &[("h(k, f)", "h(k, (x) => f(x + 2))")]);
 }
 
-// A member's parameters are the ones its leading lambdas bind, every list they bind and no more: `wrap`'s body opens both of its type's lists, so `wrap(n)(f)` hands `f` at its own place to `wrap`'s `g`, and what `wrap` does with `g` is in `hide`'s summary. The control's `wrap` hands `g` back to `hide` alone, so `hide` applies `f` below `n` and `spin` descends; counted at its first lambda alone, `wrap` would take no parameter at `f`'s place and the control would be refused. The refusal's `wrap` applies `g` to `0` where `m` is `0`, which the summary holds through the call at `n` and nothing below it, so `spin(c)` is graded at `n` and refused, as `spin(0)` is `spin(0)` again.
+// A member's parameters are the ones its leading lambdas bind, every list they bind and no more: `wrap`'s body opens both of its type's lists, so `wrap(n)(f)` hands `f` at its own place to `wrap`'s `g`, and what `wrap` does with `g` is in `hide`'s summary. The control's `wrap` hands `g` back to `hide` alone, so `hide` applies `f` below `n` and `spin` descends; counted at its first lambda alone, `wrap` would take no parameter at `f`'s place and the control would not descend. The loop's `wrap` applies `g` to `0` where `m` is `0`, which the summary holds through the call at `n` and nothing below it, so `spin(c)` is graded at `n` and does not descend, as `spin(0)` is `spin(0)` again.
 #[test]
 fn a_callback_handed_to_a_member_at_a_place_its_leading_lambdas_bind_is_graded_where_it_applies_it()
 {
@@ -317,16 +236,10 @@ fn a_callback_handed_to_a_member_at_a_place_its_leading_lambdas_bind_is_graded_w
         "#,
         b"ok",
     )
-    .refused(&[("| 0 => True/qed()", "| 0 => g(0)")])
-    .by_elaborator_in("/spin", |error| {
-        matches!(error, curios_elab::Error::PartialInErasedPosition { .. })
-    })
-    .by_certifier_in("/spin", |error| {
-        matches!(error, curios_cert::Error::NotTotal { .. })
-    });
+    .loops("/spin", &[("| 0 => True/qed()", "| 0 => g(0)")]);
 }
 
-// A member's hidden parameters are its parameters as its plain ones are, in the places Core gives them: `wrap` binds `@B`, `m` and an erased bound by its leading lambda and answers a function, so `wrap(@A, n)(f)` hands `f` at the fourth place, past the three it takes, to the function `wrap` answers, which applies it to `0`. Counted by its type's lists, `wrap` would take a fourth parameter at `f`'s place, which no body applies, and `hide`'s summary would hold `f(k)` alone, below `n`, admitting `spin`, which at `0` is `spin(0)` again. The control hands `wrap` a callback of its own, so `hide` applies `f` below `n` alone.
+// A member's hidden parameters are its parameters as its plain ones are, in the places Core gives them: `wrap` binds `@B`, `m` and an erased bound by its leading lambda and answers a function, so `wrap(@A, n)(f)` hands `f` at the fourth place, past the three it takes, to the function `wrap` answers, which applies it to `0`. Counted by its type's lists, `wrap` would take a fourth parameter at `f`'s place, which no body applies, and `hide`'s summary would hold `f(k)` alone, below `n`, and `spin`, which at `0` is `spin(0)` again, would descend. The control hands `wrap` a callback of its own, so `hide` applies `f` below `n` alone.
 #[test]
 fn a_callback_handed_past_a_members_hidden_and_plain_parameters_is_graded_as_unrelated() {
     control(
@@ -351,16 +264,13 @@ fn a_callback_handed_past_a_members_hidden_and_plain_parameters_is_graded_as_unr
         "#,
         b"ok",
     )
-    .refused(&[("wrap(@A, n)((_) => True/qed())", "wrap(@A, n)(f)")])
-    .by_elaborator_in("/spin", |error| {
-        matches!(error, curios_elab::Error::PartialInErasedPosition { .. })
-    })
-    .by_certifier_in("/spin", |error| {
-        matches!(error, curios_cert::Error::NotTotal { .. })
-    });
+    .loops(
+        "/spin",
+        &[("wrap(@A, n)((_) => True/qed())", "wrap(@A, n)(f)")],
+    );
 }
 
-// A call split across a `let` is the call it spells: the tail is read with `w` standing for `wrap(n)`, so `w(f)` is `wrap(n)(f)`, which hands `f` past `wrap`'s one parameter to the function `wrap` answers, and `hide` publishes nothing for `f`. Read as an application of the binder `w`, or as `wrap`'s call with `f` at a place it takes, `hide`'s summary would hold `f(k)` alone and admit `spin`, which at `0` is `spin(0)` again. The control hands `w` a callback of its own.
+// A call split across a `let` is the call it spells: the tail is read with `w` standing for `wrap(n)`, so `w(f)` is `wrap(n)(f)`, which hands `f` past `wrap`'s one parameter to the function `wrap` answers, and `hide` publishes nothing for `f`. Read as an application of the binder `w`, or as `wrap`'s call with `f` at a place it takes, `hide`'s summary would hold `f(k)` alone, and `spin`, which at `0` is `spin(0)` again, would descend. The control hands `w` a callback of its own.
 #[test]
 fn a_callback_handed_past_a_members_parameters_through_a_let_is_graded_as_unrelated() {
     control(
@@ -387,16 +297,10 @@ fn a_callback_handed_past_a_members_parameters_through_a_let_is_graded_as_unrela
         "#,
         b"ok",
     )
-    .refused(&[("w((_) => True/qed())", "w(f)")])
-    .by_elaborator_in("/spin", |error| {
-        matches!(error, curios_elab::Error::PartialInErasedPosition { .. })
-    })
-    .by_certifier_in("/spin", |error| {
-        matches!(error, curios_cert::Error::NotTotal { .. })
-    });
+    .loops("/spin", &[("w((_) => True/qed())", "w(f)")]);
 }
 
-// A member applied in part relates the places its call leaves unfilled to nothing, whoever fills them later: `wrap` binds three lists and applies `g` to `z`, its third, where `m` is `0`. The control fills all three at the call, `wrap(k)(f)(k)`, so `hide`'s summary holds `g(z)` at `k`, below `n`, and `spin` descends. The refusal leaves the third to `at`, outside the group, which fills it with `n` itself: `at(wrap(k)(f), n)` is `f(n)` at `k` `0`, and `spin(1)` is `spin(1)` again. The call `hide` makes hands `wrap` two places, so `g(z)` reaches the summary at nothing and `spin` is refused; read as filled where the call stands, the third place would be graded at `k`, below `n`.
+// A member applied in part relates the places its call leaves unfilled to nothing, whoever fills them later: `wrap` binds three lists and applies `g` to `z`, its third, where `m` is `0`. The control fills all three at the call, `wrap(k)(f)(k)`, so `hide`'s summary holds `g(z)` at `k`, below `n`, and `spin` descends. The loop leaves the third to `at`, outside the group, which fills it with `n` itself: `at(wrap(k)(f), n)` is `f(n)` at `k` `0`, and `spin(1)` is `spin(1)` again. The call `hide` makes hands `wrap` two places, so `g(z)` reaches the summary at nothing and `spin` does not descend; read as filled where the call stands, the third place would be graded at `k`, below `n`.
 #[test]
 fn a_member_applied_in_part_relates_its_unfilled_places_to_nothing() {
     control(
@@ -424,16 +328,10 @@ fn a_member_applied_in_part_relates_its_unfilled_places_to_nothing() {
         "#,
         b"ok",
     )
-    .refused(&[("wrap(k)(f)(k)", "at(wrap(k)(f), n)")])
-    .by_elaborator_in("/spin", |error| {
-        matches!(error, curios_elab::Error::PartialInErasedPosition { .. })
-    })
-    .by_certifier_in("/spin", |error| {
-        matches!(error, curios_cert::Error::NotTotal { .. })
-    });
+    .loops("/spin", &[("wrap(k)(f)(k)", "at(wrap(k)(f), n)")]);
 }
 
-// A method's call is a projection of its witness applied, not a call of a definition whose record says how it applies a parameter: `wrap` hands `g` to `Relay/relay`, whose witness applies it to the `m` it is handed, so `g` is used in a way the walk does not follow, `hide`'s `f`, handed to `wrap` at that place, is summarized as nothing, and `spin`, which at `0` is `relay(0, …)`, `spin(0)` again, is refused. The control hands the method a callback of its own, so `wrap` hands `g` back to `hide` alone and `spin` descends.
+// A method's call is a projection of its witness applied, not a call of a definition whose record says how it applies a parameter: `wrap` hands `g` to `Relay/relay`, whose witness applies it to the `m` it is handed, so `g` is used in a way the walk does not follow, `hide`'s `f`, handed to `wrap` at that place, is summarized as nothing, and `spin`, which at `0` is `relay(0, …)`, `spin(0)` again, does not descend. The control hands the method a callback of its own, so `wrap` hands `g` back to `hide` alone and `spin` descends.
 #[test]
 fn a_callback_handed_to_a_witness_method_is_graded_as_unrelated() {
     control(
@@ -466,16 +364,13 @@ fn a_callback_handed_to_a_witness_method_is_graded_as_unrelated() {
         "#,
         b"ok",
     )
-    .refused(&[("Relay/relay(m, (_) => True/qed())", "Relay/relay(m, g)")])
-    .by_elaborator_in("/spin", |error| {
-        matches!(error, curios_elab::Error::PartialInErasedPosition { .. })
-    })
-    .by_certifier_in("/spin", |error| {
-        matches!(error, curios_cert::Error::NotTotal { .. })
-    });
+    .loops(
+        "/spin",
+        &[("Relay/relay(m, (_) => True/qed())", "Relay/relay(m, g)")],
+    );
 }
 
-// A parameter's own place is the one Core counts, hidden binders included. In the control both members open with a hidden `@_`, so `wrap(@Nat, n, f, 0)` hands `f` at the third place, its own, to `wrap`'s `g`, which `wrap` hands back to `hide` alone, and `spin` descends. The first refusal has `wrap` apply `g` to `z` where `m` is `0`, which the summary holds through the call at `n`, so `spin` is refused. The second also takes `wrap`'s hidden binder away: `f` is still `hide`'s first plain parameter and the call's, but the call hands it at the second place Core counts, `wrap`'s `g`, where `hide`'s second is `n`, so it is no hand-on at its own place and `hide` publishes nothing for it. Read by plain places it would be handed on, and read in `wrap` at its own Core place, the third, it would be `z`, which no body applies: `hide`'s summary would hold `f(k)` alone and admit `spin`, which at `0` is `wrap(0, …, 0)`, `spin(0)` again.
+// A parameter's own place is the one Core counts, hidden binders included. In the control both members open with a hidden `@_`, so `wrap(@Nat, n, f, 0)` hands `f` at the third place, its own, to `wrap`'s `g`, which `wrap` hands back to `hide` alone, and `spin` descends. The first loop has `wrap` apply `g` to `z` where `m` is `0`, which the summary holds through the call at `n`, so `spin` does not descend. The second also takes `wrap`'s hidden binder away: `f` is still `hide`'s first plain parameter and the call's, but the call hands it at the second place Core counts, `wrap`'s `g`, where `hide`'s second is `n`, so it is no hand-on at its own place and `hide` publishes nothing for it. Read by plain places it would be handed on, and read in `wrap` at its own Core place, the third, it would be `z`, which no body applies: `hide`'s summary would hold `f(k)` alone, and `spin`, which at `0` is `wrap(0, …, 0)`, `spin(0)` again, would descend.
 #[test]
 fn a_callback_is_handed_on_at_the_place_core_counts_hidden_binders_included() {
     let aligned = control(
@@ -500,34 +395,23 @@ fn a_callback_is_handed_on_at_the_place_core_counts_hidden_binders_included() {
         "#,
         b"ok",
     );
-    aligned
-        .refused(&[("| 0 => True/qed()", "| 0 => g(z)")])
-        .by_elaborator_in("/spin", |error| {
-            matches!(error, curios_elab::Error::PartialInErasedPosition { .. })
-        })
-        .by_certifier_in("/spin", |error| {
-            matches!(error, curios_cert::Error::NotTotal { .. })
-        });
-    aligned
-        .refused(&[
+    aligned.loops("/spin", &[("| 0 => True/qed()", "| 0 => g(z)")]);
+    aligned.loops(
+        "/spin",
+        &[
             ("let wrap(@_: Type, m: Nat,", "let wrap(m: Nat,"),
             ("wrap(@Nat, n, f, 0)", "wrap(n, f, 0)"),
             ("| 0 => True/qed()", "| 0 => g(z)"),
-        ])
-        .by_elaborator_in("/spin", |error| {
-            matches!(error, curios_elab::Error::PartialInErasedPosition { .. })
-        })
-        .by_certifier_in("/spin", |error| {
-            matches!(error, curios_cert::Error::NotTotal { .. })
-        });
+        ],
+    );
 }
 
-// A definition that is no recursive group publishes how it applies its parameters as a group's member does: `apply_some` applies `f` to the payload of `m`, so `depth`'s recursion through the lambda it hands `apply_some` descends. The refusal has `apply_some` apply `f` to a tree it built around `m`, which nothing is below.
+// A definition that is no recursive group publishes how it applies its parameters as a group's member does: `apply_some` applies `f` to the payload of `m`, so `depth`'s recursion through the lambda it hands `apply_some` descends. The loop has `apply_some` apply `f` to a tree it built around `m`, which nothing is below.
 #[test]
 fn a_callback_handed_to_a_definition_of_no_group_is_graded_where_it_applies_it() {
     control(
         r#"
-        use /std/{Nat, Bool, Option}
+        use /std/{Nat, Option}
 
         induct Tree: Type
         | leaf(Nat)
@@ -540,28 +424,22 @@ fn a_callback_handed_to_a_definition_of_no_group_is_graded_where_it_applies_it()
         let depth(t: Tree) -> Nat =>
             match t | leaf(n) => n | node(o) => apply_some(o, (c) => depth(c)) end;
 
-        let Shallow(t: Tree) -> /std/Bool/True =>
-            match depth(t) == 0 | true => /std/Bool/True/qed() | false => /std/Bool/True/qed() end;
-
         /std/print("ok")
         "#,
         b"ok",
     )
-    .refused(&[("| some(a) => f(a)", "| some(a) => f(Tree/node(m))")])
-    .by_elaborator_in("/Shallow", |error| {
-        matches!(error, curios_elab::Error::PartialInErasedPosition { .. })
-    })
-    .by_certifier_in("/Shallow", |error| {
-        matches!(error, curios_cert::Error::NotTotal { .. })
-    });
+    .loops(
+        "/depth",
+        &[("| some(a) => f(a)", "| some(a) => f(Tree/node(m))")],
+    );
 }
 
-// `/sys/List/map` applies its function to each element of its list, so a member handed to it bare is called on something below the list: `total` mapped over a tree's children descends. The refusal maps `total` over a list holding the tree itself.
+// `/sys/List/map` applies its function to each element of its list, so a member handed to it bare is called on something below the list: `total` mapped over a tree's children descends. The loop maps `total` over a list holding the tree itself.
 #[test]
 fn a_member_handed_to_a_list_map_is_called_below_the_list() {
     control(
         r#"
-        use /std/{Nat, Bool, List}
+        use /std/{Nat, List}
 
         induct Rose: Type
         | rose(Nat, List(Rose))
@@ -570,28 +448,19 @@ fn a_member_handed_to_a_list_map_is_called_below_the_list() {
         let total(t: Rose) -> Nat =>
             match t | rose(n, cs) => n + List/length(List/map(cs, total)) end;
 
-        let Small(t: Rose) -> /std/Bool/True =>
-            match total(t) == 0 | true => /std/Bool/True/qed() | false => /std/Bool/True/qed() end;
-
         /std/print("ok")
         "#,
         b"ok",
     )
-    .refused(&[("List/map(cs, total)", "List/map([t], total)")])
-    .by_elaborator_in("/Small", |error| {
-        matches!(error, curios_elab::Error::PartialInErasedPosition { .. })
-    })
-    .by_certifier_in("/Small", |error| {
-        matches!(error, curios_cert::Error::NotTotal { .. })
-    });
+    .loops("/total", &[("List/map(cs, total)", "List/map([t], total)")]);
 }
 
-// `/sys/List/fold` applies its function to each element of its list and the accumulator, so a lambda handed to it binds an element below the list and an accumulator below nothing: `total`'s call on the element descends. The refusal calls `total` on the tree being folded over.
+// `/sys/List/fold` applies its function to each element of its list and the accumulator, so a lambda handed to it binds an element below the list and an accumulator below nothing: `total`'s call on the element descends. The loop calls `total` on the tree being folded over.
 #[test]
 fn a_lambda_handed_to_a_list_fold_binds_its_element_below_the_list() {
     control(
         r#"
-        use /std/{Nat, Bool, List}
+        use /std/{Nat, List}
 
         induct Rose: Type
         | rose(Nat, List(Rose))
@@ -600,23 +469,14 @@ fn a_lambda_handed_to_a_list_fold_binds_its_element_below_the_list() {
         let total(t: Rose) -> Nat =>
             match t | rose(n, cs) => List/fold(cs, n, (c, acc) => acc + total(c)) end;
 
-        let Small(t: Rose) -> /std/Bool/True =>
-            match total(t) == 0 | true => /std/Bool/True/qed() | false => /std/Bool/True/qed() end;
-
         /std/print("ok")
         "#,
         b"ok",
     )
-    .refused(&[("acc + total(c)", "acc + total(t)")])
-    .by_elaborator_in("/Small", |error| {
-        matches!(error, curios_elab::Error::PartialInErasedPosition { .. })
-    })
-    .by_certifier_in("/Small", |error| {
-        matches!(error, curios_cert::Error::NotTotal { .. })
-    });
+    .loops("/total", &[("acc + total(c)", "acc + total(t)")]);
 }
 
-// A parameter handed whole to a definition at several places is applied wherever the definition applies any of them: `both` applies `g1` below `m` and `g2` at `m`, and `twice` hands its `f` at the first place and a callback of its own at the second, so `twice` applies `f` below `n` and `deep` descends. The refusal hands `f` at both places: read through the first place alone, `deep(1)`, which is `both(1, …)` applying the lambda at `1`, would be a total `deep(1)` again.
+// A parameter handed whole to a definition at several places is applied wherever the definition applies any of them: `both` applies `g1` below `m` and `g2` at `m`, and `twice` hands its `f` at the first place and a callback of its own at the second, so `twice` applies `f` below `n` and `deep` descends. The loop hands `f` at both places: read through the first place alone, `deep(1)`, which is `both(1, …)` applying the lambda at `1`, would be a total `deep(1)` again.
 #[test]
 fn a_callback_handed_at_two_places_is_applied_wherever_either_is() {
     control(
@@ -630,23 +490,14 @@ fn a_callback_handed_at_two_places_is_applied_wherever_either_is() {
 
         let deep(n: Nat) -> Bool => twice(n, (c) => deep(c));
 
-        let Deep(n: Nat) -> /std/Bool/True =>
-            match deep(n) | true => /std/Bool/True/qed() | false => /std/Bool/True/qed() end;
-
         /std/print("ok")
         "#,
         b"ok",
     )
-    .refused(&[("both(n, f, (z) => false)", "both(n, f, f)")])
-    .by_elaborator_in("/Deep", |error| {
-        matches!(error, curios_elab::Error::PartialInErasedPosition { .. })
-    })
-    .by_certifier_in("/Deep", |error| {
-        matches!(error, curios_cert::Error::NotTotal { .. })
-    });
+    .loops("/deep", &[("both(n, f, (z) => false)", "both(n, f, f)")]);
 }
 
-// A definition of no group is walked where a parameter's type, reduced, is one a body applies, so a callback typed by an alias publishes how it is applied as one written as a function type does: `at` applies `g` below `m`, and `aliased` descends. The refusal applies `g` at `m`, which `aliased(1)` reaches as `aliased(1)` again; summarized below `m`, it would descend.
+// A definition of no group is walked where a parameter's type, reduced, is one a body applies, so a callback typed by an alias publishes how it is applied as one written as a function type does: `at` applies `g` below `m`, and `aliased` descends. The loop applies `g` at `m`, which `aliased(1)` reaches as `aliased(1)` again; summarized below `m`, it would descend.
 #[test]
 fn a_callback_typed_by_an_alias_is_summarized_as_a_function_typed_one() {
     control(
@@ -659,28 +510,19 @@ fn a_callback_typed_by_an_alias_is_summarized_as_a_function_typed_one() {
 
         let aliased(n: Nat) -> Bool => at(n, (c) => aliased(c));
 
-        let Aliased(n: Nat) -> /std/Bool/True =>
-            match aliased(n) | true => /std/Bool/True/qed() | false => /std/Bool/True/qed() end;
-
         /std/print("ok")
         "#,
         b"ok",
     )
-    .refused(&[("| k + 1 => g(k)", "| k + 1 => g(m)")])
-    .by_elaborator_in("/Aliased", |error| {
-        matches!(error, curios_elab::Error::PartialInErasedPosition { .. })
-    })
-    .by_certifier_in("/Aliased", |error| {
-        matches!(error, curios_cert::Error::NotTotal { .. })
-    });
+    .loops("/aliased", &[("| k + 1 => g(k)", "| k + 1 => g(m)")]);
 }
 
-// `/sys/List/fold` hands its function an element below the list and an accumulator below nothing, whatever value starts it: `total` folds its children from `t`, and the lambda's call on the element descends. The refusal calls `total` on the accumulator, which the first step hands `t` itself: graded as the element is, below the list, `total(t)` would be a total `total(t)` again wherever `t` has a child.
+// `/sys/List/fold` hands its function an element below the list and an accumulator below nothing, whatever value starts it: `total` folds its children from `t`, and the lambda's call on the element descends. The loop calls `total` on the accumulator, which the first step hands `t` itself: graded as the element is, below the list, `total(t)` would be a total `total(t)` again wherever `t` has a child.
 #[test]
 fn a_lambda_handed_to_a_list_fold_binds_its_accumulator_below_nothing() {
     control(
         r#"
-        use /std/{Nat, Bool, List}
+        use /std/{Nat, List}
 
         induct Rose: Type
         | rose(Nat, List(Rose))
@@ -689,23 +531,17 @@ fn a_lambda_handed_to_a_list_fold_binds_its_accumulator_below_nothing() {
         let total(t: Rose) -> Rose =>
             match t | rose(n, cs) => List/fold(cs, t, (c, acc) => total(c)) end;
 
-        let Rooted(t: Rose) -> /std/Bool/True =>
-            match match total(t) | rose(n, _) => n == 0 end | true => /std/Bool/True/qed() | false => /std/Bool/True/qed() end;
-
         /std/print("ok")
         "#,
         b"ok",
     )
-    .refused(&[("(c, acc) => total(c)", "(c, acc) => total(acc)")])
-    .by_elaborator_in("/Rooted", |error| {
-        matches!(error, curios_elab::Error::PartialInErasedPosition { .. })
-    })
-    .by_certifier_in("/Rooted", |error| {
-        matches!(error, curios_cert::Error::NotTotal { .. })
-    });
+    .loops(
+        "/total",
+        &[("(c, acc) => total(c)", "(c, acc) => total(acc)")],
+    );
 }
 
-// A callback handed in a member's body stands to that member's parameters and to no caller's: `go`, which `has_zero` hands its own children beside `t`, hands `List/any` a lambda over the children of its own argument, and descends, as `walk` does handing itself bare. The refusals have `go` hand `List/any` the children it was given instead, which are below `has_zero`'s `t` and below nothing of its own, so it visits the same children for ever, and `walk` its own argument.
+// A callback handed in a member's body stands to that member's parameters and to no caller's: `go`, which `has_zero` hands its own children beside `t`, hands `List/any` a lambda over the children of its own argument, and descends, as `walk` does handing itself bare. The loops have `go` hand `List/any` the children it was given instead, which are below `has_zero`'s `t` and below nothing of its own, so it visits the same children for ever, and `walk` its own argument.
 #[test]
 fn a_member_recurring_through_a_callback_is_graded_against_its_own_parameters() {
     let program = control(
@@ -724,9 +560,6 @@ fn a_member_recurring_through_a_callback_is_graded_against_its_own_parameters() 
                 label == 0 || go(children, t)
             end;
 
-        let Zeroed(t: Rose) -> /std/Bool/True =>
-            match has_zero(t) | true => /std/Bool/True/qed() | false => /std/Bool/True/qed() end;
-
         let walk(u: Rose) -> Bool =>
             match u | node(l, cs) => l == 0 || List/any(cs, walk) end;
         let bare(t: Rose) -> Bool =>
@@ -734,9 +567,6 @@ fn a_member_recurring_through_a_callback_is_graded_against_its_own_parameters() 
             | node(label, children) =>
                 label == 0 || walk(t)
             end;
-
-        let Bare(t: Rose) -> /std/Bool/True =>
-            match bare(t) | true => /std/Bool/True/qed() | false => /std/Bool/True/qed() end;
 
         /std/print("ok")
         "#,
@@ -748,22 +578,15 @@ fn a_member_recurring_through_a_callback_is_graded_against_its_own_parameters() 
                 "List/any(cs, (c) => go(children, c))",
                 "List/any(children, (c) => go(children, c))",
             ),
-            "/Zeroed",
+            "/go",
         ),
-        (("List/any(cs, walk)", "List/any([u], walk)"), "/Bare"),
+        (("List/any(cs, walk)", "List/any([u], walk)"), "/walk"),
     ] {
-        program
-            .refused(&[edit])
-            .by_elaborator_in(at, |error| {
-                matches!(error, curios_elab::Error::PartialInErasedPosition { .. })
-            })
-            .by_certifier_in(at, |error| {
-                matches!(error, curios_cert::Error::NotTotal { .. })
-            });
+        program.loops(at, &[edit]);
     }
 }
 
-// A parameter a definition hands to a lambda applied on the spot, or names as what a match answers, is used otherwise than applied, so the definition publishes nothing for it: `h` applies `f` below `n`, so `spin` descends, and each refusal has `h`'s `0` arm apply `f` at `n + 1` through one of the two, which `spin(1)` reaches as `spin(1)` again. Read as unseen, either would leave the summary holding `f(k)` alone.
+// A parameter a definition hands to a lambda applied on the spot, or names as what a match answers, is used otherwise than applied, so the definition publishes nothing for it: `h` applies `f` below `n`, so `spin` descends, and each loop has `h`'s `0` arm apply `f` at `n + 1` through one of the two, which `spin(1)` reaches as `spin(1)` again. Read as unseen, either would leave the summary holding `f(k)` alone.
 #[test]
 fn a_callback_applied_through_an_applied_lambda_or_a_match_publishes_nothing() {
     let control = control(
@@ -775,9 +598,6 @@ fn a_callback_applied_through_an_applied_lambda_or_a_match_publishes_nothing() {
 
         let spin(n: Nat) -> Bool => h(n, (c) => spin(c));
 
-        let Spun(n: Nat) -> /std/Bool/True =>
-            match spin(n) | true => /std/Bool/True/qed() | false => /std/Bool/True/qed() end;
-
         /std/print("ok")
         "#,
         b"ok",
@@ -786,14 +606,7 @@ fn a_callback_applied_through_an_applied_lambda_or_a_match_publishes_nothing() {
         "| 0 => ((g: (Nat) -> Bool) => g(n + 1))(f)",
         "| 0 => (match n | _ => f end)(n + 1)",
     ] {
-        control
-            .refused(&[("| 0 => false", route)])
-            .by_elaborator_in("/Spun", |error| {
-                matches!(error, curios_elab::Error::PartialInErasedPosition { .. })
-            })
-            .by_certifier_in("/Spun", |error| {
-                matches!(error, curios_cert::Error::NotTotal { .. })
-            });
+        control.loops("/spin", &[("| 0 => false", route)]);
     }
 }
 

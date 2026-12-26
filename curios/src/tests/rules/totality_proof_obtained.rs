@@ -264,12 +264,12 @@ fn a_proof_at_a_concept_method_head_is_rejected() {
     });
 }
 
-// A call made in the body of a local function is a call of the recursion around it, however the function is reached: `g` is what a lambda applied on the spot answers, applied in its turn, so no path in `f` names it. Were the call missed, `f` would close to no call at all and be known to terminate while `f(0)` diverges through `g`, and a proposition `f` states would be proved by nothing, proof totality reading that verdict alone. The control's `g` answers at once.
+// A call made in the body of a local function is a call of the recursion around it, however the function is reached: `g` is what a lambda applied on the spot answers, applied in its turn, so no path in `f` names it. Were the call missed, `f` would close to no call at all and be known to terminate while `f(0)` diverges through `g`. The control's `g` answers at once.
 #[test]
-fn a_proof_looping_through_a_local_function_is_rejected() {
+fn a_recursion_through_a_local_function_does_not_descend() {
     control(
         r#"
-        use /std/{Nat, Str}
+        use /std/{Nat}
         use /std/Bool/{True}
 
         let f(n : Nat) -> True =>
@@ -281,28 +281,13 @@ fn a_proof_looping_through_a_local_function_is_rejected() {
         "#,
         b"ok",
     )
-    .refused(&[(
-        "let g(m : Nat) -> True => True/qed();",
-        "let g(m : Nat) -> True => f(m);",
-    )])
-    .by_elaborator_in("/f", |error| {
-        matches!(
-            error,
-            curios_elab::Error::PartialInErasedPosition {
-                erased: Erased::Proof,
-                ..
-            }
-        )
-    })
-    .by_certifier_in("/f", |error| {
-        matches!(
-            error,
-            curios_cert::Error::NotTotal {
-                erased: Erased::Proof,
-                ..
-            }
-        )
-    });
+    .loops(
+        "/f",
+        &[(
+            "let g(m : Nat) -> True => True/qed();",
+            "let g(m : Nat) -> True => f(m);",
+        )],
+    );
 }
 
 // The accepting side: `outer` descends by its own `outer(p)`, which it hands a local function reached the same way, and nothing in `keep` calls back, so walking `keep`'s body finds no call. `outer` answers a proposition, so a call found where there is none would refuse it.

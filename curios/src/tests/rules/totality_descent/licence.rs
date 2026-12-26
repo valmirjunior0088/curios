@@ -525,27 +525,15 @@ fn a_recursion_that_hands_its_arguments_on_exchanged_does_not_descend() {
         "#,
         b"ok",
     )
-    .refused(&[("| 0 => True/qed()", "| 0 => swap(y, 0)")])
-    .by_elaborator_in("/swap", |error| {
-        matches!(error, curios_elab::Error::PartialInErasedPosition { .. })
-    })
-    .by_certifier_in("/swap", |error| {
-        matches!(
-            error,
-            curios_cert::Error::NotTotal {
-                erased: Erased::Proof,
-                ..
-            }
-        )
-    });
+    .loops("/swap", &[("| 0 => True/qed()", "| 0 => swap(y, 0)")]);
 }
 
-// `/sys/List/get` hands out one of its list's elements, below the list as a case of the list hands one out, so a recursion through the element at an index of a tree's children descends. The refusal reads the element out of a list holding the tree itself, which a run reaches as the same call again.
+// `/sys/List/get` hands out one of its list's elements, below the list as a case of the list hands one out, so a recursion through the element at an index of a tree's children descends. The loop reads the element out of a list holding the tree itself, which a run reaches as the same call again.
 #[test]
 fn an_element_read_at_an_index_is_below_its_list() {
     control(
         r#"
-        use /std/{Nat, Bool, List}
+        use /std/{Nat, List}
 
         induct Rose: Type
         | rose(Nat, List(Rose))
@@ -560,20 +548,14 @@ fn an_element_read_at_an_index_is_below_its_list() {
                 end
             end;
 
-        let Small(t: Rose) -> /std/Bool/True =>
-            match leftmost(t) == 0 | true => /std/Bool/True/qed() | false => /std/Bool/True/qed() end;
-
         /std/print("ok")
         "#,
         b"ok",
     )
-    .refused(&[("leftmost(List/get(cs, 0))", "leftmost(List/get([t], 0))")])
-    .by_elaborator_in("/Small", |error| {
-        matches!(error, curios_elab::Error::PartialInErasedPosition { .. })
-    })
-    .by_certifier_in("/Small", |error| {
-        matches!(error, curios_cert::Error::NotTotal { .. })
-    });
+    .loops(
+        "/leftmost",
+        &[("leftmost(List/get(cs, 0))", "leftmost(List/get([t], 0))")],
+    );
 }
 
 // The arm of a match on an equation writes a payload held to a quotient of a variable as that quotient, so a recursion on the payload descends as one on the quotient does. The payload's own name says nothing of its size, since the order reads nothing an index equation concluded: kept there, `down` would be a function not known to terminate, which nothing unfolds. The refusal divides by one, which is no descent however it is spelled.

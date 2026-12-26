@@ -119,7 +119,7 @@ fn a_side_is_found_where_the_goal_spells_it_otherwise() {
     .by_elaborator_in("/each", |error| matches!(error, Error::TypeMismatch { .. }));
 }
 
-// The recursion's descent is read through the function the match is the body of, at data as at a proof. The refusal calls it where it does not descend.
+// The recursion's descent is read through the function the match is the body of, at data as at a proof. The loop calls it where it does not descend.
 #[test]
 fn a_recursive_call_in_the_arm_descends_as_it_is_written() {
     control(
@@ -148,13 +148,10 @@ fn a_recursive_call_in_the_arm_descends_as_it_is_written() {
         ),
         b"ok",
     )
-    .refused(&[(
+    .loops("/proved", &[(
         "step(m, m, proved(f, g, same, P, step, first, m))",
         "step(m, m + 1, proved(f, g, same, P, step, first, m + 1))",
-    )])
-    .by_elaborator_in("/proved", |error| {
-        matches!(error, Error::PartialInErasedPosition { .. })
-    });
+    )]);
 }
 
 // A proof the goal holds whose type names the right side, `there`, is at no type once the side has moved, so it is bound again beside it. `nested` holds one whose type holds another, a window of a window, and each is bound behind the one its type names. The refusal matches an equation that moves nothing.

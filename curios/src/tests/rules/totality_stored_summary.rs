@@ -1,6 +1,6 @@
 //! What a holder's summary states of the parts a field makes by storing a member: each attack hands a callback to a holder, or has the group hand an argument to the member it stores, so that a summary or a call left out would hide a recursion through it.
 //!
-//! The rule is the totality decision's, *A call is read off a path* and *A call in a callback is graded where its callee applies it* (`documentation/design/soundness/totality-of-the-erased-program.md`). Each is put at `True`, whose proofs erasure deletes as it deletes `False`'s, so what both checkers refuse is a recursion a proof would run.
+//! The rule is the totality decision's, *A call is read off a path* and *A call in a callback is graded where its callee applies it* (`documentation/design/soundness/totality-of-the-erased-program.md`). Each is put at `True`; taken to descend, the same recursion proves `False`.
 
 use {super::test_support::*, curios_common::fill};
 
@@ -44,16 +44,9 @@ fn attack(declared: &str) -> String {
     )
 }
 
-/// `declared` is accepted by both checkers, and with `edit` both refuse it at `at`.
-fn refuses(declared: &str, at: &str, edit: (&str, &str)) {
-    control(&attack(declared), b"ok")
-        .refused(&[edit])
-        .by_elaborator_in(at, |error| {
-            matches!(error, curios_elab::Error::PartialInErasedPosition { .. })
-        })
-        .by_certifier_in(at, |error| {
-            matches!(error, curios_cert::Error::NotTotal { .. })
-        });
+/// `declared`'s `spin` descends, and does not with `edit` made.
+fn loops(declared: &str, edit: (&str, &str)) {
+    control(&attack(declared), b"ok").loops("/spin", &[edit]);
 }
 
 /// `spin`, handing the holder a callback that descends, which [`LOOPS`] has call `spin` at what it is handed.
@@ -77,7 +70,7 @@ fn a_callback_handed_to_a_stored_member_is_applied_where_its_field_runs() {
         "keep(order((_) => spin(k))).0.less.lt(n)",
     ] {
         let declared = fill!("${holder}\n\n        ${spin}", holder, spin = spin(reached));
-        refuses(&declared, "/spin", LOOPS);
+        loops(&declared, LOOPS);
     }
 
     let deep = "let less(e: (Nat) -> True) -> Less =>\n            Less { lt(n) => let _ = deep(e).size; e(n) };\n        let order(e: (Nat) -> True) -> Order => Order { less = less(e), ord = (n) => n };\n        let deep(e: (Nat) -> True) -> Deep => Deep { order = order(e), size = 0 };";
@@ -86,7 +79,7 @@ fn a_callback_handed_to_a_stored_member_is_applied_where_its_field_runs() {
         deep,
         spin = spin("deep((_) => spin(k)).order.less.lt(n)"),
     );
-    refuses(&declared, "/spin", LOOPS);
+    loops(&declared, LOOPS);
 }
 
 // A callback the holder hands the member it stores any other way, at another place or wrapped in a lambda, is used otherwise wherever the record is answered, since no summary looks for it where the member's field lambda applies it.
@@ -102,7 +95,7 @@ fn a_callback_handed_to_a_stored_member_any_other_way_is_used_otherwise() {
             given,
             spin = spin("order((_) => spin(k)).less.lt(n)"),
         );
-        refuses(&declared, "/spin", LOOPS);
+        loops(&declared, LOOPS);
     }
 }
 
@@ -132,11 +125,11 @@ fn a_callback_a_stored_field_lambda_takes_is_applied_at_its_place() {
             declared,
             spin = spin(reached)
         );
-        refuses(&declared, "/spin", LOOPS);
+        loops(&declared, LOOPS);
     }
 }
 
-// An argument a field hands the member it stores is read where the record is answered, which every call of a part the field makes reaches too: a lambda that calls the part, and the holder handed to the member, which the member applies, handing what it answers to `kept`. Each control hands a lambda that calls nothing of the group.
+// An argument a field hands the member it stores is read where the record is answered, which every call of a part the field makes reaches too: a lambda that calls the part, and the holder handed to the member, which the member applies, handing what it answers to `kept`. Each control hands a lambda that calls nothing of the group. The loop is `less`'s, which `spin` only reaches.
 #[test]
 fn an_argument_of_a_stored_member_is_read_where_its_record_is_answered() {
     let by_path = "let spin(n: Nat) -> True => order.less.lt(n);";
@@ -167,7 +160,7 @@ fn an_argument_of_a_stored_member_is_read_where_its_record_is_answered() {
             ("less((_) => plain)", "less(order)"),
         ),
     ] {
-        refuses(&declared, "/spin", edit);
+        control(&attack(&declared), b"ok").loops("/less", &[edit]);
     }
 }
 
@@ -185,9 +178,9 @@ fn a_holder_handed_to_the_member_it_stores_is_refused_by_both() {
         });
 }
 
-// A field of a member is stored as the parts under it, so a recursion through one is a recursion through the field that names it: `order` stores what `deep` holds two records down, and `less` a field lambda of `order`. Each refusal has the part reach itself back.
+// A field of a member is stored as the parts under it, so a recursion through one is a recursion through the field that names it: `order` stores what `deep` holds two records down, and `less` a field lambda of `order`. Each loop has the part reach itself back, and is `less`'s, which `spin` only reaches.
 #[test]
-fn a_recursion_through_a_stored_field_of_a_member_is_refused() {
+fn a_recursion_through_a_stored_field_of_a_member_does_not_descend() {
     for (declared, edit) in [
         (
             "let less: Less = Less { lt(n) => let _ = order.ord(n); True/qed() };\n        let order: Order = Order { less = deep.order.less, ord = (n) => n };\n        let deep: Deep = Deep { order = Order { less = less, ord = (n) => n }, size = 0 };\n\n        let spin(n: Nat) -> True => order.less.lt(n);",
@@ -198,7 +191,7 @@ fn a_recursion_through_a_stored_field_of_a_member_is_refused() {
             ("lt = based.base }", "lt = based.less.lt }"),
         ),
     ] {
-        refuses(declared, "/spin", edit);
+        control(&attack(declared), b"ok").loops("/less", &[edit]);
     }
 }
 
@@ -228,6 +221,6 @@ fn a_callback_a_stored_function_takes_is_applied_at_its_place() {
             declared,
             spin = spin(reached)
         );
-        refuses(&declared, "/spin", LOOPS);
+        loops(&declared, LOOPS);
     }
 }

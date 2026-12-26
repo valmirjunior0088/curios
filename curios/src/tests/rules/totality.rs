@@ -231,7 +231,7 @@ fn a_type_reaches_its_own_declaration_through_a_bindings_value() {
     }
 }
 
-// Saturating subtraction is not a descent: `n - 1` is `0` at `0`, so `bogus(0)` calls itself for ever. The declared result is a proposition, which obliges the group to descend, and an engine crediting `n - 1` as strictly smaller would certify a recursion that does not terminate, which at `False` proves it, erasure deleting the proof. The elaborator refuses through the reach obligation and the certifier through its own local gate: two rules, two crates, one program. The control subtracts in the arm that rules zero out, where `n - 1` is below `n`.
+// Saturating subtraction is not a descent: `n - 1` is `0` at `0`, so `bogus(0)` calls itself for ever. An engine crediting `n - 1` as strictly smaller would take a recursion that does not terminate for one that does, which at `False` proves it. The control subtracts in the arm that rules zero out, where `n - 1` is below `n`.
 #[test]
 fn saturating_subtraction_is_not_descent() {
     control(
@@ -244,22 +244,13 @@ fn saturating_subtraction_is_not_descent() {
         "#,
         b"ok",
     )
-    .refused(&[(
-        "match n | 0 => True/qed() | _ => bogus(n - 1) end",
-        "bogus(n - 1)",
-    )])
-    .by_elaborator_in("/bogus", |error| {
-        matches!(error, curios_elab::Error::PartialInErasedPosition { .. })
-    })
-    .by_certifier_in("/bogus", |error| {
-        matches!(
-            error,
-            curios_cert::Error::NotTotal {
-                erased: Erased::Proof,
-                ..
-            }
-        )
-    });
+    .loops(
+        "/bogus",
+        &[(
+            "match n | 0 => True/qed() | _ => bogus(n - 1) end",
+            "bogus(n - 1)",
+        )],
+    );
 }
 
 // Permuting the arguments is not a descent either: every call maps a parameter to a parameter, so each call matrix is full of `Same` entries and none is `Less`, and the swap composed with itself is the identity, so no cycle carries a strict decrease. The control swaps the arguments and decreases one, which descends across two calls.
@@ -275,25 +266,16 @@ fn permuting_arguments_is_not_descent() {
         "#,
         b"ok",
     )
-    .refused(&[(
-        "match a | 0 => True/qed() | k + 1 => bogus(b, k) end",
-        "bogus(b, a)",
-    )])
-    .by_elaborator_in("/bogus", |error| {
-        matches!(error, curios_elab::Error::PartialInErasedPosition { .. })
-    })
-    .by_certifier_in("/bogus", |error| {
-        matches!(
-            error,
-            curios_cert::Error::NotTotal {
-                erased: Erased::Proof,
-                ..
-            }
-        )
-    });
+    .loops(
+        "/bogus",
+        &[(
+            "match a | 0 => True/qed() | k + 1 => bogus(b, k) end",
+            "bogus(b, a)",
+        )],
+    );
 }
 
-// A structure's field is read by projection, which takes no case of the value apart, so a function field applied off one grades below nothing: `f` would recur for ever along `l`'s `next`, a structure that hands itself back inside a family, and is refused as no descent wherever it is reached. The control is the same recursion over a proposition's payload, which is a descent.
+// A structure's field is read by projection, which takes no case of the value apart, so a function field applied off one grades below nothing: `f` would recur for ever along `l`'s `next`, a structure that hands itself back inside a family, and does not descend. The control is the same recursion over a proposition's payload, which is a descent.
 #[test]
 fn a_field_applied_off_a_structure_is_not_descent() {
     control(
@@ -310,16 +292,14 @@ fn a_field_applied_off_a_structure_is_not_descent() {
         "#,
         b"ok",
     )
-    .refused(&[
+    .loops("/f", &[
         (
             "induct S: Prop | mk(next: () -> S) end",
             "induct Box(A: Type): Type | box(A) end\n\n        struct S: Type { next: () -> Box(S) }\n\n        let l() -> S => S { next = () => Box/box(l()) };",
         ),
         ("match x | mk(next) => f(next()) end", "match x.next() | box(y) => f(y) end"),
         ("let bad = f;", "let bad: True = f(l());"),
-    ])
-    .by_elaborator_in("/f", |error| matches!(error, curios_elab::Error::PartialInErasedPosition { followed, .. } if followed.offender == Some(global("/f"))))
-    .by_certifier_in("/f", |error| matches!(error, curios_cert::Error::NotTotal { erased: Erased::Proof, .. }));
+    ]);
 }
 
 /// A value whose method a proof may answer by. Its twin has `w` hand itself to `each`, whose answer's method reads `o.inner`, and `r` prove by that method: a value that reads itself outside a lambda, reached by a proof.
@@ -402,16 +382,19 @@ fn a_value_that_is_its_own_child_is_not_known_to_terminate() {
     });
 }
 
-// A datum's payload may be a function general recursion built under a lambda, `let x: N = N/s(() => x)` at `Type`, whose application hands back a value no smaller, so the same descent over a datum is no descent: `down` is a proof that does not terminate on `x`, refused at its own declaration whatever it is applied to, here at `True`, whose value leaves its recursion the one fault. The control is `N` at `Prop`.
+// A datum's payload may be a function general recursion built under a lambda, `let x: N = N/s(() => x)` at `Type`, whose application hands back a value no smaller, so the same descent over a datum is no descent: `down` does not terminate on `x`, so it does not descend. The control is `N` at `Prop`.
 #[test]
-fn a_proof_descending_through_an_application_of_a_datums_payload_is_refused() {
-    control(DOWN, b"ok")
-        .refused(&[
+fn a_walk_through_an_application_of_a_datums_payload_does_not_descend() {
+    control(DOWN, b"ok").loops(
+        "/down",
+        &[
             ("induct N: Prop", "induct N: Type"),
-            ("let down(n: N) -> False", "let down(n: N) -> /std/Bool/True"),
-        ])
-        .by_elaborator_in("/down", |error| matches!(error, curios_elab::Error::PartialInErasedPosition { followed, .. } if followed.offender == Some(global("/down"))))
-        .by_certifier_in("/down", |error| matches!(error, curios_cert::Error::NotTotal { .. }));
+            (
+                "let down(n: N) -> False",
+                "let down(n: N) -> /std/Bool/True",
+            ),
+        ],
+    );
 }
 
 // The same walk in retained code answers a datum and may loop, so it is `Unfounded`, not refused: the control binds it where erasure keeps it. A proof reaching it is refused, where descending through the payload's application it would be known to terminate, and a proof would read what it answers of a `W` general recursion builds, `let mk(n: Nat) -> W => W/node((k) => mk(k))`.
@@ -617,7 +600,7 @@ fn no_index_holding_a_proof_excuses_the_arm_a_recursion_on_a_propositions_case_o
     }
 }
 
-// `S` is indexed by a proof of `W`, and its one payload is its index, so a match on an `S` proof fires with the proof unreduced and reads `v` off the index: `v` is `i`, no part of `s`, and the size order grades it below `s`. That reading is sound, a proof of `S(i)` ranking above `i` at its least derivation; what refuses the loop is that `S/mk(w)`, built around `h`'s own case, is nothing at or below `w`, so `h(base)`, which is `h(base)` for ever, starts no descending thread. `curios-cert`'s `recheck::recursion_tests` puts the module to the certifier under this name. The control's `W` has a case below another, and its `g` hands `h` its own index rather than a payload the cast reads, so the two descend.
+// `S` is indexed by a proof of `W`, and its one payload is its index, so a match on an `S` proof fires with the proof unreduced and reads `v` off the index: `v` is `i`, no part of `s`, and the size order grades it below `s`. That reading is sound, a proof of `S(i)` ranking above `i` at its least derivation; what keeps the loop from descending is that `S/mk(w)`, built around `h`'s own case, is nothing at or below `w`, so `h(base)`, which is `h(base)` for ever, starts no descending thread. `curios-cert`'s `recheck::recursion_tests` puts the module to the certifier under this name. The control's `W` has a case below another, and its `g` hands `h` its own index rather than a payload the cast reads, so the two descend.
 #[test]
 fn a_payload_a_cast_reads_off_a_proofs_index_is_no_descent() {
     control(
@@ -645,36 +628,21 @@ fn a_payload_a_cast_reads_off_a_proofs_index_is_no_descent() {
         "#,
         b"ok",
     )
-    .refused(&[
-        ("| up(w: W)", "| base()"),
-        (
-            "            h(i);\n",
-            "            match s\n            | mk(v) => h(v)\n            end;\n",
-        ),
-        ("| up(u) => g(u, S/mk(u))", "| base() => g(w, S/mk(w))"),
-        ("let _bad = h;", "let _bad: True = h(W/base());"),
-    ])
-    .by_elaborator_in("/g", |error| {
-        matches!(
-            error,
-            curios_elab::Error::PartialInErasedPosition {
-                erased: Erased::Proof,
-                ..
-            }
-        )
-    })
-    .by_certifier_in("/g", |error| {
-        matches!(
-            error,
-            curios_cert::Error::NotTotal {
-                erased: Erased::Proof,
-                ..
-            }
-        )
-    });
+    .loops(
+        "/g",
+        &[
+            ("| up(w: W)", "| base()"),
+            (
+                "            h(i);\n",
+                "            match s\n            | mk(v) => h(v)\n            end;\n",
+            ),
+            ("| up(u) => g(u, S/mk(u))", "| base() => g(w, S/mk(w))"),
+            ("let _bad = h;", "let _bad: True = h(W/base());"),
+        ],
+    );
 }
 
-// A call is graded on what it passes as written, and an arm's index inversion concludes nothing the size order reads: in `mk(v)`, `i` is solved to `v` for typing, and `h(i)` hands `h` the `i` `g` was given, which `h` takes apart, so the two descend on it, as the elaborator reads them. Graded at the solution, `h(i)` would hand on `v`, a payload of `s` holding nothing of `i`, and the group would read as not descending. The refusal hands `g` back the `w` `h` was given, which descends on nothing.
+// A call is graded on what it passes as written, and an arm's index inversion concludes nothing the size order reads: in `mk(v)`, `i` is solved to `v` for typing, and `h(i)` hands `h` the `i` `g` was given, which `h` takes apart, so the two descend on it, as the elaborator reads them. Graded at the solution, `h(i)` would hand on `v`, a payload of `s` holding nothing of `i`, and the group would read as not descending. The loop hands `g` back the `w` `h` was given, which descends on nothing.
 #[test]
 fn a_call_passing_a_variable_an_arm_solved_is_graded_on_the_variable() {
     control(
@@ -704,25 +672,10 @@ fn a_call_passing_a_variable_an_arm_solved_is_graded_on_the_variable() {
         "#,
         b"ok",
     )
-    .refused(&[("| up(u) => g(u, S/mk(u))", "| up(u) => g(w, S/mk(w))")])
-    .by_elaborator_in("/g", |error| {
-        matches!(
-            error,
-            curios_elab::Error::PartialInErasedPosition {
-                erased: Erased::Proof,
-                ..
-            }
-        )
-    })
-    .by_certifier_in("/g", |error| {
-        matches!(
-            error,
-            curios_cert::Error::NotTotal {
-                erased: Erased::Proof,
-                ..
-            }
-        )
-    });
+    .loops(
+        "/g",
+        &[("| up(u) => g(u, S/mk(u))", "| up(u) => g(w, S/mk(w))")],
+    );
 }
 
 // The one way a proof reaches a type is the cast, and a recursion graded below the proof it casts along must still descend to pass type totality: `m` is below `p`, `S/mk(m)` is nothing below `p`, and `m` stands for `n` only by the arm's index solution, which refines for typing alone. `curios-cert`'s `recheck::recursion_tests` puts the module to the certifier under this name. The control recurses on `n` itself.
@@ -880,7 +833,7 @@ fn a_loop_handed_its_caller_is_no_value_of_the_caller() {
     }
 }
 
-// A call whose argument is a variable the arm's index inversion solved is graded as written: `i` is `v` in `mk(v)`'s arm only by a conversion that proof irrelevance satisfies, so reading `h(i)` as `h(v)` is a reading of `s`'s payload and no descent of `i`. What refuses the loop is that `h(base)`, whose case hands `g` `S/mk(w)`, is nothing below `w`. The control's `W` has no base and `g` hands `h` its index directly.
+// A call whose argument is a variable the arm's index inversion solved is graded as written: `i` is `v` in `mk(v)`'s arm only by a conversion that proof irrelevance satisfies, so reading `h(i)` as `h(v)` is a reading of `s`'s payload and no descent of `i`. What keeps the loop from descending is that `h(base)`, whose case hands `g` `S/mk(w)`, is nothing below `w`. The control's `W` has no base and `g` hands `h` its index directly.
 #[test]
 fn a_call_at_a_variable_an_index_inversion_solved_starts_no_descending_thread() {
     control(
@@ -908,36 +861,21 @@ fn a_call_at_a_variable_an_index_inversion_solved_starts_no_descending_thread() 
         "#,
         b"ok",
     )
-    .refused(&[
-        ("| up(w: W)", "| base()\n        | up(w: W)"),
-        (
-            "            h(i);\n",
-            "            match s\n            | mk(v) => h(i)\n            end;\n",
-        ),
-        (
-            "| up(u) => g(u, S/mk(u))",
-            "| base() => g(w, S/mk(w))\n            | up(u) => g(u, S/mk(u))",
-        ),
-        ("let _bad = h;", "let _bad: True = h(W/base());"),
-    ])
-    .by_elaborator_in("/g", |error| {
-        matches!(
-            error,
-            curios_elab::Error::PartialInErasedPosition {
-                erased: Erased::Proof,
-                ..
-            }
-        )
-    })
-    .by_certifier_in("/g", |error| {
-        matches!(
-            error,
-            curios_cert::Error::NotTotal {
-                erased: Erased::Proof,
-                ..
-            }
-        )
-    });
+    .loops(
+        "/g",
+        &[
+            ("| up(w: W)", "| base()\n        | up(w: W)"),
+            (
+                "            h(i);\n",
+                "            match s\n            | mk(v) => h(i)\n            end;\n",
+            ),
+            (
+                "| up(u) => g(u, S/mk(u))",
+                "| base() => g(w, S/mk(w))\n            | up(u) => g(u, S/mk(u))",
+            ),
+            ("let _bad = h;", "let _bad: True = h(W/base());"),
+        ],
+    );
 }
 
 // An applied lambda's binder stands for the argument, so splitting it splits the argument and its predecessor is below the parameter; handing the successor back, `k + 1`, is the parameter itself and no descent. The control passes the predecessor.
@@ -953,16 +891,7 @@ fn splitting_an_applied_lambdas_binder_grades_the_successor_as_no_descent() {
         "#,
         b"held",
     )
-    .refused(&[("below(k)", "below(k + 1)")])
-    .by_elaborator_in("/below", |error| {
-        matches!(
-            error,
-            curios_elab::Error::PartialInErasedPosition {
-                erased: Erased::Proof,
-                ..
-            }
-        )
-    });
+    .loops("/below", &[("below(k)", "below(k + 1)")]);
 }
 
 /// A concept whose law states its method, witnessed for a family whose `same` recurses on the payloads through the witness's own key, as a lawful derived witness of a recursive family does, and whose `sound` recurses on them too. The law's binder `h` states the literal's own `same`, so its type holds a copy of the method whose calls are typed before `h` is bound.
@@ -1117,7 +1046,7 @@ fn a_deep_value_is_graded_on_a_stack_that_grows() {
     );
 }
 
-/// A call written in a type is a call the recursion owes a descent for, on a member's own parameter and on a field lambda's. The certifier's typing records each, so the walk both checkers share counts it too, and the refusal is the elaborator's, which names the recursion. Each control makes the same call at something smaller.
+/// A call written in a type is a call the recursion owes a descent for, on a member's own parameter and on a field lambda's. The certifier's typing records each, so the walk both checkers share counts it too. Each control makes the same call at something smaller.
 #[test]
 fn a_call_in_a_type_a_body_writes_is_one_the_recursion_owes_a_descent_for() {
     for (source, prints, edit) in [
@@ -1144,26 +1073,7 @@ fn a_call_in_a_type_a_body_writes_is_one_the_recursion_owes_a_descent_for() {
             ("T(match n | 0 => 0 | m + 1 => a(m) end)", "T(a(n))"),
         ),
     ] {
-        control(source, prints)
-            .refused(&[edit])
-            .by_elaborator_in("/a", |error| {
-                matches!(
-                    error,
-                    curios_elab::Error::PartialInErasedPosition {
-                        erased: Erased::Type,
-                        ..
-                    }
-                )
-            })
-            .by_certifier_in("/a", |error| {
-                matches!(
-                    error,
-                    curios_cert::Error::NotTotal {
-                        erased: Erased::Type,
-                        ..
-                    }
-                )
-            });
+        control(source, prints).loops("/a", &[edit]);
     }
 }
 
@@ -1180,13 +1090,7 @@ fn a_recursion_through_a_lambda_applied_on_the_spot_descends_as_its_argument_doe
         "#,
         b"ok",
     )
-    .refused(&[("(n - 1)", "(n)")])
-    .by_elaborator_in("/f", |error| {
-        matches!(error, curios_elab::Error::PartialInErasedPosition { .. })
-    })
-    .by_certifier_in("/f", |error| {
-        matches!(error, curios_cert::Error::NotTotal { .. })
-    });
+    .loops("/f", &[("(n - 1)", "(n)")]);
 }
 
 /// A `let`'s value is typed once, where the `let` stands, and a goal that names the `let` makes none of its calls again: `f(k, b)` is below `n` where it is written, and the match that proves something of `v` further in asks nothing of it.
@@ -1211,13 +1115,7 @@ fn a_goal_that_names_a_recursive_result_makes_no_call_of_its_own() {
         "#,
         b"0",
     )
-    .refused(&[("f(k, b)", "f(n, b)")])
-    .by_elaborator_in("/f", |error| {
-        matches!(error, curios_elab::Error::PartialInErasedPosition { .. })
-    })
-    .by_certifier_in("/f", |error| {
-        matches!(error, curios_cert::Error::NotTotal { .. })
-    });
+    .loops("/f", &[("f(k, b)", "f(n, b)")]);
 }
 
 /// A member handed on in the type of a parameter is graded against the parameters before it, and claims nothing of those after: `each` applies `a` below `n`, which `b` has bound where `p`'s type stands.
@@ -1234,11 +1132,5 @@ fn a_member_handed_on_in_a_parameters_type_descends_as_it_is_applied() {
         "#,
         b"0",
     )
-    .refused(&[("each(a, n)", "a(n + 1)")])
-    .by_elaborator_in("/a", |error| {
-        matches!(error, curios_elab::Error::PartialInErasedPosition { .. })
-    })
-    .by_certifier_in("/a", |error| {
-        matches!(error, curios_cert::Error::NotTotal { .. })
-    });
+    .loops("/a", &[("each(a, n)", "a(n + 1)")]);
 }

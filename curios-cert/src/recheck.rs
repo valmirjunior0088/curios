@@ -28,6 +28,8 @@ mod callback_tests;
 mod case_tests;
 #[cfg(test)]
 mod closed_computation_tests;
+#[cfg(any(test, feature = "test-support"))]
+mod concluded;
 #[cfg(test)]
 mod conversion_tests;
 #[cfg(test)]

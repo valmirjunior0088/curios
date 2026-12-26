@@ -38,9 +38,6 @@ fn witnesses(declared: &str, key: &str, rank: &str) -> String {
 
         let law(a: ${key}, b: ${key}) -> Eq()(Below/below(a, b), Rank/rank(a, b) == 0) => Eq/refl();
 
-        let Small(a: ${key}, b: ${key}) -> /std/Bool/True =>
-            match Below/below(a, b) | true => /std/Bool/True/qed() | false => /std/Bool/True/qed() end;
-
         /std/print("ok")
         "#,
         declared,
@@ -49,22 +46,16 @@ fn witnesses(declared: &str, key: &str, rank: &str) -> String {
     )
 }
 
-/// The witnesses over `key` are accepted with their law, and each of `loops`, an edit of `rank` with the law left out, is refused by both checkers where `Small` reaches it.
+/// The witnesses over `key` descend and prove their law, and with each of `loops`, an edit of `rank` with the law left out, `Rank`'s does not descend.
 fn read_off(declared: &str, key: &str, rank: &str, loops: &[(&str, &str)]) {
     let accepted = control(&witnesses(declared, key, rank), b"ok");
     let law = fill!(
         "let law(a: ${key}, b: ${key}) -> Eq()(Below/below(a, b), Rank/rank(a, b) == 0) => Eq/refl();",
         key,
     );
+    let at = format!("/witness~/Rank(/{key})");
     for edit in loops {
-        accepted
-            .refused(&[*edit, (law.as_str(), "")])
-            .by_elaborator_in("/Small", |error| {
-                matches!(error, curios_elab::Error::PartialInErasedPosition { .. })
-            })
-            .by_certifier_in("/Small", |error| {
-                matches!(error, curios_cert::Error::NotTotal { .. })
-            });
+        accepted.loops(&at, &[*edit, (law.as_str(), "")]);
     }
 }
 
@@ -80,7 +71,7 @@ fn a_witness_read_off_its_holder_proves_its_law_over_a_structure() {
     );
 }
 
-// A recursive type's witness proves its law where its method descends, by its own method and by the superclass's, which the recursion reaches through the slot that stores it. The refusals call either at the arguments themselves.
+// A recursive type's witness proves its law where its method descends, by its own method and by the superclass's, which the recursion reaches through the slot that stores it. The loops call either at the arguments themselves.
 #[test]
 fn a_witness_read_off_its_holder_proves_its_law_over_a_recursive_type() {
     let tree = "induct Tree: Type\n        | leaf(Nat)\n        | node(Tree, Tree)\n        end";
@@ -109,7 +100,7 @@ fn a_witness_read_off_its_holder_proves_its_law_over_a_recursive_type() {
     );
 }
 
-// A type nested through a container proves its law where the container's witness applies the type's below its argument, by the container's method and by the method of the witness it stores. The refusals hand either a list built around the arguments themselves.
+// A type nested through a container proves its law where the container's witness applies the type's below its argument, by the container's method and by the method of the witness it stores. The loops hand either a list built around the arguments themselves.
 #[test]
 fn a_witness_read_off_its_holder_proves_its_law_over_a_type_nested_in_a_container() {
     let rose = "induct Rose: Type\n        | rose(Nat, List(Rose))\n        end";
@@ -133,13 +124,13 @@ fn a_witness_read_off_its_holder_proves_its_law_over_a_type_nested_in_a_containe
     );
 }
 
-// A container's witness read off its holder proves its law under its premise, which what it stores hands on: the law is stated over the list itself, whose pair a point's witnesses are handed to. The refusal has the container's own method call itself at its arguments.
+// A container's witness read off its holder proves its law under its premise, which what it stores hands on: the law is stated over the list itself, whose pair a point's witnesses are handed to. The loop has the container's own method call itself at its arguments.
 #[test]
 fn a_containers_witness_read_off_its_holder_proves_its_law_under_its_premise() {
     let over_lists = witnesses("struct Point: Type { x: Nat }", "Point", "a.x + b.x")
         .replace("(a: Point, b: Point)", "(a: List(Point), b: List(Point))");
     control(&over_lists, b"ok")
-        .refused(&[
+        .loops("/witness~/Rank(List)", &[
             (
                 "rank(xs, ys) => ranked(xs, ys)",
                 "rank(xs, ys) => Rank/rank(xs, ys)",
@@ -148,11 +139,5 @@ fn a_containers_witness_read_off_its_holder_proves_its_law_under_its_premise() {
                 "let law(a: List(Point), b: List(Point)) -> Eq()(Below/below(a, b), Rank/rank(a, b) == 0) => Eq/refl();",
                 "",
             ),
-        ])
-        .by_elaborator_in("/Small", |error| {
-            matches!(error, curios_elab::Error::PartialInErasedPosition { .. })
-        })
-        .by_certifier_in("/Small", |error| {
-            matches!(error, curios_cert::Error::NotTotal { .. })
-        });
+        ]);
 }

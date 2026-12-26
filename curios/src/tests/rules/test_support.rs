@@ -4,7 +4,7 @@ use {
     crate::test_support::*,
     curios_cert::Refusal,
     curios_common::{Qualifier, Variants},
-    curios_core::{DEFAULT_BUDGET, Global, Polarity, WitnessKey},
+    curios_core::{DEFAULT_BUDGET, Global, Polarity, Totality, WitnessKey},
     curios_elab::{Folded, Reported},
     curios_module::{RootSource, SYNTAX},
     curios_pipeline::{EntryTail, Examined, Judging, Refused, test_support::*},
@@ -38,6 +38,24 @@ impl Control {
     /// The control with each of `edits` made in turn, put to both checkers as [`refused`] puts a program.
     pub fn refused(&self, edits: &[(&str, &str)]) -> Refusals {
         refused(&self.made(edits))
+    }
+
+    /// The recursion `at` descends in the control and does not with `edits` made, by the verdict each checker records of it, which the two find apart: `Total`, so whatever it reaches descends as well, and `Unfounded`.
+    ///
+    /// A recursion that does not descend is refused for nothing else, so a test of what the size order grades reads the verdict itself.
+    pub fn loops(&self, at: &str, edits: &[(&str, &str)]) -> &Self {
+        assert_eq!(
+            recorded(&self.source, at),
+            [Totality::Total; 2],
+            "`{at}` descends in the control, by the elaborator and by the certifier"
+        );
+        assert_eq!(
+            recorded(&self.made(edits), at),
+            [Totality::Unfounded; 2],
+            "`{at}` does not descend once edited, by the elaborator and by the certifier"
+        );
+
+        self
     }
 
     /// The control with each of `edits` made in turn, itself a control that runs and prints `prints`: a neighbour the rule admits as well.
@@ -142,6 +160,42 @@ fn examined(budget: u64, source: &str) -> Refusals {
             judged: true,
         },
     }
+}
+
+/// The verdict each checker records of the definition `at` of `source`: the elaborator's, then the certifier's.
+///
+/// The certifier records an item it refused as one whose recursion does not descend, whatever it refused it for, so a program it refuses for anything but such a recursion shows nothing and fails here. Two refusals are of one: a proof or a type that reaches it, and its answering a type of which no value was found, asked of a recursion the certifier's own walk found not to descend and of no other.
+fn recorded(source: &str, at: &str) -> [Totality; 2] {
+    let entrypoint = source.parse::<Entrypoint>().expect("the program parses");
+    let judging = Judging::default();
+    let Typechecked {
+        program,
+        totalities,
+        ..
+    } = typecheck_with_prelude(&judging, &entrypoint, &RootSource::none())
+        .expect("the elaborator builds the program");
+    let (refusals, certification) = concluded_with_prelude(&program, &judging);
+    if let Some(refusal) = refusals.iter().find(|refusal| {
+        !matches!(
+            refusal.error,
+            curios_cert::Error::NotTotal { .. } | curios_cert::Error::NoValue { .. }
+        )
+    }) {
+        panic!(
+            "the certifier refuses the program for another reason: {} in {}",
+            refusal.error.variant_name(),
+            place(refusal.name.as_ref())
+        );
+    }
+    let (name, elaborated) = totalities
+        .iter()
+        .find(|(name, _)| place(Some(name)) == at)
+        .unwrap_or_else(|| panic!("the program defines no `{at}`"));
+    let certified = certification
+        .totality(name)
+        .expect("the certifier records every definition it walks");
+
+    [*elaborated, certified]
 }
 
 /// Every family's polarity vector as its unit carries it, an `induct`'s and a `struct`'s, keyed by the family's name.

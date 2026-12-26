@@ -18,9 +18,11 @@ use {
         Refused, Unmade, elaborate_entry, enter_core_text, examine_entrypoint, globals,
         globals_after, lower_entry,
     },
-    curios_cert::{Alongside, Records, Refusal, certify_definitions, certify_program},
+    curios_cert::{
+        Alongside, Records, Refusal, certify_definitions, certify_program, test_support::concluded,
+    },
     curios_common::{Mount, Source, SyntaxRegistry},
-    curios_core::{Places, Program},
+    curios_core::{Certification, Global, Item, Places, Program, Totality},
     curios_elab::{Context, Established},
     curios_module::RootSource,
     curios_module::SYNTAX,
@@ -29,6 +31,7 @@ use {
     curios_surface::FormScope,
     curios_surface::Lowered,
     curios_unit::{Predecessors, Unit},
+    std::collections::BTreeMap,
 };
 
 /// [`compile_read`](crate::compile_read) over `earlier`, the unit a cabinet offers for the text's earlier spelling: the certifier is handed its module and record whole and adopts each verdict that still stands, the units in scope it was not compiled after being moved, as a recompile over a baseline is judged (`Over::certified`). No command reads Curios/Core over a baseline, so the soundness board's histories, which walk a unit's text step by step, compile it here.
@@ -96,6 +99,8 @@ pub struct Typechecked {
     pub program: Program,
     /// Type totality and proof totality as the elaborator decided them over the program, reported rather than raised. Empty when it carries none.
     pub obligations: Vec<Obligation>,
+    /// The verdict the elaborator recorded of each definition the program declares.
+    pub totalities: BTreeMap<Global, Totality>,
 }
 
 /// Lower and type-check `entrypoint` as a compilation does, stopping short of the certifier, with the erasure obligations reported rather than raised.
@@ -134,9 +139,18 @@ pub fn typecheck_entrypoint(
         &mut |_| {},
     )?;
 
+    let totalities = program
+        .definitions
+        .items
+        .iter()
+        .flat_map(Item::declared_names)
+        .filter_map(|name| Some((name, context.filed_totality(&name)?)))
+        .collect();
+
     Ok(Typechecked {
         program,
         obligations,
+        totalities,
     })
 }
 
@@ -213,6 +227,21 @@ pub fn examine_with_prelude(
             entrypoint,
             loader,
             tail,
+        )
+    })
+}
+
+/// [`recheck_with_prelude`] beside what the certifier concluded of each definition of `program`, refused or not ([`concluded`]).
+pub fn concluded_with_prelude(
+    program: &Program,
+    judging: &Judging,
+) -> (Vec<Refusal>, Certification) {
+    with_prelude(|prelude| {
+        concluded(
+            program,
+            judging.budget,
+            &globals(Predecessors::over(prelude)),
+            SYNTAX,
         )
     })
 }

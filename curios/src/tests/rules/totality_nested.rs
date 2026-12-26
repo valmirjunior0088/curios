@@ -1,15 +1,15 @@
 //! The size-change obligation through a witness handed on inside another's application: a family nested two witnesses deep, one nested through a witness that recurses, and a definition held at a field, by the parts it is called through and the arguments it is handed.
 //!
-//! The rule is the totality decision's, *A call in a callback is graded where its callee applies it* (`documentation/design/soundness/totality-of-the-erased-program.md`). The witnesses are `Spell`'s, a concept with one method and no law, so a refusal is derived by editing the method alone.
+//! The rule is the totality decision's, *A call in a callback is graded where its callee applies it* (`documentation/design/soundness/totality-of-the-erased-program.md`). The witnesses are `Spell`'s, a concept with one method and no law, so a loop is derived by editing the method alone.
 
 use {super::test_support::*, curios_common::fill};
 
-// A witness handed on inside another witness's application is graded where each applies what it is handed: `List`'s witness applies its element witness's method to elements below its list, and that element witness, `List`'s again, applies the document's own to elements below those, so the method's call on a list of lists of children descends, and a proof reaching the document's spelling is formed. The refusal hands a list built around the argument itself.
+// A witness handed on inside another witness's application is graded where each applies what it is handed: `List`'s witness applies its element witness's method to elements below its list, and that element witness, `List`'s again, applies the document's own to elements below those, so the method's call on a list of lists of children descends. The loop hands a list built around the argument itself.
 #[test]
 fn a_witness_handed_on_inside_another_descends_where_each_applies_what_it_is_handed() {
     control(
         r#"
-        use /std/{Nat, Bool, Str, List, Spell}
+        use /std/{Nat, List, Spell}
 
         induct Doc: Type
         | num(Nat)
@@ -20,31 +20,22 @@ fn a_witness_handed_on_inside_another_descends_where_each_applies_what_it_is_han
             spell(a) => match a | num(n) => Spell/spell(n) | nest(cs) => Spell/spell(cs) end,
         }
 
-        let Spelled(a: Doc) -> /std/Bool/True =>
-            match Str/length(Spell/spell(a)) == 0
-            | true => /std/Bool/True/qed()
-            | false => /std/Bool/True/qed()
-            end;
-
         /std/print("ok")
         "#,
         b"ok",
     )
-    .refused(&[("Spell/spell(cs)", "Spell/spell([[a]])")])
-    .by_elaborator_in("/Spelled", |error| {
-        matches!(error, curios_elab::Error::PartialInErasedPosition { .. })
-    })
-    .by_certifier_in("/Spelled", |error| {
-        matches!(error, curios_cert::Error::NotTotal { .. })
-    });
+    .loops(
+        "/witness~/std/Spell/Spell(/Doc)",
+        &[("Spell/spell(cs)", "Spell/spell([[a]])")],
+    );
 }
 
-// The witnesses between need not be one container's: a pair's witness applies each component's method to a field below the pair, and an option's to the payload below the option, so a document's children held as a list of labelled options descend through all three. The refusal hands a list built around the argument itself.
+// The witnesses between need not be one container's: a pair's witness applies each component's method to a field below the pair, and an option's to the payload below the option, so a document's children held as a list of labelled options descend through all three. The loop hands a list built around the argument itself.
 #[test]
 fn a_witness_handed_on_through_a_pair_and_an_option_descends() {
     control(
         r#"
-        use /std/{Nat, Bool, Str, List, Option, Spell}
+        use /std/{Nat, List, Option, Spell}
 
         induct Doc: Type
         | num(Nat)
@@ -55,31 +46,22 @@ fn a_witness_handed_on_through_a_pair_and_an_option_descends() {
             spell(a) => match a | num(n) => Spell/spell(n) | nest(cs) => Spell/spell(cs) end,
         }
 
-        let Spelled(a: Doc) -> /std/Bool/True =>
-            match Str/length(Spell/spell(a)) == 0
-            | true => /std/Bool/True/qed()
-            | false => /std/Bool/True/qed()
-            end;
-
         /std/print("ok")
         "#,
         b"ok",
     )
-    .refused(&[("Spell/spell(cs)", "Spell/spell([(0, Option/some(a))])")])
-    .by_elaborator_in("/Spelled", |error| {
-        matches!(error, curios_elab::Error::PartialInErasedPosition { .. })
-    })
-    .by_certifier_in("/Spelled", |error| {
-        matches!(error, curios_cert::Error::NotTotal { .. })
-    });
+    .loops(
+        "/witness~/std/Spell/Spell(/Doc)",
+        &[("Spell/spell(cs)", "Spell/spell([(0, Option/some(a))])")],
+    );
 }
 
-// A witness that hands itself, applied to its own parameters, to a container's publishes how it applies them: `Rose`'s derived witness applies its element's method to the label below its argument, and to the labels below the children it hands `List`'s witness itself for, so a document whose children are a rose of documents descends through it. The refusal hands a rose built around the argument itself.
+// A witness that hands itself, applied to its own parameters, to a container's publishes how it applies them: `Rose`'s derived witness applies its element's method to the label below its argument, and to the labels below the children it hands `List`'s witness itself for, so a document whose children are a rose of documents descends through it. The loop hands a rose built around the argument itself.
 #[test]
 fn a_witness_that_hands_itself_on_publishes_how_it_applies_its_own_premise() {
     control(
         r#"
-        use /std/{Nat, Bool, Str, List, Spell}
+        use /std/{Nat, List, Spell}
 
         induct Rose(A: Type): Type
         | rose(A, List(Rose(A)))
@@ -98,31 +80,22 @@ fn a_witness_that_hands_itself_on_publishes_how_it_applies_its_own_premise() {
             spell(a) => match a | num(n) => Spell/spell(n) | nest(c) => Spell/spell(c) end,
         }
 
-        let Spelled(a: Doc) -> /std/Bool/True =>
-            match Str/length(Spell/spell(a)) == 0
-            | true => /std/Bool/True/qed()
-            | false => /std/Bool/True/qed()
-            end;
-
         /std/print("ok")
         "#,
         b"ok",
     )
-    .refused(&[("Spell/spell(c)", "Spell/spell(Rose/rose(a, []))")])
-    .by_elaborator_in("/Spelled", |error| {
-        matches!(error, curios_elab::Error::PartialInErasedPosition { .. })
-    })
-    .by_certifier_in("/Spelled", |error| {
-        matches!(error, curios_cert::Error::NotTotal { .. })
-    });
+    .loops(
+        "/witness~/std/Spell/Spell(/Doc)",
+        &[("Spell/spell(c)", "Spell/spell(Rose/rose(a, []))")],
+    );
 }
 
-// What the witness between applies is read off its own summary and never assumed: `Held`'s witness spells the item it holds, below its argument, so a document's children held so descend through `List`'s witness and it. The refusal has it spell what the function it holds answers, a value it did not take from its argument, so the document's method is applied to what nothing places below the document.
+// What the witness between applies is read off its own summary and never assumed: `Held`'s witness spells the item it holds, below its argument, so a document's children held so descend through `List`'s witness and it. The loop has it spell what the function it holds answers, a value it did not take from its argument, so the document's method is applied to what nothing places below the document.
 #[test]
 fn a_witness_between_that_applies_its_premise_to_what_it_built_does_not_descend() {
     control(
         r#"
-        use /std/{Nat, Bool, Str, List, Spell}
+        use /std/{Nat, List, Spell}
 
         struct Held(A: Type): Type {
             item: A,
@@ -142,31 +115,22 @@ fn a_witness_between_that_applies_its_premise_to_what_it_built_does_not_descend(
             spell(a) => match a | num(n) => Spell/spell(n) | nest(cs) => Spell/spell(cs) end,
         }
 
-        let Spelled(a: Doc) -> /std/Bool/True =>
-            match Str/length(Spell/spell(a)) == 0
-            | true => /std/Bool/True/qed()
-            | false => /std/Bool/True/qed()
-            end;
-
         /std/print("ok")
         "#,
         b"ok",
     )
-    .refused(&[("Spell/spell(a.item)", "Spell/spell(a.make(()))")])
-    .by_elaborator_in("/Spelled", |error| {
-        matches!(error, curios_elab::Error::PartialInErasedPosition { .. })
-    })
-    .by_certifier_in("/Spelled", |error| {
-        matches!(error, curios_cert::Error::NotTotal { .. })
-    });
+    .loops(
+        "/witness~/std/Spell/Spell(/Doc)",
+        &[("Spell/spell(a.item)", "Spell/spell(a.make(()))")],
+    );
 }
 
-// What a record applied where it was answered is counted where the record is handed on too: `d`'s field lambda applies `f` below its own argument, and `call`, handed the record, applies that field at its own, so `g`, which hands `call` the record `d` answers of it, descends. The refusal has `d`'s plain field hold `f(100)`: read by what the field lambda applies alone, `g` would be known to terminate while answering the record calls `g(100)`.
+// What a record applied where it was answered is counted where the record is handed on too: `d`'s field lambda applies `f` below its own argument, and `call`, handed the record, applies that field at its own, so `g`, which hands `call` the record `d` answers of it, descends. The loop has `d`'s plain field hold `f(100)`: read by what the field lambda applies alone, `g` would be known to terminate while answering the record calls `g(100)`.
 #[test]
 fn a_record_handed_on_states_what_it_applied_where_it_was_answered() {
     control(
         r#"
-        use /std/{Nat, Bool}
+        use /std/{Nat}
 
         struct Handlers: Type {
             y: Nat,
@@ -180,20 +144,11 @@ fn a_record_handed_on_states_what_it_applied_where_it_was_answered() {
 
         let g(t: Nat) -> Nat => call(d(g), t);
 
-        let Small(t: Nat) -> /std/Bool/True =>
-            match g(t) == 0 | true => /std/Bool/True/qed() | false => /std/Bool/True/qed() end;
-
         /std/print("ok")
         "#,
         b"ok",
     )
-    .refused(&[("y = 0,", "y = f(100),")])
-    .by_elaborator_in("/Small", |error| {
-        matches!(error, curios_elab::Error::PartialInErasedPosition { .. })
-    })
-    .by_certifier_in("/Small", |error| {
-        matches!(error, curios_cert::Error::NotTotal { .. })
-    });
+    .loops("/g", &[("y = 0,", "y = f(100),")]);
 }
 
 // A law that leaves its answers to inference holds the comparison it is over by its name, at the instance it stands at: `seq` is generalized over its element's level, and `seq_law` hands `step` the comparisons of the tails with nothing written, so the proof names `seq` where a copy of its group would be a recursion no summary is filed of. The list's witness then publishes how its law applies its premise's, and a document nested through it has a lawful witness.
@@ -272,7 +227,7 @@ fn a_family_nested_through_a_law_that_infers_its_answers_descends() {
     );
 }
 
-// A law that takes its container's law apart descends as one that answers it: `Doc`'s law matches on `List`'s at its children, and the arm's solution, `List`'s comparison handed `Doc`'s witness, is what inversion concluded and no call the arm makes, so the call through `List`'s law is graded where `List`'s witness applies its premise, below the children, by both checkers. The refusal hands `List`'s law lists built around the arguments themselves.
+// A law that takes its container's law apart descends as one that answers it: `Doc`'s law matches on `List`'s at its children, and the arm's solution, `List`'s comparison handed `Doc`'s witness, is what inversion concluded and no call the arm makes, so the call through `List`'s law is graded where `List`'s witness applies its premise, below the children, by both checkers. The loop hands `List`'s law lists built around the arguments themselves.
 #[test]
 fn a_law_taking_its_containers_law_apart_descends() {
     control(
@@ -324,21 +279,15 @@ fn a_law_taking_its_containers_law_apart_descends() {
         "#,
         b"ok",
     )
-    .refused(&[("Order/law(xs, ys) | refl()", "Order/law([a], [b]) | refl()")])
-    .by_elaborator_in("/witness~/Order(/Doc)", |error| {
-        matches!(error, curios_elab::Error::PartialInErasedPosition { .. })
-    })
-    .by_certifier_in("/witness~/Order(/Doc)", |error| {
-        matches!(error, curios_cert::Error::NotTotal { .. })
-    });
+    .loops("/witness~/Order(/Doc)", &[("Order/law(xs, ys) | refl()", "Order/law([a], [b]) | refl()")]);
 }
 
-// A witness that recurses through its own method hands its premise on at its own place: `Chain`'s spells its tail by the method it is defining, a call that fills the witness's leading lambdas with its own parameters and then projects the method, so the premise is the callee's parameter there as it is in a call that projects nothing. The witness publishes how it applies its premise, below its argument, and a document whose children are a chain of documents descends through it. The refusal hands a chain built around the argument itself.
+// A witness that recurses through its own method hands its premise on at its own place: `Chain`'s spells its tail by the method it is defining, a call that fills the witness's leading lambdas with its own parameters and then projects the method, so the premise is the callee's parameter there as it is in a call that projects nothing. The witness publishes how it applies its premise, below its argument, and a document whose children are a chain of documents descends through it. The loop hands a chain built around the argument itself.
 #[test]
 fn a_witness_that_recurses_through_its_own_method_publishes_how_it_applies_its_premise() {
     control(
         r#"
-        use /std/{Nat, Bool, Str, Spell}
+        use /std/{Nat, Str, Spell}
 
         induct Chain(A: Type): Type
         | end_()
@@ -362,23 +311,14 @@ fn a_witness_that_recurses_through_its_own_method_publishes_how_it_applies_its_p
             spell(a) => match a | num(n) => Spell/spell(n) | nest(c) => Spell/spell(c) end,
         }
 
-        let Spelled(a: Doc) -> /std/Bool/True =>
-            match Str/length(Spell/spell(a)) == 0
-            | true => /std/Bool/True/qed()
-            | false => /std/Bool/True/qed()
-            end;
-
         /std/print("ok")
         "#,
         b"ok",
     )
-    .refused(&[("Spell/spell(c)", "Spell/spell(Chain/link(a, Chain/end_()))")])
-    .by_elaborator_in("/Spelled", |error| {
-        matches!(error, curios_elab::Error::PartialInErasedPosition { .. })
-    })
-    .by_certifier_in("/Spelled", |error| {
-        matches!(error, curios_cert::Error::NotTotal { .. })
-    });
+    .loops(
+        "/witness~/std/Spell/Spell(/Doc)",
+        &[("Spell/spell(c)", "Spell/spell(Chain/link(a, Chain/end_()))")],
+    );
 }
 
 // A family nested through a recursive family has a lawful witness: `Chain`'s derived `Eql` recurses through its own method and its own laws, and a forest of chains of forests derives its own through it.
@@ -420,12 +360,12 @@ fn a_family_nested_through_a_recursive_family_derives_a_lawful_witness() {
     );
 }
 
-// A premise handed on at another place is no parameter of the callee's there, and the witness publishes nothing of it: `Alt`'s witness spells both its fields and its tail, the tail at its two parameters as the tail's type orders them, so where that type swaps them each premise is handed where the other stands, and a document nested through it is refused, where the same family with its parameters in order descends.
+// A premise handed on at another place is no parameter of the callee's there, and the witness publishes nothing of it: `Alt`'s witness spells both its fields and its tail, the tail at its two parameters as the tail's type orders them, so where that type swaps them each premise is handed where the other stands, and a document nested through it does not descend, where the same family with its parameters in order descends.
 #[test]
 fn a_witness_that_hands_its_premise_on_at_another_place_publishes_nothing_of_it() {
     control(
         r#"
-        use /std/{Nat, Bool, Str, Spell}
+        use /std/{Nat, Str, Spell}
 
         induct Alt(A: Type, B: Type): Type
         | stop()
@@ -450,31 +390,22 @@ fn a_witness_that_hands_its_premise_on_at_another_place_publishes_nothing_of_it(
             spell(a) => match a | num(n) => Spell/spell(n) | nest(c) => Spell/spell(c) end,
         }
 
-        let Spelled(a: Doc) -> /std/Bool/True =>
-            match Str/length(Spell/spell(a)) == 0
-            | true => /std/Bool/True/qed()
-            | false => /std/Bool/True/qed()
-            end;
-
         /std/print("ok")
         "#,
         b"ok",
     )
-    .refused(&[("| go(A, B, Alt(A, B))", "| go(A, B, Alt(B, A))")])
-    .by_elaborator_in("/Spelled", |error| {
-        matches!(error, curios_elab::Error::PartialInErasedPosition { .. })
-    })
-    .by_certifier_in("/Spelled", |error| {
-        matches!(error, curios_cert::Error::NotTotal { .. })
-    });
+    .loops(
+        "/witness~/std/Spell/Spell(/Doc)",
+        &[("| go(A, B, Alt(A, B))", "| go(A, B, Alt(B, A))")],
+    );
 }
 
-// A field of a parameter handed on is applied where its callee applies what it is handed: `all` applies its handler's `step` to each element below its list, so `through`, which hands it `o`'s field `inner`, applies `o`'s field `[0, 0]` there, and `w`, whose `step` recurses through `through` on a document's children, descends. The refusal hands `through` a list built around the argument itself.
+// A field of a parameter handed on is applied where its callee applies what it is handed: `all` applies its handler's `step` to each element below its list, so `through`, which hands it `o`'s field `inner`, applies `o`'s field `[0, 0]` there, and `w`, whose `step` recurses through `through` on a document's children, descends. The loop hands `through` a list built around the argument itself.
 #[test]
 fn a_field_of_a_parameter_handed_on_is_applied_where_its_callee_applies_it() {
     control(
         r#"
-        use /std/{Nat, List}
+        use /std/{List}
         use /std/Bool/{True}
 
         struct Inner(A: Type): Type { step: (A) -> True }
@@ -497,16 +428,10 @@ fn a_field_of_a_parameter_handed_on_is_applied_where_its_callee_applies_it() {
         "#,
         b"ok",
     )
-    .refused(&[("through(w, s)", "through(w, [d])")])
-    .by_elaborator_in("/w", |error| {
-        matches!(error, curios_elab::Error::PartialInErasedPosition { .. })
-    })
-    .by_certifier_in("/w", |error| {
-        matches!(error, curios_cert::Error::NotTotal { .. })
-    });
+    .loops("/w", &[("through(w, s)", "through(w, [d])")]);
 }
 
-// A container's witness of a concept with a superclass publishes how it applies its premise: `List`'s witness of `Order` fills its superclass with `List`'s `Eql` witness applied to the `Eql` inside its premise, a record no field of `List`'s witness reads, which escapes, so the premise's superclass is applied as each part of `List`'s `Eql` witness applies what it is handed, and every other use of the premise is a method's. `Doc`'s law, recursing through `List`'s, then descends. The refusal also hands `List`'s law lists built around the arguments themselves.
+// A container's witness of a concept with a superclass publishes how it applies its premise: `List`'s witness of `Order` fills its superclass with `List`'s `Eql` witness applied to the `Eql` inside its premise, a record no field of `List`'s witness reads, which escapes, so the premise's superclass is applied as each part of `List`'s `Eql` witness applies what it is handed, and every other use of the premise is a method's. `Doc`'s law, recursing through `List`'s, then descends. The loop also hands `List`'s law lists built around the arguments themselves.
 #[test]
 fn a_witness_whose_superclass_is_built_from_its_premise_publishes_how_it_applies_it() {
     control(
@@ -562,19 +487,13 @@ fn a_witness_whose_superclass_is_built_from_its_premise_publishes_how_it_applies
         "#,
         b"ok",
     )
-    .refused(&[(
+    .loops("/witness~/Order(/Doc)", &[(
         "| arr(ys) => Order/law(xs, ys) end",
         "| arr(ys) => let _ = Order/law([a], [b]); Order/law(xs, ys) end",
-    )])
-    .by_elaborator_in("/witness~/Order(/Doc)", |error| {
-        matches!(error, curios_elab::Error::PartialInErasedPosition { .. })
-    })
-    .by_certifier_in("/witness~/Order(/Doc)", |error| {
-        matches!(error, curios_cert::Error::NotTotal { .. })
-    });
+    )]);
 }
 
-// A call through a field that holds an applied definition is a call of that definition's part: a pair's witness of `Order` fills its superclass with the pair's `Eql` witness applied to the `Eql` inside each premise, a record its own `ord` and `law` never read, so the superclass's parts are the pair's witness's own, and `List`'s witness, applying its premise's superclass through the slot that holds it, reaches them. A document whose children are a list of labelled documents then has a lawful witness with no `Eql` premise written beside an `Order` one. The refusal also hands `List`'s law lists built around the arguments themselves.
+// A call through a field that holds an applied definition is a call of that definition's part: a pair's witness of `Order` fills its superclass with the pair's `Eql` witness applied to the `Eql` inside each premise, a record its own `ord` and `law` never read, so the superclass's parts are the pair's witness's own, and `List`'s witness, applying its premise's superclass through the slot that holds it, reaches them. A document whose children are a list of labelled documents then has a lawful witness with no `Eql` premise written beside an `Order` one. The loop also hands `List`'s law lists built around the arguments themselves.
 #[test]
 fn a_definition_held_at_a_field_is_called_through_its_parts() {
     control(
@@ -640,24 +559,18 @@ fn a_definition_held_at_a_field_is_called_through_its_parts() {
         "#,
         b"ok",
     )
-    .refused(&[(
+    .loops("/witness~/Order(/D)", &[(
         "| obj(ys) => Order/law(xs, ys) end",
         "| obj(ys) => let _ = Order/law([(\"\", a)], [(\"\", b)]); Order/law(xs, ys) end",
-    )])
-    .by_elaborator_in("/witness~/Order(/D)", |error| {
-        matches!(error, curios_elab::Error::PartialInErasedPosition { .. })
-    })
-    .by_certifier_in("/witness~/Order(/D)", |error| {
-        matches!(error, curios_cert::Error::NotTotal { .. })
-    });
+    )]);
 }
 
-// A record recursing through a slot that holds an applied definition descends where that definition's part applies what it is handed below: `lift`'s record holds `each(o.inner)` at `inner`, whose `step` applies the handler it is handed to each element of its list, so `lift(w).inner.step(s)` applies `w`'s own `step` to the elements of `s`, below `d`. The leading lambdas answer the slot owing what `each`'s own apply as they answer, nothing, and the slot's parts are `lift`'s. The refusal hands it a list built around the argument itself.
+// A record recursing through a slot that holds an applied definition descends where that definition's part applies what it is handed below: `lift`'s record holds `each(o.inner)` at `inner`, whose `step` applies the handler it is handed to each element of its list, so `lift(w).inner.step(s)` applies `w`'s own `step` to the elements of `s`, below `d`. The leading lambdas answer the slot owing what `each`'s own apply as they answer, nothing, and the slot's parts are `lift`'s. The loop hands it a list built around the argument itself.
 #[test]
 fn a_record_recursing_through_a_slot_that_holds_an_applied_definition_descends() {
     control(
         r#"
-        use /std/{Nat, List}
+        use /std/{List}
         use /std/Bool/{True}
 
         struct Inner(A: Type): Type { step: (A) -> True }
@@ -686,21 +599,15 @@ fn a_record_recursing_through_a_slot_that_holds_an_applied_definition_descends()
         "#,
         b"ok",
     )
-    .refused(&[("lift(w).inner.step(s)", "lift(w).inner.step([d])")])
-    .by_elaborator_in("/w", |error| {
-        matches!(error, curios_elab::Error::PartialInErasedPosition { .. })
-    })
-    .by_certifier_in("/w", |error| {
-        matches!(error, curios_cert::Error::NotTotal { .. })
-    });
+    .loops("/w", &[("lift(w).inner.step(s)", "lift(w).inner.step([d])")]);
 }
 
-// A definition held at a slot and called in the field lambda beside it is graded by each call: `lift` holds `same(o.inner)` at `inner` and applies it again in `go`, each applying the handler at what it is handed, so `w`'s recursion through `lift(w).go(x)` on a child descends. The refusal hands `go` the argument itself.
+// A definition held at a slot and called in the field lambda beside it is graded by each call: `lift` holds `same(o.inner)` at `inner` and applies it again in `go`, each applying the handler at what it is handed, so `w`'s recursion through `lift(w).go(x)` on a child descends. The loop hands `go` the argument itself.
 #[test]
 fn a_definition_held_at_a_slot_and_called_beside_it_is_graded_by_each_call() {
     control(
         r#"
-        use /std/{Nat, List}
+        use /std/{List}
         use /std/Bool/{True}
 
         struct Inner(A: Type): Type { step: (A) -> True }
@@ -729,16 +636,10 @@ fn a_definition_held_at_a_slot_and_called_beside_it_is_graded_by_each_call() {
         "#,
         b"ok",
     )
-    .refused(&[("lift(w).go(x)", "lift(w).go(d)")])
-    .by_elaborator_in("/w", |error| {
-        matches!(error, curios_elab::Error::PartialInErasedPosition { .. })
-    })
-    .by_certifier_in("/w", |error| {
-        matches!(error, curios_cert::Error::NotTotal { .. })
-    });
+    .loops("/w", &[("lift(w).go(x)", "lift(w).go(d)")]);
 }
 
-// A member handed to a definition held at a field of its own record is a call of each of its parts: `hold`'s field lambda applies what it is handed where it runs, which no part of `m` grades, so the argument is read as it stands where `m`'s record is answered. The field lambda is a proof, and hands the record it applies for to `kept`. Handed `leaf`, no member, `m` calls nothing; each refusal hands it `m` itself, named bare or in a lambda calling it, so `m` does not descend and the proof reaching it is refused.
+// A member handed to a definition held at a field of its own record is a call of each of its parts: `hold`'s field lambda applies what it is handed where it runs, which no part of `m` grades, so the argument is read as it stands where `m`'s record is answered. The field lambda is a proof, and hands the record it applies for to `kept`. Handed `leaf`, no member, `m` calls nothing; each loop hands it `m` itself, named bare or in a lambda calling it, so `m` does not descend.
 #[test]
 fn a_member_handed_to_a_definition_held_at_its_field_is_a_call_of_each_of_its_parts() {
     let control = control(
@@ -764,18 +665,11 @@ fn a_member_handed_to_a_definition_held_at_its_field_is_a_call_of_each_of_its_pa
         b"ok",
     );
     for handed in ["hold(m)", "hold((j) => m(j))"] {
-        control
-            .refused(&[("hold(leaf)", handed)])
-            .by_elaborator_in("entry", |error| {
-                matches!(error, curios_elab::Error::PartialInErasedPosition { .. })
-            })
-            .by_certifier_in("entry", |error| {
-                matches!(error, curios_cert::Error::NotTotal { .. })
-            });
+        control.loops("/m", &[("hold(leaf)", handed)]);
     }
 }
 
-// A lambda handed to a definition held at a field is walked as it stands where the record is answered: `hold`'s field lambda applies it, so the callback `f` that `m`'s lambda applies is applied wherever `m(k, c).a.step(k)` runs, at an argument nothing is known of, and `spin`'s callback calls `spin` there. Calling it at `p`, below `k`, `spin` descends; the refusal calls it at the callback's own binder, which is below nothing.
+// A lambda handed to a definition held at a field is walked as it stands where the record is answered: `hold`'s field lambda applies it, so the callback `f` that `m`'s lambda applies is applied wherever `m(k, c).a.step(k)` runs, at an argument nothing is known of, and `spin`'s callback calls `spin` there. Calling it at `p`, below `k`, `spin` descends; the loop calls it at the callback's own binder, which is below nothing.
 #[test]
 fn a_lambda_handed_to_a_definition_held_at_a_field_is_walked_as_it_stands() {
     control(
@@ -798,16 +692,10 @@ fn a_lambda_handed_to_a_definition_held_at_a_field_is_walked_as_it_stands() {
         "#,
         b"ok",
     )
-    .refused(&[("(x) => spin(p)", "(x) => spin(x)")])
-    .by_elaborator_in("/spin", |error| {
-        matches!(error, curios_elab::Error::PartialInErasedPosition { .. })
-    })
-    .by_certifier_in("/spin", |error| {
-        matches!(error, curios_cert::Error::NotTotal { .. })
-    });
+    .loops("/spin", &[("(x) => spin(p)", "(x) => spin(x)")]);
 }
 
-// A definition held at a field is one held in its member's own record: a record a field lambda answers is its own call's, and a definition applied at one of its fields is called there, its summary grading what it is handed. `w`'s field `make` answers a record holding `hold` applied to a lambda, which `hold`'s field lambda applies below `k`, so the lambda's call of `make` descends, the record a struct or a tuple. The refusal has `hold` apply it at `k` itself.
+// A definition held at a field is one held in its member's own record: a record a field lambda answers is its own call's, and a definition applied at one of its fields is called there, its summary grading what it is handed. `w`'s field `make` answers a record holding `hold` applied to a lambda, which `hold`'s field lambda applies below `k`, so the lambda's call of `make` descends, the record a struct or a tuple. The loop has `hold` apply it at `k` itself.
 #[test]
 fn a_definition_applied_in_a_record_a_field_lambda_answers_is_graded_by_its_summary() {
     for (answered, made, reached) in [
@@ -846,35 +734,21 @@ fn a_definition_applied_in_a_record_a_field_lambda_answers_is_graded_by_its_summ
             ),
             b"ok",
         )
-        .refused(&[("g(p)", "g(k)")])
-        .by_elaborator_in("/w", |error| {
-            matches!(error, curios_elab::Error::PartialInErasedPosition { .. })
-        })
-        .by_certifier_in("/w", |error| {
-            matches!(error, curios_cert::Error::NotTotal { .. })
-        });
+        .loops("/w", &[("g(p)", "g(k)")]);
     }
 }
-
-/// What every program below shares: a proof that reaches `loops`, so `loops` has to be total, and the lemma pieces a proof of `False` is made of where it is taken for total while being its own negation.
-const READS_LOOPS: &str = "
-        let Proved(c: Bool) -> True =>
-            match loops(c) | true => True/qed() | false => True/qed() end;
-
-        print(\"ok\")";
 
 // An argument of an application that is handed on is handed what both routes state, and nothing where either states nothing. `make` calls `f` through `keep`, a use its summary states nothing of, and `read` reads a field of `make`'s record and applies nothing: the lambda still runs where `make` is called, so a recursion in it is a call `loops` makes, at an argument that does not descend. The same holds of `loops` handed bare. The ticket is `xboard/tickets/totality/2026_12_01_an_argument_of_an_application_handed_to_a_definition_that_applies_nothing_of_it_is_read_as_applied_nowhere_where_the_applications_own_callee_uses_it_otherwise`.
 #[test]
 fn an_argument_its_own_call_states_nothing_of_is_walked_as_any_term() {
-    let program = format!(
-        "use /std/{{Nat, Bool, print}}
-        use /std/Bool/{{True, xor}}
+    let program = "use /std/{Nat, Bool, print}
+        use /std/Bool/{True, xor}
 
-        struct Held: Type {{ value: Bool }}
+        struct Held: Type { value: Bool }
 
         let keep(g: (Nat) -> Bool) -> (Nat) -> Bool => g;
 
-        let make(_: Nat, f: (Nat) -> Bool, k: Nat) -> Held => Held {{ value = keep(f)(k) }};
+        let make(_: Nat, f: (Nat) -> Bool, k: Nat) -> Held => Held { value = keep(f)(k) };
 
         let read(e: Held) -> Bool => e.value;
 
@@ -885,32 +759,25 @@ fn an_argument_its_own_call_states_nothing_of_is_walked_as_any_term() {
             | false => true
             | true => xor(read(make(0, (_) => c, 0)), true)
             end;
-        {READS_LOOPS}"
-    );
-    let held = control(&program, b"ok");
-    let partial = |refusals: Refusals| {
-        refusals
-            .by_elaborator_in("/Proved", |error| {
-                matches!(error, curios_elab::Error::PartialInErasedPosition { .. })
-            })
-            .by_certifier_in("/Proved", |error| {
-                matches!(error, curios_cert::Error::NotTotal { .. })
-            });
-    };
+
+        print(\"ok\")";
+    let held = control(program, b"ok");
 
     // A recursion inside the lambda.
-    partial(held.refused(&[("(_) => c, 0", "(_) => loops(c), 0")]));
+    held.loops("/loops", &[("(_) => c, 0", "(_) => loops(c), 0")]);
     // The member itself, bare, in the lambda's place.
-    partial(held.refused(&[
+    held.loops("/loops", &[
         ("let loops(c: Bool) -> Bool", "let loops(n: Nat) -> Bool"),
         ("match c\n            | false => true\n            | true => xor(read(make(0, (_) => c, 0)), true)", "match n\n            | 0 => true\n            | _ + 1 => xor(read(make(0, loops, n)), true)"),
-        ("let Proved(c: Bool)", "let Proved(c: Nat)"),
-    ]));
+    ]);
     // Where `make`'s summary does state its use of `f`, the recursion was always counted.
-    partial(held.refused(&[
-        ("keep(f)(k)", "f(k)"),
-        ("(_) => c, 0", "(_) => loops(c), 0"),
-    ]));
+    held.loops(
+        "/loops",
+        &[
+            ("keep(f)(k)", "f(k)"),
+            ("(_) => c, 0", "(_) => loops(c), 0"),
+        ],
+    );
 }
 
 // The same where the definition the application is handed to does apply a field of it, one that uses the argument nowhere, and the application's own callee states nothing of the argument because its leading lambdas apply it at more argument lists than a summary keeps: sixty-five, where at sixty-four the summary states them and the recursion is counted by it.
@@ -951,19 +818,16 @@ fn an_argument_its_own_call_applies_past_the_bound_is_walked_as_any_term() {
             | false => true
             | true => xor(drive(run((_, _, _, _) => c, 0, 0, 0)), true)
             end;
-        {READS_LOOPS}",
+
+        print(\"ok\")",
             applied(count)
         )
     };
 
     for count in [64, 65] {
-        control(&program(count), b"ok")
-            .refused(&[("(_, _, _, _) => c", "(_, _, _, _) => loops(c)")])
-            .by_elaborator_in("/Proved", |error| {
-                matches!(error, curios_elab::Error::PartialInErasedPosition { .. })
-            })
-            .by_certifier_in("/Proved", |error| {
-                matches!(error, curios_cert::Error::NotTotal { .. })
-            });
+        control(&program(count), b"ok").loops(
+            "/loops",
+            &[("(_, _, _, _) => c", "(_, _, _, _) => loops(c)")],
+        );
     }
 }

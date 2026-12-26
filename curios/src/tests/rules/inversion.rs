@@ -748,7 +748,7 @@ fn a_field_equation_is_read_in_its_own_arm_alone() {
 
 // A recursion whose descent only a field equation shows is not graded as descending: the size order reads what reduction took apart and nothing an inversion concluded, so `p.x`, which the arm's match equates with `j`, is no value below `n`. The control's call names `j` itself. `curios-cert`'s `calls::tests::graded::a_field_read_an_inversion_equated_is_no_descent` holds the certifier's graded reading to the same.
 #[test]
-fn a_recursion_only_a_field_equation_shows_descending_is_refused() {
+fn a_recursion_only_a_field_equation_shows_descending_does_not_descend() {
     control(
         r#"
         use /std/{Nat, Eq}
@@ -768,10 +768,7 @@ fn a_recursion_only_a_field_equation_shows_descending_is_refused() {
         "#,
         b"ok",
     )
-    .refused(&[("g(j, p, e)", "g(p.x, p, e)")])
-    .by_elaborator_in("/g", |error| {
-        matches!(error, Error::PartialInErasedPosition { .. })
-    });
+    .loops("/g", &[("g(j, p, e)", "g(p.x, p, e)")]);
 }
 
 // A variable is solved only where its equation is homogeneous, its type naming no equation that still stands, the precondition Agda's solution rule states. Over the indices `{A: Type, a: A}`, `bump`'s `({Nat, Nat}, (m, n)) ~ ({Bool, Bool}, (true, false))` leaves its first component standing, so its second is between values of two types, and `m` is no `true`: solved, the elaborator read `m` at `Nat` and took `m + n`, and the certifier, which types the solution, refused it. `zero`'s first component is one term on both sides, so `m := 0`. The refusal makes `zero`'s case another type, which leaves its `m` unsolved as `bump`'s is.

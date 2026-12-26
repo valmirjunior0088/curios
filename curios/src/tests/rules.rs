@@ -6,6 +6,8 @@
 //!
 //! Each refusal is derived from its control ([`test_support::Control::refused`]) and is a pattern over the checker's error, by its variant and where it stands, as [the soundness board](../../../documentation/design/soundness/the-soundness-board.md) places a held attack: a rule test that accepts any error, or any error whose message holds a fragment, is worse than none, since an invalid fixture passes it while the rule it names goes unchecked, as a probe refused with `unbound variable` passes having never reached the check at all.
 //!
+//! What the size order grades is stated by the verdict it gives ([`test_support::Control::loops`]): the recursion descends in the control and does not once edited, as each checker records it.
+//!
 //! A program a rule admits is a test of its own only where it states a claim of its own: a control broader than one refusal's, or the twin of a certifier test under its name. One that controls a single refusal is that refusal's control.
 
 mod arm;
