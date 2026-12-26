@@ -67,7 +67,7 @@ fn registers_and_rewires_uses() {
     module[entry].params.push(replacement);
     let count = |module: &Module, value| module.value_use_counts().get(&value).copied();
     assert_eq!(count(&module, old), Some(1));
-    module.replace_atom(UseTarget::Value(old), Atom::Value(replacement));
+    module.replace_values(&BTreeMap::from([(old, Atom::Value(replacement))]));
     assert_eq!(count(&module, old), None);
     assert_eq!(count(&module, replacement), Some(1));
     module.verify().unwrap();
@@ -86,7 +86,7 @@ fn verifier_rejects_an_existing_but_out_of_scope_value() {
         })
         .unwrap();
     let orphan = module.add_value(Some("orphan".into()));
-    module.replace_atom(UseTarget::Value(result), Atom::Value(orphan));
+    module.replace_values(&BTreeMap::from([(result, Atom::Value(orphan))]));
 
     let error = module.verify().unwrap_err();
     assert!(error.to_string().contains("out-of-scope"));

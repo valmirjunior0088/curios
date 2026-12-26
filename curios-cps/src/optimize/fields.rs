@@ -17,8 +17,8 @@ use {
     crate::{
         Atom, CallAnalysis, Callee, Continuation, ContinuationId, Demand, Edge, FunctionId,
         Intrinsic, IntrinsicBinding, KnownCall, Literal, Module, Node, NodeId, Origin,
-        PARAM_SPLIT_GROWTH_LIMIT, RowId, Transfer, UseTarget, ValueExpr, ValueId, WindowFamily,
-        atoms, demand_of, rewire_node, visit_atoms_mut,
+        PARAM_SPLIT_GROWTH_LIMIT, RowId, Transfer, ValueExpr, ValueId, WindowFamily, atoms,
+        demand_of, rewire_node, visit_atoms_mut,
     },
     curios_common::recurse,
     std::collections::{BTreeMap, BTreeSet},
@@ -171,13 +171,14 @@ fn admit(module: &Module, origins: &BTreeMap<ValueId, Origin>) -> Vec<Split> {
 
 /// Each node of `carriers` holding an edge into `split`'s continuation, with the value each such edge hands at the split's position, in the order of its edges, where `split`, admitted against the snapshot `origins`, still holds on the live module after the splits applied before it in the same sweep.
 ///
-/// The sweep reuses one snapshot for every split, which is `inline_known_calls`' shape, and what keeps that honest is that a fresh value *declines* here where the rewrite below could *assume*. An earlier split's head rebuild is absent from the snapshot. Outside a sweep that absence means a value the fixpoint never reached, and the rewrite reads the region's full width for it; in a sweep the rebuild may be standing on an edge into this very candidate — the earlier split's parameter was redirected to it everywhere — at its own region's width rather than this one's, and projecting it at this width would read past a narrower construction. So every incoming argument must be this parameter or a value the snapshot holds a fact for, and whatever an earlier split put there waits for the next round's facts. That wait is the one genuine dependency between two splits, and the only one that costs a round.
+/// The sweep reuses one snapshot for every split, which is `inline_known_calls`' shape, and what keeps that honest is that a fresh value *declines* here where the rewrite below could *assume*. An earlier split's head rebuild is absent from the snapshot. Outside a sweep that absence means a value the fixpoint never reached, and the rewrite reads the region's full width for it; in a sweep the rebuild may be standing on an edge into this very candidate — it stands for the earlier split's parameter once the sweep's edits are made ([`SplitEdits::finish`]), so an edge handing that parameter on is one — at its own region's width rather than this one's, and projecting it at this width would read past a narrower construction. So every incoming argument must be this parameter or a value the snapshot holds a fact for, and whatever an earlier split put there waits for the next round's facts. That wait is the one genuine dependency between two splits, and the only one that costs a round.
 ///
 /// The live parameter list is re-read for the same reason: an earlier split of the same continuation at a higher position has already grown it, and the ceiling is a fact of the list as it stands.
 fn still_admissible(
     module: &Module,
     origins: &BTreeMap<ValueId, Origin>,
     carriers: &[NodeId],
+    edits: &SplitEdits,
     split: &Split,
 ) -> Option<Vec<(Transfer, Vec<ValueId>)>> {
     let definition = module.continuation(split.continuation)?;
@@ -197,7 +198,8 @@ fn still_admissible(
                 .map(|edge| match edge.args.get(split.position) {
                     Some(Atom::Value(value))
                         if *value == split.param
-                            || origins.get(value).is_some_and(Origin::is_settled) =>
+                            || !edits.substitutions.contains_key(value)
+                                && origins.get(value).is_some_and(Origin::is_settled) =>
                     {
                         Some(*value)
                     }
@@ -209,6 +211,66 @@ fn still_admissible(
         .collect()
 }
 
+/// What a sweep of splits leaves to one walk of the module, whichever boundary it splits: the rebuild that stands for each old parameter, and the reads put ahead of each node that hands an aggregate on, in the order they were asked. Made a split at a time, each would walk the module to replace its parameter and again for each of those nodes.
+#[derive(Default)]
+struct SplitEdits {
+    substitutions: BTreeMap<ValueId, Atom>,
+    projections: BTreeMap<NodeId, Vec<EarlyRead>>,
+}
+
+impl SplitEdits {
+    fn finish(self, module: &mut Module) {
+        // Redirect only the preexisting chains: a fresh projection chain's tail deliberately retains its original carrier.
+        let boundary = module.nodes().len();
+        let mut redirects = BTreeMap::new();
+        for (carrier, projections) in self.projections {
+            let ids = projections
+                .iter()
+                .map(|_| module.reserve_node())
+                .collect::<Vec<_>>();
+            if let Some(&head) = ids.first() {
+                redirects.insert(carrier, head);
+            }
+            for (index, projection) in projections.into_iter().enumerate() {
+                module.define_node(
+                    ids[index],
+                    projection.into_node(ids.get(index + 1).copied().unwrap_or(carrier)),
+                );
+            }
+        }
+        let redirect = |id: &mut NodeId| {
+            if let Some(&head) = redirects.get(id) {
+                *id = head;
+            }
+        };
+        for (_, function) in module.live_functions_mut() {
+            redirect(&mut function.body);
+        }
+        for (_, continuation) in module.live_continuations_mut() {
+            redirect(&mut continuation.body);
+        }
+        for (id, node) in module.live_nodes_mut() {
+            if id.index() < boundary {
+                match node {
+                    Node::LetValue { next, .. } | Node::LetIntrinsic { next, .. } => redirect(next),
+                    Node::LetFun { body, .. } | Node::LetCont { body, .. } => redirect(body),
+                    _ => {}
+                }
+            }
+            visit_atoms_mut(node, &mut |atom| {
+                if let Atom::Value(value) = atom
+                    && let Some(replacement) = self.substitutions.get(value)
+                {
+                    *atom = replacement.clone();
+                }
+            });
+        }
+        for param in self.substitutions.keys() {
+            module.remove_value(*param);
+        }
+    }
+}
+
 /// Split every admissible continuation parameter into its fields against one forward snapshot, record each group, and leave the cleanup to the chain.
 ///
 /// One split per call would leave region-wide convergence to the optimizer's own fixpoint at one round of every pass per split — this pass firing on nearly every round of a `Toml/decode` compile, with most of the fixpoint's time going to passes that rewrite nothing on any of them, as `fixpoint_pass_measurements` shows. A sweep applies what one snapshot admits and [`still_admissible`] declines what an earlier split in the sweep has since touched, so the rounds that remain are the ones a split genuinely depends on. Determinism is the order below; termination is unchanged, since every split still consumes an unrecorded aggregate parameter under the growth ceiling.
@@ -218,7 +280,7 @@ pub fn split_parameters(module: &mut Module) -> bool {
     // Highest position first within a continuation, so an earlier position's index survives a later one's splice — the order `split_windows` applies its positions in, for the same reason.
     admitted.sort_by_key(|split| (split.continuation, std::cmp::Reverse(split.position)));
 
-    // The nodes carrying an edge into each continuation, indexed once for the sweep. A split repoints a carrier's predecessors at its projection chain and sets the carrier in place, so the index holds across the sweep — and it is what keeps a sweep of a hundred splits from walking the module a hundred times to find the few nodes each one rewrites.
+    // The nodes carrying an edge into each continuation, indexed once for the sweep. A split sets a carrier in place and leaves its predecessors to the sweep's edits, so the index holds across the sweep — and with them it is what keeps a sweep of a hundred splits from walking the module a hundred times to find the few nodes each one rewrites.
     let mut carriers = BTreeMap::<ContinuationId, Vec<NodeId>>::new();
     for (id, node) in module.live_nodes() {
         for edge in edges_of(node) {
@@ -229,24 +291,29 @@ pub fn split_parameters(module: &mut Module) -> bool {
         }
     }
 
+    let mut edits = SplitEdits::default();
     let mut changed = false;
     for split in admitted {
         let carriers = carriers
             .get(&split.continuation)
             .map_or(&[][..], Vec::as_slice);
-        let Some(carried) = still_admissible(module, &origins, carriers, &split) else {
+        let Some(carried) = still_admissible(module, &origins, carriers, &edits, &split) else {
             continue;
         };
-        apply_split(module, &origins, carried, &split);
+        apply_split(module, &origins, &mut edits, carried, &split);
         changed = true;
+    }
+    if changed {
+        edits.finish(module);
     }
     changed
 }
 
-/// The three local edits of one split: splice the parameter list and record the group, rebuild the aggregate at the head, project every incoming edge's argument into fields above the jump — `carried` being the nodes that hold those edges, each with what its edges hand at the split's position — and redirect the old parameter to the rebuild.
+/// The three local edits of one split: splice the parameter list and record the group, rebuild the aggregate at the head, project every incoming edge's argument into fields above the jump — `carried` being the nodes that hold those edges, each with what its edges hand at the split's position — and redirect the old parameter to the rebuild. The reads and the redirection are `edits`', made with the sweep's others.
 fn apply_split(
     module: &mut Module,
     origins: &BTreeMap<ValueId, Origin>,
+    edits: &mut SplitEdits,
     carried: Vec<(Transfer, Vec<ValueId>)>,
     split: &Split,
 ) {
@@ -274,11 +341,15 @@ fn apply_split(
         next: body,
     });
     module[split.continuation].body = head;
+    // A projection of the parameter itself, made below for an edge handing it back, reads the rebuild as every other use of it does.
+    edits
+        .substitutions
+        .insert(split.param, Atom::Value(rebuilt));
 
     // Every incoming edge projects its argument into fields above the jump; forwarding collapses the reads through visible constructions on the next rounds.
     for (mut transfer, sources) in carried {
         let carrier = transfer.id();
-        let mut chain = Vec::new();
+        let projections = edits.projections.entry(carrier).or_default();
         let edges = transfer
             .edges_mut()
             .filter(|edge| edge.target == split.continuation);
@@ -295,27 +366,20 @@ fn apply_split(
             for index in 0..carried {
                 let projection =
                     module.add_value(Some(format!("field/{}/{index}", carrier.index())));
-                chain.push(
-                    EarlyRead {
-                        result: projection,
-                        op: projection_of(split.row, index),
-                        source: Atom::Value(source),
-                        ahead: Ahead::Constructed(carried),
-                    }
-                    .into_node(carrier),
-                );
+                projections.push(EarlyRead {
+                    result: projection,
+                    op: projection_of(split.row, index),
+                    source: Atom::Value(source),
+                    ahead: Ahead::Constructed(carried),
+                });
                 replacement.push(Atom::Value(projection));
             }
             replacement.extend((carried..split.width).map(|index| module.pad(split.row, index)));
             edge.args
                 .splice(split.position..=split.position, replacement);
         }
-        insert_above(module, carrier, chain);
         module.set_node(carrier, transfer.into_node());
     }
-    // Last, so a projection of the parameter itself, made for an edge handing it back, reads the rebuild as every other use of it does.
-    module.replace_atom(UseTarget::Value(split.param), Atom::Value(rebuilt));
-    module.remove_value(split.param);
 }
 
 // -- known-function workers --------------------------------------------------
@@ -380,15 +444,8 @@ fn admit_workers(
     workers
 }
 
-/// Compatible worker edits accumulated before a single substitution and predecessor-redirection walk.
-#[derive(Default)]
-struct WorkerEdits {
-    substitutions: BTreeMap<ValueId, Atom>,
-    projections: BTreeMap<NodeId, Vec<EarlyRead>>,
-}
-
-impl WorkerEdits {
-    fn apply(
+impl SplitEdits {
+    fn apply_worker(
         &mut self,
         module: &mut Module,
         origins: &BTreeMap<ValueId, Origin>,
@@ -439,57 +496,6 @@ impl WorkerEdits {
             module.set_node(caller, KnownCall { args, ..call }.into_node());
         }
     }
-
-    fn finish(self, module: &mut Module) {
-        // Redirect only the preexisting chains: a fresh projection chain's tail deliberately retains its original carrier.
-        let boundary = module.nodes().len();
-        let mut redirects = BTreeMap::new();
-        for (carrier, projections) in self.projections {
-            let ids = projections
-                .iter()
-                .map(|_| module.reserve_node())
-                .collect::<Vec<_>>();
-            if let Some(&head) = ids.first() {
-                redirects.insert(carrier, head);
-            }
-            for (index, projection) in projections.into_iter().enumerate() {
-                module.define_node(
-                    ids[index],
-                    projection.into_node(ids.get(index + 1).copied().unwrap_or(carrier)),
-                );
-            }
-        }
-        let redirect = |id: &mut NodeId| {
-            if let Some(&head) = redirects.get(id) {
-                *id = head;
-            }
-        };
-        for (_, function) in module.live_functions_mut() {
-            redirect(&mut function.body);
-        }
-        for (_, continuation) in module.live_continuations_mut() {
-            redirect(&mut continuation.body);
-        }
-        for (id, node) in module.live_nodes_mut() {
-            if id.index() < boundary {
-                match node {
-                    Node::LetValue { next, .. } | Node::LetIntrinsic { next, .. } => redirect(next),
-                    Node::LetFun { body, .. } | Node::LetCont { body, .. } => redirect(body),
-                    _ => {}
-                }
-            }
-            visit_atoms_mut(node, &mut |atom| {
-                if let Atom::Value(value) = atom
-                    && let Some(replacement) = self.substitutions.get(value)
-                {
-                    *atom = replacement.clone();
-                }
-            });
-        }
-        for param in self.substitutions.keys() {
-            module.remove_value(*param);
-        }
-    }
 }
 
 /// Split every independent known-function parameter admitted by one snapshot. Earlier positions survive descending splices; a newly rebuilt argument waits for fresh origins. Caller projections and parameter substitutions commit together, so a sweep scans the module once to redirect them.
@@ -499,7 +505,7 @@ pub fn split_workers(module: &mut Module) -> bool {
     let calls = module.calls();
     let mut workers = admit_workers(module, &origins, &demands, &calls);
     workers.sort_by_key(|worker| (worker.function, std::cmp::Reverse(worker.position)));
-    let mut edits = WorkerEdits::default();
+    let mut edits = SplitEdits::default();
     let mut changed = false;
     for worker in workers {
         let definition = &module[worker.function];
@@ -528,7 +534,7 @@ pub fn split_workers(module: &mut Module) -> bool {
         else {
             continue;
         };
-        edits.apply(module, &origins, callers, &worker);
+        edits.apply_worker(module, &origins, callers, &worker);
         changed = true;
     }
     if changed {

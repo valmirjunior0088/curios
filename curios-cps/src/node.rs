@@ -581,13 +581,6 @@ pub struct Continuation {
     pub terminates: bool,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub enum UseTarget {
-    Value(ValueId),
-    Fun(FunctionId),
-    Cont(ContinuationId),
-}
-
 pub fn atoms(node: &Node) -> Vec<&Atom> {
     let mut output = Vec::new();
     match node {

@@ -12,8 +12,8 @@ use {
     super::{
         Atom, Callee, Continuation, ContinuationId, ContinuationIntroduction, Droppable, Edge,
         Function, FunctionId, FunctionIntroduction, Intrinsic, IntrinsicBinding, KnownCall,
-        Literal, MemberId, Node, NodeId, Refused, Repr, RowId, Switch, Transfer, UseTarget,
-        ValueDef, ValueExpr, ValueId, atoms, nodes_from, visit_atoms_mut,
+        Literal, MemberId, Node, NodeId, Refused, Repr, RowId, Switch, Transfer, ValueDef,
+        ValueExpr, ValueId, atoms, nodes_from, visit_atoms_mut,
     },
     curios_common::{Arena, ArenaId},
     curios_num::{Floating, Natural},
@@ -818,22 +818,7 @@ impl Module {
         }
     }
 
-    pub fn replace_atom(&mut self, from: UseTarget, replacement: Atom) {
-        for (_, node) in self.graph.write().nodes.iter_live_mut() {
-            visit_atoms_mut(node, &mut |atom| {
-                let matches = match (&from, &*atom) {
-                    (UseTarget::Value(a), Atom::Value(b)) => a == b,
-                    (UseTarget::Fun(a), Atom::Fun(b)) => a == b,
-                    _ => false,
-                };
-                if matches {
-                    *atom = replacement.clone();
-                }
-            });
-        }
-    }
-
-    /// [`Module::replace_atom`] for every value `replacements` names, in one walk of the live nodes.
+    /// Put what `replacements` states for a value wherever a live node names it, in one walk of them.
     pub fn replace_values(&mut self, replacements: &BTreeMap<ValueId, Atom>) {
         if replacements.is_empty() {
             return;

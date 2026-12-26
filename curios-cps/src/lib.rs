@@ -34,8 +34,8 @@ pub use node::{
     Atom, BinderShape, BoxOp, Callee, CellOp, Continuation, ContinuationId,
     ContinuationIntroduction, Droppable, ENVELOPE_BITS, Edge, FrameOp, Function, FunctionId,
     FunctionIntroduction, IntrinsicBinding, IntrinsicCall, KnownCall, Literal, MemberId, Node,
-    NodeId, Panic, Register, RowId, Switch, Transfer, UseTarget, ValueDef, ValueExpr, ValueId,
-    atoms, int_is_small, nat_is_small, operands,
+    NodeId, Panic, Register, RowId, Switch, Transfer, ValueDef, ValueExpr, ValueId, atoms,
+    int_is_small, nat_is_small, operands,
 };
 
 mod optimize;
