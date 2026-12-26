@@ -302,6 +302,43 @@ fn a_sorted_map_is_restored_from_its_archive_in_key_order() {
     );
 }
 
+/// What a map holds apart from another is what the other holds otherwise or not at all, whether the other is a version of it or a map made apart, which hashes its keys by a state of its own.
+#[test]
+fn a_persistent_map_answers_what_it_holds_apart_from_another() {
+    for seed in 0..8 {
+        let mut draws = Draws(seed);
+        let (mut earlier, mut elsewhere) = (Persistent::new(), Persistent::new());
+        for key in 0..400 {
+            earlier.insert(key, key);
+            elsewhere.insert(key, key);
+        }
+        let mut later = earlier.clone();
+        for step in 0..40 {
+            let key = draws.next(500);
+            match draws.next(3) {
+                0 => {
+                    later.remove(&key);
+                }
+                _ => later.insert(key, 10_000 + step),
+            }
+        }
+
+        let mut expected = later
+            .iter()
+            .filter(|(key, value)| earlier.get(key) != Some(*value))
+            .map(|(key, value)| (*key, *value))
+            .collect::<Vec<_>>();
+        expected.sort_unstable();
+        assert!(!expected.is_empty(), "seed {seed}");
+        for other in [&earlier, &elsewhere] {
+            let mut apart = later.apart_from(other);
+            apart.sort_unstable();
+            assert_eq!(apart, expected, "seed {seed}");
+        }
+        assert!(later.apart_from(&later.clone()).is_empty(), "seed {seed}");
+    }
+}
+
 /// A diff of two versions of an ordered map reports every position at which they differ, as comparing the two entry by entry does, whatever was inserted, replaced or taken out of either.
 #[test]
 fn a_diff_reports_what_two_versions_hold_otherwise() {

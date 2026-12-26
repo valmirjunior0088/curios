@@ -13,8 +13,8 @@
 use {
     super::{
         Binding, DefEntry, EntryAt, EntryName, Frame, HeldFrames, KeptView, KeptWindow, KeyHead,
-        MemberUnderway, Passed, Prefix, Probes, Recorded, Refined, ScrutineeEntry, Settled,
-        SpelledAgain, Spelling, at, refined_apart, refined_through, stand,
+        MemberUnderway, Passed, Prefix, Probes, Refined, ScrutineeEntry, Settled, SpelledAgain,
+        Spelling, at, refined_apart, refined_through, stand,
     },
     crate::{
         BirthTelescope, DeadArm, Defined, Established,
@@ -1427,20 +1427,11 @@ impl Height {
     }
 }
 
-/// What the elaboration holds of the declarations it has made: each top-level name's type and universe scheme, and its definition where it has one, read back in the order they were defined ([`Recorded`]). Beneath every frame and never inside one, since a declaration stands for the whole elaboration: only one whose item is refused is forgotten ([`Frames::forget`]).
-#[derive(Debug)]
+/// What the elaboration holds of the declarations it has made: each top-level name's type and universe scheme, and its definition where it has one. Beneath every frame and never inside one, since a declaration stands for the whole elaboration: only one whose item is refused is forgotten ([`Frames::forget`]).
+#[derive(Debug, Default)]
 struct Declarations {
     assumptions: HashMap<Global, Declared>,
-    definitions: Recorded<Global, DefEntry>,
-}
-
-impl Default for Declarations {
-    fn default() -> Self {
-        Self {
-            assumptions: HashMap::new(),
-            definitions: Recorded::new(),
-        }
-    }
+    definitions: HashMap<Global, DefEntry>,
 }
 
 /// The type a declaration is read at, under the universe context it is generalized over.

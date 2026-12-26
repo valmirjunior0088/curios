@@ -26,7 +26,6 @@ use {
         cell::RefCell,
         collections::{BTreeSet, HashMap, HashSet},
         fmt,
-        hash::Hash,
         rc::Rc,
     },
 };
@@ -475,111 +474,9 @@ impl KeyHead {
     }
 }
 
-/// Entries by key, read back in the order they were recorded, persistent: a clone shares every entry, and a record into either leaves the other as it was.
+/// A frame's case equations, persistent: a clone shares every entry, and a registration into either leaves the other as it was. Each entry stands at the place it took where its key was first registered, is read back in that order, and is found by its key's level-blind hash ([`Term::hash_up_to_universes`]).
 ///
-/// A hash map's own order differs from one process to the next, and a frame's entries are read in order: the guards a proof the elaborator writes is built from are admitted as they are met, so a frame holding two would yield two proofs of one bound, by the run.
-#[derive(Clone)]
-pub struct Recorded<K, V> {
-    /// Each key's place and value.
-    places: Persistent<K, (i64, V)>,
-    /// The entries at their places, in the order they were first recorded.
-    entries: Ordered<(K, V)>,
-    /// The place the next key takes.
-    next: i64,
-}
-
-impl<K: fmt::Debug, V: fmt::Debug> fmt::Debug for Recorded<K, V> {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        self.entries.fmt(formatter)
-    }
-}
-
-impl<K: Eq + Hash + Clone, V: Clone> Recorded<K, V> {
-    fn new() -> Self {
-        Self {
-            places: Persistent::new(),
-            entries: Ordered::new(),
-            next: 0,
-        }
-    }
-
-    pub fn is_empty(&self) -> bool {
-        self.entries.is_empty()
-    }
-
-    pub fn len(&self) -> usize {
-        self.entries.len()
-    }
-
-    pub fn get(&self, key: &K) -> Option<&V> {
-        self.places.get(key).map(|(_, value)| value)
-    }
-
-    pub fn contains_key(&self, key: &K) -> bool {
-        self.places.contains_key(key)
-    }
-
-    /// Record `value` under `key`, in the place the key already holds where it was recorded before.
-    pub fn insert(&mut self, key: K, value: V) {
-        let place = match self.places.get(&key) {
-            Some((place, _)) => *place,
-            None => {
-                self.next += 1;
-                self.next - 1
-            }
-        };
-        self.places.insert(key.clone(), (place, value.clone()));
-        self.entries.insert(place, (key, value));
-    }
-
-    pub fn iter(&self) -> impl Iterator<Item = (&K, &V)> {
-        self.entries.iter().map(|(_, (key, value))| (key, value))
-    }
-
-    /// Whether the two recorded the same entries in the same order.
-    fn same_as(&self, other: &Self) -> bool
-    where
-        V: PartialEq,
-    {
-        self.len() == other.len() && self.iter().eq(other.iter())
-    }
-
-    /// Whether every entry here is one `others` recorded, in any of them.
-    fn within<'a>(&self, others: impl Iterator<Item = &'a Self> + Clone) -> bool
-    where
-        K: 'a,
-        V: PartialEq + 'a,
-    {
-        self.iter().all(|(key, value)| {
-            others
-                .clone()
-                .any(|other| other.get(key).is_some_and(|held| held == value))
-        })
-    }
-
-    /// The entries recorded here that `other` records otherwise or not at all, by place, read in time proportional to what the two do not share: a record and one made from it by a few writes are compared at the cost of those writes.
-    pub fn apart_from(&self, other: &Self) -> Vec<(K, V)>
-    where
-        V: PartialEq,
-    {
-        let mut apart = Vec::new();
-        self.entries
-            .diff(&other.entries, PartialEq::eq, |_, _, recorded| {
-                apart.extend(recorded.cloned());
-            });
-
-        apart
-    }
-
-    /// Forget `key`, the entries recorded after it keeping their places.
-    pub fn remove(&mut self, key: &K) {
-        if let Some((place, _)) = self.places.remove(key) {
-            self.entries.remove(place);
-        }
-    }
-}
-
-/// A frame's case equations, persistent as [`Recorded`] is: each entry at the place it took where its key was first registered, read back in that order, and found by its key's level-blind hash ([`Term::hash_up_to_universes`]).
+/// **The order is the proof's.** The guards a proof the elaborator writes is built from are admitted as they are met, and a hash map's own order differs from one process to the next, so a frame holding two in that order would yield two proofs of one bound, by the run.
 ///
 /// **A key is found up to its levels and held as it is spelled.** Every occurrence of a polymorphic scrutinee mints universe metavariables of its own, so a probe and the key it is a spelling of are apart in their levels until something holds them one, and the index is blind to them: the entries under one hash are the candidates a spelling may be one with, and whether it is one is asked of each where it is read — a hit's by holding the two at one instance, a registration's by whether they are one now — never answered by the index. Two keys apart in no more than their levels are two entries unless they were one where the second was registered.
 ///
@@ -754,7 +651,7 @@ pub struct Frame {
     /// Every name the local frames through this one assume, at its innermost binding — or, for the base frame, the names it assumes itself.
     assumptions: Persistent<Free, Binding>,
     /// Every name the local frames through this one define, at its innermost definition — or the base frame's own.
-    definitions: Recorded<Free, DefEntry>,
+    definitions: Persistent<Free, DefEntry>,
     /// Whether this frame defines a name itself, which its leaving reports.
     defines: bool,
     /// The locals of the local frames through this one in binding order, a name bound twice at both places — or the base frame's own.
@@ -775,7 +672,7 @@ pub struct Frame {
     witnesses: Ordered<(Free, Term)>,
     next_witness: i64,
     /// Counterfactual match-arm refinements of a variable (`refine_head`), kept beside the definitions but suppressible: re-validation of a metavariable solution must keep stable definitions yet ignore these.
-    refinements: Recorded<Free, Term>,
+    refinements: Persistent<Free, Term>,
     /// Every variable the local frames through this one refine, at its innermost refinement — or, for the base frame, each of its own: carried as the definitions are, so what a variable is refined to is asked of the innermost frame in view and of the base frame, whatever the depth of the scope. Written with `refinements`, by [`Frame::refine`] alone.
     refined_variables: Persistent<Free, Refined>,
     /// Counterfactual refinements of every scrutinee that is no variable — a stuck application (`classify(c)`, `Nat/in_range(...)`) or a projection (`p.0`). Held under the scrutinee by value, nothing of it reduced (`reduce`'s `key_spelling`), and found by its hash up to its levels ([`Equations`]); an occurrence that surfaces spelled differently is met at the entry's reduced spelling (`scrutinee_spellings`). The term-keyed analogue of the store above, suppressed by the same flag.
@@ -837,7 +734,7 @@ impl Frame {
                 armed_beneath: None,
                 refining_beneath: None,
                 assumptions: Persistent::new(),
-                definitions: Recorded::new(),
+                definitions: Persistent::new(),
                 defines: false,
                 locals: Ordered::new(),
                 next_local: 0,
@@ -848,7 +745,7 @@ impl Frame {
                 spine: MetavarSpine::new(),
                 witnesses: Ordered::new(),
                 next_witness: 0,
-                refinements: Recorded::new(),
+                refinements: Persistent::new(),
                 refined_variables: Persistent::new(),
                 refinement_scrutinees: Equations::new(),
                 unrecorded: Default::default(),
@@ -895,7 +792,7 @@ impl Frame {
             spine: beneath.spine.clone(),
             witnesses: beneath.witnesses.clone(),
             next_witness: beneath.next_witness,
-            refinements: Recorded::new(),
+            refinements: Persistent::new(),
             refined_variables: beneath.refined_variables.clone(),
             refinement_scrutinees: Equations::new(),
             unrecorded: Rc::clone(&beneath.unrecorded),
@@ -952,16 +849,19 @@ impl Frame {
 
     /// Whether every refinement the frame registers, of every kind, is one of `others` registers, in any of them.
     fn within<'a>(&self, others: impl Iterator<Item = &'a Frame> + Clone) -> bool {
-        self.refinements
-            .within(others.clone().map(|other| &other.refinements))
-            && self
-                .refinement_scrutinees
-                .within(others.map(|other| &other.refinement_scrutinees))
+        self.refinements.iter().all(|(name, value)| {
+            others
+                .clone()
+                .any(|other| other.refinements.get(name) == Some(value))
+        }) && self
+            .refinement_scrutinees
+            .within(others.map(|other| &other.refinement_scrutinees))
     }
 
-    /// Whether the two frames register the same refinements, of every kind and in the same order.
+    /// Whether the two frames refine the same variables to the same values and register the same equations in the same order.
     fn refined_as(&self, other: &Frame) -> bool {
-        self.refinements.same_as(&other.refinements)
+        self.refinements.len() == other.refinements.len()
+            && self.refinements.apart_from(&other.refinements).is_empty()
             && self
                 .refinement_scrutinees
                 .same_as(&other.refinement_scrutinees)

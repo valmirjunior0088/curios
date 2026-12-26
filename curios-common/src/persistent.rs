@@ -594,6 +594,25 @@ impl<K: Hash + Eq + Clone, V: Clone> Persistent<K, V> {
     pub fn iter(&self) -> impl Iterator<Item = (&K, &V)> {
         entries(&self.tree)
     }
+
+    /// The entries held here that `other` holds otherwise or not at all, in an order no reader may depend on. What two versions of one map share is passed over unread, so comparing them costs what they do not share; two maps made apart share nothing, and are read whole.
+    pub fn apart_from(&self, other: &Self) -> Vec<(K, V)>
+    where
+        V: PartialEq,
+    {
+        let mut apart = Vec::new();
+        self.tree.diff(&other.tree, PartialEq::eq, |_, _, held| {
+            // A map made apart hashes a key by a state of its own, so `other` is asked for the key itself.
+            apart.extend(
+                held.into_iter()
+                    .flatten()
+                    .filter(|(key, value)| other.get(key) != Some(value))
+                    .cloned(),
+            );
+        });
+
+        apart
+    }
 }
 
 /// Every entry of a hash-keyed tree, bucket by bucket.
