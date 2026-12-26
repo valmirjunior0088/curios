@@ -3241,12 +3241,9 @@ impl Displayed<'_> {
                 f.text("unfinished declaration");
                 f.stating("a declaration that has not elaborated was read");
             }
-            Error::Undecided { error: Some(error) } => {
-                Displayed(error, Rc::clone(spelling), anchors).say(f);
-            }
-            Error::Undecided { error: None } => {
+            Error::Undecided => {
                 f.text("undecided");
-                f.stating("a term here would wait for what nothing has decided yet");
+                f.stating("a term here waits for what nothing has decided yet");
             }
             Error::Pending(_) => {
                 panic!("a refusal's report is built where it is reported, before it is said")

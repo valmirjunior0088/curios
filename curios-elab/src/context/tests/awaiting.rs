@@ -129,6 +129,29 @@ fn one_no_term_awaits_is_awaited_once_linked_to_one_a_term_does() {
     assert!(!awaited(&context, 0));
 }
 
+// The term an oracle reads is read inside its asker's, so a link between a metavariable of each leaves both to the asker's: the oracle's term completes first, and would leave them to none.
+#[test]
+fn a_metavariable_linked_inside_an_oracle_stays_with_the_term_that_asked() {
+    let mut context = context();
+
+    context
+        .awaiting(|context| {
+            context.awaiting(|context| {
+                birth(context, 0);
+                context.with_oracle(|context| {
+                    context.awaiting(|context| {
+                        birth(context, 1);
+                        context.solve_metavar(MetavarId(1), Term::tuple(vec![Term::hole(0)]));
+                        Ok(())
+                    })
+                })?;
+                assert!(awaited(context, 0));
+                Ok(())
+            })
+        })
+        .unwrap();
+}
+
 #[test]
 fn a_rollback_returns_a_metavariable_to_the_term_that_awaited_it() {
     let mut context = context();
@@ -359,6 +382,43 @@ fn a_rollback_puts_back_what_a_scope_closed_inside_it_took() {
     context.end_solutions(outer);
 
     assert_eq!(context.parked_len(), 1);
+}
+
+// What an oracle leaves waiting is its own: it goes with the oracle, whose question is undecided, and an oracle entered within it leaves its own question undecided and no other. What waited before is neither woken nor taken inside, and wakes by what the oracle solved once it is left.
+#[test]
+fn an_oracle_is_undecided_where_something_of_its_own_waits_and_wakes_nothing_else() {
+    let mut context = context();
+    for id in 0..3 {
+        birth(&mut context, id);
+    }
+    park_on(&mut context, &[0]);
+
+    let outer = context.with_oracle(|context| {
+        let inner = context.with_oracle(|context| {
+            park_on(context, &[1]);
+            Ok(())
+        });
+        assert!(inner.is_err_and(|error| error.is_undecided()));
+
+        context.solve_metavar(MetavarId(0), Term::type_ground());
+        assert!(
+            context.wake_parked().is_empty(),
+            "it waited before the oracle"
+        );
+        Ok(())
+    });
+    assert!(
+        outer.is_ok(),
+        "the inner question's wait is not the outer's"
+    );
+    assert_eq!(context.wake_parked().len(), 1);
+
+    let waited = context.with_oracle(|context| {
+        park_on(context, &[2]);
+        Ok(())
+    });
+    assert!(waited.is_err_and(|error| error.is_undecided()));
+    assert_eq!(context.parked_len(), 0);
 }
 
 // A rollback unwinds the links made since its mark and no other: a problem parked ahead of the mark, with no solution committed between the two, still holds together what it watches.

@@ -533,7 +533,7 @@ fn equated(context: &mut Context, bound: &Term, reduced: &Term) -> Result<Option
     }))
 }
 
-/// The equation `left = right` at `carrier`, from `proof` that `left == right` holds: the law of `Eql/Lawful` applied as a program applies it, the crossing of an equation the procedure proves ([`equated`]), at whatever type, through the dictionary `==` resolves where it is asked; an equality a carrier's own `==` decides, which a fact states, is crossed through the laws the table holds at the carrier ([`Reader`]). The call names the type, so the law's witness slot is resolved where it is born: a candidate is checked where nothing waits, and a slot left to the first argument would. Where it may be written is [`crossing_in_scope`]'s.
+/// The equation `left = right` at `carrier`, from `proof` that `left == right` holds: the law of `Eql/Lawful` applied as a program applies it, the crossing of an equation the procedure proves ([`equated`]), at whatever type, through the dictionary `==` resolves where it is asked; an equality a carrier's own `==` decides, which a fact states, is crossed through the laws the table holds at the carrier ([`Reader`]). The call names the type, which the law's witness is one at. Where it may be written is [`crossing_in_scope`]'s.
 fn crossed(
     context: &Context,
     carrier: &Term,
@@ -1096,7 +1096,7 @@ fn arms_of(facts: &Facts) -> Vec<Arms> {
 ///
 /// **A refusal is said where the attempt stands, in Curios/Core proper.** The procedure wrote the candidate, so its refusal is the compiler's fault and the one account of what did not convert, read about the compiler as a certifier refusal is: said before what the attempt solved is undone, and with core's own names, every universe shown ([`Error::faithfully_said`]).
 ///
-/// Inside the oracle package: parking is suppressed, so a candidate that would wait on a metavariable is a mismatch rather than a leak, and representation privacy is not re-adjudicated for the operands a candidate carries over from the bound and the facts, which elaboration already judged. The fields a fact projects are read only where the item may open them ([`Reader`]).
+/// Asked as an oracle ([`Context::with_oracle`]), so a candidate that leaves something waiting is refused and leaves none of it behind, and representation privacy is not re-adjudicated for the operands a candidate carries over from the bound and the facts, which elaboration already judged. The fields a fact projects are read only where the item may open them ([`Reader`]).
 fn check(
     context: &mut Context,
     candidate: &Lowered,

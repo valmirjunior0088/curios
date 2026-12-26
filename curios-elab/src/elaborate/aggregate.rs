@@ -139,7 +139,7 @@ pub fn elaborate_tuple(
     let reduced = reduce_with(context, &expected.type_)?;
     let type_telescope = match Term::unwrap_or_clone(reduced.clone()) {
         Subterm::TupleType(TupleType { telescope }) => telescope,
-        // `()` determines its own type: with no fields there is no dependency for an expectation to supply, so `{}` is the only thing it can be. Parking would wait for information the literal already has — and where parking is suppressed the arm below would refuse a well-typed term outright. Synthesizing and reconciling solves the metavariable instead. Non-empty literals still park: a dependent telescope can only come from the expectation, so committing to the non-dependent product there would be a guess.
+        // `()` determines its own type: with no fields there is no dependency for an expectation to supply, so `{}` is the only thing it can be. Parking would wait for information the literal already has. Synthesizing and reconciling solves the metavariable instead. Non-empty literals still park: a dependent telescope can only come from the expectation, so committing to the non-dependent product there would be a guess.
         Subterm::Metavar(_) if fields.is_empty() => {
             let (rebuilt, inferred) = elaborate_tuple(context, fields, names, term, Mode::Infer)?;
             expect_as(context, term, &inferred, &expected)?;
@@ -147,16 +147,7 @@ pub fn elaborate_tuple(
         }
         // Not a tuple type *yet*. An expectation stuck on an unsolved metavariable has decided nothing — `Count(?L)`, a description-indexed payload waiting on its index — so refusing here would refuse one step before the turnaround that solves it.
         _ if stuck_on_metavar(context, &reduced) => {
-            return match context.may_park() {
-                true => park_checking(context, term, &expected),
-                false => {
-                    Err(
-                        Error::not_a_tuple_type(expected.type_.clone(), reduced.clone(), false)
-                            .checked_as(expected.site.as_ref())
-                            .undecided(),
-                    )
-                }
-            };
+            return park_checking(context, term, &expected);
         }
         _ => {
             // `()` where a universe is expected is the unit value written for the unit type.

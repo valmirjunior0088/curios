@@ -177,7 +177,8 @@ fn with_type_given(
             _ => None,
         };
         *type_given = kind.filter(|_| {
-            reporting.asking(|context| differ(context, inferred, given, expected)) == Ok(false)
+            reporting.asking_comparison(|context| differ(context, inferred, given, expected))
+                == Ok(false)
         });
     }
 

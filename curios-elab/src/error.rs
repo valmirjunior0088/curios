@@ -933,11 +933,6 @@ macro_rules! parts {
                 $visit(Part::Local(member));
                 $visit(Part::Context(error));
             }
-            Self::Undecided { error } => {
-                if let Some(error) = error {
-                    $visit(Part::Context(error));
-                }
-            }
             Self::Batch(errors) => {
                 for error in errors {
                     $visit(Part::Member(error));
@@ -1536,7 +1531,8 @@ macro_rules! parts {
             | Self::ExplicitWitnessParam
             | Self::MissingArmNotImpossible { tag: _ }
             | Self::Poisoned
-            | Self::Unfinished => {}
+            | Self::Unfinished
+            | Self::Undecided => {}
         }
     };
 }
@@ -2189,10 +2185,8 @@ pub enum Error {
     Poisoned,
     /// A read of a declaration that has not elaborated. Never reported: the attempt that met it is void and is made again once the declaration has, and this exists only to cut the attempt short — what voids it is the need the read recorded (`Context::need`), whatever becomes of this.
     Unfinished,
-    /// A question an oracle asked that would have waited. Inside an oracle nothing may park, so the site that would park ends the question here, undecided, beside the refusal it has to say where it has one. Read by the oracle that asked: a typing's verdict as `blocked`, a candidate's re-validation as undecided, a witness's resolution as none.
-    Undecided {
-        error: Option<Box<Error>>,
-    },
+    /// What an oracle answers where work of its own still waits once its question is read (`Context::with_oracle`). Read by whoever asked: a typing's verdict as `blocked`, a candidate's re-validation as undecided, a witness's resolution as none.
+    Undecided,
     /// A report its raise held and did not build. Never reported: where a refusal stands, `Error::shown` builds it into the report it stands for, and one thrown away with the attempt that raised it is never built.
     Pending(Box<Pending>),
     Located {
@@ -2646,9 +2640,6 @@ impl Error {
             Self::CheckedAs { site, error } => Self::CheckedAs {
                 site,
                 error: Box::new(error.pointing_at_function(hint)),
-            },
-            Self::Undecided { error: Some(error) } => Self::Undecided {
-                error: Some(Box::new(error.pointing_at_function(hint))),
             },
             error => error,
         }
@@ -3833,22 +3824,10 @@ impl Error {
         }
     }
 
-    /// This refusal as the end of an oracle's question that would have waited: raised where a site would park and may not.
-    pub fn undecided(self) -> Self {
-        Self::Undecided {
-            error: Some(Box::new(self)),
-        }
-    }
-
-    /// The end of an oracle's question that would have waited, where the site that would park has no refusal of its own to say.
-    pub fn would_wait() -> Self {
-        Self::Undecided { error: None }
-    }
-
-    /// Whether this is the end of an oracle's question that would have waited, under whatever located or scoped it.
+    /// Whether this is an oracle's answer that its question still waits, under whatever located or scoped it.
     pub fn is_undecided(&self) -> bool {
         match self {
-            Self::Undecided { .. } => true,
+            Self::Undecided => true,
             error => error.context().is_some_and(Error::is_undecided),
         }
     }

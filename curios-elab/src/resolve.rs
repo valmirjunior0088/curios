@@ -939,21 +939,20 @@ pub fn resolve_witness(
     instantiate(context, &witness, &goal_whnf, origin)
 }
 
-/// Whether a witness of `goal` resolves where the context stands, with everything it rests on: asked as the check of a term that names the witness asks, where nothing waits, so the two answer alike. What the question solved is rolled back ([`Context::asking`]).
+/// Whether a witness of `goal` resolves where the context stands, with everything it rests on: asked as the check of a term that names the witness asks, as an oracle, so the two answer alike. What the question solved is rolled back ([`Context::asking`]).
 ///
-/// **Undecided is not resolved.** A goal, a premise or a witness's own bound that would wait ends the question where it stands ([`Error::Undecided`]), so a question something would have waited in has not been answered. What it waits on is the statement's or the scope's, and what was refused for it is asked again once that is solved.
+/// **Undecided is not resolved.** Where the goal, a premise or a witness's own bound still waits, the question has not been answered ([`Error::Undecided`]). What it waits on is the statement's or the scope's, and what was refused for it is asked again once that is solved.
 ///
 /// **A refused declaration's witness is not a missing one.** Where the witness, or one it rests on at whatever depth, was itself refused, or may be one the parser could not read, what asked is that refusal's dependent and raises [`Error::Poisoned`], as a program that names the witness's method does.
 pub fn resolves(context: &mut Context, goal: &Term, origin: &Lowered) -> Result<bool, Error> {
-    context.asking(|context| {
-        let found = match resolve_witness(context, goal, None, origin) {
-            Ok(Resolution::Poisoned) => return Err(Error::Poisoned),
-            Err(error) if matches!(error.raised(), Error::Poisoned) => return Err(error),
-            found => curios_core::Probe::probed(found)?,
-        };
+    let found = context.asking(|context| resolve_witness(context, goal, None, origin));
+    let found = match found {
+        Ok(Resolution::Poisoned) => return Err(Error::Poisoned),
+        Err(error) if matches!(error.raised(), Error::Poisoned) => return Err(error),
+        found => curios_core::Probe::probed(found)?,
+    };
 
-        Ok(matches!(found, Some(Resolution::Solved(_))))
-    })
+    Ok(matches!(found, Some(Resolution::Solved(_))))
 }
 
 /// The key of a goal's parameter at its weak-head form `head`, a function read beneath its binders.
@@ -1316,9 +1315,6 @@ fn instantiate(
     for (slot, bound, provenance) in bounds {
         let at = BoundAt::Argument(provenance);
         if attempt_discharge(context, slot, &bound, &at)? {
-            if !context.may_park() {
-                return Err(Error::would_wait());
-            }
             context.park(ParkedWork::Discharge { slot, bound, at }, origin.clone());
         }
     }
@@ -1332,7 +1328,7 @@ fn instantiate(
     Ok(Resolution::Solved(term))
 }
 
-/// Pose a freshly minted witness goal. Where a term awaits its slot, the goal parks for that term: what resolution finds is the slot's own answer, taken where the term has read its parts and nothing solved the slot ([`answer_witness`]), so an argument whose type holds a dictionary names it whichever of the two the walk reaches first. Where no term awaits the slot, and inside an oracle, where nothing may park, the goal is resolved where it stands ([`resolve_witness_goal`]). It is posed here only for a slot a later part of its term can name: one nothing can has resolution as its one source, and its caller resolves it where it stands. A slot unification has already solved is left as it stands.
+/// Pose a freshly minted witness goal. Where a term awaits its slot, the goal parks for that term: what resolution finds is the slot's own answer, taken where the term has read its parts and nothing solved the slot ([`answer_witness`]), so an argument whose type holds a dictionary names it whichever of the two the walk reaches first. Where no term awaits the slot, the goal is resolved where it stands ([`resolve_witness_goal`]). It is posed here only for a slot a later part of its term can name: one nothing can has resolution as its one source, and its caller resolves it where it stands. A slot unification has already solved is left as it stands.
 pub fn attempt_witness_goal(
     context: &mut Context,
     slot: MetavarId,
@@ -1343,7 +1339,7 @@ pub fn attempt_witness_goal(
     if context.metavar_solution(slot).is_some() {
         return Ok(());
     }
-    if !context.parking_suppressed() && context.awaits_any(&Term::hole(slot)) {
+    if context.awaits_any(&Term::hole(slot)) {
         context.park(
             ParkedWork::Witness {
                 slot,
@@ -1358,7 +1354,7 @@ pub fn attempt_witness_goal(
     resolve_witness_goal(context, slot, goal, provenance, origin)
 }
 
-/// Resolve a freshly minted witness goal where it stands: solved, or parked on a flex key — refused on one inside an oracle, where nothing parks. It is what a slot nothing after it names asks — a call's whose binder no later parameter's type and no result type mentions, an operator's, a scheme's premise — since resolution is the one source such a slot has, and what a dictionary's superclass field asks, whatever term awaits it: a superclass is the table's entry at its key, and no other field's type names another (`documentation/design/surface/concepts-resolve-with-global-coherence.md`), so the goal waits for nothing the literal has yet to read. A definite failure is an error at `origin`'s extent, and a key a witness that has not elaborated is spelled at is [`Error::Unfinished`], which voids the attempt. A slot unification has already solved is left as it stands.
+/// Resolve a freshly minted witness goal where it stands: solved, or parked on a flex key. It is what a slot nothing after it names asks — a call's whose binder no later parameter's type and no result type mentions, an operator's, a scheme's premise — since resolution is the one source such a slot has, and what a dictionary's superclass field asks, whatever term awaits it: a superclass is the table's entry at its key, and no other field's type names another (`documentation/design/surface/concepts-resolve-with-global-coherence.md`), so the goal waits for nothing the literal has yet to read. A definite failure is an error at `origin`'s extent, and a key a witness that has not elaborated is spelled at is [`Error::Unfinished`], which voids the attempt. A slot unification has already solved is left as it stands.
 pub fn resolve_witness_goal(
     context: &mut Context,
     slot: MetavarId,
@@ -1394,10 +1390,6 @@ pub fn resolve_witness_goal_or(
             context.solve_metavar(slot, term);
             Ok(())
         }
-        // Inside an oracle nothing waits, so a goal that would is refused there, a refusal its reader takes for undecided ([`Error::undecided`]): parked, it would outlive the rollback that ends the oracle and be answered against solutions that no longer stand.
-        Resolution::Flex if !context.may_park() => Err(missing(context, &provenance)
-            .at_opt(origin.extent())
-            .undecided()),
         Resolution::Flex => {
             context.park(
                 ParkedWork::Witness {

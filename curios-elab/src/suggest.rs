@@ -587,11 +587,12 @@ fn constructor_fits(
     }
 }
 
-/// Whether the fully-spelled `candidate` checks against `goal_type` in the goal's own scope — already the current frame, its telescope and refinements installed — the definitive fit gate for a hole-free constructor candidate, and what turns the paste-and-recheck promise into a machine guarantee. Runs as an oracle under the goal's refinements (parking and privacy suppressed — `Blocked` is a mismatch) inside a transaction: every solution the attempt lands is rolled back.
+/// Whether the fully-spelled `candidate` checks against `goal_type` in the goal's own scope — already the current frame, its telescope and refinements installed — the definitive fit gate for a hole-free constructor candidate, and what turns the paste-and-recheck promise into a machine guarantee. Runs as an oracle under the goal's refinements, where a candidate that leaves something waiting fits no more than one refused, inside a transaction: every solution the attempt lands is rolled back.
 fn verifies(context: &mut Context, candidate: &Lowered, goal_type: &Term) -> bool {
     let mark = context.solution_mark();
-    let verdict =
-        context.with_oracle(|context| check(context, candidate, goal_type.clone()).is_ok());
+    let verdict = context
+        .with_oracle(|context| check(context, candidate, goal_type.clone()))
+        .is_ok();
     context.rollback_solutions(mark);
     context.end_solutions(mark);
     verdict

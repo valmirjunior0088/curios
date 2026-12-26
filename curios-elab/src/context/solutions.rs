@@ -267,6 +267,13 @@ impl Parked {
         self.problems.len()
     }
 
+    /// Every problem standing at `from` or past it, with its serial, in the order it was parked.
+    fn since(&self, from: u64) -> impl Iterator<Item = (u64, &ParkedProblem)> {
+        self.problems
+            .range(from..)
+            .map(|(serial, parked)| (*serial, parked))
+    }
+
     /// Every problem in the order it was parked.
     fn problems(&self) -> impl Iterator<Item = &ParkedProblem> {
         self.problems.values()
@@ -308,6 +315,17 @@ enum Moved {
     Swept(Vec<MetavarId>),
     /// A metavariable left to the arms of a match ([`Solutions::leave_to_arms`]).
     LeftToArms(MetavarId),
+}
+
+/// What stands outside an oracle while it is asked ([`Solutions::enter_oracle`]).
+#[derive(Debug)]
+pub struct Outside {
+    floor: Option<u64>,
+    depth: usize,
+    reading: Option<AwaitId>,
+    holding: Option<HeldSpines>,
+    newly_solved: Vec<MetavarId>,
+    solved_len: usize,
 }
 
 /// What waits at a moment, as a rollback puts it back ([`Solutions::unwind_to`]): how many changes were journaled, how many scopes were open, and how many literals had shaped a metavariable.
@@ -443,8 +461,10 @@ pub struct Solutions {
     solved_log: Vec<(MetavarId, u64)>,
     /// How many serials the journal has handed out: the one before the next.
     serials: u64,
-    /// Whether an oracle is in progress, where work may not park: elaboration is being asked a question (re-validation, a candidate's fit) and provisional success would leak into the answer. A site that would park ends the question where it stands, undecided ([`Error::Undecided`](crate::Error::Undecided)).
-    oracle: bool,
+    /// The serial the oracle in progress began at, where one is: what waits at it or past it is the oracle's own, and nothing before it is woken or completed there ([`Solutions::enter_oracle`]).
+    floor: Option<u64>,
+    /// How many terms the question under way was asked inside ([`Solutions::depth_inside`]): none where no oracle is in progress.
+    asked_inside: usize,
     /// The question a completing term is asking of a conversion it awaits, with spines held ([`Solutions::set_holding`]): conversion then takes what two calls of one head would solve, which it otherwise leaves to that term.
     holding: Option<HeldSpines>,
     /// The metavariable a `!` is reading its region's monad as, while it does ([`Solutions::set_imitating`]): conversion then imitates an application of an unsolved metavariable where it meets one.
@@ -512,7 +532,8 @@ impl Solutions {
             newly_solved: Vec::new(),
             solved_log: Vec::new(),
             serials: 0,
-            oracle: false,
+            floor: None,
+            asked_inside: 0,
             holding: None,
             imitating: None,
             awaiting: Vec::new(),
@@ -582,7 +603,7 @@ impl Solutions {
     /// Begin reading a term that awaits, inside the one being read. Answers the term and the one to return to, for [`Solutions::leave_awaiting`].
     pub fn enter_awaiting(&mut self) -> (AwaitId, Option<AwaitId>) {
         let enclosing = self.reading;
-        let depth = enclosing.map_or(0, |term| self.awaiting[term.0].depth + 1);
+        let depth = self.depth_inside(enclosing);
         let term = AwaitId(self.awaiting.len());
         self.awaiting.push(Awaiting {
             depth,
@@ -591,6 +612,14 @@ impl Solutions {
         self.reading = Some(term);
 
         (term, enclosing)
+    }
+
+    /// How many terms a term read inside `enclosing` is read inside: where none is, as many as the question under way was asked inside.
+    fn depth_inside(&self, enclosing: Option<AwaitId>) -> usize {
+        match enclosing {
+            Some(term) => self.awaiting[term.0].depth + 1,
+            None => self.asked_inside,
+        }
     }
 
     /// End a term that awaits, returning to the one it was read inside. What it still awaited is awaited by none from here on.
@@ -692,7 +721,8 @@ impl Solutions {
         };
         let mut choices = self
             .parked
-            .problems()
+            .since(self.own_from())
+            .map(|(_, parked)| parked)
             .filter(awaited)
             .filter_map(ParkedProblem::as_choice)
             .collect::<Vec<_>>();
@@ -700,7 +730,8 @@ impl Solutions {
         choices.sort_by_key(|choice| choice.placeholder);
         let links = self
             .parked
-            .problems()
+            .since(self.own_from())
+            .map(|(_, parked)| parked)
             .filter(awaited)
             .filter(|parked| matches!(parked.work, ParkedWork::Conversion { .. }))
             .map(|parked| parked.watching.clone())
@@ -712,7 +743,7 @@ impl Solutions {
     /// The conversions `term` awaits, in the order they were parked: what a completing term may hold to spines that agree. `None` asks for what no standing term awaits, which is the item's.
     pub fn conversions_awaited_by(&self, term: Option<AwaitId>) -> Vec<ParkedConversion> {
         self.parked
-            .serials()
+            .since(self.own_from())
             .filter(|(_, parked)| {
                 let unsolved = parked
                     .watching
@@ -778,8 +809,8 @@ impl Solutions {
     /// The `use` slots nothing has solved whose goals `term` awaits, in the order the goals were parked. `None` asks for what no standing term awaits, which is the item's.
     pub fn witnesses_awaited_by(&self, term: Option<AwaitId>) -> Vec<MetavarId> {
         self.parked
-            .problems()
-            .filter_map(|parked| match &parked.work {
+            .since(self.own_from())
+            .filter_map(|(_, parked)| match &parked.work {
                 ParkedWork::Witness { slot, .. } if self.solution(*slot).is_none() => {
                     let unsolved = parked
                         .watching
@@ -1307,11 +1338,13 @@ impl Solutions {
             return Vec::new();
         }
         let solved = mem::take(&mut self.newly_solved);
+        let own = self.own_from();
         let woken = self.parked.watching(&solved.iter().copied().collect());
         self.note_moved(|| Moved::Swept(solved));
 
         woken
             .into_iter()
+            .filter(|serial| *serial >= own)
             .filter_map(|serial| self.take(serial))
             .collect()
     }
@@ -1342,8 +1375,19 @@ impl Solutions {
         !self.newly_solved.is_empty()
     }
 
-    pub fn parking_suppressed(&self) -> bool {
-        self.oracle
+    /// Whether an oracle is in progress.
+    pub fn in_oracle(&self) -> bool {
+        self.floor.is_some()
+    }
+
+    /// The first serial that is the asker's own: the one the oracle in progress began at, and every one where none is.
+    fn own_from(&self) -> u64 {
+        self.floor.unwrap_or(0)
+    }
+
+    /// Whether anything of the asker's own waits.
+    pub fn own_waits(&self) -> bool {
+        self.parked.since(self.own_from()).next().is_some()
     }
 
     /// Whether conversion may take what two spines would solve: a completing term is holding them, and no oracle has been entered since, whose question is no part of that term's.
@@ -1353,14 +1397,13 @@ impl Solutions {
 
     /// The question asked with spines held, where conversion answers one now ([`Solutions::holds_spines`]).
     pub fn held_spines(&self) -> Option<&HeldSpines> {
-        self.holding.as_ref().filter(|_| !self.oracle)
+        self.holding.as_ref()
     }
 
     /// Remember, for the question asked with spines held, that `conversion` did not agree.
     pub fn note_disagreement(&mut self, conversion: Keyed<Conversion>, converted: Converted) {
         self.holding
             .as_mut()
-            .filter(|_| !self.oracle)
             .expect("a disagreement is met inside the question it is remembered for")
             .note_disagreement(conversion, converted);
     }
@@ -1391,18 +1434,47 @@ impl Solutions {
         mem::replace(&mut self.holding, holding)
     }
 
-    /// A site wants to park. Answers whether it may: inside an oracle it may not, and ends the oracle's question undecided where it stands.
-    pub fn may_park(&self) -> bool {
-        !self.oracle
+    /// Enter an oracle: from here on what waits is its own, no term being read where it is asked awaits what it bears, no spines are held, and what was solved before it wakes nothing in it. A term it reads is still read inside those its asker is, so a metavariable of theirs held together with one of its own stays theirs ([`Solutions::link`]). What stood is handed to [`Solutions::leave_oracle`].
+    pub fn enter_oracle(&mut self) -> Outside {
+        let depth = self.depth_inside(self.reading);
+
+        Outside {
+            floor: self.floor.replace(self.parked.serials),
+            depth: mem::replace(&mut self.asked_inside, depth),
+            reading: self.reading.take(),
+            holding: self.holding.take(),
+            newly_solved: mem::take(&mut self.newly_solved),
+            solved_len: self.solved_len(),
+        }
     }
 
-    /// Enter an oracle, returning whether one was in progress for [`Solutions::leave_oracle`] — `Context::with_suppressed_parking`'s bracket intrinsic.
-    pub fn enter_oracle(&mut self) -> bool {
-        mem::replace(&mut self.oracle, true)
-    }
+    /// Leave an oracle for what stood `outside` it, answering whether something of its own still waited, which goes with it. What it solved and left standing wakes what waits outside, which it woke nothing of.
+    pub fn leave_oracle(&mut self, outside: Outside) -> bool {
+        let own = self
+            .parked
+            .since(self.own_from())
+            .map(|(serial, _)| serial)
+            .collect::<Vec<_>>();
+        for serial in &own {
+            self.take(*serial);
+        }
 
-    /// Leave an oracle for the state it was entered from.
-    pub fn leave_oracle(&mut self, enclosing: bool) {
-        self.oracle = enclosing;
+        let Outside {
+            floor,
+            depth,
+            reading,
+            holding,
+            newly_solved,
+            solved_len,
+        } = outside;
+        self.floor = floor;
+        self.asked_inside = depth;
+        self.reading = reading;
+        self.holding = holding;
+        self.newly_solved = newly_solved;
+        self.newly_solved
+            .extend(self.solved_log[solved_len..].iter().map(|(id, _)| *id));
+
+        !own.is_empty()
     }
 }

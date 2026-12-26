@@ -198,7 +198,7 @@ pub fn elaborate_func(
     match mode {
         Mode::Check(expected) => {
             // A function read as no part of a term, an outer one's body or a block's tail or an arm, asks here what a part is asked by what reads it ([`check_part`]), where a term awaits its type: what that term has yet to read may say what the function takes.
-            if !expected.now && context.may_park() {
+            if !expected.now {
                 let spelled = zonk_solved_term_metas(context, &expected.type_);
                 if context.awaits_any(&spelled)
                     && blocked_on_metavar(context, term, &spelled, &BTreeSet::new())?
@@ -240,8 +240,7 @@ pub fn check_part(
     expectation: Expectation,
     pinned: &BTreeSet<MetavarId>,
 ) -> Result<Term, Error> {
-    let waits = !context.parking_suppressed()
-        && matches!(&**part, Node::Core(Subterm::Func(_)))
+    let waits = matches!(&**part, Node::Core(Subterm::Func(_)))
         && blocked_on_metavar(context, part, &expectation.type_, pinned)?;
     match waits {
         true => park_checking(context, part, &expectation).map(|(stand_in, _)| stand_in),
@@ -281,10 +280,7 @@ pub fn elaborate_num_lit(
             // A type some term awaits may still be given by what that term has yet to read, so the numeral waits for it and takes its default with the others that term awaits ([`Context::complete`]). Parked at the spelling the solutions so far give, so that what it watches is what the type is stuck on.
             let spelled = zonk_solved_term_metas(context, &expected.type_);
             if context.awaits_any(&spelled) {
-                return match context.may_park() {
-                    true => park_checking(context, term, &expected.at(spelled)),
-                    false => Err(Error::would_wait()),
-                };
+                return park_checking(context, term, &expected.at(spelled));
             }
             // No term awaits the type, so nothing more is coming: the shape default, at once. The closing `expect` solves a bare metavariable to it, and parks the comparison with a type stuck on one.
             Term::unwrap_or_clone(default_type.clone())
@@ -1055,16 +1051,7 @@ pub fn elaborate_func_check(
     let reduced_expected = reduce_with(context, &expectation.type_)?;
     let ft = match Term::unwrap_or_clone(reduced_expected) {
         Subterm::FuncType(ft) => ft,
-        reduced @ Subterm::Metavar(_) => {
-            return match context.may_park() {
-                true => park_checking(context, term, &expectation),
-                false => Err(
-                    Error::not_a_function_type(expectation.type_.clone(), reduced)
-                        .checked_as(expectation.site.as_ref())
-                        .undecided(),
-                ),
-            };
-        }
+        Subterm::Metavar(_) => return park_checking(context, term, &expectation),
         reduced => {
             return Err(
                 Error::not_a_function_type(expectation.type_.clone(), reduced)

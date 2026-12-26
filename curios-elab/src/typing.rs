@@ -350,14 +350,8 @@ fn held(
         Outcome::Mismatch(beside) => {
             Err(mismatch(context, term, given, inferred, expected, beside).checked_as(site))
         }
-        // Undecided: blocked on unsolved metavariables. Park the goals to be retried when a watched metavariable is solved and succeed provisionally — unless this is inside an oracle, where provisional success may not leak into the answer: the turnaround fails there, and the oracle records that it would have parked.
+        // Undecided: blocked on unsolved metavariables. Park the goals to be retried when a watched metavariable is solved and succeed provisionally: an oracle reads what still waits as its question undecided.
         Outcome::Blocked(goals) => {
-            if !context.may_park() {
-                return Err(mismatch(context, term, given, inferred, expected, None)
-                    .checked_as(site)
-                    .undecided());
-            }
-
             let types = Rc::new([inferred.clone(), expected.clone()]);
             for goal in goals {
                 context.park(
@@ -681,10 +675,6 @@ pub fn transitively_ground(context: &Context, id: MetavarId) -> bool {
 impl Context<'_> {
     /// Retry parked constraints woken by freshly landed solutions, to fixpoint. A woken goal re-runs standing on the frames it holds: converts and is dropped, mismatches and errors at its origin, or re-parks still blocked. Each round consumes wake signals and ids solve exactly once, so this terminates.
     pub fn retry_parked(&mut self) -> Result<(), Error> {
-        // Never retry inside an oracle: re-validation reads every failure but exhaustion as a rejected candidate, so a woken goal's mismatch would vanish along with the goal itself — a silently dropped obligation. The wake signals stay queued; the next unsuppressed turnaround retries them.
-        if self.parking_suppressed() {
-            return Ok(());
-        }
         profile!("typing::retry_parked");
 
         loop {
@@ -699,9 +689,9 @@ impl Context<'_> {
         }
     }
 
-    /// Complete the awaiting term `term`, which has read its parts and met its expectation: retry what a solution woke, take one choice among the problems it awaits, and start again, until none is left to take. Each choice is taken only here, where nothing the term reads can inform it any more, so what the term is admitted at does not follow the order of its parts, but between two matches that wait on one part nothing else gives, or two functions, of which the first written is read first. Inside an oracle nothing parks, so nothing waits to be taken.
+    /// Complete the awaiting term `term`, which has read its parts and met its expectation: retry what a solution woke, take one choice among the problems it awaits, and start again, until none is left to take. Each choice is taken only here, where nothing the term reads can inform it any more, so what the term is admitted at does not follow the order of its parts, but between two matches that wait on one part nothing else gives, or two functions, of which the first written is read first. Inside an oracle only what waits of the oracle's own is taken.
     pub fn complete(&mut self, term: Option<AwaitId>) -> Result<(), Error> {
-        if self.parked_len() == 0 || self.parking_suppressed() {
+        if !self.own_waits() {
             return Ok(());
         }
 

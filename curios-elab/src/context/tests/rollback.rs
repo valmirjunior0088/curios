@@ -158,11 +158,11 @@ fn an_oracle_elaborates_a_term_that_writes_once() {
         let mut inside = 0;
         elaborate_writing(context, &mut inside);
         elaborate_writing(context, &mut inside);
-        inside
+        Ok(inside)
     });
 
     assert_eq!(outside, 2);
-    assert_eq!(inside, 1);
+    assert_eq!(inside.unwrap(), 1);
 }
 
 /// Inside an oracle bracket a term that names a local is elaborated once where its answer holds no metavariable, and once an occurrence where it does: a metavariable is born under the binders its run opened, and another occurrence may stand outside one of them. A local given another type empties the table, so what read it at the type it had is asked again.
@@ -185,7 +185,7 @@ fn an_oracle_elaborates_a_term_over_a_local_once_where_its_answer_is_settled() {
             .expect("the run succeeds");
     };
 
-    let (settled, open, retyped) = context.with_oracle(|context| {
+    let runs = context.with_oracle(|context| {
         let (mut settled, mut open, mut retyped) = (0, 0, 0);
         let hole = context.mint_metavar();
         context.birth_metavar(hole, Vec::new(), Term::type_ground());
@@ -195,31 +195,15 @@ fn an_oracle_elaborates_a_term_over_a_local_once_where_its_answer_is_settled() {
         elaborate(context, &nat(), &mut settled);
         context.assume_all(vec![(local, Term::intrinsic(Intrinsic::IntType))]);
         elaborate(context, &nat(), &mut retyped);
-        (settled, open, retyped)
+        Ok((settled, open, retyped))
     });
 
-    assert_eq!((settled, open, retyped), (1, 2, 1));
+    assert_eq!(runs.unwrap(), (1, 2, 1));
 }
 
-/// Nothing may park inside an oracle, nor inside one entered within it, and leaving the outer one is leaving both: outside every oracle a site may park.
+/// A witness goal whose key is still a metavariable waits for it: posed inside an oracle it goes with the oracle, whose question is undecided, so nothing is left parked to be answered against solutions the rollback took back. Outside every oracle the same goal stands parked.
 #[test]
-fn nothing_may_park_inside_an_oracle_or_one_inside_it() {
-    let mut context = context();
-    assert!(context.may_park());
-
-    let inside = context.with_oracle(|context| {
-        let inner = context.with_oracle(|context| context.may_park());
-
-        (inner, context.may_park())
-    });
-
-    assert_eq!(inside, (false, false));
-    assert!(context.may_park());
-}
-
-/// A witness goal whose key is still a metavariable waits for it, and inside an oracle nothing waits: posed there, the goal ends the oracle's question undecided, and the rollback that ends the oracle leaves nothing parked to be answered against solutions it took back. Outside every oracle the same goal parks.
-#[test]
-fn a_witness_goal_on_a_flexible_key_is_refused_inside_an_oracle_and_parks_outside_it() {
+fn a_witness_goal_on_a_flexible_key_leaves_an_oracle_undecided_and_parks_outside_it() {
     let mut context = context();
     let key = MetavarId(0);
     let slot = MetavarId(1);
@@ -240,17 +224,17 @@ fn a_witness_goal_on_a_flexible_key_is_refused_inside_an_oracle_and_parks_outsid
         )
     };
 
-    let inside = context.asking(|context| pose(context).is_err_and(|error| error.is_undecided()));
+    let inside = context.asking(pose);
 
-    assert!(inside);
+    assert!(inside.is_err_and(|error| error.is_undecided()));
     assert_eq!(context.parked_len(), 0);
     pose(&mut context).expect("a goal on a flexible key parks outside an oracle");
     assert_eq!(context.parked_len(), 1);
 }
 
-/// A witness found with a bound of its own that still waits leaves an answer not yet known, as a goal on a flexible key does: `Show(List(t))` stands under `P(t)`, and is asked for at a list of lists, whose element is a metavariable. Inside an oracle the bound is not parked and the question ends there, the witness not found, and outside one it parks.
+/// A witness found with a bound of its own that still waits leaves an answer not yet known, as a goal on a flexible key does: `Show(List(t))` stands under `P(t)`, and is asked for at a list of lists, whose element is a metavariable. Inside an oracle the bound goes with the oracle, whose question is undecided, and outside one it stands parked.
 #[test]
-fn a_witness_whose_bound_waits_is_not_found_inside_an_oracle_and_parks_outside_it() {
+fn a_witness_whose_bound_waits_leaves_an_oracle_undecided_and_parks_outside_it() {
     let mut context = context();
     let concept = named("Show");
     let [element, proof, parameter, decided] =
@@ -304,9 +288,9 @@ fn a_witness_whose_bound_waits_is_not_found_inside_an_oracle_and_parks_outside_i
         )
     };
 
-    let inside = context.asking(|context| found(context));
+    let inside = context.asking(|context| Ok(found(context)));
 
-    assert!(!inside);
+    assert!(inside.is_err_and(|error| error.is_undecided()));
     assert_eq!(context.parked_len(), 0);
     assert!(found(&mut context));
     assert_eq!(context.parked_len(), 1);
@@ -451,8 +435,8 @@ fn an_elaboration_is_remembered_by_the_reduction_it_ran_under() {
     };
 
     assert_eq!(across(&mut context, &elaborate_pure), (1, 1));
-    let inside = context.with_oracle(|context| across(context, &elaborate_writing));
-    assert_eq!(inside, (1, 1));
+    let inside = context.with_oracle(|context| Ok(across(context, &elaborate_writing)));
+    assert_eq!(inside.unwrap(), (1, 1));
 }
 
 /// A sort is remembered by the reduction that read it, as an elaboration is: what plain reduction classified is not answered where a judgment asks, nor a judgment's where plain reduction does.

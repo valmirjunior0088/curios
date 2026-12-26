@@ -140,9 +140,9 @@ fn privacy_suppression_admits_machinery_rederivation() {
     ));
 }
 
-// The oracle's suppressions are a package: a re-validated candidate can embed machinery-built projections of private representations, and a swallowed privacy error would silently flip the verdict.
+// A re-validated candidate can embed machinery-built projections of private representations, and a swallowed privacy error would silently flip the verdict.
 #[test]
-fn oracle_suppresses_privacy_as_part_of_its_package() {
+fn an_oracle_holds_no_term_to_its_privacy() {
     let mut context = context();
     register_opt(&mut context);
     make_opt_opaque(&mut context);
@@ -153,7 +153,6 @@ fn oracle_suppresses_privacy_as_part_of_its_package() {
         "none",
         Vec::<Term>::new(),
     );
-    let admitted =
-        context.with_oracle(|context| elaborate(context, &embed(&term), Mode::Infer).is_ok());
-    assert!(admitted);
+    let admitted = context.with_oracle(|context| elaborate(context, &embed(&term), Mode::Infer));
+    assert!(admitted.is_ok());
 }

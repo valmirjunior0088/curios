@@ -293,7 +293,7 @@ impl Context<'_> {
         match done {
             Ok(_) if self.underway.attempt.solutions.waits_inside(number) => Outcome::Blocked,
             Ok(_) => Outcome::Holds,
-            // A spent budget is no verdict on the term, and a question an oracle left undecided where a site would have parked waits as parked work does; every other refusal, a report built only where it is shown included, is the term refused at the type.
+            // A spent budget is no verdict on the term, and a question an oracle left undecided waits as parked work does; every other refusal, a report built only where it is shown included, is the term refused at the type.
             Err(error) if error.refusal().is_some() => Outcome::Failed,
             Err(error) if error.is_undecided() => Outcome::Blocked,
             Err(_) => Outcome::Mismatch,

@@ -1,4 +1,4 @@
-//! The context's doors to parked work: what waits on an unsolved metavariable and the frames it waits under, and the brackets that suppress, report or decline parking.
+//! The context's doors to parked work: what waits on an unsolved metavariable and the frames it waits under, and the brackets a question is asked in.
 
 use {
     super::{Bracket, HeldSpines, MetaKind},
@@ -306,8 +306,13 @@ impl<'s> Context<'s> {
         self.underway.attempt.solutions.has_newly_solved()
     }
 
-    pub(crate) fn parking_suppressed(&self) -> bool {
-        self.underway.attempt.solutions.parking_suppressed()
+    /// [`Solutions::own_waits`](super::Solutions::own_waits).
+    pub(crate) fn own_waits(&self) -> bool {
+        self.underway.attempt.solutions.own_waits()
+    }
+
+    pub(crate) fn in_oracle(&self) -> bool {
+        self.underway.attempt.solutions.in_oracle()
     }
 
     /// [`Solutions::imitates`](super::Solutions::imitates).
@@ -414,38 +419,64 @@ impl<'s> Context<'s> {
         result
     }
 
-    /// Whether work that cannot be judged yet may park. Inside an oracle it may not, and the site that asks ends the oracle's question where it stands, undecided ([`Error::undecided`], [`Error::would_wait`]): its term could not be judged, which is not that it is wrong. A site asks this last, once everything else says it would park.
-    pub(crate) fn may_park(&self) -> bool {
-        self.underway.attempt.solutions.may_park()
-    }
-
-    /// Run `f` as a yes/no *oracle* around full elaboration — a solution's re-validation, a goal candidate's fit. Parking is suppressed — `expect` treats `Blocked` as a mismatch and `retry_parked` is a no-op, so provisional success can neither leak into the verdict nor consume a parked obligation whose error the oracle would swallow — and so are the representation-privacy checks: an oracle candidate is a unification artifact that can embed machinery-built projections (eta-expansions, witness splices) whose privacy elaboration already adjudicated, and a swallowed privacy error would silently flip the verdict. The suppressions are a package: an oracle that set only some would be subtly unsound, which is why the parking half has no public setter. What the parking half suppressed is recorded for the oracle's own reader ([`Context::may_park`]): a goal candidate's fit and an entailment read a failure as no, and re-validation, which has a third answer, reads a failure where a park was declined as not judged yet. The bracket also keeps an elaboration table of its own, for what only a verdict may reuse — see [`Context::oracle_memoizable`]. Where the verdict is one of a metavariable, the oracle is asked where the metavariable was born ([`Context::at_birth`]).
-    pub(crate) fn with_oracle<R>(&mut self, f: impl FnOnce(&mut Self) -> R) -> R {
+    /// Run `question` apart from the judgment that asks it, and answer whether work of its own still waits, which goes with it: nothing that waited before is woken or completed inside, and representation privacy, which elaboration adjudicated for whoever asks, is not asked again.
+    fn apart<R>(&mut self, question: impl FnOnce(&mut Self) -> R) -> (R, bool) {
         self.typing.caches.begin_oracle();
-        let result = self.with_suppressed_parking(|context| context.with_suppressed_privacy(f));
+        let outside = self.underway.attempt.solutions.enter_oracle();
+        let answered = self.with_suppressed_privacy(question);
+        let waits = self.underway.attempt.solutions.leave_oracle(outside);
         self.typing.caches.end_oracle();
 
-        result
+        (answered, waits)
     }
 
-    fn with_suppressed_parking<R>(&mut self, f: impl FnOnce(&mut Self) -> R) -> R {
-        let enclosing = self.underway.attempt.solutions.enter_oracle();
-        let result = f(self);
-        self.underway.attempt.solutions.leave_oracle(enclosing);
+    /// Run `question` as an *oracle*: elaboration asked what comes of a term, a solution's re-validation or a candidate's fit. The term is read as any other, and where something of its own still waits once it is, the question is undecided ([`Error::Undecided`]).
+    pub(crate) fn with_oracle<T>(
+        &mut self,
+        question: impl FnOnce(&mut Self) -> Result<T, Error>,
+    ) -> Result<T, Error> {
+        let (answered, waits) = self.apart(|context| {
+            let answer = question(context)?;
+            context.retry_parked()?;
 
-        result
+            Ok::<_, Error>(answer)
+        });
+        let answer = answered?;
+
+        match waits {
+            true => Err(Error::Undecided),
+            false => Ok(answer),
+        }
+    }
+
+    /// [`Context::with_oracle`] for a question put to conversion and the prover alone, neither of which leaves work of its own waiting.
+    pub(crate) fn comparing<R>(&mut self, question: impl FnOnce(&mut Self) -> R) -> R {
+        let (answer, waits) = self.apart(question);
+        assert!(!waits, "a comparison leaves nothing waiting");
+
+        answer
     }
 
     /// Run `question`, what a report asks of a term it shows, as an oracle ([`Context::with_oracle`]), with every solution it lands rolled back: the answer is all it leaves.
-    pub(crate) fn asking<R>(&mut self, question: impl FnOnce(&mut Self) -> R) -> R {
-        self.with_oracle(|context| {
-            let mark = context.solution_mark();
-            let answered = question(context);
-            context.rollback_solutions(mark);
-            context.end_solutions(mark);
+    pub(crate) fn asking<T>(
+        &mut self,
+        question: impl FnOnce(&mut Self) -> Result<T, Error>,
+    ) -> Result<T, Error> {
+        self.retracting(|context| context.with_oracle(question))
+    }
 
-            answered
-        })
+    /// [`Context::comparing`], with every solution it lands rolled back.
+    pub(crate) fn asking_comparison<R>(&mut self, question: impl FnOnce(&mut Self) -> R) -> R {
+        self.retracting(|context| context.comparing(question))
+    }
+
+    fn retracting<R>(&mut self, question: impl FnOnce(&mut Self) -> R) -> R {
+        let mark = self.solution_mark();
+        let answered = question(self);
+        self.rollback_solutions(mark);
+        self.end_solutions(mark);
+
+        answered
     }
 
     /// Run `work`, a report's own judgment of the terms it shows, leaving the attempt under way as it found it: what `work` needs of a declaration that has not finished does not void the attempt, where what it needs of a kept declaration not yet published does ([`Needs::put_back`](super::Needs::put_back)), and what it asks of the declarations around it is no part of the attempt's trace. The budget is restored for it, as for a declaration's.

@@ -210,10 +210,7 @@ fn elaborate_subterm(
     if let Mode::Check(expected) = &mode
         && waits_as_reference(context, term, &expected.type_)?
     {
-        return match context.may_park() {
-            true => park_checking(context, term, expected),
-            false => Err(Error::would_wait()),
-        };
+        return park_checking(context, term, expected);
     }
 
     // An intrinsic former written by its name and applied in full is elaborated as its node.
@@ -301,10 +298,7 @@ fn elaborate_subterm(
             if let Mode::Check(expected) = &mode
                 && waits_for_its_goal(context, matrix, &expected.type_)?
             {
-                return match context.may_park() {
-                    true => park_checking(context, term, expected),
-                    false => Err(Error::would_wait()),
-                };
+                return park_checking(context, term, expected);
             }
 
             return elaborate_matrix(context, matrix, term, mode);

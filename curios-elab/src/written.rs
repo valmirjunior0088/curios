@@ -4,7 +4,7 @@
 //!
 //! **The term is walked closed**, as `curios-core`'s marking walk walks one: no scope is opened and closed again, the variables standing for the binders entered are kept, and what is asked is instantiated at them. What a term with no loose index is written as is kept: wherever the walk stands under the same `use` binders where writing it asked nothing, and otherwise for the scope whose `use` binders and equations it was written under and for the facts in scope there. So what is written shares as the term does wherever the same questions are answered alike. A binder is entered into the context at its type, under its mark, so a `use` one joins the witness scope; an arm is entered with the equations elaboration typed it under; a local `let` is entered at its definition. A scope the walk crosses with no type for its binders leaves a question about them unanswered, and an arm whose equations it could not install leaves every witness under it as it stands.
 //!
-//! **A question leaves the elaborator as it found it**: it runs as an oracle, so nothing parks, and every solution it lands is rolled back. What it needs of an unfinished declaration and what it asks of the declarations around it are set aside by [`written`]'s callers ([`Context::reporting`]).
+//! **A question leaves the elaborator as it found it**: it runs as an oracle, so what it leaves waiting goes with it, and every solution it lands is rolled back. What it needs of an unfinished declaration and what it asks of the declarations around it are set aside by [`written`]'s callers ([`Context::reporting`]).
 
 use {
     crate::{
@@ -185,7 +185,9 @@ impl Writing {
     fn enter_fact(&mut self, context: &mut Context, name: &Free, type_: &Term) {
         let fact = (type_.clone(), context.var_reduct(name).cloned());
         if !self.layer().facts.contains(&fact)
-            && context.asking(|context| states_a_fact(context, name, type_).unwrap_or(true))
+            && context
+                .asking(|context| states_a_fact(context, name, type_))
+                .unwrap_or(true)
         {
             self.layer_mut().enter(fact);
         }
@@ -497,7 +499,7 @@ impl Writing {
             .map(|(_, member)| self.instantiated(*member))
             .collect::<Vec<_>>();
 
-        context.asking(|context| {
+        context.asking_comparison(|context| {
             let Some(telescope) = telescope_of(context) else {
                 return;
             };
@@ -553,10 +555,10 @@ impl Writing {
             Some(Mention::Local(name)) if context.is_recursive_member(&name)
         );
         let origin = embed(&opened);
-        context.asking(
-            |context| match resolve_witness(context, &goal, None, &origin) {
-                Ok(Resolution::Poisoned) => own,
-                Ok(Resolution::Solved(answer)) => {
+        let found = context.asking(|context| {
+            Ok(match resolve_witness(context, &goal, None, &origin)? {
+                Resolution::Poisoned => own,
+                Resolution::Solved(answer) => {
                     let answer = zonk_solved_term_metas(context, &answer);
                     matches!(
                         convert_outcome(context, &goal, &answer, &opened),
@@ -564,8 +566,10 @@ impl Writing {
                     )
                 }
                 _ => false,
-            },
-        )
+            })
+        });
+
+        matches!(found, Ok(true))
     }
 
     /// The method at field `index` of `concept`, projected off `dictionary` and called with `arguments` where it heads a call, as a program calls it — its operator where the field has one and every proof the operator leaves out is proved again where the walk stands, the numeral where it is the call one is at its type, its call by its path otherwise — with the dictionary left to resolution where it would put it back, and written where it would not. `None` where the field is no method, which leaves the projection as it stands: a superclass edge is a dictionary.
@@ -1231,7 +1235,7 @@ impl Writing {
         ));
 
         context
-            .asking(|context| proved_there(context, &bound))
+            .asking_comparison(|context| proved_there(context, &bound))
             .then_some(slot)
     }
 
@@ -1263,7 +1267,9 @@ impl Writing {
 
         (0..operands.len())
             .filter(|&slot| matches!(signature.get(slot), Some(Operand::IsType)))
-            .filter(|&slot| context.asking(|context| typed_again(context, &operands, &types, slot)))
+            .filter(|&slot| {
+                context.asking_comparison(|context| typed_again(context, &operands, &types, slot))
+            })
             .collect()
     }
 
@@ -1554,7 +1560,7 @@ fn answered_by_the_carrier(context: &mut Context, op: InfixOp, intrinsic: &Intri
         return false;
     };
 
-    context.asking(|context| {
+    let found = context.asking(|context| {
         let occurrence = Occurrence {
             instantiated: concept,
             extent: None,
@@ -1562,15 +1568,17 @@ fn answered_by_the_carrier(context: &mut Context, op: InfixOp, intrinsic: &Intri
         let Ok((_, universes)) =
             context.instantiate_universe_bound(&universe_context, &(), occurrence)
         else {
-            return false;
+            return Ok(false);
         };
         let goal = Term::struct_type_at(concept, universes, vec![carrier]);
 
-        matches!(
-            resolve_witness(context, &goal, None, &embed(&goal)),
-            Ok(Resolution::Solved(answer)) if local_root(&answer).is_none()
-        )
-    })
+        Ok(matches!(
+            resolve_witness(context, &goal, None, &embed(&goal))?,
+            Resolution::Solved(answer) if local_root(&answer).is_none()
+        ))
+    });
+
+    matches!(found, Ok(true))
 }
 
 /// The local a head is rooted at, through the fields projected out of it.

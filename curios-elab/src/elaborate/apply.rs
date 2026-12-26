@@ -108,8 +108,11 @@ pub fn refused_entry<B: Bound<Lowered>>(
     let answering = context.reporting(|context| {
         context.asking(|context| {
             context.with_frame(|context| {
-                if check_is_sort(context, domain).is_ok() {
-                    return None;
+                let is_sort = |context: &mut Context, domain: &Lowered| {
+                    context.with_oracle(|context| check_is_sort(context, domain))
+                };
+                if is_sort(context, domain).is_ok() {
+                    return Ok(None);
                 }
 
                 cursor.advance_labelled(|label| context.fresh_from(label));
@@ -121,23 +124,23 @@ pub fn refused_entry<B: Bound<Lowered>>(
                 {
                     let name = cursor.advance_labelled(|label| context.fresh_from(label));
                     // One that reads the refused entry, or another left out here, does not check and answers nothing.
-                    let Ok((premise, _)) = check_is_sort(context, &later) else {
+                    let Ok((premise, _)) = is_sort(context, &later) else {
                         continue;
                     };
                     context.enter(&name, &premise, mark);
-                    if is_premise(mark) && check_is_sort(context, domain).is_ok() {
-                        return Some(zonk_solved_term_metas(context, &premise));
+                    if is_premise(mark) && is_sort(context, domain).is_ok() {
+                        return Ok(Some(zonk_solved_term_metas(context, &premise)));
                     }
                 }
 
-                None
+                Ok(None)
             })
         })
     });
 
     match answering {
-        Some(premise) => Error::premise_written_after(premise).at_opt(domain.extent()),
-        None => error,
+        Ok(Some(premise)) => Error::premise_written_after(premise).at_opt(domain.extent()),
+        Ok(None) | Err(_) => error,
     }
 }
 
@@ -265,9 +268,6 @@ pub fn insert_implicit_argument(
         }
     }
     if waiting || scope_waits {
-        if !context.may_park() {
-            return Err(Error::would_wait());
-        }
         context.park(
             ParkedWork::Discharge {
                 slot,
@@ -579,7 +579,7 @@ pub fn elaborate_apply(
         Mode::Infer => false,
     };
 
-    // The single walk. Every slot is read in telescope order, and the dependent substitution only ever receives elaborated terms or compiler-born metavariables — the invariant is the code path, not a guard. A written argument is checked at its domain, opened through the elaborated prefix. A form that cannot be checked yet parks as a checking problem whose placeholder stands in the telescope, retried by the wake machinery the moment a solution lands, so a sibling's turnaround retries the parked check before any later slot opens through it: a tuple or a numeral parks itself where its type is stuck, and a lambda is parked here, where a domain of its expected type is stuck or the turnaround will pin its codomain (see `blocked_on_metavar`). What never wakes is answered where this call completes ([`Context::complete`]). A missing hidden slot is inserted at that same true domain. Under suppressed parking the blocked case checks eagerly instead: re-validation re-elaborates rebuilt nodes whose types are already solved, so the branch is dead over the corpus and merely safe.
+    // The single walk. Every slot is read in telescope order, and the dependent substitution only ever receives elaborated terms or compiler-born metavariables — the invariant is the code path, not a guard. A written argument is checked at its domain, opened through the elaborated prefix. A form that cannot be checked yet parks as a checking problem whose placeholder stands in the telescope, retried by the wake machinery the moment a solution lands, so a sibling's turnaround retries the parked check before any later slot opens through it: a tuple or a numeral parks itself where its type is stuck, and a lambda is parked here, where a domain of its expected type is stuck or the turnaround will pin its codomain (see `blocked_on_metavar`). What never wakes is answered where this call completes ([`Context::complete`]). A missing hidden slot is inserted at that same true domain.
     let original = ft.telescope.clone();
     let mut elaborated: Vec<Term> = Vec::with_capacity(marks.len());
     let mut cursor = original.cursor();

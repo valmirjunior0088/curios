@@ -126,7 +126,7 @@ fn mention_term(name: &Mention) -> Term {
 enum Revalidated {
     /// It checks, and this is the term the check rebuilt.
     Fits(Term),
-    /// The check ended where a site would have parked: a type it met still waits on a metavariable, and nothing has been judged.
+    /// The check left something waiting: a type it met still waits on a metavariable, and nothing has been judged.
     Undecided,
     /// It does not check, and this is the check's refusal.
     Refused(Error),
@@ -736,7 +736,7 @@ pub fn compare_answers(
         context.with_frame(|context| {
             context.assume_birth_scope(&telescope, scoped, &born);
 
-            context.with_oracle(|context| compared(context, &result, one, another))
+            context.comparing(|context| compared(context, &result, one, another))
         })
     })
 }
@@ -1076,7 +1076,7 @@ pub fn parted(
     let mut run = Convert::new(problem, false, None, None);
     run.route = Some(Route::default());
     let heard = context.set_hearing_aside();
-    let outcome = context.asking(|context| {
+    let outcome = context.asking_comparison(|context| {
         context.begin_unfolded();
         let outcome = run.outcome(context);
         context.end_unfolded_aside();
@@ -1102,7 +1102,7 @@ pub fn parted(
 
 /// The solution `problem` comes to that would carry a binder out of its scope, where that is what left it undecided: asked once more for the report of a conversion nothing can decide any more, with spines held, as the last resort of one that waits ([`hold_spines`]), and a candidate over a binder its metavariable never reaches refused where any other run lets it wait. `None` where it comes to anything else, a name some entry of the occurrence still mentions among them.
 ///
-/// **An offer read and withdrawn, and no oracle's question as [`parted`] is.** The escape often stands behind a guess, `?F(?m)` against `Key(n)`, that the last resort made, saw refused and took back, so it is met only where the guess is made again, and an oracle holds no spines ([`Context::holding_spines`]). A guess among several is not made (`Convert::imitate_flex_apply`): another may solve the pair, so what that one would carry out of its scope is no reason to give.
+/// **An offer read and withdrawn, and no oracle's question as [`parted`] is.** The escape often stands behind a guess, `?F(?m)` against `Key(n)`, that the last resort made, saw refused and took back, so it is met only where the guess is made again, and an oracle holds none of the spines its asker does ([`Context::holding_spines`]). A guess among several is not made (`Convert::imitate_flex_apply`): another may solve the pair, so what that one would carry out of its scope is no reason to give.
 pub fn escape_of(
     context: &mut Context,
     problem: &Problem,
@@ -2961,30 +2961,30 @@ impl Convert {
             inverted
         };
 
-        // Re-validation: the (inverted) candidate must *check* against the metavariable's frozen result type, under its birth context Γ and the refinements it was born under — nothing of an arm it is solved in, all of the arm it was born in — as an *oracle*, constraint parking suppressed (see `Context::with_oracle`). Stable definitions are kept. Checking (rather than synthesizing then converting) admits candidates that are checkable but not inferable — a bare lambda whose domain only `result` knows, an unannotated tuple — which are still the correct solution at the frozen type. What is committed is the term the check rebuilt, as everywhere elaboration checks a term: the check compares a lambda's annotation with the domain it is checked at by subsumption and rebuilds the lambda at that domain, while the certifier compares the two by conversion, so a candidate committed as it came keeps an annotation the certifier refuses — `(T: Type 0) => Io(T)`, the reduct of `Io` at one instance, standing where `(Type 1) -> Type 1` is wanted — and which side of a problem solved the metavariable would decide whether the program certifies. The validation run itself can solve *other* metavariables (inference may mint and pin fresh implicits); the mark/rollback bracket unwinds those if the candidate is rejected, so a failed oracle leaves no fingerprints.
+        // Re-validation: the (inverted) candidate must *check* against the metavariable's frozen result type, under its birth context Γ and the refinements it was born under — nothing of an arm it is solved in, all of the arm it was born in — as an *oracle* (`Context::with_oracle`). Stable definitions are kept. Checking (rather than synthesizing then converting) admits candidates that are checkable but not inferable — a bare lambda whose domain only `result` knows, an unannotated tuple — which are still the correct solution at the frozen type. What is committed is the term the check rebuilt, as everywhere elaboration checks a term: the check compares a lambda's annotation with the domain it is checked at by subsumption and rebuilds the lambda at that domain, while the certifier compares the two by conversion, so a candidate committed as it came keeps an annotation the certifier refuses — `(T: Type 0) => Io(T)`, the reduct of `Io` at one instance, standing where `(Type 1) -> Type 1` is wanted — and which side of a problem solved the metavariable would decide whether the program certifies. The validation run itself can solve *other* metavariables (inference may mint and pin fresh implicits); the mark/rollback bracket unwinds those if the candidate is rejected, so a failed oracle leaves no fingerprints.
         let mark = context.solution_mark();
         let revalidated = context.at_birth(&born, |context| {
             context.with_frame(|context| {
                 context.assume_birth_scope(&telescope, scoped, &born);
 
-                // The check has three answers. A candidate that checks fits. One whose check ends where a site would have parked ([`Error::is_undecided`]) has not been judged: a type it met — the frozen type itself, while the metavariable's own type is unsolved, or one inside it — still waits on a metavariable, and outside the oracle the same check would have waited for it. Read as a rejection, that would make the verdict follow the order parked work is retried in, a candidate refused one retry short of the solution that types it. Any other failure is a meta-free, well-scoped candidate that is not validly typed here. The check is a [`Probe`]: a candidate it could not afford is no rejected candidate, and the budget's refusal propagates instead.
-                context.with_oracle(|context| {
-                    let checked = context.solving_for(self.extent, self.site.as_ref(), |context| {
+                // The check has three answers. A candidate that checks fits. One whose check leaves something waiting ([`Error::is_undecided`]) has not been judged: a type it met — the frozen type itself, while the metavariable's own type is unsolved, or one inside it — still waits on a metavariable. Read as a rejection, that would make the verdict follow the order parked work is retried in, a candidate refused one retry short of the solution that types it. Any other failure is a meta-free, well-scoped candidate that is not validly typed here. The check is a [`Probe`]: a candidate it could not afford is no rejected candidate, and the budget's refusal propagates instead.
+                let checked = context.with_oracle(|context| {
+                    context.solving_for(self.extent, self.site.as_ref(), |context| {
                         check(context, &embed(&inverted), result.clone())
-                    });
-                    let error = match checked {
-                        Ok(rebuilt) => return Ok(Revalidated::Fits(rebuilt)),
-                        Err(error) => error,
-                    };
-                    if let Some(refusal) = error.refusal() {
-                        return Err(refusal.clone());
-                    }
-
-                    // The refusal is what explains a rejected candidate that looks correct where it was offered, and the report of the problem that offered it ([`Rejected`]).
-                    Ok(match error.is_undecided() {
-                        true => Revalidated::Undecided,
-                        false => Revalidated::Refused(error),
                     })
+                });
+                let error = match checked {
+                    Ok(rebuilt) => return Ok(Revalidated::Fits(rebuilt)),
+                    Err(error) => error,
+                };
+                if let Some(refusal) = error.refusal() {
+                    return Err(refusal.clone());
+                }
+
+                // The refusal is what explains a rejected candidate that looks correct where it was offered, and the report of the problem that offered it ([`Rejected`]).
+                Ok(match error.is_undecided() {
+                    true => Revalidated::Undecided,
+                    false => Revalidated::Refused(error),
                 })
             })
         });

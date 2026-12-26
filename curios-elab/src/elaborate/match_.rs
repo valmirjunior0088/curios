@@ -402,7 +402,7 @@ impl AsBuilt {
         }
         let arm = arm.core()?;
         let open = arm.metavars().into_iter().chain(result.metavars());
-        if !context.parking_suppressed() && !context.unsolved_among(open).is_empty() {
+        if !context.in_oracle() && !context.unsolved_among(open).is_empty() {
             return None;
         }
 
