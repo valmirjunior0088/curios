@@ -309,30 +309,56 @@ fn a_chain_of_parked_problems_holds_its_ends_to_the_outer_term() {
     assert!(!awaited(&context, 3));
 }
 
-// What is parked is told by which problems stand and never by how many: one parked since and answered leaves what stood, and one parked where another was taken, as a retry still blocked parks what is left of it, does not.
+// A rollback puts what waits back as it stood: a problem taken since its mark waits again, and wakes by the solution that had woken it where that stands, and one parked since is gone.
 #[test]
-fn a_problem_parked_in_place_of_another_is_told_from_it() {
+fn a_rollback_puts_back_what_waited() {
     let mut context = context();
     for id in 0..3 {
         birth(&mut context, id);
     }
     park_on(&mut context, &[0]);
-    let mark = context.parked_mark();
-
     park_on(&mut context, &[1]);
-    assert!(!context.parked_stands(mark), "one was parked since");
+    context.solve_metavar(MetavarId(0), Term::type_ground());
+    let mark = context.solution_mark();
+
+    context.solve_metavar(MetavarId(1), Term::type_ground());
+    assert_eq!(context.wake_parked().len(), 2);
+    park_on(&mut context, &[2]);
+    context.rollback_solutions(mark);
+    context.end_solutions(mark);
+
+    assert_eq!(context.parked_len(), 2, "the two that stood, and no third");
+    assert_eq!(
+        context.wake_parked().len(),
+        1,
+        "the one solved before the mark"
+    );
+    context.solve_metavar(MetavarId(2), Term::type_ground());
+    assert!(
+        context.wake_parked().is_empty(),
+        "nothing waits on the third"
+    );
     context.solve_metavar(MetavarId(1), Term::type_ground());
     assert_eq!(context.wake_parked().len(), 1);
-    assert!(context.parked_stands(mark), "and it is gone again");
+}
+
+// A scope closed inside another keeps what it did, and the outer one undoes it all the same.
+#[test]
+fn a_rollback_puts_back_what_a_scope_closed_inside_it_took() {
+    let mut context = context();
+    birth(&mut context, 0);
+    park_on(&mut context, &[0]);
+    let outer = context.solution_mark();
+    let inner = context.solution_mark();
 
     context.solve_metavar(MetavarId(0), Term::type_ground());
     assert_eq!(context.wake_parked().len(), 1);
-    park_on(&mut context, &[2]);
+    context.end_solutions(inner);
+    assert_eq!(context.parked_len(), 0);
+    context.rollback_solutions(outer);
+    context.end_solutions(outer);
+
     assert_eq!(context.parked_len(), 1);
-    assert!(
-        !context.parked_stands(mark),
-        "the one that stands is another"
-    );
 }
 
 // A rollback unwinds the links made since its mark and no other: a problem parked ahead of the mark, with no solution committed between the two, still holds together what it watches.

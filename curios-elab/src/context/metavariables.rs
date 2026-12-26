@@ -745,6 +745,7 @@ impl<'s> Context<'s> {
     /// Close a [`Context::solution_mark`] transaction, keeping whatever it left in place. Undoing is [`Context::rollback_solutions`]; a path that undoes still ends here.
     pub(crate) fn end_solutions(&mut self, mark: SolutionMark) {
         self.underway.attempt.universe_solver.commit(mark.universe);
+        self.underway.attempt.solutions.end_parked(mark.parked);
     }
 
     /// Watermark for [`Context::rollback_solutions`]: how many solutions have been committed so far. Spans both unification stores, which is why it lives here rather than on either.
@@ -754,6 +755,7 @@ impl<'s> Context<'s> {
         SolutionMark {
             term_solution_log_len: self.underway.attempt.solutions.solved_len(),
             held_len: self.underway.attempt.solutions.held_len(),
+            parked: self.underway.attempt.solutions.mark_parked(),
             universe: self.underway.attempt.universe_solver.mark(),
             credited_len: self.underway.credits.mark(),
             sites_len: self.underway.sites.mark(),
@@ -786,17 +788,18 @@ impl<'s> Context<'s> {
         self.typing.caches.invalidate_for_restamp();
     }
 
-    /// Unwind every solution committed since `mark` — the transactional bracket around re-validation. Validating a candidate runs full elaboration, which can solve *other* metavariables along the way; if the candidate is ultimately rejected, those nested solutions were derived from an equation that never held and must not survive the verdict. Removes the unwound ids from the wake signals.
+    /// Unwind every solution committed since `mark` — the transactional bracket around re-validation. Validating a candidate runs full elaboration, which can solve *other* metavariables along the way; if the candidate is ultimately rejected, those nested solutions were derived from an equation that never held and must not survive the verdict. Removes the unwound ids from the wake signals, and puts what waits back as it stood: what was parked since goes, and what was taken since waits again.
     ///
     /// **It invalidates what can rest on what it undid, and nothing more.** An unwound term solution can sit inside any reduct or elaboration cached since, so what was cached since goes: every elaboration, and the reducts filed since the mark, the ones filed before it being kept ([`Caches::invalidate_for_rollback`](super::Caches::invalidate_for_rollback)). A universe solver that moved without one — a constraint or a level solution withdrawn — is read by no reduct, reduction being parametric in levels, but an elaboration may have certified its purity against what was withdrawn, so the elaborations clear, as they do where a universe transaction closes. A rollback that undid nothing clears nothing: a witness probe rolls back after every trial — hundreds of times re-validating one `Str/split_once` stated in a type, few of which unwind a solution — and a clear at each would throw away the reducts and elaborations the next node needs.
     pub(crate) fn rollback_solutions(&mut self, mark: SolutionMark) {
         let unwinds_terms =
             self.underway.attempt.solutions.solved_len() > mark.term_solution_log_len;
         let universes_before = self.underway.attempt.universe_solver.state_token();
-        self.underway
-            .attempt
-            .solutions
-            .unwind_to(mark.term_solution_log_len, mark.held_len);
+        self.underway.attempt.solutions.unwind_to(
+            mark.term_solution_log_len,
+            mark.held_len,
+            mark.parked,
+        );
         self.underway
             .attempt
             .universe_solver

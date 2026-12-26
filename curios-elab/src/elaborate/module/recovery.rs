@@ -126,7 +126,7 @@ impl ItemMark {
     /// Close the universe stores as a successful boundary closes them, then abandon every speculative scope the unwinding left open: the brackets on the resolution cycle release by hand on their success paths, and an error unwinds past every one of them, so this is the one place a scope can be closed with no rollback pending.
     fn close(context: &mut Context) {
         context.finish_universe_transaction();
-        context.abandon_universe_speculation();
+        context.abandon_speculation();
     }
 
     /// Undo what a refused item wrote since [`ItemMark::begin`] and take its declarations out — see the module documentation for what is undone and what is left.

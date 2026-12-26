@@ -157,6 +157,8 @@ pub struct SolutionMark {
     term_solution_log_len: usize,
     /// How many times a metavariable's place among those links hold together had been written ([`Solutions::held_len`]).
     held_len: usize,
+    /// What waited ([`Solutions::mark_parked`]).
+    parked: ParkedMark,
     universe: UniverseMark,
     credited_len: usize,
     /// How many written sites had been opened ([`Sites::mark`]).

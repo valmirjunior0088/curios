@@ -13,6 +13,7 @@ use {
         WitnessOrigin,
     },
     curios_surface::{Lowered, LoweredNumLit, Node, Transient},
+    curios_tracing::sample,
     std::{
         cmp::Reverse,
         collections::{BTreeMap, BTreeSet, HashMap},
@@ -163,7 +164,7 @@ pub enum MetaKind {
 }
 
 /// The work a parked problem will retry.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub enum ParkedWork {
     /// A conversion constraint that quiesced blocked on unsolved metavariables, beside the slot of the callee whose type it holds a term to, where it holds one: what its retry's refusal names.
     ///
@@ -194,14 +195,14 @@ pub enum ParkedWork {
 }
 
 /// Whose bound a parked discharge is: an omitted argument's, or the `False` a leaf no arm reaches is closed over, which waits as an omitted bound at `False` does. The search and its wait are one for both; what the argument's site names, the case's record says of itself ([`MetaEntry::unreached`]).
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub enum BoundAt {
     Argument(ArgumentSite),
     Case,
 }
 
 /// A problem parked by `expect` (or a blocked intro-form check) to outlive its call. It holds the local frames it was parked under, and its retry stands on them ([`Context::standing_on`](super::Context::standing_on)).
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct ParkedProblem {
     pub work: ParkedWork,
     /// The term being checked at park time; its extent anchors the eventual error if the problem never resolves.
@@ -227,9 +228,17 @@ struct Parked {
 }
 
 impl Parked {
-    fn park(&mut self, parked: ParkedProblem) {
+    /// Park `parked`, answering the serial it stands at.
+    fn park(&mut self, parked: ParkedProblem) -> u64 {
         let serial = self.serials;
         self.serials += 1;
+        self.stand(serial, parked);
+
+        serial
+    }
+
+    /// Have `parked` stand at `serial`.
+    fn stand(&mut self, serial: u64, parked: ParkedProblem) {
         for id in &parked.watching {
             self.watchers.entry(*id).or_default().insert(serial);
         }
@@ -258,10 +267,6 @@ impl Parked {
         self.problems.len()
     }
 
-    fn is_empty(&self) -> bool {
-        self.problems.is_empty()
-    }
-
     /// Every problem in the order it was parked.
     fn problems(&self) -> impl Iterator<Item = &ParkedProblem> {
         self.problems.values()
@@ -274,38 +279,43 @@ impl Parked {
             .map(|(serial, parked)| (*serial, parked))
     }
 
-    /// Take the problems watching any of `solved`, in the order they were parked.
-    fn woken_by(&mut self, solved: &BTreeSet<MetavarId>) -> Vec<ParkedProblem> {
-        let woken = solved
+    /// Where the problems watching any of `solved` stand, in the order they were parked.
+    fn watching(&self, solved: &BTreeSet<MetavarId>) -> BTreeSet<u64> {
+        solved
             .iter()
             .filter_map(|id| self.watchers.get(id))
             .flatten()
             .copied()
-            .collect::<BTreeSet<_>>();
-        woken
-            .into_iter()
-            .filter_map(|serial| self.take(serial))
             .collect()
     }
 
-    fn take_all(&mut self) -> Vec<ParkedProblem> {
-        self.watchers.clear();
-        self.checks.clear();
-        mem::take(&mut self.problems).into_values().collect()
-    }
-
-    /// The first check parked behind `placeholder`.
-    fn take_checking(&mut self, placeholder: MetavarId) -> Option<ParkedProblem> {
-        let serial = *self.checks.get(&placeholder)?.first()?;
-        self.take(serial)
+    /// Where the first check parked behind `placeholder` stands.
+    fn checking(&self, placeholder: MetavarId) -> Option<u64> {
+        self.checks.get(&placeholder)?.first().copied()
     }
 }
 
-/// The parked problems that stand at a moment, as a later one can ask whether they are what stands still ([`Solutions::parked_stands`]): the serial the next problem takes, and how many stand. A problem keeps its serial while it stands and none is given twice, so a later moment holds the same problems exactly where none that stands has a serial given since and as many stand.
+/// One change to what waits, as a rollback undoes it.
+#[derive(Debug)]
+enum Moved {
+    /// A problem parked, at this serial.
+    Parked(u64),
+    /// The problem that stood at this serial, taken.
+    Taken(u64, Box<ParkedProblem>),
+    /// The conversion at this serial noted to have learned nothing ([`ParkedProblem::disagreed`]).
+    Disagreed(u64),
+    /// The wake signals a sweep consumed.
+    Swept(Vec<MetavarId>),
+    /// A metavariable left to the arms of a match ([`Solutions::leave_to_arms`]).
+    LeftToArms(MetavarId),
+}
+
+/// What waits at a moment, as a rollback puts it back ([`Solutions::unwind_to`]): how many changes were journaled, how many scopes were open, and how many literals had shaped a metavariable.
 #[derive(Debug, Clone, Copy)]
 pub struct ParkedMark {
-    next: u64,
-    standing: usize,
+    moved_len: usize,
+    open: usize,
+    shaped_len: usize,
 }
 
 /// `serial` out of what `index` holds under `key`, and the key with it where nothing else stands under it.
@@ -421,6 +431,10 @@ pub struct Solutions {
     next_metavar: Entropy<MetavarId>,
     /// Parked conversion constraints — frame-independent, like the entries.
     parked: Parked,
+    /// Journal of every change to what waits while a scope is open, for a rollback to undo in reverse ([`Moved`]). With none open nothing can roll back, and it holds nothing: a problem taken to be retried is kept no longer than something may put it back.
+    moved_log: Vec<Moved>,
+    /// How many scopes a rollback may unwind are open ([`Solutions::mark_parked`]).
+    open: usize,
     /// Ids solved since the last `wake_parked` sweep: the wake signal.
     newly_solved: Vec<MetavarId>,
     /// Journal of every committed solution id, in commit order — never consumed, only marked and rolled back. The watermark/rollback pair lets re-validation unwind solutions that landed while validating a candidate it then rejected.
@@ -480,8 +494,10 @@ impl Solutions {
     /// Leave `ids` to the arms of a match about to be read with them open in its goal: the term that awaits them has read everything that could give them, so neither that match nor one in its arms waits for them again.
     pub fn leave_to_arms(&mut self, ids: impl IntoIterator<Item = MetavarId>) {
         for id in ids {
-            if let Some(Some(entry)) = self.entries.get_mut(id.0) {
-                entry.left_to_arms = true;
+            if let Some(Some(entry)) = self.entries.get_mut(id.0)
+                && !mem::replace(&mut entry.left_to_arms, true)
+            {
+                self.note_moved(|| Moved::LeftToArms(id));
             }
         }
     }
@@ -491,6 +507,8 @@ impl Solutions {
             entries: Vec::new(),
             next_metavar: Entropy::<MetavarId>::new(),
             parked: Parked::default(),
+            moved_log: Vec::new(),
+            open: 0,
             newly_solved: Vec::new(),
             solved_log: Vec::new(),
             serials: 0,
@@ -724,8 +742,10 @@ impl Solutions {
 
     /// Note that the conversion standing at `at` learned nothing of what two calls agree on ([`ParkedProblem::disagreed`]).
     pub fn note_disagreed(&mut self, at: u64) {
-        if let Some(parked) = self.parked.problems.get_mut(&at) {
-            parked.disagreed = true;
+        if let Some(parked) = self.parked.problems.get_mut(&at)
+            && !mem::replace(&mut parked.disagreed, true)
+        {
+            self.note_moved(|| Moved::Disagreed(at));
         }
     }
 
@@ -737,7 +757,7 @@ impl Solutions {
                 .get(*serial)
                 .is_some_and(|parked| matches!(parked.work, ParkedWork::Conversion { .. }))
             {
-                self.parked.take(*serial);
+                self.take(*serial);
             }
         }
     }
@@ -800,7 +820,7 @@ impl Solutions {
             matches!(&parked.work, ParkedWork::Witness { slot: held, .. } if *held == slot)
         })?;
 
-        self.parked.take(serial)
+        self.take(serial)
     }
 
     /// The check with a choice of its own parked on the bare metavariable `id`, where one is, with that metavariable as the check's type holds it: the field a part of a shape holds while the shape is being given.
@@ -1083,8 +1103,83 @@ impl Solutions {
         end && (!exact || self.solved_log.len() == prefix.len)
     }
 
-    /// Unwind every solution committed since the watermark and every link made since, removing the unwound ids from the wake signals. The façade clears the caches.
-    pub fn unwind_to(&mut self, solved_len: usize, held_len: usize) {
+    /// Open a scope [`Solutions::unwind_to`] may unwind, for [`Solutions::end_parked`] to close: from here on what a change to what waits undoes is journaled.
+    pub fn mark_parked(&mut self) -> ParkedMark {
+        let mark = ParkedMark {
+            moved_len: self.moved_log.len(),
+            open: self.open,
+            shaped_len: self.shaped.len(),
+        };
+        self.open += 1;
+
+        mark
+    }
+
+    /// Close the scope `mark` opened, and any inner one a refusal left open: restored rather than decremented, as a universe scope is.
+    pub fn end_parked(&mut self, mark: ParkedMark) {
+        self.open = mark.open;
+        if self.open == 0 {
+            self.moved_log.clear();
+        }
+    }
+
+    /// Close every scope a refusal left open, where nothing can roll back any more.
+    pub fn abandon_parked(&mut self) {
+        self.open = 0;
+        self.moved_log.clear();
+    }
+
+    /// Journal a change to what waits, where a scope may undo it.
+    fn note_moved(&mut self, moved: impl FnOnce() -> Moved) {
+        if self.open > 0 {
+            self.moved_log.push(moved());
+        }
+    }
+
+    /// Take the problem that stands at `serial`.
+    fn take(&mut self, serial: u64) -> Option<ParkedProblem> {
+        let parked = self.parked.take(serial)?;
+        self.note_moved(|| Moved::Taken(serial, Box::new(parked.clone())));
+
+        Some(parked)
+    }
+
+    /// Put what waits back as it stood at `mark`: what was parked since gone, and what was taken since standing where it stood, with the signals that would wake it.
+    fn unwind_parked(&mut self, mark: ParkedMark) {
+        let moved = self.moved_log.len().saturating_sub(mark.moved_len);
+        if moved > 0 {
+            sample!("ctx::unwound_parked", moved);
+        }
+        while self.moved_log.len() > mark.moved_len {
+            let moved = self
+                .moved_log
+                .pop()
+                .expect("a journal longer than the mark holds an entry past it");
+            match moved {
+                Moved::Parked(serial) => {
+                    self.parked.take(serial);
+                }
+                Moved::Taken(serial, parked) => self.parked.stand(serial, *parked),
+                Moved::Disagreed(serial) => {
+                    if let Some(parked) = self.parked.problems.get_mut(&serial) {
+                        parked.disagreed = false;
+                    }
+                }
+                Moved::Swept(solved) => self.newly_solved.splice(0..0, solved).for_each(drop),
+                Moved::LeftToArms(id) => {
+                    if let Some(Some(entry)) = self.entries.get_mut(id.0) {
+                        entry.left_to_arms = false;
+                    }
+                }
+            }
+        }
+        self.shaped.truncate(mark.shaped_len);
+    }
+
+    /// Unwind every solution committed since the watermark and every link made since, with every change to what waits, removing the unwound ids from the wake signals. The façade clears the caches.
+    pub fn unwind_to(&mut self, solved_len: usize, held_len: usize, parked: ParkedMark) {
+        self.unwind_parked(parked);
+
         let unwound = self
             .solved_log
             .split_off(solved_len.min(self.solved_log.len()));
@@ -1095,8 +1190,9 @@ impl Solutions {
             }
         }
 
-        self.newly_solved
-            .retain(|id| !unwound.iter().any(|(gone, _)| gone == id));
+        let mut signals = mem::take(&mut self.newly_solved);
+        signals.retain(|id| self.solution(*id).is_some());
+        self.newly_solved = signals;
 
         let relinked = self.held_log.split_off(held_len.min(self.held_log.len()));
         for (id, before) in relinked.into_iter().rev() {
@@ -1142,7 +1238,7 @@ impl Solutions {
             watching.extend(self.unsolved_in(entry.frames().terms()));
         }
 
-        self.parked.park(ParkedProblem {
+        let serial = self.parked.park(ParkedProblem {
             work,
             origin,
             frames,
@@ -1151,6 +1247,7 @@ impl Solutions {
             waited,
             flow,
         });
+        self.note_moved(|| Moved::Parked(serial));
     }
 
     /// The unsolved metavariables `terms` wait on: the ones they mention, and the ones the solutions of the solved ones they mention come down to. A problem parked again keeps the spelling it was first parked under, and a metavariable of that spelling may since have been solved to another, re-expressed in a context that contains its solver's; read by mention alone, such a problem would watch nothing, and nothing would wake it or await it.
@@ -1206,47 +1303,39 @@ impl Solutions {
 
     /// Take the parked goals woken by solutions landed since the last sweep. Consumes the wake signals; empty when nothing new has been solved.
     pub fn wake_parked(&mut self) -> Vec<ParkedProblem> {
-        if self.newly_solved.is_empty() || self.parked.is_empty() {
-            self.newly_solved.clear();
-
+        if self.newly_solved.is_empty() {
             return Vec::new();
         }
+        let solved = mem::take(&mut self.newly_solved);
+        let woken = self.parked.watching(&solved.iter().copied().collect());
+        self.note_moved(|| Moved::Swept(solved));
 
-        let solved = self.newly_solved.drain(..).collect::<BTreeSet<_>>();
-
-        self.parked.woken_by(&solved)
+        woken
+            .into_iter()
+            .filter_map(|serial| self.take(serial))
+            .collect()
     }
 
     /// Take every parked goal — the drain's final sweep.
     pub fn take_parked(&mut self) -> Vec<ParkedProblem> {
-        self.parked.take_all()
+        let standing = self.parked.serials().map(|(serial, _)| serial);
+
+        standing
+            .collect::<Vec<_>>()
+            .into_iter()
+            .filter_map(|serial| self.take(serial))
+            .collect()
     }
 
     /// Take the checking problem parked behind `placeholder`, where it still waits: what a completing term runs itself, out of reach of the wakes its own check sets off.
     pub fn take_checking(&mut self, placeholder: MetavarId) -> Option<ParkedProblem> {
-        self.parked.take_checking(placeholder)
+        let serial = self.parked.checking(placeholder)?;
+
+        self.take(serial)
     }
 
     pub fn parked_len(&self) -> usize {
         self.parked.len()
-    }
-
-    /// The parked problems as they stand, for [`Solutions::parked_stands`] to be asked about later.
-    pub fn parked_mark(&self) -> ParkedMark {
-        ParkedMark {
-            next: self.parked.serials,
-            standing: self.parked.len(),
-        }
-    }
-
-    /// Whether the problems that stood at `mark` are the ones that stand: none taken, and none parked since left standing. A count alone does not say so: a retry still blocked is parked again, in what is left of it under the solutions it read.
-    pub fn parked_stands(&self, mark: ParkedMark) -> bool {
-        self.parked.len() == mark.standing
-            && self
-                .parked
-                .problems
-                .last_key_value()
-                .is_none_or(|(serial, _)| *serial < mark.next)
     }
 
     pub fn has_newly_solved(&self) -> bool {

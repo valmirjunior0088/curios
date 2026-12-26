@@ -8,12 +8,12 @@ use convoy::*;
 use {
     super::{Expectation, Fill, Misaligned, Mode, align, elaborate, stands_at},
     crate::{
-        BinderSite, Context, DEAD_ARM_ALLOWANCE, DeadArm, EnteredCase, Error, InductCase,
-        ParkedMark, Passed, ScrutineeCase, SolutionMark, SortReader, check_as, check_is_sort,
-        contradicted_guard, decided_sort_of, enter_catch_all, enter_induct_case, expect, hold_prop,
-        is_prop, mismatch, pending, quality_of, read_through_unnamed, reduce_with, refine_case,
-        refuted_guard, resolved_for_display, same_uncommitted, solve_case_indices,
-        stuck_on_metavar, zonk_solved_term_metas,
+        BinderSite, Context, DEAD_ARM_ALLOWANCE, DeadArm, EnteredCase, Error, InductCase, Passed,
+        ScrutineeCase, SolutionMark, SortReader, check_as, check_is_sort, contradicted_guard,
+        decided_sort_of, enter_catch_all, enter_induct_case, expect, hold_prop, is_prop, mismatch,
+        pending, quality_of, read_through_unnamed, reduce_with, refine_case, refuted_guard,
+        resolved_for_display, same_uncommitted, solve_case_indices, stuck_on_metavar,
+        zonk_solved_term_metas,
     },
     curios_analysis::{Invert, contracted, scrutinee_solution, wholly_pinned},
     curios_common::Plicity,
@@ -392,7 +392,6 @@ fn states_its_goal(goal: &Lowered) -> bool {
 struct AsBuilt {
     arm: Term,
     mark: SolutionMark,
-    parked: ParkedMark,
 }
 
 impl AsBuilt {
@@ -410,7 +409,6 @@ impl AsBuilt {
         Some(Self {
             arm,
             mark: context.solution_mark(),
-            parked: context.parked_mark(),
         })
     }
 }
@@ -425,18 +423,16 @@ fn or_as_built<T>(
     dead: impl Fn(&mut Context) -> Result<bool, Error>,
     rebuild: impl FnOnce(Term) -> T,
 ) -> Result<T, Error> {
-    let Some(AsBuilt { arm, mark, parked }) = built else {
+    let Some(AsBuilt { arm, mark }) = built else {
         return checked;
     };
     let answer = match checked {
-        // The parked work is not put back with the solutions. Where the arm's check left any of its own, or took any that stood before it, whose refusal this may be, the refusal stands.
-        Err(error) if refuses_the_arm(&error) && context.parked_stands(parked) => {
-            match left_out(context, mark, dead) {
-                Ok(true) => Ok(rebuild(arm)),
-                Ok(false) => Err(error),
-                Err(spent) => Err(spent),
-            }
-        }
+        // The refusal may be that of a problem that stood before the arm was checked and that a solution of the arm's woke: it waits again once the arm is undone, and is refused where it is retried.
+        Err(error) if refuses_the_arm(&error) => match left_out(context, mark, dead) {
+            Ok(true) => Ok(rebuild(arm)),
+            Ok(false) => Err(error),
+            Err(spent) => Err(spent),
+        },
         checked => checked,
     };
     context.end_solutions(mark);
