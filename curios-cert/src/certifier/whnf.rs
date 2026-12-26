@@ -92,6 +92,14 @@ impl ReductionDriver for ByValue<'_, '_> {
 
 /// What the weak-head loop both checkers run asks of the certifier.
 impl WeakHeadHost for ByValue<'_, '_> {
+    fn enter_level(&mut self) -> Result<(), ReduceError> {
+        ByValue::enter_level(self)
+    }
+
+    fn leave_level(&mut self) {
+        ByValue::leave_level(self);
+    }
+
     fn refined_written(&mut self, term: &Term) -> RefinedWritten {
         match refined_written(self, term) {
             Some(value) => RefinedWritten::Answer(value),

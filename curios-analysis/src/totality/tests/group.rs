@@ -215,8 +215,8 @@ fn a_peeled_prefix_keeps_its_binder_tail() {
     let mut certifier = Unreducing::default();
     let h = Free::local(2, Some("h"));
     let t = Free::local(3, Some("t"));
-    let context = SizeContext::default();
-    let mut grader = Grader::new(&mut certifier, &context);
+    let mut context = SizeContext::default();
+    let mut grader = Grader::new(&mut certifier, &mut context);
 
     let single = Term::intrinsic(Intrinsic::BytesAppend {
         bytes: Term::intrinsic(Intrinsic::Bytes(Binary::empty())),
@@ -322,14 +322,14 @@ fn an_application_of_a_constructor_payload_grades_below_the_constructor() {
         [Term::free_var(&y), Term::free_var(&r)],
     );
 
-    let mut grader = Grader::new(&mut certifier, &context);
+    let mut grader = Grader::new(&mut certifier, &mut context);
     let parameter = grader.expand(&a, EXPAND_FUEL);
     let Ok(shape) = grader.shape_of(&applied);
     assert_eq!(shape.against(&parameter), LESS);
 
     let mut context = SizeContext::default();
     context.open(Some((a, intro)), None, Vec::new());
-    let mut grader = Grader::new(&mut certifier, &context);
+    let mut grader = Grader::new(&mut certifier, &mut context);
     let Ok(shape) = grader.shape_of(&applied);
     assert_eq!(shape.against(&parameter), Size::Unknown);
 }
@@ -382,6 +382,21 @@ fn a_tower_handed_to_the_member_is_read_in_its_size() {
     );
 
     assert_eq!(calls_in(f, n, &body), 1);
+}
+
+/// A value is read to its depth on a stack that grows. The argument puts the parameter in a tuple and takes it out again twenty thousand times over, so it reads as the parameter only where the reader went to the bottom of them and came back.
+#[test]
+fn a_deep_value_is_graded_on_a_stack_that_grows() {
+    const NESTED: usize = 20_000;
+    let n = Free::local(2, Some("n"));
+    let argument = (0..NESTED).fold(Term::free_var(&n), |within, _| {
+        Term::proj(Term::tuple([within]), 0)
+    });
+    let (f, call) = member(argument);
+
+    let calls = graded_in(f, n, &call);
+    assert_eq!(calls.len(), 1);
+    assert_eq!(calls[0].matrix.entry(0, 0), SAME);
 }
 
 /// A call in a `let`'s value reads the bindings before it, as one in its tail does. `let same = n; let r = f(same); r` hands the member its own parameter, so the call is graded `Same`; a value walked as it is stored names the binding before it by a position nothing stands at, and the call reads as unrelated to every parameter.

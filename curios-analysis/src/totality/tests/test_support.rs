@@ -1,7 +1,7 @@
 //! What the suites of `totality` share: the matrices and shapes they compose.
 
 use {
-    crate::{HeldHeads, totality::*},
+    crate::{HeldHeads, Reducts, totality::*},
     curios_core::{
         Applications, CallMatrix, Free, Global, InductDecl, Member, Polarity, RecursionAt, Size,
         StructDecl, Term, Universes, Variance,
@@ -33,6 +33,10 @@ impl Driver for Unreducing {
     }
 
     fn force_graded(&mut self, term: &Term) -> Result<Term, Self::Error> {
+        Ok(term.clone())
+    }
+
+    fn reduce_graded(&mut self, term: &Term, _: &mut Reducts) -> Result<Term, Self::Error> {
         Ok(term.clone())
     }
 

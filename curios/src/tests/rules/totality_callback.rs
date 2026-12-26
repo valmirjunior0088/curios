@@ -660,7 +660,7 @@ fn a_type_applied_past_a_step_of_its_callee_is_graded_at_what_the_step_put_there
     });
 }
 
-// A budget spent reading how a definition applies its callback refuses the declaration for the budget where it is spent, and is not read as a callback applied by no known route: `f` takes apart `count(2000)` beside the call of `g`, so under a budget too small to count, reading `f` stops there, and `walk`, which hands itself to `f`, would be graded by a summary that says nothing. Under one that counts, `f`'s summary grades `walk` below `n`, and the proof that runs it stands.
+// A budget spent reading how a definition applies its callback refuses the declaration for the budget where it is spent, and is not read as a callback applied by no known route: `f` applies `g` to `n - 1`, which is below `n` only where the guard around it is false at `0`, and to learn that `count(2000)` is run, a guard being the one thing a size is read by that opens a recursion. So under a budget too small to count, reading `f` stops there, and `walk`, which hands itself to `f`, would be graded by a summary that says nothing. Under one that counts, `f`'s summary grades `walk` below `n`, and the proof that runs it stands.
 #[test]
 fn a_budget_spent_reading_a_callback_refuses_for_the_budget_where_it_is_spent() {
     let program = r#"
@@ -670,10 +670,7 @@ fn a_budget_spent_reading_a_callback_refuses_for_the_budget_where_it_is_spent() 
         pub let count(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => count(k) end;
 
         pub let f(g: (Nat) -> Nat, n: Nat) -> Nat =>
-            match (count(2000), n).0
-            | 0 => match n | 0 => 0 | k + 1 => g(k) end
-            | _ => match n | 0 => 0 | k + 1 => g(k) end
-            end;
+            match 0 < n + count(2000) | true => g(n - 1) | false => 0 end;
 
         pub let walk(n: Nat) -> Nat => match n | 0 => 0 | _ + 1 => f(walk, n) end;
 
@@ -688,7 +685,7 @@ fn a_budget_spent_reading_a_callback_refuses_for_the_budget_where_it_is_spent() 
     assert!(spent.contains("budget spent"), "{spent}");
     assert!(!spent.contains("not known to terminate"), "{spent}");
 
-    typecheck_within(300_000, program).expect("the count is read and `walk` descends");
+    typecheck_within(300_000, program).expect("the guard is run and `walk` descends");
 }
 
 // A definition named through a `let` hands its arguments what it does named itself: `via` stands for `apply`, which applies its callback to its second argument, so `via(go, p)` calls `go` at `p`, below the `i` it matches on, and `go` is unfolded in the proof about `go(2)`. The control hands `go` to `apply`, and what `via` is handed at `i` descends nowhere.

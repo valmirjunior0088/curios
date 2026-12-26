@@ -28,8 +28,8 @@ mod weak_head;
 #[cfg(feature = "test-support")]
 use weak_head::LastCalls;
 pub use weak_head::{
-    RefinedWritten, WeakHeadHost, canonical_operands, contracted, force, resolved_spelling,
-    unfold_kept_call, unfold_spelling, weak_head,
+    Reducts, RefinedWritten, WeakHeadHost, canonical_operands, contracted, force, reduce_folded,
+    resolved_spelling, unfold_kept_call, unfold_spelling, weak_head,
 };
 
 mod classify;

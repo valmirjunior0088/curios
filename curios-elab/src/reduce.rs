@@ -31,10 +31,10 @@ use {
     },
     curios_analysis::{
         Answered, ClassFound, Classes, Driver, HeldHeads, IntrinsicDriver, Judge, ReadsProofs,
-        ReductionDriver, RefinedWritten, Thresholds, WeakHeadHost, Within, answers,
+        ReductionDriver, Reducts, RefinedWritten, Thresholds, WeakHeadHost, Within, answers,
         answers_classed, atoms_within, canonical_operands, case_target_indices, could_answer,
         equation_threshold, force, pinned_instance, probe_thresholds, read_operands,
-        reads_as_settled, refold, unfold_kept_call, unfold_rec_apply, weak_head,
+        reads_as_settled, reduce_folded, refold, unfold_kept_call, unfold_rec_apply, weak_head,
     },
     curios_common::recurse,
     curios_core::{
@@ -183,6 +183,14 @@ impl ReductionDriver for Context<'_> {
 
 /// What the weak-head loop both checkers run asks of the elaborator ([`WeakHeadHost`]).
 impl WeakHeadHost for Context<'_> {
+    fn enter_level(&mut self) -> Result<(), ReduceError> {
+        Context::enter_level(self)
+    }
+
+    fn leave_level(&mut self) {
+        Context::leave_level(self);
+    }
+
     fn refined_written(&mut self, term: &Term) -> RefinedWritten {
         refined_written(self, term)
     }
@@ -250,9 +258,22 @@ impl Driver for Context<'_> {
         })
     }
 
-    /// [`Driver::force`]: the elaborator grades only by walks minting every binder they grade (`group_totality`), an item's, a group's as it settles and conversion's unfolding gate, so no equation in force names one.
+    /// [`Driver::force`]: the elaborator grades only by walks minting every binder they grade (`group_totality`), an item's and a group's as it settles, so no equation in force names one.
     fn force_graded(&mut self, term: &Term) -> Result<Term, Self::Error> {
         Driver::force(self, term)
+    }
+
+    /// `term` with its solved metavariables substituted first, as every reduct of this strategy's is handed over.
+    fn reduce_graded(&mut self, term: &Term, reducts: &mut Reducts) -> Result<Term, Self::Error> {
+        self.plainly(|context| {
+            let solved = zonk_solved_term_metas(context, term);
+
+            reduce_folded(context, reducts, solved).map_err(|error| {
+                Error::from_reduce(error, |refusal| {
+                    Error::reduce_exhausted(term.clone(), refusal)
+                })
+            })
+        })
     }
 
     fn assumption(&self, name: &Free) -> Option<&Term> {

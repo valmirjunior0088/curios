@@ -4,7 +4,7 @@
 
 use {
     super::{APPLICATIONS_LIMIT, Call, Carriers, Case, PartShape, Segment, Shape, Tag, part_calls},
-    crate::{Driver, constructed, forceable, relevance},
+    crate::{Driver, Reducts, constructed, forceable, relevance},
     curios_common::recurse,
     curios_core::{
         Bound, Build, CallMatrix, Free, FreeMonoid, Global, Intrinsic, Layer, Mention, Nat, Probe,
@@ -93,6 +93,10 @@ pub struct SizeContext {
     assumed: BTreeMap<Free, Standing>,
     /// One entry per scope [`SizeContext::enter`] has opened and [`SizeContext::exit`] has yet to close.
     scopes: Vec<Undo>,
+    /// What the arguments read so far reduced to ([`Driver::reduce_graded`]). Kept here since every reading of a size is handed this, and for the whole walk: a state many arms hand on is worked out once.
+    ///
+    /// **No scope is undone in it, a reduct being a function of its term.** No equation answers it, and a proof's instance is read off the match that states it. A local it names stands for nothing: the shared walk minted it, and the certifier puts a `let`'s value for its name before it asks, leaving a variable an arm solved as it is written. So nothing a walk does between two calls, an arm entered or a variable solved, makes another term of one.
+    reducts: Reducts,
 }
 
 /// What one [`SizeContext::enter`] changed, so its [`SizeContext::exit`] puts back exactly that and nothing else.
@@ -287,7 +291,7 @@ impl SizeContext {
 /// Grade a call from the member whose parameters are `params` to a member taking `callee_arity` parameters, with `arguments`, under `context`: each argument against each parameter, as strictly smaller, equal, or unrelated.
 pub fn grade<D: Driver>(
     driver: &mut D,
-    context: &SizeContext,
+    context: &mut SizeContext,
     caller: usize,
     params: &[Free],
     callee: usize,
@@ -303,7 +307,8 @@ pub fn grade<D: Driver>(
         .map(|param| grader.expand(param, EXPAND_FUEL))
         .collect::<Vec<_>>();
     // A binder a summary or a case on an expression bounds is graded against as a parameter is, and what an argument is of it composes with where it stands to the caller's: `f(c)` with `c` below `t` is below `t`, and so is a payload an arm takes `c` apart into.
-    let bounded = context
+    let bounded = grader
+        .context
         .assumed
         .iter()
         .filter_map(|(binder, bound)| {
@@ -430,7 +435,7 @@ pub enum Answer {
 /// `None` at a position a part the call runs summarizes nothing at, and at every position where nothing is filed of `callee`; an [`Applied`] holding nothing at one every part the call runs states and none applies.
 pub fn handed<D: Driver>(
     driver: &mut D,
-    context: &SizeContext,
+    context: &mut SizeContext,
     params: &[Free],
     callee: &Global,
     steps: &[Segment],
@@ -534,7 +539,7 @@ pub fn handed<D: Driver>(
 /// `None` where this says nothing of the application, which is then walked as it was: where what it answers is itself applied, a call of no part, where nothing is filed of `callee`, and where `given` does not fill its leading lambdas. `None` at a position where it claims nothing, the argument there walked as any term is: where a part its application reaches does not fill it or does not see every use of the parameter, and where the applications outgrow their bound.
 pub fn handed_within<D: Driver>(
     driver: &mut D,
-    context: &SizeContext,
+    context: &mut SizeContext,
     params: &[Free],
     callee: &Global,
     given: &[Term],
@@ -640,14 +645,14 @@ pub fn binder_bounds(
 /// The reader of terms as sizes: a checker to force through, the context the arms established, and what it has read.
 pub struct Grader<'a, D: Driver> {
     driver: &'a mut D,
-    context: &'a SizeContext,
+    context: &'a mut SizeContext,
     /// The shape of each term read so far. The context stands for as long as the reader does, so a term reads as one shape however often it is met: an argument that holds a subterm twice — sixty `let`s each pairing the one before it with itself, handed whole to the member — is read in its size, where a reading per occurrence builds every path through it.
     read: HashMap<Term, Shape>,
 }
 
 impl<'a, D: Driver> Grader<'a, D> {
     /// A reader under `context` that has read nothing.
-    pub fn new(driver: &'a mut D, context: &'a SizeContext) -> Self {
+    pub fn new(driver: &'a mut D, context: &'a mut SizeContext) -> Self {
         Self {
             driver,
             context,
@@ -892,14 +897,18 @@ impl<'a, D: Driver> Grader<'a, D> {
     ///
     /// Definitions stand between a term and its constructor shape, and no enumeration of *which* closes the set: witness projections (an operator resolves a witness, so `n - 1` arrives as `(w).0(n, 1)`), `/sys` intrinsic wrappers and ordinary definitions all do. Unfolding is uniform over all of them because δ and β preserve meaning: a decrease visible after unfolding is a decrease in the term's value.
     ///
-    /// There is no step count. Termination rests on what this pass is handed rather than on a budget: every walk that grades a call has typed the terms it reads before asking — the discovery walk runs after the bodies are checked, and the certifier grades a call once its arguments are — positivity refuses a negative occurrence, and the universe hierarchy refuses `Type : Type` — so a well-typed term normalizes, a recursion not shown to end being held under its name with nothing to unfold to and the members of the one under grading being names no driver defines. The checker's own reduction budget remains the backstop for anything that still fails to settle: the force is a [`Probe`], so a term with no reading is opaque and the budget's refusal propagates as the analysis's own.
+    /// **No recursion is opened** ([`Driver::reduce_graded`]): a call of one has no known size, so what a written count would unroll is never worked out. A recursion that goes on at what another leaves of a parameter once its count is used up, `g(down(n, 2))`, is not shown to end; `g(n - 2)` is.
     ///
-    /// A count here would bound *re-entries* rather than unfoldings: [`Driver::force`] is a full weak-head normalization, so it walks an entire forwarder chain in one call. The stated condition above is what bounds the read instead, and no verdict in the corpus depends on a number.
+    /// There is no step count, and none is needed to end the read. Every walk that grades a call has typed the terms it reads before asking — the discovery walk runs after the bodies are checked, and the certifier grades a call once its arguments are — positivity refuses a negative occurrence, and the universe hierarchy refuses `Type : Type`, so a well-typed term normalizes. The checker's own reduction budget remains the backstop for anything that still fails to settle: the reduction is a [`Probe`], so a term with no reading is opaque and the budget's refusal propagates as the analysis's own.
     fn unfolded_shape(&mut self, term: &Term) -> Result<Shape, D::Error> {
         if !forceable(term) {
             return Ok(Shape::Opaque);
         }
-        let Some(reduced) = self.driver.force_graded(term).probed()? else {
+        let Some(reduced) = self
+            .driver
+            .reduce_graded(term, &mut self.context.reducts)
+            .probed()?
+        else {
             return Ok(Shape::Opaque);
         };
         if reduced == *term {
@@ -910,14 +919,13 @@ impl<'a, D: Driver> Grader<'a, D> {
 
     /// Whether the arms enclosing the position rule zero out of `atom`, the operand of a decrease: a `switch`'s default arm whose keys named zero, or a boolean arm whose scrutinee, `atom` put to zero, computes the case the arm did not take. Were `atom` zero in such an arm, its scrutinee would be that value, which is not the arm's case; so it is not zero there, whatever else the arm holds.
     ///
-    /// Asked by reduction alone, through the same [`Probe`] [`Grader::shape_of`] reads a size through, and no relation is read off the scrutinee's spelling: the false arm of `n < 10` and of `n == 0`, the true arm of `n != 0`, of `n > 0` and of `i < n` for `n`, and a guard a definition of the program computes are read alike. It is asked only here, of an operand its operation holds at `Nat`, which is what makes zero a value of its type; a scrutinee whose value at zero is stuck rules nothing out.
+    /// Asked by reduction alone, a [`Probe`] as [`Grader::shape_of`]'s is, which here opens a recursion too, the case being what it answers; and no relation is read off the scrutinee's spelling: the false arm of `n < 10` and of `n == 0`, the true arm of `n != 0`, of `n > 0` and of `i < n` for `n`, and a guard a definition of the program computes are read alike. It is asked only here, of an operand its operation holds at `Nat`, which is what makes zero a value of its type; a scrutinee whose value at zero is stuck rules nothing out.
     fn nonzero(&mut self, atom: &Free) -> Result<bool, D::Error> {
-        let context = self.context;
-        if context.nonzero.contains(atom) {
+        if self.context.nonzero.contains(atom) {
             return Ok(true);
         }
         let zero = Term::intrinsic(Intrinsic::Nat(Nat::Zero));
-        for (scrutinee, taken) in context.guards.iter().rev() {
+        for (scrutinee, taken) in self.context.guards.iter().rev() {
             if !scrutinee.mentions_free(atom) {
                 continue;
             }

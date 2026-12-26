@@ -91,7 +91,7 @@ fn a_self_call_in_a_leading_binders_type_does_not_descend() {
     ));
 }
 
-/// The size reader reads a call's argument by plain reduction (`Driver::force`), which asks the certifier's conversion nothing: an argument below the caller's only to a question — `h(a + b)` and `h(b + a)` one call to conversion and two atoms to the fold — descends on nothing, and the gate refuses the group. The control spells the two calls alike, which the fold pairs with no question, and descends. Totality reads terms this way because conversion's proof irrelevance is sound only while acceptance waits on a totality that rests on no verdict of conversion's.
+/// The size reader reads a call's argument by plain reduction (`Driver::reduce_graded`), which asks the certifier's conversion nothing: an argument below the caller's only to a question — `h(a + b)` and `h(b + a)` one call to conversion and two atoms to the fold — descends on nothing, and the gate refuses the group. The control spells the two calls alike, which the fold pairs with no question, and descends. Totality reads terms this way because conversion's proof irrelevance is sound only while acceptance waits on a totality that rests on no verdict of conversion's.
 #[test]
 fn a_call_below_its_caller_only_to_a_question_descends_on_nothing() {
     let group = |left: &str, right: &str| fill!(ASKED_ARGUMENT, left, right);

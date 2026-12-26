@@ -41,6 +41,10 @@ impl Driver for Scope {
         Ok(term.clone())
     }
 
+    fn reduce_graded(&mut self, term: &Term, _: &mut Reducts) -> Result<Term, Self::Error> {
+        Ok(term.clone())
+    }
+
     fn member(&self, _: &Global, _: &Universes) -> Option<Member> {
         None
     }

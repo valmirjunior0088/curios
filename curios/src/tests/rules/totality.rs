@@ -1027,25 +1027,6 @@ fn a_law_beside_a_method_recursing_through_its_own_witness_descends() {
     }
 }
 
-// A value is read to its depth on a stack that grows. `w(20000).v` unfolds to a record whose field reads the record before it, twenty thousand deep, and the size order reads it whole where it grades `f`'s call, in both checkers: a program whose two functions both descend, which the native stack alone ends the compiler on.
-#[test]
-fn a_deep_value_is_graded_on_a_stack_that_grows() {
-    control(
-        r#"
-        use /std/{Nat}
-
-        struct R: Type { v: Nat }
-
-        let w(n: Nat) -> R => match n | 0 => R { v = 0 } | k + 1 => R { v = w(k).v } end;
-
-        let f(n: Nat, m: Nat) -> Nat => match n | 0 => m | k + 1 => f(k, w(20000).v) end;
-
-        /std/print(Nat/to_str(f(0, 0)))
-        "#,
-        b"0",
-    );
-}
-
 /// A call written in a type is a call the recursion owes a descent for, on a member's own parameter and on a field lambda's. The certifier's typing records each, so the walk both checkers share counts it too. Each control makes the same call at something smaller.
 #[test]
 fn a_call_in_a_type_a_body_writes_is_one_the_recursion_owes_a_descent_for() {

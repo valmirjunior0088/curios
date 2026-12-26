@@ -121,7 +121,7 @@ fn an_arithmetic_decrease_on_a_successor_is_below_it() {
         context.open(Some((n, refined)), None, Vec::new());
         let Ok(call) = grade(
             &mut probe,
-            &context,
+            &mut context,
             0,
             &[n],
             0,
@@ -146,7 +146,7 @@ fn an_arithmetic_result_is_at_most_its_operand() {
 
     let mut context = SizeContext::default();
     context.open(Some((n, successor)), None, Vec::new());
-    let Ok(call) = grade(&mut probe, &context, 0, &[n, x], 0, 1, &[argument]);
+    let Ok(call) = grade(&mut probe, &mut context, 0, &[n, x], 0, 1, &[argument]);
     assert_eq!(call.matrix.entry(0, 0), LESS);
     assert_eq!(call.matrix.entry(1, 0), SAME);
 }
@@ -177,7 +177,7 @@ fn a_part_of_a_case_on_an_expression_stays_below_past_a_later_arm() {
     let one = || Term::intrinsic(Intrinsic::Nat(Nat::new(1usize)));
     let less = Term::intrinsic(Intrinsic::nat_sub(Term::free_var(&n), one()));
     let more = Term::intrinsic(Intrinsic::nat_add(Term::free_var(&n), one()));
-    let part = |context: &SizeContext| {
+    let part = |context: &mut SizeContext| {
         let argument = Term::free_var(&k);
         let Ok(call) = grade(
             &mut Unreducing::default(),
@@ -195,15 +195,15 @@ fn a_part_of_a_case_on_an_expression_stays_below_past_a_later_arm() {
         for apart in [n, k] {
             let mut context = SizeContext::default();
             let Ok(()) = context.enter_below(&mut Unreducing::default(), &[n], &scrutinee, &[k]);
-            assert_eq!(part(&context), size);
+            assert_eq!(part(&mut context), size);
 
             let successor = Shape::unary_run(Natural::from(1usize), Shape::Atom(inner));
             context.open(Some((apart, successor)), None, Vec::new());
-            assert_eq!(part(&context), size);
+            assert_eq!(part(&mut context), size);
 
             context.exit();
             context.exit();
-            assert_eq!(part(&context), NONE);
+            assert_eq!(part(&mut context), NONE);
         }
     }
 }

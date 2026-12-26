@@ -445,7 +445,7 @@ impl<D: Driver> Walk<'_, D> {
     ) -> Result<(), D::Error> {
         let call = grade(
             self.driver,
-            &self.context,
+            &mut self.context,
             self.caller,
             self.params,
             callee,
@@ -502,7 +502,7 @@ impl<D: Driver> Walk<'_, D> {
     ) -> Result<(), D::Error> {
         let graded = grade(
             self.driver,
-            &self.context,
+            &mut self.context,
             self.caller,
             self.params,
             self.caller,
@@ -522,7 +522,7 @@ impl<D: Driver> Walk<'_, D> {
     ) -> Result<(), D::Error> {
         let graded = grade(
             self.driver,
-            &self.context,
+            &mut self.context,
             self.caller,
             self.params,
             self.caller,
@@ -701,7 +701,7 @@ impl<D: Driver> Walk<'_, D> {
             count if count == self.arities[base] => Some(
                 grade(
                     self.driver,
-                    &self.context,
+                    &mut self.context,
                     self.caller,
                     self.params,
                     base,
@@ -750,7 +750,7 @@ impl<D: Driver> Walk<'_, D> {
         };
         let Some(within) = handed_within(
             self.driver,
-            &self.context,
+            &mut self.context,
             self.params,
             &instance.name,
             given,
@@ -761,7 +761,7 @@ impl<D: Driver> Walk<'_, D> {
         };
         let own = handed(
             self.driver,
-            &self.context,
+            &mut self.context,
             self.params,
             &instance.name,
             steps,
@@ -780,7 +780,7 @@ impl<D: Driver> Walk<'_, D> {
         let steps = [Segment::Arguments(given.to_vec())];
         let handed = handed(
             self.driver,
-            &self.context,
+            &mut self.context,
             self.params,
             callee,
             &steps,
@@ -806,7 +806,7 @@ impl<D: Driver> Walk<'_, D> {
         }
         let handed = handed(
             self.driver,
-            &self.context,
+            &mut self.context,
             self.params,
             &held.callee,
             &steps,
@@ -824,7 +824,7 @@ impl<D: Driver> Walk<'_, D> {
     fn walk_stored(&mut self, stored: &Stored) -> Result<(), D::Error> {
         let graded = grade(
             self.driver,
-            &self.context,
+            &mut self.context,
             self.caller,
             self.params,
             stored.named,
@@ -881,7 +881,7 @@ impl<D: Driver> Walk<'_, D> {
 
     /// The reader of terms as sizes, under the context this walk has built so far.
     fn grader(&mut self) -> Grader<'_, D> {
-        Grader::new(self.driver, &self.context)
+        Grader::new(self.driver, &mut self.context)
     }
 
     /// One fresh binder per position of a scope, carrying the written hints so a shape reads in the user's own names.
@@ -1278,7 +1278,7 @@ impl<D: Driver> Walk<'_, D> {
                 if let Subterm::Instance(instance) = &*spine_head {
                     let handed = handed(
                         self.driver,
-                        &self.context,
+                        &mut self.context,
                         self.params,
                         &instance.name,
                         &steps,

@@ -1,6 +1,9 @@
-//! A descent through what stands between a call and its argument: a function a parameter binds, a callback and where its callee applies it, a lambda's binder, a let, an expression an arm scrutinizes, a convoy, the library's recursion on a bound, and a member named only in its goal.
+//! A descent through what stands between a call and its argument: a function a parameter binds, a callback and where its callee applies it, a lambda's binder, a let, an expression an arm scrutinizes, a convoy, the library's recursion on a bound, and a member named only in its goal; and what a recursion the argument calls, which is not run, and one a guard calls, which is, say of a size.
 
-use crate::{test_support::*, tests::rules::test_support::*};
+use {
+    crate::{test_support::*, tests::rules::test_support::*},
+    curios_common::fill,
+};
 
 // The control: the same call through a function that is *not* a constructor payload. `again` is a parameter, so nothing relates `again(n)` to anything smaller, and the group does not descend. A rule that read every application of a binder as a decrease would accept this, a proof that never reaches its base. Its own control descends on the predecessor where the loop calls `again(n)`.
 #[test]
@@ -422,4 +425,243 @@ fn a_call_below_what_an_expression_scrutinee_reduces_to_descends() {
     ] {
         program.loops(at, &[edit]);
     }
+}
+
+// What a loop hands on is not run to learn its size, so a count the program writes costs the reading nothing. A ball that falls ten steps a turn and one that falls a thousand cost each checker the same, whether its state goes on whole, a part of it is set beside the rest or the steps are taken through a definition and a parameter that stand for the recursion, and so does a list a recursion of the library makes ten long or a thousand. Run, the state is worked out a step at a time, on a ball nothing is known of, and a longer count spends the budget.
+#[test]
+fn a_written_count_costs_the_reading_of_a_size_nothing() {
+    let falling = |goes_on: String| {
+        fill!(
+            r#"
+            use /std/{Nat, Int, Io, print}
+
+            struct Ball: Type { height: Int, speed: Int }
+
+            let fall(b: Ball) -> Ball =>
+                match b.height + b.speed < +0
+                | true => Ball { height = +0, speed = +0 - b.speed * +9 / +10 }
+                | false => Ball { height = b.height + b.speed, speed = b.speed - +1 }
+                end;
+
+            let after(steps: Nat, b: Ball) -> Ball =>
+                match steps | 0 => b | k + 1 => after(k, fall(b)) end;
+
+            let also: (Nat, Ball) -> Ball = after;
+
+            let through(step: (Nat, Ball) -> Ball, steps: Nat, b: Ball) -> Ball => step(steps, b);
+
+            let play(b: Ball) -> Io({}) =>
+                let () = print(Int/to_str(b.height))!;
+                play(${goes_on});
+
+            play(Ball { height = +1000, speed = +0 })
+            "#,
+            goes_on
+        )
+    };
+    let whole = |count: usize| falling(format!("after({count}, b)"));
+    let in_parts = |count: usize| falling(format!("Ball {{ ..after({count}, b), speed = +0 }}"));
+    let by_another_name = |count: usize| falling(format!("through(also, {count}, b)"));
+    let made_by_the_library = |count: usize| {
+        fill!(
+            r#"
+            use /std/{Nat, List, Option, Io, print}
+
+            let next(cells: List(Nat), i: Nat) -> Nat =>
+                match List/try_get(cells, i) | some(cell) => cell + 1 | none() => 0 end;
+
+            let live(cells: List(Nat)) -> Io({}) =>
+                let () = print("x")!;
+                live(List/map(List/range(0, ${count}), (i) => next(cells, i)));
+
+            live([])
+            "#,
+            count
+        )
+    };
+
+    let programs: [(&str, &dyn Fn(usize) -> String); 4] = [
+        ("whole", &whole),
+        ("in parts", &in_parts),
+        ("by another name", &by_another_name),
+        ("made by the library", &made_by_the_library),
+    ];
+    for (handed, program) in programs {
+        let (elaborator, certifier) = declaration_cost(&program(10));
+        let (elaborator_longer, certifier_longer) = declaration_cost(&program(1_000));
+
+        assert_eq!(elaborator.units(), elaborator_longer.units(), "{handed}");
+        assert_eq!(certifier.units(), certifier_longer.units(), "{handed}");
+    }
+}
+
+// A recursion that goes on at what another leaves of a parameter is not shown to end, since the other is not run: `down` takes one off `n` at each step of the count it is handed. It still runs, and a proof that goes on so is refused for a size nobody knows. The control writes the decrease.
+#[test]
+fn a_recursion_an_argument_calls_is_not_run_to_learn_its_size() {
+    control(
+        r#"
+        use /std/{Nat}
+
+        let down(n: Nat, k: Nat) -> Nat => match k | 0 => n | j + 1 => down(n - 1, j) end;
+
+        let g(n: Nat) -> Nat => match n | 0 => 7 | _ => g(n - 2) end;
+
+        /std/print(Nat/to_str(g(5)))
+        "#,
+        b"7",
+    )
+    .loops("/g", &[("g(n - 2)", "g(down(n, 2))")])
+    .edited(&[("g(n - 2)", "g(down(n, 2))")], b"7");
+
+    let refused = error(
+        r#"
+        use /std/{Nat}
+        use /std/Bool/{True}
+
+        let down(n: Nat, k: Nat) -> Nat => match k | 0 => n | j + 1 => down(n - 1, j) end;
+
+        pub let proved(n: Nat) -> True =>
+            match n | 0 => True/qed() | _ => proved(down(n, 2)) end;
+
+        /std/print("unreachable")
+        "#,
+    );
+    assert!(
+        refused.contains(
+            "around the calls below no argument comes back smaller: `n` comes back of no known size"
+        ),
+        "{refused}"
+    );
+}
+
+// A recursion a guard calls is run, zero put for what is taken from: `even(0)` answers `true`, so in the arm where `even(n)` is `false` the decrease `n - 1` is one from a number that is not zero. The loop goes on in the other arm, which zero takes.
+#[test]
+fn a_recursion_a_guard_calls_is_run_to_rule_zero_out() {
+    control(
+        r#"
+        use /std/{Nat, Bool}
+
+        let even(n: Nat) -> Bool => match n | 0 => true | k + 1 => Bool/not(even(k)) end;
+
+        let h(n: Nat) -> Nat => match even(n) | true => 0 | false => h(n - 1) end;
+
+        /std/print(Nat/to_str(h(3)))
+        "#,
+        b"0",
+    )
+    .loops(
+        "/h",
+        &[(
+            "| true => 0 | false => h(n - 1)",
+            "| true => h(n - 1) | false => 0",
+        )],
+    );
+}
+
+/// A program over a state of sixteen fields and a step of it taken sixty-four times by `far`, past which each field holds them all: `recursion` is declared over the state, and `begun`, which may name `start`, is the final term.
+fn over_sixteen_fields(recursion: &str, begun: &str) -> String {
+    const FIELDS: usize = 16;
+    let listed =
+        |written: &dyn Fn(usize) -> String| (0..FIELDS).map(written).collect::<Vec<_>>().join(", ");
+
+    fill!(
+        r#"
+        use /std/{Nat, Io, print}
+
+        struct S: Type { ${fields} }
+
+        let step(s: S) -> S => S { ${stepped} };
+        let four(s: S) -> S => step(step(step(step(s))));
+        let sixteen(s: S) -> S => four(four(four(four(s))));
+        let far(s: S) -> S => sixteen(sixteen(sixteen(sixteen(s))));
+
+        let start: S = S { ${started} };
+
+        ${recursion}
+
+        ${begun}
+        "#,
+        fields = listed(&|at| format!("f{at}: Nat")),
+        stepped = listed(&|at| {
+            let next = (at + 1) % FIELDS;
+            format!("f{at} = (s.f{at} + s.f{next}) % 1000003")
+        }),
+        started = listed(&|at| format!("f{at} = {at}")),
+        recursion,
+        begun
+    )
+}
+
+// A state of many fields is worked out once where a recursion goes on at the whole of it, the sizes of one call being read over what was reduced for the others. The whole state holds what one field of it far enough on does, so it costs about as much; worked out once a field, it would cost several times that.
+#[test]
+fn a_state_is_worked_out_once_for_all_its_fields() {
+    let whole = declaration_cost(&over_sixteen_fields(
+        "let turning(s: S) -> Io({}) => let () = print(\"x\")!; turning(far(s));",
+        "turning(start)",
+    ));
+    let one = declaration_cost(&over_sixteen_fields(
+        "let turning(s: S, _x: Nat) -> Io({}) => let () = print(\"x\")!; turning(s, far(s).f0);",
+        "turning(start, 0)",
+    ));
+
+    for (whole, one) in [(whole.0, one.0), (whole.1, one.1)] {
+        assert!(
+            whole.units() < 2 * one.units(),
+            "the whole state costs {}, and one field of it {}",
+            whole.units(),
+            one.units()
+        );
+    }
+}
+
+// A state every arm of a loop hands on is worked out once, the calls of one walk being read over what was reduced for the ones before them, as an interpreter's are, which steps its state and then goes on at it by whatever comes next. The control hands on the state it was given, so what the two differ by is the working out, and it does not grow with the arms.
+#[test]
+fn a_state_every_arm_hands_on_is_worked_out_once() {
+    let costs = |arms: usize, handed: &str| {
+        let arms = (0..arms)
+            .map(|at| format!("| {at} => turning({handed}, {at})"))
+            .collect::<Vec<_>>()
+            .join(" ");
+        let (elaborator, certifier) = declaration_cost(&over_sixteen_fields(
+            &format!(
+                "let turning(s: S, op: Nat) -> Nat => let next = far(s); match op {arms} | _ => next.f0 end;"
+            ),
+            "print(Nat/to_str(turning(start, 99)))",
+        ));
+
+        [elaborator.units(), certifier.units()]
+    };
+    let worked_out = |arms: usize| {
+        let (next, given) = (costs(arms, "next"), costs(arms, "s"));
+
+        [0, 1].map(|checker| next[checker].saturating_sub(given[checker]))
+    };
+
+    for (one, many) in worked_out(1).into_iter().zip(worked_out(32)) {
+        assert!(
+            0 < one && many < 2 * one,
+            "one arm works its state out for {one}, and thirty-two for {many}"
+        );
+    }
+}
+
+// An argument that names no parameter is read as any closed term is computed, at no native level an element of a list it is computed over: a level each, three to a step here, would spend the budget on the depth alone.
+#[test]
+fn a_closed_argument_over_a_long_list_is_read_within_the_budget() {
+    let source = fill!(
+        r#"
+        use /std/{Nat, List}
+
+        let go(k: Nat, seen: Nat) -> Nat =>
+            match k
+            | 0 => seen
+            | j + 1 => go(j, List/fold([${items}], 0, (item, held) => (held * 31 + item) % 1000003))
+            end;
+
+        /std/print(Nat/to_str(go(0, 0)))
+        "#,
+        items = vec!["7"; 20_000].join(", ")
+    );
+
+    typecheck(&source).unwrap_or_else(|error| panic!("{error}"));
 }

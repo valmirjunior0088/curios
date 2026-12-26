@@ -2,20 +2,26 @@
 
 use {
     crate::{
-        Driver, RESOLVED_SPELLING_LAYERS, ReductionDriver, forced_member, member_named,
-        read_scrutinee, tested_dispatch, unfold_rec_apply, unfold_rec_proj,
+        RESOLVED_SPELLING_LAYERS, ReductionDriver, forced_member, member_named, read_scrutinee,
+        tested_dispatch, unfold_rec_apply, unfold_rec_proj,
     },
+    curios_common::recurse,
     curios_core::{
-        Apply, Atom, Bound, Build, Carrier, Cases, Cost, FreeMonoid, Func, Global, Instance, Layer,
-        Let, Match, Member, Probe, Proj, RecursionAt, ReduceError, Subterm, Term, Universes,
-        Variant, Visit, eta_head, instantiate_universes, project_literal, reduce_intrinsic,
-        switch_arm,
+        Apply, Atom, Bound, Build, Carrier, Cases, ClosedHost, ClosedMemo, Cost, Demand, Free,
+        FreeMonoid, Func, Global, Hearing, Instance, Layer, Let, Match, Member, Probe, Proj,
+        RecursionAt, ReduceError, Reducer, Subterm, Term, Universes, Variant, Visit, accelerable,
+        eta_head, instantiate_universes, project_literal, reduce_closed, reduce_intrinsic,
+        switch_arm, weak_head_value,
     },
-    std::{collections::HashMap, ops::ControlFlow},
+    std::{collections::HashMap, ops::ControlFlow, rc::Rc},
 };
 
 /// What the weak-head loop asks of the checker it runs for.
-pub trait WeakHeadHost: ReductionDriver + Driver {
+pub trait WeakHeadHost: ReductionDriver {
+    /// Enter one more level of the reduction's depth, charged where it is the deepest yet: each door does as it is entered.
+    fn enter_level(&mut self) -> Result<(), ReduceError>;
+    /// Leave the level [`WeakHeadHost::enter_level`] entered.
+    fn leave_level(&mut self);
     /// What a case equation in force says of `term` by a spelling it was recorded under.
     fn refined_written(&mut self, term: &Term) -> RefinedWritten;
     /// What a case equation in force says the stuck form `value` is, by a reduced spelling.
@@ -755,5 +761,164 @@ pub fn unfold_spelling(
     match unfolded {
         Some(unfolded) => Ok(Some(host.whnf(unfolded)?)),
         None => Ok(None),
+    }
+}
+
+/// `term` in weak-head normal form, as an argument is read for its size: [`weak_head`]'s loop over what `host` answers, but that no recursion is opened. A call of one stands as it is written wherever the loop meets it, at the head, as a scrutinee, under a field or as an operand a fold asks for, as one not shown to end stands everywhere. No equation in force answers either, what an arm says of a size being the reader's to know. The instance a construction states is `host`'s to read, recursions open: the certifier's door withholds the equations from it too, and the elaborator grades where none names what it reads.
+///
+/// A closed term goes to the closed machine, as it does at each checker's own door, so a fold over a long list written out costs it no native level an element. The machine asks the same host what a name is, and so opens no recursion either.
+pub fn reduce_folded(
+    host: &mut (impl WeakHeadHost + ClosedHost),
+    reducts: &mut Reducts,
+    term: Term,
+) -> Result<Term, ReduceError> {
+    Folded { host, reducts }.whnf(term)
+}
+
+/// What a reader of sizes has reduced so far ([`reduce_folded`]). It is no table of its checker's, since a term's reduct there may be another, and is good for as long as what the terms' locals stand for is.
+#[derive(Default)]
+pub struct Reducts {
+    terms: HashMap<Term, Term>,
+    /// What the closed machine's runs answered on the way.
+    closed: ClosedMemo,
+}
+
+/// What [`reduce_folded`] runs the loop and the closed machine over: `host`, telling them of no recursion.
+struct Folded<'h, H> {
+    host: &'h mut H,
+    reducts: &'h mut Reducts,
+}
+
+impl<H: WeakHeadHost + ClosedHost> Reducer for Folded<'_, H> {
+    fn member(&self, _: &Global, _: &Universes) -> Option<Member> {
+        None
+    }
+
+    fn unfold_kept(&mut self, term: Term) -> Result<Term, ReduceError> {
+        unfold_kept_call(self, term)
+    }
+
+    fn reduce(&mut self, term: Term) -> Result<Term, ReduceError> {
+        self.whnf(term)
+    }
+
+    fn reduce_forced(&mut self, term: Term) -> Result<Term, ReduceError> {
+        self.whnf(term)
+    }
+
+    fn spend(&mut self, cost: Cost) -> Result<(), ReduceError> {
+        self.host.spend(cost)
+    }
+
+    fn fresh_binder(&mut self, hint: Option<&str>) -> Free {
+        self.host.fresh_binder(hint)
+    }
+
+    fn hearing(&self) -> Option<Rc<Hearing>> {
+        self.host.hearing()
+    }
+
+    fn equations_in_force(&self) -> bool {
+        false
+    }
+}
+
+impl<H: WeakHeadHost + ClosedHost> ClosedHost for Folded<'_, H> {
+    fn closed_body(&self, name: &Free) -> Option<&Term> {
+        self.host.closed_body(name)
+    }
+
+    fn closed_body_at(&self, name: &Global, universes: &Universes) -> Option<&Term> {
+        self.host.closed_body_at(name, universes)
+    }
+
+    fn stated_payload(
+        &mut self,
+        stated: &Term,
+        tag: &Atom,
+    ) -> Result<Option<Vec<Term>>, ReduceError> {
+        ClosedHost::stated_payload(self.host, stated, tag)
+    }
+
+    fn payload_proofs(&self, family: &Global, tag: &Atom) -> Option<Vec<bool>> {
+        self.host.payload_proofs(family, tag)
+    }
+
+    fn closed_memo(&mut self) -> &mut ClosedMemo {
+        &mut self.reducts.closed
+    }
+}
+
+impl<H: WeakHeadHost + ClosedHost> ReductionDriver for Folded<'_, H> {
+    fn whnf(&mut self, term: Term) -> Result<Term, ReduceError> {
+        if weak_head_value(&term) {
+            return Ok(term);
+        }
+        if let Some(reduct) = self.reducts.terms.get(&term) {
+            return Ok(reduct.clone());
+        }
+
+        self.host.enter_level()?;
+        let reduct = match accelerable(&term) {
+            true => reduce_closed(self, term.clone(), Demand::Whnf),
+            false => recurse(|| weak_head(self, term.clone())),
+        };
+        self.host.leave_level();
+
+        let reduct = reduct?;
+        self.reducts.terms.insert(term, reduct.clone());
+
+        Ok(reduct)
+    }
+
+    /// `term` itself: a demand opens a recursion's call and nothing else, and there is none here.
+    fn force_rec(&mut self, term: Term) -> Result<Term, ReduceError> {
+        Ok(term)
+    }
+}
+
+impl<H: WeakHeadHost + ClosedHost> WeakHeadHost for Folded<'_, H> {
+    fn enter_level(&mut self) -> Result<(), ReduceError> {
+        self.host.enter_level()
+    }
+
+    fn leave_level(&mut self) {
+        self.host.leave_level();
+    }
+
+    fn refined_written(&mut self, _: &Term) -> RefinedWritten {
+        RefinedWritten::Silent
+    }
+
+    fn refined_reduct(&mut self, _: &Term) -> Result<Option<Term>, ReduceError> {
+        Ok(None)
+    }
+
+    fn refolded(&mut self, _: &Term) -> Result<Option<Term>, ReduceError> {
+        Ok(None)
+    }
+
+    fn stated_payload(
+        &mut self,
+        instance: &Term,
+        tag: &Atom,
+    ) -> Result<Option<Option<Vec<Term>>>, ReduceError> {
+        WeakHeadHost::stated_payload(self.host, instance, tag)
+    }
+
+    fn unread_payload(
+        &mut self,
+        instance: &Term,
+        tag: &Atom,
+    ) -> Result<Option<Option<Vec<Term>>>, ReduceError> {
+        self.host.unread_payload(instance, tag)
+    }
+
+    fn stands_for(&self, name: &Term) -> Option<Term> {
+        self.host.stands_for(name)
+    }
+
+    fn declared_value(&self, name: &Global, universes: &Universes) -> Option<Term> {
+        self.host.declared_value(name, universes)
     }
 }

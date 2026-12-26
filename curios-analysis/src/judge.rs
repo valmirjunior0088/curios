@@ -23,7 +23,7 @@
 //! Both traits report through an associated [`Driver::Error`] rather than through [`ReduceError`](curios_core::ReduceError). The certifier's failures are `curios_cert::Error`s and the elaborator's are spanned diagnostics that name the offending term, and a shared analysis should not have to know which. This is the rule `ReduceError` already states from the other direction — a reducer reports what the *term* did, and the driver that owns the user-facing diagnostic decides how to phrase it.
 
 use {
-    crate::HeldHeads,
+    crate::{HeldHeads, Reducts},
     curios_core::{
         Applications, Argument, Bound, Carrier, Cases, Cost, Exhaustion, Free, Global, InductDecl,
         Member, Polarity, RecursionAt, StructDecl, Subterm, Telescope, Term, Universes, Variance,
@@ -171,7 +171,14 @@ pub trait Driver {
     fn force(&mut self, term: &Term) -> Result<Term, Self::Error>;
 
     /// [`Driver::force`] for the size order, which reads a term as a graded call writes it: no equation an arm assumes answers, and a variable an arm's index inversion solved stands as written, since what an arm establishes of a size is the [`SizeContext`](crate::SizeContext)'s and nothing an inversion concluded is part of it ([`refined_by_arm`](crate::refined_by_arm)). A driver that grades only by a walk minting every binder it grades answers it as `force` does, since no equation in force names such a binder.
+    ///
+    /// Asked of a guard an arm took, which is run for the case it answers. What a call hands on is read by [`Driver::reduce_graded`].
     fn force_graded(&mut self, term: &Term) -> Result<Term, Self::Error>;
+
+    /// `term`, an argument of a graded call or a part of one, reduced for its size: read as [`Driver::force_graded`] reads a term, but by a reduction that opens no recursion ([`reduce_folded`](crate::reduce_folded)). Opened, a call handed a written count would be worked out to its last step, on values the reading knows nothing of, and whether it fits the budget would turn on the count.
+    ///
+    /// `reducts` is what the walk that grades had reduced so before ([`SizeContext`](crate::SizeContext)): a state is read a field at a time and handed on by many arms, and is worked out once for all of them.
+    fn reduce_graded(&mut self, term: &Term, reducts: &mut Reducts) -> Result<Term, Self::Error>;
 
     /// The member of a declared recursion that `name` is at `universes`, as this checker's reduction is told it ([`curios_core::Reducer::member`]).
     fn member(&self, name: &Global, universes: &Universes) -> Option<Member>;

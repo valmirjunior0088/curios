@@ -376,6 +376,8 @@ impl Certifier<'_> {
             self.calls.frame.is_none(),
             "no recursion is checked inside another's bodies"
         );
+        // What the last recursion's calls were read over goes with it: what is remembered is free, so none of it may answer past the budget it was reduced under.
+        self.calls.context = SizeContext::default();
         self.calls.frame = Some(Frame {
             members: members.to_vec(),
             parts: shapes,
@@ -502,8 +504,16 @@ impl Certifier<'_> {
                 .collect::<Vec<_>>();
 
             // Taken out for the grading and put back: the grader reads the context while reducing through this certifier, and nothing it reduces opens an arm.
-            let context = mem::take(&mut self.calls.context);
-            let call = grade(self, &context, caller, &params, callee, arity, &arguments);
+            let mut context = mem::take(&mut self.calls.context);
+            let call = grade(
+                self,
+                &mut context,
+                caller,
+                &params,
+                callee,
+                arity,
+                &arguments,
+            );
             self.calls.context = context;
             let call = call?;
             // Graded against the parameters the caller part had bound where the call stands, and read over every parameter of the part: a call typed in the type of one of the part's own binders stands before the binders after it, which it hands nothing it is graded against, and the shared walk grades it against all of them, so the two checkers close one set of calls and the closure composes it with the part's other calls.
@@ -565,8 +575,8 @@ impl Certifier<'_> {
         let stated = within
             .as_ref()
             .map(|(given, applied)| (given.as_slice(), *applied));
-        let context = mem::take(&mut self.calls.context);
-        let handed = self.handed_for(&context, &params, callee, &steps, stated);
+        let mut context = mem::take(&mut self.calls.context);
+        let handed = self.handed_for(&mut context, &params, callee, &steps, stated);
         self.calls.context = context;
 
         handed
@@ -577,7 +587,7 @@ impl Certifier<'_> {
     /// **What the call answers escapes, unless something states which of its parts are called.** `stated` is the call's first list of arguments with what the definition the application is handed to applies of it for this member. Where that states the parts the application reaches ([`handed_within`]), each of those arguments is handed the leading lambdas' own applications beside those parts' ([`Applied::by_both`]), and a later list's nothing. Anywhere else the call is read with its answer escaping, any part of it called at anything ([`Answer::Escapes`]), as the elaborator's walk reads an application nothing speaks of: where the application is handed to nothing, and where what it is handed to says nothing of its parts, as one that applies the answer itself does.
     fn handed_for(
         &mut self,
-        context: &SizeContext,
+        context: &mut SizeContext,
         params: &[Free],
         callee: &Global,
         steps: &[Segment],
@@ -654,8 +664,8 @@ impl Certifier<'_> {
                     .iter()
                     .map(|argument| self.graded(argument))
                     .collect::<Vec<_>>();
-                let context = mem::take(&mut self.calls.context);
-                let call = grade(self, &context, caller, &params, base, arity, &arguments);
+                let mut context = mem::take(&mut self.calls.context);
+                let call = grade(self, &mut context, caller, &params, base, arity, &arguments);
                 self.calls.context = context;
                 Some(call?.matrix.over(rows))
             }
@@ -695,10 +705,10 @@ impl Certifier<'_> {
             .map(|argument| self.graded(argument))
             .collect::<Vec<_>>();
         let columns = stored.given.len();
-        let context = mem::take(&mut self.calls.context);
+        let mut context = mem::take(&mut self.calls.context);
         let call = grade(
             self,
-            &context,
+            &mut context,
             caller,
             &params,
             stored.named,
@@ -734,7 +744,7 @@ impl Certifier<'_> {
 
     /// Run `judge` over `arm` of a match on `scrutinee`, read as a graded call reads it, with what the arm establishes of a size in force: the case the arm names, its guard, what its `binders` stand below, and past a dispatch's zero that the scrutinee is none. Records no call where the arm is one no reduction takes where it stands ([`ruled_out`]), as the shared walk leaves it.
     ///
-    /// Asked within the arm, once it is entered ([`enter`](super::enter)), and closed before it is: a size is read with every equation in force withheld and a solved variable as written (`Driver::force_graded`), so what the arm put in force for typing changes none of these.
+    /// Asked within the arm, once it is entered ([`enter`](super::enter)), and closed before it is: a size is read with every equation in force withheld and a solved variable as written (`Driver::reduce_graded`), so what the arm put in force for typing changes none of these.
     ///
     /// On a proposition the payload binders are entered too: an application of one reads as the payload it came from. A datum's payload may be one general recursion built under a lambda, so an application of it reads as any other.
     pub(super) fn arm_graded<T>(
@@ -822,7 +832,7 @@ impl Certifier<'_> {
     ///
     /// Nothing the arm's index inversion solved enters the size order, for the reason [`refined_by_arm`] states; what it solves still specializes the arm for typing, which `bind_solutions` binds.
     ///
-    /// The expression is read with no equation in force, the arm's own among them, as a graded call is (`Driver::force_graded`): under that equation it would reduce to `value` itself, and the case's binders, read below their own case, stand below nothing a call is made at.
+    /// The expression is read with no equation in force, the arm's own among them, as a graded call is (`Driver::reduce_graded`): under that equation it would reduce to `value` itself, and the case's binders, read below their own case, stand below nothing a call is made at.
     pub(super) fn assume_arm(
         &mut self,
         scrutinee: &Term,

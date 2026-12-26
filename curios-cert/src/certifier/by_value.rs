@@ -14,8 +14,8 @@ mod test_support;
 use {
     super::{Again, Certifier, Converted, Error, Settled, Sort, kept_spelling, proof_parts},
     curios_analysis::{
-        By, Classification, Driver, Erased, HeldHeads, ReadsProofs, Threshold, Thresholds,
-        equation_threshold, resolved_spelling, unfold_kept_call,
+        By, Classification, Driver, Erased, HeldHeads, ReadsProofs, Reducts, Threshold, Thresholds,
+        equation_threshold, reduce_folded, resolved_spelling, unfold_kept_call,
     },
     curios_common::recurse,
     curios_core::{
@@ -54,7 +54,7 @@ impl<'s> Certifier<'s> {
         self.read_unfolded(terms, read)
     }
 
-    /// Read `terms` as a graded call reads them ([`Certifier::graded`]): unfolded as [`Certifier::read_by_value`] unfolds them, but for a variable an arm's index inversion solved, which stands as written, so the size order reads nothing an inversion concluded, and for a binder of a lambda applied on the spot, which is read as its argument. The size order's door ([`Driver::force_graded`]).
+    /// Read `terms` as a graded call reads them ([`Certifier::graded`]): unfolded as [`Certifier::read_by_value`] unfolds them, but for a variable an arm's index inversion solved, which stands as written, so the size order reads nothing an inversion concluded, and for a binder of a lambda applied on the spot, which is read as its argument. The size order's door ([`Certifier::graded_plainly`]).
     fn read_graded<const N: usize, T>(
         &mut self,
         terms: [&Term; N],
@@ -63,6 +63,25 @@ impl<'s> Certifier<'s> {
         let terms = terms.map(|term| self.scope.graded(term));
 
         self.read_unfolded(terms, read)
+    }
+
+    /// Read `term` as a graded call reads it ([`Certifier::read_graded`]), by plain reduction and with every equation in force withheld (`ByValue::withholding`), so a guard's operand and a call's argument are read as they are written. What an arm establishes of a size reaches the size order through [`SizeContext`](curios_analysis::SizeContext) alone, as it does in the elaborator, which grades a finished body by a walk that assumes no arm's equation.
+    fn graded_plainly<T>(
+        &mut self,
+        term: &Term,
+        read: impl FnOnce(&mut ByValue<'_, 's>, Term) -> T,
+    ) -> T {
+        let equations = self.has_refinements();
+
+        self.read_graded([term], |certifier, [term]| {
+            let read = |certifier: &mut ByValue<'_, 's>| {
+                certifier.plainly(|certifier| read(certifier, term))
+            };
+            match equations {
+                true => certifier.withholding(0, read),
+                false => read(certifier),
+            }
+        })
     }
 
     /// Read `terms`, which a door has unfolded, in a reading of this certifier: the one place a reading is made, which [`Certifier::read_by_value`] and [`Certifier::read_graded`] alone enter.
@@ -612,9 +631,13 @@ impl Driver for ByValue<'_, '_> {
         })?)
     }
 
-    /// Plain reduction, as [`ByValue::force`] reduces: a reading grades only where conversion asks whether a group is read by its unfolding (`held_pairs`), by a walk minting every binder it grades, so no equation in force names one.
+    /// Plain reduction, as [`ByValue::force`] reduces: no reading grades, a call being graded by typing through its own door ([`Certifier::graded_plainly`]).
     fn force_graded(&mut self, term: &Term) -> Result<Term, Self::Error> {
         Driver::force(self, term)
+    }
+
+    fn reduce_graded(&mut self, term: &Term, reducts: &mut Reducts) -> Result<Term, Self::Error> {
+        Ok(self.plainly(|certifier| reduce_folded(certifier, reducts, term.clone()))?)
     }
 
     fn assumption(&self, name: &Free) -> Option<&Term> {
@@ -705,20 +728,16 @@ impl Driver for Certifier<'_> {
         })?)
     }
 
-    /// Plain reduction of the term as a graded call reads it: a door, the term read as `Certifier::graded` reads it, and with every equation in force withheld (`ByValue::withholding`), so a guard's operand and a call's argument are read as they are written. What an arm establishes of a size reaches the size order through [`SizeContext`](curios_analysis::SizeContext) alone, as it does in the elaborator, which grades a finished body by a walk that assumes no arm's equation.
     fn force_graded(&mut self, term: &Term) -> Result<Term, Self::Error> {
-        let equations = self.has_refinements();
-        Ok(self.read_graded([term], |certifier, [term]| {
-            let read = |certifier: &mut ByValue| {
-                certifier.plainly(|certifier| {
-                    let forced = certifier.reduce_forced(term)?;
-                    unfold_kept_call(certifier, forced)
-                })
-            };
-            match equations {
-                true => certifier.withholding(0, read),
-                false => read(certifier),
-            }
+        Ok(self.graded_plainly(term, |certifier, term| {
+            let forced = certifier.reduce_forced(term)?;
+            unfold_kept_call(certifier, forced)
+        })?)
+    }
+
+    fn reduce_graded(&mut self, term: &Term, reducts: &mut Reducts) -> Result<Term, Self::Error> {
+        Ok(self.graded_plainly(term, |certifier, term| {
+            reduce_folded(certifier, reducts, term)
         })?)
     }
 
