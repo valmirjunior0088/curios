@@ -8,7 +8,7 @@ use {
         erasure_reported, globals, judged,
     },
     curios_abi::ForeignStore,
-    curios_cert::{Certifier, Rechecked, Refusal, certify_definitions},
+    curios_cert::{Alongside, Certifier, Rechecked, Refusal, certify_definitions},
     curios_common::{Mount, Qualifier, Report, RootKind, Said, Source, Span, SyntaxRegistry},
     curios_core::{
         Anchor, Anchored, Build, Definitions, Entrypoint, Global, Intrinsic, Program, Term,
@@ -238,6 +238,7 @@ pub fn compile_read(
         judging.hearing(syntax),
         &globals,
         None,
+        Alongside::default(),
         *syntax,
     );
 

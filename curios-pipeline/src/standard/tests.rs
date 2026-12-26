@@ -4,7 +4,7 @@ use {
     super::*,
     crate::{test_support::*, tests::test_support::*, *},
     curios_abi::{TEST_REPORT, WireResults, WireReturn, WireType},
-    curios_cert::certify_definitions,
+    curios_cert::{Alongside, certify_definitions},
     curios_common::{Qualifier, RootKind, test_support::*},
     curios_core::{Build, Definition, Free, Global, Intrinsic, Item, Places, Term},
     curios_elab::{Error, Established, Reading, test_support::*},
@@ -798,6 +798,7 @@ fn every_let_of_the_library_reads_back_as_a_report_prints_it(part: usize) {
                 }
                 .certified(&places),
             ),
+            Alongside::default(),
             SYNTAX,
         );
 

@@ -4,7 +4,7 @@ use {
     crate::test_support::*,
     crate::*,
     curios_abi::test_report,
-    curios_cert::{Globals, certify_definitions, certify_program},
+    curios_cert::{Alongside, Globals, certify_definitions, certify_program},
     curios_common::{Qualifier, test_support::*},
     curios_core::{Build, DEFAULT_BUDGET},
     std::{collections::BTreeSet, sync::Arc},
@@ -14,9 +14,20 @@ use {
 fn certified(unit: &curios_core::Definitions) -> curios_core::Certification {
     let globals = Globals::default();
 
-    accepted(certify_definitions(unit, DEFAULT_BUDGET, None, &globals, None, SYNTAX).0)
-        .into_parts()
-        .1
+    accepted(
+        certify_definitions(
+            unit,
+            DEFAULT_BUDGET,
+            None,
+            &globals,
+            None,
+            Alongside::default(),
+            SYNTAX,
+        )
+        .0,
+    )
+    .into_parts()
+    .1
 }
 
 /// [`erase_alone`] over `baseline`.
@@ -25,8 +36,15 @@ fn erase_over(
     baseline: ErasedBaseline<'_>,
 ) -> Result<ErasedUnit, Error> {
     let globals = Globals::default();
-    let (rechecked, mut certifier) =
-        certify_definitions(unit, DEFAULT_BUDGET, None, &globals, None, SYNTAX);
+    let (rechecked, mut certifier) = certify_definitions(
+        unit,
+        DEFAULT_BUDGET,
+        None,
+        &globals,
+        None,
+        Alongside::default(),
+        SYNTAX,
+    );
     let accepted = accepted(rechecked);
 
     erase_unit(
@@ -464,8 +482,15 @@ fn an_item_elaborated_again_to_what_it_was_is_read_through_by_its_readers() {
     )
     .definitions;
     before.items = before.items.version();
-    let (rechecked, mut certifier) =
-        certify_definitions(&before, DEFAULT_BUDGET, None, &globals, None, SYNTAX);
+    let (rechecked, mut certifier) = certify_definitions(
+        &before,
+        DEFAULT_BUDGET,
+        None,
+        &globals,
+        None,
+        Alongside::default(),
+        SYNTAX,
+    );
     let earlier = accepted(rechecked);
     let baseline = erase_unit(&mut certifier, Erasures::nothing(), &earlier, None)
         .expect("the baseline erases");
@@ -492,8 +517,8 @@ fn an_item_elaborated_again_to_what_it_was_is_read_through_by_its_readers() {
                 certification: &certification,
             },
             places: &now,
-            candidates: None,
         }),
+        Alongside::default(),
         SYNTAX,
     );
     let later = accepted(rechecked);
@@ -684,8 +709,15 @@ fn an_item_only_one_walk_withdrew_an_arm_of_is_reached_where_nothing_was_edited(
     let globals = Globals::default();
     let (mut before, _) = calling(1);
     before.items = before.items.version();
-    let (rechecked, mut certifier) =
-        certify_definitions(&before, DEFAULT_BUDGET, None, &globals, None, SYNTAX);
+    let (rechecked, mut certifier) = certify_definitions(
+        &before,
+        DEFAULT_BUDGET,
+        None,
+        &globals,
+        None,
+        Alongside::default(),
+        SYNTAX,
+    );
     let earlier = accepted(rechecked);
     let baseline = erase_unit(&mut certifier, Erasures::nothing(), &earlier, None)
         .expect("the baseline erases");
@@ -706,8 +738,8 @@ fn an_item_only_one_walk_withdrew_an_arm_of_is_reached_where_nothing_was_edited(
                     certification: &recorded,
                 },
                 places: &places,
-                candidates: None,
             }),
+            Alongside::default(),
             SYNTAX,
         );
         let later = accepted(rechecked);

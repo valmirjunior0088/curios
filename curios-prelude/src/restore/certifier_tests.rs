@@ -3,7 +3,7 @@
 use {
     super::*,
     crate::test_support::*,
-    curios_cert::{Refusal, certify_definitions, infer, test_support::*},
+    curios_cert::{Alongside, Refusal, certify_definitions, infer, test_support::*},
     curios_core::{
         Build, DEFAULT_BUDGET, Definitions, Entry, Exhaustion, Free, FuncType, Intrinsic, Item,
         Nat, Quality, Reducer, Subterm, Telescope, Term, instantiate_qualities,
@@ -205,8 +205,15 @@ fn the_certifier_types_a_declared_type_at_each_value_of_a_parameter() {
 
         for (index, root) in prelude.iter().enumerate() {
             let globals = certified(&prelude[..index]);
-            let (rechecked, mut certifier) =
-                certify_definitions(root.core(), DEFAULT_BUDGET, None, &globals, None, SYNTAX);
+            let (rechecked, mut certifier) = certify_definitions(
+                root.core(),
+                DEFAULT_BUDGET,
+                None,
+                &globals,
+                None,
+                Alongside::default(),
+                SYNTAX,
+            );
             assert!(
                 rechecked.refusals().is_empty(),
                 "{:?}",

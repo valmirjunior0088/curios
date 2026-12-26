@@ -6,7 +6,9 @@ pub mod test_support;
 use {
     super::{DumpScope, Judging, Over, Stage},
     curios_abi::{ForeignFunction, ForeignStore, test_report},
-    curios_cert::{Accepted, Globals, Rechecked, Refusal, certify_definitions, certify_program},
+    curios_cert::{
+        Accepted, Alongside, Globals, Rechecked, Refusal, certify_definitions, certify_program,
+    },
     curios_common::{
         About, Candidates, Kind, Location, Qualifier, Report, Said, Style, SyntaxRegistry, recurse,
     },
@@ -32,7 +34,7 @@ use {
         Spellings, Transient, embed, spell,
     },
     curios_tracing::profile,
-    curios_unit::{Predecessors, Unit, with_helpers},
+    curios_unit::{Predecessors, Unit, certifying_with_helpers, elaborating_with_helpers},
     std::{
         cell::{LazyCell, OnceCell},
         collections::BTreeSet,
@@ -1998,7 +2000,7 @@ pub fn compile_lowered(
         None => judging.helping(),
         Some(_) => 0,
     };
-    let (walked, mut observed) = with_helpers(
+    let (walked, mut observed) = elaborating_with_helpers(
         helpers,
         predecessors,
         &lowered,
@@ -2085,15 +2087,32 @@ pub fn compile_lowered(
         Some(revision) => globals_after(predecessors, revision.over.moved),
         None => globals(predecessors),
     };
-    let (rechecked, mut certifier) = certify_definitions(
-        &core,
-        judging.budget,
-        judging.hearing(syntax),
+    // Verdicts a cabinet holds, over a baseline, and otherwise those the certifier's own helpers reach.
+    let filed = over.and_then(|over| over.judgments());
+    let (rechecked, mut certifier) = certifying_with_helpers(
+        helpers,
         &globals,
-        revision
-            .as_ref()
-            .map(|revision| revision.over.certified(&revision.places)),
-        *syntax,
+        &core,
+        (judging.budget, *syntax),
+        |alongside| {
+            certify_definitions(
+                &core,
+                judging.budget,
+                judging.hearing(syntax),
+                &globals,
+                revision
+                    .as_ref()
+                    .map(|revision| revision.over.certified(&revision.places)),
+                match &filed {
+                    Some(filed) => Alongside {
+                        records: Some(filed),
+                        ..alongside
+                    },
+                    None => alongside,
+                },
+                *syntax,
+            )
+        },
     );
     // The unit is the module the certifier stated, so every mark it carries is the walk's own.
     let core = match rechecked {

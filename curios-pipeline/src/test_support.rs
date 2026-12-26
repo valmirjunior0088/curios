@@ -18,7 +18,7 @@ use {
         Refused, Unmade, elaborate_entry, enter_core_text, examine_entrypoint, globals,
         globals_after, lower_entry,
     },
-    curios_cert::{Refusal, certify_definitions, certify_program},
+    curios_cert::{Alongside, Records, Refusal, certify_definitions, certify_program},
     curios_common::{Mount, Source, SyntaxRegistry},
     curios_core::{Places, Program},
     curios_elab::{Context, Established},
@@ -52,12 +52,17 @@ pub fn compiled_read_over(
         moved: &moved,
         candidates: earlier.candidates.as_deref(),
     };
+    let filed = over.judgments();
     let (rechecked, certifier) = certify_definitions(
         &read.definitions,
         judging.budget,
         judging.hearing(syntax),
         &globals,
         Some(over.certified(&places)),
+        Alongside {
+            records: filed.as_ref().map(|filed| filed as Records<'_>),
+            settling: None,
+        },
         *syntax,
     );
 

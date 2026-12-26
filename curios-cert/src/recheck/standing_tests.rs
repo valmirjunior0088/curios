@@ -4,10 +4,9 @@ use {
     super::test_support::*,
     crate::*,
     curios_common::fill,
-    curios_common::{Blob, Candidates, Digest, Facet, Member, candidate_prefix},
+    curios_common::{Candidates, Facet},
     curios_core::{
-        Certification, Certified, Definitions, Item, ItemRun, Places, ReadTable, Reads, Term,
-        Totality,
+        Certification, Certified, Definitions, Item, ItemRun, Places, Reads, Term, Totality,
     },
     std::collections::BTreeSet,
 };
@@ -153,57 +152,6 @@ fn a_read_of_a_body_falls_where_its_definition_starts_or_stops_being_a_proof() {
             certification.reads(&global("corollary")),
             "written in the baseline: {written}",
         );
-    }
-}
-
-/// What a cabinet holds of the walks filed into it, in memory: each record a member of its walk's run, under the name its filing completed it with.
-struct Shelf(Vec<Blob>);
-
-impl Shelf {
-    /// A cabinet holding `certification`, a walk of `definitions`, its records completed as a filing completes them.
-    fn filed(definitions: &Definitions, certification: &Certification) -> Self {
-        complete(Filed {
-            definitions,
-            places: &Places::of(definitions),
-            certification,
-        });
-        let records = certification.records().collect::<Vec<_>>();
-        let run = ReadTable::run(
-            records
-                .iter()
-                .map(|&(name, record)| (name, &***record, record.made())),
-        )
-        .expect("a run archives");
-
-        Shelf(
-            records
-                .iter()
-                .zip(0..)
-                .map(|(&(name, record), index)| Blob {
-                    digest: record.digest(name).expect("a record archives"),
-                    member: Some(Member {
-                        kind: ReadTable::KIND,
-                        index,
-                    }),
-                    ..Blob::of(run.clone())
-                })
-                .collect(),
-        )
-    }
-}
-
-impl Candidates for Shelf {
-    fn candidates(&self, facet: Facet, input: &Digest) -> Vec<Blob> {
-        let prefix = candidate_prefix(facet, input);
-        self.0
-            .iter()
-            .filter(|blob| blob.digest.as_bytes().starts_with(&prefix))
-            .cloned()
-            .collect()
-    }
-
-    fn blob(&self, digest: &Digest) -> Option<Blob> {
-        self.0.iter().find(|blob| blob.digest == *digest).cloned()
     }
 }
 

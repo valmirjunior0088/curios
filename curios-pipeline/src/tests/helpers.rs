@@ -1,14 +1,17 @@
-//! A unit compiles to the same bytes, or is refused in the same words, whatever helpers finish of it ahead of the walk.
+//! A unit compiles to the same bytes, or is refused in the same words, whatever helpers finish of it ahead of the walk, the elaborator's or the certifier's.
 
 use {
     super::test_support::*,
     crate::*,
+    curios_cert::{Alongside, CERTIFY_DECLARATION, Rechecked, Refusal, certify_definitions},
+    curios_common::Digest,
+    curios_core::{DEFAULT_BUDGET, Definitions},
     curios_elab::{DEMAND_TAKEN, Walked},
     curios_module::{SYNTAX, UnitSource},
     curios_prelude::with_prelude,
     curios_profile::{Recorded, test_support::*, trace},
-    curios_unit::{Predecessors, Unit},
-    std::{thread, time::Duration},
+    curios_unit::{Predecessors, Unit, certifying_with_helpers},
+    std::{cell::Cell, collections::BTreeSet, thread, time::Duration},
 };
 
 /// `source` compiled whole as the unit `/lib` with up to `helpers` helpers, or the report it is refused with, positions and all, and beside it how many declarations the walk took from them. The walk stops for `pause` each time it says how far it has come, so helpers join it and get ahead.
@@ -83,6 +86,104 @@ fn stored_alike(source: &str) {
         assert_stored_alike(&alone, &unit);
         assert_eq!(lints_of(&alone), lints_of(&unit), "{how}");
     }
+    assert_eq!(certified_alike(&alone, DEFAULT_BUDGET), Vec::new());
+}
+
+/// What the certifier says of `unit`'s module on `budget` with up to `helpers` helpers, `pause` taken before each item it comes to, how many verdicts it took from them, and how many items it and they judged, all told.
+fn certified(
+    unit: &Unit,
+    budget: u64,
+    helpers: usize,
+    pause: Duration,
+) -> (Rechecked<Definitions>, usize, usize) {
+    let capture = Capture::default();
+    let taken = Cell::new(0);
+    let rechecked = trace(capture.clone(), Recorded::Costs(&[]), || {
+        with_prelude(|prelude| {
+            let globals = globals(Predecessors::over(prelude));
+            certifying_with_helpers(
+                helpers,
+                &globals,
+                unit.core(),
+                (budget, SYNTAX),
+                |alongside| {
+                    let trailing = |item: &Digest| {
+                        thread::sleep(pause);
+                        let records = alongside
+                            .records
+                            .map_or_else(Vec::new, |records| records(item));
+                        taken.set(taken.get() + usize::from(!records.is_empty()));
+
+                        records
+                    };
+
+                    certify_definitions(
+                        unit.core(),
+                        budget,
+                        None,
+                        &globals,
+                        None,
+                        Alongside {
+                            records: Some(&trailing),
+                            ..alongside
+                        },
+                        SYNTAX,
+                    )
+                    .0
+                },
+            )
+        })
+    });
+    let judged = capture.timeline().named(CERTIFY_DECLARATION).count();
+
+    (rechecked, taken.get(), judged)
+}
+
+/// What the certifier refuses of `unit`'s module on `budget`, by name and error: the same whatever helpers it had, and where it refuses nothing the same module and the same record of it, each item judged once by whoever judged it.
+fn certified_alike(unit: &Unit, budget: u64) -> Vec<Refusal> {
+    let longest = Duration::from_secs(2);
+    let (alone, taken, _) = certified(unit, budget, 0, Duration::ZERO);
+    assert_eq!(taken, 0, "no helper judged anything");
+    for helpers in [1, 4, 9] {
+        let mut pause = Duration::from_millis(4);
+        let (helped, judged) = loop {
+            let (helped, taken, judged) = certified(unit, budget, helpers, pause);
+            if taken > 0 {
+                break (helped, judged);
+            }
+            pause *= 2;
+            assert!(
+                pause < longest,
+                "{helpers} helpers judged nothing the walk took"
+            );
+        };
+        assert_eq!(helped.refusals(), alone.refusals(), "{helpers} helpers");
+        if let (Some(helped), Some(alone)) = (helped.accepted(), alone.accepted()) {
+            assert_eq!(helped.certification(), alone.certification());
+            assert_eq!(helped.as_definitions(), alone.as_definitions());
+            assert_eq!(judged, unit.core().items.len(), "{helpers} helpers");
+        }
+    }
+
+    alone.into_refusals()
+}
+
+/// On a budget too small for some of its items the certifier refuses those, whoever judged the others, and nothing waits for an item a helper refused.
+#[test]
+fn a_unit_the_certifier_refuses_part_of_is_refused_alike() {
+    let unit = alone(UNIT).expect("the unit compiles");
+
+    let refused = certified_alike(&unit, 200)
+        .iter()
+        .map(|refusal| refusal.name)
+        .collect::<BTreeSet<_>>();
+
+    assert!(
+        (1..unit.core().items.len()).contains(&refused.len()),
+        "{} of {} items refused",
+        refused.len(),
+        unit.core().items.len()
+    );
 }
 
 /// That `source` is refused with `expected` among its words, and in the same report whatever helpers it had.

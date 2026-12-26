@@ -3,7 +3,7 @@
 use {
     super::Heaviest,
     crate::{Measure, phase, read},
-    curios_cert::certify_definitions,
+    curios_cert::{Alongside, certify_definitions},
     curios_core::{Cost, DEFAULT_BUDGET, Item},
     curios_erase::{Erasures, erase_unit},
     curios_module::SYNTAX,
@@ -49,7 +49,15 @@ pub fn stored_prelude_measurements() {
             // Certified, then erased through the certifier that accepted it, as the build makes the root.
             let globals = certified(&prelude[..index]);
             let certification = phase(&[], || {
-                certify_definitions(core, DEFAULT_BUDGET, None, &globals, None, SYNTAX)
+                certify_definitions(
+                    core,
+                    DEFAULT_BUDGET,
+                    None,
+                    &globals,
+                    None,
+                    Alongside::default(),
+                    SYNTAX,
+                )
             });
             certification.read(&format!("{name}/certifying"), None);
             let heaviest = Heaviest::of(&certification.profile, "curios_cert");

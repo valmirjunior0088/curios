@@ -4,7 +4,7 @@ use {
     crate::eraser::test_support::*,
     crate::test_support::*,
     curios_abi::{ForeignFunction, WireReturn, WireSignature, WireType},
-    curios_cert::{Globals, certify_definitions},
+    curios_cert::{Alongside, Globals, certify_definitions},
     curios_common::{Lineage, Plicity, Qualifier, test_support::*},
     curios_core::{Build, DEFAULT_BUDGET},
     std::sync::Arc,
@@ -305,8 +305,15 @@ fn an_erased_form_keeps_no_binder_its_erasure_opened() {
 
         let unit = unit;
         let globals = Globals::default();
-        let (rechecked, mut certifier) =
-            certify_definitions(&unit, DEFAULT_BUDGET, None, &globals, None, SYNTAX);
+        let (rechecked, mut certifier) = certify_definitions(
+            &unit,
+            DEFAULT_BUDGET,
+            None,
+            &globals,
+            None,
+            Alongside::default(),
+            SYNTAX,
+        );
         let (definitions, certification) = accepted(rechecked).into_parts();
         certifier.read(|reader| {
             for _ in 0..opened {

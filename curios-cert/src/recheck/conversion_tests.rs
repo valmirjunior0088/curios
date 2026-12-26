@@ -58,10 +58,16 @@ let /second : (p: #NatType, q: #NatType, a: #NatType, b: #NatType, m: #NatType) 
                 false => Certifier::new(BUDGET, SYNTAX),
                 true => Certifier::uncached(BUDGET, SYNTAX),
             };
-            let verdicts =
-                super::refusals_from(&mut certifier, definitions, None, &Globals::default(), None)
-                    .module()
-                    .into_refusals();
+            let verdicts = super::refusals_from(
+                &mut certifier,
+                definitions,
+                None,
+                &Globals::default(),
+                None,
+                super::Alongside::default(),
+            )
+            .module()
+            .into_refusals();
             assert!(
                 refused(&verdicts),
                 "the outer pair asked {asked}, with the memos off: {uncached}, holds: {verdicts:?}",

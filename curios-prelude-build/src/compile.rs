@@ -15,7 +15,10 @@ use {
     curios_erase::{ErasedUnit, Erasures, erase_unit},
     curios_module::{PreparedText, RootSource, SYNTAX, UnitSource, document_unit, prepare_prelude},
     curios_surface::{Anchors, Lowered, Spelling},
-    curios_unit::{Predecessors, Record, Unit, framed, packed, recorded, with_helpers},
+    curios_unit::{
+        Predecessors, Record, Unit, certifying_with_helpers, elaborating_with_helpers, framed,
+        packed, recorded,
+    },
     std::{
         collections::BTreeSet,
         fs,
@@ -162,7 +165,7 @@ fn unit(
         .collect::<Vec<_>>();
     let lowered = prepared.core().clone();
     // What the walk concluded, beside what it observed of the sites no declaration's record holds, as the pipeline hands a unit it makes: the one caller that elaborates a unit itself.
-    let (elaborated, observed) = with_helpers(
+    let (elaborated, observed) = elaborating_with_helpers(
         helpers,
         Predecessors::over(predecessors),
         &prepared,
@@ -236,7 +239,7 @@ fn unit(
         sharing.structures()
     );
 
-    let (accepted, anf) = certified(root, &core, predecessors, prepared.anchors());
+    let (accepted, anf) = certified(root, &core, predecessors, prepared.anchors(), helpers);
     // What the certifier stated rebuilt the nodes whose marks it changed, which are consed with the rest: the table holds every node the module shared, so a node the certifier handed back as it was costs nothing.
     let accepted = accepted.shared(&sharing);
 
@@ -251,6 +254,7 @@ fn certified(
     core: &Definitions,
     predecessors: &[&Unit],
     anchors: &Anchors,
+    helpers: usize,
 ) -> (Accepted<Definitions>, ErasedUnit) {
     // The roots before this one rather than `Globals::default()`: `/std` names `/sys`, so judging it against an empty environment would refuse every intrinsic carrier it wraps. Each with the record its walk made, so `/std`'s walk reads the certifier's classification of `/sys` rather than classifying it again. The assembler `curios-pipeline` offers is unreachable from here — a build script that reached the compiler boundary would pull the whole pipeline into the prelude's own build — so the environment is mounted by hand.
     let mut globals = Globals::default();
@@ -262,8 +266,23 @@ fn certified(
         &vec![true; predecessors.len()],
         &vec![false; predecessors.len()],
     );
-    let (rechecked, mut certifier) =
-        certify_definitions(core, DEFAULT_BUDGET, None, &globals, None, SYNTAX);
+    let (rechecked, mut certifier) = certifying_with_helpers(
+        helpers,
+        &globals,
+        core,
+        (DEFAULT_BUDGET, SYNTAX),
+        |alongside| {
+            certify_definitions(
+                core,
+                DEFAULT_BUDGET,
+                None,
+                &globals,
+                None,
+                alongside,
+                SYNTAX,
+            )
+        },
+    );
 
     // The root is the module the certifier stated, so every mark it carries is the walk's own.
     let stated = match rechecked {

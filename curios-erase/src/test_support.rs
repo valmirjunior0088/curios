@@ -8,7 +8,7 @@ use crate::*;
 
 #[cfg(test)]
 use {
-    curios_cert::{Globals, certify_definitions, certify_program},
+    curios_cert::{Alongside, Globals, certify_definitions, certify_program},
     curios_common::{Qualifier, test_support::*},
     curios_core::{Build, DEFAULT_BUDGET},
 };
@@ -85,8 +85,15 @@ pub fn fresh(hint: Option<&str>) -> curios_core::Free {
 #[cfg(test)]
 pub fn erase_alone(unit: &curios_core::Definitions) -> Result<ErasedUnit, Error> {
     let globals = Globals::default();
-    let (rechecked, mut certifier) =
-        certify_definitions(unit, DEFAULT_BUDGET, None, &globals, None, SYNTAX);
+    let (rechecked, mut certifier) = certify_definitions(
+        unit,
+        DEFAULT_BUDGET,
+        None,
+        &globals,
+        None,
+        Alongside::default(),
+        SYNTAX,
+    );
 
     erase_unit(
         &mut certifier,

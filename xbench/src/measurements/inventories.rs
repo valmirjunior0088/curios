@@ -2,7 +2,7 @@
 
 use {
     crate::{Measure, read},
-    curios_cert::{Error, certify_definitions},
+    curios_cert::{Alongside, Error, certify_definitions},
     curios_core::{DEFAULT_BUDGET, Global, Item, Polarity, Term, Variance},
     curios_module::SYNTAX,
     curios_prelude::{test_support::*, with_prelude},
@@ -59,8 +59,15 @@ pub fn certifier_disagreements() {
         // Each root against the roots before it, which is the environment it was elaborated in: walking `/std` from an empty one would tally a refusal per intrinsic carrier it wraps and say nothing about the certifier.
         for (index, root) in prelude.iter().enumerate() {
             let globals = certified(&prelude[..index]);
-            let (rechecked, _) =
-                certify_definitions(root.core(), DEFAULT_BUDGET, None, &globals, None, SYNTAX);
+            let (rechecked, _) = certify_definitions(
+                root.core(),
+                DEFAULT_BUDGET,
+                None,
+                &globals,
+                None,
+                Alongside::default(),
+                SYNTAX,
+            );
             verdicts.extend(rechecked.into_refusals());
         }
 

@@ -170,6 +170,32 @@ fn a_helper_that_gives_a_task_back_takes_nothing_from_the_walk() {
     }
 }
 
+/// A walk that waits is handed what the helper finishes, or the task once the helper leaves it, and at once a task no helper is making.
+#[test]
+fn a_walk_that_waits_is_handed_what_the_helper_comes_to() {
+    for finishes in [true, false] {
+        let shelf = shelf(&[&[], &[]]);
+        shelf.ask([0]);
+        let helper = ready(&shelf).expect("the task asked for");
+        assert!(matches!(shelf.awaited(1), Claim::Yours(_)));
+
+        let handed = thread::scope(|scope| {
+            let walk = scope.spawn(|| match shelf.awaited(0) {
+                Claim::Finished(made) => Some(*made),
+                Claim::Yours(_) => None,
+            });
+            match finishes {
+                true => helper.finish(1),
+                false => drop(helper),
+            }
+
+            walk.join().expect("the walk goes on")
+        });
+
+        assert_eq!(handed, finishes.then_some(1));
+    }
+}
+
 /// Closing the shelf ends whatever a helper is making, and tells one that has yet to begin.
 #[test]
 fn a_closed_shelf_has_no_use_for_what_a_helper_makes() {

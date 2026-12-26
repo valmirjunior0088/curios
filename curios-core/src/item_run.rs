@@ -10,7 +10,7 @@ mod tests;
 use {
     crate::{Item, Sharing},
     curios_archive::Pooled,
-    curios_common::Digest,
+    curios_common::{Blob, Digest},
 };
 
 /// Elaborated items consed in one table, as a pack keeps them: each a member of the run, by its place in it.
@@ -40,6 +40,12 @@ impl ItemRun {
     /// What `item` is named by among the objects of a cabinet: the digest of its form consed in a table of its own and archived alone.
     pub fn identity(item: &Item) -> Result<Digest, String> {
         curios_archive::to_bytes(&item.shared(&Sharing::new())).map(|bytes| Digest::of(&bytes))
+    }
+
+    /// `item` alone, as the bytes its [`identity`](ItemRun::identity) is the digest of.
+    pub fn alone(item: &Item) -> Result<Blob, String> {
+        curios_archive::to_bytes(&item.shared(&Sharing::new()))
+            .map(|bytes| Blob::of(bytes.to_vec()))
     }
 
     /// The members `members` names of the run `bytes` holds, in their order, the run checked once and nothing of it restored but them: what a compile reads of a run that may hold every item of a unit.

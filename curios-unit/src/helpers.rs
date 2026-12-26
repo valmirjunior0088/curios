@@ -4,13 +4,16 @@
 //!
 //! The threads are here because a unit's stored form is, and both compiles that elaborate one stand on this crate: the pipeline's and the prelude's own.
 
+mod certifying;
 #[cfg(test)]
 mod tests;
+
+pub use certifying::certifying_with_helpers;
 
 use {
     crate::Predecessors,
     curios_common::{Blob, Mount, Records, SyntaxRegistry, grown},
-    curios_core::{Definitions, Places, WithoutItems},
+    curios_core::{Definitions, ItemRun, Places, WithoutItems},
     curios_elab::{
         Ahead, Classifications, Context, Established, Helping, Preceding, Walked, elaborate_ahead,
     },
@@ -61,6 +64,39 @@ struct Outlined {
     module: Rc<Definitions>,
 }
 
+/// A module as a helper is handed it: without its items, and each of them.
+struct Module {
+    outlined: Vec<u8>,
+    items: Vec<Blob>,
+}
+
+impl Module {
+    fn of(definitions: &Definitions) -> Result<Self, String> {
+        let items = &definitions.items;
+
+        Ok(Self {
+            outlined: curios_archive::to_bytes(&Outlined {
+                module: Rc::new(definitions.clone()),
+            })?
+            .to_vec(),
+            // One the module was restored with is the bytes it was read from, and one it was compiled with is written now.
+            items: items
+                .places()
+                .map(|place| match items.part(place) {
+                    Some(stored) => Ok(stored.clone()),
+                    None => ItemRun::alone(&items[place]),
+                })
+                .collect::<Result<_, _>>()?,
+        })
+    }
+
+    fn restored(&self) -> Result<Definitions, String> {
+        let Outlined { module } = curios_archive::from_bytes::<Outlined>(&self.outlined)?;
+
+        Rc::unwrap_or_clone(module).with_items(self.items.clone())
+    }
+}
+
 /// [`Outlined`], of a lowered module.
 #[curios_archive::archived]
 struct OutlinedLowered {
@@ -70,8 +106,7 @@ struct OutlinedLowered {
 
 /// A unit in scope as a helper is handed it: what elaboration reads of one ([`Preceding`]) and nothing else a unit holds, so handing one over decodes no record of it.
 struct Handed {
-    outlined: Vec<u8>,
-    items: Vec<Blob>,
+    module: Module,
     mounts: Vec<u8>,
     classifications: Vec<u8>,
     islands: Option<Vec<u8>>,
@@ -90,22 +125,8 @@ struct Restored {
 
 impl Handed {
     fn of(preceding: &Preceding<'_>, fixed: bool) -> Result<Self, String> {
-        let items = &preceding.definitions.items;
-
         Ok(Self {
-            outlined: curios_archive::to_bytes(&Outlined {
-                module: Rc::new(preceding.definitions.clone()),
-            })?
-            .to_vec(),
-            // One the unit was restored with is the bytes it was read from, and one it was compiled with is written now.
-            items: items
-                .places()
-                .map(|place| match items.part(place) {
-                    Some(stored) => Ok(stored.clone()),
-                    None => curios_archive::to_bytes(&items[place])
-                        .map(|written| Blob::of(written.to_vec())),
-                })
-                .collect::<Result<_, _>>()?,
+            module: Module::of(preceding.definitions)?,
             mounts: curios_archive::to_bytes(&preceding.mounts.to_vec())?.to_vec(),
             classifications: curios_archive::to_bytes(preceding.classifications)?.to_vec(),
             islands: preceding
@@ -117,8 +138,7 @@ impl Handed {
     }
 
     fn restored(&self) -> Result<Restored, String> {
-        let Outlined { module } = curios_archive::from_bytes::<Outlined>(&self.outlined)?;
-        let definitions = Rc::unwrap_or_clone(module).with_items(self.items.clone())?;
+        let definitions = self.module.restored()?;
 
         Ok(Restored {
             places: Places::of(&definitions),
@@ -189,7 +209,6 @@ impl Begun {
 
     /// Finish declarations until the walk closes `ahead`, on the thread this is called on.
     fn help(&self, ahead: &Ahead) -> Result<(), String> {
-        profile!(HELPER);
         let scope = self
             .scope
             .iter()
@@ -219,18 +238,70 @@ impl Begun {
 }
 
 /// Sends every helper home where the walk ends, a panic included: a helper waits for work until it is told there is none.
-struct Closing<'a>(&'a Ahead);
+struct Closing<F: Fn()>(F);
 
-impl Drop for Closing<'_> {
+impl<F: Fn()> Drop for Closing<F> {
     fn drop(&mut self) {
-        self.0.close();
+        self.0();
     }
+}
+
+/// What a walk asks as it goes, of how many of its tasks it has made and how many it has: whether helpers are beside it, who are started here where they are worth starting by then.
+type Joining<'a> = &'a dyn Fn(usize, usize) -> bool;
+
+/// What `walk` answers with up to `helpers` threads beside it, once it has shown that they are worth starting ([`is_worth_joining`]): each runs `help` over what `begin` makes for all of them, kept in `begun`, and `close` sends them home where the walk ends.
+fn joined<B: Sync, T>(
+    helpers: usize,
+    begun: &OnceCell<B>,
+    begin: impl Fn() -> Result<B, String>,
+    help: impl Fn(&B) -> Result<(), String> + Sync,
+    close: impl Fn(),
+    walk: impl FnOnce(Joining<'_>) -> T,
+) -> T {
+    let started = Instant::now();
+    let help = &help;
+
+    thread::scope(|scope| {
+        let _closing = Closing(close);
+        let joining = |done, of| {
+            if begun.get().is_some() {
+                return true;
+            }
+            if !is_worth_joining(started.elapsed(), done, of) {
+                return false;
+            }
+            let begun: &B = begun.get_or_init(|| {
+                begin().unwrap_or_else(|error| {
+                    panic!("a unit in hand is written for a helper: {error}")
+                })
+            });
+            for helper in 0..helpers {
+                let help = heard(move || {
+                    profile!(HELPER);
+                    // On a segment of its own, as each stage's walk is: a spawned thread's stack is smaller than what a walk may go down before it grows one.
+                    grown(|| help(begun)).expect(WRITTEN);
+                });
+                // One the machine has no room for is work the walk does itself.
+                if thread::Builder::new()
+                    .name(format!("helper {helper}"))
+                    .spawn_scoped(scope, help)
+                    .is_err()
+                {
+                    break;
+                }
+            }
+
+            true
+        };
+
+        walk(&joining)
+    })
 }
 
 /// What `walk` answers of `lowered`'s declarations over `predecessors`, with up to `helpers` threads finishing them ahead of it, each on `budget` and `syntax`, the walk's own. With none, and for a unit with an item its parser could not read, which is refused whatever its other declarations are, `walk` is given no helpers.
 ///
 /// **The walk starts alone, and helpers join it once it has shown that they are worth starting**: it has gone on for as long as they cost to start, and has twice that to go at its pace so far. So a small unit pays for no helper, and a unit of few declarations that are each long has them as a unit of many has. The clock decides when a helper starts, and what the walk concludes follows neither.
-pub fn with_helpers<T>(
+pub fn elaborating_with_helpers<T>(
     helpers: usize,
     predecessors: Predecessors<'_>,
     lowered: &PreparedText,
@@ -241,38 +312,20 @@ pub fn with_helpers<T>(
         return walk(None);
     }
     let ahead = Ahead::of(lowered.core(), lowered.declarations());
-    let begun = OnceCell::new();
-    let started = Instant::now();
 
-    thread::scope(|scope| {
-        let _closing = Closing(&ahead);
-        let making = |Walked { done, of, .. }: Walked<'_>| {
-            if begun.get().is_some() || !is_worth_joining(started.elapsed(), done, of) {
-                return;
-            }
-            let begun: &Begun = begun.get_or_init(|| {
-                Begun::of(predecessors, lowered, judged).unwrap_or_else(|error| {
-                    panic!("a unit in hand is written for a helper: {error}")
-                })
-            });
-            for helper in 0..helpers {
-                let ahead = &ahead;
-                // On a segment of its own, as each stage's walk is: a spawned thread's stack is smaller than what a walk may go down before it grows one.
-                let help = heard(move || grown(|| begun.help(ahead)).expect(WRITTEN));
-                // One the machine has no room for is work the walk does itself.
-                if thread::Builder::new()
-                    .name(format!("helper {helper}"))
-                    .spawn_scoped(scope, help)
-                    .is_err()
-                {
-                    break;
-                }
-            }
-        };
-
-        walk(Some(Helping {
-            ahead: &ahead,
-            making: &making,
-        }))
-    })
+    joined(
+        helpers,
+        &OnceCell::new(),
+        || Begun::of(predecessors, lowered, judged),
+        |begun| begun.help(&ahead),
+        || ahead.close(),
+        |joining| {
+            walk(Some(Helping {
+                ahead: &ahead,
+                making: &|Walked { done, of, .. }| {
+                    joining(done, of);
+                },
+            }))
+        },
+    )
 }

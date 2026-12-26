@@ -1,6 +1,6 @@
 # A compilation is a graph of item tasks
 
-**Its next step is stage 4, a delivery nothing holds back.** A compile elaborates and certifies a unit's declarations one after another on one thread, though each waits on few others. So building a library, and a package heavy in proofs, takes the sum of its declarations' times, where its longest chain of declarations would do. A small program gains nothing here: its time is in the optimizers, [another specification's](303-the-optimizers-read-in-parallel-and-write-in-order.md) subject.
+**Its next step is stage 5, a delivery nothing holds back.** A compile elaborates and certifies a unit's declarations one after another on one thread, though each waits on few others. So building a library, and a package heavy in proofs, takes the sum of its declarations' times, where its longest chain of declarations would do. A small program gains nothing here: its time is in the optimizers, [another specification's](303-the-optimizers-read-in-parallel-and-write-in-order.md) subject.
 
 The goal is that threads finish declarations ahead of the walk that asks for them, and that a compile's units, verdicts and reports are the same bytes however many there are.
 
@@ -9,7 +9,7 @@ The goal is that threads finish declarations ahead of the walk that asks for the
 - **A declaration is a function of what it reads** ([the decision](../../design/compilation/a-declaration-is-a-function-of-what-it-reads.md)): no identity, budget, cache or order flows from one declaration into another, so where and when one is elaborated is no part of what it is.
 - **An attempt that reads an unfinished declaration is void already**, whatever it concluded, and is made again once what it needed has finished (`curios-elab/src/elaborate/module/demand.rs`, `Needs` in `curios-elab/src/context/needs.rs`). Which declarations are one recursion the same walk finds, their members in an order that follows no schedule (`curios-elab/src/elaborate/module/recursions.rs`).
 - **The elaborator's walk takes what helpers finish**: the shelf (`curios-elab/src/shelf.rs`), what crosses on it and what the walk takes of it (`curios-elab/src/elaborate/module/demand/ahead.rs`), and the threads (`curios-unit/src/helpers.rs`). `curios` and the library's build start them (`Judging::with_helpers`, `helpers_here`), over a unit compiled whole.
-- **A finished declaration has a form as bytes already**, its items and a record of what it read, and the certifier's walk has one place where it takes such a record in place of its own work: `stored` and `take` (`curios-cert/src/recheck.rs`), under [the rule a cabinet's records are taken by](../../design/soundness/cached-verdicts.md).
+- **The certifier's walk takes what helpers judge**, by [the rule a cabinet's records are taken by](../../design/soundness/cached-verdicts.md): what a walk is handed beside its module (`Alongside`), a walk in an order of its own (`certify_ahead`, both in `curios-cert/src/recheck.rs`), and the threads (`curios-unit/src/helpers/certifying.rs`).
 - **A value is written, checked and restored as deep as it nests** ([`curios-archive`'s decision](../../../curios-archive/README.md#a-type-that-reaches-itself-is-walked-with-room-for-its-depth)), so any declaration a compile holds can cross as bytes.
 - **Names cross threads**: qualifiers, symbols and anchors are interned once per process ([`curios-common`'s decision](../../../curios-common/README.md#qualifiers-and-symbols-are-interned-once-per-process)), and compare and hash by what they hold, so no order follows which thread met one first.
 - **The instruments read every thread** ([`curios-profile`'s decision](../../../curios-profile/README.md#each-thread-counts-what-it-takes-while-someone-reads-and-a-program-installs-the-allocator)).
@@ -26,7 +26,7 @@ The goal is that threads finish declarations ahead of the walk that asks for the
 
 **An attempt that is void asks for the declaration it needed first, and for no other.** It goes on past that read, so what it needs after it the attempt that stands may never read. Asked for, such a declaration would be settled before the lemmas are offered, or close a cycle and be tied into a recursion it is no part of, by what had finished when.
 
-**Nobody waits for a declaration.** A helper that needs an unfinished one voids its attempt and queues the declaration again behind what it needs. The walk makes a declaration a helper is making as well, and is cut short where the helper finishes first: so no wait can close a cycle, and a declaration that is refused is refused as soon as the walk alone would refuse it.
+**Nobody waits for a declaration.** A helper that needs an unfinished one voids its attempt and queues the declaration again behind what it needs. The walk makes a declaration a helper is making as well, and is cut short where the helper finishes first: so no wait can close a cycle, and a declaration that is refused is refused as soon as the walk alone would refuse it. The certifier's walk does wait, for a helper that is judging the item it has come to: nothing in the certifier can cut a judgment short, and a helper waits for nobody while it judges, so the wait ends in what the walk would have spent.
 
 **The prover's lemmas keep their order.** Helpers take the declarations of the prover's vocabulary first, and every other only once the walk has offered the lemmas, as the walk does itself.
 
@@ -55,7 +55,6 @@ The goal is that threads finish declarations ahead of the walk that asks for the
 
 Each leaves the tree whole.
 
-4. **The certifier's helpers.** The certifier's walk is handed records to take with or without a baseline, where today they come only inside `CertifiedBaseline`. Helpers judge items in the order of what they read. Check: every verdict, mark and stored byte alike; a helper's verdict whose reads moved is not taken; the soundness board answers as before. A change to what the certifier admits stops the stage.
 5. **A recompile hands helpers what its edit reached.** The baseline crosses as its stored bytes; a declaration lowered again is queued at once, and one that only read such a declaration once the walk finds that a read of it moved. Check: the `incremental_*` suites of `curios-pipeline` with helpers. Where a wide edit to `/std` leaves helpers idle, the stage is dropped and what it showed is filed.
 
 ## Verification
@@ -69,7 +68,7 @@ Each leaves the tree whole.
 - **Rounds of a parallel iterator over the ready declarations**: each round waits for its slowest declaration. **Rayon as the pool**: a helper keeps one heap for the whole compile, so each would be one long task, which the standard library's scoped threads are already.
 - **The certifier judging against facts the elaborator claims**, joined at the end: a new argument in the trusted base, where records in the order of what is read need none.
 - **Processes, and a lock-free table**: a lock taken once a declaration is no contention, and threads of one process share the compiler's own images.
-- **A helper that waits for another's declaration**, as rustc's and Salsa's queries do: a wait needs a deadlock detector, and an attempt made again needs none. **A walk that waits for its helper**: a declaration the helper could not finish is then made twice over, one making after the other, and a slow refusal takes twice as long.
+- **A helper that waits for another's declaration**, as rustc's and Salsa's queries do: a wait needs a deadlock detector, and an attempt made again needs none. **An elaborator's walk that waits for its helper**: a declaration the helper could not finish is then made twice over, one making after the other, and a slow refusal takes twice as long.
 - **A least number of declarations for helpers to start at**: a hundred short declarations are done before a helper is ready, and a dozen long proofs are what helpers are for.
 - **A signature published ahead of its body**: a declaration's signature is not final before its body, and what bounds a library's build is its heaviest declarations and not its chains. Two declarations that each read the other's signature ask for none: they are one recursion, made as one item.
 - **Scheduling units rather than items**: the time is inside units.

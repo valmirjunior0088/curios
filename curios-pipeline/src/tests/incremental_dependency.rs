@@ -241,9 +241,17 @@ fn certified_after(definitions: &Definitions, units: &[&Unit]) -> Vec<curios_cer
 
         let globals = crate::globals(Predecessors::over(&scope));
 
-        curios_cert::certify_definitions(definitions, DEFAULT_BUDGET, None, &globals, None, SYNTAX)
-            .0
-            .into_refusals()
+        curios_cert::certify_definitions(
+            definitions,
+            DEFAULT_BUDGET,
+            None,
+            &globals,
+            None,
+            curios_cert::Alongside::default(),
+            SYNTAX,
+        )
+        .0
+        .into_refusals()
     })
 }
 

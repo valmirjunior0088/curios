@@ -5,15 +5,17 @@
 use {
     crate::{
         Certifier, Error, Filed, Globals, Rechecked, Refusal, certify_definitions, check_rec_group,
-        recheck::{CertifiedBaseline, Changed, refusals_from, verdicts_visiting},
+        recheck::{
+            Alongside, CertifiedBaseline, Changed, Visiting, refusals_from, verdicts_visiting,
+        },
     },
-    curios_common::{Candidates, SyntaxRegistry, fill, grown, test_support::*},
+    curios_common::{Candidates, Digest, Facet, SyntaxRegistry, fill, grown, test_support::*},
     curios_core::{
         Build, Certification, Definitions, Entry, Entrypoint, Free, Global, Item, Places,
         Recursion, Subterm, Term, UniverseContext, Universes,
     },
     curios_surface::{CoreFile, FormScope, ReadError, to_core, to_core_at},
-    std::{cell::RefCell, collections::BTreeSet},
+    std::collections::BTreeSet,
 };
 
 /// What a candidate is put to the certifier under: the forms its text is read against, the units in scope, the registry the walk judges under, and the budget each judgment is restored to.
@@ -87,6 +89,7 @@ impl Put<'_> {
                 entry,
                 globals,
                 None,
+                Alongside::default(),
             )
             .module()
         })
@@ -106,6 +109,7 @@ impl Put<'_> {
             places: &places,
             certification,
         };
+        let records = store.map(|store| |item: &Digest| store.candidates(Facet::Judgment, item));
 
         self.under(|globals| {
             certify_definitions(
@@ -116,8 +120,11 @@ impl Put<'_> {
                 Some(CertifiedBaseline {
                     baseline,
                     places: &now,
-                    candidates: store,
                 }),
+                Alongside {
+                    records: records.as_ref().map(|records| records as _),
+                    settling: None,
+                },
                 self.syntax,
             )
             .0
@@ -365,10 +372,10 @@ pub fn refusals_of_chosen<'s>(
         true => Certifier::new(budget, syntax),
         false => Certifier::uncached(budget, syntax),
     };
-    let over = CertifiedBaseline {
-        baseline,
-        places,
-        candidates: None,
+    let over = CertifiedBaseline { baseline, places };
+    let visiting = Visiting {
+        changed: Some(changed),
+        ..Visiting::default()
     };
 
     grown(|| {
@@ -377,8 +384,9 @@ pub fn refusals_of_chosen<'s>(
             definitions,
             None,
             globals,
-            Some((over, changed)),
-            &RefCell::default(),
+            Some(over),
+            Alongside::default(),
+            visiting,
         )
     })
     .module()

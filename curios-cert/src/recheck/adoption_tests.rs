@@ -129,8 +129,8 @@ fn a_name_a_unit_in_scope_declares_written_over_a_baseline_is_refused_for_it() {
                 certification: &certification,
             },
             places: &now,
-            candidates: None,
         }),
+        super::Alongside::default(),
     )
     .module();
 

@@ -5,7 +5,9 @@
 //! **A declaration lowered again is elaborated again.** Nothing compares two lowerings: an edit that leaves a declaration's meaning alone costs that declaration's elaboration, and what it comes to is compared part by part with what the baseline holds, by whatever read it.
 
 use {
-    curios_cert::CertifiedBaseline, curios_common::Candidates, curios_core::Places,
+    curios_cert::CertifiedBaseline,
+    curios_common::{Blob, Candidates, Digest, Facet},
+    curios_core::Places,
     curios_unit::Unit,
 };
 
@@ -34,8 +36,14 @@ impl<'a> Over<'a> {
         CertifiedBaseline {
             baseline: self.baseline.filed(),
             places,
-            candidates: self.candidates,
         }
+    }
+
+    /// The verdicts what a cabinet holds of an item's judgments records, by the item's identity: what the certifier's walk is handed beside the baseline (`curios_cert::Alongside`).
+    pub fn judgments(&self) -> Option<impl Fn(&Digest) -> Vec<Blob> + use<'a>> {
+        let candidates = self.candidates?;
+
+        Some(move |item: &Digest| candidates.candidates(Facet::Judgment, item))
     }
 }
 

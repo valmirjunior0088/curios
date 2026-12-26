@@ -63,7 +63,7 @@ const HELPERS: [usize; 4] = [0, 1, 3, 7];
 ///
 /// # How to take it
 ///
-/// `cargo xbench measure helped_build_measurements` takes it, each figure at the number of helpers it is of: `helped build`, the whole of it, with `helped elaborate`, both roots' elaboration; `helped build/peak`, the most the process held above where the build began; `helpers`, how long the helpers ran, summed over them, with what they allocated; and `taken`, how many declarations the walk took from them. A machine that gives the process fewer threads than a row asks for measures how they share it.
+/// `cargo xbench measure helped_build_measurements` takes it, each figure at the number of helpers it is of: `helped build`, the whole of it, with `helped elaborate` and `helped certify`, both roots' elaboration and both roots' certification; `helped build/peak`, the most the process held above where the build began; `helpers`, how long the helpers ran, summed over them, with what they allocated; and `taken`, how many declarations the walk took from them. A machine that gives the process fewer threads than a row asks for measures how they share it.
 ///
 /// # Its records
 ///
@@ -88,6 +88,11 @@ pub fn helped_build_measurements() {
         read_span(
             "helped elaborate",
             span(ELABORATE_AND_ZONK).expect("the prelude's build elaborates its roots"),
+            size,
+        );
+        read_span(
+            "helped certify",
+            span(VERDICTS_WITHIN).expect("the prelude's build certifies its roots"),
             size,
         );
         read(

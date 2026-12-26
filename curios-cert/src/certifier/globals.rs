@@ -236,6 +236,13 @@ impl<'s> Globals<'s> {
         }
     }
 
+    /// The units here, in the order they were mounted, each with whether it is the compiler's own ([`Globals::standing`]): what a scope is made of again elsewhere for a walk to read as it reads this one.
+    pub fn units(&self) -> impl Iterator<Item = (Filed<'s>, bool)> {
+        self.mounted
+            .iter()
+            .map(|mounted| (mounted.unit, mounted.fixed))
+    }
+
     /// Whether what a baseline's walk read of `name`, which a unit here declares, stands unasked: the unit is the one that walk read.
     pub(crate) fn unmoved(&self, name: &Global) -> bool {
         self.mounted

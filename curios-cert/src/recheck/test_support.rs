@@ -6,12 +6,15 @@
 
 use {
     crate::{test_support::*, *},
-    curios_common::{Candidates, Qualifier, SyntaxRegistry, fill, test_support::*},
-    curios_core::{
-        Abroad, Certification, Certified, Definitions, Entrypoint, Global, Item, Places, Program,
-        Reads, Term, Totality,
+    curios_common::{
+        Blob, Candidates, Digest, Facet, Member, Qualifier, SyntaxRegistry, candidate_prefix, fill,
+        test_support::*,
     },
-    std::collections::BTreeSet,
+    curios_core::{
+        Abroad, Certification, Certified, Definitions, Entrypoint, Global, HeldReads, Item, Places,
+        Program, ReadTable, Reads, Term, Totality,
+    },
+    std::{collections::BTreeSet, rc::Rc},
 };
 
 /// A unit a test puts in scope: a module no unit holds, with the places an environment reads it by and the record filed beside it.
@@ -391,6 +394,72 @@ pub fn marked() -> Certification {
             ..certified
         }
     })
+}
+
+/// What a cabinet holds of the walks filed into it, in memory: each record a member of its walk's run, under the name its filing completed it with.
+pub struct Shelf(Vec<Blob>);
+
+impl Shelf {
+    /// A cabinet holding `certification`, a walk of `definitions`, its records completed as a filing completes them.
+    pub fn filed(definitions: &Definitions, certification: &Certification) -> Self {
+        complete(Filed {
+            definitions,
+            places: &Places::of(definitions),
+            certification,
+        });
+
+        Self::holding(
+            certification
+                .records()
+                .map(|(name, record)| (*name, Rc::clone(record)))
+                .collect(),
+        )
+    }
+
+    /// A cabinet holding `records`, each complete.
+    pub fn holding(records: Vec<(Global, HeldReads)>) -> Self {
+        let run = ReadTable::run(
+            records
+                .iter()
+                .map(|(name, record)| (name, &***record, record.made())),
+        )
+        .expect("a run archives");
+
+        Shelf(
+            records
+                .iter()
+                .zip(0..)
+                .map(|((name, record), index)| Blob {
+                    digest: record.digest(name).expect("a record archives"),
+                    member: Some(Member {
+                        kind: ReadTable::KIND,
+                        index,
+                    }),
+                    ..Blob::of(run.clone())
+                })
+                .collect(),
+        )
+    }
+
+    /// The records held of the item identified `item`.
+    pub fn records(&self, item: &Digest) -> Vec<Blob> {
+        self.candidates(Facet::Judgment, item)
+    }
+}
+
+impl Candidates for Shelf {
+    fn candidates(&self, facet: Facet, input: &Digest) -> Vec<Blob> {
+        let prefix = candidate_prefix(facet, input);
+        self.0
+            .iter()
+            .filter(|blob| blob.digest.as_bytes().starts_with(&prefix))
+            .cloned()
+            .collect()
+    }
+
+    fn blob(&self, digest: &Digest) -> Option<Blob> {
+        self.0.iter().find(|blob| blob.digest == *digest).cloned()
+    }
 }
 
 /// `definitions` with its items held as a version's: a module made of it by replacing an item shares every other item with it, as a recompile's module shares the ones it kept with its baseline's.

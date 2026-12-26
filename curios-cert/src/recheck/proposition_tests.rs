@@ -717,6 +717,7 @@ fn an_erased_half_read_under_one_arm_answers_nothing_under_its_sibling() {
             None,
             &Globals::default(),
             None,
+            super::Alongside::default(),
         )
         .module()
         .into_refusals();

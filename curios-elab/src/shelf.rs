@@ -2,7 +2,7 @@
 //!
 //! A walk makes tasks one after another, each after the ones it needs. Threads beside it, its *helpers*, make tasks ahead of it and leave them here, finished, for the walk to take instead of making them. The walk decides: a task no helper finished is the walk's to make, whatever the reason, so what a helper does moves when a task is made and never what the walk concludes.
 //!
-//! **Nobody waits for a task.** A helper is handed one whose stated needs are all finished. Where making it shows another need, it says so ([`Claimed::needs`]) and the task waits here behind that one, held by nobody. The walk makes a task a helper is making as well, and is told where the helper finishes it first ([`Claimed::overtaken`]): the first finished stands. So no wait can close a cycle, and what no helper can finish costs the walk nothing beside its own making of it.
+//! **No helper waits for a task.** A helper is handed one whose stated needs are all finished. Where making it shows another need, it says so ([`Claimed::needs`]) and the task waits here behind that one, held by nobody. So no wait can close a cycle. A walk that can cut a task short makes one a helper is making as well ([`Shelf::claim`]), and is told where the helper finishes it first ([`Claimed::overtaken`]): the first finished stands, and what no helper can finish costs the walk nothing beside its own making of it. A walk that cannot waits for the helper ([`Shelf::awaited`]), which waits for nobody.
 //!
 //! **A task claimed is always given back.** [`Claimed`] leaves its task to the walk where it is dropped before it is finished, a panic included.
 //!
@@ -134,6 +134,17 @@ impl<T> Shelf<T> {
         state.tasks[task].stand = Stand::Claimed;
 
         Claim::Yours(self.claimed(task))
+    }
+
+    /// [`Shelf::claim`], once no helper is making `task`: for a walk whose tasks are not cut short. A helper waits for nobody while it makes a task, so this ends.
+    pub fn awaited(&self, task: usize) -> Claim<'_, T> {
+        let mut state = self.lock();
+        while matches!(state.tasks[task].stand, Stand::Claimed) {
+            state = self.wait(state);
+        }
+        drop(state);
+
+        self.claim(task)
     }
 
     /// What `task` was finished as, where it is.

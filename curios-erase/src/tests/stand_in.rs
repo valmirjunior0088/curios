@@ -3,7 +3,7 @@
 use {
     crate::test_support::*,
     crate::*,
-    curios_cert::{Globals, certify_definitions},
+    curios_cert::{Alongside, Globals, certify_definitions},
     curios_common::{Qualifier, test_support::*},
     curios_core::{Build, DEFAULT_BUDGET, test_support::BuildMatch},
 };
@@ -49,8 +49,15 @@ fn a_proofs_body_is_withheld_from_erasures_reader() {
     .definitions;
 
     let globals = Globals::default();
-    let (rechecked, mut certifier) =
-        certify_definitions(&unit, DEFAULT_BUDGET, None, &globals, None, SYNTAX);
+    let (rechecked, mut certifier) = certify_definitions(
+        &unit,
+        DEFAULT_BUDGET,
+        None,
+        &globals,
+        None,
+        Alongside::default(),
+        SYNTAX,
+    );
     assert!(
         rechecked.refusals().is_empty(),
         "{:?}",
@@ -153,8 +160,15 @@ fn charged(items: Vec<curios_core::Item>, bound: &curios_core::Term) -> (u64, u6
         [],
     );
     let globals = Globals::default();
-    let (rechecked, mut certifier) =
-        certify_definitions(&unit, DEFAULT_BUDGET, None, &globals, None, SYNTAX);
+    let (rechecked, mut certifier) = certify_definitions(
+        &unit,
+        DEFAULT_BUDGET,
+        None,
+        &globals,
+        None,
+        Alongside::default(),
+        SYNTAX,
+    );
     let accepted = accepted(rechecked);
 
     erase_unit(&mut certifier, Erasures::nothing(), &accepted, None).expect("the unit erases");

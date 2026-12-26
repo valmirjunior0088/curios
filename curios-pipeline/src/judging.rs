@@ -22,7 +22,7 @@ pub struct Judging {
     pub budget: u64,
     /// The declaration whose judgments are written into the run's recording, where one is asked ([`Judgments`]).
     pub judgments: Option<Judgments>,
-    /// How many threads may finish a unit's declarations ahead of the walk over them (`curios_unit::with_helpers`): the product's to say, and no part of what any declaration is judged to be.
+    /// How many threads may finish a unit's declarations ahead of the walk over them (`curios_unit::elaborating_with_helpers`): the product's to say, and no part of what any declaration is judged to be.
     pub helpers: usize,
 }
 
