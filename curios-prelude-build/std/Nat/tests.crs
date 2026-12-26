@@ -36,6 +36,24 @@ test powers_divisors_logarithms_and_roots_compute =>
             Nat/sqrt(1000000)],
         [1024, 1, 0, 6, 5, 5, 0, 12, 0, 0, 10, 9, 0, 1, 10, 11, 0, 1, 3, 4, 1000]);
 
+-- A length in bits is one rule on both sides of 32 bits, where the way it is found changes: at each power of two, and one below it.
+test a_length_in_bits_is_found_alike_whichever_way_it_is_found =>
+    Test/equal(
+        List/map(
+            [1, 31, 32, 63, 64, 65, 127, 128, 129, 1000],
+            (k) => (Nat/bit_length(Nat/pow(2, k) - 1), Nat/bit_length(Nat/pow(2, k)))),
+        [
+            (1, 2),
+            (31, 32),
+            (32, 33),
+            (63, 64),
+            (64, 65),
+            (65, 66),
+            (127, 128),
+            (128, 129),
+            (129, 130),
+            (1000, 1001)]);
+
 -- A natural is read from its digits alone: no text at all is no natural, nor is text with anything else at its head, inside it or at its end, a digit of another script among them.
 test try_of_str_reads_digits_and_nothing_else =>
     Test/all([

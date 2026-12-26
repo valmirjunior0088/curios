@@ -71,6 +71,17 @@ let _a_positive_number_lies_between_two_powers_of_two(
 ) -> {low: Holds(Nat/pow(2, Nat/log2(n)) <= n), high: Holds(n < 2 * Nat/pow(2, Nat/log2(n)))} =>
     Nat/log2/bounds(n);
 
+let _a_length_in_bits_is_computed_in_a_type: Eq()(Nat/bit_length(Nat/pow(2, 70)), 71) =
+    Eq/refl();
+
+let _a_positive_number_lies_below_the_power_of_two_at_its_length(
+    n: Nat,
+    @ok: Holds(0 < n),
+) -> {
+    low: Holds(Nat/pow(2, Nat/bit_length(n)) <= 2 * n),
+    high: Holds(n < Nat/pow(2, Nat/bit_length(n)))} =>
+    Nat/bit_length/bounds(n);
+
 let _a_shift_splits_at_a_smaller_count(
     x: Nat,
     i: Nat,

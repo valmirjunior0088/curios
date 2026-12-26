@@ -1,0 +1,232 @@
+use /std/{Nat, Eq, prove}
+use /std/Bool/{True, Holds}
+
+-- A number below `line` is halved a bit at a time, as [`Nat/log2`] halves it: below 2³² that costs less than the search for a width, which makes a function and two pairs at each. A longer one is written again at every halving, so it is measured by widths: [`level`] doubles one until the number fits it, and [`narrowed`] halves it, each writing the number about once a width.
+let word: Nat =
+    5;
+
+let line: Nat =
+    Nat/pow(2, Nat/pow(2, word));
+
+let two_at_most(k: Nat, pos: Holds(0 < k)) -> Holds(2 <= Nat/pow(2, k)) =>
+    match k
+    | 0 => match pos end
+    | kp + 1 =>
+        let _ = Nat/pow/positive(2, kp, True/qed());
+        prove()
+    end;
+
+-- A shift by a power of two at least two leaves less than there was.
+let smaller(
+    m: Nat,
+    t: Nat,
+    p: Nat,
+    two: Holds(2 <= p),
+    low: Holds(t * p <= m),
+    pos: Holds(0 < m),
+) -> Holds(t < m) =>
+    let _scaled: Holds(t * 2 <= t * p) = prove();
+    prove();
+
+-- A width `x` holds a number's shift by one of `w` with the square of `w` to spare, and so the number with `w` to spare.
+let carried(
+    m: Nat,
+    t: Nat,
+    w: Nat,
+    q: Nat,
+    x: Nat,
+    high: Holds(m < (t + 1) * w),
+    inner: Holds((t + 1) * q <= x),
+    square: Eq()(q, w * w),
+) -> Holds((m + 1) * w <= x) =>
+    let refl() = square;
+    let _step: Holds((m + 1) * w <= (t + 1) * w * w) = prove();
+    prove();
+
+-- A `k` whose width, `pow(2, k)` bits, holds `m` with that of `j` to spare.
+let Level(m: Nat, j: Nat) -> Type =>
+    {k: Nat, enough: Holds((m + 1) * Nat/pow(2, Nat/pow(2, j)) <= Nat/pow(2, Nat/pow(2, k)))};
+
+-- The width `n` fits, the first tried being `line`'s: what is left of `n` past each is held against twice that.
+let level(n: Nat) -> Level(n, word) =>
+    Nat/descend(
+        (s: {Nat, Nat}) => s.0,
+        (s: {Nat, Nat}) => Level(s.0, s.1),
+        (s, ih) =>
+            match s.0
+            | 0 => (k = s.1, enough = prove())
+            | _ + 1 =>
+                let w = Nat/pow(2, s.1);
+                let positive = Nat/pow/positive(2, s.1, True/qed());
+                let bounds = Nat/shr/bounds(s.0, w);
+                let less =
+                    smaller(
+                        s.0,
+                        Nat/shr(s.0, w),
+                        Nat/pow(2, w),
+                        two_at_most(w, positive),
+                        bounds.low,
+                        prove());
+                let inner = ih((Nat/shr(s.0, w), s.1 + 1), less);
+                (
+                    k = inner.k,
+                    enough =
+                        carried(
+                            s.0,
+                            Nat/shr(s.0, w),
+                            Nat/pow(2, w),
+                            Nat/pow(2, Nat/pow(2, s.1 + 1)),
+                            Nat/pow(2, Nat/pow(2, inner.k)),
+                            bounds.high,
+                            inner.enough,
+                            Nat/pow/of_add(2, w, w)))
+            end,
+        (n, word));
+
+-- The length of an `n` that fits `pow(2, j)` bits: its upper half's and half that width, or, where the upper half is nought, its lower half's.
+let narrowed(j: Nat, n: Nat) -> Nat =>
+    match j
+    | 0 => match n | 0 => 0 | _ => 1 end
+    | i + 1 =>
+        let half = Nat/pow(2, i);
+        let top = Nat/shr(n, half);
+        match top | 0 => narrowed(i, n) | _ => half + narrowed(i, top) end
+    end;
+
+let under(
+    t: Nat,
+    p: Nat,
+    n: Nat,
+    q: Nat,
+    low: Holds(t * p <= n),
+    below: Holds(n < q),
+    square: Eq()(q, p * p),
+) -> Holds(t < p) =>
+    let refl() = square;
+    prove();
+
+let over(
+    n: Nat,
+    t: Nat,
+    p: Nat,
+    r: Nat,
+    q: Nat,
+    high: Holds(n < (t + 1) * p),
+    inner: Holds(t < r),
+    joined: Eq()(q, p * r),
+) -> Holds(n < q) =>
+    let refl() = joined;
+    let _step: Holds((t + 1) * p <= r * p) = prove();
+    prove();
+
+let within(
+    n: Nat,
+    t: Nat,
+    p: Nat,
+    r: Nat,
+    q: Nat,
+    low: Holds(t * p <= n),
+    inner: Holds(r <= 2 * t),
+    joined: Eq()(q, p * r),
+) -> Holds(q <= 2 * n) =>
+    let refl() = joined;
+    let _step: Holds(r * p <= 2 * t * p) = Nat/le/mul_mono_r(@r, @2 * t, p, inner);
+    prove();
+
+let high(
+    j: Nat,
+    n: Nat,
+    below: Holds(n < Nat/pow(2, Nat/pow(2, j))),
+) -> Holds(n < Nat/pow(2, narrowed(j, n))) =>
+    match j
+    | 0 =>
+        match n | 0 => True/qed() | 1 => True/qed() | _ + 2 => prove() end
+    | i + 1 =>
+        let half = Nat/pow(2, i);
+        let bounds = Nat/shr/bounds(n, half);
+        match Nat/shr(n, half)
+        | 0 => high(i, n, prove())
+        | t + 1 =>
+            let fits =
+                under(
+                    t + 1,
+                    Nat/pow(2, half),
+                    n,
+                    Nat/pow(2, Nat/pow(2, i + 1)),
+                    bounds.low,
+                    below,
+                    Nat/pow/of_add(2, half, half));
+            over(
+                n,
+                t + 1,
+                Nat/pow(2, half),
+                Nat/pow(2, narrowed(i, t + 1)),
+                Nat/pow(2, half + narrowed(i, t + 1)),
+                bounds.high,
+                high(i, t + 1, fits),
+                Nat/pow/of_add(2, half, narrowed(i, t + 1)))
+        end
+    end;
+
+let low(j: Nat, n: Nat, pos: Holds(0 < n)) -> Holds(Nat/pow(2, narrowed(j, n)) <= 2 * n) =>
+    match j
+    | 0 =>
+        match n
+        | 0 => match pos end
+        | _ + 1 => prove()
+        end
+    | i + 1 =>
+        let half = Nat/pow(2, i);
+        let bounds = Nat/shr/bounds(n, half);
+        match Nat/shr(n, half)
+        | 0 => low(i, n, pos)
+        | t + 1 =>
+            within(
+                n,
+                t + 1,
+                Nat/pow(2, half),
+                Nat/pow(2, narrowed(i, t + 1)),
+                Nat/pow(2, half + narrowed(i, t + 1)),
+                bounds.low,
+                low(i, t + 1, True/qed()),
+                Nat/pow/of_add(2, half, narrowed(i, t + 1)))
+        end
+    end;
+
+--- The least `k` with `n < 2^k`: `n`'s length in bits, and none for zero. It takes about as long as `n` is, up to a logarithm, where halving `n` once a bit would take the square of it.
+pub let bit_length(n: Nat) -> Nat =>
+    match n
+    | 0 => 0
+    | _ =>
+        match n < line
+        | true => Nat/log2(n) + 1
+        | false => narrowed(level(n).k, n)
+        end
+    end;
+
+-- [`bounds`] past `line`.
+let bounds_past(
+    n: Nat,
+    pos: Holds(0 < n),
+) -> {
+    low: Holds(Nat/pow(2, narrowed(level(n).k, n)) <= 2 * n),
+    high: Holds(n < Nat/pow(2, narrowed(level(n).k, n)))} =>
+    let found = level(n);
+    let below: Holds(n < Nat/pow(2, Nat/pow(2, found.k))) = prove();
+    (low = low(found.k, n, pos), high = high(found.k, n, below));
+
+--- A positive `n` lies below the power of two at its length and not below half of it: `n < pow(2, bit_length(n)) <= 2 * n`.
+pub let bounds(
+    n: Nat,
+    @pos: Holds(0 < n),
+) -> {low: Holds(Nat/pow(2, bit_length(n)) <= 2 * n), high: Holds(n < Nat/pow(2, bit_length(n)))} =>
+    match n
+    | 0 => match pos end
+    | m + 1 =>
+        match m + 1 < line
+        | true =>
+            let _ = Nat/log2/bounds(m + 1);
+            (low = prove(), high = prove())
+        | false => bounds_past(m + 1, True/qed())
+        end
+    end;

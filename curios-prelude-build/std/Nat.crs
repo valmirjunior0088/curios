@@ -76,6 +76,10 @@ pub use xor/{let xor}
 pub mod log2
 pub use log2/{let log2}
 
+--- A natural's length in bits, found by widths where it is long, and its law.
+pub mod bit_length
+pub use bit_length/{let bit_length}
+
 --- The order of two naturals, and its laws.
 pub mod ord
 pub use ord/{let ord}
@@ -225,10 +229,6 @@ pub let gcd(a: Nat, b: Nat) -> Nat =>
 --- The least common multiple, with `lcm(0, 0)` as `0`.
 pub let lcm(a: Nat, b: Nat) -> Nat =>
     match gcd(a, b) | 0 => 0 | g + 1 => a * b / (g + 1) end;
-
---- The least `k` with `n < 2^k`: `n`'s length in bits, and none for zero.
-pub let bit_length(n: Nat) -> Nat =>
-    match n | 0 => 0 | _ => log2(n) + 1 end;
 
 -- Newton's iteration for the root of `n`, from an `x` no smaller than the root.
 let sqrt_from(n: Nat, x: Nat) -> Nat =>
