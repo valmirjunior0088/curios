@@ -65,7 +65,7 @@ fn a_delivery_failing_its_pin_is_refused_stating_what_arrived() {
     ] {
         let acquisition = Acquisition {
             name: "http".to_string(),
-            url: "https://example/http".into(),
+            url: Address::parse("https://example/http").unwrap(),
             snapshot: Snapshot {
                 rev: "abc123".to_string(),
                 hash: TreeHash::parse(&format!("c1:{}", "a".repeat(64))).unwrap(),
@@ -318,7 +318,7 @@ fn a_fetched_revision_is_verified_and_placed() {
     );
     let acquisition = Acquisition {
         name: "http".to_string(),
-        url: format!("file://{}", origin.display()).into(),
+        url: Address::parse(&format!("file://{}", origin.display())).unwrap(),
         snapshot: Snapshot {
             rev: revision,
             hash: expected.clone(),
@@ -374,7 +374,7 @@ fn origin(name: &str, files: &[(&str, &str)]) -> (Temporary, String) {
 fn pinned(origin: &Path, rev: &str, hash: &TreeHash) -> Acquisition {
     Acquisition {
         name: "http".to_string(),
-        url: format!("file://{}", origin.display()).into(),
+        url: Address::parse(&format!("file://{}", origin.display())).unwrap(),
         snapshot: Snapshot {
             rev: rev.to_string(),
             hash: hash.clone(),
@@ -589,7 +589,7 @@ fn a_fetched_module_matching_its_pin_is_placed() {
         package: "crypto".to_string(),
         name: "sha2".to_string(),
         target: Target::Native,
-        url: format!("file://{}", module.display()).into(),
+        url: Address::parse(&format!("file://{}", module.display())).unwrap(),
         hash: hash.clone(),
         written: Row::of(PathBuf::from("curios.toml"), ["foreign", "sha2", "native"]),
         keeper: Keeper::Pin,
@@ -626,7 +626,7 @@ fn a_fetched_module_failing_its_pin_is_refused_and_files_nothing() {
         package: "crypto".to_string(),
         name: "sha2".to_string(),
         target: Target::Native,
-        url: format!("file://{}", module.display()).into(),
+        url: Address::parse(&format!("file://{}", module.display())).unwrap(),
         hash: pinned.clone(),
         written: Row::of(PathBuf::from("curios.toml"), ["foreign", "sha2", "native"]),
         keeper: Keeper::Pin,
@@ -1025,53 +1025,21 @@ fn a_tree_that_holds_products_is_refused_by_their_place() {
     }
 }
 
-/// A `url` or a `rev` is read as what it is, whatever it begins with: one that would read as `git`'s option, and run a command it names, runs nothing and is refused as a place or a revision that names nothing.
+/// A `rev` is read as what it is, whatever it begins with: one that would read as `git`'s option, and run a command it names, runs nothing and is refused as a revision that names nothing. An address begins with its protocol.
 #[test]
-fn a_url_or_a_rev_that_reads_as_an_option_runs_nothing() {
+fn a_rev_that_reads_as_an_option_runs_nothing() {
     let files = &[("lib.crs", "pub let get : Type = Type;\n")];
     let (origin, root, acquisition) = served("curate-options", files);
     let marker = root.join("ran");
     let hostile = format!("--upload-pack=touch {}; git-upload-pack", marker.display());
     let cabinet = Cabinet::of(&root, None);
 
-    for hostile in [
-        pinned(&origin, &hostile, &acquisition.snapshot.hash),
-        Acquisition {
-            url: hostile.clone().into(),
-            ..pinned(&origin, "HEAD", &acquisition.snapshot.hash)
-        },
-    ] {
-        let refused = fetch(&cabinet, &hostile, || {}).expect_err("no delivery is named");
-
-        assert!(
-            !marker.exists(),
-            "{hostile} ran what it named: {}",
-            refused.render()
-        );
-    }
-}
-
-/// A module's address is read as one, whatever it begins with: one that would read as the fetcher's option, and write where it names, writes nothing and is refused.
-#[test]
-fn a_module_address_that_reads_as_an_option_writes_nothing() {
-    let root = tree("curate-module-option", &[]);
-    let marker = root.join("written");
-    let acquisition = ModuleAcquisition {
-        package: "app".to_string(),
-        name: "m".to_string(),
-        target: Target::Native,
-        url: format!("--output={}", marker.display()).into(),
-        hash: FileHash::of_bytes(b""),
-        written: Row::of(PathBuf::from("curios.toml"), ["foreign", "m", "native"]),
-        keeper: Keeper::Pin,
-    };
-
-    let refused = fetch_module(&Cabinet::of(&root, None), &acquisition, || {})
-        .expect_err("no module is named");
+    let hostile = pinned(&origin, &hostile, &acquisition.snapshot.hash);
+    let refused = fetch(&cabinet, &hostile, || {}).expect_err("no delivery is named");
 
     assert!(
         !marker.exists(),
-        "the address was read as an option: {}",
+        "{hostile} ran what it named: {}",
         refused.render()
     );
 }
@@ -1232,7 +1200,7 @@ fn a_delivered_packages_address_is_asked_of_a_network() {
 fn a_publishers_row_asked_of_a_network_is_fetched_ahead_of_one_that_is_not() {
     let row = |package: &str, url: &str| Acquisition {
         name: "shape".to_string(),
-        url: url.into(),
+        url: Address::parse(url).unwrap(),
         snapshot: Snapshot {
             rev: "abc123".to_string(),
             hash: TreeHash::parse(&format!("c1:{}", "a".repeat(64))).unwrap(),
@@ -1300,7 +1268,7 @@ fn an_address_that_holds_a_pattern_names_one_module() {
         package: "app".to_string(),
         name: "m".to_string(),
         target: Target::Native,
-        url: format!("file://{}", module.display()).into(),
+        url: Address::parse(&format!("file://{}", module.display())).unwrap(),
         hash: hash.clone(),
         written: Row::of(PathBuf::from("curios.toml"), ["foreign", "m", "native"]),
         keeper: Keeper::Pin,

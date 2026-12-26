@@ -522,7 +522,7 @@ impl DependencyRow {
 
         Ok(match (git, path) {
             (Some(url), _) => Dependency::Git {
-                url: url.into(),
+                url: Address::parse(&url).map_err(|said| Refused::saying(said).value(["git"]))?,
                 rev: require("rev", rev)?,
                 hash: TreeHash::parse(&require("hash", hash)?)
                     .map_err(|said| Refused::saying(said).value(["hash"]))?,
@@ -891,7 +891,9 @@ fn delivered(
     // Where the file comes from: one spelling or the other, checked in both directions so neither is quietly ignored nor quietly defaulted — `DependencyRow`'s rule, applied to the other thing a manifest delivers.
     let module = match (path, url) {
         (Some(path), None) => Module::Filed(plain_relative(&path, name)?),
-        (None, Some(url)) => Module::Fetched(url.into()),
+        (None, Some(url)) => Module::Fetched(
+            Address::parse(&url).map_err(|said| Refused::saying(said).value(["url"]))?,
+        ),
         (Some(_), Some(_)) => {
             return Err(Refused::of("conflicting fields")
                 .stating(format_args!(

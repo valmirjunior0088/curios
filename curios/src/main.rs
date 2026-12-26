@@ -36,7 +36,7 @@ use {
     },
     curios_package::{
         Address, Delivering, Entry, Fetch, Pinning, Probe, Refused, Repoint, Target, curate,
-        note_running, pin, refuse_led_out, scaffold,
+        note_running, pin, refuse_led_out, scaffold, signless,
     },
     curios_pipeline::{CompileError, Judgments, Rung},
     curios_profile::{CountingAllocator, Destination, Perfetto, Recorded, install},
@@ -787,7 +787,6 @@ fn dispatch() -> Result<(), Failure> {
                 (true, false) => "would change",
             };
             // The manifest holds what an address states of who asks, and a transcript does not.
-            let signless = |value: &str| Address::from(value);
             let fields = pinned
                 .change
                 .set

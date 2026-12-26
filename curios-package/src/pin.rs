@@ -11,7 +11,7 @@ use {
     crate::{
         Address, Cabinet, Delivered, Delivering, FileHash, MANIFEST, Manifest, Package, Probe,
         Refused, Row, Step, Target, deliver_module, deliver_tree, misshapen, nearest_manifest,
-        plain, refuse_led_out, umbrella_over,
+        plain, published, refuse_led_out, signless, umbrella_over,
     },
     curios_common::{
         Code, DEFECT_LINE, OsError, Report, Source, grown, identity, read_file, read_text,
@@ -550,26 +550,28 @@ fn settled_foreign(
             })
         };
 
-    let fetched =
-        |url: &str, told: &mut dyn FnMut(Delivering<'_>)| -> Result<Settled, Box<Report>> {
-            let hash = deliver_module(
-                cabinet,
-                &Address::from(url),
-                target,
-                &format!("the foreign module `{name}`"),
-                written,
-                |_| Ok(()),
-                told,
-            )?;
+    let fetched = |url: &str,
+                   told: &mut dyn FnMut(Delivering<'_>)|
+     -> Result<Settled, Box<Report>> {
+        let address = Address::parse(url).map_err(|said| written.refuse(Refused::saying(said)))?;
+        let hash = deliver_module(
+            cabinet,
+            &address,
+            target,
+            &format!("the foreign module `{name}`"),
+            written,
+            |_| Ok(()),
+            told,
+        )?;
 
-            Ok(Settled {
-                fields: vec![
-                    ("url".to_string(), url.to_string()),
-                    ("hash".to_string(), hash.to_string()),
-                ],
-                cleared: vec!["path"],
-            })
-        };
+        Ok(Settled {
+            fields: vec![
+                ("url".to_string(), url.to_string()),
+                ("hash".to_string(), hash.to_string()),
+            ],
+            cleared: vec!["path"],
+        })
+    };
 
     match repoint {
         Repoint::Carried(path) => carried(path, told),
@@ -635,9 +637,15 @@ fn settled_dependency(
     };
 
     let mut fetched = |url: &str, rev: &str| -> Result<Settled, Box<Report>> {
-        let address = Address::from(url);
+        let address =
+            Address::parse(url).map_err(|said| {
+                written.refuse(Refused::saying(said).stating(
+                    "a package on this machine with no revision to pin is named by `--path`",
+                ))
+            })?;
         let hash = deliver_tree(cabinet, &address, rev, written, |_| Ok(()), &mut *told)?;
-        let package = declares(&cabinet.source(&hash), written)?;
+        let package = declares(&cabinet.source(&hash), written)
+            .map_err(|refusal| Box::new(refusal.stating(published(name))))?;
         agreed(&package.name, &format!("{address} at {rev}"))?;
         // What the walks of the graph will refuse of the package, refused before its pin is written: a row it states that its hash does not cover.
         let delivered = Delivered::of(name, written.clone());
@@ -701,7 +709,7 @@ fn settled_dependency(
                         ))
                         .trying(format!(
                             "curios pin dependency {name} --git {} --rev <REV>",
-                            Address::from(url.as_str())
+                            signless(url)
                         )),
                 )
             })?;

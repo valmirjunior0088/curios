@@ -3,15 +3,37 @@
 #[cfg(test)]
 mod tests;
 
-use std::{borrow::Cow, fmt, ops::Range};
+use {
+    curios_common::Said,
+    std::{borrow::Cow, fmt, ops::Range},
+};
 
-/// Where a row says its delivery is fetched from.
+/// Where a row says its delivery is fetched from: a text that names its protocol, `<scheme>://`.
 ///
 /// **What signs its reader in is handed on and never shown.** An address may state a name, a password or a token ahead of its `@`, or a token after its `?`, and what a command prints is kept, by a build's log above all. So an address prints without it, wherever it is printed, and [`written`](Self::written) is what a transport is given.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Address(String);
 
 impl Address {
+    /// The address `written` states, or why it states none.
+    ///
+    /// **Asked here and nowhere else**, since a manifest's row and a pin's argument each become one, whoever wrote them. The refusal does not quote `written`, which may state a password that nothing marks as one. With no protocol a text means what the program it is handed makes of it: `git` takes `host:path` for a host and `../json` for a directory beside the one it runs in, which is a staging nobody named, and `curl` guesses.
+    pub fn parse(written: &str) -> Result<Self, Said> {
+        match written.split_once("://") {
+            Some((scheme, _))
+                if scheme.starts_with(|scalar: char| scalar.is_ascii_alphabetic())
+                    && scheme.chars().all(in_a_scheme) =>
+            {
+                Ok(Self(written.to_string()))
+            }
+            _ => Err({
+                let mut said = Said::line("address with no protocol");
+                said.stating("an address names one, as `https://example.org/json` and `file:///home/me/json` do");
+                said
+            }),
+        }
+    }
+
     /// The address as its row spells it, what signs its reader in with it.
     pub fn written(&self) -> &str {
         &self.0
@@ -19,41 +41,44 @@ impl Address {
 
     /// Whether its text names one of `schemes`, whatever a transport's configuration makes of it.
     pub fn asked_over(&self, schemes: &[&str]) -> bool {
-        self.0.split_once("://").is_some_and(|(scheme, _)| {
-            schemes
-                .iter()
-                .any(|known| scheme.eq_ignore_ascii_case(known))
-        })
+        let (scheme, _) = self
+            .0
+            .split_once("://")
+            .expect("an address names its protocol");
+
+        schemes
+            .iter()
+            .any(|known| scheme.eq_ignore_ascii_case(known))
     }
 }
 
-impl From<&str> for Address {
-    fn from(written: &str) -> Self {
-        Self(written.to_string())
-    }
-}
-
-impl From<String> for Address {
-    fn from(written: String) -> Self {
-        Self(written)
-    }
-}
-
-/// The address without what signs its reader in: nothing of what stands ahead of its `@`, and `…` for what follows its `?`.
+/// The address without what signs its reader in ([`signless`]).
 impl fmt::Display for Address {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let mut from = 0;
-        for secret in signing(&self.0) {
-            formatter.write_str(&self.0[from..secret.start])?;
-            from = secret.end;
-            match self.0[from..].starts_with('@') {
-                true => from += 1,
-                false => formatter.write_str("…")?,
-            }
-        }
-
-        formatter.write_str(&self.0[from..])
+        formatter.write_str(&signless(&self.0))
     }
+}
+
+/// `text`, an address or another value of a row, without what signs a reader in to an address, as `signing` finds it: nothing of what stands ahead of its `@`, and `…` for what follows its `?`.
+pub fn signless(text: &str) -> String {
+    let mut shown = String::new();
+    let mut from = 0;
+    for secret in signing(text) {
+        shown.push_str(&text[from..secret.start]);
+        from = secret.end;
+        match text[from..].starts_with('@') {
+            true => from += 1,
+            false => shown.push('…'),
+        }
+    }
+    shown.push_str(&text[from..]);
+
+    shown
+}
+
+/// Whether `scalar` may stand in the name of a scheme.
+fn in_a_scheme(scalar: char) -> bool {
+    scalar.is_ascii_alphanumeric() || "+-.".contains(scalar)
 }
 
 /// `text`, a manifest or what a transport said, with what signs a reader in to an address masked ([`signing`]), byte for byte, so that every place in it stands where it stood.
@@ -82,9 +107,7 @@ fn signing(text: &str) -> Vec<Range<usize>> {
         if signed.last().is_some_and(|secret| at < secret.end) {
             continue;
         }
-        let before = text[..at].trim_end_matches(|scalar: char| {
-            scalar.is_ascii_alphanumeric() || "+-.".contains(scalar)
-        });
+        let before = text[..at].trim_end_matches(in_a_scheme);
         if before.len() == at {
             continue;
         }

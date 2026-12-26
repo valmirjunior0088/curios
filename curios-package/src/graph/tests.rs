@@ -1004,6 +1004,67 @@ fn a_delivered_package_depends_on_what_its_hash_covers() {
     }
 }
 
+/// A delivered package whose manifest does not read is refused saying whose that manifest is, since its reader can write no row there; one reached by a `path` is the reader's own to mend, and is refused without.
+#[test]
+fn a_delivered_manifest_that_does_not_read_is_its_publishers() {
+    let files = [
+        (
+            "curios.toml",
+            concat!(
+                "compiler = \"",
+                env!("CARGO_PKG_VERSION"),
+                "\"\nname = \"dep\"\n\n[dependencies]\nshape = { git = \"git@example.org:shape\", rev = \"v1\", hash = \"c1:0\" }\n"
+            ),
+        ),
+        ("lib.crs", ""),
+    ];
+    let hash = hashed(&files).to_string();
+
+    for (row, delivered) in [
+        (
+            fill!(
+                "dep = { git = \"https://example/dep\", rev = \"v1\", hash = \"${hash}\" }",
+                hash
+            ),
+            true,
+        ),
+        ("dep = { path = \"dep\" }".to_string(), false),
+    ] {
+        let root = tree(
+            "graph-unread",
+            &[
+                (
+                    "curios.toml",
+                    &fill!(
+                        concat!(
+                            "compiler = \"",
+                            env!("CARGO_PKG_VERSION"),
+                            "\"\nname = \"app\"\n\n[dependencies]\n${row}\n"
+                        ),
+                        row
+                    ),
+                ),
+                ("lib.crs", ""),
+                ("dep/curios.toml", files[0].1),
+                ("dep/lib.crs", ""),
+            ],
+        );
+        filed(&root, &hashed(&files), &files);
+
+        let refusal = mounts(&root).expect_err("its row names no protocol");
+
+        assert!(
+            refusal.starts_with("address with no protocol\n"),
+            "{refusal}"
+        );
+        assert_eq!(
+            refusal.contains("`dep` was delivered, and its manifest is its publisher's"),
+            delivered,
+            "{refusal}"
+        );
+    }
+}
+
 /// A `path` that stays inside a delivered tree, to a package vendored in it, resolves as it does on the disk, and the vendored package is held to the same tree: its own row that climbs out of the tree is refused, naming it and the delivery it came in.
 #[test]
 fn a_package_vendored_inside_a_delivered_tree_resolves_and_is_held_to_it() {

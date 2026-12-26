@@ -42,7 +42,9 @@ fn foreign_rows_state_a_carried_module_or_a_fetched_one() {
             .native
             .as_ref()
             .map(|native| native.module.clone()),
-        Some(Module::Fetched("https://example.com/libblake3.wasm".into()))
+        Some(Module::Fetched(
+            Address::parse("https://example.com/libblake3.wasm").unwrap()
+        ))
     );
 }
 
@@ -107,6 +109,10 @@ fn a_foreign_row_states_one_delivery_and_no_half_of_another() {
         // Stated for a carried module too: the tree holding it need not be pinned, so this is the delivery the hash is load-bearing for.
         ("path = \"m.wasm\"".to_string(), "states no `hash`"),
         ("url = \"https://e.com/m.wasm\"".to_string(), "states no `hash`"),
+        (
+            format!("url = \"e.com/m.wasm\"\n{PIN}"),
+            "address with no protocol\n  an address names one",
+        ),
         (
             format!("path = \"../outside.wasm\"\n{PIN}"),
             "no plain relative path",
@@ -321,7 +327,7 @@ fn a_fetched_module_is_read_only_where_the_cabinet_holds_it() {
     let cabinet = Cabinet::of(&root, None);
     let bytes = b"\0asm\x01\0\0\0";
     let delivery = Delivery {
-        module: Module::Fetched("https://reader:s3cret@example/m.wasm".into()),
+        module: Module::Fetched(Address::parse("https://reader:s3cret@example/m.wasm").unwrap()),
         hash: FileHash::of_bytes(bytes),
     };
     let read = || {

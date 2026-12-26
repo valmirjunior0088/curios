@@ -128,6 +128,11 @@ impl Delivered {
     }
 }
 
+/// Whose the manifest of the delivered package `package` is to mend: no command run in the consumer writes it, and an edit where it stands is an edit of a tree held to its hash.
+pub fn published(package: &str) -> String {
+    format!("`{package}` was delivered, and its manifest is its publisher's")
+}
+
 /// Where one canonical name resolved, and what resolved it.
 struct Placed {
     directory: PathBuf,
@@ -308,7 +313,11 @@ impl Walk<'_> {
             ));
         }
 
-        let Manifest::Package(package) = Manifest::from_path(&manifest)? else {
+        let read = Manifest::from_path(&manifest).map_err(|refusal| match &delivery {
+            Some(_) => Box::new(refusal.stating(published(name))),
+            None => refusal,
+        })?;
+        let Manifest::Package(package) = read else {
             return Err(written.refuse(
                 Refused::of("not a package")
                     .stating(format_args!("`{name}` resolves to {}", directory.display()))

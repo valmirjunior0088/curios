@@ -76,7 +76,48 @@ fn a_malformed_hash_is_refused() {
     assert!(refusal.contains("names no hash scheme"), "{refusal}");
 }
 
-/// A dash inside a `git` URL or a `rev` is ordinary, and only the leading one is refused: the rule is about what git's option parser reads, not about the character.
+/// A repository's address names its protocol, in a package's row and in a catalog's: a text that names none is refused where the manifest is read, and the same row with its protocol is read.
+#[test]
+fn a_repository_with_no_protocol_is_refused() {
+    let digest = "a".repeat(64);
+    for (table, bare, whole) in [
+        (
+            "dependencies",
+            "git@example.org:json",
+            "ssh://git@example.org/json",
+        ),
+        ("dependencies", "example:json", "ssh://example/json"),
+        ("dependencies", "../json", "file:///home/me/json"),
+        ("catalog", "/home/me/json", "file:///home/me/json"),
+    ] {
+        let head = match table {
+            "catalog" => concat!(
+                "compiler = \"",
+                env!("CARGO_PKG_VERSION"),
+                "\"\nmembers = []"
+            ),
+            _ => "name = \"app\"",
+        };
+        let manifest = |address: &str| {
+            fill!(
+                "${head}\n\n[${table}]\njson = { git = \"${address}\", rev = \"abc\", hash = \"c1:${digest}\" }\n",
+                head,
+                table,
+                address,
+                digest
+            )
+        };
+        let refusal = refuse(&manifest(bare));
+
+        assert!(
+            refusal.starts_with("address with no protocol\n"),
+            "{refusal}"
+        );
+        parse(&manifest(whole));
+    }
+}
+
+/// A dash in a `git` address or a `rev` is ordinary.
 #[test]
 fn a_dash_inside_a_fetchable_column_is_ordinary() {
     let Manifest::Package(package) = parse(&fill!(

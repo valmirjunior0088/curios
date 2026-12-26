@@ -1025,7 +1025,63 @@ fn served(root: &Temporary, rows: &str) -> String {
     format!("file://{}", origin.display())
 }
 
-/// A pin hands what a row or the command line says to `git` as what it is, whatever it begins with: a `rev` or a `git` that would read as `git`'s option, and run a command it names, runs nothing — under `--refresh`, under `--refresh --check`, and given on the command line — and nothing is written.
+/// An address with no protocol is refused before anything is asked for it, a repository's and a module's alike, and the same place under one is asked for.
+#[test]
+fn a_pin_asks_for_no_address_without_its_protocol() {
+    let app = Temporary::new("pin", "protocol");
+    fs::create_dir_all(&app).expect("create the package");
+    fs::write(
+        app.join(MANIFEST),
+        concat!(
+            "compiler = \"",
+            env!("CARGO_PKG_VERSION"),
+            "\"\nname = \"app\"\n"
+        ),
+    )
+    .expect("write the manifest");
+    let pinning = Pinning::found(None, &app, None).expect("the package's own manifest");
+    let asked = |subject: Subject, url: &str| {
+        let mut asked = false;
+        let repoint = Repoint::Fetched {
+            url: url.to_string(),
+            rev: Some("HEAD".to_string()),
+        };
+        let refusal = pin(&pinning, subject, "dep", &repoint, true, |_| asked = true)
+            .expect_err("nothing is there")
+            .render();
+
+        (asked, refusal)
+    };
+
+    for (subject, bare, whole) in [
+        (Subject::Dependency, "../dep", "file:///nowhere/dep"),
+        (
+            Subject::Dependency,
+            "reader:s3cret@127.0.0.1:1/dep",
+            "https://reader:s3cret@127.0.0.1:1/dep",
+        ),
+        (
+            Subject::Foreign(Target::Native),
+            "nowhere/m.wasm",
+            "file:///nowhere/m.wasm",
+        ),
+    ] {
+        let (sent, refusal) = asked(subject, bare);
+        assert!(
+            refusal.starts_with("address with no protocol\n"),
+            "{refusal}"
+        );
+        assert!(!sent, "{bare} was asked for");
+        assert!(!refusal.contains("s3cret"), "{refusal}");
+
+        let (sent, refusal) = asked(subject, whole);
+        assert!(refusal.starts_with("fetch failed\n"), "{refusal}");
+        assert!(sent, "{whole} was not asked for");
+        assert!(!refusal.contains("s3cret"), "{refusal}");
+    }
+}
+
+/// A pin hands what a row or the command line says to `git` as what it is, whatever it begins with: a `rev` that would read as `git`'s option, or a `git`, which then names no protocol, and run a command it names, runs nothing — under `--refresh`, under `--refresh --check`, and given on the command line — and nothing is written.
 #[test]
 fn a_url_or_a_rev_that_reads_as_an_option_runs_nothing() {
     let root = Temporary::new("pin", "options");

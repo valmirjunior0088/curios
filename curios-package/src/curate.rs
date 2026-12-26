@@ -9,7 +9,7 @@ use {
     crate::{
         Address, Cabinet, Delivered, Delivering, Dependency, FileHash, Foreign, Governing,
         MANIFEST, Manifest, Module, Refused, Row, Snapshot, Subject, Target, TreeHash,
-        deliver_module, deliver_tree, order,
+        deliver_module, deliver_tree, order, published,
     },
     curios_common::{Code, Report},
     std::{collections::BTreeSet, fmt, path::PathBuf},
@@ -54,9 +54,7 @@ impl Keeper {
             Self::Catalog => {
                 refused.stating("a catalog row is written in the umbrella's manifest by hand")
             }
-            Self::Publisher(package) => refused.stating(format_args!(
-                "`{package}` was delivered, and its manifest is its publisher's"
-            )),
+            Self::Publisher(package) => refused.stating(published(package)),
         }
     }
 }
