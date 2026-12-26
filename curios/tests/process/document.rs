@@ -237,3 +237,33 @@ fn pages_are_not_written_through_a_link() {
     let named = curios(&root, &["document", "--output", "site"]);
     assert!(named.status.success(), "{named:?}");
 }
+
+/// Pages are written where `--output` names, through the link it is, and not through one beneath it, before any of them; one on the way to no page holds nothing up.
+#[test]
+fn pages_are_not_written_through_a_link_beneath_the_directory_named() {
+    let root = project("beneath");
+    write(&root, "elsewhere/style.css", "mine");
+    fs::create_dir(root.join("site")).unwrap();
+    unix::fs::symlink("../elsewhere", root.join("site/static")).unwrap();
+    unix::fs::symlink("site", root.join("named")).unwrap();
+
+    for output in ["site", "named"] {
+        let refused = curios(&root, &["document", "--output", output]);
+        let said = String::from_utf8_lossy(&refused.stderr);
+
+        assert!(!refused.status.success(), "{said}");
+        assert!(
+            said.contains("symbolic link") && said.contains(&format!("{output}/static")),
+            "{said}"
+        );
+        assert!(!root.join("site/index.html").exists());
+    }
+
+    fs::rename(root.join("site/static"), root.join("site/kept")).unwrap();
+    let written = curios(&root, &["document", "--output", "named"]);
+
+    assert!(written.status.success(), "{written:?}");
+    assert!(root.join("site/static/style.css").exists());
+    let elsewhere = fs::read_to_string(root.join("elsewhere/style.css")).unwrap();
+    assert_eq!(elsewhere, "mine");
+}

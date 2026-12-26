@@ -14,7 +14,7 @@ use {
         Cabinet, FormatSettings, MANIFEST, Manifest, Package, Refused, Step, Umbrella, anything_at,
         compiler_requirement, format_owner, require_compiler,
     },
-    curios_common::{OsError, Report, identity},
+    curios_common::{OsError, Report, identity, links_on_the_way},
     std::{
         collections::BTreeMap,
         path::{Path, PathBuf},
@@ -346,6 +346,71 @@ pub fn umbrella_over(directory: &Path) -> Result<Option<(Umbrella, PathBuf)>, Bo
     }
 
     Ok(None)
+}
+
+/// Refuse to rewrite the file `path` names where a link leads it out of the project that holds the link; `elsewhere` is handed the refusal and the file it leads to, and says how that one is rewritten.
+///
+/// **The project is the one above the link**, its governing root, as the path was written and not above what the link leads to: whoever wrote a project chose its links, and another package beneath one is no part of it. A path found through a manifest and a path named outright are held alike, since a shell that writes out `*.crs` names files nobody chose. A link no manifest is above is the machine's own, as one over a home directory is, and is followed; one in the file's own place leads no further than the directory it stands in.
+///
+/// **Every link on the way is held to its own project**, one met where another leads as one the path names: a link of the reader's own into a project leads to that project's links, and says nothing for them.
+pub fn refuse_led_out(
+    path: &Path,
+    elsewhere: impl FnOnce(Refused, &Path) -> Refused,
+) -> Result<(), Box<Report>> {
+    let unread = |error: std::io::Error| {
+        Refused::of("unreadable file")
+            .stating(OsError(&error))
+            .about_path(path)
+    };
+    let mut way = std::path::absolute(path).map_err(unread)?;
+    // Owned, so that nothing of the way is held while the loop moves it on.
+    let first_link = |way: &Path| links_on_the_way(Path::new(""), way).next();
+
+    while let Some(link) = first_link(&way) {
+        let link = link.map_err(unread)?;
+        // Read at each link, so a way that comes back on itself ends in the system's refusal of it.
+        let led = way.canonicalize().map_err(unread)?;
+        let beside = link
+            .parent()
+            .expect("a link stands in a directory")
+            .canonicalize()
+            .map_err(unread)?;
+        let held = match nearest_manifest(&beside) {
+            Some(at) => Some((
+                umbrella_over(&at)?.map_or(at, |(_, root)| root),
+                "the project that holds the link",
+            )),
+            None => (link == way).then(|| (beside.clone(), "the directory it stands in")),
+        };
+
+        if let Some((within, named)) = held
+            && !led.starts_with(&within)
+        {
+            return Err(elsewhere(
+                Refused::of("symbolic link")
+                    .stating(format_args!("a link leads it to {}", led.display()))
+                    .stating(format_args!(
+                        "that is outside {}, {named}",
+                        within.display()
+                    ))
+                    .stating("it is read there, and not rewritten through the link"),
+                &led,
+            )
+            .about_path(path));
+        }
+
+        let past = way
+            .strip_prefix(&link)
+            .expect("a link on the way begins it")
+            .to_path_buf();
+        way = beside
+            .join(link.read_link().map_err(unread)?)
+            .components()
+            .chain(past.components())
+            .collect();
+    }
+
+    Ok(())
 }
 
 /// The refusal of a directory the system would not resolve, in the system's words.

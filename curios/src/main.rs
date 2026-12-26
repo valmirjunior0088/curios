@@ -36,7 +36,7 @@ use {
     },
     curios_package::{
         Delivering, Entry, Fetch, Pinning, Probe, Refused, Repoint, Target, curate, note_running,
-        pin, scaffold,
+        pin, refuse_led_out, scaffold,
     },
     curios_pipeline::{CompileError, Judgments, Rung},
     curios_profile::{CountingAllocator, Destination, Perfetto, Recorded, install},
@@ -668,11 +668,8 @@ fn dispatch() -> Result<(), Failure> {
             tree.open(Step::Write, true);
 
             let written = output.standing().and_then(|directory| {
-                write_documentation(&record, directory).map_err(|error| {
-                    Refused::of("unwritable directory")
-                        .stating(OsError(&error))
-                        .about_path(directory)
-                })
+                write_documentation(&record, directory)
+                    .map_err(|unwritten| Box::new(unwritten.report()))
             });
 
             // Where the pages landed, as `compile` ends on where its executable did: by default that is under `.curios/`, where nobody would look, and the landing page is the one file a reader opens.
@@ -840,6 +837,26 @@ fn dispatch() -> Result<(), Failure> {
                     }
                 }
                 admitted.push(rewrites);
+            }
+
+            // Every file that would change is held to its project before the first is written. One that cannot be formatted is refused below, where it is met.
+            if !check {
+                for rewrites in &admitted {
+                    let Rewritten::Files(paths, format) = rewrites else {
+                        continue;
+                    };
+                    for path in paths {
+                        let held = refuse_led_out(path, |refused, led| {
+                            refused.trying(format!("curios format {}", led.display()))
+                        });
+                        if let Err(refused) = held
+                            && let Ok((_, Formatted::Changed(_))) =
+                                Formatted::from_path(path, *format, &SYNTAX)
+                        {
+                            return Err(refused.into());
+                        }
+                    }
+                }
             }
 
             // The formatter is pure and reports changedness in its result; whether a `Changed` answer fails the run (`--check`) or rewrites the file is this loop's policy. The formatter refuses internally when its output would not reparse to the same program, so nothing corrupt is ever written.

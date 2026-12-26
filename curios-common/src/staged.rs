@@ -5,10 +5,13 @@
 #[cfg(test)]
 mod tests;
 
-use std::{
-    fs,
-    io::{self, Write},
-    path::{Path, PathBuf},
+use {
+    crate::{About, OsError, Report, Said},
+    std::{
+        fs,
+        io::{self, Write},
+        path::{Path, PathBuf},
+    },
 };
 
 /// What a staging file's name ends with: a file written whole beside the name it is renamed onto, which nothing reads under this one.
@@ -67,6 +70,97 @@ pub fn write_whole_prepared(
     }
 
     written
+}
+
+/// Each symbolic link on the way from `directory` to `path` beneath it, the first met first and `path` itself asked last. `directory` is not asked, and there is none past a place nothing stands at.
+pub fn links_on_the_way(
+    directory: &Path,
+    path: &Path,
+) -> impl Iterator<Item = io::Result<PathBuf>> {
+    let mut at = directory.to_path_buf();
+
+    path.components().filter_map(move |component| {
+        at.push(component);
+
+        match fs::symlink_metadata(&at) {
+            Ok(metadata) => metadata.file_type().is_symlink().then(|| Ok(at.clone())),
+            Err(error)
+                if matches!(
+                    error.kind(),
+                    io::ErrorKind::NotFound | io::ErrorKind::NotADirectory
+                ) =>
+            {
+                None
+            }
+            Err(error) => Some(Err(error)),
+        }
+    })
+}
+
+/// What stopped [`write_beneath`], by the place it stopped at.
+#[derive(Debug)]
+pub enum Unwritten {
+    /// A symbolic link on the way to a file, met before anything was written.
+    Linked(PathBuf),
+    /// A directory that could not be asked for links, or made.
+    Directory(PathBuf, io::Error),
+    /// A file whose bytes could not be had, or written.
+    File(PathBuf, io::Error),
+}
+
+impl Unwritten {
+    /// The report of it, about the place it stopped at.
+    pub fn report(&self) -> Report {
+        let about =
+            |at: &Path, tag: &str| Report::about(About::Path(at.to_path_buf()), Said::line(tag));
+
+        match self {
+            Self::Linked(at) => about(at, "symbolic link")
+                .stating("files are written beneath it, and a link leads them elsewhere")
+                .stating(
+                    "it may have come with the project: `git` checks out the links a commit holds",
+                )
+                .stating("nothing was written: take the link away, or name another directory"),
+            Self::Directory(at, error) => {
+                about(at, "unwritable directory").stating(OsError(error).to_string())
+            }
+            Self::File(at, error) => {
+                about(at, "unwritable file").stating(OsError(error).to_string())
+            }
+        }
+    }
+}
+
+/// Write `files`, each its path beneath `directory` and its bytes, making what directories are missing. A file replaces what stands in its own place, a link among them, and nothing else there is touched.
+///
+/// **A link on the way to any of them is refused before the first is written.** `directory` is followed wherever it leads, being named by whoever runs the command; what stands beneath it may have come with a project, whose link would put a file over one of its reader's. One made between the asking and the write is written through.
+pub fn write_beneath<P: AsRef<Path>, B: AsRef<[u8]>>(
+    directory: &Path,
+    files: &[(P, B)],
+) -> Result<(), Unwritten> {
+    for (path, _) in files {
+        if let Some(above) = path.as_ref().parent() {
+            match links_on_the_way(directory, above).next() {
+                None => {}
+                Some(Ok(link)) => return Err(Unwritten::Linked(link)),
+                Some(Err(error)) => {
+                    return Err(Unwritten::Directory(directory.join(above), error));
+                }
+            }
+        }
+    }
+
+    for (path, bytes) in files {
+        let file = directory.join(path);
+
+        if let Some(above) = file.parent() {
+            fs::create_dir_all(above)
+                .map_err(|error| Unwritten::Directory(above.to_path_buf(), error))?;
+        }
+        write_whole(&file, bytes.as_ref()).map_err(|error| Unwritten::File(file, error))?;
+    }
+
+    Ok(())
 }
 
 /// The name `path`'s bytes are staged under: its own, beside it, with this process's id and [`STAGING`] after it.

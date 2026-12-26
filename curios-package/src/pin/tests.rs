@@ -161,6 +161,52 @@ fn a_manifest_behind_a_link_stays_behind_it() {
     assert!(written.contains(&hash.to_string()), "{written}");
 }
 
+/// A manifest a link leads out of the project is written where `--manifest` names it and not where it is found, while `--check` answers for it either way.
+#[test]
+fn a_manifest_outside_the_project_is_written_only_where_it_is_named() {
+    let root = Temporary::new("pin", "outside");
+    for directory in ["project", "outside"] {
+        carried(
+            &root,
+            &format!("{directory}/foreign/probe.wasm"),
+            b"\0asm\x01\0\0\0",
+        );
+    }
+    let manifest = concat!(
+        "compiler = \"",
+        env!("CARGO_PKG_VERSION"),
+        "\"\nname = \"app\"\n"
+    );
+    let outside = root.join("outside").join(MANIFEST);
+    fs::write(&outside, manifest).expect("write the manifest");
+    let link = root.join("project").join(MANIFEST);
+    unix::fs::symlink(Path::new("../outside").join(MANIFEST), &link).expect("the link");
+    let pinned = |named: Option<&Path>, check| {
+        let pinning = Pinning::found(named, &root.join("project"), None).expect("a manifest");
+
+        pin(
+            &pinning,
+            Subject::Foreign(Target::Native),
+            "probe",
+            &Repoint::Carried("foreign/probe.wasm".into()),
+            check,
+            |_| {},
+        )
+    };
+    let held = || fs::read_to_string(&outside).expect("read it back");
+
+    let refusal = pinned(None, false).expect_err("it leads out").render();
+    assert!(
+        refusal.contains("symbolic link") && refusal.contains("`--manifest` writes"),
+        "{refusal}"
+    );
+    assert!(pinned(None, true).is_ok_and(|pinned| pinned.would_write()));
+    assert_eq!(held(), manifest);
+
+    assert!(pinned(Some(&link), false).is_ok_and(|pinned| pinned.wrote));
+    assert_ne!(held(), manifest);
+}
+
 /// A gateway is pinned into the provider's `browser` table, beside whatever its native table says, and described as the JavaScript it is rather than as a module to compile.
 #[test]
 fn a_gateway_is_pinned_into_the_browser_table() {

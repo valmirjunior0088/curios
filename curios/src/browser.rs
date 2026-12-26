@@ -1,15 +1,22 @@
 //! A browser build: the page a program is built into, shared by `compile`, which writes it, and `run`, which serves it, so the two cannot drift apart; the directory it is written as; and the name its program runs by.
 
+#[cfg(test)]
+mod tests;
+
 use {
     crate::{Built, Failure, Then, Tree, payload_of},
     curios::{linked_of, page_name},
     curios_abi::RunAs,
     curios_browser::page,
-    curios_common::{OsError, Report, write_whole},
+    curios_common::{OsError, Report, write_beneath},
     curios_package::{Program, Refused, Target},
     curios_pipeline::Judging,
     curios_verdict::Verdicts,
-    std::{collections::BTreeMap, fs, io, path::Path},
+    std::{
+        collections::BTreeMap,
+        fs,
+        path::{Path, PathBuf},
+    },
 };
 
 /// What `program` is built into for a browser: every file of its page by its page path — the module through Binaryen alone, filed in `verdicts` as `payload_of` files it, the rows it reaches linked to the gateways its packages declare, read out of the cabinet `cabinet` names or the governing root's own, and the page laid out by `curios-browser`, naming the program as its first argument and its title. Every file the page holds is read here, once, and what the page refuses is refused before anything is written or served.
@@ -45,32 +52,24 @@ pub fn built(
     Ok((files, tree))
 }
 
-/// Write `files`, each at its page path, under `directory`, creating what is missing. Where the directory is `.curios/`'s own, `owned`, it is emptied first, so it holds the page and nothing an earlier build left; one `--output` names keeps whatever else it holds, a file of the page replacing the one of its name.
+/// Write `files`, each at its page path, under `directory`, creating what is missing. Where the directory is `.curios/`'s own, `owned`, it is emptied first, so it holds the page and nothing an earlier build left; one `--output` names keeps whatever else it holds, a file of the page replacing the one of its name, and no link there is written through ([`write_beneath`]).
 pub fn emit_page(
     directory: &Path,
     files: &BTreeMap<String, Vec<u8>>,
     owned: bool,
 ) -> Result<(), Box<Report>> {
-    let unwritable = |tag: &str, path: &Path, error: io::Error| {
-        Refused::of(tag).stating(OsError(&error)).about_path(path)
-    };
     if owned && directory.exists() {
-        fs::remove_dir_all(directory)
-            .map_err(|error| unwritable("unwritable directory", directory, error))?;
+        fs::remove_dir_all(directory).map_err(|error| {
+            Refused::of("unwritable directory")
+                .stating(OsError(&error))
+                .about_path(directory)
+        })?;
     }
 
-    for (path, bytes) in files {
-        let file = path
-            .split('/')
-            .fold(directory.to_path_buf(), |at, part| at.join(part));
+    let files = files
+        .iter()
+        .map(|(path, bytes)| (path.split('/').collect::<PathBuf>(), bytes))
+        .collect::<Vec<_>>();
 
-        if let Some(parent) = file.parent() {
-            fs::create_dir_all(parent)
-                .map_err(|error| unwritable("unwritable directory", parent, error))?;
-        }
-
-        write_whole(&file, bytes).map_err(|error| unwritable("unwritable file", &file, error))?;
-    }
-
-    Ok(())
+    write_beneath(directory, &files).map_err(|unwritten| Box::new(unwritten.report()))
 }

@@ -9,7 +9,7 @@ mod tests;
 
 use {
     crate::{Gateway, MANIFEST, Refused, Row, Step},
-    curios_common::{OsError, Report},
+    curios_common::{OsError, Report, links_on_the_way},
     std::{
         fs,
         path::{Path, PathBuf},
@@ -46,7 +46,22 @@ impl Gateway {
                 ],
             );
             let stand = |refused: Refused| written.refuse(refused);
-            let read = linkless(directory, path, &subject).map_err(stand)?;
+            let read = directory.join(path);
+            let unreadable = |error: std::io::Error| {
+                stand(
+                    Refused::of("unreadable file")
+                        .stating(format_args!("{subject} reads {}", read.display()))
+                        .stating(OsError(&error)),
+                )
+            };
+
+            if let Some(link) = links_on_the_way(directory, path)
+                .next()
+                .transpose()
+                .map_err(unreadable)?
+            {
+                return Err(stand(linked(&subject, &link)));
+            }
 
             match fs::metadata(&read) {
                 Ok(metadata) if metadata.is_dir() => {
@@ -58,33 +73,12 @@ impl Gateway {
                     file: read,
                 }),
                 Ok(_) => return Err(stand(special(&subject, &read))),
-                Err(error) => {
-                    return Err(stand(
-                        Refused::of("unreadable file")
-                            .stating(format_args!("{subject} reads {}", read.display()))
-                            .stating(OsError(&error)),
-                    ));
-                }
+                Err(error) => return Err(unreadable(error)),
             }
         }
 
         Ok(served)
     }
-}
-
-/// `path` under `directory`, refused for `subject` where it, or a directory on the way to it, is a symlink.
-fn linkless(directory: &Path, path: &Path, subject: &str) -> Result<PathBuf, Refused> {
-    let mut read = directory.to_path_buf();
-
-    for component in path.components() {
-        read.push(component);
-
-        if fs::symlink_metadata(&read).is_ok_and(|metadata| metadata.file_type().is_symlink()) {
-            return Err(linked(subject, &read));
-        }
-    }
-
-    Ok(read)
 }
 
 /// The refusal of the symlink at `path`, which `subject` reaches.

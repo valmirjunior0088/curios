@@ -1,4 +1,8 @@
-use {super::*, curios_common::test_support::*, std::fs};
+use {
+    super::*,
+    curios_common::test_support::*,
+    std::{fs, os::unix},
+};
 
 /// A tree of `(relative path, contents)` pairs, in a directory of its own that goes away with the test.
 fn tree(name: &str, files: &[(&str, &str)]) -> Temporary {
@@ -336,4 +340,99 @@ fn a_member_listed_twice_is_refused_as_listed_twice() {
         "{refusal}"
     );
     assert!(!refusal.contains("two members"), "{refusal}");
+}
+
+/// A link leads a rewrite no further than the project that holds it, whatever package stands where it leads: the umbrella's root for a member, and the directory it stands in for a file no package governs. A link no project holds is followed. A link of the reader's own into a project they cloned, `whole/mine`, says nothing for the links that project holds, whether the path names one, `away.crs`, or it stands where the reader's leads, `up`.
+#[test]
+fn a_link_leads_a_rewrite_no_further_than_the_project_that_holds_it() {
+    let root = tree(
+        "links",
+        &[
+            (
+                "apps/curios.toml",
+                concat!(
+                    "compiler = \"",
+                    env!("CARGO_PKG_VERSION"),
+                    "\"\nmembers = [\"json\"]\n"
+                ),
+            ),
+            ("apps/json/curios.toml", "name = \"json\"\n"),
+            ("apps/json/lib.crs", ""),
+            ("apps/shared.crs", ""),
+            (
+                "other/curios.toml",
+                concat!(
+                    "compiler = \"",
+                    env!("CARGO_PKG_VERSION"),
+                    "\"\nname = \"other\"\n"
+                ),
+            ),
+            ("other/lib.crs", ""),
+            ("loose/own.crs", ""),
+            (
+                "whole/curios.toml",
+                concat!(
+                    "compiler = \"",
+                    env!("CARGO_PKG_VERSION"),
+                    "\"\nname = \"whole\"\n"
+                ),
+            ),
+            ("whole/lib.crs", ""),
+            (
+                "whole/cloned/curios.toml",
+                concat!(
+                    "compiler = \"",
+                    env!("CARGO_PKG_VERSION"),
+                    "\"\nname = \"cloned\"\n"
+                ),
+            ),
+            ("whole/cloned/lib.crs", ""),
+        ],
+    );
+    for (link, leads) in [
+        ("machine", "apps"),
+        ("apps/json/shared.crs", "../shared.crs"),
+        ("apps/json/away.crs", "../../other/lib.crs"),
+        ("apps/json/other", "../../other"),
+        ("loose/same.crs", "own.crs"),
+        ("loose/away.crs", "../other/lib.crs"),
+        ("whole/mine", "cloned"),
+        ("whole/cloned/away.crs", "../lib.crs"),
+        ("whole/cloned/up", ".."),
+        ("whole/above", "cloned/up"),
+        ("whole/round", "round"),
+    ] {
+        unix::fs::symlink(leads, root.join(link)).unwrap();
+    }
+
+    for (path, led) in [
+        ("apps/json/lib.crs", None),
+        ("apps/json/shared.crs", None),
+        ("machine/json/lib.crs", None),
+        ("machine/json/shared.crs", None),
+        ("loose/same.crs", None),
+        ("other/lib.crs", None),
+        ("whole/mine/lib.crs", None),
+        ("apps/json/away.crs", Some("other/lib.crs")),
+        ("apps/json/other/lib.crs", Some("other/lib.crs")),
+        ("machine/json/away.crs", Some("other/lib.crs")),
+        ("loose/away.crs", Some("other/lib.crs")),
+        ("whole/mine/away.crs", Some("whole/lib.crs")),
+        ("whole/above/lib.crs", Some("whole/lib.crs")),
+    ] {
+        let refusal = refuse_led_out(&root.join(path), |refused, _| refused)
+            .err()
+            .map(|report| report.render());
+
+        assert_eq!(refusal.is_some(), led.is_some(), "{path}: {refusal:?}");
+        if let (Some(said), Some(led)) = (refusal, led) {
+            let led = format!("a link leads it to {}", root.join(led).display());
+            assert!(said.contains(&led), "{path}: {said}");
+        }
+    }
+
+    let round = refuse_led_out(&root.join("whole/round/lib.crs"), |refused, _| refused)
+        .expect_err("a link to itself leads to no file")
+        .render();
+    assert!(round.contains("unreadable file"), "{round}");
 }

@@ -63,7 +63,10 @@ mod sign;
 pub use sign::{ArchivedSign, Sign};
 
 mod staged;
-pub use staged::{STAGING, rewrite_whole, write_whole, write_whole_prepared};
+pub use staged::{
+    STAGING, Unwritten, links_on_the_way, rewrite_whole, write_beneath, write_whole,
+    write_whole_prepared,
+};
 
 mod mount;
 pub use mount::{ArchivedMount, ArchivedRootKind, Mount, RootKind};

@@ -111,6 +111,57 @@ fn a_source_behind_a_link_stays_behind_it_with_its_permissions() {
     );
 }
 
+/// A source a link leads out of the project is not rewritten there, found or named, and neither is any other first; it is formatted by the name the refusal gives, and with nothing left to change in it the project is formatted.
+#[test]
+fn a_source_outside_the_project_is_not_rewritten_through_a_link() {
+    let root = temporary("outside");
+    for name in ["cloned", "mine"] {
+        let manifest = format!(
+            "compiler = \"{}\"\nname = \"{name}\"\n",
+            env!("CARGO_PKG_VERSION")
+        );
+        write(&root, &format!("{name}/curios.toml"), &manifest);
+    }
+    let header = format!("    pub mod away\n{UNFORMATTED}");
+    write(&root, "cloned/lib.crs", &header);
+    write(&root, "mine/away.crs", UNFORMATTED);
+    let cloned = root.join("cloned");
+    unix::fs::symlink("../mine/away.crs", cloned.join("away.crs")).unwrap();
+    unix::fs::symlink("../mine", cloned.join("sub")).unwrap();
+    let away = root.join("mine/away.crs").display().to_string();
+    let held = |path: &str| fs::read_to_string(root.join(path)).unwrap();
+
+    for (arguments, shown) in [
+        (&["format"][..], "away.crs"),
+        (&["format", "lib.crs", "away.crs"][..], "away.crs"),
+        (&["format", "sub/away.crs"][..], "sub/away.crs"),
+    ] {
+        let refused = curios(&cloned, arguments, "");
+        let said = String::from_utf8_lossy(&refused.stderr);
+
+        assert_eq!(refused.status.code(), Some(1), "{said}");
+        assert!(
+            said.contains("symbolic link")
+                && said.contains(&format!("curios format {away}"))
+                && said.contains(&format!("[error] {shown}")),
+            "{said}"
+        );
+        assert_eq!(held("cloned/lib.crs"), header);
+        assert_eq!(held("mine/away.crs"), UNFORMATTED);
+    }
+
+    let checked = curios(&cloned, &["format", "--check"], "");
+    let said = String::from_utf8_lossy(&checked.stderr);
+    assert!(said.contains("2 would change, 0 unchanged"), "{said}");
+
+    let there = curios(&root, &["format", &away], "");
+    assert!(there.status.success(), "{there:?}");
+    let project = curios(&cloned, &["format"], "");
+    assert!(project.status.success(), "{project:?}");
+    assert_ne!(held("mine/away.crs"), UNFORMATTED);
+    assert_ne!(held("cloned/lib.crs"), header);
+}
+
 /// No target is every file the governing package declares, so a file beside them that nothing declares is left as it is — and `--check` names what would change without writing it.
 #[test]
 fn no_target_formats_what_the_package_declares_and_nothing_else() {

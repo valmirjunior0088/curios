@@ -35,7 +35,7 @@ use format::*;
 
 mod govern;
 use govern::*;
-pub use govern::{Governing, nearest_manifest};
+pub use govern::{Governing, nearest_manifest, refuse_led_out};
 
 mod graph;
 use graph::*;

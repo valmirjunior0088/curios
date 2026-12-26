@@ -15,8 +15,13 @@ use prose::*;
 use {
     crate::{Declaration, Documentation, Entry, Kind, ModuleDocumentation},
     askama::Template,
-    curios_common::{Qualifier, write_whole},
-    std::{collections::BTreeMap, fs, io, path::Path},
+    curios_common::{Qualifier, Unwritten, write_beneath},
+    std::{
+        borrow::Cow,
+        collections::BTreeMap,
+        io,
+        path::{Path, PathBuf},
+    },
 };
 
 /// What every bundle carries under `static/` unchanged, by the path it is written at.
@@ -49,25 +54,23 @@ const STATIC: &[(&str, &[u8])] = &[
     ),
 ];
 
-/// Write `record`'s pages under `directory`: `index.html` for the root, one page per other module and the static files. Files are overwritten by name and nothing else in the directory is touched. The record is the whole input: its prefix names the pages and its description opens the landing page, so a record read back from an image renders as the one a build just made.
-pub fn write_documentation(record: &Documentation, directory: &Path) -> io::Result<()> {
+/// Write `record`'s pages under `directory`: `index.html` for the root, one page per other module and the static files. Files are overwritten by name and nothing else in the directory is touched, and every page is rendered before the first file is written ([`write_beneath`]). The record is the whole input: its prefix names the pages and its description opens the landing page, so a record read back from an image renders as the one a build just made.
+pub fn write_documentation(record: &Documentation, directory: &Path) -> Result<(), Unwritten> {
     let bundle = Bundle::new(record);
 
-    fs::create_dir_all(directory.join("static").join("fonts"))?;
-    for (name, bytes) in STATIC {
-        write_whole(&directory.join("static").join(name), bytes)?;
-    }
-
+    let mut files = STATIC
+        .iter()
+        .map(|(name, bytes)| (Path::new("static").join(name), Cow::Borrowed(*bytes)))
+        .collect::<Vec<_>>();
     for module in &record.modules {
-        let path = directory.join(bundle.page_path(&module.path));
-        if let Some(parent) = path.parent() {
-            fs::create_dir_all(parent)?;
-        }
-        let rendered = page(&bundle, module).render().map_err(io::Error::other)?;
-        write_whole(&path, rendered.as_bytes())?;
+        let path = PathBuf::from(bundle.page_path(&module.path));
+        let rendered = page(&bundle, module)
+            .render()
+            .map_err(|error| Unwritten::File(directory.join(&path), io::Error::other(error)))?;
+        files.push((path, Cow::Owned(rendered.into_bytes())));
     }
 
-    Ok(())
+    write_beneath(directory, &files)
 }
 
 /// The record with the addressing every page shares.

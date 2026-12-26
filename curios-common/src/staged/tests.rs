@@ -142,3 +142,54 @@ fn a_link_under_the_staging_name_is_not_written_through() {
     assert_eq!(fs::read(&path).expect("the file"), b"new");
     assert_eq!(fs::read(&source).expect("what the link led to"), b"old");
 }
+
+/// Files written beneath a directory go through no link there, and none is written where one stands in the way of any.
+#[test]
+fn files_written_beneath_a_directory_go_through_no_link() {
+    let (directory, source) = holding("beneath", 0o644);
+    let site = directory.join("site");
+    fs::create_dir(&site).expect("the directory named");
+    unix::fs::symlink("../kept", site.join("static")).expect("the link");
+
+    let stopped = write_beneath(&site, &[("index.html", b"new"), ("static/source", b"new")]);
+
+    assert!(
+        matches!(&stopped, Err(Unwritten::Linked(at)) if *at == site.join("static")),
+        "{stopped:?}"
+    );
+    assert_eq!(fs::read(&source).expect("the file"), b"old");
+    assert_eq!(fs::read_dir(&site).expect("the directory").count(), 1);
+}
+
+/// The directory named is followed through a link, a link on the way to no file is left as it is, and one in a file's own place is replaced, what it led to untouched.
+#[test]
+fn a_link_on_the_way_to_no_file_holds_nothing_up() {
+    let (directory, source) = holding("beside", 0o644);
+    let site = directory.join("site");
+    fs::create_dir(&site).expect("the directory");
+    unix::fs::symlink("site", directory.join("named")).expect("the link to it");
+    unix::fs::symlink("../kept", site.join("beside")).expect("the link beside the files");
+    unix::fs::symlink("../kept/source", site.join("index.html")).expect("the link in one's place");
+
+    let written = write_beneath(
+        &directory.join("named"),
+        &[("index.html", b"new"), ("static/style", b"new")],
+    );
+
+    assert!(written.is_ok(), "{written:?}");
+    assert_eq!(fs::read(&source).expect("the file"), b"old");
+    let linked = |path: &str| {
+        fs::symlink_metadata(site.join(path))
+            .expect("what stands there")
+            .file_type()
+            .is_symlink()
+    };
+    assert!(linked("beside") && !linked("index.html"));
+    for path in ["index.html", "static/style"] {
+        assert_eq!(
+            fs::read(site.join(path)).expect("the file"),
+            b"new",
+            "{path}"
+        );
+    }
+}

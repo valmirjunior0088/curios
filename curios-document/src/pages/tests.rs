@@ -1,6 +1,6 @@
 //! The bundle's addressing and what it writes: a declaration is found where it is drawn whole, which for a path that is a module too is the path's own page; the rail lists the root's paths and opens the branch a page is on; and a page opens on the declaration at its path and lists what its module exposes, each thing once.
 
-use {super::*, crate::*, curios_common::test_support::*};
+use {super::*, crate::*, curios_common::test_support::*, std::fs};
 
 fn signature(text: &str) -> Signature {
     Signature {

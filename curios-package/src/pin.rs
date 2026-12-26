@@ -11,7 +11,7 @@ use {
     crate::{
         Cabinet, Delivered, Delivering, FileHash, MANIFEST, Manifest, Package, Probe, Refused, Row,
         Step, Target, deliver_module, deliver_tree, misshapen, nearest_manifest, plain,
-        umbrella_over,
+        refuse_led_out, umbrella_over,
     },
     curios_common::{Code, DEFECT_LINE, OsError, Report, Source, grown, identity, rewrite_whole},
     std::{
@@ -231,6 +231,13 @@ fn pin_within(
     check: bool,
     mut told: impl FnMut(Delivering<'_>),
 ) -> Result<Pinned, Box<Report>> {
+    // Refused before anything is delivered. A manifest named outright is held by the file it leads to, so only one that was found is behind a link here.
+    if !check {
+        refuse_led_out(&pinning.manifest, |refused, _| {
+            refused.stating("`--manifest` writes the file it names, through a link too")
+        })?;
+    }
+
     let written = subject.written(&pinning.manifest, name);
     let text = read(&pinning.manifest)?;
     let before = text.parse::<DocumentMut>().map_err(|error| {
