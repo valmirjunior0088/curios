@@ -214,25 +214,26 @@ fn align_universe_levels(
                 .iter()
                 .any(|pair| pair.0 == this_level && pair.1 == that_level)
         });
-        let this_level = context
+        let this_now = context
             .universes()
             .zonk(&this_level)
             .map_err(ReduceError::Universe)?;
-        let that_level = context
+        let that_now = context
             .universes()
             .zonk(&that_level)
             .map_err(ReduceError::Universe)?;
-        if this_level == that_level {
+        if this_now == that_now {
             continue;
         }
         if unheld {
             irrelevant.push((this_level, that_level));
             continue;
         }
-        if this_level.atoms.is_empty() && that_level.atoms.is_empty() {
+        if this_now.atoms.is_empty() && that_now.atoms.is_empty() {
             return Ok(Alignment::GroundUnequal);
         }
 
+        // As it was written: a conflict is told by the levels an equation was asked of, which what stands for them no longer names.
         compared.push((this_level, that_level));
     }
 
