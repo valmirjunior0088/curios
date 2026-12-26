@@ -21,7 +21,7 @@ use {
         reduce_with, resolved_for_display, zonk_solved_term_metas,
     },
     crate::{SlotPositions, is_prop, member_applied, stuck_on_metavar},
-    curios_common::{Mount, Plicity, Qualifier, Symbol, SyntaxName},
+    curios_common::{Mount, Plicity, Qualifier, Symbol, SyntaxName, recurse},
     curios_core::{
         Advance, ArgumentSite, Bound, Build, CalleeId, ConceptDecl, Enter, Entry, Extent, Field,
         Free, Global, HeadKey, Instance, Intrinsic, Mention, Metavar, MetavarId, Proj, StructType,
@@ -1150,7 +1150,8 @@ fn instantiate(
     }
     // A premise is part of the answer resolution gives, so it is resolved where it stands: the scheme was taken where nothing named the slot, and what names a premise names the dictionary it belongs to.
     for (id, type_, provenance) in premises {
-        resolve_witness_goal(context, id, &type_, provenance, origin)?;
+        // With room to recurse: the search nests as deep as the type it reads, a premise of a premise at each level.
+        recurse(|| resolve_witness_goal(context, id, &type_, provenance, origin))?;
     }
     // A bound in the telescope is decided by the parameters the goal just pinned, so it is tried only now; one still waiting on a metavariable is parked like a premise on a flex key.
     for (slot, bound, provenance) in bounds {

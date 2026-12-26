@@ -129,6 +129,23 @@ fn deep_expressions_elaborate_in_their_size() {
     }
 }
 
+/// A witness is searched for as deep as the type it is asked at nests: at a structure of eight thousand levels, each level's premise asked of the one beneath, where the search once ran off the end of its stack. The type is computed, so what is deep is the search, and neither the text nor the type it is read off.
+#[test]
+fn a_witness_is_searched_for_as_deep_as_its_type_nests() {
+    let source = r#"
+        use /std/{Nat, print}
+        concept Deep(A: Type): Type { depth: Nat }
+        struct Z: Type { Nat }
+        struct S(A: Type): Type { A }
+        satisfy Deep(Z) { depth = 0 }
+        satisfy (@A: Type, use Deep(A)) -> Deep(S(A)) { depth = Deep/depth(@A) + 1 }
+        let up(n: Nat) -> Type => match n | 0 => Z | m + 1 => S(up(m)) end;
+        print(Nat/to_str(Deep/depth(@up(8192))))
+        "#;
+
+    assert_eq!(elaborates(source), Ok(()));
+}
+
 /// Elaboration takes a scope in its size: a `let` chain of six thousand bindings, each operator minting its metavariables under every binding before it; an `Io` block of two thousand statements, each a frame over the last; a function summing a thousand parameters, and one claiming that sum in its codomain; two thousand nested lambdas; and a lambda summing two thousand bindings before it. A judgment reads its scope through the frames' persistent maps, and a metavariable is born over its scope's telescope and identity spine, shared, so none pays the binders above it; a close or a materialization passes over what it cannot change, so none pays the statements or the lambdas within it, a close of the summing lambda reads the spine entries that hold its binder, and a close of the codomain rewrites the spine its metavariables share once for all of them; and a node's free variables share its children's, so a sum naming one more binding a level pays for that one.
 #[test]
 fn a_wide_scope_elaborates_in_its_size() {
