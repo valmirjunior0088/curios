@@ -12,7 +12,8 @@ pub mod Socket
 pub mod Listener
 pub use Listener/{let Listener}
 
-use /std/{Try, Io}
+use /std/{Io}
+use /std/Io/{Try}
 use /std/internal/{Handle}
 
 -- Declared here and not in its module, so that a listener builds one and nothing outside this subtree does.

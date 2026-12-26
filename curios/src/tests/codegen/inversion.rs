@@ -11,7 +11,8 @@ use {
 
 /// A program reaching each recursion of [`RECURSIONS`] on text its first argument gives, so no stage folds them away.
 const PROGRAM: &str = r#"
-    use /std/{Str, Nat, List, Option, Result, Try, Io, Proc, Fmt, Bytes, Flt}
+    use /std/{Str, Nat, List, Option, Result, Io, Proc, Fmt, Bytes, Flt}
+    use /std/Io/{Try}
     use /std/Tui/{Style, Frame, View}
     use /std/http/{Url, Field}
     let execute() -> Try(Str, {}) =>

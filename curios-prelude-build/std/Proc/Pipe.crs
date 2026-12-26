@@ -1,5 +1,5 @@
-use /std/{Bool, Bytes, Nat, Option, Result, Box, Io, Try}
-use /std/Io/{Chunk, Error, Latch}
+use /std/{Bool, Bytes, Nat, Option, Result, Box, Io}
+use /std/Io/{Chunk, Error, Latch, Try}
 use /std/internal/{Handle, Waiting, until}
 use /std/internal/Handle/{Interest}
 use /std/Bool/{Holds}

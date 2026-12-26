@@ -1,10 +1,10 @@
 --- The pieces the named reads ask for.
 pub mod piece
 
-use /std/{Nat, Bytes, Byte, Bool, Str, Option, Result, Spell, Box, Io, Try}
+use /std/{Nat, Bytes, Byte, Bool, Str, Option, Result, Spell, Box, Io}
 use /std/ops/{Eql, Monad}
 use /std/Bool/{Holds}
-use /std/Io/{Error, Latch, cut_by}
+use /std/Io/{Error, Latch, cut_by, Try}
 
 --- What a piece made of `held`, the bytes it was asked of.
 ---

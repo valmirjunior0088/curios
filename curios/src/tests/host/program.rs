@@ -36,7 +36,8 @@ fn ended(source: &str, files: &[(&str, &str)]) -> (u8, Vec<u8>, Vec<u8>) {
 
 /// A program over a file it reads and prints the length of, closed by a description that may fail.
 const READS_A_FILE: &str = r#"
-    use /std/{Nat, Bytes, Io, Try, File, Path, print}
+    use /std/{Nat, Bytes, Io, File, Path, print}
+    use /std/Io/{Try}
     use /std/ops/{Monad}
     let main() -> Try(Io/Error, {}) =>
         let _ = print("before|")!;
@@ -67,7 +68,8 @@ fn a_description_that_may_fail_and_does_not_ends_its_program_with_status_zero() 
 fn a_failure_of_the_programs_own_type_is_written_as_that_type_is_shown() {
     let (code, _, errors) = ended(
         r#"
-        use /std/{Str, Show, Io, Try}
+        use /std/{Str, Show, Io}
+        use /std/Io/{Try}
         induct Broke: Type
         | broke()
         end
@@ -105,7 +107,8 @@ fn the_arms_of_a_match_that_closes_a_program_are_each_executed() {
     for (choice, status, written) in [(0, 0, "usage"), (1, 1, "not_found\n")] {
         let source = fill!(
             r#"
-            use /std/{Nat, Str, Io, Try, File, Path, print}
+            use /std/{Nat, Str, Io, File, Path, print}
+            use /std/Io/{Try}
             use /std/ops/{Monad}
             let read(name: Str) -> Try(Io/Error, {}) =>
                 let _ = File/read_all(Path/of_str(name))!;
@@ -133,7 +136,8 @@ fn the_arms_of_a_match_that_closes_a_program_are_each_executed() {
 fn a_step_that_may_fail_is_refused_in_an_io_function() {
     let error = typecheck(
         r#"
-        use /std/{Io, Try, File, Path}
+        use /std/{Io, File, Path}
+        use /std/Io/{Try}
         let step() -> Io({}) =>
             let _ = File/read_all(Path/of_str("notes.txt"))!;
             Io/pure(());
@@ -212,9 +216,9 @@ fn a_goal_that_closes_a_program_is_asked_at_io() {
 #[test]
 fn a_program_reads_a_number_and_prints_its_double() {
     const DOUBLES: &str = r#"
-        use /std/{Nat, Str, Option, Io, Try, print, Proc}
+        use /std/{Nat, Str, Option, Io, print, Proc}
         use /std/ops/{Monad}
-        use /std/Io/{Reader}
+        use /std/Io/{Reader, Try}
         let main() -> Try(Io/Error, {}) =>
             let input = Reader/new(Proc/stdin)!;
             let line = Reader/line_text(input)!;

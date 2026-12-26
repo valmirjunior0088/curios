@@ -232,7 +232,8 @@ fn a_result_computed_from_an_argument_is_read() {
     let source = |argument: &str, action: &str| {
         fill!(
             r#"
-            use /std/{Str, Nat, Bool, Try, Io, print}
+            use /std/{Str, Nat, Bool, Io, print}
+            use /std/Io/{Try}
             use /std/ops/{Monad}
             let Shape(b: ${argument}) -> Type =>
                 match b | ${first} => Io({}) | ${rest} => Nat end;

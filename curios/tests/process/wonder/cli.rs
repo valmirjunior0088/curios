@@ -1127,7 +1127,8 @@ fn a_footprint_ends_with_a_line_for_each_write_in_place_that_was_refused() {
     fs::create_dir_all(&root).unwrap();
     let rows_past_the_block = |after: &str| {
         let program = fill!(
-            "use /std/{Str, Nat, List, Option, Result, Try, Io, Proc, Fmt}
+            "use /std/{Str, Nat, List, Option, Result, Io, Proc, Fmt}
+use /std/Io/{Try}
 
 induct Tree: Type | leaf(Nat) | node(Tree, Tree) end
 

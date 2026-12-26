@@ -265,7 +265,8 @@ fn an_implicit_born_outside_an_arm_is_solved_without_its_guard() {
 #[test]
 fn an_implicit_born_under_an_arms_binder_is_re_expressed_over_the_match_to_type_it() {
     let output = run(r#"
-        use /std/{Str, Bytes, Option, Result, Show, Try, Io}
+        use /std/{Str, Bytes, Option, Result, Show, Io}
+        use /std/Io/{Try}
 
         let program(r: Result(Io/Error, Bytes)) -> Try(Io/Error, Str) =>
             let read =

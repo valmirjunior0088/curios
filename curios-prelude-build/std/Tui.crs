@@ -78,7 +78,8 @@ pub use Focus/{let Focus}
 pub mod Directive
 pub use Directive/{let Directive}
 
-use /std/{Nat, Bool, List, Option, Result, Io, Try, Tty, Channel}
+use /std/{Nat, Bool, List, Option, Result, Io, Tty, Channel}
+use /std/Io/{Try}
 use /std/time/{Duration}
 
 --- A program the loop drives: a model, how an event changes it, and what it looks like.

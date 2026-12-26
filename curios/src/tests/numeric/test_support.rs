@@ -23,7 +23,8 @@ pub fn table(rows: &[&str], taint: bool) -> String {
         .join("\n        ");
     fill!(
         r#"
-        use /std/{Nat, Int, Flt, Byte, Bytes, Str, Option, Io, Try, Proc}
+        use /std/{Nat, Int, Flt, Byte, Bytes, Str, Option, Io, Proc}
+        use /std/Io/{Try}
         let entry() -> /std/Io({}) =>
         let bytes = match Try/run(Io/read(Proc/stdin, 16))!
             | success(bytes(b, @_)) => b

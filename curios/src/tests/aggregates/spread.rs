@@ -114,7 +114,8 @@ fn list_spread_operand_hoists_bangs() {
 fn bytes_spread_concats_segments() {
     // `0x[0x01, ..b, 0x04]` splices the bytes of `b` between the literal runs, and the glued suffix chain admits a call operand (`\..Bytes/slice(...)`).
     let source = r#"
-        use /std/{Nat, Bytes, Io, Try, Proc}
+        use /std/{Nat, Bytes, Io, Proc}
+        use /std/Io/{Try}
         let b : Bytes = 0x[0x02, 0x03];
         let entry() -> /std/Io({}) =>
             let _ = Try/run(Io/write(Proc/stdout, 0x[0x01, ..b, 0x04, ..Bytes/slice(b, 1, 1)]))!;
@@ -127,7 +128,8 @@ fn bytes_spread_concats_segments() {
 #[test]
 fn bytes_spread_identity_and_multi() {
     let source = r#"
-        use /std/{Bytes, Io, Try, Proc}
+        use /std/{Bytes, Io, Proc}
+        use /std/Io/{Try}
         let b : Bytes = 0x[0x48, 0x65];
         let c : Bytes = 0x[..b];
         let entry() -> /std/Io({}) =>
@@ -158,7 +160,8 @@ fn bytes_spread_operand_hoists_bangs() {
     // The `Bytes` sibling of `list_spread_operand_hoists_bangs`, through the dedicated `Intrinsic::Bytes` collect arm — the glued `!` binds to the operand.
     assert_eq!(
         run(r#"
-        use /std/{Bytes, Io, Try, Proc}
+        use /std/{Bytes, Io, Proc}
+        use /std/Io/{Try}
         let prog() -> Io({}) =>
             let out : Bytes = 0x[0x3e, ..Io/pure(0x[0x68, 0x69])!, 0x3c];
             let wrote = Try/run(Io/write(Proc/stdout, out))!;

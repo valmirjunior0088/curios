@@ -1,7 +1,7 @@
 mod tests
 
-use /std/{Bytes, Str, Nat, Bool, List, Option, Result, Try, Io, Fmt}
-use /std/Io/{Reader}
+use /std/{Bytes, Str, Nat, Bool, List, Option, Result, Io, Fmt}
+use /std/Io/{Reader, Try}
 use /std/time/{Duration}
 use /std/tcp/{Socket}
 use /std/http/{Error, Method, Url, Request, Response, Limits, read, stream, Field}

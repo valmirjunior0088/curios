@@ -14,7 +14,8 @@ use {
 pub fn program(definitions: &str, result: &str) -> String {
     fill!(
         r#"
-        use /std/{Str, Nat, Bool, Map, List, Option, Result, Try, Io, Proc, Fmt}
+        use /std/{Str, Nat, Bool, Map, List, Option, Result, Io, Proc, Fmt}
+        use /std/Io/{Try}
         ${definitions}
         let execute() -> Try(Str, {}) =>
             let arguments = Proc/args()!;

@@ -11,7 +11,8 @@ use {
 #[test]
 fn an_open_asks_the_host_for_the_configured_speed_and_frame() {
     let source = r#"
-        use /std/{Show, Try, Io, Path, Serial}
+        use /std/{Show, Io, Path, Serial}
+        use /std/Io/{Try}
         let port: Path = Path/of_str("/dev/ttyUSB0");
         let custom: Serial/Config =
             Serial/Config {
@@ -54,7 +55,8 @@ fn an_open_asks_the_host_for_the_configured_speed_and_frame() {
 #[test]
 fn a_command_lands_whole_and_its_reply_line_is_read_across_arrivals() {
     let source = r#"
-        use /std/{Str, Bytes, Option, Show, Try, Io, Path, Serial, Proc}
+        use /std/{Str, Bytes, Option, Show, Io, Path, Serial, Proc}
+        use /std/Io/{Try}
         use /std/ops/{Monad}
         let exchange(s: Serial) -> Try(Io/Error, Bytes) =>
             let _ = Io/write(s, Str/to_bytes("AT\r\n"))!;
@@ -84,7 +86,8 @@ fn a_command_lands_whole_and_its_reply_line_is_read_across_arrivals() {
 #[test]
 fn a_scope_closes_its_port_without_a_drain() {
     let source = r#"
-        use /std/{Str, Show, Try, Io, Path, Serial}
+        use /std/{Str, Show, Io, Path, Serial}
+        use /std/Io/{Try}
         use /std/ops/{Monad}
         let failing(s: Serial) -> Try(Io/Error, {}) =>
             let _ = Io/write(s, Str/to_bytes("AT\r\n"))!;
@@ -111,7 +114,8 @@ fn a_scope_closes_its_port_without_a_drain() {
 #[test]
 fn the_lines_are_driven_in_order_and_a_discard_drops_the_boot_banner() {
     let source = r#"
-        use /std/{Bytes, Option, Show, Try, Io, Path, Serial, Proc}
+        use /std/{Bytes, Option, Show, Io, Path, Serial, Proc}
+        use /std/Io/{Try}
         use /std/ops/{Monad}
         let reset(s: Serial) -> Try(Io/Error, Bytes) =>
             let _ = Serial/set_dtr(s, false)!;
@@ -145,7 +149,8 @@ fn the_lines_are_driven_in_order_and_a_discard_drops_the_boot_banner() {
 #[test]
 fn opens_are_refused_by_name() {
     let source = r#"
-        use /std/{Str, Result, Show, Try, Io, Path, Serial}
+        use /std/{Str, Result, Show, Io, Path, Serial}
+        use /std/Io/{Try}
         let elsewhere: Path = Path/of_str("/dev/ttyACM9");
         let shown(@A: Type, r: Result(Io/Error, A)) -> Str =>
             match r | success(_) => "ok" | failure(e) => Show/show(e) end;
@@ -176,7 +181,8 @@ fn opens_are_refused_by_name() {
 #[test]
 fn list_names_the_devices_the_host_has_and_is_empty_without_any() {
     let source = r#"
-        use /std/{Str, List, Show, Try, Io, Serial}
+        use /std/{Str, List, Show, Io, Serial}
+        use /std/Io/{Try}
         let entry() -> /std/Io({}) =>
             match Try/run(Serial/list())!
             | success(ports) => /std/print(Str/join(List/map(ports, (p) => Show/show(p)), ","))

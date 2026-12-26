@@ -43,7 +43,8 @@ fn project(name: &str) -> Temporary {
     write(
         &root,
         "lib.crs",
-        r#"use /std/{Nat, Str, Bool, Bytes, Option, Io, Try, Eq, Test}
+        r#"use /std/{Nat, Str, Bool, Bytes, Option, Io, Eq, Test}
+use /std/Io/{Try}
 
 pub let double(n: Nat) -> Nat => n * 2;
 
@@ -171,13 +172,13 @@ fn every_outcome_reports_in_declaration_order_and_exits_one() {
             "Testing `/app/doubling_passes`\nTested `/app/doubling_passes`: passed in ",
             "Testing `/app/addition_passes`\nTested `/app/addition_passes`: passed in ",
             "Testing `/app/equality_fails`\n`/app/equality_fails`> comparing\nTested `/app/equality_fails`: failed in ",
-            "; lib.crs:11:6\n",
+            "; lib.crs:12:6\n",
             "  not equal\n    obtained: `4`\n    expected: `5`\n",
             "Tested `/app/overflow_traps`: trapped in ",
-            "; lib.crs:14:6\n",
+            "; lib.crs:15:6\n",
             "  panic: a Nat argument to a foreign function is past what the wire carries",
             "Tested `/app/exits_seven`: exited 7 in ",
-            "; lib.crs:17:6\n",
+            "; lib.crs:18:6\n",
             "Tested `/app/effect_passes`: passed in ",
             "Tested `/app` · tests: 3 passed, 1 failed, 1 trapped, 1 exited in ",
             "Checked `/app` in ",
@@ -694,7 +695,7 @@ fn a_live_test_run_leaves_the_trees_then_the_tally() {
             "\n├─ /app/doubling_passes; ✓ passed in ",
             "\n├─ /app/addition_passes; ✓ passed in ",
             "\n├─ /app/equality_fails\n│  > comparing\n│  ✗ failed in ",
-            "; lib.crs:11:6\n│    not equal\n│      obtained: `4`\n│      expected: `5`\n",
+            "; lib.crs:12:6\n│    not equal\n│      obtained: `4`\n│      expected: `5`\n",
             "├─ /app/overflow_traps; ✗ trapped in ",
             "├─ /app/exits_seven; ✗ exited 7 in ",
             "├─ /app/effect_passes; ✓ passed in ",
@@ -703,7 +704,7 @@ fn a_live_test_run_leaves_the_trees_then_the_tally() {
             "\n└─ store; ",
             "s\n\napp · tests\n├─ check; ",
             "s\n├─ store; ",
-            "\n└─ 0 passed, 0 failed\n\nlib.crs:11:6\nlib.crs:14:6\nlib.crs:17:6\n\n3 passed, 1 failed, 1 trapped, 1 exited; ",
+            "\n└─ 0 passed, 0 failed\n\nlib.crs:12:6\nlib.crs:15:6\nlib.crs:18:6\n\n3 passed, 1 failed, 1 trapped, 1 exited; ",
             "s\n\n2 of 2 units; ",
         ],
     );

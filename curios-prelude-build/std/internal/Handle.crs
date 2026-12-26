@@ -5,9 +5,9 @@ pub use /sys/Handle/{stdin, stdout, stderr}
 pub mod Interest
 pub use Interest/{let Interest}
 
-use /std/{Bool, Bytes, Nat, List, Option, Result, Io, Try}
+use /std/{Bool, Bytes, Nat, List, Option, Result, Io}
 use /std/List/{Sized}
-use /std/Io/{Error}
+use /std/Io/{Error, Try}
 use /std/File/{Mode}
 use /std/internal/{Status, Waiting, suspend_on, until}
 use /std/Bool/{Holds}

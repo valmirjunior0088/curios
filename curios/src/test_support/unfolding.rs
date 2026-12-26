@@ -76,7 +76,7 @@ pub fn grammar(rules: usize, inner: Inner) -> String {
 /// The entry every grammar shares: a runtime-tainted input, so nothing folds the parse away.
 pub const ENTRY: &str = r#"let entry() -> /std/Io({}) =>
 let standard_input = /std/Io/Reader/new(/std/Proc/stdin)!;
-let input = /std/Result/unwrap_or(/std/Try/run(/std/Io/Reader/line(standard_input))!, /std/Option/none());
+let input = /std/Result/unwrap_or(/std/Io/Try/run(/std/Io/Reader/line(standard_input))!, /std/Option/none());
 match input
 | some(bytes) =>
     match Parse/run(top, bytes)

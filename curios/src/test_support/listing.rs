@@ -1,7 +1,8 @@
 //! The bordered listing a terminal session draws, which the terminal suites drive and the bench's measurements of coordination and the host boundary run.
 
 pub const LISTING_PROGRAM: &str = r#"
-    use /std/{Nat, Str, Bool, List, Option, Try, Io, Show, Tui}
+    use /std/{Nat, Str, Bool, List, Option, Io, Show, Tui}
+    use /std/Io/{Try}
     use /std/Tui/{Style, Pane, Key, Event, Directive, Listing}
     let app: Tui(Listing(Str), Nat) =
         Tui {

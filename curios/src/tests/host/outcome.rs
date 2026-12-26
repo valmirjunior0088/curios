@@ -17,7 +17,8 @@ const DENIED: u8 = 3;
 
 /// What every fixture begins with: the imports, and `verdict`, which turns an outcome into the code the program exits with.
 const PRELUDE: &str = "
-use /std/{Byte, Io, Result, Try, File, Path, fs, Tty, Serial, Proc, tcp}
+use /std/{Byte, Io, Result, File, Path, fs, Tty, Serial, Proc, tcp}
+use /std/Io/{Try}
 use /std/ops/{Monad}
 let code(e: Io/Error) -> Byte => match e | permission_denied() => 3 | not_found() => 2 | _ => 1 end;
 let verdict(@A: Type, r: Result(Io/Error, A)) -> Byte => match r | success(_) => 0 | failure(e) => code(e) end;
@@ -522,7 +523,8 @@ fn a_bytes_payload_arrives_whole() {
     let (host, io) = MockHost::builder().cwd("/work").build();
     let compiled = compile(
         r#"
-        use /std/{Io, Path, Try, Proc}
+        use /std/{Io, Path, Proc}
+        use /std/Io/{Try}
         let main() -> Io({}) =>
         let r = Try/run(Proc/cwd())!;
         match r | success(p) => Io/bind(Try/run(Io/write(Proc/stdout, Path/to_bytes(p))), (_) => Io/pure(())) | failure(_) => Io/pure(()) end;
@@ -628,7 +630,8 @@ fn furnished() -> (MockHost, MockIo) {
 /// What `program`, a `Try` with no value, came to over [`furnished`].
 fn told(program: &str) -> String {
     let source = fill!(
-        r#"use /std/{File, Io, Path, Proc, Serial, Show, Try, Tty, print, tcp}
+        r#"use /std/{File, Io, Path, Proc, Serial, Show, Tty, print, tcp}
+use /std/Io/{Try}
         let program() -> Try(Io/Error, {}) =>
             ${program};
         Io/bind(Try/run(program()), (ended) =>

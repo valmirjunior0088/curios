@@ -6,7 +6,8 @@
 -- free to walk the chain either way; the reverse-accumulate spelling is used
 -- everywhere because it is the one that is tail-recursive in every language.
 -- K is read from the command line; the seed is derived from it so nothing is a closed term.
-use /std/{Str, Nat, List, Option, Result, Try, Proc, Fmt}
+use /std/{Str, Nat, List, Option, Result, Proc, Fmt}
+use /std/Io/{Try}
 
 induct Chain: Type
 | nil()

@@ -2,13 +2,14 @@
 
 use {crate::test_support::*, curios_common::fill};
 
-// === `/std/Try` and its edges, and a transformer's own over another base. ====
+// === `/std/Io/Try` and its edges, and a transformer's own over another base. ====
 
 /// A `Try` region sequences an `Io` action through the `Io` edge, and a bare `Result` through the `Result` edge; `raise` stops the region and `rescue` handles it, and `run` hands the outcome back as data at the boundary.
 #[test]
 fn a_try_region_over_io_sequences_io_actions_and_results() {
     let source = r#"
-        use /std/{Nat, Str, Result, Try, Io, print}
+        use /std/{Nat, Str, Result, Io, print}
+        use /std/Io/{Try}
         pub let step(n: Nat) -> Try(Str, Nat) =>
             let _ = print("s")!;
             let m = Result/success(n + 1)!;
@@ -37,7 +38,8 @@ fn a_try_region_over_io_sequences_io_actions_and_results() {
 #[test]
 fn a_try_region_over_io_takes_every_declared_edge() {
     let source = r#"
-        use /std/{Nat, Str, Result, Try, Io, print}
+        use /std/{Nat, Str, Result, Io, print}
+        use /std/Io/{Try}
         pub let sync(n: Nat) -> Try(Str, Nat) =>
             let _ = print("i")!;
             Try/pure(n * 2);
@@ -402,7 +404,8 @@ fn an_io_tail_is_embedded_by_the_lift_written_at_it() {
 #[test]
 fn a_format_print_lifts_into_a_try_region() {
     let source = r#"
-        use /std/{Str, Try, Io, Fmt}
+        use /std/{Str, Io, Fmt}
+        use /std/Io/{Try}
         let first() -> Try(Str, {}) =>
             let _ = Fmt/print("a %\n")(1)!;
             let _ = Fmt/print("b %\n")(2)!;
@@ -604,7 +607,8 @@ fn a_missing_composite_reports_the_declared_chain() {
 fn an_edge_that_does_not_fit_is_told_by_its_declared_type() {
     let error = typecheck(
         r#"
-        use /std/{Nat, Str, Result, Try, Io}
+        use /std/{Nat, Str, Result, Io}
+        use /std/Io/{Try}
         let parsed() -> Result(Str, Nat) =>
             Result/failure("no");
         let read() -> Try(Io/Error, Nat) =>
@@ -617,7 +621,7 @@ fn an_edge_that_does_not_fit_is_told_by_its_declared_type() {
     .expect_err("a `Str` is no `Io/Error`");
 
     for said in [
-        "one embedding is declared between the two, in the module `/std/Try`:",
+        "one embedding is declared between the two, in the module `/std/Io/Try`:",
         "(@E: Type) -> ",
         "it does not fit the two as they are applied here",
     ] {
@@ -631,7 +635,8 @@ fn an_edge_that_does_not_fit_is_told_by_its_declared_type() {
 fn an_edge_that_waits_for_what_nothing_settles_is_told_so() {
     let error = typecheck(
         r#"
-        use /std/{Nat, Try, Io, Test}
+        use /std/{Nat, Io, Test}
+        use /std/Io/{Try}
         let counted() -> Test({}) =>
             let n = Try/scope((_) => Try/pure(1))!;
             Test/equal(n, 1);
@@ -654,7 +659,8 @@ fn an_edge_that_waits_for_what_nothing_settles_is_told_so() {
 fn a_try_sequenced_in_a_region_with_no_edge_for_it_is_told_what_is_written_instead() {
     let error = typecheck(
         r#"
-        use /std/{Result, Io, Try, File, Path, print}
+        use /std/{Result, Io, File, Path, print}
+        use /std/Io/{Try}
         let entry() -> /std/Io({}) =>
             let text = File/read_all(Path/of_str("notes.txt"))!;
             print("read");

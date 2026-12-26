@@ -135,7 +135,7 @@ const KEEP = `
 use /std/{Io, Proc}
 foreign keep(Bytes) -> Bytes;
 foreign poke() -> {};
-let main() -> /std/Try(Io/Error, {}) =>
+let main() -> /std/Io/Try(Io/Error, {}) =>
     let b = 0x[0x61, 0x62, 0x63];
     let r = keep(b)!;
     let _ = poke()!;
@@ -150,7 +150,8 @@ abort(3)
 `;
 
 const WRITE = `
-use /std/{Io, Show, Try, print}
+use /std/{Io, Show, print}
+use /std/Io/{Try}
 foreign token() -> Handle;
 let main() -> /std/Io({}) =>
     let h = token()!;
@@ -163,7 +164,8 @@ main()
 `;
 
 const DIRECTION = `
-use /std/{Io, Show, Str, Try, Result, print}
+use /std/{Io, Show, Str, Result, print}
+use /std/Io/{Try}
 foreign input() -> Handle;
 foreign output() -> Handle;
 foreign token() -> Handle;
@@ -726,7 +728,8 @@ test("a stream used against its direction fails with EBADF, and a handle this ho
 
 test("an open a page denies answers its failure and no handle", async () => {
   const { stdout, trap } = await execute(`
-use /std/{File, Path, Show, Try, print}
+use /std/{File, Path, Show, print}
+use /std/Io/{Try}
 let main() -> /std/Io({}) =>
     let r = Try/run(Try/scope((s) => let _ = File/open(s, Path/of_str("a"), File/Mode/read())!; Try/pure({})))!;
     match r | success(_) => print("opened") | failure(e) => print(Show/show(e)) end;
@@ -739,7 +742,8 @@ main()
 
 test("the working directory a page has none of is denied as the bytes it would be", async () => {
   const { stdout, trap } = await execute(`
-use /std/{Proc, Show, Try, print}
+use /std/{Proc, Show, print}
+use /std/Io/{Try}
 let main() -> /std/Io({}) =>
     let r = Try/run(Proc/cwd())!;
     match r | success(_) => print("here") | failure(e) => print(Show/show(e)) end;
@@ -752,7 +756,8 @@ main()
 
 test("listing a directory is denied rather than refused", async () => {
   const { stdout } = await execute(`
-use /std/{Try, Show, Path, print}
+use /std/{Show, Path, print}
+use /std/Io/{Try}
 let main() -> /std/Io({}) =>
     let r = Try/run(/std/fs/list(Path/of_str(".")))!;
     match r | success(_) => print("listed") | failure(e) => print(Show/show(e)) end;
@@ -856,7 +861,8 @@ main()
 
 test("a program that finishes its standard output writes nothing more there, and a print after it ends the program saying why", async () => {
   const { stdout, stderr, exitCode } = await execute(`
-use /std/{Try, Io, Proc, print}
+use /std/{Io, Proc, print}
+use /std/Io/{Try}
 let main() -> /std/Io({}) =>
     let _ = print("before")!;
     let _ = Try/run(Io/finish(Proc/stdout))!;
@@ -1131,7 +1137,8 @@ test("a deadlock is reported on no standard error the program closed, and ends w
     ["stdout", /^deadlock: /],
   ]) {
     const { exitCode, stderr } = await execute(`
-use /std/{Io, Proc, Try}
+use /std/{Io, Proc}
+use /std/Io/{Try}
 let main() -> Io({}) =>
     let _ = Try/run(Io/finish(Proc/${ended}))!;
     Io/select(@{}, []);

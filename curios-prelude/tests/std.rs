@@ -66,8 +66,8 @@ claims! {
     list_sized => ["List", "Sized"],
     io => ["Io"],
     io_latch => ["Io", "Latch"],
+    io_try => ["Io", "Try"],
     program => ["Program"],
-    try_ => ["Try"],
     cli => ["Cli"],
     http => ["http"],
     http_client => ["http", "Client"],
@@ -319,10 +319,10 @@ fn every_conformance_case_normalizes_through_the_library_as_the_database_states(
         .collect::<Vec<_>>();
     assert!(cases.len() > 10_000, "only {} cases", cases.len());
     let program = r#"
-        use /std/{Str, List, Bool, Spell, Io, Proc, Try, print}
+        use /std/{Str, List, Bool, Spell, Io, Proc, print}
         use /std/ops/{Monad}
         use /std/Str/{Form}
-        use /std/Io/{Reader, Error}
+        use /std/Io/{Reader, Error, Try}
 
         let all_become(columns: List(Str), form: Form, expected: Str) -> Bool =>
             Bool/not(List/any(columns, (column) => Bool/not(Str/normalize(column, form) == expected)));
@@ -424,8 +424,8 @@ fn every_conformance_case_segments_through_the_library_as_the_database_states() 
 fn answering(head: &str, answer: &str) -> String {
     fill!(
         r#"
-        use /std/{Nat, Str, Char, Option, Io, Try, Proc, print}
-        use /std/Io/{Reader}
+        use /std/{Nat, Str, Char, Option, Io, Proc, print}
+        use /std/Io/{Reader, Try}
         ${head}
 
         ${answer}

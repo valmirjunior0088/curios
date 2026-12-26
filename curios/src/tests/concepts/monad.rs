@@ -161,7 +161,7 @@ fn a_large_payload_binds_without_the_witness() {
     assert_eq!(run(&source), b"sf");
 }
 
-// A monad the level matrix is put to: the `/std` names its programs import, its type at a `Nat` payload and at a `Type` one, its unit and its own sequencing function, and what the programs declare first where the monad is one of theirs.
+// A monad the level matrix is put to: the `/std` names its programs import, its type at a `Nat` payload and at a `Type` one, its unit and its own sequencing function, and what the programs write first: its declaration where the monad is one of theirs, its import where `/std` holds it below the root.
 struct Region {
     declares: &'static str,
     uses: &'static str,
@@ -208,8 +208,8 @@ const IO: Region = Region {
 };
 
 const TRY: Region = Region {
-    declares: "",
-    uses: "Str, Nat, Bool, Io, Try",
+    declares: "use /std/Io/{Try}",
+    uses: "Str, Nat, Bool, Io",
     small: "Try(Str, Nat)",
     large: "Try(Str, Type)",
     pure: "Try/pure",

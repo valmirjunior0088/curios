@@ -162,7 +162,8 @@ fn every_program_of_the_corpus_is_rostered() {
 fn a_function_handing_itself_to_a_helper_called_once_is_not_moved_into_itself() {
     rounds_close_well_formed(
         r#"
-        use /std/{Str, Nat, List, Try, Io, Proc, Fmt}
+        use /std/{Str, Nat, List, Io, Proc, Fmt}
+        use /std/Io/{Try}
         let hand(m: Nat, f: (Nat) -> Nat) -> Nat => f(m);
         let spin(m: Nat) -> Nat => hand(m, spin);
         let one(_n: Nat) -> Nat => 1;
@@ -181,7 +182,8 @@ fn a_function_handing_itself_to_a_helper_called_once_is_not_moved_into_itself() 
 fn chains_of_appends_begun_one_inside_another_are_each_fused() {
     rounds_close_well_formed(
         r#"
-        use /std/{Option, Str, Nat, Byte, Bytes, List, Try, Io, Proc, Fmt}
+        use /std/{Option, Str, Nat, Byte, Bytes, List, Io, Proc, Fmt}
+        use /std/Io/{Try}
         let probe(r: Bytes, x: Byte, y: Byte) -> Nat =>
             let p = 0x[..r, x];
             let q = 0x[..r, y];
@@ -207,7 +209,8 @@ fn chains_of_appends_begun_one_inside_another_are_each_fused() {
 fn functions_calling_each_other_over_one_of_theirs_are_not_copied_into_themselves() {
     rounds_close_well_formed(
         r#"
-        use /std/{Str, Nat, List, Try, Io, Proc, Fmt}
+        use /std/{Str, Nat, List, Io, Proc, Fmt}
+        use /std/Io/{Try}
         let walk(n: Nat, seen: Nat) -> Nat =>
             let add(x: Nat) -> Nat => x * 2 + seen;
             match n | 0 => seen | p + 1 => beside(add, p, seen) end;

@@ -254,7 +254,8 @@ fn a_definition_reached_on_the_way_is_noted_in_its_own_text() {
 fn a_loop_of_the_standard_library_is_named_in_its_text() {
     let report = error(
         r#"
-        use /std/{File, Io, Try}
+        use /std/{File, Io}
+        use /std/Io/{Try}
         use /std/Bool/{True}
         pub let lemma(_: Try(Io/Error, {})) -> True => True/qed();
         pub let p(from: File, to: File) -> True => lemma(Io/copy(from, to));

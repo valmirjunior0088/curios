@@ -558,7 +558,8 @@ fn a_branch_ticks_while_another_reads_standard_input() {
     .expect("write the manifest");
     fs::write(
         package.join("exe.crs"),
-        r#"use /std/{Io, Nat, Str, Bytes, Try, Proc}
+        r#"use /std/{Io, Nat, Str, Bytes, Proc}
+use /std/Io/{Try}
 use /std/time/{Duration}
 let ticks(n: Nat) -> Io({}) =>
     match n

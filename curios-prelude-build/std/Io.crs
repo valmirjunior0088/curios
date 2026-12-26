@@ -7,6 +7,12 @@ pub use /sys/Io/{pure, bind}
 pub mod Error
 pub use Error/{let Error}
 
+--- An action that may fail: an `Io(Result(E, A))` sequenced so that a failure stops the region.
+---
+--- Inside a `Try` region, `!` sequences a `Try` of the same failure, a `Result` or an `Io` action. Every host operation that can fail returns a `Try`. `both` and `all` run fallible actions side by side, the first failure failing them all.
+pub mod Try
+pub use Try/{let Try}
+
 --- A value filled once, which whatever waits on it waits for until it is.
 pub mod Future
 pub use Future/{let Future}
@@ -22,7 +28,7 @@ pub use Reader/{let Reader}
 --- What a body does with the scope `scope` runs it in: spawning children into it and joining them, deferring releases to it, and how it ended as each release is told.
 pub mod Scope
 
-use /std/{Bytes, Nat, Int, Bool, List, Option, Box, Program, Try, prove}
+use /std/{Bytes, Nat, Int, Bool, List, Option, Box, Program, prove}
 use /std/ops/{Monad}
 use /std/List/{Sized}
 use /std/Io/Scope/{Ended}

@@ -170,8 +170,8 @@ fn a_packed_literal_decomposes_against_its_folded_spine() {
 fn a_dependent_result_action_auto_lifts_through_bang() {
     // `Future/new : (@A: Type) -> Io(Future(A))` names its binder in the result, so the auto-lift oracle can key it only by opening the declared telescope before reading the head. The `!` must insert the `Lift(Io, Try(Io/Error))` embedding without an explicit `lift(...)`.
     let source = r#"
-        use /std/{Nat, Option, Io, Try}
-        use /std/Io/{Future}
+        use /std/{Nat, Option, Io}
+        use /std/Io/{Future, Try}
 
         let program() -> Try(Io/Error, Nat) =>
             let f = Future/new()!;

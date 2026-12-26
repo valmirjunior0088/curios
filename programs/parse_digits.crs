@@ -3,7 +3,8 @@
 -- unlike `trees/trees.crs`, whose allocations are the data structure itself and are therefore semantically necessary. What separates the two is what a transient sum costs.
 -- The parsed string is derived from the command line rather than written as a literal, so closed-term evaluation cannot fold the parse away.
 -- N is read from the command line so the loop survives constant folding; output stays bounded well inside i31.
-use /std/{Str, Char, Nat, List, Option, Result, Try, Proc, Fmt}
+use /std/{Str, Char, Nat, List, Option, Result, Proc, Fmt}
+use /std/Io/{Try}
 
 let read(s: Str) -> Option(Nat) =>
     match Str/is_empty(s)

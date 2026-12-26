@@ -129,7 +129,6 @@ const PURITY: &[(&str, Purity)] = &[
     ("Io", Purity::Performs),
     ("Channel", Purity::Performs),
     ("Box", Purity::Performs),
-    ("Try", Purity::Performs),
     ("Program", Purity::Performs),
     ("Test", Purity::Performs),
     ("Fmt", Purity::Performs),

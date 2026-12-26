@@ -86,8 +86,8 @@ pub const SYNTAX: SyntaxRegistry = SyntaxRegistry {
         execute: field(&["std", "Program"], "execute"),
     },
     report: ReportSyntax {
-        try_type: name(&["std", "Try"]),
-        try_run: name(&["std", "Try", "run"]),
+        try_type: name(&["std", "Io", "Try"]),
+        try_run: name(&["std", "Io", "Try", "run"]),
         str_concat: name(&["std", "Str", "concat"]),
         fmt_render: name(&["std", "Fmt", "render"]),
         result_type: name(&["std", "Result"]),

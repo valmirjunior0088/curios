@@ -33,7 +33,7 @@ fn written(source: &str, row: HostOp, failure: Failure) -> Vec<u8> {
 
 const OPEN: &str = r#"
     let entry() -> /std/Io({}) =>
-        let r = /std/Try/run(/std/Try/scope((s) => let _ = /std/File/open(s, /std/Path/of_str("a.txt"), /std/File/Mode/read())!; /std/Try/pure(())))!;
+        let r = /std/Io/Try/run(/std/Io/Try/scope((s) => let _ = /std/File/open(s, /std/Path/of_str("a.txt"), /std/File/Mode/read())!; /std/Io/Try/pure(())))!;
         match r
         | success(_) => /std/print("opened")
         | failure(e) => /std/print(/std/Show/show(e))
@@ -98,7 +98,8 @@ fn a_failure_reads_alike_from_the_runtime_and_from_the_library() {
 fn a_write_the_host_answers_would_block_is_handed_on_by_a_flush() {
     let code = failing(
         r#"
-        use /std/{Io, Try, Proc}
+        use /std/{Io, Proc}
+        use /std/Io/{Try}
         let entry() -> /std/Io({}) =>
             let r = Try/run(Io/write(Proc/stdout, 0x[0x41]))!;
             match r | success(_) => Proc/exit(@{}, 0) | failure(_) => Proc/exit(@{}, 7) end;

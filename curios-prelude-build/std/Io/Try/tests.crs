@@ -1,6 +1,6 @@
--- `/std/Try`: actions that may fail run side by side, the first failure answering for all of them.
-use /std/{Bool, Io, List, Nat, Option, Result, Str, Test, Try}
-use /std/Io/{Latch}
+-- `/std/Io/Try`: actions that may fail run side by side, the first failure answering for all of them.
+use /std/{Bool, Io, List, Nat, Option, Result, Str, Test}
+use /std/Io/{Latch, Try}
 use /std/time/{Duration}
 
 -- The failure of `outcome`, where it failed.

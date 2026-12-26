@@ -3,7 +3,8 @@
 use {crate::test_support::*, curios_native::test_support::*};
 
 const NUMERALS: &str = r#"
-use /std/{Str, Nat, List, Option, Result, Try, Io, Proc, Fmt, Flt, Json, Toml, Map}
+use /std/{Str, Nat, List, Option, Result, Io, Proc, Fmt, Flt, Json, Toml, Map}
+use /std/Io/{Try}
 
 let flt(text: Str) -> Str =>
     match Flt/try_of_str(text)

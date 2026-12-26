@@ -47,7 +47,8 @@ fn a_try_that_fails_in_a_test_fails_it_with_its_error() {
     assert_eq!(
         run_tests_program(
             r#"
-        use /std/{Nat, Str, Io, Try, Test, print}
+        use /std/{Nat, Str, Io, Test, print}
+        use /std/Io/{Try}
         use /std/ops/{Monad}
         let io_error() -> Try(Str, Nat) => Try/raise("io error");
         test first =>
@@ -98,7 +99,8 @@ fn a_test_can_inspect_expected_errors_as_data() {
     assert_eq!(
         run_tests_program(
             r#"
-        use /std/{Nat, Str, Io, Try, Test}
+        use /std/{Nat, Str, Io, Test}
+        use /std/Io/{Try}
         let refused() -> Try(Str, Nat) => Try/raise("expected refusal");
         let check() -> Test({}) =>
             let outcome = Try/run(refused())!;

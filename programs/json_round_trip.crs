@@ -1,6 +1,7 @@
 -- Decode a JSON document of N entries built from N, encode it back, and print the encoding's length.
 -- Each entry holds a string, an integer, a float, a list of booleans and a list of strings. The document is built from the command line's N, so no closed term folds it away; at 820 it is about 100 KB.
-use /std/{Str, Nat, List, Option, Result, Try, Proc, Fmt, Json}
+use /std/{Str, Nat, List, Option, Result, Proc, Fmt, Json}
+use /std/Io/{Try}
 
 let entry(i: Nat) -> Str =>
     Str/join(

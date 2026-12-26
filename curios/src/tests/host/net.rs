@@ -13,7 +13,8 @@ use {
 
 /// One exchange with `example.com:80` — a request written whole and the reply read to its end through a reader — its reply written out or its failure printed by name.
 const EXCHANGE: &str = r#"
-    use /std/{Str, Bytes, Show, Try, Io, Proc}
+    use /std/{Str, Bytes, Show, Io, Proc}
+    use /std/Io/{Try}
     use /std/tcp/{Socket}
     use /std/ops/{Monad}
     let exchange(c: Socket) -> Try(Io/Error, Bytes) =>
@@ -156,7 +157,8 @@ fn a_peer_that_resets_reads_as_connection_reset() {
 fn read_one_chunk(open: &str) -> String {
     fill!(
         r#"
-        use /std/{Str, Bytes, Show, Try, Io, Proc}
+        use /std/{Str, Bytes, Show, Io, Proc}
+        use /std/Io/{Try}
         use /std/tcp/{Socket}
         let program() -> Io({}) =>
             let r = Try/run(Try/scope((scope) =>
@@ -203,7 +205,8 @@ fn connect_tls_upgrades_and_reads() {
 fn echo_server(listener: &str, prefix: &str) -> String {
     fill!(
         r#"
-        use /std/{Str, Bytes, Show, Try, Io}
+        use /std/{Str, Bytes, Show, Io}
+        use /std/Io/{Try}
         use /std/tcp/{Listener, Socket}
         use /std/ops/{Monad}
         let handler(c: Socket) -> Io({}) =>
@@ -276,7 +279,8 @@ fn serve_finishes_a_connection_before_it_closes_it() {
 #[test]
 fn a_handler_writes_to_a_file_open_around_its_server() {
     let source = r#"
-        use /std/{File, Path, Str, Try, Io}
+        use /std/{File, Path, Str, Io}
+        use /std/Io/{Try}
         use /std/tcp/{Listener}
         use /std/ops/{Monad}
         let program() -> Try(Io/Error, {}) =>
@@ -329,7 +333,8 @@ fn serve_tls_handles_a_scripted_inbound_connection() {
 #[test]
 fn listen_and_accept_serve_one_connection_by_hand() {
     let source = r#"
-        use /std/{Str, Bytes, Result, Show, Try, Io}
+        use /std/{Str, Bytes, Result, Show, Io}
+        use /std/Io/{Try}
         use /std/tcp/{Listener, Socket}
         use /std/ops/{Monad}
         let session() -> Try(Io/Error, {}) =>
@@ -359,7 +364,8 @@ fn listen_and_accept_serve_one_connection_by_hand() {
 
 /// `http/perform` against `example.com:80`, the status, content type and body printed, or the failure's arm.
 const HTTP_GET: &str = r#"
-    use /std/{Str, Nat, Option, Result, Try, http, Io}
+    use /std/{Str, Nat, Option, Result, http, Io}
+    use /std/Io/{Try}
     let program() -> Io({}) =>
         let r = Try/run(http/perform(http/Request/get(http/Url/of_str("http://example.com/"))))!;
         match r

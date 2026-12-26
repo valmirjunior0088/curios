@@ -43,7 +43,8 @@ fn try_runs_a_fallible_action_and_fails_with_the_error_shown() {
     assert_eq!(
         run_tests_program(
             r#"
-        use /std/{Nat, Str, Io, Try, Path, fs, Test}
+        use /std/{Nat, Str, Io, Path, fs, Test}
+        use /std/Io/{Try}
         let exists() -> Try(Io/Error, Test({})) =>
             let here = fs/exists(Path/of_str("data"))!;
             Try/pure(Test/assert("the file is absent", here == false));

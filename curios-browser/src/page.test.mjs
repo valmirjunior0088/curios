@@ -203,7 +203,7 @@ test("the program's name is the page's, and its arguments each arg= of the query
     "app/exe.crs": `let main() -> /std/Io({}) =>
     let name = /std/Proc/program()!;
     let args = /std/Proc/args()!;
-    let _ = /std/Try/run(/std/Io/write(/std/Proc/stdout, /std/Bytes/join([name, ..args], 0x[124])))!;
+    let _ = /std/Io/Try/run(/std/Io/write(/std/Proc/stdout, /std/Bytes/join([name, ..args], 0x[124])))!;
     /std/Io/pure(());
 main()
 `,
@@ -224,7 +224,8 @@ test("a page's program builds a `Bytes` literal past ten thousand elements, whic
   // What the literal holds and what its sum starts from are the argument's to say, so no compiler builds or reads it in the program's stead.
   const root = tree(t, {
     "app/curios.toml": `compiler = "${version}"\nname = "app"\n`,
-    "app/exe.crs": `use /std/{Byte, Bytes, Io, List, Nat, Option, Proc, Result, Str, Try}
+    "app/exe.crs": `use /std/{Byte, Bytes, Io, List, Nat, Option, Proc, Result, Str}
+use /std/Io/{Try}
 let sum(n: Nat) -> Nat =>
     let one = Byte/low(n);
     let other = Byte/low(n * 3);

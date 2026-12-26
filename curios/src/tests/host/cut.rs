@@ -19,7 +19,8 @@ const PASSES: usize = 16;
 fn raced(imports: &str, action: &str) -> String {
     fill!(
         r#"
-        use /std/{Nat, List, Try, Io, Proc, print}
+        use /std/{Nat, List, Io, Proc, print}
+        use /std/Io/{Try}
         ${imports}
         let action() -> Try(Io/Error, {}) =>
             ${action};
@@ -140,7 +141,8 @@ fn a_connection_that_waits_at_each_step_is_closed() {
 
 /// A connection made in a scope that answers at once, beside a branch that yields a pass for each of its arguments and then answers, which drops the scope wherever it waits by then.
 const CONNECTION_CUT: &str = r#"
-    use /std/{Nat, List, Try, Io, Proc}
+    use /std/{Nat, List, Io, Proc}
+    use /std/Io/{Try}
     use /std/tcp/{Socket}
     let connected() -> Io({}) =>
         Io/bind(
@@ -317,7 +319,8 @@ fn a_child_is_ended_and_its_pipes_are_closed() {
 
 /// A wait for a child whose output is piped, beside a branch that yields a pass for each of its arguments and then answers, which drops the wait wherever it waits by then; and then the output read to its end, with what the wait had taken of it by that pass.
 const WAIT_CUT: &str = r#"
-    use /std/{Nat, List, Try, Io, Proc, print}
+    use /std/{Nat, List, Io, Proc, print}
+    use /std/Io/{Try}
     use /std/ops/{Monad}
     let cutter(k: Nat) -> Io({}) =>
         match k

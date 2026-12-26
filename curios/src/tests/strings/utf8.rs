@@ -6,7 +6,8 @@ use {crate::test_support::*, curios_common::fill};
 fn slice_proof_aligns_with_byte_walk() {
     // A relevant byte walk (`to_lead_bytes`) and a proof walk mirroring it (`to_lead_proof : Valid(to_lead_bytes(s, b))`), over a local inductive validity family. The proof peels the derivation while the byte function reduces in lockstep, which rests on the `Bytes` eliminator decoding a *symbolic* cons: the `cont`/`bad` arms reduce `to_lead_bytes(cont, 0x[c, ..t])` to `to_lead_bytes(step(c, cont), t)`, matching the recursive proof's index.
     let source = r#"
-        use /std/{Byte, Bytes, Nat, Bool, Io, Try, Proc}
+        use /std/{Byte, Bytes, Nat, Bool, Io, Proc}
+        use /std/Io/{Try}
 
         let in_range(c : Nat, lo : Nat, hi : Nat) -> Bool =>
             match Nat/ge(c, lo)
@@ -106,7 +107,8 @@ fn char_to_utf8_matches_rust_across_widths_and_boundaries() {
         0x0, 0x7f, 0x80, 0x3bb, 0x7ff, 0x800, 0xd7ff, 0xe000, 0xffff, 0x10000, 0x1f600, 0x10ffff,
     ];
     let source = r#"
-        use /std/{Char, Nat, Bytes, Option, List, Io, Try, Proc}
+        use /std/{Char, Nat, Bytes, Option, List, Io, Proc}
+        use /std/Io/{Try}
         let encode(n : Nat) -> Bytes =>
             Char/to_utf8(Option/unwrap_or(Char/try_of_nat(n), '?'));
         let entry() -> /std/Io({}) =>
@@ -279,7 +281,8 @@ fn concat_closed_holds_for_the_real_automaton() {
 fn utf8_of_bytes_checker_decides_and_builds_derivations() {
     // A decision procedure that both decides validity at run time and builds a `Utf8` derivation in the `some` case. The checker threads a changing `Scan` state through a recursion on `b`, so `check(b)` is a function `(s) -> Option(Utf8(s, b))` that hands the state each step computes to the check of the tail, and `of_bytes_valid(b)` is `check(b)(lead)`. `decide` shows the automaton runs: "hi" (ASCII) is accepted and a lone `0x[0x80]` continuation byte is rejected, printing "yesno".
     let source = r#"
-        use /std/{Str, Nat, Bytes, Bool, Option, Io, Try, Proc, Byte}
+        use /std/{Str, Nat, Bytes, Bool, Option, Io, Proc, Byte}
+        use /std/Io/{Try}
 
         let in_range(c : Nat, lo : Nat, hi : Nat) -> Bool =>
             match Nat/ge(c, lo)
@@ -375,7 +378,8 @@ fn utf8_of_bytes_checker_decides_and_builds_derivations() {
 fn decimal_is_ascii_carries_its_proof() {
     // A producer yields a `Valid` value with no bridge lemma and no `Nat` comparison arithmetic: `digit` emits each decimal digit as a concrete byte literal per branch, so `step(byte, lead)` *reduces* to `lead` and the per-digit proof is `refl`. `single` wraps one ASCII byte into a `Valid` by `subst` over that proof, and `decimal` recurses, combining the high digits with the low one through `concat_closed`. `decimal` returns the dependent pair `{ b : Bytes, v : Valid(b) }`, which is what `decimal_is_ascii` states. At run time `decimal(255).b` prints "255", so the bytes are real digits.
     let source = r#"
-        use /std/{Str, Nat, Bytes, Bool, Eq, Io, Try, Proc, Byte}
+        use /std/{Str, Nat, Bytes, Bool, Eq, Io, Proc, Byte}
+        use /std/Io/{Try}
 
         let in_range(c : Nat, lo : Nat, hi : Nat) -> Bool =>
             match Nat/ge(c, lo)

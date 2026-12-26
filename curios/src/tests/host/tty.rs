@@ -9,7 +9,8 @@ use {
 #[test]
 fn size_reads_the_scripted_dimensions_and_reports_no_terminal_otherwise() {
     let source = r#"
-        use /std/{Str, Nat, Show, Try, Io, Tty}
+        use /std/{Str, Nat, Show, Io, Tty}
+        use /std/Io/{Try}
         use /std/ops/{Monad}
         let entry() -> /std/Io({}) =>
             match Try/run(Try/scope((s) => let opened = Tty/open(s)!; Tty/size(opened)))!
@@ -37,7 +38,8 @@ fn size_reads_the_scripted_dimensions_and_reports_no_terminal_otherwise() {
 #[test]
 fn a_size_past_the_i31_crosses_back_whole() {
     let source = r#"
-        use /std/{Show, Try, Io, Tty}
+        use /std/{Show, Io, Tty}
+        use /std/Io/{Try}
         use /std/ops/{Monad}
         let entry() -> /std/Io({}) =>
             match Try/run(Try/scope((s) => let opened = Tty/open(s)!; Tty/size(opened)))!
@@ -58,7 +60,8 @@ fn a_size_past_the_i31_crosses_back_whole() {
 #[test]
 fn raw_mode_lasts_the_scope_and_is_restored_as_it_ends() {
     let source = r#"
-        use /std/{Nat, Show, Try, Io, Tty}
+        use /std/{Nat, Show, Io, Tty}
+        use /std/Io/{Try}
         let taken(s: Io/Scope) -> Try(Io/Error, Nat) =>
             let t = Tty/open(s)!;
             let _ = Tty/raw(s, t, 0x['<', 'l', '>'])!;
@@ -81,7 +84,8 @@ fn raw_mode_lasts_the_scope_and_is_restored_as_it_ends() {
 #[test]
 fn raw_mode_is_restored_after_a_failing_body_and_refused_without_a_terminal() {
     let source = r#"
-        use /std/{Nat, Show, Try, Io, Tty}
+        use /std/{Nat, Show, Io, Tty}
+        use /std/Io/{Try}
         use /std/ops/{Monad}
         let body: Try(Io/Error, Nat) =
             Try/raise(Io/Error/connection_refused());
@@ -117,7 +121,8 @@ fn raw_mode_is_restored_after_a_failing_body_and_refused_without_a_terminal() {
 #[test]
 fn raw_mode_lasts_across_a_body_that_suspends() {
     let source = r#"
-        use /std/{Nat, Show, Try, Io, Tty}
+        use /std/{Nat, Show, Io, Tty}
+        use /std/Io/{Try}
         let taken(s: Io/Scope) -> Try(Io/Error, Nat) =>
             let t = Tty/open(s)!;
             let _ = Tty/raw(s, t, 0x[])!;
@@ -142,7 +147,8 @@ fn raw_mode_lasts_across_a_body_that_suspends() {
 #[test]
 fn the_terminal_is_read_and_written_as_a_stream() {
     let source = r#"
-        use /std/{Show, Try, Io, Tty}
+        use /std/{Show, Io, Tty}
+        use /std/Io/{Try}
         use /std/ops/{Monad}
         let echoed(s: Io/Scope) -> Try(Io/Error, {}) =>
             let t = Tty/open(s)!;

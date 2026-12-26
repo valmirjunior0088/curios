@@ -66,7 +66,8 @@ fn a_path_naming_nothing_in_scope_has_no_footprint() {
 }
 
 /// A program reading `n` from its arguments, so nothing folds away: `count` a tail recursion adding `sum_squares` of each number below `n`, `sum_squares` folding `square` over a range, and `fib` a recursion of two calls, which no pass makes a loop of.
-const RECURSIONS: &str = "use /std/{Str, Nat, List, Option, Result, Try, Io, Proc, Fmt}
+const RECURSIONS: &str = "use /std/{Str, Nat, List, Option, Result, Io, Proc, Fmt}
+use /std/Io/{Try}
 
 let square(n: Nat) -> Nat => n * n;
 
@@ -143,7 +144,8 @@ fn a_function_inlined_whole_is_absorbed() {
 /// A program that finishes with the right child of a tree and builds a leaf beside it: `probe`, called twice and so kept, then sums `again`, the whole tree or its left child alone.
 fn leaf_beside_a_child(again: &str) -> String {
     fill!(
-        "use /std/{Str, Nat, List, Option, Result, Try, Io, Proc, Fmt}
+        "use /std/{Str, Nat, List, Option, Result, Io, Proc, Fmt}
+use /std/Io/{Try}
 
 induct Tree: Type
 | leaf(Nat, Nat)

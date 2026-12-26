@@ -487,7 +487,8 @@ fn nat_to_byte_inverts_to_nat_and_refuses_the_bound() {
     let (system, io) = MockHost::builder().stdin_lines(["A"]).build();
     run_text(
         r#"
-        use /std/{Byte, Bytes, Nat, Str, Option, Io, Try, Proc}
+        use /std/{Byte, Bytes, Nat, Str, Option, Io, Proc}
+        use /std/Io/{Try}
         let entry() -> /std/Io({}) =>
             let bytes = match Try/run(Io/read(Proc/stdin, 16))!
                 | success(bytes(b, @_)) => b

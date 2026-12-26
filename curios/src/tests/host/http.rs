@@ -88,7 +88,8 @@ fn a_field_the_renderer_writes_itself_is_refused_where_it_is_written() {
 
 /// A server over one connection: it accepts it, answers it as `http/Server/answer` does under the default bounds, and closes it. Its handler answers the method, the path and how many octets of content arrived, answers 500 with the name of the failure where its work fails, as it does where the path is `/fail`, and dates its own reply where it is `/dated`. `Listener/serve` is not what runs it: the scripted host's accept fails once its connections are spent, which ends that loop under a connection still parked.
 const SERVER: &str = r#"
-    use /std/{Str, Bytes, Nat, Show, Try, Io}
+    use /std/{Str, Bytes, Nat, Show, Io}
+    use /std/Io/{Try}
     use /std/ops/{Monad}
     use /std/tcp/{Listener, Socket}
     use /std/http/{Server, Request, Response, Url}
@@ -414,7 +415,8 @@ fn a_reply_is_written_finished_and_read_past_before_the_close(server: &Compiled)
 
 /// A client that asks `example.com` with `GET` and `head.example` with `HEAD`, and says of each what came of it on a line of its own: the status and the content, or the failure with what it carries.
 const CLIENT: &str = r#"
-    use /std/{Str, Bytes, Nat, Option, Result, Show, Try, http, Io}
+    use /std/{Str, Bytes, Nat, Option, Result, Show, http, Io}
+    use /std/Io/{Try}
     use /std/http/{Method, Url, Request}
     let text(b: Bytes) -> Str =>
         Result/unwrap_or(Str/try_of_bytes(b), "not text");

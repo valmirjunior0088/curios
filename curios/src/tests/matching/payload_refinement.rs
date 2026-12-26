@@ -89,7 +89,8 @@ fn an_immediate_arm_payload_survives_arithmetic_in_a_loop() {
     let (system, io) = MockHost::builder().stdin_lines(["A"]).build();
     run_text(
         r#"
-        use /std/{Byte, Bytes, Nat, Option, Str, Io, Try, Proc}
+        use /std/{Byte, Bytes, Nat, Option, Str, Io, Proc}
+        use /std/Io/{Try}
 
         induct L : Type
         | stop(Nat)

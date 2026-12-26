@@ -361,7 +361,8 @@ fn the_real_host_sleeps_a_suspension_on_a_timer_until_its_instant() {
     let path = report.to_str().expect("a UTF-8 temporary path");
     let source = fill!(
         r#"
-        use /std/{Io, Str, Path, File, Try}
+        use /std/{Io, Str, Path, File}
+        use /std/Io/{Try}
         use /std/time/{Instant, Duration}
         let main() -> Try(Io/Error, {}) =>
             let start = Instant/now()!;
@@ -396,7 +397,8 @@ fn the_real_host_runs_a_branch_while_another_waits_on_a_fifo() {
         |path: &std::path::Path| path.to_str().expect("a UTF-8 temporary path").to_string();
     let source = fill!(
         r#"
-        use /std/{Io, Str, Path, File, Try}
+        use /std/{Io, Str, Path, File}
+        use /std/Io/{Try}
         let main() -> Try(Io/Error, {}) =>
             let (read, marked) = Io/both(Try/run(File/read_all(Path/of_str("${fifo}"))), Try/run(File/write_all(Path/of_str("${marker}"), Str/to_bytes("ran"))))!;
             let _ = marked!;
@@ -533,7 +535,8 @@ fn the_real_host_runs_a_branch_while_another_waits_on_a_row_answered_later() {
         |path: &std::path::Path| path.to_str().expect("a UTF-8 temporary path").to_string();
     let program = compiled(&fill!(
         r#"
-        use /std/{Io, Str, Path, File, Try, Nat}
+        use /std/{Io, Str, Path, File, Nat}
+        use /std/Io/{Try}
         foreign fetch(Nat) -> Nat;
         let main() -> Try(Io/Error, {}) =>
             let (n, marked) = Io/both(fetch(3), Try/run(File/write_all(Path/of_str("${marker}"), Str/to_bytes("ran"))))!;

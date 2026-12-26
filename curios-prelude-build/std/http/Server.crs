@@ -1,5 +1,5 @@
-use /std/{Bytes, Str, Nat, Bool, List, Option, Result, Try, Io}
-use /std/Io/{Reader}
+use /std/{Bytes, Str, Nat, Bool, List, Option, Result, Io}
+use /std/Io/{Reader, Try}
 use /std/time/{Duration, Timestamp}
 use /std/tcp/{Port, Socket, Listener}
 use /std/http/{Method, Url, Field, Status, Request, Response, Version, Limits, Refusal, Framing,

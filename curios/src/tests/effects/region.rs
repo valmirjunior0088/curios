@@ -241,7 +241,8 @@ fn a_long_sequencing_chain_compiles_and_runs() {
 #[test]
 fn a_bang_reads_its_monad_where_only_the_value_slot_is_open() {
     let source = r#"
-        use /std/{Try, Io, Nat, Str}
+        use /std/{Io, Nat, Str}
+        use /std/Io/{Try}
         let take(@A: Type, body: (Nat) -> Try(Io/Error, A)) -> Try(Io/Error, A) =>
             body(1);
         let entry() -> /std/Io({}) =>
@@ -273,7 +274,8 @@ fn a_region_that_names_no_monad_is_still_refused() {
 
     let undetermined = error(
         r#"
-        use /std/{Try, Io, Nat}
+        use /std/{Io, Nat}
+        use /std/Io/{Try}
         let entry() -> /std/Io({}) =>
             let go = Try/run((() => let a = Try/pure(@Io/Error, 1)!; Try/pure(a + 1))())!;
             /std/print("ok");

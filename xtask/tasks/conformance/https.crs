@@ -1,5 +1,6 @@
 -- The real host reaching a public host over TLS: a name resolved, a connection made and a handshake completed over the network, none of which the suite's scripted host performs. `https://example.com/` answers 200.
-use /std/{Str, Try, Fmt, http}
+use /std/{Str, Fmt, http}
+use /std/Io/{Try}
 use /std/ops/{Monad}
 
 let execute() -> Try(Str, {}) =>

@@ -1,4 +1,5 @@
-use /std/{Bytes, Bool, Str, Path, Try, Io, fs}
+use /std/{Bytes, Bool, Str, Path, Io, fs}
+use /std/Io/{Try}
 use /std/internal/{Handle, read_to_end, temporary_path}
 use /std/Bool/{Holds}
 

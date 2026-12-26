@@ -557,8 +557,8 @@ An action of another monad than its region's is lifted through the `Monad/Lift` 
 Every operation that touches the host — writing to a handle, reading a clock, calling a `foreign` function, exiting — answers an `Io(T)`: a description of a computation that yields a `T`, not the `T`, which only a program's final term performs ([Declarations and modules](#declarations-and-modules)). A host operation that can fail answers a `Try(E, A)`, which answers an `A` or fails with an `E`, `Try(Io/Error, File)` for `File/open`, and `!` sequences it in a `Try` region. Why: [Effects are descriptions, and the carrier has no eliminator](design/theory/effects-are-descriptions-and-the-carrier-has-no-eliminator.md).
 
 ```crs
-use /std/{File, Path, Bytes, Try, Io}
-use /std/Io/{Reader}
+use /std/{File, Path, Bytes, Io}
+use /std/Io/{Reader, Try}
 
 pub let contents() -> Try(Io/Error, Bytes) =>
     Try/scope((s) =>
@@ -911,7 +911,8 @@ A `/std/Test({})` closes no program: a test is [declared](#test-declarations) an
 Each tail of the final term closes the program: a tail is reached through a local `let`, and through a `match` to each of its arms, so two arms may close one program at two types. A written goal is asked at `Io({})`. A program's function keeps its own result type and is called as the final term, which `/std/Program` performs with no `Program/execute` written:
 
 ```crs
-use /std/{Io, Try, File, Path, print}
+use /std/{Io, File, Path, print}
+use /std/Io/{Try}
 use /std/ops/{Monad}
 
 let main() -> Try(Io/Error, {}) =>

@@ -25,8 +25,8 @@ use {
 
 /// Standard input copied to standard output a chunk at a time, through the `Io` read and write the standard streams serve.
 const STREAM_COPY: &str = r#"
-    use /std/{Io, Try, Proc}
-    use /std/Io/{Chunk}
+    use /std/{Io, Proc}
+    use /std/Io/{Chunk, Try}
 
     let copy() -> Io({}) =>
         let c = Try/run(Io/read(Proc/stdin, 4096))!;
@@ -166,7 +166,8 @@ fn loop_program(looped: &Looped) -> String {
 
     fill!(
         r#"
-        use /std/{Str, Nat, List, Option, Result, Try, Io, Proc}
+        use /std/{Str, Nat, List, Option, Result, Io, Proc}
+        use /std/Io/{Try}
         ${imports}
 
         let turns(n: Nat) -> Io({}) =>

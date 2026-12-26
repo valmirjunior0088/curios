@@ -240,7 +240,8 @@ fn a_declaration_in_scope_is_its_units_elaborated_part_and_has_no_core() {
 }
 
 /// A program reading `n` from its arguments, so nothing folds away: `count` a tail recursion the optimizer makes a loop of in its caller, and `fib` a recursion of two calls, which stays a function of its own.
-const RECURSIONS: &str = "use /std/{Str, Nat, List, Option, Result, Try, Io, Proc, Fmt}
+const RECURSIONS: &str = "use /std/{Str, Nat, List, Option, Result, Io, Proc, Fmt}
+use /std/Io/{Try}
 
 let count(k: Nat, acc: Nat) -> Nat =>
     match k | 0 => acc | p + 1 => count(p, acc + p) end;

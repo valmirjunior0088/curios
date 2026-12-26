@@ -168,7 +168,8 @@ fn single(root: &Path, program: &str) {
 }
 
 const FINISHED: &str = r#"
-use /std/{Str, Try, Io, Proc}
+use /std/{Str, Io, Proc}
+use /std/Io/{Try}
 let entry() -> Io({}) =>
     let _ = Try/run(Io/write(Proc/stdout, Str/to_bytes("before\n")))!;
     let _ = Try/run(Io/finish(Proc/stdout))!;
@@ -207,7 +208,8 @@ fn finishing_standard_output_gives_its_reader_the_end_while_the_program_runs() {
 }
 
 const PRINTED_AFTER: &str = r#"
-use /std/{Try, Io, Proc, print}
+use /std/{Io, Proc, print}
+use /std/Io/{Try}
 let entry() -> Io({}) =>
     let _ = Try/run(Io/finish(Proc/stdout))!;
     print("after");
@@ -235,7 +237,8 @@ fn a_print_after_standard_output_is_finished_ends_the_program_saying_why() {
 }
 
 const CUT_LAST: &str = r#"
-use /std/{Nat, Bytes, Str, Try, Io, Proc}
+use /std/{Nat, Bytes, Str, Io, Proc}
+use /std/Io/{Try}
 use /std/time/{Duration}
 let grown(b: Bytes, n: Nat) -> Bytes => match n | 0 => b | m + 1 => grown(0x[..b, ..b], m) end;
 let entry() -> Io({}) =>
@@ -325,7 +328,8 @@ fn a_cut_write_whose_reader_goes_ends_a_returning_program_with_141() {
 }
 
 const FAILED_WRITE: &str = r#"
-use /std/{Show, Str, Try, Result, Io, Proc}
+use /std/{Show, Str, Result, Io, Proc}
+use /std/Io/{Try}
 let said(r: Result(Io/Error, {})) -> Str => match r | success(()) => "ok" | failure(e) => Show/show(e) end;
 let entry() -> Io({}) =>
     let written = Try/run(Io/write(Proc/stdout, 0x[0x61]))!;
@@ -336,7 +340,8 @@ entry()
 "#;
 
 const CAPTURED: &str = r#"
-use /std/{Io, Try, Proc, Result, Show, Str, Nat, Bytes}
+use /std/{Io, Proc, Result, Show, Str, Nat, Bytes}
+use /std/Io/{Try}
 let told(r: Result(Io/Error, {exit: Proc/Exit, stdout: Bytes, stderr: Bytes})) -> Str =>
     match r
     | success(ran) => Str/flatten([Nat/to_str(Bytes/length(ran.stdout)), " ", Show/show(ran.exit)])

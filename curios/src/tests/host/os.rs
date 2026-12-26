@@ -14,8 +14,8 @@ use {
 #[test]
 fn a_program_reads_and_writes_the_streams_its_host_was_handed() {
     let source = r#"
-        use /std/{Io, Try, Proc}
-        use /std/Io/{Chunk}
+        use /std/{Io, Proc}
+        use /std/Io/{Chunk, Try}
 
         let copy() -> Io({}) =>
             let c = Try/run(Io/read(Proc/stdin, 4096))!;
@@ -53,8 +53,8 @@ fn a_program_reads_and_writes_the_streams_its_host_was_handed() {
 fn every_way_of_exiting_releases_the_scopes_still_open_before_the_run_ends() {
     let program = compile(
         r#"
-        use /std/{Io, List, Nat, Proc, Str, Try, print, print_err}
-        use /std/Io/{Scope}
+        use /std/{Io, List, Nat, Proc, Str, print, print_err}
+        use /std/Io/{Scope, Try}
         use /std/Io/Scope/{Ended}
         use /std/time/{Duration}
         use /std/ops/{Monad}
@@ -134,7 +134,8 @@ fn run_drains_a_real_child_through_the_scheduler() {
     let path = report.to_str().expect("a UTF-8 temporary path");
     let source = fill!(
         r#"
-        use /std/{Str, Bytes, Option, Result, Show, Try, Io, Path, File, Proc}
+        use /std/{Str, Bytes, Option, Result, Show, Io, Path, File, Proc}
+        use /std/Io/{Try}
         let text(b: Bytes) -> Str => Result/unwrap_or(Str/try_of_bytes(b), "?");
         let program() -> Try(Io/Error, {}) =>
             let e = Proc/run(Proc/new("/bin/echo", ["hi"]), 0x[])!;
@@ -168,7 +169,8 @@ fn a_child_receives_an_argument_that_is_no_text_unchanged() {
     let path = report.to_str().expect("a UTF-8 temporary path");
     let source = fill!(
         r#"
-        use /std/{Show, Try, Io, Path, File, Proc}
+        use /std/{Show, Io, Path, File, Proc}
+        use /std/Io/{Try}
         let program() -> Try(Io/Error, {}) =>
             let e = Proc/run(Proc/of_bytes(Path/of_str("/bin/echo"), [0x[0xFF, 0x61]]), 0x[])!;
             File/write_all(Path/of_str("${path}"), e.stdout);
@@ -198,7 +200,8 @@ fn a_real_child_given_an_empty_directory_fails_as_the_system_fails_it() {
     let path = report.to_str().expect("a UTF-8 temporary path");
     let source = fill!(
         r#"
-        use /std/{Str, Option, Show, Try, Io, Path, File, Proc}
+        use /std/{Str, Option, Show, Io, Path, File, Proc}
+        use /std/Io/{Try}
         let program() -> Try(Io/Error, {}) =>
             let echo = Proc { ..Proc/new("/bin/echo", []), stdout = Proc/Stdio/null() };
             let here = Proc/status(echo)!;
@@ -233,7 +236,8 @@ fn every_missing_directory_is_made_and_a_file_in_the_way_is_refused() {
     let base = root.to_str().expect("a UTF-8 temporary path");
     let source = fill!(
         r#"
-        use /std/{Str, List, Show, Try, Io, Path, File, fs}
+        use /std/{Str, List, Show, Io, Path, File, fs}
+        use /std/Io/{Try}
         let made(name: Str) -> Try(Io/Error, Str) =>
             let r = Try/run(fs/create_dir_all(Path/of_str(Str/concat("${base}/", name))))!;
             Try/pure(match r | success(_) => "ok" | failure(e) => Show/show(e) end);
@@ -269,7 +273,8 @@ fn every_missing_directory_is_made_and_a_file_in_the_way_is_refused() {
 
 /// The children the programs below wait on and write to, each through the stream its pipe gives, and a mebibyte of `a` to write: past what a pipe holds, so a write to a child that has not read yet waits.
 const PIPED: &str = r#"
-    use /std/{Nat, Bytes, Str, Option, Result, Show, Try, Io, Path, File, Proc}
+    use /std/{Nat, Bytes, Str, Option, Result, Show, Io, Path, File, Proc}
+    use /std/Io/{Try}
     use /std/time/{Duration}
     use /std/ops/{Monad}
     let grown(b: Bytes, n: Nat) -> Bytes => match n | 0 => b | m + 1 => grown(0x[..b, ..b], m) end;
@@ -650,7 +655,8 @@ fn linked(name: &str, body: &str) -> String {
     let (tree, outside, report) = (path("tree"), path("outside"), path("report"));
     let source = fill!(
         r#"
-        use /std/{Str, List, Show, Try, Io, Path, File, fs}
+        use /std/{Str, List, Show, Io, Path, File, fs}
+        use /std/Io/{Try}
         let program() -> Try(Io/Error, {}) =>
             let tree = Path/of_str("${tree}");
             let outside = Path/of_str("${outside}");

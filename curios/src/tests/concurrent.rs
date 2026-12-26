@@ -15,7 +15,8 @@ fn a_read_waits_and_resumes_across_a_chunk_boundary() {
         .build();
     run_text(
         r#"
-        use /std/{Str, Bytes, Show, Try, Io, Proc}
+        use /std/{Str, Bytes, Show, Io, Proc}
+        use /std/Io/{Try}
         use /std/tcp/{Socket}
         use /std/ops/{Monad}
         let exchange(c: Socket) -> Try(Io/Error, Bytes) =>
@@ -42,7 +43,8 @@ fn a_stream_read_sequences_into_a_write() {
     let (system, io) = MockHost::builder().stdin_lines(["hello"]).build();
     run_text(
         r#"
-        use /std/{Io, Try, Proc}
+        use /std/{Io, Proc}
+        use /std/Io/{Try}
         let program() -> Io({}) =>
             let r = Try/run(Io/read(Proc/stdin, 1024))!;
             match r
@@ -162,7 +164,8 @@ fn constructing_a_read_performs_no_effect() {
     let (system, io) = MockHost::builder().stdin_lines(["hello"]).build();
     run_text(
         r#"
-        use /std/{Str, Io, Try, Proc}
+        use /std/{Str, Io, Proc}
+        use /std/Io/{Try}
         let discarded: Try(Io/Error, Io/Chunk) = Io/read(Proc/stdin, 100);
         let entry() -> /std/Io({}) =>
             let r = Try/run(Io/read(Proc/stdin, 100))!;

@@ -9,7 +9,8 @@ pub use Child/{let Child}
 -- The pipe a child's output arrives through, and what a wait for the child holds of it.
 mod Pipe
 
-use /std/{Byte, Bytes, Str, List, Option, Path, Try, Io}
+use /std/{Byte, Bytes, Str, List, Option, Path, Io}
+use /std/Io/{Try}
 use /std/internal/{Handle, Status, read_to_end, wait_tripped}
 
 --- How a child's standard stream is wired: shared with this process, piped to the parent, or attached to the null device.

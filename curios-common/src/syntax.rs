@@ -653,7 +653,7 @@ impl ProgramSyntax {
     }
 }
 
-/// What a report names for its reader to write in place of a form that is refused: `/std/Try`, its `run` and the `/std/Result` that hands back, where an action that may fail meets a region it has no edge into, and `/std/Str/concat` and `/std/Fmt/render`, where `+` meets a `Str`. Read by the elaborator's reports alone: no stage builds a term the program holds from them.
+/// What a report names for its reader to write in place of a form that is refused: `/std/Io/Try`, its `run` and the `/std/Result` that hands back, where an action that may fail meets a region it has no edge into, and `/std/Str/concat` and `/std/Fmt/render`, where `+` meets a `Str`. Read by the elaborator's reports alone: no stage builds a term the program holds from them.
 #[derive(Debug, Clone, Copy)]
 pub struct ReportSyntax {
     pub try_type: SyntaxName,

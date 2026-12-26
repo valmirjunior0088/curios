@@ -22,7 +22,8 @@ fn accumulation_loops_are_linear_by_construction() {
     // The design this follows from is `documentation/design/arithmetic/a-bound-is-stated-in-a-decided-proposition-and-discharged-by-reduction.md`.
     assert_eq!(
         run(r#"
-        use /std/{Bytes, Nat, Str, Io, Try, Proc}
+        use /std/{Bytes, Nat, Str, Io, Proc}
+        use /std/Io/{Try}
         let go(i : Nat, acc : Bytes) -> Bytes =>
             match i
             | 0 => acc
@@ -92,7 +93,7 @@ fn a_collapsed_wrapper_survives_storage_and_retrieval() {
         end
         let entry() -> /std/Io({}) =>
             let standard_input = /std/Io/Reader/new(/std/Proc/stdin)!;
-            let input = /std/Result/unwrap_or(/std/Try/run(/std/Io/Reader/line(standard_input))!, /std/Option/none());
+            let input = /std/Result/unwrap_or(/std/Io/Try/run(/std/Io/Reader/line(standard_input))!, /std/Option/none());
             match input
             | some(bytes) =>
                 match Str/try_of_bytes(bytes)
@@ -153,7 +154,7 @@ fn an_immediate_leaf_tree_builds_and_sums_at_runtime() {
             end;
         let entry() -> /std/Io({}) =>
             let standard_input = /std/Io/Reader/new(/std/Proc/stdin)!;
-            let input = /std/Result/unwrap_or(/std/Try/run(/std/Io/Reader/line(standard_input))!, /std/Option/none());
+            let input = /std/Result/unwrap_or(/std/Io/Try/run(/std/Io/Reader/line(standard_input))!, /std/Option/none());
             match input
             | some(bytes) =>
                 match Str/try_of_bytes(bytes)
@@ -272,7 +273,7 @@ fn a_span_builds_its_answer_where_its_walk_stops() {
         use /std/Str/{At}
         let entry() -> /std/Io({}) =>
             let standard_input = /std/Io/Reader/new(/std/Proc/stdin)!;
-            let input = /std/Result/unwrap_or(/std/Try/run(/std/Io/Reader/line(standard_input))!, /std/Option/none());
+            let input = /std/Result/unwrap_or(/std/Io/Try/run(/std/Io/Reader/line(standard_input))!, /std/Option/none());
             match input
             | some(bytes) =>
                 match Str/try_of_bytes(bytes)

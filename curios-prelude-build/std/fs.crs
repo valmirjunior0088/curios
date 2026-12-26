@@ -1,4 +1,5 @@
-use /std/{Nat, Int, Bool, List, Option, Path, Str, Try, Io, Show}
+use /std/{Nat, Int, Bool, List, Option, Path, Str, Io, Show}
+use /std/Io/{Try}
 use /std/ops/{Eql}
 use /std/time/{Timestamp}
 use /std/internal/{Status, temporary_path}

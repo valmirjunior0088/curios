@@ -2,7 +2,8 @@
 pub mod Size
 pub use Size/{let Size}
 
-use /std/{Str, Bytes, Try, Io, File}
+use /std/{Str, Bytes, Io, File}
+use /std/Io/{Try}
 use /std/ops/{Monad}
 use /std/internal/{Handle, Status}
 

@@ -20,7 +20,7 @@ fn the_first_argument_is_the_word_after_the_programs_name() {
     let (system, io) = MockHost::builder().args(["prog", "hello", "world"]).build();
     run_text(r#"
 let entry() -> /std/Io({}) =>
-    let _ = /std/Try/run(std/Io/write(std/Proc/stdout, /std/Option/unwrap_or(/std/List/first(/std/Proc/args()!), 0x[])))!;
+    let _ = /std/Io/Try/run(std/Io/write(std/Proc/stdout, /std/Option/unwrap_or(/std/List/first(/std/Proc/args()!), 0x[])))!;
     /std/Io/pure(());
 entry()
 "#,
@@ -37,7 +37,8 @@ fn the_programs_name_is_answered_apart_from_its_arguments() {
     let (system, io) = MockHost::builder().args(["prog", "hello"]).build();
     run_text(
         r#"
-        use /std/{Bytes, Io, List, Nat, Proc, Try, print}
+        use /std/{Bytes, Io, List, Nat, Proc, print}
+        use /std/Io/{Try}
         let entry() -> Io({}) =>
             let name = Proc/program()!;
             let arguments = Proc/args()!;
@@ -66,7 +67,8 @@ fn args_answer_an_empty_argument_and_one_of_every_byte() {
         .build();
     run_text(
         r#"
-        use /std/{Bytes, Io, List, Nat, Proc, Str, Try, print}
+        use /std/{Bytes, Io, List, Nat, Proc, Str, print}
+        use /std/Io/{Try}
         let entry() -> Io({}) =>
             let arguments = Proc/args()!;
             let () = print(Str/join(List/map(arguments, (b) => Nat/to_str(Bytes/length(b))), ","))!;
@@ -89,7 +91,8 @@ fn env_found_unwraps_to_some() {
     let (system, io) = MockHost::builder().env([("HOME", "/root")]).build();
     run_text(
         r#"
-        use /std/{Io, Try}
+        use /std/{Io}
+        use /std/Io/{Try}
         let entry() -> /std/Io({}) =>
             match /std/Proc/env("HOME")!
             | some(v) => let _ = Try/run(std/Io/write(std/Proc/stdout, v))!; /std/Io/pure(())
@@ -108,7 +111,8 @@ fn env_found_unwraps_to_some() {
 fn env_absent_is_none() {
     assert_eq!(
         run(r#"
-        use /std/{Io, Try}
+        use /std/{Io}
+        use /std/Io/{Try}
         let entry() -> /std/Io({}) =>
             match /std/Proc/env("NOPE")!
             | some(v) => let _ = Try/run(std/Io/write(std/Proc/stdout, v))!; /std/Io/pure(())
@@ -274,7 +278,8 @@ fn an_exit_alone_in_the_tail_carries_its_code() {
 fn child_program(body: &str) -> String {
     fill!(
         r#"
-        use /std/{Str, Bytes, Nat, Option, Result, Show, Try, Io, Path, Proc}
+        use /std/{Str, Bytes, Nat, Option, Result, Show, Io, Path, Proc}
+        use /std/Io/{Try}
         let text(b: Bytes) -> Str => Result/unwrap_or(Str/try_of_bytes(b), "?");
         let program() -> Try(Io/Error, Str) =>
             Try/scope((scope) => ${body});
