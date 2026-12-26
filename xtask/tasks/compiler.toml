@@ -1,4 +1,6 @@
-what = "The compiler's crates, with the launcher and the standard library's images the compiler embeds"
+what = "The compiler's crates, with the Binaryen library the compiler links and the launcher and the standard library's images it embeds"
+# The script Binaryen's library is built by, which compares what it would build with what is filed.
+scripts.binaryen = "xtask/tasks/compiler/binaryen.sh"
 # The edition every member inherits, read where `Cargo.toml` states it, which `rustfmt` is handed for what belongs to no package.
 edition.read = "Cargo.toml"
 edition.key = "workspace.package.edition"
@@ -31,6 +33,13 @@ run = [
     ["cp", "-p", "{!cargo_target_dir}/{!host_triple}/release/curios-native.d", "{.compiler.launcher.produces.dep-info}"],
 ]
 
+[binaryen]
+what = "Build Binaryen's static library from its pinned source, by the CMake the tools pin and the system's C++ compiler, and file it where `curios-binaryen` links it, with a record of what it was built of; nothing is built where the one filed is of the same"
+produces.library = "curios-binaryen/.artifacts/{!host_triple}/libbinaryen.a"
+run = [
+    ["{.compiler.scripts.binaryen}", "{.tools.cmake}", "{.data.binaryen}", "{!cargo_target_dir}/binaryen", "{.compiler.binaryen.produces.library}"],
+]
+
 [prelude]
 what = "Make the standard library's images by this tree's front end, where the ones filed are of another state of its sources, and file them where `curios-prelude` embeds them; alone fails where a checker refuses a declaration of `/std`"
 # A program of the workspace's one build, so the front end that makes the images is the one the compiler is linked from, compiled once for both. It is told where to file them, and when this step began, so it makes none where a file it is built from was written since: Cargo may have read that one before. `curios-prelude`'s build script refuses to compile on any images but the ones of the sources as they stand, so every step that builds that crate consumes these, the release's among them, whose compiler embeds the same bytes.
@@ -51,7 +60,7 @@ run = [
 
 [lint.curios-format]
 what = "Fail on formatting drift in the tree's Curios sources, as this tree's `curios format --check` reads each, under the package that governs it"
-consumes = [".compiler.launcher.produces.binary", ".compiler.prelude.produces.images"]
+consumes = [".compiler.launcher.produces.binary", ".compiler.binaryen.produces.library", ".compiler.prelude.produces.images"]
 run = [
     ["cargo", "run", "--bin", "curios", "--all-features", "--", "format", "--check", ["{.compiler.sources[]}"]],
 ]
@@ -59,7 +68,7 @@ run = [
 # One `curios check` over every program, which takes several subjects into one report; `programs/` stays no package, since the corpus is loose by design, compiled against `/std` alone.
 [lint.curios-check]
 what = "Fail on a lint in the programs the tree ships, as this tree's `curios check` reports each, loose as it places a file no unit declares: a lint is exact and always on, so one is fixed in the program rather than excused"
-consumes = [".compiler.launcher.produces.binary", ".compiler.prelude.produces.images"]
+consumes = [".compiler.launcher.produces.binary", ".compiler.binaryen.produces.library", ".compiler.prelude.produces.images"]
 run = [
     ["cargo", "run", "--bin", "curios", "--all-features", "--", "check", ["{.compiler.programs[]}"]],
 ]
@@ -67,14 +76,14 @@ run = [
 [lint.clippy]
 what = "Lint every target of the workspace, the jig's crates among them, with every feature; alone refuses a loop over a hash's order"
 # Not behind the library's images, though it compiles the crate that embeds them: where a checker does not compile, or refuses a declaration of `/std`, the images are not made, and this goes on to lint every crate beneath them, that checker among them. A run of the group has made them by here.
-consumes = [".compiler.launcher.produces.binary"]
+consumes = [".compiler.launcher.produces.binary", ".compiler.binaryen.produces.library"]
 run = [
     ["cargo", "clippy", "--workspace", "--all-targets", "--all-features", "--keep-going"],
 ]
 
 [test]
 what = "Run the compiler's tests out of the workspace's one build; alone reaches the back end, through the cross-stage corpus, renders the standard library's pages end to end and runs an executable the compiler wrote"
-consumes = [".compiler.launcher.produces.binary", ".compiler.prelude.produces.images"]
+consumes = [".compiler.launcher.produces.binary", ".compiler.binaryen.produces.library", ".compiler.prelude.produces.images"]
 run = [
     # The targets by their kinds rather than `--all-targets`: the jig's programs, `xbench` and `xboard`, link the whole compiler, and only the jig's step runs their tests. The packages stay all, so the build is the one every step shares.
     # Each test is a process of its own, and nextest runs one a core: Binaryen and Cranelift would each start in every one of them a pool of as many threads again, Binaryen's waiting for all of its own at each pass.

@@ -80,8 +80,34 @@ fn a_tool_kept_inside_a_directory_is_its_own_name_there_unless_a_path_says_other
     let named = with_tool(&fetched("t.tar.gz")).unwrap();
     let pathed = with_tool(&format!("{}\npath = \"bin/t\"", fetched("t.tar.gz"))).unwrap();
 
-    assert_eq!(tool(&named).path, "t");
-    assert_eq!(tool(&pathed).path, "bin/t");
+    let on = |tree: &Tree| {
+        tool(tree).downloads["x86_64-unknown-linux-gnu"]
+            .path
+            .clone()
+    };
+    assert_eq!(on(&named), "t");
+    assert_eq!(on(&pathed), "bin/t");
+}
+
+/// A project that lays its download out otherwise on one host states a path for each, and for no host it has no download for.
+#[test]
+fn a_path_is_stated_for_every_host_or_for_each() {
+    let two = format!(
+        "{}\nurl.aarch64-apple-darwin = \"https://example.org/t-mac.tar.gz\"\nsha256.aarch64-apple-darwin = \"{DIGEST}\"",
+        fetched("t.tar.gz")
+    );
+    let each = format!(
+        "{two}\npath.x86_64-unknown-linux-gnu = \"bin/t\"\npath.aarch64-apple-darwin = \"T.app/t\""
+    );
+    let tree = with_tool(&each).unwrap();
+    let paths = ["x86_64-unknown-linux-gnu", "aarch64-apple-darwin"]
+        .map(|host| tool(&tree).downloads[host].path.as_str());
+    assert_eq!(paths, ["bin/t", "T.app/t"]);
+
+    let one = format!("{two}\npath.aarch64-apple-darwin = \"T.app/t\"");
+    assert!(refused_with(&one).contains("has no `path.x86_64-unknown-linux-gnu`"));
+    let other = format!("{each}\npath.riscv64gc-unknown-linux-gnu = \"bin/t\"");
+    assert!(refused_with(&other).contains("has no `url.riscv64gc-unknown-linux-gnu`"));
 }
 
 #[test]

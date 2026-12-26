@@ -9,7 +9,7 @@ run = [
 
 [curios]
 what = "Format the tree's Curios sources with this tree's compiler, each as the package that governs it states"
-consumes = [".compiler.launcher.produces.binary", ".compiler.prelude.produces.images"]
+consumes = [".compiler.launcher.produces.binary", ".compiler.binaryen.produces.library", ".compiler.prelude.produces.images"]
 run = [
     ["cargo", "run", "--bin", "curios", "--all-features", "--", "format", ["{.compiler.sources[]}"]],
 ]

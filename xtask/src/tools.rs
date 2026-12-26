@@ -20,12 +20,12 @@ use {
 #[cfg(test)]
 mod tests;
 
-/// The tool whose download holds `name`'s executable, and the path inside it: the tool itself, or the one it names as its archive.
-fn owner<'a>(tree: &'a Tree, name: &'a Name) -> (&'a Name, &'a Fetched, &'a str) {
+/// The tool whose download holds `name`'s executable, itself or the one it names as its archive, and there the path it is at, which is its own to state.
+fn owner<'a>(tree: &'a Tree, name: &'a Name) -> (&'a Name, &'a Fetched, Option<&'a str>) {
     match &tree.tools[name] {
-        Tool::Fetched(fetched) => (name, fetched, &fetched.path),
+        Tool::Fetched(fetched) => (name, fetched, None),
         Tool::Shipped { archive, path } => match &tree.tools[archive] {
-            Tool::Fetched(fetched) => (archive, fetched, path),
+            Tool::Fetched(fetched) => (archive, fetched, Some(path)),
             Tool::Shipped { .. } => {
                 unreachable!("the reader holds an archive to a tool fetched itself")
             }
@@ -60,12 +60,14 @@ fn shape(setting: &Setting, fetched: &Fetched) -> Option<Shape> {
 
 /// The executable the tool `name` is on the setting's host.
 pub fn executable(setting: &Setting, tree: &Tree, name: &Name) -> PathBuf {
-    let (owner, fetched, path) = owner(tree, name);
+    let (owner, fetched, shipped) = owner(tree, name);
     let kept = kept(setting, owner, fetched);
 
-    match shape(setting, fetched) {
-        Some(Shape::Tarball) => kept.join(path),
-        Some(Shape::Gzipped | Shape::Bare) | None => kept,
+    match fetched.downloads.get(&setting.host) {
+        Some(published) if published.shape == Shape::Tarball => {
+            kept.join(shipped.unwrap_or(&published.path))
+        }
+        _ => kept,
     }
 }
 

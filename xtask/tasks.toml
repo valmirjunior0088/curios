@@ -52,6 +52,19 @@ path = "bin/node"
 archive = ".tools.node"
 path = "bin/npm"
 
+# Builds Binaryen's static library, by the C++ compiler and the `make` the machine holds; Kitware publishes the sums beside the archives. The one download laid out otherwise on one host: macOS's is an application's directory.
+[tools.cmake]
+version = "4.5.2"
+url.x86_64-unknown-linux-gnu = "https://github.com/Kitware/CMake/releases/download/v{.tools.cmake.version}/cmake-{.tools.cmake.version}-linux-x86_64.tar.gz"
+url.aarch64-unknown-linux-gnu = "https://github.com/Kitware/CMake/releases/download/v{.tools.cmake.version}/cmake-{.tools.cmake.version}-linux-aarch64.tar.gz"
+url.aarch64-apple-darwin = "https://github.com/Kitware/CMake/releases/download/v{.tools.cmake.version}/cmake-{.tools.cmake.version}-macos-universal.tar.gz"
+sha256.x86_64-unknown-linux-gnu = "0a00a79ae6bf9f829d9b88a9b1a770db7a5d6fc188cc18cdec698916ec9c257a"
+sha256.aarch64-unknown-linux-gnu = "293b43e1be5c99147cdbe5eac3b217991df9da70657f45f04bf017d809faf553"
+sha256.aarch64-apple-darwin = "55d0cc30ab949dfa074a84cce5b90b45554ed035e032cd6470bc8dae09e86778"
+path.x86_64-unknown-linux-gnu = "bin/cmake"
+path.aarch64-unknown-linux-gnu = "bin/cmake"
+path.aarch64-apple-darwin = "CMake.app/Contents/bin/cmake"
+
 # The bindings generator, at the version `Cargo.lock` gives the `wasm-bindgen` crate, which a test holds it to: it refuses a module built against another version.
 [tools.wasm-bindgen]
 version = "0.2.129"
@@ -146,12 +159,11 @@ files = ["perfetto_trace.proto"]
 sha256 = "9568b9df11c8c9da8f0e764bc35de0c7294216bf6a35e9527d10d81e97d08e01"
 beside = "curios-profile"
 
-# Binaryen's source, whole, which `curios-binaryen`'s build makes its static library from where it holds none for the target and the toolchain.
+# Binaryen's source, whole, which `compiler binaryen` builds the static library `curios-binaryen` links from.
 [data.binaryen]
 version = "version_133"
 url = "https://github.com/WebAssembly/binaryen/archive/refs/tags/{.data.binaryen.version}.tar.gz"
 sha256 = "c2b72f4d63876db0f36f2e2e7d035862169d4c310c6e418070dd9550b2a59c21"
-beside = "curios-binaryen"
 
 [handoff]
 what = "Run every check the handoff holds work to: each subject's steps, each after what it requires and consumes"

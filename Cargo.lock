@@ -708,7 +708,6 @@ version = "0.17.2"
 name = "curios-binaryen"
 version = "0.17.2"
 dependencies = [
- "cmake",
  "curios-tracing",
 ]
 

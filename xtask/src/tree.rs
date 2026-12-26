@@ -258,8 +258,6 @@ pub struct Fetched {
     pub version: String,
     /// Each host's download, by its triple.
     pub downloads: BTreeMap<String, Published>,
-    /// Where the executable sits in a download kept as a directory: the tool's own name where the files write none.
-    pub path: String,
     /// How long its download waits.
     pub patience: Patience,
 }
@@ -270,6 +268,8 @@ pub struct Published {
     pub url: Word,
     pub sha256: String,
     pub shape: Shape,
+    /// Where the executable sits in a download kept as a directory: the tool's own name where the files write none.
+    pub path: String,
 }
 
 /// A directory of data a step or a build reads, `{.data.json}`, kept beside what reads it, checked by the digest of its files, the same on every host: fetched before a run's first step where a step of the run names it, and before any run's where a build reads it.
@@ -1400,11 +1400,6 @@ fn tool_of(
         )),
         None => Ok(()),
     };
-    let path = table
-        .get("path")
-        .map(|item| text_of(file, item, "path"))
-        .transpose()?;
-
     if let Some(archive) = table.get("archive") {
         only(&SHIPPED_KEYS)?;
         let text = text_of(file, archive, "archive")?;
@@ -1412,7 +1407,7 @@ fn tool_of(
         if kinds.get(&name) != Some(&Kind::Tool) {
             return Err(file.refuse(archive.span(), format!("`{text}` is no tool")));
         }
-        let path = path.ok_or_else(|| {
+        let path = table.get("path").ok_or_else(|| {
             file.refuse(
                 written.span.clone(),
                 format!("tool `{key}` ships in `{text}`, and names its `path` there"),
@@ -1421,7 +1416,7 @@ fn tool_of(
 
         return Ok(Tool::Shipped {
             archive: name,
-            path,
+            path: text_of(file, path, "path")?,
         });
     }
 
@@ -1447,6 +1442,21 @@ fn tool_of(
         return Err(file.refuse(
             item.span(),
             format!("`sha256.{triple}` has no `url.{triple}` beside it"),
+        ));
+    }
+    // One place in every host's download, or a table of hosts where one lays it out otherwise.
+    let paths = match table.get("path") {
+        Some(item) if item.is_table_like() => Some(hosts_of(file, Some(item), "path")?),
+        _ => None,
+    };
+    if let Some((triple, item)) = paths
+        .iter()
+        .flatten()
+        .find(|(triple, _)| !urls.iter().any(|(other, _)| other == triple))
+    {
+        return Err(file.refuse(
+            item.span(),
+            format!("`path.{triple}` has no `url.{triple}` beside it"),
         ));
     }
 
@@ -1489,13 +1499,37 @@ fn tool_of(
                 format!("`sha256.{triple}` is a SHA-256, 64 lowercase hexadecimal digits"),
             ));
         }
-        downloads.insert(triple.to_string(), Published { url, sha256, shape });
+        let path = match (&paths, table.get("path")) {
+            (Some(paths), _) => {
+                let (_, path) = paths
+                    .iter()
+                    .find(|(other, _)| *other == triple)
+                    .ok_or_else(|| {
+                        file.refuse(
+                            item.span(),
+                            format!("`url.{triple}` has no `path.{triple}` beside it"),
+                        )
+                    })?;
+
+                text_of(file, path, "path")?
+            }
+            (None, Some(path)) => text_of(file, path, "path")?,
+            (None, None) => key.clone(),
+        };
+        downloads.insert(
+            triple.to_string(),
+            Published {
+                url,
+                sha256,
+                shape,
+                path,
+            },
+        );
     }
 
     Ok(Tool::Fetched(Fetched {
         version: text_of(file, version, "version")?,
         downloads,
-        path: path.unwrap_or_else(|| key.clone()),
         patience: patience.clone(),
     }))
 }

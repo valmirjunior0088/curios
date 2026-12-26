@@ -4,7 +4,7 @@ remapped = ["--remap-path-prefix={!cargo_target_dir}=target", "--remap-path-pref
 
 [build]
 what = "Build the compiler as it is released, the one build of it with no crate's test support, which alone refuses what only that support reads or carries; handing rustc the target directory, Cargo's home and the toolchain's root remapped, so no directory of the machine it is built on is in it"
-consumes = [".compiler.launcher.produces.binary", ".compiler.prelude.produces.images"]
+consumes = [".compiler.launcher.produces.binary", ".compiler.binaryen.produces.library", ".compiler.prelude.produces.images"]
 produces.binary = "{!cargo_target_dir}/release/curios"
 run = [
     {

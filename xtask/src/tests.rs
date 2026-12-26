@@ -389,17 +389,22 @@ fn every_step_that_builds_no_product_shares_the_workspace_s_one_build() {
     }
 }
 
-/// Every command that compiles `curios-prelude` runs once the standard library's images are made: by `compiler prelude`, whose images its step consumes. The crate refuses to compile on any others, so a step that forgot them fails on the first tree that holds none.
+/// Every command that compiles `curios-prelude` runs once the standard library's images are made: by `compiler prelude`, whose images its step consumes. The crate refuses to compile on any others, so a step that forgot them fails on the first tree that holds none. So does `curios-binaryen` without the library `compiler binaryen` files, which nothing is excused from.
 ///
 /// Two are excused by name, which go on past what they cannot compile and have the rest to say: behind the images they would be silent over a checker that does not compile, or that refuses the library, where they lint and document it all the same.
 #[test]
-fn every_step_that_builds_the_prelude_makes_its_images_first() {
+fn every_step_that_builds_the_compiler_consumes_what_its_crates_compile_on() {
     let tree = tree();
-    let maker = vec!["compiler".to_string(), "prelude".to_string()];
-    let maker = tree.steps.iter().find(|step| step.name == maker).unwrap();
-    let [images] = maker.produces.as_slice() else {
-        panic!("`compiler prelude` files one thing: {:?}", maker.produces);
+    let filed = |by: &str| {
+        let maker = ["compiler".to_string(), by.to_string()];
+        let maker = tree.steps.iter().find(|step| step.name == maker).unwrap();
+        let [filed] = maker.produces.as_slice() else {
+            panic!("`compiler {by}` files one thing: {:?}", maker.produces);
+        };
+
+        filed
     };
+    let (images, library) = (filed("prelude"), filed("binaryen"));
     let mut held = 0;
 
     for group in tree.groups.keys().filter(|name| name.len() == 1) {
@@ -417,6 +422,12 @@ fn every_step_that_builds_the_prelude_makes_its_images_first() {
                 continue;
             }
             held += 1;
+            // Everything but the browser's bundle, which optimizes nothing, links Binaryen's library.
+            assert!(
+                step.consumes.contains(library) || named("--package") == Some("curios-js"),
+                "{}: {words:?}",
+                dotted(&step.name)
+            );
             if matches!(
                 dotted(&step.name).as_str(),
                 "compiler.lint.clippy" | "docs.build"
@@ -564,14 +575,19 @@ fn the_trace_reader_is_fetched_at_the_schema_s_release() {
     assert_eq!(version_of(&tree(), "tools.trace_processor_shell"), release);
 }
 
-/// A crate's build names the version of the data it reads, which names the directory it finds it in, so the version the task files pin data at is the one that crate's build script names: a bump of either fails here until the other follows, rather than at a build that finds nothing kept.
+/// A crate's build names the version of the data it reads, or of what a step built of that data, so the version the task files pin data at is the one that crate's build script names: a bump of either fails here until the other follows, rather than at a build that finds nothing of its version. What a build reads is kept beside its crate, and what a step reads, as Binaryen's source is, with the runner's own.
 #[test]
-fn data_a_crate_s_build_reads_is_pinned_at_the_version_the_build_names() {
+fn data_a_crate_s_build_names_is_pinned_at_the_version_it_names() {
     let tree = tree();
-    for (data, script, constant) in [
-        ("unicode", UNICODE_BUILD, "VERSION"),
-        ("perfetto", PROFILE_BUILD, "REVISION"),
-        ("binaryen", BINARYEN_BUILD, "BINARYEN_VERSION"),
+    for (data, script, constant, beside) in [
+        ("unicode", UNICODE_BUILD, "VERSION", Some("curios-unicode")),
+        (
+            "perfetto",
+            PROFILE_BUILD,
+            "REVISION",
+            Some("curios-profile"),
+        ),
+        ("binaryen", BINARYEN_BUILD, "BINARYEN_VERSION", None),
     ] {
         let named = script
             .lines()
@@ -583,9 +599,6 @@ fn data_a_crate_s_build_reads_is_pinned_at_the_version_the_build_names() {
         let pinned = &tree.data[&vec!["data".to_string(), data.to_string()]];
 
         assert_eq!(pinned.version, named, "`data.{data}`");
-        assert!(
-            pinned.beside.is_some(),
-            "`data.{data}` is kept beside its reader"
-        );
+        assert_eq!(pinned.beside.as_deref(), beside, "`data.{data}`");
     }
 }

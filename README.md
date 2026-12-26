@@ -130,7 +130,7 @@ Dependencies, umbrellas, extra executables, and the rest of the command line liv
 
 ## Build from source
 
-Building requires Rust (`rustup` installs the pinned toolchain from `rust-toolchain.toml` on first use), a C++ toolchain, and CMake. The first build compiles Binaryen from a verified source release and takes several minutes — a good moment to go read the [language reference](documentation/language.md).
+Building requires Rust (`rustup` installs the pinned toolchain from `rust-toolchain.toml` on first use) and a C++ compiler. A system that builds Rust may still have no C++ compiler, or lose it in an update: it is `gcc-c++` on Fedora, `build-essential` on Debian and Ubuntu, `base-devel` on Arch, and `xcode-select --install` on macOS, each of which brings the `make` the build runs as well. The first build compiles Binaryen from a verified source release and takes several minutes — a good moment to go read the [language reference](documentation/language.md).
 
 ```sh
 git clone https://github.com/valmirjunior0088/curios
@@ -138,7 +138,7 @@ cd curios
 cargo xtask distribution build
 ```
 
-The resulting CLI is `target/release/curios`. The build has three stages — a slim runtime launcher, the standard library made by the compiler's own front end, then the compiler that embeds both — and `cargo xtask distribution build` runs them in order. The documentation a release ships is built the same way: `cargo xtask docs build` renders the crates' own under `target/doc`. The standard library's pages come from the compiler itself: `curios document --std site` writes them under `site`, read off the prelude it embeds.
+The resulting CLI is `target/release/curios`. The build has four stages — Binaryen's library, a slim runtime launcher, the standard library made by the compiler's own front end, then the compiler that links the first and embeds the other two — and `cargo xtask distribution build` runs them in order. The documentation a release ships is built after it: `cargo xtask docs build` renders the crates' own under `target/doc`. The standard library's pages come from the compiler itself: `curios document --std site` writes them under `site`, read off the prelude it embeds.
 
 ## Go deeper
 

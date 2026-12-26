@@ -108,6 +108,7 @@ jobs:
             curios-binaryen/.artifacts
             curios-profile/.artifacts
             curios-unicode/.artifacts
+            xtask/.artifacts
       # The step takes the library as it finds it, since the handoff has made it by then; here nothing has.
       - name: Make the standard library
         run: cargo xtask compiler prelude
