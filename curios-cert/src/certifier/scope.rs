@@ -125,6 +125,8 @@ pub struct Probes {
     stuck: Vec<Stuck>,
     /// The forms in `written`, so one asked twice is kept once.
     seen: HashSet<Term>,
+    /// Where each form in `stuck` stands there, so one put to the spellings twice is kept once, beside what either scan of it read.
+    put: HashMap<Term, usize>,
 }
 
 impl Probes {
@@ -701,13 +703,24 @@ impl Scope {
 
     /// Record that the innermost settlement in progress put the stuck form `canonical`, meeting a spelling at `thresholds`, to the reduced spellings, its scan having read the equations at `read`.
     pub fn record_stuck(&mut self, canonical: &Term, thresholds: &Thresholds, read: &[usize]) {
-        if let Some(probes) = self.probing.last_mut() {
-            probes.stuck.push(Stuck {
-                form: canonical.clone(),
-                thresholds: thresholds.clone(),
-                read: read.to_vec(),
-            });
+        let Some(probes) = self.probing.last_mut() else {
+            return;
+        };
+        if let Some(&at) = probes.put.get(canonical) {
+            let held = &mut probes.stuck[at].read;
+            for index in read {
+                if !held.contains(index) {
+                    held.push(*index);
+                }
+            }
+            return;
         }
+        probes.put.insert(canonical.clone(), probes.stuck.len());
+        probes.stuck.push(Stuck {
+            form: canonical.clone(),
+            thresholds: thresholds.clone(),
+            read: read.to_vec(),
+        });
     }
 
     /// Withhold the equation at `index` and every equation inside it, handing back what was withheld before for [`Scope::show_refinements`].

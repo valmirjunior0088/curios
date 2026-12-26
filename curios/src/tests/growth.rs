@@ -280,29 +280,6 @@ fn matches_nested_in_one_another_s_arms_check_in_their_size() {
     }
 }
 
-/// A rule asked of each of `fields` fields of a row in turn, another match opened before each, and every answer used in the innermost arm.
-fn fields_checked_in_turn(fields: usize) -> String {
-    let row = (0..fields)
-        .map(|k| fill!("n${k}: Nat", k))
-        .collect::<Vec<_>>()
-        .join(", ");
-    let arms = (0..fields)
-        .map(|k| fill!("    match h(${k}) | none() => 0 | some(x${k}) =>\n    match fine(p, r.n${k}) | false => 0 | true =>\n", k))
-        .collect::<String>();
-    let used = (0..fields)
-        .map(|k| fill!("need(p, r.n${k})", k))
-        .collect::<Vec<_>>()
-        .join(" + ");
-    let ends = " end".repeat(2 * fields);
-    fill!(
-        "use /std/{Bool, Io, Nat, Option}\nuse /std/Bool/{Holds}\n\nlet need(p: (Nat) -> Bool, x: Nat, @_: Holds(p(x))) -> Nat => x;\n\nlet fine(p: (Nat) -> Bool, x: Nat) -> Bool => p(x);\n\nstruct Row: pub Type { ${row} }\n\nlet take(p: (Nat) -> Bool, h: (Nat) -> Option(Nat), r: Row) -> Nat =>\n${arms}    ${used}${ends};\n\nIo/pure(())\n",
-        row,
-        arms,
-        used,
-        ends,
-    )
-}
-
 /// What a spelling is kept by is no part of the spelling it was kept inside: a rule asked of eight fields, another match between each and the next, looks at fewer than twenty times what it does of four, where each guard's settlement recording what every test for keeping inside it asked tripled the work with each field.
 #[test]
 fn guards_with_a_match_between_each_check_in_a_power_of_their_number() {

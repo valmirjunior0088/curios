@@ -44,3 +44,44 @@ fn a_scan_passes_over_the_equations_once() {
         );
     }
 }
+
+/// A question asks no equation of the guard it asks about, and a form is asked of the equation a height adds once however often it was put: a rule asked of sixteen fields makes fewer than five times the scans it makes of eight, in each checker, where doing both again in every question makes between six and seven.
+#[test]
+fn a_question_reads_the_guard_it_asks_about_as_it_was_settled() {
+    let passes = |fields: usize| {
+        let entrypoint = fields_checked_in_turn(fields)
+            .parse::<Entrypoint>()
+            .expect("a row of fields parses");
+        let capture = Capture::default();
+        let examined = trace(capture.clone(), Recorded::Costs(TALLIES), || {
+            examine_with_prelude(
+                &Judging::default(),
+                &entrypoint,
+                &RootSource::none(),
+                EntryTail::Program,
+            )
+        })
+        .expect("the row elaborates");
+        assert!(
+            examined.obligations.is_empty() && examined.verdicts.is_empty(),
+            "both checkers accept the row"
+        );
+        let timeline = capture.timeline();
+        let Scanned {
+            elaborator,
+            certifier,
+        } = scanned(|name| timeline.named(name).count() as u64);
+
+        [elaborator.passes, certifier.passes]
+    };
+    let (fewer, more) = (passes(8), passes(16));
+    for (checker, (fewer, more)) in ["the elaborator", "the certifier"]
+        .into_iter()
+        .zip(fewer.into_iter().zip(more))
+    {
+        assert!(
+            0 < fewer && more < fewer * 5,
+            "{checker} made {more} passes for sixteen fields and {fewer} for eight"
+        );
+    }
+}

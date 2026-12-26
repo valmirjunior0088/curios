@@ -33,8 +33,8 @@ use {
         Answered, ClassFound, Classes, Driver, HeldHeads, IntrinsicDriver, Judge, ReadsProofs,
         ReductionDriver, RefinedWritten, Thresholds, WeakHeadHost, Within, answers,
         answers_classed, atoms_within, canonical_operands, case_target_indices, could_answer,
-        equation_threshold, force, pinned_instance, probe_thresholds, read_operands, refold,
-        unfold_kept_call, unfold_rec_apply, weak_head,
+        equation_threshold, force, pinned_instance, probe_thresholds, read_operands,
+        reads_as_settled, refold, unfold_kept_call, unfold_rec_apply, weak_head,
     },
     curios_common::{SyntaxRegistry, recurse},
     curios_core::{
@@ -995,9 +995,8 @@ fn answered(
                     &mut classes,
                 )?
             }
-            Answered::Whole => {
-                asked_scrutinee(context, &entry.name, probe, key)?.then(|| entry.value.clone())
-            }
+            Answered::Whole => asked_scrutinee(context, &entry.name, probe, key, true)?
+                .then(|| entry.value.clone()),
         },
     )
 }
@@ -1119,19 +1118,35 @@ fn asked_within(context: &mut Context, within: &mut Within) -> Result<(), Reduce
 
 /// Whether `term` is the scrutinee of `entry`, whose reduced spelling is `key`, as reduction asks conversion of two stuck forms that are no operations of the algebra: compared in the view the spelling was settled in ([`Context::settling`]), since under its own equation the key reduces to the case value.
 ///
-/// **The two are put to conversion whole**, as the certifier compares them, and once their open levels are joined ([`one_once_joined`]). The join is kept, as a key's hit commits its two ([`hold_at_one_instance`]), so the certifier compares them at the levels they close at.
+/// **The two are put to conversion whole**, as the certifier compares them, and once their open levels are joined ([`one_once_joined`]). The join is `kept` where the answer is taken, as a key's hit commits its two ([`hold_at_one_instance`]), so the certifier compares them at the levels they close at; and left where the question is only whether the entry may answer ([`answers_a_probe`]).
+///
+/// **The key is read as it was settled where that is what reducing it gives** ([`reads_as_settled`]): filed as its own reduct in the question's view, as the certifier files it.
 fn asked_scrutinee(
     context: &mut Context,
     entry: &EntryName,
     term: &Term,
     key: &Term,
+    kept: bool,
 ) -> Result<bool, ReduceError> {
     profile!("reduce::asked_scrutinee");
     context.note_question();
     let height = context.scrutinee_height();
+    // Filed as its own reduct, a spelling a solution could move would answer past that solution, in a table kept across one.
+    let moves = context.settled_key_moves(entry);
     context.plainly(|context| {
         context.settling(entry, height, |context| {
-            Ok(one_once_joined(context, term, key, true)
+            if !moves
+                && reads_as_settled(
+                    key,
+                    context
+                        .visible_scrutinee_entries()
+                        .map(|(_, entry)| &entry.value),
+                )
+            {
+                context.reduce(key.clone(), key);
+            }
+
+            Ok(one_once_joined(context, term, key, kept)
                 .probed()?
                 .unwrap_or(false))
         })
@@ -1349,7 +1364,7 @@ fn kept_spelling(
     Ok(Some(spelled.kept(footing)))
 }
 
-/// Whether the entries `added`, each by its name beside what it holds, may answer one of `probes` in the view in force, as the reduction that recorded them would have met them there: by a key, a form asked about as it stands, found by its hash up to its universes; or where the filter admits a stuck form for one, by its own reduced spelling being the form up to its universes, or by what the shared rule says of the two (`curios_analysis::answers`), a question it hands back being one the entry may answer, settling that spelling where no probe has.
+/// Whether the entries `added`, each by its name beside what it holds, may answer one of `probes` in the view in force, as the reduction that recorded them would have met them there: by a key, a form asked about as it stands, found by its hash up to its universes; or where the filter admits a stuck form for one, by its own reduced spelling being the form up to its universes, or by what the shared rule says of the two (`curios_analysis::answers`), a question it hands back put with no join kept, settling that spelling where no probe has.
 ///
 /// **A may, and never a hit.** A yes settles the spelling again, which a no would have kept, so it asks the first of the three questions a reader asks of two spellings, whether they could be one, by their hashes, and a collision costs one settlement.
 fn answers_a_probe(
@@ -1388,16 +1403,19 @@ fn answers_a_probe(
             if !stuck.thresholds.meet(settled.threshold.as_ref()) {
                 continue;
             }
-            // The steps [`answered`] takes, but for a whole comparison, which may hold two instances at one and is counted an answer unasked.
+            // The steps [`answered`] takes, but that a whole comparison joins nothing: the settlement a yes pays for asks it again.
             let answer = match answers(
                 &mut Reading(&mut *context),
                 &stuck.probe,
                 &settled.reduct,
                 &entry.value,
             )? {
-                Answered::Value(_) | Answered::Whole => true,
+                Answered::Value(_) => true,
                 Answered::Silent => false,
                 _ if context.plain() => false,
+                Answered::Whole => {
+                    asked_scrutinee(context, name, &stuck.probe, &settled.reduct, false)?
+                }
                 Answered::Atoms(atoms) => {
                     let mut classes = asked_classes(context, &atoms)?;
                     answers_classed(

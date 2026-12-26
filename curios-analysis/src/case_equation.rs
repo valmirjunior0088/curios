@@ -237,6 +237,24 @@ fn stands_as_a_case(term: &Term) -> bool {
     }
 }
 
+/// Whether a question that asks if a stuck form is one with `spelling`, what the scrutinee of an equation reduces to, may read the spelling as it was settled: where it is no case, and every one of `values`, what the equations in force stand for, is one.
+///
+/// **The spelling was settled in the question's view, so no equation there answers it**, and reduced again it is put to every one of them once more, at every question about it. A stuck term is its own reduct wherever it stands, so nothing is assumed of it. What the condition leaves out is a spelling reached through an answer, which is final for a run: an equation that stands for a term stuck in turn may have led to it, and a question that reduces it takes the next. The form asked about is reduced as any term is, since the question's view may hold the equation that form is the spelling of, as where that one is being settled.
+pub fn reads_as_settled<'v>(spelling: &Term, values: impl IntoIterator<Item = &'v Term>) -> bool {
+    !opens_as_a_case(spelling) && values.into_iter().all(opens_as_a_case)
+}
+
+/// Whether `term` is a value an elimination reads its case off as it stands: one that names its case ([`stands_as_a_case`]), a successor, or a list or bytes that open with a literal.
+fn opens_as_a_case(term: &Term) -> bool {
+    match &**term {
+        Subterm::Intrinsic(Intrinsic::Nat(_)) if !Nat::decompose(term).0.is_zero() => true,
+        Subterm::Intrinsic(
+            Intrinsic::ListConcat { operands, .. } | Intrinsic::BytesConcat { operands },
+        ) => operands.first().is_some_and(stands_as_a_case),
+        _ => stands_as_a_case(term),
+    }
+}
+
 /// The family and the constructor of the value `term` is as it is written: a constructed value's, or that of a call of a constructor's definition (`called_constructor`).
 pub fn constructed<D: Driver>(driver: &D, term: &Term) -> Option<(Global, Atom)> {
     match &**term {

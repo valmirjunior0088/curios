@@ -1,4 +1,4 @@
-//! A chain of guards, which puts a stuck form to every equation above it, and what its check counts of each checker's scans: what a suite holds and the bench measures.
+//! A chain of guards and a row of checked fields, which put a stuck form to every equation above it, and what their check counts of each checker's scans: what a suite holds and the bench measures.
 
 use {
     super::program,
@@ -18,6 +18,29 @@ pub fn guard_chain(size: usize) -> String {
             arms,
         ),
         "pick(a)",
+    )
+}
+
+/// A rule asked of each of `fields` fields of a row in turn, another match opened before each, and every answer used in the innermost arm.
+pub fn fields_checked_in_turn(fields: usize) -> String {
+    let row = (0..fields)
+        .map(|k| fill!("n${k}: Nat", k))
+        .collect::<Vec<_>>()
+        .join(", ");
+    let arms = (0..fields)
+        .map(|k| fill!("    match h(${k}) | none() => 0 | some(x${k}) =>\n    match fine(p, r.n${k}) | false => 0 | true =>\n", k))
+        .collect::<String>();
+    let used = (0..fields)
+        .map(|k| fill!("need(p, r.n${k})", k))
+        .collect::<Vec<_>>()
+        .join(" + ");
+    let ends = " end".repeat(2 * fields);
+    fill!(
+        "use /std/{Bool, Io, Nat, Option}\nuse /std/Bool/{Holds}\n\nlet need(p: (Nat) -> Bool, x: Nat, @_: Holds(p(x))) -> Nat => x;\n\nlet fine(p: (Nat) -> Bool, x: Nat) -> Bool => p(x);\n\nstruct Row: pub Type { ${row} }\n\nlet take(p: (Nat) -> Bool, h: (Nat) -> Option(Nat), r: Row) -> Nat =>\n${arms}    ${used}${ends};\n\nIo/pure(())\n",
+        row,
+        arms,
+        used,
+        ends,
     )
 }
 

@@ -351,6 +351,8 @@ pub struct Probes {
     stuck: Vec<Stuck>,
     /// The forms in `written`, so one asked twice is kept once.
     seen: HashSet<Term>,
+    /// Where each form in `stuck` stands there, so one put to the spellings twice is kept once, beside what either scan of it read.
+    put: HashMap<Term, usize>,
 }
 
 impl Probes {
@@ -363,6 +365,16 @@ impl Probes {
 
     /// Record a stuck form put to the reduced spellings.
     pub fn stuck(&mut self, stuck: Stuck) {
+        if let Some(&at) = self.put.get(&stuck.probe) {
+            let held = &mut self.stuck[at].read;
+            for entry in stuck.read {
+                if !held.contains(&entry) {
+                    held.push(entry);
+                }
+            }
+            return;
+        }
+        self.put.insert(stuck.probe.clone(), self.stuck.len());
         self.stuck.push(stuck);
     }
 

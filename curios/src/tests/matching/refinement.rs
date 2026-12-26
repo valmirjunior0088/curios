@@ -946,3 +946,37 @@ fn guards_an_arm_spells_alike_prove_nothing_after_it() {
         );
     }
 }
+
+/// A guard's spelling that a hole holds back is worked out again once the hole is filled, though a question read it before: `e`, whose type a later line settles, stands in the outer guard, and the inner one, written as the match it settles to, is `p(y)` only from there on.
+#[test]
+fn a_guard_a_question_read_while_a_hole_stood_in_it_is_read_again_once_it_is_filled() {
+    let program = |claim: &str| {
+        fill!(
+            r#"
+            use /std/{Nat, Bool, Option, Eq, Io}
+            use /std/Bool/{Holds}
+            let told(b: Bool, @_: Holds(b)) -> Nat => 1;
+            let same(n: Nat) -> Nat => n;
+            let far(q: (@A: Type, Option(A), Nat) -> Bool, p: (Nat) -> Bool, k: (Bool) -> Bool, x: Nat, y: Nat) -> Nat =>
+                let e = Option/none();
+                match q(e, x)
+                | false => 0
+                | true =>
+                    match (match q(@Nat, Option/none(), x) | true => p(y) | false => p(0) end)
+                    | false => 0
+                    | true =>
+                        let _: Eq()(match q(@Nat, Option/none(), same(x)) | true => p(y) | false => p(0) end, true) = Eq/refl();
+                        let _: Option(Nat) = e;
+                        match k(p(y)) | false => 0 | true => told(k(${claim})) end
+                    end
+                end;
+            Io/pure(())
+            "#,
+            claim
+        )
+    };
+
+    typecheck(&program("true")).expect("the inner guard answers `p(y)`");
+    let refusal = error(&program("false"));
+    assert!(refusal.contains("undischarged bound"), "{refusal}");
+}

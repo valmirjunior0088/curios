@@ -6,7 +6,7 @@ pub use growth::{
 };
 
 mod scans;
-pub use scans::{Scanned, Scans, guard_chain, scanned};
+pub use scans::{Scanned, Scans, fields_checked_in_turn, guard_chain, scanned};
 
 mod towers;
 pub use towers::{Shape, Stands, chain, tower};
