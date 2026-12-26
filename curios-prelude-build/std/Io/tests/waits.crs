@@ -1,25 +1,11 @@
--- Waiting in `Io`: what a wait holds of the branch beside it, what a scope tells its releases, and what a fulfilment, a push, a selection, a notification and a cancellation wake.
+-- Waiting in `Io`: what a wait holds of the branch beside it, when a scope runs its releases, and what a fulfilment, a push, a selection, a notification and a cancellation wake.
 use /std/{Bool, Box, Int, Io, List, Nat, Option, Test, Channel}
 use /std/Io/{Future, Latch}
 use /std/time/{Duration}
 
--- A finalizer that leaves how its body ended where a take finds it.
-let told(c: Channel(Io/Ended), ended: Io/Ended) -> Io({}) =>
-    let _ = Channel/try_push(c, ended)!;
-    Io/pure(());
-
--- Whether the next take is `finished`, where `finished` says so, or `cancelled` otherwise.
-let heard(c: Channel(Io/Ended), finished: Bool) -> Io(Bool) =>
-    let taken = Channel/try_take(c)!;
-    Io/pure(
-        match taken
-        | item(ended) =>
-            match ended
-            | finished() => finished
-            | cancelled() => Bool/not(finished)
-            end
-        | _ => false
-        end);
+-- One run more of a release, left where the test reads it.
+let counted(runs: Box(Nat)) -> Io({}) =>
+    Box/update(runs, (n: Nat) => n + 1);
 
 test a_yield_at_the_top_of_a_program_goes_on =>
     let () = Io/yield()!;
@@ -48,67 +34,67 @@ test a_wait_on_a_future_goes_on_once_the_branch_beside_it_fills_it =>
     let (waited, ()) = Io/both(Io/bind(Future/wait(f), (()) => Io/pure(true)), Future/fill(f, ()))!;
     Test/assert("the wait goes on once the future is filled", waited);
 
-test a_scope_tells_its_release_a_body_ran_to_its_end =>
-    let endings = Channel/new(@Io/Ended, 1)!;
-    let n =
+test a_scope_runs_its_release_once_its_body_has_answered =>
+    let runs = Box/new(0)!;
+    let during =
         Io/scope((scope) =>
-            let () = Io/defer(scope, (ended) => told(endings, ended))!;
-            Io/pure(3))!;
-    let finished = heard(endings, true)!;
-    Test/assert("the body ran to its end and its release was told so", n == 3 && finished);
+            let () = Io/defer(scope, counted(runs))!;
+            Box/get(runs))!;
+    let after = Box/get(runs)!;
+    Test/equal([during, after], [0, 1]);
 
-test a_scope_tells_its_release_a_body_was_dropped_while_it_waited =>
-    let endings = Channel/new(@Io/Ended, 1)!;
+test a_scope_runs_its_release_where_its_body_is_dropped_while_it_waits =>
+    let runs = Box/new(0)!;
     let never = Future/new(@{})!;
     let body =
         Io/scope((scope) =>
-            let () = Io/defer(scope, (ended) => told(endings, ended))!;
-            let () = Future/wait(never)!;
-            Io/pure(3));
-    let _ = Io/select([body, Io/pure(4)])!;
-    let cancelled = heard(endings, false)!;
-    Test/assert("the release was told the body was dropped", cancelled);
-
--- A scope dropped while its body waited has ended as one that answered has, and says which: a release deferred to it by one of its releases is told it was cancelled.
-test a_release_deferred_to_a_scope_that_was_dropped_is_told_so =>
-    let endings = Channel/new(@Io/Ended, 1)!;
-    let never = Future/new(@{})!;
-    let body =
-        Io/scope((scope) =>
-            let () = Io/defer(scope, (_) => Io/defer(scope, (how) => told(endings, how)))!;
+            let () = Io/defer(scope, counted(runs))!;
             Future/wait(never));
     let () = Io/select([body, Io/pure(())])!;
-    let cancelled = heard(endings, false)!;
-    Test/assert("the release ran as it was deferred, told the scope was dropped", cancelled);
+    let after = Box/get(runs)!;
+    Test/equal(after, 1);
 
--- A release that defers another to its own scope does so while the scope's releases run: the one it defers runs there and then.
+-- A release that defers another to its own scope does so while the scope's releases run: the one it defers runs there and then, in a scope that answered and in one dropped where it waited.
 test a_release_deferred_by_a_release_runs_at_once =>
-    let endings = Channel/new(@Io/Ended, 1)!;
-    let () =
+    let order = Box/new(@List(Nat), [])!;
+    let left(n: Nat) -> Io({}) => Box/update(order, (ns) => [..ns, n]);
+    let deferring(scope: Io/Scope) -> Io({}) =>
+        let release() -> Io({}) =>
+            let () = left(0)!;
+            let () = Io/defer(scope, left(1))!;
+            left(2);
+        let () = Io/defer(scope, left(3))!;
+        Io/defer(scope, release());
+    let never = Future/new(@{})!;
+    let () = Io/scope((scope) => deferring(scope))!;
+    let answered = Box/get(order)!;
+    let () = Box/set(order, [])!;
+    let dropped =
         Io/scope((scope) =>
-            let () = Io/defer(scope, (_) => Io/defer(scope, (how) => told(endings, how)))!;
-            Io/pure(()))!;
-    let finished = heard(endings, true)!;
-    Test/assert("the release a release deferred ran, told the scope had finished", finished);
+            let () = deferring(scope)!;
+            Future/wait(never));
+    let () = Io/select([dropped, Io/pure(())])!;
+    let cut = Box/get(order)!;
+    Test/equal([answered, cut], [[0, 1, 2, 3], [0, 1, 2, 3]]);
 
--- A scope that answered runs its releases, the latest first, and the latest waits for good: dropped there, it is the end of that release alone, and the one deferred before it still runs, told the scope was cancelled.
+-- A scope that answered runs its releases, the latest first, and the latest waits for good: dropped there, it is the end of that release alone, and the one deferred before it still runs.
 test a_scope_cut_while_a_release_waits_runs_the_releases_after_it =>
-    let endings = Channel/new(@Io/Ended, 1)!;
+    let runs = Box/new(0)!;
     let never = Future/new(@{})!;
     let body =
         Io/scope((scope) =>
-            let () = Io/defer(scope, (how) => told(endings, how))!;
-            let () = Io/defer(scope, (_) => Future/wait(never))!;
+            let () = Io/defer(scope, counted(runs))!;
+            let () = Io/defer(scope, Future/wait(never))!;
             Io/pure(()));
     let () = Io/select([body, Io/pure(())])!;
-    let cancelled = heard(endings, false)!;
-    Test/assert("the earlier release ran, told the scope was cut", cancelled);
+    let after = Box/get(runs)!;
+    Test/equal(after, 1);
 
 -- Two branches of a body each wait for the scope's children: the child's end wakes both, where a wake one of them took would leave the other waiting for good.
 -- A branch that says it has begun and then waits for good, in a scope whose one release is `release`.
 let holding(begun: Future({}), release: Io({})) -> Io({}) =>
     Io/scope((s) =>
-        let () = Io/defer(s, (_) => release)!;
+        let () = Io/defer(s, release)!;
         let () = Future/fill(begun, ())!;
         Io/never());
 
@@ -143,7 +129,7 @@ test a_scopes_release_runs_where_its_bodys_cancel_is_dropped =>
         Io/select([
             Io/select([
                 Io/scope((s) =>
-                    let () = Io/defer(s, (_) => Box/set(released, true))!;
+                    let () = Io/defer(s, Box/set(released, true))!;
                     holding(begun, stuck(releasing))),
                 Future/wait(begun)]),
             Future/wait(releasing)])!;
@@ -248,12 +234,12 @@ test notifications_coalesce_and_futures_preserve_their_first_answer =>
 test a_waiter_cancelled_on_a_future_is_released_once =>
     let releases = Channel/new(@Nat, 2)!;
     let c = Future/new(@{})!;
-    let release(_: Io/Ended) -> Io({}) =>
+    let release() -> Io({}) =>
         let _ = Channel/try_push(releases, 1)!;
         Io/pure(());
     let waiting =
         Io/scope((scope) =>
-            let () = Io/defer(scope, (how) => release(how))!;
+            let () = Io/defer(scope, release())!;
             Future/wait(c));
     let () = Io/select([waiting, Io/pure(())])!;
     let () = Future/fill(c, ())!;
@@ -268,11 +254,11 @@ test a_release_that_joins_a_cancelled_child_is_told_it_has_no_answer =>
     let () =
         Io/scope((s) =>
             let child = Io/spawn(s, Io/never(@Nat))!;
-            let () =
-                Io/defer(s, (_) =>
-                    let () = Io/join_all(s)!;
-                    let got = Io/Task/join(child)!;
-                    Box/set(joined, Option/some(got)))!;
+            let release() -> Io({}) =>
+                let () = Io/join_all(s)!;
+                let got = Io/Task/join(child)!;
+                Box/set(joined, Option/some(got));
+            let () = Io/defer(s, release())!;
             Io/yield())!;
     let got = Box/get(joined)!;
     Test/equal(got, Option/some(Option/none()));
@@ -283,10 +269,10 @@ test a_release_that_joins_a_child_that_answered_has_its_answer =>
     let () =
         Io/scope((s) =>
             let child = Io/spawn(s, Io/pure(1))!;
-            let () =
-                Io/defer(s, (_) =>
-                    let got = Io/Task/join(child)!;
-                    Box/set(joined, Option/some(got)))!;
+            let release() -> Io({}) =>
+                let got = Io/Task/join(child)!;
+                Box/set(joined, Option/some(got));
+            let () = Io/defer(s, release())!;
             Io/join_all(s))!;
     let got = Box/get(joined)!;
     Test/equal(got, Option/some(Option/some(1)));
@@ -298,15 +284,13 @@ test a_release_run_by_a_bodys_cancel_joins_a_child_that_goes_no_further =>
     let body =
         Io/scope((s) =>
             let child = Io/spawn(s, Io/never(@Nat))!;
-            let inner() -> Io({}) =>
-                Io/scope((i) =>
-                    let () =
-                        Io/defer(i, (_) =>
-                            let got = Io/Task/join(child)!;
-                            Box/set(joined, Option/some(got)))!;
-                    let () = Future/fill(begun, ())!;
-                    Io/never());
-            inner());
+            let release() -> Io({}) =>
+                let got = Io/Task/join(child)!;
+                Box/set(joined, Option/some(got));
+            Io/scope((i) =>
+                let () = Io/defer(i, release())!;
+                let () = Future/fill(begun, ())!;
+                Io/never()));
     let () = Io/select([body, Future/wait(begun)])!;
     let got = Box/get(joined)!;
     Test/equal(got, Option/some(Option/none()));
@@ -317,13 +301,12 @@ test a_child_a_release_spawns_never_starts_and_has_no_answer =>
     let joined = Box/new(@Option(Option({})), Option/none())!;
     let () =
         Io/scope((s) =>
-            let () =
-                Io/defer(s, (_) =>
-                    let child = Io/spawn(s, Box/set(started, true))!;
-                    let () = Io/join_all(s)!;
-                    let got = Io/Task/join(child)!;
-                    Box/set(joined, Option/some(got)))!;
-            Io/pure(()))!;
+            let release() -> Io({}) =>
+                let child = Io/spawn(s, Box/set(started, true))!;
+                let () = Io/join_all(s)!;
+                let got = Io/Task/join(child)!;
+                Box/set(joined, Option/some(got));
+            Io/defer(s, release()))!;
     let ran = Box/get(started)!;
     let got = Box/get(joined)!;
     Test/all([
@@ -354,10 +337,10 @@ test a_child_spawned_into_a_scope_that_has_ended_never_starts =>
 
 test a_release_deferred_to_a_scope_that_has_ended_runs_at_once =>
     let past = ended()!;
-    let endings = Channel/new(@Io/Ended, 1)!;
-    let () = Io/defer(past.scope, (how) => told(endings, how))!;
-    let finished = heard(endings, true)!;
-    Test/assert("the release ran as it was deferred, told the scope had finished", finished);
+    let runs = Box/new(0)!;
+    let () = Io/defer(past.scope, counted(runs))!;
+    let after = Box/get(runs)!;
+    Test/equal(after, 1);
 
 test every_child_of_a_scope_that_has_ended_is_waited_for_at_once =>
     let past = ended()!;

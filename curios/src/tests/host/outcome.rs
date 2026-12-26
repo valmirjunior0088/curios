@@ -469,13 +469,20 @@ fn a_failure_to_hand_on_outlives_the_wait_that_met_it() {
     );
 }
 
-/// `/std` absorbs two failures by design: a scope's end has nobody to tell that a child could not be killed, which `Child/kill` answers to a body that asks, and a socket's finish is a courtesy to a peer that may already be gone.
+/// `/std` absorbs two failures by design: a scope's end has nobody to tell that a child could not be killed, which `Child/kill` answers to a body that asks, and an exchange ends its request with the reply in hand, to a peer that may already be gone.
 #[test]
 fn the_failures_std_absorbs_by_design_are_absorbed() {
     assert_eq!(
         exit_code(
-            r#"let _ = tcp/Socket/connect(s, "h", /std/tcp/Port/of_nat(80))!; Try/pure(())"#,
-            denying(with_peer(false), HostOp::HandleFinish),
+            r#"let answered = Try/run(/std/http/perform(/std/http/Request/get(/std/http/Url/of_str("http://h/"))))!;
+               match answered | success(_) => Try/pure(()) | failure(_) => Try/raise(Io/Error/closed()) end"#,
+            denying(
+                MockHost::builder()
+                    .net([("h:80", "HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n")])
+                    .build()
+                    .0,
+                HostOp::HandleFinish
+            ),
         ),
         0
     );

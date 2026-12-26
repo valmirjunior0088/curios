@@ -149,7 +149,7 @@ fn a_function_constructs_a_nested_description_before_its_scope_runs() {
                 let _ = print("body")!;
                 Io/pure(());
             let _ = print("acquire")!;
-            Io/scope((scope) => let _ = Io/defer(scope, (_) => print("release"))!; Monad/lift(body()));
+            Io/scope((scope) => let _ = Io/defer(scope, print("release"))!; Monad/lift(body()));
         main()
         "#;
     assert_eq!(run(source), b"acquirebodyrelease");

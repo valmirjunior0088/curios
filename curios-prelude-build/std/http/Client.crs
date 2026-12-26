@@ -79,7 +79,7 @@ let peer(u: Url) -> Option(Str) =>
         end
     end;
 
--- One exchange over a connection of its own. The reply is read whether or not the request was written whole: a peer that answers before it has read its request and then stops reading fails the write, and the reply it sent is still there (RFC 9112 §9.6). The failed write is the exchange's failure only where no reply is.
+-- One exchange over a connection of its own. The reply is read whether or not the request was written whole: a peer that answers before it has read its request and then stops reading fails the write, and the reply it sent is still there (RFC 9112 §9.6). The failed write is the exchange's failure only where no reply is. A request written whole is ended once its reply is read, so the peer reads the end of a message and no cut; the reply is in hand, so a failure to end it is no one's.
 let exchange(c: Client, request: Request) -> Try(Error, Response) =>
     let u = request.url;
     let named =
@@ -99,7 +99,9 @@ let exchange(c: Client, request: Request) -> Try(Error, Response) =>
                 let r = Reader/new(s)!;
                 let answered = reply(c.limits, request.method, r)!;
                 match wrote
-                | success(()) => Try/pure(answered)
+                | success(()) =>
+                    let _ = Try/run(Io/finish(s))!;
+                    Try/pure(answered)
                 | failure(unsent) =>
                     match answered
                     | success(_) => Try/pure(answered)

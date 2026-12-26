@@ -132,7 +132,7 @@ pub let spawn(s: Io/Scope, p: Proc) -> Try(Io/Error, Child(p.stdin, p.stdout, p.
             from_stdout = from_stdout,
             from_stderr = from_stderr,
             unsent = unsent };
-    let () = Io/defer(s, (_) => release(c))!;
+    let () = Io/defer(s, release(c))!;
     Try/pure(c);
 
 --- What this process writes the child's standard input through: the pipe's end where it was piped, and nothing where it was not.

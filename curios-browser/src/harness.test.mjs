@@ -1122,7 +1122,7 @@ test("a program suspended on no handle runs its cancel, reports the deadlock and
 use /std/{Io, print}
 use /std/ops/{Monad}
 let main() -> /std/Io({}) =>
-    let _ = Io/scope((scope) => let () = Io/defer(scope, (_) => print("abandoned"))!; Monad/lift(Io/bind(Io/never(@{}), (_) => print("resumed"))))!;
+    let _ = Io/scope((scope) => let () = Io/defer(scope, print("abandoned"))!; Monad/lift(Io/bind(Io/never(@{}), (_) => print("resumed"))))!;
     print("after");
 main()
 `);
@@ -1150,21 +1150,20 @@ main()
   }
 });
 
-test("an exit releases the scope it is made in, told it was cancelled, before the run ends with its code", async () => {
+test("an exit releases the scope it is made in before the run ends with its code", async () => {
   const { exitCode, stdout, stderr, returned } = await execute(`
 use /std/{Io, Proc, print}
 use /std/ops/{Monad}
-let told(ended: Io/Ended) -> Io({}) =>
-    print(match ended | finished() => "finished|" | cancelled() => "cancelled|" end);
+let told() -> Io({}) => print("released|");
 let main() -> /std/Io({}) =>
-    let _ = Io/scope((scope) => let () = Io/defer(scope, (how) => told(how))!; Monad/lift(Proc/exit(@{}, 7)))!;
+    let _ = Io/scope((scope) => let () = Io/defer(scope, told())!; Monad/lift(Proc/exit(@{}, 7)))!;
     print("after|");
 main()
 `);
 
   assert.deepEqual(
     [exitCode, stdout, stderr, returned],
-    [7, "cancelled|", "", false],
+    [7, "released|", "", false],
   );
 });
 
@@ -1172,9 +1171,9 @@ test("a release that exits in a deadlock leaves the deadlock's code and its repo
   const { exitCode, stdout, stderr } = await execute(`
 use /std/{Io, Proc, print}
 use /std/ops/{Monad}
-let release(_: Io/Ended) -> Io({}) => Io/bind(print("released|"), (_) => Proc/exit(@{}, 4));
+let release() -> Io({}) => Io/bind(print("released|"), (_) => Proc/exit(@{}, 4));
 let main() -> /std/Io({}) =>
-    let _ = Io/scope((scope) => let () = Io/defer(scope, (how) => release(how))!; Monad/lift(Io/bind(Io/never(@{}), (_) => print("resumed|"))))!;
+    let _ = Io/scope((scope) => let () = Io/defer(scope, release())!; Monad/lift(Io/bind(Io/never(@{}), (_) => print("resumed|"))))!;
     print("after|");
 main()
 `);
@@ -1187,12 +1186,11 @@ test("a release that exits during an exit lets the release before it run, and th
   const { exitCode, stdout } = await execute(`
 use /std/{Io, Proc, Str, print}
 use /std/ops/{Monad}
-let told(name: Str, how: Io/Ended) -> Io({}) =>
-    print(Str/concat(name, match how | finished() => " finished|" | cancelled() => " cancelled|" end));
+let told(name: Str) -> Io({}) => print(Str/concat(name, "|"));
 let main() -> /std/Io({}) =>
     let _ = Io/scope((scope) =>
-        let () = Io/defer(scope, (how: Io/Ended) => told("first", how))!;
-        let () = Io/defer(scope, (how: Io/Ended) => Io/bind(told("second", how), (_) => Proc/exit(@{}, 8)))!;
+        let () = Io/defer(scope, told("first"))!;
+        let () = Io/defer(scope, Io/bind(told("second"), (_) => Proc/exit(@{}, 8)))!;
         Monad/lift(Proc/exit(@{}, 7)))!;
     print("after|");
 main()
@@ -1200,7 +1198,7 @@ main()
 
   assert.deepEqual(
     [exitCode, stdout],
-    [7, "second cancelled|first cancelled|"],
+    [7, "second|first|"],
   );
 });
 
@@ -1210,8 +1208,8 @@ use /std/{Io, print}
 use /std/ops/{Monad}
 let main() -> /std/Io({}) =>
     let _ = Io/scope((scope) =>
-        let () = Io/defer(scope, (_) => print("first|"))!;
-        let () = Io/defer(scope, (_) => Io/bind(print("second|"), (_) => Io/never(@{})))!;
+        let () = Io/defer(scope, print("first|"))!;
+        let () = Io/defer(scope, Io/bind(print("second|"), (_) => Io/never(@{})))!;
         Monad/lift(Io/never(@{})))!;
     print("after|");
 main()
@@ -1403,12 +1401,12 @@ test("a deadlock cancellation that suspends finishes its cleanup before reportin
 use /std/{Io, print}
 use /std/time/{Duration}
 use /std/ops/{Monad}
-let release(_: Io/Ended) -> Io({}) =>
+let release() -> Io({}) =>
     let _ = print("closing ")!;
     let _ = Io/sleep(Duration/of_millis(10))!;
     print("closed");
 let main() -> Io({}) =>
-    let _ = Io/scope((scope) => let () = Io/defer(scope, (how) => release(how))!; Monad/lift(Io/bind(Io/never(@{}), (_) => print("resumed"))))!;
+    let _ = Io/scope((scope) => let () = Io/defer(scope, release())!; Monad/lift(Io/bind(Io/never(@{}), (_) => print("resumed"))))!;
     print("after");
 main()
 `,

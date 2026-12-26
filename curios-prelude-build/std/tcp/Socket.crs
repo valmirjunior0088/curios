@@ -97,7 +97,7 @@ let connect_each(
         end
     end;
 
---- A connection to `host` at `port`, in the clear, opened into `s`. A name that resolves to several addresses is tried at each in the order the system answers them, and the failure of the last is the answer where none takes the connection. When `s` ends the connection is closed, and where `s` finished, what it holds of the writes it accepted is handed on and its sending half ended first, a courtesy whose failure is no one's: a body that must know its last writes left flushes them itself.
+--- A connection to `host` at `port`, in the clear, opened into `s`. A name that resolves to several addresses is tried at each in the order the system answers them, and the failure of the last is the answer where none takes the connection. When `s` ends the connection is closed and the peer told nothing, so a message is ended by whoever wrote it, `Io/finish` its last act: a TLS peer reads an end without one as a message cut short, and what the connection still holds of a write that was cut goes with it.
 pub let connect(s: Io/Scope, host: Str, port: Port) -> Try(Io/Error, Socket) =>
     let found = resolve_each(host, port)!;
     connect_each(s, host, found.first, found.rest, false);

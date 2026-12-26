@@ -146,7 +146,7 @@ fn race_cancels_a_started_loser_and_runs_its_release_before_answering() {
             Io/pure(20);
         let program() -> Io({}) =>
             let v = Io/select([
-                Io/scope((scope) => let _ = Io/defer(scope, (_) => /std/print("released;"))!; Monad/lift(slow())),
+                Io/scope((scope) => let _ = Io/defer(scope, /std/print("released;"))!; Monad/lift(slow())),
                 Io/bind(/std/print("fast;"), (_) => Io/pure(10))
             ])!;
             /std/print(Nat/to_str(v));
@@ -197,7 +197,7 @@ fn a_scope_cancels_a_child_still_waiting_when_its_body_answers() {
             /std/print("child;");
         let body(s: Io/Scope) -> Io({}) =>
             let started = Channel/new(@{}, 1)!;
-            let _ = Io/spawn(s, Io/scope((scope) => let _ = Io/defer(scope, (_) => /std/print("released;"))!; Monad/lift(child(started))))!;
+            let _ = Io/spawn(s, Io/scope((scope) => let _ = Io/defer(scope, /std/print("released;"))!; Monad/lift(child(started))))!;
             let _ = Channel/take(started)!;
             Monad/lift(/std/print("root;"));
         let entry() -> /std/Io({}) =>
@@ -246,7 +246,7 @@ fn a_brackets_release_runs_when_its_body_completes() {
         use /std/{Str, Io}
         use /std/ops/{Monad}
         let program: Io({}) =
-            Io/scope((scope) => let _ = Io/defer(scope, (_) => /std/print("closed;"))!; Monad/lift(/std/print("body;")));
+            Io/scope((scope) => let _ = Io/defer(scope, /std/print("closed;"))!; Monad/lift(/std/print("body;")));
         program
         "#),
         b"body;closed;"
@@ -261,7 +261,7 @@ fn a_brackets_release_runs_once() {
         use /std/{Str, Io}
         use /std/ops/{Monad}
         let program() -> Io({}) =>
-            let _ = Io/scope((scope) => let _ = Io/defer(scope, (_) => /std/print("closed;"))!; Monad/lift(/std/print("body;")))!;
+            let _ = Io/scope((scope) => let _ = Io/defer(scope, /std/print("closed;"))!; Monad/lift(/std/print("body;")))!;
             /std/print("after;");
         program()
         "#),
@@ -385,7 +385,7 @@ fn timeout_gives_the_answer_of_a_body_that_never_waits_however_late() {
     assert_eq!(io.output(), b"42");
 }
 
-// The deadline passes first: the two-second timer wakes and wins, and the fifty-second body, which holds a bracket, is cancelled while it sleeps — its release runs, told it was cancelled, before the timeout answers `none`.
+// The deadline passes first: the two-second timer wakes and wins, and the fifty-second body, which holds a bracket, is cancelled while it sleeps — its release runs before the timeout answers `none`.
 #[test]
 fn timeout_cancels_the_body_and_runs_its_release_before_answering_none() {
     let (system, io) = ticking();
@@ -398,10 +398,9 @@ fn timeout_cancels_the_body_and_runs_its_release_before_answering_none() {
             let _ = Io/sleep(Duration/of_secs(50))!;
             let _ = /std/print("body;")!;
             Io/pure(0);
-        let released(ended: Io/Ended) -> Io({}) =>
-            /std/print(match ended | finished() => "finished;" | cancelled() => "cancelled;" end);
+        let released() -> Io({}) => /std/print("released;");
         let program() -> Io({}) =>
-            let r = Io/timeout(Duration/of_secs(2), Io/scope((scope) => let _ = Io/defer(scope, (how) => released(how))!; Monad/lift(body())))!;
+            let r = Io/timeout(Duration/of_secs(2), Io/scope((scope) => let _ = Io/defer(scope, released())!; Monad/lift(body())))!;
             match r
             | some(v) => /std/print("some")
             | none() => /std/print("none;")
@@ -411,7 +410,7 @@ fn timeout_cancels_the_body_and_runs_its_release_before_answering_none() {
         system,
     )
     .expect("expected result");
-    assert_eq!(io.output(), b"cancelled;none;");
+    assert_eq!(io.output(), b"released;none;");
 }
 
 // Both branches sleep: the two-second branch wakes, writes and wins with 1, and the sixty-second loser is cancelled where it sleeps, its release running before the race answers and its body never.
@@ -432,7 +431,7 @@ fn race_of_two_sleeps_answers_the_earlier_and_cancels_the_later() {
             let _ = /std/print("slow;")!;
             Io/pure(2);
         let program() -> Io({}) =>
-            let v = Io/select([quick(), Io/scope((scope) => let _ = Io/defer(scope, (_) => /std/print("released;"))!; Monad/lift(slow()))])!;
+            let v = Io/select([quick(), Io/scope((scope) => let _ = Io/defer(scope, /std/print("released;"))!; Monad/lift(slow()))])!;
             /std/print(Nat/to_str(v));
         program()
         "#,

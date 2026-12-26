@@ -48,19 +48,17 @@ fn a_program_reads_and_writes_the_streams_its_host_was_handed() {
     assert!(err.is_empty(), "{}", String::from_utf8_lossy(&err));
 }
 
-// An exit made inside two scopes ends the run only once both are released, the inner first, each told it was cancelled, whichever way the program exits: by `Proc/exit` itself, beside a branch that waits ten seconds, from a branch spawned into the inner scope, or through a `print` whose reader has gone, which no reader holds here. The control is the body that answers, whose scopes are told they finished. How many arguments the program is handed names the ending, so one compile serves the five.
+// An exit made inside two scopes ends the run only once both are released, the inner first, whichever way the program exits: by `Proc/exit` itself, beside a branch that waits ten seconds, from a branch spawned into the inner scope, or through a `print` whose reader has gone, which no reader holds here. The control is the body that answers, whose scopes are released the same. How many arguments the program is handed names the ending, so one compile serves the five.
 #[test]
 fn every_way_of_exiting_releases_the_scopes_still_open_before_the_run_ends() {
     let program = compile(
         r#"
         use /std/{Io, List, Nat, Proc, Str, print, print_err}
         use /std/Io/{Scope, Try}
-        use /std/Io/{Ended}
         use /std/time/{Duration}
         use /std/ops/{Monad}
 
-        let told(name: Str, how: Ended) -> Io({}) =>
-            print_err(Str/concat(name, match how | finished() => " finished|" | cancelled() => " cancelled|" end));
+        let told(name: Str) -> Io({}) => print_err(Str/concat(name, "|"));
 
         let spin() -> Io({}) =>
             let () = print("y")!;
@@ -82,9 +80,9 @@ fn every_way_of_exiting_releases_the_scopes_still_open_before_the_run_ends() {
         let entry() -> Try(Io/Error, {}) =>
             let count = List/length(Proc/args()!);
             Try/scope((outer) =>
-                let () = Io/defer(outer, (how: Ended) => told("outer", how))!;
+                let () = Io/defer(outer, told("outer"))!;
                 Try/scope((inner) =>
-                    let () = Io/defer(inner, (how: Ended) => told("inner", how))!;
+                    let () = Io/defer(inner, told("inner"))!;
                     let () = ending(inner, count)!;
                     Try/pure(())));
 
@@ -93,14 +91,7 @@ fn every_way_of_exiting_releases_the_scopes_still_open_before_the_run_ends() {
     )
     .expect("the program compiles");
 
-    let cancelled = "inner cancelled|outer cancelled|";
-    for (count, status, released) in [
-        (0, 0, "inner finished|outer finished|"),
-        (1, 7, cancelled),
-        (2, 9, cancelled),
-        (3, 5, cancelled),
-        (4, 141, cancelled),
-    ] {
+    for (count, status) in [(0, 0), (1, 7), (2, 9), (3, 5), (4, 141)] {
         let (input, feed) = std::io::pipe().expect("a pipe");
         drop(feed);
         let (output, written) = std::io::pipe().expect("a pipe");
@@ -119,7 +110,7 @@ fn every_way_of_exiting_releases_the_scopes_still_open_before_the_run_ends() {
         error.read_to_end(&mut err).expect("the error ends");
         assert_eq!(
             (ended, String::from_utf8_lossy(&err).into_owned()),
-            (Ok(status), released.to_string()),
+            (Ok(status), "inner|outer|".to_string()),
             "the ending of {count} arguments"
         );
     }

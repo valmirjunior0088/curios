@@ -95,7 +95,7 @@ fn a_file_a_release_opens_into_its_scope_is_closed() {
                 let _ = Try/run(File/open(s, Path/of_str("data.txt"), File/Mode/read()))!;
                 Monad/lift(Io/yield());
             Try/scope((s) =>
-                let () = Io/defer(s, (_) => opening(s))!;
+                let () = Io/defer(s, opening(s))!;
                 Try/pure(()))"#,
         || MockHost::builder().files([("data.txt", "x")]),
         true,
@@ -122,9 +122,9 @@ fn a_connection_is_closed() {
     );
 }
 
-// The connect pends, and so do the flush and the finish of the courtesy its scope ends with, so a cut lands in each of those waits, the courtesy's among them, where the close once followed the courtesy in one description and was dropped with it.
+// The connect pends, so a cut lands in its wait, before the connection is any scope's.
 #[test]
-fn a_connection_that_waits_at_each_step_is_closed() {
+fn a_connection_that_waits_to_be_made_is_closed() {
     swept(
         "use /std/tcp/{Socket}",
         &opening(r#"Socket/connect(s, "example.com", /std/tcp/Port/of_nat(80))"#),
@@ -132,22 +132,22 @@ fn a_connection_that_waits_at_each_step_is_closed() {
             MockHost::builder()
                 .net([("example.com:80", "pong")])
                 .connect_pending()
-                .pending_flushes(2)
-                .pending_finishes(2)
         },
         true,
     );
 }
 
-/// A connection made in a scope that answers at once, beside a branch that yields a pass for each of its arguments and then answers, which drops the scope wherever it waits by then.
+/// A connection made in a scope whose body writes a message and ends it, beside a branch that yields a pass for each of its arguments and then answers, which drops the scope wherever it waits by then.
 const CONNECTION_CUT: &str = r#"
     use /std/{Nat, List, Io, Proc}
     use /std/Io/{Try}
     use /std/tcp/{Socket}
+    let ending(s: Io/Scope) -> Try(Io/Error, {}) =>
+        let c = Socket/connect(s, "example.com", /std/tcp/Port/of_nat(80))!;
+        let () = Io/write(c, 0x[0x61])!;
+        Io/finish(c);
     let connected() -> Io({}) =>
-        Io/bind(
-            Try/run(Try/scope((s) => let _ = Socket/connect(s, "example.com", /std/tcp/Port/of_nat(80))!; Try/pure(()))),
-            (_) => Io/pure(()));
+        Io/bind(Try/run(Try/scope((s) => ending(s))), (_) => Io/pure(()));
     let cutter(k: Nat) -> Io({}) =>
         match k
         | 0 => Io/pure(())
@@ -160,32 +160,29 @@ const CONNECTION_CUT: &str = r#"
     program()
     "#;
 
-// A connection's scope answers at once, so its courtesy runs and its flush waits on the host. Dropped at each pass in turn by the branch beside it, the connection is closed wherever it had been opened, and one of those cuts lands while the flush waits: the close is a release of its own, run however the courtesy ended, where it once followed the courtesy in one description and was dropped with it.
+// A body that ends its message waits on the host to take the end. Dropped at each pass in turn by the branch beside it, the connection is closed wherever it had been opened, and one of those cuts lands while the finish waits: the message is written, its end is not, and the scope closes the connection all the same.
 #[test]
-fn a_connection_whose_courtesy_is_cut_is_still_closed() {
+fn a_connection_whose_finish_is_cut_is_still_closed() {
     let compiled = compile(CONNECTION_CUT).expect("the program compiles");
-    let mut cut_in_the_courtesy = false;
+    let mut cut_in_the_finish = false;
 
     for passes in 0..6 {
         let (system, io) = MockHost::builder()
             .args(cut_after(passes))
             .net([("example.com:80", "pong")])
-            .pending_flushes(2)
+            .pending_finishes(2)
             .build();
         let ended = compiled.run(system, ForeignBindings::empty());
         assert_eq!(ended.map_err(|stop| stop.to_string()), Ok(0));
         assert_eq!(io.output(), b"cut");
         assert_eq!(io.held(), Vec::<&str>::new(), "cut after {passes} passes");
 
-        let events = io.socket_events();
-        cut_in_the_courtesy |= events.contains(&SocketEvent::Flushed)
-            && !events.contains(&SocketEvent::Finished)
-            && events.last() == Some(&SocketEvent::Closed);
+        cut_in_the_finish |= io.socket_events() == [SocketEvent::Wrote(1), SocketEvent::Closed];
     }
 
     assert!(
-        cut_in_the_courtesy,
-        "no cut landed while the courtesy's flush waited"
+        cut_in_the_finish,
+        "no cut landed while the finish of the message waited"
     );
 }
 

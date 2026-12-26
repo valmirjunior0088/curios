@@ -14,7 +14,7 @@ use {
     },
 };
 
-/// One exchange with `example.com:80` — a request written whole and the reply read to its end through a reader — its reply written out or its failure printed by name.
+/// One exchange with `example.com:80` — a request written whole, the reply read to its end through a reader, and the request's message ended — its reply written out or its failure printed by name.
 const EXCHANGE: &str = r#"
     use /std/{Str, Bytes, Show, Io, Proc}
     use /std/Io/{Try}
@@ -23,7 +23,9 @@ const EXCHANGE: &str = r#"
     let exchange(c: Socket) -> Try(Io/Error, Bytes) =>
         let () = Io/write(c, Str/to_bytes("GET /\r\n\r\n"))!;
         let r = Io/Reader/new(c)!;
-        Io/Reader/rest(r);
+        let reply = Io/Reader/rest(r)!;
+        let () = Io/finish(c)!;
+        Try/pure(reply);
     let program() -> Io({}) =>
         let r = Try/run(Try/scope((s) => let opened = Socket/connect(s, "example.com", /std/tcp/Port/of_nat(80))!; exchange(opened)))!;
         match r
@@ -90,9 +92,9 @@ fn a_pending_connect_is_awaited_before_the_request_is_sent() {
     assert_eq!(io.output(), b"connection_refused");
 }
 
-// `with` ends its socket's sending half once the body has answered and before the close, so the peer is told the stream is over rather than left to find it gone. A finish that waits, as a TLS stream's does behind its closure alert, is parked on.
+// A connection's message is ended by the body that wrote it, and the scope then closes the connection and says nothing. A finish that waits, as a TLS stream's does behind its closure alert, is parked on.
 #[test]
-fn with_finishes_its_socket_before_it_closes_it() {
+fn a_connection_is_finished_by_its_body_and_closed_by_its_scope() {
     let exchange = compile(EXCHANGE).expect("the exchange compiles");
     for waits in [0, 2] {
         let (system, io) = MockHost::builder()
@@ -108,7 +110,6 @@ fn with_finishes_its_socket_before_it_closes_it() {
             [
                 SocketEvent::Wrote(9),
                 SocketEvent::Ended,
-                SocketEvent::Flushed,
                 SocketEvent::Finished,
                 SocketEvent::Closed,
             ]
@@ -116,7 +117,25 @@ fn with_finishes_its_socket_before_it_closes_it() {
     }
 }
 
-// A write is one host call where the host hands the message on whole, and is followed by a flush only where the host says it still holds some: one that waits, as a TLS stream's does while its records wait for the socket, is asked again until it drains. The flush ahead of the finish is the release's own, a connection's courtesy to its peer.
+// A body that raises after it wrote has not ended its message, so its connection is closed with nothing said: the peer, which reads an end where one is written, reads a message cut short.
+#[test]
+fn a_connection_whose_body_raises_is_closed_with_nothing_said() {
+    let raised = EXCHANGE.replace(
+        "let r = Io/Reader/new(c)!;",
+        "let _: {} = Try/raise(Io/Error/closed())!;\n        let r = Io/Reader/new(c)!;",
+    );
+    let (system, io) = MockHost::builder()
+        .net([("example.com:80", "pong")])
+        .build();
+    run_text(&raised, system).expect("expected result");
+    assert_eq!(io.output(), b"closed");
+    assert_eq!(
+        io.socket_events(),
+        [SocketEvent::Wrote(9), SocketEvent::Closed]
+    );
+}
+
+// A write is one host call where the host hands the message on whole, and is followed by a flush only where the host says it still holds some: one that waits, as a TLS stream's does while its records wait for the socket, is asked again until it drains.
 #[test]
 fn a_write_is_flushed_only_where_the_host_still_holds_some() {
     let exchange = compile(EXCHANGE).expect("the exchange compiles");
@@ -136,7 +155,6 @@ fn a_write_is_flushed_only_where_the_host_still_holds_some() {
                 vec![SocketEvent::Flushed; flushes],
                 vec![
                     SocketEvent::Ended,
-                    SocketEvent::Flushed,
                     SocketEvent::Finished,
                     SocketEvent::Closed,
                 ],
@@ -349,25 +367,35 @@ fn serve_tries_a_failed_accept_again_when_a_connection_ends() {
     }
 }
 
-// A served connection is finished before it is closed: the handler's reply is written, the sending half ended, and only then the handle closed.
+// A handler ends its own message: one that does leaves its connection finished and then closed, and one that answers without it leaves it closed with nothing said.
 #[test]
-fn serve_finishes_a_connection_before_it_closes_it() {
-    let source = echo_server(
+fn serve_closes_a_connection_and_its_handler_finishes_it() {
+    let broken_off = echo_server(
         r#"Listener/serve("0.0.0.0", /std/tcp/Port/of_nat(8080), 8, handler)"#,
         "echo: ",
     );
-
-    let (system, io) = MockHost::builder().inbound(["ping"]).build();
-    run_text(&source, system).expect("expected result");
-    assert_eq!(
-        io.socket_events(),
-        [
-            SocketEvent::Wrote(10),
-            SocketEvent::Flushed,
-            SocketEvent::Finished,
-            SocketEvent::Closed,
-        ]
+    let finished = broken_off.replacen(
+        "Monad/pure(())",
+        "Io/bind(Try/run(Io/finish(c)), (_) => Monad/pure(()))",
+        1,
     );
+
+    for (source, said) in [
+        (&broken_off, vec![]),
+        (&finished, vec![SocketEvent::Finished]),
+    ] {
+        let (system, io) = MockHost::builder().inbound(["ping"]).build();
+        run_text(source, system).expect("expected result");
+        assert_eq!(
+            io.socket_events(),
+            [
+                vec![SocketEvent::Wrote(10)],
+                said,
+                vec![SocketEvent::Closed]
+            ]
+            .concat()
+        );
+    }
 }
 
 // A handler uses what the program holds open around the server: it writes to a file of the scope the server runs in.

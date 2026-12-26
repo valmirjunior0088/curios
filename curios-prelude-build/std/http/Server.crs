@@ -244,7 +244,7 @@ let stamped(reply: Response, date: Option(Field/Value)) -> Response =>
     | none() => reply
     end;
 
--- `reply` written to `c` in answer to a request of `method` — its head alone where the method is `HEAD`, stating the length its body has — and the connection ended as RFC 9112 §9.6 asks: the sending half first, then what the peer still sends read on, since a close over unread bytes would reset the connection under the reply. Where the peer spends what a phase of it gave, the connection is closed at once, which drops what is still held for the peer: left to its scope, that would be waited on again.
+-- `reply` written to `c` in answer to a request of `method` — its head alone where the method is `HEAD`, stating the length its body has — and the connection ended as RFC 9112 §9.6 asks: the sending half first, then what the peer still sends read on, since a close over unread bytes would reset the connection under the reply. Where the peer spends what a phase of it gave, the server goes no further with it, and whoever opened the connection closes it.
 let send(s: Server, c: Socket, method: Method, reply: Response) -> Io({}) =>
     let stamped = dated(reply)!;
     let bytes =
@@ -258,16 +258,14 @@ let send(s: Server, c: Socket, method: Method, reply: Response) -> Io({}) =>
             match wrote
             | failure(_) => Io/pure(false)
             | success(()) =>
-                let _ = Try/run(Io/flush(c))!;
                 let _ = Try/run(Io/finish(c))!;
                 Io/pure(true)
             end)!;
     match sent
-    | none() => Io/close(c)
-    | some(false) => Io/pure(())
+    | none() | some(false) => Io/pure(())
     | some(true) =>
-        let drained = paced(s, c, (p) => drain(p, s.quiet, s.limits.head + s.limits.content))!;
-        match drained | none() => Io/close(c) | some(()) => Io/pure(()) end
+        let _ = paced(s, c, (p) => drain(p, s.quiet, s.limits.head + s.limits.content))!;
+        Io/pure(())
     end;
 
 -- What the server answers a question about itself with: the methods it reads, and no content, which a reply to `OPTIONS` says by a length of zero (RFC 9110 §9.3.7).
