@@ -723,10 +723,13 @@ fn a_reply_that_is_not_read_says_why(client: &Compiled) {
         vec!["HTTP/1.1 200 OK\r\nContent-Length: 10\r\n\r\nhel"],
     )]);
 
-    assert_eq!(got(client, reset), "net the connection was reset");
+    assert_eq!(
+        got(client, reset),
+        "net example.com:80: the connection was reset"
+    );
     assert_eq!(
         got(client, MockHost::builder()),
-        "net the connection was refused"
+        "net example.com:80: the connection was refused"
     );
 }
 
@@ -741,7 +744,10 @@ fn a_reply_sent_ahead_of_a_failed_write_is_the_answer(client: &Compiled) {
 
     let silent = MockHost::builder().net_deaf([("example.com:80", Vec::<&str>::new())]);
 
-    assert_eq!(got(client, silent), "net the reader has gone");
+    assert_eq!(
+        got(client, silent),
+        "net example.com:80: the reader has gone"
+    );
 }
 
 // A redirect goes where its `Location` resolves against the URL asked for: `//host/path` names another host, which the client connects to, rather than a path on the first. A letter of that host written as its escape is the letter, and a host that holds an escape still is one no connection is made to, whatever listens under its letters.

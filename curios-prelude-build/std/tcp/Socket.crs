@@ -2,7 +2,7 @@ use /std/{Bytes, Str, Bool, List, Io}
 use /std/Io/{Try}
 use /std/tcp/{Port, Socket, owned}
 use /std/tcp/resolve/{resolve_each}
-use /std/internal/{Handle, Status}
+use /std/internal/{Handle, Status, naming}
 
 satisfy Io/Read(Socket) {
     read(c, n, @positive) => Io/read(c.handle, n, @positive),
@@ -97,12 +97,18 @@ let connect_each(
         end
     end;
 
+-- A connection to `host` at `port`, under TLS or in the clear, whose failure names them.
+let connecting(s: Io/Scope, host: Str, port: Port, tls: Bool) -> Try(Io/Error, Socket) =>
+    naming(
+        Io/Error/address(host, port),
+        Try/bind(
+            resolve_each(host, port),
+            (found) => connect_each(s, host, found.first, found.rest, tls)));
+
 --- A connection to `host` at `port`, in the clear, opened into `s`. A name that resolves to several addresses is tried at each in the order the system answers them, and the failure of the first is the answer where none takes the connection. When `s` ends the connection is closed and the peer told nothing, so a message is ended by whoever wrote it, `Io/finish` its last act: a TLS peer reads an end without one as a message cut short, and what the connection still holds of a write that was cut goes with it.
 pub let connect(s: Io/Scope, host: Str, port: Port) -> Try(Io/Error, Socket) =>
-    let found = resolve_each(host, port)!;
-    connect_each(s, host, found.first, found.rest, false);
+    connecting(s, host, port, false);
 
 --- A connection to `host` at `port` under TLS, the certificate checked against `host`, opened into `s` as `connect` opens one.
 pub let connect_tls(s: Io/Scope, host: Str, port: Port) -> Try(Io/Error, Socket) =>
-    let found = resolve_each(host, port)!;
-    connect_each(s, host, found.first, found.rest, true);
+    connecting(s, host, port, true);

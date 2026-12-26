@@ -19,6 +19,14 @@ use /std/Io/{Latch, Try}
 pub let invalid: Io/Error =
     Io/Error/of(Io/Error/other(/sys/errno/inval));
 
+--- `attempt`, whose failure names `subject`: what an operation handed a path, a program or an address answers, whichever of its steps fails. One on what is open already names nothing.
+pub let naming(
+    @A: Type,
+    subject: Io/Error/Subject,
+    attempt: Try(Io/Error, A),
+) -> Try(Io/Error, A) =>
+    Try/map_failure(attempt, (e) => Io/Error/about(e.why, subject));
+
 -- The system's temporary directory: the one `TMPDIR` names, or `/tmp` where it names none or is empty, as POSIX reads it.
 let temporary_directory() -> Io(Path) =>
     let named = Proc/env("TMPDIR")!;

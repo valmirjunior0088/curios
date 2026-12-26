@@ -2,7 +2,7 @@ use /std/{Nat, Int, Bool, List, Option, Path, Str, Io, Show}
 use /std/Io/{Try}
 use /std/ops/{Eql}
 use /std/time/{Timestamp}
-use /std/internal/{Status, temporary_path}
+use /std/internal/{Status, naming, temporary_path}
 use /std/Bool/{Holds}
 
 --- What is at a path.
@@ -55,6 +55,10 @@ pub struct Metadata: pub Type {
     mtime: Timestamp,
 }
 
+-- What `code` says of an operation asked of `path`.
+let answered(path: Path, code: Nat) -> Try(Io/Error, {}) =>
+    naming(Io/Error/path(path), Status/succeeded(code));
+
 --- What is at this path: `ok` beside its kind, one of `/sys/file_kind`'s codes, its size in bytes and when its contents last changed, or the status of the failure.
 foreign file_stat(Bytes) -> {status: Nat, kind: Nat, size: Nat, mtime_secs: Int, mtime_nanos: Nat};
 
@@ -86,12 +90,12 @@ let metadata_of(
 --- What is at `path`, following a symbolic link to what it names: a link to a directory is a `directory()`, and only a link that names nothing is a `symlink()`. POSIX's `stat(2)`.
 pub let stat(path: Path) -> Try(Io/Error, Metadata) =>
     let reply = file_stat(Path/to_bytes(path))!;
-    metadata_of(reply);
+    naming(Io/Error/path(path), metadata_of(reply));
 
 --- What is at `path` itself, a symbolic link never followed: a link is a `symlink()` whatever it names, its size and time the link's own. What a program reads before acting on a path it must not act through, as `remove_all` does of the path it is given; POSIX's `lstat(2)`.
 pub let lstat(path: Path) -> Try(Io/Error, Metadata) =>
     let reply = file_link_stat(Path/to_bytes(path))!;
-    metadata_of(reply);
+    naming(Io/Error/path(path), metadata_of(reply));
 
 let kind_is(path: Path, want: (Kind) -> Bool) -> Try(Io/Error, Bool) =>
     let r = Try/run(stat(path))!;
@@ -119,7 +123,7 @@ foreign dir_list(Bytes, Bool) -> {status: Nat, names: List(Bytes)};
 --- The entries' names, each a `Path` that `Path/join` puts back under `path`.
 pub let list(path: Path) -> Try(Io/Error, List(Path)) =>
     let reply = dir_list(Path/to_bytes(path), false)!;
-    let () = Status/succeeded(reply.status)!;
+    let () = answered(path, reply.status)!;
     Try/pure(List/map(reply.names, Path/of_bytes));
 
 --- Create the directory at this path, its owner's alone where the flag is set: `ok`, or the status of the failure.
@@ -128,7 +132,7 @@ foreign dir_create(Bytes, Bool) -> Nat;
 --- A directory at `path`, whose parent must exist.
 pub let create_dir(path: Path) -> Try(Io/Error, {}) =>
     let status = dir_create(Path/to_bytes(path), false)!;
-    Status/succeeded(status);
+    answered(path, status);
 
 -- What is at `path` removed, a failure to remove it dropped: what a temporary directory's scope does as it ends, whether or not the program removed it first.
 let removed(path: Path) -> Io({}) =>
@@ -143,7 +147,7 @@ pub let temp_dir(
 ) -> Try(Io/Error, Path) =>
     let path = temporary_path(prefix)!;
     let status = dir_create(Path/to_bytes(path), true)!;
-    let created = Try/run(Status/succeeded(status))!;
+    let created = Try/run(answered(path, status))!;
     match created
     | success(()) =>
         let _ = Io/defer(s, removed(path))!;
@@ -158,7 +162,7 @@ foreign dir_remove(Bytes, Bool) -> Nat;
 --- Remove the empty directory at `path`.
 pub let remove_dir(path: Path) -> Try(Io/Error, {}) =>
     let status = dir_remove(Path/to_bytes(path), false)!;
-    Status/succeeded(status);
+    answered(path, status);
 
 --- Remove the file at this path: `ok`, or the status of the failure.
 foreign file_remove(Bytes) -> Nat;
@@ -166,7 +170,7 @@ foreign file_remove(Bytes) -> Nat;
 --- Remove the file at `path`.
 pub let remove_file(path: Path) -> Try(Io/Error, {}) =>
     let status = file_remove(Path/to_bytes(path))!;
-    Status/succeeded(status);
+    answered(path, status);
 
 --- Rename what is at the first path to the second: `ok`, or the status of the failure.
 foreign file_rename(Bytes, Bytes) -> Nat;
@@ -174,7 +178,7 @@ foreign file_rename(Bytes, Bytes) -> Nat;
 --- Move what is at `from` to `to`.
 pub let rename(from: Path, to: Path) -> Try(Io/Error, {}) =>
     let status = file_rename(Path/to_bytes(from), Path/to_bytes(to))!;
-    Status/succeeded(status);
+    naming(Io/Error/paths(from, to), Status/succeeded(status));
 
 -- A directory at `path`, whose parent must exist: one made, or one already there, left as it is. The host answers `already_exists` whatever is there, so what is there is asked of it.
 let create_missing(path: Path) -> Try(Io/Error, {}) =>
@@ -185,7 +189,7 @@ let create_missing(path: Path) -> Try(Io/Error, {}) =>
         let directory = is_dir(path)!;
         match directory
         | true => Try/pure(())
-        | false => Try/raise(Io/Error/of(Io/Error/already_exists()))
+        | false => Try/raise(Io/Error/about(Io/Error/already_exists(), Io/Error/path(path)))
         end
     | failure(failed) => Try/raise(failed)
     end;
@@ -204,7 +208,7 @@ pub let create_dir_all(path: Path) -> Try(Io/Error, {}) =>
 --- Every path beneath the directory at `path`, each joined onto it: a directory before what it holds, and each directory's entries sorted, as `list` sorts them. A symbolic link is listed and never followed, so a walk ends however the links point: the host lists each directory from the one it opened it in, so a name another process exchanges for a link while the walk runs lists nothing outside the tree. The first failure ends the walk.
 pub let walk(path: Path) -> Try(Io/Error, List(Path)) =>
     let reply = dir_list(Path/to_bytes(path), true)!;
-    let () = Status/succeeded(reply.status)!;
+    let () = answered(path, reply.status)!;
     Try/pure(List/map(reply.names, (name) => Path/join(path, Path/of_bytes(name))));
 
 --- Remove what is at `path`, a directory with everything it holds. A symbolic link is removed as itself and never followed, so nothing outside the tree at `path` is removed through one, as `rm -r` removes a tree: the host removes a directory's entries from the directory it opened, so a name another process exchanges for a link meanwhile leads nowhere.
@@ -213,6 +217,6 @@ pub let remove_all(path: Path) -> Try(Io/Error, {}) =>
     match m.kind
     | directory() =>
         let status = dir_remove(Path/to_bytes(path), true)!;
-        Status/succeeded(status)
+        answered(path, status)
     | _ => remove_file(path)
     end;

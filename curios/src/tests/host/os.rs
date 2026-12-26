@@ -213,7 +213,7 @@ fn a_real_child_given_an_empty_directory_fails_as_the_system_fails_it() {
     run_text(&source, OsHost::with_args(vec![])).expect("expected result");
 
     let written = std::fs::read(&report).expect("the program wrote its report");
-    assert_eq!(written, b"exited(0) nothing is there");
+    assert_eq!(written, b"exited(0) /bin/echo in : nothing is there");
 }
 
 // `fs/create_dir_all` makes what `mkdir -p` makes: a path through a directory the same call makes, and one that ends in a separator. Over a file it is refused as `mkdir` refuses it, and beneath one too, the file left as it was.
@@ -256,7 +256,9 @@ fn every_missing_directory_is_made_and_a_file_in_the_way_is_refused() {
     let written = std::fs::read_to_string(&report).expect("the program wrote its report");
     assert_eq!(
         written,
-        "ok ok ok something is there already it is not a directory"
+        format!(
+            "ok ok ok {base}/file: something is there already {base}/file/w: it is not a directory"
+        )
     );
     assert!(root.join("g/h").is_dir() && root.join("u/v").is_dir());
     assert_eq!(

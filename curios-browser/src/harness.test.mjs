@@ -761,7 +761,7 @@ main()
 `);
 
   assert.equal(trap, null);
-  assert.equal(stdout, "permission denied");
+  assert.equal(stdout, "a: permission denied");
 });
 
 test("the working directory a page has none of is denied as the bytes it would be", async () => {
@@ -788,7 +788,7 @@ let main() -> /std/Io({}) =>
 main()
 `);
 
-  assert.equal(stdout, "permission denied");
+  assert.equal(stdout, ".: permission denied");
 });
 
 test("a program that reads its arguments is refused by the row, which has none to hand it", async () => {

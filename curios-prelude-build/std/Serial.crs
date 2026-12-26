@@ -1,6 +1,6 @@
 use /std/{Nat, Bool, List, Path, Io}
 use /std/Io/{Try}
-use /std/internal/{Handle, Status}
+use /std/internal/{Handle, Status, naming}
 
 --- An open serial port.
 pub struct Serial: Type {
@@ -99,7 +99,7 @@ pub let open(s: Io/Scope, path: Path, c: Config) -> Try(Io/Error, Serial) =>
             of_parity(c.parity),
             of_stop_bits(c.stop_bits),
             of_flow(c.flow))!;
-    let () = Status/succeeded(reply.status)!;
+    let () = naming(Io/Error/path(path), Status/succeeded(reply.status))!;
     let closing = Io/defer(s, Io/close(reply.handle))!;
     Try/pure(Serial { handle = reply.handle, closing = closing });
 

@@ -337,7 +337,10 @@ fn status_reports_a_signal_and_an_unknown_program_is_not_found() {
         )])
         .build();
     run_text(&source, system).expect("expected result");
-    assert_eq!(io.output(), b"signaled(9) nothing is there");
+    assert_eq!(
+        io.output(),
+        b"signaled(9) missing in /tmp: nothing is there"
+    );
 }
 
 // An exit code is the byte the host hands on, read as the `Byte` that `Proc/exit` takes: the largest a child can return shows whole, and nothing past a byte is a code a program has to answer for.
@@ -374,7 +377,7 @@ fn a_child_given_an_empty_directory_is_not_started_in_the_parents() {
         .children([("greet", "", "", ChildExit::Code(0))])
         .build();
     run_text(&source, system).expect("expected result");
-    assert_eq!(io.output(), b"exited(0) nothing is there");
+    assert_eq!(io.output(), b"exited(0) greet in : nothing is there");
 }
 
 // A child spawned into a scope is killed when the scope is cancelled: a timeout drops the scope while it waits on a sleep the child would outlast, and the mock records the program name when the kill does.

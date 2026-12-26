@@ -46,7 +46,7 @@ const OPEN: &str = r#"
 fn a_status_a_row_is_not_expected_to_answer_is_the_failure_it_names() {
     assert_eq!(
         written(OPEN, HostOp::FileOpen, Failure::ConnectionReset,),
-        b"the connection was reset"
+        b"a.txt: the connection was reset"
     );
 }
 
@@ -63,11 +63,11 @@ fn a_status_no_failure_is_named_by_is_carried_as_its_number() {
                 u32::try_from(past).expect("an errno past the largest still fits its carrier")
             ),
         ),
-        format!("the system's error {past}").into_bytes()
+        format!("a.txt: the system's error {past}").into_bytes()
     );
 }
 
-/// The runtime spells a failure as the library shows it: each a program can be answered, as the program prints it. `WouldBlock` is waited on, and is no error of the library's.
+/// The runtime spells a failure as the library shows it: each a program can be answered, as the program prints it after the path it asked for. `WouldBlock` is waited on, and is no error of the library's.
 #[test]
 fn a_failure_reads_alike_from_the_runtime_and_from_the_library() {
     let program = compile(OPEN).expect("the program compiles");
@@ -89,7 +89,10 @@ fn a_failure_reads_alike_from_the_runtime_and_from_the_library() {
                 ForeignBindings::empty(),
             )
             .expect("the program runs");
-        assert_eq!(String::from_utf8_lossy(&io.output()), failure.to_string());
+        assert_eq!(
+            String::from_utf8_lossy(&io.output()),
+            format!("a.txt: {failure}")
+        );
     }
 }
 

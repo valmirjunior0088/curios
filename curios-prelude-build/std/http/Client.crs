@@ -88,7 +88,7 @@ let exchange(c: Client, request: Request) -> Try(Error, Response) =>
         | none() => Try/raise(Error/unresolvable(Url/host(u)))
         end!;
     let read =
-        Try/map_failure(
+        Try/run(
             Try/scope((scope) =>
                 let s =
                     match Url/scheme(u)
@@ -107,9 +107,12 @@ let exchange(c: Client, request: Request) -> Try(Error, Response) =>
                     | success(_) => Try/pure(answered)
                     | failure(_) => Try/raise(unsent)
                     end
-                end),
-            (e) => Error/net(e))!;
-    Try/attempt(Io/pure(read));
+                end))!;
+    match read
+    | failure(e) | success(failure(net(e))) =>
+        Try/raise(Error/net(Io/Error/about(e.why, Io/Error/address(named, Url/port(u)))))
+    | success(answered) => Try/attempt(Io/pure(answered))
+    end;
 
 let is_redirect(code: Nat) -> Bool =>
     code == 301 || code == 302 || code == 303 || code == 307 || code == 308;

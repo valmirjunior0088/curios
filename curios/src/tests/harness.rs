@@ -56,7 +56,7 @@ fn try_runs_a_fallible_action_and_fails_with_the_error_shown() {
         ()
         "#
         ),
-        b"/an_absent_file: passed\n/a_missing_file: failed\n  nothing is there\n"
+        b"/an_absent_file: passed\n/a_missing_file: failed\n  nope: nothing is there\n"
     );
 }
 

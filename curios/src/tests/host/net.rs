@@ -63,7 +63,7 @@ fn a_name_of_two_addresses_connects_at_the_one_that_listens() {
     exchange
         .run(system, ForeignBindings::empty())
         .expect("expected result");
-    assert_eq!(io.output(), b"the connection was refused");
+    assert_eq!(io.output(), b"example.com:80: the connection was refused");
 }
 
 /// A host that takes no connection: the first asked for fails as the first of `failures` says and the second as the second does; every other row is answered as `behind` does.
@@ -102,13 +102,13 @@ fn a_name_none_of_whose_addresses_connects_fails_as_the_first_does() {
             ForeignBindings::empty(),
         )
         .expect("expected result");
-    assert_eq!(io.output(), b"the connection was refused");
+    assert_eq!(io.output(), b"example.com:80: the connection was refused");
 }
 
 // Connecting to an endpoint that was never scripted is refused, and the status decodes to `connection_refused()`.
 #[test]
 fn an_exchange_with_an_unscripted_endpoint_is_refused() {
-    assert_eq!(run(EXCHANGE), b"the connection was refused");
+    assert_eq!(run(EXCHANGE), b"example.com:80: the connection was refused");
 }
 
 // A connect to a remote peer goes pending: the connect suspends on a watch of the socket's writability, `finish_connect` reads the outcome once the host's wait has reported it, and only then is the request sent. A refusal arrives the same way, deferred to the settle, and decodes to `connection_refused()` as a synchronous one does.
@@ -128,7 +128,7 @@ fn a_pending_connect_is_awaited_before_the_request_is_sent() {
     exchange
         .run(system, ForeignBindings::empty())
         .expect("expected result");
-    assert_eq!(io.output(), b"the connection was refused");
+    assert_eq!(io.output(), b"example.com:80: the connection was refused");
 }
 
 // A connection's message is ended by the body that wrote it, and the scope then closes the connection and says nothing. A finish that waits, as a TLS stream's does behind its closure alert, is parked on.
@@ -311,7 +311,7 @@ fn serve_answers_the_failure_its_accept_stopped_on() {
     let (system, io) = MockHost::builder().inbound(["ping"]).build();
     run_text(&source, system).expect("expected result");
     assert_eq!(io.captures(), vec![b"echo: ping".to_vec()]);
-    assert_eq!(io.output(), b"nothing is there");
+    assert_eq!(io.output(), b"0.0.0.0:8080: nothing is there");
 }
 
 // A server holds as many connections at once as it states and no more, whether that is fewer than come or more: each handler waits some passes and leaves the most it saw open beside its own.
@@ -394,8 +394,8 @@ fn serve_tries_a_failed_accept_again_when_a_connection_ends() {
         "#;
 
     for (refused, served, why) in [
-        (1, 2, "nothing is there"),
-        (0, 0, "too many files are open"),
+        (1, 2, "0.0.0.0:8080: nothing is there"),
+        (0, 0, "0.0.0.0:8080: too many files are open"),
     ] {
         let (behind, io) = MockHost::builder().inbound(["ping", "pong"]).build();
         let system = Exhausted {
@@ -478,7 +478,7 @@ fn serve_answers_while_a_child_of_its_caller_still_runs() {
 
     let (system, io) = MockHost::builder().inbound(["ping"]).build();
     run_text(source, system).expect("the server answers");
-    assert_eq!(io.output(), b"nothing is there");
+    assert_eq!(io.output(), b"0.0.0.0:8080: nothing is there");
 }
 
 // Server TLS termination: `serve_tls` builds a config token, then files the server session on each accepted connection before the handler runs. The mock host runs cleartext, so the upgrade is a no-op identity and the handler echoes the scripted request the host captures.

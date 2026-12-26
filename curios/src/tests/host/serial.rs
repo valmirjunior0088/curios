@@ -165,7 +165,10 @@ fn opens_are_refused_by_name() {
         .serial([("/dev/ttyUSB0", Vec::<&str>::new())])
         .build();
     run_text(source, system).expect("expected result");
-    assert_eq!(io.output(), b"nothing is there the system's error 22");
+    assert_eq!(
+        io.output(),
+        b"/dev/ttyACM9: nothing is there /dev/ttyACM9: the system's error 22"
+    );
 
     let framed = error(
         r#"

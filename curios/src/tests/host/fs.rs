@@ -58,7 +58,7 @@ fn a_seeded_tree_is_inspected_listed_and_refused_removal_while_full() {
     run_text(&source, host).expect("expected result");
     assert_eq!(
         io.output(),
-        b"true true true false a.txt,sub the directory is not empty file 3"
+        b"true true true false a.txt,sub data: the directory is not empty file 3"
     );
 }
 
@@ -121,7 +121,7 @@ fn the_named_filesystem_failures_show_in_words() {
     run_text(&source, host).expect("expected result");
     assert_eq!(
         io.output(),
-        b"it is a directory it is not a directory nothing is there"
+        b"data: it is a directory data/a.txt: it is not a directory nope: nothing is there"
     );
 }
 
@@ -137,7 +137,7 @@ fn an_uncaught_failure_ends_the_region_saying_what_it_was() {
 
     let (host, io) = seeded();
     run_text(&source, host).expect("expected result");
-    assert_eq!(io.output(), b"nothing is there");
+    assert_eq!(io.output(), b"nope: nothing is there");
 }
 
 // A walk lists every path beneath its root joined onto it, a directory before what it holds and each directory's entries in byte order, and a root that is not there fails as `not_found`.
@@ -156,7 +156,7 @@ fn a_walk_lists_every_path_beneath_its_root_in_pre_order() {
     run_text(&source, host).expect("expected result");
     assert_eq!(
         io.output(),
-        b"data/a.txt,data/sub,data/sub/b.txt nothing is there"
+        b"data/a.txt,data/sub,data/sub/b.txt nope: nothing is there"
     );
 }
 

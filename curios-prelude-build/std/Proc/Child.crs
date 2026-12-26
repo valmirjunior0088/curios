@@ -1,7 +1,7 @@
 use /std/{Bool, Byte, Bytes, Nat, List, Option, Result, Path, Io, Proc}
-use /std/internal/{Handle, Status, invalid}
+use /std/internal/{Handle, Status, invalid, naming}
 use /std/ops/{Monad}
-use /std/Proc/{mod Pipe}
+use /std/Proc/{mod Pipe, asked}
 use /std/Proc/Pipe/{let Pipe}
 use /std/Io/{Future, Try}
 
@@ -111,6 +111,10 @@ foreign proc_spawn(List(Bytes), Option(Bytes), List(Bytes), Nat, Nat, Nat) -> {
 
 --- Start `p` into `s`: when `s` ends the child is killed if it still runs, and its handle and pipes are closed, so a child outlives the scope it was started in only where this process may not signal it, which the scope's end does not say and `kill` does. The child arrives with a pipe for each stream `p` piped, in the one call that starts it, and its type says which those are. An environment key that is empty or holds `=` names no variable, and is refused with `EINVAL` before anything starts.
 pub let spawn(s: Io/Scope, p: Proc) -> Try(Io/Error, Child(p.stdin, p.stdout, p.stderr)) =>
+    naming(asked(p), started(s, p));
+
+-- `p` started into `s`, as `spawn` says, by steps whose failures name nothing of their own.
+let started(s: Io/Scope, p: Proc) -> Try(Io/Error, Child(p.stdin, p.stdout, p.stderr)) =>
     let () = env_checked(p.env)!;
     let reply =
         proc_spawn(

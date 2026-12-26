@@ -51,8 +51,8 @@ fn a_failure_that_closes_a_program_is_written_to_standard_error_and_ends_it_with
     let (code, output, errors) = ended(READS_A_FILE, &[]);
 
     assert_eq!(code, 1);
-    assert_eq!(errors, b"nothing is there\n");
-    assert_eq!(output, b"before|nothing is there\n");
+    assert_eq!(errors, b"notes.txt: nothing is there\n");
+    assert_eq!(output, b"before|notes.txt: nothing is there\n");
 }
 
 #[test]
@@ -103,6 +103,33 @@ fn a_failed_request_closes_its_program_with_why_there_is_no_reply() {
     assert_eq!(errors, b"no reply came in time\n");
 }
 
+/// A failure holds one name, so a program that names what it asked of over an operation that named it already prints it once, and one that writes the name into a text of its own finds the words alone in `e.why`.
+#[test]
+fn a_failure_named_by_hand_is_named_once() {
+    for (failure, named) in [
+        ("Io/Error", "Io/Error/about(e.why, Io/Error/path(notes))"),
+        ("Str", r#"Str/concat("notes.txt: ", Show/show(e.why))"#),
+    ] {
+        let source = fill!(
+            r#"
+            use /std/{Str, Io, File, Path, Show}
+            use /std/Io/{Try}
+            let notes: Path = Path/of_str("notes.txt");
+            let main() -> Try(${failure}, {}) =>
+                let _ = Try/map_failure(File/read_all(notes), (e) => ${named})!;
+                Try/pure(());
+            main()
+            "#,
+            failure,
+            named
+        );
+        let (code, _, errors) = ended(&source, &[]);
+
+        assert_eq!(code, 1, "{failure}");
+        assert_eq!(errors, b"notes.txt: nothing is there\n", "{failure}");
+    }
+}
+
 /// A description of a test closes no program: its runner is its one presenter, so the refusal says where a test is declared and what runs it.
 #[test]
 fn a_test_closes_no_program_and_is_told_where_one_is_declared() {
@@ -121,7 +148,7 @@ fn a_test_closes_no_program_and_is_told_where_one_is_declared() {
 /// Each way a program closes is executed at its own type: an arm that prints and an arm that may fail stand in one `match`, which states no type for both.
 #[test]
 fn the_arms_of_a_match_that_closes_a_program_are_each_executed() {
-    for (choice, status, written) in [(0, 0, "usage"), (1, 1, "nothing is there\n")] {
+    for (choice, status, written) in [(0, 0, "usage"), (1, 1, "notes.txt: nothing is there\n")] {
         let source = fill!(
             r#"
             use /std/{Nat, Str, Io, File, Path, print}
