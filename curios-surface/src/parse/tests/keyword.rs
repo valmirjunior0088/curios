@@ -1,6 +1,9 @@
 //! The words a declaration may not take as its name, a keyword or one that begins with a digit, the ones the grammar spells itself, and the contextual and retired words that stay identifiers.
 
-use crate::*;
+use {
+    crate::*,
+    curios_common::{Keyword, Standing},
+};
 
 // The declaring and the referring side agree on what a name is: `parse_name` refuses a keyword segment in a path, so a declaration may not bind one either — bound, it names something no later reference can spell.
 //
@@ -263,6 +266,105 @@ fn a_reserved_keyword_cannot_name_a_binder_written_with_its_type() {
             "{source}: {}",
             error.format()
         );
+    }
+}
+
+/// Each place a field is declared under a label, and each a label or a constructor's tag is written again, `WORD` standing where it is.
+fn labelled() -> Vec<String> {
+    let bodies = [
+        "f({WORD: Nat, x: Nat})",
+        "f({Nat, WORD: Nat})",
+        "f({WORD(n: Nat) -> Nat})",
+        "(WORD = 1, 2)",
+        "(1, WORD = 2)",
+        "(WORD(x) => x, 2)",
+        "P { WORD = 1 }",
+        "P { @WORD = 1 }",
+        "P { WORD(x) => x }",
+        "p.WORD",
+        "p.WORD.x",
+        "let (WORD = a, b) = p; a",
+        "let P { WORD = a } = p; a",
+        "let WORD(a) = p; a",
+        "let (WORD(a), b) = p; a",
+        "((WORD = a, b)) => a",
+        "match p | (WORD = a, b) => a end",
+        "match p | P { WORD = a } => a end",
+        "match p | WORD(a) => a end",
+    ];
+    let items = [
+        "struct S: Type { WORD: Nat }",
+        "struct S: Type { @WORD: Nat }",
+        "struct S: Type { WORD(n: Nat) -> Nat }",
+        "satisfy C(Nat) { WORD = 1 }",
+        "satisfy C(Nat) { WORD(x) => x }",
+    ];
+
+    bodies
+        .iter()
+        .map(|body| format!("let f() -> T => {body};\nf()"))
+        .chain(items.iter().map(|item| format!("{item}\n0")))
+        .collect()
+}
+
+// A label and a tag are names where they are written again as where they are declared, so a reserved word is refused at each with one sentence, at the word. A tuple declares its labels nowhere but in its literal: accepted there, `(end = 1, 2)` is of a type no program can write.
+#[test]
+fn a_reserved_keyword_cannot_be_a_label_or_a_tag() {
+    // `use` is a mark ahead of a structure's entry and of a payload, and is read as one.
+    let words = Keyword::ALL
+        .into_iter()
+        .filter(|word| word.standing() == Standing::Reserved && *word != Keyword::Use)
+        .map(Keyword::spelling)
+        .collect::<Vec<_>>();
+    for written in labelled() {
+        let at = written
+            .find("WORD")
+            .expect("each names where the word stands");
+        for word in &words {
+            let source = written.replace("WORD", word);
+            let error = source.parse::<Entrypoint>().expect_err(&source);
+            let report = error.report();
+            let span = report.span().expect("a refusal is located");
+            assert_eq!(
+                (span.start, span.end),
+                (at, at + word.len()),
+                "{source}\n{}",
+                error.format()
+            );
+            assert!(
+                error.format().contains(&format!(
+                    "`{word}` is a reserved keyword, so it cannot be a name"
+                )),
+                "{source}\n{}",
+                error.format()
+            );
+        }
+
+        for name in ["last", "Type", "test"] {
+            let source = written.replace("WORD", name);
+            if let Err(error) = source.parse::<Entrypoint>() {
+                panic!("{source}\n{}", error.format());
+            }
+        }
+    }
+}
+
+// A field with no label is a term, which may open with a reserved word: only what makes the word a label refuses it.
+#[test]
+fn a_field_that_opens_with_a_reserved_keyword_is_still_a_term() {
+    for source in [
+        "(match b | true => 1 | false => 2 end, 2)",
+        "(match (b) | true => 1 | false => 2 end, 2)",
+        "(true, false)",
+        "f({match (b) | true => Nat | false => Nat end, Nat})",
+        "(true == b, 2)",
+        "P { match (b) | true => 1 | false => 2 end }",
+        "(match (b) | true => 1 | false => 2 end)",
+        "match p | (true, x) => x | (false, x) => x end",
+    ] {
+        if let Err(error) = source.parse::<Entrypoint>() {
+            panic!("{source}\n{}", error.format());
+        }
     }
 }
 

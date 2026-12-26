@@ -4,9 +4,9 @@ use {
         PAYLOAD_TAKES_NO_USE, STRUCT_FIELD_TAKES_NO_USE, members, name_from_segments,
         parse_apply_argument, parse_declared_member, parse_field_equals, parse_field_member,
         parse_func_pattern_param, parse_func_sugar_param, parse_func_type_param, parse_identifier,
-        parse_keyword, parse_let_signature, parse_literal, parse_mark, parse_name,
+        parse_keyword, parse_label, parse_let_signature, parse_literal, parse_mark, parse_name,
         parse_named_member, parse_named_premise, parse_prop, parse_segments, parse_terminator,
-        parse_type, parse_word_before, parse_word_raw, raised, sugar,
+        parse_type, parse_word_raw, raised, refuse_reserved_word, sugar,
     },
     crate::{
         Binder, CasePayloadParam, ConceptField, DOC_BEFORE_NOTHING, Dialect, Doc, FuncTypeParam,
@@ -961,7 +961,10 @@ pub fn parse_top_concept<'a>(
 
 // A witness field: `label = term`, or the definition sugar `label(params) => term` — the tuple-field grammar with the label mandatory, kept as written in the AST node (`func_params`); `into_core` undoes the sugar. A witness entry has no positional form for its prefix to fall back to, so once its label and `(` are read the rest is the sugar's, and a member its list refuses or a list it cannot close is refused where it fails rather than at the label, as what the body's list expects next.
 pub fn parse_witness_field<'a>(state: ParserState<'a>) -> Parsed<'a, WitnessField> {
-    parse_word_before(&['=', '('])
+    let introducer = parse_literal("(").or(parse_field_equals);
+
+    commit(refuse_reserved_word(introducer))
+        .and_keep(parse_label)
         .and(
             parse_literal("(")
                 .and_keep(commit(

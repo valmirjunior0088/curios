@@ -2,11 +2,11 @@ use {
     super::{
         BINDER_FOLLOWS_IMPLICIT, BINDER_STATES_ITS_TYPE, Grammar, PARAMETER_IS_A_PATTERN,
         PATTERN_TAKES_NO_USE, Read, begins_a_name, digit_led, member_ends, members, omissible,
-        parse_binder_label, parse_block_str, parse_declared_member, parse_keyword, parse_label,
-        parse_leave, parse_line_str, parse_literal, parse_mark, parse_name, parse_named_premise,
-        parse_nat_digits, parse_number, parse_place, parse_qualified_name, parse_quoted_char,
-        parse_result_type, parse_word_before, parse_word_raw, refused, require_space, sugar,
-        unbindable,
+        parse_binder_label, parse_block_str, parse_declared_member, parse_field_equals,
+        parse_keyword, parse_label, parse_leave, parse_line_str, parse_literal, parse_mark,
+        parse_name, parse_named_premise, parse_nat_digits, parse_number, parse_place,
+        parse_qualified_name, parse_quoted_char, parse_result_type, parse_word_raw,
+        refuse_reserved_word, refused, require_space, sugar, unbindable,
     },
     crate::{
         Binder, Blank, Child, Dialect, Elements, FuncParam, FuncType, FuncTypeParam, Label,
@@ -98,7 +98,8 @@ pub fn slot_of<D: Dialect>(core: D::Fields, label: Label) -> Slot<D> {
 
 // The committing prefix of a labeled pattern field: `label =`. It fails recoverably, so a positional field that merely starts with an identifier backtracks cleanly — mirrors `parse_tuple_field_prefix`, with no definition-sugar form (a pattern field is never itself a function).
 pub fn parse_pattern_field_prefix<'a>(state: ParserState<'a>) -> Parsed<'a, Label> {
-    parse_word_before(&['='])
+    commit(refuse_reserved_word(parse_field_equals))
+        .and_keep(parse_label)
         .and_drop(parse_literal("="))
         .parse(state)
 }
@@ -232,7 +233,7 @@ fn parse_pattern_inner<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Pat
         .parse(state)
 }
 
-// A constructor binder pattern `tag(p, …)`, [`parse_ctor_match_pattern`]'s shape over binder patterns, each payload under its mark. Tried before the bare name its tag would otherwise be read as, and never committed: a definition sugar's head, `f(x: T)`, shares the prefix, and a `let` tells the two apart only at the `=>` a function's body follows ([`super::expr`]'s `parse_let_member`). A payload under `use` is no pattern, and fails here for the forms sharing the prefix to report.
+// A constructor binder pattern `tag(p, …)`, [`parse_ctor_match_pattern`]'s shape over binder patterns, each payload under its mark. Tried before the bare name its tag would otherwise be read as, and never committed: a definition sugar's head, `f(x: T)`, shares the prefix, and a `let` tells the two apart only at the `=>` a function's body follows ([`super::expr`]'s `parse_let_member`). A payload under `use` is no pattern, and fails here for the forms sharing the prefix to report. A reserved word is refused as the tag and left uncommitted as well, since `(match (x) | …)` is a term.
 fn parse_ctor_pattern<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Pattern<D>> {
     let argument = |state: ParserState<'a>| {
         parse_mark
@@ -246,7 +247,8 @@ fn parse_ctor_pattern<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Patt
     };
 
     sugar::<D, _>(
-        parse_word_before(&['('])
+        refuse_reserved_word(parse_literal("("))
+            .and_keep(parse_label)
             .and_drop(parse_literal("("))
             .and(sep_by0_trailing(argument, || parse_literal(",")))
             .and_drop(parse_literal(")"))
@@ -343,7 +345,8 @@ fn parse_nested<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Nested<D>>
 pub fn parse_ctor_match_pattern<'a, D: Grammar>(
     state: ParserState<'a>,
 ) -> Parsed<'a, MatchPattern<D>> {
-    parse_word_before(&['('])
+    commit(refuse_reserved_word(parse_literal("(")))
+        .and_keep(parse_label)
         .and_drop(parse_literal("("))
         .and(sep_by0_trailing(parse_ctor_arg::<D>, || parse_literal(",")))
         .and_drop(parse_literal(")"))

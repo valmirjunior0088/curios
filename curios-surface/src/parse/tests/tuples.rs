@@ -251,13 +251,14 @@ fn struct_literal_disambiguates_from_tuple_type() {
     );
 }
 
-// A field label is a name like any other, so a keyword may not spell one. The refusal has to be an alternative of its own: `parse_label` may only refuse a keyword uncommittedly here, since a *positional* field is a term and a term may open with a keyword — and uncommitted it was discarded for the enclosing `}`, which reported `obtained: `e`\n│  expected: `}`` for a field written `end : Nat`.
+// A field label is a name like any other, so a keyword may not spell one. The refusal is asked ahead of the field's forms: `parse_label` may only decline a keyword, since a *positional* field is a term and a term may open with one, and declined it would be told as the enclosing `}` missed at the word, or, where the word is `true`, at the `:` after it.
 #[test]
 fn a_reserved_keyword_cannot_label_a_field() {
     for source in [
         "{end : Type}",
         "{n : Type, match : Type}",
         "{use(x : Type) -> Type}",
+        "{true : Type}",
     ] {
         let error = source.parse::<Term>().unwrap_err();
         assert!(

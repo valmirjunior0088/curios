@@ -60,7 +60,7 @@ An identifier is a non-empty run of alphanumeric characters and `_` whose first 
 
 A declaration whose name begins with `_` is kept unused on purpose: [`curios check`](usage.md#check) never reports it, and what it reads counts as used. `_` alone is a binder that names nothing, and `@_` is its implicit form, for a slot nothing reads. A binder has no kept form: a binder with any other name is reported where nothing reads it, whatever it begins with.
 
-These words are reserved, and no path segment may be one:
+These words are reserved, and no name may be one, whether a declaration's, a constructor's, a binder's, a field's label or a path segment:
 
 | Declaration and expression words | Literal words |
 | --- | --- |

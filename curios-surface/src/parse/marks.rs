@@ -7,7 +7,7 @@
 use {
     super::{
         Grammar, parse_bound_word, parse_identifier, parse_keyword, parse_label, parse_literal,
-        parse_word_before, slot_of,
+        parse_member_word, slot_of,
     },
     crate::{Slot, Term, parse_term},
     curios_common::{Keyword, Plicity},
@@ -189,8 +189,7 @@ pub fn parse_premise<'a, D: Grammar>(start: Mark) -> impl Parser<'a, Read<Term<D
     let (bound, placed) = (start.clone(), start);
 
     move |state: ParserState<'a>| {
-        parse_word_before(&[':'])
-            .and_drop(parse_literal(":"))
+        parse_member_word
             .and_drop(parse_term::<D>)
             .flat_map(move |_| refused(&bound, USE_HAS_NO_BINDER))
             .or(parse_wildcard

@@ -6,7 +6,7 @@ use {
         parse_name, parse_numbered_binder, parse_parens, parse_pattern, parse_premise, parse_prop,
         parse_qualified_name, parse_slot, parse_struct_lit, parse_terminator, parse_tuple,
         parse_tuple_type, parse_type, parse_unreadable_binder, parse_usize_raw,
-        parse_written_word_raw, refused, sugar,
+        parse_written_word_raw, refuse_reserved_word, refused, sugar,
     },
     crate::{
         Apply, Argument, Dialect, Field, FuncSignature, FuncSugarParam, Infix, LambdaSignature,
@@ -220,6 +220,7 @@ pub fn parse_let<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Term<D>> 
 // A glued `.index`/`.label` projection, consuming no whitespace: what [`parse_proj_suffix`] reads before the blank after it.
 pub fn parse_proj_suffix_raw<'a, D: Dialect>(state: ParserState<'a>) -> Parsed<'a, Field<D>> {
     take_exact(".")
+        .and_drop(commit(refuse_reserved_word(pure(()))))
         .and_keep(
             parse_usize_raw
                 .map(Field::Index)
@@ -648,7 +649,7 @@ const CHAIN_IS_A_BODY: &[&str] = &[
     "a value that sequences is a function, `let name() -> T => …;`, called where its value is needed",
 ];
 
-// A `let` where a program reads a term, refused by name at the word, and committed: left to the other alternatives, a tuple would read the word as a field's label and report the token after it.
+// A `let` where a program reads a term, refused by name at the word, and committed, since no other reading takes the word there.
 fn refuse_chain<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Term<D>> {
     look_ahead(parse_keyword(Keyword::Let))
         .and_keep(mark())

@@ -39,8 +39,8 @@ use {
     curios_parse::{
         Breakage, Parsed, Parser, ParserError, ParserState, Recovered, ahead, commit, decline_at,
         fail, fail_after, fail_at, fail_from, is_blank, kept, look_ahead, many0, mark, miss,
-        not_ahead, pure, recover, run_parser, spanned, tagging, take_eof, take_exact, take_keyword,
-        take_n, take_while, trivia,
+        not_ahead, placed, pure, recover, run_parser, spanned, tagging, take_eof, take_exact,
+        take_keyword, take_n, take_while, trivia, uncommit,
     },
     curios_tracing::profile,
     std::{fmt, iter, sync::Arc},
@@ -378,23 +378,25 @@ fn parse_identifier<'a>(state: ParserState<'a>) -> Parsed<'a, &'a str> {
     parse_identifier_raw.and_drop(parse_whitespace).parse(state)
 }
 
-// A word naming a field or a constructor where it is read — a field's label, a projection's, a constructor's tag in a pattern — as [`parse_identifier`] reads one, carrying the span of the word alone, so what it names can be answered where it is written.
+// A word as [`parse_identifier`] reads one, carrying the span of the word alone, so what it names can be answered where it is written. A reserved word is read as any other is, by a reader that refuses it by name itself.
 fn parse_written_word<'a>(state: ParserState<'a>) -> Parsed<'a, Label> {
     parse_written_word_raw
         .and_drop(parse_whitespace)
         .parse(state)
 }
 
-/// [`parse_written_word`] before one of `introducers`: a field's label or a constructor's tag, told from a term or a binder by what follows it. A reserved word is neither, so where none of them does it is declined where it stands, and not read for the introducer to be missed after it.
-fn parse_word_before<'a>(introducers: &'static [char]) -> impl Parser<'a, Label> {
+/// The word of a member written `word: type`, read through its `:`. A reserved word with no `:` after it opens the term such a member may be as well, so it is declined where it stands, and not read for the `:` to be missed after it.
+fn parse_member_word<'a>(state: ParserState<'a>) -> Parsed<'a, Label> {
     parse_written_word
         .and(ahead())
-        .and_then(move |(word, rest)| {
-            match is_reserved(word.as_str()) && !rest.starts_with(introducers) {
+        .and_then(
+            |(word, rest)| match is_reserved(word.as_str()) && !rest.starts_with(':') {
                 true => Err(reserved_keyword(word.as_str())),
                 false => Ok(word),
-            }
-        })
+            },
+        )
+        .and_drop(parse_literal(":"))
+        .parse(state)
 }
 
 // [`parse_written_word`], consuming no whitespace: a projection's label, glued to its `.`.
@@ -404,7 +406,7 @@ fn parse_written_word_raw<'a>(state: ParserState<'a>) -> Parsed<'a, Label> {
         .parse(state)
 }
 
-// An identifier at a declaring position, carrying the span of the word alone: the trailing whitespace is consumed after the span closes, so a report about the declaration underlines the name and nothing after it.
+// An identifier at a declaring position, or where a field's label or a constructor's tag is written again, carrying the span of the word alone: the trailing whitespace is consumed after the span closes, so a report about the declaration underlines the name and nothing after it.
 //
 // A keyword is refused here for the reason `parse_name` refuses one in a path (`name_from_segments`): the declaring and the referring side have to agree on what a name is, or a declaration binds a word no reference can spell. Accepted, `let match : Nat = 1;` would be unreachable — every later `match` is the keyword, so the binding would report only as unused, and in expression position the tail would read as a match with no scrutinee.
 //
@@ -423,8 +425,7 @@ fn parse_binder_label<'a>(state: ParserState<'a>) -> Parsed<'a, Label> {
 // The word a member written `word: type` states in its name's place, read through its `:`, carrying the span of the word alone: the name its binder takes, or `_` where nothing reads one. Past the colon the word is a binder's and nothing else's, so a word no term can read is refused there, committed, with the caret on the word: uncommitted, the term the same word opens would be tried in its place and fail at the colon, naming the colon for a mistake about the name.
 fn parse_bound_word<'a>(state: ParserState<'a>) -> Parsed<'a, Label> {
     mark()
-        .and(parse_word_before(&[':']))
-        .and_drop(parse_literal(":"))
+        .and(parse_member_word)
         .flat_map(|(start, word)| match unbindable(&word) {
             None => pure(word).boxed(),
             Some(refusal) => commit(fail_from(&start, refusal)).boxed(),
@@ -472,6 +473,27 @@ fn parse_word_owning<'a>(
             .and_drop(parse_whitespace)
             .parse(state)
     }
+}
+
+// A reserved word written as a field's label or a constructor's tag, refused by name at the word, `introducer` being what makes a word one there. The text is only looked at, and left alone where it holds no such word, so a site asks this ahead of its own forms: a term may open with a reserved word, and `true` is one whole, past which no later alternative is tried. What `introducer` refuses is no refusal of this one's, the text being a term's as readily.
+//
+// The refusal is the site's to commit, where no other reading takes a reserved word with `introducer` after it.
+fn refuse_reserved_word<'a, T: 'a>(introducer: impl Parser<'a, T>) -> impl Parser<'a, ()> {
+    look_ahead(
+        placed(parse_identifier_raw)
+            .and_then(|(span, word)| match is_reserved(word) {
+                true => Ok((span, word)),
+                false => Err("not a reserved word"),
+            })
+            .and_drop(parse_whitespace)
+            .and_drop(uncommit(introducer)),
+    )
+    .map(Some)
+    .or(pure(None))
+    .flat_map(|read| match read {
+        Some((span, word)) => fail_at(&span, reserved_keyword(word)).boxed(),
+        None => pure(()).boxed(),
+    })
 }
 
 /// `items` as a refusal lists what it wanted, `one of a, b or c`: what a message naming the words a position takes spells them by, read from where they are stated.
