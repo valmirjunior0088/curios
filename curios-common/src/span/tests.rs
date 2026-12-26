@@ -306,6 +306,33 @@ fn a_report_about_a_file_or_a_name_closes_on_it_under_its_ways_out() {
     );
 }
 
+/// A reader who lists reports by their first line is shown the message alone, so the message holds each way out as well, beneath the facts; what the report is about is asked for apart, since a place may stand beside the message already.
+#[test]
+fn a_listed_report_holds_its_ways_out() {
+    let mut said = Said::line("not fetched");
+    said.stating("`json` is fetched from `https://example.org/json` at `v1`");
+    said.stating("nothing has materialized it");
+    let report =
+        Report::about(About::Path("/work/curios.toml".into()), said).trying("curios curate");
+
+    assert_eq!(
+        report.listed(),
+        concat!(
+            "not fetched: `json` is fetched from `https://example.org/json` at `v1`\n",
+            "  nothing has materialized it\n",
+            "  try `curios curate`",
+        )
+    );
+    assert_eq!(
+        report.closes_on(&Style::plain()).as_deref(),
+        Some("/work/curios.toml")
+    );
+    assert_eq!(
+        Report::unlocated("not fetched").closes_on(&Style::plain()),
+        None
+    );
+}
+
 /// What a report quotes is drawn as a pane's line is, in every part of its block: a manifest's URL quoted in a fact, a note, a way out and the name it closes on each show the escape they hold as its picture, and the block holds no escape a terminal would obey.
 #[test]
 fn a_report_draws_what_it_quotes_as_a_pane_draws_its_line() {

@@ -576,7 +576,7 @@ impl Report {
         said.to_string()
     }
 
-    /// [`message`](Self::message) for a reader who lists reports by their first line, where a tag alone names nothing of the program: the tag and the first fact on that line, and each further fact on a line beneath it. A first fact that runs over several lines stays beneath the tag.
+    /// [`message`](Self::message) for a reader who lists reports by their first line, where a tag alone names nothing of the program: the tag and the first fact on that line, and beneath it, on a line each, every further fact and every command that is a way out, since such a reader is shown the message and no block. A first fact that runs over several lines stays beneath the tag.
     pub fn listed(&self) -> String {
         let (first, rest) = match self.facts.split_first() {
             Some((first, rest)) if !first.contains('\n') => {
@@ -588,8 +588,20 @@ impl Report {
         for fact in rest {
             said.stating(fact);
         }
+        for command in &self.tries {
+            said.stating(format_args!("try {}", Code(command)));
+        }
 
         said.to_string()
+    }
+
+    /// What the report is about, as the line that closes its block names it to a reader of `style`: its place, a file or a directory, or a name. `None` for a report about nothing in particular.
+    pub fn closes_on(&self, style: &Style) -> Option<String> {
+        self.about.as_ref().map(|about| match about {
+            About::Place(span) => span.place(style),
+            About::Path(path) => style.spelled(path),
+            About::Named(name) => name.clone(),
+        })
     }
 
     /// This report, about `span` as well, where `message` says what stands.
@@ -711,14 +723,8 @@ impl Report {
                 .map(|command| format!("{} try; {}", style.dim("├─"), drawn(command))),
         );
         let closing = style.dim("└─");
-        lines.push(match &self.about {
-            Some(About::Place(span)) => {
-                format!("{closing} {badge} {}", drawn(&span.place(style)))
-            }
-            Some(About::Path(path)) => {
-                format!("{closing} {badge} {}", drawn(&style.spelled(path)))
-            }
-            Some(About::Named(name)) => format!("{closing} {badge} {}", drawn(name)),
+        lines.push(match self.closes_on(style) {
+            Some(about) => format!("{closing} {badge} {}", drawn(&about)),
             None => format!("{closing} {badge}"),
         });
 

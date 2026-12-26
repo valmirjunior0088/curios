@@ -986,6 +986,81 @@ fn formatting_answers_with_the_canonical_text() {
     assert!(output.status.success());
 }
 
+/// A formatting request that fails says which file and why, in a report's words: a response carries no place, and an editor shows the message alone. A file that is not there, and one that does not parse.
+#[test]
+fn a_formatting_request_that_fails_says_which_file_and_why() {
+    let root = temporary("format-refused");
+    fs::create_dir_all(&root).unwrap();
+    write(&root, "broken.crs", "let x: = 1;\n/std/print(\"\")\n");
+    let asked = |id: u32, file: &str| {
+        let uri = format!("file://{}", root.join(file).display());
+
+        fill!(
+            r#"{"jsonrpc":"2.0","id":${id},"method":"textDocument/formatting","params":{"textDocument":{"uri":"${uri}"},"options":{"tabSize":4,"insertSpaces":true}}}"#,
+            id,
+            uri
+        )
+    };
+
+    let mut editor = Editor::launch(&root);
+    editor.send(r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"capabilities":{}}}"#);
+    editor.receive();
+    editor.send(r#"{"jsonrpc":"2.0","method":"initialized","params":{}}"#);
+
+    editor.send(&asked(2, "missing.crs"));
+    let missing = editor.response(2);
+    assert!(
+        missing.contains("unreadable file: no such file or directory")
+            && missing.contains("missing.crs"),
+        "{missing}"
+    );
+
+    editor.send(&asked(3, "broken.crs"));
+    let broken = editor.response(3);
+    assert!(
+        broken.contains("syntax error: ") && broken.contains("broken.crs:1:"),
+        "{broken}"
+    );
+
+    let output = editor.finish();
+    assert!(output.status.success());
+}
+
+/// A dependency nobody has fetched, as in a project just cloned, is told at its row with the command that fetches it, which an editor's user meets nowhere else.
+#[test]
+fn a_dependency_not_fetched_is_told_with_the_command_that_fetches_it() {
+    let root = temporary("not-fetched");
+    fs::create_dir_all(&root).unwrap();
+    write(&root, "lib.crs", "pub let one: /std/Nat = 1;\n");
+    write(
+        &root,
+        "curios.toml",
+        &format!(
+            "compiler = \"{}\"\nname = \"app\"\n\n[dependencies]\ndep = {{ git = \"https://example.org/dep\", rev = \"v1\", hash = \"c1:{}\" }}\n",
+            env!("CARGO_PKG_VERSION"),
+            "a".repeat(64)
+        ),
+    );
+    let uri = format!("file://{}", root.join("lib.crs").display());
+
+    let mut editor = Editor::launch(&root);
+    editor.send(r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"capabilities":{}}}"#);
+    editor.receive();
+    editor.send(r#"{"jsonrpc":"2.0","method":"initialized","params":{}}"#);
+    editor.send(&opened(&uri, "pub let one: /std/Nat = 1;\n"));
+
+    // The document's own list, which is empty, and the manifest's.
+    let told = [editor.receive(), editor.receive()];
+    assert!(
+        told.iter()
+            .any(|list| list.contains("curios.toml") && list.contains("try `curios curate`")),
+        "{told:?}"
+    );
+
+    let output = editor.finish();
+    assert!(output.status.success());
+}
+
 /// Formatting answers within the width the document's package states, as `curios format` reads it: the protocol carries no width, so the manifest is the one place an editor's format and the command line's agree on.
 #[test]
 fn formatting_answers_within_the_width_the_documents_package_states() {

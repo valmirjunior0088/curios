@@ -3,7 +3,7 @@
 use {
     super::test_support::*,
     crate::{server::*, *},
-    curios_common::{Report, Source, SourceName},
+    curios_common::{About, Report, Said, Source, SourceName},
     curios_module::Overlay,
     curios_pipeline::Judging,
     lsp_types::Position,
@@ -326,7 +326,7 @@ fn a_position_names_the_offset_it_was_derived_from() {
     assert_eq!(past(9, 0), text.len());
 }
 
-/// A diagnostic placed where no file on the machine holds the text, as in the library a compiler carries, is filed under the checked document with no place, and a note placed there closes its message as a report spells it: an editor is handed no place it cannot open.
+/// A diagnostic placed where no file on the machine holds the text, as in the library a compiler carries, is filed under the checked document with no place, and its message says where it stands, as a note placed there closes it: an editor is handed no place it cannot open.
 #[test]
 fn a_place_no_file_holds_is_no_location_an_editor_is_handed() {
     let name = SourceName::of("std", Path::new("List.crs")).expect("a plain path");
@@ -345,12 +345,40 @@ fn a_place_no_file_holds_is_no_location_an_editor_is_handed() {
     assert_eq!(path, scratch());
     assert_eq!(diagnostic.range, Range::default());
     assert_eq!(diagnostic.related_information, None);
-    assert!(
-        diagnostic
-            .message
-            .ends_with("\nfirst declared here; /std/List.crs:1:5"),
-        "{}",
-        diagnostic.message
+    assert_eq!(
+        diagnostic.message,
+        concat!(
+            "`a` is declared\n",
+            "  about: /std/List.crs:1:5\n",
+            "first declared here; /std/List.crs:1:5",
+        )
+    );
+}
+
+/// A report about a file as a whole is shown at the start of the document asked about, which is another file: its message names the file, and holds its way out.
+#[test]
+fn a_report_about_a_file_names_it_in_its_message() {
+    let mut said = Said::line("not a package");
+    said.stating("this manifest declares an umbrella");
+    let report =
+        Report::about(About::Path("/work/curios.toml".into()), said).trying("curios curate");
+    let (path, diagnostic) = adapt(
+        &scratch(),
+        &Diagnosis {
+            severity: Severity::Error,
+            report,
+        },
+        |_| panic!("a report with no note asks no address"),
+    );
+
+    assert_eq!(path, scratch());
+    assert_eq!(
+        diagnostic.message,
+        concat!(
+            "not a package: this manifest declares an umbrella\n",
+            "  try `curios curate`\n",
+            "  about: /work/curios.toml",
+        )
     );
 }
 

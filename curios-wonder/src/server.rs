@@ -32,10 +32,10 @@
 
 use {
     crate::{
-        Answer, Asked, Declaration, Diagnosed, Diagnosis, Ended, Placed, Severity, Silent, Stands,
-        Telling,
+        Answer, Asked, Declaration, Diagnosed, Diagnosis, Ended, Origin, Placed, Severity, Silent,
+        Stands, Telling,
     },
-    curios_common::{Class, CompilerFault, Source, Span, Style, grown, is_identifier_char},
+    curios_common::{Class, CompilerFault, Report, Source, Span, Style, grown, is_identifier_char},
     curios_core::Declared,
     curios_module::{Overlay, SYNTAX},
     curios_package::{EXTENSION, FormatSettings, MANIFEST, Named, Selection, Sought},
@@ -211,7 +211,7 @@ pub fn serve(
         Ok(Ending::Exit) | Err(_) if !analyst.is_finished() => Ok(()),
         _ => analyst
             .join()
-            .unwrap_or_else(|_| Err("the analyst panicked".to_string())),
+            .unwrap_or_else(|_| Err("the thread that checks the documents panicked".to_string())),
     };
     // The analyst's way back to the editor goes with the connection's own sender, so the writer thread ends once it has written what was sent: every sender is dropped before it is joined, or the join waits forever.
     drop(sending);
@@ -275,11 +275,11 @@ impl Carriers {
         let read = self
             .reader
             .join()
-            .map_err(|_| "the protocol's reader panicked".to_string())?;
+            .map_err(|_| "the thread that reads the editor's messages panicked".to_string())?;
         let written = self
             .writer
             .join()
-            .map_err(|_| "the protocol's writer panicked".to_string())?;
+            .map_err(|_| "the thread that writes to the editor panicked".to_string())?;
 
         read.and(written).map_err(|error| error.to_string())
     }
@@ -593,7 +593,7 @@ impl Server {
                 raised,
                 documents: self.documents.clone(),
             })
-            .map_err(|_| "the analyst is gone".to_string())
+            .map_err(|_| "the thread that checks the documents has ended".to_string())
     }
 
     /// A notification whose params do not deserialize is dropped, with a line on stderr for the editor's log: it has no reply to fail, and the session is not what is wrong.
@@ -672,15 +672,18 @@ impl Server {
         Ok(())
     }
 
-    /// `curios format`'s machinery over the document the editor holds at `uri`, or the file on disk where it holds none there: one edit replacing the whole text when the canonical form differs, none when it does not. A document that cannot be formatted — it does not parse, or the formatter refused its own output — is the request failing with the formatter's message, since silently editing nothing would read as "already canonical".
+    /// `curios format`'s machinery over the document the editor holds at `uri`, or the file on disk where it holds none there: one edit replacing the whole text when the canonical form differs, none when it does not. A document that cannot be formatted — it does not parse, or the formatter refused its own output — is the request failing with the report's message and what it is about ([`refusal`]), since silently editing nothing would read as "already canonical".
     fn format(&self, uri: &Uri) -> Result<Vec<TextEdit>, String> {
         let (path, source) = match self.documents.at(uri) {
             Some(Document { path, source, .. }) => {
                 (path.clone(), Source::held(path, source.text()))
             }
             None => {
-                let path = path_of(uri).ok_or_else(|| format!("{} is not a file", uri.as_str()))?;
-                let source = Source::read(&path).map_err(|error| error.to_string())?;
+                let path = path_of(uri)
+                    .ok_or_else(|| format!("`{}` names no file on this machine", uri.as_str()))?;
+                let source = Origin::File(path.clone())
+                    .read(&Overlay::default())
+                    .map_err(|unread| refusal(&unread.report))?;
 
                 (path, source)
             }
@@ -688,10 +691,10 @@ impl Server {
         // An editor states no width the protocol carries, so the document's format is its package's, as `curios format` reads it.
         let format = FormatSettings::default()
             .format_of_file(&path, self.manifest.as_deref(), self.cabinet.as_deref())
-            .map_err(|report| report.listed())?;
+            .map_err(|report| refusal(&report))?;
 
         match Formatted::from_source(&source, WrittenIn::of(&path), format, &SYNTAX)
-            .map_err(|report| report.listed())?
+            .map_err(|report| refusal(&report))?
         {
             Formatted::Unchanged(_) => Ok(Vec::new()),
             Formatted::Changed(formatted) => Ok(vec![TextEdit {
@@ -1787,7 +1790,7 @@ fn workspace_root(params: &InitializeParams) -> Option<PathBuf> {
     path_of(&folder.uri)
 }
 
-/// One record as the protocol's diagnostic, and the file it belongs to — the one its span's text lies in, and the checked document itself, at its first position, where it has no place or a place no file on the machine holds. Each note of its report placed in a file is a place related to it, which an editor shows beside the message and jumps to; one placed where no file holds the text closes the message instead, spelled as a report spells it, so an editor is handed no place it cannot open.
+/// One record as the protocol's diagnostic, and the file it belongs to — the one its span's text lies in, and the checked document itself, at its first position, where it has no place or a place no file on the machine holds. Each note of its report placed in a file is a place related to it, which an editor shows beside the message and jumps to; one placed where no file holds the text closes the message instead, spelled as a report spells it, so an editor is handed no place it cannot open. A report with no place in a file says what it is about in its message ([`closing`]), which the document's first position does not.
 fn adapt(
     document: &Path,
     record: &Diagnosis,
@@ -1804,6 +1807,7 @@ fn adapt(
         .report
         .span()
         .and_then(|span| Some((filed(span)?, range_of(span))));
+    let unplaced = placed.is_none();
     let (path, range) = placed.unwrap_or_else(|| (document.to_path_buf(), Range::default()));
     let related = record
         .report
@@ -1824,6 +1828,9 @@ fn adapt(
         Severity::Goal => record.report.message(),
         Severity::Error | Severity::Lint => record.report.listed(),
     };
+    if unplaced {
+        message.push_str(&closing(&record.report));
+    }
     for note in &record.report.notes {
         if note.span.source.file().is_none() {
             message.push_str(&format!(
@@ -1845,6 +1852,19 @@ fn adapt(
             ..Diagnostic::default()
         },
     )
+}
+
+/// The line that says what `report` is about, as its block closes on it, beneath a message no range stands beside. Empty for a report about nothing in particular.
+fn closing(report: &Report) -> String {
+    report
+        .closes_on(&Style::plain())
+        .map(|about| format!("\n  about: {about}"))
+        .unwrap_or_default()
+}
+
+/// What a request that failed is answered with: `report` as an editor lists one, and what it is about, since a response carries no place.
+fn refusal(report: &Report) -> String {
+    format!("{}{}", report.listed(), closing(report))
 }
 
 /// The span's byte range as protocol positions: line, and the UTF-16 unit count from the line's start — the one place the protocol's unit is spoken.
