@@ -33,6 +33,14 @@ fn typed(
     })
 }
 
+/// What `call` answers `params` with, one value, rooted so that another call takes it.
+fn answered(store: &mut Store<Guest>, call: Func, params: &[Val]) -> Result<Val, wasmtime::Error> {
+    let mut answer = [Val::I32(0)];
+    call.call(&mut *store, params, &mut answer)?;
+
+    answer[0].to_rooted(store)
+}
+
 /// `value` written by one call, read and written again by a second, and read by a third: what the third reads.
 fn round_trip<T>(value: T) -> T
 where
@@ -55,13 +63,9 @@ where
         Ok(())
     });
 
-    let mut first = [Val::I32(0)];
-    made.call(&mut store, &[], &mut first).expect("written");
-    let mut second = [Val::I32(0)];
-    echoed
-        .call(&mut store, &first, &mut second)
-        .expect("read and written again");
-    taken.call(&mut store, &second, &mut []).expect("read");
+    let first = answered(&mut store, made, &[]).expect("written");
+    let second = answered(&mut store, echoed, &[first]).expect("read and written again");
+    taken.call(&mut store, &[second], &mut []).expect("read");
 
     let taken = seen.lock().unwrap().take();
     taken.expect("the third call ran")
@@ -155,12 +159,8 @@ fn an_array_of_another_element_where_a_byte_string_stands_is_refused() {
     let arrays = store.data().arrays();
     let longs = ArrayRef::new_fixed(&mut store, &arrays.longs, &[Val::I64(1)])
         .expect("an array of one i64");
-    let list = ArrayRef::new_fixed(
-        &mut store,
-        &arrays.elems,
-        &[Val::AnyRef(Some(longs.to_anyref()))],
-    )
-    .expect("a list holding it");
+    let list =
+        ArrayRef::new_fixed(&mut store, &arrays.elems, &[longs.into()]).expect("a list holding it");
     let reads = typed(
         &mut store,
         &[WireType::List(WireLeaf::Bytes)],
@@ -169,7 +169,7 @@ fn an_array_of_another_element_where_a_byte_string_stands_is_refused() {
     );
 
     let refusal = reads
-        .call(&mut store, &[Val::AnyRef(Some(list.to_anyref()))], &mut [])
+        .call(&mut store, &[list.into()], &mut [])
         .expect_err("refused");
 
     assert!(
@@ -189,8 +189,7 @@ fn an_option_of_two_values_is_refused() {
         &[WireType::List(WireLeaf::Nat)],
         |caller, _, results| vec![1u64, 2].lower(caller, results),
     );
-    let mut made = [Val::I32(0)];
-    two.call(&mut store, &[], &mut made).expect("a list of two");
+    let made = answered(&mut store, two, &[]).expect("a list of two");
     let reads = typed(
         &mut store,
         &[WireType::Option(WireLeaf::Nat)],
@@ -198,7 +197,9 @@ fn an_option_of_two_values_is_refused() {
         |caller, params, _| Option::<u64>::lift(caller, params).map(drop),
     );
 
-    let refusal = reads.call(&mut store, &made, &mut []).expect_err("refused");
+    let refusal = reads
+        .call(&mut store, &[made], &mut [])
+        .expect_err("refused");
 
     assert!(
         format!("{refusal:?}").contains("this one holds 2"),
@@ -242,6 +243,8 @@ fn a_reply_to_come_is_filled_by_its_carrier() {
             let array = reply
                 .unwrap_anyref()
                 .expect("an array")
+                .to_rooted(&mut *store)
+                .unwrap()
                 .as_array(&*store)
                 .unwrap()
                 .expect("an array");

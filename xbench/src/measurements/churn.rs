@@ -1,6 +1,6 @@
 //! The collection decompositions of `chain` and `spines` under differently sized heaps, behind `curios-native/README.md`'s decision "The heap is sized ahead of its churn", and what a key's width costs a `spines` run. Each counts the engine's collections through `curios_native::test_support::collected`, which hears the engine's own announcements.
 //!
-//! What the thirty-two-mebibyte initial heap buys: under death-birth churn an unsized heap parks within a doubling of the live set and the collector recopies it continually; sized, those collections are gone, the allocation-free `churn` does not move — the empirical pin on its exit from the churn class — and `trees` gains little, because an all-live tree must outgrow any constant.
+//! What the thirty-two-mebibyte initial heap buys: under death-birth churn an unsized heap stays small beside what the program allocates and the collector recopies the live set continually; sized, those collections are gone, the allocation-free `churn` does not move — the empirical pin on its exit from the churn class — and `trees` gains little, because an all-live tree must outgrow any constant.
 
 use {super::*, curios::test_support::*, curios_native::Compiled};
 
@@ -84,7 +84,7 @@ fn decomposed(rounds: usize, runs: &[(&str, &Compiled, u64)]) {
 ///
 /// # The reading
 ///
-/// The engine grows the heap only when a single post-collection allocation cannot fit, so a heap left unsized parks barely above a tiny live set, a collection fires more than once a round, and every cell is copied more often than it is born. Under the default, stock *is* the sized arrangement — no growth is ever recorded because the initial size absorbs the whole run — and it collects within one of as often as the 32 MiB ballast arm, which is the ballast-to-initial-size equivalence this probe's method assumes. The 500k arm reads under stock in time because its ballast phase pre-touches the pages stock first meets cold, and over-sizing (the 256 MiB arm) gives the win back to cold pages and TLB misses, so the lever is a sizing *policy*, not a maximal pre-grow. The residual warm-heap floor is the compiler-side birth path. Collection counts are deterministic and transport across machines; the time shares are this machine's.
+/// A heap left unsized stays small beside what the churn allocates, so it is collected over and over, the live chain copied each time. Under the default, stock *is* the sized arrangement — no growth is ever recorded because the initial size absorbs the whole run — and it collects within one of as often as the 32 MiB ballast arm, which is the ballast-to-initial-size equivalence this probe's method assumes. The 500k arm reads under stock in time because its ballast phase pre-touches the pages stock first meets cold, and over-sizing (the 256 MiB arm) gives the win back to cold pages and TLB misses, so the lever is a sizing *policy*, not a maximal pre-grow. The residual warm-heap floor is the compiler-side birth path. Collection counts are deterministic and transport across machines; the time shares are this machine's.
 pub fn chain_collection_decomposition() {
     let stock = compiled_of(CHAIN);
 

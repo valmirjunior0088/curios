@@ -33,22 +33,24 @@ const TYPED: &str = "the engine hands a host a value of the type its import or i
 /// What carries `T`'s wire type.
 pub type CarrierOf<T> = <<T as WireOperand>::Wire as Wired>::Carrier;
 
-/// The array a reference carrier crosses as, of the type `of` reads off the engine's array types, which its elements are then read at: refused where the value is null, no array, or an array of another type, which the program chose within the reference type its import states.
+/// The array a reference carrier crosses as, of the type `of` reads off the engine's array types, which its elements are then read at: refused where the value is null, no array, or an array of another type, which the program chose within the reference type its import states. The engine hands out unrooted what a reference is cast to and what an array holds, which rooting anything else may make stale, so each is rooted as it is read.
 fn array(
-    caller: &Caller<'_, Guest>,
+    caller: &mut Caller<'_, Guest>,
     value: &Val,
     of: fn(&Arrays<ArrayType>) -> &ArrayType,
     what: &str,
 ) -> Result<Rooted<ArrayRef>, wasmtime::Error> {
     let array = match value {
         Val::AnyRef(Some(any)) => any
-            .as_array(caller)?
-            .ok_or_else(|| raised_defect(format_args!("a reference is no {what}")))?,
+            .to_rooted(&mut *caller)?
+            .as_array(&*caller)?
+            .ok_or_else(|| raised_defect(format_args!("a reference is no {what}")))?
+            .to_rooted(&mut *caller)?,
         Val::AnyRef(None) => return Err(raised_defect(format_args!("null is no {what}"))),
         _ => panic!("a number is no {what}: {TYPED}"),
     };
 
-    match array.matches_ty(caller, of(array_types(caller.engine())))? {
+    match array.matches_ty(&*caller, of(array_types(caller.engine())))? {
         true => Ok(array),
         false => Err(raised_defect(format_args!(
             "an array of another element is no {what}"
@@ -64,9 +66,7 @@ fn allocated(
 ) -> Result<Val, wasmtime::Error> {
     let arrays = caller.data().arrays();
 
-    Ok(Val::AnyRef(Some(
-        ArrayRef::new_fixed(&mut *caller, pre(&arrays), values)?.to_anyref(),
-    )))
+    Ok(ArrayRef::new_fixed(&mut *caller, pre(&arrays), values)?.into())
 }
 
 impl Raw for I64Carrier {
@@ -120,9 +120,7 @@ impl Raw for BytesCarrier {
     fn write(caller: &mut Caller<'_, Guest>, form: Box<[u8]>) -> Result<Val, wasmtime::Error> {
         let arrays = caller.data().arrays();
 
-        Ok(Val::AnyRef(Some(
-            ArrayRef::new_from_i8_slice(&mut *caller, &arrays.bytes, &form)?.to_anyref(),
-        )))
+        Ok(ArrayRef::new_from_i8_slice(&mut *caller, &arrays.bytes, &form)?.into())
     }
 }
 
@@ -130,16 +128,19 @@ impl Raw for BytesCarrier {
 impl Raw for AnyCarrier {
     type Form = Rooted<AnyRef>;
 
-    fn read(_: &mut Caller<'_, Guest>, value: &Val) -> Result<Rooted<AnyRef>, wasmtime::Error> {
+    fn read(
+        caller: &mut Caller<'_, Guest>,
+        value: &Val,
+    ) -> Result<Rooted<AnyRef>, wasmtime::Error> {
         match value {
-            Val::AnyRef(Some(any)) => Ok(*any),
+            Val::AnyRef(Some(any)) => any.to_rooted(caller),
             Val::AnyRef(None) => Err(raised_defect("null is no reference")),
             _ => panic!("a number is no reference: {TYPED}"),
         }
     }
 
     fn write(_: &mut Caller<'_, Guest>, form: Rooted<AnyRef>) -> Result<Val, wasmtime::Error> {
-        Ok(Val::AnyRef(Some(form)))
+        Ok(form.into())
     }
 }
 

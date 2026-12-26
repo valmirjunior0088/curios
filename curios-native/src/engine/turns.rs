@@ -152,7 +152,7 @@ fn took(
     }
 }
 
-/// The handles a suspension waits on, read off the array a `List(Handle)` crosses as.
+/// The handles a suspension waits on, read off the array a `List(Handle)` crosses as. The array is rooted ahead of them, since the engine promises an unrooted reference only until the next one is rooted.
 fn handles(
     mut store: impl AsContextMut,
     on: Option<Rooted<AnyRef>>,
@@ -161,14 +161,19 @@ fn handles(
     let on = on
         .ok_or_else(not_a_list)?
         .as_array(&store)?
-        .ok_or_else(not_a_list)?;
+        .ok_or_else(not_a_list)?
+        .to_rooted(&mut store)?;
     let count = on.len(&store)?;
 
     (0..count)
         .map(|index| {
-            let handle = on.get(&mut store, index)?;
+            let handle = on
+                .get(&store, index)?
+                .unwrap_anyref()
+                .map(|handle| handle.to_rooted(&mut store))
+                .transpose()?;
 
-            handle_of(&mut store, handle.unwrap_anyref())
+            handle_of(&mut store, handle.as_ref())
         })
         .collect()
 }

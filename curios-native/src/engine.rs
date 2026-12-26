@@ -61,7 +61,7 @@ pub fn module_exports(engine: &Engine, bytes: &[u8]) -> Result<Vec<String>, Stri
 /// The stack a module's calls nest on, in bytes.
 const GUEST_STACK: usize = 8 << 20;
 
-/// The heap a program's live set may grow to, in bytes: the bound every store states to the engine ([`Guest`]), so a program whose live set grows without end stops on the engine's own refusal to grow it. The decision and its reason are this crate's `README.md`, "The heap is sized ahead of its churn".
+/// The heap a program may grow to, in bytes, of which it holds at most half at once, the collector copying what is alive from one half to the other: the bound every store states to the engine ([`Guest`]), so a program whose live set grows without end stops on the engine's own refusal to grow it. The decision and its reason are this crate's `README.md`, "The heap is sized ahead of its churn".
 pub const GUEST_HEAP: usize = 4 << 30;
 
 /// What a program's store holds beside its instances: the bound its heap, and each memory a module declares, may grow to, which the engine asks of the store's limiter before it grows one; and what allocates each array the wire crosses as, made once a store, since making one registers its type with the store.

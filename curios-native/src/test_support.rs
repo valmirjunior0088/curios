@@ -108,7 +108,7 @@ impl GuestInstance {
         Ok(Self { store, instance })
     }
 
-    /// Call `export` with `args`, returning as many results as its signature declares.
+    /// Call `export` with `args`, returning as many results as its signature declares, each reference among them rooted for as long as the instance lives, so that a later call takes it.
     ///
     /// The call is untyped, which is the point: wasmtime checks the arguments against the declared signature at the boundary, so a mismatched shape fails here rather than silently coercing.
     pub fn call(&mut self, export: &str, args: &[GuestValue]) -> Result<Vec<GuestValue>, String> {
@@ -124,7 +124,8 @@ impl GuestInstance {
         let store = &mut self.store;
         on_guest_stack(|| {
             function
-                .call(store, &args, &mut results)
+                .call(&mut *store, &args, &mut results)
+                .and_then(|()| Val::ensure_all_rooted(store, &mut results))
                 .map_err(|error| format!("calling `{export}`: {error}"))
         })
         .map_err(|stop| stop.to_string())??;
