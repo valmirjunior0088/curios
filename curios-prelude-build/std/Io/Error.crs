@@ -1,7 +1,10 @@
-use /std/{Nat, Show, Fmt}
+mod tests
+
+use /std/{Nat, Str, Option, Path, Show, Fmt}
+use /std/tcp/{Port}
 
 --- Why a host operation failed: a named status, or `other` with the errno it carries.
-pub induct Error: pub Type
+pub induct Reason: pub Type
 --- Nothing is there.
 | not_found()
 --- The host refused the access.
@@ -54,10 +57,10 @@ pub induct Error: pub Type
 | other(Nat)
 end
 
-pub use Error/*
+pub use Reason/*
 
 --- What the system said, in words that stand alone as well as after what was being done and a colon.
-satisfy Show(Error) {
+satisfy Show(Reason) {
     show(e) =>
         match e
         | not_found() => "nothing is there"
@@ -85,5 +88,58 @@ satisfy Show(Error) {
         | not_text(valid) => Fmt/render("it is not text from byte offset %")(valid)
         | invalid_reply() => "the answer was one the system cannot give"
         | other(n) => Fmt/render("the system's error %")(n)
+        end,
+}
+
+--- What an operation was asked of, as the program handed it over.
+pub induct Subject: pub Type
+--- What is at a path, or is to be: a file, a directory or a device.
+| path(Path)
+--- Two paths, what is at the first to go to the second.
+| paths(from: Path, to: Path)
+--- A program to start, and the directory it was to start in where one is named. The system answers one code whichever of the two it could not use, so a failure names both.
+| program(Path, within: Option(Path))
+--- A host and a port, to connect to or to listen at.
+| address(host: Str, port: Port)
+end
+
+pub use Subject/*
+
+--- A path as it shows anywhere, an arrow between two, a program with the directory it was to start in, and a host and its port as an address is written, an IPv6 one in brackets.
+satisfy Show(Subject) {
+    show(s) =>
+        match s
+        | path(p) => Show/show(p)
+        | paths(from, to) => Fmt/render("% -> %")(from)(to)
+        | program(p, none()) => Show/show(p)
+        | program(p, some(directory)) => Fmt/render("% in %")(p)(directory)
+        | address(host, port), Str/contains(host, ":") =>
+            Fmt/render("[%]:%")(host)(Port/to_nat(port))
+        | address(host, port) => Fmt/render("%:%")(host)(Port/to_nat(port))
+        end,
+}
+
+--- The failure every host operation reports. One is built by `of` or by `about`, which a field added later leaves as they are.
+pub struct Error: pub Type {
+    --- Why it failed: what a program decides by.
+    why: Reason,
+    --- What was asked of, where the operation was handed it. One on what is open already was handed nothing that has a name.
+    subject: Option(Subject),
+}
+
+--- The failure `why`, of an operation that was handed nothing to name.
+pub let of(why: Reason) -> Error =>
+    Error { why = why, subject = Option/none() };
+
+--- The failure `why`, of an operation asked of `subject`. A failure holds one subject, so `about(e.why, subject)` names `e` anew and never twice.
+pub let about(why: Reason, subject: Subject) -> Error =>
+    Error { why = why, subject = Option/some(subject) };
+
+--- What was asked of, a colon and why; why alone where nothing is named.
+satisfy Show(Error) {
+    show(e) =>
+        match e.subject
+        | some(subject) => Fmt/render("%: %")(subject)(e.why)
+        | none() => Show/show(e.why)
         end,
 }

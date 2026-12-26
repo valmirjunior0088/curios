@@ -66,7 +66,7 @@ impl Debug for Handle {
     }
 }
 
-/// Why a fallible host operation failed, mirrored by `/std/Io/Error` and decoded into it by `/std/internal/Status`. It names failures only: success and a stream's end are the shape of the reply that carries it ([`WireReply`](super::WireReply)), so no host can answer a success beside a failure's padding. Each named failure has a fixed wire code, stated beside the status it names in the table of codes (`codes.rs`), which is where [`Failure::code`] is read off; `Other` is the catch-all carrying the OS errno of an otherwise-unrecognized failure, exactly like the guest's `Error/other(Nat)`, and lowers offset by [`OTHER_BASE`](crate::StatusCodes::OTHER_BASE) so an errno can never collide with a named code; a failure the system gave no errno is `Unnumbered`, never an `Other` of a number no system gave. The native adapter maps an `io::Error` to one of these (`curios-native`).
+/// Why a fallible host operation failed, mirrored by `/std/Io/Error/Reason` and decoded into it by `/std/internal/Status`. It names failures only: success and a stream's end are the shape of the reply that carries it ([`WireReply`](super::WireReply)), so no host can answer a success beside a failure's padding. Each named failure has a fixed wire code, stated beside the status it names in the table of codes (`codes.rs`), which is where [`Failure::code`] is read off; `Other` is the catch-all carrying the OS errno of an otherwise-unrecognized failure, exactly like the guest's `Error/other(Nat)`, and lowers offset by [`OTHER_BASE`](crate::StatusCodes::OTHER_BASE) so an errno can never collide with a named code; a failure the system gave no errno is `Unnumbered`, never an `Other` of a number no system gave. The native adapter maps an `io::Error` to one of these (`curios-native`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Failure {
     NotFound,
@@ -115,7 +115,7 @@ pub enum Failure {
 }
 
 impl fmt::Display for Failure {
-    /// The words `/std/Show` gives the `/std/Io/Error` it decodes into, so a line the runtime says of a failure reads as one the library says. `WouldBlock` decodes into no error, being what is waited on, and has words of its own.
+    /// The words `/std/Show` gives the `/std/Io/Error/Reason` it decodes into, so a line the runtime says of a failure reads as one the library says. `WouldBlock` decodes into no error, being what is waited on, and has words of its own.
     fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
         formatter.write_str(match self {
             Failure::NotFound => "nothing is there",

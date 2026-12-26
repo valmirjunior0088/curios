@@ -301,7 +301,7 @@ pub let line_text(@S: Type, use Io/Read(S), r: Reader(S)) -> Try(Error, Option(S
     | some(bytes) =>
         match Str/try_of_bytes(bytes)
         | success(text) => Try/pure(Option/some(text))
-        | failure(valid) => Try/raise(Error/not_text(valid))
+        | failure(valid) => Try/raise(Error/of(Error/not_text(valid)))
         end
     end;
 

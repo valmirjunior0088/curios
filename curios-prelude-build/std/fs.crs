@@ -80,7 +80,7 @@ let metadata_of(
                 mtime =
                     Timestamp/of_unix_nanos(
                         reply.mtime_secs * 1000000000 + Int/of_nat(reply.mtime_nanos)) })
-    | none() => Try/raise(Io/Error/invalid_reply())
+    | none() => Try/raise(Io/Error/of(Io/Error/invalid_reply()))
     end;
 
 --- What is at `path`, following a symbolic link to what it names: a link to a directory is a `directory()`, and only a link that names nothing is a `symlink()`. POSIX's `stat(2)`.
@@ -97,7 +97,7 @@ let kind_is(path: Path, want: (Kind) -> Bool) -> Try(Io/Error, Bool) =>
     let r = Try/run(stat(path))!;
     match r
     | success(m) => Try/pure(want(m.kind))
-    | failure(not_found()) => Try/pure(false)
+    | failure(Io/Error { why = not_found() }) => Try/pure(false)
     | failure(e) => Try/raise(e)
     end;
 
@@ -148,7 +148,7 @@ pub let temp_dir(
     | success(()) =>
         let _ = Io/defer(s, removed(path))!;
         Try/pure(path)
-    | failure(already_exists()) => temp_dir(s, prefix)
+    | failure(Io/Error { why = already_exists() }) => temp_dir(s, prefix)
     | failure(failed) => Try/raise(failed)
     end;
 
@@ -181,11 +181,11 @@ let create_missing(path: Path) -> Try(Io/Error, {}) =>
     let made = Try/run(create_dir(path))!;
     match made
     | success(()) => Try/pure(())
-    | failure(already_exists()) =>
+    | failure(Io/Error { why = already_exists() }) =>
         let directory = is_dir(path)!;
         match directory
         | true => Try/pure(())
-        | false => Try/raise(Io/Error/already_exists())
+        | false => Try/raise(Io/Error/of(Io/Error/already_exists()))
         end
     | failure(failed) => Try/raise(failed)
     end;
@@ -195,7 +195,7 @@ pub let create_dir_all(path: Path) -> Try(Io/Error, {}) =>
     let made = Try/run(create_missing(path))!;
     match (made, Path/parent(path))
     | (success(()), _) => Try/pure(())
-    | (failure(not_found()), some(parent)) =>
+    | (failure(Io/Error { why = not_found() }), some(parent)) =>
         let () = create_dir_all(parent)!;
         create_missing(path)
     | (failure(failed), _) => Try/raise(failed)

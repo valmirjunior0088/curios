@@ -88,7 +88,7 @@ fn raw_mode_is_restored_after_a_failing_body_and_refused_without_a_terminal() {
         use /std/Io/{Try}
         use /std/ops/{Monad}
         let body: Try(Io/Error, Nat) =
-            Try/raise(Io/Error/connection_refused());
+            Try/raise(Io/Error/of(Io/Error/connection_refused()));
         let taken(s: Io/Scope) -> Try(Io/Error, Nat) =>
             let t = Tty/open(s)!;
             let _ = Tty/raw(s, t, 0x[])!;

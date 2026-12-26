@@ -85,7 +85,7 @@ fn a_rest_surfaces_a_read_failure_instead_of_a_partial_prefix() {
             end;
         struct Failing: Type { code: Nat }
         satisfy Io/Read(Failing) {
-            read(s, _) => Try/raise(Io/Error/other(s.code)),
+            read(s, _) => Try/raise(Io/Error/of(Io/Error/other(s.code))),
         }
         struct Twice: Type { calls: Latch, fails: Bool }
         satisfy Io/Read(Twice) {
@@ -96,7 +96,7 @@ fn a_rest_surfaces_a_read_failure_instead_of_a_partial_prefix() {
                 | false => Try/pure(Io/Chunk/bytes(0x[0x41, 0x42, 0x43]))
                 | true =>
                     match s.fails
-                    | true => Try/raise(Io/Error/other(247))
+                    | true => Try/raise(Io/Error/of(Io/Error/other(247)))
                     | false => Try/pure(Io/Chunk/ended())
                     end
                 end,

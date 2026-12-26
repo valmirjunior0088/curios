@@ -30,7 +30,7 @@ test an_exchange_that_failed_says_why =>
     Test/equal(
         List/map(
             [
-                Error/net(Io/Error/connection_refused()),
+                Error/net(Io/Error/of(Io/Error/connection_refused())),
                 Error/refused(Refusal/head_too_large()),
                 Error/incomplete(Option/none()),
                 Error/timeout(),

@@ -12,7 +12,7 @@ pub let resolve_each(host: Str, port: Port) -> Try(Io/Error, {first: Bytes, rest
     let () = Status/succeeded(reply.status)!;
     match reply.addresses
     | [a, ..more] => Try/pure((first = a, rest = more))
-    | [] => Try/raise(Io/Error/not_found())
+    | [] => Try/raise(Io/Error/of(Io/Error/not_found()))
     end;
 
 --- The first address `host` resolves to, with `port`: what a listener binds.

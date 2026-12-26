@@ -17,7 +17,7 @@ use /std/Io/{Latch, Try}
 
 --- An argument refused before any host call, by the errno `/sys/errno` names for it.
 pub let invalid: Io/Error =
-    Io/Error/other(/sys/errno/inval);
+    Io/Error/of(Io/Error/other(/sys/errno/inval));
 
 -- The system's temporary directory: the one `TMPDIR` names, or `/tmp` where it names none or is empty, as POSIX reads it.
 let temporary_directory() -> Io(Path) =>

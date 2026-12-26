@@ -91,7 +91,7 @@ fn a_scope_closes_its_port_without_a_drain() {
         use /std/ops/{Monad}
         let failing(s: Serial) -> Try(Io/Error, {}) =>
             let _ = Io/write(s, Str/to_bytes("AT\r\n"))!;
-            Try/raise(Io/Error/not_found());
+            Try/raise(Io/Error/of(Io/Error/not_found()));
         let program() -> Io({}) =>
             let r = Try/run(Try/scope((scope) => let opened = Serial/open(scope, Path/of_str("/dev/ttyUSB0"), Serial/config(115200))!; failing(opened)))!;
             match r

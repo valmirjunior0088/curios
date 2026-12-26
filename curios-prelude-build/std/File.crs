@@ -43,7 +43,7 @@ pub let temp(
     | success(file) =>
         let _ = Io/defer(s, closed_and_removed(file, path))!;
         Try/pure((path = path, file = file))
-    | failure(already_exists()) => temp(s, prefix)
+    | failure(Io/Error { why = already_exists() }) => temp(s, prefix)
     | failure(failed) => Try/raise(failed)
     end;
 
@@ -78,7 +78,7 @@ pub let read_all_text(path: Path) -> Try(Io/Error, Str) =>
     let bytes = read_all(path)!;
     match Str/try_of_bytes(bytes)
     | success(text) => Try/pure(text)
-    | failure(valid) => Try/raise(Io/Error/not_text(valid))
+    | failure(valid) => Try/raise(Io/Error/of(Io/Error/not_text(valid)))
     end;
 
 --- `b` as the whole file at `path`: created if absent, replaced if present. It answers once the system has taken the bytes: a failure the disk meets later, or as the file is closed, is not heard.

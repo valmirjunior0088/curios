@@ -3,7 +3,7 @@ mod tests
 pub use /sys/{let Io}
 pub use /sys/Io/{pure, bind}
 
---- The failure every host operation reports.
+--- The failure every host operation reports: why, and what was asked of.
 pub mod Error
 pub use Error/{let Error}
 

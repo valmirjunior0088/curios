@@ -86,13 +86,14 @@ const BROKEN: &str = r#"
 "#;
 
 /// The failure a test sends on the channel of a `Broken`.
-const FAULT: &str = "let _ = Channel/try_push(sent, Result/failure(Io/Error/other(247)))!;";
+const FAULT: &str =
+    "let _ = Channel/try_push(sent, Result/failure(Io/Error/of(Io/Error/other(247))))!;";
 
 /// What a stream sends on after a failure, or without one.
 const MORE: &str = r#"let _ = Channel/try_push(sent, Result/success(Str/to_bytes("tial\n")))!;"#;
 
 /// A failure with bytes right behind it, sent in one step.
-const FAULT_THEN_MORE: &str = r#"let _ = Channel/try_push(sent, Result/failure(Io/Error/other(247)))!;
+const FAULT_THEN_MORE: &str = r#"let _ = Channel/try_push(sent, Result/failure(Io/Error/of(Io/Error/other(247))))!;
                     let _ = Channel/try_push(sent, Result/success(Str/to_bytes("tial\n")))!;"#;
 
 /// The reads answer alike however their input is cut in two: a line ends at its newline whichever chunk holds it, a carriage return before the newline goes with it, and each read begins where the one before it stopped.

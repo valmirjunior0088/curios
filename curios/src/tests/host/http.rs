@@ -101,7 +101,7 @@ const SERVER: &str = r#"
                 200,
                 Str/flatten([Show/show(r.method), " ", Url/path(r.url), " ", Nat/to_str(Bytes/length(r.body))]));
         match
-        | Url/path(r.url) == "/fail" => Try/raise(Io/Error/connection_refused())
+        | Url/path(r.url) == "/fail" => Try/raise(Io/Error/of(Io/Error/connection_refused()))
         | Url/path(r.url) == "/dated" =>
             Try/pure(Response/with_header(said, "date", "Tue, 15 Nov 1994 08:12:31 GMT"))
         | _ => Try/pure(said)

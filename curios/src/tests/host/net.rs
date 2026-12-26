@@ -161,7 +161,7 @@ fn a_connection_is_finished_by_its_body_and_closed_by_its_scope() {
 fn a_connection_whose_body_raises_is_closed_with_nothing_said() {
     let raised = EXCHANGE.replace(
         "let r = Io/Reader/new(c)!;",
-        "let _: {} = Try/raise(Io/Error/closed())!;\n        let r = Io/Reader/new(c)!;",
+        "let _: {} = Try/raise(Io/Error/of(Io/Error/closed()))!;\n        let r = Io/Reader/new(c)!;",
     );
     let (system, io) = MockHost::builder()
         .net([("example.com:80", "pong")])

@@ -202,7 +202,7 @@ pub let kill(
     let () =
         Try/rescue(
             Status/succeeded(status),
-            (e) => match e | closed() => Try/pure(()) | _ => Try/raise(e) end)!;
+            (e) => match e.why | closed() => Try/pure(()) | _ => Try/raise(e) end)!;
     Monad/lift(close_pipes(c));
 
 --- How this child ended: `ok` beside its exit code and the signal that ended it, or the status of the failure.
@@ -223,7 +223,9 @@ let hand_on(h: Handle, failed: Future(Io/Error)) -> Io({}) =>
     let handed = Try/run(Io/flush(h))!;
     let () = Io/close(h)!;
     match handed
-    | success(()) | failure(broken_pipe()) | failure(closed()) => Io/pure(())
+    | success(())
+    | failure(Io/Error { why = broken_pipe() })
+    | failure(Io/Error { why = closed() }) => Io/pure(())
     | failure(e) => Future/fill(failed, e)
     end;
 

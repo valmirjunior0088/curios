@@ -1,0 +1,36 @@
+-- `/std/Io/Error`: a failure as it is shown, and what it holds of what was asked.
+use /std/{Str, Option, Path, Show, Io, Test}
+use /std/tcp/{Port}
+
+let shown(subject: Io/Error/Subject) -> Str =>
+    Show/show(Io/Error/about(Io/Error/not_found(), subject));
+
+-- What was asked of stands before why, each kind as a user writes it, and a failure that names nothing is why alone.
+test a_failure_is_shown_after_what_was_asked_of =>
+    let within: Option(Path) = Option/some(Path/of_str("/src"));
+    Test/all([
+        Test/equal(Show/show(Io/Error/of(Io/Error/not_found())), "nothing is there"),
+        Test/equal(shown(Io/Error/path(Path/of_str("notes.txt"))), "notes.txt: nothing is there"),
+        Test/equal(
+            shown(Io/Error/paths(Path/of_str("a.txt"), Path/of_str("b.txt"))),
+            "a.txt -> b.txt: nothing is there"),
+        Test/equal(
+            shown(Io/Error/program(Path/of_str("cc"), Option/none())),
+            "cc: nothing is there"),
+        Test/equal(
+            shown(Io/Error/program(Path/of_str("cc"), within)),
+            "cc in /src: nothing is there"),
+        Test/equal(
+            shown(Io/Error/address("example.com", Port/of_nat(80))),
+            "example.com:80: nothing is there"),
+        Test/equal(shown(Io/Error/address("::1", Port/of_nat(80))), "[::1]:80: nothing is there")]);
+
+-- A path that is no text shows its bytes, as it does anywhere, and the failure still holds the path itself.
+test a_path_that_is_no_text_is_held_as_it_is =>
+    let path = Path/of_bytes(0x[0xFF, 0x61]);
+    let e = Io/Error/about(Io/Error/not_found(), Io/Error/path(path));
+    Test/all([
+        Test/equal(Show/show(e), "ff61: nothing is there"),
+        Test/assert(
+            "the path is the one asked of",
+            match e.subject | some(path(held)) => held == path | _ => false end)]);

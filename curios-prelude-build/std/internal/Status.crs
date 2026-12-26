@@ -17,10 +17,10 @@ pub induct Settled: pub Type
 --- A read found the end of its stream. Nothing but a read answers it.
 | ended()
 --- The failure it names.
-| failed(Io/Error)
+| failed(Io/Error/Reason)
 end
 
-let errors: List({Nat, Io/Error}) =
+let errors: List({Nat, Io/Error/Reason}) =
     [
         (/sys/status/not_found, Io/Error/not_found()),
         (/sys/status/permission_denied, Io/Error/permission_denied()),
@@ -51,9 +51,9 @@ pub let of_code(code: Nat) -> Status =>
     | _ => Status/settled(settled_of(code))
     end;
 
--- The failure `code` names by `table`: its row's where one names it, the errno it carries where it is at the base of that lane or past it, and a reply the library does not know where it is neither.
-let failure_of(table: List({Nat, Io/Error}), code: Nat) -> Io/Error =>
-    match List/find(table, (entry: {Nat, Io/Error}) => entry.0 == code)
+-- Why `code` says an operation failed, by `table`: its row's where one names it, the errno it carries where it is at the base of that lane or past it, and a reply the library does not know where it is neither.
+let failure_of(table: List({Nat, Io/Error/Reason}), code: Nat) -> Io/Error/Reason =>
+    match List/find(table, (entry: {Nat, Io/Error/Reason}) => entry.0 == code)
     | some(entry) => entry.1
     | none(), /sys/status/other_base <= code => Io/Error/other(code - /sys/status/other_base)
     | none() => Io/Error/invalid_reply()
@@ -71,15 +71,15 @@ let settled_of(code: Nat) -> Settled =>
 pub let succeeded(code: Nat) -> Try(Io/Error, {}) =>
     match of_code(code)
     | settled(s) => answer(s)
-    | blocked() => Try/raise(Io/Error/invalid_reply())
+    | blocked() => Try/raise(Io/Error/of(Io/Error/invalid_reply()))
     end;
 
 --- Nothing where the operation did what it was asked, and the failure it names otherwise: what a reading answers once its operation settled. A read's end, which a reply read so cannot answer, is a reply its row rules out.
 pub let answer(s: Settled) -> Try(Io/Error, {}) =>
     match s
     | ok() => Try/pure(())
-    | failed(e) => Try/raise(e)
-    | ended() => Try/raise(Io/Error/invalid_reply())
+    | failed(why) => Try/raise(Io/Error/of(why))
+    | ended() => Try/raise(Io/Error/of(Io/Error/invalid_reply()))
     end;
 
 -- Every failure the wire names decodes to a case of its own: a status the wire's list gains is refused until `errors` names it.

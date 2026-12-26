@@ -20,7 +20,7 @@ const PRELUDE: &str = "
 use /std/{Byte, Io, Result, File, Path, fs, Tty, Serial, Proc, tcp}
 use /std/Io/{Try}
 use /std/ops/{Monad}
-let code(e: Io/Error) -> Byte => match e | permission_denied() => 3 | not_found() => 2 | _ => 1 end;
+let code(e: Io/Error) -> Byte => match e.why | permission_denied() => 3 | not_found() => 2 | _ => 1 end;
 let verdict(@A: Type, r: Result(Io/Error, A)) -> Byte => match r | success(_) => 0 | failure(e) => code(e) end;
 ";
 
@@ -362,7 +362,7 @@ fn a_failure_a_wait_meets_in_a_pipe_is_answered_by_the_read_that_reaches_it() {
                let first = Io/read(Proc/Child/stdout(c), 100)!;
                match first
                | bytes(_) => let _ = Io/read(Proc/Child/stdout(c), 100)!; Try/pure(())
-               | ended() => Try/raise(Io/Error/closed())
+               | ended() => Try/raise(Io/Error/of(Io/Error/closed()))
                end"#,
             host,
         ),
@@ -475,7 +475,7 @@ fn the_failures_std_absorbs_by_design_are_absorbed() {
     assert_eq!(
         exit_code(
             r#"let answered = Try/run(/std/http/perform(/std/http/Request/get(/std/http/Url/of_str("http://h/"))))!;
-               match answered | success(_) => Try/pure(()) | failure(_) => Try/raise(Io/Error/closed()) end"#,
+               match answered | success(_) => Try/pure(()) | failure(_) => Try/raise(Io/Error/of(Io/Error/closed())) end"#,
             denying(
                 MockHost::builder()
                     .net([("h:80", "HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n")])

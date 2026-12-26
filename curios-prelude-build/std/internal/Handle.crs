@@ -127,7 +127,7 @@ pub let read_now(h: Handle, n: Nat, @_: Holds(0 < n)) -> Io(Option(Result(Error,
         match got
         | some((reply, ok())) => Option/some(Result/success(answered(reply.bytes)))
         | some((_, ended())) => Option/some(Result/success(Io/Chunk/ended()))
-        | some((_, failed(e))) => Option/some(Result/failure(e))
+        | some((_, failed(why))) => Option/some(Result/failure(Error/of(why)))
         | none() => Option/none()
         end);
 

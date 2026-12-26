@@ -64,7 +64,8 @@ let fed(i: Child/Sink, input: Bytes) -> Try(Io/Error, {}) =>
 let feed(i: Child/Sink, input: Bytes) -> Try(Io/Error, {}) =>
     Try/rescue(
         fed(i, input),
-        (e) => match e | broken_pipe() => Try/pure(()) | _ => Try/raise(e) end);
+        (e) =>
+            match e.why | broken_pipe() => Try/pure(()) | _ => Try/raise(e) end);
 
 -- The input written while both outputs are read, the first failure among the three answering for them and cancelling the others where they wait. The child is one whose three streams were piped, so each end is there to write or to read.
 let exchange(

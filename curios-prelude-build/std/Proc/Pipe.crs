@@ -44,7 +44,9 @@ let changed(p: Pipe, f: (Held) -> Held) -> Io({}) =>
 
 --- Close the pipe and let go of what is held of it: a read answers `closed` from then on.
 pub let close(p: Pipe) -> Io({}) =>
-    let () = changed(p, (h) => Held { ..h, bytes = 0x[], rest = Rest/failed(Error/closed()) })!;
+    let () =
+        changed(p, (h) =>
+            Held { ..h, bytes = 0x[], rest = Rest/failed(Error/of(Error/closed())) })!;
     Io/close(p.handle);
 
 -- The pipe closed where a wait for the child met its end or its failure, which the reads after the bytes held answer. One that has ended already, or that the program closed, stays as it was left.

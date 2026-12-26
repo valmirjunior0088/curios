@@ -41,12 +41,12 @@ pub let until(
     | some(found) =>
         match found.at <= limit
         | true => Step/took(Bytes/slice(held, 0, found.at), found.at + 1)
-        | false => Step/refused(Error/too_long())
+        | false => Step/refused(Error/of(Error/too_long()))
         end
     | none() =>
         match Bytes/length(held) <= limit
         | true => Step/more(Bytes/length(held))
-        | false => Step/refused(Error/too_long())
+        | false => Step/refused(Error/of(Error/too_long()))
         end
     end;
 
@@ -61,7 +61,7 @@ pub let line(limit: Nat, searched: Nat, held: Bytes) -> Step(held, Nat, Error, B
 --- `n` bytes, once there are that many. A count past `limit` is refused before any of it is read.
 pub let exactly(limit: Nat, n: Nat, held: Bytes) -> Step(held, {}, Error, Bytes) =>
     match
-    | n > limit => Step/refused(Error/too_long())
+    | n > limit => Step/refused(Error/of(Error/too_long()))
     | n <= Bytes/length(held) => Step/took(Bytes/slice(held, 0, n), n)
     | _ => Step/more(())
     end;
@@ -70,5 +70,5 @@ pub let exactly(limit: Nat, n: Nat, held: Bytes) -> Step(held, {}, Error, Bytes)
 pub let rest(limit: Nat, held: Bytes) -> Step(held, {}, Error, Bytes) =>
     match Bytes/length(held) <= limit
     | true => Step/more(())
-    | false => Step/refused(Error/too_long())
+    | false => Step/refused(Error/of(Error/too_long()))
     end;

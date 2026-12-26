@@ -71,7 +71,7 @@ macro_rules! code_sets {
 }
 
 code_sets! {
-    /// Status codes of failable IO ops, mirrored by the guest's `/sys/status` and decoded into `/std/Io/Error`. `Other` has no fixed code here: it lowers its carried errno offset by `OTHER_BASE`, keeping the errno lane disjoint from the named codes.
+    /// Status codes of failable IO ops, mirrored by the guest's `/sys/status` and decoded into `/std/Io/Error/Reason`. `Other` has no fixed code here: it lowers its carried errno offset by `OTHER_BASE`, keeping the errno lane disjoint from the named codes.
     status as StatusCodes: u64 {
         /// The op succeeded — the reply's payload fields are meaningful only under this code.
         OK = 0 => ok;

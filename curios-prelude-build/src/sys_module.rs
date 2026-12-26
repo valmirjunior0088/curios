@@ -852,7 +852,7 @@ fn handle_ops(syntax: &SyntaxRegistry) -> Vec<Decl> {
 
 /// The wire-code mirror: the guest counterpart of ABI wire codes, so the standard library compares against named constants the host derives from the same source. Each module is one set of `curios-abi`'s table of codes (`code_sets`), named as the set is, and holds each code the table gives a name the guest reads it by, at that name: nothing here spells a code or its name a second time. A set whose codes the guest reads by no name mints no module.
 ///
-/// `/sys/status` holds one value more, `failures`: the code of every failure the table names, in its order. The standard library names each as a case of `/std/Io/Error`, and its own test holds it to the list, so a status the table gains is a case the library is refused until it has.
+/// `/sys/status` holds one value more, `failures`: the code of every failure the table names, in its order. The standard library names each as a case of `/std/Io/Error/Reason`, and its own test holds it to the list, so a status the table gains is a case the library is refused until it has.
 fn code_modules() -> Vec<SysModule> {
     code_sets()
         .into_iter()
