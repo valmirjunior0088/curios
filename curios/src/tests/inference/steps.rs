@@ -387,3 +387,68 @@ fn where_a_list_is_parted_is_not_taken_ahead_of_an_argument_that_states_it() {
 
     assert_eq!(run(&source), b"37");
 }
+
+// An implicit function met at an application is one function among those that come to it: `through(?f, ?a)` unfolded is `?f(?f(?a))`, and matched head by head against `g(g(g(g(c))))` it would give `g(g(c))` for `a`, which another argument states is `c`. The match waits for that argument wherever it stands, and is taken where nothing else says.
+#[test]
+fn an_implicit_function_is_not_matched_ahead_of_an_argument_that_states_its_own() {
+    let source = |parameters: &str, arguments: &str| {
+        program(&fill!(
+            r#"
+            induct Is: (Bool) -> Type | is(e: Bool): (e) end
+            let through(f: (Bool) -> Bool, e: Bool) -> Bool => f(f(e));
+            let used(
+                g: (Bool) -> Bool, c: Bool, d: Bool,
+                p: Holds(c == d), t: Is(through((e: Bool) => g(g(e)), c)), q: Is(c), h: Is(g(c)),
+                lemma: (@a: Bool, @f: (Bool) -> Bool, ${parameters}) -> Is(a),
+            ) -> Is(c) => lemma(${arguments});
+            print("ok")
+            "#,
+            parameters,
+            arguments
+        ))
+    };
+
+    for (parameters, arguments) in [
+        (
+            "@b: Bool, p: Holds(a == b), t: Is(through(f, a)), q: Is(a)",
+            "p, t, q",
+        ),
+        (
+            "@b: Bool, t: Is(through(f, a)), p: Holds(a == b), q: Is(a)",
+            "t, p, q",
+        ),
+        ("t: Is(through(f, a)), q: Is(a)", "t, q"),
+        ("h: Is(f(a))", "h"),
+    ] {
+        assert_eq!(run(&source(parameters, arguments)), b"ok", "{arguments}");
+    }
+}
+
+// An answer nothing in the program states is no part of an agreement, though it stands inside an argument of two calls that otherwise agree: `Both(?n, ?F(?A))` against `Both(2, List(Nat))` says what `n` is, and `?F` is `List` only by a guess. The lambda beside it is read first, and states the function.
+#[test]
+fn a_function_guessed_inside_two_calls_is_taken_after_a_lambda_that_states_it() {
+    let source = |parameter: &str, argument: &str| {
+        program(&fill!(
+            r#"
+            induct Is: (Nat) -> Type | is(n: Nat): (n) end
+            induct Of: ((Type) -> Type) -> Type | of(F: (Type) -> Type): (F) end
+            struct Two(n: Nat, A: Type): Type { size: Nat }
+            let poly(n: Nat) -> Nat => n * n + n;
+            let Both(n: Nat, A: Type) -> Type => Two(poly(n), A);
+            let lemma(@n: Nat, @F: (Type) -> Type, @A: Type, p: Both(n, F(A)), k: ({Nat, A}) -> ${parameter}, a: A) -> Is(n) => Is/is(n);
+            let used(p: Both(2, List(Nat))) -> Is(2) => lemma(p, ${argument}, 3);
+            print("ok")
+            "#,
+            parameter,
+            argument
+        ))
+    };
+
+    // `F` answers `List(Nat)` of anything, which the guess would not have found.
+    assert_eq!(
+        run(&source("Of(F)", "(v) => Of/of((X: Type) => List(Nat))")),
+        b"ok"
+    );
+    // Where nothing states it, it is `List`.
+    assert_eq!(run(&source("Nat", "(v) => v.0")), b"ok");
+}

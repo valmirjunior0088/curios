@@ -372,6 +372,11 @@ impl<'s> Context<'s> {
         self.takes_steps() && self.sought() == Some(Sought::Agreement)
     }
 
+    /// [`Solutions::seeks_solution`](super::Solutions::seeks_solution).
+    pub(crate) fn seeks_solution(&self) -> bool {
+        self.underway.attempt.solutions.seeks_solution()
+    }
+
     /// [`HeldSpines::disagreement`](super::HeldSpines::disagreement), in the question asked with spines held where there is one.
     pub(crate) fn disagreement(&self, conversion: &Keyed<Conversion>) -> Option<&Converted> {
         self.underway

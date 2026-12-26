@@ -9,7 +9,7 @@ use {
         Beside, Convert, Outcome as Compared, Pairs, Settled, asked_of_atoms_inside, classing,
         convert_under, solved_linearly,
     },
-    crate::{Context, Declined, Sought, zonk_solved_term_metas},
+    crate::{Context, Declined, zonk_solved_term_metas},
     curios_algebra::{Cut, split},
     curios_analysis::{
         By, Classes, Congruence, IntrinsicDriver, Obligation, Outcome, Pass, convert_classed,
@@ -62,7 +62,7 @@ impl Convert {
             }
         };
         // What a choice solves is kept where a completing term seeks whatever the pair solves, and nowhere else.
-        let kept = context.sought() == Some(Sought::Solution);
+        let kept = context.seeks_solution();
 
         Ok(Settled::Decided(match outcome {
             Outcome::Equal => true,
@@ -187,13 +187,15 @@ impl Convert {
         let committed = context.solutions_committed();
         let outcome = convert_under(context, &self.binders, &self.pairs, by, this, that);
         let solved = context.solutions_committed() != committed;
-        if solved {
+        // Levels joined on the way to a pair that waits go with what it solved: the two need not be one.
+        let stands = !solved && matches!(outcome, Ok(Compared::Converts));
+        if !stands {
             context.rollback_solutions(mark);
         }
         context.end_solutions(mark);
 
         Ok(match outcome? {
-            Compared::Converts if !solved => Asked::Stands,
+            Compared::Converts if stands => Asked::Stands,
             Compared::Converts | Compared::Blocked(_) => Asked::Waits,
             Compared::Mismatch(beside) => Asked::Apart(beside),
         })

@@ -681,7 +681,7 @@ pub struct HeldConversion {
     pub left: Vec<Problem>,
 }
 
-/// Ask `problem` again with spines held, for what is `sought` of it: two calls of one head met in deciding it, at any depth and at any step of their unfolding, agree where their arguments can be made to, by whatever that solves ([`Convert::agree_at_a_step`]), and an application of an unsolved metavariable met against a type former's node is imitated ([`Context::holding_spines`]). It is what the term that awaits a parked conversion asks of it once it has read its parts. Answers what that came to, and `None` where the problem is no further decided so, or is refused: a refusal of a guess says nothing of the problem. What it solved is an answer where two calls inside it agreed, or where any solution is sought, whether it converts by that or waits still. A head that carries an instance is read as a monomorphic one is: what a call infers does not follow a level the definition's body holds.
+/// Ask `problem` again with spines held, for what is `sought` of it: two calls of one head met in deciding it, at any depth and at any step of their unfolding, agree where their arguments can be made to, by whatever that solves ([`Convert::agree_at_a_step`]), and where any solution is sought an application of an unsolved metavariable met against a type former's node is imitated ([`Context::seeks_solution`]). It is what the term that awaits a parked conversion asks of it once it has read its parts. Answers what that came to, and `None` where the problem is no further decided so, or is refused: a refusal of a guess says nothing of the problem. What it solved is an answer whether it converts by that or waits still. A head that carries an instance is read as a monomorphic one is: what a call infers does not follow a level the definition's body holds.
 pub fn hold_spines(
     context: &mut Context,
     problem: &Problem,
@@ -697,14 +697,12 @@ pub fn hold_spines(
         .into_iter()
         .map(|(id, solution)| (id, zonk_solved_term_metas(context, &solution)))
         .collect::<Vec<_>>();
-    // An imitation, or two metavariables made one, is no agreement of two calls, though the comparison converts by it: it is taken in its own turn, after what may inform it.
-    let sought_for = sought == Sought::Solution || run.agreed;
     let held = match &outcome {
-        Ok(Outcome::Converts) if solved.is_empty() || sought_for => Some(HeldConversion {
+        Ok(Outcome::Converts) => Some(HeldConversion {
             solved,
             left: Vec::new(),
         }),
-        Ok(Outcome::Blocked(left)) if !solved.is_empty() && sought_for => Some(HeldConversion {
+        Ok(Outcome::Blocked(left)) if !solved.is_empty() => Some(HeldConversion {
             solved,
             left: left.clone(),
         }),
@@ -1113,7 +1111,7 @@ pub fn escape_of(
     run.telling = true;
     let heard = context.set_hearing_aside();
     let mark = context.solution_mark();
-    let outcome = context.holding_spines(Sought::Agreement, |context| run.outcome(context));
+    let outcome = context.holding_spines(Sought::Solution, |context| run.outcome(context));
     let told = outcome.map(|outcome| match outcome {
         Outcome::Mismatch(Some(Beside::Escaping(escaping))) => {
             Some(told_of_the_restricted(context, *escaping))
@@ -1185,8 +1183,6 @@ struct Convert {
     pairs: Pairs,
     // The level pairs the levels-only shortcut left to a curried head's type, in the order it met them. Nothing compares the two levels of one where the run goes on to hold its sides one, so each is a weak equation then and nothing where it does not.
     apart: Vec<(Level, Level)>,
-    // Whether two calls of one head agreed in this run by what that solved, which stands.
-    agreed: bool,
     // The extent of the term this run was asked for, where it was asked for one, and the slot of the callee whose type it holds that term to, where it is one: what a level bound raised at below says of where it was raised.
     extent: Option<Extent>,
     site: Option<ArgumentSite>,
@@ -1312,7 +1308,6 @@ impl Convert {
             handed: false,
             reduced: false,
             apart: Vec::new(),
-            agreed: false,
             extent,
             site,
         }
@@ -1610,6 +1605,8 @@ impl Convert {
     /// [`Self::compare_apply`] of two stuck applications, taken at once where neither waits on a metavariable, and otherwise asked in a run of its own, `waiting` being the pair under its raw spelling.
     ///
     /// **A congruence under a head a metavariable holds stuck is sufficient and never necessary.** `?w.eql(x, y)` against `d.eql(x.root, y.root)` are one once `?w` is solved as a record's witness, whose method unfolds to the other side, and posed argument by argument they are apart at `x` against `x.root`, which no solution repairs. So where the run holds, what it solved stays. Where it leaves an argument undecided the pair waits whole, what the run solved standing: an argument's pair waiting alone is refused once the metavariable is solved and the arguments are apart, whatever the head makes of them, as `?v.add(?v.add(a, b), c)` against `?w.add(a, ?w.add(b, c))` are one once both are `Int`'s witness, and apart at `?v.add(a, b)` against `a`. And where it finds the two apart the pair waits whole, what the run solved on its way there withdrawn with it, and is refused once the metavariable is solved and the two are apart still.
+    ///
+    /// **Under a head that is an unsolved metavariable it is a choice.** `?f(a)` is `g(b)` where `?f` is `g` and `a` is `b`, and wherever else `?f` comes to it: `?f(?f(?a))` against `g(g(g(g(c))))` gives `?a` as `g(g(c))` where `?f` applies `g` twice to `c`. So what it solves is kept where such an application may be imitated ([`Context::imitates`]), by the term that awaits the pair, once nothing it reads can say otherwise, or by a `!` reading its region's monad, and nowhere before.
     fn compare_stuck_apply(
         &mut self,
         context: &mut Context,
@@ -1621,6 +1618,12 @@ impl Convert {
             return self.compare_apply(context, this, that);
         };
 
+        let guessed = [&this.head, &that.head].into_iter().any(|head| {
+            matches!(
+                &*zonk_solved_term_metas(context, applied_head(head)),
+                Subterm::Metavar(_)
+            )
+        });
         let mark = context.solution_mark();
         let committed = context.solutions_committed();
         let mut run = Self::under(
@@ -1634,15 +1637,17 @@ impl Convert {
             Ok(false) => Ok(Outcome::Mismatch(None)),
             Err(error) => Err(error),
         };
-        match matches!(outcome, Ok(Outcome::Mismatch(_))) {
-            true => context.rollback_solutions(mark),
-            false => self.agreed |= run.agreed,
+        let chosen = guessed && !context.imitates() && context.solutions_committed() != committed;
+        if chosen || matches!(outcome, Ok(Outcome::Mismatch(_))) {
+            context.rollback_solutions(mark);
         }
         context.end_solutions(mark);
-        self.progress |= context.solutions_committed() != committed;
+        self.progress |= !chosen && context.solutions_committed() != committed;
         match outcome? {
-            Outcome::Converts => {}
-            Outcome::Blocked(_) | Outcome::Mismatch(_) => self.blocked.push(waiting),
+            Outcome::Converts if !chosen => {}
+            Outcome::Converts | Outcome::Blocked(_) | Outcome::Mismatch(_) => {
+                self.blocked.push(waiting);
+            }
         }
 
         Ok(true)
@@ -1676,9 +1681,8 @@ impl Convert {
             Ok(Settled::Waits) => Ok(Outcome::Blocked(Vec::new())),
             Err(error) => Err(error),
         };
-        match matches!(outcome, Ok(Outcome::Mismatch(_))) {
-            true => context.rollback_solutions(mark),
-            false => self.agreed |= run.agreed,
+        if matches!(outcome, Ok(Outcome::Mismatch(_))) {
+            context.rollback_solutions(mark);
         }
         context.end_solutions(mark);
         self.progress |= context.solutions_committed() != committed;
@@ -1906,7 +1910,6 @@ impl Convert {
         let solved = context.solutions_committed() != committed;
         if holding || !(blocked || solved) {
             context.end_solutions(mark);
-            self.agreed |= solved && !blocked;
             return Ok(Settled::Decided(match blocked {
                 true => self.compare_apply(context, this, that)?,
                 false => true,
@@ -3846,10 +3849,7 @@ impl Convert {
                     context.rollback_solutions(mark);
                     Ok(Outcome::Blocked(Vec::new()))
                 }
-                outcome => {
-                    self.agreed |= run.agreed;
-                    outcome
-                }
+                outcome => outcome,
             };
             context.end_solutions(mark);
             self.progress |= context.solutions_committed() != committed;
@@ -3892,9 +3892,9 @@ impl Convert {
                     }
                 }
 
-                // Two distinct holes are one where a completing term holds the spines it awaits, the last resort imitation takes too ([`Context::holds_spines`]): the one a report names less well solved as the other ([`named_by`]), and otherwise the younger as the older, restricted where its context reaches past the other's. The one left is what an unsolved report names. Anywhere earlier the pair stays open, since solving it equates the two holes' types, levels included, before the constraints that would pin each apart; a hole its owner fills stays open always.
+                // Two distinct holes are one where a completing term seeks whatever the pair solves, the last resort imitation takes too ([`Context::seeks_solution`]): the one a report names less well solved as the other ([`named_by`]), and otherwise the younger as the older, restricted where its context reaches past the other's. The one left is what an unsolved report names. Anywhere earlier the pair stays open, since solving it equates the two holes' types, levels included, before the constraints that would pin each apart; a hole its owner fills stays open always.
                 if this_m.id != that_m.id
-                    && context.holds_spines()
+                    && context.seeks_solution()
                     && !context.owner_fills(this_m.id)
                     && !context.owner_fills(that_m.id)
                 {

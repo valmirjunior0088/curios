@@ -547,9 +547,14 @@ impl<'s> Context<'s> {
         }
     }
 
-    /// What `conversion` was answered to be, where the context stands as it did then ([`Caches::same`](super::Caches::same)). Nothing is answered of a pair a metavariable stands in while spines are held or one may be imitated, where conversion takes answers a run elsewhere does not.
+    /// Whether what `conversion` is answered now is one answer among several, which a run elsewhere does not give: a metavariable stands in it, and spines are held or one may be imitated.
+    fn chooses_in(&self, conversion: &Conversion) -> bool {
+        (self.holds_spines() || self.imitates()) && conversion.holds_metavar()
+    }
+
+    /// What `conversion` was answered to be, where the context stands as it did then ([`Caches::same`](super::Caches::same)). Nothing is answered where the answer is a choice ([`Self::chooses_in`]).
     pub(crate) fn remembered_same(&mut self, conversion: &Keyed<Conversion>) -> Option<Converted> {
-        if self.imitates() && conversion.key().holds_metavar() {
+        if self.chooses_in(conversion.key()) {
             return None;
         }
         self.typing
@@ -564,7 +569,7 @@ impl<'s> Context<'s> {
         conversion: Keyed<Conversion>,
         converted: Converted,
     ) {
-        if !(self.imitates() && conversion.key().holds_metavar())
+        if !self.chooses_in(conversion.key())
             && self.typing.caches.stamps_unchanged(&asked.stamps)
             && self.typing.asking.declined() == asked.declined
             && self.typing.asking.apart() == asked.apart

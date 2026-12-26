@@ -5,7 +5,7 @@
 //! **Which term awaits a metavariable is kept here, and written at three doors.** A term that reads its parts against types holding metavariables awaits them until it has read them all ([`Solutions::enter_awaiting`]): a metavariable is awaited from its birth by the term being read, and the relation moves only where a link is made — a committed solution holds what it mentions to what it solves, a parked problem holds together what it watches ([`Solutions::birth`], [`Solutions::solve`], [`Solutions::park`]). What links hold together is a class ([`Held`]), joined where the link is made and awaited whole by the outermost standing term that awaited any of it, so a chain of links holds its ends: a numeral under two calls waits for the outer one, which no one link says of it. A term that has completed awaits nothing, which a reader sees without a pass: the record stays and the term no longer stands. So whether a choice may still be informed by what encloses it is read off the metavariable's class, and no pass over the store answers it.
 
 use {
-    super::{BirthTelescope, Conversion, Converted, HeldFrames, HeldSpines},
+    super::{BirthTelescope, Conversion, Converted, HeldFrames, HeldSpines, Sought},
     crate::{DeadArm, Expectation, Problem, Refusal, TupleLiteral, Unreached, tuple_literal},
     curios_common::{Entropy, Keyed},
     curios_core::{
@@ -1276,9 +1276,15 @@ impl Solutions {
             .note_disagreement(conversion, converted);
     }
 
-    /// Whether conversion may imitate an application of an unsolved metavariable against a type former's node: a completing term is holding spines, the imitation being one more answer they give, or a `!` is reading its region's monad, which is all the region has to say.
+    /// Whether a completing term seeks whatever a conversion it awaits would solve, and so takes the answers that nothing the program writes states: an operation's operands compared in their places, an application of a metavariable imitated, two metavariables made one. Two calls that agree hold none of these inside them, since a part not read yet may state another.
+    pub fn seeks_solution(&self) -> bool {
+        self.held_spines()
+            .is_some_and(|held| held.sought() == Sought::Solution)
+    }
+
+    /// Whether conversion may guess what an unsolved metavariable that is applied stands for, imitating a type former's node or matched to another application's head: a completing term seeks whatever the pair solves, or a `!` is reading its region's monad, which is all the region has to say.
     pub fn imitates(&self) -> bool {
-        self.imitating.is_some() || self.holds_spines()
+        self.imitating.is_some() || self.seeks_solution()
     }
 
     /// Whether a `!` is reading its region's monad as `id`: what `id` is asked to be, a monad, with no goal of it minted yet.

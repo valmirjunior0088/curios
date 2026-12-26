@@ -119,7 +119,6 @@ impl Convert {
                 let learned = learned?;
                 if stands {
                     self.progress |= solved;
-                    self.agreed |= solved;
                     return Ok(learned);
                 }
             }
