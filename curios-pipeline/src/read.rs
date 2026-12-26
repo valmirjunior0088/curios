@@ -192,6 +192,7 @@ impl Unmade {
                 &predecessors.lexicons(),
                 &anchors,
                 syntax,
+                false,
             ),
             Unmade::Erased(error) => erasure_reported(
                 error,

@@ -11,7 +11,8 @@ use {
         certify_program,
     },
     curios_common::{
-        About, Candidates, Kind, Location, Qualifier, Report, Said, Style, SyntaxRegistry, recurse,
+        About, Candidates, DEFECT_LINE, Kind, Location, Qualifier, Report, Said, Style,
+        SyntaxRegistry, recurse,
     },
     curios_core::{
         Build, Entry, Exhaustion, Free, Func, FuncType, Global, Intrinsic, Let, Notation, Places,
@@ -479,24 +480,34 @@ pub fn globals_after<'a>(predecessors: Predecessors<'a>, moved: &[bool]) -> Glob
     globals
 }
 
-/// The compile error a certifier verdict is reported as: the refusal, named for the item it is about where there is one, and placed where `anchors`, the refused unit's own and then those of the units in its scope, say its name is written.
+/// The compile error a certifier verdict is reported as: the refusal, named for the item it is about where there is one, and placed where `anchors`, the refused unit's own and then those of the units in its scope, say its name is written. `elaborated` is whether the elaborator accepted the unit, whose text is otherwise judged as it is written.
 pub fn certifier_refusal(
     verdict: &Refusal,
     definitions: &curios_core::Definitions,
     scope: &[&curios_core::Lexicon],
     anchors: &[&Anchors],
     syntax: &SyntaxRegistry,
+    elaborated: bool,
 ) -> CompileError {
-    reported(verdict, definitions, scope, anchors, syntax, "a unit")
+    reported(
+        verdict,
+        definitions,
+        scope,
+        anchors,
+        syntax,
+        "a unit",
+        elaborated,
+    )
 }
 
-/// The compile error a certifier verdict over a program is reported as: the refusal, named for the item it is about, or for the entrypoint where it names none, and placed where `anchors`, the program's own and then those of the units in its scope, say it is written.
+/// The compile error a certifier verdict over a program is reported as: the refusal, named for the item it is about, or for the entrypoint where it names none, and placed where `anchors`, the program's own and then those of the units in its scope, say it is written. `elaborated` is whether the elaborator accepted the program.
 pub fn program_refusal(
     verdict: &Refusal,
     definitions: &curios_core::Definitions,
     lexicons: &[&curios_core::Lexicon],
     anchors: &[&Anchors],
     syntax: &SyntaxRegistry,
+    elaborated: bool,
 ) -> CompileError {
     reported(
         verdict,
@@ -505,10 +516,11 @@ pub fn program_refusal(
         anchors,
         syntax,
         "the entrypoint",
+        elaborated,
     )
 }
 
-/// The compile error `verdict` is reported as, `unnamed` naming what it is about where it names no declaration. A refusal by a rule only the certifier asks is the program's own fault, told in words of its own and spelled as its reader writes ([`no_value`]); a budget that ran out is told as every stage tells one ([`ReduceError::say_spent`](curios_core::ReduceError::say_spent)); any other is the certifier's, in its words and in Curios/Core, since a term the elaborator accepted and the certifier refused is a defect of one of the two.
+/// The compile error `verdict` is reported as, `unnamed` naming what it is about where it names no declaration. A refusal by a rule only the certifier asks is the program's own fault, told in words of its own and spelled as its reader writes ([`no_value`]); a budget that ran out is told as every stage tells one ([`ReduceError::say_spent`](curios_core::ReduceError::say_spent)); any other is the certifier's, in its words and in Curios/Core. Where the program was `elaborated`, which is to say accepted by the elaborator, one of the two checkers is wrong, and the report closes on where that is reported; a text of Curios/Core is its author's.
 fn reported(
     verdict: &Refusal,
     definitions: &curios_core::Definitions,
@@ -516,6 +528,7 @@ fn reported(
     anchors: &[&Anchors],
     syntax: &SyntaxRegistry,
     unnamed: &str,
+    elaborated: bool,
 ) -> CompileError {
     match &verdict.error {
         curios_cert::Error::NoValue { member, type_ } => {
@@ -558,6 +571,10 @@ fn reported(
                     said.text("certifier refusal");
                     said.stating(format_args!("refused: {refused}"));
                     said.stating(verdict.rendered(definitions, &spelling));
+                    if elaborated {
+                        said.stating("every declaration is checked twice, and the two checks disagree on this one");
+                        said.stating(DEFECT_LINE);
+                    }
                 }
             }
 
@@ -1718,6 +1735,7 @@ pub fn judged(
                 &scope.lexicons(),
                 &placing.anchors(predecessors),
                 syntax,
+                matches!(placing, Placing::Lowered(_)),
             ));
         }
     };
@@ -1820,6 +1838,8 @@ pub fn examine_entrypoint(
         .chain(predecessors.anchors())
         .collect::<Vec<_>>();
     let lexicons = predecessors.lexicons();
+    // An obligation reported is the elaborator's own refusal.
+    let elaborated = obligations.is_empty();
 
     Ok(Examined {
         obligations,
@@ -1833,6 +1853,7 @@ pub fn examine_entrypoint(
                     &lexicons,
                     &anchors,
                     syntax,
+                    elaborated,
                 )
                 .reports()
                 .to_vec(),
@@ -2111,6 +2132,7 @@ pub fn compile_lowered(
                 &predecessors.lexicons(),
                 &anchors_of(&lowered, predecessors),
                 syntax,
+                true,
             );
             // What elaboration established stands, the certifier's verdict on it being the refusal.
             observed.elaborated = Some((core, traces));

@@ -354,6 +354,7 @@ pub fn put_core_text(
                         &lexicons,
                         &anchors,
                         syntax,
+                        false,
                     ),
                     refusal: verdict,
                 })
