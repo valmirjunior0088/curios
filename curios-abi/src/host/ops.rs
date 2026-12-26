@@ -59,7 +59,7 @@ macro_rules! for_each_host_op {
             /// A listener at the local address `addr`, succeeding with its handle: a non-blocking socket of the address's family with `SO_REUSEADDR` set, so a restart does not wait out the previous socket, bound to `addr` and listening with an accept queue the host chooses. Whichever step fails is the row's failure, and it leaves no socket behind.
             SocketListen: fn socket_listen(addr: Box<[u8]>) -> Result<Handle, Failure> { module: tcp/Listener, yields: handle }
 
-            /// Pull the next connection from listener `h`: `WouldBlock` when none is pending, else a success with its handle, a non-blocking byte stream like a connected socket.
+            /// Pull the next connection from listener `h`, past each one lost before it was taken: `WouldBlock` when none is pending, else a success with its handle, a non-blocking byte stream like a connected socket.
             SocketAccept: fn socket_accept(h: Handle) -> Result<Handle, Failure> { module: tcp/Listener, yields: handle }
 
             /// Upgrade connected socket `h` to a TLS client stream in place. `sni` is the server name to present and verify against. The handshake is driven by the reads and writes that follow, each answering `WouldBlock` while it waits on the peer; a failed verification or protocol surfaces as `TlsError` from the read or write that discovers it, with the handle still filed for `handle_close`. An upgrade that cannot start — an invalid server name among its reasons — fails `TlsError` and leaves the socket connected.

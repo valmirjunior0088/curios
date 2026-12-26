@@ -117,6 +117,31 @@ fn past_the_wire(clock: &str) -> Refusal {
 /// The accept queue `socket_listen` asks for, which the kernel clamps to `somaxconn`: how many connections may wait for a `socket_accept` before the system turns the next away.
 const ACCEPT_QUEUE: i32 = 128;
 
+/// The errors an accept on a listening stream socket answers for the connection it has taken off the queue, which was lost while it waited there, and not for the listener.
+///
+/// **What tells them is that a connection has left the queue**, so the next call answers another. An error that leaves the queue as it was would be met again at once and for ever: a full table of descriptors, or the refusal of a policy, `EPERM`, which Linux asks before it takes a connection.
+///
+/// [Linux's manual](https://man7.org/linux/man-pages/man2/accept.2.html) says an accept answers "already-pending network errors on the new socket", to be treated "like EAGAIN by retrying", and names the eight for TCP beside `ECONNABORTED`, "A connection has been aborted". `EOPNOTSUPP` it names for a listener that is no stream as well, which no listener here is. [macOS's](https://github.com/apple-oss-distributions/xnu/blob/main/bsd/man/man2/accept.2) names `ECONNABORTED` alone, "The connection to socket has been aborted".
+const LOST_IN_THE_QUEUE: &[rustix::io::Errno] = &[
+    rustix::io::Errno::CONNABORTED,
+    #[cfg(target_os = "linux")]
+    rustix::io::Errno::NETDOWN,
+    #[cfg(target_os = "linux")]
+    rustix::io::Errno::PROTO,
+    #[cfg(target_os = "linux")]
+    rustix::io::Errno::NOPROTOOPT,
+    #[cfg(target_os = "linux")]
+    rustix::io::Errno::HOSTDOWN,
+    #[cfg(target_os = "linux")]
+    rustix::io::Errno::NONET,
+    #[cfg(target_os = "linux")]
+    rustix::io::Errno::HOSTUNREACH,
+    #[cfg(target_os = "linux")]
+    rustix::io::Errno::OPNOTSUPP,
+    #[cfg(target_os = "linux")]
+    rustix::io::Errno::NETUNREACH,
+];
+
 /// The most one `handle_read` reads, whatever it is asked. A request is a count the guest names and the buffer a read fills is allocated before anything arrives, so an uncapped one would let a request for more memory than the host has abort the process; a larger request is answered with the prefix one read takes, which the row allows. 64 KiB is a pipe's buffer, and four of the largest TLS record.
 const READ_MAX: u64 = 64 * 1024;
 
@@ -1809,7 +1834,7 @@ impl HostOps for OsHost {
     fn socket_accept(&self, io: Handle) -> Result<Handle, Failure> {
         // The listener is non-blocking, so the accept answers at once under the lock: `WouldBlock` with nothing pending, else the stream. `accept4` hands the stream over blocking whatever the listener's flag, so it is switched here, since its reader suspends on it rather than block.
         let accepted = found(&io, |held| match &held.resource {
-            Some(OsResource::Listener(socket)) => Ok(socket.accept()),
+            Some(OsResource::Listener(socket)) => Ok(next_connection(|| socket.accept())),
             _ => Err(Failure::NotFound),
         })?;
 
@@ -2579,6 +2604,22 @@ fn write_once(mut write: impl FnMut() -> std::io::Result<usize>) -> Result<usize
             Ok(accepted) => return Ok(accepted),
             Err(error) if error.kind() == std::io::ErrorKind::Interrupted => {}
             Err(error) => return Err(failure_from_error(error)),
+        }
+    }
+}
+
+/// The next connection `accept` answers, past each one lost in the queue ([`LOST_IN_THE_QUEUE`]) and each interruption. What the listener answers of itself, an empty queue among it, is the answer.
+fn next_connection<C>(mut accept: impl FnMut() -> std::io::Result<C>) -> std::io::Result<C> {
+    loop {
+        let answer = accept();
+        let passed = answer.as_ref().is_err_and(|error| {
+            error.kind() == std::io::ErrorKind::Interrupted
+                || LOST_IN_THE_QUEUE
+                    .iter()
+                    .any(|lost| error.raw_os_error() == Some(lost.raw_os_error()))
+        });
+        if !passed {
+            return answer;
         }
     }
 }

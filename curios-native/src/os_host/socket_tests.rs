@@ -98,6 +98,32 @@ fn a_loopback_connect_settles_and_both_ends_would_block_before_data() {
     host.handle_close(listener);
 }
 
+/// A listener scripted to answer that a connection was lost in its queue, or that a signal interrupted the call, and then a connection, answers the connection. One scripted to answer a failure of its own after them answers that, and is asked no further.
+#[test]
+fn an_accept_passes_over_a_connection_lost_in_the_queue() {
+    let scripted = |errors: &[rustix::io::Errno]| {
+        let mut answers = errors
+            .iter()
+            .map(|errno| Err(std::io::Error::from(*errno)))
+            .chain([Ok("a connection")]);
+
+        next_connection(|| answers.next().expect("the listener is asked no further"))
+    };
+    let passed = [LOST_IN_THE_QUEUE, &[rustix::io::Errno::INTR]].concat();
+
+    assert_eq!(scripted(&passed).ok(), Some("a connection"));
+    for own in [
+        rustix::io::Errno::AGAIN,
+        rustix::io::Errno::MFILE,
+        rustix::io::Errno::NFILE,
+        rustix::io::Errno::INVAL,
+        rustix::io::Errno::PERM,
+    ] {
+        let failed = scripted(&[&passed[..], &[own]].concat()).expect_err("the listener failed");
+        assert_eq!(failed.raw_os_error(), Some(own.raw_os_error()));
+    }
+}
+
 /// A TLS upgrade files the stream and touches the socket not at all: the client hello leaves only when the guest first writes, which takes its bytes and answers `WouldBlock` for what it holds of them while the reply is awaited, as a flush does meanwhile, and the bytes the server side then reads are a TLS handshake record — the handshake is driven by the guest's own reads and writes and parks like any other progress. A plaintext reply is not TLS, so the client's next read reports `TlsError`, and so does the one after it, the handle being held until it is closed.
 #[test]
 fn a_tls_upgrade_is_driven_by_the_reads_and_writes_that_follow() {
