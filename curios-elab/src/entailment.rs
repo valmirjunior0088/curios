@@ -17,6 +17,7 @@
 //! - A match that says `&&`, `||` or `Bool/not` of its first operand, as the operator, the proof restated of the match ([`operated`]).
 //! - An equation at a type that decides its equality, through the decision: `Eq()(a, b)` where `a == b` has a witness and the laws of that equality resolve is asked as `Holds(a == b)`, a bound of its own proved as any of these is, and answered by `Eql/Lawful`'s law over that proof ([`equated`]). Where none resolve, the refusal names them. A type with no witness, as `Flt`, states no decision, and its equation is read as any proposition the procedure reads nothing in.
 //! - A term equal to itself, `Holds(a == a)`, by a law of the recursion being elaborated, where nothing above proves it ([`equal_to_itself`]): the law may be the proof under way, so a proof the facts give is taken ahead of it.
+//! - An equation whose two sides convert with nothing solved, at any type, by `Eq/refl()`, where nothing above proves it ([`asked_last`]). One whose sides are one as written never comes here: it is the fill's.
 //! - A disjunction of comparisons, refuted whole: every side but the last read as failing and the last the goal, the proof split on each side in turn ([`disjoined`]). A side that is a match saying `||` or `Bool/not` is read as the operator.
 //!
 //! **A proof stands however a metavariable is solved, and a refusal does not.** The search reads the bound's statement and everything its scope holds, so a bound it refused is asked again while any of them holds a metavariable not yet solved ([`HeldFrames::terms`](crate::HeldFrames::terms)).
@@ -134,9 +135,8 @@ pub fn entail(context: &mut Context, bound: &Term, reduced: &Term) -> Result<Ent
         context.rollback_solutions(mark);
     }
     context.end_solutions(mark);
-    // Last, since such a law may be the proof under way, and is none where it goes round: what the facts prove, they prove without it.
-    if matches!(entailed, Ok(Entailed::Refused(_))) && !context.group_members().is_empty() {
-        match equal_to_itself(context, bound, LawOf::ThisRecursion) {
+    if matches!(entailed, Ok(Entailed::Refused(_))) {
+        match asked_last(context, bound) {
             Ok(Some(proof)) => entailed = Ok(Entailed::Proved(proof)),
             Ok(None) => {}
             Err(error) => entailed = Err(error),
@@ -145,6 +145,21 @@ pub fn entail(context: &mut Context, bound: &Term, reduced: &Term) -> Result<Ent
     context.close_entailment(entailment, &mut entailed);
 
     entailed
+}
+
+/// What proves a `bound` the search refused, asked last so that what the facts prove they prove without it: a law of the recursion being elaborated, of a term equal to itself, which may be the proof under way and is none where it goes round, and then `Eq/refl()`, of an equation whose two sides convert with nothing solved.
+fn asked_last(context: &mut Context, bound: &Term) -> Result<Option<Term>, Error> {
+    if !context.group_members().is_empty()
+        && let Some(proof) = equal_to_itself(context, bound, LawOf::ThisRecursion)?
+    {
+        return Ok(Some(proof));
+    }
+    if let Some(Headed::Equation(left, right)) = headed(context, bound)?
+        && converted(context, &left, &right, bound)?
+    {
+        return reflexive(context, bound);
+    }
+    Ok(None)
 }
 
 /// The search [`entail`] makes, with what it elaborated on the way left in place.
@@ -283,18 +298,22 @@ fn stating(
     statement: &Statement,
     bound: &Term,
 ) -> Result<Option<Entailed>, Error> {
-    let states = same_uncommitted(context, &statement.stated, bound).map_err(|error| {
-        Error::from_reduce(error, |refusal| {
-            Error::reduce_exhausted(bound.clone(), refusal)
-        })
-    })?;
-    match states {
+    match converted(context, &statement.stated, bound, bound)? {
         true => Ok(Some(match check(context, &statement.proof, bound)? {
             Ok(proof) => Entailed::Proved(proof),
             Err(checked) => Entailed::Refused(Refusal::rejected(checked)),
         })),
         false => Ok(None),
     }
+}
+
+/// Whether `this` and `that`, compared for a proof of `bound`, convert with no metavariable solved and no universe constrained.
+fn converted(context: &mut Context, this: &Term, that: &Term, bound: &Term) -> Result<bool, Error> {
+    same_uncommitted(context, this, that).map_err(|error| {
+        Error::from_reduce(error, |refusal| {
+            Error::reduce_exhausted(bound.clone(), refusal)
+        })
+    })
 }
 
 /// A bound whose decision is the match one of `Bool`'s operators is, proved by a fact that states it or through the operator: `Holds` of that is a bound of its own, asked of the fill and then of this procedure, and its proof is restated of the match ([`Matched::to_match`]). Refused, it is refused as the operator's bound is.
@@ -396,15 +415,8 @@ fn conjoined(
 
 /// A bound that is an equation at a type that decides its equality, proved by a fact that states it or through the decision — the proof a reader writes, `Eql/Lawful/eq(a, b, prove())`: `Holds(a == b)` is a bound of its own, asked of the fill and then of this procedure, and the law of `Eql/Lawful` takes its proof to the equation. `None` where `reduced` is no equation, where the law is not in scope, and where `==` has no witness at the type, as at `Flt`: the equation is then read as any proposition the procedure reads nothing in.
 fn equated(context: &mut Context, bound: &Term, reduced: &Term) -> Result<Option<Entailed>, Error> {
-    let Subterm::InductType(equation) = &**reduced else {
-        return Ok(None);
-    };
     let equality = Global::Authored(context.syntax().equality.family.qualifier());
-    let ([carrier], [left, right], true) = (
-        equation.params.as_slice(),
-        equation.indices.as_slice(),
-        equation.name == equality,
-    ) else {
+    let Some([carrier, left, right]) = equation_of(equality, reduced) else {
         return Ok(None);
     };
     if !crossing_in_scope(context) {
@@ -490,13 +502,13 @@ fn carrier_of(context: &mut Context, dictionary: &Term) -> Result<Option<Term>, 
 /// Whose law [`equal_to_itself`] proves a bound by.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LawOf {
-    /// A finished declaration's.
+    /// A finished declaration's, and `Eq/refl()`, which is no witness's.
     Another,
     /// The recursion's being elaborated, a lone witness's own among them: read through a member, which may be the proof the bound is asked for.
     ThisRecursion,
 }
 
-/// The proof of a bound that states a term equal to itself, `Holds(a == a)` with the two sides one term as written: `Eql/Lawful`'s `refl` applied as a program applies it, with nothing of the term computed. One but for universe levels, since two occurrences of a declaration each take a level of their own, which no value reads and the proof's check joins: `length(xs)` beside `length(xs)` in the bound a `zip` of one list with itself asks. `None` where `bound` states anything else, where the type has no laws in scope, as `Flt` has none, and where those in scope are of another dictionary than the bound's: what it reduces to answers it there.
+/// The proof of a bound that states a term equal to itself, its two sides one term as written, with nothing of the term computed: of `Holds(a == a)`, `Eql/Lawful`'s `refl` applied as a program applies it, and of `Eq()(a, a)`, at any type, `Eq/refl()`. One but for universe levels, since two occurrences of a declaration each take a level of their own, which no value reads and the proof's check joins: `length(xs)` beside `length(xs)` in the bound a `zip` of one list with itself asks. `None` where `bound` states anything else, and, of a decision, where the type has no laws in scope, as `Flt` has none, and where those in scope are of another dictionary than the bound's: what it reduces to answers it there.
 ///
 /// The carrier is read off the dictionary `==` was resolved to, so the law's witness is asked for as [`crossed`]'s is, where it is born.
 ///
@@ -536,12 +548,20 @@ fn read_through_a_member(context: &Context, proof: &Term) -> bool {
         .any(|(_, member)| method.mentions_free(member))
 }
 
-/// The law's proof of `bound` ([`equal_to_itself`]), whosever the law is.
+/// The proof of `bound` ([`equal_to_itself`]), whosever law it is by.
 fn reflexivity(context: &mut Context, bound: &Term) -> Result<Option<Term>, Error> {
-    let Some(decision) = held(context, bound)? else {
-        return Ok(None);
+    let decision = match headed(context, bound)? {
+        Some(Headed::Decision(decision)) => zonk_solved_term_metas(context, &decision),
+        Some(Headed::Equation(left, right)) => {
+            let [left, right] = [left, right].map(|side| zonk_solved_term_metas(context, &side));
+
+            return match one_as_written(&left, &right) {
+                true => reflexive(context, bound),
+                false => Ok(None),
+            };
+        }
+        None => return Ok(None),
     };
-    let decision = zonk_solved_term_metas(context, &decision);
     let EqlSyntax { eql, lawful } = context.syntax().eql;
     let Subterm::Apply(Apply { head, arguments }) = &*decision else {
         return Ok(None);
@@ -556,11 +576,9 @@ fn reflexivity(context: &mut Context, bound: &Term) -> Result<Option<Term>, Erro
     let [left, right] = arguments.as_slice() else {
         return Ok(None);
     };
-    let one = left
-        .term
-        .level_differences(&right.term, |_| false, &())
-        .is_some();
-    if *concept != Global::Authored(eql.concept.qualifier()) || !one || !crossing_in_scope(context)
+    if *concept != Global::Authored(eql.concept.qualifier())
+        || !one_as_written(&left.term, &right.term)
+        || !crossing_in_scope(context)
     {
         return Ok(None);
     }
@@ -581,6 +599,21 @@ fn reflexivity(context: &mut Context, bound: &Term) -> Result<Option<Term>, Erro
         ],
     );
     as_spelled(context, &proof, bound)
+}
+
+/// Whether `left` and `right` are one term as they are written, but for the levels their occurrences take.
+fn one_as_written(left: &Term, right: &Term) -> bool {
+    left.level_differences(right, |_| false, &()).is_some()
+}
+
+/// `Eq/refl()` as a proof of `bound`, an equation whose two sides are one. Whether a proof may name it is not asked: a bound that states an equation names `Eq`, which its constructor is declared with. `None` where the check refuses it, as where the levels of the two sides cannot be joined.
+fn reflexive(context: &mut Context, bound: &Term) -> Result<Option<Term>, Error> {
+    let same = Lowered::apply(
+        global(context.syntax().equality.refl),
+        Vec::<Lowered>::new(),
+    );
+
+    Ok(check(context, &same, bound)?.ok())
 }
 
 /// Elaborate `candidate` as written code is and hold its type and `bound` one by an equation: [`check`]'s answer for a candidate that states the bound as it is spelled. A check subsumes the one type to the other, which reads both reduced before it reads them as written, so it would compute the term [`equal_to_itself`] leaves alone; an equation joins two spellings' levels first and is done. `None` where either half refuses, what the attempt solved undone.

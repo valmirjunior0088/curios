@@ -285,7 +285,7 @@ pub enum Trivial {
 
 /// The canonical inhabitant of `type_`, when it has exactly one and no argument is needed to build it, or the reflexivity it states.
 ///
-/// **An equality of a term with itself is proved as written**, by `Eql/Lawful`'s `refl` ([`equal_to_itself`]), before the proposition is reduced: `Holds(length(xs) == length(xs))` reads no list, here or in the certifier. Not by a law of the recursion being elaborated, which may be the very proof under way: [`crate::entail`] asks that one, last.
+/// **An equality of a term with itself is proved as written**, a decision by `Eql/Lawful`'s `refl` and an equation by `Eq/refl()` ([`equal_to_itself`]), before the proposition is reduced: `Holds(length(xs) == length(xs))` reads no list, here or in the certifier. Not by a law of the recursion being elaborated, which may be the very proof under way: [`crate::entail`] asks that one, last.
 ///
 /// **This is not proof search.** The answer is unique, so there is no choice to make, nothing to backtrack over, and no incompleteness to reason about — it is the introduction-side counterpart of the singleton condition `singleton_eliminable` applies to elimination, and of proof irrelevance, which already holds that every inhabitant of a proposition is interchangeable. This rule only says that where exactly one exists and it takes no arguments, the elaborator may write it down.
 ///

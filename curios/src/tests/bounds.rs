@@ -124,6 +124,25 @@ const ROWS: &[Row] = &[
         "Nat",
         "needs(n)",
     ),
+    // An equation of a term with itself, as written, at types that decide no equality: types, functions, a parameter's values, actions and floats; and one a call asks for.
+    claim("T: Type", "Eq()(T, T)"),
+    claim("f: (Nat) -> Nat", "Eq()(f, f)"),
+    claim("T: Type, a: T", "Eq()(a, a)"),
+    claim("a: Io({})", "Eq()(a, a)"),
+    claim("x: /std/Flt", "Eq()(x, x)"),
+    body(
+        "T: Type, needs: (S: Type, @_: Eq()(S, T)) -> Nat",
+        "Nat",
+        "needs(T)",
+    ),
+    // One whose sides are one as they reduce: a field of a literal, a function applied, and a function beside its expansion.
+    claim("T: Type, a: T, b: T", "Eq()((a, b).0, a)"),
+    claim("T: Type, a: T", "Eq()(((x: T) => x)(a), a)"),
+    claim("f: (Nat) -> Nat", "Eq()(f, (n: Nat) => f(n))"),
+    claim(
+        "s: Str",
+        "Eq()(((t: Str) => Str/concat(t, t))(s), Str/concat(s, s))",
+    ),
     // A conjunction of bounds, proved conjunct by conjunct and joined, at any nesting: a time of day's fields from a count of seconds below a day's.
     claim("x: Nat, p: Holds(x < 10)", "Holds(x < 11 && x < 12)"),
     body(
@@ -972,6 +991,17 @@ const CONTROLS: &[Row] = &[
     claim(
         "x: /std/Flt, y: /std/Flt, p: Holds(/std/Flt/eql(x, y))",
         "Eq()(x, y)",
+    ),
+    // An equation of two things that are not one, at types that decide no equality: as written, and as they reduce.
+    claim("", "Eq()(Nat, Int)"),
+    claim("S: Type, T: Type", "Eq()(S, T)"),
+    claim("f: (Nat) -> Nat, g: (Nat) -> Nat", "Eq()(f, g)"),
+    claim("T: Type, a: T, b: T", "Eq()(a, b)"),
+    claim("T: Type, a: T, b: T", "Eq()((a, b).1, a)"),
+    claim("f: (Nat) -> Nat", "Eq()(f, (n: Nat) => f(n + 1))"),
+    claim(
+        "s: Str",
+        "Eq()(((t: Str) => Str/concat(t, t))(s), Str/concat(s, Str/concat(s, s)))",
     ),
     claim(
         "v: {inner: {flag: Bool, ok: Holds(flag)}}",

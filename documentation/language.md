@@ -1614,7 +1614,7 @@ pub let pick(n: Nat, q: Holds(n < 3)) -> Nat =>
     match n | 0 => 10 | 1 => 11 | 2 => 12 end;
 ```
 
-An equation at a type whose `==` has laws, one with witnesses of `Eql` and of `Eql/Lawful`, is proved as its decision is: `prove()` at `Eq()(a, b)` asks for `Holds(a == b)` from the facts in scope and crosses the laws to the equation. Where a type has an `Eql` and no laws, as one that compares a single field, the equation is refused and the refusal names the laws it wants. A program writes the equation's proof as `prove()` where the expected type names both sides, and as `prove(@Eq()(a, b))` where nothing does — the equation `Eq/subst` or `Eq/cong` rewrites along, or a `let` with no type. `Eql/Lawful/eq` is written by name only where the decision lies beyond what the facts state, as one a field of a field states.
+An equation at a type whose `==` has laws, one with witnesses of `Eql` and of `Eql/Lawful`, is proved as its decision is: `prove()` at `Eq()(a, b)` asks for `Holds(a == b)` from the facts in scope and crosses the laws to the equation. Where a type has an `Eql` and no laws, as one that compares a single field, the equation is refused and the refusal names the laws it wants. Two sides that are one, as written or as they reduce, ask for neither: `prove()` is a proof of `Eq()(f, f)` at a function type as at `Nat`. A program writes the equation's proof as `prove()` where the expected type names both sides, and as `prove(@Eq()(a, b))` where nothing does — the equation `Eq/subst` or `Eq/cong` rewrites along, or a `let` with no type. `Eql/Lawful/eq` is written by name only where the decision lies beyond what the facts state, as one a field of a field states.
 
 ```crs
 use /std/{Eq, Str, prove}

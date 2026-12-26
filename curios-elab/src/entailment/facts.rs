@@ -36,8 +36,8 @@ use {
     },
     curios_common::{BoundLaws, Plicity, SyntaxName, recurse},
     curios_core::{
-        Apply, Build, Cases, Enter, Entry, Free, Global, HeadKey, InductType, Instance, Intrinsic,
-        Match, Nat, Probe, Proj, StructType, Subterm, Term, TupleType, Universes, WitnessKey,
+        Apply, Build, Cases, Enter, Entry, Free, Global, HeadKey, Instance, Intrinsic, Match, Nat,
+        Probe, Proj, StructType, Subterm, Term, TupleType, Universes, WitnessKey,
         instantiate_universes, project_literal,
     },
     curios_num::{Integer, Natural},
@@ -531,14 +531,7 @@ impl<'a> Reader<'a> {
             return self.refutation(context, proof, origin);
         }
         let equality = Global::Authored(context.syntax().equality.family.qualifier());
-        if let Subterm::InductType(InductType {
-            name,
-            params,
-            indices,
-            ..
-        }) = &*reduced
-            && *name == equality
-            && let ([type_], [left, right]) = (params.as_slice(), indices.as_slice())
+        if let Some([type_, left, right]) = equation_of(equality, &reduced)
             // The type parameter as elaborated names the carrier, `/std/Nat`, which reduces to the intrinsic it re-exports.
             && let Some(carrier) = carrier_of(&reduce_with(context, type_)?)
         {
@@ -2129,18 +2122,47 @@ fn opened(context: &mut Context, stated: &Term) -> Result<Option<Opened>, Error>
     .map(Option::flatten)
 }
 
-/// The decision `stated` holds, opened by its heads to `Holds(decision)` — a named proposition standing for one, to the `i < n` it was written as — or `None` where opening reaches no `Holds`.
-pub fn held(context: &mut Context, stated: &Term) -> Result<Option<Term>, Error> {
+/// What a statement is, opened by its heads.
+pub enum Headed {
+    /// `Holds(decision)`.
+    Decision(Term),
+    /// `Eq()(left, right)`.
+    Equation(Term, Term),
+}
+
+/// What opening `stated` by its heads reaches — a named proposition standing for one, the `i < n` it was written as — or `None` where it reaches neither a decision that holds nor an equation.
+pub fn headed(context: &mut Context, stated: &Term) -> Result<Option<Headed>, Error> {
     let holds = Global::Authored(context.syntax().proof.holds.qualifier());
+    let equality = Global::Authored(context.syntax().equality.family.qualifier());
     open_until(context, stated, |term| match &**term {
         Subterm::Apply(Apply { head, arguments }) if names(head, holds) => {
             match arguments.as_slice() {
-                [decision] => Some(decision.term.clone()),
+                [decision] => Some(Headed::Decision(decision.term.clone())),
                 _ => None,
             }
         }
-        _ => None,
+        _ => equation_of(equality, term)
+            .map(|[_, left, right]| Headed::Equation(left.clone(), right.clone())),
     })
+}
+
+/// The decision `stated` holds, opened by its heads to `Holds(decision)` ([`headed`]), or `None` where opening reaches no `Holds`.
+pub fn held(context: &mut Context, stated: &Term) -> Result<Option<Term>, Error> {
+    Ok(match headed(context, stated)? {
+        Some(Headed::Decision(decision)) => Some(decision),
+        Some(Headed::Equation(..)) | None => None,
+    })
+}
+
+/// The carrier and the two sides of the equation `term` is, `equality` naming `Eq`, or `None` where it is none.
+pub fn equation_of(equality: Global, term: &Term) -> Option<[&Term; 3]> {
+    let Subterm::InductType(equation) = &**term else {
+        return None;
+    };
+    match (equation.params.as_slice(), equation.indices.as_slice()) {
+        ([carrier], [left, right]) if equation.name == equality => Some([carrier, left, right]),
+        _ => None,
+    }
 }
 
 /// `Holds(decision)` at the instance of `Holds` `stated` opens to, so a part of the decision `stated` holds is stated as `stated` is; `None` where opening reaches no `Holds`.
