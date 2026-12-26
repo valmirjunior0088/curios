@@ -16,9 +16,10 @@ use {
         Nominals, Proj, Sort, Struct, StructDecl, StructType, Subterm, Telescope, Term, Tuple,
         TupleType, Universes, Variant, Visit,
     },
+    curios_surface::{Lowered, Node},
     std::{
         cell::{Cell, RefCell},
-        collections::{BTreeMap, BTreeSet},
+        collections::{BTreeMap, BTreeSet, HashSet},
         mem,
         rc::Rc,
         sync::Arc,
@@ -857,43 +858,43 @@ pub fn zonk_entry(context: &Context, entry: &Entrypoint) -> Result<Entrypoint, E
     Ok(entry)
 }
 
-/// Which written goal was met: its id, and its owning definition when it sits inside one (the suggestion pools exclude the owner). Where it was written is its birth's record (`Context::goal_extent`), not an occurrence's: an occurrence a substitution placed — inside a type, or an argument a method named by its path was opened at — stands where the variable it replaced was written, which is not where the `?` is.
+/// Which written goal was met: its id, and the declaration it is written in, whose imports spell its report and are what it may be offered, and which the suggestion pools exclude; `None` in a program's last line. Where it was written is its birth's record (`Context::goal_extent`), not an occurrence's: an occurrence a substitution placed — inside a type, or an argument a method named by its path was opened at — stands where the variable it replaced was written, which is not where the `?` is.
 pub type GoalSite = (MetavarId, Option<Global>);
 
 /// Find every written goal one successful elaboration reached — the same set strict zonking would meet — in discovery order.
 ///
 /// The walk covers what strict zonking covers, in its order (items in declaration order, then the entrypoint body and annotation, then the registry telescopes that flow into erase), recording each `Goal`-origin metavariable once, where it is first met. Goals can also hide inside committed solutions of ordinary metavariables the module references — strict zonk would splice through them — so referenced solutions are scanned transitively afterwards, in discovery order.
-pub fn goal_sites(
+///
+/// Where a goal is met does not say whose it is: a member of a recursion holds the type of another it names, goals included, wherever a type is inferred. That is read off the item as it was lowered ([`goals_written`]).
+pub fn goals_met(
     context: &Context,
     definitions: &Definitions,
     entry: Option<&Entrypoint>,
-) -> Vec<GoalSite> {
-    /// The sites collected so far, shared into the scan closures.
-    type GoalSites = Rc<RefCell<Vec<GoalSite>>>;
+) -> Vec<MetavarId> {
+    /// The metavariables met so far, shared into the scan closures.
+    type Met = Rc<RefCell<Vec<MetavarId>>>;
 
-    let goals: GoalSites = Rc::new(RefCell::new(Vec::new()));
+    let goals: Met = Rc::new(RefCell::new(Vec::new()));
     let seen_goals = Rc::new(RefCell::new(BTreeSet::new()));
     // Append-only discovery log of ordinary metavariables, drained below by index so solution scans that append more keep a stable order.
-    let referenced: Rc<RefCell<Vec<MetavarId>>> = Rc::new(RefCell::new(Vec::new()));
+    let referenced: Met = Rc::new(RefCell::new(Vec::new()));
 
     fn scan<B: Bound>(
         value: &B,
-        owner: Option<&Global>,
-        goals: &GoalSites,
+        goals: &Met,
         seen_goals: &Rc<RefCell<BTreeSet<MetavarId>>>,
-        referenced: &Rc<RefCell<Vec<MetavarId>>>,
+        referenced: &Met,
     ) {
         let goals = Rc::clone(goals);
         let seen_goals = Rc::clone(seen_goals);
         let referenced = Rc::clone(referenced);
-        let owner = owner.cloned();
         // Memoized on node identity: a goal is latched by its first occurrence, which a memoized walk still reaches first, and the log of the rest is drained through `scanned`, so logging each node once rather than each path through it changes nothing it yields. A definition can hold a solution stored as a reduct, whose tree can be exponential in its depth.
         let mut visit = Visit::rewriting_shared(Box::new(move |_, term| {
             if let Subterm::Metavar(Metavar { id, origin, .. }) = &**term {
                 match origin {
                     MetavarOrigin::Goal => {
                         if seen_goals.borrow_mut().insert(*id) {
-                            goals.borrow_mut().push((*id, owner));
+                            goals.borrow_mut().push(*id);
                         }
                     }
                     _ => referenced.borrow_mut().push(*id),
@@ -905,14 +906,8 @@ pub fn goal_sites(
     }
 
     let mut scan_definition = |def: &Definition| {
-        scan(
-            &def.type_,
-            Some(&def.name),
-            &goals,
-            &seen_goals,
-            &referenced,
-        );
-        scan(&def.body, Some(&def.name), &goals, &seen_goals, &referenced);
+        scan(&def.type_, &goals, &seen_goals, &referenced);
+        scan(&def.body, &goals, &seen_goals, &referenced);
     };
     for item in &definitions.items {
         match item {
@@ -923,33 +918,21 @@ pub fn goal_sites(
         }
     }
     if let Some(entry) = entry {
-        scan(&entry.body, None, &goals, &seen_goals, &referenced);
+        scan(&entry.body, &goals, &seen_goals, &referenced);
         if let Some(type_) = &entry.type_ {
-            scan(type_, None, &goals, &seen_goals, &referenced);
+            scan(type_, &goals, &seen_goals, &referenced);
         }
     }
     for induct_decl in definitions.induct_decls().values() {
-        scan(induct_decl.arity(), None, &goals, &seen_goals, &referenced);
+        scan(induct_decl.arity(), &goals, &seen_goals, &referenced);
         for (_, param) in induct_decl.constructors() {
-            scan(param.payload(), None, &goals, &seen_goals, &referenced);
+            scan(param.payload(), &goals, &seen_goals, &referenced);
         }
-        scan(
-            induct_decl.result_sort(),
-            None,
-            &goals,
-            &seen_goals,
-            &referenced,
-        );
+        scan(induct_decl.result_sort(), &goals, &seen_goals, &referenced);
     }
     for struct_decl in definitions.struct_decls().values() {
-        scan(&struct_decl.arity, None, &goals, &seen_goals, &referenced);
-        scan(
-            &struct_decl.result_sort,
-            None,
-            &goals,
-            &seen_goals,
-            &referenced,
-        );
+        scan(&struct_decl.arity, &goals, &seen_goals, &referenced);
+        scan(&struct_decl.result_sort, &goals, &seen_goals, &referenced);
     }
 
     let mut scanned = BTreeSet::new();
@@ -967,14 +950,44 @@ pub fn goal_sites(
             continue;
         }
         if let Some(solution) = context.metavar_solution(id) {
-            scan(solution, None, &goals, &seen_goals, &referenced);
+            scan(solution, &goals, &seen_goals, &referenced);
         }
     }
 
     goals.take()
 }
 
-/// Report the goals met at `sites` ([`goal_sites`]) as display-ready reports, in the state they were written in — the only one that knows them — each with the candidates that fit it, drawn from `items`, the unit's items as they elaborated, and a program's entry.
+/// The declaration each goal of `item` is written in, by the goal: read off the item as lowering wrote it and its attempt opened it, where a goal stands under the declaration whose text holds it and under no other.
+pub fn goals_written(item: &Item<Lowered>) -> BTreeMap<MetavarId, Global> {
+    let definitions = item
+        .definitions()
+        .into_iter()
+        .map(|definition| (definition.name, Item::Let(Box::new(definition))));
+    let entries = item.nominals().into_iter().map(|(name, nominal)| {
+        let entry = Nominals::new(vec![(*name, nominal.clone())]);
+
+        (*name, Item::Nominal(entry))
+    });
+
+    let mut goals = BTreeMap::new();
+    for (name, declaration) in definitions.chain(entries) {
+        // Of this declaration alone: a node is known by where it lies, which another's may take once this one is dropped.
+        let mut walked = HashSet::new();
+        declaration.each_term(|term| {
+            term.each_occurrence(&mut walked, &mut |met| {
+                if let Node::Core(Subterm::Metavar(metavar)) = &**met
+                    && metavar.origin == MetavarOrigin::Goal
+                {
+                    goals.insert(metavar.id, name);
+                }
+            });
+        });
+    }
+
+    goals
+}
+
+/// Report the goals met at `sites` ([`goals_met`]) as display-ready reports, in the state they were written in — the only one that knows them — each with the candidates that fit it, drawn from `items`, the unit's items as they elaborated, and a program's entry.
 ///
 /// Each report's scope, type, and solution are shown as a refusal's sides are ([`goal_shown`]), read through the tolerant [`zonk_solved_term_metas`], so committed substitutions appear while goal-origin and unsolved metavariables stay visible as neutral terms; each is then written as a program writes it where the goal stands ([`written`](fn@crate::written)), standing on the frames the goal was born under, and it is printed with its universe instances left out (`Spelling::with_erased_universes`), so every reported term is spelled the way the source could write it. An unsolved goal additionally carries sandboxed candidate suggestions ([`suggest_candidates`]), displayed through the same pipeline.
 pub fn report_goals(

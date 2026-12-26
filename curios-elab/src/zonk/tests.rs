@@ -222,9 +222,9 @@ fn goals_are_gathered_once_per_node() {
     for _ in 0..60 {
         body = Term::intrinsic(Intrinsic::nat_add(body.clone(), body));
     }
-    let sites = goal_sites(&context, &lowered_definitions(body), None);
+    let goals = goals_met(&context, &lowered_definitions(body), None);
 
-    assert_eq!(sites.len(), 1);
+    assert_eq!(goals, [MetavarId(0)]);
 }
 
 /// The strict zonk splices a solution once per node of a graph, not once per path: a solved hole at the base of sixty levels that each sum the one below with itself is zonked in the graph's size, and the result stays a graph.

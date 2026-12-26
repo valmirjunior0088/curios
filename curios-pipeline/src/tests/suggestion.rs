@@ -1,6 +1,6 @@
 //! The candidates suggested to fill a goal: which pools they come from, which are withheld, and that a complete one compiles when pasted.
 
-use super::test_support::*;
+use {super::test_support::*, curios_common::fill};
 
 #[test]
 fn a_computed_equality_goal_suggests_refl() {
@@ -350,6 +350,68 @@ fn a_nested_modules_import_stays_in_its_body() {
         !outer.contains("Eq/sym("),
         "leaked out of the module: {error}"
     );
+}
+
+#[test]
+fn a_goal_in_a_type_stands_where_the_type_is_written() {
+    // A type's goal is spelled by, and offered what, the imports above its declaration reach, as a definition's is, and never what the program's last line does: above `use /std/{Eq}` it is offered no `Eq/sym(h)`, which would not compile there, below it is, and one inside `M` is by the import `M` holds.
+    let source = r#"
+        use /std/{Nat}
+        let Is(k: Nat, p: /std/Eq/Eq()(7, k)) -> Type => Nat;
+        induct Above: Type | above(k: Nat, h: /std/Eq/Eq()(k, 7), there: Is(k, ?)) end
+        pub mod M {
+            use /std/{Nat, Eq}
+            pub let Is(k: Nat, p: Eq()(7, k)) -> Type => Nat;
+            pub induct Inner: Type | inner(k: Nat, h: Eq()(k, 7), there: Is(k, ?)) end
+        }
+        induct Between: Type | between(k: Nat, h: /std/Eq/Eq()(k, 7), there: Is(k, ?)) end
+        use /std/{Eq}
+        induct Below: Type | below(k: Nat, h: Eq()(k, 7), there: Is(k, ?)) end
+        /std/Io/pure(())
+    "#;
+
+    let error = compile(source).unwrap_err();
+    let report = |written: &str| {
+        error
+            .split("\n\n")
+            .find(|report| report.contains(written))
+            .unwrap_or_else(|| panic!("the goal of `{written}` reports: {error}"))
+    };
+
+    for outside in ["induct Above", "induct Between"] {
+        let report = report(outside);
+        assert!(report.contains("`/std/Eq(@Nat)(7, k)` expected"), "{error}");
+        assert!(!report.contains("Eq/sym("), "{error}");
+    }
+    for below in ["pub induct Inner", "induct Below"] {
+        let report = report(below);
+        assert!(report.contains("`Eq(@Nat)(7, k)` expected"), "{error}");
+        assert!(report.contains("? \u{2248} Eq/sym(h)"), "{error}");
+    }
+}
+
+#[test]
+fn a_goal_in_a_recursion_stands_where_its_own_member_is_written() {
+    // Functions that call one another are one recursion wherever each is written, and one that names another in a `let` holds its type, goals included. A goal of `second` is spelled by, and offered what, the imports above `second` reach, whichever of the two is read first, which their names decide, and as it is where the other does not name it.
+    for (other, named) in [("first", "second"), ("zeta", "second"), ("first", "n")] {
+        let source = fill!(
+            r#"
+            use /std/{Nat}
+            let Is(k: Nat, p: /std/Eq/Eq()(7, k)) -> Type => Nat;
+            let ${other}(n: Nat) -> Nat => let g = ${named}; n;
+            use /std/{Eq}
+            let second(k: Nat, h: Eq()(k, 7), there: Is(k, ?)) -> Nat => ${other}(k);
+            /std/Io/pure(())
+            "#,
+            other,
+            named
+        );
+
+        let error = compile(&source).unwrap_err();
+
+        assert!(error.contains("`Eq(@Nat)(7, k)` expected"), "{error}");
+        assert!(error.contains("? \u{2248} Eq/sym(h)"), "{error}");
+    }
 }
 
 #[test]

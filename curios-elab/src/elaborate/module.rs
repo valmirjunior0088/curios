@@ -23,10 +23,10 @@ use {
         Published, Readers, RecordKeyword, Settling, Traces, Vectors, Zonked, body_is_unfolded_to,
         body_levels, check, check_concept_registry, check_is_sort, check_proof_totality,
         check_type_totality, classify_totality, compared_levels, decide_polarities,
-        definition_variances, field_variances, finalize_definition, goal_sites, group_levels,
-        hold_prop, hold_variances, member_variances, parameter_field, premise_answering,
-        record_definition_totalities, record_superclasses, record_variances, reduce_with,
-        register_witness, report_goals, result_sort_only_metas, sort_family_levels,
+        definition_variances, field_variances, finalize_definition, goals_met, goals_written,
+        group_levels, hold_prop, hold_variances, member_variances, parameter_field,
+        premise_answering, record_definition_totalities, record_superclasses, record_variances,
+        reduce_with, register_witness, report_goals, result_sort_only_metas, sort_family_levels,
         state_proof_binders, superclass_targets, test_program_tail, validate_entry_universes,
         validate_universes, zonk, zonk_arity, zonk_entry, zonk_published, zonk_solved_term_metas,
     },
@@ -1554,8 +1554,17 @@ fn elaborate_module_item(context: &mut Context, item: &Item<Lowered>) -> Result<
     context.finish_universe_transaction();
 
     if context.holds_goals() {
-        let sites = goal_sites(context, &alone(context, &elaborated), None);
-        if !sites.is_empty() {
+        let goals = goals_met(context, &alone(context, &elaborated), None);
+        if !goals.is_empty() {
+            let written = goals_written(item);
+            let sites = goals
+                .into_iter()
+                .map(|id| {
+                    let owner = written.get(&id).expect("an item's goal is written in it");
+
+                    (id, Some(*owner))
+                })
+                .collect::<Vec<_>>();
             // Each goal is a hole the item closes on, judged as the close judges one it reports.
             for (id, _) in &sites {
                 context.judge_unsolved(*id, &MetavarOrigin::Goal);
@@ -2001,7 +2010,7 @@ fn elaborate_definitions_suffix<'s>(
     let nothing = Definitions {
         items: Vec::new().into(),
     };
-    let goals = !held.is_empty() || !goal_sites(context, &nothing, entry.as_ref()).is_empty();
+    let goals = !held.is_empty() || !goals_met(context, &nothing, entry.as_ref()).is_empty();
     let whole = (goals || !refusals.is_empty()).then(|| {
         let kept = match over {
             Some(over) => over.kept(&made).cloned().collect::<Vec<_>>(),
@@ -2124,7 +2133,7 @@ fn settle_entry(context: &mut Context, entry: Option<Entrypoint>) -> Result<Sett
     let nothing = Definitions {
         items: Vec::new().into(),
     };
-    let whole = entry.is_some() && goal_sites(context, &nothing, entry.as_ref()).is_empty();
+    let whole = entry.is_some() && goals_met(context, &nothing, entry.as_ref()).is_empty();
     if !(whole || entry.is_none()) {
         return Ok(SettledEntry {
             entry,
@@ -2187,8 +2196,11 @@ fn finalize_and_check(
     let nothing = Definitions {
         items: Vec::new().into(),
     };
-    // Written goals report as one complete batch: the items', each found as its item finished (`held`), then the entry's, whose collection meets exactly the set strict zonk would (committed solutions included), so a goal-bearing program fails with every goal located rather than with the first (`goal_sites`).
-    let sites = goal_sites(context, &nothing, entry.as_ref());
+    // Written goals report as one complete batch: the items', each found as its item finished (`held`), then the entry's, whose collection meets exactly the set strict zonk would (committed solutions included), so a goal-bearing program fails with every goal located rather than with the first (`goals_met`). A goal of the entry's is written in no declaration.
+    let sites = goals_met(context, &nothing, entry.as_ref())
+        .into_iter()
+        .map(|id| (id, None))
+        .collect::<Vec<_>>();
     if !(held.is_empty() && sites.is_empty()) {
         let goals = Error::goals(report_written_goals(
             context,
