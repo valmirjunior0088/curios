@@ -44,7 +44,7 @@ Each growth was read when its cost was filed, at the sizes given, and is not ret
 ## Open
 
 - What a generator would meet first, which sets the order.
-- Whether the shared causes reach further than shown: a check that hands back its node may also settle part of the nested-type cost and the nested patterns.
+- Whether the shared causes reach further than shown: a check that hands back its node may also settle part of the nested-type cost and the nested patterns. The search for a witness over a nested type is a second program for it, seen on 2026-12-25 with the compiler built from `02c33e1d2`: under a witness for `S(A)` from the one for `A`, `Deep/depth(@S(S(..Z)))` written out takes `check` 3.5, 17.9 and 116.9 billion instructions at 125, 250 and 500 levels and is killed past 3 GB at 2,000, where the same types handed to a function of `(@A: Type)` take 0.6, 0.6 and 0.8. By reading, each level's `@A` is solved to a type that a check rebuilds whole, and keeps (`solved`, `curios-elab/src/convert.rs`); where a function computes the type, `up(500)`, each level's solution is a call, and 125, 250 and 500 levels take 0.8, 1.1 and 1.8.
 - What counts the work of the stages past erasure, which is [tooling/300](../tooling/300-parsing-and-the-stages-past-erasure-count-their-work.md)'s to settle.
 
 ## Verification and retirement
