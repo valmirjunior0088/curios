@@ -229,15 +229,18 @@ satisfy (
     refl(a) => Node/same_refl(a.root),
 }
 
+-- The text of each entry, in the order of their keys, a comma between two. A fold over the map, so what `text` does with a value is done to the map's own.
+let texts(@K: Type, use Hash/Key(K), @V: Type, m: Map(K, V), text: (K, V) -> Str) -> Str =>
+    Str/join(fold(m, [], (k, v, written: List(Str)) => [..written, text(k, v)]), ", ");
+
 satisfy (@K: Type, use Hash/Key(K), @V: Type, use Show(K), use Show(V)) -> Show(Map(K, V)) {
     show(m) =>
-        Fmt/render("{%}")(
-            Str/join(List/map(to_list(m), ((k, v)) => Fmt/render("%: %")(k)(v)), ", ")),
+        Fmt/render("{%}")(texts(m, (k, v) => Fmt/render("%: %")(Show/show(k))(Show/show(v)))),
 }
 
 --- As `Map/of_list` over the entries.
 satisfy (@K: Type, use Hash/Key(K), @V: Type, use Spell(K), use Spell(V)) -> Spell(Map(K, V)) {
     spell(m) =>
         Fmt/render("Map/of_list([%])")(
-            Str/join(List/map(to_list(m), ((k, v)) => Fmt/render("(#, #)")(k)(v)), ", ")),
+            texts(m, (k, v) => Fmt/render("(%, %)")(Spell/spell(k))(Spell/spell(v)))),
 }

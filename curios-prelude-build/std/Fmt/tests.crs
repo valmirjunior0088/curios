@@ -1,5 +1,5 @@
 -- `/std/Fmt`: what a `%` slot shows and a `#` slot spells, read through `render` so the claim is about the rendering rather than about the write that carries it.
-use /std/{Fmt, Nat, Byte, Str, Option, Test}
+use /std/{Fmt, Nat, Byte, Str, List, Map, Option, Result, Show, Spell, Eq, Test}
 use /std/ops/{Ord}
 
 -- A bare `%` is the generic show-slot: each argument renders through its own `Show` witness, so one format string mixes types freely.
@@ -38,3 +38,65 @@ test escaped_hash_renders_literally =>
     Test/all([
         Test/equal(Fmt/render("\\# #")(Option/none(@Nat)), "# Option/none()"),
         Test/equal(Fmt/render("#\\#")(1), "1#")]);
+
+-- What each container writes about its elements, shown and spelled.
+test containers_write_their_elements_as_the_elements_write_themselves =>
+    let one: Result(Str, Nat) = Result/success(1);
+    let two: Result(Str, Nat) = Result/failure("two");
+    let ages = Map/of_list([("b", 2), ("a", 1)]);
+    let pair: List/Sized(Str, 2) = List/Sized/of_list(["x", "y"]);
+    Test/equal(
+        [
+            Fmt/render("% % % %")(Option/some(1))(one)(two)(("lone",)),
+            Fmt/render("# # #")(one)(two)(("lone",)),
+            Fmt/render("% #")(ages)(ages),
+            Fmt/render("% #")(pair)(pair)],
+        ["some(1) success(1) failure(two) (lone,)",
+            "Result/success(1) Result/failure(\"two\") (\"lone\",)",
+            "{a: 1, b: 2} Map/of_list([(\"a\", 1), (\"b\", 2)])",
+            "[x, y] Sized/of_list([\"x\", \"y\"])"]);
+
+-- Its values stand in an `Option`, a `Result`, a tuple of one and a `Map`, each of which shows them.
+induct Held: Type
+| bare(Nat)
+| chance(Option(Held))
+| outcome(Result(Held, Held))
+| lone({Held})
+| named(Map(Str, Held))
+end
+
+satisfy Show(Held) {
+    show(held) =>
+        match held
+        | bare(n) => Show/show(n)
+        | chance(o) => Show/show(o)
+        | outcome(r) => Show/show(r)
+        | lone(t) => Show/show(t)
+        | named(m) => Show/show(m)
+        end,
+}
+
+-- Its values stand in a tuple of one, a `List/Sized` and a `Map`, each of which spells them.
+induct Listed: Type
+| bare(Nat)
+| lone({Listed})
+| pair(List/Sized(Listed, 2))
+| named(Map(Str, Listed))
+end
+
+satisfy Spell(Listed) {
+    spell(listed) =>
+        match listed
+        | bare(n) => Spell/spell(n)
+        | lone(t) => Spell/spell(t)
+        | pair(l) => Spell/spell(l)
+        | named(m) => Spell/spell(m)
+        end,
+}
+
+-- A container hands its element's witness nothing but its own elements, so a witness that goes on through each is shown to end and a type computes the text: neither equation holds by `Eq/refl` of a function that stays folded.
+let _a_held_value_is_shown_as_a_type_reads_it: Eq()(Show/show(Held/bare(7)), "7") =
+    Eq/refl();
+
+let _a_listed_value_is_spelled_as_a_type_reads_it: Eq()(Spell/spell(Listed/bare(7)), "7") =
+    Eq/refl();

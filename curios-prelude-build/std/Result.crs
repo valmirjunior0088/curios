@@ -92,8 +92,8 @@ satisfy (
 satisfy (@A: Type, @E: Type, use Show(A), use Show(E)) -> Show(Result(E, A)) {
     show(r) =>
         match r
-        | success(x) => Fmt/render("success(%)")(x)
-        | failure(e) => Fmt/render("failure(%)")(e)
+        | success(x) => Fmt/render("success(%)")(Show/show(x))
+        | failure(e) => Fmt/render("failure(%)")(Show/show(e))
         end,
 }
 
