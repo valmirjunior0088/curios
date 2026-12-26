@@ -666,6 +666,8 @@ pub struct Frame {
     heads: Persistent<KeyHead, ()>,
     /// The nearest frame beneath that is an arm refining its scrutinee to a case.
     armed_beneath: Option<Rc<Frame>>,
+    /// The nearest frame beneath that is an arm whose match was not written at the parts of its scrutinee ([`Frame::at_parts`]).
+    naming_beneath: Option<Rc<Frame>>,
     /// The nearest frame beneath that refines a variable.
     refining_beneath: Option<Rc<Frame>>,
     /// Every name the local frames through this one assume, at its innermost binding — or, for the base frame, the names it assumes itself.
@@ -727,6 +729,8 @@ pub struct Frame {
     dead_arm: Option<Rc<DeadArm>>,
     /// The guard and the case of the arm the frame is, where it is an arm that refines its scrutinee to a case — `None` for every other frame. Whether a value reaches such an arm is found by reducing its guard, which nothing does where the arm opens: it is asked where an error leaves the arm, and where a bound nothing discharges under it is given up ([`HeldFrames::arms`]).
     arm: Option<(Term, Term)>,
+    /// Whether the arm's match is written at the parts its scrutinee is known to hold, so that the arm gives them no name of its own. A match that looks for the arm that does passes over it, and over any number of such arms at once ([`HeldFrames::naming_arms`]).
+    at_parts: bool,
     /// Whether this frame or one beneath is a function's body, whose result type is the region a `!` within it sequences in. Known where the body opens, and read where a `!` there is refused, which may be a retry standing on the frame.
     body: bool,
     /// The member this frame or the innermost beneath it that says so was entered for, where a group elaborates: whose written binders are counted, whose unbound names are asked about and whose module is stood in. The frame's, so that what waits in it is resumed as that member's, whichever member is under way by then.
@@ -752,6 +756,7 @@ impl Frame {
                 entries_aside: Persistent::new(),
                 heads: Persistent::new(),
                 armed_beneath: None,
+                naming_beneath: None,
                 refining_beneath: None,
                 assumptions: Persistent::new(),
                 definitions: Persistent::new(),
@@ -775,6 +780,7 @@ impl Frame {
                 filter_windows: Default::default(),
                 dead_arm: None,
                 arm: None,
+                at_parts: false,
                 body: false,
                 member: None,
             };
@@ -795,6 +801,10 @@ impl Frame {
             armed_beneath: match beneath.arm.is_some() {
                 true => Some(Rc::clone(beneath)),
                 false => beneath.armed_beneath.clone(),
+            },
+            naming_beneath: match beneath.names_parts() {
+                true => Some(Rc::clone(beneath)),
+                false => beneath.naming_beneath.clone(),
             },
             refining_beneath: match beneath.refinements.is_empty() {
                 true => beneath.refining_beneath.clone(),
@@ -822,9 +832,15 @@ impl Frame {
             filter_windows: Default::default(),
             dead_arm: beneath.dead_arm.clone(),
             arm: None,
+            at_parts: false,
             body: beneath.body,
             member: beneath.member,
         }
+    }
+
+    /// Whether the frame is an arm that may name the parts of its scrutinee.
+    fn names_parts(&self) -> bool {
+        self.arm.is_some() && !self.at_parts
     }
 
     /// The nearest frame beneath that registers a refinement of any kind, where one does.
@@ -1016,6 +1032,7 @@ impl Drop for Frame {
         self.jump = None;
         self.refined_beneath = None;
         self.armed_beneath = None;
+        self.naming_beneath = None;
         self.refining_beneath = None;
         let mut beneath = self.beneath.take();
         while let Some(frame) = beneath {
@@ -1081,6 +1098,21 @@ fn armed_through(frame: Option<&Rc<Frame>>) -> Through<'_> {
 
     Through {
         next: frame.and_then(|frame| match frame.arm.is_some() {
+            true => Some(frame),
+            false => link(frame),
+        }),
+        link,
+    }
+}
+
+/// The frames through `frame` that are arms that may name the parts of their scrutinee, innermost first.
+fn naming_through(frame: Option<&Rc<Frame>>) -> Through<'_> {
+    fn link(frame: &Frame) -> Option<&Rc<Frame>> {
+        frame.naming_beneath.as_ref()
+    }
+
+    Through {
+        next: frame.and_then(|frame| match frame.names_parts() {
             true => Some(frame),
             false => link(frame),
         }),
@@ -1313,6 +1345,15 @@ impl HeldFrames {
                 Some((Self(Some(Rc::clone(frame))), guard.clone(), case.clone()))
             })
             .collect()
+    }
+
+    /// [`HeldFrames::arms`] but for each whose match was written at the parts of its scrutinee, read as it is walked to: what a match looks among for the names a term's parts have. Matches on one term nested in one another are all written so but the outermost, and are passed over in one step.
+    pub fn naming_arms(&self) -> impl Iterator<Item = (HeldFrames, &Term, &Term)> {
+        naming_through(self.0.as_ref()).filter_map(|frame| {
+            let (guard, case) = frame.arm.as_ref()?;
+
+            Some((Self(Some(Rc::clone(frame))), guard, case))
+        })
     }
 
     /// Whether every refinement these frames register is one `other`'s register: what containment between two birth contexts asks beside their names, since a solution resting on a guard is scoped to the arm the guard opens. Asked entry by entry of the frames the two do not share, one they share answering for itself.

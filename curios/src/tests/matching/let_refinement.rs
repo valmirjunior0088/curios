@@ -279,9 +279,9 @@ fn an_arm_on_what_a_let_names_moves_a_guard_over_the_let() {
     assert_eq!(run(source), b"2");
 }
 
-/// Of two equations over one term the inner answers, whichever name of the term each match and the question are written under: a `let` is no second term. The outer's case is refused by the elaborator, as the certifier would refuse it.
+/// Two matches on one call are one, whichever name of its argument each match and the question are written under: a `let` is no second term. The part each names is the call's, and one past it is refused by the elaborator, as the certifier would refuse it.
 #[test]
-fn the_inner_of_two_equations_answers_under_either_name_of_a_let() {
+fn a_call_matched_twice_is_one_call_under_either_name_of_a_let() {
     // A function for each way to name the outer match, the inner one and the question.
     let program = |case: &str| {
         let mut functions = String::new();
@@ -324,8 +324,10 @@ fn the_inner_of_two_equations_answers_under_either_name_of_a_let() {
         )
     };
 
-    assert_eq!(run(&program("w")), b"8");
-    let error = error(&program("u"));
+    for part in ["w", "u"] {
+        assert_eq!(run(&program(part)), b"8");
+    }
+    let error = error(&program("u + 1"));
     assert!(
         error.matches("type mismatch").count() == 8 && !error.contains("certifier refusal"),
         "expected the elaborator to refuse each of the eight, got: {error}"
@@ -393,4 +395,36 @@ fn a_case_of_a_let_bound_to_a_call_moves_no_guard_over_it() {
     assert_eq!(run(&program("t")), b"1");
     let error = error(&program("Option/some(w)"));
     assert!(!error.contains("certifier refusal"), "{error}");
+}
+
+// A search for a bound reads what the scope holds, and settles nothing of it: under two matches on one call, an equation a `let` names is what it was once a bound stated after it is proved.
+#[test]
+fn an_equation_a_let_names_is_the_same_once_a_bound_is_searched_for_after_it() {
+    let named = "let q: Eq()(g(x), m + 1) = Eq/refl();";
+    let bound = "let _: Holds(m < m + 1) = prove();";
+    for (first, second) in [(named, bound), (bound, named)] {
+        let source = fill!(
+            r#"
+            use /std/{Nat, Eq, prove}
+            use /std/Bool/{Holds}
+            let same(a: Nat, b: Nat, e: Eq()(a, b)) -> Nat => 1;
+            let f(g: (Nat) -> Nat, x: Nat) -> Nat =>
+                match g(x)
+                | 0 => 0
+                | _ + 1 =>
+                    match g(x)
+                    | 0 => 0
+                    | m + 1 =>
+                        ${first}
+                        ${second}
+                        same(g(x), m + 1, q)
+                    end
+                end;
+            /std/print(Nat/to_str(f((n) => n, 3)))
+            "#,
+            first,
+            second
+        );
+        assert_eq!(run(&source), b"1", "{first}");
+    }
 }

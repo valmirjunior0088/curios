@@ -1673,7 +1673,7 @@ impl UniverseSolver {
     }
 
     /// Whether the store has a model in the naturals, as the shared least model decides it: what a speculative step asks before it keeps what it wrote, and the whole of what a check costs where nothing is refused.
-    fn consistent(&self) -> bool {
+    pub fn consistent(&self) -> bool {
         profile!("universe::consistent");
         satisfiable(self.constraints.iter())
     }

@@ -199,6 +199,13 @@ impl<'s> Context<'s> {
         self.typing.frames.open_arm(guard.clone(), case.clone());
     }
 
+    /// [`Frames::open_arm_at_parts`](super::Frames::open_arm_at_parts): [`Context::open_arm`] for an arm written at the parts its scrutinee is known to hold, so that it names none of them.
+    pub(crate) fn open_arm_at_parts(&mut self, guard: &Term, case: &Term) {
+        self.typing
+            .frames
+            .open_arm_at_parts(guard.clone(), case.clone());
+    }
+
     /// [`Frames::open_body`](super::Frames::open_body): say that the frame being elaborated is a function's body, whose result type is the region a `!` there sequences in.
     pub(crate) fn open_body(&mut self) {
         self.typing.frames.open_body();

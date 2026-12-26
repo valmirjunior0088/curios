@@ -8,20 +8,23 @@ use convoy::*;
 use {
     super::{Expectation, Fill, Misaligned, Mode, align, elaborate, stands_at},
     crate::{
-        BinderSite, Context, DEAD_ARM_ALLOWANCE, DeadArm, EnteredCase, Error, InductCase, Outcome,
-        Passed, ScrutineeCase, SolutionMark, SortReader, TypedUse, check_as, check_is_sort,
-        contradicted_guard, decided_sort_of, differ, enter_catch_all, enter_induct_case, expect,
-        hold_prop, is_prop, mismatch, pending, quality_of, read_through_unnamed, reduce_with,
-        refine_case, refuted_guard, resolved_for_display, solve_case_indices, stuck_on_metavar,
+        BinderSite, Context, DEAD_ARM_ALLOWANCE, DeadArm, EnteredCase, Error, HeldFrames,
+        InductCase, Outcome, Passed, ScrutineeCase, SolutionMark, SortReader, TypedUse, check_as,
+        check_is_sort, contradicted_guard, decided_sort_of, differ, enter_catch_all,
+        enter_induct_case, expect, hold_prop, is_prop, may_be_at_one_instance, mismatch, pending,
+        quality_of, read_through_unnamed, reduce_with, refine_case, refuted_guard,
+        resolved_for_display, settle_at_one_instance, solve_case_indices, stuck_on_metavar,
         subsume_outcome, undetermined_type, zonk_solved_term_metas,
     },
-    curios_analysis::{Invert, contracted, scrutinee_solution, wholly_pinned},
+    curios_analysis::{
+        Invert, RefinedWritten, WeakHeadHost, contracted, scrutinee_solution, wholly_pinned,
+    },
     curios_common::Plicity,
     curios_core::{
         Advance, Atom, Build, Carrier, Cases, Entry, Exhaustion, Free, FreeMonoid, Global,
         InductArm, InductDecl, InductType, Instance, Intrinsic, IntrinsicHead, Keys, Layer, Many,
         Match, Nat, One, Probe, Quality, Scope, StructType, Subterm, Telescope, Term, Traverse,
-        Two, Universes, Visit, goal_at,
+        Two, Universes, Visit, goal_at, value_former,
     },
     curios_num::{Binary, Natural},
     curios_surface::{Lowered, Node, WrittenPlace, embed},
@@ -291,17 +294,93 @@ fn open_arm(context: &mut Context, head: &Term, value: &Term) -> Result<(), Erro
     refine_case(context, head, value, &[])
 }
 
-/// The parts a scrutinee is known to hold where its match stands, by the binders of the arm that takes it: `apart` reads them off `head` as the certifier is handed it, a local among them as what an arm around the match solved it to, and nothing is reduced. Such a match is its arm at the parts, which is what reduction makes of it whatever the other arms say, so the arm's names say of the parts what the parts say of themselves.
+/// The parts a scrutinee is known to hold where its match stands, by the binders of the arm that takes it. Such a match is its arm at the parts, which is what reduction makes of it whatever the other arms say, so the arm's names say of the parts what the parts say of themselves.
 ///
-/// `None` where nothing is known, and where a part does not stand for itself ([`stands_for_itself`]). `None` as well where the case holds no part, `false` or `[]`: the arm takes the match's place for its names alone, which the certifier would type as variables of their own, and one that names nothing is typed alike in its match.
+/// **A match on a term an arm around it is on takes that arm's names** ([`names_around`]), `k` of `n = k + 1` also once a match on `k` is at `i + 1`, so what other matches took apart between the two decides nothing. The name and not what it was solved to, which is computed again at each place that reads it, and which the size order does not hold below `n` where an index solved `k`.
+///
+/// Where no arm names them, `apart` reads the parts off `head` as the certifier is handed it, a local as what it was solved to and a constructor as it is written, and each is to stand for itself ([`stands_for_itself`]). What an equation alone says of any other term is no part: a call found to be `3` leaves its match standing, whose name for the `2` the size order holds below the call.
+///
+/// `None` where neither gives them, and where the case holds no part, `false` or `[]`: the arm takes the match's place for its names alone, which the certifier would type as variables of their own, and one that names nothing is typed alike in its match.
 fn known_parts(
-    context: &Context,
+    context: &mut Context,
     head: &Term,
-    apart: impl FnOnce(&Term) -> Option<Vec<Term>>,
+    apart: impl Fn(&Term) -> Option<Vec<Term>>,
 ) -> Option<Vec<Term>> {
-    let parts = apart(&context.certifier_spelling(head))?;
+    let parts = names_around(context, head, &apart).or_else(|| {
+        apart(&context.certifier_spelling(head)).filter(|parts| parts.iter().all(stands_for_itself))
+    })?;
 
-    (!parts.is_empty() && parts.iter().all(stands_for_itself)).then_some(parts)
+    (!parts.is_empty()).then_some(parts)
+}
+
+/// The names the innermost arm around a match on `head` gives the parts of its case, where it is an arm on the same term: `head` as it is written, each `let` read through and no solution. A variable a proof made one with another is not that other here: the size order, which reads nothing an index solved, holds the parts of each below that one alone.
+///
+/// The arm's case is still to be what the term is known to be ([`known_as`]), so of two arms on it the one in force answers. An arm that was written at its parts gives none, and is not asked ([`name_parts`]). Each name is to be one the arm itself binds, and is to read as a value taken apart or a variable ([`opens`]): over `pack(n: Nat, v: Vect(n))`, `n` solved to `f(k)` is no variable a match on `v` solves, and a second match left standing has one.
+///
+/// Two occurrences of a term hold levels of their own, and the arm's names are the second's parts only where the two are one instance. So they are held at one ([`settle_at_one_instance`]) for the arm whose names are taken and for no other, and an arm the levels keep them apart from gives none. A universe error reads as two terms.
+fn names_around(
+    context: &mut Context,
+    head: &Term,
+    apart: impl Fn(&Term) -> Option<Vec<Term>>,
+) -> Option<Vec<Term>> {
+    let known = known_as(context, head);
+    apart(&known)?;
+    let head = context.by_value(&zonk_solved_term_metas(context, head));
+
+    let frames = context.hold_frames();
+    for (arm, guard, case) in frames.naming_arms() {
+        let guard = context.by_value(&zonk_solved_term_metas(context, guard));
+        // Told first by what no level moves, so an arm on another term costs a look at its guard.
+        if guard.hash_up_to_universes() != head.hash_up_to_universes() {
+            continue;
+        }
+        let Some(names) = apart(case) else {
+            continue;
+        };
+        let case = context.certifier_spelling(case);
+        if names
+            .iter()
+            .all(|name| is_bound_by(&arm, name) && opens(&context.certifier_spelling(name)))
+            && may_be_at_one_instance(context, &case, &known).unwrap_or(false)
+            && settle_at_one_instance(context, &guard, &head).unwrap_or(false)
+        {
+            return Some(names);
+        }
+    }
+
+    None
+}
+
+/// What a match on `head` is known to be on where it stands, as the certifier is handed it: a local as what was solved it to, and any other term as what the equation recorded of it as it is written says ([`WeakHeadHost::refined_written`]). Nothing is reduced.
+///
+/// The lookup is taken back: an equation answers by holding the two occurrences at one instance, and a match that takes nothing off it asks nothing of the levels they are at.
+fn known_as(context: &mut Context, head: &Term) -> Term {
+    let spelled = context.certifier_spelling(head);
+    let mark = context.solution_mark();
+    let answered = context.refined_written(&spelled);
+    context.rollback_solutions(mark);
+    context.end_solutions(mark);
+
+    match answered {
+        RefinedWritten::Answer(value) => context.certifier_spelling(&value),
+        RefinedWritten::SetAside | RefinedWritten::Silent => spelled,
+    }
+}
+
+/// Whether `name` is a variable the innermost frame of `arm` binds, and none outside it.
+fn is_bound_by(arm: &HeldFrames, name: &Term) -> bool {
+    matches!(&**name, Subterm::Var(var)
+    if var.as_free().is_some_and(|name| {
+        arm.binds_locally(name) && !arm.outside().binds_locally(name)
+    }))
+}
+
+/// Whether a match on `value` reads its case off it as it stands, or solves it: what stands for itself ([`stands_for_itself`]), a constructor's node, a successor, or a list or bytes whose front is written.
+fn opens(value: &Term) -> bool {
+    stands_for_itself(value)
+        || value_former(value)
+        || NatSplit::predecessor(value).is_some()
+        || !matches!(FreeMonoid::List.uncons((**value).clone()), Layer::Stuck(_))
 }
 
 /// Whether `part` may stand wherever an arm's name for it stood: a variable no arm around it solved, which a later match solves in the name's place, or a literal, which reading computes nothing of. An expression may not: over `pack(n: Nat, v: Vect(n))`, `n` read as `f(k)` is no variable a match on `v` solves, and what is written once would be computed at each place that reads it.
@@ -321,7 +400,14 @@ fn stands_for_itself(part: &Term) -> bool {
 }
 
 /// Read each of `labels`, the binders of the arm a known scrutinee takes, as its part among `parts` ([`known_parts`]), in the arm's frame once it is open. A name the arm's index equations solved is left, and so is one a part was solved to, which is that part already.
-fn name_parts(context: &mut Context, labels: &[Free], parts: &[Term]) {
+///
+/// The arm, at `case` of a match on `head`, is then said to be at the case its parts make: the match is written at them, so what it is rebuilt as binds none of `labels`, and a match inside takes no name off it ([`names_around`]).
+fn name_parts(
+    context: &mut Context,
+    (head, case): (&Term, &Term),
+    labels: &[Free],
+    parts: &[Term],
+) {
     let named = labels
         .iter()
         .zip(parts)
@@ -334,6 +420,7 @@ fn name_parts(context: &mut Context, labels: &[Free], parts: &[Term]) {
         })
         .collect::<Vec<_>>();
     context.refine_solved(&named);
+    context.open_arm_at_parts(head, &at_parts(case, labels, parts));
 }
 
 /// `body`, the arm typed under `labels`, at the parts its scrutinee is known to hold: what the match is rebuilt as.
@@ -563,7 +650,12 @@ impl NatSplit {
             &[(predecessor, &natural)],
             |context, expected| {
                 if let Some(parts) = &self.known {
-                    name_parts(context, slice::from_ref(predecessor), parts);
+                    name_parts(
+                        context,
+                        (&self.head, &value),
+                        slice::from_ref(predecessor),
+                        parts,
+                    );
                 }
 
                 body(context, expected)
@@ -813,7 +905,7 @@ impl SequenceSplit {
             &[(atom, &atom_type), (tail, &self.head_type)],
             |context, expected| {
                 if let Some(parts) = &self.known {
-                    name_parts(context, binders, parts);
+                    name_parts(context, (&self.head, &value), binders, parts);
                 }
 
                 body(context, expected)
@@ -1488,32 +1580,26 @@ impl NominalSplit {
         Ok(split)
     }
 
-    /// The constructor the scrutinee is a value of where its match stands, with the parts it holds ([`known_parts`]): one an arm around the match solved it to, or a call of it written out. A call is told by its name, so no other function's body is read to learn that it builds nothing. `None` for a proposition, whose constructors no program tells apart.
-    fn known_case(&self, context: &Context) -> Result<Option<(Atom, Vec<Term>)>, Error> {
+    /// The constructor the scrutinee is a value of where its match stands, with the parts it holds ([`known_parts`]): one an arm around the match solved it to or is at, or a call of it written out. `None` for a proposition, whose constructors no program tells apart.
+    fn known_case(&self, context: &mut Context) -> Result<Option<(Atom, Vec<Term>)>, Error> {
         if self.proposition {
             return Ok(None);
         }
-        let spelled = context.certifier_spelling(&self.head);
-        let tag = match &*spelled {
-            Subterm::Variant(variant) => Some(variant.tag.clone()),
-            Subterm::Apply(apply) => match &*apply.head {
-                Subterm::Instance(Instance { name, .. }) => self
-                    .family(context)
-                    .constructor_order()
-                    .find(|tag| self.constructor(tag).as_ref() == Some(name))
-                    .cloned(),
-                _ => None,
-            },
-            _ => None,
-        };
-        let Some(tag) = tag else {
+        let stands = [
+            context.certifier_spelling(&self.head),
+            known_as(context, &self.head),
+        ];
+        let Some(tag) = stands
+            .iter()
+            .find_map(|value| self.built_by(context, value))
+        else {
             return Ok(None);
         };
         let arity = self.payload(context, &tag)?.len();
-        let parts = known_parts(context, &spelled, |value| match &**value {
-            Subterm::Variant(variant) => Some(variant.payload.clone()),
+        let parts = known_parts(context, &self.head, |value| match &**value {
+            Subterm::Variant(variant) if variant.tag == tag => Some(variant.payload.clone()),
             // A constructor takes its family's parameters ahead of its payload.
-            Subterm::Apply(apply) => {
+            Subterm::Apply(apply) if self.is_constructor(&apply.head, &tag) => {
                 let parameters = apply.arguments.len().checked_sub(arity)?;
                 Some(apply.params().skip(parameters).cloned().collect())
             }
@@ -1521,6 +1607,25 @@ impl NominalSplit {
         });
 
         Ok(parts.map(|parts| (tag, parts)))
+    }
+
+    /// The constructor `value` is a value of as it stands: its node's, or that of a call of it. A call is told by its name, so no other function's body is read to learn that it builds nothing.
+    fn built_by(&self, context: &Context, value: &Term) -> Option<Atom> {
+        match &**value {
+            Subterm::Variant(variant) => Some(variant.tag.clone()),
+            Subterm::Apply(apply) => self
+                .family(context)
+                .constructor_order()
+                .find(|tag| self.is_constructor(&apply.head, tag))
+                .cloned(),
+            _ => None,
+        }
+    }
+
+    /// Whether `head`, a call's, names the constructor `tag`.
+    fn is_constructor(&self, head: &Term, tag: &Atom) -> bool {
+        matches!(&**head, Subterm::Instance(Instance { name, .. })
+            if self.constructor(tag).as_ref() == Some(name))
     }
 
     /// This match written as the body of a function of its equation's right side, where its goal names one its case leaves standing ([`Convoy::of`]), so that its arm reads that side as the left. Where it is left as it was, what looking for the side solved or joined is undone.
@@ -1800,7 +1905,7 @@ impl NominalSplit {
             if let Some((known, parts)) = &self.known
                 && known == tag
             {
-                name_parts(context, labels, parts);
+                name_parts(context, (&head, &ctor_val), labels, parts);
             }
 
             // The goal at this case: the case's targets and value substituted for its variable indices and scrutinee.

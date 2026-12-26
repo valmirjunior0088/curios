@@ -11,7 +11,7 @@ mod neutral;
 use neutral::*;
 pub use neutral::{
     Binders, Opened, SortReader, apply_param_types, at_one_instance, hold_at_one_instance,
-    levels_clash_to_conversion, may_be_at_one_instance, synth_neutral,
+    levels_clash_to_conversion, may_be_at_one_instance, settle_at_one_instance, synth_neutral,
 };
 
 mod occurrence;

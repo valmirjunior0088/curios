@@ -350,6 +350,12 @@ impl<'s> Frames<'s> {
         self.innermost().arm = Some((guard, case));
     }
 
+    /// [`Frames::open_arm`] for an arm whose match is written at the parts its scrutinee is known to hold, `case` being its case at them.
+    pub fn open_arm_at_parts(&mut self, guard: Term, case: Term) {
+        self.open_arm(guard, case);
+        self.innermost().at_parts = true;
+    }
+
     /// Say that the frame being elaborated is a function's body. It leaves with the frame.
     pub fn open_body(&mut self) {
         self.innermost().body = true;

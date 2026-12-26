@@ -135,6 +135,25 @@ pub fn hold_at_one_instance(
     Ok(held)
 }
 
+/// [`hold_at_one_instance`] where every level required so far lets the two be one, and nothing committed where it does not: an equation is recorded without asking whether the levels still have a model ([`UniverseSolver::add_eq`](crate::UniverseSolver::add_eq)), so two instances a line above has put one over the other are held one there, and the declaration refused where its levels close. For a reader that has another way to go, and asked where it has something to hold.
+pub fn settle_at_one_instance(
+    context: &mut Context,
+    this: &Term,
+    that: &Term,
+) -> Result<bool, ReduceError> {
+    let mark = context.solution_mark();
+    let before = context.universes().state_token();
+    let held = hold_at_one_instance(context, this, that);
+    let stands = matches!(held, Ok(true))
+        && (context.universes().state_token() == before || context.universes().consistent());
+    if !stands {
+        context.rollback_solutions(mark);
+    }
+    context.end_solutions(mark);
+
+    held.map(|_| stands)
+}
+
 /// Whether two spellings are one universe instance now: apart in nothing but their levels and sorts, each level pair one as the universe solver reads it with nothing committed ([`UniverseSolver::reads_as_one`](crate::UniverseSolver::reads_as_one)) and each sort pair one as far as it is solved ([`UniverseSolver::quality`](crate::UniverseSolver::quality)). It commits nothing: the identity a frame asks of a key registered again and of a spelling an arm restates, and that two spellings of one guard ask before both are recorded, where [`hold_at_one_instance`] is a hit's and commits.
 ///
 /// **It reads the solutions found so far and never the order between levels**, so two levels that order alone holds one, each at most the other, read as two until one is solved to the other. That keeps two entries where one would do, and never one where two are: an identity asked by holding the two one and taking it back would answer whether they could be, and a registration that committed would join levels no program asked to join.

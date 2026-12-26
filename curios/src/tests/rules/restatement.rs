@@ -576,9 +576,9 @@ fn a_guard_proves_the_same_bound_in_every_arm_inside_it() {
     }
 }
 
-// A guard written between two matches on one scrutinee reads the first alone: `small(g(y))` says `x < 5` and nothing of `z`. The arm on `k` holds both matches in its own frame under one key, and `_asked` settles every guard there before the claim is put to one. The elaborator refuses what the guard does not say, so the refusal is not left to the certifier.
+// A guard written between two matches an equation makes one reads the first alone: `small(g(y))` says `x < 5` and nothing of `z`. The matches are on two terms, `g(y)` and `g(w)`, since a second one on the first's own would take its name for the part. The arm on `e`, which makes `y` and `w` one, holds both in its own frame under one key, and `_asked` settles every guard there before the claim is put to one. The elaborator refuses what the guard does not say, so the refusal is not left to the certifier.
 #[test]
-fn a_guard_between_two_matches_on_one_scrutinee_reads_the_first() {
+fn a_guard_between_two_matches_an_equation_makes_one_reads_the_first() {
     control(
         r#"
         use /std/{Nat, Bool, Option, Eq}
@@ -588,22 +588,21 @@ fn a_guard_between_two_matches_on_one_scrutinee_reads_the_first() {
         let small(o: Option(Nat)) -> Bool => match o | some(n) => n < 5 | none() => false end;
         let same(o: Option(Nat)) -> Option(Nat) => o;
 
-        let f(g: (Nat) -> Option(Nat), y: Nat, k: Nat) -> Nat =>
+        let f(g: (Nat) -> Option(Nat), y: Nat, w: Nat, e: Eq()(y, w)) -> Nat =>
             match g(y)
             | none() => 0
             | some(x) =>
                 match small(g(y))
                 | false => 0
                 | true =>
-                    match g(y)
+                    match g(w)
                     | none() => 0
                     | some(z) =>
-                        match k
-                        | 0 =>
+                        match e
+                        | refl() =>
                             let _asked: Eq()(same(g(5)), g(5)) = Eq/refl();
                             let _: Holds(x < 5) = True/qed();
                             1
-                        | _ + 1 => 1
                         end
                     end
                 end

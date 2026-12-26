@@ -169,7 +169,7 @@ fn an_error_in_an_arm_the_indices_rule_out_says_the_arm_may_be_left_out() {
     );
 }
 
-/// A match on a value whose constructor is known names what the value holds, so its names and the parts are one: a number, a list, an `Option` and an indexed family matched twice, a payload whose type names another, a constructor written out over a name and over a literal, and a local whose type names the value. The same claim of something else is refused.
+/// A match on a value whose constructor is known names what the value holds, so its names and the parts are one: a number, a list, an `Option` and an indexed family matched twice, whatever other match stands between the two or after them, a call and a field as a local, a local under another name, one a literal's arm or an index made a number, a payload whose type names another, a constructor written out over a name and over a literal, and a local whose type names the value. The same claim of something else is refused.
 #[test]
 fn a_match_on_a_known_constructor_names_its_parts() {
     let source = |matched: &str| {
@@ -195,6 +195,81 @@ fn a_match_on_a_known_constructor_names_its_parts() {
     };
 
     for (matched, held, another) in [
+        (
+            "let f(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => match k | 0 => 0 | i + 1 => match n | 0 => 0 | m + 1 => CLAIM 1 end end end;",
+            "let _: Eq()(m, k) = Eq/refl(); let _: Eq()(m, i + 1) = Eq/refl();",
+            "let _: Eq()(m, i) = Eq/refl();",
+        ),
+        (
+            "let f(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => match n | 0 => 0 | m + 1 => match k | 0 => 0 | i + 1 => CLAIM 1 end end end;",
+            "let _: Eq()(m, k) = Eq/refl(); let _: Eq()(m, i + 1) = Eq/refl();",
+            "let _: Eq()(m, i) = Eq/refl();",
+        ),
+        (
+            "let f(l: List(Nat)) -> Nat => match l | [] => 0 | [h, ..t] => match t | [] => 0 | [b, ..s] => match l | [] => 0 | [a, ..r] => CLAIM 1 end end end;",
+            "let _: Eq()(a, h) = Eq/refl(); let _: Eq()(r, t) = Eq/refl(); let _: Eq()(r, [b, ..s]) = Eq/refl();",
+            "let _: Eq()(r, s) = Eq/refl();",
+        ),
+        (
+            "let f(o: Option(Option(Nat))) -> Nat => match o | none() => 0 | some(w) => match w | none() => 0 | some(x) => match o | none() => 0 | some(u) => CLAIM 1 end end end;",
+            "let _: Eq()(u, w) = Eq/refl(); let _: Eq()(u, Option/some(x)) = Eq/refl();",
+            "let _: Eq()(u, Option/some(x + 1)) = Eq/refl();",
+        ),
+        (
+            "let f(xs: List(Nat)) -> Nat => match List/length(xs) | 0 => 0 | k + 1 => match List/length(xs) | 0 => 0 | j + 1 => CLAIM 1 end end;",
+            "let _: Eq()(j, k) = Eq/refl(); let _: Eq()(List/length(xs), j + 1) = Eq/refl();",
+            "let _: Eq()(j, k + 1) = Eq/refl();",
+        ),
+        (
+            "let f(xs: List(Nat)) -> Nat => match List/length(xs) | 0 => 0 | k + 1 => match k | 0 => 0 | i + 1 => match List/length(xs) | 0 => 0 | j + 1 => CLAIM 1 end end end;",
+            "let _: Eq()(j, k) = Eq/refl(); let _: Eq()(j, i + 1) = Eq/refl();",
+            "let _: Eq()(j, i) = Eq/refl();",
+        ),
+        (
+            "let f(p: {Nat, Nat}) -> Nat => match p.0 | 0 => 0 | k + 1 => match p.0 | 0 => 0 | j + 1 => CLAIM 1 end end;",
+            "let _: Eq()(j, k) = Eq/refl();",
+            "let _: Eq()(j, p.1) = Eq/refl();",
+        ),
+        (
+            "let f(g: (Nat) -> List(Nat)) -> Nat => match g(1) | [] => 0 | [h, ..t] => match t | [] => 0 | [b, ..s] => match g(1) | [] => 0 | [a, ..r] => CLAIM 1 end end end;",
+            "let _: Eq()(a, h) = Eq/refl(); let _: Eq()(r, t) = Eq/refl();",
+            "let _: Eq()(r, s) = Eq/refl();",
+        ),
+        (
+            "let f(g: (Nat) -> Option(Nat)) -> Nat => match g(1) | none() => 0 | some(w) => match g(1) | none() => 0 | some(u) => CLAIM 1 end end;",
+            "let _: Eq()(u, w) = Eq/refl();",
+            "let _: Eq()(u, w + 1) = Eq/refl();",
+        ),
+        (
+            "let f(g: (Nat) -> Option(Nat)) -> Nat => match g(1) | none() => 0 | some(w) => match g(2) | none() => 0 | some(u) => CLAIM 1 end end;",
+            "let _: Eq()(g(2), Option/some(u)) = Eq/refl();",
+            "let _: Eq()(u, w) = Eq/refl();",
+        ),
+        (
+            "let f(n: Nat, g: (n: Nat) -> Vect(n)) -> Nat => match g(n) | nil() => 0 | cons(k, r) => match g(n) | nil() => 0 | cons(j, q) => CLAIM 1 end end;",
+            "let _: Eq()(j, k) = Eq/refl(); let _: Eq(@Vect(k))(q, r) = Eq/refl();",
+            "let _: Eq()(j, k + 1) = Eq/refl();",
+        ),
+        (
+            "let f(n: Nat) -> Nat => let x = n; match x | 0 => 0 | k + 1 => match k | 0 => 0 | i + 1 => match n | 0 => 0 | m + 1 => CLAIM 1 end end end;",
+            "let _: Eq()(m, k) = Eq/refl();",
+            "let _: Eq()(m, i) = Eq/refl();",
+        ),
+        (
+            "let f(x: Nat, y: Nat, e: Eq()(x, y)) -> Nat => match e | refl() => match x | 0 => 0 | k + 1 => match y | 0 => 0 | m + 1 => CLAIM 1 end end end;",
+            "let _: Eq()(m, k) = Eq/refl();",
+            "let _: Eq()(m, k + 1) = Eq/refl();",
+        ),
+        (
+            "let f(n: Nat) -> Nat => match n | 3 => match n | 0 => 0 | m + 1 => CLAIM 1 end | _ => 0 end;",
+            "let _: Eq()(m, 2) = Eq/refl();",
+            "let _: Eq()(m, 3) = Eq/refl();",
+        ),
+        (
+            "let f(n: Nat, e: Eq()(n, 3)) -> Nat => match e | refl() => match n | 0 => 0 | m + 1 => CLAIM 1 end end;",
+            "let _: Eq()(m, 2) = Eq/refl();",
+            "let _: Eq()(m, 3) = Eq/refl();",
+        ),
         (
             "let f(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => match n | 0 => 0 | j + 1 => CLAIM 1 end end;",
             "let _: Eq()(j, k) = Eq/refl(); let _: Eq()(n, k + 1) = Eq/refl(); let _: Eq()(down(k + 1), j) = Eq/refl();",
@@ -243,10 +318,10 @@ fn a_match_on_a_known_constructor_names_its_parts() {
     }
 }
 
-/// A part that is an expression leaves its match as it stands: its name stays a variable, which a match on a second payload that names it solves.
+/// A part that is an expression leaves its match as it stands, one written so and one a proof made of the first match's name: its name stays a variable, which a match on a second payload that names it solves.
 #[test]
 fn a_part_that_is_an_expression_keeps_the_name_an_arm_gives_it() {
-    let source = |claim: &str| {
+    let source = |told: &str| {
         fill!(
             r#"
             use /std/{Io, Nat, Eq}
@@ -257,22 +332,195 @@ fn a_part_that_is_an_expression_keeps_the_name_an_arm_gives_it() {
             induct Pack: Type
             | pack(n: Nat, v: Vect(n))
             end
-            let told(f: (Nat) -> Nat, k: Nat, v: Vect(f(k))) -> Nat =>
-                match Pack/pack(f(k), v)
-                | pack(n, w) =>
-                    match w
-                    | nil() => 0
-                    | cons(m, _) => let _: Eq()(n, ${claim}) = Eq/refl(); m
-                    end
-                end;
+            ${told}
             Io/pure(())
             "#,
-            claim
+            told
         )
     };
 
-    typecheck(&source("m + 1")).expect("the index is solved for the name");
-    typecheck(&source("m + 2")).expect_err("the index is one past the payload");
+    for told in [
+        "let told(f: (Nat) -> Nat, k: Nat, v: Vect(f(k))) -> Nat => match Pack/pack(f(k), v) | pack(n, w) => match w | nil() => 0 | cons(m, _) => let _: Eq()(n, CLAIM) = Eq/refl(); m end end;",
+        "let told(f: (Nat) -> Nat, k: Nat, p: Pack, e: (n: Nat) -> Eq()(n, f(k))) -> Nat => match p | pack(o, v) => match e(o) | refl() => match p | pack(n, w) => match w | nil() => 0 | cons(m, _) => let _: Eq()(n, CLAIM) = Eq/refl(); m end end end end;",
+    ] {
+        typecheck(&source(&told.replace("CLAIM", "m + 1")))
+            .unwrap_or_else(|error| panic!("{told}: {error}"));
+        typecheck(&source(&told.replace("CLAIM", "m + 2")))
+            .expect_err("the index is one past the payload");
+    }
+}
+
+/// A call matched twice is taken apart once as a local is, so a bound on the call is met by a name of either match, whatever is matched between the two.
+#[test]
+fn a_call_matched_twice_is_taken_apart_once() {
+    let source = |between: &str, index: &str| {
+        fill!(
+            r#"
+            use /std/{Nat, List}
+            let last(xs: List(Nat), n: Nat) -> Nat =>
+                match List/length(xs)
+                | 0 => 0
+                | k + 1 => match ${between} | 0 => 50 | _ + 1 => match List/length(xs) | 0 => 100 | m + 1 => List/get(xs, ${index}) end end
+                end;
+            /std/print(Nat/to_str(last([4, 5, 6], 2)))
+            "#,
+            between,
+            index
+        )
+    };
+
+    for between in ["n", "k"] {
+        assert_eq!(run(&source(between, "m")), b"6");
+        typecheck(&source(between, "m + 1")).expect_err("one past the last element is no element");
+    }
+}
+
+/// A type may match a call twice: what is built at the second match's name is at the type, there and where the type is read at a value.
+#[test]
+fn a_type_that_matches_a_call_twice_is_read_at_its_value() {
+    let source = |built: &str, held: &str| {
+        fill!(
+            r#"
+            use /std/{Nat, List}
+            let same(xs: List(Nat)) -> List/Sized(Nat, List/length(xs)) =>
+                match List/length(xs)
+                | 0 => List/Sized/nil()
+                | _ + 1 => match List/length(xs) | 0 => List/Sized/nil() | j + 1 => List/Sized/replicate(${built}, 0) end
+                end;
+            let T(xs: List(Nat)) -> Type =>
+                match List/length(xs)
+                | 0 => Nat
+                | _ + 1 => match List/length(xs) | 0 => Nat | j + 1 => List/Sized(Nat, j) end
+                end;
+            let t: T([1, 2]) = List/Sized/replicate(${held}, 0);
+            let sum(xs: List(Nat), g: (Nat) -> Nat) -> Nat =>
+                match List/length(xs)
+                | 0 => 0
+                | k + 1 => match List/length(xs) | 0 => 0 | j + 1 => match j | 0 => g(k) | i + 1 => g(i) + k end end
+                end;
+            /std/print(Nat/to_str(sum([1, 2, 3], (n) => n)))
+            "#,
+            built,
+            held
+        )
+    };
+
+    assert_eq!(run(&source("j + 1", "1")), b"3");
+    typecheck(&source("j", "1")).expect_err("the list is one longer than its predecessor");
+    typecheck(&source("j + 1", "2")).expect_err("the predecessor of two is one");
+}
+
+/// Two matches on one call are at levels of their own, and the second takes the first's names only where the two can be one instance. `above` puts `y`'s level over the first's, `t` standing within it, so a match on `y` there keeps its own name. Without the line the second's name is the first's.
+#[test]
+fn a_call_held_above_the_one_matched_first_keeps_its_own_names() {
+    let source = |above: &str, second: &str| {
+        fill!(
+            r#"
+            use /std/{Io, Nat, Eq}
+            induct Code: pub Type | code(t: Type) end
+            struct At(A: Type, a: A): pub Type { b: A }
+            let g(n: Nat) -> Code => match n | 0 => Code/code(Nat) | _ + 1 => Code/code(Nat) end;
+            let after(n: Nat) -> Nat =>
+                match g(n)
+                | code(t) =>
+                    let y: Code = g(n);
+                    ${above}
+                    ${second}
+                end;
+            Io/pure(())
+            "#,
+            above,
+            second
+        )
+    };
+    let above = "let _: (Eq()(y, Code/code(At(Type, t)))) -> Nat = (_) => 0;";
+    let named = "match y | code(s) => let _: Eq()(s, t) = Eq/refl(); 0 end";
+
+    typecheck(&source(above, "match y | code(s) => 0 end")).expect("the name is the second's own");
+    typecheck(&source("", named)).expect("the name is the first's");
+    typecheck(&source(above, named)).expect_err("the two are apart in their levels");
+}
+
+/// The name a second match gives a number's predecessor is below the number wherever the match stands: before or after one on the first match's name, a proof by recursion at it ends, and so does one at the first match's name and at what the match between opened.
+#[test]
+fn a_recursion_on_a_second_matchs_name_ends_in_either_order() {
+    let source = |arms: &str, at: &str| {
+        fill!(
+            r#"
+            use /std/{Io, Nat, prove}
+            use /std/Bool/{Holds}
+            let low(n: Nat) -> Holds(0 <= n) =>
+                match n
+                | 0 => prove()
+                | k + 1 => ${arms}
+                end;
+            Io/pure(())
+            "#,
+            arms = arms.replace("AT", at)
+        )
+    };
+
+    for arms in [
+        "match k | 0 => prove() | i + 1 => match n | 0 => prove() | m + 1 => let _: Holds(0 <= AT) = low(AT); prove() end end",
+        "match n | 0 => prove() | m + 1 => match k | 0 => prove() | i + 1 => let _: Holds(0 <= AT) = low(AT); prove() end end",
+    ] {
+        for at in ["k", "m", "i"] {
+            typecheck(&source(arms, at)).unwrap_or_else(|error| panic!("{arms} at {at}: {error}"));
+        }
+        typecheck(&source(arms, "n")).expect_err("a proof that rests on itself is none");
+    }
+}
+
+/// A match on a value something else than an arm on it says the case of has names of its own, each below the value, so a proof by recursion at one ends: a number an index solved, with a match on what it was solved to around, and with one on the number itself before that; a number a proof made another that is matched; a call two proofs made of a number matched between; a call at a literal's arm; and a field a proof made a list.
+#[test]
+fn a_recursion_ends_on_a_name_of_a_value_known_otherwise() {
+    for (proof, part, whole) in [
+        (
+            "let f(n: Nat, q: Nat, e: (x: Nat, y: Nat) -> Eq()(x, y)) -> Holds(0 <= n) => match e(n, q + 1) | refl() => match q | 0 => prove() | i + 1 => match n | 0 => prove() | m + 1 => let _: Holds(0 <= AT) = f(AT, q, e); prove() end end end;",
+            "m",
+            "n",
+        ),
+        (
+            "let f(n: Nat, q: Nat, e: (x: Nat, y: Nat) -> Eq()(x, y)) -> Holds(0 <= n) => match e(n, q + 1) | refl() => match n | 0 => prove() | o + 1 => match q | 0 => prove() | i + 1 => match n | 0 => prove() | m + 1 => let _: Holds(0 <= AT) = f(AT, q, e); prove() end end end end;",
+            "m",
+            "n",
+        ),
+        (
+            "let f(x: Nat, y: Nat, e: (x: Nat, y: Nat) -> Eq()(x, y)) -> Holds(0 <= y) => match e(x, y) | refl() => match x | 0 => prove() | k + 1 => match k | 0 => prove() | i + 1 => match y | 0 => prove() | m + 1 => let _: Holds(0 <= AT) = f(x, AT, e); prove() end end end end;",
+            "m",
+            "y",
+        ),
+        (
+            "let same(n: Nat) -> Nat => n; let f(n: Nat, a: Nat, e: (x: Nat, y: Nat) -> Eq()(x, y)) -> Holds(0 <= n) => match same(n) | 0 => prove() | k + 1 => match a | 0 => prove() | p + 1 => match k | 0 => prove() | i + 1 => match e(p, i + 1) | refl() => match same(n) | 0 => prove() | m + 1 => let _: Holds(0 <= AT) = f(AT, a, e); prove() end end end end end;",
+            "m",
+            "n",
+        ),
+        (
+            "let same(n: Nat) -> Nat => n; let f(n: Nat) -> Holds(0 <= n) => match same(n) | 3 => match same(n) | 0 => prove() | j + 1 => let _: Holds(0 <= AT) = f(AT); prove() end | _ => prove() end;",
+            "j",
+            "n",
+        ),
+        (
+            "struct Node: Type { kids: List(Node) } let f(t: Node, a: Node, b: List(Node), e: (x: List(Node), y: List(Node)) -> Eq()(x, y)) -> Holds(true) => match e(t.kids, [a, ..b]) | refl() => match t.kids | [] => prove() | [h, ..r] => let _: Holds(true) = f(AT, a, b, e); prove() end end;",
+            "h",
+            "t",
+        ),
+    ] {
+        let source = |at: &str| {
+            fill!(
+                r#"
+                use /std/{Io, Nat, List, Eq, prove}
+                use /std/Bool/{Holds}
+                ${proof}
+                Io/pure(())
+                "#,
+                proof = proof.replace("AT", at)
+            )
+        };
+
+        typecheck(&source(part)).unwrap_or_else(|error| panic!("{proof}: {error}"));
+        typecheck(&source(whole)).expect_err("a proof that rests on itself is none");
+    }
 }
 
 /// What the arm of a second match answers may wait for a type settled past both, as a pair does at a type nothing states: it names the value's parts there as it does where nothing waits.
