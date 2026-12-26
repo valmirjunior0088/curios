@@ -580,7 +580,7 @@ fn a_print_that_cannot_write_ends_the_program_with_1_and_says_why() {
     assert_eq!(run.status.code(), Some(1), "{run:?}");
     assert_eq!(
         String::from_utf8_lossy(&run.stderr),
-        "standard output could not be written: other(9)\n"
+        "standard output could not be written: the system's error 9\n"
     );
 }
 

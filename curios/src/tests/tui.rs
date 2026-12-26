@@ -579,7 +579,7 @@ fn a_failed_read_ends_the_run_with_its_error() {
     run_text(IDLE_PROGRAM, failing).expect("the run ends");
     let output = String::from_utf8_lossy(&io.output()).into_owned();
     assert!(
-        output.ends_with("\x1b[?1049lpermission_denied"),
+        output.ends_with("\x1b[?1049lpermission denied"),
         "{output:?}"
     );
     assert_eq!(io.raw_modes(), vec![true, false]);
@@ -601,7 +601,7 @@ fn a_failed_size_query_ends_the_run_with_its_error() {
     run_text(IDLE_PROGRAM, failing).expect("the run ends");
     let output = String::from_utf8_lossy(&io.output()).into_owned();
     assert!(
-        output.ends_with("\x1b[?1049lpermission_denied"),
+        output.ends_with("\x1b[?1049lpermission denied"),
         "{output:?}"
     );
     assert_eq!(io.raw_modes(), vec![true, false]);
@@ -724,7 +724,7 @@ fn a_failed_draw_ends_the_run_with_its_error() {
     run_text(IDLE_PROGRAM, failing).expect("the run ends");
     let output = String::from_utf8_lossy(&io.output()).into_owned();
     assert!(
-        output.ends_with("\x1b[?1049lpermission_denied"),
+        output.ends_with("\x1b[?1049lpermission denied"),
         "{output:?}"
     );
     assert_eq!(io.raw_modes(), vec![true, false]);
