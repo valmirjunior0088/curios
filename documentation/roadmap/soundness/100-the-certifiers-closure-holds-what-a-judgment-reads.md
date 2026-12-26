@@ -6,23 +6,23 @@
 
 ## What is wrong today
 
-At `5c84e23fe`. A line is counted where it is neither blank nor a `//` comment, in the files `git ls-files <crate>/src` lists outside `tests.rs`, a `tests` directory, a name ending `_tests.rs` and `test_support`:
+At `d3a59ffdd`. A line is counted where it is neither blank nor a `//` comment, in the files `git ls-files <crate>/src` lists outside `tests.rs`, a `tests` directory, a name ending `_tests.rs` and `test_support`:
 
 | Crate | Lines | Files | Takes of the workspace | Takes of others |
 | --- | --- | --- | --- | --- |
-| `curios-core` | 21,890 | 61 | `abi`, `algebra`, `archive`, `common`, `num`, `tracing` | |
-| `curios-cert` | 12,212 | 28 | `analysis`, `archive`, `common`, `core`, `num`, `tracing` | |
-| `curios-analysis` | 10,224 | 25 | `algebra`, `archive`, `common`, `core`, `num`, `tracing` | |
-| `curios-common` | 3,998 | 31 | `archive`, `unicode` | `sha2`, `stacker` |
-| `curios-abi` | 1,491 | 7 | `archive` | |
+| `curios-core` | 21,816 | 61 | `abi`, `algebra`, `archive`, `common`, `num`, `tracing` | |
+| `curios-cert` | 12,233 | 28 | `analysis`, `archive`, `common`, `core`, `num`, `tracing` | |
+| `curios-analysis` | 10,233 | 25 | `algebra`, `archive`, `common`, `core`, `num`, `tracing` | |
+| `curios-common` | 3,977 | 31 | `archive`, `unicode` | `sha2`, `stacker` |
+| `curios-abi` | 1,478 | 7 | `archive` | |
 | `curios-num` | 1,427 | 8 | `archive` | `num-bigint`, `num-traits` |
 | `curios-algebra` | 1,303 | 11 | `num` | |
 | `curios-tracing` | 601 | 4 | | `tracing`, `tracing-core` |
-| `curios-archive` | 527 | 8 | `archive-derive` | `rkyv` |
-| `curios-unicode` | 432 | 4 | | |
+| `curios-archive` | 524 | 8 | `archive-derive` | `rkyv` |
+| `curios-unicode` | 431 | 4 | | |
 | `curios-archive-derive` | 285 | 1 | | |
 
-That is 54,390 lines in eleven crates, and thirty-five crates of others beneath them. One of the eleven writes `unsafe`, `curios-archive`, in the check of a field that recurses (`room.rs`), and the closure holds one lint waiver, in `curios-core/src/order.rs`.
+That is 54,308 lines in eleven crates, and thirty-five crates of others beneath them. One of the eleven writes `unsafe`, `curios-archive`, in the check of a field that recurses (`room.rs`), and the closure holds one lint waiver, in `curios-core/src/order.rs`.
 
 ### Code the closure links and no judgment reads
 
