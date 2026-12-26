@@ -373,12 +373,17 @@ pub fn fuse_append_chains(module: &mut Module) -> bool {
             .expect("an append binds its result over what follows")
     };
 
+    let bases = appends
+        .values()
+        .filter_map(|(_, base, _)| match base {
+            Atom::Value(value) => Some(*value),
+            _ => None,
+        })
+        .collect::<BTreeSet<_>>();
+
     let mut changed = false;
     for (&tip, &(tip_node, ref tip_base, ref tip_elem)) in &appends {
-        let consumed_as_base = appends
-            .values()
-            .any(|(_, base, ..)| *base == Atom::Value(tip));
-        if interior(&tip) && consumed_as_base {
+        if interior(&tip) && bases.contains(&tip) {
             continue;
         }
 
@@ -1088,7 +1093,7 @@ impl LoopWalk<'_> {
 }
 
 /// Redirect every control edge that targets a spliced-out node to the first surviving node in its chain. `redirect` maps each removed node to its immediate successor; following the chain skips runs of consecutive removed nodes, so the result is the same as rewiring one node at a time.
-fn splice_dead_nodes(module: &mut Module, redirect: &BTreeMap<NodeId, NodeId>) {
+pub fn splice_dead_nodes(module: &mut Module, redirect: &BTreeMap<NodeId, NodeId>) {
     for (_, function) in module.live_functions_mut() {
         function.body = resolve_redirect(redirect, function.body);
     }

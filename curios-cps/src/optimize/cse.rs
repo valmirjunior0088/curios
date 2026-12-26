@@ -5,7 +5,7 @@
 use {
     crate::{
         Atom, Callee, ContinuationId, Edge, FunctionId, Intrinsic, Literal, Module, Node, NodeId,
-        ValueId, rewire_node, rewrite_atoms,
+        ValueId, rewrite_atoms, splice_dead_nodes,
     },
     curios_num::{Binary, Integer, Natural},
     std::collections::{BTreeMap, BTreeSet, btree_map::Entry},
@@ -220,8 +220,12 @@ pub fn dedupe_computations(module: &mut Module) -> bool {
         return false;
     }
     rewrite_atoms(module, &substitutions);
-    for (node, result, next) in duplicates {
-        rewire_node(module, node, next);
+    let redirect = duplicates
+        .iter()
+        .map(|&(node, _, next)| (node, next))
+        .collect();
+    splice_dead_nodes(module, &redirect);
+    for (node, result, _) in duplicates {
         module.remove_node(node);
         module.remove_value(result);
     }
