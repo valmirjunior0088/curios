@@ -36,9 +36,10 @@ pub struct Session: Type {
     kept: Box(Kept),
 }
 
--- Every mode a session may set, undone in reverse: what the host writes when the terminal is given back, however the program ends, whichever of them the terminal confirmed.
+-- Every mode a session may set, undone in reverse: what the host writes when the terminal is given back, however the program ends, whichever of them the terminal confirmed. First the update a draw that was cut short left open, which would hold back all that comes after it.
 let leaving: Bytes =
     0x[
+        ..ansi/off(Mode/synchronized_output()),
         ..ansi/keyboard_pop,
         ..ansi/off(Mode/in_band_resize()),
         ..ansi/off(Mode/grapheme_clusters()),

@@ -104,10 +104,10 @@ macro_rules! for_each_host_op {
             /// Ask the run to end with `code`, the status every host hands its parent whole. The call returns: the run keeps the first code asked, and where the program next waits, that suspension's cancel is run to its end and the run ends with the code, neither the native host nor the browser ending the embedding process.
             ProcExit: fn proc_exit(code: u8) -> ExitAsked { module: Proc }
 
-            /// Take terminal `h`: record its termios and `leave`, the bytes that undo what the program will set on it, then put it in raw mode — no canonical mode, no echo, no signal keys, no output post-processing, `VMIN` 1, `VTIME` 0. A terminal taken again keeps the termios first recorded, so raw settings never stand for the ones the program found, and its `leave` replaces the one before. `ENOTTY` through the errno lane is how a program learns `h` is no terminal.
+            /// Take terminal `h`: record its termios and `leave`, the bytes that undo what the program will set on it, then put it in raw mode — no canonical mode, no echo, no output post-processing, `VMIN` 1, `VTIME` 0 — but for the keys that interrupt and quit, which stay the system's: they end the program as they end any, and discard nothing it wrote or was sent. The key that suspends is a key. A terminal taken again keeps the termios first recorded, so raw settings never stand for the ones the program found, and its `leave` replaces the one before. `ENOTTY` through the errno lane is how a program learns `h` is no terminal.
             TtyTake: fn tty_take(h: Handle, leave: Box<[u8]>) -> Result<(), Failure> { module: Tty }
 
-            /// Give terminal `h` back: write the `leave` its take recorded, then restore the termios recorded. A terminal not taken has nothing to give back. The native host gives back every terminal still taken when it is dropped, so a trap or an `exit` leaves each as the program found it.
+            /// Give terminal `h` back: write the `leave` its take recorded, drop what the terminal sent and nobody read, then restore the termios recorded. A terminal not taken has nothing to give back. The native host gives back every terminal still taken when it is dropped, so a trap or an `exit` leaves each as the program found it.
             TtyGive: fn tty_give(h: Handle) -> Result<(), Failure> { module: Tty }
 
             /// The terminal's dimensions (`TIOCGWINSZ`): a success with its `cols` and `rows`.

@@ -174,7 +174,7 @@ test a_paste_of_nothing_has_no_piece =>
         inputs(0x[0x1B, '[', '2', '0', '0', '~', 0x1B, '[', '2', '0', '1', '~']),
         [begun, ended]);
 
--- Nothing of a paste waits for its end: a Ctrl-C typed where the end was lost is told as it comes, in either encoding, and what is held is only what may be the end's own beginning.
+-- Nothing of a paste waits for its end: a control byte or a sequence sent where the end was lost is told as it comes, and what is held is only what may be the end's own beginning.
 test an_open_paste_holds_only_what_may_be_its_end =>
     let after(b: Bytes) -> Input/Decoded => Input/resume(b, true);
     let told(b: Bytes, expected: List(Input), rest: Bytes) -> Test({}) =>

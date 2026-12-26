@@ -14,7 +14,7 @@ use /std/Tui/{Key}
 pub induct Input: pub Type
 --- A key was pressed.
 | key(Key)
---- Something of a paste, told as it arrives: that it began, its next bytes, or what it came to. Nothing waits for its end, which some terminals fail to send. Until the end is told, whatever the terminal sends is told as pieces, the keys pressed among them, and an Escape only with the byte after it: a program that passes over pastes then answers no key at all, a Ctrl-C included. One that means to stay reachable takes a piece for Ctrl-C where `Input/decode` reads it as that key and nothing else, which the same byte pasted is too, where it arrives alone. A program that wants the paste whole puts it together by `Paste/gathered`.
+--- Something of a paste, told as it arrives: that it began, its next bytes, or what it came to. Nothing waits for its end, which some terminals fail to send. Until the end is told, whatever the terminal sends is told as pieces, the keys pressed among them, and an Escape only with the byte after it: a program that passes over pastes then answers no key at all, and is ended by the one that interrupts, which is the system's and no input. A program that wants the paste whole puts it together by `Paste/gathered`.
 | paste(Paste)
 --- The terminal is now this size.
 | resize(Tty/Size)

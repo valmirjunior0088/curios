@@ -43,7 +43,7 @@ let give_back(t: Tty) -> Io({}) =>
     let _ = tty_give(t.0)!;
     Io/pure(());
 
---- Raw mode on `t` for the rest of `s`, with `leave` the bytes that undo what the program sets on the terminal meanwhile: when `s` ends, however it ends, `leave` is written and the settings `t` had are restored. The host holds both, so a trap or a terminating signal undoes the terminal too, where no release of `s` runs. A failure to give the terminal back as `s` ends is dropped, a scope's end having nobody to tell.
+--- Raw mode on `t` for the rest of `s`, with `leave` the bytes that undo what the program sets on the terminal meanwhile: when `s` ends, however it ends, or `t` is closed before it, `leave` is written, what the terminal sent and nobody read is dropped, and the settings `t` had are restored. The keys that interrupt and quit, Ctrl-C and Ctrl-\ where the terminal's user set no others, stay the system's: they end the program as they end any, and no read answers them. The one that suspends, Ctrl-Z, is a key the program reads, since a program suspended would leave the terminal as it set it. The host holds both, so a trap, or a signal that ends the program at once, undoes the terminal too, where no release of `s` runs. A failure to give the terminal back as `s` ends is dropped, a scope's end having nobody to tell.
 pub let raw(s: Io/Scope, t: Tty, leave: Bytes) -> Try(Io/Error, {}) =>
     let status = tty_take(t.0, leave)!;
     let () = Status/succeeded(status)!;

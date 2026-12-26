@@ -3,12 +3,15 @@
 use {
     curios::CABINET,
     curios_common::test_support::*,
+    curios_native::test_support::*,
     std::{
+        env,
+        ffi::OsStr,
         fs,
         io::{BufRead, BufReader, Read, Write},
-        os::unix,
+        os::unix::{self, ffi::OsStrExt},
         path::Path,
-        process::{Command, Stdio},
+        process::{Child, Command, Stdio},
         sync::mpsc,
         thread,
         time::Duration,
@@ -350,6 +353,161 @@ entry()
 /// The compiler, to run a program with.
 fn curios() -> Command {
     Command::new(env!("CARGO_BIN_EXE_curios"))
+}
+
+/// The pseudo-terminal a test's child half runs its command on, named by the variable its parent sets.
+const TERMINAL: &str = "CURIOS_TEST_TERMINAL";
+
+/// `command` in place of the calling process, a test's child half, on the pseudo-terminal named `name`, which it reads and writes as a shell does its window's.
+fn on_its_terminal(name: &OsStr, command: &mut Command) -> ! {
+    let terminal = lead_session_on(name.as_bytes());
+    let shared = || Stdio::from(terminal.try_clone().expect("the terminal is shared"));
+    let refused = unix::process::CommandExt::exec(
+        command
+            .env_remove(TERMINAL)
+            .env_remove(CABINET)
+            .stdin(shared())
+            .stdout(shared())
+            .stderr(Stdio::null()),
+    );
+
+    panic!("the command starts: {refused}");
+}
+
+/// The child half of `test` started in `root` on a pseudo-terminal, once the program it runs has taken the terminal and set it up: the near end, which has answered what a session asks, a far end held open, and the child.
+fn on_a_terminal(test: &str, root: &Path) -> (fs::File, fs::File, Child) {
+    let (near, name) = pseudo_terminal();
+    let mut near = fs::File::from(near);
+    let held = far_end(&name);
+    let child = Command::new(env::current_exe().expect("this test's own binary"))
+        .args(["--exact", test, "--nocapture"])
+        .env(TERMINAL, OsStr::from_bytes(&name))
+        .current_dir(root)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .expect("the test runs again as a child");
+    read_until(&near, b"\x1b[c");
+    near.write_all(b"\x1b[?62c").expect("the terminal answers");
+    read_until(&near, b"\x1b[?1004h");
+
+    (near, held, child)
+}
+
+/// A program that takes the terminal and waits for keys, none of which ends it.
+const WAITS: &str = r#"
+use /std/{Nat, Io, Tui, print}
+use /std/Io/{Try}
+use /std/Tui/{View, Directive}
+let app: Tui(Nat, Nat) =
+    Tui {
+        init = (0, Directive/none()),
+        update(model, _) => (model, Directive/none()),
+        view(_) => (w, h) => View/fit(View/blank(w, h), w, h),
+    };
+let entry() -> Io({}) =>
+    let _ = Try/run(Tui/main(app))!;
+    print("over");
+entry()
+"#;
+
+/// A program that takes the terminal and then computes without end, waiting for nothing.
+const COMPUTES: &str = r#"
+use /std/{Nat, Io, print}
+use /std/Io/{Try}
+use /std/Tui/{Session}
+let spin(n: Nat) -> Nat => match n % 7 | 9 => n | _ => spin(n + 1) end;
+let entry() -> Io({}) =>
+    let _ = Try/run(Try/scope((s) =>
+        let _ = Session/open(s)!;
+        Try/pure(spin(0))))!;
+    print("over");
+entry()
+"#;
+
+// The key that interrupts ends a program that took its terminal as it ends any, and the terminal is given back: a program that waits for keys at once, though a paste whose end was lost has it read every key as text; and one that computes, which holds the terminal to release and never waits, by the second. The key that quits ends one at once.
+#[test]
+fn a_key_that_interrupts_ends_a_program_that_took_its_terminal() {
+    if let Some(name) = env::var_os(TERMINAL) {
+        on_its_terminal(&name, curios().arg("run"));
+    }
+
+    let cases: [(&str, &[&[&[u8]]]); 2] = [
+        (
+            WAITS,
+            &[
+                &[b"\x03"],
+                &[b"\x1b[200~the end is lost", b"\x03"],
+                &[b"\x1c"],
+            ],
+        ),
+        (COMPUTES, &[&[b"\x03", b"\x03"]]),
+    ];
+    for (program, sent) in cases {
+        let root = Temporary::new("run", "interrupted");
+        single(&root, program);
+        for pieces in sent {
+            let signal = match pieces.last().copied() {
+                Some(b"\x1c") => 3,
+                _ => 2,
+            };
+            let (mut near, _held, mut child) = on_a_terminal(
+                "run::a_key_that_interrupts_ends_a_program_that_took_its_terminal",
+                &root,
+            );
+            for (index, piece) in pieces.iter().enumerate() {
+                if index > 0 {
+                    thread::sleep(Duration::from_millis(100));
+                    let ended = child.try_wait().expect("the child is waited on");
+                    assert_eq!(ended, None, "{pieces:?}");
+                }
+                near.write_all(piece).expect("the terminal sends it");
+            }
+            let status = ended_within(&mut child, Duration::from_secs(10));
+            assert_eq!(
+                unix::process::ExitStatusExt::signal(&status),
+                Some(signal),
+                "{pieces:?}: {status:?}"
+            );
+            read_until(&near, b"\x1b[?1049l");
+        }
+    }
+}
+
+// What stands behind an interrupt in the paste that held it is left for nobody: a shell that reads the terminal next is given what is typed to it and no more.
+#[test]
+fn what_is_pasted_behind_an_interrupt_reaches_no_shell() {
+    if let Some(name) = env::var_os(TERMINAL) {
+        on_its_terminal(
+            &name,
+            Command::new("sh").args([
+                "-c",
+                r#"trap : INT; "$0" run; printf 'back|'; IFS= read -r line; printf '<%s>' "$line""#,
+                env!("CARGO_BIN_EXE_curios"),
+            ]),
+        );
+    }
+
+    let root = Temporary::new("run", "interrupted-shell");
+    single(&root, WAITS);
+    let (mut near, _held, mut child) = on_a_terminal(
+        "run::what_is_pasted_behind_an_interrupt_reaches_no_shell",
+        &root,
+    );
+    near.write_all(b"\x1b[200~text \x03rest\rmore\r\x1b[201~")
+        .expect("the terminal sends it");
+    read_until(&near, b"back|");
+    near.write_all(b"typed\r").expect("the terminal sends it");
+    let shown = read_until(&near, b">");
+    let status = ended_within(&mut child, Duration::from_secs(10));
+
+    assert!(
+        shown.ends_with(b"<typed>"),
+        "{:?}",
+        String::from_utf8_lossy(&shown)
+    );
+    assert!(status.success(), "{status:?}");
 }
 
 // The first signal that asks a program to end is heard as an exit is: every scope still open is released, waits of its releases included, and the process then ends by that signal, so what started it sees what it saw before.

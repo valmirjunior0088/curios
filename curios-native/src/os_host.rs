@@ -17,7 +17,10 @@ use {
         },
         pipe::PIPE_BUF,
         stdio::{dup2_stderr, dup2_stdin, dup2_stdout, stderr, stdin, stdout},
-        termios::{OptionalActions, Termios, tcgetattr, tcgetwinsize, tcsetattr},
+        termios::{
+            LocalModes, OptionalActions, QueueSelector, SpecialCodeIndex, Termios, tcflush,
+            tcgetattr, tcgetwinsize, tcsetattr,
+        },
     },
     rustls::{
         ClientConfig, ClientConnection, ConnectionCommon, RootCertStore, ServerConfig,
@@ -1344,10 +1347,13 @@ fn give_back_all(taken: &Mutex<Vec<Taken>>) {
     }
 }
 
+/// The special code that makes a key of what a terminal would act on, the platform's `_POSIX_VDISABLE`: zero on Linux, and all ones on macOS and the BSDs, where zero is the byte Ctrl with the space bar sends.
+const NO_KEY: u8 = if cfg!(target_os = "linux") { 0 } else { 0xFF };
+
 /// How long a give waits for a terminal to take its leave bytes: a give runs where nothing may suspend, at a scope's release or as the process ends.
 const LEAVE_WAIT: std::time::Duration = std::time::Duration::from_millis(100);
 
-/// Write `taken`'s leave bytes to its terminal, then restore the termios it recorded: the bytes go out while output processing is still off, so they reach the terminal as written. A terminal that will not take them within [`LEAVE_WAIT`] keeps what it took, and its settings are restored all the same.
+/// Write `taken`'s leave bytes to its terminal, drop what the terminal sent and nobody read, then restore the termios it recorded: the bytes go out while output processing is still off, so they reach the terminal as written. What is left unread was typed to the program, or pasted behind the key that interrupted it, and whoever reads the terminal next would take it for what its user types there, a shell for commands. A terminal that will not take them within [`LEAVE_WAIT`] keeps what it took, and its settings are restored all the same.
 fn give_back(taken: &Taken) -> Result<(), rustix::io::Errno> {
     let fd = taken.fd.as_fd();
     let mut leave = taken.leave.as_slice();
@@ -1361,6 +1367,8 @@ fn give_back(taken: &Taken) -> Result<(), rustix::io::Errno> {
             Err(_) => break,
         }
     }
+
+    let _ = tcflush(fd, QueueSelector::IFlush);
 
     tcsetattr(fd, OptionalActions::Now, &taken.saved)
 }
@@ -1991,6 +1999,9 @@ impl HostOps for OsHost {
 
             let mut raw = current;
             raw.make_raw();
+            // The keys that interrupt and quit stay the system's, whichever its user set, and the system discards nothing at one: what it would drop of the program's writes is a part of a sequence or of a screen. A program suspended would leave the terminal set as the program needs it, so that key is a key.
+            raw.local_modes |= LocalModes::ISIG | LocalModes::NOFLSH;
+            raw.special_codes[SpecialCodeIndex::VSUSP] = NO_KEY;
 
             tcsetattr(fd, OptionalActions::Now, &raw)
         });

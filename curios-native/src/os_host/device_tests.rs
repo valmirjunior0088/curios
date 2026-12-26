@@ -4,7 +4,7 @@ use {
     super::{test_support::*, *},
     curios_abi::ErrnoCodes,
     curios_common::test_support::*,
-    rustix::termios::{ControlModes, InputModes, LocalModes},
+    rustix::termios::{ControlModes, InputModes},
     std::{io::Read, os::unix},
 };
 
@@ -42,15 +42,6 @@ fn cooked(fd: BorrowedFd<'_>) -> bool {
         .contains(LocalModes::ICANON | LocalModes::ECHO)
 }
 
-/// Everything the near end of a pseudo-terminal has to read now, its far end having written it already.
-fn written_to(near: &OwnedFd) -> Vec<u8> {
-    let mut buffer = vec![0; 256];
-    let read = rustix::io::read(near, &mut buffer).expect("the far end wrote");
-    buffer.truncate(read);
-
-    buffer
-}
-
 /// A terminal opened read and write by path is taken raw, and given back writes the leave bytes its take recorded before restoring the settings it had: the take's own bytes, and the second take's, which replaced them.
 #[test]
 fn a_taken_terminal_is_given_back_with_its_leave_bytes_and_its_settings() {
@@ -74,58 +65,30 @@ fn a_taken_terminal_is_given_back_with_its_leave_bytes_and_its_settings() {
     host.handle_close(far);
 }
 
+/// A taken terminal leaves the keys that interrupt and quit to the system, whichever they are, which discards nothing where one is pressed, and makes a key of the one that suspends.
+#[test]
+fn a_taken_terminal_leaves_the_interrupt_and_the_quit_to_the_system() {
+    let (_near, name) = pseudo_terminal();
+    let held = far_end(&name);
+    let found = tcgetattr(&held).expect("its settings");
+    let host = OsHost::with_args(vec![]);
+    let far = host.file_open(name.into(), Mode::ReadWrite).unwrap();
+    assert_eq!(host.tty_take(far, Box::default()), Ok(()));
+    let taken = tcgetattr(&held).expect("its settings");
+
+    assert!(
+        taken
+            .local_modes
+            .contains(LocalModes::ISIG | LocalModes::NOFLSH)
+    );
+    for key in [SpecialCodeIndex::VINTR, SpecialCodeIndex::VQUIT] {
+        assert_eq!(taken.special_codes[key], found.special_codes[key]);
+    }
+    assert_eq!(taken.special_codes[SpecialCodeIndex::VSUSP], NO_KEY);
+}
+
 /// The pseudo-terminal the child half of [`a_terminating_signal_gives_back_every_terminal_taken`] takes, named by the variable its parent sets.
 const SIGNALLED_TERMINAL: &str = "CURIOS_TEST_SIGNALLED_TERMINAL";
-
-/// Bytes the near end of a pseudo-terminal reads within ten seconds, until they end with `marker`; a child that never writes it, or a far end that ends first, fails the test rather than holding it.
-fn read_until(near: &OwnedFd, marker: &[u8]) -> Vec<u8> {
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
-    let mut seen = Vec::new();
-
-    while !seen.ends_with(marker) {
-        let watched = [Watched {
-            fd: near.as_fd(),
-            asked: PollFlags::IN,
-            fifo: false,
-        }];
-        let ready = ready(&watched, Some(deadline)).expect("the near end is waited on");
-        assert!(!ready.is_empty(), "nothing arrived in time; read {seen:?}");
-        let read = written_to(near);
-        assert!(!read.is_empty(), "the far end ended first; read {seen:?}");
-        seen.extend(read);
-    }
-
-    seen
-}
-
-/// The far end of the pseudo-terminal named `name`, opened apart from any host. On macOS a terminal's last close discards what its near end has not read, so a test holds one, as a shell holds a program's terminal, to read what a host leaves.
-fn far_end(name: &[u8]) -> std::fs::File {
-    std::fs::OpenOptions::new()
-        .read(true)
-        .write(true)
-        .custom_flags(rustix::fs::OFlags::NOCTTY.bits().cast_signed())
-        .open(std::ffi::OsStr::from_bytes(name))
-        .expect("the far end opens")
-}
-
-/// How `child` ended within `wait`; a child still running then is killed, and fails the test rather than holding it.
-fn ended_within(
-    child: &mut std::process::Child,
-    wait: std::time::Duration,
-) -> std::process::ExitStatus {
-    let deadline = std::time::Instant::now() + wait;
-
-    while std::time::Instant::now() < deadline {
-        if let Some(status) = child.try_wait().expect("the child is waited on") {
-            return status;
-        }
-        std::thread::sleep(std::time::Duration::from_millis(10));
-    }
-    let _ = child.kill();
-    let _ = child.wait();
-
-    panic!("the child outlived its signal");
-}
 
 /// A process ended by a terminating signal gives back every terminal it took first, then ends by that signal. A test cannot outlive the signal it sends itself, so its child is this test's own binary run again: given a pseudo-terminal by the variable above, it takes the terminal and waits, and the parent sends it SIGTERM and finds the terminal as the child found it, its leave bytes written.
 ///

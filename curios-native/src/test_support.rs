@@ -15,6 +15,8 @@
 //! And it holds the mock host the suites run programs against, [`MockHost`]: a host made of memory, whose disk, network and devices a test seeds and reads back, and which no build that ships runs a program under.
 //!
 //! And a terminal as a drawing that redraws in place writes to one, [`Screen`]: what the command line's live transcript is checked against, frame by frame and over a whole run.
+//!
+//! And a pseudo-terminal, [`pseudo_terminal`], which a test types on and reads as a terminal's window does.
 
 #[cfg(test)]
 mod tests;
@@ -24,6 +26,11 @@ pub use mock_host::{MockHost, MockHostBuilder, MockIo, SocketEvent};
 
 mod screen;
 pub use screen::Screen;
+
+mod terminal;
+pub use terminal::{
+    ended_within, far_end, lead_session_on, pseudo_terminal, read_until, written_to,
+};
 
 use {
     super::*,

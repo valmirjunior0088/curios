@@ -34,8 +34,9 @@ const SCREEN: &str = "\x1b[?1049h";
 // What a session asks the terminal where it opens: the keyboard protocol's flags, the three modes it uses where the terminal supports them, and the device attributes last.
 const ASKED: &str = "\x1b[?u\x1b[?2026$p\x1b[?2027$p\x1b[?2048$p\x1b[c";
 
-// Every mode a session may set, undone in reverse, which the host writes as it gives the terminal back.
-const LEAVE: &str = "\x1b[<u\x1b[?2048l\x1b[?2027l\x1b[?1004l\x1b[?2004l\x1b[?25h\x1b[?1049l";
+// Every mode a session may set, undone in reverse after the update a draw may have left open, which the host writes as it gives the terminal back.
+const LEAVE: &str =
+    "\x1b[?2026l\x1b[<u\x1b[?2048l\x1b[?2027l\x1b[?1004l\x1b[?2004l\x1b[?25h\x1b[?1049l";
 
 // The answer of a terminal that supports synchronized output and nothing else the session asks after: a chunk scripted first, so the session opens on it and leaves the keys after it to the program.
 const SYNCHRONIZED: &[u8] = b"\x1b[?2026;2$y\x1b[?62c";
@@ -212,7 +213,7 @@ const READING_PROGRAM: &str = r#"
     program()
     "#;
 
-// A paste is told as it arrives and nothing waits for its end, its line break never an Enter: whether the terminal confirmed the keyboard protocol or not, after a key, and where its opener is cut and the wait for the rest of a key meets it. Where the end never comes, what is typed is told still, a Ctrl-C among it, only what may be the end's own beginning is held, and the paste is cut where the input ends.
+// A paste is told as it arrives and nothing waits for its end, its line break never an Enter: whether the terminal confirmed the keyboard protocol or not, after a key, and where its opener is cut and the wait for the rest of a key meets it. Where the end never comes, what is typed is told still, a control byte among it, only what may be the end's own beginning is held, and the paste is cut where the input ends.
 #[test]
 fn a_paste_is_told_as_it_arrives() {
     const KEYBOARD: &[u8] = b"\x1b[?1u\x1b[?62c";

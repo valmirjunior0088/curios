@@ -38,7 +38,7 @@ pub fn assert_listing(io: &MockIo) {
     ), "the listing takes the terminal first");
     assert!(
         output.ends_with(
-            "\x1b[<u\x1b[?2048l\x1b[?2027l\x1b[?1004l\x1b[?2004l\x1b[?25h\x1b[?1049lone"
+            "\x1b[?2026l\x1b[<u\x1b[?2048l\x1b[?2027l\x1b[?1004l\x1b[?2004l\x1b[?25h\x1b[?1049lone"
         ),
         "the listing gives the terminal back last"
     );
