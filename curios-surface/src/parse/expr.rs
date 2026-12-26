@@ -9,8 +9,8 @@ use {
         parse_written_word_raw, refuse_word, refused, reserved_keyword, sugar,
     },
     crate::{
-        Apply, Argument, Dialect, Field, FuncSignature, FuncSugarParam, Infix, LambdaSignature,
-        Let, LetBinding, LetSignature, Name, Pattern, Proj, Subterm, Term, Tuple,
+        Apply, Argument, Dialect, Field, FuncParam, FuncSignature, FuncSugarParam, Infix,
+        LambdaSignature, Let, LetBinding, LetSignature, Name, Pattern, Proj, Subterm, Term, Tuple,
         parse_identifier_raw, parse_whitespace,
     },
     curios_common::{
@@ -106,23 +106,32 @@ pub fn parse_func_let_signature<'a, D: Grammar>(
     }
 }
 
+// What stands before a local function's body where it is read as a lambda: its parameters, its result where it states one, and the `=>`.
+fn parse_local_lambda_head<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, LambdaHead<D>> {
+    parse_literal("(")
+        .and_keep(sep_by0_trailing(parse_func_pattern_param, || {
+            parse_literal(",")
+        }))
+        .and_drop(parse_literal(")"))
+        .and(
+            parse_literal("->")
+                .and_keep(parse_result_type::<D>)
+                .map(Some)
+                .or(pure(None)),
+        )
+        .and_drop(parse_literal("=>"))
+        .parse(state)
+}
+
+/// The parameters of a local function read as a lambda, each as it was read, and the result it states.
+type LambdaHead<D> = (Vec<Read<FuncParam<D>>>, Option<Term<D>>);
+
 // A local function read as a lambda reads, `(n) => body` or `(n: T) -> R => body`: a parameter's type and the result each optional. One stating every type has already been read as the definition sugar, so this one leaves some type to its body or its uses, as a lambda does.
 fn parse_local_lambda_signature<'a, D: Grammar>(
     state: ParserState<'a>,
 ) -> Parsed<'a, LetSignature<D>> {
     sugar::<D, _>(
-        parse_literal("(")
-            .and_keep(sep_by0_trailing(parse_func_pattern_param, || {
-                parse_literal(",")
-            }))
-            .and_drop(parse_literal(")"))
-            .and(
-                parse_literal("->")
-                    .and_keep(parse_result_type::<D>)
-                    .map(Some)
-                    .or(pure(None)),
-            )
-            .and_drop(parse_literal("=>"))
+        parse_local_lambda_head::<D>
             // Past the arrow this is the lambda reading, so a member it refuses is its own to report. Before it the text may yet be a definition's, whose members this one refuses.
             .flat_map(|(params, output)| {
                 members(params).map(move |params| (params, output.clone()))
@@ -171,10 +180,32 @@ fn body<'a, D: Grammar>(owned: bool) -> impl Parser<'a, Term<D>> {
 pub fn parse_optional_name_signature<'a, D: Grammar>(
     state: ParserState<'a>,
 ) -> Parsed<'a, LetSignature<D>> {
-    omissible::<D, _>(parse_literal(":").and_keep(parse_term::<D>))
-        .and_drop(parse_literal("="))
+    parse_optional_name_head::<D>
         .and(parse_term::<D>)
         .map(|(type_, body)| LetSignature::Name { type_, body })
+        .parse(state)
+}
+
+// What stands before its value: `(: T)? =`.
+fn parse_optional_name_head<'a, D: Grammar>(
+    state: ParserState<'a>,
+) -> Parsed<'a, D::Stated<Term<D>>> {
+    omissible::<D, _>(parse_literal(":").and_keep(parse_term::<D>))
+        .and_drop(parse_literal("="))
+        .parse(state)
+}
+
+/// What a local `let` opens with, its word included: what [`parse_let_member`] reads before the value. A function that states every type opens as a definition does, so it is no other reading of one that failed to.
+pub fn parse_let_opening<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, ()> {
+    parse_keyword(Keyword::Let)
+        .and_keep(
+            parse_slot::<D>
+                .and(parse_local_lambda_head::<D>)
+                .map(|_| ())
+                .or(parse_let_binder::<D>
+                    .and(parse_optional_name_head::<D>)
+                    .map(|_| ())),
+        )
         .parse(state)
 }
 
@@ -590,7 +621,7 @@ const TERMS_SIDE_BY_SIDE: &[&str] = &[
 //
 // **What is left alone.** A term on a later line is a sequence, which the enclosing form words: the `;` an item owes, a program's end. A `/` opening an absolute path is what a missing `end` looks like, which the enclosing form names as [`refuse_asymmetric_operator`] leaves it to. A `(` never reaches here, being a call's own list wherever it stands, and a sign glued to a literal is that probe's too.
 //
-fn refuse_juxtaposed_term<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, ()> {
+pub fn refuse_juxtaposed_term<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, ()> {
     // A zero-width span: the term's own parser has consumed the whitespace after it, so the probe stands where the next token begins and reads back what was skipped.
     spanned(pure(()))
         .flat_map(|(here, ())| {

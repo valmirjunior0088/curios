@@ -77,14 +77,14 @@ enum Message {
     Production(&'static str),
 }
 
-/// A parse failure: a message about a run of its source, or about a point of it. It also carries the commitment flag: an error [`commit`](crate::commit) marked aborts [`Parser::or`](crate::Parser::or) and the repetition combinators instead of being backtracked, and every other error backtracks.
+/// A parse failure: a message about a run of its source, or about a point of it. It also carries its commitment: an error [`commit`](crate::commit) marked aborts [`Parser::or`](crate::Parser::or) and the repetition combinators instead of being backtracked, and every other error backtracks.
 ///
 /// **It is told where its text begins, and weighed by how far its reader had read.** A token that is not there was not read, so its failure weighs where the token was wanted, whatever word stands there. Text a rule refuses was read, so its failure weighs where that text ends. Of two failures the further is told, and of two at one place a refusal, which says what is wrong with what was written, over a token that was not there.
 ///
 /// Outside this crate its fields are private: a report is read through [`ParserError::report`] or [`ParserError::format`], and a caller recovering past the failure reads what it was about through [`ParserError::tagged`] and where it is told through [`ParserError::start`].
 #[derive(Debug, Clone)]
 pub struct ParserError {
-    committed: bool,
+    commitment: Commitment,
     /// Where the text it is about begins.
     start: usize,
     /// Where that text ends: where it begins, for a failure about a point.
@@ -95,6 +95,17 @@ pub struct ParserError {
     source: Arc<Source>,
     /// What the failure was about, when an alternative said so with [`tagging`](crate::tagging): the declaration whose head it had read. Read by a caller recovering past the failure, to say what was there; nothing else consults it.
     tag: Option<String>,
+}
+
+/// What a failure is to the parsers around the one that raised it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Commitment {
+    /// A guess: a choice tries its next alternative, and a repetition ends.
+    Guess,
+    /// The diagnosis ([`commit`](crate::commit)).
+    Diagnosis,
+    /// The diagnosis of text neither of two readings takes ([`contested`](crate::contested)).
+    Contested,
 }
 
 impl ParserError {
@@ -126,7 +137,7 @@ impl ParserError {
     /// The failure of what is not at `state`, or the one `state` carries, which read further.
     fn missing(state: ParserState, message: Message) -> Self {
         Self {
-            committed: false,
+            commitment: Commitment::Guess,
             start: state.offset(),
             end: state.offset(),
             refusing: false,
@@ -145,7 +156,7 @@ impl ParserError {
         message: impl Into<Stated>,
     ) -> Self {
         Self {
-            committed: false,
+            commitment: Commitment::Guess,
             start,
             end,
             refusing: false,
@@ -213,7 +224,7 @@ impl ParserError {
     fn weighed_against_carried(self, state: ParserState) -> Self {
         match state.carried_failure() {
             Some(dropped) if !self.outranks(&dropped) => Self {
-                committed: self.committed,
+                commitment: self.commitment,
                 tag: self.tag,
                 ..dropped
             },
@@ -223,7 +234,7 @@ impl ParserError {
 
     /// This failure of a look-ahead begun at `state`: a look-ahead reads nothing, so what it did not find was missed where it began. A committed one is the diagnosis and stands where it is.
     pub(crate) fn unread(self, state: ParserState) -> Self {
-        match self.committed {
+        match self.is_committed() {
             true => self,
             false => Self {
                 start: state.offset(),
@@ -283,7 +294,12 @@ impl ParserError {
 
     /// Whether an alternative [`commit`](crate::commit)ted to this failure — the diagnosis, rather than a guess a sibling may still improve on. What [`Parser::or`](crate::Parser::or) and the repetition combinators stop at.
     pub(crate) fn is_committed(&self) -> bool {
-        self.committed
+        self.commitment != Commitment::Guess
+    }
+
+    /// Whether neither of two readings takes the text it is about, so that which was meant is not known — see [`contested`](crate::contested).
+    pub fn is_contested(&self) -> bool {
+        self.commitment == Commitment::Contested
     }
 
     pub(crate) fn tag(self, tag: Option<String>) -> Self {
@@ -297,14 +313,23 @@ impl ParserError {
 
     pub(crate) fn uncommit(self) -> Self {
         Self {
-            committed: false,
+            commitment: Commitment::Guess,
             ..self
         }
     }
 
     pub(crate) fn commit(self) -> Self {
+        let commitment = match self.commitment {
+            Commitment::Guess => Commitment::Diagnosis,
+            made => made,
+        };
+
+        Self { commitment, ..self }
+    }
+
+    pub(crate) fn contest(self) -> Self {
         Self {
-            committed: true,
+            commitment: Commitment::Contested,
             ..self
         }
     }

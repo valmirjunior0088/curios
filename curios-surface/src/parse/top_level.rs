@@ -1,13 +1,13 @@
 use {
     super::{
-        CONCEPT_FIELD_TAKES_NO_IMPLICIT, DEFINITION_HAS_A_NAME, Grammar, HIDDEN_FIELD_IS_NAMED,
-        INDEX_TAKES_NO_MARK, METHOD_HAS_A_NAME, PAYLOAD_TAKES_NO_USE, STRUCT_FIELD_TAKES_NO_USE,
-        members, name_from_segments, parse_apply_argument, parse_declared_member,
-        parse_field_equals, parse_field_member, parse_func_pattern_param, parse_func_sugar_param,
-        parse_func_type_param, parse_identifier, parse_keyword, parse_label, parse_let_signature,
-        parse_literal, parse_mark, parse_name, parse_named_member, parse_named_premise, parse_prop,
-        parse_segments, parse_terminator, parse_type, parse_word_raw, raised, refuse_unnameable,
-        sugar,
+        CONCEPT_FIELD_TAKES_NO_IMPLICIT, DECLARATION_HEADS, DEFINITION_HAS_A_NAME, Grammar,
+        HIDDEN_FIELD_IS_NAMED, INDEX_TAKES_NO_MARK, METHOD_HAS_A_NAME, PAYLOAD_TAKES_NO_USE,
+        STRUCT_FIELD_TAKES_NO_USE, members, name_from_segments, parse_apply_argument,
+        parse_declared_member, parse_field_equals, parse_field_member, parse_func_pattern_param,
+        parse_func_sugar_param, parse_func_type_param, parse_identifier, parse_keyword,
+        parse_label, parse_let_signature, parse_literal, parse_mark, parse_name,
+        parse_named_member, parse_named_premise, parse_prop, parse_segments, parse_terminator,
+        parse_type, parse_word_raw, raised, refuse_juxtaposed_term, refuse_unnameable, sugar,
     },
     crate::{
         Binder, CasePayloadParam, ConceptField, DOC_BEFORE_NOTHING, Dialect, Doc, FuncTypeParam,
@@ -18,11 +18,12 @@ use {
         parse_whitespace_past_broken, places_in_module, reserved_keyword, text_after, wire_words,
     },
     curios_abi::{NEVER, WireLeaf, WireResults, WireReturn, WireSignature, WireType},
-    curios_common::{Keyword, Plicity, Span, is_reserved, recurse},
+    curios_common::{Keyword, Plicity, Span, is_identifier_char, is_reserved, recurse},
     curios_parse::{
-        Boxed, Mark, Parsed, Parser, ParserError, ParserState, Recovered, Stated, commit, ended,
-        fail, fail_at, fail_from, look_ahead, many0, mark, not_ahead, pure, raise, recover_until,
-        refusal, sep_by0_trailing, sep_by1_trailing, spanned, tagging, take_eof, take_exact,
+        Boxed, Mark, Parsed, Parser, ParserError, ParserState, Recovered, Stated, ahead, commit,
+        ended, fail, fail_at, fail_from, look_ahead, many0, mark, not_ahead, pure, raise,
+        recover_until, refusal, sep_by0_trailing, sep_by1_trailing, spanned, standing, tagging,
+        take_eof, take_exact,
     },
 };
 
@@ -1117,6 +1118,27 @@ pub const ITEM_HEADS: [Keyword; 9] = [
 fn not_a_top_level_item() -> Vec<String> {
     let heads = ITEM_HEADS.map(|head| format!("`{}`", head.spelling()));
     vec!["expected: a top-level item".to_string(), one_of(heads)]
+}
+
+/// A word that heads no item, as a program's final term may open with one: refused where a second word stands beside it on its line, since no term goes on so. One that only a declaration opens with says that the first was written for a head; any other stands there as a second term does.
+pub fn parse_opening_word<'a>(state: ParserState<'a>) -> Parsed<'a, ()> {
+    mark()
+        .and_drop(parse_word_raw)
+        .and(ahead())
+        .flat_map(|(start, rest)| {
+            let beside = standing(rest.trim_start_matches([' ', '\t']));
+
+            match Keyword::read(beside) {
+                Some(word) if word == Keyword::Let || DECLARATION_HEADS.contains(&word) => {
+                    fail_from(&start, not_a_top_level_item()).boxed()
+                }
+                _ if beside.starts_with(is_identifier_char) => parse_whitespace
+                    .and_drop(refuse_juxtaposed_term::<Program>)
+                    .boxed(),
+                _ => pure(()).boxed(),
+            }
+        })
+        .parse(state)
 }
 
 /// One top-level item, dispatched on the head it begins with.

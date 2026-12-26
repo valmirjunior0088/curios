@@ -16,11 +16,11 @@ use match_expr::*;
 
 mod expr;
 use expr::*;
-pub use expr::{DECLARATION_HEADS, op_precedence, parse_body, parse_term};
+pub use expr::{DECLARATION_HEADS, op_precedence, parse_body, parse_let_opening, parse_term};
 
 mod top_level;
 use top_level::*;
-pub use top_level::{ITEM_HEADS, parse_top_item};
+pub use top_level::{ITEM_HEADS, parse_opening_word, parse_top_item};
 
 mod core_text;
 pub use core_text::{CoreFormatInput, parse_core_for_format, witness_named};

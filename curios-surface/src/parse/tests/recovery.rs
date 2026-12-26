@@ -2,7 +2,7 @@
 
 use {
     crate::*,
-    curios_common::{Source, SourceName},
+    curios_common::{Report, Source, SourceName},
 };
 
 fn items(text: &str) -> Vec<TopItem> {
@@ -567,14 +567,17 @@ fn a_private_let_that_fails_at_its_semicolon_costs_one_item() {
     }
 }
 
-/// What each report of `text` read as a program spans.
-fn quoted(text: &str) -> Vec<&str> {
-    let reports = match Entrypoint::parse(&Source::inline(text)) {
+/// Each report of `text` read as a program.
+fn reports(text: &str) -> Vec<Report> {
+    match Entrypoint::parse(&Source::inline(text)) {
         Ok(program) => program.module.unread(),
         Err(unread) => unread.reports(),
-    };
+    }
+}
 
-    reports
+/// What each report of `text` read as a program spans.
+fn quoted(text: &str) -> Vec<&str> {
+    reports(text)
         .iter()
         .map(|report| {
             let span = report.span().expect("a syntax error is located");
@@ -612,6 +615,99 @@ fn a_private_item_broken_in_its_signature_costs_one_item() {
             );
         }
     }
+}
+
+/// What stands from where each report of `text` read as a program begins to the end of its line.
+fn told_from(text: &str) -> Vec<&str> {
+    reports(text)
+        .iter()
+        .map(|report| {
+            let span = report.span().expect("a syntax error is located");
+            text[span.start..].lines().next().unwrap_or_default()
+        })
+        .collect()
+}
+
+/// An item of a program no final term opens as, a `let` broken before its value or a head misspelt, costs that item alone, though it committed to nothing, and the mistake after it is told too. It is told where the further of its two readings stopped.
+#[test]
+fn text_neither_an_item_nor_the_final_term_opens_with_costs_one_item() {
+    for (failing, slip) in [
+        ("let b Nat = 1;", "Nat = 1;"),
+        ("let b(n) Nat => n;", "Nat => n;"),
+        ("let b(n: Nat) Nat => n;", "Nat => n;"),
+        ("let b(n: Nat) = n;", "= n;"),
+        ("let b[n: Nat] -> Nat => n;", "[n: Nat] -> Nat => n;"),
+        (
+            "let b{A: Type}(a: A) -> A => a;",
+            ": Type}(a: A) -> A => a;",
+        ),
+        ("let my-b: Nat = 1;", "-b: Nat = 1;"),
+        ("let mut b = 1;", "b = 1;"),
+        ("let b <- read();", "<- read();"),
+        ("lett b: Nat = 1;", "b: Nat = 1;"),
+        ("def b(n: Nat) -> Nat => n;", "b(n: Nat) -> Nat => n;"),
+        ("pubb let b: Nat = 1;", "pubb let b: Nat = 1;"),
+    ] {
+        assert_eq!(
+            told_from(&format!("let a: Nat = 1;\n{failing}\nlet c: Nat = );\n1")),
+            [slip, ");"],
+            "{failing}"
+        );
+    }
+}
+
+/// Such an item may have been the final term's first statement, so whatever follows it, its one mistake is told alone and the program is refused with it: what a chain's statements say, read as definitions, is judged of none of them. The control is the same `let` under `pub`, which no term begins with.
+#[test]
+fn an_item_that_may_have_been_the_final_terms_refuses_its_program_alone() {
+    for following in [
+        "",
+        "b",
+        "let c = b; c",
+        "let c: Nat = b!;\nc",
+        "let c: Nat = 1;\nlet c: Str = \"a\";\nc",
+        "pub let c: Nat = 1;\nc",
+    ] {
+        for failing in ["let b <- read();", "let b Nat = 1;", "lett b: Nat = 1;"] {
+            let text = format!("let a: Nat = 1;\n{failing}\n{following}");
+            let source = Source::inline(&text);
+
+            let unread = Entrypoint::parse(&source).expect_err(&text);
+            assert_eq!(unread.reports().len(), 1, "{text}");
+            assert_eq!(
+                Form::of(&source, WrittenIn::Program),
+                Form::Program,
+                "{text}"
+            );
+        }
+    }
+
+    let own = "let a: Nat = 1;\npub let b Nat = 1;\nlet c: Nat = b!;\nc";
+    let program = Entrypoint::parse(&Source::inline(own)).expect("its final term is known");
+    assert_eq!(program.module.unread().len(), 1);
+}
+
+/// A `let` neither reading opens is a broken item's text where that item, its value left out, was read on into it: the one mistake is told once, and what follows is read. Past where the item broke it is another mistake, and may be the final term's.
+#[test]
+fn a_let_a_broken_item_was_read_into_contests_nothing() {
+    let into = "let a: Nat =\nlet b\nlet c: Nat = b;\nc";
+    let program = Entrypoint::parse(&Source::inline(into)).expect("its final term is known");
+    assert_eq!(program.module.unread().len(), 1);
+
+    let past = "let a: Nat = 1 1;\nlet b <- read();\nlet c: Nat = b!;\nc";
+    let unread = Entrypoint::parse(&Source::inline(past)).expect_err("`b` may be the term's");
+    assert_eq!(unread.reports().len(), 2);
+}
+
+/// A program is read once however many of its items break so, and a chain is read once where a mistake stands past all of its statements: read again from each, either would not end.
+#[test]
+fn a_program_of_broken_items_and_a_long_chain_are_each_read_once() {
+    const LINES: usize = 20_000;
+
+    let broken = "let b Nat = 1;\n".repeat(LINES);
+    assert_eq!(quoted(&broken), vec!["Nat"; LINES]);
+
+    let chain = format!("{}(1, 2;\n", "let b = 1;\n".repeat(LINES));
+    assert_eq!(quoted(&chain), [";"]);
 }
 
 /// A value left out is read on into the item after it, so one mistake breaks both, and is told once, whether or not the program has its final term.
