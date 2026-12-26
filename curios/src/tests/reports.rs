@@ -410,32 +410,36 @@ fn a_report_writes_an_arm_under_the_field_equations_it_assumes() {
     );
 }
 
-// A term every arm of a match holds is written once, so a report over arms nested in one another grows with the source and not with the paths through it: past the depth its lines are cut at, three more levels add their own text, where one copy an arm multiplied it by eight.
+// A redex whose argument two arms use is shown as it is held where that argument holds a match, so a report over a nest of them says each level as often as the one beneath it, whether the call around each has a hidden argument or none: twice the levels are under three times the calls, where a copy an arm would make them sixty-four times as many.
 #[test]
-fn a_report_writes_a_term_two_arms_hold_once() {
-    let printed = |depth: usize| {
-        let nested = (0..depth).fold("n".to_string(), |inner, _| {
-            format!("w(((t: Nat) => match b | true => t | false => t end)({inner}))")
-        });
-        error(&fill!(
-            r#"
-            use /std/{Nat, Bool, Eq}
-            let w(a: Nat) -> Nat => a;
-            let shown(b: Bool, n: Nat) -> Nat =>
-                let _: Eq()(${nested}, 2) = Eq/refl();
-                0;
-            /std/print("ok")
-            "#,
-            nested = nested
-        ))
-        .len()
-    };
+fn a_report_over_a_nest_of_redexes_grows_by_its_levels() {
+    for call in ["w", "same"] {
+        let calls = |depth: usize| {
+            let nested = (0..depth).fold("n".to_string(), |inner, _| {
+                format!("{call}(((t: Nat) => match b | true => t | false => t end)({inner}))")
+            });
+            error(&fill!(
+                r#"
+                use /std/{Nat, Bool, Eq}
+                let w(a: Nat) -> Nat => a;
+                let same(@A: Type, a: A) -> A => a;
+                let shown(b: Bool, n: Nat) -> Nat =>
+                    let _: Eq()(${nested}, 2) = Eq/refl();
+                    0;
+                /std/print("ok")
+                "#,
+                nested = nested
+            ))
+            .matches(&format!("{call}("))
+            .count()
+        };
 
-    let (twelve, fifteen) = (printed(12), printed(15));
-    assert!(
-        fifteen < 2 * twelve,
-        "{twelve} bytes at 12, {fifteen} at 15"
-    );
+        let (six, twelve) = (calls(6), calls(12));
+        assert!(
+            twelve < 3 * six,
+            "`{call}`: {six} calls at 6 levels, {twelve} at 12"
+        );
+    }
 }
 
 // An operator is written by its sign where the carrier's own witness answers it and by its function's call where a premise answers it first, though both are one node: what was written outside a `use` binder is not read under it.

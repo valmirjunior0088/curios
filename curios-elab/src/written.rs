@@ -1660,7 +1660,7 @@ fn typed_again(
     restored
 }
 
-/// Whether `member`, read as a paste of it is read, meets the type `domain` its slot asks, solving what of `domain` it decides: a member whose type is synthesized, by that type; and a list literal by its pieces, each element held to the element type `domain` asks and each spread to `domain`, as elaboration checks one, met where a piece is and none is refused. `None` where the member decides nothing: one whose type no synthesis gives, a literal among them, and a list literal of such pieces or of none, each of which a paste leaves to the type expected of it.
+/// Whether `member`, read as a paste of it is read, meets the type `domain` its slot asks, solving what of `domain` it decides: a member whose type is synthesized, by that type; a lambda applied where it stands, by what it comes to, its binders stating what it takes; and a list literal by its pieces, each element held to the element type `domain` asks and each spread to `domain`, as elaboration checks one, met where a piece is and none is refused. `None` where the member decides nothing: one whose type no synthesis gives, a literal among them, and a list literal of such pieces or of none, each of which a paste leaves to the type expected of it.
 fn meets(context: &mut Context, member: &Term, domain: &Term) -> Option<bool> {
     if let Ok(Some(type_)) = synth_neutral(context, &Binders::default(), &Opened::default(), member)
     {
@@ -1668,6 +1668,18 @@ fn meets(context: &mut Context, member: &Term, domain: &Term) -> Option<bool> {
             subsume_outcome(context, &type_, domain, None, None),
             Ok(Outcome::Converts)
         ));
+    }
+    if let Subterm::Apply(Apply { head, arguments }) = &**member
+        && let Subterm::Func(Func { telescope }) = &**head
+        && telescope.len() == arguments.len()
+    {
+        let taken = arguments
+            .iter()
+            .map(|argument| &argument.term)
+            .collect::<Vec<_>>();
+        let body = telescope.open(&taken);
+
+        return recurse(|| meets(context, &body, domain));
     }
     let (elements, spreads): (Vec<&Term>, Vec<&Term>) = match &**member {
         Subterm::Intrinsic(Intrinsic::List { items, .. }) => (items.iter().collect(), Vec::new()),

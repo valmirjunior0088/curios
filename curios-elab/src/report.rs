@@ -13,10 +13,11 @@ use {
     super::{
         Beside, Context, CycleMember, DeadArm, Error, Escaping, Folded, HeldFrames, Mode, Parted,
         Problem, Rejected, Relation, Reported, TypeGiven, applied_head, callee, circuit_through,
-        contracted_redexes, decided_sort_of, differ, elaborate, is_action, locals_outside_spines,
-        may_embed, monad_of, monads_differ, normalize, normalize_for, numeral_default, parted,
-        quality_of, read_outside_spines, reduce_forced, runner, settle_qualities, stuck_on_metavar,
-        watched, writes_operation, written, zonk_solved_term_metas,
+        contracted_at_head, contracted_redexes, decided_sort_of, differ, elaborate, is_action,
+        locals_outside_spines, may_embed, monad_of, monads_differ, normalize, normalize_for,
+        numeral_default, parted, quality_of, read_outside_spines, reduce_forced, runner,
+        settle_qualities, stuck_on_metavar, watched, writes_operation, written,
+        zonk_solved_term_metas,
     },
     curios_analysis::{By, blocker, stopped_at},
     curios_common::Qualifier,
@@ -249,7 +250,7 @@ fn unfilled(context: &Context, pair: [&Term; 2]) -> Option<Global> {
     })
 }
 
-/// Where the comparison of `sides` by `by` at `relation` parted beneath what was written. It is asked again ([`parted`]) and its route followed down, outermost first, while no step brings a body its pair above did not hold ([`opens_a_body`]), which is a definition's and nobody's writing: a side a step reduced to another former ([`same_former`]) is taken as it was reduced, and the definition it was a call of counts as unfolded beside that pair; one a step opened counts beside the pair it opened it to pose, the next step's. A side that was a definition's name is taken as what it is defined as too ([`defined_as`]), between the name and what that reduced to. Beneath a value its reader writes whole ([`is_whole`]) lies its representation, and a pair there is taken as the values it is read off, where it is ([`read_back`]). Of the pairs on the way, the deepest whose sides name no binder the comparison opened, neither of them a text or a character that comes to no literal, as one built over a variable, and which its reader writes as each is shown ([`resolved_for_display`]). `None` where the second asking is not refused, where the budget refuses it, and where no pair on the way is one its reader writes: the report states what it has.
+/// Where the comparison of `sides` by `by` at `relation` parted beneath what was written. It is asked again ([`parted`]) and its route followed down, outermost first, while no step brings a body its pair above did not hold ([`opens_a_body`]), which is a definition's and nobody's writing: a side a step reduced to another former ([`same_former`]) is taken as it was reduced, and the definition it was a call of counts as unfolded beside that pair; one a step opened counts beside the pair it opened it to pose, the next step's. Each side is read at its head ([`held_at_head`]). A side that was a definition's name is taken as what it is defined as too ([`defined_as`]), between the name and what that reduced to. Beneath a value its reader writes whole ([`is_whole`]) lies its representation, and a pair there is taken as the values it is read off, where it is ([`read_back`]). Of the pairs on the way, the deepest whose sides name no binder the comparison opened, neither of them a text or a character that comes to no literal, as one built over a variable, and which its reader writes as each is shown ([`resolved_for_display`]). `None` where the second asking is not refused, where the budget refuses it, and where no pair on the way is one its reader writes: the report states what it has.
 fn parting(
     reporting: &mut Reporting,
     by: By,
@@ -261,17 +262,15 @@ fn parting(
     };
     let mut candidates = Vec::new();
     let mut unfolded = Vec::new();
-    let mut above = sides.map(|side| held_contracted(reporting, side));
+    let mut above = sides.map(|side| held_at_head(reporting, side));
     // Which side of the pair above a step reduced to it.
     let mut reduced_above = [false; 2];
     // The declaration of the outermost value written whole whose representation the pair lies in.
     let mut beneath = None;
     for step in &route {
-        let posed = [&step.this, &step.that].map(|side| held_contracted(reporting, side));
+        let posed = [&step.this, &step.that].map(|side| held_at_head(reporting, side));
         let reduced = match &step.reduced {
-            Some(reduced) => reduced
-                .each_ref()
-                .map(|side| held_contracted(reporting, side)),
+            Some(reduced) => reduced.each_ref().map(|side| held_at_head(reporting, side)),
             None => posed.clone(),
         };
         if opens_a_body(&posed, &above) {
@@ -806,6 +805,15 @@ pub fn resolved_for_display(reporting: &mut Reporting, term: &Term) -> Term {
 fn held_contracted(reporting: &mut Reporting, term: &Term) -> Term {
     let held = held(reporting, term);
     match contracted_redexes(reporting, &held) {
+        Ok(contracted) => contracted,
+        Err(_refused) => held,
+    }
+}
+
+/// [`held_contracted`], a redex it leaves standing at the head of `term` contracted as well ([`contracted_at_head`]). What a side of a comparison is, a call, a value or another former, and which definition it calls, are what its head comes to.
+fn held_at_head(reporting: &mut Reporting, term: &Term) -> Term {
+    let held = held(reporting, term);
+    match contracted_at_head(reporting, &held) {
         Ok(contracted) => contracted,
         Err(_refused) => held,
     }

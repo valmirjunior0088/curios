@@ -218,6 +218,61 @@ fn a_motive_at_a_case_is_shown_as_the_call_at_that_case() {
     );
 }
 
+/// A redex is shown as it is held where contracting it would put an argument that holds a `match` in two places, so a nest of them says each level once, whether or not the call around each takes a hidden argument. Beneath it, one whose argument holds none is contracted, and one that uses its argument once is contracted at every level.
+#[test]
+fn a_redex_that_would_copy_a_match_is_shown_as_it_is_held() {
+    let spaceless = |text: &str| text.split_whitespace().collect::<String>();
+    for call in ["same", "w"] {
+        let shown = |other: &str| {
+            let chosen = |held: String| {
+                format!("{call}(((t: Nat) => match b | true => t | false => {other} end)({held}))")
+            };
+            spaceless(&on_one_line(&refused(&fill!(
+                r#"
+                use /std/{Nat, Bool, Eq, Io}
+
+                pub let same(@A: Type, a: A) -> A => a;
+                pub let w(a: Nat) -> Nat => a;
+                pub let p(b: Bool, n: Nat) -> Eq()(${nested}, 0) => Eq/refl();
+
+                Io/pure(())
+            "#,
+                nested = chosen(chosen(format!("{call}(n)"))),
+            ))))
+        };
+
+        let twice = shown("t");
+        let first = format!("{call}(match b | true => {call}(n) | false => {call}(n) end)");
+        let stands = format!("{call}(((t: Nat) => match b | true => t | false => t end)({first}))");
+        assert!(twice.contains(&spaceless(&stands)), "{twice}");
+
+        let once = shown("0");
+        let first = format!("{call}(match b | true => {call}(n) | false => 0 end)");
+        let second = format!("{call}(match b | true => {first} | false => 0 end)");
+        assert!(once.contains(&spaceless(&second)), "{once}");
+    }
+}
+
+/// A side of a comparison is read by what its head comes to, a redex the report leaves standing there included: the definition the redex's body calls is unfolded on the way to the pair, and is named.
+#[test]
+fn a_side_is_read_through_a_redex_that_stands() {
+    let report = on_one_line(&refused(
+        r#"
+        use /std/{Nat, Bool, Eq, Io}
+
+        pub let f(_: Nat, _: Nat) -> Nat => 7;
+        pub let p(b: Bool, n: Nat) -> Eq()(((t: Nat) => f(t, t))(match b | true => n | false => 0 end), 0) =>
+            Eq/refl();
+
+        Io/pure(())
+    "#,
+    ));
+    assert!(
+        report.contains("`7` and `0` differ, with `f` unfolded"),
+        "unexpected report: {report}"
+    );
+}
+
 /// A type elaboration computed is shown as held where its reader can write it, each text the computation built a character at a time shown as the literal it is: a format's type, once an argument has been given, in a goal's scope. Given none, the type reads as it was written.
 #[test]
 fn a_text_the_compiler_built_is_shown_as_its_literal() {
