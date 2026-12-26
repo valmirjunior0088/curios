@@ -6,7 +6,6 @@ use {
     curios_analysis::Erased,
     curios_common::{fill, test_support::*},
     curios_core::Global,
-    curios_surface::FormScope,
 };
 
 /// The derivation a `Prop` carrying a type made possible, as a whole module: `Box : Prop 1 | mk(a : Type 0)`, `unbox` taking a `Box` apart into its type, and `forged : False` cast along the equality of any two types `unbox` carries `mk(A) = mk(B)` to.
@@ -65,37 +64,28 @@ fn a_derivation_through_a_type_carrying_proposition_is_refused() {
     );
 }
 
-/// `Held : Prop | qed(u : Io({}))`, the host row `exit` that does not return, and `bad : Held = qed(${carried})`.
+/// `Held : Prop | qed(u : Io({}))`, `exit`, a `foreign` that does not return, and `bad : Held = qed(${carried})`.
 const A_PROOF_CARRYING: &str = r#"
 induct /Held: pub Prop
 | qed(u: #IoType({}))
 end
 
-foreign /exit(Byte) -> Never;
+foreign /exit(@A: Type, #ByteType) -> A;
 
 let /bad: #{node = InductType} /Held() =
     #{node = Variant} /Held/qed(${carried});
 "#;
 
-/// What the walk says of [`A_PROOF_CARRYING`] at `carried`, read where a row's form is made: against the registry these suites judge under, with no unit in scope.
+/// What the walk says of [`A_PROOF_CARRYING`] at `carried`.
 fn carried_refusals(carried: &str) -> Vec<Refusal> {
-    let scope = FormScope::over(SYNTAX, []);
-    let put = Put {
-        scope: Some(&scope),
-        ..put()
-    };
-    let (definitions, entry) = put
-        .read(&fill!(A_PROOF_CARRYING, carried))
-        .unwrap_or_else(|unread| panic!("{unread:?}"));
-
-    put.module(&definitions, entry.as_ref()).into_refusals()
+    text_refusals(&fill!(A_PROOF_CARRYING, carried))
 }
 
 /// A proof may hold a description of any effect: a call of a row that does not return, at the `Io({})` that `qed` holds, is a value nothing performs where the proof stands and nothing eliminates.
 #[test]
 fn an_exit_inside_a_proof_is_accepted() {
     assert_eq!(
-        carried_refusals("#{node = Foreign} /exit(@{}, #Byte(0))"),
+        carried_refusals("/exit(@{}, #Byte(0))"),
         Vec::new(),
         "a proof holding a description of an exit was refused",
     );

@@ -8,18 +8,16 @@
 
 use {
     super::{
-        Abroad, Applications, Atom, Bound, Build, ConceptDecl, Cursor, Enter, Entry, Free, Func,
-        FuncType, Global, GroupAt, InductDecl, InductParam, Items, LetAt, Level, Lexicon, Marks,
-        MemberDefinition, Members, Mentions, Place, Places, Polarity, Quality, ReadEntry,
-        ReadTable, ReadersOf, RecGroup, RecMember, Recursion, Shaped, Sharing, Storable,
-        StructDecl, StructType, Subterm, Symbols, Task, TaskRecord, Telescope, Term, Traverse,
-        UniverseContext, UniverseError, UniverseParam, Universes, Variance, Visitor, WitnessId,
-        foreign_produced, wire_term,
+        Abroad, Applications, Atom, Bound, Build, ConceptDecl, Cursor, Enter, Entry, ForeignAt,
+        Free, Func, FuncType, Global, GroupAt, InductDecl, InductParam, Intrinsic, Items, LetAt,
+        Level, Lexicon, Marks, MemberDefinition, Members, Mentions, Place, Places, Polarity,
+        Quality, ReadEntry, ReadTable, ReadersOf, RecGroup, RecMember, Recursion, Shaped, Sharing,
+        Storable, StructDecl, StructType, Subterm, Symbols, Task, TaskRecord, Telescope, Term,
+        Traverse, UniverseContext, UniverseError, Universes, Variance, Visitor, WitnessId,
     },
-    curios_abi::ForeignFunction,
     curios_common::{
         Blob, Class, Digest, Facet, InKeyOrder, Mount, Plicity, Qualifier, Recorded, Records,
-        Sorted, SyntaxRegistry,
+        Sorted,
     },
     curios_tracing::profile,
     std::{
@@ -27,7 +25,6 @@ use {
         collections::{BTreeMap, BTreeSet, HashMap, HashSet},
         fmt, iter,
         rc::Rc,
-        sync::Arc,
     },
 };
 
@@ -561,7 +558,7 @@ impl DefinitionKind {
     }
 }
 
-/// What a name is declared as: a [`DefinitionKind`], a former or a constructor as its item makes it ([`MadeKind`]), or a concept's method, which is a name its concept declares and no definition; read and compared with no declaration in hand. A written definition is told a type, a function and a value apart by the type it states ([`Declared::defined`]), so what a name is painted as is read here with nothing read either.
+/// What a name is declared as: a [`DefinitionKind`], a former or a constructor as its item makes it ([`MadeKind`]), a [`Foreign`], or a concept's method, which is a name its concept declares and no definition; read and compared with no declaration in hand. A written definition is told a type, a function and a value apart by the type it states ([`Declared::defined`]), so what a name is painted as is read here with nothing read either.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[curios_archive::archived]
 pub enum Declared {
@@ -578,6 +575,8 @@ pub enum Declared {
     Method,
     Witness,
     Test,
+    /// A [`Foreign`]: a function's type and nothing it unfolds to.
+    Foreign,
 }
 
 impl Term {
@@ -606,7 +605,7 @@ impl Declared {
         matches!(self, Declared::Function | Declared::Value | Declared::Type)
     }
 
-    /// Whether a reader is told the name's totality: a written function or value, whose recursion its author wrote and may have left partial. A written type is told none, since its body is a type position and one not known to terminate is refused where it is written, so an accepted type is total and the word says nothing; and so is every name an item makes.
+    /// Whether a reader is told the name's totality: a written function or value, whose recursion its author wrote and may have left partial. A written type is told none, since its body is a type position and one not known to terminate is refused where it is written, so an accepted type is total and the word says nothing; and so is every name an item makes, and every `foreign`, a call of which is a description whatever its host does.
     pub fn states_totality(self) -> bool {
         matches!(self, Declared::Function | Declared::Value)
     }
@@ -615,7 +614,7 @@ impl Declared {
     pub fn class(self) -> Option<Class> {
         Some(match self {
             Declared::Type | Declared::Inductive | Declared::Struct => Class::Type,
-            Declared::Function | Declared::Test => Class::Function,
+            Declared::Function | Declared::Foreign | Declared::Test => Class::Function,
             Declared::Value => Class::Value,
             Declared::Concept => Class::Concept,
             Declared::Constructor => Class::Constructor,
@@ -1174,51 +1173,6 @@ impl Definition {
             false => (Some(&self.body), self.value_sort.as_ref()),
         }
     }
-
-    /// The definition a `foreign` row declares under `name`, made from the row: a function of its wire parameters, each explicit and hintless, ahead of which a row that does not return takes the type it yields, hidden, at a level of the definition's own; answering the row's call over them, at the type the row produces ([`foreign_produced`]).
-    ///
-    /// **The one spelling of a foreign row's definition.** The lowering writes a `foreign` declaration's definition so, and a reader of Curios/Core makes it so from the row a `foreign` form states.
-    pub fn foreign(name: Global, function: Arc<ForeignFunction>, syntax: &SyntaxRegistry) -> Self {
-        let yields = function.diverges();
-        let universe_context = UniverseContext {
-            parameter_count: usize::from(yields),
-            ..UniverseContext::empty()
-        };
-        let mut minted = 0u64;
-        let mut fresh = |hint: Option<&str>| {
-            minted += 1;
-            Free::local(minted - 1, hint)
-        };
-        let yielded = yields.then(|| {
-            (
-                Plicity::Implicit,
-                fresh(None),
-                Term::type_at(Level::param(UniverseParam(0))),
-            )
-        });
-        let telescope =
-            yielded
-                .into_iter()
-                .chain(function.signature().params.iter().map(|wire_type| {
-                    (Plicity::Explicit, fresh(None), wire_term(wire_type, syntax))
-                }))
-                .collect::<Vec<_>>();
-        let operands = telescope
-            .iter()
-            .map(|(_, binder, _)| Term::free_var(binder))
-            .collect::<Vec<_>>();
-        let produced = foreign_produced(&function, &operands, syntax, |label| fresh(Some(label)));
-
-        Self {
-            name,
-            kind: DefinitionKind::Authored,
-            universe_context,
-            proof: false,
-            value_sort: None,
-            type_: Term::func_type_marked(telescope.clone(), produced),
-            body: Term::func_marked(telescope, Term::foreign(function, name, operands)),
-        }
-    }
 }
 
 impl<T: Shaped> Definition<T> {
@@ -1251,13 +1205,95 @@ impl<T: Shaped> Definition<T> {
     }
 }
 
-/// A top-level item: a single `let` definition, a recursion, definitions that need one another (which may reference each other by `name`), or a nominal declaration held as its entries. A definition is held by a box: it carries what its declaration publishes beside its terms, and a group carries its members' behind the group it shares, so held inline it would size every item of a module by the widest.
+/// A `foreign` declaration: a name with a type and nothing it unfolds to, answered by whatever the program is linked with.
+///
+/// **What it states is what a call takes and what a call answers, and never a type.** Its type is the function from the one to an `Io` of the other, put on here ([`Foreign::type_`]), so a name without a body that answers anything but a description has no spelling, in a term, in a text or in an archive. That is what keeps a name nothing defines from proving anything: `Io` has no eliminator, so an inhabitant of `Io(False)` is a description that proves nothing (`documentation/design/theory/effects-are-descriptions-and-the-carrier-has-no-eliminator.md`).
+///
+/// **It says nothing of a host.** What crosses to one is worked out from the two halves where the call is built, `curios-surface`'s `wire`, so no judgment reads a host's words and none can disagree with what is called.
+#[derive(Debug, Clone, PartialEq)]
+#[curios_archive::archived]
+pub struct Foreign<T: Shaped = Term> {
+    pub name: Global,
+    pub universe_context: UniverseContext,
+    /// The operands a call takes, each at its type under its mark, ending in the type of what the call answers.
+    pub signature: Telescope<T, T>,
+}
+
+/// The type a call is made at that takes the operands of `signature` and answers what it ends in: the function from the one to an `Io` of the other, whether or not a declaration states the two.
+pub fn foreign_type<T: Build>(signature: &Telescope<T, T>) -> T {
+    T::from(Subterm::FuncType(FuncType {
+        telescope: signature
+            .map_terminal(|answer| T::from(Subterm::Intrinsic(Intrinsic::IoType(answer.clone())))),
+    }))
+}
+
+impl<T: Build> Foreign<T> {
+    /// The declaration's type: a function of its operands, none included, answering an `Io` of what a call answers.
+    ///
+    /// **That a declaration proves nothing rests on this.** A name with nothing to unfold to is believed at its type, so one at `False` would be a proof of it. Every reader takes the type from here, each checker's among them, and `Io` has no eliminator, so what a declaration answers is never had, whatever it says it is.
+    pub fn type_(&self) -> T {
+        foreign_type(&self.signature)
+    }
+
+    /// The declaration `name` whose type is `type_`: [`Foreign::type_`] read back off what a walk over it rebuilt, an elaborator's or one that states what its binders bind.
+    ///
+    /// # Panics
+    ///
+    /// Where `type_` is no function answering an `Io`: a walk rebuilds what a type holds, and never what it is.
+    pub fn of_type(name: Global, universe_context: UniverseContext, type_: &T) -> Self {
+        let Some(Subterm::FuncType(FuncType { telescope })) = type_.shape() else {
+            panic!("a `foreign`'s type is a function's")
+        };
+
+        Self {
+            name,
+            universe_context,
+            signature: telescope.map_terminal(|answered| match answered.shape() {
+                Some(Subterm::Intrinsic(Intrinsic::IoType(answer))) => answer.clone(),
+                _ => panic!("a call of a `foreign` answers a description"),
+            }),
+        }
+    }
+
+    /// The declaration with every term it holds rebuilt by `visit`.
+    pub fn traverse<V: Visitor<T>>(&self, visit: &mut V) -> Self {
+        Self {
+            name: self.name,
+            universe_context: self.universe_context.clone(),
+            signature: self.signature.traverse(visit),
+        }
+    }
+}
+
+impl<T: Shaped> Foreign<T> {
+    /// Every declaration this one references.
+    pub fn mentions(&self) -> BTreeSet<Global> {
+        Bound::<T>::mentions(&self.signature)
+            .declarations()
+            .copied()
+            .collect()
+    }
+
+    /// The top-level names this declaration reaches: through its operands' types, and what a call answers.
+    pub fn reaches(&self) -> BTreeSet<Global> {
+        let (operands, answer) = entries(&self.signature);
+
+        operands
+            .into_iter()
+            .chain([answer])
+            .flat_map(Shaped::reaches)
+            .collect()
+    }
+}
+
+/// A top-level item: a single `let` definition, a recursion, definitions that need one another (which may reference each other by `name`), a nominal declaration held as its entries, or a `foreign`. A definition is held by a box: it carries what its declaration publishes beside its terms, and a group carries its members' behind the group it shares, so held inline it would size every item of a module by the widest.
 #[derive(Debug, Clone, PartialEq)]
 #[curios_archive::archived]
 pub enum Item<T: Shaped = Term> {
     Let(Box<Definition<T>>),
     Rec(RecItem<T>),
     Nominal(Nominals<T>),
+    Foreign(Box<Foreign<T>>),
 }
 
 /// A nominal declaration as an item holds it: each name it declares a former under, with that name's entry, in declaration order — one for a lone declaration, several for a group, of one kind. It holds nothing else: its formers and their constructors are made of the entries where they are read ([`Made`]), and its scheme is the one its entries share, as a group's members share theirs. Why is the crate `README.md`'s "A nominal declaration is held as its entries".
@@ -1342,7 +1378,7 @@ impl<T: Shaped> Item<T> {
     pub fn definition_at(&self, _: LetAt) -> &Definition<T> {
         match self {
             Item::Let(definition) => definition,
-            Item::Rec(_) | Item::Nominal(_) => {
+            Item::Rec(_) | Item::Nominal(_) | Item::Foreign(_) => {
                 panic!("a definition's place is read at another item")
             }
         }
@@ -1352,11 +1388,27 @@ impl<T: Shaped> Item<T> {
     pub fn group_at(&self, _: GroupAt) -> &RecItem<T> {
         match self {
             Item::Rec(rec) => rec,
-            Item::Let(_) | Item::Nominal(_) => panic!("a group's place is read at another item"),
+            Item::Let(_) | Item::Nominal(_) | Item::Foreign(_) => {
+                panic!("a group's place is read at another item")
+            }
         }
     }
 
-    /// Where a module holding this item alone holds `name`: among its definitions, or as a name its entries make. What is asked of an item in hand, before any module places it.
+    /// The `foreign` this item is, read at the place that states it is one, as [`Item::definition_at`] reads a definition.
+    pub fn foreign_at(&self, _: ForeignAt) -> &Foreign<T> {
+        self.foreign()
+            .expect("a `foreign`'s place is read at another item")
+    }
+
+    /// The `foreign` this item is, where it is one.
+    pub fn foreign(&self) -> Option<&Foreign<T>> {
+        match self {
+            Item::Foreign(foreign) => Some(foreign),
+            Item::Let(_) | Item::Rec(_) | Item::Nominal(_) => None,
+        }
+    }
+
+    /// Where a module holding this item alone holds `name`: among its definitions, as the `foreign` it is, or as a name its entries make. What is asked of an item in hand, before any module places it.
     pub fn placed_alone(&self, name: &Global) -> Option<Place> {
         let own = match self {
             Item::Let(definition) => (definition.name == *name).then(Place::alone),
@@ -1366,6 +1418,7 @@ impl<T: Shaped> Item<T> {
                 .position(|definition| definition.name == *name)
                 .and_then(|member| u32::try_from(member).ok())
                 .map(Place::member_alone),
+            Item::Foreign(foreign) => (foreign.name == *name).then(Place::foreign_alone),
             Item::Nominal(_) => None,
         };
 
@@ -1389,6 +1442,7 @@ impl<T: Shaped> Item<T> {
         };
         match self {
             Item::Let(definition) => described(&definition.name),
+            Item::Foreign(foreign) => described(&foreign.name),
             Item::Rec(rec) => rec
                 .exports()
                 .iter()
@@ -1414,7 +1468,7 @@ impl<T: Shaped> Item<T> {
             .unwrap_or_default()
     }
 
-    /// The names this top-level item declares, in declaration order: each of its definitions' or each name its declaration declares a former under, then each constructor of each family it declares, which the family's entry names ([`Item::constructors`]).
+    /// The names this top-level item declares, in declaration order: each of its definitions', each name its declaration declares a former under or a `foreign`'s own, then each constructor of each family it declares, which the family's entry names ([`Item::constructors`]).
     pub fn declared_names(&self) -> Vec<Global> {
         let own = match self {
             Item::Let(definition) => vec![definition.name],
@@ -1424,12 +1478,13 @@ impl<T: Shaped> Item<T> {
                 .map(|definition| definition.name)
                 .collect(),
             Item::Nominal(nominals) => nominals.entries().iter().map(|(name, _)| *name).collect(),
+            Item::Foreign(foreign) => vec![foreign.name],
         };
 
         own.into_iter().chain(self.constructor_names()).collect()
     }
 
-    /// Each name this item declares with what it declares it as, in the order of [`Item::declared_names`]: each definition it holds as it is written, or each former as its entry's kind, then each constructor of a family it declares.
+    /// Each name this item declares with what it declares it as, in the order of [`Item::declared_names`]: each definition it holds as it is written, each former as its entry's kind or a `foreign` as one, then each constructor of a family it declares.
     pub fn declared(&self) -> Vec<(Global, Declared)> {
         let own: Vec<_> = match self {
             Item::Nominal(nominals) => nominals
@@ -1437,6 +1492,7 @@ impl<T: Shaped> Item<T> {
                 .iter()
                 .map(|(name, entry)| (*name, entry.declared()))
                 .collect(),
+            Item::Foreign(foreign) => vec![(foreign.name, Declared::Foreign)],
             Item::Let(definition) => {
                 vec![(definition.name, definition.kind.declared(&definition.type_))]
             }
@@ -1533,7 +1589,7 @@ impl<T: Build> Item<T> {
         Some(Made::constructor(owner, declaration, &tag, case))
     }
 
-    /// The entries this item holds, each under the name that declares it, in declaration order: none for an item of definitions.
+    /// The entries this item holds, each under the name that declares it, in declaration order: none for an item of definitions or a `foreign`.
     pub fn nominals(&self) -> Vec<(&Global, &Nominal<T>)> {
         match self {
             Item::Nominal(nominals) => nominals
@@ -1541,7 +1597,7 @@ impl<T: Build> Item<T> {
                 .iter()
                 .map(|(name, entry)| (name, &**entry))
                 .collect(),
-            Item::Let(_) | Item::Rec(_) => Vec::new(),
+            Item::Let(_) | Item::Rec(_) | Item::Foreign(_) => Vec::new(),
         }
     }
 
@@ -1552,7 +1608,7 @@ impl<T: Build> Item<T> {
             .find_map(|(held, nominal)| (held == name).then_some(nominal))
     }
 
-    /// The definitions this top-level item holds, in the same order as [`Item::declared_names`] — one for a `let`, one per member for a recursion, and none for a nominal declaration, whose names are made ([`Item::made`]).
+    /// The definitions this top-level item holds, in the same order as [`Item::declared_names`] — one for a `let`, one per member for a recursion, and none for a nominal declaration, whose names are made ([`Item::made`]), or a `foreign`, which defines nothing.
     ///
     /// Written out at each caller, the fan-out would be one more place a new `Item` variant could be missed. It belongs here beside `declared_names` for the same reason that one does: what an item declares is the item's own question.
     ///
@@ -1561,11 +1617,11 @@ impl<T: Build> Item<T> {
         match self {
             Item::Let(definition) => vec![Definition::clone(definition)],
             Item::Rec(rec) => rec.definitions(),
-            Item::Nominal(_) => Vec::new(),
+            Item::Nominal(_) | Item::Foreign(_) => Vec::new(),
         }
     }
 
-    /// Each name this item states terms for, in the order of [`Item::declared_names`], with the scheme it is generalized under and those terms: a definition's type and body, and none of a nominal declaration, which states an entry and nothing of its formers and constructors ([`Item::nominals`]).
+    /// Each name this item states terms for, in the order of [`Item::declared_names`], with the scheme it is generalized under and those terms: a definition's type and body, a `foreign`'s type, and none of a nominal declaration, which states an entry and nothing of its formers and constructors ([`Item::nominals`]).
     ///
     /// **What every check of the levels a declaration mentions is asked over.** A kind of item says here what it states, so a check asks each of them, and one that is new is told by the compiler to answer rather than passed over by a check written for the others.
     pub fn schemes(&self) -> Vec<(Global, UniverseContext, Vec<T>)> {
@@ -1578,6 +1634,11 @@ impl<T: Build> Item<T> {
                     (definition.name, definition.universe_context, stated)
                 })
                 .collect(),
+            Item::Foreign(foreign) => vec![(
+                foreign.name,
+                foreign.universe_context.clone(),
+                vec![foreign.type_()],
+            )],
             Item::Nominal(_) => Vec::new(),
         }
     }
@@ -1589,7 +1650,7 @@ impl<T: Build> Item<T> {
         });
     }
 
-    /// This item with every term it holds rebuilt by one `visit`, so what the visit keeps of a node spans the item: a definition's sort, type and body, a group's members under its binders, and each entry a nominal declaration carries.
+    /// This item with every term it holds rebuilt by one `visit`, so what the visit keeps of a node spans the item: a definition's sort, type and body, a group's members under its binders, each entry a nominal declaration carries, and a `foreign`'s operands and answer.
     pub fn traverse<V: Visitor<T>>(&self, visit: &mut V) -> Item<T> {
         match self {
             Item::Let(definition) => Item::Let(Box::new(Definition {
@@ -1619,6 +1680,7 @@ impl<T: Build> Item<T> {
                 universe_context: rec.universe_context.clone(),
             }),
             Item::Nominal(nominals) => Item::Nominal(nominals.traverse(visit)),
+            Item::Foreign(foreign) => Item::Foreign(Box::new(foreign.traverse(visit))),
         }
     }
 }
@@ -1674,7 +1736,7 @@ impl<T: Build> Definitions<T> {
         let place = places.place(name)?;
         match place {
             Place::Made { .. } => self.items[place.item()].nominal(name),
-            Place::Let(_) | Place::Member { .. } => None,
+            Place::Let(_) | Place::Member { .. } | Place::Foreign(_) => None,
         }
     }
 
@@ -1921,6 +1983,7 @@ impl<T: Shaped> Item<T> {
     pub fn reaches(&self) -> BTreeSet<Global> {
         match self {
             Item::Let(definition) => definition.reaches(),
+            Item::Foreign(foreign) => foreign.reaches(),
             Item::Rec(rec) => {
                 let mut names = BTreeSet::new();
                 for member in rec.group.iter() {
@@ -2108,7 +2171,7 @@ impl<T: Shaped, B: Bound<T>> Carried<T> for B {
     }
 }
 
-/// Every position of `item` that can hold a bound value, offered to `visit` with the top-level name owning it: each definition's type, body and the sort it states its value at, a recursive group's opened against its members' names, then what the entry of each former it declares carries.
+/// Every position of `item` that can hold a bound value, offered to `visit` with the top-level name owning it: each definition's type, body and the sort it states its value at, a recursive group's opened against its members' names, a `foreign`'s operands and answer, then what the entry of each former it declares carries.
 ///
 /// One list, read by every walk that asks what a module or one item of it carries — the certifier's free-local refusal below it, the storage refusal beside that, and the read of an item's terms as they were written ([`Item::each_term`]). A second copy is how a position quietly stops being covered, which is the failure the enumeration exists to prevent, so a new question about an item's contents is a new `visit` and never a new walk.
 fn item_positions<T: Build>(
@@ -2121,6 +2184,10 @@ fn item_positions<T: Build>(
         if let Some(sort) = &definition.value_sort {
             visit(Some(&definition.name), sort);
         }
+    }
+
+    if let Item::Foreign(foreign) = item {
+        visit(Some(&foreign.name), &foreign.signature);
     }
 
     for (name, nominal) in item.nominals() {

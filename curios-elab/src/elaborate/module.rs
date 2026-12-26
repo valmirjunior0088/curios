@@ -23,8 +23,8 @@ use {
         Published, Readers, RecordKeyword, Settling, Traces, Vectors, Zonked, body_is_unfolded_to,
         body_levels, check, check_concept_registry, check_is_sort, check_proof_totality,
         check_type_totality, classify_totality, compared_levels, decide_polarities,
-        definition_variances, field_variances, finalize_definition, goals_met, goals_written,
-        group_levels, hold_prop, hold_variances, member_variances, parameter_field,
+        definition_variances, field_variances, finalize_definition, finalize_signature, goals_met,
+        goals_written, group_levels, hold_prop, hold_variances, member_variances, parameter_field,
         premise_answering, record_definition_totalities, record_superclasses, record_variances,
         reduce_with, register_witness, report_goals, result_sort_only_metas, sort_family_levels,
         state_proof_binders, stuck_on_goal, superclass_targets, test_program_tail,
@@ -35,11 +35,11 @@ use {
     curios_common::{Candidates, Mount, Plicity, Qualifier, grown, recurse},
     curios_core::{
         Advance, Apply, Argument, Bound, Build, Constructors, Declarations, Definition,
-        DefinitionKind, Definitions, Entry, Entrypoint, Free, Func, FuncType, Global, InductDecl,
-        InductParam, Item, Items, Level, Made, MetavarId, MetavarOrigin, Names, Nominal, Nominals,
-        Order, Places, Probe, Quality, RecItem, Revised, Sort, StructDecl, Subterm, Telescope,
-        Term, Totality, UniverseConstraintOrigin, UniverseContext, Universes, Visit,
-        stamp_declaration_instance,
+        DefinitionKind, Definitions, Entry, Entrypoint, Foreign, Free, Func, FuncType, Global,
+        InductDecl, InductParam, Item, Items, Level, Made, MetavarId, MetavarOrigin, Names,
+        Nominal, Nominals, Order, Places, Probe, Quality, RecItem, Revised, Sort, StructDecl,
+        Subterm, Telescope, Term, Totality, UniverseConstraintOrigin, UniverseContext, Universes,
+        Visit, stamp_declaration_instance,
     },
     curios_surface::{Lowered, Minted, Node, Transient},
     curios_tracing::{profile, sample},
@@ -670,6 +670,28 @@ fn elaborate_module_let(
         context.record_definition_applications(&name, applications);
     }
     Ok(Reached::Closed(item, vec![(name, vectors)]))
+}
+
+/// Elaborate a `foreign` declaration: its type, which is all it states, elaborated as any definition's is, and its name brought into scope at it, bound to nothing.
+///
+/// Its type holds what the lowering made of the words it is written in and no term of its author's, so it writes no goal and names nothing of the unit's.
+fn elaborate_module_foreign(
+    context: &mut Context,
+    foreign: &Foreign<Lowered>,
+) -> Result<Reached, Error> {
+    let name = foreign.name;
+    let outer_site = context.set_checked_site(name);
+    let type_ = check_is_sort(context, &foreign.type_())?.0;
+    context.drain_parked()?;
+    let (universe_context, type_) = finalize_signature(context, &name, type_)?;
+    context.declare(&name, &type_);
+    context.set_universe_context(&name, universe_context.clone());
+    context.record_definition_totality(&name, Totality::Total);
+    context.restore_checked_site(outer_site);
+
+    let item = Item::Foreign(Box::new(Foreign::of_type(name, universe_context, &type_)));
+
+    Ok(Reached::Closed(item, Vec::new()))
 }
 
 /// The entry `name` declares as the registry holds it, from where its item closed over its members: a family's, a record's, or a concept's with its record. `None` for a name that declares none.
@@ -1599,6 +1621,7 @@ fn elaborate_module_item(context: &mut Context, item: &Item<Lowered>) -> Result<
         Item::Nominal(nominals) => elaborate_module_nominal(context, nominals),
         Item::Let(definition) => elaborate_module_let(context, definition),
         Item::Rec(rec) => elaborate_module_rec(context, rec),
+        Item::Foreign(foreign) => elaborate_module_foreign(context, foreign),
     }
     // Attribute *every* failure to the item that caused it, not only universe invariants. A whole-module diagnostic with no declaration name — an exhausted budget or an effect reduced at the type level — costs a full prelude rebuild to localize, which is the expensive way to learn one string.
     .map_err(|error| error.in_declaration(declared.iter().copied()))?;

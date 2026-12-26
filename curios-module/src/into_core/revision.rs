@@ -9,8 +9,7 @@ mod tests;
 
 use {
     super::{HeldRecord, Key, LoweredDeclaration, PreparedText, Records},
-    curios_abi::ForeignStore,
-    curios_common::{Ordered, Persistent, Qualifier, Sorted},
+    curios_common::{Persistent, Qualifier, Sorted},
     curios_surface::Lowered,
     std::{
         collections::{BTreeMap, BTreeSet, HashMap, HashSet},
@@ -214,11 +213,10 @@ pub fn texts_of(records: &Records) -> Persistent<Key, i64> {
     texts
 }
 
-/// Each module body's declarations, by the place of each one's first item, with how many of them no later lowering may keep: what a lowering over the unit finds a body's declarations by, and whether it may pass the body unwalked. And the declarations that registered a `foreign` row, by the same place: what the unit's rows are found by in the order its declarations stand.
+/// Each module body's declarations, by the place of each one's first item, with how many of them no later lowering may keep: what a lowering over the unit finds a body's declarations by, and whether it may pass the body unwalked.
 #[derive(Clone, Default)]
 pub struct Bodies {
     by: Sorted<Qualifier, Rc<Body>>,
-    foreign: Ordered<()>,
 }
 
 /// The modules of a table read in the modules' order — `last` its greatest, `before` the greatest below one — that lie in no module of `files`, those being the modules a file backs, in their order: a program's own, a module supplied as a tree, and the ones each writes inline. Read without visiting a module a file holds.
@@ -271,9 +269,6 @@ impl Bodies {
             let body = gathered.entry(record.body()).or_default();
             body.firsts.insert(first);
             body.unkeyable += usize::from(!record.keyable());
-            if record.foreign() {
-                bodies.foreign.insert(first, ());
-            }
         }
         for (module, body) in gathered {
             bodies.by.insert(module, Rc::new(body));
@@ -316,30 +311,6 @@ impl Bodies {
         last
     }
 
-    /// The `foreign` rows of the declarations this index holds, in the order they stand, `items` being the unit's: each one lowered now from `made`, every other from `kept`, a row being registered under the name its declaration binds.
-    pub(super) fn foreign_rows(
-        &self,
-        items: &curios_core::Items<Lowered>,
-        made: &ForeignStore,
-        kept: &ForeignStore,
-    ) -> ForeignStore {
-        let mut rows = ForeignStore::new();
-        for (first, ()) in self.foreign.iter() {
-            let named = usize::try_from(first).ok().and_then(|at| {
-                items
-                    .names(at)
-                    .first()
-                    .and_then(|name| name.qualifier().map(|path| path.join()))
-            });
-            let row = named.and_then(|name| made.get(&name).or_else(|| kept.get(&name)));
-            if let Some(row) = row {
-                rows.register((**row).clone());
-            }
-        }
-
-        rows
-    }
-
     /// `record`, whose first item stands at `first`, among its body's declarations.
     fn add(&mut self, first: i64, record: &LoweredDeclaration) {
         let mut body = self
@@ -349,9 +320,6 @@ impl Bodies {
             .unwrap_or_default();
         body.firsts.insert(first);
         body.unkeyable += usize::from(!record.keyable());
-        if record.foreign() {
-            self.foreign.insert(first, ());
-        }
         self.by.insert(record.body(), Rc::new(body));
     }
 
@@ -363,7 +331,6 @@ impl Bodies {
         let mut body = (**held).clone();
         body.firsts.remove(&first);
         body.unkeyable -= usize::from(!record.keyable());
-        self.foreign.remove(first);
         match body.firsts.is_empty() {
             true => {
                 self.by.remove(&record.body());

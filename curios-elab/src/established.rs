@@ -16,7 +16,7 @@ use {
     curios_common::{Mount, OnceMap, Qualifier},
     curios_core::{
         ConceptDecl, Definitions, Global, InductDecl, Item, Made, MemberDefinition, Nominal, Place,
-        Places, Sharing, StructDecl, Totality, WitnessKey,
+        Places, Sharing, StructDecl, Term, Totality, WitnessKey,
     },
     curios_surface::{Islands, island_as_named},
     std::{
@@ -49,6 +49,8 @@ struct Consed {
     items: OnceMap<usize, Item>,
     /// The formers and constructors read, each as its item's entry makes it.
     made: OnceMap<Global, Made>,
+    /// The type of each `foreign` read, as its two halves make it.
+    stated: OnceMap<Global, Term>,
     /// The members of groups read, each by its type and its body.
     members: OnceMap<Global, MemberDefinition>,
 }
@@ -142,7 +144,7 @@ impl<'a> Standing<'a> {
 
         match self.places().place(name)? {
             place @ Place::Made { .. } => self.item(place.item(), table).nominal(name),
-            Place::Let(_) | Place::Member { .. } => None,
+            Place::Let(_) | Place::Member { .. } | Place::Foreign(_) => None,
         }
     }
 
@@ -154,7 +156,7 @@ impl<'a> Standing<'a> {
         let place = self.places().place(name)?;
         let item = self.item(place.item(), table);
         let classified = self.classifications.classified(name);
-        // Of a definition alone: a former and a constructor are total by construction, below.
+        // Of a definition alone: a former, a constructor and a `foreign` are total by construction, below.
         let totality = || {
             classified
                 .and_then(|classified| classified.totality)
@@ -212,6 +214,28 @@ impl<'a> Standing<'a> {
                     totality,
                     applications,
                     cause,
+                    variances,
+                    field_variances,
+                    parameter_field,
+                    value_sort: None,
+                })
+            }
+            // A `foreign`, at the type its two halves make and unfolding to nothing: total, a call of it being a description.
+            Place::Foreign(at) => {
+                let foreign = item.foreign_at(at);
+                let type_ = self
+                    .consed
+                    .stated
+                    .get_or_insert_with(*name, || table.share(&foreign.type_()));
+
+                Some(Defined {
+                    type_,
+                    body: None,
+                    recursion: None,
+                    universe_context: &foreign.universe_context,
+                    totality: Totality::Total,
+                    applications: None,
+                    cause: None,
                     variances,
                     field_variances,
                     parameter_field,

@@ -6,11 +6,11 @@ use {
         CoreFile, CoreText, Faithful, FormScope, Refusal, Spellable, Spelling, parse_whole_term,
         to_core,
     },
-    curios_common::{Qualifier, Source},
+    curios_common::{Plicity, Qualifier, Source},
     curios_core::{
-        Build, CalleeId, Cases, Definition, DefinitionKind, Definitions, Field, Free, Global,
-        HeadKey, Intrinsic, Item, Level, Match, MetavarId, MetavarOrigin, Nat, Nominal, Nominals,
-        Proj, Quality, QualityParam, RecItem, Sort, StructDecl, Subterm, Telescope, Term,
+        Build, CalleeId, Cases, Definition, DefinitionKind, Definitions, Field, Foreign, Free,
+        Global, HeadKey, Intrinsic, Item, Level, Match, MetavarId, MetavarOrigin, Nat, Nominal,
+        Nominals, Proj, Quality, QualityParam, RecItem, Sort, StructDecl, Subterm, Telescope, Term,
         UniverseContext, UniverseParam, Universes, Var, WitnessId, WitnessKey, WitnessOrigin,
     },
     curios_module::SYNTAX,
@@ -404,41 +404,61 @@ fn a_recursion_is_the_declarations_that_name_it_together() {
     );
 }
 
-/// A host answers a name once, so a second row under a name is refused where it stands, whichever way the two came to it, and so is a row whose own name, a witness's, spells no path for the host to answer.
+/// A `foreign` is what a call of it takes and answers, under its scheme, and reads back as itself; it holds no host's name, and a witness's identity, which spells no path a host could be asked for, is no name of one.
 #[test]
-fn a_row_under_a_name_taken_or_none_is_refused_where_it_stands() {
-    let read = |text: &str| {
+fn a_foreign_reads_back_as_what_a_call_takes_and_answers() {
+    let (wanted, count) = (Free::local(0, None), Free::local(1, None));
+    let foreign = |name: &str, parameters: usize, operands, answer: &Term| {
+        Item::Foreign(Box::new(Foreign {
+            name: global(&["a", name]),
+            universe_context: UniverseContext {
+                parameter_count: parameters,
+                ..UniverseContext::empty()
+            },
+            signature: Telescope::<Term>::build_marked::<Vec<(Plicity, Free, Term)>, _, _>(
+                operands,
+                answer.clone(),
+            ),
+        }))
+    };
+    let definitions = Definitions {
+        items: vec![
+            foreign("clock", 0, Vec::new(), &nat_type()),
+            foreign(
+                "exit",
+                1,
+                vec![
+                    (
+                        Plicity::Implicit,
+                        wanted,
+                        Term::type_at(Level::param(UniverseParam(0))),
+                    ),
+                    (Plicity::Explicit, count, nat_type()),
+                ],
+                &Term::free_var(&wanted),
+            ),
+        ]
+        .into(),
+    };
+    assert_eq!(module_read_back(&definitions), definitions);
+
+    let refused = |text: &str| {
         let file = text
             .parse::<CoreFile>()
             .unwrap_or_else(|error| panic!("{text}\n{}", error.format()));
-        to_core(&file, &FormScope::over(SYNTAX, []))
-            .map(|(definitions, _)| definitions.items.len())
-            .map_err(|error| (error.refusal, error.span.map(|span| span.start)))
-    };
-    let taken = |name: &str| Refusal::RepeatedRow(name.to_string());
 
+        to_core(&file, &FormScope::over(SYNTAX, []))
+            .map(|_| ())
+            .expect_err(text)
+            .refusal
+    };
     assert_eq!(
-        read("foreign /a/h(Nat) -> Nat;\nforeign /a/k(Nat) -> Nat;\n"),
-        Ok(2)
+        refused("#{name = \"x\"}\nforeign /a/h(#NatType) -> #NatType;\n"),
+        Refusal::UnknownField("name".to_string())
     );
-    assert_eq!(
-        read(
-            "#{name = \"x\"}\nforeign /a/h(Nat) -> Nat;\n#{name = \"x\"}\nforeign /a/k(Nat) -> Nat;\n"
-        ),
-        Err((taken("x"), Some(62)))
-    );
-    assert_eq!(
-        read("foreign /a/h(Nat) -> Nat;\n#{name = \"/a/h\"}\nforeign /k(Nat) -> Nat;\n"),
-        Err((taken("/a/h"), Some(51)))
-    );
-    assert_eq!(
-        read("foreign /witness~3(Nat) -> Nat;\n"),
-        Err((Refusal::UnnamedRow, Some(8)))
-    );
-    assert_eq!(
-        read("#{name = \"x\"}\nforeign /witness~3(Nat) -> Nat;\n"),
-        Ok(1)
-    );
+    "foreign /witness~3(#NatType) -> #NatType;\n"
+        .parse::<CoreFile>()
+        .expect_err("a witness's identity names no `foreign`");
 }
 
 /// A scheme's count is a numeral that stands for that many levels or sorts, and a group is read at its scheme's own instance, made of each: a count past the length of its text, which could mention no more, is refused at the numeral, for levels and for sorts, before anything is made that many times.

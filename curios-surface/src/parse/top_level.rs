@@ -14,7 +14,7 @@ use {
         TopConcept, TopForeign, TopInduct, TopItem, TopLet, TopMod, TopStruct, TopTest, TopUse,
         TopWitness, UseGroup, WitnessField, WordAt, into_module, left_open, one_of, parse_body,
         parse_declared_label, parse_doc, parse_identifier_raw, parse_term, parse_whitespace,
-        parse_whitespace_past_broken, places_in_module, reserved_keyword, text_after,
+        parse_whitespace_past_broken, places_in_module, reserved_keyword, text_after, wire_words,
     },
     curios_abi::{NEVER, WireLeaf, WireResults, WireReturn, WireSignature, WireType},
     curios_common::{Keyword, Plicity, Span, is_reserved, recurse},
@@ -133,13 +133,9 @@ pub fn parse_top_let<'a>(doc: Option<Doc>, vis_pub: bool) -> impl Parser<'a, Top
     }
 }
 
-/// The words a wire type is one of, which the refusal of anything else names, read from where the wire states them: one that takes an element with its parentheses.
+/// The words a wire type is one of, which the refusal of anything else names.
 fn wire_type_expected() -> Vec<String> {
-    let words = WireType::words().map(|word| match WireType::elemented(word) {
-        Some(_) => format!("{word}(...)"),
-        None => word.to_string(),
-    });
-    vec!["expected: a wire type".to_string(), one_of(words)]
+    vec!["expected: a wire type".to_string(), one_of(wire_words())]
 }
 
 /// The words a `List`'s or an `Option`'s element is one of.
@@ -356,28 +352,23 @@ pub fn parse_wire_signature<'a>(state: ParserState<'a>) -> Parsed<'a, WireSignat
 
 // `foreign name(T, ...) -> R;` — a function with no body, bound to an implementation where the program is linked. The list follows the name as a function definition's does, with no colon: a row's signature is not its type.
 pub fn parse_top_foreign<'a>(doc: Option<Doc>, vis_pub: bool) -> impl Parser<'a, TopItem> {
-    parse_foreign_member::<Program>(doc, (), vis_pub).map(TopItem::Foreign)
+    Program::declaring((), past_signature(parse_wire_signature)).map(
+        move |(((), label), signature)| {
+            TopItem::Foreign(TopForeign {
+                doc,
+                vis_pub,
+                label,
+                signature,
+            })
+        },
+    )
 }
 
-/// A foreign row past its word: its name, its signature and the `;` after it.
-pub fn parse_foreign_member<'a, D: Grammar>(
-    doc: Option<Doc>,
-    fields: D::Fields,
-    vis_pub: bool,
-) -> impl Parser<'a, TopForeign<D>> {
-    D::declaring(
-        fields,
-        parse_wire_signature
-            .and_drop(parse_terminator("a `foreign` declaration"))
-            .and_drop(parse_whitespace),
-    )
-    .map(move |((core, label), signature)| TopForeign {
-        doc: doc.clone(),
-        core,
-        vis_pub,
-        label,
-        signature,
-    })
+/// What a `foreign` states past its name, as `signature` reads it, and the `;` after it: the wire's words in a program, and Core's types in Curios/Core.
+pub fn past_signature<'a, T: 'a>(signature: impl Parser<'a, T>) -> impl Parser<'a, T> {
+    signature
+        .and_drop(parse_terminator("a `foreign` declaration"))
+        .and_drop(parse_whitespace)
 }
 
 /// A `mod`, standing in `within` inline modules, its head begun at `start`.

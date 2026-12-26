@@ -61,8 +61,6 @@ fn former(parent: &Subterm) -> Option<Former> {
         },
         // Written as a call of its constructor, which reduction rebuilds as this node: the contexts under an application are the ones that reach it.
         Subterm::Variant(_) => None,
-        // A host call: `tests::host` holds what conversion makes of it.
-        Subterm::Foreign(_) => None,
         // No term beneath it.
         Subterm::Sort(_) | Subterm::Var(_) | Subterm::Instance(_) => None,
         // No part of a finished term.

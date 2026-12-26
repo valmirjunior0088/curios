@@ -1,13 +1,13 @@
 //! The foreign-function store — the generic description of a host call, from which each consumer derives its own view of the boundary.
 //!
-//! A [`ForeignFunction`] is one host call as its `foreign` declaration states it: the fully qualified name it is declared under, which is its wasm import name in the `ffi` namespace — the wire-level ABI contract between the wasm emitter and whatever links the program — and a [`WireSignature`] that names the results and gives each operand and result a [`WireType`]. Every host call is effectful, so reducing one at the type level is always an error — the effect cannot happen at compile time. The IR nodes carry the function as an `Arc`, so every stage reads what it needs through the node instead of keeping an independently hand-written spelling in lockstep:
+//! A [`ForeignFunction`] is one host call as its `foreign` declaration states it: the fully qualified name it is declared under, which is its wasm import name in the `ffi` namespace — the wire-level ABI contract between the wasm emitter and whatever links the program — and a [`WireSignature`] that names the results and gives each operand and result a [`WireType`]. Every host call is effectful, so reducing one at the type level is always an error — the effect cannot happen at compile time. The erased nodes carry the function as an `Arc`, so every stage from there on reads what it needs through the node instead of keeping an independently hand-written spelling in lockstep:
 //!
 //! - the `foreign` declaration itself (surface parameter types and the named result record the guest projects),
-//! - the core elaborator's operand checks and result type,
+//! - the type the declaration has, off which the row is read again where a call of it is built (`curios-surface`'s `wire`),
 //! - the wasm emitter's `ffi.*` import types and call-site operand loads,
 //! - the runtime linker's `wasmtime::FuncType`s.
 //!
-//! A [`ForeignStore`] is the set of foreign functions a unit declares, and a compilation hands its embedder the union of the ones its program reaches. A function says nothing of who answers it: a host's own operations are declarations of the standard library, as a package's are its own, and whether a name is answered by a module, an embedder or the host is decided where the program is linked.
+//! A [`ForeignStore`] is the set of foreign functions a program reaches, which a compilation hands its embedder. A function says nothing of who answers it: a host's own operations are declarations of the standard library, as a package's are its own, and whether a name is answered by a module, an embedder or the host is decided where the program is linked.
 
 use std::{
     fmt::{self, Display, Formatter},
@@ -27,7 +27,7 @@ pub enum WireLeaf {
     Handle,
 }
 
-/// The type of one value crossing the host boundary — a closed *subset of guest types*, not a vocabulary of wire shapes. Each variant is spelled the way its guest type is, which `curios-core`'s `wire_term` builds of it.
+/// The type of one value crossing the host boundary — a closed *subset of guest types*, not a vocabulary of wire shapes. Each variant is spelled the way its guest type is, which `curios-surface`'s `wire_term` builds of it.
 ///
 /// The scalar cases matter to codegen: a `Bool` or a `Byte` crosses as its raw wasm `i32` word, and a `Nat` or `Int` is narrowed to a raw wasm `i64` — an i31 read signed and widened, and a boxed magnitude the `i64` cannot hold refused, the one place either narrows by refusing. An `Flt` is read out of its boxed `f64` and crosses as a raw wasm `f64`, every bit kept by the native runtime; a JavaScript host receives a `Number`, and the WebAssembly JavaScript interface leaves a NaN's sign and payload to the engine in both directions, so a NaN's bits are guaranteed only against the native runtime. A scalar result comes back the same way, as the raw number, and the guest boxes it ([`WireScalar`] says why). A `Byte` is a word below 256 in both directions and is not a list element: `List(Byte)` is the `Bytes` a row already spells.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -394,7 +394,7 @@ impl WireResults {
         }
     }
 
-    /// The shape the guest sees these results in — the one statement of the arity rule the prelude's declaration, the elaborator's and the certifier's types are all built from.
+    /// The shape the guest sees these results in — the one statement of the arity rule a declaration's type is made by.
     pub fn shape(&self) -> ResultShape<'_> {
         match &self.slots {
             Slots::None => ResultShape::Unit,
@@ -587,7 +587,7 @@ impl ForeignFunction {
     }
 }
 
-/// The foreign functions a unit declares, in declaration order. Rows are `Arc`ed so the IR nodes share them; cloning a store is a handful of reference bumps.
+/// The foreign functions a program reaches. Rows are `Arc`ed so the IR nodes share them; cloning a store is a handful of reference bumps.
 #[derive(Debug, Clone, Default)]
 #[curios_archive::archived]
 pub struct ForeignStore {
@@ -618,7 +618,7 @@ impl ForeignStore {
             .find(|function| function.name() == name)
     }
 
-    /// The rows in registration order, which is the order they were declared in.
+    /// The rows in registration order.
     pub fn iter(&self) -> impl Iterator<Item = &Arc<ForeignFunction>> {
         self.functions.iter()
     }

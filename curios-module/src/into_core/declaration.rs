@@ -2,18 +2,17 @@
 
 use {
     super::{
-        Context, FlatItem, FlatLet, FlatNominal, Lowerer, Lowering, SortSite, duplicate_field,
-        telescope_label, witness_concept_application,
+        Context, FlatForeign, FlatItem, FlatLet, FlatNominal, Lowerer, Lowering, SortSite,
+        duplicate_field, telescope_label, witness_concept_application,
     },
     crate::Error,
-    curios_abi::ForeignFunction,
     curios_common::{Plicity, Span},
     curios_core::Build,
     curios_surface::{
         FuncSignature, LetSignature, Lowered, Slot, StructLit, StructLitEntry, Subterm, Term,
         TopItem, TupleField, func_sugar_type_params,
     },
-    std::{collections::BTreeSet, sync::Arc},
+    std::collections::BTreeSet,
 };
 
 /// Where the contextual word that heads `item` was read ([`WordAt`](curios_surface::WordAt)), where one does.
@@ -32,7 +31,7 @@ fn word(item: &TopItem) -> Option<&Span> {
     }
 }
 
-/// Lower `item`, a declaration of the module body `context` stands in, into `lowered`: its items, the registry entries it declares and the `foreign` row it registers.
+/// Lower `item`, a declaration of the module body `context` stands in, into `lowered`: its items and the registry entries it declares.
 pub(super) fn lower_declaration(
     item: &TopItem,
     context: &Context,
@@ -101,26 +100,18 @@ pub(super) fn lower_declaration(
             }));
         }
         TopItem::Foreign(f) => {
-            // A `foreign` is the function of its row. The row is registered under the name the declaration binds, which is its import, and the declaration's type and body are both read off it.
-            let path = context.prefixed(&f.label);
-            let function = ForeignFunction {
-                name: path.join(),
-                signature: f.signature.clone(),
-            };
-            lowered.foreigns.register(function.clone());
-
-            let name = curios_core::Global::Authored(path);
+            // What a call takes and answers, each word its type, and nothing a body would say: whatever answers it is asked for by the path it is declared at.
+            let name = curios_core::Global::Authored(context.prefixed(&f.label));
             context.record_import_scope(Some(&name));
             let lower = Lowerer::new(context, Some(name));
-            let (type_, body) = lower.foreign(&Arc::new(function), name);
-            lowered.items.push(FlatItem::Let(FlatLet {
-                kind: curios_core::DefinitionKind::Authored,
+            lowered.items.push(FlatItem::Foreign(Box::new(FlatForeign {
+                foreign: curios_core::Foreign {
+                    name,
+                    universe_context: curios_core::UniverseContext::empty(),
+                    signature: lower.foreign(&f.signature),
+                },
                 span: f.label.span().cloned(),
-                name,
-                island: context.island(),
-                type_,
-                body,
-            }));
+            })));
         }
         TopItem::Induct(u) => {
             // An inductive's lowering is its signature throughout: parameters, indices and constructor telescopes.

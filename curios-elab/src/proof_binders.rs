@@ -11,8 +11,8 @@
 use {
     crate::{Context, Error, Opened, Published, is_proof_in, sort_of},
     curios_core::{
-        Advance, Bound, Build, Definition, DefinitionKind, Entry, Free, Item, ProofBinders,
-        Quality, Subterm, Telescope, Term,
+        Advance, Bound, Build, Definition, DefinitionKind, Entry, Foreign, Free, Item,
+        ProofBinders, Quality, Subterm, Telescope, Term,
     },
 };
 
@@ -149,6 +149,10 @@ pub fn state_proof_binders(context: &mut Context, published: &mut Published) -> 
             for (definition, type_) in rec.exports_mut().iter_mut().zip(&types) {
                 definition.proof = proves(context, &definition.kind, type_)?;
             }
+        }
+        Item::Foreign(foreign) => {
+            let type_ = stated(context, &foreign.type_(), &[])?;
+            **foreign = Foreign::of_type(foreign.name, foreign.universe_context.clone(), &type_);
         }
         // A former is made of its entry, whose binders are stated below, and binds no proof.
         Item::Nominal(_) => {}

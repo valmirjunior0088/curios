@@ -13,9 +13,9 @@ use {
     crate::{Classified, Parts, Question},
     curios_common::{Qualifier, digest},
     curios_core::{
-        Bound, ConceptDecl, Definition, DefinitionKind, Definitions, Global, InductDecl, Item,
-        Made, MadeKind, Nominal, Place, Places, RecItem, Sharing, StructDecl, Telescope, Term,
-        UniverseContext,
+        Bound, ConceptDecl, Definition, DefinitionKind, Definitions, Foreign, Global, InductDecl,
+        Item, Made, MadeKind, Nominal, Place, Places, RecItem, Sharing, StructDecl, Telescope,
+        Term, UniverseContext,
     },
 };
 
@@ -59,6 +59,7 @@ impl Same {
         match (made.item, held.item) {
             (Item::Let(made), Item::Let(held)) => Self::of_definition(made, held, classified),
             (Item::Rec(made), Item::Rec(held)) => Self::of_member(made, held, name, classified),
+            (Item::Foreign(made), Item::Foreign(held)) => Self::of_foreign(made, held, classified),
             (Item::Nominal(_), Item::Nominal(_)) => {
                 Self::of_former(made.item, held.item, name, classified)
             }
@@ -89,6 +90,26 @@ impl Same {
                 (Some(made), Some(held)) => spelled_alike(made, held),
                 (made, held) => made.is_none() && held.is_none(),
             },
+            ..Self::default()
+        }
+    }
+
+    /// [`Same::of_definition`] for a `foreign`, which unfolds to nothing on either side, so its body part moves with what it is and with its type.
+    fn of_foreign(made: &Foreign, held: &Foreign, classified: Self) -> Self {
+        let kind = classified.kind && made.name == held.name;
+        let signature = kind
+            && made.universe_context == held.universe_context
+            && spelled_alike(&made.type_(), &held.type_());
+        let totality = classified.totality;
+
+        Self {
+            signature,
+            body: signature && totality,
+            kind,
+            totality,
+            variances: classified.variances,
+            applications: classified.applications,
+            sort: true,
             ..Self::default()
         }
     }
@@ -234,7 +255,7 @@ pub fn part_digest<'c>(
     )
 }
 
-/// The declaration a question asks of, as a digest reads it: its name and what it is, as written or as made, whether it is a proof, and its parts.
+/// The declaration a question asks of, as a digest reads it: its name and what it is, as written, as made, or neither for a `foreign`, whether it is a proof, and its parts.
 struct Asked<'a> {
     name: Global,
     written: Option<&'a DefinitionKind>,
@@ -251,11 +272,11 @@ enum Holding<'a> {
     Group(&'a RecItem, u32),
 }
 
-/// What a digest reads of a declaration held whole: its type, its value, its scheme, and the sort its value inhabits, where it states one. A definition's, or a made name's.
+/// What a digest reads of a declaration held whole: its type, its value where it has one, its scheme, and the sort its value inhabits, where it states one. A definition's, a made name's, or a `foreign`'s.
 #[derive(Clone, Copy)]
 struct Plain<'a> {
     type_: &'a Term,
-    body: &'a Term,
+    body: Option<&'a Term>,
     universe_context: &'a UniverseContext,
     sort: Option<&'a Term>,
 }
@@ -264,7 +285,7 @@ impl<'a> Plain<'a> {
     fn of(definition: &'a Definition) -> Self {
         Self {
             type_: &definition.type_,
-            body: &definition.body,
+            body: Some(&definition.body),
             universe_context: &definition.universe_context,
             sort: definition.published().1,
         }
@@ -273,7 +294,7 @@ impl<'a> Plain<'a> {
     fn made(made: &'a Made) -> Self {
         Self {
             type_: &made.type_,
-            body: &made.body,
+            body: Some(&made.body),
             universe_context: &made.universe_context,
             sort: made.value_sort.as_ref(),
         }
@@ -290,7 +311,7 @@ pub fn item_part_digest(
 ) -> Result<Option<String>, String> {
     let sharing = Sharing::new();
     let totality = classified.totality;
-    let made;
+    let (made, stated);
     // A definition of its own, a group's member with the group it is read through, or a former or a constructor as its entry makes it, which is no definition and states no kind.
     let asked = match place {
         Place::Let(at) => {
@@ -314,6 +335,23 @@ pub fn item_part_digest(
                 made: None,
                 proof: definition.proof,
                 parts: Holding::Group(rec, member),
+            }
+        }
+        Place::Foreign(at) => {
+            let foreign = item.foreign_at(at);
+            stated = foreign.type_();
+
+            Asked {
+                name: foreign.name,
+                written: None,
+                made: None,
+                proof: false,
+                parts: Holding::Whole(Plain {
+                    type_: &stated,
+                    body: None,
+                    universe_context: &foreign.universe_context,
+                    sort: None,
+                }),
             }
         }
         Place::Made { .. } => {
@@ -381,9 +419,11 @@ pub fn item_part_digest(
         Question::Kind(_) => sealed(curios_archive::to_bytes(&kind)).map(Some),
         Question::Signature(_) => signature().map(Some),
         Question::Body(_) => {
-            // A proof unfolds to nothing, and a group's member to its place in its group, which its signature holds.
+            // A proof and a `foreign` unfold to nothing, and a group's member to its place in its group, which its signature holds.
             let body = match parts {
-                Holding::Whole(definition) if !proof => Some(sharing.share(definition.body)),
+                Holding::Whole(definition) if !proof => {
+                    definition.body.map(|body| sharing.share(body))
+                }
                 Holding::Whole(_) | Holding::Group(..) => None,
             };
             let part = (signature()?, totality, proof, body);

@@ -135,6 +135,13 @@ impl Schemes {
                             .universe_context
                             .parameter_count
                     }
+                    Place::Foreign(at) => {
+                        definitions
+                            .items
+                            .foreign(at)
+                            .universe_context
+                            .parameter_count
+                    }
                     Place::Let(at) => {
                         definitions
                             .items
@@ -202,6 +209,7 @@ fn definition_schemes(definitions: &Definitions) -> impl Iterator<Item = (Global
         Item::Let(definition) => {
             vec![(definition.name, definition.universe_context.parameter_count)]
         }
+        Item::Foreign(foreign) => vec![(foreign.name, foreign.universe_context.parameter_count)],
         Item::Rec(rec) => rec
             .exports()
             .iter()

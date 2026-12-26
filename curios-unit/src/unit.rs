@@ -5,7 +5,6 @@ use {
         Indexed, Kind, anchors_indexed, apart_parts, asked_indexed, digests, found, halved, halves,
         imports_indexed, listed, lowering_indexed, minted_indexed, reads_indexed, traces_indexed,
     },
-    curios_abi::ForeignStore,
     curios_archive::{Bytes, joined, parted},
     curios_cert::{Accepted, Filed},
     curios_common::{Blob, Digest, Mount, Recorded},
@@ -19,7 +18,7 @@ use {
     std::{borrow::Cow, cell::OnceCell, collections::BTreeSet, rc::Rc},
 };
 
-/// What a unit was written in: a program's sources, whose lowering it holds, or Curios/Core, read straight to the module a lowering and an elaboration would have made, which leaves it nothing of a lowering's but the prefixes it claims and the rows it declares.
+/// What a unit was written in: a program's sources, whose lowering it holds, or Curios/Core, read straight to the module a lowering and an elaboration would have made, which leaves it nothing of a lowering's but the prefixes it claims.
 ///
 /// **A lowering is a program's.** What reads one — a later lowering resolving a name, a recompile keeping what its digests say stands, a lint's findings, a report's anchors, the documentation, the tests a program schedules — reads it of a unit written as a program, and of a unit read from Curios/Core reads nothing, so a later program names nothing such a unit declares.
 #[derive(Clone)]
@@ -30,10 +29,9 @@ enum Written {
         text: Rc<PreparedText>,
         lints: Rc<Vec<Lint>>,
     },
-    /// What a unit read from Curios/Core claims and declares, and where its text writes each declaration: anchored as a lowered unit is, so a report about it is placed in its text. Never stored: a `.crsc` is loose and filed nowhere, and a soundness board's history names what its units declare rather than placing it, so a restored unit holds none.
+    /// What a unit read from Curios/Core claims, and where its text writes each declaration: anchored as a lowered unit is, so a report about it is placed in its text. Never stored: a `.crsc` is loose and filed nowhere, and a soundness board's history names what its units declare rather than placing it, so a restored unit holds none.
     CoreText {
         mounts: Vec<Mount>,
-        foreigns: ForeignStore,
         #[archived_skip]
         anchors: Rc<Anchors>,
     },
@@ -156,14 +154,6 @@ impl Produced {
     /// See [`Unit::erased`].
     pub fn erased(&self) -> &ErasedUnit {
         &self.erased
-    }
-
-    /// See [`Unit::foreigns`].
-    pub fn foreigns(&self) -> &ForeignStore {
-        match &self.written {
-            Written::Program { text, .. } => text.foreigns(),
-            Written::CoreText { foreigns, .. } => foreigns,
-        }
     }
 
     /// See [`Unit::traces`].
@@ -421,10 +411,9 @@ impl Unit {
         }
     }
 
-    /// Assemble a unit read from Curios/Core: claiming `mounts`, declaring the rows `foreigns` holds, its module the one the certifier's walk accepted beside the record that walk filed of it, erased to `erased`, and its text writing each declaration where `anchors` say. Nothing elaborated it, so it filed no traces, and it holds no lowering ([`Unit::text`]).
+    /// Assemble a unit read from Curios/Core: claiming `mounts`, its module the one the certifier's walk accepted beside the record that walk filed of it, erased to `erased`, and its text writing each declaration where `anchors` say. Nothing elaborated it, so it filed no traces, and it holds no lowering ([`Unit::text`]).
     pub fn read(
         mounts: Vec<Mount>,
-        foreigns: ForeignStore,
         accepted: Accepted<Definitions>,
         erased: ErasedUnit,
         anchors: Anchors,
@@ -434,7 +423,6 @@ impl Unit {
             unit: Produced::new(
                 Written::CoreText {
                     mounts,
-                    foreigns,
                     anchors: Rc::new(anchors),
                 },
                 core,
@@ -509,11 +497,6 @@ impl Unit {
     /// This unit's items' erased forms — what a later unit's erasure reads how a name is bound from, what a program links, and what a recompile of this unit keeps for the items it does not redo.
     pub fn erased(&self) -> &ErasedUnit {
         self.unit.erased()
-    }
-
-    /// The `foreign` rows this unit declares. Disjoint from every other unit's by mount, because an `ffi` import name is the declaration's fully qualified name — so the fold unions them without a collision to resolve.
-    pub fn foreigns(&self) -> &ForeignStore {
-        self.unit.foreigns()
     }
 
     /// What each of this unit's declarations asked as it elaborated. See the field. Read out of the unit's baseline half now, where the unit was restored and no compile over it has asked before.

@@ -101,11 +101,11 @@ pub fn certifier_disagreements() {
     });
 }
 
-/// Every prelude definition's finalized universe scheme: how many parameters it takes and the constraints among them. A change to how conversion identifies levels, or to where a level settles, moves a signature without refusing anything, and the archive's build reports only refusals. A count alone hides a move that keeps it, two parameters merged where a third appears, so each definition is read by its name and two records compare it.
+/// The finalized universe scheme of every definition and `foreign` of the prelude: how many parameters it takes and the constraints among them. A change to how conversion identifies levels, or to where a level settles, moves a signature without refusing anything, and the archive's build reports only refusals. A count alone hides a move that keeps it, two parameters merged where a third appears, so each definition is read by its name and two records compare it.
 ///
 /// # How to take it
 ///
-/// `cargo xbench measure universe_parameter_census` takes it: `definitions`, how many the prelude holds, `definitions taking a universe parameter` and `universe parameters`, how many they take together, and for each definition taking one, `<definition>/parameters`, how many, and a figure of one for each constraint its scheme holds, `<definition>/constraint/<lower> ≤ <upper>`; its type is written to standard error beside its name and its count.
+/// `cargo xbench measure universe_parameter_census` takes it: `definitions`, how many the prelude holds, a `foreign` counted as one, `definitions taking a universe parameter` and `universe parameters`, how many they take together, and for each definition taking one, `<definition>/parameters`, how many, and a figure of one for each constraint its scheme holds, `<definition>/constraint/<lower> ≤ <upper>`; its type is written to standard error beside its name and its count.
 ///
 /// # Its records
 ///
@@ -113,16 +113,15 @@ pub fn certifier_disagreements() {
 pub fn universe_parameter_census() {
     with_prelude(|prelude| {
         let (mut definitions, mut polymorphic, mut parameters) = (0, 0, 0);
-        for definition in items(prelude).flat_map(Item::definitions) {
+        for (name, context, stated) in items(prelude).flat_map(Item::schemes) {
             definitions += 1;
-            let context = &definition.universe_context;
             if context.parameter_count == 0 {
                 continue;
             }
             polymorphic += 1;
             parameters += context.parameter_count;
 
-            let name = definition.name.faithful();
+            let name = name.faithful();
             read(
                 &format!("{name}/parameters"),
                 Measure::Count,
@@ -141,11 +140,8 @@ pub fn universe_parameter_census() {
                     1,
                 );
             }
-            let type_ = definition
-                .type_
-                .faithful(&SYNTAX)
-                .to_string()
-                .replace('\n', " ");
+            // The type is the first of the terms a scheme generalizes.
+            let type_ = stated[0].faithful(&SYNTAX).to_string().replace('\n', " ");
             eprintln!("{name}\t{}\t{type_}", context.parameter_count);
         }
 
@@ -291,7 +287,7 @@ pub fn polarity_census() {
 ///
 /// # How to take it
 ///
-/// `cargo xbench measure definition_variance_inventory` takes it: `definitions outside a group`, `definitions outside a group taking a universe parameter`, `universe parameters`, how many those take together, `irrelevant` and `invariant`, how many of those are each, and `recursive members taking a universe parameter`, which carry no vector; and for each definition taking one, `<definition>/levels`, how many, and a figure of one for each irrelevant level, `<definition>/irrelevant/<level>`, a level named by its place from nought.
+/// `cargo xbench measure definition_variance_inventory` takes it: `definitions outside a group`, a `foreign` counted as one, `definitions outside a group taking a universe parameter`, `universe parameters`, how many those take together, `irrelevant` and `invariant`, how many of those are each, and `recursive members taking a universe parameter`, which carry no vector; and for each definition taking one, `<definition>/levels`, how many, and a figure of one for each irrelevant level, `<definition>/irrelevant/<level>`, a level named by its place from nought.
 ///
 /// # Its records
 ///
@@ -307,34 +303,38 @@ pub fn definition_variance_inventory() {
             .iter()
             .flat_map(|root| root.core().items.iter().map(move |item| (root, item)));
         for (root, item) in filed {
-            let Item::Let(definition) = item else {
-                recursive += item
-                    .definitions()
-                    .iter()
-                    .filter(|definition| definition.universe_context.parameter_count > 0)
-                    .count();
-                continue;
+            let (name, context) = match item {
+                Item::Let(definition) => (definition.name, &definition.universe_context),
+                Item::Foreign(foreign) => (foreign.name, &foreign.universe_context),
+                Item::Rec(_) | Item::Nominal(_) => {
+                    recursive += item
+                        .definitions()
+                        .iter()
+                        .filter(|definition| definition.universe_context.parameter_count > 0)
+                        .count();
+                    continue;
+                }
             };
             definitions += 1;
-            let count = definition.universe_context.parameter_count;
+            let count = context.parameter_count;
             if count == 0 {
                 continue;
             }
             polymorphic += 1;
             parameters += count;
 
-            let name = definition.name.faithful();
+            let variances = root
+                .traces()
+                .classified(&name)
+                .map(|classified| classified.vectors.variances.as_slice())
+                .unwrap_or_default();
+            let name = name.faithful();
             read(
                 &format!("{name}/levels"),
                 Measure::Count,
                 None,
                 count as u64,
             );
-            let variances = root
-                .traces()
-                .classified(&definition.name)
-                .map(|classified| classified.vectors.variances.as_slice())
-                .unwrap_or_default();
             for (level, variance) in variances.iter().enumerate() {
                 if *variance == Variance::Irrelevant {
                     irrelevant += 1;

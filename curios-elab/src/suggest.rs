@@ -239,22 +239,22 @@ fn module_pool(
     let mut pool = Vec::new();
     let mut own = BTreeSet::new();
 
-    // Each name the unit wrote a definition of or a declaration's former under, with the terms it is read by: a former's are what its entry makes.
+    // Each name the unit wrote a definition, a `foreign` or a declaration's former under, with the terms it is read by: a former's are what its entry makes.
     let declared = written
         .iter()
         .flat_map(|item| {
-            let definitions = item
-                .definitions()
+            let stated = item
+                .schemes()
                 .into_iter()
-                .map(|definition| (definition.name, definition.type_, definition.body));
+                .map(|(name, _, stated)| (name, stated));
             let formers = item
                 .formers()
                 .into_iter()
-                .map(|former| (former.name, former.type_, former.body));
-            definitions.chain(formers).collect::<Vec<_>>()
+                .map(|former| (former.name, vec![former.type_, former.body]));
+            stated.chain(formers).collect::<Vec<_>>()
         })
         .collect::<Vec<_>>();
-    for (name, _, _) in &declared {
+    for (name, _) in &declared {
         own.insert(*name);
         if Some(name) != owner && context.declared_type(name).is_some() {
             pool.push((3, *name));
@@ -263,9 +263,8 @@ fn module_pool(
 
     let mut referenced = BTreeSet::new();
     let mut collect = |term: &Term| referenced.extend(term.mentions().declarations().copied());
-    for (_, type_, body) in &declared {
-        collect(type_);
-        collect(body);
+    for term in declared.iter().flat_map(|(_, stated)| stated) {
+        collect(term);
     }
     if let Some(entry) = entry {
         collect(&entry.body);

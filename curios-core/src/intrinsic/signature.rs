@@ -4,15 +4,13 @@
 //!
 //! This is the one statement. The certifier walks it to check, elaboration walks it to elaborate, and congruence walks it to compare each operand *at its own type* rather than at a flat `Type` — which is what lets proof irrelevance fire on a bound through the ordinary gate instead of through a rule about bounds.
 //!
-//! A host call is stated in the same vocabulary. `foreign_signature` reads its demands off the row its declaration states, so both checkers type a foreign call with the walk they run for an intrinsic, and neither keeps a rule of its own for one.
-//!
 //! **`/sys` reads it too.** The declarations a program actually calls take each parameter's type and plicity, every bound and the result from the row of the node their body builds (`curios-prelude`'s `sys_module`), so the roster states no type of its own and has none to drift. A row is therefore what everything above it believes, and nothing spells it a second time to catch a slip in it: what a bound *means* is held by a program on each side of its edge, `curios/src/tests/numeric/domain.rs`, where a new bounded row takes a pair.
 //!
 //! **Preconditions belong here.** An operation whose domain is less than its operands' types carries the proof that it is met as an operand, and a window states a start and a *count*, so its one bound is `start + count <= len`.
 //!
 //! A narrowing carries its bound as an operand too, as [`Intrinsic::NatToByte`] and [`Intrinsic::IntToNat`] state: a bound stated only on `/sys`'s wrapper stops constraining anything the moment that wrapper unfolds, leaving a bare narrowing this table would type from its operand alone, and one that masked instead would change a value, which `documentation/design/arithmetic/nat-and-int-are-an-i31-until-they-outgrow-it.md` forbids. The stated domain buys the inverse besides: `ByteToNat` reduces back through `NatToByte`, which is what lets a bound established in `Nat` survive a trip through `Byte`.
 //!
-//! Every `Produced::Fixed` result goes through the ordinary type-formation judgment in both checkers. A row is read off its node alone and names nothing of the library; a host call's is handed the registry, for the `Option` its wire may state.
+//! Every `Produced::Fixed` result goes through the ordinary type-formation judgment in both checkers. A row is read off its node alone and names nothing of the library.
 //!
 //! **These rows cover what a program writes, and nothing below erasure.** The lowerings emit sequence reads of their own, where a proposition cannot be stated at all — so what holds those is that they name no extent to get wrong rather than a bound anything re-checks; see [A lowering names the elimination it performs](../../../documentation/design/compilation/a-lowering-names-the-elimination-it-performs.md).
 //!
@@ -95,8 +93,7 @@ impl Intrinsic {
         let shown = match &*produced {
             Subterm::Sort(_) => true,
             Subterm::Intrinsic(carrier) => carrier.is_type_former(),
-            Subterm::Foreign(_)
-            | Subterm::FuncType(_)
+            Subterm::FuncType(_)
             | Subterm::Func(_)
             | Subterm::Apply(_)
             | Subterm::TupleType(_)

@@ -657,7 +657,6 @@ impl<'a, D: Driver> Walk<'a, D> {
             | Subterm::Match(_)
             | Subterm::Proj(_)
             | Subterm::Let(_)
-            | Subterm::Foreign(_)
             | Subterm::Intrinsic(_) => self.children(&term),
         }
 

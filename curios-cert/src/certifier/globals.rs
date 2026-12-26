@@ -34,7 +34,7 @@ use {
 #[derive(Clone, Copy)]
 pub struct Held<'a> {
     pub type_: &'a Term,
-    /// `None` for something with a type and no body: a definition marked a proof ([`curios_core::Definition::proof`]), whose body its own check read and no judgment after it does, a definition whose item's recursion does not descend ([`Held::withheld`]), and a fixture's opaque head.
+    /// `None` for something with a type and no body: a definition marked a proof ([`curios_core::Definition::proof`]), whose body its own check read and no judgment after it does, a definition whose item's recursion does not descend ([`Held::withheld`]), a `foreign`, and a fixture's opaque head.
     pub value: Option<&'a Term>,
     /// The sort its value inhabits, where it is a definition whose value is a type and states it ([`curios_core::Definition::value_sort`]): checked where the definition was checked.
     pub value_sort: Option<&'a Term>,
@@ -63,7 +63,7 @@ impl<'a> Held<'a> {
     }
 }
 
-/// What `definitions` holds `name` at, where it defines it, by the place its unit keeps for the name: a `let` at its declared type with its body, a recursion's member at its type as a member of it, either with nothing to unfold to where it is marked a proof, and a former or a family's constructor as its entry makes it.
+/// What `definitions` holds `name` at, where it defines it, by the place its unit keeps for the name: a `let` at its declared type with its body, a recursion's member at its type as a member of it, either with nothing to unfold to where it is marked a proof, a `foreign` at its type with nothing to unfold to, and a former or a family's constructor as its entry makes it.
 ///
 /// One function, read wherever a finished module answers for a name — a unit in scope, a baseline — so no two readers can hold an item two ways.
 pub fn held<'a>(
@@ -97,6 +97,17 @@ pub fn held<'a>(
                 value_sort: None,
                 recursion: unfolds.then_some((&read.recursion, read.index)),
                 universes: rec.universe_context(),
+            })
+        }
+        Place::Foreign(at) => {
+            let foreign = definitions.items.foreign(at);
+
+            Some(Held {
+                type_: places.stated(foreign),
+                value: None,
+                value_sort: None,
+                recursion: None,
+                universes: &foreign.universe_context,
             })
         }
         // A former or a family's constructor, as its entry makes it: its type and what it unfolds to, at its declaration's universes.

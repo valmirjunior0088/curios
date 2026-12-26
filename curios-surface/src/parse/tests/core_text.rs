@@ -253,7 +253,7 @@ fn a_program_reads_no_form_of_core_text() {
     assert!("a % b".parse::<Term>().is_ok());
 }
 
-/// A file's items: each a declaration under its decorator, a definition closed by the `;` it owes and a nominal declaration under its word, a recursion's members naming it alike; a test and a foreign row; then the entry and the type it states.
+/// A file's items: each a declaration under its decorator, a definition closed by the `;` it owes and a nominal declaration under its word, a recursion's members naming it alike; a test and a `foreign`; then the entry and the type it states.
 #[test]
 fn a_file_reads_its_items_and_its_entry() {
     let file = "#{rec = /std/Nat/double}\nlet /std/Nat/double : (n: Nat) -> Nat = (n: Nat) => n;\n#{rec = /std/Nat/double, proof = true}\nlet /Read : Type = Nat;\ninduct /Box: #{level = u} Type\n| box()\nend\nstruct /Pair: (/T) { x: Nat }\ntest /t => x;\nforeign /host_echo(Bytes) -> Bytes;\nmain\n: Nat\n"
@@ -268,7 +268,7 @@ fn a_file_reads_its_items_and_its_entry() {
             CoreItem::Struct(record) => format!("struct {}", record.label),
             CoreItem::Concept(concept) => format!("concept {}", concept.label),
             CoreItem::Test(test) => format!("test {}", test.label),
-            CoreItem::Foreign(row) => format!("foreign {}", row.label),
+            CoreItem::Foreign(foreign) => format!("foreign {}", foreign.label),
         })
         .collect::<Vec<_>>();
     assert_eq!(

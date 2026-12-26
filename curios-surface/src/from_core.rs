@@ -274,19 +274,6 @@ fn written_shape(subterm: curios_core::Subterm<Lowered>, frame: Frame) -> Option
 
             recurse(|| written_intrinsic((), form, &frame))?
         }
-        // A call across the wire reads as a call of its declaration, the type a row that does not return is handed under its mark. A row of no operand is still called.
-        curios_core::Subterm::Foreign(curios_core::Foreign {
-            function,
-            declared,
-            mut arguments,
-        }) => {
-            let explicits = arguments.split_off(usize::from(function.diverges()));
-
-            apply(
-                global(&declared, frame)?,
-                marked(arguments, explicits, &frame)?,
-            )
-        }
         curios_core::Subterm::FuncType(curios_core::FuncType { telescope }) => {
             let marks = telescope.marks();
             let mut params = Vec::with_capacity(telescope.len());

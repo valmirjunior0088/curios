@@ -23,11 +23,10 @@
 use {
     crate::{By, Classes, atoms_of, classable, classed},
     curios_algebra::{Carrier, Conclusion, Integral},
-    curios_common::SyntaxRegistry,
     curios_core::{
-        Build, Foreign, Fronts, Hearing, Intrinsic, Nat, Operand, Probe, Produced, ReduceError,
-        Reducer, Subterm, Term, Visit, foreign_operands, int_has_stuck_product, int_normalize,
-        int_same, paired_fronts, peel_commutative, peel_monomial, peel_spine,
+        Build, Fronts, Hearing, Intrinsic, Nat, Operand, Probe, Produced, ReduceError, Reducer,
+        Subterm, Term, Visit, int_has_stuck_product, int_normalize, int_same, paired_fronts,
+        peel_commutative, peel_monomial, peel_spine,
     },
     curios_tracing::judged,
 };
@@ -83,45 +82,6 @@ fn demanded(demand: Option<Operand>) -> By {
         Some(Operand::IsType) => By::sort(),
         Some(Operand::Function { .. }) | None => By::Lookup,
     }
-}
-
-/// Two host calls as the congruence they are, for both checkers: `None` where they are not two calls one declaration states, which are apart whatever they are handed, and otherwise each operand pair at what the row demands of it ([`foreign_operands`]). A call is a description of which its declaration and its operands are all, so nothing else holds two one, or two apart.
-pub fn foreign_congruence(
-    this: &Term,
-    that: &Term,
-    syntax: &SyntaxRegistry,
-) -> Option<Vec<Obligation>> {
-    let (
-        Subterm::Foreign(Foreign {
-            function,
-            declared: this_declared,
-            arguments: this_operands,
-        }),
-        Subterm::Foreign(Foreign {
-            declared: that_declared,
-            arguments: that_operands,
-            ..
-        }),
-    ) = (&**this, &**that)
-    else {
-        return None;
-    };
-    if this_declared != that_declared || this_operands.len() != that_operands.len() {
-        return None;
-    }
-
-    Some(
-        this_operands
-            .iter()
-            .zip(that_operands)
-            .zip(foreign_operands(function, syntax))
-            .map(|((this, that), demand)| Obligation {
-                by: demanded(Some(demand)),
-                this: this.clone(),
-                that: that.clone(),
-            })
-            .collect(),
-    )
 }
 
 /// Whether `this` and `that`, two intrinsics both checkers reached conversion with, are the same value — the chain the module documentation lays out, up to what only the driver can discharge, and stopping at step 4 where the pair has atoms to class.

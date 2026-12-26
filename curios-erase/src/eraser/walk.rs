@@ -274,37 +274,6 @@ impl<'s> Eraser<'s> {
             curios_core::Subterm::Intrinsic(intrinsic) => {
                 self.erase_intrinsic(context, intrinsic, hint)
             }
-            // A host call: each operand erases against the demand elaboration checked it with, `foreign_operands`' reading of the same row. A diverging call's type operand erases with every other type.
-            curios_core::Subterm::Foreign(curios_core::Foreign {
-                function,
-                arguments,
-                ..
-            }) => {
-                let mut wires = function.signature().params.iter();
-                let mut atoms = Vec::with_capacity(arguments.len());
-                let syntax = context.syntax();
-                for (argument, demand) in arguments
-                    .iter()
-                    .zip(curios_core::foreign_operands(function, &syntax))
-                {
-                    match demand {
-                        curios_core::Operand::At(type_) => {
-                            let atom = emitted!(self.walk(context, argument, &type_, None)?);
-                            let wire = wires
-                                .next()
-                                .expect("an operand the row demands is one of its parameters");
-
-                            atoms.push(self.crossing(context, wire, atom)?);
-                        }
-                        curios_core::Operand::IsType => {}
-                        curios_core::Operand::Function { .. } => {
-                            unreachable!("a host call demands no function operand")
-                        }
-                    }
-                }
-
-                self.host_call(context, function, atoms, hint)
-            }
             // A type is held by a slot its stand-in fills ([`Eraser::kept_operand`]).
             curios_core::Subterm::Sort(_)
             | curios_core::Subterm::FuncType(_)

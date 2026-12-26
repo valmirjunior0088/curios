@@ -36,6 +36,7 @@ mod family;
 use family::*;
 
 mod function;
+pub use function::signature_written;
 use function::*;
 
 mod intrinsic;
@@ -89,9 +90,6 @@ pub trait Printable: Build + IntrinsicOperand {
     /// This term as a lowered one: what the translation to a program's tree reads.
     fn lowered(&self) -> Lowered;
 
-    /// The Core term `term` as this term.
-    fn of_core(term: &Term) -> Self;
-
     /// This term as a render under `spelling` lays it out, the binders it opens labelled by `mint`, as `print_minting` does.
     ///
     /// **A function of each term's own, so the printer is compiled here alone.** What shows a term is generic over it, and is compiled in the crate that shows one: calling the printer there would compile it whole again there, for each term and each dialect.
@@ -121,10 +119,6 @@ impl Printable for Term {
 
     fn lowered(&self) -> Lowered {
         embed(self)
-    }
-
-    fn of_core(term: &Term) -> Self {
-        term.clone()
     }
 
     fn printer(self, spelling: &Rc<Spelling>, mint: &Minting) -> Printer {
@@ -160,10 +154,6 @@ impl Printable for Lowered {
         self.clone()
     }
 
-    fn of_core(term: &Term) -> Self {
-        embed(term)
-    }
-
     fn printer(self, spelling: &Rc<Spelling>, mint: &Minting) -> Printer {
         print_minting(self, spelling, mint)
     }
@@ -185,7 +175,6 @@ pub fn shape_written<T: Printable, D: Rendered>(
     match subterm {
         Subterm::Sort(sort) => sort_written(sort, frame),
         Subterm::Intrinsic(intrinsic) => intrinsic_written(intrinsic, frame),
-        Subterm::Foreign(foreign) => foreign_written(foreign, frame),
         Subterm::FuncType(function) => function_type_written(function, frame),
         Subterm::Func(function) => function_written(function, frame),
         Subterm::Apply(apply) => apply_written(apply, frame),

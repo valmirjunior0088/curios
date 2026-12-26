@@ -56,6 +56,16 @@ let /f : #NatType = ${residue};\n#{rec = /f}\nlet /g : #NatType = 0;\n0",
         Some("S"),
         "struct /S: pub (${residue}) { m: #NatType }\n0",
     ),
+    (
+        "a foreign's operand",
+        Some("f"),
+        "foreign /f(n: ${residue}) -> #NatType;\n0",
+    ),
+    (
+        "a foreign's answer",
+        Some("f"),
+        "foreign /f() -> ${residue};\n0",
+    ),
     ("the closing term", None, "${residue}"),
 ];
 

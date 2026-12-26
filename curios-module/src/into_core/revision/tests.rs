@@ -1034,9 +1034,9 @@ fn a_witness_of_a_standing_file_whose_key_read_moved_is_named_again() {
     same_unit(&over, &whole);
 }
 
-/// The `foreign` rows of modules no edit reaches stand among the unit's rows where their declarations stand, with a row lowered again between them, the modules passed unentered.
+/// The `foreign` declarations of modules no edit reaches are the ones a whole lowering makes, with one lowered again between them, the modules passed unentered.
 #[test]
-fn a_foreign_row_no_edit_reaches_stands_where_its_declaration_does() {
+fn a_foreign_no_edit_reaches_is_kept_beside_one_lowered_again() {
     let root = files(
         "foreign",
         &[
@@ -1057,8 +1057,6 @@ fn a_foreign_row_no_edit_reaches_stands_where_its_declaration_does() {
     );
 
     same_unit(&over, &whole);
-    let rows = |unit: &PreparedText| format!("{:?}", unit.foreigns().iter().collect::<Vec<_>>());
-    assert_eq!(rows(&over), rows(&whole));
     assert_eq!(anew(&over), ["/lib/b/middle_row"]);
 }
 

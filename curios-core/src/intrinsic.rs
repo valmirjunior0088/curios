@@ -5,127 +5,13 @@ mod signature;
 pub use signature::*;
 
 use {
-    super::{Free, Nat, Shaped, Subterm, Term, Universes, Visitor},
-    crate::Sort,
-    crate::{Build, Global, InItemsAlone, ListItems, int_sum, int_terms},
-    curios_abi::{ForeignFunction, ResultShape, WireResults, WireReturn, WireType},
-    curios_common::SyntaxRegistry,
+    super::{Nat, Shaped, Subterm, Term, Visitor},
+    crate::{Build, InItemsAlone, ListItems, int_sum, int_terms},
     curios_num::{Binary, Floating, Integer, Natural, Rounding},
     std::ptr,
 };
 
-/// The core type a host-boundary [`WireType`] denotes — the one reading of the signature shared by elaboration (operand checks, result records) and erasure, so the two cannot disagree about what crosses the wire.
-///
-/// An option is `/sys/Option`, the family `syntax` names, at the sort its element's own signature produces: the instance elaboration gives an `Option` written of the same element, so a program's own type and a row's are one term. Every leaf is an intrinsic carrier, whose sort its signature states, so the instance is read rather than stated here.
-pub fn wire_term(wire_type: &WireType, syntax: &SyntaxRegistry) -> Term {
-    let intrinsic = match wire_type {
-        WireType::Nat => Intrinsic::NatType,
-        WireType::Int => Intrinsic::IntType,
-        WireType::Bool => Intrinsic::BoolType,
-        WireType::Byte => Intrinsic::ByteType,
-        WireType::Flt => Intrinsic::FltType,
-        WireType::Bytes => Intrinsic::BytesType,
-        WireType::Handle => Intrinsic::HandleType,
-        WireType::List(element) => Intrinsic::ListType(wire_term(&(*element).into(), syntax)),
-        WireType::Option(element) => {
-            let element = wire_term(&(*element).into(), syntax);
-            let universes = match &*element {
-                Subterm::Intrinsic(carrier) => match carrier.signature().produced {
-                    Produced::Fixed(sort) => match &*sort {
-                        Subterm::Sort(Sort { quality, level }) => Universes {
-                            levels: vec![level.clone()],
-                            qualities: vec![*quality],
-                        },
-                        _ => unreachable!("a leaf's carrier produces its sort"),
-                    },
-                    Produced::Sort => unreachable!("a leaf's carrier is closed"),
-                },
-                _ => unreachable!("a leaf is an intrinsic carrier"),
-            };
-
-            return Term::induct_type_at(
-                Global::Authored(syntax.option.family.qualifier()),
-                universes,
-                vec![element],
-                Vec::<Term>::new(),
-            );
-        }
-    };
-
-    Subterm::Intrinsic(intrinsic).into()
-}
-
-/// The core type a row's results denote, as [`wire_term`] reads one wire type: the unit type for no result, the bare type for one, and a record of the named fields otherwise, each label bound by a binder `fresh` mints. The one reading of a row's guest-facing shape — the elaborator and the certifier both build the type of a host call through it, so the two cannot come to different answers about what a call yields, and the arity rule itself is `WireResults`'s to state.
-pub fn wire_results_term(
-    results: &WireResults,
-    syntax: &SyntaxRegistry,
-    mut fresh: impl FnMut(&str) -> Free,
-) -> Term {
-    match results.shape() {
-        ResultShape::Unit => Term::tuple_type_unit(),
-        ResultShape::Single(wire_type) => wire_term(&wire_type, syntax),
-        ResultShape::Record(fields) => Term::tuple_type(
-            fields
-                .into_iter()
-                .map(|(label, wire_type)| (fresh(label), wire_term(&wire_type, syntax)))
-                .collect::<Vec<_>>(),
-        ),
-    }
-}
-
-/// What a foreign call demands of each operand, in order: its parameter's wire type, after — for a row that diverges — the type its description yields, which erasure drops. Erasure walks these, and [`foreign_signature`] states them for the checkers.
-pub fn foreign_operands(function: &ForeignFunction, syntax: &SyntaxRegistry) -> Vec<Operand> {
-    let result = function.diverges().then_some(Operand::IsType);
-
-    result
-        .into_iter()
-        .chain(
-            function
-                .signature()
-                .params
-                .iter()
-                .map(|wire_type| Operand::At(wire_term(wire_type, syntax))),
-        )
-        .collect()
-}
-
-/// The type a foreign call produces over `operands`: the `Io` of the row's result shape, or for a row that diverges the `Io` of the type its first operand names.
-///
-/// A diverging call yields whatever the region that holds it wanted, which is sound because `Io` has no eliminator: an inhabitant of `Io(False)` is a description that proves nothing. `documentation/design/theory/effects-are-descriptions-and-the-carrier-has-no-eliminator.md` is the decision.
-pub fn foreign_produced(
-    function: &ForeignFunction,
-    operands: &[Term],
-    syntax: &SyntaxRegistry,
-    fresh: impl FnMut(&str) -> Free,
-) -> Term {
-    let result = match &function.signature().returns {
-        WireReturn::Never => operands
-            .first()
-            .expect("a diverging call's first operand is the type it yields")
-            .clone(),
-        WireReturn::Answers(results) => wire_results_term(results, syntax, fresh),
-    };
-
-    Term::intrinsic(Intrinsic::io_type(result))
-}
-
-/// A foreign call's operand demands and result, in the vocabulary [`Intrinsic::signature`] states an intrinsic's in — so the certifier and the elaborator walk a host call with the operand handling they already share with the intrinsics, rather than a rule of each checker's own. The result is [`foreign_produced`]'s over `operands`, record labels bound by binders `fresh` mints.
-///
-/// **The row is the whole statement.** It is the one its declaration states, carried on the term, and nothing the term says beside it reaches the type.
-pub fn foreign_signature(
-    function: &ForeignFunction,
-    operands: &[Term],
-    syntax: &SyntaxRegistry,
-    fresh: impl FnMut(&str) -> Free,
-) -> Signature {
-    Signature {
-        operands: foreign_operands(function, syntax),
-        produced: Produced::Fixed(foreign_produced(function, operands, syntax, fresh)),
-        decision: None,
-    }
-}
-
-/// The closed set of intrinsics of the core calculus: the built-in types (`BoolType`, `ByteType`, `NatType`, `IntType`, `FltType`, `BytesType`, `ListType`, `HandleType`, `LatchType`, `BoxType`, `IoType`), their literals, and the operator families over them. A host call is *not* here, exiting included: [`Subterm::Foreign`] is a term former of its own, because what it means is read off an ABI row rather than fixed by this enum. Operand positions hold full terms, so an intrinsic participates like any other subterm: elaboration checks operands against each variant's fixed signature, reduction constant-folds closed operands and rebuilds a canonical neutral otherwise, and erasure lowers each variant to its first-order IR op.
+/// The closed set of intrinsics of the core calculus: the built-in types (`BoolType`, `ByteType`, `NatType`, `IntType`, `FltType`, `BytesType`, `ListType`, `HandleType`, `LatchType`, `BoxType`, `IoType`), their literals, and the operator families over them. A host call is *not* here, exiting included: it is a call of a [`Foreign`](crate::Foreign) declaration, whose meaning is its type's rather than fixed by this enum. Operand positions hold full terms, so an intrinsic participates like any other subterm: elaboration checks operands against each variant's fixed signature, reduction constant-folds closed operands and rebuilds a canonical neutral otherwise, and erasure lowers each variant to its first-order IR op.
 ///
 /// An intrinsic that performs an effect returns an `Io`, including guest latch and box operations. Its result is stated by `Intrinsic::signature` and checked by both drivers; a new effectful variant must be given an `IoType` result when it is added.
 ///

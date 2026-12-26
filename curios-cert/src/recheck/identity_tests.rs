@@ -55,6 +55,22 @@ let /held: (x: #NatType) -> #NatType =
     }
 }
 
+/// What a call of a `foreign` takes and answers is held to the same boundary, and there a stray local would be let through rather than stopped: at the index the certifier opens `x` at, it is `x`, and the declaration answers a type nobody wrote.
+#[test]
+fn a_foreign_mentioning_a_free_local_is_refused() {
+    for index in COLLIDING {
+        let verdicts = text_refusals(&fill!(
+            "foreign /held(x: Type) -> #{binding = Free(${index})} stray;",
+            index
+        ));
+
+        assert!(
+            unbound(&verdicts, Some(held()), index),
+            "a `foreign` mentioning free local {index} was not refused for it: {verdicts:?}",
+        );
+    }
+}
+
 /// The sort a definition states its value inhabits is a position of the definition, held to the boundary its type and body are: a stray local there is refused, at every index the certifier could mint.
 #[test]
 fn a_stated_value_sort_mentioning_a_free_local_is_refused() {

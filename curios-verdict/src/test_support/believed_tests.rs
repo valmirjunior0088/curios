@@ -3,7 +3,6 @@
 use {
     super::*,
     crate::*,
-    curios_abi::ForeignStore,
     curios_cert::{Error, Refusal},
     curios_common::{Qualifier, RootKind, fill},
     curios_core::{Definitions, Entrypoint, Global, Program, Term, Totality, Universes},
@@ -715,7 +714,6 @@ fn a_proof_over_a_unit_a_session_kept_is_judged_again_where_what_it_read_moved()
 
         let read = Read {
             definitions: Definitions { items },
-            foreigns: ForeignStore::new(),
             anchors: Anchors::default(),
             entry: None,
         };

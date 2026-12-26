@@ -71,7 +71,6 @@ use reachability::*;
 
 use {
     crate::{Compiled, Error, PackageRoot, RootSource, Unlowered, tree_of},
-    curios_abi::ForeignStore,
     curios_archive::Bytes,
     curios_common::{
         Blob, Digest, Filed, Mount, Persistent, Qualifier, Recorded, Records as _, Report,
@@ -597,8 +596,6 @@ pub struct PreparedText {
     mounts: Vec<Mount>,
     /// What the unit was lowered for ([`UnitSource::compiled`]). A lowering for the other over it enters every module, since a module passed unentered is the baseline's whole, its tests with it or none of them.
     compiled: Compiled,
-    /// The `foreign` rows this unit declares. Collected by the same walk that lowers its items, and carried here rather than dropped: a unit that declares one has to reach the link, and the prelude declaring none is a fact about the prelude, not about the shape.
-    foreigns: ForeignStore,
     #[archived_with(curios_common::InSharedKeyOrder)]
     table: Table<ModuleInfo>,
     #[archived_with(curios_common::InSharedKeyOrder)]
@@ -1099,11 +1096,6 @@ impl PreparedText {
         .head(&Lowered::written(*name))
     }
 
-    /// The `foreign` rows this unit declares.
-    pub fn foreigns(&self) -> &ForeignStore {
-        &self.foreigns
-    }
-
     /// What this unit's lowering minted — see the field.
     pub fn minted(&self) -> &Rc<Minted> {
         self.minted
@@ -1595,7 +1587,6 @@ struct Lowering<'a> {
     concepts: BTreeMap<curios_core::Global, curios_core::ConceptDecl>,
     /// Whether the unit is lowered with its tests ([`UnitSource::compiled`]): where it is built, the walk passes every `test` declaration as if it were not written.
     tested: bool,
-    foreigns: ForeignStore,
     /// The items the walk met that the parser could not read.
     broken: Vec<BrokenItem>,
     /// What the `use` declarations of each module body read, by the module ([`BaselineHalf::uses`]): over a baseline, the baseline's, with each body whose scope does not stand recorded again.
@@ -1630,7 +1621,7 @@ impl Lowering<'_> {
     }
 
     /// Record what the declaration `context` has just lowered to, the unit's items from `from` on: what the unit-wide passes read of each, taken while its registry entries and the text it was written in are at hand, and what the declaration asked of its scope.
-    fn note(&mut self, context: &Context, from: usize, foreign: bool) {
+    fn note(&mut self, context: &Context, from: usize) {
         let facts = self.items[from..]
             .iter()
             .map(|item| {
@@ -1648,7 +1639,6 @@ impl Lowering<'_> {
                 context,
                 &self.items[from..],
                 facts,
-                foreign,
             ))));
     }
 }
@@ -1741,7 +1731,6 @@ fn process_items(
         // A source declaration mints in a space of its own, shared by every item it lowers to; a nested module's declarations each take theirs.
         let declares = !matches!(headed.head, Head::Mod { .. });
         let lowered_from = lowered.items.len();
-        let foreigns_from = lowered.foreigns.iter().count();
         if declares {
             context.begin_declaration();
             // And is written in a text of its own: what it lowers to holds positions in that text, wherever the file holds it. A module built rather than parsed has no text, and its terms no position.
@@ -1862,8 +1851,7 @@ fn process_items(
                     .iter()
                     .flat_map(FlatItem::names),
             );
-            let foreign = lowered.foreigns.iter().count() > foreigns_from;
-            lowered.note(context, lowered_from, foreign);
+            lowered.note(context, lowered_from);
             if lowered.baseline.is_some() {
                 lowered.steps.push(Step {
                     kept: None,
@@ -2463,7 +2451,6 @@ fn into_core_unit_within(
         struct_decls,
         concepts,
         tested: _,
-        foreigns,
         broken: unread,
         mut uses,
         relisted,
@@ -2941,14 +2928,6 @@ fn into_core_unit_within(
             Vec::new(),
         ),
     };
-    // Over a baseline, the unit's rows are its declarations' in the order they stand: each lowered now the walk's, every other the baseline's, whether or not the walk entered its module.
-    let foreigns = match (&baseline, bodies.get()) {
-        (Some(baseline), Some(bodies)) => {
-            bodies.foreign_rows(&items, &foreigns, baseline.unit().foreigns())
-        }
-        _ => foreigns,
-    };
-
     // What each body's `use` declarations were found to leave unused: the baseline's, with each body the walk passed found again and each it no longer holds taken away.
     let mut body_lints = baseline
         .as_ref()
@@ -3158,7 +3137,6 @@ fn into_core_unit_within(
     let unit = PreparedText {
         mounts: own.clone(),
         compiled: source.compiled(),
-        foreigns,
         table: table.into_own(),
         public: public.into_own(),
         audiences: OnceCell::from(audiences),
@@ -3264,11 +3242,10 @@ pub fn prepare_prelude(
     into_core_unit(&UnitSource::mounted(input), predecessors, syntax, None)
 }
 
-/// The entry program lowered: its module and the term it closes with, what its lowering minted, which elaboration's counters start above, its `foreign` rows, and its lints. A name that resolved to nothing is among what its declaration minted (`curios_surface::Mints::unbound`).
+/// The entry program lowered: its module and the term it closes with, what its lowering minted, which elaboration's counters start above, and its lints. A name that resolved to nothing is among what its declaration minted (`curios_surface::Mints::unbound`).
 pub struct LoweredEntry {
     pub program: curios_core::Program<Lowered>,
     pub minted: Rc<Minted>,
-    pub foreigns: ForeignStore,
     /// How the entry's names can be written, where — see [`EntryNames`].
     pub names: EntryNames,
     /// See [`PreparedText::lints`].
@@ -3439,7 +3416,6 @@ pub fn into_core_with_prelude(
             .minted
             .into_held()
             .expect("a unit lowered here holds what its lowering minted"),
-        foreigns: unit.foreigns,
         names: EntryNames {
             imports: unit
                 .imports

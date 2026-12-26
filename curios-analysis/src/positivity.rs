@@ -597,8 +597,8 @@ impl<D: Driver> Holding<'_, '_, D> {
             Subterm::Sort(_) | Subterm::Instance(_) => {}
             // A function's result at a proposition is compared unread, so eta applies nothing there.
             Subterm::FuncType(_) => {}
-            // Two values of an inductive, of a carrier or of a host row's result are compared by their own forms, and eta projects nothing out of one: the path ends.
-            Subterm::InductType(_) | Subterm::Intrinsic(_) | Subterm::Foreign(_) => {}
+            // Two values of an inductive or of a carrier are compared by their own forms, and eta projects nothing out of one: the path ends.
+            Subterm::InductType(_) | Subterm::Intrinsic(_) => {}
             // The forms the walk for positivity cannot see through, which it reads at `Mixed`: a structure standing under one is refused there, as not strictly positive.
             Subterm::Apply(_)
             | Subterm::Func(_)
@@ -1839,9 +1839,6 @@ impl<'a, 'd, D: Driver> Walk<'a, 'd, D> {
             }
 
             Subterm::Intrinsic(intrinsic) => self.intrinsic(intrinsic, polarity, &term),
-
-            // A host call is opaque for the same reason an effectful intrinsic is: its result comes from outside the program, so nothing about the declaration being checked can be read out of it.
-            Subterm::Foreign(_) => self.opaque(&term),
 
             // A `match` the reduction left stuck, under no binder this walk has not opened, is read as the arms it reduces to at every instance.
             Subterm::Match(matched) if term.reach() == 0 => self.stuck(matched, polarity),

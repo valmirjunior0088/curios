@@ -37,8 +37,8 @@ use {
         metavar_spines, read_outside_spines, zonk_solved_term_metas,
     },
     curios_analysis::{
-        By, ClassAsked, ClassFound, Classes, foreign_congruence, member_named, restuck,
-        unfold_kept_call, unfold_rec_apply,
+        By, ClassAsked, ClassFound, Classes, member_named, restuck, unfold_kept_call,
+        unfold_rec_apply,
     },
     curios_common::{Keyed, Plicity, recurse},
     curios_core::{
@@ -3977,18 +3977,6 @@ impl Convert {
                     || blocked_on_unsolved_metavar(context, &problem.that))
                 .then(|| raw_problem(&problem.by));
                 self.convert_stuck_intrinsic(context, this, that, waiting)?
-            }
-            // A host call is its declaration and its operands, each compared at the type its row demands of it, as the certifier compares two.
-            (this @ Subterm::Foreign(_), that @ Subterm::Foreign(_)) => {
-                match foreign_congruence(&this.into(), &that.into(), &context.syntax()) {
-                    Some(operands) => {
-                        for operand in operands {
-                            self.enqueue(operand.by, operand.this, operand.that);
-                        }
-                        true
-                    }
-                    None => false,
-                }
             }
             (
                 Subterm::Sort(Sort {

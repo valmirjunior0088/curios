@@ -2,18 +2,14 @@
 
 use {
     crate::{
-        Apply, Argument, Atom, Cases, Field, Foreign, Free, Func, FuncType, Global, InductArm,
-        InductType, Instance, Intrinsic, Keyed, Keys, Labelled, Let, LetBinding, Level, Many,
-        Match, Metavar, MetavarId, MetavarOrigin, MetavarSpine, Proj, Quality, Scope, Shaped, Sort,
-        Struct, StructType, Subterm, Telescope, Tuple, TupleType, Universes, Var, Variant,
+        Apply, Argument, Atom, Cases, Field, Free, Func, FuncType, Global, InductArm, InductType,
+        Instance, Intrinsic, Keyed, Keys, Labelled, Let, LetBinding, Level, Many, Match, Metavar,
+        MetavarId, MetavarOrigin, MetavarSpine, Proj, Quality, Scope, Shaped, Sort, Struct,
+        StructType, Subterm, Telescope, Tuple, TupleType, Universes, Var, Variant,
     },
-    curios_abi::ForeignFunction,
     curios_common::Plicity,
     curios_num::Natural,
-    std::{
-        collections::{BTreeMap, HashMap},
-        sync::Arc,
-    },
+    std::collections::{BTreeMap, HashMap},
 };
 
 /// The builders of Core's shapes, each a provided method stated once over `Self`, the term it builds: every term built from Core's node has them, so [`Term`](crate::Term) and the lowered term build each shape by one text.
@@ -52,15 +48,6 @@ pub trait Build: Shaped + From<Subterm<Self>> {
     /// An intrinsic term — any literal or intrinsic operation that converts into [`Intrinsic`].
     fn intrinsic<P: Into<Intrinsic<Self>>>(intrinsic: P) -> Self {
         Self::from(Subterm::Intrinsic(intrinsic.into()))
-    }
-
-    /// A host call against the ABI row `function` describes, which the `foreign` declaration `declared` states.
-    fn foreign(function: Arc<ForeignFunction>, declared: Global, args: Vec<Self>) -> Self {
-        Self::from(Subterm::Foreign(Foreign {
-            function,
-            declared,
-            arguments: args,
-        }))
     }
 
     /// A variable occurrence: a free variable's ([`Var::free`]), or a bound one's, which is the scope machinery's business.

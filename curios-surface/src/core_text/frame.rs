@@ -323,23 +323,6 @@ pub fn call_arguments<T: Printable, D: Rendered>(
         .collect()
 }
 
-/// The arguments of a call as the surface writes them: the implicit ones under their mark, then the written ones.
-pub fn marked_arguments<T: Printable, D: Rendered>(
-    implicits: Vec<T>,
-    explicits: Vec<T>,
-    frame: Frame<'_, D>,
-) -> Vec<crate::Argument<D>> {
-    implicits
-        .into_iter()
-        .map(|term| argument(Plicity::Implicit, sub(term, frame)))
-        .chain(
-            explicits
-                .into_iter()
-                .map(|term| argument(Plicity::Explicit, sub(term, frame))),
-        )
-        .collect()
-}
-
 /// A nominal type's arguments from position `offset` of its declaration on, each marked as the declaration marks it.
 pub fn nominal_arguments<T: Printable, D: Rendered>(
     group: Vec<T>,

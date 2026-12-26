@@ -125,7 +125,7 @@ pub enum PartView<'a> {
     },
 }
 
-/// What a dump of Core is written over: the registry the program was compiled with and the units before it, whose entries a test's and a foreign row's forms are made against ([`FormScope`]).
+/// What a dump of Core is written over: the registry the program was compiled with and the units before it, whose entries a test's form is made against ([`FormScope`]).
 #[derive(Clone, Copy)]
 pub struct DumpScope<'a> {
     pub syntax: &'a SyntaxRegistry,
@@ -133,7 +133,7 @@ pub struct DumpScope<'a> {
 }
 
 impl DumpScope<'_> {
-    /// What a dump of Core is written under: Curios/Core proper, as a text of its own, a test's and a foreign row's forms made against the units before it.
+    /// What a dump of Core is written under: Curios/Core proper, as a text of its own, a test's form made against the units before it.
     pub fn spelling(&self) -> Spelling {
         let units = self.predecessors.placed();
         let scope = FormScope::over(*self.syntax, units.iter().map(|unit| unit.definitions));

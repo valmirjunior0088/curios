@@ -71,6 +71,11 @@ pub enum Error {
     EvaluationCycle {
         steps: Vec<(ErasedName, Option<ErasedCallee>)>,
     },
+    /// A `foreign` whose call takes or answers a value at `type_`, which no word of the wire writes, so nothing says how one would cross. A program writes a `foreign` in those words alone, so only Curios/Core states one.
+    Unworded {
+        declared: curios_core::Global,
+        type_: Box<curios_core::Term>,
+    },
     /// An error of erasure's own, at the term erasure was erasing.
     Located {
         extent: curios_core::Extent,
@@ -268,6 +273,21 @@ impl Error {
                         }
                     }
                 }
+
+                said
+            }
+            Self::Unworded { declared, type_ } => {
+                let words = curios_surface::wire_words().collect::<Vec<_>>();
+                let mut said = Said::line("no wire type");
+                said.stating(format_args!(
+                    "a call of `{}` takes or answers: {}",
+                    spelling.symbol(declared),
+                    Code(type_.spelled(spelling))
+                ));
+                said.stating(format_args!(
+                    "what crosses to a host is one of: {}",
+                    series(&words, "or")
+                ));
 
                 said
             }

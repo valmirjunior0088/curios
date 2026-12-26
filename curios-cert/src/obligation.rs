@@ -105,7 +105,7 @@ impl<'g> Totals<'g> {
 
     /// Classify a judged `item`, recording a verdict for every name it declares: what it reaches outside itself not known to terminate is `outside` ([`Totals::outside`]), and `unfounded` says whether its recursion does not descend.
     ///
-    /// A former and a constructor are `Total`, each being made of an entry the walk accepted. A definition is `Unfounded` where the item's recursion is, a sibling reaching the loop by the name of the member it calls; `Partial` where it is closed over a name of `outside` ([`Definition::closed_over`](curios_core::Definition::closed_over)); and the item's definitions are then closed over one another. `refused` says the item's check refused it, and a proof is then closed over what it mentions, no check vouching for it.
+    /// A former and a constructor are `Total`, each being made of an entry the walk accepted. A `foreign` is so too, a call of it being a description whatever its host does, unless its type names one outside not known to terminate. A definition is `Unfounded` where the item's recursion is, a sibling reaching the loop by the name of the member it calls; `Partial` where it is closed over a name of `outside` ([`Definition::closed_over`](curios_core::Definition::closed_over)); and the item's definitions are then closed over one another. `refused` says the item's check refused it, and a proof is then closed over what it mentions, no check vouching for it.
     pub fn classify(
         &mut self,
         item: &Item,
@@ -118,6 +118,15 @@ impl<'g> Totals<'g> {
                 for name in item.declared_names() {
                     self.settled.insert(name, Totality::Total);
                 }
+                return;
+            }
+            Item::Foreign(foreign) => {
+                let reached = foreign.mentions().iter().any(|name| outside.contains(name));
+                let verdict = match reached {
+                    true => Totality::Partial,
+                    false => Totality::Total,
+                };
+                self.settled.insert(foreign.name, verdict);
                 return;
             }
             Item::Let(_) | Item::Rec(_) => {}

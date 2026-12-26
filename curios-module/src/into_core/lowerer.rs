@@ -4,7 +4,7 @@ use match_compile::*;
 use {
     super::{Context, Found, SortSite},
     crate::Error,
-    curios_abi::ForeignFunction,
+    curios_abi::WireSignature,
     curios_common::{Plicity, Qualifier, Span, recurse},
     curios_core::{Build, Shaped},
     curios_num::Binary,
@@ -14,12 +14,11 @@ use {
         Lowered, LoweredPattern, Matrix, Name, Node, NumLit, Numeral, Pattern, PatternField,
         ProofLiteral, Row, StructEntry, StructLit, StructLitEntry, StructPattern, Subpattern,
         Subterm, Term, TupleField, TuplePattern, VariantPattern, WrittenAt, WrittenPlace, embed,
-        func_sugar_params, func_sugar_type_params, str_literal,
+        foreign_declared, func_sugar_params, func_sugar_type_params, str_literal,
     },
     std::{
         cell::{Cell, RefCell},
         collections::{HashMap, HashSet, hash_map::Entry},
-        sync::Arc,
     },
 };
 
@@ -438,7 +437,7 @@ impl<'a, 'b> Lowerer<'a, 'b> {
             .push(LetCandidate { name, span, places });
     }
 
-    /// Mint one binder identity per name no source writes, in order — a `foreign` row's operands and what a diverging call yields. Nothing is brought into scope: the caller decides where each binder is visible, and the identity it holds is the one every such region re-enters.
+    /// Mint one binder identity per name no source writes, in order — a `foreign`'s operands and what a call that does not return is wanted at. Nothing is brought into scope: the caller decides where each binder is visible, and the identity it holds is the one every such region re-enters.
     ///
     /// A binder nothing names still gets an identity — it occupies a binder position — but no reference can reach it. A binder minted here is placed nowhere and never linted; a written one is minted by [`Self::mint_placed`] or [`Self::mint_written`].
     pub fn mint(&self, names: impl IntoIterator<Item = Option<String>>) -> Vec<Binder> {
@@ -584,64 +583,15 @@ impl<'a, 'b> Lowerer<'a, 'b> {
         result
     }
 
-    /// The type the `foreign` declaration `declared` has and the body it binds, both read off its row: the function of the row's operands, none included, whose call is the row's own and names the declaration. The type is core's reading of the row (`curios_core::wire_term`, `curios_core::foreign_produced`), the one both checkers type the call by, so no second reading of a row stands beside it.
-    ///
-    /// A row that does not return takes the type its description yields ahead of its operands, an implicit of the same list. No binder has a hint: a declaration writes no operand name, and the binder for what a diverging call yields is the compiler's own.
-    pub fn foreign(
-        &self,
-        function: &Arc<ForeignFunction>,
-        declared: curios_core::Global,
-    ) -> (Lowered, Lowered) {
-        let (telescope, _) = self.foreign_telescope(function);
-        // Read off the row over Core's variables for the binders, and embedded: what a row produces is Core's to state.
-        let variables = telescope
-            .iter()
-            .map(|(_, binder, _)| curios_core::Term::free_var(binder))
-            .collect::<Vec<_>>();
-        let produced = embed(&curios_core::foreign_produced(
-            function,
-            &variables,
+    /// What a call of a `foreign` declaration written `signature` takes and answers ([`foreign_declared`]), a call that does not return wanted at a type of a sort of the declaration's own. No binder has a hint: a declaration writes no operand name, and the binder for what a call that does not return is wanted at is the compiler's own.
+    pub fn foreign(&self, signature: &WireSignature) -> curios_core::Telescope<Lowered, Lowered> {
+        foreign_declared(
+            signature,
             &self.context.syntax(),
-            |label| self.mint([Some(label.to_string())]).remove(0).1,
-        ));
-        let type_ = Lowered::func_type_marked(telescope, produced);
-
-        let (telescope, operands) = self.foreign_telescope(function);
-        let body = Lowered::func_marked(
-            telescope,
-            Lowered::foreign(Arc::clone(function), declared, operands),
-        );
-
-        (type_, body)
-    }
-
-    /// One fresh binder for each operand a call of `function` takes, under its mark and at its type, beside the operands as a call over those binders writes them.
-    fn foreign_telescope(
-        &self,
-        function: &ForeignFunction,
-    ) -> (Vec<(Plicity, curios_core::Free, Lowered)>, Vec<Lowered>) {
-        let hintless = || self.mint([None]).remove(0).1;
-        let yielded = function.diverges().then(|| {
-            let sort = self.context.built_sort(curios_core::SortForm::Type);
-
-            (Plicity::Implicit, hintless(), sort)
-        });
-        let telescope = yielded
-            .into_iter()
-            .chain(function.signature().params.iter().map(|wire_type| {
-                (
-                    Plicity::Explicit,
-                    hintless(),
-                    embed(&curios_core::wire_term(wire_type, &self.context.syntax())),
-                )
-            }))
-            .collect::<Vec<_>>();
-        let operands = telescope
-            .iter()
-            .map(|(_, binder, _)| Lowered::free_var(binder))
-            .collect();
-
-        (telescope, operands)
+            || self.context.built_sort(curios_core::SortForm::Type),
+            embed,
+            |label| self.mint([label.map(str::to_string)]).remove(0).1,
+        )
     }
 
     /// Lowers a *value* body — a top-level `let` body, a witness field, or the entrypoint tail. A value body is a region root; each `!` hoists here (never past a boundary — a lambda body, match arm, or recursive-group member re-roots) and is rewired through `/std/ops/Monad/bind`, whose `use` binder resolves the `Monad` witness per site. Type expressions go through [`Self::term`], where an annotation keeps its own expectation.

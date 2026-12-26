@@ -791,9 +791,6 @@ fn structural(
             convert_intrinsic(certifier, pairs, left, right)
         }
 
-        // A host call is its declaration and its operands, and reduction leaves both as they were posed.
-        (Subterm::Foreign(_), Subterm::Foreign(_)) => convert_foreign(certifier, pairs, this, that),
-
         // Two variables are one only where both are free and the same: a bound index names no binder in scope, so it is apart from everything, another index included.
         (Subterm::Var(left), Subterm::Var(right)) => Ok(left
             .as_free()

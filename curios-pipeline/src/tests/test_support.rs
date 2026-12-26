@@ -631,7 +631,7 @@ pub fn reuses_body(baseline: &Unit, unit: &Unit, name: &str) -> bool {
             .and_then(|item| match item {
                 Item::Let(definition) => Some(Held::Body(definition.body.clone())),
                 Item::Nominal(nominals) => Some(Held::Entry(Rc::clone(&nominals.entries()[0].1))),
-                Item::Rec(_) => None,
+                Item::Rec(_) | Item::Foreign(_) => None,
             })
             .unwrap_or_else(|| panic!("{name} is a let or a nominal item of the unit"))
     };

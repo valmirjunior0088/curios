@@ -113,6 +113,7 @@ pub fn sort_family_levels(
     held.intersection(&telescopes).copied().collect()
 }
 
+/// Close the levels of the definition `name` of type `type_` and of body `body`: the scheme it is generalized under, and both at it.
 pub fn finalize_definition(
     context: &mut Context,
     name: &Global,
@@ -122,30 +123,65 @@ pub fn finalize_definition(
     profile!("finalize_definition");
     let type_ = zonk_solved_term_metas(context, &type_);
     let body = zonk_solved_term_metas(context, &body);
+    let universe_context = closed_scheme(context, name, &type_, Some(&body))?;
+    let type_ = at_scheme(context, name, &universe_context, &type_)?;
+    let body = at_scheme(context, name, &universe_context, &body)?;
 
+    Ok((universe_context, type_, body))
+}
+
+/// [`finalize_definition`] for a name that has a type and nothing it unfolds to.
+pub fn finalize_signature(
+    context: &mut Context,
+    name: &Global,
+    type_: Term,
+) -> Result<(UniverseContext, Term), Error> {
+    let type_ = zonk_solved_term_metas(context, &type_);
+    let universe_context = closed_scheme(context, name, &type_, None)?;
+    let type_ = at_scheme(context, name, &universe_context, &type_)?;
+
+    Ok((universe_context, type_))
+}
+
+/// The scheme the declaration `name` of type `type_`, and of body `body` where it has one, is generalized under, each materialized.
+fn closed_scheme(
+    context: &mut Context,
+    name: &Global,
+    type_: &Term,
+    body: Option<&Term>,
+) -> Result<UniverseContext, Error> {
     // The signature forms the declaration's interface: a use site instantiates exactly it. Levels reachable only through the body are internal classifiers and are minimized instead, as are the levels of the result sort — see [`result_sort_only_metas`].
-    let determined = result_sort_only_metas(context, &type_);
-    let mut interface = context.universe_metas_in(&type_);
+    let determined = result_sort_only_metas(context, type_);
+    let mut interface = context.universe_metas_in(type_);
     interface.retain(|meta| !determined.contains(meta));
-    let mut internal = context.universe_metas_in(&body);
-    internal.extend(determined.iter().copied());
+    let mut internal = determined.clone();
+    if let Some(body) = body {
+        internal.extend(context.universe_metas_in(body));
+    }
     let mut compared = sort_family_levels(context, &[*name], &mut interface, &mut internal);
-    compared.extend(compared_levels(context, &type_));
+    compared.extend(compared_levels(context, type_));
     // What a type-valued definition's body holds is what an occurrence of it unfolds to, so it is held as the signature's is, and a level the body alone mentions joins the interface with it. The result sort's own level stays determined, the body restating it where it says what it answers.
-    if body_is_unfolded_to(context, &type_, &body)? {
-        let unfolded = body_levels(context, &body, &determined);
+    if let Some(body) = body
+        && body_is_unfolded_to(context, type_, body)?
+    {
+        let unfolded = body_levels(context, body, &determined);
         interface.extend(unfolded.iter().copied());
         compared.extend(unfolded);
     }
 
-    let owned = BTreeSet::from([*name]);
-    let universe_context =
-        context.finalize_universe_metas(&owned, interface, internal, compared)?;
-    let instance = universe_context.identity_instance();
-    // A definition's own nominal forms, in its signature and body, denote its own instance; a witness whose body names itself names it by the local its group of one closes over — see [`elaborate_module_let`].
-    let type_ =
-        stamp_declaration_instance(&context.zonk_universe_levels(&type_)?, &owned, &instance);
-    let body = stamp_declaration_instance(&context.zonk_universe_levels(&body)?, &owned, &instance);
+    context.finalize_universe_metas(&BTreeSet::from([*name]), interface, internal, compared)
+}
 
-    Ok((universe_context, type_, body))
+/// `term`, of the declaration `name`, at the levels `scheme` settled: a declaration's own nominal forms, in its signature and its body, denote its own instance; a witness whose body names itself names it by the local its group of one closes over — see `elaborate_module_let`.
+fn at_scheme(
+    context: &Context,
+    name: &Global,
+    scheme: &UniverseContext,
+    term: &Term,
+) -> Result<Term, Error> {
+    Ok(stamp_declaration_instance(
+        &context.zonk_universe_levels(term)?,
+        &BTreeSet::from([*name]),
+        &scheme.identity_instance(),
+    ))
 }

@@ -166,7 +166,7 @@ impl<'a> Recursions<'a> {
             .is_some_and(|recursion| recursion.inherited)
     }
 
-    /// Whether the declarations led by `leaders` can be one recursion: definitions all, or types of one kind, since Core holds no other.
+    /// Whether the declarations led by `leaders` can be one recursion: definitions all, or types of one kind, since Core holds no other. A `foreign` reaches nothing that reaches it back, so it leads none but itself.
     pub fn joinable(&self, leaders: &[usize]) -> bool {
         let mut kinds =
             leaders
@@ -175,6 +175,7 @@ impl<'a> Recursions<'a> {
                 .map(|item| match item {
                     Item::Let(_) | Item::Rec(_) => None,
                     Item::Nominal(nominals) => Some(nominals.entries()[0].1.declared()),
+                    Item::Foreign(_) => Some(curios_core::Declared::Foreign),
                 });
         let first = kinds.next();
 
@@ -246,7 +247,9 @@ impl<'a> Recursions<'a> {
                         rec.opened(&locals.iter().map(Lowered::free_var).collect::<Vec<_>>());
                     members.extend(locals.into_iter().zip(opened));
                 }
-                Item::Nominal(_) => unreachable!("a recursion's members are of one kind"),
+                Item::Nominal(_) | Item::Foreign(_) => {
+                    unreachable!("a recursion's members are of one kind")
+                }
             }
         }
 
@@ -272,6 +275,7 @@ fn in_canonical_order(definitions: &Definitions<Lowered>, members: BTreeSet<usiz
                 place,
                 names: item.declared_names(),
                 read: match item {
+                    Item::Foreign(foreign) => foreign.reaches(),
                     Item::Let(_) | Item::Rec(_) => item
                         .definitions()
                         .iter()

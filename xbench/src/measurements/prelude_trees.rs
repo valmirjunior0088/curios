@@ -41,10 +41,10 @@ pub fn printed_tree_measurements() {
     with_prelude(|prelude| {
         let mut rows = Vec::new();
         for item in items(prelude) {
-            for definition in item.definitions() {
-                // A term is its definition's, named as the compiler holds it: an item's name is shared by the definitions of one group and the witnesses of one module.
-                let named = definition.name.faithful().to_string();
-                for (part, term) in [("type", &definition.type_), ("body", &definition.body)] {
+            for (name, _, stated) in item.schemes() {
+                // A term is its declaration's, named as the compiler holds it: an item's name is shared by the definitions of one group and the witnesses of one module. A `foreign` states a type and no body.
+                let named = name.faithful().to_string();
+                for (part, term) in ["type", "body"].into_iter().zip(&stated) {
                     let (tree, graph) = tree_and_graph(term);
                     rows.push((tree, graph, named.clone(), part));
                 }

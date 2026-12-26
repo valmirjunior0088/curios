@@ -14,7 +14,7 @@
 mod tests;
 
 use {
-    crate::{Label, StrLit, Term, TopConcept, TopForeign, TopInduct, TopLet, TopStruct, TopTest},
+    crate::{FuncType, Label, StrLit, Term, TopConcept, TopInduct, TopLet, TopStruct, TopTest},
     curios_common::Span,
     curios_core::{Global, LevelHead, WitnessId},
     std::{fmt, path::Path},
@@ -462,6 +462,14 @@ pub struct CoreEntry<D: Dialect = CoreText> {
     pub type_: Option<Term<D>>,
 }
 
+/// A `foreign` of Curios/Core, `foreign /f(#BytesType) -> #NatType;`: what a call takes, under its marks, then what a call answers, each a type of Core's. A program's states the same two halves in the wire's words ([`TopForeign`](crate::TopForeign)), which make no more than some of those types.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CoreForeign<D: Dialect = CoreText> {
+    pub core: D::Head,
+    pub label: Label,
+    pub signature: FuncType<D>,
+}
+
 /// One declaration of Curios/Core. The members of a recursion stand together, each a declaration whose decorator names the recursion, `#{rec = /even}`, and are one item of the module a file writes.
 #[derive(Debug, Clone, PartialEq)]
 pub enum CoreItem<D: Dialect = CoreText> {
@@ -469,6 +477,6 @@ pub enum CoreItem<D: Dialect = CoreText> {
     Induct(TopInduct<D>),
     Struct(TopStruct<D>),
     Concept(TopConcept<D>),
-    Foreign(TopForeign<D>),
+    Foreign(CoreForeign<D>),
     Test(TopTest<D>),
 }

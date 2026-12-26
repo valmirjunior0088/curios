@@ -384,7 +384,7 @@ pub fn std_image_division() {
     });
 }
 
-/// What differs between the items of `whole` declaring `names` and `replayed`'s, each beside the traces its elaboration filed, each as the definition and the part that differs.
+/// What differs between the items of `whole` declaring `names` and `replayed`'s, each beside the traces its elaboration filed, each as the name and the part that differs.
 fn differences(
     (whole, whole_traces): (&Definitions, &Traces),
     (replayed, replayed_traces): (&Definitions, &Traces),
@@ -408,30 +408,32 @@ fn differences(
             differences.push(format!("{}: no item", item.describe()));
             continue;
         };
-        for (this, that) in item.definitions().iter().zip(other.definitions()) {
+        for ((name, scheme, stated), (_, other_scheme, other_stated)) in
+            item.schemes().into_iter().zip(other.schemes())
+        {
             let mut parts = Vec::new();
-            if this.universe_context != that.universe_context {
+            if scheme != other_scheme {
                 parts.push(format!(
                     "{} universe parameters for {}",
-                    that.universe_context.parameter_count, this.universe_context.parameter_count
+                    other_scheme.parameter_count, scheme.parameter_count
                 ));
             }
-            if this.type_ != that.type_ {
-                parts.push("its type".to_string());
-            }
-            if this.body != that.body {
-                parts.push("its body".to_string());
+            // A definition states a type and a body, and a `foreign` a type alone.
+            for (place, part) in ["its type", "its body"].into_iter().enumerate() {
+                if stated.get(place) != other_stated.get(place) {
+                    parts.push(part.to_string());
+                }
             }
             let totality = |traces: &Traces| {
                 traces
-                    .classified(&this.name)
+                    .classified(&name)
                     .and_then(|classified| classified.totality)
             };
             if totality(whole_traces) != totality(replayed_traces) {
                 parts.push("its totality".to_string());
             }
             if !parts.is_empty() {
-                differences.push(format!("{}: {}", this.name.faithful(), parts.join(", ")));
+                differences.push(format!("{}: {}", name.faithful(), parts.join(", ")));
             }
         }
     }

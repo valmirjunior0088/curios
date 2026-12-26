@@ -8,7 +8,6 @@ use {
         Level, Many, Mentions, MetavarSpine, Nat, One, Quality, Scope, Shaped, Subterm, Telescope,
         Term, Traverse, Two, Universes, Visitor,
     },
-    curios_abi::ForeignFunction,
     curios_common::{Mint, Plicity, Symbol},
     curios_num::{Integer, Natural},
     std::{
@@ -16,7 +15,6 @@ use {
         fmt,
         hash::{Hash, Hasher},
         rc::Rc,
-        sync::Arc,
     },
 };
 
@@ -989,19 +987,6 @@ impl Sort {
     pub fn term(self) -> Term {
         Term::from(Subterm::Sort(self))
     }
-}
-
-/// A store-described host call: the row's [`WireSignature`](curios_abi::WireSignature) fixes the operand types checked at elaboration and the result shape (unit, bare value, or named record). Effectful, so reducing one at the type level is an error; it becomes a host call only at erasure.
-///
-/// A term former rather than a [`Intrinsic`] variant, because it is the one construct here whose meaning is *not* fixed by the enum that holds it: every intrinsic has a signature this crate spells, while a foreign call reads its own off the ABI row it carries. Nothing about it is closed, so it does not belong in a closed set.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-#[curios_archive::archived]
-pub struct Foreign<T = Term> {
-    /// The row the call is made through.
-    pub function: Arc<ForeignFunction>,
-    /// The `foreign` declaration that states the row: what a report spells the call by, as it spells any name, where the row itself holds only the name it imports under.
-    pub declared: Global,
-    pub arguments: Vec<T>,
 }
 
 /// A reference to a declaration at the levels, and the qualities, this occurrence chose: none where the declaration is monomorphic, so every reference to a declaration an elaborated term holds is one.

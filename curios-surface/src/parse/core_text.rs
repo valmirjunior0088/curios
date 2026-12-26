@@ -4,15 +4,15 @@
 
 use {
     super::{
-        Grammar, parse_atomic_term, parse_block_str, parse_concept_member, parse_file_head,
-        parse_foreign_member, parse_identifier_raw, parse_label, parse_let_member, parse_line_str,
+        Grammar, parse_arrow, parse_atomic_term, parse_block_str, parse_concept_member,
+        parse_file_head, parse_identifier_raw, parse_label, parse_let_member, parse_line_str,
         parse_literal, parse_name, parse_sort, parse_struct_member, parse_term, parse_terminator,
-        parse_test_member, parse_top_induct_body, with_span,
+        parse_test_member, parse_top_induct_body, past_signature, with_span,
     },
     crate::{
-        CoreEntry, CoreFile, CoreForm, CoreHead, CoreIntrinsic, CoreItem, CoreText, CoreValue,
-        Decorated, DecoratorField, Label, LevelPart, MatchPattern, Operand, Subterm, Term,
-        parameter_index, parse_whitespace,
+        CoreEntry, CoreFile, CoreForeign, CoreForm, CoreHead, CoreIntrinsic, CoreItem, CoreText,
+        CoreValue, Decorated, DecoratorField, Label, LevelPart, MatchPattern, Operand, Subterm,
+        Term, parameter_index, parse_whitespace,
     },
     curios_common::{Keyword, Qualifier, Source, Span, is_identifier_char},
     curios_core::{Global, HeadKey, LevelHead, UniverseMetaId, UniverseParam, WitnessId},
@@ -74,18 +74,22 @@ impl Grammar for CoreText {
         fields: Vec<DecoratorField>,
         rest: impl Parser<'a, T>,
     ) -> impl Parser<'a, ((CoreHead, Label), T)> {
-        move |state: ParserState<'a>| {
-            let fields = fields.clone();
-            parse_declared_name
-                .flat_map(move |(name, label)| {
-                    let head = CoreHead {
-                        fields: fields.clone(),
-                        name,
-                    };
-                    tagging(Some(label.to_string()), rest).map(move |rest| ((head, label), rest))
-                })
-                .parse(state)
-        }
+        declaring_as(parse_declared_name, fields, rest)
+    }
+}
+
+/// A declaration's head under `fields`, its name as `name` reads it, then `rest`.
+fn declaring_as<'a, T: 'a>(
+    name: impl Parser<'a, (Global, Label)>,
+    fields: Vec<DecoratorField>,
+    rest: impl Parser<'a, T>,
+) -> impl Parser<'a, ((CoreHead, Label), T)> {
+    move |state: ParserState<'a>| {
+        name.flat_map(move |(name, label)| {
+            let head = CoreHead { fields, name };
+            tagging(Some(label.to_string()), rest).map(move |rest| ((head, label), rest))
+        })
+        .parse(state)
     }
 }
 
@@ -464,9 +468,20 @@ fn parse_core_item<'a>(state: ParserState<'a>) -> Parsed<'a, CoreItem> {
             Some(Keyword::Test) => commit(parse_test_member(fields))
                 .map(CoreItem::Test)
                 .boxed(),
-            Some(Keyword::Foreign) => commit(parse_foreign_member(None, fields, false))
-                .map(CoreItem::Foreign)
-                .boxed(),
+            // Named by a path alone: a host is asked for a declaration by the path it is at, which a witness has none of.
+            Some(Keyword::Foreign) => commit(declaring_as(
+                parse_declaring_path,
+                fields,
+                past_signature(parse_arrow),
+            ))
+            .map(|((core, label), signature)| {
+                CoreItem::Foreign(CoreForeign {
+                    core,
+                    label,
+                    signature,
+                })
+            })
+            .boxed(),
             Some(Keyword::Let) => commit(
                 parse_let_member(None, fields, false)
                     .and_drop(parse_terminator("a `let`"))

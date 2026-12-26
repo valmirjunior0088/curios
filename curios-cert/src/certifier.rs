@@ -101,7 +101,7 @@ pub enum Counted {
     Parameters,
     /// The indices an occurrence supplies, or the targets a constructor states, against the declaration's index telescope.
     Indices,
-    /// The arguments of a call, against the parameters of the function's type or the foreign row.
+    /// The arguments of a call, against the parameters of the function's type.
     Arguments,
     /// The components a projection reaches past — the index it names plus one — against the tuple or structure it projects from.
     Components,
@@ -1029,7 +1029,7 @@ impl<'s> Certifier<'s> {
         self.globals.insert_member(member, universes)
     }
 
-    /// Record a top-level name with a type and no body: an assumption that never unfolds, so a permanent neutral. A walk records a definition marked a proof so ([`curios_core::Definition::proof`]), once its body is checked; every other item is defined with its body, and a `foreign` is a term `infer` types rather than a name, so the other callers are the fixtures that need an opaque head. Refused where a definition already stands under `name`, as [`Certifier::define`] is.
+    /// Record a top-level name with a type and no body: an assumption that never unfolds, so a permanent neutral. A walk records a definition marked a proof so ([`curios_core::Definition::proof`]), once its body is checked, and a `foreign`, which has none; every other item is defined with its body, so the other callers are the fixtures that need an opaque head. Refused where a definition already stands under `name`, as [`Certifier::define`] is.
     pub fn declare(
         &mut self,
         name: &Global,

@@ -252,6 +252,13 @@ impl FlatNominal {
     }
 }
 
+/// A `foreign` declaration as the lowering holds it, and where its name was written: what the `unused-declaration` lint underlines. `None` for one a later lowering keeps, whose place was taken where it was lowered.
+#[derive(Clone)]
+pub struct FlatForeign {
+    pub foreign: curios_core::Foreign<Lowered>,
+    pub span: Option<Span>,
+}
+
 #[derive(Clone)]
 pub enum FlatItem {
     Let(FlatLet),
@@ -260,10 +267,11 @@ pub enum FlatItem {
     Kept(curios_core::RecItem<Lowered>),
     /// A nominal declaration: each name of one `induct`, `struct` or `concept` item with its entry, in declaration order.
     Nominal(Vec<FlatNominal>),
+    Foreign(Box<FlatForeign>),
 }
 
 impl FlatItem {
-    /// Every name the item declares, as its Core item will ([`curios_core::Item::declared_names`]): each definition's or former's, then each family's constructors, which its entry names.
+    /// Every name the item declares, as its Core item will ([`curios_core::Item::declared_names`]): each definition's, `foreign`'s or former's, then each family's constructors, which its entry names.
     pub fn names(&self) -> Vec<curios_core::Global> {
         let constructors = self.nominals().iter().flat_map(|nominal| {
             let (
@@ -290,25 +298,34 @@ impl FlatItem {
     pub fn nominals(&self) -> &[FlatNominal] {
         match self {
             FlatItem::Nominal(nominals) => nominals,
-            FlatItem::Let(_) | FlatItem::Rec(_) | FlatItem::Kept(_) => &[],
+            FlatItem::Let(_) | FlatItem::Rec(_) | FlatItem::Kept(_) | FlatItem::Foreign(_) => &[],
         }
     }
 
-    /// Where each name [`FlatItem::declared`] lists of a definition or a former the walk lowered was written: none of a group kept closed.
+    /// The `foreign` the item is, where it is one.
+    pub fn foreign(&self) -> Option<&FlatForeign> {
+        match self {
+            FlatItem::Foreign(foreign) => Some(foreign),
+            FlatItem::Let(_) | FlatItem::Rec(_) | FlatItem::Kept(_) | FlatItem::Nominal(_) => None,
+        }
+    }
+
+    /// Where each name [`FlatItem::declared`] lists of a definition, a `foreign` or a former the walk lowered was written: none of a group kept closed.
     pub fn spans(&self) -> Vec<Option<&Span>> {
         self.lets()
             .iter()
             .map(|let_| let_.span.as_ref())
+            .chain(self.foreign().map(|foreign| foreign.span.as_ref()))
             .chain(self.nominals().iter().map(|nominal| nominal.span.as_ref()))
             .collect()
     }
 
-    /// The item's definitions as the walk lowered them: one for a `let`, every one of a group, and none of a group kept closed or of a nominal declaration.
+    /// The item's definitions as the walk lowered them: one for a `let`, every one of a group, and none of a group kept closed, of a nominal declaration or of a `foreign`.
     pub fn lets(&self) -> &[FlatLet] {
         match self {
             FlatItem::Let(let_) => std::slice::from_ref(let_),
             FlatItem::Rec(lets) => lets.as_slice(),
-            FlatItem::Kept(_) | FlatItem::Nominal(_) => &[],
+            FlatItem::Kept(_) | FlatItem::Nominal(_) | FlatItem::Foreign(_) => &[],
         }
     }
 
@@ -317,15 +334,17 @@ impl FlatItem {
         match self {
             FlatItem::Let(let_) => std::slice::from_mut(let_),
             FlatItem::Rec(lets) => lets.as_mut_slice(),
-            FlatItem::Kept(_) | FlatItem::Nominal(_) => &mut [],
+            FlatItem::Kept(_) | FlatItem::Nominal(_) | FlatItem::Foreign(_) => &mut [],
         }
     }
 
-    /// Each definition of the item, or each name its declaration declares a former under: its name and what it is declared as.
+    /// Each definition of the item, the `foreign` it is, or each name its declaration declares a former under: its name and what it is declared as.
     pub fn declared(&self) -> impl Iterator<Item = (curios_core::Global, curios_core::Declared)> {
         let kept = match self {
             FlatItem::Kept(rec) => Some(rec),
-            FlatItem::Let(_) | FlatItem::Rec(_) | FlatItem::Nominal(_) => None,
+            FlatItem::Let(_) | FlatItem::Rec(_) | FlatItem::Nominal(_) | FlatItem::Foreign(_) => {
+                None
+            }
         };
         let kept = kept.into_iter().flat_map(|rec| {
             rec.definitions()
@@ -337,6 +356,10 @@ impl FlatItem {
             .iter()
             .map(|let_| (let_.name, let_.kind.declared(&let_.type_)))
             .chain(kept)
+            .chain(
+                self.foreign()
+                    .map(|held| (held.foreign.name, curios_core::Declared::Foreign)),
+            )
             .chain(
                 self.nominals()
                     .iter()
@@ -357,6 +380,11 @@ impl FlatItem {
             .map(|let_| (&let_.type_, &let_.body))
             .chain(formers.iter().map(|former| (&former.type_, &former.body)))
             .flat_map(|(type_, body)| type_.reaches().into_iter().chain(body.reaches()))
+            .chain(
+                self.foreign()
+                    .into_iter()
+                    .flat_map(|held| held.foreign.reaches()),
+            )
             .collect()
     }
 
@@ -365,6 +393,7 @@ impl FlatItem {
         match self {
             FlatItem::Let(let_) => curios_core::Item::Let(Box::new(let_.into_core())),
             FlatItem::Kept(rec) => curios_core::Item::Rec(rec),
+            FlatItem::Foreign(held) => curios_core::Item::Foreign(Box::new(held.foreign)),
             FlatItem::Nominal(nominals) => curios_core::Item::Nominal(curios_core::Nominals::new(
                 nominals
                     .into_iter()

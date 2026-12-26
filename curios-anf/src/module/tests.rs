@@ -1,7 +1,8 @@
 use {
     crate::{test_support::*, *},
+    curios_abi::{ForeignFunction, WireResults, WireReturn, WireSignature, WireType},
     curios_num::{Binary, Integer, Natural, Rounding, test_support::*},
-    std::collections::BTreeSet,
+    std::{collections::BTreeSet, sync::Arc},
 };
 
 #[test]
@@ -20,6 +21,26 @@ fn constants_intern_by_exact_bitwise_identity() {
         "shapes are distinct even at equal bits"
     );
     assert_eq!(module.constants().len(), 4);
+}
+
+/// A row is one by its name, at the one signature its declaration has: the same row met again is the row present, and one that states another is a defect, never the first linked in silence for the second.
+#[test]
+#[should_panic(expected = "the row `/f` is stated at two signatures")]
+fn a_row_met_at_another_signature_is_a_defect() {
+    let row = |operand| {
+        Arc::new(ForeignFunction {
+            name: "/f".to_string(),
+            signature: WireSignature {
+                params: vec![operand],
+                returns: WireReturn::Answers(WireResults::none()),
+            },
+        })
+    };
+    let mut module = Module::new();
+    let present = module.intern_foreign(row(WireType::Nat));
+    assert_eq!(module.intern_foreign(row(WireType::Nat)), present);
+
+    module.intern_foreign(row(WireType::Bytes));
 }
 
 #[test]

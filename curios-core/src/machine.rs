@@ -37,7 +37,7 @@ use {
         Mention, Proj, ReduceError, Reducer, Scope, Subterm, Telescope, Term, Universes, eta_head,
         instantiate_universes, project_literal, reduce_intrinsic, settled, switch_arm,
     },
-    crate::{Build, Foreign},
+    crate::Build,
     curios_common::Plicity,
     curios_tracing::profile,
     std::{collections::HashMap, mem, rc::Rc},
@@ -664,17 +664,6 @@ impl Machine {
                     },
                 )
             }
-
-            // A host call is its declaration and its operands, and reduction leaves both as they were posed — which is how conversion reads one and how the recursive strategy leaves it, its loop having no arm for this node. Running the operands here reduced terms the strategy stands on, so one closed term had two spellings; the confluence this module argues eager evaluation from is about a position a value is *substituted* into, and a node reduction stops on is not one, nothing being substituted and both terms being the final answer.
-            Subterm::Foreign(Foreign {
-                function,
-                declared,
-                arguments: operands,
-            }) => Ok(Step::Value(Term::from(Subterm::Foreign(Foreign {
-                function,
-                declared,
-                arguments: operands,
-            })))),
 
             Subterm::Instance(instance) => {
                 let universes = instance.universes;

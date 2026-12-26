@@ -146,7 +146,7 @@ pub fn erase_unit(
 
 /// [`erase_unit`] for a program: its module erased over its scope through `certifier`, the certifier that certified the program, its entry erased at the type it states, and the two linked with what they reach of the scope — the module whose `ErasedProgram::into_module` the back half lowers.
 ///
-/// **A host call no declaration states is `handed` to the entry, and made here.** Such an entry is a function of the call, typed as the row states it, so both checkers judge it as a function like any other and no term of Core holds the call: there is none a program could write, and none either checker compares. Erasure makes the function the call is, applies the entry to it and performs what that answers.
+/// **A host call no declaration states is `handed` to the entry, and made here.** Such an entry is a function of the call, typed as the row states it, so both checkers judge it as a function like any other, and no declaration a program could name states the row. Erasure makes the function the call is, applies the entry to it and performs what that answers.
 pub fn erase_program(
     certifier: &mut curios_cert::Certifier<'_>,
     scope: Erasures<'_>,
@@ -424,6 +424,7 @@ fn universe_context(item: &curios_core::Item) -> &curios_core::UniverseContext {
         curios_core::Item::Let(definition) => &definition.universe_context,
         curios_core::Item::Rec(rec) => rec.universe_context(),
         curios_core::Item::Nominal(nominals) => nominals.universe_context(),
+        curios_core::Item::Foreign(foreign) => &foreign.universe_context,
     }
 }
 
@@ -446,6 +447,19 @@ fn at_sorts(item: &curios_core::Item, sorts: Sorts) -> Cow<'_, curios_core::Item
             at.universe_context_mut().quality_count = 0;
 
             curios_core::Item::Rec(at)
+        }
+        curios_core::Item::Foreign(foreign) => {
+            let type_ = curios_core::instantiate_qualities(&foreign.type_(), &qualities);
+            let universe_context = curios_core::UniverseContext {
+                quality_count: 0,
+                ..foreign.universe_context.clone()
+            };
+
+            curios_core::Item::Foreign(Box::new(curios_core::Foreign::of_type(
+                foreign.name,
+                universe_context,
+                &type_,
+            )))
         }
         // A declaration binds nothing of its own: what it makes is read at the assignment where it is erased.
         curios_core::Item::Nominal(_) => return Cow::Borrowed(item),
@@ -515,6 +529,7 @@ fn erase_item(
     match &*at {
         curios_core::Item::Let(definition) => lowering.erase_definition(reader, definition)?,
         curios_core::Item::Rec(rec) => lowering.erase_rec_item(reader, rec)?,
+        curios_core::Item::Foreign(foreign) => lowering.erase_foreign(reader, foreign)?,
         // A former is a type, which erases to nothing a term holds.
         curios_core::Item::Nominal(_) => {}
     }

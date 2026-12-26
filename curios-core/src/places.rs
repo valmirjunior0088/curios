@@ -13,8 +13,8 @@ mod tests;
 
 use {
     super::{
-        Declared, Definitions, Global, Item, Items, Made, MemberDefinition, RecItem, Shaped,
-        WitnessId, WitnessKey,
+        Declared, Definitions, Foreign, Global, Item, Items, Made, MemberDefinition, RecItem,
+        Shaped, Term, WitnessId, WitnessKey,
     },
     curios_common::{Persistent, Qualifier, Sorted},
     std::{cell::OnceCell, rc::Rc},
@@ -47,7 +47,18 @@ impl GroupAt {
     }
 }
 
-/// Where a module holds one name: an item that is a definition, or a member of an item that is a group, each by the item's place ([`crate::Items::places`]).
+/// Where a module holds an item that is a `foreign`: made of what the item declares, and read as the one it is ([`Items::foreign`], [`Item::foreign_at`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ForeignAt(u64);
+
+impl ForeignAt {
+    /// The declaration's item, as its place among the module's items.
+    pub fn item(self) -> usize {
+        counted(self.0)
+    }
+}
+
+/// Where a module holds one name: an item that is a definition or a `foreign`, or a member of an item that is a group, each by the item's place ([`crate::Items::places`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Place {
     Let(LetAt),
@@ -59,6 +70,7 @@ pub enum Place {
     Made {
         item: u64,
     },
+    Foreign(ForeignAt),
 }
 
 impl Place {
@@ -68,12 +80,18 @@ impl Place {
             Place::Let(at) => at.item(),
             Place::Member { group, .. } => group.item(),
             Place::Made { item } => counted(*item),
+            Place::Foreign(at) => at.item(),
         }
     }
 
     /// Where a module holding one item alone holds its definition.
     pub(crate) fn alone() -> Self {
         Place::Let(LetAt(0))
+    }
+
+    /// Where a module holding one item alone holds the `foreign` it is.
+    pub(crate) fn foreign_alone() -> Self {
+        Place::Foreign(ForeignAt(0))
     }
 
     /// Where a module holding one item alone holds the member at `member` of the group it is.
@@ -85,12 +103,13 @@ impl Place {
     }
 }
 
-/// Where a module holds a name, and what it is read by where the item holds it as no definition of its own: a recursion's member by its type and its body, each other member's name in them, and a family's former or constructor by the definition its family's entry makes, each made the first time the name is read.
+/// Where a module holds a name, and what it is read by where the item holds it as no definition of its own: a recursion's member by its type and its body, each other member's name in them, a family's former or constructor by the definition its family's entry makes, and a `foreign` by the type its two halves make, each made the first time the name is read.
 #[derive(Debug, Clone)]
 struct Held {
     place: Place,
     member: Option<Rc<OnceCell<MemberDefinition>>>,
     made: Option<Rc<OnceCell<Made>>>,
+    stated: Option<Rc<OnceCell<Term>>>,
 }
 
 /// Where a module holds each name it defines.
@@ -128,17 +147,23 @@ impl Places {
         for (member, (name, declared)) in declared.into_iter().enumerate() {
             let held = match (declared, group) {
                 // A former and a constructor are made of the item's entries, never held as a definition.
-                (declared, _) if declared.is_former() || declared == Declared::Constructor => {
-                    Held {
-                        place: Place::Made { item },
-                        member: None,
-                        made: Some(Rc::new(OnceCell::new())),
-                    }
-                }
+                (declared, _) if declared.is_made() => Held {
+                    place: Place::Made { item },
+                    member: None,
+                    made: Some(Rc::new(OnceCell::new())),
+                    stated: None,
+                },
+                (Declared::Foreign, _) => Held {
+                    place: Place::Foreign(ForeignAt(item)),
+                    member: None,
+                    made: None,
+                    stated: Some(Rc::new(OnceCell::new())),
+                },
                 (_, false) => Held {
                     place: Place::Let(LetAt(item)),
                     member: None,
                     made: None,
+                    stated: None,
                 },
                 (_, true) => Held {
                     place: Place::Member {
@@ -148,6 +173,7 @@ impl Places {
                     },
                     member: Some(Rc::new(OnceCell::new())),
                     made: None,
+                    stated: None,
                 },
             };
             let earlier = self.places.get(&name).map(|earlier| earlier.place.item());
@@ -209,6 +235,17 @@ impl Places {
             .expect("a member of a group the module holds");
 
         cell.get_or_init(|| rec.member(member as usize))
+    }
+
+    /// The type of the `foreign` the module declares, made of its two halves ([`Foreign::type_`]) and kept from the first time it is asked for.
+    pub fn stated(&self, foreign: &Foreign) -> &Term {
+        let cell = self
+            .places
+            .get(&foreign.name)
+            .and_then(|held| held.stated.as_deref())
+            .expect("a `foreign` the module declares");
+
+        cell.get_or_init(|| foreign.type_())
     }
 
     /// The name `name`, which `item` makes of an entry it holds, as the entry makes it ([`Item::made`]): a former or a constructor, kept from the first time it is asked for.

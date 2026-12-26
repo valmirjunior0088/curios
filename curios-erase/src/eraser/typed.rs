@@ -191,22 +191,6 @@ impl Eraser<'_> {
                 curios_core::Produced::Fixed(type_) => Ok(type_),
                 curios_core::Produced::Sort => inferred(context, term),
             },
-            curios_core::Subterm::Foreign(curios_core::Foreign {
-                function,
-                arguments,
-                ..
-            }) => {
-                let syntax = context.syntax();
-                let signature =
-                    curios_core::foreign_signature(function, arguments, &syntax, |label| {
-                        context.fresh(Some(label))
-                    });
-                let curios_core::Produced::Fixed(type_) = signature.produced else {
-                    unreachable!("a foreign call produces a fixed `Io` type");
-                };
-
-                Ok(type_)
-            }
             curios_core::Subterm::Sort(_)
             | curios_core::Subterm::FuncType(_)
             | curios_core::Subterm::TupleType(_)

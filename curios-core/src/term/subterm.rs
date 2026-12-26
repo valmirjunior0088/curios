@@ -5,13 +5,12 @@
 use {
     super::{Mentions, Union},
     crate::{
-        Apply, Argument, Bound, Carrier, Cases, Folded, Foreign, Free, Func, FuncType, Global,
-        InductType, Instance, Intrinsic, Let, LetBinding, Level, Match, Mention, Metavar, Nat,
-        Proj, Quality, Shaped, Sort, Struct, StructType, Term, Traverse, Tuple, TupleType,
-        UniverseMetaId, Var, Variant, Visitor,
+        Apply, Argument, Bound, Carrier, Cases, Folded, Free, Func, FuncType, Global, InductType,
+        Instance, Intrinsic, Let, LetBinding, Level, Match, Mention, Metavar, Nat, Proj, Quality,
+        Shaped, Sort, Struct, StructType, Term, Traverse, Tuple, TupleType, UniverseMetaId, Var,
+        Variant, Visitor,
     },
     curios_num::{Floating, Integer},
-    std::sync::Arc,
 };
 
 /// The actual node of the core term language — one variant per term former. [`Term`] wraps a `Subterm` in an `Rc` with cached hash/reach and an optional extent, and `Deref`s here, so pattern matches are written against `Subterm` while construction goes through `Term`'s smart constructors.
@@ -20,7 +19,6 @@ use {
 pub enum Subterm<T: Shaped = Term> {
     Sort(Sort),
     Intrinsic(Intrinsic<T>),
-    Foreign(Foreign<T>),
     FuncType(FuncType<T>),
     Func(Func<T>),
     Apply(Apply<T>),
@@ -148,7 +146,6 @@ impl Subterm {
             | Subterm::StructType(_) => true,
             Subterm::Intrinsic(intrinsic) => intrinsic.is_type_former(),
             Subterm::Sort(_)
-            | Subterm::Foreign(_)
             | Subterm::Func(_)
             | Subterm::Apply(_)
             | Subterm::Tuple(_)
@@ -171,7 +168,6 @@ impl Subterm {
             Subterm::FuncType(_) | Subterm::TupleType(_) | Subterm::StructType(_) => true,
             Subterm::Sort(_)
             | Subterm::Intrinsic(_)
-            | Subterm::Foreign(_)
             | Subterm::Func(_)
             | Subterm::Apply(_)
             | Subterm::Tuple(_)
@@ -193,7 +189,6 @@ impl Subterm {
             Subterm::Func(_) | Subterm::Tuple(_) | Subterm::Struct(_) => true,
             Subterm::Sort(_)
             | Subterm::Intrinsic(_)
-            | Subterm::Foreign(_)
             | Subterm::FuncType(_)
             | Subterm::Apply(_)
             | Subterm::TupleType(_)
@@ -221,7 +216,6 @@ impl Subterm {
             }
             Subterm::Sort(_)
             | Subterm::Intrinsic(_)
-            | Subterm::Foreign(_)
             | Subterm::FuncType(_)
             | Subterm::Apply(_)
             | Subterm::TupleType(_)
@@ -254,7 +248,6 @@ impl<T: Shaped> Subterm<T> {
                 universes.levels.iter().any(level_matches)
             }
             Subterm::Intrinsic(_)
-            | Subterm::Foreign(_)
             | Subterm::FuncType(_)
             | Subterm::Func(_)
             | Subterm::Apply(_)
@@ -309,7 +302,6 @@ impl<T: Shaped> Subterm<T> {
                 ..Folded::default()
             },
             Subterm::Intrinsic(_)
-            | Subterm::Foreign(_)
             | Subterm::FuncType(_)
             | Subterm::Func(_)
             | Subterm::Apply(_)
@@ -340,9 +332,6 @@ impl<T: Shaped> Subterm<T> {
             // A head is this node's own data, as `Var`'s identity is, so an instance has no child term for a predicate to reach.
             Subterm::Instance(_) => false,
             Subterm::Intrinsic(intrinsic) => intrinsic.any_term(pred),
-            Subterm::Foreign(Foreign {
-                arguments: args, ..
-            }) => args.iter().any(&mut *pred),
             Subterm::Func(Func { telescope, .. }) => telescope.any_term(pred),
             Subterm::FuncType(FuncType { telescope, .. }) => telescope.any_term(pred),
             Subterm::Apply(apply) => pred(&apply.head) || apply.params().any(&mut *pred),
@@ -444,15 +433,6 @@ where
                 level: visit.level(level),
             }),
             Subterm::Intrinsic(intrinsic) => Subterm::Intrinsic(intrinsic.traverse(visit)),
-            Subterm::Foreign(Foreign {
-                function,
-                declared,
-                arguments: args,
-            }) => Subterm::Foreign(Foreign {
-                function: Arc::clone(function),
-                declared: *declared,
-                arguments: args.iter().map(|arg| visit.term(arg)).collect(),
-            }),
             Subterm::FuncType(FuncType { telescope }) => Subterm::FuncType(FuncType {
                 telescope: telescope.traverse(visit),
             }),
@@ -634,9 +614,6 @@ impl<T: Shaped> Bound<T> for Subterm<T> {
                 None => 0,
             },
             Subterm::Intrinsic(intrinsic) => intrinsic.reach(),
-            Subterm::Foreign(Foreign {
-                arguments: args, ..
-            }) => max_reach(args),
             Subterm::Func(Func { telescope, .. }) => telescope.reach(),
             Subterm::FuncType(FuncType { telescope, .. }) => telescope.reach(),
             Subterm::Apply(apply) => apply.head.reach().max(max_reach(apply.params())),

@@ -6,16 +6,17 @@ use {
     crate::*,
     curios_abi::HostOp,
     curios_common::{Qualifier, Report, Source},
-    curios_core::{Bound, Build, Global, Nominal, Term},
-    curios_core::{Definitions, Item},
+    curios_core::{
+        Bound, Build, Definitions, Free, Global, Item, Level, Nominal, Term, UniverseParam,
+    },
     curios_module::{SYNTAX, prepare_prelude},
     curios_prelude_build::{std_directory, std_source, sys_module, sys_source},
     curios_surface::{
         CoreFile, FormScope, Format, Formatted, GroupItem, Module, ReadError, Spellable, TopItem,
-        UseGroup, WrittenIn, intrinsic_former, to_core,
+        UseGroup, WrittenIn, foreign_declared, intrinsic_former, to_core,
     },
     std::{
-        collections::BTreeSet,
+        collections::{BTreeMap, BTreeSet},
         fs,
         path::{Path, PathBuf},
         rc::Rc,
@@ -110,23 +111,41 @@ fn each_root_claims_the_prefix_the_registry_mounts_it_at() {
 #[test]
 fn the_library_declares_every_row_a_host_answers() {
     with_prelude(|units| {
-        let declared = units[1].foreigns();
+        let declared = units[1]
+            .core()
+            .items
+            .iter()
+            .filter_map(Item::foreign)
+            .map(|foreign| (foreign.name.faithful().to_string(), foreign))
+            .collect::<BTreeMap<_, _>>();
 
         for op in HostOp::ALL {
             let name = op.declared();
-            let row = declared
+            let written = declared
                 .get(&name)
                 .unwrap_or_else(|| panic!("`/std` declares no `{name}`"));
-            let (written, stated) = (row.signature(), op.signature());
+            // A call that does not return is wanted at a level of its declaration's own.
+            let mut minted = 0;
+            let stated = foreign_declared(
+                op.signature(),
+                &SYNTAX,
+                || Term::type_at(Level::param(UniverseParam(0))),
+                Term::clone,
+                |hint| {
+                    minted += 1;
+                    Free::local(minted, hint)
+                },
+            );
 
             assert!(
-                written == stated,
-                "`{name}` is declared {written:?}, and the host answers {stated:?}"
+                written.signature == stated,
+                "`{name}` is declared {:?}, and the host answers {stated:?}",
+                written.signature
             );
         }
 
         assert_eq!(
-            declared.iter().count(),
+            declared.len(),
             HostOp::ALL.len(),
             "`/std` declares a row no host answers"
         );
@@ -374,11 +393,15 @@ fn no_term_of_the_prelude_names_a_type_former() {
         let mut named = Vec::new();
         for definitions in &roots {
             for item in definitions.items.iter() {
-                // A definition names what its terms mention, and a nominal declaration what its entries' telescopes do.
+                // A definition names what its terms mention, a `foreign` what its type does, and a nominal declaration what its entries' telescopes do.
                 let written = item
                     .definitions()
                     .into_iter()
                     .map(|definition| (definition.name, definition.mentions()))
+                    .chain(
+                        item.foreign()
+                            .map(|foreign| (foreign.name, foreign.mentions())),
+                    )
                     .chain(
                         item.nominals()
                             .into_iter()
@@ -426,7 +449,7 @@ fn entry_mentions(entry: &Nominal) -> BTreeSet<Global> {
     mentions
 }
 
-/// The scope the unit at `index` of `prelude` is written against, the units before it, which its tests' and foreign rows' forms are made against; and the spelling it is written whole in, as a text of its own.
+/// The scope the unit at `index` of `prelude` is written against, the units before it, which its tests' forms are made against; and the spelling it is written whole in, as a text of its own.
 fn written_whole(
     prelude: &[&curios_unit::Unit],
     index: usize,

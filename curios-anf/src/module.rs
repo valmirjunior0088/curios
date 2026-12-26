@@ -704,9 +704,20 @@ impl Module {
         id
     }
 
-    /// Intern a canonical foreign row by its wire identity (`namespace`/`name`), returning the identity of an equal row already present. Foreign sets are small; the scan is linear and deterministic.
+    /// Intern a canonical foreign row by its name, which is its import, returning the identity of the row already present under it. Foreign sets are small; the scan is linear and deterministic.
+    ///
+    /// # Panics
+    ///
+    /// Where the row present under the name states another signature. A name is one declaration's, whose type is where its row is read, so the two are a defect of whoever made them, and a call linked to the first would cross as the second does not.
     pub(crate) fn intern_foreign(&mut self, foreign: Arc<ForeignFunction>) -> ForeignId {
         if let Some(index) = self.foreigns.iter().position(|row| **row == *foreign) {
+            assert_eq!(
+                self.foreigns[index].signature(),
+                foreign.signature(),
+                "the row `{}` is stated at two signatures",
+                foreign.name()
+            );
+
             return ForeignId(index as u32);
         }
         let id = ForeignId(u32::try_from(self.foreigns.len()).expect("foreign arena exhausted"));

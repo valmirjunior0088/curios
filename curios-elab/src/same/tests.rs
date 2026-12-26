@@ -81,7 +81,9 @@ fn constrained(upper: usize) -> Item {
         },
         ..match stated(1, false) {
             Item::Let(definition) => *definition,
-            Item::Rec(_) | Item::Nominal(_) => unreachable!("a definition of its own"),
+            Item::Rec(_) | Item::Nominal(_) | Item::Foreign(_) => {
+                unreachable!("a definition of its own")
+            }
         }
     }))
 }
@@ -127,7 +129,9 @@ fn paired(first: &str, second: &str) -> Item {
                 ..*definition
             },
         ),
-        Item::Rec(_) | Item::Nominal(_) => unreachable!("a definition of its own"),
+        Item::Rec(_) | Item::Nominal(_) | Item::Foreign(_) => {
+            unreachable!("a definition of its own")
+        }
     };
 
     Item::Rec(RecItem::new(vec![member(0, first), member(1, second)]))

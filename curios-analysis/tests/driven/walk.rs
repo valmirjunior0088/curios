@@ -2,7 +2,6 @@
 
 use {
     super::test_support::*,
-    curios_abi::{ForeignFunction, WireResults, WireReturn, WireSignature, WireType},
     curios_analysis::{
         Declarations, Invert, PositivityRefusal, group_totality, invert_indices,
         positivity_vectors, variance_vectors,
@@ -17,7 +16,7 @@ use {
         test_support::{BuildMatch, recursing},
     },
     curios_num::Natural,
-    std::{collections::BTreeMap, slice, sync::Arc},
+    std::{collections::BTreeMap, slice},
 };
 
 /// The member every probe below plants a call to.
@@ -123,7 +122,6 @@ const FORMS: &[&str] = &[
     "a metavariable",
     "an instance of a declaration",
     "an intrinsic",
-    "a foreign call",
     "a lambda",
     "a function type",
     "an application",
@@ -150,7 +148,6 @@ fn forms(term: &Term) -> Vec<&'static str> {
         Subterm::Metavar(_) => vec!["a metavariable"],
         Subterm::Instance(_) => vec!["an instance of a declaration"],
         Subterm::Intrinsic(_) => vec!["an intrinsic"],
-        Subterm::Foreign(_) => vec!["a foreign call"],
         Subterm::Func(_) => vec!["a lambda"],
         Subterm::FuncType(_) => vec!["a function type"],
         Subterm::Apply(_) => vec!["an application"],
@@ -222,20 +219,6 @@ fn the_walk_reaches_every_child_position_but_a_metavariables_spine() {
         }),
         Specimen::of(&mut markers, |markers| {
             Term::intrinsic(Intrinsic::ListType(markers.visited()))
-        }),
-        Specimen::of(&mut markers, |markers| {
-            let row = Arc::new(ForeignFunction {
-                name: "/planted".to_string(),
-                signature: WireSignature {
-                    params: Vec::new(),
-                    returns: WireReturn::Answers(WireResults::single(WireType::Nat)),
-                },
-            });
-            Term::foreign(
-                row,
-                Global::Authored(Qualifier::from(["planted"])),
-                vec![markers.visited()],
-            )
         }),
         Specimen::of(&mut markers, |markers| {
             Term::func([(binder(1), markers.visited())], markers.visited())

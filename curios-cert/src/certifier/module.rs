@@ -23,9 +23,9 @@ use {
     super::{Certifier, Counted, Error, Sort, carries_information, check, infer_type, witness},
     curios_analysis::{blocker, group_totality, yields_a_sort_where},
     curios_core::{
-        Bound, Build, DefinitionKind, Entry, Free, Global, InductDecl, Level, Probe, Quality,
-        RecGroup, Recursion, RecursionAt, StructDecl, Subterm, Telescope, Term, UniverseContext,
-        Universes, instantiate_qualities,
+        Bound, Build, DefinitionKind, Entry, Foreign, Free, Global, InductDecl, Level, Probe,
+        Quality, RecGroup, Recursion, RecursionAt, StructDecl, Subterm, Telescope, Term,
+        UniverseContext, Universes, instantiate_qualities,
     },
     curios_tracing::profile,
 };
@@ -97,6 +97,17 @@ pub fn check_definition(
     )?;
 
     Ok(stated)
+}
+
+/// Check a `foreign` declaration: what a call of it takes and what it answers are types, at every assignment of the sorts it leaves open.
+///
+/// **That a call answers a description is no question.** The type is made of the two halves with the `Io` put on ([`Foreign::type_`]), so no declaration without a body says otherwise, and one at any such type proves nothing: `Io` has a value at every type, which is what the search for a value takes as given (`witness`).
+pub fn check_foreign(certifier: &mut Certifier, foreign: &Foreign) -> Result<(), Error> {
+    let type_ = foreign.type_();
+
+    at_every_sort(certifier, &foreign.universe_context, |certifier, sorts| {
+        infer_type(certifier, &at_sorts(&type_, sorts)).map(|_| ())
+    })
 }
 
 /// What a definition of `kind` at `type_` and of `body` is stated, at every assignment of its sorts, its body checked against its type there.

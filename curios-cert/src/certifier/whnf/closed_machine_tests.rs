@@ -413,21 +413,19 @@ fn the_closed_machine_keeps_the_last_call_its_stuck_form_names_as_the_strategy_d
     }
 }
 
-/// **A host call's operands stand as the strategy leaves them.**
-///
-/// `whnf` leaves a `Foreign` node whole — it is one of the shapes its loop stops on without entering — and conversion reads it that way: "A host call is its declaration and its operands, and reduction leaves both as they were posed". The machine evaluates every operand before rebuilding the node, which the module documentation defends for *substituted* positions by confluence; a node reduction stands on is not one, and the two evaluators then spell one closed term two ways.
+/// **The operands of a call that unfolds to nothing stand as the strategy leaves them.** A `foreign` has a type and no body, so a call of it is a form reduction stops on, and nothing is substituted for what it is handed: evaluated here and left as written there, one closed term would have two spellings.
 #[test]
-fn a_host_calls_operands_are_left_as_the_strategy_leaves_them() {
-    let call = closing(
-        "foreign /probe(Nat) -> Nat;\nlet /probe: (n: #NatType) -> #IoType(#NatType) = (n: #NatType) => #{node = Foreign} /probe(n);\n#{node = Foreign} /probe(#NatType, #NatAdd(1, 2))",
-    );
+fn the_operands_of_a_call_that_unfolds_to_nothing_are_left_as_the_strategy_leaves_them() {
+    let call = term("/probe(#NatAdd(1, 2))");
 
-    let mut machined = certifier();
-    let mut strategy = strategy_certifier();
+    let [machined, strategy] = [certifier(), strategy_certifier()].map(|mut certifier| {
+        declared(&mut certifier, "foreign /probe(#NatType) -> #NatType;");
+
+        certifier.reduce(call.clone())
+    });
 
     assert_eq!(
-        machined.reduce(call.clone()),
-        strategy.reduce(call.clone()),
+        machined, strategy,
         "the machine and the strategy disagreed at a plain demand on {call:?}",
     );
 }

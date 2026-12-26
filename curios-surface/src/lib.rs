@@ -19,9 +19,9 @@ pub use intrinsic::{BytesSegment, Intrinsic, ListEntry, Literal};
 mod dialect;
 use dialect::*;
 pub use dialect::{
-    CoreEntry, CoreFile, CoreForm, CoreHead, CoreIntrinsic, CoreItem, CoreText, CoreValue,
-    Decorated, DecoratorField, Dialect, LevelPart, Operand, Program, Rendered, Unwritable,
-    WrittenIn,
+    CoreEntry, CoreFile, CoreForeign, CoreForm, CoreHead, CoreIntrinsic, CoreItem, CoreText,
+    CoreValue, Decorated, DecoratorField, Dialect, LevelPart, Operand, Program, Rendered,
+    Unwritable, WrittenIn,
 };
 
 mod term;
@@ -89,6 +89,9 @@ pub use spelling::{
     Spelling, build_rename, carrier_former, display_names, intrinsic_call, intrinsic_form,
     intrinsic_former, intrinsic_global,
 };
+
+mod wire;
+pub use wire::{foreign_declared, wire_term, wire_type, wire_words};
 
 mod core_text;
 use core_text::*;

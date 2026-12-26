@@ -21,10 +21,9 @@ use {
     curios_analysis::{By, blocker, stopped_at},
     curios_common::Qualifier,
     curios_core::{
-        Apply, ArgumentSite, Atom, Bound, Build, Cases, Enter, Field, Foreign, Free, Global,
-        Instance, Intrinsic, Match, Mention, Metavar, MetavarOrigin, Proj, Quality, RecGroup, Sort,
-        Struct, Subterm, Term, Totality, Traverse, Universes, Var, Variant, Visit,
-        instantiate_universes,
+        Apply, ArgumentSite, Atom, Bound, Build, Cases, Enter, Field, Free, Global, Instance,
+        Intrinsic, Match, Mention, Metavar, MetavarOrigin, Proj, Quality, RecGroup, Sort, Struct,
+        Subterm, Term, Totality, Traverse, Universes, Var, Variant, Visit, instantiate_universes,
     },
     curios_surface::{Lowered, Method, Node, Transient, syn_call},
     std::{
@@ -543,7 +542,6 @@ fn holds_a_body(term: &Term) -> bool {
                 | Subterm::Var(_)
                 | Subterm::Metavar(_)
                 | Subterm::Intrinsic(_)
-                | Subterm::Foreign(_)
                 | Subterm::Struct(_)
                 | Subterm::Variant(_) => ControlFlow::Continue(Enter::Descend),
             }
@@ -887,7 +885,6 @@ fn reader_writes(reporting: &mut Reporting, term: &Term) -> bool {
         };
         writes &= match node {
             Subterm::Intrinsic(operation) => writes_operation(reporting, operation),
-            Subterm::Foreign(Foreign { declared, .. }) => reporting.reader_writes(declared),
             // A literal, a field read and a constructor taken apart are a representation's, so a reader writes them where it is open to them.
             Subterm::Struct(Struct { name, .. })
             | Subterm::Proj(Proj {

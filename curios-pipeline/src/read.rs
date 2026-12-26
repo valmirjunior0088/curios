@@ -1,4 +1,4 @@
-//! Curios/Core read for the product: a text parsed with each item's span, read by `curios-surface`'s reader over the units in scope, its foreign rows gathered and its declarations anchored where the text writes them, then compiled as a unit is where a program's is lowered and elaborated ([`compile_read`]). The one door a unit read from Curios/Core, or a term put to the checkers from one, passes through: the soundness board and its histories read through it as `wonder` does.
+//! Curios/Core read for the product: a text parsed with each item's span, read by `curios-surface`'s reader over the units in scope and its declarations anchored where the text writes them, then compiled as a unit is where a program's is lowered and elaborated ([`compile_read`]). The one door a unit read from Curios/Core, or a term put to the checkers from one, passes through: the soundness board and its histories read through it as `wonder` does.
 //!
 //! **The reader stands outside the trusted base.** `curios-cert`'s normal dependencies hold no parser, so its base is what [The trusted base is a crate boundary](../../curios-cert/README.md#the-trusted-base-is-a-crate-boundary) enumerates: the reader is composed with the certifier's production walks here, above both. A term the certifier admits at `False` is a flaw whatever text it was read from, so nothing the certifier is trusted for rests on the reader; what a refusal of a text says rests on the round trip that holds the reader to the writer.
 
@@ -7,7 +7,6 @@ use {
         CompileError, DumpScope, Erases, Judging, Placing, Progress, Stage, certifier_refusal,
         erasure_reported, globals, judged,
     },
-    curios_abi::ForeignStore,
     curios_cert::{Alongside, Certifier, Rechecked, Refusal, certify_definitions},
     curios_common::{Mount, Qualifier, Report, RootKind, Said, Source, Span, SyntaxRegistry},
     curios_core::{
@@ -20,11 +19,10 @@ use {
     std::sync::Arc,
 };
 
-/// A text of Curios/Core read: the module it writes, the rows its foreign forms declare, where its text writes each declaration and the term it closes with, and that term, put at the type its question puts it at, where it closes with one.
+/// A text of Curios/Core read: the module it writes, where its text writes each declaration and the term it closes with, and that term, put at the type its question puts it at, where it closes with one.
 #[derive(Debug)]
 pub struct Read {
     pub definitions: Definitions,
-    pub foreigns: ForeignStore,
     pub anchors: Anchors,
     pub entry: Option<Entrypoint>,
 }
@@ -49,17 +47,15 @@ impl Unread {
     }
 }
 
-/// The Curios/Core `source` holds, read over `scope`, the forms a test's and a foreign row's definitions are made against, and its closing term, where it closes with one, put at `at`, the type its question puts it at ([`to_core_at`]).
+/// The Curios/Core `source` holds, read over `scope`, which a test's definition is made against, and its closing term, where it closes with one, put at `at`, the type its question puts it at ([`to_core_at`]).
 pub fn read_core_text(source: &Arc<Source>, scope: &FormScope, at: &Term) -> Result<Read, Unread> {
     let (file, spans) =
         CoreFile::parse_spanned(source).map_err(|error| Unread::Parse(Box::new(error.report())))?;
     let (definitions, entry) = to_core_at(&file, scope, at, &scope.syntax).map_err(Unread::Read)?;
-    let foreigns = rows(&definitions, scope.syntax);
     let anchors = anchored(&file, &spans);
 
     Ok(Read {
         definitions,
-        foreigns,
         anchors,
         entry,
     })
@@ -94,24 +90,9 @@ fn head(item: &CoreItem) -> (Global, Option<&Span>) {
         CoreItem::Induct(family) => (family.core.name, family.label.span()),
         CoreItem::Struct(record) => (record.core.name, record.label.span()),
         CoreItem::Concept(concept) => (concept.core.name, concept.label.span()),
-        CoreItem::Foreign(row) => (row.core.name, row.label.span()),
+        CoreItem::Foreign(foreign) => (foreign.core.name, foreign.label.span()),
         CoreItem::Test(test) => (test.core.name, test.label.span()),
     }
-}
-
-/// The foreign rows `definitions` declares, in the order it declares them: what a unit read from Curios/Core declares for a program built over it, as a lowered unit declares the rows its `foreign` declarations state.
-fn rows(definitions: &Definitions, syntax: SyntaxRegistry) -> ForeignStore {
-    let scope = FormScope::over(syntax, [definitions]);
-    let mut rows = ForeignStore::new();
-    for item in definitions.items.iter() {
-        for name in item.declared_names() {
-            if let Some(row) = scope.rows.get(&name) {
-                rows.register((**row).clone());
-            }
-        }
-    }
-
-    rows
 }
 
 /// A text of Curios/Core entered on top of a fold ([`enter_core_text`]): the unit it reads to, and the program it links to where it closes with a term.
@@ -274,12 +255,6 @@ impl Read {
         let anf = erase_unit(&mut certifier, scope, &core, None)
             .map_err(|error| Unmade::Erased(Box::new(error)))?;
 
-        Ok(Unit::read(
-            mounts,
-            self.foreigns.clone(),
-            core,
-            anf,
-            self.anchors.clone(),
-        ))
+        Ok(Unit::read(mounts, core, anf, self.anchors.clone()))
     }
 }

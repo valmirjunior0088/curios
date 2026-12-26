@@ -63,16 +63,14 @@ fn a_narrowing_and_a_division_past_their_domains_are_stuck_under_hypotheses_stat
     );
 }
 
-/// A description that waits on a handle no host gave and goes on as a row that does not return, yielding `False`: the row's declaration is written beside it so the text reads with no scope.
+/// A description that waits on a handle no host gave and goes on as a call that answers whatever its caller wants, here `False`, as one of a `foreign` that does not return does.
 const SUSPENDED_ON_A_FORGED_HANDLE: &str = r#"
-foreign /gone() -> Never;
-let /gone : #NatType = 0;
+foreign /gone(@A: Prop) -> A;
 #IoSuspend(
     /std/Bool/False,
     #List(#HandleType, [#Handle(2)]),
     #List(#LatchType, []),
     #IoPure({}, ()),
-    #{node = Foreign}
     /gone(@/std/Bool/False)
 )
 "#;
@@ -145,9 +143,8 @@ let /split : (io: #IoType(#BoolType)) -> #BoolType =
         | true =>
             true
         end;
-foreign /gone() -> Never;
-let /gone : #NatType = 0;
-/matched(#{node = Foreign} /gone(@#{node = InductType} /std/Bool/False()))
+foreign /gone(@A: Prop) -> A;
+/matched(/gone(@#{node = InductType} /std/Bool/False()))
 "#;
 
 // `Io` has no eliminator: its scrutinee is no family's occurrence and no `Bool`, so each case form refuses it as unclassified, and a projection finds no components in it. `curios`'s `tests::rules::effect` puts the program to the elaborator under this name.

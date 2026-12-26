@@ -1,6 +1,11 @@
 //! A foreign declaration's Wasm import, and the namespace it shares with `/sys`.
 
-use {super::test_support::*, crate::Judging};
+use {
+    super::test_support::*,
+    crate::Judging,
+    curios_abi::{WireResults, WireReturn, WireType},
+    curios_common::fill,
+};
 
 #[test]
 fn declaration_produces_a_wasm_import() {
@@ -71,6 +76,51 @@ fn a_program_is_handed_the_rows_it_reaches() {
 
     assert!(foreigns.get("/reached").is_some());
     assert!(foreigns.get("/unreached").is_none());
+}
+
+/// Two rows alike but for their results' labels are handed over each labelled as it is written, whichever is called first: a host in JavaScript answers a record by its labels, and a row is read off a type, which a memo would answer under the other's were the labels no part of it.
+#[test]
+fn rows_alike_but_for_their_labels_are_each_handed_over_as_written() {
+    for (one, other) in [("first", "second"), ("second", "first")] {
+        let entry = entrypoint_of(&fill!(
+            r#"
+            foreign first() -> {status: Nat, bytes: Bytes};
+            foreign second() -> {code: Nat, data: Bytes};
+            let entry() -> /std/Io({}) =>
+                let _ = ${one}()!;
+                let _ = ${other}()!;
+                /std/print("");
+            entry()
+        "#,
+            one,
+            other
+        ));
+        let (_, foreigns) = crate::compile_with_prelude(
+            &Judging::default(),
+            &entry,
+            &curios_module::RootSource::none(),
+            |_| {},
+        )
+        .expect("the program compiles");
+
+        for (name, labels) in [
+            ("/first", ["status", "bytes"]),
+            ("/second", ["code", "data"]),
+        ] {
+            let row = foreigns.get(name).expect("each row is reached");
+            let [number, bytes] = labels.map(str::to_string);
+
+            assert_eq!(
+                row.signature().returns,
+                WireReturn::Answers(WireResults::record(
+                    (number, WireType::Nat),
+                    (bytes, WireType::Bytes),
+                    Vec::new()
+                )),
+                "{name}, where {one} is called first"
+            );
+        }
+    }
 }
 
 #[test]

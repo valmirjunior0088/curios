@@ -108,8 +108,8 @@ fn synth_intrinsic(
     }
 }
 
-/// Elaborate one operand against what its operation demands of it, and hand back the rebuilt operand; `operation` is the operation as it was written, which a refusal of a bound names. Shared by the intrinsics and by foreign calls, whose demands `curios_core::foreign_signature` states in the same vocabulary, so a type operand or an operand at a wire type is elaborated one way whichever operation holds it. `operation` renders the node for a bound that fails to terminate.
-pub fn elaborate_demand(
+/// Elaborate one operand against what its operation demands of it, and hand back the rebuilt operand; `operation` is the operation as it was written, which a refusal of a bound names. `operation` renders the node for a bound that fails to terminate.
+fn elaborate_demand(
     context: &mut Context,
     operand: &Lowered,
     demand: &Operand,

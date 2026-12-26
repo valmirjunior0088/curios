@@ -112,7 +112,6 @@ impl<D: Driver> ArmReading<'_, D> {
             Subterm::Let(let_) => self.read(let_.tail().body(), applied),
             Subterm::Match(match_) => self.arms(&match_.cases, applied),
             Subterm::Intrinsic(_)
-            | Subterm::Foreign(_)
             | Subterm::Tuple(_)
             | Subterm::Variant(_)
             | Subterm::Struct(_)

@@ -1743,14 +1743,10 @@ fn reduced_keyed(
         .collect()
 }
 
-/// Whether `node`, of a term reduced at every part, is a form left standing: an application, a match, a field read, a block, a recursion, a foreign call, or an operation of `/sys` over operands. A type `/sys` forms over another, a list and a number are a value's own shape, and are parts.
+/// Whether `node`, of a term reduced at every part, is a form left standing: an application, a match, a field read, a block, a recursion, or an operation of `/sys` over operands. A type `/sys` forms over another, a list and a number are a value's own shape, and are parts.
 fn stands(node: &Term) -> bool {
     match &**node {
-        Subterm::Apply(_)
-        | Subterm::Match(_)
-        | Subterm::Proj(_)
-        | Subterm::Let(_)
-        | Subterm::Foreign(_) => true,
+        Subterm::Apply(_) | Subterm::Match(_) | Subterm::Proj(_) | Subterm::Let(_) => true,
         Subterm::Intrinsic(
             Intrinsic::ListType(_)
             | Intrinsic::BoxType(_)

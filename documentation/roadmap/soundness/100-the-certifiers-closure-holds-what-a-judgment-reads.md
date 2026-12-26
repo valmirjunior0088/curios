@@ -1,6 +1,6 @@
 # The certifier's closure holds what a judgment reads
 
-**Adopted, and not refined yet.** What Curios trusts is `curios-cert`'s dependency closure ([`curios-cert`'s README](../../../curios-cert/README.md)), so every line in it is a line a reader of the trusted base reads, if only to learn that no judgment reaches it, and a crate that enters it for one name brings the rest of itself and its dependencies. The closure sheds what no judgment reads, and what stays is held so that a slip of the hand does not reach a verdict. A review of its eleven workspace crates, begun on 2026-12-10 and still reading, states here what it finds; the user adopted it the same day.
+**Adopted, and not refined yet.** What Curios trusts is `curios-cert`'s dependency closure ([`curios-cert`'s README](../../../curios-cert/README.md)), so every line in it is a line a reader of the trusted base reads, if only to learn that no judgment reaches it, and a crate that enters it for one name brings the rest of itself and its dependencies. The closure sheds what no judgment reads, and what stays is held so that a slip of the hand does not reach a verdict. A review of its workspace crates, begun on 2026-12-10 and still reading, states here what it finds; the user adopted it the same day.
 
 **Its next step is a bounded investigation**: the review's remaining reading, listed under *Where the reading stands*. It ends when each crate is read whole and each point below is a stage of this specification, an entry of a findings file, or dropped with its reason. No stage is drawn before the user has settled its point, but the summary rule's leave, whose two stages were drawn where it stood on its own and wait on its three open points.
 
@@ -10,11 +10,10 @@ At `985cea9c8`. A line is counted where it is neither blank nor a `//` comment, 
 
 | Crate | Lines | Files | Takes of the workspace | Takes of others |
 | --- | --- | --- | --- | --- |
-| `curios-core` | 21,614 | 61 | `abi`, `algebra`, `archive`, `common`, `num`, `tracing` | |
+| `curios-core` | 21,614 | 61 | `algebra`, `archive`, `common`, `num`, `tracing` | |
 | `curios-cert` | 11,789 | 28 | `analysis`, `archive`, `common`, `core`, `num`, `tracing` | |
 | `curios-analysis` | 10,233 | 25 | `algebra`, `archive`, `common`, `core`, `num`, `tracing` | |
 | `curios-common` | 3,977 | 31 | `archive`, `unicode` | `sha2`, `stacker` |
-| `curios-abi` | 1,478 | 7 | `archive` | |
 | `curios-num` | 1,427 | 8 | `archive` | `num-bigint`, `num-traits` |
 | `curios-algebra` | 1,303 | 11 | `num` | |
 | `curios-tracing` | 601 | 4 | | `tracing`, `tracing-core` |
@@ -22,11 +21,9 @@ At `985cea9c8`. A line is counted where it is neither blank nor a `//` comment, 
 | `curios-unicode` | 431 | 4 | | |
 | `curios-archive-derive` | 285 | 1 | | |
 
-That is 53,662 lines in eleven crates, and thirty-five crates of others beneath them. One of the eleven writes `unsafe`, `curios-archive`, in the check of a field that recurses (`room.rs`), and the closure holds one lint waiver, in `curios-core/src/order.rs`.
+That is 52,184 lines in ten crates, and thirty-five crates of others beneath them. One of the ten writes `unsafe`, `curios-archive`, in the check of a field that recurses (`room.rs`), and the closure holds one lint waiver, in `curios-core/src/order.rs`.
 
 ### Code the closure links and no judgment reads
-
-- **The host's half of `curios-abi`**, which [`curios-cert`'s README](../../../curios-cert/README.md) counts among the crates that "serialize and time rather than decide". `curios-core` takes five names of it, `ForeignFunction`, `WireType`, `WireResults`, `WireReturn` and `ResultShape`, what a `foreign` declaration's signature is, all of `host/store.rs`. The rest is the host's side of the boundary: `host/crossing.rs`, how a value is encoded across it and a reply awaited; `host/ops.rs`, the host's operations; `host/types.rs`, a handle over `Arc<dyn Any + Send + Sync>` and what an operation answers; and `codes.rs`. `store.rs` is 632 of the crate's 2,124 raw lines outside its tests.
 
 - **The front end's half of `curios-common`, and `curios-unicode` whole.** No trusted crate imports a name from `style.rs`, `arena.rs`, `once_map.rs`, `keyword.rs`, `source_name.rs`, `staged.rs`, `series.rs`, `lineage.rs`, `sign.rs` or `variants.rs`, and from `span.rs` only `curios-core`'s `unresolved.rs`, which takes `Said` for a report and is among what the stages share below; with `span.rs` they are 1,525 of the crate's 5,263 raw lines outside its tests. `curios-unicode` is reached through two files alone: `span.rs`, for a report's columns, and `qualifier.rs`, where the rule of what an identifier may spell sits beside `Qualifier`. That rule's callers are `curios-surface`, `curios-package`, `curios-module`, `curios-parse`, `curios-wonder` and `source_name.rs`; no trusted crate calls it. So the Unicode Character Database's tables are linked into the certifier for the lexer's sake. [`curios-common`'s README](../../../curios-common/README.md) keeps the rule there because "a segment's legality is a property of the identity" and one statement must stand below `curios-surface` and `curios-package` both; no constructor of `Qualifier` asks the rule, so it is its callers', and a crate below those two that the certifier does not link keeps the one statement. [`curios-cert`'s README](../../../curios-cert/README.md) names `curios-unicode` in the closure as taken "to class the characters of a name and to measure those of a report", and a judgment does neither.
 
@@ -59,8 +56,6 @@ A recursion through a definition that is no list operation is no longer known to
 
 - **`Natural` exports operators that panic beside the checked forms of the same name.** `-`, `/` and `%` forward to `num-bigint`'s, which panic on an underflow and on a zero divisor (`binary_op!`, `curios-num/src/natural.rs`); the carrier's `monus`, `div` and `rem` answer the monus and a `ScalarTrap`. So `a.div(&b)` is checked and `a / &b` is not, in the crate every constant folder shares; `Integer` exports no `/` or `%`. A panic refuses, so no verdict is wrong by it.
 
-- **A foreign call's row is compared by its name alone.** `ForeignFunction`'s equality and hash read `name` (`curios-abi/src/host/store.rs`), `Subterm::Foreign` derives its own over the row it holds, and the certifier types a call off that row (`foreign_signature`, `curios-cert/src/certifier/infer.rs`), remembering a typing by the term's equality. So two calls under one import name with two signatures are one term to every table. What keeps them from meeting is an assertion in `ForeignStore::register`, one row a name; nothing found puts two before the certifier.
-
 - **The supply of fresh identities can be copied and started over by anyone who holds it.** `Entropy` derives `Clone` and `PartialEq` and offers `reset` (`curios-common/src/entropy.rs`), each a way to hand one identity out twice. The certifier's own use is sound as read: a local enters its context through two doors, each raising the counter past it (`Spend::reserve`), and the counter starts over a declaration with every open local reserved again.
 
 ### What a stored value costs
@@ -81,7 +76,7 @@ A recursion through a definition that is no list operation is no longer known to
 
 ## Where the reading stands
 
-Read whole: `curios-archive` but for `PathText`, whose every entry is the checked one; `curios-num` but for `floating.rs` past its rounding; and of `curios-common`, the persistent maps, the digest, `Keyed`, `recurse`, `Entropy`, the interner, `Symbol` and the search for strongly connected components. Of `curios-cert`, the budget and the context's doors, and how a verdict is taken from a cabinet's record: the record's input is held to the item's identity and each part it read to the digest it had. Of `curios-core`, a term's node, its equality, its hash and its drop, and a scope's closing, opening and consing, whose key holds each binder's labels, the mark that it binds a proof among them. Of `curios-abi`, the signature's half, where the cut between a row and its carriers runs through `host/store.rs`. Of `curios-analysis`, the seam (`Driver`, `Judge`). Still to read: `curios-tracing`, since it took its site, its judgment and its recorder's trait; `curios-archive`'s `PathText`, and its derive, since it took words of its own and refuses every other; the syntax registry and the small modules of `curios-common`, `curios-unicode`, and the bulk of `curios-core`, `curios-analysis` and `curios-cert` outside what the specifications above remove.
+Read whole: `curios-archive` but for `PathText`, whose every entry is the checked one; `curios-num` but for `floating.rs` past its rounding; and of `curios-common`, the persistent maps, the digest, `Keyed`, `recurse`, `Entropy`, the interner, `Symbol` and the search for strongly connected components. Of `curios-cert`, the budget and the context's doors, and how a verdict is taken from a cabinet's record: the record's input is held to the item's identity and each part it read to the digest it had. Of `curios-core`, a term's node, its equality, its hash and its drop, and a scope's closing, opening and consing, whose key holds each binder's labels, the mark that it binds a proof among them. Of `curios-analysis`, the seam (`Driver`, `Judge`). Still to read: `curios-tracing`, since it took its site, its judgment and its recorder's trait; `curios-archive`'s `PathText`, and its derive, since it took words of its own and refuses every other; the syntax registry and the small modules of `curios-common`, `curios-unicode`, and the bulk of `curios-core`, `curios-analysis` and `curios-cert` outside what the specifications above remove.
 
 ## Peers
 

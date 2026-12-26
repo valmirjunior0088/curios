@@ -9,7 +9,7 @@ use {
     crate::{ByValue, Error},
     curios_analysis::{
         ClassFound, Classes, Congruence, IntrinsicDriver, Obligation, Outcome, Pass,
-        convert_classed, convert_intrinsics, foreign_congruence,
+        convert_classed, convert_intrinsics,
     },
     curios_core::{Intrinsic, Reducer, Term},
     curios_tracing::profile,
@@ -40,19 +40,6 @@ pub fn convert_intrinsic(
             Some(operands) => obligations_convert(certifier, pairs, operands),
             None => Ok(false),
         },
-    }
-}
-
-/// Whether `this` and `that`, two host calls, are one call: `curios-analysis`'s `foreign_congruence` says which operands to compare, and by what, as it says it to the elaborator.
-pub fn convert_foreign(
-    certifier: &mut ByValue,
-    pairs: &mut Pairs,
-    this: &Term,
-    that: &Term,
-) -> Result<bool, Error> {
-    match foreign_congruence(this, that, &certifier.syntax()) {
-        Some(operands) => obligations_convert(certifier, pairs, operands),
-        None => Ok(false),
     }
 }
 

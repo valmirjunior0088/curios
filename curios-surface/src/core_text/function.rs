@@ -1,20 +1,17 @@
-//! A function type, a function, a call, and a call across the wire.
+//! A function type, a function and a call.
 //!
-//! **A function is written as it binds**, its parameters under their marks — `@x`, `use w` — each over the domain Core holds for it, and a type former's η-form as the lambda it is. **A call is its head and its arguments under their marks**, the head parenthesized where it is a lambda or carries a decorator of its own. **A foreign call is the call of its `foreign` declaration under `#{node = Foreign}`**, the type a row that does not return is handed under `@`: the row it is made through is the one that declaration states.
+//! **A function is written as it binds**, its parameters under their marks — `@x`, `use w` — each over the domain Core holds for it, and a type former's η-form as the lambda it is. **A call is its head and its arguments under their marks**, the head parenthesized where it is a lambda or carries a decorator of its own.
 
 use {
-    super::{
-        LabelRead, ReadError, Reader, Refusal, call, core_read, stated_proofs, term_global, tree,
-        word, word_value,
-    },
+    super::{LabelRead, ReadError, Reader, call, core_read, stated_proofs, tree, word},
     crate::{
         CoreText, Frame, Pattern, Printable, Rendered, call_arguments, lambda_parameters,
-        marked_arguments, parameter_types, sub,
+        parameter_types, sub,
     },
     curios_common::{Plicity, recurse},
     curios_core::{
-        Apply, Bound, Build, Foreign, FormerEta, Free, Func, FuncType, Subterm, Telescope, Term,
-        Universes, former_eta,
+        Apply, Bound, FormerEta, Free, Func, FuncType, Subterm, Telescope, Term, Universes,
+        former_eta,
     },
 };
 
@@ -23,11 +20,21 @@ pub fn function_type_written<T: Printable, D: Rendered>(
     FuncType { telescope }: FuncType<T>,
     frame: Frame<'_, D>,
 ) -> crate::Term<D> {
-    let plicities = telescope.marks();
-    let mut params = Vec::with_capacity(telescope.len());
-    let output = parameter_types(telescope.cursor(), &plicities, frame, &mut params);
+    tree(crate::Subterm::FuncType(signature_written(
+        &telescope, frame,
+    )))
+}
 
-    tree(crate::Subterm::FuncType(crate::FuncType { params, output }))
+/// The parameters of `signature` and what it ends in, as a function type writes them and a `foreign` states what a call of it takes and answers.
+pub fn signature_written<T: Printable, D: Rendered>(
+    signature: &Telescope<T, T>,
+    frame: Frame<'_, D>,
+) -> crate::FuncType<D> {
+    let plicities = signature.marks();
+    let mut params = Vec::with_capacity(signature.len());
+    let output = parameter_types(signature.cursor(), &plicities, frame, &mut params);
+
+    crate::FuncType { params, output }
 }
 
 /// A function: its parameters, always between parentheses, each over its domain in Curios/Core, then its body.
@@ -87,29 +94,21 @@ pub fn apply_written<T: Printable, D: Rendered>(
     call(sub(head, frame), call_arguments(arguments, frame))
 }
 
-/// A call across the wire: the call of the declaration that states its row.
-pub fn foreign_written<T: Printable, D: Rendered>(
-    Foreign {
-        function,
-        declared,
-        arguments: mut implicits,
-    }: Foreign<T>,
-    frame: Frame<'_, D>,
-) -> crate::Term<D> {
-    let explicits = implicits.split_off(usize::from(function.diverges()));
-    let call = call(
-        frame.global(&declared),
-        marked_arguments(implicits, explicits, frame),
-    );
-
-    frame.decorated(vec![("node", word_value("Foreign"))], call)
-}
-
 /// A function type: each parameter under its mark, by its word where it has one, then what it returns, each type under the parameters before it.
 pub fn function_type_read(
-    crate::FuncType { params, output }: &crate::FuncType<CoreText>,
+    type_: &crate::FuncType<CoreText>,
     reader: &mut Reader<'_>,
 ) -> Result<Term, ReadError> {
+    let telescope = signature_read(type_, reader)?;
+
+    Ok(Term::from(Subterm::FuncType(FuncType { telescope })))
+}
+
+/// The telescope a function type writes, ending in what it returns: [`signature_written`] read back.
+pub fn signature_read(
+    crate::FuncType { params, output }: &crate::FuncType<CoreText>,
+    reader: &mut Reader<'_>,
+) -> Result<Telescope<Term>, ReadError> {
     let entries = params
         .iter()
         .map(parameter_entry)
@@ -117,9 +116,10 @@ pub fn function_type_read(
     let (read, output) =
         telescope_read(&entries, reader, &mut |reader, _| core_read(output, reader))?;
 
-    let telescope = proving_telescope(Telescope::build_marked(read, output), &entries);
-
-    Ok(Term::from(Subterm::FuncType(FuncType { telescope })))
+    Ok(proving_telescope(
+        Telescope::build_marked(read, output),
+        &entries,
+    ))
 }
 
 /// A function: each parameter under its mark and by its word, over its domain, then its body.
@@ -213,41 +213,4 @@ fn entries_read<R>(
         read.push((*mark, frees[0], type_));
         recurse(|| entries_read(later, read, reader, rest))
     })
-}
-
-/// A call across the wire, `#{node = Foreign} /f(@T, x)`: the call of the declaration that states its row, the type a row that does not return is handed under `@`, then its operands.
-pub fn foreign_read(
-    operand: &crate::Term<CoreText>,
-    reader: &mut Reader<'_>,
-) -> Result<Term, ReadError> {
-    let refused = || {
-        ReadError::at(
-            Refusal::Malformed("the call of a foreign row's declaration"),
-            operand.span(),
-        )
-    };
-    let crate::Subterm::Apply(crate::Apply { head, arguments }) = operand.as_subterm() else {
-        return Err(refused());
-    };
-    let declared = term_global(head).ok_or_else(refused)?;
-    let function = reader.row(&declared).cloned().ok_or_else(|| {
-        ReadError::at(
-            Refusal::Undeclared(format!("{}", declared.faithful())),
-            head.span(),
-        )
-    })?;
-    let handed = usize::from(function.diverges());
-    let mut operands = Vec::with_capacity(arguments.len());
-    for (index, argument) in arguments.iter().enumerate() {
-        let mark = match index < handed {
-            true => Plicity::Implicit,
-            false => Plicity::Explicit,
-        };
-        if argument.plicity != mark {
-            return Err(refused());
-        }
-        operands.push(core_read(&argument.term, reader)?);
-    }
-
-    Ok(Term::foreign(function, declared, operands))
 }

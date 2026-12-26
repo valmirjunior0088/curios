@@ -8,22 +8,20 @@
 
 use {
     super::{
-        bound_read, family_read, foreign_read, free_read, function_read, function_type_read,
-        group_instance_read, instance_read, intrinsic_read, let_read, literal_read, match_read,
-        metavar_read, packed_read, projection_read, record_read, sort_read, tuple_read,
-        tuple_type_read, variant_read,
+        bound_read, family_read, free_read, function_read, function_type_read, group_instance_read,
+        instance_read, intrinsic_read, let_read, literal_read, match_read, metavar_read,
+        packed_read, projection_read, record_read, sort_read, tuple_read, tuple_type_read,
+        variant_read,
     },
     crate::{
         Apply, Binder, Blank, CoreForm, CoreText, CoreValue, Decorated, DecoratorField, FormScope,
         Literal, Name, NumLit, Numeral, Operand, Slot, Subterm, Term, TupleType,
     },
-    curios_abi::ForeignFunction,
     curios_common::{Plicity, Span, recurse},
     curios_core::{Build, Free, Global, Intrinsic, Nat, Quality, QualityParam},
     std::{
         collections::{HashMap, hash_map::Entry},
         fmt,
-        sync::Arc,
     },
 };
 
@@ -47,10 +45,6 @@ pub enum Refusal {
     RepeatedCase(String),
     /// A dispatch's key at or below a key before it: a dispatch's keys are written ascending, each once ([`curios_core::Keyed`]).
     DisorderedKey(String),
-    /// A foreign row under the host name of a row before it: a host answers a name once ([`curios_abi::ForeignStore`]).
-    RepeatedRow(String),
-    /// A foreign row whose own name spells no path, and which states no host name beside it.
-    UnnamedRow,
     /// A `node` no form of this shape fills.
     UnknownNode(String),
     /// A value of a shape its field does not take.
@@ -93,12 +87,6 @@ impl fmt::Display for ReadError {
                 formatter,
                 "the dispatch's key `{key}` follows one at or past it, and a dispatch writes its keys ascending"
             ),
-            Refusal::RepeatedRow(name) => {
-                write!(
-                    formatter,
-                    "a row before this one has the host name `{name}`"
-                )
-            }
             Refusal::PartedRecursion(name) => write!(
                 formatter,
                 "the recursion `{name}` ended before this declaration, and a recursion's members stand together"
@@ -106,10 +94,6 @@ impl fmt::Display for ReadError {
             Refusal::MixedRecursion => write!(
                 formatter,
                 "a recursion holds declarations of one kind, and this one is of another than its first"
-            ),
-            Refusal::UnnamedRow => write!(
-                formatter,
-                "a row under a witness's name states the name its host answers, `#{{name = \"…\"}}`"
             ),
             Refusal::UnknownNode(node) => {
                 write!(formatter, "`node = {node}` names no node this form fills")
@@ -150,8 +134,6 @@ pub const READ_MINTED: u64 = 1 << 62;
 /// What a read threads: the binders in scope by their words, innermost last, the free locals the text names, and what a form that implies a definition is made against.
 pub struct Reader<'s> {
     scope: &'s FormScope,
-    /// The rows a foreign call names, by their declarations: the scope's, and the text's own forms.
-    rows: HashMap<Global, Arc<ForeignFunction>>,
     bound: Vec<(String, Free)>,
     free: HashMap<String, Free>,
     minted: u64,
@@ -166,7 +148,6 @@ impl<'s> Reader<'s> {
     pub fn new(scope: &'s FormScope) -> Self {
         Self {
             scope,
-            rows: scope.rows.clone(),
             bound: Vec::new(),
             free: HashMap::new(),
             minted: READ_MINTED,
@@ -203,16 +184,6 @@ impl<'s> Reader<'s> {
     /// What forms are made against.
     pub fn scope(&self) -> &'s FormScope {
         self.scope
-    }
-
-    /// The row the foreign declaration `name` states.
-    pub fn row(&self, name: &Global) -> Option<&Arc<ForeignFunction>> {
-        self.rows.get(name)
-    }
-
-    /// Note the row `name` states, which a call later in the text names.
-    pub fn declare_row(&mut self, name: Global, row: Arc<ForeignFunction>) {
-        self.rows.insert(name, row);
     }
 
     /// A fresh local, under `word` where it has one.
@@ -689,7 +660,6 @@ fn node_read(
         "Variant" => variant_read(operand, fields, reader),
         "InductType" => family_read(operand, fields, reader),
         "StructType" => record_read(operand, fields, reader),
-        "Foreign" => foreign_read(operand, reader),
         "Instance" => group_instance_read(operand, fields, reader),
         _ => Err(ReadError::at(
             Refusal::UnknownNode(name.to_string()),

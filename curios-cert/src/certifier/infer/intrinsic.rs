@@ -30,8 +30,8 @@ pub fn infer_intrinsic(certifier: &mut Certifier, intrinsic: &Intrinsic) -> Resu
     }
 }
 
-/// Check each operand against what its operation demands of it, zipped in order. Shared by the intrinsics and by foreign calls, whose demands [`curios_core::foreign_signature`] states in the same vocabulary, so a type operand or an operand at a wire type is checked one way whichever operation holds it.
-pub fn check_operands<'a>(
+/// Check each operand against what its operation demands of it, zipped in order.
+fn check_operands<'a>(
     certifier: &mut Certifier,
     operands: impl IntoIterator<Item = &'a Term>,
     demands: &[Operand],

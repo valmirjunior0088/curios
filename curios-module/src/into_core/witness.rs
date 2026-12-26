@@ -45,6 +45,9 @@ pub fn keyed_of(item: &FlatItem) -> Vec<(curios_core::Global, Keyed<'_>)> {
             .iter()
             .map(|nominal| (nominal.name, (nominal.entry.declared(), None)))
             .collect(),
+        FlatItem::Foreign(held) => {
+            vec![(held.foreign.name, (curios_core::Declared::Foreign, None))]
+        }
     }
 }
 

@@ -1,48 +1,33 @@
 //! A file of Curios/Core read back into the module it writes, and the entry a program closes with.
 //!
-//! **Each item stands where it is written.** A declaration, a test and a foreign row's definition each make the item the text writes at its place, and the declarations of one recursion, which stand together and each state its name, `#{rec = /even}`, the one item that holds them. A nominal declaration's formers and a family's constructors are what its entries make of them ([`Item::made`]), so a module neither lacks one nor holds one apart from its declaration, and a definition is never declared one.
+//! **Each item stands where it is written.** A declaration and a test's definition each make the item the text writes at its place, and the declarations of one recursion, which stand together and each state its name, `#{rec = /even}`, the one item that holds them. A nominal declaration's formers and a family's constructors are what its entries make of them ([`Item::made`]), so a module neither lacks one nor holds one apart from its declaration, and a definition is never declared one.
 //!
 //! **A recursion's members name one another by their paths at its own instance**, as a group opened to be written names them ([`RecItem::definitions`]); each such reference is the group's own binder again where the group is made.
 
 use {
     super::{
         Fields, ReadError, Reader, Refusal, concept_entry_read, core_read, family_entry_read,
-        malformed, record_entry_read, universe_context_read, value_bool, value_global, value_list,
-        value_span, value_term, value_text, value_variant,
+        malformed, record_entry_read, signature_read, universe_context_read, value_bool,
+        value_global, value_list, value_span, value_term, value_variant,
     },
     crate::{
-        CoreFile, CoreHead, CoreItem, CoreText, CoreValue, FormScope, LetSignature, Spellable,
-        Spelling, TopConcept, TopForeign, TopLet, TopTest, concept_supers_read_off,
+        CoreFile, CoreForeign, CoreHead, CoreItem, CoreText, CoreValue, FormScope, LetSignature,
+        Spellable, Spelling, TopConcept, TopLet, TopTest, concept_supers_read_off,
     },
-    curios_abi::ForeignFunction,
-    curios_common::{Qualifier, Span, SyntaxRegistry},
+    curios_common::{Span, SyntaxRegistry},
     curios_core::{
-        Build, ConceptDecl, Definition, DefinitionKind, Definitions, Entrypoint, Global, Item,
-        Nominal, Nominals, RecItem, Term, UniverseContext,
+        Build, ConceptDecl, Definition, DefinitionKind, Definitions, Entrypoint, Foreign, Global,
+        Item, Nominal, Nominals, RecItem, Term, UniverseContext,
     },
-    std::{collections::BTreeSet, mem, rc::Rc, sync::Arc},
+    std::{collections::BTreeSet, mem, rc::Rc},
 };
 
-/// The module `file` writes, and the entry it closes with where it is a program's: read over `scope`, which a test's and a foreign row's forms are made against and a call across the wire is made through.
+/// The module `file` writes, and the entry it closes with where it is a program's: read over `scope`, which a test's form is made against.
 pub fn to_core(
     file: &CoreFile,
     scope: &FormScope,
 ) -> Result<(Definitions, Option<Entrypoint>), ReadError> {
     let mut reader = Reader::new(scope);
-    // A row is named by every call across the wire in the text, wherever its form stands, and a host answers a name once.
-    let mut taken = BTreeSet::new();
-    for item in &file.items {
-        if let CoreItem::Foreign(row) = item {
-            let read = row_read(row)?;
-            if !taken.insert(read.name.clone()) {
-                return Err(ReadError::at(
-                    Refusal::RepeatedRow(read.name),
-                    row.label.span(),
-                ));
-            }
-            reader.declare_row(row.core.name, Arc::new(read));
-        }
-    }
     let mut written = Vec::new();
     // The recursions read so far, each a run of declarations that ended where another began.
     let mut ended = BTreeSet::new();
@@ -80,15 +65,8 @@ pub fn to_core(
             CoreItem::Test(test) => {
                 written.push(Item::Let(Box::new(test_read(test, &mut reader)?)))
             }
-            CoreItem::Foreign(row) => {
-                // The definition the row implies stands in its place, where the text writes no other under its name beside it.
-                let stated = matches!(
-                    items.peek(),
-                    Some(CoreItem::Let(definition)) if definition.core.name == row.core.name
-                );
-                if let Some(definition) = foreign_definition_read(row, stated, &mut reader)? {
-                    written.push(Item::Let(Box::new(definition)));
-                }
+            CoreItem::Foreign(foreign) => {
+                written.push(Item::Foreign(Box::new(foreign_read(foreign, &mut reader)?)))
             }
         }
     }
@@ -140,54 +118,17 @@ pub fn to_core_at(
     Ok((definitions, entry))
 }
 
-/// The row a foreign form states: its name, the path it is declared at unless `#{name = "…"}` states another, and its signature. A witness's name spells no path, so a row under one states its own.
-fn row_read(row: &TopForeign<CoreText>) -> Result<ForeignFunction, ReadError> {
-    let name = match row
-        .core
-        .fields
-        .iter()
-        .find(|field| field.label.as_str() == "name")
-    {
-        Some(field) => value_text(&field.value)?,
-        None => row
-            .core
-            .name
-            .qualifier()
-            .map(Qualifier::join)
-            .ok_or_else(|| ReadError::at(Refusal::UnnamedRow, row.label.span()))?,
-    };
-
-    Ok(ForeignFunction {
-        name,
-        signature: row.signature.clone(),
-    })
-}
-
-/// The definition a foreign row's form implies, made against the scope's registry, or none where the text states another beside it.
-fn foreign_definition_read(
-    row: &TopForeign<CoreText>,
-    stated: bool,
-    reader: &mut Reader<'_>,
-) -> Result<Option<Definition>, ReadError> {
-    let span = row.label.span();
-    let mut fields = Fields::of(&row.core.fields, span)?;
-    fields.take("name");
-    if stated {
-        fields.finish()?;
-        return Ok(None);
-    }
+/// A `foreign`: its name, what a call of it takes and what a call answers, under the scheme its decorator states.
+fn foreign_read(written: &CoreForeign, reader: &mut Reader<'_>) -> Result<Foreign, ReadError> {
+    let mut fields = Fields::of(&written.core.fields, written.label.span())?;
+    let universe_context = scheme_read(&mut fields)?;
     fields.finish()?;
-    let scope = reader.scope();
-    let function = reader
-        .row(&row.core.name)
-        .cloned()
-        .expect("every row of the text is declared before it is read");
 
-    Ok(Some(Definition::foreign(
-        row.core.name,
-        function,
-        &scope.syntax,
-    )))
+    Ok(Foreign {
+        name: written.core.name,
+        universe_context,
+        signature: signature_read(&written.signature, reader)?,
+    })
 }
 
 /// The definition a test's form implies, `test /t => value`, made against the scope's test type.
@@ -363,7 +304,7 @@ fn written_at(item: &CoreItem) -> Option<&Span> {
         CoreItem::Induct(family) => family.label.span(),
         CoreItem::Struct(record) => record.label.span(),
         CoreItem::Concept(concept) => concept.label.span(),
-        CoreItem::Foreign(row) => row.label.span(),
+        CoreItem::Foreign(foreign) => foreign.label.span(),
         CoreItem::Test(test) => test.label.span(),
     }
 }

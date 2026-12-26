@@ -123,9 +123,8 @@ pub struct TopLet<D: Dialect = Program> {
 
 /// A `foreign` declaration: a function with no body, answered where the program is linked rather than by a Curios definition. It is written as one, `foreign frobnicate(Nat, Bytes) -> Nat;`, its operands and its result read by the wire's own grammar — a closed vocabulary, not ordinary Curios types — so there is no name resolution to do. No colon stands between the name and the list: what follows a colon is a name's type, and a row's signature is not its type, whose result is an `Io`.
 #[derive(Debug, Clone, PartialEq)]
-pub struct TopForeign<D: Dialect = Program> {
+pub struct TopForeign {
     pub doc: Option<Doc>,
-    pub core: D::Head,
     pub vis_pub: bool,
     pub label: Label,
     pub signature: WireSignature,

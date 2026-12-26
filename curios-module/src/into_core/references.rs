@@ -74,6 +74,11 @@ impl LoweredItem {
             },
             alias: alias_of(&let_.type_, &let_.body),
         });
+        let foreign = item.foreign().map(|held| Declared {
+            label: held.span.as_ref().and_then(&placed),
+            signature: globals(&held.foreign.type_().mentions()),
+            alias: None,
+        });
         // A former is written under its own name, in the module that declares it.
         let formers = item.nominals().iter().map(|nominal| {
             let former = nominal.former();
@@ -86,7 +91,7 @@ impl LoweredItem {
 
         Self {
             reaches,
-            definitions: lets.chain(formers).collect(),
+            definitions: lets.chain(foreign).chain(formers).collect(),
             members: item
                 .nominals()
                 .iter()

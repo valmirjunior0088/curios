@@ -343,7 +343,6 @@ fn classify_under(
                 }
             }
         },
-        Subterm::Foreign(_) => unreachable!("a type is asked its sort, and a host call is a value"),
         // Π into a proposition is a proposition.
         Subterm::FuncType(FuncType { telescope, .. }) => {
             // Each opened binder must carry its domain type, not merely be substituted in. Opening with a free variable nothing can type leaves `synth_neutral` returning `None` for every occurrence of it in the codomain, and no sort is read of a type headed by one — so no sort would be read of exactly the declarations whose codomain mentions a binder: every concept wrapper, and every higher-order polymorphic function.

@@ -3,7 +3,6 @@
 use {
     super::lower_unit,
     crate::{test_support::*, *},
-    curios_abi::ForeignStore,
     curios_common::{Mount, Qualifier, Source, SyntaxRegistry, test_support::*},
     curios_surface::{
         Anchors, Entrypoint, Lint, Lowered, LoweredSort, Minted, Node, Rewrite, SortKey, SortPlace,
@@ -99,7 +98,7 @@ fn reported(entrypoint: &Entrypoint, say: impl Fn(&Lint, &Anchors) -> String) ->
 
 /// The entry's body as the lowering writes it, the module it closes over left aside.
 pub fn run(src: &str) -> Lowered {
-    let (program, _, _, _) = into_core(
+    let (program, _, _) = into_core(
         &src.parse::<Entrypoint>().unwrap(),
         &fixture_loader(),
         syntax(),
@@ -111,7 +110,7 @@ pub fn run(src: &str) -> Lowered {
 
 /// What `src` lowers to as a suite reads it: each definition's name, type and body in the module's order, beside the entry's body.
 pub fn lowered(src: &str) -> (Vec<Stated>, Lowered) {
-    let (program, _, _, _) = into_core(
+    let (program, _, _) = into_core(
         &src.parse::<Entrypoint>().unwrap(),
         &fixture_loader(),
         syntax(),
@@ -132,7 +131,7 @@ pub fn lowered(src: &str) -> (Vec<Stated>, Lowered) {
 pub type Stated = (curios_core::Global, Lowered, Lowered);
 
 pub fn lowered_definitions(src: &str) -> curios_core::Definitions<Lowered> {
-    let (program, _, _, _) = into_core(
+    let (program, _, _) = into_core(
         &src.parse::<Entrypoint>().unwrap(),
         &fixture_loader(),
         syntax(),
@@ -238,13 +237,8 @@ pub fn write_module(base: &Path, path: &str, source: &str) {
     fs::write(path, source).unwrap();
 }
 
-/// What [`into_core`] lowers an entry to: the program, the counters its lowering minted from, its `foreign` rows and the prefixes its unit claims.
-pub type LoweredFixture = (
-    curios_core::Program<Lowered>,
-    Rc<Minted>,
-    ForeignStore,
-    Vec<Mount>,
-);
+/// What [`into_core`] lowers an entry to: the program, the counters its lowering minted from and the prefixes its unit claims.
+pub type LoweredFixture = (curios_core::Program<Lowered>, Rc<Minted>, Vec<Mount>);
 
 /// Lower a whole [`Entrypoint`] with nothing in scope, as `curios-module`'s own stage tests do.
 pub fn into_core(
@@ -262,7 +256,6 @@ pub fn into_core(
             entrypoint: entry.expect("an entry source's parse holds its final term"),
         },
         minted,
-        unit.foreigns,
         unit.mounts,
     ))
 }

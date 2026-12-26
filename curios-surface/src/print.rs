@@ -13,16 +13,17 @@ mod list_layout_tests;
 use {
     super::{
         Alternative, Apply, Argument, Binder, Blank, BytesSegment, CasePayloadParam, CharLit,
-        ConceptField, CoreEntry, CoreForm, CoreHead, CoreIntrinsic, CoreItem, CoreText, CoreValue,
-        Decorated, DecoratorField, Dialect, Doc, Elements, Field, FltLit, Func, FuncParam,
-        FuncSignature, FuncSugarParam, FuncType, FuncTypeParam, GroupItem, Guard, HeadlessArm,
-        HeadlessMatch, InductIndex, Infix, Intrinsic, IntrinsicForm, Label, LambdaSignature, Let,
-        LetSignature, ListEntry, Literal, Match, MatchPattern, MatchPatternField, Name, NatLiteral,
-        Nested, NumLit, Operand, Pattern, PatternField, Program, Proj, ProofLiteral, Radix, Shown,
-        ShownForm, Slot, StrLit, StructField, StructLit, StructLitEntry, StructMatchPattern,
-        StructPattern, Subterm, Term, TopCase, TopConcept, TopForeign, TopInduct, TopItem, TopLet,
-        TopMod, TopStruct, TopTest, TopUse, TopWitness, Tuple, TupleField, TuplePattern, TupleType,
-        TupleTypeParam, UseGroup, VariantPattern, WitnessField, intrinsic_form, intrinsic_path,
+        ConceptField, CoreEntry, CoreForeign, CoreForm, CoreHead, CoreIntrinsic, CoreItem,
+        CoreText, CoreValue, Decorated, DecoratorField, Dialect, Doc, Elements, Field, FltLit,
+        Func, FuncParam, FuncSignature, FuncSugarParam, FuncType, FuncTypeParam, GroupItem, Guard,
+        HeadlessArm, HeadlessMatch, InductIndex, Infix, Intrinsic, IntrinsicForm, Label,
+        LambdaSignature, Let, LetSignature, ListEntry, Literal, Match, MatchPattern,
+        MatchPatternField, Name, NatLiteral, Nested, NumLit, Operand, Pattern, PatternField,
+        Program, Proj, ProofLiteral, Radix, Shown, ShownForm, Slot, StrLit, StructField, StructLit,
+        StructLitEntry, StructMatchPattern, StructPattern, Subterm, Term, TopCase, TopConcept,
+        TopForeign, TopInduct, TopItem, TopLet, TopMod, TopStruct, TopTest, TopUse, TopWitness,
+        Tuple, TupleField, TuplePattern, TupleType, TupleTypeParam, UseGroup, VariantPattern,
+        WitnessField, intrinsic_form, intrinsic_path,
     },
     crate::{
         ELIDED, Entrypoint, FlatMatch, LetBinding, Module, Writer, level_parts_text, op_precedence,
@@ -1045,6 +1046,18 @@ impl<D: Layout> TreePrinter<D> {
         flat([print_plicity(argument.plicity), self.term(argument.term)])
     }
 
+    /// A function type's parameters and the `-> output` after them, in one group.
+    fn func_type(self, FuncType { params, output }: FuncType<D>) -> Printer {
+        let items = params
+            .into_iter()
+            .map(|param| self.func_type_param(param))
+            .collect::<Vec<_>>();
+        match items.is_empty() {
+            true => flat([pure("()"), pure(" -> "), self.term(output)]),
+            false => group(flat([telescope(items), pure(" -> "), self.term(output)])),
+        }
+    }
+
     /// One Π-binder, as in a function type: its mark, then the member as it is written.
     fn func_type_param(self, param: FuncTypeParam<D>) -> Printer {
         flat([
@@ -1288,16 +1301,7 @@ impl<D: Layout> TreePrinter<D> {
                 ProofLiteral::Str(literal) => print_string_literal(&literal),
             },
             // A function type's parameters break as a `let`'s, its `-> output` measured with them ([`TreePrinter::signature`]).
-            Subterm::FuncType(FuncType { params, output }) => {
-                let items = params
-                    .into_iter()
-                    .map(|param| self.func_type_param(param))
-                    .collect::<Vec<_>>();
-                match items.is_empty() {
-                    true => flat([pure("()"), pure(" -> "), self.term(output)]),
-                    false => group(flat([telescope(items), pure(" -> "), self.term(output)])),
-                }
-            }
+            Subterm::FuncType(type_) => self.func_type(type_),
             // A lambda's parameters break as a `let`'s, and its body rides its arrow: inline when it fits, on the next line one level deeper when it does not — the corpus writes `(x, acc) => f(x)` inline.
             Subterm::Func(Func { params, body }) => {
                 let items = params
@@ -1614,21 +1618,17 @@ impl<D: Layout> TreePrinter<D> {
         flat([self.let_member(item), indent(ends()), pure(";")])
     }
 
-    fn top_foreign(self, item: TopForeign<D>) -> Printer {
-        flat([
-            print_doc(item.doc),
-            D::headed(
-                self,
-                &item.core,
-                flat([
-                    print_pub(item.vis_pub),
-                    lead(&[Keyword::Foreign]),
-                    D::declared(&item.core, item.label),
-                    print_wire_signature(&item.signature),
-                    pure(";"),
-                ]),
-            ),
-        ])
+    fn core_foreign(self, item: CoreForeign<D>) -> Printer {
+        D::headed(
+            self,
+            &item.core,
+            flat([
+                lead(&[Keyword::Foreign]),
+                D::declared(&item.core, item.label),
+                self.func_type(item.signature),
+                pure(";"),
+            ]),
+        )
     }
 
     /// A case's payload binders, each under its mark.
@@ -2168,7 +2168,7 @@ impl<D: CoreWritten> TreePrinter<D> {
             CoreItem::Induct(item) => self.top_induct(item),
             CoreItem::Struct(item) => self.top_struct(item),
             CoreItem::Concept(item) => self.top_concept(item),
-            CoreItem::Foreign(item) => self.top_foreign(item),
+            CoreItem::Foreign(item) => self.core_foreign(item),
             CoreItem::Test(item) => self.top_test(item),
         }
     }
@@ -2554,7 +2554,7 @@ pub fn print_top_item(item: &TopItem, flat_match: FlatMatch, sys: &'static str) 
         TopItem::Struct(s) => printer.top_struct(s.clone()),
         TopItem::Concept(c) => printer.top_concept(c.clone()),
         TopItem::Witness(w) => print_top_witness(printer, w.clone()),
-        TopItem::Foreign(f) => printer.top_foreign(f.clone()),
+        TopItem::Foreign(f) => flat([print_doc(f.doc.clone()), print_foreign_head(f), pure(";")]),
         TopItem::Test(t) => printer.top_test(t.clone()),
         // Verbatim: there is no tree to print, and the formatter never reaches here, since it refuses a module it could not read whole.
         TopItem::Broken(b) => pure(b.text().to_string()),

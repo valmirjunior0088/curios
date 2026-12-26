@@ -78,6 +78,7 @@ fn a_unit_is_elaborated_as_the_certifier_states_it() {
                     );
                 }
                 Item::Rec(group) => member |= group.exports().iter().any(|export| export.proof),
+                Item::Foreign(_) => {}
                 Item::Nominal(_) => {
                     payload |= item
                         .declared_names()

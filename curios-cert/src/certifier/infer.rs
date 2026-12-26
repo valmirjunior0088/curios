@@ -34,10 +34,9 @@ use {
     curios_analysis::{Applied, Segment, call_path},
     curios_common::recurse,
     curios_core::{
-        Bound, Build, Carrier, Cases, Cost, Entry, Field, Foreign, Free, Func, FuncType, Hearing,
-        InductType, Intrinsic, LetBinding, Lockstep, Many, Produced, Proj, Quality, Reducer, Scope,
-        Step, Struct, StructType, Subterm, Telescope, Term, Tuple, TupleType, Variant,
-        foreign_operands, foreign_signature,
+        Bound, Build, Carrier, Cases, Cost, Entry, Field, Free, Func, FuncType, Hearing,
+        InductType, Intrinsic, LetBinding, Lockstep, Many, Proj, Quality, Reducer, Scope, Step,
+        Struct, StructType, Subterm, Telescope, Term, Tuple, TupleType, Variant,
     },
     curios_tracing::judged,
 };
@@ -104,35 +103,6 @@ fn infer_within(certifier: &mut Certifier, term: &Term, spine_head: bool) -> Res
         }) => Err(Error::OpenSort(term.clone())),
 
         Subterm::Intrinsic(intrinsic) => infer_intrinsic(certifier, intrinsic),
-
-        // A host call described by its ABI row, typed through the same walk an intrinsic is: each operand checks against what `foreign_signature` demands of it, and the result — unit, a bare value, or a named record, inside `Io` — is read off the same row. The row, not this crate, states the signature.
-        Subterm::Foreign(Foreign {
-            function,
-            arguments: args,
-            ..
-        }) => {
-            let syntax = certifier.syntax();
-            // Counted before the row's result is read, which a row that does not return reads off the call's first operand.
-            let expected = foreign_operands(function, &syntax).len();
-            if args.len() != expected {
-                return Err(Error::Arity {
-                    counted: Counted::Arguments,
-                    expected,
-                    actual: args.len(),
-                });
-            }
-
-            let signature = foreign_signature(function, args, &syntax, |label| {
-                certifier.fresh(Some(label))
-            });
-            check_operands(certifier, args, &signature.operands)?;
-
-            let Produced::Fixed(type_) = signature.produced else {
-                unreachable!("a foreign call produces a fixed `Io` type");
-            };
-
-            Ok(type_)
-        }
 
         // A variable has the type it was bound at. There is no fallback: an unbound name in a finished term is a broken term.
         //

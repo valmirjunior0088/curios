@@ -680,7 +680,7 @@ fn narrowed(spelling: Rc<Spelling>, part: BTreeSet<Global>) -> Rc<Spelling> {
     Rc::new(Rc::unwrap_or_clone(spelling).narrowed_to(part))
 }
 
-/// The spelling a dump of a unit's Core is written in: Curios/Core proper, a test's and a foreign row's forms made against `before`, the elaborated modules of the units before it, the prelude's roots first.
+/// The spelling a dump of a unit's Core is written in: Curios/Core proper, a test's form made against `before`, the elaborated modules of the units before it, the prelude's roots first.
 fn dumped_over<'a>(before: impl IntoIterator<Item = &'a Definitions>) -> Rc<Spelling> {
     let scope = FormScope::over(SYNTAX, before);
 

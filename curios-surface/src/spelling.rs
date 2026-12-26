@@ -2,21 +2,22 @@
 
 use {
     crate::{
-        CoreEntry, CoreFile, CoreHead, CoreItem, CoreText, CoreValue, Decoration, DecoratorField,
-        FlatMatch, Frame, Islands, LetSignature, Lowered, Node, Printable, ProofLiteral, Rendered,
-        Shown, ShownOptions, Spellings, StrLit, TopForeign, TopLet, TopTest, WordAt, bracketed,
-        core_written, decoration_fields, escaped, family_declared, from_core, level_spelled, named,
-        nested, print_core_entry, print_core_item, print_core_term, print_shown, print_shown_entry,
-        print_shown_item, print_term, reader_level, record_declared, spellings_reaching,
-        text_value, tree, universe_context_written, value, word_value,
+        CoreEntry, CoreFile, CoreForeign, CoreHead, CoreItem, CoreText, CoreValue, Decoration,
+        DecoratorField, FlatMatch, Frame, Islands, LetSignature, Lowered, Node, Printable,
+        ProofLiteral, Rendered, Shown, ShownOptions, Spellings, StrLit, TopLet, TopTest, WordAt,
+        bracketed, core_written, decoration_fields, escaped, family_declared, from_core,
+        level_spelled, named, nested, print_core_entry, print_core_item, print_core_term,
+        print_shown, print_shown_entry, print_shown_item, print_term, reader_level,
+        record_declared, signature_written, spellings_reaching, tree, universe_context_written,
+        value, word_value,
     },
-    curios_abi::{ForeignFunction, StdioCodes},
+    curios_abi::StdioCodes,
     curios_common::{InfixOp, MAX_LINE_WIDTH, Plicity, Qualifier, Symbol, SyntaxRegistry, recurse},
     curios_core::{
-        Arity, Atom, Bound, Build, Cursor, Definition, DefinitionKind, Definitions, Entry, Free,
-        Func, Global, HeadKey, InductArm, Instance, Intrinsic, Item, Label, Level, Lexicon, Marks,
-        Members, Mention, Nat, Nominal, Notation, Program, Scope, Shaped, StructDecl, Subterm,
-        Symbols, Term, UniverseError, WitnessKey, inconsistent_sort, suffixes_of,
+        Arity, Atom, Bound, Build, Cursor, Definition, DefinitionKind, Definitions, Entry, Foreign,
+        Free, Func, Global, HeadKey, InductArm, Instance, Intrinsic, Item, Label, Level, Lexicon,
+        Marks, Members, Mention, Nat, Nominal, Notation, Program, Scope, Shaped, StructDecl,
+        Subterm, Symbols, Term, UniverseError, WitnessKey, inconsistent_sort, suffixes_of,
     },
     curios_num::{Binary, Floating, Integer, Natural, Rounding},
     curios_print::{Printer, run_printer, run_printer_within},
@@ -25,7 +26,7 @@ use {
         collections::{BTreeMap, BTreeSet, HashMap},
         fmt, iter,
         rc::Rc,
-        sync::{Arc, OnceLock},
+        sync::OnceLock,
     },
 };
 
@@ -97,18 +98,16 @@ pub struct Spelling {
     as_text: bool,
     /// The members of the group item being written, by the local each one's scopes are opened at: a member is written by its path where its group names it, and an instance of a member, a global its group does not bind, under `#{node = Instance}` ([`Spelling::grouping`]).
     group: Option<Rc<HashMap<Free, Instance>>>,
-    /// What a test's and a foreign row's forms are made against, where a module's printer is handed it ([`FormScope`]).
+    /// What a test's form is made against, where a module's printer is handed it ([`FormScope`]).
     form_scope: Option<Rc<FormScope>>,
     /// The items of a module written, by a name each declares, where a write is of a declaration's part: the module stays what each is written in ([`Spelling::narrowed_to`]).
     only: Option<Rc<BTreeSet<Global>>>,
 }
 
-/// What a form that implies a definition is made against beside its own text: the syntax registry its terms name the compiler's declarations through, and the entries of the units it is read over, by their formers' names. A printer handed one writes a test and a foreign row in their forms, `test /t => …;` and `foreign /f(Bytes) -> Bytes;`, and a reader of Curios/Core is handed the same to make their definitions from ([`Definition::test`], [`Definition::foreign`]).
+/// What a form that implies a definition is made against beside its own text: the syntax registry its terms name the compiler's declarations through, and the entries of the units it is read over, by their formers' names. A printer handed one writes a test in its form, `test /t => …;`, and a reader of Curios/Core is handed the same to make its definition from ([`Definition::test`]).
 pub struct FormScope {
     pub syntax: SyntaxRegistry,
     pub entries: HashMap<Global, Rc<Nominal>>,
-    /// The foreign rows of the units it is read over, by the declarations that state them: what a call across the wire in the text is made through.
-    pub rows: HashMap<Global, Arc<ForeignFunction>>,
 }
 
 impl FormScope {
@@ -118,16 +117,10 @@ impl FormScope {
         units: impl IntoIterator<Item = &'d Definitions>,
     ) -> Self {
         let mut entries = HashMap::new();
-        let mut rows = HashMap::new();
         for item in units
             .into_iter()
             .flat_map(|definitions| definitions.items.iter())
         {
-            if let Item::Let(definition) = item
-                && let Some(row) = foreign_row(definition)
-            {
-                rows.insert(definition.name, row);
-            }
             if let Item::Nominal(nominals) = item {
                 for (name, entry) in nominals.entries() {
                     entries.insert(*name, Rc::clone(entry));
@@ -135,11 +128,7 @@ impl FormScope {
             }
         }
 
-        Self {
-            syntax,
-            entries,
-            rows,
-        }
+        Self { syntax, entries }
     }
 }
 
@@ -605,7 +594,7 @@ impl Spelling {
         self
     }
 
-    /// This spelling with `scope` to write a test's and a foreign row's forms against.
+    /// This spelling with `scope` to write a test's form against.
     pub fn with_form_scope(mut self, scope: Rc<FormScope>) -> Self {
         self.form_scope = Some(scope);
         self
@@ -2238,19 +2227,6 @@ fn items_written<T: Printable, D: Rendered>(
     for item in definitions.items.iter().filter(|item| written(item)) {
         match item {
             Item::Let(definition) => {
-                // A foreign row is stated by its form, which implies the definition that calls it: one written beside it where it is not that one.
-                if let Some(function) = foreign_row(definition) {
-                    let made = spelling.form_scope.as_ref().map(|scope| {
-                        Definition::foreign(definition.name, Arc::clone(&function), &scope.syntax)
-                    });
-                    let implied = made.is_some_and(|made| **definition == held_as(&made));
-                    each(CoreItem::Foreign(foreign_declared(
-                        definition, &function, spelling,
-                    )))?;
-                    if implied {
-                        continue;
-                    }
-                }
                 if let Some(test) = test_declared(definition, spelling) {
                     each(CoreItem::Test(test))?;
                     continue;
@@ -2262,6 +2238,9 @@ fn items_written<T: Printable, D: Rendered>(
                     recursion: None,
                 };
                 each(CoreItem::Let(member.written(spelling)))?;
+            }
+            Item::Foreign(foreign) => {
+                each(CoreItem::Foreign(foreign_written(foreign, spelling)))?;
             }
             Item::Rec(rec) => {
                 // Each member's scopes opened at a local of its own, past every identity a module holds, so what the group binds is told from an instance of a member.
@@ -2302,52 +2281,27 @@ fn items_written<T: Printable, D: Rendered>(
     Ok(())
 }
 
-/// A definition a form implies, which is made of Core's term, as one of the term a print writes.
-fn held_as<T: Printable>(made: &Definition) -> Definition<T> {
-    Definition {
-        name: made.name,
-        kind: made.kind.clone(),
-        universe_context: made.universe_context.clone(),
-        proof: made.proof,
-        value_sort: made.value_sort.as_ref().map(T::of_core),
-        type_: T::of_core(&made.type_),
-        body: T::of_core(&made.body),
-    }
-}
-
-/// The row `definition` is the declaration of, where its value beneath its own binders is a call of that row.
-fn foreign_row<T: Printable>(definition: &Definition<T>) -> Option<Arc<ForeignFunction>> {
-    let Some(Subterm::Func(Func { telescope })) = definition.body.shape() else {
-        return None;
-    };
-    match telescope.terminal().shape() {
-        Some(Subterm::Foreign(foreign)) if foreign.declared == definition.name => {
-            Some(Arc::clone(&foreign.function))
-        }
-        _ => None,
-    }
-}
-
-/// A foreign row in its form, `foreign /f(Bytes) -> Bytes`: the row's name where it is not its declaration's path.
-fn foreign_declared<T: Printable, D: Rendered>(
-    definition: &Definition<T>,
-    function: &ForeignFunction,
+/// A `foreign` in its form, `foreign /f(#BytesType) -> #BytesType`, its decorator stating its scheme where it has one.
+fn foreign_written<T: Printable, D: Rendered>(
+    foreign: &Foreign<T>,
     spelling: &Rc<Spelling>,
-) -> TopForeign<D> {
-    let mut fields = Vec::<Decoration<D>>::new();
-    if definition.name.qualifier().map(Qualifier::join).as_deref() != Some(function.name.as_str()) {
-        fields.push(("name", text_value(function.name.as_str())));
-    }
+) -> CoreForeign<D> {
+    let scheme = universe_context_written(&foreign.universe_context)
+        .map(|context| ("universe_context", context));
+    let type_ = foreign.type_();
+    let mint = Minting::default();
+    mint.allow(&type_);
 
-    TopForeign {
-        doc: None,
+    CoreForeign {
         core: CoreHead {
-            fields: decorated_fields(spelling, fields),
-            name: definition.name,
+            fields: decorated_fields(spelling, scheme.into_iter().collect()),
+            name: foreign.name,
         },
-        vis_pub: false,
-        label: declared_label(&definition.name),
-        signature: function.signature().clone(),
+        label: declared_label(&foreign.name),
+        signature: signature_written(
+            &foreign.signature,
+            Frame::new(&spelling.with_words(&type_), &mint),
+        ),
     }
 }
 

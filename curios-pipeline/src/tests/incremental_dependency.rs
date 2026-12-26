@@ -126,6 +126,36 @@ fn a_foreign_and_a_let_of_one_type_put_in_each_others_place_are_read_as_what_the
     }
 }
 
+/// The same of a name another unit declares: `/dep`'s `ask` is a `foreign` where it was a `let` at the type the `foreign` has, or the other way, and `/lib`, which reads it as it did, is stored as a whole compile after the same `/dep` stores it.
+#[test]
+fn a_dependencys_foreign_and_let_put_in_each_others_place_are_read_as_what_they_are() {
+    let dependency = |ask: &str| fill!("use /std/{Nat, Io}\n\n${ask}\n", ask);
+    let dependent = "use /std/{Nat, Eq, Io}
+use /dep/{ask}
+
+pub let asked: Io(Nat) = ask(2);
+
+pub let same: Eq()(ask(1), ask(1)) = Eq/refl();
+
+pub let unrelated: Nat = 7;
+";
+    for (before, after) in [
+        (ANSWERED_HERE, ASKED_OF_A_HOST),
+        (ASKED_OF_A_HOST, ANSWERED_HERE),
+    ] {
+        let baseline = unit_after(
+            "lib",
+            dependent,
+            &[&unit_after("dep", &dependency(before), &[])],
+        );
+        let moved = unit_after("dep", &dependency(after), &[]);
+        let incremental = recompile_after("lib", dependent, &baseline, &[&moved], &[true]);
+
+        assert!(reuses_body(&baseline, &incremental, "unrelated"), "{after}");
+        assert_stored_alike(&unit_after("lib", dependent, &[&moved]), &incremental);
+    }
+}
+
 /// What a declaration was accepted for through what a `let` unfolds to does not stand once the name is a `foreign`: `settled` equates a call with what the `let` answers, and is refused over the baseline that accepted it as a whole compile refuses it.
 #[test]
 fn an_equation_through_a_let_is_refused_once_the_name_is_a_foreign() {

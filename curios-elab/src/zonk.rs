@@ -11,10 +11,10 @@ use {
     curios_common::recurse,
     curios_core::{
         Apply, Argument, Bound, Build, Carrier, Cases, ConceptDecl, Definition, Definitions,
-        Entrypoint, Free, Func, FuncType, Global, InductDecl, InductType, Instance, Intrinsic,
-        Item, Let, LetBinding, Match, Metavar, MetavarId, MetavarOrigin, MetavarSpine, NodeMemo,
-        Nominal, Nominals, Proj, Sort, Struct, StructDecl, StructType, Subterm, Telescope, Term,
-        Tuple, TupleType, Universes, Variant, Visit,
+        Entrypoint, Foreign, Free, Func, FuncType, Global, InductDecl, InductType, Instance,
+        Intrinsic, Item, Let, LetBinding, Match, Metavar, MetavarId, MetavarOrigin, MetavarSpine,
+        NodeMemo, Nominal, Nominals, Proj, Sort, Struct, StructDecl, StructType, Subterm,
+        Telescope, Term, Tuple, TupleType, Universes, Variant, Visit,
     },
     curios_surface::{Lowered, Node},
     std::{
@@ -22,7 +22,6 @@ use {
         collections::{BTreeMap, BTreeSet, HashSet},
         mem,
         rc::Rc,
-        sync::Arc,
     },
 };
 
@@ -98,6 +97,15 @@ impl<'a> Zonk<'a> {
     fn zonk_item(&self, item: &Item) -> Result<Item, Error> {
         match item {
             Item::Let(def) => Ok(Item::Let(Box::new(self.zonk_definition(def)?))),
+            Item::Foreign(foreign) => {
+                let type_ = self.zonk_term(&foreign.type_())?;
+
+                Ok(Item::Foreign(Box::new(Foreign::of_type(
+                    foreign.name,
+                    foreign.universe_context.clone(),
+                    &type_,
+                ))))
+            }
             // Inside the group's scopes: a group closes over finished terms, whatever was solved in it materialized before it closed (`elaborate_module_rec`), so zonking it reports what was left unsolved and spells its levels, and places nothing under its binder.
             Item::Rec(rec) => {
                 let mut refusal = None;
@@ -409,15 +417,6 @@ impl<'a> Zonk<'a> {
             Subterm::Sort(Sort { quality, level }) => Subterm::Sort(Sort {
                 quality: self.universes().quality(*quality),
                 level: self.universes().zonk(level).map_err(Error::from)?,
-            }),
-            Subterm::Foreign(curios_core::Foreign {
-                function,
-                declared,
-                arguments: args,
-            }) => Subterm::Foreign(curios_core::Foreign {
-                function: Arc::clone(function),
-                declared: *declared,
-                arguments: self.zonk_terms(args)?,
             }),
             Subterm::Var(var) => Subterm::Var(var.clone()),
             Subterm::Instance(instance) => Subterm::Instance(Instance {
@@ -913,6 +912,7 @@ pub fn goals_met(
         match item {
             Item::Let(def) => scan_definition(def),
             Item::Rec(rec) => rec.definitions().iter().for_each(&mut scan_definition),
+            Item::Foreign(foreign) => scan(&foreign.signature, &goals, &seen_goals, &referenced),
             // Its entries are scanned with every registry telescope below.
             Item::Nominal(_) => {}
         }

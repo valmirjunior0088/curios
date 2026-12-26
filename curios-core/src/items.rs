@@ -14,8 +14,8 @@
 
 use {
     crate::{
-        ArchivedItemRun, Declared, Definition, Definitions, Global, GroupAt, Item, ItemRun, LetAt,
-        Place, RecItem, Shaped, Term,
+        ArchivedItemRun, Declared, Definition, Definitions, Foreign, ForeignAt, Global, GroupAt,
+        Item, ItemRun, LetAt, Place, RecItem, Shaped, Term,
     },
     curios_archive::{Bytes, Pooled, Proxy, Via},
     curios_common::{Blob, Ordered},
@@ -101,16 +101,17 @@ impl Outlines {
         self.groups[index]
     }
 
-    /// Whether `item` is the kind of item the outline at `index` states: a group where it states one, and otherwise a definition where the first name it gives the item is no made one, and a declaration where it is. A place is made of the outline ([`crate::Places`]), so an item it agrees with is read at its place with nothing asked of its kind.
+    /// Whether `item` is the kind of item the outline at `index` states: a group where it states one, and otherwise what the first name it gives the item says: a declaration where the name is made, a `foreign` where it is one, and a definition in every other case. A place is made of the outline ([`crate::Places`]), so an item it agrees with is read at its place with nothing asked of its kind.
     fn states<T: Shaped>(&self, index: usize, item: &Item<T>) -> bool {
-        let made = self.declared[self.run(index)]
-            .first()
-            .is_some_and(|declared| declared.is_made());
+        let first = self.declared[self.run(index)].first();
+        let made = first.is_some_and(|declared| declared.is_made());
+        let foreign = first == Some(&Declared::Foreign);
 
         match item {
             Item::Rec(_) => self.group(index),
-            Item::Let(_) => !self.group(index) && !made,
+            Item::Let(_) => !self.group(index) && !made && !foreign,
             Item::Nominal(_) => !self.group(index) && made,
+            Item::Foreign(_) => !self.group(index) && foreign,
         }
     }
 }
@@ -121,6 +122,7 @@ fn first_name<T: Shaped>(item: &Item<T>) -> Option<&Global> {
         Item::Let(definition) => Some(&definition.name),
         Item::Rec(rec) => rec.exports().first().map(|definition| &definition.name),
         Item::Nominal(nominals) => nominals.entries().first().map(|(name, _)| name),
+        Item::Foreign(foreign) => Some(&foreign.name),
     }
 }
 
@@ -639,7 +641,7 @@ impl<T: Shaped> Items<T> {
     pub fn declared_at(&self, name: &Global, place: Place) -> Declared {
         let declared = self.declared(place.item());
         let (_, declared) = match place {
-            Place::Let(_) => declared[0],
+            Place::Let(_) | Place::Foreign(_) => declared[0],
             Place::Member { member, .. } => declared[member as usize],
             Place::Made { .. } => *declared
                 .iter()
@@ -658,6 +660,11 @@ impl<T: Shaped> Items<T> {
     /// The group the item at `at` is.
     pub fn group(&self, at: GroupAt) -> &RecItem<T> {
         self[at.item()].group_at(at)
+    }
+
+    /// The `foreign` the item at `at` is.
+    pub fn foreign(&self, at: ForeignAt) -> &Foreign<T> {
+        self[at.item()].foreign_at(at)
     }
 
     /// Whether the item at `place` is a group, with nothing restored.

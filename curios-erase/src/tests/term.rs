@@ -1,13 +1,13 @@
 //! How terms erase: scalars in evaluation order, carriers in their shapes, items in module order, functions with a parameter a binder and no captures, recursive groups, and the same erasure every time.
 
 use {
+    crate::Error,
     crate::eraser::test_support::*,
     crate::test_support::*,
-    curios_abi::{ForeignFunction, WireReturn, WireSignature, WireType},
+    curios_abi::{WireLeaf, WireResults, WireReturn, WireSignature, WireType},
     curios_cert::{Alongside, Globals, certify_definitions},
     curios_common::{Lineage, Plicity, Qualifier, test_support::*},
     curios_core::{Build, DEFAULT_BUDGET},
-    std::sync::Arc,
 };
 
 #[test]
@@ -160,42 +160,192 @@ entry
 #[test]
 fn an_exit_seals_the_thunk_that_describes_it() {
     let dead = fresh(Some("dead"));
-    // let dead = exit(3); 7, `exit` a row that does not return — the trailing computation is *not* dead, and that is the point. `exit` returns an `Io`, so binding it builds a description and performs nothing; the entry goes on to return 7. What the exit still does is seal the block it is written in — the thunk's, which ends on the halting terminator with no return after it.
+    let (wanted, code) = (fresh(None), fresh(None));
+    let unit = curios_core::Term::tuple_type_unit;
+    let exit = foreign(
+        "exit",
+        vec![
+            (
+                Plicity::Implicit,
+                wanted,
+                curios_core::Term::type_at(curios_core::Level::zero()),
+            ),
+            (
+                Plicity::Explicit,
+                code,
+                scalar(curios_core::Intrinsic::ByteType),
+            ),
+        ],
+        curios_core::Term::free_var(&wanted),
+    );
+    // let dead = exit(3); 7, `exit` a declaration whose call does not return — the trailing computation is *not* dead, and that is the point. `exit` answers an `Io`, so binding it builds a description and performs nothing; the entry goes on to answer 7.
     let body = curios_core::Term::let_(
         &dead,
-        curios_core::Term::intrinsic(curios_core::Intrinsic::io_type(
-            curios_core::Term::tuple_type_unit(),
-        )),
-        curios_core::Term::foreign(
-            Arc::new(ForeignFunction {
-                name: "/exit".to_string(),
-                signature: WireSignature {
-                    params: vec![WireType::Byte],
-                    returns: WireReturn::Never,
-                },
-            }),
-            curios_core::Global::Authored(Qualifier::from(["exit"])),
-            vec![
-                curios_core::Term::tuple_type_unit(),
-                curios_core::Term::intrinsic(curios_core::Intrinsic::Byte(3)),
+        curios_core::Term::intrinsic(curios_core::Intrinsic::io_type(unit())),
+        curios_core::Term::apply_marked(
+            reference("exit"),
+            [
+                (Plicity::Implicit, unit()),
+                (Plicity::Explicit, scalar(curios_core::Intrinsic::Byte(3))),
             ],
         ),
         nat_lit(7),
     );
     let erased = erase(
-        &module(Vec::new(), body),
+        &module(vec![exit], body),
         curios_core::Term::intrinsic(curios_core::Intrinsic::NatType),
     );
     assert_eq!(
         curios_anf::test_support::shape(&erased),
         "\
-entry
+items
   Functions
-    function ~f0$dead()
-      Halt ~x0 [Byte(3)]
+    function ~f0$/exit(~v0, ~v1)
+      Functions
+        function ~f1$io//exit()
+          Halt ~x0 [~v1]
+      Return ~f1$io//exit
+entry
+  Let ~v2$dead = Apply ~f0$/exit [Unit, Byte(3)]
   Return Nat(7)
 "
     );
+}
+
+/// The `foreign` declaration `/name` whose call takes `operands` and answers `answer`.
+fn foreign(
+    name: &str,
+    operands: Vec<(Plicity, curios_core::Free, curios_core::Term)>,
+    answer: curios_core::Term,
+) -> curios_core::Item {
+    curios_core::Item::Foreign(Box::new(curios_core::Foreign {
+        name: nominal(name),
+        universe_context: curios_core::UniverseContext::empty(),
+        signature: curios_core::Telescope::build_marked(operands, answer),
+    }))
+}
+
+fn scalar(intrinsic: curios_core::Intrinsic) -> curios_core::Term {
+    curios_core::Term::intrinsic(intrinsic)
+}
+
+/// Erase the program that hands back `/f`, declared a `foreign` over the type names `/Count` and `/Counts`, whose call takes `operands` and answers `answer`.
+fn erase_declared(
+    operands: Vec<(Plicity, curios_core::Free, curios_core::Term)>,
+    answer: curios_core::Term,
+) -> Result<curios_anf::Module, Error> {
+    let nat = || scalar(curios_core::Intrinsic::NatType);
+    let named = |name: &str, body| definition(name, curios_core::Term::type_ground(), body);
+    let declared = foreign("f", operands, answer);
+    let type_ = declared.foreign().expect("a `foreign`").type_();
+
+    try_erase(
+        &module(
+            vec![
+                named("Count", nat()),
+                named("Counts", scalar(curios_core::Intrinsic::ListType(nat()))),
+                declared,
+            ],
+            reference("f"),
+        ),
+        type_,
+    )
+}
+
+/// The row a call calls is the one its declaration's type is: the wire type of each operand and result, read through a name that stands for it, none for the unit type, the fields of a record that labels two, and no return where the call answers the type it is wanted at.
+#[test]
+fn the_row_a_call_calls_is_read_off_the_type_of_its_declaration() {
+    let explicit = |type_| (Plicity::Explicit, fresh(None), type_);
+    let bytes = || scalar(curios_core::Intrinsic::BytesType);
+    let wanted = fresh(None);
+    let rows = [
+        (
+            (Vec::new(), curios_core::Term::tuple_type_unit()),
+            (Vec::new(), WireReturn::Answers(WireResults::none())),
+        ),
+        (
+            (
+                vec![explicit(reference("Count")), explicit(bytes())],
+                reference("Counts"),
+            ),
+            (
+                vec![WireType::Nat, WireType::Bytes],
+                WireReturn::Answers(WireResults::single(WireType::List(WireLeaf::Nat))),
+            ),
+        ),
+        (
+            (
+                vec![explicit(scalar(curios_core::Intrinsic::ListType(
+                    reference("Count"),
+                )))],
+                curios_core::Term::tuple_type([
+                    (fresh(Some("status")), reference("Count")),
+                    (fresh(Some("bytes")), bytes()),
+                ]),
+            ),
+            (
+                vec![WireType::List(WireLeaf::Nat)],
+                WireReturn::Answers(WireResults::record(
+                    ("status".to_string(), WireType::Nat),
+                    ("bytes".to_string(), WireType::Bytes),
+                    Vec::new(),
+                )),
+            ),
+        ),
+        (
+            (
+                vec![
+                    (
+                        Plicity::Implicit,
+                        wanted,
+                        curios_core::Term::type_at(curios_core::Level::zero()),
+                    ),
+                    explicit(bytes()),
+                ],
+                curios_core::Term::free_var(&wanted),
+            ),
+            (vec![WireType::Bytes], WireReturn::Never),
+        ),
+    ];
+
+    for ((operands, answer), (params, returns)) in rows {
+        let erased = erase_declared(operands, answer).expect("each type is a wire type");
+        let [row] = erased.foreigns() else {
+            panic!("one row: {:?}", erased.foreigns());
+        };
+
+        assert_eq!(row.name(), "/f");
+        assert_eq!(*row.signature(), WireSignature { params, returns });
+    }
+}
+
+/// A type the wire has no word for crosses as nothing, so a declaration over one is refused where the function that calls it is built, naming the type: a list of lists, a type, a record that labels one field, one that labels none and one that labels two alike.
+#[test]
+fn a_type_that_does_not_cross_is_refused_where_its_call_is_built() {
+    let nat = || scalar(curios_core::Intrinsic::NatType);
+    let refused = [
+        scalar(curios_core::Intrinsic::ListType(reference("Counts"))),
+        curios_core::Term::tuple_type([(fresh(Some("only")), nat())]),
+        curios_core::Term::tuple_type([(fresh(None), nat()), (fresh(None), nat())]),
+        curios_core::Term::tuple_type([(fresh(Some("a")), nat()), (fresh(Some("a")), nat())]),
+    ];
+
+    for type_ in refused {
+        let error = erase_declared(Vec::new(), type_.clone()).expect_err("no word writes it");
+
+        assert!(
+            matches!(&error, Error::Unworded { type_: at, .. } if **at == type_),
+            "{error:?}"
+        );
+    }
+
+    let taken = (
+        Plicity::Explicit,
+        fresh(None),
+        curios_core::Term::type_at(curios_core::Level::zero()),
+    );
+    let error = erase_declared(vec![taken], nat()).expect_err("a type does not cross");
+    assert!(matches!(error, Error::Unworded { .. }), "{error:?}");
 }
 
 #[test]

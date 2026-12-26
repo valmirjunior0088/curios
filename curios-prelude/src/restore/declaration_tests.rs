@@ -4,16 +4,15 @@ use {
     super::*,
     crate::test_support::*,
     curios_core::{
-        Cases, Enter, Global, Item, Match, Subterm, Telescope, Term, Traverse, Visit, method_labels,
+        Cases, Global, Item, Match, Subterm, Telescope, Term, Traverse, Visit, method_labels,
     },
     curios_module::SYNTAX,
     curios_prelude_build::std_directory,
     curios_surface::TopItem,
     std::{
         cell::{Cell, RefCell},
-        collections::{BTreeMap, BTreeSet, HashMap, HashSet},
+        collections::{BTreeMap, BTreeSet, HashMap},
         fs,
-        ops::ControlFlow,
         rc::Rc,
     },
 };
@@ -49,6 +48,12 @@ fn string_literal_machinery_is_monomorphic() {
                     parameters.insert(
                         definition.name.faithful().to_string(),
                         definition.universe_context.parameter_count,
+                    );
+                }
+                Item::Foreign(foreign) => {
+                    parameters.insert(
+                        foreign.name.faithful().to_string(),
+                        foreign.universe_context.parameter_count,
                     );
                 }
                 Item::Rec(rec) => {
@@ -189,38 +194,19 @@ fn every_root_module_of_std_is_classified() {
     assert_eq!(declared, rostered);
 }
 
-/// Whether `term` holds a host call.
-fn holds_a_host_call(term: &Term) -> bool {
-    let mut seen = HashSet::new();
-
-    term.try_walk(
-        &mut seen,
-        |seen: &mut HashSet<Term>, term| match &**term {
-            Subterm::Foreign(_) => ControlFlow::Break(()),
-            _ if !seen.insert(term.clone()) => ControlFlow::Continue(Enter::Skip(())),
-            _ => ControlFlow::Continue(Enter::Descend),
-        },
-        |_, _, _| (),
-    )
-    .is_break()
-}
-
-/// A declaration of a module that performs nothing reaches no host operation, through anything it names, the items of a recursive group and the registry entries a declaration's elaboration consumed included, across `/sys` and `/std`: a `foreign` declaration is the one place a host call stands.
+/// A declaration of a module that performs nothing reaches no host operation, through anything it names, the items of a recursive group and the registry entries a declaration's elaboration consumed included, across `/sys` and `/std`: a `foreign` declaration is the one way to a host there is.
 #[test]
 fn a_declaration_of_a_pure_module_reaches_no_foreign_declaration() {
     let [sys, std] = restore_archives();
     let modules = [sys.core(), std.core()];
 
-    // Each declaration's reach read the other way, and the declarations a host call stands in.
+    // Each declaration's reach read the other way, and the declarations a host answers.
     let mut reached_by = HashMap::<Global, Vec<Global>>::new();
     let mut performing = HashMap::<Global, Option<Global>>::new();
     let mut queue = Vec::new();
     for definitions in modules {
         for item in &definitions.items {
-            let host = item
-                .definitions()
-                .iter()
-                .any(|definition| holds_a_host_call(&definition.body));
+            let host = item.foreign().is_some();
             let reached = item.reaches();
             for name in item.declared_names() {
                 for target in &reached {
@@ -248,9 +234,14 @@ fn a_declaration_of_a_pure_module_reaches_no_foreign_declaration() {
             .text()
             .expect("the library is a unit a program wrote")
             .minted();
-        let pure = item.definitions().first().is_some_and(|definition| {
+        let written = item
+            .definitions()
+            .first()
+            .map(|definition| definition.name)
+            .or_else(|| item.foreign().map(|foreign| foreign.name));
+        let pure = written.is_some_and(|name| {
             matches!(
-                minted.island(&definition.name).segments(),
+                minted.island(&name).segments(),
                 [std, root, ..] if std == "std" && purity(root) == Purity::Pure
             )
         });

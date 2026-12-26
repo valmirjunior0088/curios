@@ -50,9 +50,9 @@ use {
     curios_common::{recurse, strongly_connected},
     curios_core::{
         Advance, Applications, Arity, Bound, Build, CallMatrix, Carrier, Cases, Extent, Field,
-        FieldApplications, Foreign, Free, Func, FuncType, Global, InductType, Intrinsic, Many,
-        Match, Names, One, PartApplications, Probe, Proj, RecGroup, Scope, Size, Struct,
-        StructType, Subterm, Telescope, Term, Totality, Tuple, TupleType, Two, Variant,
+        FieldApplications, Free, Func, FuncType, Global, InductType, Intrinsic, Many, Match, Names,
+        One, PartApplications, Probe, Proj, RecGroup, Scope, Size, Struct, StructType, Subterm,
+        Telescope, Term, Totality, Tuple, TupleType, Two, Variant,
     },
     curios_num::Natural,
     curios_tracing::profile,
@@ -1410,10 +1410,6 @@ impl<D: Driver> Walk<'_, D> {
                 });
                 self.walks(&terms)
             }
-
-            Subterm::Foreign(Foreign {
-                arguments: args, ..
-            }) => self.walks(args),
 
             // A binding's type and value, and then the tail, are each walked with every binder before them standing for its value, for the reason an applied lambda is: a `let` is a redex, and a binder aliasing an arm's payload is below the scrutinee exactly as the payload is. Binding `i` is stored under the `i` binders before it, so it is instantiated at the values already in hand before it is walked, as the certifier checks it against the binders before it: a call in a binding's value reads what an earlier binding stands for as a call in the tail does.
             Subterm::Let(block) => {

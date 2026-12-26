@@ -670,7 +670,6 @@ dependencies = [
 name = "curios-analysis"
 version = "0.17.2"
 dependencies = [
- "curios-abi",
  "curios-algebra",
  "curios-analysis",
  "curios-archive",
@@ -757,7 +756,6 @@ dependencies = [
 name = "curios-core"
 version = "0.17.2"
 dependencies = [
- "curios-abi",
  "curios-algebra",
  "curios-archive",
  "curios-common",
@@ -1051,7 +1049,6 @@ version = "0.17.2"
 name = "curios-unit"
 version = "0.17.2"
 dependencies = [
- "curios-abi",
  "curios-archive",
  "curios-cert",
  "curios-common",

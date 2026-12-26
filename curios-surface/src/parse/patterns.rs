@@ -48,6 +48,13 @@ pub fn parse_func_type_param<'a, D: Grammar>(
 }
 
 pub fn parse_func_type<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Term<D>> {
+    parse_arrow::<D>
+        .map(|type_| Subterm::FuncType(type_).into())
+        .parse(state)
+}
+
+/// A function type as the parameters and the result it is: what a term reads as one, and what a `foreign` of Curios/Core states past its name.
+pub fn parse_arrow<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, FuncType<D>> {
     uncommit(
         parse_literal("(")
             .and_keep(sep_by0_trailing(parse_func_type_param, || {
@@ -59,13 +66,7 @@ pub fn parse_func_type<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Ter
     // Past the arrow this is a function type, so a member it refuses is its own to report, and its result a type, never a lambda, so a `=>` past it ends the type.
     .flat_map(members)
     .and(parse_result_type::<D>)
-    .map(|(params, output): (Vec<FuncTypeParam<D>>, Term<D>)| {
-        Subterm::FuncType(FuncType {
-            params: params.into_iter().collect(),
-            output,
-        })
-    })
-    .map(Into::into)
+    .map(|(params, output)| FuncType { params, output })
     .parse(state)
 }
 

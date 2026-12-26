@@ -179,17 +179,6 @@ pub fn term(text: &str) -> Term {
     entry.expect("a term's text closes with it").body
 }
 
-/// The term `text` closes with, Curios/Core read with nothing in scope beside the declarations it names, which no judgment is handed: a row a foreign call is made through, and the definition its form implies, which a text read with no scope states.
-///
-/// # Panics
-///
-/// Where the text does not read or closes with no term.
-pub fn closing(text: &str) -> Term {
-    let (_, entry) = read_alone(text);
-
-    entry.expect("a term's text closes with it").body
-}
-
 /// Declare the members of `recursion` to `certifier` under their names, as its walk declares one it accepted.
 pub fn hold(certifier: &mut Certifier, recursion: &Recursion) {
     let universes = UniverseContext::default();
@@ -264,6 +253,11 @@ pub fn declared(certifier: &mut Certifier, text: &str) {
                         .expect("a name is declared once");
                 }
             }
+        }
+        if let Some(foreign) = item.foreign() {
+            certifier
+                .declare(&foreign.name, &foreign.type_(), &foreign.universe_context)
+                .expect("a name is declared once");
         }
         for made in item.formers().into_iter().chain(item.constructors()) {
             certifier

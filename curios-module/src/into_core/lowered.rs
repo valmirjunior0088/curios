@@ -12,8 +12,8 @@
 
 use {
     super::{
-        Context, FlatItem, FlatLet, FlatNominal, Journal, LoweredItem, Lowering, Resolution, Scan,
-        Step, Table,
+        Context, FlatForeign, FlatItem, FlatLet, FlatNominal, Journal, LoweredItem, Lowering,
+        Resolution, Scan, Step, Table,
     },
     crate::PreparedText,
     curios_common::{Blob, Digest, Filed, Ordered, Persistent, Qualifier, SourceName},
@@ -199,8 +199,6 @@ pub struct LoweredDeclaration {
     text: Option<Key>,
     /// The module body it is written in.
     body: Qualifier,
-    /// Whether its lowering registered a `foreign` row, which the unit's store holds in the order the declarations stand.
-    foreign: bool,
     /// What the unit-wide passes read of each item it lowered to, in the unit's order.
     items: Vec<LoweredItem>,
     /// The definitions it recorded an import scope for, each by its place among the declaration's.
@@ -217,12 +215,7 @@ pub struct LoweredDeclaration {
 
 impl LoweredDeclaration {
     /// What the declaration `context` has just lowered to `items` is recorded as, `facts` having been taken of them.
-    pub(super) fn made(
-        context: &Context,
-        items: &[FlatItem],
-        facts: Vec<LoweredItem>,
-        foreign: bool,
-    ) -> Self {
+    pub(super) fn made(context: &Context, items: &[FlatItem], facts: Vec<LoweredItem>) -> Self {
         let Journal {
             trace,
             walked,
@@ -255,7 +248,6 @@ impl LoweredDeclaration {
             key,
             text,
             body: context.prefix(),
-            foreign,
             items: facts,
             scoped: scoped.unwrap_or_default(),
             trace,
@@ -292,11 +284,6 @@ impl LoweredDeclaration {
     /// The text a later lowering keeps this by. See the field.
     pub(super) fn key(&self) -> Option<Key> {
         self.key
-    }
-
-    /// Whether this registered a `foreign` row. See the field.
-    pub(super) fn foreign(&self) -> bool {
-        self.foreign
     }
 }
 
@@ -650,7 +637,7 @@ impl<'a> Baseline<'a> {
             .expect("a record the baseline holds")
     }
 
-    /// Take the declaration whose first item stands at `first` into `lowered` as lowering it again would have written it, its items under the names this lowering gives them, their registry entries and rows and its import scopes: what the walk reads of the unit's declarations. What it minted, the sites no written name reads among it, and its items and record as the unit holds them, are the baseline's, which the unit is a version of, and are left where they stand ([`Step`]).
+    /// Take the declaration whose first item stands at `first` into `lowered` as lowering it again would have written it, its items under the names this lowering gives them, their registry entries and its import scopes: what the walk reads of the unit's declarations. What it minted, the sites no written name reads among it, and its items and record as the unit holds them, are the baseline's, which the unit is a version of, and are left where they stand ([`Step`]).
     pub fn kept(&self, first: i64, context: &Context, lowered: &mut Lowering) {
         let declaration = self.record(first);
         let from = lowered.items.len();
@@ -672,6 +659,11 @@ impl<'a> Baseline<'a> {
                     FlatItem::Let(kept_let(definition, context.island()))
                 }
                 curios_core::Item::Rec(rec) => FlatItem::Kept(rec.clone()),
+                // What is read of where its name was written was taken where it was lowered, as a former's is.
+                curios_core::Item::Foreign(foreign) => FlatItem::Foreign(Box::new(FlatForeign {
+                    foreign: (**foreign).clone(),
+                    span: None,
+                })),
                 // A kept declaration holds the entries the baseline lowered, which the walk's registries take again.
                 curios_core::Item::Nominal(nominals) => FlatItem::Nominal(
                     nominals

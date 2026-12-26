@@ -1231,7 +1231,9 @@ fn outline(buffer: &Source, checked: &Placed) -> Vec<DocumentSymbol> {
             .filter_map(|named| Some((named, checked.declarations.get(&named.named)?)))
         {
             let (kind, member) = match described.declared {
-                Declared::Function | Declared::Test => (SymbolKind::FUNCTION, false),
+                Declared::Function | Declared::Foreign | Declared::Test => {
+                    (SymbolKind::FUNCTION, false)
+                }
                 Declared::Value => (SymbolKind::CONSTANT, false),
                 Declared::Type => (SymbolKind::TYPE_PARAMETER, false),
                 Declared::Inductive => (SymbolKind::ENUM, false),

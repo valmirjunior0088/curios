@@ -1,4 +1,6 @@
-//! A host call's crossing: the options a row takes and answers, and the lane every row that returns carries.
+//! A host call's crossing: the row a `foreign` declaration's type is, the options a row takes and answers, and the lane every row that returns carries.
+//!
+//! **A declaration states its type, and what crosses is read off it here**, where the function that calls the host is built and nowhere before: each operand and each result is looked up among the types the wire's words make ([`curios_surface::wire_type`]), at its head as the certifier reduces it, so no judgment reads a host's words and none can disagree with what is called. A type no word writes is refused ([`Error::Unworded`]), since Core holds more types than cross.
 //!
 //! An option crosses as its element's list would, holding the one value `some` holds, so below this a call takes and answers a list where its row states an option; the conversion to and from `/sys/Option` is made here, beside the call, where the family is known.
 //!
@@ -6,9 +8,10 @@
 
 use {
     super::{Eraser, Outcome, Polled},
-    crate::{Error, function_type, open_opaque, reduced},
-    curios_abi::{ForeignFunction, WireType},
+    crate::{Error, advance_assumed, function_type, open_opaque, reduced},
+    curios_abi::{ForeignFunction, WireResults, WireReturn, WireSignature, WireType},
     curios_cert::Reader,
+    curios_core::Build,
     curios_num::{Binary, Floating, Integer, Natural},
     std::sync::Arc,
 };
@@ -51,41 +54,70 @@ impl Eraser<'_> {
         )))
     }
 
-    /// The function whose call is a call of the row `function`: what a program is handed where its entry takes a call no declaration states ([`crate::erase_program`]). It takes what the row demands, a parameter an operand, so it has the arity of the type `curios_core::foreign_signature` reads off the row.
-    fn host_function(
+    /// Bind the `foreign` declaration `foreign` to the function a call of it calls: the row its type is, made under the path it is declared at, which is what a host is asked for.
+    pub fn erase_foreign(
         &mut self,
         context: &mut Reader,
+        foreign: &curios_core::Foreign,
+    ) -> Result<(), Error> {
+        let name = foreign.name;
+        let path = name
+            .qualifier()
+            .expect("a `foreign` is declared at a path, which a witness has none of");
+        let function = Arc::new(ForeignFunction {
+            name: path.join(),
+            signature: context.scoped(|context| signature_crossed(context, foreign))?,
+        });
+        let symbol = name.faithful().to_string();
+        let declaring = curios_anf::Declaring::of(Some(*path));
+        let (called, _) = self.minting(Some(declaring), |lowering| {
+            lowering.with_owner(symbol.clone(), |lowering| {
+                context.scoped(|context| {
+                    lowering.host_function(context, &symbol, &foreign.signature, &function)
+                })
+            })
+        });
+        self.environment.bind(name, called?);
+
+        Ok(())
+    }
+
+    /// The function `named` whose call is a call of the row `function`, a parameter for each binder of `operands`, the type of what is called: what a `foreign` declaration is bound to, and what a program is handed where its entry takes a call no declaration states ([`crate::erase_program`]). A call that does not return takes the type it is wanted at ahead of what crosses, which no host is handed.
+    fn host_function<B: curios_core::Bound>(
+        &mut self,
+        context: &mut Reader,
+        named: &str,
+        operands: &curios_core::Telescope<B>,
         function: &Arc<ForeignFunction>,
     ) -> Result<curios_anf::Atom, Error> {
         let handed = self.builder.reserve_function();
-        let syntax = context.syntax();
-        let mut wires = function.signature().params.iter();
-        let (mut params, mut operands) = (Vec::new(), Vec::new());
+        let mut params = Vec::with_capacity(operands.len());
+        let mut cursor = operands.cursor();
+        while let Some(curios_core::Entry { domain, .. }) = cursor.entry() {
+            advance_assumed(context, &mut cursor, &domain);
+            let param = self.builder.value(None);
+            self.state(context, param, &domain)?;
+            params.push(param);
+        }
+        let crossing = params.split_at(usize::from(function.diverges())).1;
+        let wires = &function.signature().params;
+        assert_eq!(
+            crossing.len(),
+            wires.len(),
+            "what a call takes is what its row does"
+        );
 
         self.builder.open_block();
-        for demand in curios_core::foreign_operands(function, &syntax) {
-            let param = self.builder.value(None);
-            params.push(param);
-            match demand {
-                curios_core::Operand::At(type_) => {
-                    self.state(context, param, &type_)?;
-                    let wire = wires
-                        .next()
-                        .expect("an operand the row demands is one of its parameters");
-
-                    operands.push(self.crossing(context, wire, curios_anf::Atom::Value(param))?);
-                }
-                curios_core::Operand::IsType => {}
-                curios_core::Operand::Function { .. } => {
-                    unreachable!("a host call demands no function operand")
-                }
-            }
-        }
+        let operands = crossing
+            .iter()
+            .zip(wires)
+            .map(|(param, wire)| self.crossing(context, wire, curios_anf::Atom::Value(*param)))
+            .collect::<Result<Vec<_>, _>>()?;
         let called = self.host_call(context, function, operands, None)?;
         let body = self.seal(called);
 
         self.builder
-            .define_function(handed, Some(function.name().to_string()), params, body);
+            .define_function(handed, Some(named.to_string()), params, body);
         self.builder.let_functions(vec![handed]);
 
         Ok(curios_anf::Atom::Function(handed))
@@ -111,7 +143,14 @@ impl Eraser<'_> {
             ),
             "what an entry answers of the call it is handed is a description"
         );
-        let call = self.host_function(context, function)?;
+        // The call is at the type the entry takes it at, which states a binder for each operand.
+        let taken = type_
+            .telescope
+            .entry_type(0)
+            .expect("an entry of one parameter");
+        let call = function_type(context, taken)?
+            .expect("an entry takes a host call at the function type it has");
+        let call = self.host_function(context, function.name(), &call.telescope, function)?;
 
         Ok((self.applied(entry, vec![call]), answered))
     }
@@ -129,14 +168,14 @@ impl Eraser<'_> {
         })
     }
 
-    /// How a value of `wire` crosses: as the option the row states, where the wire admits none, read at the instance `curios_core::wire_term` gives it; as itself otherwise.
+    /// How a value of `wire` crosses: as the option the row states, where the wire admits none, read at the instance [`curios_surface::wire_term`] gives it; as itself otherwise.
     fn crossed(&mut self, context: &mut Reader, wire: &WireType) -> Result<Option<Polled>, Error> {
         if !wire.admits_null() {
             return Ok(None);
         }
         let syntax = context.syntax();
 
-        self.polled(context, &curios_core::wire_term(wire, &syntax))
+        self.polled(context, &curios_surface::wire_term(wire, &syntax))
             .map(Some)
     }
 
@@ -363,4 +402,103 @@ impl Eraser<'_> {
             }
         }
     }
+}
+
+/// What crosses to a host and back where the declaration `foreign` is called: the wire type each operand's type is, and each result's. A call that answers the type its first operand is wanted it at, and does not return.
+fn signature_crossed(
+    context: &mut Reader,
+    foreign: &curios_core::Foreign,
+) -> Result<WireSignature, Error> {
+    let mut operands = Vec::with_capacity(foreign.signature.len());
+    let mut cursor = foreign.signature.cursor();
+    while let Some(curios_core::Entry { domain, .. }) = cursor.entry() {
+        operands.push((advance_assumed(context, &mut cursor, &domain), domain));
+    }
+    let answer = cursor.body().expect("a cursor past every entry");
+    let answer = reduced(context, &answer)?;
+
+    let wanted = operands
+        .first()
+        .is_some_and(|(binder, _)| answer == curios_core::Term::free_var(binder));
+    let params = operands
+        .iter()
+        .skip(usize::from(wanted))
+        .map(|(_, type_)| wire_crossed(context, foreign.name, type_))
+        .collect::<Result<_, _>>()?;
+    let returns = match wanted {
+        true => WireReturn::Never,
+        false => WireReturn::Answers(results_crossed(context, foreign.name, &answer)?),
+    };
+
+    Ok(WireSignature { params, returns })
+}
+
+/// The results a call of `declared` answers at `answer`, a type at its head: none at the unit type, the fields of a tuple type that labels two or more, each under a label of its own, and one at any other type.
+fn results_crossed(
+    context: &mut Reader,
+    declared: curios_core::Global,
+    answer: &curios_core::Term,
+) -> Result<WireResults, Error> {
+    let curios_core::Subterm::TupleType(curios_core::TupleType { telescope }) = &**answer else {
+        return Ok(WireResults::single(wire_crossed(
+            context, declared, answer,
+        )?));
+    };
+    let unworded = || Error::Unworded {
+        declared,
+        type_: Box::new(answer.clone()),
+    };
+
+    let mut fields = Vec::<(String, WireType)>::with_capacity(telescope.len());
+    let mut cursor = telescope.cursor();
+    while let Some(curios_core::Entry { hint, domain, .. }) = cursor.entry() {
+        advance_assumed(context, &mut cursor, &domain);
+        let label = hint.ok_or_else(unworded)?.to_string();
+        // A host in JavaScript answers a record by its labels, so two alike are one field to it.
+        if fields.iter().any(|(held, _)| *held == label) {
+            return Err(unworded());
+        }
+        fields.push((label, wire_crossed(context, declared, &domain)?));
+    }
+    let mut fields = fields.into_iter();
+    match (fields.next(), fields.next()) {
+        (None, _) => Ok(WireResults::none()),
+        (Some(first), Some(second)) => Ok(WireResults::record(first, second, fields.collect())),
+        (Some(_), None) => Err(unworded()),
+    }
+}
+
+/// The wire type a value of `type_` crosses as, for a call of `declared`: the one whose word makes the type, read at its head and at the head of an element it is of, so a type written through a name is the type it is.
+fn wire_crossed(
+    context: &mut Reader,
+    declared: curios_core::Global,
+    type_: &curios_core::Term,
+) -> Result<WireType, Error> {
+    let head = reduced(context, type_)?;
+    let read = match &*head {
+        curios_core::Subterm::Intrinsic(curios_core::Intrinsic::ListType(element)) => {
+            curios_core::Term::intrinsic(curios_core::Intrinsic::ListType(reduced(
+                context, element,
+            )?))
+        }
+        curios_core::Subterm::InductType(family) => {
+            let params = family
+                .params
+                .iter()
+                .map(|param| reduced(context, param))
+                .collect::<Result<Vec<_>, _>>()?;
+
+            curios_core::Subterm::InductType(curios_core::InductType {
+                params,
+                ..family.clone()
+            })
+            .into()
+        }
+        _ => head.clone(),
+    };
+
+    curios_surface::wire_type(&read, &context.syntax()).ok_or_else(|| Error::Unworded {
+        declared,
+        type_: Box::new(type_.clone()),
+    })
 }

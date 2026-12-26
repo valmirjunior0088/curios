@@ -1,4 +1,4 @@
-//! What a dump of Core writes a program's declarations as: a test and a foreign row in their forms, which imply their definitions, where the dump is handed what those are made against.
+//! What a dump of Core writes a program's declarations as: a `foreign` as what a call of it takes and answers, and a test in its form, which implies its definition, where the dump is handed what that is made against.
 
 use {
     crate::test_support::*,
@@ -9,16 +9,16 @@ use {
     std::rc::Rc,
 };
 
-/// A foreign row is written as its declaration states it, and the definition that calls it, which the row makes, is written nowhere else.
+/// A `foreign` is written as what a call of it takes and answers, each word of the wire the type it stands for, and as no definition.
 #[test]
-fn a_foreign_row_is_written_in_its_form() {
+fn a_foreign_is_written_as_what_its_call_takes_and_answers() {
     let printed = core_elab(
         "foreign host_echo(Bytes) -> Bytes;
         /std/print(\"\")",
     );
 
     assert!(
-        printed.contains("foreign /host_echo(Bytes) -> Bytes;"),
+        printed.contains("foreign /host_echo(#BytesType) -> #BytesType;"),
         "{printed}"
     );
     assert!(!printed.contains("let /host_echo"), "{printed}");

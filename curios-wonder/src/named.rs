@@ -1017,7 +1017,7 @@ impl Described {
 /// The word a declaration is said to be declared as by.
 pub fn declared_as(declared: Declared) -> &'static str {
     match declared {
-        Declared::Function | Declared::Value | Declared::Type => "definition",
+        Declared::Function | Declared::Value | Declared::Type | Declared::Foreign => "definition",
         Declared::Inductive => "inductive",
         Declared::Struct => "structure",
         Declared::Concept => "concept",
@@ -2227,11 +2227,16 @@ fn declared_field(record: &StructDecl, label: &str) -> Option<Term> {
     type_
 }
 
-/// The type `item` holds of `name`: a definition's, or a constructor's as its family's entry makes it. None where the item holds no definition under the name.
+/// The type `item` holds of `name`: a definition's, a `foreign`'s, or a constructor's as its family's entry makes it. None where the item declares no such name.
 fn item_type(item: &Item, name: &Global) -> Option<Term> {
     item.definitions()
         .into_iter()
         .find(|definition| definition.name == *name)
         .map(|definition| definition.type_)
+        .or_else(|| {
+            item.foreign()
+                .filter(|foreign| foreign.name == *name)
+                .map(|foreign| foreign.type_())
+        })
         .or_else(|| item.made(name).map(|made| made.type_))
 }

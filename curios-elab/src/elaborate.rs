@@ -50,11 +50,9 @@ use {
     curios_common::{ConceptField, Plicity, recurse},
     curios_core::{
         ArgumentSite, Bound, Build, Entry, Extent, Func, FuncType, Global, Subterm, Term, Tuple,
-        Universes, foreign_operands, foreign_produced, former_spelling, instantiate_universes,
-        method_spelling,
+        Universes, former_spelling, instantiate_universes, method_spelling,
     },
     curios_surface::{Ascribed, Lowered, Method, Node, Transient, WrittenTuple, intrinsic_former},
-    std::sync::Arc,
 };
 
 /// The elaboration mode. `Infer` synthesizes a type; `Check(expected)` drives the term against a known type, hitting `expect` at each synthesizable node's turnaround and consuming `expected` directly at naturally-checked nodes (`Func`, `Tuple`, `Metavar`).
@@ -213,40 +211,6 @@ fn elaborate_subterm(
             Term::from(Subterm::Sort(sort.clone())),
             Term::type_at(sort.level.succ().map_err(Error::from)?),
         ),
-        // A host call, elaborated through the same walk an intrinsic is: each operand against what `foreign_operands` demands of it, and the result — unit, a bare value, or a named record, inside `Io` — read off the same row. The arity is an invariant of construction (the prelude builds the argument list from the same signature).
-        Node::Core(Subterm::Foreign(curios_core::Foreign {
-            function,
-            declared,
-            arguments: args,
-        })) => {
-            let syntax = context.syntax();
-            let demands = foreign_operands(function, &syntax);
-
-            assert_eq!(
-                args.len(),
-                demands.len(),
-                "{} operand count does not match its signature",
-                function.name()
-            );
-
-            let elaborated = context.awaiting(|context| {
-                let mut elaborated = Vec::with_capacity(args.len());
-                for (arg, demand) in args.iter().zip(&demands) {
-                    elaborated.push(elaborate_demand(context, arg, demand, || term.clone())?);
-                }
-                Ok(elaborated)
-            })?;
-
-            // Read off the elaborated operands, so a diverging call yields the type its own operand was elaborated to.
-            let type_ = foreign_produced(function, &elaborated, &syntax, |label| {
-                context.fresh(Some(label))
-            });
-
-            (
-                Term::foreign(Arc::clone(function), *declared, elaborated),
-                type_,
-            )
-        }
         Node::Core(Subterm::Instance(instance)) => {
             let type_ = context
                 .instantiate_declaration_at(&instance.name, &instance.universes, term.extent())?

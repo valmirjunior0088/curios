@@ -7,7 +7,7 @@ use {
     },
     curios_cert::Error,
     curios_common::{About, Mount, Qualifier, RootKind, Source, Style},
-    curios_core::{Build, Entrypoint, Global, Intrinsic, Program, Term, Universes},
+    curios_core::{Build, Declared, Entrypoint, Global, Intrinsic, Program, Term, Universes},
     curios_module::SYNTAX,
     curios_prelude::with_prelude,
     curios_surface::{Anchors, CoreFile, FormScope, Refusal, to_core},
@@ -103,12 +103,27 @@ fn a_closing_term_is_put_at_its_questions_type_and_no_other() {
     assert_eq!(&span.source.text()[span.start..span.end], "#NatType");
 }
 
-/// The rows a text's foreign forms declare are what the unit read from it declares, as a lowered unit declares the rows its `foreign` declarations state.
+/// A `foreign` a text writes is a name with a type, judged and erased as any declaration is: the function that calls its row is made where it is erased, so one whose type no word of the wire writes is certified, proving nothing, and refused there.
 #[test]
-fn a_texts_foreign_rows_are_what_its_unit_declares() {
-    let read = read("foreign /lib/host_echo(Bytes) -> Bytes;\n");
+fn a_texts_foreign_is_called_as_what_its_type_is() {
+    let unit = compiled("foreign /lib/host_echo(#BytesType) -> #BytesType;\n", None)
+        .expect("a type that crosses");
+    let declared = unit.core().items.declared(0);
+    assert_eq!(
+        declared,
+        [(
+            Global::Authored(Qualifier::from(["lib", "host_echo"])),
+            Declared::Foreign
+        )]
+    );
 
-    assert_eq!(read.foreigns.iter().count(), 1);
+    let Err(refused) = compiled(
+        "foreign /lib/odd(#BytesType) -> #ListType(#ListType(#NatType));\n",
+        None,
+    ) else {
+        panic!("no word of the wire writes a list of lists");
+    };
+    assert!(matches!(refused, Unmade::Erased(_)), "{refused:?}");
 }
 
 /// A declaration the certifier refuses is reported where the text writes its name, as a lowered unit's refusal is placed where its lowering wrote it.

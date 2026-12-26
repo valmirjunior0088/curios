@@ -154,7 +154,7 @@ pub fn typecheck_entrypoint(
     })
 }
 
-/// The scope Curios/Core is read over with the fixed prelude in front of it: the entries the prelude's items hold and the foreign rows its declarations state, as a unit's lowering is handed those of the units before it.
+/// The scope Curios/Core is read over with the fixed prelude in front of it: the entries the prelude's items hold, as a unit's lowering is handed those of the units before it.
 pub fn prelude_form_scope() -> FormScope {
     with_prelude(|prelude| FormScope::over(SYNTAX, prelude.iter().map(|unit| unit.core())))
 }

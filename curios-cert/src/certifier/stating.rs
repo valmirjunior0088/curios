@@ -15,8 +15,8 @@ use {
     super::Certifier,
     crate::{at_sorts, carries_information},
     curios_core::{
-        Bound, Build, Definition, Entry, Entrypoint, Free, InductDecl, Item, Nominal, ProofBinders,
-        Quality, Telescope, Term, UniverseContext,
+        Bound, Build, Definition, Entry, Entrypoint, Foreign, Free, InductDecl, Item, Nominal,
+        ProofBinders, Quality, Telescope, Term, UniverseContext,
     },
     std::convert::Infallible,
 };
@@ -194,6 +194,17 @@ pub fn stated_marks(certifier: &mut Certifier, item: &Item) -> Item {
                 .map_members(|body| stated_term(certifier, universes, body, &members));
 
             Item::Rec(rec.with_group(group))
+        }
+        Item::Foreign(foreign) => {
+            let universes = &foreign.universe_context;
+            certifier.assume_universes(universes);
+            let type_ = stated_term(certifier, universes, &foreign.type_(), &[]);
+
+            Item::Foreign(Box::new(Foreign::of_type(
+                foreign.name,
+                universes.clone(),
+                &type_,
+            )))
         }
         Item::Nominal(nominals) => {
             Item::Nominal(nominals.clone().with_entries(|_, entry| match entry {

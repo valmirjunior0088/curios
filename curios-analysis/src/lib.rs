@@ -43,7 +43,6 @@ mod conversion;
 use conversion::*;
 pub use conversion::{
     Congruence, IntrinsicDriver, Obligation, Outcome, Pass, convert_classed, convert_intrinsics,
-    foreign_congruence,
 };
 
 mod invert;

@@ -15,7 +15,7 @@ use {
     },
     curios_core::{
         Build, Entry, Free, Func, FuncType, Global, Intrinsic, Let, Notation, Places, Program,
-        Shaped, Subterm, Term, foreign_produced, wire_term,
+        Shaped, Subterm, Term, foreign_type,
     },
     curios_elab::{
         Context, ElaboratedUnit, Established, FinalizedProgram, Observed, ReaderWrites, Readers,
@@ -32,7 +32,7 @@ use {
     },
     curios_surface::{
         Anchors, Arm, Entrypoint, Islands, Lint, Lowered, Matrix, Node, ReaderPosition, Spelling,
-        Spellings, Transient, embed, spell,
+        Spellings, Transient, embed, foreign_declared, spell,
     },
     curios_tracing::profile,
     curios_unit::{Predecessors, Unit, certifying_with_helpers, elaborating_with_helpers},
@@ -853,21 +853,20 @@ impl Runner {
     }
 }
 
-/// The type of a program that takes a call of `row`: a function of what a call of the row is, at the types both checkers read off a row, to the program contract.
+/// The type of a program that takes a call of `row`: a function of what a call of the row is, at the type a declaration of it would have, to the program contract.
 fn performed_over(row: &ForeignFunction, syntax: &SyntaxRegistry) -> Lowered {
     let mut minted = 0;
     let mut binder = |hint: Option<&str>| {
         minted += 1;
         Free::local(minted, hint)
     };
-    let operands = row
-        .signature()
-        .params
-        .iter()
-        .map(|wire| (binder(None), wire_term(wire, syntax)))
-        .collect::<Vec<_>>();
-    let produced = foreign_produced(row, &[], syntax, |label| binder(Some(label)));
-    let call = Term::func_type(operands, produced);
+    let call = foreign_type(&foreign_declared(
+        row.signature(),
+        syntax,
+        || unreachable!("a call a program is handed returns"),
+        Term::clone,
+        &mut binder,
+    ));
 
     embed(&Term::func_type(
         [(binder(None), call)],
@@ -1104,7 +1103,6 @@ pub fn elaborate_entry<'s>(
     let LoweredEntry {
         program: mut lowered,
         minted,
-        foreigns: _,
         names,
         lints: _,
         reached: _,
@@ -2539,16 +2537,24 @@ pub fn lower_subject<T>(
     })
 }
 
-/// Hold what `source`'s package says a module answers to the rows `unit` declares, a unit compiled now or restored alike.
+/// Hold what `source`'s package says a module answers to the `foreign` declarations of `unit`, a unit compiled now or restored alike.
 ///
-/// A manifest names a declaration from its package's own root, so a claim lies under the unit's prefix by its spelling. Whether it names a `foreign` is asked here, of the rows the unit itself holds, so a manifest that has not caught up with a source file is refused where its unit is compiled and before the program that would reach the row.
+/// A manifest names a declaration from its package's own root, so a claim lies under the unit's prefix by its spelling. Whether it names a `foreign` is asked here, of what the unit's items are declared as, which restores none of them, so a manifest that has not caught up with a source file is refused where its unit is compiled and before the program that would reach the row.
 fn answered(source: &UnitSource<'_>, unit: &Unit) -> Result<(), CompileError> {
+    let items = &unit.core().items;
+    let foreigns = LazyCell::new(|| {
+        items
+            .places()
+            .flat_map(|place| items.declared(place))
+            .filter(|(_, declared)| *declared == curios_core::Declared::Foreign)
+            .filter_map(|(name, _)| name.qualifier().map(Qualifier::join))
+            .collect::<Vec<_>>()
+    });
     for (declaration, row) in source.answered() {
-        if unit.foreigns().get(declaration).is_none() {
-            let declared = unit
-                .foreigns()
+        if !foreigns.iter().any(|name| name == declaration) {
+            let declared = foreigns
                 .iter()
-                .map(|function| format!("`{}`", function.name()))
+                .map(|name| format!("`{name}`"))
                 .collect::<Vec<_>>();
 
             let mut said = Said::line("unknown declaration");
@@ -2679,7 +2685,7 @@ pub const LOWER_FROM_ANF: &str = "lower_from_anf";
 
 /// Compile the program `source` is through the full pipeline under `tail` to a wasm module, telling the caller what `told` asks for: every [`Stage`] in order, and the program's lowering where it reads one. Beside the program, a test tail answers the tests it schedules and every test in scope; one scheduling no test is judged and built no further.
 ///
-/// The program comes with the [`ForeignStore`] harvested from the `foreign` declarations of the program and of every predecessor ([`TestProgram::built`]) — an embedder that will run the module builds its `ffi`-tier bindings (`curios-native`'s `ForeignBindings`) from exactly this store, or drops it when the program declares none. Binaryen optimization and Cranelift precompilation are deliberately *not* here — they live downstream in the `curios` crate (`to_cwasm`), keeping this crate free of native backends.
+/// The program comes with the [`ForeignStore`] of the rows it reaches among the `foreign` declarations of its own and of every predecessor ([`TestProgram::built`]) — an embedder that will run the module builds its `ffi`-tier bindings (`curios-native`'s `ForeignBindings`) from exactly this store, or drops it when the program declares none. Binaryen optimization and Cranelift precompilation are deliberately *not* here — they live downstream in the `curios` crate (`to_cwasm`), keeping this crate free of native backends.
 ///
 /// Production erases over the archived prelude's erased forms: the program's declarations are compiled as the unit they are, taken from `cache` where it holds them and handed to it where they were compiled, only the term that closes the program is erased beside them, the program is linked from what that term reaches, the ANF optimizer shrinks and rebases the module, and explication makes every encoding decision once (see `curios_explicate::explicate_module`).
 ///

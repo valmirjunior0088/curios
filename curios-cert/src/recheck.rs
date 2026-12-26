@@ -96,10 +96,10 @@ mod variance_tests;
 use {
     super::{
         Adopting, Certifier, CheckedGroup, Error, Filed, Globals, Stated, Totals, Unvisited,
-        check_case_counts, check_definition, check_entrypoint, check_induct_decl, check_positions,
-        check_rec_group, check_struct_decl, complete, define_as_stated, define_member, held_digest,
-        read_digest, recursion_of, stated_entrypoint, stated_marks, universe_verdict,
-        unstated_entry,
+        check_case_counts, check_definition, check_entrypoint, check_foreign, check_induct_decl,
+        check_positions, check_rec_group, check_struct_decl, complete, define_as_stated,
+        define_member, held_digest, read_digest, recursion_of, stated_entrypoint, stated_marks,
+        universe_verdict, unstated_entry,
     },
     curios_analysis::{
         Declarations, PositivityRefusal, definition_applications, group_applications,
@@ -108,9 +108,9 @@ use {
     curios_common::{Blob, Digest, SyntaxRegistry, grown, part_bytes},
     curios_core::{
         Abroad, Applications, Bound, Build, Cases, Certification, Certified, Changes, Concluded,
-        Definition, Definitions, Enter, Entrypoint, Field, Global, Hearing, HeldReads, InductDecl,
-        Item, ItemRun, Level, Made, Match, MetavarId, Notation, Places, Probe, Program, Proj,
-        ReadRecord, ReadTable, Reads, Sharing, StructDecl, Subterm, Term, Variance, Visited,
+        Definition, Definitions, Enter, Entrypoint, Field, Foreign, Global, Hearing, HeldReads,
+        InductDecl, Item, ItemRun, Level, Made, Match, MetavarId, Notation, Places, Probe, Program,
+        Proj, ReadRecord, ReadTable, Reads, Sharing, StructDecl, Subterm, Term, Variance, Visited,
         free_locals_of, open_positions_of, open_quality, rewrite_universe_levels, universe_metas,
     },
     curios_tracing::profile,
@@ -1522,6 +1522,24 @@ pub fn verdicts_visiting<'s>(
 
                 (item, false, applied)
             }
+            // A name with a type and no body: its type is all there is to judge, and it stands at it whatever was said of it, as a refused definition does.
+            Item::Foreign(foreign) => {
+                if let Err(error) = check_foreign(certifier, &foreign) {
+                    verdicts.push(Refusal {
+                        name: Some(foreign.name),
+                        error,
+                    });
+                }
+                if let Err(error) = declare_foreign(certifier, &foreign) {
+                    verdicts.push(Refusal {
+                        name: Some(foreign.name),
+                        error,
+                    });
+                }
+                let applied = vec![(foreign.name, Applications::default())];
+
+                (Item::Foreign(foreign), false, applied)
+            }
         };
         let item = &item;
 
@@ -2356,6 +2374,7 @@ fn take(certifier: &mut Certifier, item: &Item, records: &[(Global, HeldReads)])
                 })
                 .collect()
         }
+        Item::Foreign(foreign) => vec![declare_foreign(certifier, foreign)],
         // Its names are made of its entries, and stand as made: defined here, since what is judged after it may name any of them.
         Item::Nominal(_) => {
             let mut refusals = define_made(certifier, &item.formers(), name);
@@ -2370,6 +2389,11 @@ fn take(certifier: &mut Certifier, item: &Item, records: &[(Global, HeldReads)])
         .filter_map(Result::err)
         .map(|error| Refusal { name, error })
         .collect()
+}
+
+/// Bring `foreign` into scope at the type it states, with nothing to unfold to: how a declaration the walk judges and one whose verdict it takes both stand.
+fn declare_foreign(certifier: &mut Certifier, foreign: &Foreign) -> Result<(), Error> {
+    certifier.declare(&foreign.name, &foreign.type_(), &foreign.universe_context)
 }
 
 /// Define each of `made`, the formers or the constructors of a declaration, as its entry makes it, beside what any is refused for, told under `item`. Nothing judges one apart from its entry, so a declaration the walk judges and one whose verdict it takes define them alike, here.

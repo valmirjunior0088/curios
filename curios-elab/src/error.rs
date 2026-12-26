@@ -247,7 +247,7 @@ pub enum CycleMember {
 }
 
 impl CycleMember {
-    /// Each name `item` declares, as a cycle holds it: a definition and a former by its name, and a witness, which has none, by the type it is declared at.
+    /// Each name `item` declares, as a cycle holds it: a definition, a `foreign` and a former by its name, and a witness, which has none, by the type it is declared at.
     fn declared_by(item: &Item<Lowered>) -> Vec<Self> {
         let defined = item
             .definitions()
@@ -263,8 +263,11 @@ impl CycleMember {
             .nominals()
             .into_iter()
             .map(|(name, _)| CycleMember::Former(*name));
+        let foreign = item
+            .foreign()
+            .map(|foreign| CycleMember::Named(foreign.name));
 
-        defined.chain(formers).collect()
+        defined.chain(formers).chain(foreign).collect()
     }
 
     /// Where a report places it.

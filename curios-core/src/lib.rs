@@ -44,17 +44,17 @@ pub use declarations::Declarations;
 mod definitions;
 pub use definitions::{
     ArchivedCertification, ArchivedCertified, ArchivedDeclared, ArchivedDefinition,
-    ArchivedDefinitionKind, ArchivedDefinitions, ArchivedItem, ArchivedNominal, ArchivedNominals,
-    ArchivedParameterField, ArchivedRead, ArchivedReads, ArchivedRecDefinition, ArchivedRecItem,
-    ArchivedTotality, Certification, Certified, Concluded, Declared, Definition, DefinitionKind,
-    Definitions, Entrypoint, HeldReads, Item, Made, MadeKind, Nominal, Nominals, ParameterField,
-    Positional, Program, Read, ReadBy, ReadRecord, Reads, RecDefinition, RecItem, Revision,
-    Totality, former_marks, former_spelling, free_locals_of, open_positions_of,
-    validate_stored_identities,
+    ArchivedDefinitionKind, ArchivedDefinitions, ArchivedForeign, ArchivedItem, ArchivedNominal,
+    ArchivedNominals, ArchivedParameterField, ArchivedRead, ArchivedReads, ArchivedRecDefinition,
+    ArchivedRecItem, ArchivedTotality, Certification, Certified, Concluded, Declared, Definition,
+    DefinitionKind, Definitions, Entrypoint, Foreign, HeldReads, Item, Made, MadeKind, Nominal,
+    Nominals, ParameterField, Positional, Program, Read, ReadBy, ReadRecord, Reads, RecDefinition,
+    RecItem, Revision, Totality, foreign_type, former_marks, former_spelling, free_locals_of,
+    open_positions_of, validate_stored_identities,
 };
 
 mod places;
-pub use places::{GroupAt, LetAt, Place, Places};
+pub use places::{ForeignAt, GroupAt, LetAt, Place, Places};
 
 mod order;
 pub use order::{
@@ -89,7 +89,7 @@ pub use universe::{
 mod intrinsic;
 pub use intrinsic::{
     ArchivedIntrinsic, Declaration, Intrinsic, IntrinsicHead, Operand, Operands, Produced,
-    Signature, foreign_operands, foreign_produced, foreign_signature, wire_term,
+    Signature,
 };
 
 mod spine;
@@ -161,18 +161,18 @@ mod term;
 use term::*;
 pub use term::{
     Apply, ArchivedApply, ArchivedArgument, ArchivedCarrier, ArchivedCases, ArchivedField,
-    ArchivedForeign, ArchivedFunc, ArchivedFuncType, ArchivedInductArm, ArchivedInductType,
-    ArchivedInstance, ArchivedKeyed, ArchivedKeys, ArchivedLet, ArchivedLetBinding, ArchivedMatch,
-    ArchivedMetavar, ArchivedMetavarId, ArchivedMetavarOrigin, ArchivedProj, ArchivedRecGroup,
+    ArchivedFunc, ArchivedFuncType, ArchivedInductArm, ArchivedInductType, ArchivedInstance,
+    ArchivedKeyed, ArchivedKeys, ArchivedLet, ArchivedLetBinding, ArchivedMatch, ArchivedMetavar,
+    ArchivedMetavarId, ArchivedMetavarOrigin, ArchivedProj, ArchivedRecGroup,
     ArchivedRecMemberScopes, ArchivedSort, ArchivedStruct, ArchivedStructType, ArchivedSubterm,
     ArchivedTerm, ArchivedTuple, ArchivedTupleType, ArchivedVariant, ArchivedWantedPremise,
-    ArchivedWitnessOrigin, ArchivedWitnessRole, Argument, Build, Carrier, Cases, Field, Foreign,
-    FormerEta, Func, FuncType, GeneralizedLevels, HeadTag, InductArm, InductType, Instance, Inward,
-    Keyed, Keys, Let, LetBinding, LevelDifferences, Match, MentionCache, Mentions, MentionsIter,
-    Metavar, MetavarId, MetavarOrigin, MetavarSpine, Names, Paired, Proj, Ranked, RecGroup,
-    RecMember, RecMemberScopes, ScalarCache, Scalars, Sort, SpineEntries, Struct, StructType,
-    Subterm, TERM_LOOKS, Term, Tuple, TupleType, Variant, WantedPremise, WitnessOrigin,
-    WitnessRole, former_eta, goal_at, keys_paired, looked, looks, paired,
+    ArchivedWitnessOrigin, ArchivedWitnessRole, Argument, Build, Carrier, Cases, Field, FormerEta,
+    Func, FuncType, GeneralizedLevels, HeadTag, InductArm, InductType, Instance, Inward, Keyed,
+    Keys, Let, LetBinding, LevelDifferences, Match, MentionCache, Mentions, MentionsIter, Metavar,
+    MetavarId, MetavarOrigin, MetavarSpine, Names, Paired, Proj, Ranked, RecGroup, RecMember,
+    RecMemberScopes, ScalarCache, Scalars, Sort, SpineEntries, Struct, StructType, Subterm,
+    TERM_LOOKS, Term, Tuple, TupleType, Variant, WantedPremise, WitnessOrigin, WitnessRole,
+    former_eta, goal_at, keys_paired, looked, looks, paired,
 };
 
 mod walk;

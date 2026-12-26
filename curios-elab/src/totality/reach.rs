@@ -58,6 +58,14 @@ pub fn type_positions(definitions: &Definitions) -> Vec<Position> {
         annotations(&definition.type_, &of_type, &mut positions);
     }
 
+    // What a `foreign` states is a type and nothing else.
+    for foreign in definitions.items.iter().filter_map(Item::foreign) {
+        let of_type = Rc::new(ErasedSite::TypeOf(foreign.name));
+        let type_ = foreign.type_();
+        push(&mut positions, &of_type, &type_);
+        annotations(&type_, &of_type, &mut positions);
+    }
+
     // A declaration's telescopes are types by construction, and its parameter and field types can name anything.
     for (name, declaration) in &definitions.induct_decls() {
         let site = Rc::new(ErasedSite::ParameterOf(*name));

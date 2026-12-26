@@ -279,7 +279,7 @@ pub fn bound_over_a_loop(context: &Context, reduced: &Term, site: ErasedSite) ->
 pub fn classify_totality(context: &mut Context, item: &Item, refused: bool) -> Result<(), Error> {
     profile!("classify_totality");
     let group = match item {
-        Item::Let(_) | Item::Nominal(_) => Totality::Total,
+        Item::Let(_) | Item::Nominal(_) | Item::Foreign(_) => Totality::Total,
         Item::Rec(rec) => group_totality(context, rec.group())?,
     };
     let definitions = item.definitions();

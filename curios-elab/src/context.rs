@@ -550,6 +550,14 @@ impl<'s> Context<'s> {
                     }
                 }
             }
+            // A name at its type and at nothing else, total since a call of it is a description.
+            Item::Foreign(foreign) => {
+                let name = foreign.name;
+                self.forget(&name);
+                self.declare(&name, &sharing.share(&foreign.type_()));
+                self.set_universe_context(&name, foreign.universe_context.clone());
+                self.record_definition_totality(&name, curios_core::Totality::Total);
+            }
             Item::Nominal(_) => {}
         }
         // A declaration's formers and a family's constructors are names its item declares and holds no definition of: each declared here and bound to what the entry just published makes of it, consed with it, at its declaration's universes, and total by construction.
@@ -653,6 +661,7 @@ impl<'s> Context<'s> {
                 .into_iter()
                 .map(|former| (former.name, former.type_))
                 .collect(),
+            Item::Foreign(foreign) => vec![(foreign.name, foreign.type_())],
         };
         for (name, type_) in &types {
             self.forget(name);
@@ -708,7 +717,7 @@ impl<'s> Context<'s> {
                     )
                 })
                 .collect(),
-            Item::Nominal(_) => Vec::new(),
+            Item::Nominal(_) | Item::Foreign(_) => Vec::new(),
         };
         for (name, universe_context, signature) in witnesses {
             let Some((concept, key)) = name.witness_key() else {
@@ -749,7 +758,7 @@ impl<'s> Context<'s> {
                     }
                 }
             }
-            Item::Let(_) | Item::Nominal(_) => {}
+            Item::Let(_) | Item::Nominal(_) | Item::Foreign(_) => {}
         }
     }
 

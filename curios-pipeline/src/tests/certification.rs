@@ -194,7 +194,7 @@ fn a_compiled_unit_files_what_judging_each_definition_read() {
     assert!(boxed.signatures.contains(&count) || boxed.bodies.contains(&count));
 }
 
-/// The certifier reads along the graph elaboration built, over the whole prelude. Every name a definition mentions where the certifier types is read — its signature where the name is typed, its body where a type naming it is typed by reducing it first — a group's own members excepted, which it types as the locals it opens, and a nominal value's parameters excepted, which it never types ([`typed_mentions`]); and nothing is read that the definition's item does not [reach](curios_core::Item::reaches) transitively — the graph an item-level recompile invalidates along, a declaring item reaching what its registry entry names. The first half is what catches a way of consulting the environment that records nothing, and the second what makes the record no coarser than the graph it refines. An arm no reduction takes is typed by no rule either: a name mentioned there alone is read only as the classification reads it, its signature, and this walk does not tell such an arm from one that is typed, so the arm is left out.
+/// The certifier reads along the graph elaboration built, over the whole prelude. Every name a definition or a `foreign` mentions where the certifier types is read — its signature where the name is typed, its body where a type naming it is typed by reducing it first — a group's own members excepted, which it types as the locals it opens, and a nominal value's parameters excepted, which it never types ([`typed_mentions`]); and nothing is read that the definition's item does not [reach](curios_core::Item::reaches) transitively — the graph an item-level recompile invalidates along, a declaring item reaching what its registry entry names. The first half is what catches a way of consulting the environment that records nothing, and the second what makes the record no coarser than the graph it refines. An arm no reduction takes is typed by no rule either: a name mentioned there alone is read only as the classification reads it, its signature, and this walk does not tell such an arm from one that is typed, so the arm is left out.
 #[test]
 fn the_prelude_reads_along_the_graph_its_definitions_reach() {
     with_prelude(|prelude| {
@@ -228,15 +228,16 @@ fn the_prelude_reads_along_the_graph_its_definitions_reach() {
         for unit in prelude {
             for item in &unit.core().items {
                 let own = item.declared_names().into_iter().collect::<BTreeSet<_>>();
-                for definition in item.definitions() {
+                for (owner, _, stated) in item.schemes() {
                     let reads = unit
                         .certification()
-                        .reads(&definition.name)
+                        .reads(&owner)
                         .expect("the prelude's record covers it");
                     let mut mentions = BTreeSet::new();
                     let mut visited = HashSet::new();
-                    typed_mentions(&definition.type_, &mut visited, &mut mentions);
-                    typed_mentions(&definition.body, &mut visited, &mut mentions);
+                    for term in &stated {
+                        typed_mentions(term, &mut visited, &mut mentions);
+                    }
                     unread.extend(
                         mentions
                             .difference(&own)
@@ -244,13 +245,10 @@ fn the_prelude_reads_along_the_graph_its_definitions_reach() {
                                 !reads.signatures.contains(*name) && !reads.bodies.contains(*name)
                             })
                             .map(|name| {
-                                (
-                                    definition.name.faithful().to_string(),
-                                    name.faithful().to_string(),
-                                )
+                                (owner.faithful().to_string(), name.faithful().to_string())
                             }),
                     );
-                    let reached = reached(&definition.name);
+                    let reached = reached(&owner);
                     unreached.extend(
                         reads
                             .signatures
@@ -258,10 +256,7 @@ fn the_prelude_reads_along_the_graph_its_definitions_reach() {
                             .chain(&reads.bodies)
                             .filter(|name| !reached.contains(*name))
                             .map(|name| {
-                                (
-                                    definition.name.faithful().to_string(),
-                                    name.faithful().to_string(),
-                                )
+                                (owner.faithful().to_string(), name.faithful().to_string())
                             }),
                     );
                 }
