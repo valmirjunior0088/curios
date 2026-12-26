@@ -512,7 +512,7 @@ fn a_terminating_signal_runs_an_executables_releases_and_then_ends_it() {
 use /std/time/{Duration}
 let entry() -> Io({}) =>
     Io/scope((s) =>
-        let () = Io/defer(s, print("released"))!;
+        let _ = Io/defer(s, print("released"))!;
         let () = print("ready|")!;
         Io/sleep(Duration/of_secs(60)));
 entry()

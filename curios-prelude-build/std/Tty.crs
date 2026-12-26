@@ -4,33 +4,32 @@ pub use Size/{let Size}
 
 use /std/{Str, Bytes, Io, File}
 use /std/Io/{Try}
-use /std/ops/{Monad}
 use /std/internal/{Handle, Status}
 
 --- The terminal this process's session has: one device, read for its keys and written for its screen.
 pub struct Tty: Type {
-    Handle,
+    handle: Handle,
+    closing: Io/Release,
 }
 
 --- The controlling terminal, opened to read and write into `s`, which closes it when it ends: the terminal whatever the standard streams are, so a program reading data from standard input and writing its answer to standard output still meets its user. A process outside any session has none, and is refused.
 pub let open(s: Io/Scope) -> Try(Io/Error, Tty) =>
     let h = Handle/open(Str/to_bytes("/dev/tty"), File/Mode/read_write())!;
-    let t = Tty { h };
-    let () = Io/defer(s, Io/close(t))!;
-    Try/pure(t);
+    let closing = Io/defer(s, Io/close(h))!;
+    Try/pure(Tty { handle = h, closing = closing });
 
---- Close `t` before its scope ends. The scope's own close then finds nothing to close.
+--- Close `t` before its scope ends: the release its scope holds for it, run now.
 satisfy Io/Close(Tty) {
-    close(t) => Io/close(t.0),
+    close(t) => Io/release(t.closing),
 }
 
 satisfy Io/Read(Tty) {
-    read(t, n, @positive) => Io/read(t.0, n, @positive),
+    read(t, n, @positive) => Io/read(t.handle, n, @positive),
 }
 
 satisfy Io/Write(Tty) {
-    write(t, b) => Io/write(t.0, b),
-    flush(t) => Io/flush(t.0),
+    write(t, b) => Io/write(t.handle, b),
+    flush(t) => Io/flush(t.handle),
 }
 
 --- Take this terminal with the bytes that undo what the program will set on it, and put it in raw mode: `ok`, or the status of the failure.
@@ -40,21 +39,22 @@ foreign tty_take(Handle, Bytes) -> Nat;
 foreign tty_give(Handle) -> Nat;
 
 let give_back(t: Tty) -> Io({}) =>
-    let _ = tty_give(t.0)!;
+    let _ = tty_give(t.handle)!;
     Io/pure(());
 
 --- Raw mode on `t` for the rest of `s`, with `leave` the bytes that undo what the program sets on the terminal meanwhile: when `s` ends, however it ends, or `t` is closed before it, `leave` is written, what the terminal sent and nobody read is dropped, and the settings `t` had are restored. The keys that interrupt and quit, Ctrl-C and Ctrl-\ where the terminal's user set no others, stay the system's: they end the program as they end any, and no read answers them. The one that suspends, Ctrl-Z, is a key the program reads, since a program suspended would leave the terminal as it set it. The host holds both, so a trap, or a signal that ends the program at once, undoes the terminal too, where no release of `s` runs. A failure to give the terminal back as `s` ends is dropped, a scope's end having nobody to tell.
 pub let raw(s: Io/Scope, t: Tty, leave: Bytes) -> Try(Io/Error, {}) =>
-    let status = tty_take(t.0, leave)!;
+    let status = tty_take(t.handle, leave)!;
     let () = Status/succeeded(status)!;
-    Monad/lift(Io/defer(s, give_back(t)));
+    let _ = Io/defer(s, give_back(t))!;
+    Try/pure(());
 
 --- `action` run with `t` given back — its leave bytes written and its settings restored — and `t` taken again once `action` answers, raw once more with `leave` the bytes that undo what the program sets on it: how a program that has taken its terminal hands it to another for a while, an editor, a pager or a shell. A failure to give it or to take it again is raised.
 pub let released(@A: Type, t: Tty, leave: Bytes, action: Io(A)) -> Try(Io/Error, A) =>
-    let gave = tty_give(t.0)!;
+    let gave = tty_give(t.handle)!;
     let () = Status/succeeded(gave)!;
     let answer = action!;
-    let took = tty_take(t.0, leave)!;
+    let took = tty_take(t.handle, leave)!;
     let () = Status/succeeded(took)!;
     Try/pure(answer);
 
@@ -63,6 +63,6 @@ foreign tty_size(Handle) -> {status: Nat, cols: Nat, rows: Nat};
 
 --- The terminal's size now.
 pub let size(t: Tty) -> Try(Io/Error, Size) =>
-    let reply = tty_size(t.0)!;
+    let reply = tty_size(t.handle)!;
     let () = Status/succeeded(reply.status)!;
     Try/pure(Size { w = reply.cols, h = reply.rows });

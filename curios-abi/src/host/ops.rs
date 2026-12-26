@@ -89,7 +89,7 @@ macro_rules! for_each_host_op {
             /// A handle that is ready once the monotonic clock `clock_mono` reads is at `secs` seconds and `nanos` nanoseconds or past them: what a description suspends on to wait until a deadline. Nanoseconds past a second carry into the seconds. A deadline already past is ready at once, and one past what the host's clock can hold is never ready.
             ClockDeadline: fn clock_deadline(secs: i64, nanos: u64) -> Handle { module: Io }
 
-            /// Tell the host whether a scope has a release pending: `true` as the first is deferred to it, and `false` once the last has run, or was dropped where it waited, each once a scope. A program is asked to end from outside, at its next [`HostOps::wait`], only while it has one pending; one that has none is ended as whatever runs the host ends a process.
+            /// Tell the host whether a scope has a release pending: `true` as one is deferred to a scope that has none, and `false` once the last it has has run, or was dropped where it waited, as often as either happens. A program is asked to end from outside, at its next [`HostOps::wait`], only while it has one pending; one that has none is ended as whatever runs the host ends a process.
             ReleasesPending: fn releases_pending(pending: bool) -> () { module: Io }
 
             /// Sixty-four random bits, as the number they spell: a reply of one size, so no count is asked that a host could answer short of. A host that cannot find the entropy for them refuses the call, naming why.

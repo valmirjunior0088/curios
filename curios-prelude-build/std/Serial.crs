@@ -4,7 +4,8 @@ use /std/internal/{Handle, Status}
 
 --- An open serial port.
 pub struct Serial: Type {
-    Handle,
+    handle: Handle,
+    closing: Io/Release,
 }
 
 --- The parity bit a character is framed with.
@@ -99,17 +100,16 @@ pub let open(s: Io/Scope, path: Path, c: Config) -> Try(Io/Error, Serial) =>
             of_stop_bits(c.stop_bits),
             of_flow(c.flow))!;
     let () = Status/succeeded(reply.status)!;
-    let port = Serial { reply.handle };
-    let () = Io/defer(s, Io/close(port))!;
-    Try/pure(port);
+    let closing = Io/defer(s, Io/close(reply.handle))!;
+    Try/pure(Serial { handle = reply.handle, closing = closing });
 
 --- Close `s` before its scope ends, as the scope does when it ends. What it accepted and has not sent is discarded, so the close never waits on the wire: `drain` first to send it.
 satisfy Io/Close(Serial) {
-    close(s) => Io/close(s.0),
+    close(s) => Io/release(s.closing),
 }
 
 satisfy Io/Read(Serial) {
-    read(s, n, @positive) => Io/read(s.0, n, @positive),
+    read(s, n, @positive) => Io/read(s.handle, n, @positive),
 }
 
 --- Wait for this port to send what it accepted: `ok` once it has, or the status of the failure, a port's that can no longer send it among them. The host answers it later, so the call suspends while the wait runs.
@@ -117,12 +117,12 @@ foreign serial_drain(Handle) -> Nat;
 
 --- Wait until `s` has sent what it accepted, failing where it can no longer send it: what the host still holds of its writes handed on to the port first, and then sent by the device. A device that never takes the output — hardware flow control with nothing asking for more — waits for good, so bound it with a timeout where that can happen. A cancelled drain leaves the output where it was, and the host's own wait goes on beneath it until that output is sent or the port closes. Each wait left behind holds a thread that every drain and name lookup of the program shares, so close a port that takes nothing rather than drain it again.
 pub let drain(s: Serial) -> Try(Io/Error, {}) =>
-    let () = Io/flush(s.0)!;
-    let status = serial_drain(s.0)!;
+    let () = Io/flush(s.handle)!;
+    let status = serial_drain(s.handle)!;
     Status/succeeded(status);
 
 satisfy Io/Write(Serial) {
-    write(s, b) => Io/write(s.0, b),
+    write(s, b) => Io/write(s.handle, b),
     flush(s) => drain(s),
 }
 
@@ -130,7 +130,7 @@ satisfy Io/Write(Serial) {
 foreign serial_control(Handle, Nat, Bool) -> Nat;
 
 let control(s: Serial, op: Nat, on: Bool) -> Try(Io/Error, {}) =>
-    let status = serial_control(s.0, op, on)!;
+    let status = serial_control(s.handle, op, on)!;
     Status/succeeded(status);
 
 --- The Data Terminal Ready line at `on`. Lowering and raising it is how most boards are reset.

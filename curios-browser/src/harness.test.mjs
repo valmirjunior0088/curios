@@ -1122,7 +1122,7 @@ test("a program suspended on no handle runs its cancel, reports the deadlock and
 use /std/{Io, print}
 use /std/ops/{Monad}
 let main() -> /std/Io({}) =>
-    let _ = Io/scope((scope) => let () = Io/defer(scope, print("abandoned"))!; Monad/lift(Io/bind(Io/never(@{}), (_) => print("resumed"))))!;
+    let _ = Io/scope((scope) => let _ = Io/defer(scope, print("abandoned"))!; Monad/lift(Io/bind(Io/never(@{}), (_) => print("resumed"))))!;
     print("after");
 main()
 `);
@@ -1156,7 +1156,7 @@ use /std/{Io, Proc, print}
 use /std/ops/{Monad}
 let told() -> Io({}) => print("released|");
 let main() -> /std/Io({}) =>
-    let _ = Io/scope((scope) => let () = Io/defer(scope, told())!; Monad/lift(Proc/exit(@{}, 7)))!;
+    let _ = Io/scope((scope) => let _ = Io/defer(scope, told())!; Monad/lift(Proc/exit(@{}, 7)))!;
     print("after|");
 main()
 `);
@@ -1173,7 +1173,7 @@ use /std/{Io, Proc, print}
 use /std/ops/{Monad}
 let release() -> Io({}) => Io/bind(print("released|"), (_) => Proc/exit(@{}, 4));
 let main() -> /std/Io({}) =>
-    let _ = Io/scope((scope) => let () = Io/defer(scope, release())!; Monad/lift(Io/bind(Io/never(@{}), (_) => print("resumed|"))))!;
+    let _ = Io/scope((scope) => let _ = Io/defer(scope, release())!; Monad/lift(Io/bind(Io/never(@{}), (_) => print("resumed|"))))!;
     print("after|");
 main()
 `);
@@ -1189,8 +1189,8 @@ use /std/ops/{Monad}
 let told(name: Str) -> Io({}) => print(Str/concat(name, "|"));
 let main() -> /std/Io({}) =>
     let _ = Io/scope((scope) =>
-        let () = Io/defer(scope, told("first"))!;
-        let () = Io/defer(scope, Io/bind(told("second"), (_) => Proc/exit(@{}, 8)))!;
+        let _ = Io/defer(scope, told("first"))!;
+        let _ = Io/defer(scope, Io/bind(told("second"), (_) => Proc/exit(@{}, 8)))!;
         Monad/lift(Proc/exit(@{}, 7)))!;
     print("after|");
 main()
@@ -1208,8 +1208,8 @@ use /std/{Io, print}
 use /std/ops/{Monad}
 let main() -> /std/Io({}) =>
     let _ = Io/scope((scope) =>
-        let () = Io/defer(scope, print("first|"))!;
-        let () = Io/defer(scope, Io/bind(print("second|"), (_) => Io/never(@{})))!;
+        let _ = Io/defer(scope, print("first|"))!;
+        let _ = Io/defer(scope, Io/bind(print("second|"), (_) => Io/never(@{})))!;
         Monad/lift(Io/never(@{})))!;
     print("after|");
 main()
@@ -1406,7 +1406,7 @@ let release() -> Io({}) =>
     let _ = Io/sleep(Duration/of_millis(10))!;
     print("closed");
 let main() -> Io({}) =>
-    let _ = Io/scope((scope) => let () = Io/defer(scope, release())!; Monad/lift(Io/bind(Io/never(@{}), (_) => print("resumed"))))!;
+    let _ = Io/scope((scope) => let _ = Io/defer(scope, release())!; Monad/lift(Io/bind(Io/never(@{}), (_) => print("resumed"))))!;
     print("after");
 main()
 `,

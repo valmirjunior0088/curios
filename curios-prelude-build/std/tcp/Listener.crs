@@ -7,23 +7,24 @@ use /std/internal/{Handle, Status}
 
 --- A bound, listening socket.
 pub struct Listener: Type {
-    Handle,
+    handle: Handle,
+    closing: Io/Release,
 }
 
 --- A listener at this address, the address reusable: `ok` beside its handle, or the status of the failure.
 foreign socket_listen(Bytes) -> {status: Nat, handle: Handle};
 
-let listening(addr: Bytes) -> Try(Io/Error, Listener) =>
+let listening(addr: Bytes) -> Try(Io/Error, Handle) =>
     let reply = socket_listen(addr)!;
     let () = Status/succeeded(reply.status)!;
-    Try/pure(Listener { reply.handle });
+    Try/pure(reply.handle);
 
 --- A listener bound to `host` at `port` into `s`, which closes it when it ends, the address reusable so a restart does not wait out the previous socket.
 pub let listen(s: Io/Scope, host: Str, port: Port) -> Try(Io/Error, Listener) =>
     let addr = resolve(host, port)!;
-    let l = listening(addr)!;
-    let () = Io/defer(s, Io/close(l))!;
-    Try/pure(l);
+    let h = listening(addr)!;
+    let closing = Io/defer(s, Io/close(h))!;
+    Try/pure(Listener { handle = h, closing = closing });
 
 --- The next connection on this listener: `ok` beside its handle, or the status of the failure.
 foreign socket_accept(Handle) -> {status: Nat, handle: Handle};
@@ -32,9 +33,9 @@ foreign socket_accept(Handle) -> {status: Nat, handle: Handle};
 let accepted(l: Listener) -> Try(Io/Error, Handle) =>
     let (reply, settled) =
         Handle/retried(
-            l.0,
+            l.handle,
             Handle/Interest/readable,
-            socket_accept(l.0),
+            socket_accept(l.handle),
             (r) => r.status,
             (reply, settled) => Io/pure((reply, settled)))!;
     let () = Status/answer(settled)!;
@@ -43,12 +44,12 @@ let accepted(l: Listener) -> Try(Io/Error, Handle) =>
 --- The next connection, waiting until a peer arrives, opened into `s` as `Socket/connect` opens one.
 pub let accept(s: Io/Scope, l: Listener) -> Try(Io/Error, Socket) =>
     let h = accepted(l)!;
-    let () = owned(s, h)!;
-    Try/pure(Socket { h });
+    let closing = owned(s, h)!;
+    Try/pure(Socket { handle = h, closing = closing });
 
---- Close `l` before its scope ends.
+--- Close `l` before its scope ends: the release its scope holds for it, run now.
 satisfy Io/Close(Listener) {
-    close(l) => Io/close(l.0),
+    close(l) => Io/release(l.closing),
 }
 
 -- What a serving holds: how many connections are open, and whether a branch waits to accept the next.
@@ -153,7 +154,7 @@ foreign tls_start_server(Handle, Handle) -> Nat;
 
 -- Whether `socket` was upgraded to a TLS server stream under `cfg`: a connection whose upgrade fails is closed with nothing said, and never served.
 let upgraded(cfg: Handle, socket: Socket) -> Io(Bool) =>
-    let status = tls_start_server(socket.0, cfg)!;
+    let status = tls_start_server(socket.handle, cfg)!;
     Io/pure(
         match Status/of_code(status) | settled(ok()) => true | _ => false end);
 
@@ -175,7 +176,7 @@ pub let serve_tls(
             let reply = tls_server_config(cert, key)!;
             let () = Status/succeeded(reply.status)!;
             let cfg = reply.handle;
-            let () = Io/defer(s, Io/close(cfg))!;
+            let _ = Io/defer(s, Io/close(cfg))!;
             let l = listen(s, host, port)!;
             let why = served(s, l, connections, (socket) => upgraded(cfg, socket), handler)!;
             Try/pure(why)));

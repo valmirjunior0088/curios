@@ -267,7 +267,7 @@ const WAITING: &str = r#"
         use /std/time/{Duration}
         let release() -> Io({}) => Io/bind(/std/print("releasing|"), (_) => Io/bind(Io/sleep(Duration/of_millis(1)), (_) => /std/print("released|")));
         let entry() -> /std/Io({}) =>
-            let () = Io/scope((s) => let () = Io/defer(s, release())!; Io/sleep(Duration/of_secs(1)))!;
+            let () = Io/scope((s) => let _ = Io/defer(s, release())!; Io/sleep(Duration/of_secs(1)))!;
             /std/print("after|");
         entry()
         "#;
@@ -294,9 +294,9 @@ fn a_scope_tells_the_host_once_that_a_release_is_pending_and_once_that_none_is()
         let entry() -> Io({}) =>
             let () = Io/scope((_) => Io/pure(()))!;
             Io/scope((s) =>
-                let () = Io/defer(s, waits())!;
-                let () = Io/defer(s, Io/defer(s, waits()))!;
-                let () = Io/scope((inner) => Io/defer(inner, waits()))!;
+                let _ = Io/defer(s, waits())!;
+                let _ = Io/defer(s, Io/bind(Io/defer(s, waits()), (_) => Io/pure(())))!;
+                let _ = Io/scope((inner) => Io/defer(inner, waits()))!;
                 waits());
         entry()
         "#;
@@ -311,6 +311,34 @@ fn a_scope_tells_the_host_once_that_a_release_is_pending_and_once_that_none_is()
             "asked at wait {waits}"
         );
     }
+}
+
+// What a signal waits for is what a scope has left to run, and never what it had: one that lets go of its only release tells the host once that has run, and tells it again of the next. A release that asks for the last one is itself still running, so the host is told once both have run.
+#[test]
+fn a_scope_tells_the_host_where_the_last_of_its_releases_ran_early() {
+    let told = |body: &str| {
+        let (system, io) = MockHost::builder().build();
+        let source = fill!(
+            r#"
+        use /std/{Io}
+        use /std/time/{Duration}
+        let waits() -> Io({}) => Io/sleep(Duration/of_millis(1));
+        let entry() -> Io({}) =>
+            Io/scope((s) => ${body});
+        entry()
+        "#,
+            body
+        );
+        assert_eq!(status(&source, system), 0, "{body}");
+
+        io.releases_pending()
+    };
+
+    let again = "let r = Io/defer(s, waits())!; let () = Io/release(r)!; let () = waits()!; let _ = Io/defer(s, waits())!; waits()";
+    let asked = "let first = Io/defer(s, waits())!; let _ = Io/defer(s, Io/bind(Io/release(first), (()) => waits()))!; waits()";
+
+    assert_eq!(told(again), [true, false, true, false]);
+    assert_eq!(told(asked), [true, false]);
 }
 
 // Asked to end while an exit's releases run, a run cuts none of them, and the code the program asked is the run's; whether the process then ends with it or by the signal is whoever ran it to say, and the native commands end by the signal.
@@ -372,8 +400,8 @@ fn a_release_that_exits_during_an_exit_lets_the_release_before_it_run() {
         let told(name: Str) -> Io({}) => /std/print(Str/concat(name, "|"));
         let entry() -> /std/Io({}) =>
             let _ = Io/scope((scope) =>
-                let () = Io/defer(scope, told("first"))!;
-                let () = Io/defer(scope, Io/bind(told("second"), (_) => Proc/exit(@{}, 8)))!;
+                let _ = Io/defer(scope, told("first"))!;
+                let _ = Io/defer(scope, Io/bind(told("second"), (_) => Proc/exit(@{}, 8)))!;
                 Monad/lift(Proc/exit(@{}, 7)))!;
             /std/print("after|");
         entry()
@@ -392,8 +420,8 @@ fn a_release_that_waits_on_nothing_in_a_deadlock_lets_the_release_before_it_run(
         use /std/ops/{Monad}
         let entry() -> /std/Io({}) =>
             let _ = Io/scope((scope) =>
-                let () = Io/defer(scope, /std/print("first|"))!;
-                let () = Io/defer(scope, Io/bind(/std/print("second|"), (_) => Io/never(@{})))!;
+                let _ = Io/defer(scope, /std/print("first|"))!;
+                let _ = Io/defer(scope, Io/bind(/std/print("second|"), (_) => Io/never(@{})))!;
                 Monad/lift(Io/never(@{})))!;
             /std/print("after|");
         entry()

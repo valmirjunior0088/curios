@@ -5,26 +5,26 @@ use /std/tcp/resolve/{resolve_each}
 use /std/internal/{Handle, Status}
 
 satisfy Io/Read(Socket) {
-    read(c, n, @positive) => Io/read(c.0, n, @positive),
+    read(c, n, @positive) => Io/read(c.handle, n, @positive),
 }
 
 satisfy Io/Write(Socket) {
-    write(c, b) => Io/write(c.0, b),
-    flush(c) => Io/flush(c.0),
+    write(c, b) => Io/write(c.handle, b),
+    flush(c) => Io/flush(c.handle),
 }
 
 --- `c`'s sending half ended, with `c` still reading: the peer reads the end of the stream — a TLS peer its closure alert first — and whatever it sends after is still `c`'s to read. It is how a connection says it has finished, where `close` says nothing and resets a connection that holds unread bytes.
 satisfy Io/Finish(Socket) {
-    finish(c) => Io/finish(c.0),
+    finish(c) => Io/finish(c.handle),
 }
 
---- Close `c` before its scope ends, saying nothing to the peer. The scope's own release then finds nothing to close.
+--- Close `c` before its scope ends, saying nothing to the peer: the release its scope holds for it, run now.
 satisfy Io/Close(Socket) {
-    close(c) => Io/close(c.0),
+    close(c) => Io/release(c.closing),
 }
 
-let close_raising(@A: Type, h: Handle, e: Io/Error) -> Try(Io/Error, A) =>
-    let () = Io/close(h)!;
+let release_raising(@A: Type, r: Io/Release, e: Io/Error) -> Try(Io/Error, A) =>
+    let () = Io/release(r)!;
     Try/raise(e);
 
 --- Create a socket for the family of this address: `ok` beside its handle, or the status of the failure.
@@ -74,10 +74,10 @@ let upgrade(h: Handle, host: Str, tls: Bool) -> Try(Io/Error, {}) =>
 
 let connect_addr(s: Io/Scope, host: Str, addr: Bytes, tls: Bool) -> Try(Io/Error, Socket) =>
     let h = opened(addr)!;
-    let () = owned(s, h)!;
-    let () = Try/rescue(connected(h, addr), (e) => close_raising(h, e))!;
-    let () = Try/rescue(upgrade(h, host, tls), (e) => close_raising(h, e))!;
-    Try/pure(Socket { h });
+    let closing = owned(s, h)!;
+    let () = Try/rescue(connected(h, addr), (e) => release_raising(closing, e))!;
+    let () = Try/rescue(upgrade(h, host, tls), (e) => release_raising(closing, e))!;
+    Try/pure(Socket { handle = h, closing = closing });
 
 -- A connection to the first of the addresses a name resolved to that takes one, each tried in its turn: `addr`, and then those of `rest`. Where none takes one, the failure of the last is the answer.
 let connect_each(

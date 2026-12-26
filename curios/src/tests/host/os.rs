@@ -80,9 +80,9 @@ fn every_way_of_exiting_releases_the_scopes_still_open_before_the_run_ends() {
         let entry() -> Try(Io/Error, {}) =>
             let count = List/length(Proc/args()!);
             Try/scope((outer) =>
-                let () = Io/defer(outer, told("outer"))!;
+                let _ = Io/defer(outer, told("outer"))!;
                 Try/scope((inner) =>
-                    let () = Io/defer(inner, told("inner"))!;
+                    let _ = Io/defer(inner, told("inner"))!;
                     let () = ending(inner, count)!;
                     Try/pure(())));
 

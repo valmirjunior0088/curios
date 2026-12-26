@@ -38,7 +38,7 @@ test a_scope_runs_its_release_once_its_body_has_answered =>
     let runs = Box/new(0)!;
     let during =
         Io/scope((scope) =>
-            let () = Io/defer(scope, counted(runs))!;
+            let _ = Io/defer(scope, counted(runs))!;
             Box/get(runs))!;
     let after = Box/get(runs)!;
     Test/equal([during, after], [0, 1]);
@@ -48,7 +48,7 @@ test a_scope_runs_its_release_where_its_body_is_dropped_while_it_waits =>
     let never = Future/new(@{})!;
     let body =
         Io/scope((scope) =>
-            let () = Io/defer(scope, counted(runs))!;
+            let _ = Io/defer(scope, counted(runs))!;
             Future/wait(never));
     let () = Io/select([body, Io/pure(())])!;
     let after = Box/get(runs)!;
@@ -61,10 +61,11 @@ test a_release_deferred_by_a_release_runs_at_once =>
     let deferring(scope: Io/Scope) -> Io({}) =>
         let release() -> Io({}) =>
             let () = left(0)!;
-            let () = Io/defer(scope, left(1))!;
+            let _ = Io/defer(scope, left(1))!;
             left(2);
-        let () = Io/defer(scope, left(3))!;
-        Io/defer(scope, release());
+        let _ = Io/defer(scope, left(3))!;
+        let _ = Io/defer(scope, release())!;
+        Io/pure(());
     let never = Future/new(@{})!;
     let () = Io/scope((scope) => deferring(scope))!;
     let answered = Box/get(order)!;
@@ -77,14 +78,119 @@ test a_release_deferred_by_a_release_runs_at_once =>
     let cut = Box/get(order)!;
     Test/equal([answered, cut], [[0, 1, 2, 3], [0, 1, 2, 3]]);
 
+-- Three releases, the one in the middle asked for while the body runs: it runs there and once, the scope runs the two left, and asked for again it is done at once.
+test a_release_asked_for_early_runs_there_and_not_again =>
+    let order = Box/new(@List(Nat), [])!;
+    let left(n: Nat) -> Io({}) => Box/update(order, (ns) => [..ns, n]);
+    let () =
+        Io/scope((s) =>
+            let _ = Io/defer(s, left(1))!;
+            let middle = Io/defer(s, left(2))!;
+            let _ = Io/defer(s, left(3))!;
+            let () = Io/release(middle)!;
+            let () = Io/release(middle)!;
+            left(0))!;
+    let ran = Box/get(order)!;
+    Test/equal(ran, [2, 0, 3, 1]);
+
+-- A release may ask for another of its scope, which has not run: it runs there, and the scope then goes on past it. One that asks for itself finds nothing, since it is running.
+test a_release_that_asks_for_another_runs_it_there =>
+    let order = Box/new(@List(Nat), [])!;
+    let left(n: Nat) -> Io({}) => Box/update(order, (ns) => [..ns, n]);
+    let itself = Future/new(@Io/Release)!;
+    let () =
+        Io/scope((s) =>
+            let first = Io/defer(s, left(1))!;
+            let _ = Io/defer(s, left(2))!;
+            let asking() -> Io({}) =>
+                let () = left(3)!;
+                let () = Io/release(first)!;
+                let own = Future/wait(itself)!;
+                let () = Io/release(own)!;
+                left(4);
+            let last = Io/defer(s, asking())!;
+            Future/fill(itself, last))!;
+    let ran = Box/get(order)!;
+    Test/equal(ran, [3, 1, 4, 2]);
+
+-- One that waits is asked for a second time while it does: the second is answered at once, before the release has ended, and the release still runs once.
+test who_asks_second_for_a_release_does_not_wait_for_the_first =>
+    let order = Box/new(@List(Nat), [])!;
+    let left(n: Nat) -> Io({}) => Box/update(order, (ns) => [..ns, n]);
+    let gate = Future/new(@{})!;
+    let waiting() -> Io({}) =>
+        let () = left(1)!;
+        let () = Future/wait(gate)!;
+        left(3);
+    let () =
+        Io/scope((s) =>
+            let r = Io/defer(s, waiting())!;
+            let second() -> Io({}) =>
+                let () = Io/release(r)!;
+                let () = left(2)!;
+                Future/fill(gate, ());
+            let ((), ()) = Io/both(Io/release(r), second())!;
+            Io/pure(()))!;
+    let ran = Box/get(order)!;
+    Test/equal(ran, [1, 2, 3]);
+
+-- What a branch beside a scope asks for is that branch's to see through: the scope's end runs the release before it, and the scope answers, while the one asked for goes on.
+test a_scope_ends_past_a_release_a_branch_beside_it_asked_for =>
+    let order = Box/new(@List(Nat), [])!;
+    let left(n: Nat) -> Io({}) => Box/update(order, (ns) => [..ns, n]);
+    let handed = Future/new(@Io/Release)!;
+    let begun = Future/new(@{})!;
+    let gate = Future/new(@{})!;
+    let waiting() -> Io({}) =>
+        let () = left(1)!;
+        let () = Future/fill(begun, ())!;
+        let () = Future/wait(gate)!;
+        left(4);
+    let ending() -> Io({}) =>
+        let () =
+            Io/scope((s) =>
+                let _ = Io/defer(s, left(2))!;
+                let r = Io/defer(s, waiting())!;
+                let () = Future/fill(handed, r)!;
+                Future/wait(begun))!;
+        let () = left(3)!;
+        Future/fill(gate, ());
+    let ((), ()) = Io/both(Io/bind(Future/wait(handed), Io/release), ending())!;
+    let ran = Box/get(order)!;
+    Test/equal(ran, [1, 2, 3, 4]);
+
+-- One dropped where it waits goes no further, and its scope does not begin it again.
+test a_release_cut_where_it_waits_is_not_run_again_by_its_scope =>
+    let runs = Box/new(0)!;
+    let waiting() -> Io({}) =>
+        let () = counted(runs)!;
+        Io/never(@{});
+    let () =
+        Io/scope((s) =>
+            let r = Io/defer(s, waiting())!;
+            Io/select([Io/release(r), Io/yield()]))!;
+    let after = Box/get(runs)!;
+    Test/equal(after, 1);
+
+-- A release kept past its scope is one that has run, and one answered by a scope that had ended had run before it was answered: asked for, neither runs again.
+test a_release_asked_for_once_its_scope_has_ended_is_done_at_once =>
+    let past = ended()!;
+    let runs = Box/new(0)!;
+    let kept = Io/scope((s) => Io/defer(s, counted(runs)))!;
+    let () = Io/release(kept)!;
+    let late = Io/defer(past.scope, counted(runs))!;
+    let () = Io/release(late)!;
+    let after = Box/get(runs)!;
+    Test/equal(after, 2);
+
 -- A scope that answered runs its releases, the latest first, and the latest waits for good: dropped there, it is the end of that release alone, and the one deferred before it still runs.
 test a_scope_cut_while_a_release_waits_runs_the_releases_after_it =>
     let runs = Box/new(0)!;
     let never = Future/new(@{})!;
     let body =
         Io/scope((scope) =>
-            let () = Io/defer(scope, counted(runs))!;
-            let () = Io/defer(scope, Future/wait(never))!;
+            let _ = Io/defer(scope, counted(runs))!;
+            let _ = Io/defer(scope, Future/wait(never))!;
             Io/pure(()));
     let () = Io/select([body, Io/pure(())])!;
     let after = Box/get(runs)!;
@@ -94,7 +200,7 @@ test a_scope_cut_while_a_release_waits_runs_the_releases_after_it =>
 -- A branch that says it has begun and then waits for good, in a scope whose one release is `release`.
 let holding(begun: Future({}), release: Io({})) -> Io({}) =>
     Io/scope((s) =>
-        let () = Io/defer(s, release)!;
+        let _ = Io/defer(s, release)!;
         let () = Future/fill(begun, ())!;
         Io/never());
 
@@ -129,7 +235,7 @@ test a_scopes_release_runs_where_its_bodys_cancel_is_dropped =>
         Io/select([
             Io/select([
                 Io/scope((s) =>
-                    let () = Io/defer(s, Box/set(released, true))!;
+                    let _ = Io/defer(s, Box/set(released, true))!;
                     holding(begun, stuck(releasing))),
                 Future/wait(begun)]),
             Future/wait(releasing)])!;
@@ -239,7 +345,7 @@ test a_waiter_cancelled_on_a_future_is_released_once =>
         Io/pure(());
     let waiting =
         Io/scope((scope) =>
-            let () = Io/defer(scope, release())!;
+            let _ = Io/defer(scope, release())!;
             Future/wait(c));
     let () = Io/select([waiting, Io/pure(())])!;
     let () = Future/fill(c, ())!;
@@ -258,7 +364,7 @@ test a_release_that_joins_a_cancelled_child_is_told_it_has_no_answer =>
                 let () = Io/join_all(s)!;
                 let got = Io/Task/join(child)!;
                 Box/set(joined, Option/some(got));
-            let () = Io/defer(s, release())!;
+            let _ = Io/defer(s, release())!;
             Io/yield())!;
     let got = Box/get(joined)!;
     Test/equal(got, Option/some(Option/none()));
@@ -272,7 +378,7 @@ test a_release_that_joins_a_child_that_answered_has_its_answer =>
             let release() -> Io({}) =>
                 let got = Io/Task/join(child)!;
                 Box/set(joined, Option/some(got));
-            let () = Io/defer(s, release())!;
+            let _ = Io/defer(s, release())!;
             Io/join_all(s))!;
     let got = Box/get(joined)!;
     Test/equal(got, Option/some(Option/some(1)));
@@ -288,7 +394,7 @@ test a_release_run_by_a_bodys_cancel_joins_a_child_that_goes_no_further =>
                 let got = Io/Task/join(child)!;
                 Box/set(joined, Option/some(got));
             Io/scope((i) =>
-                let () = Io/defer(i, release())!;
+                let _ = Io/defer(i, release())!;
                 let () = Future/fill(begun, ())!;
                 Io/never()));
     let () = Io/select([body, Future/wait(begun)])!;
@@ -306,7 +412,8 @@ test a_child_a_release_spawns_never_starts_and_has_no_answer =>
                 let () = Io/join_all(s)!;
                 let got = Io/Task/join(child)!;
                 Box/set(joined, Option/some(got));
-            Io/defer(s, release()))!;
+            let _ = Io/defer(s, release())!;
+            Io/pure(()))!;
     let ran = Box/get(started)!;
     let got = Box/get(joined)!;
     Test/all([
@@ -338,7 +445,7 @@ test a_child_spawned_into_a_scope_that_has_ended_never_starts =>
 test a_release_deferred_to_a_scope_that_has_ended_runs_at_once =>
     let past = ended()!;
     let runs = Box/new(0)!;
-    let () = Io/defer(past.scope, counted(runs))!;
+    let _ = Io/defer(past.scope, counted(runs))!;
     let after = Box/get(runs)!;
     Test/equal(after, 1);
 

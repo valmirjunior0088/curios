@@ -18,9 +18,10 @@ use /std/internal/{Handle}
 -- Declared here and not in its module, so that a listener builds one and nothing outside this subtree does.
 --- A connected socket, read and written as a stream.
 pub struct Socket: Type {
-    Handle,
+    handle: Handle,
+    closing: Io/Release,
 }
 
--- `h` given to `s` as a connection it owns, which closes it when it ends and says nothing to the peer: what the peer is to hear, `Io/finish` says, last, for whoever wrote the message.
-let owned(s: Io/Scope, h: Handle) -> Io({}) =>
+-- `h` given to `s` as a connection it owns, the release answered closing it and saying nothing to the peer: what the peer is to hear, `Io/finish` says, last, for whoever wrote the message.
+let owned(s: Io/Scope, h: Handle) -> Io(Io/Release) =>
     Io/defer(s, Io/close(h));
