@@ -149,7 +149,7 @@ fn a_cycle_that_does_not_descend_is_read_by_value_in_neither_order() {
             "List/get([1, 2, 3], g(0))",
             "nothing discharged `Holds(g(0) < List/length(@Nat, [1, 2, 3]))`",
         ),
-        ("need(g(0), True/qed())", "expected: `g(0) == 0`"),
+        ("need(g(0), True/qed())", "expected: `Holds(g(0) == 0)`"),
     ] {
         let h = fill!(
             "h(n: Nat) -> Nat => match n | 0 => 0 | _ + 1 => ${read} end",

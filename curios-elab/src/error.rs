@@ -958,19 +958,10 @@ macro_rules! parts {
                 declined: _,
                 parted,
                 unfilled: _,
-                terms,
                 type_given: _,
             } => {
-                match *terms {
-                    true => {
-                        $visit(Part::Term(inferred));
-                        $visit(Part::Term(expected));
-                    }
-                    false => {
-                        $visit(Part::Stated(inferred));
-                        $visit(Part::Stated(expected));
-                    }
-                }
+                $visit(Part::Stated(inferred));
+                $visit(Part::Stated(expected));
                 if let Some(parted) = parted {
                     for term in parted.$terms() {
                         $visit(Part::Term(term));
@@ -982,7 +973,6 @@ macro_rules! parts {
                 undescended: _,
                 inferred,
                 expected,
-                terms: _,
             } => {
                 if let CycleMember::Witness { name: _, type_ } = member {
                     $visit(Part::Term(type_));
@@ -1557,8 +1547,6 @@ pub enum Error {
         parted: Option<Box<Parted>>,
         /// The definition a side of the pair stops at, where a goal is written in it: a name bound to nothing until the goal is filled, so the two may yet agree.
         unfilled: Option<Global>,
-        /// Whether the two are terms a type states at one position, where neither is a type and neither was inferred: the argument a call was written with against what its declared type holds in that argument's place. A report then says that two terms differ, and names the one the program wrote as that.
-        terms: bool,
         /// What was given, where the term the mismatch is about is the very type expected of it, for all a comparison asked for the report can tell, and nothing of that type.
         type_given: Option<TypeGiven>,
     },
@@ -1569,8 +1557,6 @@ pub enum Error {
         undescended: Option<Box<Undescended>>,
         inferred: Box<Reported>,
         expected: Box<Reported>,
-        /// Whether the two are terms a type states at one position, as a [`Error::TypeMismatch`]'s are.
-        terms: bool,
     },
     /// A candidate conversion found for a metavariable that does not check where the metavariable was born: what a failed conversion reports in place of the pair it was comparing, which it did not find apart. What is refused is a solution, so the report names the metavariable, shows the candidate, and gives the check's own refusal beneath.
     RejectedCandidate {
@@ -2455,38 +2441,22 @@ impl Error {
             declined: None,
             parted: None,
             unfilled: None,
-            terms: false,
             type_given: None,
         }
     }
 
-    /// Two terms a type states at one position, which differ: `written` the program's, `expected` what the type it is held to states there.
-    pub fn terms_differ<U: Into<Term>, V: Into<Term>>(written: U, expected: V) -> Self {
-        Self::TypeMismatch {
-            inferred: Box::new(Reported::from(written)),
-            expected: Box::new(Reported::from(expected)),
-            declined: None,
-            parted: None,
-            unfilled: None,
-            terms: true,
-            type_given: None,
-        }
-    }
-
-    /// A read through `member`, whose group does not descend, where a conversion of `inferred` and `expected` stuck on it: two terms a type states at one position where `terms`, as [`Error::terms_differ`]'s are.
+    /// A read through `member`, whose group does not descend, where a conversion of `inferred` and `expected` stuck on it.
     pub fn member_not_known_to_terminate<U: Into<Term>, V: Into<Term>>(
         member: CycleMember,
         undescended: Option<Undescended>,
         inferred: U,
         expected: V,
-        terms: bool,
     ) -> Self {
         Self::MemberNotKnownToTerminate {
             member,
             undescended: undescended.map(Box::new),
             inferred: Box::new(Reported::from(inferred)),
             expected: Box::new(Reported::from(expected)),
-            terms,
         }
     }
 
@@ -2498,7 +2468,6 @@ impl Error {
                 expected,
                 parted,
                 unfilled,
-                terms,
                 type_given,
                 ..
             } => Self::TypeMismatch {
@@ -2507,7 +2476,6 @@ impl Error {
                 declined,
                 parted,
                 unfilled,
-                terms,
                 type_given,
             },
             other => other,

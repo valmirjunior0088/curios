@@ -166,7 +166,7 @@ fn a_value_where_a_list_is_taken_is_a_mismatch_at_the_value() {
     );
 }
 
-// A parked problem that fails where its item is drained is the item's refusal as much as one raised while the item is elaborated: the report leads with the declaration. And what failed is a comparison of two terms the declared type states at one position, neither a type and neither inferred, so the report says that two term mismatch and names the one the program wrote as written; with the position's type written out the same fault is one between two whole types, and keeps a mismatch's words.
+// A parked problem that fails where its item is drained is the item's refusal as much as one raised while the item is elaborated: the report leads with the declaration, and tells of the two types that were compared. What waited is the part of them that differs, and is said beneath the two.
 #[test]
 fn a_comparison_that_fails_at_the_drain_names_its_declaration_and_what_was_compared() {
     let boxed = error(
@@ -181,7 +181,8 @@ fn a_comparison_that_fails_at_the_drain_names_its_declaration_and_what_was_compa
     );
     assert!(boxed.contains("let boxed : Boxed()"), "{boxed}");
     assert!(
-        boxed.contains("term mismatch") && boxed.contains("written: `(n) => n + 1`"),
+        boxed.contains("type mismatch")
+            && boxed.contains("`(n) => n + 1` and `(n) => n + 7` differ"),
         "{boxed}"
     );
 
@@ -235,7 +236,7 @@ fn a_hidden_argument_is_held_to_the_value_its_calls_type_states() {
         /std/print("unreachable")
         "#,
     );
-    assert!(tagged.contains("term mismatch"), "{tagged}");
+    assert!(tagged.contains("type mismatch"), "{tagged}");
 
     let reflexive = error(
         r#"
@@ -244,7 +245,7 @@ fn a_hidden_argument_is_held_to_the_value_its_calls_type_states() {
         /std/print("unreachable")
         "#,
     );
-    assert!(reflexive.contains("term mismatch"), "{reflexive}");
+    assert!(reflexive.contains("type mismatch"), "{reflexive}");
 }
 
 // A plain argument as well, where what would stand in its place is a value the program runs with.
@@ -260,7 +261,7 @@ fn a_plain_argument_is_held_to_the_value_its_calls_type_states() {
         /std/print("unreachable")
         "#,
     );
-    assert!(list.contains("term mismatch"), "{list}");
+    assert!(list.contains("type mismatch"), "{list}");
 
     let tuple = error(
         r#"
@@ -272,7 +273,7 @@ fn a_plain_argument_is_held_to_the_value_its_calls_type_states() {
         /std/print("unreachable")
         "#,
     );
-    assert!(tuple.contains("term mismatch"), "{tuple}");
+    assert!(tuple.contains("type mismatch"), "{tuple}");
 }
 
 // A literal that parks inside an argument — a match arm's tuple — is run by its retry or by the completion of the term that awaits its type, and is held to the call's type as the argument itself is.
@@ -289,7 +290,7 @@ fn a_literal_inside_an_argument_is_held_to_the_value_its_calls_type_states() {
         /std/print("unreachable")
         "#,
     );
-    assert!(arm.contains("term mismatch"), "{arm}");
+    assert!(arm.contains("type mismatch"), "{arm}");
 }
 
 // A literal or a lambda checked at a type an implicit leaves open is settled where the item's choices drain, after the walk that places a refusal at each term it unwinds through. Its refusal is still about that term, and stands at it, as the same refusal of a term the walk checks does: the proof alone is the control, placed by the walk.

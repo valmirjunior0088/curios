@@ -1243,7 +1243,6 @@ impl Displayed<'_> {
                 undescended,
                 inferred,
                 expected,
-                terms,
             } => {
                 f.text("read through a member not known to terminate");
                 f.stating(format_args!(
@@ -1253,11 +1252,7 @@ impl Displayed<'_> {
                 if let Some(undescended) = undescended {
                     undescended_stated(f, undescended);
                 }
-                let side = match terms {
-                    true => "written",
-                    false => "inferred",
-                };
-                sides(f, spelling, side, inferred, expected, false);
+                sides(f, spelling, "inferred", inferred, expected, false);
             }
             Error::TypeMismatch {
                 inferred,
@@ -1265,18 +1260,13 @@ impl Displayed<'_> {
                 declined,
                 parted,
                 unfilled,
-                terms,
                 type_given,
             } => {
-                let (tag, side) = match terms {
-                    true => ("term mismatch", "written"),
-                    false => ("type mismatch", "inferred"),
-                };
-                f.text(tag);
+                f.text("type mismatch");
                 let apart = parted.as_ref().and_then(|parted| {
                     spelling.texts_apart(parted.pair.each_ref().map(Reported::held))
                 });
-                sides(f, spelling, side, inferred, expected, apart.is_some());
+                sides(f, spelling, "inferred", inferred, expected, apart.is_some());
                 if let Some(parted) = parted {
                     parted_line(f, spelling, parted, apart, [inferred, expected]);
                 }

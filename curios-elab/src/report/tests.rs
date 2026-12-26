@@ -1,5 +1,6 @@
 use {
     crate::*,
+    curios_analysis::By,
     curios_common::{Qualifier, test_support::*},
     curios_core::{
         Build, DefinitionKind, Free, Global, Intrinsic, Nat, Subterm, Term, Universes,
@@ -144,6 +145,22 @@ fn parted_at(context: &mut Context, raised: Error) -> ([Term; 2], Vec<Term>) {
     )
 }
 
+/// The refusal of a comparison of two types that asking again parts nowhere, `this` against `that` being the part of it that waited.
+fn waited(context: &mut Context, this: Term, that: Term) -> Error {
+    let problem = Problem {
+        by: By::Lookup,
+        this,
+        that,
+        binders: Binders::default(),
+        pairs: Pairs::default(),
+        relation: Relation::Equal,
+        flow: None,
+    };
+    let types = [nat_type(), nat_type()];
+
+    mismatch_waited(context, &embed(&nat(0)), types.each_ref(), &problem, None)
+}
+
 #[test]
 fn a_sum_folded_on_both_sides_parts_on_its_operands() {
     // `a + 1` against `c + 1`: two successors, apart where `a` and `c` are.
@@ -151,7 +168,7 @@ fn a_sum_folded_on_both_sides_parts_on_its_operands() {
     let [a, c] = ["a", "c"].map(|name| local(&mut context, name));
     let successor =
         |local: &Free| Term::intrinsic(Intrinsic::nat_add(Term::free_var(local), nat(1)));
-    let raised = terms_differ(&mut context, &successor(&a), &successor(&c), None);
+    let raised = waited(&mut context, successor(&a), successor(&c));
 
     assert_eq!(
         parted_at(&mut context, raised),
@@ -169,7 +186,7 @@ fn an_atom_refused_beside_a_classings_own_questions_is_where_a_sum_parts() {
     context.assume(&f, &Term::func_type([(x, nat_type())], nat_type()));
     let applied = |local: &Free| Term::apply(Term::free_var(&f), [Term::free_var(local)]);
     let sum = |first: &Free| Term::intrinsic(Intrinsic::nat_add(applied(first), applied(&b)));
-    let raised = terms_differ(&mut context, &sum(&a), &sum(&c), None);
+    let raised = waited(&mut context, sum(&a), sum(&c));
 
     assert_eq!(
         parted_at(&mut context, raised),
@@ -230,7 +247,7 @@ fn two_stuck_matches_give_way_to_the_calls_written() {
             [Term::free_var(local)],
         )
     };
-    let raised = terms_differ(&mut context, &call(&a), &call(&c), None);
+    let raised = waited(&mut context, call(&a), call(&c));
 
     assert_eq!(
         parted_at(&mut context, raised),

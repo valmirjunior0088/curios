@@ -358,8 +358,9 @@ fn a_guard_on_a_recursive_call_answers_in_its_arm() {
     assert_eq!(run(&program("down(k) < 3")), b"1");
     let error = error(&program("down(k) < 2"));
     assert!(
-        error.contains("term mismatch")
-            && error.contains("expected: `down(k) < 2`")
+        error.contains("type mismatch")
+            && error.contains("expected: `Holds(down(k) < 2)`")
+            && error.contains("`true` and `down(k) < 2` differ")
             && !error.contains("certifier refusal"),
         "expected the elaborator to refuse the claim, got: {error}"
     );

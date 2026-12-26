@@ -166,8 +166,11 @@ pub enum MetaKind {
 #[derive(Debug)]
 pub enum ParkedWork {
     /// A conversion constraint that quiesced blocked on unsolved metavariables, beside the slot of the callee whose type it holds a term to, where it holds one: what its retry's refusal names.
+    ///
+    /// `types` are the two the comparison began from, the one found and the one expected: what waits is a part of them, and its refusal is told of the two. One comparison's parts share them.
     Conversion {
         problem: Problem,
+        types: Rc<[Term; 2]>,
         site: Option<ArgumentSite>,
     },
     /// A whole checking problem: a form met an expected type whose structure is still an unsolved metavariable. The `placeholder` metavariable stands in for the rebuilt term in the tree and is solved with it once the check can run — the spine machinery then splices it everywhere the occurrence travelled. The term is elaborated once: whatever runs the check — a wake's retry, a term's completion, the drain — holds the problem out of the store while it does.
@@ -318,6 +321,8 @@ fn unindex(index: &mut HashMap<MetavarId, BTreeSet<u64>>, key: &MetavarId, seria
 pub struct ParkedConversion {
     pub at: u64,
     pub problem: Problem,
+    /// The two types the comparison began from ([`ParkedWork::Conversion`]).
+    pub types: Rc<[Term; 2]>,
     /// The slot of the callee whose type the conversion holds a term to, where it holds one.
     pub site: Option<ArgumentSite>,
     pub origin: Lowered,
@@ -695,9 +700,14 @@ impl Solutions {
                 self.outermost(unsolved) == term
             })
             .filter_map(|(at, parked)| match &parked.work {
-                ParkedWork::Conversion { problem, site } => Some(ParkedConversion {
+                ParkedWork::Conversion {
+                    problem,
+                    types,
+                    site,
+                } => Some(ParkedConversion {
                     at,
                     problem: problem.clone(),
+                    types: Rc::clone(types),
                     site: site.clone(),
                     origin: parked.origin.clone(),
                     frames: parked.frames.clone(),

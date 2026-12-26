@@ -340,7 +340,7 @@ fn two_calls_wait_for_the_witnesses_an_argument_is_stuck_on() {
 
     assert_eq!(run(held), b"ok");
     let report = error(apart);
-    assert!(report.contains("term mismatch"), "{report}");
+    assert!(report.contains("type mismatch"), "{report}");
     assert!(report.contains("x1 + x0 + +3"), "{report}");
 }
 

@@ -12,7 +12,7 @@ mod tests;
 use {
     super::{
         Beside, Context, CycleMember, DeadArm, Error, Escaping, Folded, HeldFrames, Mode, Parted,
-        Rejected, Relation, Reported, TypeGiven, applied_head, callee, circuit_through,
+        Problem, Rejected, Relation, Reported, TypeGiven, applied_head, callee, circuit_through,
         contracted_redexes, decided_sort_of, differ, elaborate, is_action, locals_outside_spines,
         may_embed, monad_of, monads_differ, normalize, normalize_for, numeral_default, parted,
         quality_of, read_outside_spines, reduce_forced, runner, settle_qualities, stuck_on_metavar,
@@ -90,6 +90,29 @@ pub fn mismatch(
     that: &Term,
     beside: Option<Beside>,
 ) -> Error {
+    mismatch_of(context, term, given, [this, that], None, beside)
+}
+
+/// [`mismatch`] of the two `types` a comparison about `term` began from, refused once it had waited: `waited` is the part of them that did, and `beside` what its conversion said beside it. The report is the one the comparison would have had at once, and `waited` is where the two differ should asking them again not tell.
+pub fn mismatch_waited(
+    context: &mut Context,
+    term: &Lowered,
+    types: [&Term; 2],
+    waited: &Problem,
+    beside: Option<Beside>,
+) -> Error {
+    mismatch_of(context, term, None, types, Some(waited), beside)
+}
+
+/// The report of [`mismatch`] and of [`mismatch_waited`].
+fn mismatch_of(
+    context: &mut Context,
+    term: &Lowered,
+    given: Option<&Term>,
+    [this, that]: [&Term; 2],
+    waited: Option<&Problem>,
+    beside: Option<Beside>,
+) -> Error {
     let term = term.clone();
     let given = given.map(|given| held(context, given));
     // A written `Sort` is told from the sort it was solved to only before qualities settle, so the sides are held unsettled as well.
@@ -97,22 +120,32 @@ pub fn mismatch(
         zonk_solved_term_metas(context, this),
         zonk_solved_term_metas(context, that),
     ];
+    // What waited, and whether it names a binder the comparison opened on the way there, which nobody wrote.
+    let part = waited.map(|problem| {
+        let part = [&problem.this, &problem.that];
+        let opened = part.iter().any(|side| problem.binders.names_one_in(side));
+
+        (part.map(|side| held(context, side)), opened)
+    });
     let beside = held_beside(context, beside);
     let withheld = withheld_members(context);
     let module = context.island().copied();
 
     pending(context, [this, that], move |reporting, [this, that]| {
-        if let Some(report) = read_through_withheld(reporting, &withheld, [&this, &that], false) {
+        let compared = match &part {
+            Some(([here, there], _)) => [here, there],
+            None => [&this, &that],
+        };
+        if let Some(report) = read_through_withheld(reporting, &withheld, compared, [&this, &that])
+        {
             return report;
         }
         let report = display_mismatch(reporting, &term, module.as_ref(), &sides, &this, &that);
-        let report = with_parting(
-            reporting,
-            report,
-            By::sort(),
-            Relation::Below,
-            [&this, &that],
-        );
+        let part = match &part {
+            Some(([here, there], false)) => Some([here, there]),
+            _ => None,
+        };
+        let report = with_parting(reporting, report, [&this, &that], part);
         let report = match &given {
             Some(given) => with_type_given(reporting, report, given, [&this, &that]),
             None => report,
@@ -130,7 +163,6 @@ fn with_type_given(
 ) -> Error {
     if let Error::TypeMismatch {
         inferred: shown,
-        terms: false,
         type_given,
         ..
     } = &mut report
@@ -149,41 +181,6 @@ fn with_type_given(
     }
 
     report
-}
-
-/// Two terms a type states at one position, which differ, with what the conversion that compared them said beside it ([`Error::terms_differ`]).
-pub fn terms_differ(
-    context: &mut Context,
-    written: &Term,
-    expected: &Term,
-    beside: Option<Beside>,
-) -> Error {
-    let beside = held_beside(context, beside);
-    let withheld = withheld_members(context);
-
-    pending(
-        context,
-        [written, expected],
-        move |reporting, [written, expected]| {
-            if let Some(report) =
-                read_through_withheld(reporting, &withheld, [&written, &expected], true)
-            {
-                return report;
-            }
-            let report = Error::terms_differ(
-                resolved_for_display(reporting, &written),
-                resolved_for_display(reporting, &expected),
-            );
-            let report = with_parting(
-                reporting,
-                report,
-                By::Lookup,
-                Relation::Equal,
-                [&written, &expected],
-            );
-            said_beside(reporting, report, beside)
-        },
-    )
 }
 
 /// A solution refused because it would carry a binder out of its scope, where no mismatch stands for it: the report [`escaping_binder`] makes, built where it is reported.
@@ -206,26 +203,29 @@ pub fn escaped(context: &mut Context, escaping: Escaping) -> Error {
     })
 }
 
-/// `report` with where the comparison of `sides` by `by` at `relation` parted ([`parting`]), and the definition holding a goal that the pair stops at ([`unfilled`]), where it is a mismatch of the two: a report of another kind tells of something else.
+/// `report` with where the comparison of the two types `sides` parted ([`parting`]), and the definition holding a goal that the pair stops at ([`unfilled`]), where it is a mismatch of the two: a report of another kind tells of something else. Where the comparison, asked again, tells no such pair, it is where `part`, what of it had waited, parts, or `part` itself.
 fn with_parting(
     reporting: &mut Reporting,
     report: Error,
-    by: By,
-    relation: Relation,
     sides: [&Term; 2],
+    part: Option<[&Term; 2]>,
 ) -> Error {
     let Error::TypeMismatch {
         inferred,
         expected,
         declined,
-        terms,
         type_given,
         ..
     } = report
     else {
         return report;
     };
-    let parted = parting(reporting, by, relation, sides).map(Box::new);
+    let parted = match (parting(reporting, By::sort(), Relation::Below, sides), part) {
+        (None, Some(part)) => parting(reporting, By::Lookup, Relation::Equal, part)
+            .or_else(|| shown_apart(reporting, part, Vec::new())),
+        (parted, _) => parted,
+    }
+    .map(Box::new);
     let unfilled = match &parted {
         Some(parted) => unfilled(reporting, parted.pair.each_ref().map(Reported::held)),
         None => unfilled(reporting, sides),
@@ -237,7 +237,6 @@ fn with_parting(
         declined,
         parted,
         unfilled,
-        terms,
         type_given,
     }
 }
@@ -351,22 +350,27 @@ fn parting(
         reduced_above = came;
     }
     while let Some((pair, unfolded)) = candidates.pop() {
-        let shown = pair
-            .each_ref()
-            .map(|side| resolved_for_display(reporting, side));
-        let unspelled = shown
-            .iter()
-            .any(|side| comes_to_no_literal(reporting, side));
-        if !unspelled && reader_writes(reporting, &shown[0]) && reader_writes(reporting, &shown[1])
-        {
-            return Some(Parted {
-                pair: shown.map(Reported::from),
-                unfolded: unfolded.into_iter().map(Reported::from).collect(),
-            });
+        if let Some(parted) = shown_apart(reporting, pair.each_ref(), unfolded) {
+            return Some(parted);
         }
     }
 
     None
+}
+
+/// `pair` as where a comparison parted, with the definitions `unfolded` on the way there, where its reader writes both sides ([`reader_writes`]) and neither is a text or a character that comes to no literal.
+fn shown_apart(reporting: &mut Reporting, pair: [&Term; 2], unfolded: Vec<Term>) -> Option<Parted> {
+    let shown = pair.map(|side| resolved_for_display(reporting, side));
+    let unspelled = shown
+        .iter()
+        .any(|side| comes_to_no_literal(reporting, side));
+    let writes =
+        !unspelled && reader_writes(reporting, &shown[0]) && reader_writes(reporting, &shown[1]);
+
+    writes.then(|| Parted {
+        pair: shown.map(Reported::from),
+        unfolded: unfolded.into_iter().map(Reported::from).collect(),
+    })
 }
 
 /// What `side` is defined as, where it is a definition's name and no call of one, beside each name passed on the way there, a definition that is another's name standing for what that one is: its author's writing, where what it reduces to may be nobody's.
@@ -639,17 +643,17 @@ fn withheld_members(context: &Context) -> Vec<Withheld> {
         .collect()
 }
 
-/// A read through one of `withheld`, members of a group that does not descend, where a side the conversion compared is stuck on it once reduced: the member stands for nothing there, so what disagrees is its recursion and not the program's terms ([`Error::MemberNotKnownToTerminate`]), named by the circuit through it. `None` where no side is.
+/// A read through one of `withheld`, members of a group that does not descend, where a side of `compared` is stuck on it once reduced, told of the two types `sides` it is a part of or is: the member stands for nothing there, so what disagrees is its recursion and not the program's terms ([`Error::MemberNotKnownToTerminate`]), named by the circuit through it. `None` where no side is.
 fn read_through_withheld(
     reporting: &mut Reporting,
     withheld: &[Withheld],
+    compared: [&Term; 2],
     sides: [&Term; 2],
-    terms: bool,
 ) -> Option<Error> {
     if withheld.is_empty() {
         return None;
     }
-    let read = sides.into_iter().find_map(|side| {
+    let read = compared.into_iter().find_map(|side| {
         let reduced = reduce_forced(reporting, side.clone()).ok()?;
         // A member's local reduces to its slot where its definition stands, and a held side spells the slot by the local where it does not.
         let local = match &**blocker(&reduced)? {
@@ -669,7 +673,6 @@ fn read_through_withheld(
         undescended,
         found,
         expected,
-        terms,
     ))
 }
 

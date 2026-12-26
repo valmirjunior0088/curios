@@ -8,10 +8,10 @@ use {
         ParkedConversion, ParkedProblem, ParkedWork, Problem, Reporting, ShapedLiteral, SortReader,
         Spines, Unfit, Unread, Waiting, Watched, Whose, align, answer_witness, callee,
         compare_answers, convert_outcome, elaborate, elaborate_func_settle, escape_of, escaped,
-        hold_spines, mismatch, no_witness_error, numeral_default, obligation_shown, pending,
-        problem_outcome, reduce_forced, reduces_to_false, resolved_for_display, retry_discharge,
-        retry_witness, subsume_outcome, synth_neutral, terms_differ, waits_as_reference,
-        waits_for_its_goal, written_intrinsic_former, zonk_solved_term_metas,
+        hold_spines, mismatch, mismatch_waited, no_witness_error, numeral_default,
+        obligation_shown, pending, problem_outcome, reduce_forced, reduces_to_false,
+        resolved_for_display, retry_discharge, retry_witness, subsume_outcome, synth_neutral,
+        waits_as_reference, waits_for_its_goal, written_intrinsic_former, zonk_solved_term_metas,
     },
     crate::{
         Passed, SlotPositions, TupleLiteral, at_one_instance, declared_quality, is_prop_under,
@@ -358,10 +358,12 @@ fn held(
                     .undecided());
             }
 
+            let types = Rc::new([inferred.clone(), expected.clone()]);
             for goal in goals {
                 context.park(
                     ParkedWork::Conversion {
                         problem: goal,
+                        types: Rc::clone(&types),
                         site: site.cloned(),
                     },
                     term.clone(),
@@ -961,6 +963,7 @@ impl Context<'_> {
                 self.repark(
                     ParkedWork::Conversion {
                         problem,
+                        types: Rc::clone(&conversion.types),
                         site: conversion.site.clone(),
                     },
                     conversion.origin.clone(),
@@ -1330,6 +1333,7 @@ impl Context<'_> {
                         ParkedWork::Conversion {
                             problem: goal,
                             site,
+                            ..
                         } => {
                             // A conversion stuck between two witness holes reads as a bare metavariable mismatch; name the unresolved witness it actually is instead.
                             match self
@@ -1522,7 +1526,7 @@ fn unread_arguments(context: &mut Context, survivors: &[ParkedProblem]) -> Vec<(
         .iter()
         .filter_map(|parked| {
             let (this, that, slot) = match &parked.work {
-                ParkedWork::Conversion { problem, site } => {
+                ParkedWork::Conversion { problem, site, .. } => {
                     (problem.this.clone(), problem.that.clone(), site.clone())
                 }
                 // A numeral is of the type it would take where nothing said otherwise.
@@ -1978,8 +1982,12 @@ fn retry_work(
     origin: Lowered,
     frames: HeldFrames,
 ) -> Result<(), Error> {
-    let (goal, site) = match work {
-        ParkedWork::Conversion { problem, site } => (problem, site),
+    let (goal, types, site) = match work {
+        ParkedWork::Conversion {
+            problem,
+            types,
+            site,
+        } => (problem, types, site),
         ParkedWork::Checking {
             term,
             expected,
@@ -2009,14 +2017,16 @@ fn retry_work(
             match problem_outcome(context, goal.clone(), origin.extent(), site.as_ref())? {
                 Outcome::Converts => Retry::Converts,
                 // Held here, standing on the problem's frames: the sides are read through whatever solutions have landed, so the report names the actual disagreement rather than the metavariables it arrived wrapped in, and it is built standing on these frames where it is reported. A stranded `!` reaches its report through this arm — the region's own type only settles after the sequencing has parked — so the origin is what decides which message it gets.
-                // What was compared is read off what the problem is compared by: at a sort the two are types, one inferred and one expected, and anywhere else they are terms of one type.
+                // Told of the two types the comparison began from, as one refused at once is.
                 Outcome::Mismatch(beside) => {
-                    Retry::Mismatch(match goal.by.type_().map(|type_| &**type_) {
-                        Some(Subterm::Sort(_)) => {
-                            mismatch(context, &origin, None, &goal.this, &goal.that, beside)
-                        }
-                        _ => terms_differ(context, &goal.this, &goal.that, beside),
-                    })
+                    let [inferred, expected] = &*types;
+                    Retry::Mismatch(mismatch_waited(
+                        context,
+                        &origin,
+                        [inferred, expected],
+                        &goal,
+                        beside,
+                    ))
                 }
                 Outcome::Blocked(goals) => Retry::Blocked(goals),
             },
@@ -2037,6 +2047,7 @@ fn retry_work(
                 context.repark(
                     ParkedWork::Conversion {
                         problem: goal,
+                        types: Rc::clone(&types),
                         site: site.clone(),
                     },
                     origin.clone(),
