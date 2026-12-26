@@ -96,10 +96,10 @@ mod variance_tests;
 use {
     super::{
         Adopting, Certifier, CheckedGroup, Error, Filed, Globals, Stated, Totals, Unvisited,
-        carried_marks, check_case_counts, check_definition, check_entrypoint, check_induct_decl,
-        check_positions, check_rec_group, check_struct_decl, complete, define_as_stated,
-        define_member, held_digest, read_digest, recursion_of, state_definition, state_rec_group,
-        stated_entrypoint, stated_marks, universe_verdict, unstated_entry,
+        check_case_counts, check_definition, check_entrypoint, check_induct_decl, check_positions,
+        check_rec_group, check_struct_decl, complete, define_as_stated, define_member, held_digest,
+        read_digest, recursion_of, stated_entrypoint, stated_marks, universe_verdict,
+        unstated_entry,
     },
     curios_analysis::{
         Declarations, PositivityRefusal, definition_applications, group_applications,
@@ -206,7 +206,7 @@ impl<T> Rechecked<T> {
 /// A module the walk accepted, as the walk stated it, with the record of what the walk concluded about it: made by the walk alone, so what reads it — erasure, and a unit made of it — reads only what the certifier refused nothing of, which holds no metavariable, no node only elaboration builds, no unsolved level and no bound variable a scope does not bind, carries every mark the walk stated, and stands beside the record that walk filed of it and no other. The clone is cheap: items share their terms by `Rc`, and the record's tables are persistent.
 #[derive(Debug, Clone)]
 pub struct Accepted<T> {
-    /// The module handed in, with what the walk stated of each item it judged or took in place of what the module said (`certifier::stating`): which binders and payloads bind a proof, which names are proofs, and the sort a type-valued definition's value inhabits. An item it did not judge again, adopted or never visited, states what the walk that filed the baseline stated of the baseline's item in its place, under its own binders' names (`certifier::stating::carried_marks`), and every other part of every item is the module's. What a unit stores and erases, so the walk over a later unit reads this one by what this walk stated. For a program, the term it closes with as well, as the walk stated its binders where it checked it.
+    /// The module handed in, with what the walk stated of each item it judged in place of what the module said (`certifier::stating`): which binders and payloads bind a proof, which names are proofs, and the sort a type-valued definition's value inhabits. An item it did not judge is stored as one an earlier walk stated, so it says the same as it arrived, and every other part of every item is the module's. What a unit stores and erases, so the walk over a later unit reads this one by what this walk stated. For a program, the term it closes with as well, as the walk stated its binders where it checked it.
     module: T,
     /// Each judged definition's totality, closed over what it rests on ([`curios_core::Definition::closed_over`]), and each accepted registry entry's polarity and variance vectors — what a later walk reads once the unit is in its scope.
     certification: Certification,
@@ -1198,16 +1198,8 @@ pub fn verdicts_visiting<'s>(
 
         Telling::new(settling, own, over, &abroad)
     });
-    // The module as the walk states it, settled item by item: an item it judges or takes as it states it, and every other as the baseline's walk stated it. An item of the baseline's the elaborator made again arrives saying what the elaborator stated, so it takes what that walk stated of the item the baseline holds in its place, keeping its own names and places (`certifier::stating`). It is what the walk digests a declaration of its own unit by, so a read is told by what this certifier stated and never by what a module arriving says.
+    // The module as the walk states it, settled item by item: an item it judges as it states it, and every other as it arrived, which is as the walk that judged it stated it ([`Filed::owns`], [`stored`]). It is what the walk digests a declaration of its own unit by, so a read is told by what this certifier stated and never by what a module arriving says.
     let mut stated = definitions.clone();
-    if let (Some(over), Some(changed)) = (over, &changed) {
-        for place in changed.touched.difference(&changed.items) {
-            let item = &definitions.items[*place];
-            if let Some(held) = held_item(over.baseline, item) {
-                put(&mut stated, *place, carried_marks(item, held));
-            }
-        }
-    }
 
     // The items as the module stores them, which is every item after the items it reaches where the module was made by the elaborator (`Definitions::ordered`). The walk sorts nothing: an item that names one stored after it finds the name unbound, and a family it stores in one accepted after it finds no vector filed, each of which refuses.
     let mut order: Box<dyn Iterator<Item = usize> + '_> = match order {
@@ -1270,7 +1262,7 @@ pub fn verdicts_visiting<'s>(
             }
         }
 
-        // A declaration whose terms are the baseline's and whose every recorded read stands takes the baseline's verdict, and stands as the walk leaves any item it does not judge. A read of a declaration the walk does not visit stands where the walk has passed it.
+        // A declaration that is the baseline's own and whose every recorded read stands takes the baseline's verdict, and stands as the walk leaves any item it does not judge. A read of a declaration the walk does not visit stands where the walk has passed it.
         if let Some(adopting) = &mut adopting
             && !own_terms(&place)
             && let Some(totalities) = adopting.adopts(item, |name, body| {
@@ -1304,7 +1296,7 @@ pub fn verdicts_visiting<'s>(
             continue;
         }
 
-        // A declaration the walk would judge takes the verdict of a record held of the item, where every part the record read digests as it did and the walk can state the item again on its budget.
+        // A declaration the walk would judge takes the verdict of a record held of the item, where every part the record read digests as it did.
         if !alongside.records.is_empty()
             && let Some(records) = {
                 let now = Settled {
@@ -1321,10 +1313,8 @@ pub fn verdicts_visiting<'s>(
                 };
                 stored(alongside.records, globals, certifier, &now, place, item)
             }
-            && let Some((taken_item, refusals)) = take(certifier, item, &records)
         {
-            verdicts.extend(refusals);
-            put(&mut stated, place, taken_item);
+            verdicts.extend(take(certifier, item, &records));
             for (name, record) in records {
                 let made = record.made().expect("a record taken is complete");
                 totals.adopt(name, made.totality);
@@ -1852,13 +1842,11 @@ fn revised(
     revision.filed().reading(read_by)
 }
 
-/// What a walk over a baseline finds changed of the module it judges, and what that could reach: by its own comparison of the two modules ([`Filed::holds`]) and its own record read backwards ([`ReadBy`](curios_core::ReadBy)).
+/// What a walk over a baseline finds changed of the module it judges, and what that could reach: by its own comparison of the two modules ([`Filed::owns`]) and its own record read backwards ([`ReadBy`](curios_core::ReadBy)).
 ///
 /// **Found from the edit, by the certifier's own record.** Where the module is a version of the baseline's, the two are compared by what they do not share ([`Items::changed_since`](curios_core::Items::changed_since)), and only the items held where the baseline held another or none are asked whether they are the baseline's; otherwise every item is. An item that is not, a name the baseline declared and the module does not, and, of a unit in scope that moved, each part read whose digest moved ([`read_stands`]) are where what was read can have moved. A declaration whose filed reads name one of them is reached, and so is one whose reads name a declaration reached, and so is one held where the baseline held another or none whose filed reads name a declaration of the module stored after it, which a walk in the module's order meets before what it read is settled. A declaration none reaches reads only what stands, so asking its reads would adopt it: nothing another component computed decides that, and the record is the one this crate filed.
 pub struct Changed {
-    /// The places the module holds another item at than the baseline does, or every place where the two modules are not one a version of the other.
-    pub touched: BTreeSet<usize>,
-    /// The places of the items whose terms or registry entries are not the baseline's, and of those a unit stores otherwise than the baseline's, a binder's name told apart ([`stored_otherwise`]).
+    /// The places of the items that are not the baseline's own ([`Filed::owns`]).
     pub items: BTreeSet<usize>,
     /// The names the baseline declared and the module does not.
     pub lost: Vec<Global>,
@@ -1971,7 +1959,6 @@ impl Changed {
         });
 
         Changed {
-            touched,
             items,
             lost,
             visited,
@@ -2331,7 +2318,7 @@ impl<'a> Telling<'a> {
     }
 }
 
-/// The record of each name the item at `place` declares, complete as a filing completes one, by the identity of the item as it arrived: of what the walk judged, as `certified` holds what that concluded and read, of what it took from a cabinet, in `taken`, and of what it adopted, as the baseline holds it. `None` where the item is identified by nothing or a part one read will not digest.
+/// The record of each name the item at `place` declares, complete as a filing completes one, by the identity of the item as the walk stated it: of what the walk judged, as `certified` holds what that concluded and read, of what it took from a cabinet, in `taken`, and of what it adopted, as the baseline holds it. `None` where the item is identified by nothing or a part one read will not digest.
 fn completed(
     globals: &Globals,
     certifier: &Certifier,
@@ -2341,7 +2328,7 @@ fn completed(
     taken: &BTreeMap<Global, HeldReads>,
 ) -> Option<Vec<(Global, HeldReads)>> {
     profile!("certify::completed");
-    let input = identity(now.definitions, place)?;
+    let input = identity(now.stated, place)?;
     let digests = |names: &BTreeSet<Global>, body: bool| {
         names
             .iter()
@@ -2394,78 +2381,65 @@ fn identity(definitions: &Definitions, place: usize) -> Option<Digest> {
     }
 }
 
-/// Take the verdict `records`, which a cabinet holds of `item`, hold: what the walk states of the item, as it states what it judges, with each name standing at its type with its real body, as the walk leaves an item it does not judge, and what defining a nominal declaration's names refuses handed back with it. `None` where the walk cannot state a definition or a group again on the budget, none of its names standing: the item is then judged, as one no record stands for is. What stating it read is dropped, the record vouching for what the item reads, so the item judged next files nothing of it.
-fn take(
-    certifier: &mut Certifier,
-    item: &Item,
-    records: &[(Global, HeldReads)],
-) -> Option<(Item, Vec<Refusal>)> {
-    let unfounded = records.iter().any(|(_, record)| {
-        record
-            .made()
-            .is_some_and(|made| made.totality.is_unfounded())
-    });
-    certifier.restore_budget();
-    let stated = stated_marks(certifier, item);
-    for (name, declaration) in carried(&stated).0 {
+/// Take the verdict `records` hold of `item`: each name stands at its type with its real body, as the walk leaves an item it does not judge, and what defining one refuses is handed back.
+///
+/// **Nothing of it is stated again.** A record names the item it is of by what that item is stored as once judged ([`identity`]), so `item`, found under that name, says of its every binder and name what a certifier stated.
+fn take(certifier: &mut Certifier, item: &Item, records: &[(Global, HeldReads)]) -> Vec<Refusal> {
+    for (name, declaration) in carried(item).0 {
         certifier.restate_induct(&name, &declaration);
     }
+    let name = item.declared_names().first().copied();
 
-    let taken = match stated {
-        Item::Let(definition) => state_definition(
+    let refused = match item {
+        Item::Let(definition) => vec![define_as_stated(
             certifier,
             &definition.name,
-            &definition.kind,
             &definition.type_,
             &definition.body,
+            definition.proof,
+            definition.value_sort.as_ref(),
             &definition.universe_context,
-        )
-        .ok()
-        .map(|Stated { proof, value_sort }| {
-            let item = Item::Let(Box::new(Definition {
-                proof,
-                value_sort,
-                ..*definition
-            }));
-
-            (item, Vec::new())
-        }),
-        Item::Rec(mut rec) => {
+        )],
+        Item::Rec(rec) => {
             let members = rec
                 .exports()
                 .iter()
                 .map(|definition| (definition.name, &definition.kind))
                 .collect::<Vec<_>>();
-            let proofs = state_rec_group(
-                certifier,
-                &members,
-                rec.group(),
-                rec.universe_context(),
-                unfounded,
-            )
-            .ok();
-
-            proofs.map(|proofs| {
-                for (definition, proof) in rec.exports_mut().iter_mut().zip(proofs) {
-                    definition.proof = proof;
-                }
-
-                (Item::Rec(rec), Vec::new())
-            })
+            let recursion = recursion_of(&members, rec.group());
+            let unfounded = records
+                .iter()
+                .filter_map(|(_, record)| record.made())
+                .any(|made| made.totality.is_unfounded());
+            rec.exports()
+                .iter()
+                .enumerate()
+                .map(|(index, member)| {
+                    let withheld = member.proof || unfounded;
+                    define_member(
+                        certifier,
+                        &recursion,
+                        index,
+                        withheld,
+                        rec.universe_context(),
+                    )
+                })
+                .collect()
         }
         // Its names are made of its entries, and stand as made: defined here, since what is judged after it may name any of them.
-        Item::Nominal(nominals) => {
-            let item = Item::Nominal(nominals);
-            let name = item.declared_names().first().copied();
+        Item::Nominal(_) => {
             let mut refusals = define_made(certifier, &item.formers(), name);
             refusals.extend(define_made(certifier, &item.constructors(), name));
 
-            Some((item, refusals))
+            return refusals;
         }
     };
-    certifier.take_reads();
 
-    taken
+    refused
+        .into_iter()
+        .filter_map(Result::err)
+        .map(|error| Refusal { name, error })
+        .collect()
 }
 
 /// Define each of `made`, the formers or the constructors of a declaration, as its entry makes it, beside what any is refused for, told under `item`. Nothing judges one apart from its entry, so a declaration the walk judges and one whose verdict it takes define them alike, here.
@@ -2487,39 +2461,16 @@ fn define_made(certifier: &mut Certifier, made: &[Made], item: Option<Global>) -
         .collect()
 }
 
-/// The item `baseline` holds where it holds the first name `item` declares: the one whose statements an item the walk does not judge takes.
-fn held_item<'b>(baseline: Filed<'b>, item: &Item) -> Option<&'b Item> {
-    let name = item.declared_names().into_iter().next()?;
-    let place = baseline.places.place(&name)?;
-
-    Some(&baseline.definitions.items[place.item()])
-}
-
-/// Whether `item`, whose terms are the baseline's ([`Filed::holds`]), is another item than the baseline's as a unit stores one: stated as the baseline's walk stated its own ([`carried_marks`]), it is not named as the baseline's is ([`ItemRun::identity`]).
-///
-/// **A binder's name decides it.** A name is no part of a term's value, so two items that differ in one are one to every judgment, and it is part of what a record names the item it judged by and of the digest of each part read ([`held_digest`]). A record kept across such an edit would name the item before it and digest what was read before it, where a walk that judged every declaration files the edited text's. So an item stored otherwise is judged, and each declaration that read a part of it is held to the digest it recorded, which are the declarations the elaborator made again.
-fn stored_otherwise(baseline: Filed<'_>, item: &Item) -> bool {
-    let Some(place) = item
-        .declared_names()
-        .first()
-        .and_then(|name| baseline.places.place(name))
-        .map(|place| place.item())
-    else {
-        return false;
-    };
-    let held = &baseline.definitions.items[place];
-    let stored = match baseline.definitions.items.part(place) {
-        Some(stored) => Some(stored.digest),
-        None => ItemRun::identity(held).ok(),
-    };
-
-    ItemRun::identity(&carried_marks(item, held)).ok() != stored
-}
-
 impl Filed<'_> {
-    /// Whether `item` is the baseline's own as a unit stores one: its terms the baseline's (`Filed::holds`), and stored as the baseline stores it, a binder's name told apart. What a stage walking a module over the baseline asks of an item the module holds where the baseline held another or none.
+    /// Whether `item` is the baseline's own: stored byte for byte as the baseline stores its ([`ItemRun::identity`]). What a stage walking a module over the baseline asks of an item the module holds where the baseline held another or none.
+    ///
+    /// **Every part of an item decides it**, a binder's name and what a certifier stated of a binder among them, though neither moves a judgment: a record names the item it judged by all of it, and each part read by its digest (`held_digest`), so a record kept across such an edit would name the item before it. An item stored otherwise is judged, and a part added to an item can only cost that.
     pub fn owns(&self, item: &Item) -> bool {
-        self.holds(item) && !stored_otherwise(*self, item)
+        item.declared_names()
+            .first()
+            .and_then(|name| self.places.place(name))
+            .and_then(|place| identity(self.definitions, place.item()))
+            .is_some_and(|held| ItemRun::identity(item) == Ok(held))
     }
 }
 

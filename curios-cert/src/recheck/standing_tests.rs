@@ -6,7 +6,8 @@ use {
     curios_common::fill,
     curios_common::{Candidates, Facet},
     curios_core::{
-        Certification, Certified, Definitions, Item, ItemRun, Places, Reads, Term, Totality,
+        Certification, Certified, Definitions, Func, Item, ItemRun, Places, Reads, Subterm, Term,
+        Totality,
     },
     std::collections::BTreeSet,
 };
@@ -531,9 +532,9 @@ let /reader: #NatType =
     /slow;
 "#;
 
-/// A record the walk cannot state again on its budget is no record: the item is judged, and the walk refuses what it refuses with no cabinet, its reader standing. The record is taken where the budget states it, its doctored totality filed.
+/// Taking a record reads nothing of its item again, so it is taken at a budget that would not judge the item: `slow`, whose type costs more to read than the walk has, is refused where no cabinet holds a record of it, and stands where one does, at the totality the record files.
 #[test]
-fn a_record_too_costly_to_state_again_is_judged_as_though_no_cabinet_held_it() {
+fn a_record_is_taken_at_a_budget_that_would_not_judge_its_item() {
     const SHORT: u64 = 20_000;
 
     let filed = core_text_module(A_TYPE_COSTLY_TO_READ);
@@ -551,16 +552,15 @@ fn a_record_too_costly_to_state_again_is_judged_as_though_no_cabinet_held_it() {
         costly = A_TYPE_COSTLY_TO_READ,
         reader = ITS_READER
     ));
-    let walk = |budget, store| {
-        crate::test_support::Put { budget, ..put() }.over(&read, &baseline, &certification, store)
+    let walk = |store| {
+        crate::test_support::Put {
+            budget: SHORT,
+            ..put()
+        }
+        .over(&read, &baseline, &certification, store)
     };
-    assert_eq!(
-        walk(BUDGET, Some(&shelf))
-            .accepted()
-            .map(|accepted| accepted.certification().totality(&global("slow"))),
-        Some(Some(Totality::Partial))
-    );
-    let judged = walk(SHORT, None);
+
+    let judged = walk(None);
     assert!(!judged.refusals().is_empty());
     assert!(
         judged
@@ -568,7 +568,13 @@ fn a_record_too_costly_to_state_again_is_judged_as_though_no_cabinet_held_it() {
             .iter()
             .all(|refusal| refusal.name == Some(global("slow")))
     );
-    assert_eq!(walk(SHORT, Some(&shelf)).refusals(), judged.refusals());
+
+    let taken = walk(Some(&shelf));
+    assert_eq!(taken.refusals(), Vec::new());
+    assert_eq!(
+        taken.certification().totality(&global("slow")),
+        Some(Totality::Partial)
+    );
 }
 
 /// `held`'s type names a proof, `lemma`, through `about`; `reader` names neither, and no judgment of `held` reads `spare`.
@@ -626,9 +632,9 @@ fn what_stating_a_taken_item_reads_is_filed_under_no_later_item() {
     );
 }
 
-/// A group taken from a cabinet states its members proofs as the walk that filed it did, at whatever budget it is taken: each budget here is under a third of what judging the group costs, so a walk that accepts took it.
+/// A group is found in a cabinet by all its walk stated of it, its proofs among it, and is taken so at whatever budget: each here is under a third of what judging the group costs. The same group arriving with no member stated a proof is another item, which no record is of, so nothing is taken on what a module says of itself: it is judged, and refused for the budget.
 #[test]
-fn a_group_taken_from_a_store_states_its_proofs_at_any_budget() {
+fn a_group_is_taken_from_a_store_as_its_walk_stated_it_and_no_other_way() {
     let module = core_text_module(A_PROOF_BESIDE_A_COSTLY_MEMBER);
     let filed = crate::test_support::Put {
         budget: 4 * BUDGET,
@@ -636,25 +642,77 @@ fn a_group_taken_from_a_store_states_its_proofs_at_any_budget() {
     }
     .module(&module, None);
     assert_eq!(filed.refusals(), Vec::new());
-    let store = Shelf::filed(&module, filed.certification());
+    let stated = filed.definitions();
+    let store = Shelf::filed(stated, filed.certification());
     let baseline = walked(&core_text_module("let /five: #NatType = 5;"));
 
-    let mut taken = 0;
     for budget in (0..8).map(|doubling| 250 << doubling) {
-        let rechecked = crate::test_support::Put { budget, ..put() }.over(
-            &module,
-            baseline.definitions(),
-            baseline.certification(),
-            Some(&store),
+        let walk = |module: &Definitions| {
+            crate::test_support::Put { budget, ..put() }.over(
+                module,
+                baseline.definitions(),
+                baseline.certification(),
+                Some(&store),
+            )
+        };
+
+        let taken = walk(stated);
+        assert_eq!(taken.refusals(), Vec::new(), "{budget}");
+        assert_eq!(
+            member_proofs(taken.definitions(), "lemma"),
+            [false, true, true],
+            "{budget}"
         );
-        if rechecked.refusals().is_empty() {
-            taken += 1;
-            assert_eq!(
-                member_proofs(rechecked.definitions(), "lemma"),
-                [false, true, true],
-                "{budget}"
-            );
-        }
+        assert!(!walk(&module).refusals().is_empty(), "{budget}");
     }
-    assert!(taken > 0, "no budget here takes the group");
+}
+
+/// `Vouched`, a proposition, `Shown : ${sort} = ${shown}`, and `kept : (h : Shown) -> Nat = (h) => 0`.
+const SHOWN: &str = r#"
+induct /Vouched: pub Prop
+| qed(u: {})
+end
+
+let /Shown: ${sort} =
+    ${shown};
+
+let /kept: (h: /Shown) -> #NatType =
+    (h: /Shown) => 0;
+"#;
+
+/// What a certifier stated of an item stands while what it read does. A cabinet holds `kept` judged where `Shown` is a proposition, `h` a proof. Handed so over a baseline where `Shown` is `Nat`, `kept` is judged and `h` is no proof; with `Shown` a proposition again, `h` is one.
+#[test]
+fn a_stored_mark_stands_only_while_what_it_was_read_off_does() {
+    let module = |sort: &str, shown: &str| walked(&core_text_module(&fill!(SHOWN, sort, shown)));
+    let proposition = module("Prop", "#{node = InductType} /Vouched()");
+    let data = module("Type", "#NatType");
+    let shelf = Shelf::filed(proposition.definitions(), proposition.certification());
+    let baseline = versioned(data.definitions().clone());
+    let declares = |name: &str| {
+        let name = global(name);
+        move |item: &&Item| item.declared_names().contains(&name)
+    };
+    let stated = |name: &str| {
+        let items = &proposition.definitions().items;
+        items
+            .iter()
+            .find(declares(name))
+            .cloned()
+            .expect("declared")
+    };
+    let binds = |definitions: &Definitions| {
+        let rechecked = walked_among(definitions, &baseline, data.certification(), Some(&shelf));
+        assert_eq!(rechecked.refusals(), Vec::new());
+        match rechecked.definitions().items.iter().find(declares("kept")) {
+            Some(Item::Let(kept)) => match &*kept.body {
+                Subterm::Func(Func { telescope }) => telescope.proofs(),
+                other => panic!("not a function literal: {other:?}"),
+            },
+            _ => panic!("`kept` is a definition of its own"),
+        }
+    };
+
+    let arrived = replaced(&baseline, "kept", stated("kept"));
+    assert_eq!(binds(&arrived), [false]);
+    assert_eq!(binds(&replaced(&arrived, "Shown", stated("Shown"))), [true]);
 }

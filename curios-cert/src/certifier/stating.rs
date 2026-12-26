@@ -2,7 +2,7 @@
 //!
 //! **Its own, never elaboration's.** A module arrives with what its elaborator stated of each, and the certifier reads none of it: it states each again, by the reading it judges with, before the closed machine runs on the declaration's terms, so every run reads what this certifier stated ([The closed machine binds a proof unreduced](../../../documentation/design/compilation/the-closed-machine-binds-a-proof-unreduced.md)). The module a walk hands back holds what it stated, and is the one a unit stores, so a walk over a later unit reads a unit in scope by what the walk that certified it stated.
 //!
-//! **Carried where a walk over a baseline judges nothing.** An item the walk does not judge again — adopted, or never visited — that the elaborator made again arrives saying what the elaborator stated. The baseline holds it to every judgment ([`Filed::holds`](crate::Filed::holds)), so what the walk that certified the baseline stated of it is what this certifier would state: a mark changes no reduct, and a binder's name no judgment. It takes those statements, keeping its own names and places ([`carried_marks`]).
+//! **Never stated twice.** An item is known by what it is stored as, the marks a certifier stated of it among it ([`ItemRun::identity`](curios_core::ItemRun::identity)), so one found under the name of an item an earlier walk judged says already what this certifier states of it.
 //!
 //! **Asked as the judgment reads the declaration.** The judgment reads a declaration under its own constraints, at every assignment of the sorts it leaves open, and never at the parameter ([`at_sorts`]), and a mark is asked the same way: each binder's type under the declaration's constraints, assumed as its statement begins, at each assignment, and a binder binds a proof where every assignment answers that it does. That is what a mark states, the case every instantiation agrees on: a binder at a family declared into `Prop` binds one at a sort the declaration leaves open, and one at a value of that sort none. A question asked before the declaration's constraints are assumed reads the previous declaration's, which answer an instance of this one's only by chance.
 //!
@@ -204,58 +204,4 @@ pub fn stated_marks(certifier: &mut Certifier, item: &Item) -> Item {
             }))
         }
     }
-}
-
-/// `item` stating what this certifier stated of `stated`, the item the baseline holds in its place, which is `item` to every judgment: each mark of its terms, of its families' payloads and of each name it declares is `stated`'s, and every other part of it, its names and places among them, its own.
-///
-/// # Panics
-///
-/// Where the two are not of one kind, which an item the baseline holds in another's place always is.
-pub fn carried_marks(item: &Item, stated: &Item) -> Item {
-    match (item, stated) {
-        (Item::Let(definition), Item::Let(from)) => Item::Let(Box::new(Definition {
-            proof: from.proof,
-            value_sort: from.value_sort.clone(),
-            type_: definition.type_.with_proofs_of(&from.type_),
-            body: definition.body.with_proofs_of(&from.body),
-            ..(**definition).clone()
-        })),
-        (Item::Rec(rec), Item::Rec(from)) => {
-            let mut carried = rec.with_group(rec.group().with_proofs_of(from.group()));
-            for (member, from) in carried.exports_mut().iter_mut().zip(from.exports()) {
-                member.proof = from.proof;
-            }
-
-            Item::Rec(carried)
-        }
-        (Item::Nominal(nominals), Item::Nominal(from)) => {
-            let mut stated = from.entries().iter();
-            Item::Nominal(nominals.clone().with_entries(|_, entry| {
-                let (_, from) = stated
-                    .next()
-                    .expect("an item the baseline holds in another's place is of its shape");
-                carried_entry(entry, from)
-            }))
-        }
-        _ => panic!("an item the baseline holds in another's place is of its kind"),
-    }
-}
-
-/// `nominal`, a family, stating of its payloads what `stated`, the family the baseline holds in its place, does: `None` for another kind of entry, which states no mark.
-fn carried_entry(nominal: &Nominal, stated: &Nominal) -> Option<Nominal> {
-    let (Nominal::Inductive(declaration), Nominal::Inductive(from)) = (nominal, stated) else {
-        return None;
-    };
-
-    let mut stated = from.signatures();
-    let carried =
-        stating_parameters(declaration.clone(), &from.arity().proofs()).with_cases(|case| {
-            let proofs = stated
-                .next()
-                .expect("an item the baseline holds in another's place is of its shape")
-                .proofs();
-            case.with_proofs(&proofs)
-        });
-
-    Some(Nominal::Inductive(carried))
 }

@@ -24,7 +24,7 @@ pub use convert::{asked_classes, asked_within, proof_parts, stated_payload, unre
 
 mod globals;
 use globals::*;
-pub use globals::{Globals, Held, Unvisited, held, induct_alike, struct_alike};
+pub use globals::{Globals, Held, Unvisited, held};
 
 mod infer;
 use infer::*;

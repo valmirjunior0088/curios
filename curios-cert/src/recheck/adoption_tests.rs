@@ -337,74 +337,6 @@ fn an_adopted_verdict_is_the_baselines_partiality_included() {
     );
 }
 
-/// `induct Shadowed : Type end` and `struct Kept { held : ${held} }`, each under `${family}`'s and `${record}`'s decorators and with its representation `${public}`: the two registry entries an environment holds, and what elaboration stamps on each.
-const TWO_ENTRIES: &str = r#"
-${family}induct /Shadowed: ${public}Type
-end
-
-${record}struct /Kept: ${public}Type {
-    held: ${held},
-}
-"#;
-
-/// What [`TWO_ENTRIES`] varies of the two entries it declares.
-enum Varied {
-    /// Nothing: the entries as an environment holds them.
-    Nothing,
-    /// Elaboration's stamps on both: a polarity vector, the owning module and the representation's privacy.
-    Stamps,
-    /// The family's variance vector.
-    Variance,
-    /// The type of the record's field.
-    Field,
-}
-
-/// [`TWO_ENTRIES`]'s module, differing from the unvaried pair in what `varied` names.
-fn two_registry_entries(varied: Varied) -> Definitions {
-    let stamps = "#{polarities = [Mixed]}\n";
-    let (family, record, public) = match varied {
-        Varied::Stamps => (stamps, stamps, ""),
-        Varied::Variance => ("#{variances = [Irrelevant]}\n", "", "pub "),
-        Varied::Nothing | Varied::Field => ("", "", "pub "),
-    };
-    let held = match varied {
-        Varied::Field => "#BoolType",
-        _ => "#NatType",
-    };
-
-    core_text_module(&fill!(TWO_ENTRIES, family, record, public, held))
-}
-
-/// A registry entry is the baseline's by what the certifier reads of it: its terms, and the variance vector it carries, which `accept` holds to the vector the walk computes. Elaboration's other stamps take no part — the polarity vector, in whose place a walk holds the one the certifier computed, and the representation's privacy — so an entry differing from the baseline's in those alone is the baseline's, and one differing in its variance vector or in a field's type is not.
-#[test]
-fn a_registry_entry_is_the_baselines_by_what_the_certifier_reads_of_it() {
-    let held = two_registry_entries(Varied::Nothing);
-    let family =
-        |definitions: &Definitions| (*definitions.induct_decls()[&global("Shadowed")]).clone();
-    let record = |definitions: &Definitions| (*definitions.struct_decls()[&global("Kept")]).clone();
-
-    let stamped = two_registry_entries(Varied::Stamps);
-    assert!(
-        induct_alike(&family(&stamped), &family(&held))
-            && struct_alike(&record(&stamped), &record(&held)),
-        "an entry differing from the baseline's in elaboration's stamps alone is another declaration",
-    );
-    assert!(
-        !induct_alike(
-            &family(&two_registry_entries(Varied::Variance)),
-            &family(&held)
-        ),
-        "a family differing from the baseline's in the variance vector it carries alone is the baseline's",
-    );
-    assert!(
-        !struct_alike(
-            &record(&two_registry_entries(Varied::Field)),
-            &record(&held)
-        ),
-        "a record differing from the baseline's in a field's type is the baseline's",
-    );
-}
-
 /// `Absurd`, a proposition with no case, and `loop : Absurd = loop`, a proof that calls itself without descending: the unit a forged record files.
 const LOOPING: &str = r#"
 induct /Absurd: pub Prop
@@ -557,7 +489,7 @@ induct /Levelled: pub #{level = u + 1} Type
 end
 "#;
 
-/// `accept` refuses a carried variance vector claiming an irrelevance the walk denies, and `induct_alike` reads the carried vector, so an item whose terms are the baseline's and whose vector is not is judged again, and refused, as a walk over every declaration refuses it: whole and baseline walks agree, and a refused walk files no record, so no unit is stored carrying a vector its walk denies, which a later unit's elaborator would compare instances by.
+/// `accept` refuses a carried variance vector claiming an irrelevance the walk denies, and the carried vector is part of what an item is stored as, so an item whose terms are the baseline's and whose vector is not is judged again, and refused, as a walk over every declaration refuses it: whole and baseline walks agree, and a refused walk files no record, so no unit is stored carrying a vector its walk denies, which a later unit's elaborator would compare instances by.
 #[test]
 fn a_carried_variance_the_walk_denies_is_refused_over_its_baseline_as_over_none() {
     let truthful = versioned(core_text_module(&fill!(LEVELLED, variance = "Invariant")));
@@ -591,7 +523,7 @@ let /A: #{level = v} Type =
     #{level = u} Type;
 "#;
 
-/// A group's universe context dropped: the terms are the baseline's, the context is not, and `Filed::holds` reads a group by its members' terms, names and marks alone.
+/// A group's universe context dropped: the terms are the baseline's and the context is not, which a comparison by the members' terms, names and marks alone once passed over.
 #[test]
 fn a_groups_universe_context_dropped_is_judged_again_as_a_whole_compile_judges_it() {
     let grouped = |constraints: &str| fill!(GROUPED, constraints);
@@ -612,7 +544,7 @@ fn a_groups_universe_context_dropped_is_judged_again_as_a_whole_compile_judges_i
 
 /// `carrier.{u, v, w, x} : <a record of four> = <the four products>`, as a one-member top-level group whose context states `${constraints}`: Hurkens' paradox's `bottom`, `small_universe`, `over` and `pi`, as `xboard`'s formation ticket for a group read under its reader's constraints spells them.
 ///
-/// The declaration is that ticket's `carrier`, a `let` there and a group here: a group's context is what [`Filed::holds`] does not read, and a `let`'s is. `u + 1 <= w`, `v <= w`, `v + 1 <= x` and `w + 1 <= x` are the cumulativity the four products need.
+/// The declaration is that ticket's `carrier`, a `let` there and a group here: a group's context is what a comparison part by part once left out, and a `let`'s was not. `u + 1 <= w`, `v <= w`, `v + 1 <= x` and `w + 1 <= x` are the cumulativity the four products need.
 const CARRIER: &str = r#"
 #{rec = /carrier, universe_context = {parameter_count = 4${constraints}}}
 let /carrier:
@@ -729,7 +661,7 @@ let /paradox: #{node = InductType} /False() =
 : #{node = InductType} /False()
 "#;
 
-/// Hurkens' paradox through a group whose cumulativity a recompile dropped, the route `Filed::holds` once opened: the walk over the baseline refuses the group as a walk over every declaration refuses it, so no unit is filed carrying a context no walk assumed, and the paradox read through the carrier the baseline's walk judged is refused by the instance that cumulativity does not discharge.
+/// Hurkens' paradox through a group whose cumulativity a recompile dropped, the route a comparison part by part once opened: the walk over the baseline refuses the group as a walk over every declaration refuses it, so no unit is filed carrying a context no walk assumed, and the paradox read through the carrier the baseline's walk judged is refused by the instance that cumulativity does not discharge.
 #[test]
 fn hurkens_paradox_through_a_group_offered_without_its_context_is_refused() {
     let carrier = |constraints: &str| fill!(CARRIER, constraints);
@@ -761,6 +693,26 @@ const LEMMA: &str = "let /lemma: (P: Prop, h: P) -> P = (P: Prop, h: P) => h;";
 
 /// `datum : (A: Type, a: A) -> A = (A, a) => a`, [`LEMMA`]'s twin at `Type`.
 const DATUM: &str = "let /datum: (A: Type, a: A) -> A = (A: Type, a: A) => a;";
+
+/// An item is the baseline's own where it is stored byte for byte as the baseline stores it: `lemma` as the baseline's walk stated it is, and as it was written, stating no proof, or as a walk states it with `k` for `h`, it is not.
+#[test]
+fn an_item_is_the_baselines_where_it_is_stored_as_the_baselines_is() {
+    let stated = walked(&core_text_module(LEMMA));
+    let definitions = stated.definitions();
+    let places = Places::of(definitions);
+    let baseline = Filed {
+        definitions,
+        places: &places,
+        certification: stated.certification(),
+    };
+    let renamed = walked(&core_text_module(
+        "let /lemma: (P: Prop, k: P) -> P = (P: Prop, k: P) => k;",
+    ));
+
+    assert!(baseline.owns(&definitions.items[0]));
+    assert!(!baseline.owns(&declared_item(LEMMA, "lemma")));
+    assert!(!baseline.owns(&renamed.definitions().items[0]));
+}
 
 /// An item the elaborator made again, its terms the baseline's but for its binders' names and marks, is handed back with what the baseline's walk stated of it under the names it was written with: `lemma`'s second binder binds a proof, and its binders are `Q` and `k` though the baseline's are `P` and `h`.
 #[test]

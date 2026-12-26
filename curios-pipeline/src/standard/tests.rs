@@ -6,7 +6,7 @@ use {
     curios_abi::{TEST_REPORT, WireResults, WireReturn, WireType},
     curios_cert::{Alongside, certify_definitions},
     curios_common::{Qualifier, RootKind, test_support::*},
-    curios_core::{Build, Definition, Free, Global, Intrinsic, Item, Places, Term},
+    curios_core::{Build, Definition, Free, Global, Intrinsic, Item, ItemRun, Places, Term},
     curios_elab::{Error, Established, Reading, test_support::*},
     curios_module::{
         Overlay, PreparedText, RootSource, SYNTAX, UnitSource, into_core_unit,
@@ -864,6 +864,33 @@ fn every_let_of_the_library_reads_back_as_a_report_prints_it(part: usize) {
                     .collect::<Vec<_>>()
                     .join("\n")
             ));
+        }
+        // An item the certifier states otherwise than elaboration did is judged at every recompile, and no record answers for it ([`curios_cert::Filed::owns`]). Asked of what this walk judged, which it holds both ways.
+        match judged.accepted() {
+            Some(accepted) => {
+                let stated = &accepted.as_definitions().items;
+                let otherwise = finished
+                    .items
+                    .places()
+                    .map(|place| (place, finished.items.names(place)))
+                    .filter(|(_, declared)| declared.iter().any(|name| beside.contains_key(name)))
+                    .filter(|(place, _)| {
+                        ItemRun::identity(&finished.items[*place])
+                            != ItemRun::identity(&stated[*place])
+                    })
+                    .flat_map(|(_, declared)| declared)
+                    .collect::<BTreeSet<_>>();
+                if !otherwise.is_empty() {
+                    found.push(format!(
+                        "the certifier states otherwise than elaboration {:?}",
+                        names(&otherwise)
+                    ));
+                }
+            }
+            None => found.push(
+                "the certifier refuses something here, so what it states is held against nothing"
+                    .to_owned(),
+            ),
         }
         assert!(found.is_empty(), "{}", found.join("\n\n"));
     });

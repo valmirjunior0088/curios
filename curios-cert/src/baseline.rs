@@ -11,12 +11,11 @@
 //! **What a declaration's own terms decide is decided of its terms.** Its universe contexts, the levels and binders it mentions and what it spells of elaboration's own syntax are held to their rules by the walk that first met those terms, so a declaration whose terms are the baseline's is passed over by every such check whether or not its verdict is adopted.
 
 use {
-    super::{Globals, Held, held, induct_alike, struct_alike},
+    super::{Globals, Held, held},
     curios_common::{Digest, digest, part_bytes},
     curios_core::{
-        Applications, Certification, Concluded, Definition, DefinitionKind, Definitions, Global,
-        InductDecl, Item, ItemRun, Nominal, Nominals, Places, Polarity, Reads, RecDefinition,
-        RecItem, Sharing, StructDecl, Totality, Variance,
+        Applications, Certification, Concluded, Definitions, Global, InductDecl, InductParts, Item,
+        ItemRun, Places, Polarity, Reads, Sharing, StructDecl, Totality, Variance,
     },
     curios_tracing::profile,
     std::collections::HashMap,
@@ -79,119 +78,9 @@ impl<'a> Filed<'a> {
             .nominal(self.places, name)
             .is_some_and(|nominal| nominal.inductive().is_some() || nominal.record().is_some())
     }
-
-    /// Whether the entry `item` holds under `name` is the one `held`, the baseline's item, holds under it: the same declaration, by everything the certifier reads of one, or none on both sides.
-    fn entries_alike(name: &Global, item: &Item, held: &Item) -> bool {
-        let (this, that) = (item.nominal(name), held.nominal(name));
-        let alike = |this: Option<&InductDecl>, that: Option<&InductDecl>| match (this, that) {
-            (None, None) => true,
-            (Some(this), Some(that)) => induct_alike(this, that),
-            _ => false,
-        };
-        let records = match (
-            this.and_then(Nominal::record),
-            that.and_then(Nominal::record),
-        ) {
-            (None, None) => true,
-            (Some(this), Some(that)) => struct_alike(this, that),
-            _ => false,
-        };
-
-        records
-            && alike(
-                this.and_then(Nominal::inductive),
-                that.and_then(Nominal::inductive),
-            )
-    }
-
-    /// Whether `item`, of the unit being walked, is the baseline's own: the same names bound to the same terms under the same universe context, a group being its members' one fixed point, and the same registry entries under each name. Elaboration's stamps take no part, its proof marks and value sorts among them: the walk states those of every item it judges or takes by its own reading of the terms (`certifier::stating`), so an item whose terms are the baseline's is stated as the baseline's was.
-    ///
-    /// Each form is compared by a function that destructures it whole ([`definition_alike`], [`group_alike`], [`nominals_alike`]), so a field added to the representation is classified there or does not compile. That is the rule and not a courtesy: comparing by the fields someone thought of is how a recursion came to be compared by its group and its members' names and marks, and silently not by the universe context its members' levels mean, which admitted Hurkens' paradox through a group adopted under constraints no walk assumed.
-    pub(crate) fn holds(&self, item: &Item) -> bool {
-        let names = item.declared_names();
-        let Some(place) = names.first().and_then(|name| self.places.place(name)) else {
-            return false;
-        };
-        let held = &self.definitions.items[place.item()];
-        let terms = match (item, held) {
-            (Item::Let(this), Item::Let(that)) => definition_alike(this, that),
-            (Item::Rec(this), Item::Rec(that)) => group_alike(this, that),
-            (Item::Nominal(this), Item::Nominal(that)) => nominals_alike(this, that),
-            _ => false,
-        };
-
-        terms
-            && names
-                .iter()
-                .all(|name| Self::entries_alike(name, item, held))
-    }
 }
 
-/// Whether a `let` item is the baseline's: everything a judgment reads of a name in scope, the definition destructured whole so that what is left out is left out on purpose.
-///
-/// What is read is the type, the body, the universe context and whether the declaration wrote the definition, which every statement the walk makes of the definition is read off. What is not: what else a kind says, which no judgment reads; the island, which is elaboration's record; and the proof mark and the value sort, which the walk states of the definition itself.
-fn definition_alike(this: &Definition, that: &Definition) -> bool {
-    let Definition {
-        name,
-        universe_context,
-        type_,
-        body,
-        kind,
-        proof: _,
-        value_sort: _,
-    } = this;
-
-    *name == that.name
-        && *universe_context == that.universe_context
-        && *type_ == that.type_
-        && *body == that.body
-        && authored(kind) == authored(&that.kind)
-}
-
-/// Whether a declaration wrote a definition of `kind`, which is what the walk reads of a kind where it states the definition a proof ([`check_definition`](crate::check_definition)).
-fn authored(kind: &DefinitionKind) -> bool {
-    matches!(kind, DefinitionKind::Authored)
-}
-
-/// Whether a nominal declaration is the baseline's by its names: the same names in the same order, each entry compared under its name by [`Filed::entries_alike`], which is everything its made formers and constructors are read off.
-fn nominals_alike(this: &Nominals, that: &Nominals) -> bool {
-    let names = |nominals: &Nominals| {
-        nominals
-            .entries()
-            .iter()
-            .map(|(name, _)| *name)
-            .collect::<Vec<_>>()
-    };
-
-    names(this) == names(that)
-}
-
-/// Whether a recursion is the baseline's: the universe context its members' levels mean, the group's own scopes, which hold every member's type and body, and each member by what is read of one.
-///
-/// The context is the item's and not the group's, positionally the parameters of whatever declaration holds it, and `globals::held` publishes it to every reader of a member — so a group adopted under a context no walk assumed leaves its members' products quantifying where a reader's instance says rather than where the declaration's own constraints allow.
-fn group_alike(this: &RecItem, that: &RecItem) -> bool {
-    this.universe_context() == that.universe_context()
-        && this.group() == that.group()
-        && this.exports().len() == that.exports().len()
-        && this
-            .exports()
-            .iter()
-            .zip(that.exports())
-            .all(|(this, that)| member_alike(this, that))
-}
-
-/// Whether a group's member is the baseline's. Its terms are the group's, so what is left is the name it is exported under and whether the declaration wrote it; the rest is what [`definition_alike`] leaves out, for the reasons stated there.
-fn member_alike(this: &RecDefinition, that: &RecDefinition) -> bool {
-    let RecDefinition {
-        name,
-        kind,
-        proof: _,
-    } = this;
-
-    *name == that.name && authored(kind) == authored(&that.kind)
-}
-
-/// The digest of what a read reads of `name`, a declaration a unit in `globals` holds: of its body, what it unfolds to and the recursion it is a member of, whole, where `body`, and otherwise of its signature, which is its type, its universe context, the registry entry it carries as [`induct_alike`] and [`struct_alike`] read one, the variance vector it carries aside, which no judgment of another unit reads, and the certifier's verdict on it, its totality and its entry's polarity vector. `Ok(None)` where no unit holds the name.
+/// The digest of what a read reads of `name`, a declaration a unit in `globals` holds: of its body, what it unfolds to and the recursion it is a member of, whole, where `body`, and otherwise of its signature, which is its type, its universe context, the registry entry it carries but for what elaboration alone states of one, the variance vector it carries aside, which no judgment of another unit reads, and the certifier's verdict on it, its totality and its entry's polarity vector. `Ok(None)` where no unit holds the name.
 ///
 /// **The certifier's own, of what [`Stood`] says of a declaration of the walk's unit.** A walk records it of each part it read of another unit, and a walk over that walk's unit as a baseline digests the part again where the unit it reads is not the one that was read: the terms are the ones in its scope and the function is this one, so a verdict adopted across units rests on nothing another component computed. Each term is consed alone (`Sharing`), so it is digested under no position and under its binders' names: two parts that digest alike are one to every judgment, and two that differ in a name alone are judged again, which costs a judgment and admits nothing.
 pub fn read_digest(
@@ -264,8 +153,15 @@ impl Readable<'_> {
     /// **A member's body is its whole recursion.** Whoever is handed a member is handed the recursion it is one of ([`curios_core::Member::recursion`]) under the one name it asked by: two recursions are compared member for member, and a climb of one reads every body. So a read of any member digests the names of them all, which decide the call a stuck form is kept as, and each one's type and body.
     fn digest(&self, body: bool) -> Result<String, String> {
         let sharing = Sharing::new();
+        let Held {
+            type_,
+            value,
+            value_sort,
+            recursion,
+            universes,
+        } = self.held;
         if body {
-            let recursion = self.held.recursion.map(|(recursion, index)| {
+            let recursion = recursion.map(|(recursion, index)| {
                 let members = recursion
                     .members()
                     .map(|(name, member)| {
@@ -283,8 +179,8 @@ impl Readable<'_> {
             });
             // The sort a definition states for its value goes with what it unfolds to, since `Certifier::value_sort` records a body read where `Sort::of` asks a publication.
             let unfolds = (
-                self.held.value.map(|value| sharing.share(value)),
-                self.held.value_sort.map(|sort| sharing.share(sort)),
+                value.map(|value| sharing.share(value)),
+                value_sort.map(|sort| sharing.share(sort)),
                 recursion,
             );
 
@@ -294,11 +190,20 @@ impl Readable<'_> {
         // An entry as the certifier reads one: what elaboration alone records is left out.
         let family = self.family.map(|declaration| {
             let shared = declaration.shared(&sharing);
+            let InductParts {
+                universe_context,
+                arity,
+                constructors,
+                result_sort,
+                rep_public: _,
+                polarities: _,
+                variances: _,
+            } = shared.parts();
             InductDecl::new(
-                shared.universe_context().clone(),
-                shared.arity().clone(),
-                shared.constructors().clone(),
-                shared.result_sort().clone(),
+                universe_context.clone(),
+                arity.clone(),
+                constructors.clone(),
+                result_sort.clone(),
                 false,
             )
         });
@@ -309,10 +214,10 @@ impl Readable<'_> {
             ..declaration.shared(&sharing)
         });
         let part = (
-            sharing.share(self.held.type_),
+            sharing.share(type_),
             // Held by both parts: the publication is read by `Sort::of` with nothing run, and a reader's own value sort is stated through it, so a verdict may rest on it whichever read the asking walk recorded, and covering it twice refuses an adoption that would have stood rather than standing on one that would not.
-            self.held.value_sort.map(|sort| sharing.share(sort)),
-            self.held.universes.clone(),
+            value_sort.map(|sort| sharing.share(sort)),
+            universes.clone(),
             family,
             record,
             self.totality,
@@ -449,7 +354,7 @@ impl<'a> Adopting<'a> {
 
     /// The baseline's verdict on each name `item` declares, in the order the item declares them, where it stands; `None` where it does not, and the walk judges the item.
     ///
-    /// `item`'s terms are the baseline's ([`Filed::holds`]). The verdict stands where every name the baseline's record read of it — of this unit, settled before it, or of a unit in scope, which `abroad` answers for, told whether the read was of the name's body — stands in the part read.
+    /// `item` is the baseline's own ([`Filed::owns`]). The verdict stands where every name the baseline's record read of it — of this unit, settled before it, or of a unit in scope, which `abroad` answers for, told whether the read was of the name's body — stands in the part read.
     pub fn adopts(
         &self,
         item: &Item,

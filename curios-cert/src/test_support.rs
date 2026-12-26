@@ -383,7 +383,6 @@ pub fn refusals_of_chosen<'s>(
     syntax: SyntaxRegistry,
 ) -> Vec<Refusal> {
     let changed = Changed {
-        touched: BTreeSet::new(),
         items: chosen.clone(),
         lost: Vec::new(),
         visited: curios_core::Visited::of(chosen.clone()),

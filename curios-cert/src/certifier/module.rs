@@ -85,7 +85,7 @@ pub fn check_definition(
     body: &Term,
     universes: &UniverseContext,
 ) -> Result<Stated, Error> {
-    let stated = stating(certifier, kind, type_, body, true, universes)?;
+    let stated = stating(certifier, kind, type_, body, universes)?;
     define_as_stated(
         certifier,
         name,
@@ -99,41 +99,12 @@ pub fn check_definition(
     Ok(stated)
 }
 
-/// [`check_definition`]'s statements of a definition whose verdict a record vouches for, the walk judging nothing of it: the same questions, its body not checked, and the name defined by them. The positions typing its type recorded are dropped, the record vouching for them, and one the budget left unclassified refuses the statement, as it refuses a judgment.
-pub fn state_definition(
-    certifier: &mut Certifier,
-    name: &Global,
-    kind: &DefinitionKind,
-    type_: &Term,
-    body: &Term,
-    universes: &UniverseContext,
-) -> Result<Stated, Error> {
-    let stated = stating(certifier, kind, type_, body, false, universes);
-    let recorded = certifier.take_checked();
-    let stated = stated?;
-    if let Some(error) = recorded.failure {
-        return Err(error);
-    }
-    define_as_stated(
-        certifier,
-        name,
-        type_,
-        body,
-        stated.proof,
-        stated.value_sort.as_ref(),
-        universes,
-    )?;
-
-    Ok(stated)
-}
-
-/// What a definition of `kind` at `type_` and of `body` is stated, at every assignment of its sorts, its body checked against its type there where `checking`.
+/// What a definition of `kind` at `type_` and of `body` is stated, at every assignment of its sorts, its body checked against its type there.
 fn stating(
     certifier: &mut Certifier,
     kind: &DefinitionKind,
     type_: &Term,
     body: &Term,
-    checking: bool,
     universes: &UniverseContext,
 ) -> Result<Stated, Error> {
     let mut proof = matches!(kind, DefinitionKind::Authored);
@@ -142,9 +113,7 @@ fn stating(
     at_every_sort(certifier, universes, |certifier, sorts| {
         let (type_, body) = (at_sorts(type_, sorts), at_sorts(body, sorts));
         proof &= infer_type(certifier, &type_)?.is_prop();
-        if checking {
-            check(certifier, &body, &type_)?;
-        }
+        check(certifier, &body, &type_)?;
         if sorted {
             reached.push(Sort::of(certifier, &body).probed()?.map(Sort::term));
         }
@@ -403,36 +372,6 @@ pub fn check_rec_group(
     }
 
     Ok(CheckedGroup { proofs, unfounded })
-}
-
-/// [`check_rec_group`]'s statements of a group whose verdict a record vouches for, the walk judging nothing of it: which members are proofs, at every assignment of its sorts, and each export defined by them, with no value where the record calls the group `unfounded`.
-pub fn state_rec_group(
-    certifier: &mut Certifier,
-    members: &[(Global, &DefinitionKind)],
-    group: &RecGroup,
-    universes: &UniverseContext,
-    unfounded: bool,
-) -> Result<Vec<bool>, Error> {
-    let recursion = recursion_of(members, group);
-    let stated = recursion.at(universes.identity_instance());
-    let mut proofs = members
-        .iter()
-        .map(|(_, kind)| matches!(kind, DefinitionKind::Authored))
-        .collect::<Vec<_>>();
-    at_every_sort(certifier, universes, |certifier, sorts| {
-        holding_a_recursion(certifier, |certifier| {
-            if !unfounded {
-                certifier.open_recursion(&recursion, universes);
-            }
-
-            state_proofs(certifier, &stated, sorts, &mut proofs)
-        })
-    })?;
-    for (index, proof) in proofs.iter().enumerate() {
-        define_member(certifier, &recursion, index, *proof || unfounded, universes)?;
-    }
-
-    Ok(proofs)
 }
 
 /// What a well-formed `induct` registry entry asserts — the whole statement, under the declaration's own universe hypotheses.
