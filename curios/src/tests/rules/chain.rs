@@ -21,7 +21,7 @@ fn a_difference_does_not_convert_with_its_operands_swapped() {
     ])
     .by_elaborator_in(
         "/swapped",
-        |error| matches!(error, Error::TypeMismatch { expected, .. } if pinned(expected) == "/std/Eq/Eq(Nat)(a - b, b - a)"),
+        |error| matches!(error, Error::TypeMismatch { expected, .. } if pinned(expected) == "/sys/Eq(Nat)(a - b, b - a)"),
     );
 }
 
@@ -43,7 +43,7 @@ fn a_proposition_apart_by_a_law_of_bools_is_refused_as_its_author_wrote_it() {
     ])
     .by_elaborator_in(
         "/commuted",
-        |error| matches!(error, Error::TypeMismatch { expected, .. } if pinned(expected) == "/std/Eq/Eq(Bool)(a && b, b && a)"),
+        |error| matches!(error, Error::TypeMismatch { expected, .. } if pinned(expected) == "/sys/Eq(Bool)(a && b, b && a)"),
     );
 }
 
@@ -65,6 +65,6 @@ fn a_conjunction_does_not_convert_with_the_disjunction_of_its_operands() {
     ])
     .by_elaborator_in(
         "/confused",
-        |error| matches!(error, Error::TypeMismatch { expected, .. } if pinned(expected) == "/std/Eq/Eq(Bool)(a && b, a || b)"),
+        |error| matches!(error, Error::TypeMismatch { expected, .. } if pinned(expected) == "/sys/Eq(Bool)(a && b, a || b)"),
     );
 }

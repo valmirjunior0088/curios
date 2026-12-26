@@ -96,8 +96,8 @@ let /lemma: (
             | true =>
                 let _first:
                     #{node = InductType, universes = {levels = [0], qualities = [Type]}}
-                    /std/Eq/Eq(#BoolType)(/same(k(5)), k(5)) =
-                    (#{universes = {levels = [0], qualities = [Type]}} /std/Eq/Eq/refl)(
+                    /sys/Eq(#BoolType)(/same(k(5)), k(5)) =
+                    (#{universes = {levels = [0], qualities = [Type]}} /sys/Eq/refl)(
                         @#BoolType,
                         @/same(k(5)));
                 #{goal = #{node = InductType, universes = {levels = [u]}} /Got(R)}
@@ -117,10 +117,10 @@ let /lemma: (
                                     #{
                                         node = InductType,
                                         universes = {levels = [0], qualities = [Type]}}
-                                    /std/Eq/Eq(#BoolType)(/same(m(5)), m(5)) =
+                                    /sys/Eq(#BoolType)(/same(m(5)), m(5)) =
                                     (
                                         #{universes = {levels = [0], qualities = [Type]}}
-                                        /std/Eq/Eq/refl)(@#BoolType, @/same(m(5)));
+                                        /sys/Eq/refl)(@#BoolType, @/same(m(5)));
                                 1
                             end;
                         let after: /sys/Bool/Holds(m(0)) = /sys/Bool/True/qed();

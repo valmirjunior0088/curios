@@ -673,7 +673,7 @@ fn every_let_of_the_library_reads_back_as_a_report_prints_it(part: usize) {
                         let (stated, by) = match total {
                             true => (
                                 parsed(&format!("/std/Eq/Eq()({label}, {printed})"), name),
-                                parsed("/std/Eq/Eq/refl()", name),
+                                parsed("/std/Eq/refl()", name),
                             ),
                             false => (type_.clone(), parsed(label, name)),
                         };

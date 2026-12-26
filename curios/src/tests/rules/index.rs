@@ -676,7 +676,7 @@ fn an_arm_learns_an_outer_variable_inside_an_index() {
     ])
     .by_elaborator_in(
         "/one_below",
-        |error| matches!(error, Error::TypeMismatch { expected, parted: Some(parted), .. } if pinned(expected) == "/std/Eq/Eq(Nat)(n, 1)" && parted.pair.each_ref().map(pinned) == ["0", "1"]),
+        |error| matches!(error, Error::TypeMismatch { expected, parted: Some(parted), .. } if pinned(expected) == "/sys/Eq(Nat)(n, 1)" && parted.pair.each_ref().map(pinned) == ["0", "1"]),
     );
 }
 
@@ -703,7 +703,7 @@ fn a_dead_arm_retypes_no_local() {
     ])
     .by_elaborator_in(
         "/f",
-        |error| matches!(error, Error::TypeMismatch { expected, .. } if pinned(expected) == "/std/Eq/Eq(Nat)(0, 7)"),
+        |error| matches!(error, Error::TypeMismatch { expected, .. } if pinned(expected) == "/sys/Eq(Nat)(0, 7)"),
     );
 }
 
@@ -749,7 +749,7 @@ fn an_operand_two_float_operations_share_forces_no_equation_of_the_others() {
     ])
     .by_elaborator_in(
         "/cancel",
-        |error| matches!(error, Error::TypeMismatch { expected, .. } if pinned(expected) == "/std/Eq/Eq(Flt)(a, c)"),
+        |error| matches!(error, Error::TypeMismatch { expected, .. } if pinned(expected) == "/sys/Eq(Flt)(a, c)"),
     );
     control(
         r#"
@@ -770,6 +770,6 @@ fn an_operand_two_float_operations_share_forces_no_equation_of_the_others() {
     ])
     .by_elaborator_in(
         "/cancel",
-        |error| matches!(error, Error::TypeMismatch { expected, .. } if pinned(expected) == "/std/Eq/Eq(Flt)(b, d)"),
+        |error| matches!(error, Error::TypeMismatch { expected, .. } if pinned(expected) == "/sys/Eq(Flt)(b, d)"),
     );
 }

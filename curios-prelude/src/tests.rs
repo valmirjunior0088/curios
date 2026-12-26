@@ -143,6 +143,7 @@ const SYS_READERS: &[(&str, &[&str])] = &[
     ("Flt", &["Flt"]),
     ("List", &["List"]),
     ("Option", &["Option"]),
+    ("Eq", &["Eq"]),
     ("Box", &["Box"]),
     ("Io", &["Io", "internal"]),
     ("Handle", &["internal"]),

@@ -204,7 +204,7 @@ fn a_float_equality_arm_learns_no_equation_of_its_operands() {
     ])
     .by_elaborator_in(
         "/eq_of_eql",
-        |error| matches!(error, Error::TypeMismatch { expected, .. } if pinned(expected) == "/std/Eq/Eq(Flt)(a, b)"),
+        |error| matches!(error, Error::TypeMismatch { expected, .. } if pinned(expected) == "/sys/Eq(Flt)(a, b)"),
     );
 }
 

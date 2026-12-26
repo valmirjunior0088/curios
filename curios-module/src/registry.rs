@@ -73,8 +73,8 @@ pub const SYNTAX: SyntaxRegistry = SyntaxRegistry {
         known_of_holds: name(&[SYS, "Bool", "known_of_holds"]),
     },
     equality: EqualitySyntax {
-        family: name(&[STD, "Eq", "Eq"]),
-        refl: name(&[STD, "Eq", "Eq", "refl"]),
+        family: name(&[SYS, "Eq"]),
+        refl: name(&[SYS, "Eq", "refl"]),
         sym: name(&[STD, "Eq", "sym"]),
     },
     conjunction: ConjunctionSyntax {

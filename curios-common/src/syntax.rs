@@ -420,7 +420,7 @@ impl ProofSyntax {
     }
 }
 
-/// Propositional equality, `/std/Eq`: the family, its one constructor, and an equation turned round.
+/// Propositional equality: `/sys/Eq`, the family, its one constructor, and `/std/Eq`'s equation turned round.
 ///
 /// A group of its own because more than one feature writes these names: the procedure that proves a bound reads an equation and turns one round, and a derived witness's laws conclude one and close on its constructor. Each reads this group, so the names are filled once.
 #[derive(Debug, Clone, Copy)]

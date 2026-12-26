@@ -1,15 +1,10 @@
---- Propositional equality: `x` and `y` are one value.
-pub induct Eq(@A: Sort): (A, A) -> pub Prop
---- A value equals itself, which is the only way an equality is made.
-| refl(@z: A): (z, z)
-end
-
-pub use Eq/*
+pub use /sys/{let Eq}
+pub use /sys/Eq/{refl}
 
 --- Symmetry.
 pub let sym(@A: Sort, @x: A, @y: A, p: Eq()(x, y)) -> Eq()(y, x) =>
     let refl() = p;
-    Eq/refl();
+    refl();
 
 --- Transitivity.
 pub let trans(@A: Sort, @x: A, @y: A, @z: A, p: Eq()(x, y), q: Eq()(y, z)) -> Eq()(x, z) =>
@@ -19,7 +14,7 @@ pub let trans(@A: Sort, @x: A, @y: A, @z: A, p: Eq()(x, y), q: Eq()(y, z)) -> Eq
 --- Equal arguments give equal results under any `f`.
 pub let cong(@A: Sort, @B: Sort, @x: A, @y: A, f: (A) -> B, p: Eq()(x, y)) -> Eq()(f(x), f(y)) =>
     let refl() = p;
-    Eq/refl();
+    refl();
 
 --- Equal arguments in both places give equal results under any `f` of two.
 pub let cong2(
@@ -36,7 +31,7 @@ pub let cong2(
 ) -> Eq()(f(x, u), f(y, v)) =>
     let refl() = p;
     let refl() = q;
-    Eq/refl();
+    refl();
 
 --- A `P(x)` carried to `P(y)` along an equality: a proof where `P` is a family of propositions, and a value where it is one of types.
 pub let subst(@A: Sort, @x: A, @y: A, P: (A) -> Sort, p: Eq()(x, y), v: P(x)) -> P(y) =>

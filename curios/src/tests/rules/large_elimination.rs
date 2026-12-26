@@ -398,23 +398,20 @@ fn a_cast_fires_or_stands_alike_in_every_spelling() {
     for (at, statement) in [
         (
             "/u_subst",
-            "/std/Eq/Eq(Nat)(/std/Eq/subst(@?, @?, @?, (_) => Nat, p, v), v)",
+            "/sys/Eq(Nat)(/std/Eq/subst(@?, @?, @?, (_) => Nat, p, v), v)",
         ),
-        (
-            "/u_match",
-            "/std/Eq/Eq(Nat)(match p | refl(@z) => v end, v)",
-        ),
+        ("/u_match", "/sys/Eq(Nat)(match p | refl(@z) => v end, v)"),
         (
             "/u_lemma",
-            "/std/Eq/Eq(Nat)(/cast((_) => Nat, @?, @?, p, v), v)",
+            "/sys/Eq(Nat)(/cast((_) => Nat, @?, @?, p, v), v)",
         ),
         (
             "/u_sym",
-            "/std/Eq/Eq(Nat)(/std/Eq/subst(@?, @?, @?, (_) => Nat, /std/Eq/sym(@?, @?, @?, /std/Eq/sym(@?, @?, @?, p)), v), v)",
+            "/sys/Eq(Nat)(/std/Eq/subst(@?, @?, @?, (_) => Nat, /std/Eq/sym(@?, @?, @?, /std/Eq/sym(@?, @?, @?, p)), v), v)",
         ),
         (
             "/u_trans",
-            "/std/Eq/Eq(Nat)(/cast((_) => Nat, @?, @?, /std/Eq/trans(@?, @?, @?, @?, p, /std/Eq/Eq/refl(@Nat, @b)), v), v)",
+            "/sys/Eq(Nat)(/cast((_) => Nat, @?, @?, /std/Eq/trans(@?, @?, @?, @?, p, /sys/Eq/refl(@Nat, @b)), v), v)",
         ),
     ] {
         refusals.by_elaborator_in(at, |error| {

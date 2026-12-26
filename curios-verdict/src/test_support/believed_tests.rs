@@ -145,10 +145,10 @@ fn a_proof_unfolding_a_definition_an_edit_moved_is_judged_again() {
             r"let /lib/c : #NatType = ${value};
 let /lib/p :
     #{node = InductType, universes = {levels = [0], qualities = [Type]}}
-    /std/Eq/Eq(#NatType)(/lib/c, 0) =
+    /sys/Eq(#NatType)(/lib/c, 0) =
     (
         #{universes = {levels = [0], qualities = [Type]}}
-        /std/Eq/Eq/refl)(@#NatType, @0);
+        /sys/Eq/refl)(@#NatType, @0);
 ",
             value,
         )
@@ -192,10 +192,10 @@ fn a_proof_unfolding_through_a_unit_that_did_not_move_into_one_that_did_is_judge
             r"
 let /app/p :
     #{node = InductType, universes = {levels = [0], qualities = [Type]}}
-    /std/Eq/Eq(#NatType)(/mid/m, 0) =
+    /sys/Eq(#NatType)(/mid/m, 0) =
     (
         #{universes = {levels = [0], qualities = [Type]}}
-        /std/Eq/Eq/refl)(@#NatType, @0);
+        /sys/Eq/refl)(@#NatType, @0);
 ",
         )
         .expect("the proof's unit builds");
@@ -967,7 +967,7 @@ fn no_fix_of_loop(unit: &str, at: &str) -> String {
         r"
 /base/no_fix(
     /${unit}/loop(${at}),
-    (#{universes = {levels = [0], qualities = [Type]}} /std/Eq/Eq/refl)(
+    (#{universes = {levels = [0], qualities = [Type]}} /sys/Eq/refl)(
         @#{node = InductType} /base/N(),
         @/${unit}/loop(${at})))
 ",
