@@ -1,6 +1,5 @@
 use /std/{Nat, Bool, Str, List, Result, Try, Io, Spell, Show}
 use /std/ops/{Eql, Monad}
-use /std/time/{Duration, Instant}
 
 --- What a check that failed found, as the runner presents it: the steps that reached it, the outermost first, what it states, and the values it compared, each behind its label and spelled as Curios writes it.
 pub struct Failure: Type {
@@ -14,7 +13,7 @@ satisfy Spell(Failure) {
     ..
 }
 
--- Its private representation keeps interpretation inside this module: a runner is handed what a test found by `run`, and the resource combinators release before a failure goes on.
+-- Its private representation keeps interpretation inside this module: a runner is handed what a test found by `run`, and a scope releases before a failure goes on.
 --- A computation that succeeds with an `A` or ends the current test with what it found: the checks that failed, one at least.
 pub induct Test(A: Type): Type
 | success(A)
@@ -195,17 +194,6 @@ pub let scope(@A: Type, body: (s: Io/Scope) -> Within(s, A)) -> Test(A) =>
         Monad/lift(finish(test));
     let result = Io/scope(settled)!;
     from_result(result);
-
---- Fail if the deadline wins, after cancelling the suspended body and running its releases, and where a body that never waits holds past it. A body that fails says what it found, however late.
-pub let timeout(@A: Type, d: Duration, body: () -> Test(A)) -> Test(A) =>
-    let deadline = Instant/add(Instant/now()!, d);
-    let result = Io/timeout(d, finish(body()))!;
-    let ended = Instant/now()!;
-    match result
-    | some(failure(failures)) => Test/failure(failures)
-    | some(success(a)), Instant/to_nanos(ended) < Instant/to_nanos(deadline) => pure(a)
-    | _ => failing("timed out", [("after", Spell/spell(d))])
-    end;
 
 --- Run `test` to its end and answer each check that failed, in the order it met them, and none where it held: what a runner reports of a test, since nothing else takes one apart.
 pub let run(@A: Type, test: Test(A)) -> Io(List(Failure)) =>

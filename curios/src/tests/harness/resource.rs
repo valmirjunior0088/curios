@@ -105,64 +105,30 @@ fn a_scope_cancels_a_started_child_before_propagating_the_tests_failure() {
     );
 }
 
+// A test bounds what it waits for as any program does, by a timeout on the action: the action's scope is released, and the test then says what it found.
 #[test]
-fn a_timeout_cancels_and_releases_before_reporting_its_failure() {
+fn a_test_reads_an_action_that_took_too_long_once_its_scope_is_released() {
     assert_eq!(
         run_tests_under(
             r#"
-        use /std/{Io, Test, print}
+        use /std/{Io, Option, Test, print}
         use /std/time/{Duration}
         use /std/ops/{Monad}
         let release(ended: Io/Scope/Ended) -> Io({}) =>
             print(match ended | finished() => "finished|" | cancelled() => "cancelled|" end);
-        let waiting() -> Test({}) =>
-            let _ = Io/sleep(Duration/of_secs(50))!;
-            let _ = print("unreached|")!;
-            Test/assert("it holds", true);
-        let protected() -> Test({}) => Test/scope((s) => let _ = Io/Scope/defer(s, (how) => Monad/lift(release(how)))!; Monad/lift(waiting()));
-        test expired => Test/timeout(Duration/of_secs(2), protected);
+        let waiting() -> Io({}) =>
+            Io/scope((s) =>
+                let _ = Io/Scope/defer(s, (how) => Monad/lift(release(how)))!;
+                let _ = Io/sleep(Duration/of_secs(50))!;
+                Monad/lift(print("unreached|")));
+        test answered =>
+            let answer = Io/timeout(Duration/of_secs(2), waiting())!;
+            Test/assert("it answers in time", Option/is_some(answer));
         ()
         "#,
             ticking
         ),
-        b"cancelled|/expired: failed\n  timed out\n    after: `Duration/of_nanos(+2000000000)`\n"
-    );
-}
-
-// Nothing cancels a body that never waits, so the test reads the clock once it has ended: one that holds past its deadline timed out, and one that fails says what it found.
-#[test]
-fn a_timeout_fails_a_body_that_holds_past_its_deadline_without_waiting() {
-    assert_eq!(
-        run_tests_under(
-            r#"
-        use /std/{Test}
-        use /std/time/{Duration}
-        test slow => Test/timeout(Duration/of_millis(500), () => Test/assert("it holds", true));
-        test wrong => Test/timeout(Duration/of_millis(500), () => Test/assert("it does not", false));
-        ()
-        "#,
-            ticking
-        ),
-        b"/slow: failed\n  timed out\n    after: `Duration/of_nanos(+500000000)`\n/wrong: failed\n  it does not\n"
-    );
-}
-
-#[test]
-fn a_timeout_keeps_the_successful_payload_when_the_body_wins() {
-    assert_eq!(
-        run_tests_under(
-            r#"
-        use /std/{Nat, Io, Test}
-        use /std/time/{Duration}
-        let check() -> Test({}) =>
-            let value = Test/timeout(Duration/of_secs(5), () => Test/pure(42))!;
-            Test/equal(value, 42);
-        test checked => check();
-        ()
-        "#,
-            ticking
-        ),
-        b"/checked: passed\n"
+        b"cancelled|/answered: failed\n  it answers in time\n"
     );
 }
 
