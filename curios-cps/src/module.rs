@@ -362,7 +362,7 @@ impl Module {
     }
 
     /// The call `id` holds, where it is a live call of a known function.
-    pub fn known_call(&self, id: NodeId) -> Option<KnownCall> {
+    pub(crate) fn known_call(&self, id: NodeId) -> Option<KnownCall> {
         match self.node(id)? {
             Node::ApplyFun {
                 callee: Callee::Known(callee),
@@ -379,7 +379,7 @@ impl Module {
     }
 
     /// The introduction `id` holds, where it is a live `LetFun`.
-    pub fn function_introduction(&self, id: NodeId) -> Option<FunctionIntroduction> {
+    pub(crate) fn function_introduction(&self, id: NodeId) -> Option<FunctionIntroduction> {
         match self.node(id)? {
             Node::LetFun { functions, body } => Some(FunctionIntroduction {
                 id,
@@ -391,7 +391,7 @@ impl Module {
     }
 
     /// The introduction `id` holds, where it is a live `LetCont`.
-    pub fn continuation_introduction(&self, id: NodeId) -> Option<ContinuationIntroduction> {
+    pub(crate) fn continuation_introduction(&self, id: NodeId) -> Option<ContinuationIntroduction> {
         match self.node(id)? {
             Node::LetCont {
                 continuations,
@@ -406,7 +406,7 @@ impl Module {
     }
 
     /// The transfer `id` holds, where it is a live jump or switch.
-    pub fn transfer(&self, id: NodeId) -> Option<Transfer> {
+    pub(crate) fn transfer(&self, id: NodeId) -> Option<Transfer> {
         match self.node(id)? {
             Node::ApplyCont(edge) => Some(Transfer::Jump {
                 id,
@@ -427,7 +427,7 @@ impl Module {
     }
 
     /// The binding `id` holds, where it is a live `LetIntrinsic`.
-    pub fn intrinsic_binding(&self, id: NodeId) -> Option<IntrinsicBinding> {
+    pub(crate) fn intrinsic_binding(&self, id: NodeId) -> Option<IntrinsicBinding> {
         match self.node(id)? {
             Node::LetIntrinsic {
                 result,
@@ -613,7 +613,7 @@ impl Module {
     /// A function's returns are its edges to its own return sentinel, so the arity those edges carry *is* its result count — nothing declares it, and adding a field to say so would mean restating it at every construction site rather than reading it off the one place that already knows. A function with no such edge returns through some tail position instead: a foreign call, a cell operation, or a `ListMap` hands back what that operation produces, a closure call hands back the one value its shared type carries, and a tail call to a known function hands back whatever *that* function does — which is why the last of those is resolved by propagation rather than locally. A function with none of those neither returns nor is called for a result, and takes the one value every function returns unless a protocol widened it.
     ///
     /// Where a function has both a return edge and a constrained tail position, the edge is taken and the disagreement is left to [`Module::verify`], whose business it is to report rather than to paper over.
-    pub fn return_arities(&self) -> ReturnArities {
+    pub(crate) fn return_arities(&self) -> ReturnArities {
         let mut settled = BTreeMap::<FunctionId, usize>::new();
         let mut inherits = BTreeMap::<FunctionId, BTreeSet<FunctionId>>::new();
 

@@ -520,7 +520,7 @@ pub enum IntrinsicEffect {
 impl Intrinsic {
     /// How many operands this operation takes, which the arena verifier checks every emitted call against.
     ///
-    /// **Exhaustive on purpose**, for [`Intrinsic::effect`]'s reason one accessor over. A wildcard defaulting to `2` would let a row taking any other count inherit it silently — the verifier would catch it, but at the far end of a lowering rather than at the definition, reporting a shape mismatch against a node whose author was never asked the question. A binary majority is what makes the default tempting and is exactly why it is wrong: the common case is the one nobody checks.
+    /// **Exhaustive on purpose**, for `Intrinsic::effect`'s reason one accessor over. A wildcard defaulting to `2` would let a row taking any other count inherit it silently — the verifier would catch it, but at the far end of a lowering rather than at the definition, reporting a shape mismatch against a node whose author was never asked the question. A binary majority is what makes the default tempting and is exactly why it is wrong: the common case is the one nobody checks.
     pub fn arity(self) -> usize {
         match self {
             Self::NatEqz
@@ -616,7 +616,7 @@ impl Intrinsic {
     /// The `MayTrap` set is what is partial in the language — a division, a narrowing of an `Flt` to `Nat` or `Int`, an index and a projection — which `curios-anf`'s `Semantics` says too, but of the divisions, which it states total, their proof having refused a zero divisor before them. `Nat` and `Int` arithmetic is not in it: both are unbounded at run time, so a sum or a product that outgrows the i31 becomes a boxed magnitude rather than a failure, and allocating one is invisible, as an `Flt` box is.
     ///
     /// Exhaustive on purpose: a wildcard defaulting to `Total` would silently let every guarded operation it missed move past a call, and the window guard go where nothing reads it — the same hazard the representation table is exhaustive to avoid, one accessor over.
-    pub fn effect(self) -> IntrinsicEffect {
+    pub(crate) fn effect(self) -> IntrinsicEffect {
         match self {
             // Partial in the language: a zero divisor, a non-finite conversion, an index or a projection out of bounds, a decode of the wrong length.
             Self::NatDiv

@@ -20,22 +20,24 @@ mod demand;
 use demand::*;
 
 mod intrinsic;
-pub use intrinsic::{Intrinsic, IntrinsicEffect, Repr};
+#[cfg(test)]
+use intrinsic::IntrinsicEffect;
+pub use intrinsic::{Intrinsic, Repr};
 
 mod kind;
 use kind::*;
 
 mod module;
-pub use module::{FieldGroup, Module, ReturnArities, Row, Slot};
+use module::*;
+pub use module::{FieldGroup, Module, Row, Slot};
 
 mod node;
 use node::*;
 pub use node::{
-    Atom, BinderShape, BoxOp, Callee, CellOp, Continuation, ContinuationId,
-    ContinuationIntroduction, Droppable, ENVELOPE_BITS, Edge, FrameOp, Function, FunctionId,
-    FunctionIntroduction, IntrinsicBinding, IntrinsicCall, KnownCall, Literal, MemberId, Node,
-    NodeId, Panic, Register, RowId, Switch, Transfer, ValueDef, ValueExpr, ValueId, atoms,
-    int_is_small, nat_is_small, operands,
+    Atom, BinderShape, BoxOp, Callee, CellOp, Continuation, ContinuationId, Droppable,
+    ENVELOPE_BITS, Edge, FrameOp, Function, FunctionId, IntrinsicCall, Literal, MemberId, Node,
+    NodeId, Panic, Register, RowId, ValueDef, ValueExpr, ValueId, atoms, int_is_small,
+    nat_is_small, operands,
 };
 
 mod optimize;
@@ -65,7 +67,7 @@ mod survey;
 pub use survey::{Held, RefusedWrite, Twin, held, rebuilds, refused_writes};
 
 mod value_flow;
-pub use value_flow::{Ids, MayBe, ValueFlow};
+use value_flow::*;
 
 mod verify;
 pub use verify::VerifyError;
