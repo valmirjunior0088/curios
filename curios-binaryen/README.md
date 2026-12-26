@@ -12,6 +12,16 @@ WebAssembly-level optimization for the Curios native product via a statically li
 
 **Rejected.** The library built by the build script, through the `cmake` crate: the machine's CMake, a lock and a cache of the script's own against Cargo's many `OUT_DIR`s, and the source kept beside the crate and fetched before every run, one that builds nothing among them. The library Binaryen publishes: on 2026-12-26 it linked on x86_64 Linux and optimized fifteen programs to the same bytes, but for macOS there is a shared library alone, and Linux's is built against musl, whose mutex is 40 bytes on ARM where glibc's is 48 and is cleared whole as it is made. One built once by our own release and fetched by everybody, as Rust's repository fetches LLVM: a file to publish for each platform at each upgrade, which stays open. A number bumped by hand where a flag changes, correct and forgettable. CMake's build tree kept, which a link does not read and CMake refuses in a checkout copied elsewhere.
 
+### One pass of its levels is left out
+
+**Decision.** The module is optimized at optimize level 2 and shrink level 1 by every pass Binaryen runs there but `constraint-analysis`, left out by its name, in its own run and in each run inside another pass. A Binaryen that renames it would run it again in silence, so `a_test_an_earlier_one_decides_is_left_in` in `curios`'s codegen tests shows that it did not run. An upgrade of Binaryen weighs it again.
+
+**Rationale.** The pass follows what each condition says of a local from block to block, and drops a later test it answers: past `x == 10`, `x > 3` holds. At every block it copies all it knows of every local some condition names (`BasicBlockConstraintMap`, version 133), so a function costs its blocks times those locals, near the square of its size, and ours grow long, since a function with one call is moved into it. What it can answer is a comparison of numbers and a test for null, where most of what our code tests is a reference's type, which it does not read, and a case a match knows already is taken before the module is written. So a compile pays for it at every function, and the programs of the corpus run as fast without it, or nearly.
+
+It came with version 133, whose shrink level 1 runs it; nothing here had asked for it. It comes back where a release no longer copies what it knows at each block, or where a program is found that loses by it.
+
+**Rejected.** Shrink level 0, which leaves out `ssa-nomerge`, `local-cse` and `code-folding` with it and weighs size less in what is left: four changes made for one. A fork or a patch of Binaryen, whose upkeep is worth no pass. Leaving it in for programs of small functions and out for the rest: two optimizers for one language, told apart by a number.
+
 ### The last stage, over bytes
 
 **Decision.** Binaryen runs last, over the serialized module `curios_wasm::to_bytes` writes, and this crate knows nothing about any Curios IR. Semantic optimization belongs to `curios-anf`'s and `curios-cps`'s optimizers. What Binaryen makes of the module is good to have and no more: nothing the compiler guarantees rests on it, and a measurement of the pipeline is taken over the module it is handed. It stays a target of measurements of its own, since the module the compiler emits is written to be friendly to it.

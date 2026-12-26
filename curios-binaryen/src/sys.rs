@@ -56,6 +56,12 @@ unsafe extern "C" {
     /// Applies to all modules, globally.
     pub(crate) fn BinaryenSetShrinkLevel(level: c_int);
 
+    /// Applies to all modules, globally, and to a pass run inside another as to one run by itself. A name no pass is registered under is taken in silence and leaves nothing out.
+    pub(crate) fn BinaryenAddPassToSkip(pass: *const c_char);
+
+    /// Applies to all modules, globally.
+    pub(crate) fn BinaryenClearPassesToSkip();
+
     /// Applies to all modules, globally.
     pub(crate) fn BinaryenSetClosedWorld(on: bool);
 

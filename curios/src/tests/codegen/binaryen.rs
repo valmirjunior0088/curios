@@ -74,6 +74,39 @@ fn optimizes_to_a_smaller_valid_module() {
     );
 }
 
+/// The pass `optimize` leaves out drops a test an earlier one decides: past `x == 10` it answers `x > 3`. The test is still in the module, so the pass did not run, under this name or another.
+#[test]
+fn a_test_an_earlier_one_decides_is_left_in() {
+    let source = r#"
+        (module $decided
+            (type $f (func (param i32) (result i32)))
+            (func $a (type $f)
+                (param $x i32) (result i32)
+                local.get $x
+                i32.const 10
+                i32.eq
+                if $ten (result i32)
+                    local.get $x
+                    i32.const 3
+                    i32.gt_s
+                else
+                    i32.const 7
+                end)
+            (export "a" (func $a)))
+"#;
+    let module = source.parse::<Module>().expect("expected a module");
+    let optimized = optimize(
+        to_bytes(&module, Names::Omitted).expect("the module keeps to its engines' limits"),
+        NameSection::Dropped,
+    );
+
+    // `i32.const 3`, then `i32.gt_s`.
+    assert!(
+        optimized.windows(3).any(|window| window == [0x41, 3, 0x4a]),
+        "a pass answered the second test off the first"
+    );
+}
+
 /// The feature mask is what keeps the emitter and the optimizer agreeing on the envelope, and `optimize` aborts the process on a module it cannot read rather than returning an error — so a mask missing a feature `curios-wasm` can emit fails hard here rather than surprising a caller later. Each module reaches one construct the mask had to grow for, or one the grown mask must still accept beside it.
 #[test]
 fn passes_the_full_memory_and_table_surface_through() {

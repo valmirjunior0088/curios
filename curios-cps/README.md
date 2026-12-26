@@ -98,7 +98,7 @@ Curios/CPS and its optimizer: `curios_explicate::explicate_module` constructs th
 
 **Rationale.** `match n | 0 => … | m + 1 => …` and `match b | 0x[] => … | 0x[h, ..t] => …` each take one from a number their own arm shows above zero, at every turn of a loop that counts or walks. That the difference is exact is a fact of where it stands, so it is read off the graph once nothing moves any more, and stands beside the operation as the arity of a closure does.
 
-**Rejected.** A second operation, a subtraction that may not reach below zero: every reader of the vocabulary would hold a case for it, and a pass that moved one out of its arm would have it answer a wrong number. Leaving the clamp to Binaryen, one pass of which takes it off a sequence's length and none off a `Nat`, and which the browser build does not have.
+**Rejected.** A second operation, a subtraction that may not reach below zero: every reader of the vocabulary would hold a case for it, and a pass that moved one out of its arm would have it answer a wrong number. Leaving the clamp to Binaryen, one pass of which took it off a sequence's length and none off a `Nat`, a pass left out since ([One pass of its levels is left out](../curios-binaryen/README.md#one-pass-of-its-levels-is-left-out)), and which the browser build does not have.
 
 ### A droppable computation runs where it is read
 

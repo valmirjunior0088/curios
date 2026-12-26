@@ -7,11 +7,14 @@ use sys::*;
 
 use {
     curios_tracing::profile,
-    std::{ptr, slice, sync::Mutex},
+    std::{ffi::CStr, ptr, slice, sync::Mutex},
 };
 
 /// The span [`optimize`] opens.
 pub const BINARYEN_OPTIMIZE: &str = "binaryen_optimize";
+
+/// The pass left out of those Binaryen runs at the levels [`optimize`] sets, by the name it is registered under: what it costs and what it finds are `README.md`'s to weigh.
+const LEFT_OUT: &CStr = c"constraint-analysis";
 
 /// What [`optimize`] writes of a module's names: Binaryen keeps or drops them all by one flag.
 pub enum NameSection {
@@ -21,7 +24,7 @@ pub enum NameSection {
     Dropped,
 }
 
-/// Run Binaryen's whole-module optimizer over serialized module bytes (optimize level 2, shrink level 1, closed world) and return the re-encoded binary. The feature set is pinned to the part of what Wasmtime's engine enables that `curios-wasm` models, so the optimizer can never introduce a proposal the runtime rejects. Safe to call concurrently — Binaryen's settings are process-global and its optimizer is not thread-safe, so calls serialize behind an internal lock — but `bytes` must be a well-formed module: Binaryen aborts the process on malformed input instead of returning an error, which is acceptable only because the input always comes from `curios_wasm::to_bytes`.
+/// Run Binaryen's whole-module optimizer over serialized module bytes (optimize level 2, shrink level 1, closed world, `constraint-analysis` left out) and return the re-encoded binary. The feature set is pinned to the part of what Wasmtime's engine enables that `curios-wasm` models, so the optimizer can never introduce a proposal the runtime rejects. Safe to call concurrently — Binaryen's settings are process-global and its optimizer is not thread-safe, so calls serialize behind an internal lock — but `bytes` must be a well-formed module: Binaryen aborts the process on malformed input instead of returning an error, which is acceptable only because the input always comes from `curios_wasm::to_bytes`.
 ///
 /// What becomes of the module's names is `names`, its caller's to say: the caller wrote `bytes`, and decided there which names they carry (`curios_wasm::Names`).
 pub fn optimize(mut bytes: Vec<u8>, names: NameSection) -> Vec<u8> {
@@ -53,6 +56,8 @@ pub fn optimize(mut bytes: Vec<u8>, names: NameSection) -> Vec<u8> {
         BinaryenSetClosedWorld(true);
         BinaryenSetOptimizeLevel(2);
         BinaryenSetShrinkLevel(1);
+        BinaryenClearPassesToSkip();
+        BinaryenAddPassToSkip(LEFT_OUT.as_ptr());
         // Binaryen writes names only under its debug flag.
         BinaryenSetDebugInfo(match names {
             NameSection::Kept => true,
