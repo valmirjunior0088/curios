@@ -1,5 +1,4 @@
 use /std/{Nat, Int, Bool, List, Option, Path, Str, Try, Io, Show}
-use /std/ops/{Monad}
 use /std/ops/{Eql}
 use /std/time/{Timestamp}
 use /std/internal/{Status, temporary_path}
@@ -140,13 +139,13 @@ pub let temp_dir(
     s: Io/Scope,
     prefix: Str,
     @plain: Holds(Bool/not(Str/contains(prefix, "/"))),
-) -> Try(Io/Scoped(s), Io/Error, Path) =>
+) -> Try(Io, Io/Error, Path) =>
     let path = temporary_path(prefix)!;
     let status = dir_create(Path/to_bytes(path), true)!;
     let created = Try/run(Status/succeeded(status))!;
     match created
     | success(()) =>
-        let () = Io/Scope/defer(s, (_) => Monad/lift(removed(path)))!;
+        let () = Io/Scope/defer(s, (_) => removed(path))!;
         Try/pure(path)
     | failure(already_exists()) => temp_dir(s, prefix)
     | failure(failed) => Try/raise(failed)

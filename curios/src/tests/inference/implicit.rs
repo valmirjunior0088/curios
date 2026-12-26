@@ -160,8 +160,9 @@ fn an_undetermined_value_implicit_is_reported_as_undetermined_not_undischarged()
 const READS: &str = r#"
     use /std/{Io, Nat, Str, Bool}
     use /std/ops/{Monad}
+    struct Within(s: Io/Scope, A: Type): Type { Io(A) }
     concept Reads(F: (Io/Scope) -> Type): Type {
-        read(@s: Io/Scope, f: F(s), n: Nat) -> Io/Within(s, Nat),
+        read(@s: Io/Scope, f: F(s), n: Nat) -> Within(s, Nat),
     }
     struct Tagged(s: Io/Scope, A: Type): Type { value: A }
     "#;
@@ -175,7 +176,7 @@ fn a_type_applied_to_nothing_is_told_beside_the_constructor_wanted_of_it() {
     // `F` is read off a type applied to a scope, and neither a numeral's type nor a text's is applied to anything.
     for (argument, given) in [("5", "Nat"), ("\"x\"", "Str")] {
         let report = refused_after_reads(&format!(
-            "let probe(s: Io/Scope) -> Io/Within(s, Nat) => Reads/read({argument}, 8);"
+            "let probe(s: Io/Scope) -> Within(s, Nat) => Reads/read({argument}, 8);"
         ));
         assert!(
             report.contains(&format!(
@@ -189,7 +190,7 @@ fn a_type_applied_to_nothing_is_told_beside_the_constructor_wanted_of_it() {
 #[test]
 fn a_type_applied_to_what_the_constructor_does_not_take_says_which() {
     let report = refused_after_reads(
-        "let probe(s: Io/Scope, t: Tagged(s, Nat)) -> Io/Within(s, Nat) => Reads/read(t, 8);",
+        "let probe(s: Io/Scope, t: Tagged(s, Nat)) -> Within(s, Nat) => Reads/read(t, 8);",
     );
     assert!(
         report.contains(

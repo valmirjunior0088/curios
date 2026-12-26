@@ -1,35 +1,34 @@
 use /std/{Bytes, Str, Bool, Result, Try, Io}
 use /std/Io/{Future}
-use /std/ops/{Monad}
 use /std/tcp/{Port, Socket, owned}
 use /std/tcp/resolve/{resolve}
 use /std/internal/{Handle, Status}
 
 --- A bound, listening socket.
-pub struct Listener(s: Io/Scope): Type {
+pub struct Listener: Type {
     Handle,
 }
 
 --- A listener at this address, the address reusable: `ok` beside its handle, or the status of the failure.
 foreign socket_listen(Bytes) -> {status: Nat, handle: Handle};
 
-let listening(s: Io/Scope, addr: Bytes) -> Try(Io, Io/Error, Listener(s)) =>
+let listening(addr: Bytes) -> Try(Io, Io/Error, Listener) =>
     let reply = socket_listen(addr)!;
     let () = Status/succeeded(reply.status)!;
     Try/pure(Listener { reply.handle });
 
 --- A listener bound to `host` at `port` into `s`, which closes it when it ends, the address reusable so a restart does not wait out the previous socket.
-pub let listen(s: Io/Scope, host: Str, port: Port) -> Try(Io/Scoped(s), Io/Error, Listener(s)) =>
+pub let listen(s: Io/Scope, host: Str, port: Port) -> Try(Io, Io/Error, Listener) =>
     let addr = resolve(host, port)!;
-    let l = listening(s, addr)!;
-    let () = Io/Scope/defer(s, (_) => Monad/lift(Io/close(l)))!;
+    let l = listening(addr)!;
+    let () = Io/Scope/defer(s, (_) => Io/close(l))!;
     Try/pure(l);
 
 --- The next connection on this listener: `ok` beside its handle, or the status of the failure.
 foreign socket_accept(Handle) -> {status: Nat, handle: Handle};
 
 --- The next connection on `l`, waiting until a peer arrives; the handle is the library's, so this stays private and `accept` hands out a `Socket`.
-let accepted(@s: Io/Scope, l: Listener(s)) -> Try(Io, Io/Error, Handle) =>
+let accepted(l: Listener) -> Try(Io, Io/Error, Handle) =>
     let (reply, settled) =
         Handle/retried(
             l.0,
@@ -41,88 +40,67 @@ let accepted(@s: Io/Scope, l: Listener(s)) -> Try(Io, Io/Error, Handle) =>
     Try/pure(reply.handle);
 
 --- The next connection, waiting until a peer arrives, opened into `s` as `Socket/connect` opens one.
-pub let accept(
-    @from: Io/Scope,
-    s: Io/Scope,
-    l: Listener(from),
-    @_: Io/Scope/Outlives(from, s),
-) -> Try(Io/Scoped(s), Io/Error, Socket(s)) =>
+pub let accept(s: Io/Scope, l: Listener) -> Try(Io, Io/Error, Socket) =>
     let h = accepted(l)!;
     let () = owned(s, h)!;
     Try/pure(Socket { h });
 
 --- Close `l` before its scope ends.
-satisfy (@s: Io/Scope) -> Io/Close(Listener(s)) {
+satisfy Io/Close(Listener) {
     close(l) => Io/close(l.0),
 }
 
--- One connection's branch, a child of `s` in a scope of its own: it accepts into that scope, so the connection is owned from the step that accepts it; starts beside itself, in `s`, the branch that accepts the next; and, where `ready` says the connection may be served, hands it to `handler`, its scope releasing it as `Socket/connect`'s does once the handler ends. An accept that fails ends the branch and starts no other, which is how a server stops accepting: its failure fills `stopped`, which no other branch fills, there being none left to accept. `o` is the scope the serving was asked for in, around `s` and so around the connection, and `handler` is told so.
+-- One connection's branch, a child of `s` in a scope of its own: it accepts into that scope, so the connection is owned from the step that accepts it; starts beside itself, in `s`, the branch that accepts the next; and, where `ready` says the connection may be served, hands it to `handler`, its scope releasing it as `Socket/connect`'s does once the handler ends. An accept that fails ends the branch and starts no other, which is how a server stops accepting: its failure fills `stopped`, which no other branch fills, there being none left to accept.
 let serving(
-    @o: Io/Scope,
-    @from: Io/Scope,
     s: Io/Scope,
-    l: Listener(from),
+    l: Listener,
     stopped: Future(Io/Error),
-    ready: (@c: Io/Scope, Socket(c)) -> Io/Within(c, Bool),
-    handler: (@c: Io/Scope, Socket(c), @_: Io/Scope/Outlives(o, c)) -> Io/Within(c, {}),
-    @_: Io/Scope/Outlives(from, s),
-    @_: Io/Scope/Outlives(o, s),
-) -> Io/Within(s, {}) =>
-    Io/Scope/inside(s, (c) =>
+    ready: (Socket) -> Io(Bool),
+    handler: (Socket) -> Io({}),
+) -> Io({}) =>
+    Io/scope((c) =>
         let next = Try/run(accept(c, l))!;
         match next
-        | failure(why) => Monad/lift(Future/fill(stopped, why))
+        | failure(why) => Future/fill(stopped, why)
         | success(socket) =>
             let _ = Io/Scope/spawn(s, serving(s, l, stopped, ready, handler))!;
             let go = ready(socket)!;
-            match go
-            | true => handler(socket)
-            | false => Monad/lift(Io/close(socket))
-            end
+            match go | true => handler(socket) | false => Io/close(socket) end
         end);
 
 -- Every connection of `l` served in `s`, each where `ready` lets it be, until an accept fails: the connections still open are then served to their end, and the failure that stopped the accepting is the answer.
 let served(
-    @o: Io/Scope,
-    @from: Io/Scope,
     s: Io/Scope,
-    l: Listener(from),
-    ready: (@c: Io/Scope, Socket(c)) -> Io/Within(c, Bool),
-    handler: (@c: Io/Scope, Socket(c), @_: Io/Scope/Outlives(o, c)) -> Io/Within(c, {}),
-    @_: Io/Scope/Outlives(from, s),
-    @_: Io/Scope/Outlives(o, s),
-) -> Io/Within(s, Io/Error) =>
+    l: Listener,
+    ready: (Socket) -> Io(Bool),
+    handler: (Socket) -> Io({}),
+) -> Io(Io/Error) =>
     let stopped = Future/new()!;
     let _ = Io/Scope/spawn(s, serving(s, l, stopped, ready, handler))!;
     let why = Future/wait(stopped)!;
     let () = Io/Scope/join_all(s)!;
-    Monad/pure(why);
+    Io/pure(why);
 
 -- How a serving ended: with the failure that kept it from starting, which `attempt` raises, or with the one that stopped its accepting, which `attempt` answers.
-let ended(@o: Io/Scope, attempt: Try(Io/Scoped(o), Io/Error, Io/Error)) -> Io/Within(o, Io/Error) =>
+let ended(attempt: Try(Io, Io/Error, Io/Error)) -> Io(Io/Error) =>
     let ending = Try/run(attempt)!;
-    Monad/pure(Result/unwrap_or_else(ending, (why) => why));
+    Io/pure(Result/unwrap_or_else(ending, (why) => why));
 
---- Every connection to `host` at `port` handed to `handler` in a branch of its own, until an accept fails, when the connections still open are served to their end. The answer is why the serving stopped, that failure or the one that kept it from starting: a server stops for no other reason, so it has no other answer. The serving runs in a scope of its own inside `o`: `handler` may use what is open in `o` beside its connection, a child of `o` is not waited for, and the listener is closed however the serving ends.
-pub let serve(
-    o: Io/Scope,
-    host: Str,
-    port: Port,
-    handler: (@c: Io/Scope, Socket(c), @_: Io/Scope/Outlives(o, c)) -> Io/Within(c, {}),
-) -> Io/Within(o, Io/Error) =>
+--- Every connection to `host` at `port` handed to `handler` in a branch of its own, until an accept fails, when the connections still open are served to their end. The answer is why the serving stopped, that failure or the one that kept it from starting: a server stops for no other reason, so it has no other answer. The serving runs in a scope of its own: a child of a scope around it is not waited for, and the listener is closed however the serving ends.
+pub let serve(host: Str, port: Port, handler: (Socket) -> Io({})) -> Io(Io/Error) =>
     ended(
-        Try/inside(o, (s) =>
+        Try/scope((s) =>
             let l = listen(s, host, port)!;
-            let why = served(s, l, (_) => Monad/pure(true), handler)!;
+            let why = served(s, l, (_) => Io/pure(true), handler)!;
             Try/pure(why)));
 
 --- Upgrade this socket to a TLS server stream under this configuration: `ok`, or the status of the failure.
 foreign tls_start_server(Handle, Handle) -> Nat;
 
 -- Whether `socket` was upgraded to a TLS server stream under `cfg`: a connection whose upgrade fails is closed with nothing said, and never served.
-let upgraded(@c: Io/Scope, cfg: Handle, socket: Socket(c)) -> Io/Within(c, Bool) =>
+let upgraded(cfg: Handle, socket: Socket) -> Io(Bool) =>
     let status = tls_start_server(socket.0, cfg)!;
-    Monad/pure(
+    Io/pure(
         match Status/of_code(status) | settled(ok()) => true | _ => false end);
 
 --- A server's TLS configuration from this certificate chain and this key: `ok` beside its handle, or the status of the failure.
@@ -130,19 +108,18 @@ foreign tls_server_config(Bytes, Bytes) -> {status: Nat, handle: Handle};
 
 --- `serve` under TLS, every connection upgraded with `cert` and `key` before `handler` sees it. A connection whose upgrade cannot start is closed with nothing said, and `handler` never sees it. The handshake is made by the first read or write of the connection, so a handshake that fails is that call's failure, in `handler`.
 pub let serve_tls(
-    o: Io/Scope,
     host: Str,
     port: Port,
     cert: Bytes,
     key: Bytes,
-    handler: (@c: Io/Scope, Socket(c), @_: Io/Scope/Outlives(o, c)) -> Io/Within(c, {}),
-) -> Io/Within(o, Io/Error) =>
+    handler: (Socket) -> Io({}),
+) -> Io(Io/Error) =>
     ended(
-        Try/inside(o, (s) =>
+        Try/scope((s) =>
             let reply = tls_server_config(cert, key)!;
             let () = Status/succeeded(reply.status)!;
             let cfg = reply.handle;
-            let () = Io/Scope/defer(s, (_) => Monad/lift(Io/close(cfg)))!;
+            let () = Io/Scope/defer(s, (_) => Io/close(cfg))!;
             let l = listen(s, host, port)!;
             let why = served(s, l, (socket) => upgraded(cfg, socket), handler)!;
             Try/pure(why)));

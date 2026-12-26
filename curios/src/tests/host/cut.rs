@@ -90,7 +90,7 @@ fn a_file_a_release_opens_into_its_scope_is_closed() {
     swept(
         "use /std/{File, Path}\n        use /std/ops/{Monad}",
         r#"
-            let opening(s: Io/Scope) -> Io/Within(s, {}) =>
+            let opening(s: Io/Scope) -> Io({}) =>
                 let _ = Try/run(File/open(s, Path/of_str("data.txt"), File/Mode/read()))!;
                 Monad/lift(Io/yield());
             Try/scope((s) =>
@@ -224,7 +224,7 @@ fn an_accepted_connection_is_closed() {
 fn served_connections_are_closed() {
     swept(
         "use /std/tcp/{Listener}\n        use /std/ops/{Monad}",
-        r#"Try/raise(Io/scope((o) => Listener/serve(o, "0.0.0.0", /std/tcp/Port/of_nat(8080), (_) => Monad/lift(Io/bind(Io/yield(), (()) => Io/yield()))))!)"#,
+        r#"Try/raise(Listener/serve("0.0.0.0", /std/tcp/Port/of_nat(8080), (_) => Io/bind(Io/yield(), (()) => Io/yield()))!)"#,
         || MockHost::builder().inbound(["ping", "pong"]),
         true,
     );
@@ -236,11 +236,11 @@ const SERVER_CUT: &str = r#"
     use /std/tcp/{Listener, Socket}
     use /std/time/{Duration}
     use /std/ops/{Monad}
-    let handler(@s: Io/Scope, c: Socket(s)) -> Io/Within(s, {}) =>
+    let handler(c: Socket) -> Io({}) =>
         Monad/lift(Io/sleep(Duration/of_secs(3600)));
     let served() -> Io({}) =>
         Io/bind(
-            Io/scope((o) => Listener/serve(o, "0.0.0.0", /std/tcp/Port/of_nat(8080), (c) => handler(c))),
+            Listener/serve("0.0.0.0", /std/tcp/Port/of_nat(8080), handler),
             (_) => Io/pure(()));
     let cutter(k: Nat) -> Io({}) =>
         match k
@@ -276,13 +276,12 @@ fn served_tls_connections_and_their_configuration_are_closed() {
     swept(
         "use /std/{Str}\n        use /std/tcp/{Listener}\n        use /std/ops/{Monad}",
         r#"Try/raise(
-                Io/scope((o) => Listener/serve_tls(
-                    o,
+                Listener/serve_tls(
                     "0.0.0.0",
                     /std/tcp/Port/of_nat(8443),
                     Str/to_bytes("CERT"),
                     Str/to_bytes("KEY"),
-                    (_) => Monad/lift(Io/bind(Io/yield(), (()) => Io/yield()))))!)"#,
+                    (_) => Io/bind(Io/yield(), (()) => Io/yield()))!)"#,
         || MockHost::builder().inbound(["ping", "pong"]),
         true,
     );
@@ -328,10 +327,10 @@ const WAIT_CUT: &str = r#"
     let program(passes: Nat) -> Try(Io, Io/Error, {}) =>
         Try/scope((s) =>
             let c = Proc/Child/spawn(s, Proc { ..Proc/new("greet", []), stdout = Proc/Stdio/piped() })!;
-            let waits() -> Io/Within(s, {}) =>
+            let waits() -> Io({}) =>
                 let _ = Try/run(Proc/Child/wait(c))!;
                 Monad/pure(());
-            let () = Io/Scope/select(s, [waits(), Monad/lift(cutter(passes))])!;
+            let () = Io/select([waits(), cutter(passes)])!;
             let output = Io/Reader/new(Proc/Child/stdout(c))!;
             let read = Io/Reader/rest(output)!;
             Monad/lift(Io/write(Proc/stdout, read)));

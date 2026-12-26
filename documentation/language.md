@@ -554,7 +554,7 @@ An action of another monad than its region's is lifted through the `Monad/Lift` 
 
 ### Host effects and `Io`
 
-Every operation that touches the host — writing to a handle, reading a clock, calling a `foreign` function, exiting — answers an `Io(T)`, or an `Io/Within(s, T)` where it needs the scope `s`: a description of a computation that yields a `T`, not the `T`, which only a program's final term performs ([Declarations and modules](#declarations-and-modules)). A host operation that can fail answers a `Try(M, E, A)` over its base monad, `Try(Io/Scoped(s), Io/Error, File(s))` for `File/open`, which opens into the scope `s`, and `!` sequences it in a `Try` region. Why: [Effects are descriptions, and the carrier has no eliminator](design/theory/effects-are-descriptions-and-the-carrier-has-no-eliminator.md).
+Every operation that touches the host — writing to a handle, reading a clock, calling a `foreign` function, exiting — answers an `Io(T)`: a description of a computation that yields a `T`, not the `T`, which only a program's final term performs ([Declarations and modules](#declarations-and-modules)). A host operation that can fail answers a `Try(M, E, A)` over its base monad, `Try(Io, Io/Error, File)` for `File/open`, and `!` sequences it in a `Try` region. Why: [Effects are descriptions, and the carrier has no eliminator](design/theory/effects-are-descriptions-and-the-carrier-has-no-eliminator.md).
 
 ```crs
 use /std/{File, Path, Bytes, Try, Io}
@@ -568,6 +568,8 @@ pub let contents() -> Try(Io, Io/Error, Bytes) =>
         let () = Io/close(f)!;
         Try/pure(text));
 ```
+
+`Io/scope`, and `Try/scope` where the body may fail, run a body with a scope, a value the body hands to whatever it opens or starts. `File/open(s, ..)` opens a file into `s`, `Io/Scope/spawn(s, child)` runs `child` beside the body, and `Io/Scope/defer(s, release)` leaves `release` for the end. When the body answers, a child still running is cancelled where it waits and one that has not started never starts; a body that needs its children ends with `Io/Scope/join_all(s)`. Then the releases run, the latest first, which is what closes every file, connection and child opened into `s`, whether the body answered, failed or was cancelled; a run that traps runs no release. A scope and what it holds are plain values. One used after the scope has ended is over: the file answers `closed`, and the join of a child that never answered `none`. Why: [A wait is a suspension, and only the host waits](design/prelude/a-wait-is-a-suspension-and-only-the-host-waits.md).
 
 ### Lifting between monads
 
@@ -597,7 +599,7 @@ pub let job() -> Job({}) =>
     Monad/pure(());
 ```
 
-`Monad/lift(action)` names the same embedding, its target monad read from where it stands. An action that names no monad of its own, a `Monad/pure` by itself, is one of the monad it is embedded into, as it is one of its region's under a `!`: in a written `Monad/lift`, and in a function that takes its action, or a handler of one, through a `use Monad/Lift(N, M)`. Nothing else in the declaration may name its monad, it may go into no other embedding, and the monad it goes into must have an embedding in itself, as `Io`, `Test`, the monad of an `Io` scope and a `Try` over any of these have; otherwise the monad is written, `Monad/lift(@Io, action)`. A lift is inserted only where `!` is written: an action of another monad anywhere else, a region's tail or an argument, is written `Monad/lift(action)`.
+`Monad/lift(action)` names the same embedding, its target monad read from where it stands. An action that names no monad of its own, a `Monad/pure` by itself, is one of the monad it is embedded into, as it is one of its region's under a `!`: in a written `Monad/lift`, and in a function that takes its action, or a handler of one, through a `use Monad/Lift(N, M)`. Nothing else in the declaration may name its monad, it may go into no other embedding, and the monad it goes into must have an embedding in itself, as `Io`, `Test` and a `Try` over either have; otherwise the monad is written, `Monad/lift(@Io, action)`. A lift is inserted only where `!` is written: an action of another monad anywhere else, a region's tail or an argument, is written `Monad/lift(action)`.
 
 Embeddings never chain: an action of `Io` sequences in a `Sched` region only where `Monad/Lift(Io, Sched)` is declared. Why: [A fallible operation returns `Try`, and `!` lifts along declared edges](design/prelude/a-fallible-operation-returns-try-and-bang-lifts-along-declared-edges.md).
 

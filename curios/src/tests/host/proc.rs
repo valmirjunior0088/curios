@@ -508,11 +508,11 @@ fn a_wait_answers_though_the_output_never_stops() {
 fn an_output_closed_after_a_wait_answers_nothing_the_wait_held() {
     let source = child_program(
         r#"
-            let greeted(s: Io/Scope) -> Try(Io/Scoped(s), Io/Error, Proc/Child(s, Proc/Stdio/inherit(), Proc/Stdio/piped(), Proc/Stdio/inherit())) =>
+            let greeted(s: Io/Scope) -> Try(Io, Io/Error, Proc/Child(Proc/Stdio/inherit(), Proc/Stdio/piped(), Proc/Stdio/inherit())) =>
                 let child = Proc/Child/spawn(s, Proc { ..Proc/new("greet", []), stdout = Proc/Stdio/piped() })!;
                 let _ = Proc/Child/wait(child)!;
                 Try/pure(child);
-            let answered(i: Proc/Child/Source(scope)) -> Try(Io/Scoped(scope), Io/Error, Str) =>
+            let answered(i: Proc/Child/Source) -> Try(Io, Io/Error, Str) =>
                 let r = Try/run(Io/read(i, 100))!;
                 Try/pure(match r | success(bytes(b)) => text(b) | success(ended()) => "ended" | failure(e) => Show/show(e) end);
             let held = greeted(scope)!;
@@ -540,13 +540,13 @@ fn a_child_holds_a_pipe_for_exactly_the_streams_it_piped() {
     let source = child_program(
         r#"
             let c = Proc/Child/spawn(scope, Proc { ..Proc/new("greet", []), stdin = Proc/Stdio/piped(), stdout = Proc/Stdio/null() })!;
-            let _: Proc/Child/Sink(scope) = Proc/Child/stdin(c);
+            let _: Proc/Child/Sink = Proc/Child/stdin(c);
             let (): {} = Proc/Child/stdout(c);
             let (): {} = Proc/Child/stderr(c);
             let d = Proc/Child/spawn(scope, Proc { ..Proc/new("greet", []), stdin = Proc/Stdio/null(), stdout = Proc/Stdio/piped(), stderr = Proc/Stdio/piped() })!;
             let (): {} = Proc/Child/stdin(d);
-            let _: Proc/Child/Source(scope) = Proc/Child/stdout(d);
-            let _: Proc/Child/Source(scope) = Proc/Child/stderr(d);
+            let _: Proc/Child/Source = Proc/Child/stdout(d);
+            let _: Proc/Child/Source = Proc/Child/stderr(d);
             Try/pure("typed")
         "#,
     );
@@ -564,7 +564,7 @@ fn an_end_that_was_not_piped_is_refused_as_a_stream() {
     let refused = error(&child_program(
         r#"
             let c = Proc/Child/spawn(scope, Proc/new("greet", []))!;
-            let out: Proc/Child/Source(scope) = Proc/Child/stdout(c);
+            let out: Proc/Child/Source = Proc/Child/stdout(c);
             let bytes = Try/bind(/std/Io/Reader/new(out), /std/Io/Reader/rest)!;
             Try/pure(text(bytes))
         "#,
@@ -572,8 +572,8 @@ fn an_end_that_was_not_piped_is_refused_as_a_stream() {
 
     assert!(
         refused.contains(
-            r#"inferred: `Proc/Child/End(Proc/new("greet", []).stdout, Proc/Child/Source(scope))`"#
-        ) && refused.contains("expected: `Proc/Child/Source(scope)`"),
+            r#"inferred: `Proc/Child/End(Proc/new("greet", []).stdout, Proc/Child/Source)`"#
+        ) && refused.contains("expected: `Proc/Child/Source`"),
         "{refused}"
     );
 }

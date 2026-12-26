@@ -1,13 +1,9 @@
 --- Waiting for a task's answer.
 pub mod Task
 
-use /std/{List, Option, Box, Io, Try}
-use /std/ops/{Monad}
-use /std/List/{Sized}
-use /std/time/{Duration}
-use /std/Bool/{Holds}
-use /std/Io/{Latch, Scoped, Within}
-use /std/Io/{let Scope, Live, Releases, Future, scoped}
+use /std/{Option, Box, Io}
+use /std/Io/{Latch}
+use /std/Io/{let Scope, Children, Live, Releases, Future}
 use /std/internal/{Waiting, on_tripped, until}
 
 --- How a scope ended, as each release deferred to it is told.
@@ -17,52 +13,6 @@ pub induct Ended: pub Type
 --- What advanced it dropped it while it waited.
 | cancelled()
 end
-
---- What is open in `a` may be used in `b`: it holds where `b` is `a` or was opened inside it. It compares two depths, so of two scopes neither of which was opened inside the other it says which is deeper and nothing more.
-pub let Outlives(a: Scope, b: Scope) -> Prop =>
-    Holds(a.depth <= b.depth);
-
---- `body` run with a scope opened inside `o`, as `Io/scope` runs one: it may use what is open in `o` as well.
-pub let inside(
-    @A: Type,
-    o: Scope,
-    body: (s: Scope, @_: Outlives(o, s)) -> Within(s, A),
-) -> Within(o, A) =>
-    Within { scoped(o.depth + 1, (state) => body(Scope { depth = o.depth + 1, state = state }).0) };
-
---- `a` and `b` side by side in `s`, as `Io/both` runs two actions of no scope.
-pub let both(@A: Type, @B: Type, s: Scope, a: Within(s, A), b: Within(s, B)) -> Within(s, {A, B}) =>
-    Within { Io/both(a.0, b.0) };
-
---- `a` and `b` side by side in `s`, the first to fail answering for both, as `Try/both` runs two actions of no scope.
-pub let try_both(
-    @E: Type,
-    @A: Type,
-    @B: Type,
-    s: Scope,
-    a: Try(Scoped(s), E, A),
-    b: Try(Scoped(s), E, B),
-) -> Try(Scoped(s), E, {A, B}) =>
-    let bare(@C: Type, x: Try(Scoped(s), E, C)) -> Try(Io, E, C) => Try/attempt(Try/run(x).0);
-    Try/attempt(Within { Try/run(Try/both(bare(a), bare(b))) });
-
---- Every action of `actions` side by side in `s`, as `Io/all` runs actions of no scope.
-pub let all(
-    @A: Type,
-    s: Scope,
-    actions: List(Within(s, A)),
-) -> Within(s, Sized(A, List/length(actions))) =>
-    let bare = Sized/map(Sized/of_list(actions), (a: Within(s, A)) => a.0);
-    let answers = Io/all(bare.list)!;
-    Monad/pure(Sized { list = answers.list });
-
---- The answer of the first of `actions` to finish in `s`, as `Io/select` runs actions of no scope.
-pub let select(@A: Type, s: Scope, actions: List(Within(s, A))) -> Within(s, A) =>
-    Within { Io/select(List/map(actions, (a: Within(s, A)) => a.0)) };
-
---- `a`'s answer, or `none` where `d` passes first, as `Io/timeout` bounds an action of no scope.
-pub let timeout(@A: Type, s: Scope, d: Duration, a: Within(s, A)) -> Within(s, Option(A)) =>
-    Within { Io/timeout(d, a.0) };
 
 -- One more child of `live`.
 let started(live: Box(Live)) -> Io({}) =>
@@ -83,8 +33,8 @@ let ended(live: Box(Live)) -> Io({}) =>
 
 -- What `join_all` asks: done where no child of `s` is left, or none goes any further.
 let none_left(s: Scope) -> Io(Option({})) =>
-    let l = Box/get(s.state.live)!;
-    let stopped = Latch/tripped(s.state.stopped)!;
+    let l = Box/get(s.live)!;
+    let stopped = Latch/tripped(s.stopped)!;
     Io/pure(
         match stopped || l.count == 0
         | true => Option/some(())
@@ -107,46 +57,44 @@ let idle_latch(live: Box(Live)) -> Io(Latch) =>
 
 -- What `join_all` suspends on.
 let idled(s: Scope) -> Io(Waiting) =>
-    let latch = idle_latch(s.state.live)!;
-    Io/pure(on_tripped([latch, s.state.stopped]));
+    let latch = idle_latch(s.live)!;
+    Io/pure(on_tripped([latch, s.stopped]));
 
--- `Task` is declared here and not in its module, so that `spawn` builds it and nothing outside this subtree does.
---- A child the scope `s` runs: its answer once it has one. Its type names `s`, so a task is no answer of the scope that runs it, which cancels the children left when its body has answered.
-pub struct Task(s: Scope, A: Type): Type {
-    Future(A),
+-- `Task` is declared here and not in its module, so that `spawn` builds it and nothing outside this subtree does. Beside the answer stands its scope's latch, tripped at the step its children go no further.
+--- A child a scope runs: its answer once it has one.
+pub struct Task(A: Type): Type {
+    answer: Future(A),
+    stopped: Latch,
 }
 
---- `child` run beside the body of the scope `s`, answering at once with the task `Task/join` waits on. A child still running when the body of its scope answers is cancelled where it waits, and one spawned once the scope has answered never runs. What it answers, a failure as much as a value, is read only by a join: a child nobody joins fails without anyone hearing it.
-pub let spawn(
-    @A: Type,
-    @N: (Type) -> Type,
-    s: Scope,
-    use Monad/Lift(N, Scoped(s)),
-    child: N(A),
-) -> Within(s, Task(s, A)) =>
-    let inside: Within(s, A) = Monad/lift(child);
-    Within { spawned(s, inside.0) };
-
--- `child` left for the scope `s` to run, and its task.
-let spawned(@A: Type, s: Scope, child: Io(A)) -> Io(Task(s, A)) =>
+--- `child` run beside the body of the scope `s`, answering at once with the task `Task/join` waits on. Any branch may spawn into a scope that is running, one beside the scope as one inside it, and the child starts whatever the body waits on. A child still running when the body of its scope answers is cancelled where it waits, and one spawned once the scope has answered never runs, which its join says, answering `none`, and nothing else does. What it answers, a failure as much as a value, is read only by a join: a child nobody joins fails without anyone hearing it.
+pub let spawn(@A: Type, s: Scope, child: Io(A)) -> Io(Task(A)) =>
     let f = Future/new()!;
-    let () = started(s.state.live)!;
-    let finished = Io/bind(child, (a) => Io/bind(Future/fill(f, a), (()) => ended(s.state.live)));
-    let () = Box/update(s.state.children, (earlier: List(Io({}))) => [finished, ..earlier])!;
-    Io/pure(Task { f });
+    let finished = Io/bind(child, (a) => Io/bind(Future/fill(f, a), (()) => ended(s.live)));
+    let stopped = Latch/tripped(s.stopped)!;
+    let () =
+        match stopped | true => Io/pure(()) | false => filed(s, finished) end!;
+    Io/pure(Task { answer = f, stopped = s.stopped });
 
---- Until every child spawned into `s` has ended, those spawned meanwhile among them: what a body that needs all of its children finished asks before it answers.
-pub let join_all(s: Scope) -> Within(s, {}) =>
-    Within { until(none_left(s), idled(s)) };
+-- `child` left for the driver of `s` to take, and the driver called to it where it waits. A scope whose children go no further is left none, since nothing would take it from there.
+let filed(s: Scope, child: Io({})) -> Io({}) =>
+    let () = started(s.live)!;
+    let called =
+        Box/change(s.children, (c: Children) =>
+            (Children { spawned = [child, ..c.spawned], called = Option/none() }, c.called))!;
+    match called
+    | some(latch) => Latch/trip(latch)
+    | none() => Io/pure(())
+    end;
+
+--- Until every child spawned into `s` has ended, those spawned meanwhile among them: what a body that needs all of its children finished asks before it answers. Done at once where the scope has ended.
+pub let join_all(s: Scope) -> Io({}) =>
+    until(none_left(s), idled(s));
 
 --- `release` run when `s` ends, told how it ended: after its children are cancelled, and before every release deferred to it earlier. What a scope's resources are closed by, so nothing opened into a scope outlives it: deferred to a scope that has ended, or by one of its releases as they run, `release` runs at once, told how the scope ended.
-pub let defer(s: Scope, release: (Ended) -> Within(s, {})) -> Within(s, {}) =>
-    Within { deferred(s, (how) => release(how).0) };
-
--- `release` left for the end of `s`, or run at once where it has ended.
-let deferred(s: Scope, release: (Ended) -> Io({})) -> Io({}) =>
+pub let defer(s: Scope, release: (Ended) -> Io({})) -> Io({}) =>
     let ended =
-        Box/change(s.state.releases, (releases: Releases) =>
+        Box/change(s.releases, (releases: Releases) =>
             match releases
             | pending(earlier) => (Releases/pending([release, ..earlier]), Option/none())
             | taken(how) => (releases, Option/some(how))

@@ -4,6 +4,7 @@ use {
     super::test_support::*,
     crate::test_support::*,
     curios_abi::{ChildExit, Failure, Handle, HostFront, HostOp, HostOps, Later},
+    curios_common::fill,
     curios_native::{Compiled, ForeignBindings, test_support::*},
     std::{
         future,
@@ -255,7 +256,7 @@ fn a_network_row_s_failure_is_the_error_it_names() {
             denying(bare(), HostOp::SocketAccept),
         ),
         (
-            r#"Try/raise(tcp/Listener/serve_tls(s, "h", /std/tcp/Port/of_nat(80), 0x[], 0x[], (_) => Monad/pure(()))!)"#,
+            r#"Try/raise(tcp/Listener/serve_tls("h", /std/tcp/Port/of_nat(80), 0x[], 0x[], (_) => Monad/pure(()))!)"#,
             denying(bare(), HostOp::TlsServerConfig),
         ),
         (
@@ -445,16 +446,16 @@ fn a_failure_to_hand_on_outlives_the_wait_that_met_it() {
     assert_eq!(
         exit_code(
             r#"let c = Proc/Child/spawn(s, Proc { ..Proc/new("x", []), stdin = Proc/Stdio/piped() })!;
-               let cut() -> Io/Within(s, {}) =>
+               let cut() -> Io({}) =>
                    let _ = Try/run(Proc/Child/wait(c))!;
                    Monad/pure(());
-               let after() -> Io/Within(s, {}) =>
+               let after() -> Io({}) =>
                    let () = Monad/lift(Io/yield())!;
                    let () = Monad/lift(Io/yield())!;
                    let () = Monad/lift(Io/yield())!;
                    let () = Monad/lift(Io/yield())!;
                    Monad/lift(Io/yield());
-               let () = Io/Scope/select(s, [cut(), after()])!;
+               let () = Io/select([cut(), after()])!;
                let _ = Proc/Child/wait(c)!;
                Try/pure(())"#,
             UnflushedOnce {
@@ -610,4 +611,99 @@ fn a_code_a_program_chose_stands_over_a_last_output_lost() {
             (code, String::new())
         );
     }
+}
+
+/// A host with one of everything a scope can be handed: a file, a terminal, a serial port, a peer, a child and a connection to accept.
+fn furnished() -> (MockHost, MockIo) {
+    MockHost::builder()
+        .files([("a", "x")])
+        .tty_size(80, 24)
+        .serial([("/dev/x", Vec::<&[u8]>::new())])
+        .net([("h:80", "")])
+        .children([("x", "", "", ChildExit::Code(0))])
+        .inbound(["ping"])
+        .build()
+}
+
+/// What `program`, a `Try` with no value, came to over [`furnished`].
+fn told(program: &str) -> String {
+    let source = fill!(
+        r#"use /std/{File, Io, Path, Proc, Serial, Show, Try, Tty, print, tcp}
+        let program() -> Try(Io, Io/Error, {}) =>
+            ${program};
+        Io/bind(Try/run(program()), (ended) =>
+            print(match ended | success(()) => "answered" | failure(why) => Show/show(why) end))"#,
+        program
+    );
+    let (host, io) = furnished();
+    run_text(&source, host).unwrap_or_else(|error| panic!("{program}: {error}"));
+
+    String::from_utf8(io.output()).expect("the outcome is text")
+}
+
+/// A resource is a value, so a program may keep one past the scope it was opened into, which closed it: an operation on it is then `closed`, whichever resource it is, where the same operation in the scope answers.
+#[test]
+fn a_resource_used_past_its_scope_is_closed() {
+    let read = r#"File/open(s, Path/of_str("a"), File/Mode/read())"#;
+    let written = r#"File/open(s, Path/of_str("b"), File/Mode/write())"#;
+    let serial = r#"Serial/open(s, Path/of_str("/dev/x"), Serial/config(9600))"#;
+    let child = r#"Proc/Child/spawn(s, Proc { ..Proc/new("x", []), stdin = Proc/Stdio/piped(), stdout = Proc/Stdio/piped() })"#;
+    let peer = r#"tcp/Socket/connect(s, "h", tcp/Port/of_nat(80))"#;
+    let uses = [
+        (read, "Io/read(r, 8)"),
+        (written, "Io/write(r, 0x[1])"),
+        (written, "Io/flush(r)"),
+        ("Tty/open(s)", "Tty/size(r)"),
+        ("Tty/open(s)", "Io/read(r, 8)"),
+        (serial, "Serial/drain(r)"),
+        (serial, "Serial/set_dtr(r, true)"),
+        (child, "Proc/Child/wait(r)"),
+        (child, "Io/read(Proc/Child/stdout(r), 8)"),
+        (child, "Io/write(Proc/Child/stdin(r), 0x[1])"),
+        (peer, "Io/read(r, 8)"),
+        (peer, "Io/finish(r)"),
+        (
+            r#"tcp/Listener/listen(s, "h", tcp/Port/of_nat(80))"#,
+            "Try/scope((c) => Try/bind(tcp/Listener/accept(c, r), (_) => Try/pure(())))",
+        ),
+    ];
+
+    for (open, used) in uses {
+        let within = fill!(
+            "Try/scope((s) =>
+                let r = ${open}!;
+                let _ = ${used}!;
+                Try/pure(()))",
+            open,
+            used
+        );
+        let past = fill!(
+            "let r = Try/scope((s) => ${open})!;
+            let _ = ${used}!;
+            Try/pure(())",
+            open,
+            used
+        );
+
+        assert_eq!(told(&within), "answered", "{used}");
+        assert_eq!(told(&past), "closed", "{used}");
+    }
+}
+
+/// A scope is a value too: a file opened into one that has ended is closed as it is opened, so the open answers and its first use is `closed`; and a resource closed already is closed again with nothing said.
+#[test]
+fn a_file_opened_into_a_scope_that_has_ended_is_closed_as_it_is_opened() {
+    let open = r#"let s = Try/scope((s) => Try/pure(s))!;
+            let f = File/open(s, Path/of_str("a"), File/Mode/read())!;"#;
+
+    let used = |used: &str| {
+        told(&format!(
+            "{open}
+            let _ = {used}!;
+            Try/pure(())"
+        ))
+    };
+
+    assert_eq!(used("Io/read(f, 8)"), "closed");
+    assert_eq!(used("Io/close(f)"), "answered");
 }

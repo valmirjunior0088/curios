@@ -214,7 +214,7 @@ fn a_read_dropped_while_it_waits_for_the_rest_of_a_key_keeps_what_it_decoded() {
         let program() -> Io({}) =>
             let outcome = Try/run(Try/scope((scope) =>
                 let s = Session/open(scope)!;
-                let dropped = Io/Scope/select(scope, [
+                let dropped = Io/select([
                     Monad/lift(Io/bind(Io/sleep(Duration/of_millis(1)), (()) => Io/pure(true))),
                     Monad/bind(Try/run(Session/read(s)), (_) => Monad/pure(false))])!;
                 let _ = print(match dropped | true => "dropped " | false => "answered " end)!;
@@ -282,7 +282,7 @@ fn resize_events_update_the_drawing_session_before_rendering() {
         r#"
         use /std/{Nat, Try, Tui, Io, print}
         use /std/Tui/{View, Directive}
-        let app: Tui(Io, Nat, Nat) = Tui {
+        let app: Tui(Nat, Nat) = Tui {
             init = (0, Directive/none()),
             update(model, event) => match event
                 | input(resize(size)) => match size.w == 8
@@ -294,7 +294,7 @@ fn resize_events_update_the_drawing_session_before_rendering() {
             view(model) => (w, h) => View/fit(View/blank(w, h), w, h),
         };
         let program() -> Io({}) =>
-            let result = Io/scope((o) => Try/run(Tui/main(o, app)))!;
+            let result = Try/run(Tui/main(app))!;
             print(match result | success(n) => Nat/to_str(n) | failure(_) => "failed" end);
         program()
     "#,
@@ -311,13 +311,13 @@ fn resize_events_update_the_drawing_session_before_rendering() {
 const IDLE_PROGRAM: &str = r#"
     use /std/{Nat, Try, Show, Tui, Io, print}
     use /std/Tui/{View, Directive}
-    let app: Tui(Io, Nat, Nat) = Tui {
+    let app: Tui(Nat, Nat) = Tui {
         init = (0, Directive/none()),
         update(model, event) => (model, Directive/none()),
         view(model) => (w, h) => View/fit(View/blank(w, h), w, h),
     };
     let program() -> Io({}) =>
-        let result = Io/scope((o) => Try/run(Tui/main(o, app)))!;
+        let result = Try/run(Tui/main(app))!;
         print(match result | success(_) => "quit" | failure(e) => Show/show(e) end);
     program()
     "#;
@@ -377,7 +377,7 @@ fn a_program_outlives_the_end_of_its_input() {
         let later() -> Io(Nat) =>
             let _ = Io/sleep(Duration/of_millis(300))!;
             Io/pure(7);
-        let app: Tui(Io, Nat, Nat) = Tui {
+        let app: Tui(Nat, Nat) = Tui {
             init = (0, Directive/perform(later())),
             update(model, event) => match event
                 | custom(n) => (n, Directive/quit())
@@ -386,7 +386,7 @@ fn a_program_outlives_the_end_of_its_input() {
             view(model) => (w, h) => View/fit(View/blank(w, h), w, h),
         };
         let program() -> Io({}) =>
-            let result = Io/scope((o) => Try/run(Tui/main(o, app)))!;
+            let result = Try/run(Tui/main(app))!;
             print(match result | success(n) => Nat/to_str(n) | failure(_) => "failed" end);
         program()
     "#,
@@ -412,7 +412,7 @@ fn a_quit_waits_for_the_work_its_update_asked_for() {
         let save() -> Io(Nat) =>
             let _ = print("saved")!;
             Io/pure(1);
-        let app: Tui(Io, Nat, Nat) = Tui {
+        let app: Tui(Nat, Nat) = Tui {
             init = (0, Directive/none()),
             update(model, event) => match event
                 | input(key(_)) => (model, Directive/batch([Directive/perform(save()), Directive/quit()]))
@@ -421,7 +421,7 @@ fn a_quit_waits_for_the_work_its_update_asked_for() {
             view(model) => (w, h) => View/fit(View/blank(w, h), w, h),
         };
         let program() -> Io({}) =>
-            let result = Io/scope((o) => Try/run(Tui/main(o, app)))!;
+            let result = Try/run(Tui/main(app))!;
             print(match result | success(_) => "/quit" | failure(_) => "/failed" end);
         program()
     "#,
@@ -433,7 +433,7 @@ fn a_quit_waits_for_the_work_its_update_asked_for() {
     assert!(output.ends_with("\x1b[?1049l/quit"), "{output:?}");
 }
 
-// The work a directive asks for runs in the loop's scope, inside the one the program asks for the loop in, so it writes to a file the program holds open around it.
+// The work a directive asks for uses what the program holds open around the loop: it writes to a file of the scope the loop runs in.
 #[test]
 fn a_directive_s_work_writes_to_a_file_open_around_the_loop() {
     let (host, io) = MockHost::builder().tty_size(4, 2).build();
@@ -445,15 +445,15 @@ fn a_directive_s_work_writes_to_a_file_open_around_the_loop() {
         let program() -> Try(Io, Io/Error, Nat) =>
             Try/scope((s) =>
                 let log = File/open(s, Path/of_str("log.txt"), File/Mode/write())!;
-                let save() -> Io/Within(s, Nat) =>
+                let save() -> Io(Nat) =>
                     let _ = Try/run(Io/write(log, Str/to_bytes("saved")))!;
                     Monad/pure(1);
-                let app: Tui(Io/Scoped(s), Nat, Nat) = Tui {
+                let app: Tui(Nat, Nat) = Tui {
                     init = (0, Directive/batch([Directive/perform(save()), Directive/quit()])),
                     update(model, _) => (model, Directive/none()),
                     view(_) => (w, h) => View/fit(View/blank(w, h), w, h),
                 };
-                Tui/main(s, app));
+                Tui/main(app));
         Io/bind(Try/run(program()), (_) => Io/pure(()))
     "#,
         host,
@@ -496,7 +496,7 @@ fn a_release_gives_the_terminal_back_around_its_action() {
         let outside() -> Io(Nat) =>
             let _ = print("outside")!;
             Io/pure(5);
-        let app: Tui(Io, Nat, Nat) = Tui {
+        let app: Tui(Nat, Nat) = Tui {
             init = (0, Directive/none()),
             update(model, event) => match event
                 | input(key(k)) => match k.code
@@ -512,7 +512,7 @@ fn a_release_gives_the_terminal_back_around_its_action() {
             view(model) => (w, h) => View/fit(View/blank(w, h), w, h),
         };
         let program() -> Io({}) =>
-            let result = Io/scope((o) => Try/run(Tui/main(o, app)))!;
+            let result = Try/run(Tui/main(app))!;
             print(match result | success(n) => Nat/to_str(n) | failure(_) => "failed" end);
         program()
     "#,
@@ -544,7 +544,7 @@ fn every_answer_of_three_hundred_released_actions_reaches_update_in_order() {
         use /std/{Nat, List, Try, Tui, Io, print}
         use /std/Tui/{View, Directive}
         let count: Nat = 300;
-        let app: Tui(Io, Nat, Nat) = Tui {
+        let app: Tui(Nat, Nat) = Tui {
             init = (0, Directive/batch(List/map(List/range(0, count), (i) => Directive/release(Io/pure(i))))),
             update(model, event) => match event
                 | custom(n) => match n == model
@@ -556,7 +556,7 @@ fn every_answer_of_three_hundred_released_actions_reaches_update_in_order() {
             view(model) => (w, h) => View/fit(View/blank(w, h), w, h),
         };
         let program() -> Io({}) =>
-            let result = Io/scope((o) => Try/run(Tui/main(o, app)))!;
+            let result = Try/run(Tui/main(app))!;
             print(match result | success(n) => Nat/to_str(n) | failure(_) => "failed" end);
         program()
     "#,
@@ -581,7 +581,7 @@ fn a_size_the_terminal_reports_reaches_update_as_an_input() {
         r#"
         use /std/{Nat, Try, Tui, Io, print}
         use /std/Tui/{View, Directive}
-        let app: Tui(Io, Nat, Nat) = Tui {
+        let app: Tui(Nat, Nat) = Tui {
             init = (0, Directive/none()),
             update(model, event) => match event
                 | input(resize(size)) => (size.w, Directive/quit())
@@ -590,7 +590,7 @@ fn a_size_the_terminal_reports_reaches_update_as_an_input() {
             view(model) => (w, h) => View/fit(View/blank(w, h), w, h),
         };
         let program() -> Io({}) =>
-            let result = Io/scope((o) => Try/run(Tui/main(o, app)))!;
+            let result = Try/run(Tui/main(app))!;
             print(match result | success(n) => Nat/to_str(n) | failure(_) => "failed" end);
         program()
     "#,
@@ -632,7 +632,7 @@ const PICKER_PROGRAM: &str = r#"
         let _ = print(Str/concat("saved ", Option/unwrap_or(chosen, "nothing")))!;
         Io/pure(0);
 
-    let reacted(m: Model, k: Key) -> {Model, Directive(Io, Nat)} =>
+    let reacted(m: Model, k: Key) -> {Model, Directive(Nat)} =>
         match
         | k.code == Key/Code/tab() => (Model { ..m, focus = Focus/handle(m.focus, k) }, Directive/none())
         | k.ctrl && k.code == Key/Code/char('s') =>
@@ -645,7 +645,7 @@ const PICKER_PROGRAM: &str = r#"
 
     let marked: Style = Style { ..Style/plain, reverse = true };
 
-    let app: Tui(Io, Model, Nat) =
+    let app: Tui(Model, Nat) =
         Tui {
             init = (
                 Model { field = Field/empty, listing = matching(Field/empty), focus = Focus/new(Part/filter(), [Part/items()]) },
@@ -662,7 +662,7 @@ const PICKER_PROGRAM: &str = r#"
         };
 
     let program() -> Io({}) =>
-        let result = Io/scope((o) => Try/run(Tui/main(o, app)))!;
+        let result = Try/run(Tui/main(app))!;
         print(match result | success(m) => Str/concat(" with ", m.field.text) | failure(_) => " failed" end);
     program()
     "#;

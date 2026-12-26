@@ -4,7 +4,7 @@ pub mod piece
 use /std/{Nat, Bytes, Byte, Bool, Str, Option, Result, Spell, Box, Io, Try}
 use /std/ops/{Eql, Monad}
 use /std/Bool/{Holds}
-use /std/Io/{Error, Latch}
+use /std/Io/{Error, Latch, cut_by}
 
 --- What a piece made of `held`, the bytes it was asked of.
 ---
@@ -138,22 +138,6 @@ let waited(@S: Type, r: Reader(S)) -> Io(Latch) =>
             end)
     end;
 
--- How `action` ended, as data, or `none` where `latch` is tripped while it waits, the action then cancelled there.
-let unless_woken(
-    @M: (Type) -> Type,
-    @E: Type,
-    @F: Type,
-    @A: Type,
-    use Io/Cancel(M),
-    use Monad(M),
-    latch: Latch,
-    action: Try(M, E, A),
-) -> Try(M, F, Option(Result(E, A))) =>
-    Try/attempt(
-        Monad/bind(
-            Io/Cancel/unless_tripped(latch, Try/run(action)),
-            (got: Option(Result(E, A))) => Monad/pure(Result/success(got))));
-
 -- What a look at `r` came to: how its piece answered; or where to resume, beside how many pieces had been cut and how many bytes were held when it was asked; or where the piece stood and the failure its stream met, with nothing more to come.
 induct Looked(St: Type, R: Type, A: Type): Type
 | answered(Result(R, A))
@@ -215,7 +199,7 @@ let take_from(
     state: St,
     from: St,
     seen: Nat,
-) -> Try((A: Type) => Io/Read/On(@S, A), Stop(St, R), A) =>
+) -> Try(Io, Stop(St, R), A) =>
     let step = changed(r, (now: Held) => looked(piece, state, from, seen, now))!;
     match step
     | answered(success(a)) => Try/pure(a)
@@ -223,7 +207,7 @@ let take_from(
     | failed(next, e) => Try/raise(Stop/failed(next, e))
     | wanting(next, cuts, held) =>
         let latch = waited(r)!;
-        let arrived = unless_woken(latch, Io/read(@S, r.stream, 65536))!;
+        let arrived = cut_by(latch, Try/run(Io/read(r.stream, 65536)))!;
         match arrived
         | none() =>
             -- Woken by other bytes, which the piece is asked of, or by the failure alone, with nothing new to ask it of.
@@ -266,7 +250,7 @@ pub let take(
     r: Reader(S),
     piece: (state: St, held: Bytes) -> Step(held, St, R, A),
     state: St,
-) -> Try((A: Type) => Io/Read/On(@S, A), Stop(St, R), A) =>
+) -> Try(Io, Stop(St, R), A) =>
     take_from(r, piece, state, state, 0);
 
 -- A named read's answer where its piece went unread: the refusal or the failure raised, and `at_end` of what `r` held where its stream ended.
@@ -293,11 +277,7 @@ let settled(
     end;
 
 --- One line without its line ending — a newline, or a carriage return and a newline. Where the stream ends, what is held is the last line, and `none` where nothing is. A line past `r`'s bound is `too_long`, and its bytes stay held.
-pub let line(
-    @S: Type,
-    use Io/Read(S),
-    r: Reader(S),
-) -> Try((A: Type) => Io/Read/On(@S, A), Error, Option(Bytes)) =>
+pub let line(@S: Type, use Io/Read(S), r: Reader(S)) -> Try(Io, Error, Option(Bytes)) =>
     let got =
         Try/outcome(
             take(r, (searched: Nat, bytes: Bytes) => piece/line(r.limit, searched, bytes), 0))!;
@@ -314,11 +294,7 @@ pub let line(
     Monad/lift(ending);
 
 --- One line as text: `line`, its bytes read as UTF-8. A line that is not text is `not_text` with the length of its longest prefix that is, and is taken as the bytes it was.
-pub let line_text(
-    @S: Type,
-    use Io/Read(S),
-    r: Reader(S),
-) -> Try((A: Type) => Io/Read/On(@S, A), Error, Option(Str)) =>
+pub let line_text(@S: Type, use Io/Read(S), r: Reader(S)) -> Try(Io, Error, Option(Str)) =>
     let found = line(r)!;
     match found
     | none() => Try/pure(Option/none())
@@ -335,7 +311,7 @@ pub let until(
     use Io/Read(S),
     r: Reader(S),
     delimiter: Byte,
-) -> Try((A: Type) => Io/Read/On(@S, A), Error, {bytes: Bytes, met: Bool}) =>
+) -> Try(Io, Error, {bytes: Bytes, met: Bool}) =>
     let got =
         Try/outcome(
             take(
@@ -356,7 +332,7 @@ pub let exactly(
     use Io/Read(S),
     r: Reader(S),
     n: Nat,
-) -> Try((A: Type) => Io/Read/On(@S, A), Error, {bytes: Bytes, whole: Bool}) =>
+) -> Try(Io, Error, {bytes: Bytes, whole: Bool}) =>
     let got = Try/outcome(take(r, ((): {}, bytes: Bytes) => piece/exactly(r.limit, n, bytes), ()))!;
     let ending =
         settled(
@@ -367,11 +343,7 @@ pub let exactly(
     Monad/lift(ending);
 
 --- Everything up to the end of the stream, the bytes held first. More than `r`'s bound is `too_long`, and stays held.
-pub let rest(
-    @S: Type,
-    use Io/Read(S),
-    r: Reader(S),
-) -> Try((A: Type) => Io/Read/On(@S, A), Error, Bytes) =>
+pub let rest(@S: Type, use Io/Read(S), r: Reader(S)) -> Try(Io, Error, Bytes) =>
     let got = Try/outcome(take(r, ((): {}, bytes: Bytes) => piece/rest(r.limit, bytes), ()))!;
     let ending = settled(r, got, (found: Bytes) => found, (last: Bytes) => last)!;
     Monad/lift(ending);

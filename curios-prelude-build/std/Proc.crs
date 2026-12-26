@@ -55,27 +55,25 @@ pub let of_bytes(program: Path, args: List(Bytes)) -> Proc =>
         stdout = Stdio/inherit(),
         stderr = Stdio/inherit() };
 
-let fed(@at: Io/Scope, i: Child/Sink(at), input: Bytes) -> Try(Io/Scoped(at), Io/Error, {}) =>
+let fed(i: Child/Sink, input: Bytes) -> Try(Io, Io/Error, {}) =>
     let () = Io/write(i, input)!;
     Io/finish(i);
 
 -- A child that stops reading before its input is all written leaves the rest unread, which is its own to answer for: the broken pipe is no failure of the run.
-let feed(@at: Io/Scope, i: Child/Sink(at), input: Bytes) -> Try(Io/Scoped(at), Io/Error, {}) =>
+let feed(i: Child/Sink, input: Bytes) -> Try(Io, Io/Error, {}) =>
     Try/rescue(
         fed(i, input),
         (e) => match e | broken_pipe() => Try/pure(()) | _ => Try/raise(e) end);
 
 -- The input written while both outputs are read, the first failure among the three answering for them and cancelling the others where they wait. The child is one whose three streams were piped, so each end is there to write or to read.
 let exchange(
-    @at: Io/Scope,
-    c: Child(at, Stdio/piped(), Stdio/piped(), Stdio/piped()),
+    c: Child(Stdio/piped(), Stdio/piped(), Stdio/piped()),
     input: Bytes,
-) -> Try(Io/Scoped(at), Io/Error, {exit: Exit, stdout: Bytes, stderr: Bytes}) =>
+) -> Try(Io, Io/Error, {exit: Exit, stdout: Bytes, stderr: Bytes}) =>
     let ((), (stdout, stderr)) =
-        Io/Scope/try_both(
-            at,
+        Try/both(
             feed(Child/stdin(c), input),
-            Io/Scope/try_both(at, read_to_end(Child/stdout(c)), read_to_end(Child/stderr(c))))!;
+            Try/both(read_to_end(Child/stdout(c)), read_to_end(Child/stderr(c))))!;
     let exit = Child/wait(c)!;
     Try/pure((exit = exit, stdout = stdout, stderr = stderr));
 
@@ -133,7 +131,7 @@ pub let cwd() -> Try(Io, Io/Error, Path) =>
 --- Ask the run to end with this code where the program next waits on the host; the first code asked stands.
 foreign proc_exit(Byte) -> {};
 
---- End this process with `code`, a byte because that is the status every host hands its parent whole, once every scope still open has ended. The exit is asked of the run and then waits on nothing; where the program next waits on the host, every branch is cancelled where it waits, the releases of every scope still open run, the latest first and each told its scope was cancelled, and the process ends with the first code asked. A branch that goes on without waiting on the host, a loop that only yields, holds the exit for as long. The description yields whatever the region wanted, so an exiting arm can end a region of any type.
+--- End this process with `code`, a byte because that is the status every host hands its parent whole, once every scope still open has ended. The exit is asked of the run and then waits on nothing; where the program next waits on the host, every branch is cancelled where it waits, the releases of every scope still open run, the latest first and each told its scope was cancelled, and the process ends with the first code asked. A branch that goes on without waiting on the host, a loop that only yields, holds the exit for as long, and so does a release that waits. The description yields whatever the region wanted, so an exiting arm can end a region of any type.
 pub let exit(@A: Type, code: Byte) -> Io(A) =>
     let () = proc_exit(code)!;
     halted();
@@ -166,12 +164,10 @@ pub let stderr: Output =
     Output { Handle/stderr };
 
 satisfy Io/Read(Input) {
-    On(A) => Io(A),
-    read(i, n, @positive) => Io/read(@Handle, i.0, n, @positive),
+    read(i, n, @positive) => Io/read(i.0, n, @positive),
 }
 
 satisfy Io/Write(Output) {
-    On(A) => Io(A),
     write(o, b) => Io/write(o.0, b),
     flush(o) => Io/flush(o.0),
 }
@@ -188,6 +184,5 @@ satisfy Io/Close(Output) {
 
 --- The reader at the other end reads the end of the stream: what the stream still holds of its writes is handed on, and the stream is closed, which is the one way a standard stream tells its reader it has ended. Writing it after answers `closed`, as a closed handle does. Where the system will not let go of the stream, as where the process can open nothing more, the failure is answered and the stream is as it was.
 satisfy Io/Finish(Output) {
-    On(A) => Io(A),
     finish(o) => Io/finish(o.0),
 }

@@ -104,7 +104,7 @@ fn a_handle_wrapper_is_built_only_beneath_its_module() {
     let wrappers = [
         (
             "use /std/tcp/{Socket}",
-            "Socket(s)",
+            "Socket",
             "Socket { h }",
             Some("Socket"),
         ),
@@ -112,13 +112,13 @@ fn a_handle_wrapper_is_built_only_beneath_its_module() {
         ("use /std/{Proc}", "Proc/Output", "Proc/Output { h }", None),
         (
             "use /std/{Proc}",
-            "Proc/Child(s, Proc/Stdio/inherit(), Proc/Stdio/inherit(), Proc/Stdio/inherit())",
+            "Proc/Child(Proc/Stdio/inherit(), Proc/Stdio/inherit(), Proc/Stdio/inherit())",
             "Proc/Child { handle = h, to_stdin = (), from_stdout = (), from_stderr = () }",
             Some("Proc/Child"),
         ),
         (
             "use /std/{Proc}",
-            "Proc/Child/Sink(s)",
+            "Proc/Child/Sink",
             "Proc/Child/Sink { h }",
             Some("Proc/Child"),
         ),
@@ -126,7 +126,7 @@ fn a_handle_wrapper_is_built_only_beneath_its_module() {
     for (imports, wrapper, literal, module) in wrappers {
         let forged = |built: &str| {
             error(&format!(
-                "{imports}\nforeign token() -> Handle;\nlet forged(s: /std/Io/Scope) -> /std/Io({wrapper}) => /std/Io/bind(token(), (h) => /std/Io/pure({built}));\n/std/print(\"unreachable\")\n"
+                "{imports}\nforeign token() -> Handle;\nlet forged() -> /std/Io({wrapper}) => /std/Io/bind(token(), (h) => /std/Io/pure({built}));\n/std/print(\"unreachable\")\n"
             ))
         };
 

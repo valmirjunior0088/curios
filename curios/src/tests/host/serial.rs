@@ -56,7 +56,7 @@ fn a_command_lands_whole_and_its_reply_line_is_read_across_arrivals() {
     let source = r#"
         use /std/{Str, Bytes, Option, Show, Try, Io, Path, Serial, Proc}
         use /std/ops/{Monad}
-        let exchange(@at: Io/Scope, s: Serial(at)) -> Try(Io/Scoped(at), Io/Error, Bytes) =>
+        let exchange(s: Serial) -> Try(Io, Io/Error, Bytes) =>
             let _ = Io/write(s, Str/to_bytes("AT\r\n"))!;
             let input = Io/Reader/new(s)!;
             let line = Io/Reader/line(input)!;
@@ -86,7 +86,7 @@ fn a_scope_closes_its_port_without_a_drain() {
     let source = r#"
         use /std/{Str, Show, Try, Io, Path, Serial}
         use /std/ops/{Monad}
-        let failing(@at: Io/Scope, s: Serial(at)) -> Try(Io/Scoped(at), Io/Error, {}) =>
+        let failing(s: Serial) -> Try(Io, Io/Error, {}) =>
             let _ = Io/write(s, Str/to_bytes("AT\r\n"))!;
             Try/raise(Io/Error/not_found());
         let program() -> Io({}) =>
@@ -113,7 +113,7 @@ fn the_lines_are_driven_in_order_and_a_discard_drops_the_boot_banner() {
     let source = r#"
         use /std/{Bytes, Option, Show, Try, Io, Path, Serial, Proc}
         use /std/ops/{Monad}
-        let reset(@at: Io/Scope, s: Serial(at)) -> Try(Io/Scoped(at), Io/Error, Bytes) =>
+        let reset(s: Serial) -> Try(Io, Io/Error, Bytes) =>
             let _ = Serial/set_dtr(s, false)!;
             let _ = Serial/set_rts(s, true)!;
             let _ = Serial/set_dtr(s, true)!;

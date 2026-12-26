@@ -703,7 +703,7 @@ fn a_family_over_values_is_told_as_no_monad() {
     }
 }
 
-/// An action that names no monad of its own is one of the monad it is embedded into, through a written `Monad/lift` and through a function that takes the embedding, as it is under a `!`: in `Io`, in a `Try`, in a `Try` whose base alone is unnamed, and in a scope's monad, where two actions go into one scope.
+/// An action that names no monad of its own is one of the monad it is embedded into, through a written `Monad/lift` and through a function that takes the embedding, as it is under a `!`: in `Io`, in a `Try`, in a `Try` whose base alone is unnamed, and in the monad of what a scope runs, where two actions go into one scope.
 #[test]
 fn an_action_that_names_no_monad_is_one_of_the_monad_it_is_embedded_into() {
     let source = r#"
@@ -715,10 +715,12 @@ fn an_action_that_names_no_monad_is_one_of_the_monad_it_is_embedded_into() {
             Monad/lift(Monad/pure(2));
         pub let raised() -> Try(Io, Str, Nat) =>
             Monad/lift(Try/raise("three"));
+        let run(@A: Type, @N: (Type) -> Type, use Monad/Lift(N, Io), action: N(A)) -> Io(A) =>
+            Monad/lift(action);
         pub let in_a_scope() -> Io(Nat) =>
             Io/scope((s) =>
-                let one = Io/Scope/spawn(s, Monad/pure(4))!;
-                let another = Io/Scope/spawn(s, Monad/pure(5))!;
+                let one = Io/Scope/spawn(s, run(Monad/pure(4)))!;
+                let another = Io/Scope/spawn(s, run(Monad/pure(5)))!;
                 let four = Io/Scope/Task/join(one)!;
                 let five = Io/Scope/Task/join(another)!;
                 Monad/pure(Option/unwrap_or(four, 0) + Option/unwrap_or(five, 0)));

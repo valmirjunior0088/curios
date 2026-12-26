@@ -114,104 +114,6 @@ fn a_file_read_after_it_is_closed_by_hand_is_closed() {
     assert_eq!(io.output(), b"closed");
 }
 
-/// A program whose scopes hold files: what each route a read might leave its scope by is written over.
-fn opening(program: &str) -> Result<(), String> {
-    typecheck(&fill!(
-        r#"
-        use /std/{Box, File, Io, Option, Path, Try}
-        use /std/ops/{Monad}
-        let opened(s: Io/Scope) -> Try(Io/Scoped(s), Io/Error, File(s)) =>
-            File/open(s, Path/of_str("data.txt"), File/Mode/read());
-        ${program}
-        "#,
-        program
-    ))
-}
-
-// An action names the scope it runs in, so a read is no answer of the scope that closes its file; what the read answers is.
-#[test]
-fn a_read_is_no_answer_of_the_scope_its_file_is_open_in() {
-    let answering = |answer: &str| {
-        opening(&fill!(
-            r#"
-            let entry() -> Try(Io, Io/Error, {}) =>
-                let _ = Try/scope((s) =>
-                    let f = opened(s)!;
-                    ${answer})!;
-                Try/pure(());
-            entry()
-            "#,
-            answer
-        ))
-    };
-
-    assert_eq!(answering("Io/read(f, 8)"), Ok(()));
-    let refused =
-        answering("Monad/pure(Io/read(f, 8))").expect_err("a read leaves the scope of its file");
-    assert!(refused.contains("binder out of scope"), "{refused}");
-}
-
-// A child of a scope outlives the scopes opened inside it, so it reads no file of theirs; a child of an inner scope reads a file of the outer one.
-#[test]
-fn a_child_reads_a_file_of_its_own_scope_or_of_one_around_it() {
-    let reading = |opener: &str, reader: &str| {
-        opening(&fill!(
-            r#"
-            Try/scope((outer) =>
-                Try/inside(outer, (inner) =>
-                    let f = Monad/lift(opened(${opener}))!;
-                    let _ = Io/Scope/spawn(${reader}, Try/run(Io/read(f, 8)))!;
-                    Try/pure(())))
-            "#,
-            opener,
-            reader
-        ))
-    };
-
-    assert_eq!(reading("outer", "inner"), Ok(()));
-    assert_eq!(reading("inner", "inner"), Ok(()));
-    let refused = reading("inner", "outer")
-        .expect_err("a child of the outer scope reads a file of the inner");
-    assert!(
-        refused.contains("nothing discharged `Io/Scope/Outlives(inner, outer)`"),
-        "{refused}"
-    );
-}
-
-// A scope stored beside its file leaves with it, and is then no scope the reader runs in: the file is not read there, and what was stored may still be looked at.
-#[test]
-fn a_scope_stored_beside_its_file_lets_it_be_read_in_no_other() {
-    let using = |used: &str| {
-        opening(&fill!(
-            r#"
-            let Kept: Type = Option({s: Io/Scope, f: File(s)});
-            let store(s: Io/Scope, kept: Box(Kept)) -> Try(Io/Scoped(s), Io/Error, {}) =>
-                let f = opened(s)!;
-                Monad/lift(Box/set(kept, Option/some((s, f))));
-            let look(other: Io/Scope, kept: Box(Kept)) -> Try(Io/Scoped(other), Io/Error, {}) =>
-                let held = Box/get(kept)!;
-                match held
-                | none() => Try/pure(())
-                | some((s, f)) =>
-                    ${used}
-                    Try/pure(())
-                end;
-            let entry() -> Try(Io, Io/Error, {}) =>
-                let kept = Box/new(@Kept, Option/none())!;
-                let () = Try/scope((s) => store(s, kept))!;
-                Try/scope((other) => look(other, kept));
-            entry()
-            "#,
-            used
-        ))
-    };
-
-    assert_eq!(using("let _ = Box/get(kept)!;"), Ok(()));
-    let refused = using("let _ = Monad/lift(Io/read(f, 8))!;")
-        .expect_err("a stored file is read in another scope");
-    assert!(refused.contains("Io/Scope/Outlives("), "{refused}");
-}
-
 /// A file read as text is its text, and one whose bytes are not text is refused with the length of their longest prefix that is.
 #[test]
 fn read_all_text_answers_text_and_refuses_bytes_that_are_none() {
@@ -261,7 +163,7 @@ fn a_file_a_release_opens_into_its_scope_is_closed_as_it_is_opened() {
         use /std/{File, Path, Try, Io}
         use /std/ops/{Monad}
         let entry() -> /std/Io({}) =>
-            let opening(s: Io/Scope) -> Io/Within(s, {}) =>
+            let opening(s: Io/Scope) -> Io({}) =>
                 let opened = Try/run(File/open(s, Path/of_str("out.txt"), File/Mode/write()))!;
                 Monad/lift(/std/print(match opened | success(_) => "opened" | failure(_) => "error" end));
             Io/scope((s) => Io/Scope/defer(s, (_) => opening(s)));
@@ -364,7 +266,7 @@ fn a_file_kept_open_across_collections_is_still_its_own() {
             end;
         let said(c: Io/Chunk) -> Try(Io, Io/Error, {}) =>
             match c | bytes(b, @_) => Io/write(Proc/stdout, b) | ended() => Try/pure(()) end;
-        let body(s: Io/Scope) -> Try(Io/Scoped(s), Io/Error, {}) =>
+        let body(s: Io/Scope) -> Try(Io, Io/Error, {}) =>
             let one = File/open(s, Path/of_str("one"), File/Mode/read())!;
             let two = File/open(s, Path/of_str("two"), File/Mode/read())!;
             let _ = churn(400000, [])!;

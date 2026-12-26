@@ -53,7 +53,6 @@ const WIRE: &str = r#"
             end
         end;
     satisfy Io/Read(Wire) {
-        On(A) => Io(A),
         read(w, n) => next(w),
     }
     let text(b: Bytes) -> Str => Result/unwrap_or(Str/try_of_bytes(b), "?");
@@ -80,7 +79,6 @@ const BROKEN: &str = r#"
             end
         end;
     satisfy Io/Read(Broken) {
-        On(A) => Io(A),
         read(b, n) => after(b),
     }
 "#;
@@ -216,7 +214,7 @@ fn two_branches_on_one_reader_each_get_a_whole_line() {
             let reading(input: Io/Reader(Wire)) -> Io({}) =>
                 let read = Try/run(Io/Reader/line(input))!;
                 print(Str/flatten(["<", line(read), ">"]));
-            let both_read(s: Io/Scope) -> Io/Within(s, {}) =>
+            let both_read(s: Io/Scope) -> Io({}) =>
                 let sent = Channel/new(@Bytes, 4)!;
                 let input = Io/Reader/new(Wire { sent })!;
                 let _ = Channel/try_push(sent, Str/to_bytes("${before}"))!;
@@ -265,7 +263,7 @@ fn bytes_left_by_a_piece_wake_a_branch_waiting_on_the_reader() {
         let one_cut(input: Io/Reader(Wire)) -> Io({}) =>
             let _ = Try/run(Io/Reader/exactly(input, 1))!;
             Io/pure(());
-        let both_read(s: Io/Scope) -> Io/Within(s, {}) =>
+        let both_read(s: Io/Scope) -> Io({}) =>
             let sent = Channel/new(@Bytes, 4)!;
             let input = Io/Reader/new(Wire { sent })!;
             let _ = Channel/try_push(sent, Str/to_bytes("ab"))!;

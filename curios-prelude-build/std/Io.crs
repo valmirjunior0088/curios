@@ -22,7 +22,7 @@ pub use Reader/{let Reader}
 --- What a body does with the scope `scope` runs it in: spawning children into it and joining them, deferring releases to it, and how it ended as each release is told.
 pub mod Scope
 
-use /std/{Bytes, Nat, Int, Bool, List, Option, Result, Box, Program, Try, prove}
+use /std/{Bytes, Nat, Int, Bool, List, Option, Box, Program, Try, prove}
 use /std/ops/{Monad}
 use /std/List/{Sized}
 use /std/Io/Scope/{Ended}
@@ -35,66 +35,20 @@ satisfy Monad(Io) {
     bind = bind,
 }
 
---- The identity edge, for a witness whose premise is `Monad/Lift(Io, M)` at `M = Io`, and for an action that names no monad embedded into `Io`.
+--- The identity edge, for an action that names no monad embedded into `Io`, and for a program's own monad over a base, whose edge from `Io` asks one of the base.
 satisfy Monad/Lift(Io, Io) {
     lift(@_, m) => m,
-}
-
---- An action run inside the scope `s`: it may use what is open in `s`, and its type names `s`, so it is no answer of the scope.
-pub struct Within(_: Scope, A: Type): Type {
-    Io(A),
-}
-
---- The monad of what runs inside `s`.
-pub let Scoped(s: Scope) -> (Type) -> Type =>
-    (A) => Within(s, A);
-
-satisfy (@s: Scope) -> Monad((A: Type) => Within(s, A)) {
-    pure(@_, a) => Within { pure(a) },
-    bind(@_, @_, m, f) => Within { bind(m.0, (a) => f(a).0) },
-}
-
-satisfy (@s: Scope) -> Monad/Lift(Io, (A: Type) => Within(s, A)) {
-    lift(@_, a) => Within { a },
-}
-
---- An action of an outer scope in an inner one.
-satisfy (
-    @o: Scope,
-    @s: Scope,
-    @_: Scope/Outlives(o, s),
-) -> Monad/Lift((A: Type) => Within(o, A), (A: Type) => Within(s, A)) {
-    lift(@_, a) => Within { a.0 },
-}
-
---- A scope's action in a `Try` region whose base admits it.
-satisfy (
-    @o: Scope,
-    @M: (Type) -> Type,
-    @E: Type,
-    use Monad(M),
-    use Monad/Lift((A: Type) => Within(o, A), M),
-) -> Monad/Lift((A: Type) => Within(o, A), (A: Type) => Try(M, E, A)) {
-    lift(@A, m) => Try/attempt(Monad/bind(Monad/lift(m), (a: A) => Monad/pure(Result/success(a)))),
-}
-
---- A monad whose actions can be dropped where they wait once a latch is tripped: what a function over any stream waits through where the program itself may end the wait.
-pub concept Cancel(M: (Type) -> Type): pub Type {
-    --- The action's answer, or `none` where the latch is tripped while it waits, the action then cancelled there. An action that never waits gives its answer, tripped or not.
-    unless_tripped(@A: Type, Latch, M(A)) -> M(Option(A)),
-}
-
-satisfy Cancel(Io) {
-    unless_tripped(@_, latch, a) => cut_by(latch, a),
-}
-
-satisfy (@s: Scope) -> Cancel((A: Type) => Within(s, A)) {
-    unless_tripped(@_, latch, a) => Within { cut_by(latch, a.0) },
 }
 
 --- A description that yields nothing is the program it describes.
 satisfy Program(Io({})) {
     execute(program) => program,
+}
+
+-- The children of a scope its driver has not taken, the latest first, and the latch the driver waits on while nothing it holds moves, kept until a spawn trips it and the next such wait makes another: a branch beside the scope may spawn into it, and nothing the scope's own branches wait on moves then.
+struct Children: Type {
+    spawned: List(Io({})),
+    called: Option(Latch),
 }
 
 -- How many children of a scope have not ended, and the latch those waiting for none to be left wait on, kept until the last child's end trips it and the next waiter makes another: what `join_all` waits on, a count rather than the tasks, so a scope that spawns without end holds nothing of the children that have ended.
@@ -109,35 +63,24 @@ induct Releases: Type
 | taken(Ended)
 end
 
--- Declared here and not in its module, so that `scope` builds it and nothing outside `Io` does: a `State` is built nowhere else.
+-- Declared here and not in its module, so that `scope` builds it and nothing outside `Io` does. Its children the driver has not taken; how many have not ended; its releases; and the latch tripped at the step its children go no further, its body having answered or its cancel having begun, so that whatever waits on one of them is told.
 --- What a scope's body spawns its children into and defers its releases to.
-pub struct Scope: pub Type {
-    --- How many scopes `Scope/inside` opened it through, itself counted: one for a scope of `scope`'s.
-    depth: Nat,
-    --- Its children and releases, at that depth and no other.
-    state: State(depth),
-}
-
--- Its children spawned since the driver last took them, the latest first; how many have not ended; its releases; and the latch tripped at the step its children go no further, its body having answered or its cancel having begun, so that whatever waits on one of them is told.
---- A scope's children and releases.
-pub struct State(_: Nat): Type {
-    children: Box(List(Io({}))),
+pub struct Scope: Type {
+    children: Box(Children),
     live: Box(Live),
     releases: Box(Releases),
     stopped: Latch,
 }
 
---- `body` run with a scope it spawns children into and opens resources into, and its answer once it has one. The children run beside the body, and those still running when the body answers are cancelled where they wait: a description's answer is all it yields, so a child the body needs is joined before it answers. One that has not started by then never does: a body that spawns `print("one")` and answers `Monad/pure(())` prints nothing, and one that answers `Io/Scope/join_all(s)` prints it. Then every release deferred to the scope runs, the latest first, told whether the scope `finished` or was `cancelled` where it waited — however it ends, its children are cancelled before its resources are released.
-pub let scope(@A: Type, body: (s: Scope) -> Within(s, A)) -> Io(A) =>
-    scoped(1, (state) => body(Scope { depth = 1, state = state }).0);
-
-let scoped(@A: Type, depth: Nat, body: (State(depth)) -> Io(A)) -> Io(A) =>
-    let children = Box/new(@List(Io({})), [])!;
+--- `body` run with a scope it spawns children into and opens resources into, and its answer once it has one. The children run beside the body, and those still running when the body answers are cancelled where they wait: a description's answer is all it yields, so a child the body needs is joined before it answers. One that has not started by then never does: a body that spawns `print("one")` and answers `Io/pure(())` prints nothing, and one that answers `Io/Scope/join_all(s)` prints it. Then every release deferred to the scope runs, the latest first, told whether the scope `finished` or was `cancelled` where it waited — however it ends, its children are cancelled before its resources are released. A release that waits holds the scope's answer until it is done. A run that traps, or that a signal ends, runs no release.
+---
+--- A scope, a resource opened into it and a task of it are plain values, so a body can hand one out, and one used after the scope has ended is over. An operation on the resource answers `closed`, and a resource opened into the ended scope is closed as it is opened. `Scope/spawn`, `Scope/Task/join`, `Scope/join_all` and `Scope/defer` say what each does then.
+pub let scope(@A: Type, body: (Scope) -> Io(A)) -> Io(A) =>
+    let children = Box/new(Children { spawned = [], called = Option/none() })!;
     let live = Box/new(Live { count = 0, idle = Option/none() })!;
     let releases = Box/new(Releases/pending([]))!;
     let stopped = Latch/new()!;
-    let s: State(depth) =
-        State { children = children, live = live, releases = releases, stopped = stopped };
+    let s = Scope { children = children, live = live, releases = releases, stopped = stopped };
     let answer: Future(A) = Future/new()!;
     let driven() -> Io(A) =>
         let answering =
@@ -150,10 +93,27 @@ let scoped(@A: Type, depth: Nat, body: (State(depth)) -> Io(A)) -> Io(A) =>
         Future/wait(answer);
     using((how) => released(s, how), driven());
 
--- Every child spawned into `children` since the last time it was asked, in the order they were spawned.
-let spawned(children: Box(List(Io({})))) -> Io(List(Branch)) =>
-    Box/change(children, (waiting: List(Io({}))) =>
-        ([], List/map(List/reverse(waiting), Branch/fresh)));
+-- What a scope's driver takes on: every child spawned into `children` since it last asked, in the order they were spawned, called to them by the latch the next spawn trips.
+let spawned(children: Box(Children)) -> Intake =>
+    Intake {
+        take =
+            Box/change(children, (c: Children) =>
+                (Children { ..c, spawned = [] }, List/map(List/reverse(c.spawned), Branch/fresh))),
+        called = bind(called_by(children), (latch) => pure([latch])) };
+
+-- The latch the next spawn into `children` trips: the one there, or a fresh one left there, made before the change that leaves it, since a change cannot make one, and only where none is there.
+let called_by(children: Box(Children)) -> Io(Latch) =>
+    let there = Box/get(children)!;
+    match there.called
+    | some(latch) => pure(latch)
+    | none() =>
+        let fresh = Latch/new()!;
+        Box/change(children, (c: Children) =>
+            match c.called
+            | some(latch) => (c, latch)
+            | none() => (Children { ..c, called = Option/some(fresh) }, fresh)
+            end)
+    end;
 
 -- Each of `releases` told `how`, in its order, and each however the one before it ended: a release dropped where it waits has its cancel performed, as `using` performs a body's, and those after it then run, told the scope was cancelled, so none is lost to a wait in another.
 let each(releases: List((Ended) -> Io({})), how: Ended) -> Io({}) =>
@@ -169,7 +129,7 @@ let each(releases: List((Ended) -> Io({})), how: Ended) -> Io({}) =>
     end;
 
 -- Every release deferred to `s`, the latest first, told `how` it ended. The step that takes them out leaves `how` in their place, so the scope has ended from that step on.
-let released(@depth: Nat, s: State(depth), how: Ended) -> Io({}) =>
+let released(s: Scope, how: Ended) -> Io({}) =>
     let rs =
         Box/change(s.releases, (releases: Releases) =>
             match releases
@@ -268,35 +228,26 @@ end
 ---
 --- The lower bound is the chunk's own, stated in its type, so a witness for a stream of its own proves every chunk it hands out holds a byte — `Bool/holds` decides it of a length the witness cannot see. The upper bound is the witness's promise, which the host's rows hold `Handle` to.
 pub concept Read(S: Type): pub Type {
-    --- The monad it is read in: that of the scope it was opened into, or `Io` where it has none.
-    On(Type) -> Type,
-    use Monad/Lift(Io, (A: Type) => On(A)),
-    use Cancel((A: Type) => On(A)),
     --- At most `n` bytes of the stream, or its end.
-    read(s: S, n: Nat, @positive: Holds(0 < n)) -> Try((A: Type) => On(A), Error, Chunk),
+    read(s: S, n: Nat, @positive: Holds(0 < n)) -> Try(Io, Error, Chunk),
 }
 
 pub use Read/{read}
 
 --- What a stream is written through.
 pub concept Write(S: Type): pub Type {
-    --- The monad it is written in, as `Read`'s.
-    On(Type) -> Type,
-    use Monad/Lift(Io, (A: Type) => On(A)),
     --- Writes the whole of the bytes: taken whole before anything waits, then handed on. A write cancelled where it waits leaves its bytes whole in what the stream holds, which the next write, flush or finish of the stream hands on first, so `select` and `timeout` never leave part of a write on a stream.
-    write(S, Bytes) -> Try((A: Type) => On(A), Error, {}),
+    write(S, Bytes) -> Try(Io, Error, {}),
     --- Hand on what the stream still holds of the writes it took: what a write cancelled where it waited left, and a TLS stream's records. A serial port then waits until the device has sent it.
-    flush(S) -> Try((A: Type) => On(A), Error, {}),
+    flush(S) -> Try(Io, Error, {}),
 }
 
 pub use Write/{write, flush}
 
 --- What a stream's sending half is ended through, on its own: the reader at the other end reads the end of the stream, and whatever it sends back is still read. Ending it is not closing it, which the scope the stream was opened into does.
 pub concept Finish(S: Type): pub Type {
-    --- The monad it is ended in, as `Read`'s.
-    On(Type) -> Type,
     --- End the sending half, after what the stream still holds is handed on.
-    finish(S) -> Try((A: Type) => On(A), Error, {}),
+    finish(S) -> Try(Io, Error, {}),
 }
 
 pub use Finish/{finish}
@@ -310,22 +261,11 @@ pub concept Close(S: Type): pub Type {
 pub use Close/*
 
 --- Every chunk of `from` written to `to` until `from` ends; the first failure on either side is the answer. A chunk read is taken by the write before anything waits, so a copy cancelled where it waits has moved whole chunks and lost none.
-pub let copy(
-    @M: (Type) -> Type,
-    @S: Type,
-    @T: Type,
-    use Read(S),
-    use Write(T),
-    use Monad(M),
-    use Monad/Lift((A: Type) => Read/On(@S, A), M),
-    use Monad/Lift((A: Type) => Write/On(@T, A), M),
-    from: S,
-    to: T,
-) -> Try(M, Error, {}) =>
-    let c = Monad/lift(Read/read(from, 4096))!;
+pub let copy(@S: Type, @T: Type, use Read(S), use Write(T), from: S, to: T) -> Try(Io, Error, {}) =>
+    let c = Read/read(from, 4096)!;
     match c
     | bytes(b) =>
-        let () = Monad/lift(Write/write(to, b))!;
+        let () = Write/write(to, b)!;
         copy(from, to)
     | ended() => Try/pure(())
     end;
@@ -434,9 +374,15 @@ let pass(
         end
     end;
 
--- `branches`, with whatever `intake` hands over before each pass, advanced pass after pass until `settled` holds or none is left: the one place `/std` holds the rests of several branches and performs a dropped one's cancel, under every combinator. A pass that moved something yields outward on a latch tripped already, so whatever advances this description runs its own branches between passes; a pass that moved nothing suspends outward on every handle and latch its branches wait on, and on nothing where they wait on nothing. The branches still waiting when it ends are cancelled, each once, and so is every one of them where whatever advances it cancels it.
-let drive(held: List(Branch), intake: Io(List(Branch)), settled: Io(Bool)) -> Io({}) =>
-    let incoming = intake!;
+-- What a driver takes on beside the branches it was handed: those that have come since it last asked, and what it waits on to be called to more, where nothing it holds moves.
+struct Intake: Type {
+    take: Io(List(Branch)),
+    called: Io(List(Latch)),
+}
+
+-- `branches`, with whatever `intake` hands over before each pass, advanced pass after pass until `settled` holds or none is left: the one place `/std` holds the rests of several branches and performs a dropped one's cancel, under every combinator. A pass that moved something yields outward on a latch tripped already, so whatever advances this description runs its own branches between passes; a pass that moved nothing suspends outward on every handle and latch its branches wait on and on what calls it to `intake`, and on nothing where there is none of either. No branch comes unheard between the two: a pass that moved nothing ran nothing. The branches still waiting when it ends are cancelled, each once, and so is every one of them where whatever advances it cancels it.
+let drive(held: List(Branch), intake: Intake, settled: Io(Bool)) -> Io({}) =>
+    let incoming = intake.take!;
     let branches = [..held, ..incoming];
     let done = settled!;
     match done
@@ -459,16 +405,22 @@ let drive(held: List(Branch), intake: Io(List(Branch)), settled: Io(Bool)) -> Io
                     | true =>
                         let latch = ready()!;
                         /sys/Io/suspend([], [latch], cancel_all(next), rest)
-                    | false => /sys/Io/suspend(handles(next), latches(next), cancel_all(next), rest)
+                    | false =>
+                        let called = intake.called!;
+                        /sys/Io/suspend(
+                            handles(next),
+                            [..called, ..latches(next)],
+                            cancel_all(next),
+                            rest)
                     end
                 end
             end
         end
     end;
 
--- A driver over a fixed set of branches.
-let nothing_more() -> Io(List(Branch)) =>
-    pure([]);
+-- What a driver over a fixed set of branches takes on.
+let nothing_more() -> Intake =>
+    Intake { take = pure([]), called = pure([]) };
 
 -- Whether `f` has been filled.
 let answered(@A: Type, f: Future(A)) -> Io(Bool) =>
@@ -522,7 +474,7 @@ pub let all(@A: Type, actions: List(Io(A))) -> Io(Sized(A, List/length(actions))
     let kept = List/map/length(pairs.list, (p: {Io(A), Future(A)}) => p.1);
     pure(Sized { list = answers.list });
 
---- The answer of the first of `actions` to finish; every other one is cancelled where it waits. They are stepped in list order, so of two that can answer at once the earlier wins: `select([a, Io/pure(d)])` tries `a` and answers `d` rather than wait, and in a loop an action that is always ready starves the ones after it. Which action answered is its answer's to say. With no action, nothing answers.
+--- The answer of the first of `actions` to finish; every other one is cancelled where it waits. They are stepped in list order, so of two that can answer at once the earlier wins: `select([a, Io/pure(d)])` tries `a` and answers `d` rather than wait, and in a loop an action that is always ready starves the ones after it. Which action answered is its answer's to say. With no action, nothing answers. Every one cancelled has ended before this answers, the releases of its scopes among it, so a release that waits holds the answer.
 ---
 --- Every action of `/std` cancelled where it waits has lost nothing: what it took before it waited is answered already or kept where the drop cannot reach it, so a take, a read, a join, a `Future`'s wait, a sleep, a `write`, a `copy` and a `Reader`'s reads can be dropped and run again without loss. A write takes its whole message before it waits, which the stream then holds and hands on whole; a reader keeps what it read ahead in itself. Closing a stream drops what it holds, so what a cut write left there is handed on by a `flush` or a `finish` before the stream is closed. Keep what must not be lost as the last step of its action, and do what follows after `select` answers. An action of your own that holds something across a wait of its own keeps it where a drop cannot lose it: in a `Box` before it waits, as `Io/Reader` keeps the bytes it read ahead, or in a release deferred to its scope, which is told the scope was `cancelled`.
 pub let select(@A: Type, actions: List(Io(A))) -> Io(A) =>
@@ -530,6 +482,6 @@ pub let select(@A: Type, actions: List(Io(A))) -> Io(A) =>
     let () = drive(List/map(actions, (a: Io(A)) => into(a, won)), nothing_more(), answered(won))!;
     Future/wait(won);
 
---- `a`'s answer, or `none` where `d` passes first, `a` then cancelled where it waits: a `select` against a sleep. An action that never waits runs to its end, since nothing cancels it there, and its answer is given however late it comes: what it took to reach it is taken, and an answer dropped would lose that.
+--- `a`'s answer, or `none` where `d` passes first, `a` then cancelled where it waits: a `select` against a sleep. An action that never waits runs to its end, since nothing cancels it there, and its answer is given however late it comes: what it took to reach it is taken, and an answer dropped would lose that. Where `d` passes first, `a`'s cancel and the releases of its scopes are done before `none` is answered, so a release that waits holds the answer past `d`.
 pub let timeout(@A: Type, d: Duration, a: Io(A)) -> Io(Option(A)) =>
     select([bind(a, (x) => pure(Option/some(x))), bind(sleep(d), (()) => pure(Option/none()))]);
