@@ -49,7 +49,7 @@ pub struct Row {
     pub bytes: Option<usize>,
     /// The values its own bodies rebuild in place, a list's update written into the list among them, where it has bodies of its own.
     pub rebuilds: Option<usize>,
-    /// The constructions and list updates of its own bodies that had a value to be written into and stayed copies, each beside the hint of the function it stands in, where it has bodies of its own.
+    /// The constructions and list updates of its own bodies that had a value to be written into and were refused it, each beside the hint of the function it stands in, where it has bodies of its own.
     pub refused: Option<Vec<(Option<String>, RefusedWrite)>>,
 }
 

@@ -156,7 +156,7 @@ fn a_flattening_allocates_nothing_but_its_payload() {
     }
 }
 
-/// What leaves the rope as a flat array takes the run exact: a settle seals its leaf over `exact`'s payload, and a host operand, a host list's elements among them, crosses as it — which answers the forced payload where its array is the run's length, and a copy of the run otherwise.
+/// What leaves the rope as a flat array takes the run exact: a settle makes its leaf over `exact`'s payload, and a host operand, a host list's elements among them, crosses as it — which answers the forced payload where its array is the run's length, and a copy of the run otherwise.
 #[test]
 fn what_leaves_the_rope_is_its_exact_payload() {
     let settle = wat(&list_settle());

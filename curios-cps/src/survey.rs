@@ -130,7 +130,7 @@ pub fn rebuilds(module: &Module, function: FunctionId) -> usize {
         .count()
 }
 
-/// A construction or an update of a list that had a value to be written into and stays a copy, its values as the printed module names them.
+/// A construction or an update of a list that had a value to be written into and was refused it, its values as the printed module names them.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RefusedWrite {
     pub built: String,

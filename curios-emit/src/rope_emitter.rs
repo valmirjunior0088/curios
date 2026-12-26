@@ -1,12 +1,13 @@
 //! The shared rope helper functions. Straight-line sequences are inlined at their use site; anything the emitter lowers to a *loop* is a helper here instead, so its mutable scratch locals are zeroed by the fresh activation rather than leaking across executions of one call site. Among them:
 //!
-//! - `$<carrier>/force` flattens a `Bytes` or `List` rope to its payload array: the leaf answers its payload, a cached node answers its cache, and everything else is written by `$<carrier>/write`, which puts each piece at the offset the lengths before it give and recurses into the shorter of two halves still to be walked, so its depth is at most 31 calls whatever the rope's and it allocates nothing but the payload. The run's first piece decides where it goes, before anything is written: a flattened node whose run ends at its payload's written extent hands over that payload's room, and the write fills the other pieces past the extent; any other first piece leaves a fresh payload, with room twice the run where the entry is a node and the piece a flattened node, and exactly the run otherwise. Only an entry *node* memoizes — intermediates are usually garbage the moment the walk passes them, and a view's fill is a single window copy of exactly its own size.
-//! - `$<carrier>/exact` answers a run as a payload exactly its length — the forced payload where its array is the run's, a copy of the run otherwise — for what leaves the rope as a flat array: a leaf sealed over a forced payload, and a host operand.
-//! - `$list/set` copies a run into a fresh payload exactly its length and writes one element there, sealing a fresh leaf: the update of a list something else may hold.
-//! - `$list/overwrite` writes one element into the payload of a leaf the rebuild in place proved nothing else holds, and copies through `$list/set` anything else: a node's cache may be a first piece's room and a window's fill is its own copy, so only a leaf's payload is the list's alone.
+//! - `$<carrier>/force` flattens a `Bytes` or `List` rope to its payload array: the leaf answers its payload, a cached node its cache, a list's version its payload, sealed, and everything else is written by `$<carrier>/write`, which puts each piece at the offset the lengths before it give and recurses into the shorter of two halves still to be walked, so its depth is at most 31 calls whatever the rope's and it allocates nothing but the payload. The run's first piece decides where it goes, before anything is written: a flattened node whose run ends at its payload's written extent hands over that payload's room, and the write fills the other pieces past the extent; any other first piece leaves a fresh payload, with room twice the run where the entry is a node and the piece a flattened node, and exactly the run otherwise. Only an entry *node* memoizes — intermediates are usually garbage the moment the walk passes them, and a view's fill is a single window copy of exactly its own size.
+//! - `$<carrier>/exact` answers a run as a payload exactly its length — the forced payload where its array is the run's, a copy of the run otherwise — for what leaves the rope as a flat array: a leaf made over a forced payload, and a host operand.
+//! - `$list/set` answers a list with one element written, the one it was handed reading as it did: it copies the run once and answers a version, whose payload the next update writes in place ([README](../README.md#a-list-that-is-written-has-a-version)).
+//! - `$list/version/payload` answers a version's payload, one of its own where it had handed its own on.
+//! - `$list/overwrite` writes one element into the payload of a leaf the rebuild in place proved nothing else holds, and hands anything else to `$list/set`, told that nothing else holds it.
 //! - `$<carrier>/embed` places a host-built flat payload into a fresh leaf on re-entry.
 //! - `$<carrier>/slice` builds the window, O(1) over a flat-available base: bounds-check, the trivial windows answer an empty leaf or the rope itself, a view collapses (so windows never stack), and an uncached node base is forced first — O(n) once, which memoizes — so every `view` in existence has a *flat-available* base (a leaf or a cached node).
-//! - `$<carrier>/read` answers one element: off a leaf payload, *through* a view's window without forcing (the invariant above makes that O(1)), off a flattened node's cache, and at a node never flattened from the child that holds the element where that child is flat-available — so a read of what was just appended copies nothing — with `force` only where the child is not.
+//! - `$<carrier>/read` answers one element: off a leaf payload, off a list's version or through the newer ones, *through* a view's window without forcing (the invariant above makes that O(1)), off a flattened node's cache, and at a node never flattened from the child that holds the element where that child is flat-available — so a read of what was just appended copies nothing — with `force` only where the child is not.
 //! - `$bytes/eql` compares two `Bytes` ropes bytewise: unequal lengths answer without forcing, equal lengths force both payloads once and walk them.
 //! - `$list/map` applies a unary closure to every element of the forced payload, filling a fresh leaf.
 //!
@@ -16,9 +17,10 @@ mod force_walk;
 use force_walk::*;
 
 use super::{
-    BigHelper, Chunk, ImmediateLayout, RopeData, ScalarLeaf, Scope, Shape, Table, block, br, br_if,
-    branch, call, cast, concrete_val, declare_helper, either, field_get, field_set, get, i32_const,
-    i32_type, i64_const, i64_type, null, repeat, set, tee, when,
+    BigHelper, Chunk, ImmediateLayout, RopeData, ScalarLeaf, Scope, Shape, Table, VersionData,
+    block, br, br_if, branch, call, cast, concrete_val, declare_helper, either, field_get,
+    field_set, get, i32_const, i32_type, i64_const, i64_type, null, null_instrs, repeat, set, tee,
+    when,
 };
 
 #[derive(Debug)]
@@ -55,6 +57,7 @@ impl<'a, 'b> RopeEmitter<'a, 'b> {
     /// ```wat
     /// if r.tag == 0                  → r.payload      ;; leaf
     /// if r.tag == 1 && r.cache != null → r.cache      ;; already forced
+    /// if r.tag == 3 → r.sealed := 1; its payload      ;; a list's version
     /// first := r; while first is a node never flattened: first := first.left
     /// out := first's payload, its room claimed, or a fresh one     ;; before anything is written
     /// write(r, out, 0, claimed)
@@ -170,30 +173,119 @@ impl<'a, 'b> RopeEmitter<'a, 'b> {
         );
     }
 
-    /// `$list/set (ref $rope/list, i32, ref null any) -> (ref $rope/list)`: the run with one element written, in a fresh leaf.
+    /// `$list/set (ref $rope/list, i32, ref null any, i32) -> (ref $rope/list)`: the list with one element written, the one handed in reading as it did. `alone` is 1 where the rebuild in place proved nothing else holds that one, which is then written itself where its shape admits it.
     ///
     /// ```wat
-    /// out := array.new_default <payload> r.len
-    /// array.copy out[0..] <- force(r)[0..r.len]
-    /// array.set out[i] <- x                  ;; traps past the run's end
-    /// leaf{0, r.len, out}
+    /// if r is a version, not sealed:
+    ///   out := $list/version/payload(r)
+    ///   if alone: out[i] := x; return r
+    ///   if r.behind < r.len:
+    ///     w := version{r.len, out, behind: r.behind + 1}
+    ///     r := version{r.len, no payload, i, out[i], w}
+    ///     out[i] := x; return w
+    ///   r.sealed := 1                         ;; as many versions behind it as it is long: it keeps its payload
+    /// out := a copy of force(r); out[i] := x
+    /// if alone or r.len < SHORTEST: return leaf{r.len, out}
+    /// version{r.len, out, behind: 0}
     /// ```
+    ///
+    /// Told `alone`, it writes into a version that has others behind it: a list set from one that lives on is stated shared, so none of those is read again.
     pub fn emit_set_func(
         &mut self,
         rope: &RopeData,
+        version: &VersionData,
         func_name: curios_wasm::FuncName,
         force_func: curios_wasm::FuncName,
     ) {
-        let r = curios_wasm::LocalName::from("r");
-        let i = curios_wasm::LocalName::from("i");
-        let x = curios_wasm::LocalName::from("x");
-        let n = curios_wasm::LocalName::from("n");
-        let out = curios_wasm::LocalName::from("out");
+        let [r, i, x, alone, n, out, v, w] =
+            ["r", "i", "x", "alone", "n", "out", "v", "w"].map(curios_wasm::LocalName::from);
+        let version_type = &version.type_name;
 
+        let written = || {
+            wasm![
+                get(&out),
+                get(&i),
+                get(&x),
+                curios_wasm::Instr::ArraySet {
+                    type_name: rope.payload.clone(),
+                },
+            ]
+        };
+        // A new version over `out`, which nothing sealed or read yet.
+        let version_over_out = |behind: Vec<curios_wasm::Instr>| {
+            let (sealed, index, reads) = (i32_const(0), i32_const(0), i32_const(0));
+            let (element, newer) = (null_instrs(), null_instrs());
+            wasm![
+                Shape::Version.tag(),
+                get(&n),
+                get(&out),
+                sealed,
+                behind,
+                index,
+                element,
+                newer,
+                reads,
+                curios_wasm::Instr::StructNew {
+                    type_name: version_type.clone(),
+                },
+            ]
+        };
+
+        let proved = wasm![written(), get(&r), curios_wasm::Instr::Return];
+        // The element is read first, so an index past the run's end traps with the list as it was.
+        let handed_on = wasm![
+            version.write(
+                &v,
+                &version.element_field,
+                vec![
+                    get(&out),
+                    get(&i),
+                    curios_wasm::Instr::ArrayGet {
+                        type_name: rope.payload.clone(),
+                    },
+                ],
+            ),
+            version_over_out(wasm![
+                version.read(&v, &version.behind_field),
+                i32_const(1),
+                curios_wasm::Instr::I32Add,
+            ]),
+            set(&w),
+            version.write(&v, &version.index_field, vec![get(&i)]),
+            version.write(&v, &version.newer_field, vec![get(&w)]),
+            version.write(&v, &version.reads_field, vec![i32_const(0)]),
+            version.write(&v, &rope.payload_field, vec![null(&rope.payload)]),
+            written(),
+            get(&w),
+            curios_wasm::Instr::RefAsNonNull,
+            curios_wasm::Instr::Return,
+        ];
+        let unsealed = wasm![
+            get(&v),
+            curios_wasm::Instr::RefAsNonNull,
+            call(&version.payload_func),
+            set(&out),
+            get(&alone),
+            when(proved),
+            version.read(&v, &version.behind_field),
+            get(&n),
+            curios_wasm::Instr::I32LtU,
+            when(handed_on),
+            version.write(&v, &version.sealed_field, vec![i32_const(1)]),
+        ];
         let instrs = wasm![
             get(&r),
             field_get(&rope.base, &rope.len_field),
             set(&n),
+            rope.is(&r, Shape::Version),
+            when(wasm![
+                get(&r),
+                cast(version_type),
+                set(&v),
+                version.read(&v, &version.sealed_field),
+                curios_wasm::Instr::I32Eqz,
+                when(unsealed),
+            ]),
             get(&n),
             curios_wasm::Instr::ArrayNewDefault {
                 type_name: rope.payload.clone(),
@@ -209,19 +301,23 @@ impl<'a, 'b> RopeEmitter<'a, 'b> {
                 target_name: rope.payload.clone(),
                 source_name: rope.payload.clone(),
             },
-            get(&out),
-            get(&i),
-            get(&x),
-            curios_wasm::Instr::ArraySet {
-                type_name: rope.payload.clone(),
-            },
-            Shape::Leaf.tag(),
+            written(),
+            get(&alone),
             get(&n),
-            get(&out),
-            curios_wasm::Instr::RefAsNonNull,
-            curios_wasm::Instr::StructNew {
-                type_name: rope.leaf.clone(),
-            },
+            i32_const(VersionData::SHORTEST),
+            curios_wasm::Instr::I32LtU,
+            curios_wasm::Instr::I32Or,
+            when(vec![
+                Shape::Leaf.tag(),
+                get(&n),
+                get(&out),
+                curios_wasm::Instr::RefAsNonNull,
+                curios_wasm::Instr::StructNew {
+                    type_name: rope.leaf.clone(),
+                },
+                curios_wasm::Instr::Return,
+            ]),
+            version_over_out(vec![i32_const(0)]),
         ];
 
         self.add_helper(
@@ -230,22 +326,136 @@ impl<'a, 'b> RopeEmitter<'a, 'b> {
                 (r, concrete_val(rope.base.clone(), false)),
                 (i, i32_type()),
                 (x, Table::top_type(true)),
+                (alone, i32_type()),
             ],
             concrete_val(rope.base.clone(), false),
             vec![
                 (n, i32_type()),
+                (out, concrete_val(rope.payload.clone(), true)),
+                (v, concrete_val(version_type.clone(), true)),
+                (w, concrete_val(version_type.clone(), true)),
+            ],
+            instrs,
+        );
+    }
+
+    /// `$list/version/payload (ref $rope/list/version) -> (ref $elems)`: the version's payload, one of its own where it had handed its own on.
+    ///
+    /// ```wat
+    /// if v.payload != null → v.payload
+    /// cur := v; prev := null
+    /// while cur.payload == null: next := cur.newer; cur.newer := prev; prev := cur; cur := next
+    /// out := a copy of cur.payload
+    /// while prev != null: out[prev.index] := prev.element; next := prev.newer; prev.newer := cur; prev, cur := next, prev
+    /// v := version{v.len, out, v.behind}
+    /// ```
+    ///
+    /// **The way is turned round as it is followed and put back as it is returned along.** What each version on it holds stood there before what the newer ones hold, so they are written from the one beside the payload down to `v`, whose own is written last; and the way pointing back meanwhile is what that takes in place of a stack.
+    ///
+    /// **`behind` stays.** The versions behind `v` are read through it still, so however often one between them takes a payload of its own, none stands further from a payload than the list is long.
+    pub fn emit_version_payload_func(&mut self, rope: &RopeData, version: &VersionData) {
+        let [v, cur, prev, next, out] =
+            ["v", "cur", "prev", "next", "out"].map(curios_wasm::LocalName::from);
+        let version_type = &version.type_name;
+
+        let turned = repeat(
+            "newer",
+            wasm![
+                version.read(&cur, &rope.payload_field),
+                curios_wasm::Instr::RefIsNull,
+                when(wasm![
+                    version.read(&cur, &version.newer_field),
+                    set(&next),
+                    version.write(&cur, &version.newer_field, vec![get(&prev)]),
+                    get(&cur),
+                    set(&prev),
+                    get(&next),
+                    set(&cur),
+                    br("newer"),
+                ]),
+            ],
+        );
+        let put_back = repeat(
+            "back",
+            wasm![
+                get(&prev),
+                curios_wasm::Instr::RefIsNull,
+                curios_wasm::Instr::I32Eqz,
+                when(wasm![
+                    get(&out),
+                    version.read(&prev, &version.index_field),
+                    version.read(&prev, &version.element_field),
+                    curios_wasm::Instr::ArraySet {
+                        type_name: rope.payload.clone(),
+                    },
+                    version.read(&prev, &version.newer_field),
+                    set(&next),
+                    version.write(&prev, &version.newer_field, vec![get(&cur)]),
+                    get(&prev),
+                    set(&cur),
+                    get(&next),
+                    set(&prev),
+                    br("back"),
+                ]),
+            ],
+        );
+        let instrs = wasm![
+            version.read(&v, &rope.payload_field),
+            tee(&out),
+            curios_wasm::Instr::RefIsNull,
+            curios_wasm::Instr::I32Eqz,
+            when(vec![
+                get(&out),
+                curios_wasm::Instr::RefAsNonNull,
+                curios_wasm::Instr::Return,
+            ]),
+            get(&v),
+            set(&cur),
+            turned,
+            version.read(&v, &rope.len_field),
+            curios_wasm::Instr::ArrayNewDefault {
+                type_name: rope.payload.clone(),
+            },
+            set(&out),
+            get(&out),
+            i32_const(0),
+            version.read(&cur, &rope.payload_field),
+            i32_const(0),
+            version.read(&v, &rope.len_field),
+            curios_wasm::Instr::ArrayCopy {
+                target_name: rope.payload.clone(),
+                source_name: rope.payload.clone(),
+            },
+            put_back,
+            version.write(&v, &rope.payload_field, vec![get(&out)]),
+            version.write(&v, &version.element_field, null_instrs()),
+            version.write(&v, &version.newer_field, null_instrs()),
+            get(&out),
+            curios_wasm::Instr::RefAsNonNull,
+        ];
+
+        self.add_helper(
+            version.payload_func.clone(),
+            vec![(v, concrete_val(version_type.clone(), false))],
+            concrete_val(rope.payload.clone(), false),
+            vec![
+                (cur, concrete_val(version_type.clone(), true)),
+                (prev, concrete_val(version_type.clone(), true)),
+                (next, concrete_val(version_type.clone(), true)),
                 (out, concrete_val(rope.payload.clone(), true)),
             ],
             instrs,
         );
     }
 
-    /// `$list/overwrite (ref $rope/list, i32, ref null any) -> (ref $rope/list)`: the run with one element written, into the leaf itself.
+    /// `$list/overwrite (ref $rope/list, i32, ref null any) -> (ref $rope/list)`: the list with one element written, where the rebuild in place proved nothing else holds it: into a leaf's own payload, and any other shape is `$list/set`'s, told so.
     ///
     /// ```wat
-    /// if r is a leaf → array.set r.payload[i] <- x; r      ;; traps past the run's end
-    /// $list/set(r, i, x)
+    /// if r is a leaf → r.payload[i] := x; r                ;; traps past the run's end
+    /// $list/set(r, i, x, alone: 1)
     /// ```
+    ///
+    /// It holds the one write and the call alone, since a loop the proof reaches pays for what stands here at every step.
     pub fn emit_overwrite_func(
         &mut self,
         rope: &RopeData,
@@ -279,6 +489,7 @@ impl<'a, 'b> RopeEmitter<'a, 'b> {
             get(&r),
             get(&i),
             get(&x),
+            i32_const(1),
             call(&set_func),
         ];
 
@@ -302,6 +513,7 @@ impl<'a, 'b> RopeEmitter<'a, 'b> {
     /// if n == 0               → fresh empty leaf
     /// if s == 0 && n == r.len → r                      ;; whole-window alias
     /// if r.tag == 2           → view{2, n, r.base, r.offset + s}   ;; collapse
+    /// if r.tag == 3           → r := leaf{r.len, force(r)}        ;; a list's version, sealed
     /// if r.tag == 1 && r.cache == null → call force(r) (drop)     ;; memoizes
     /// view{2, n, r, s}
     /// ```
@@ -413,6 +625,24 @@ impl<'a, 'b> RopeEmitter<'a, 'b> {
             },
         ]);
 
+        // A version's payload is cut as a leaf's. The leaf made for it is the window's base alone, which no program is handed: an overwrite of it would write what an older version is read through.
+        if rope.version.is_some() {
+            instrs.extend(wasm![
+                rope.is(&r, Shape::Version),
+                when(vec![
+                    Shape::Leaf.tag(),
+                    get(&r),
+                    field_get(&rope.base, &rope.len_field),
+                    get(&r),
+                    call(&force_func),
+                    curios_wasm::Instr::StructNew {
+                        type_name: rope.leaf.clone(),
+                    },
+                    set(&r),
+                ]),
+            ]);
+        }
+
         // An uncached node is forced first — memoized in place — so the view below reads through its cache.
         instrs.extend(wasm![
             rope.is(&r, Shape::Node),
@@ -471,18 +701,16 @@ impl<'a, 'b> RopeEmitter<'a, 'b> {
     /// if i >= child.len → j := i - child.len; child := r.right
     /// child.tag == 0 → p := child.payload
     /// child.tag == 2 → j := child.offset + j; p := the payload or cache of child.base
+    /// child.tag == 3 → read(child, j)
     /// otherwise      → p := child.cache ?? (j := i; force(r))
     /// ```
     ///
     /// **One level, and no further.** A child that is itself unflattened would be read by a descent, and a walk over a deep chain that was never read would pay its depth at every read, where flattening the node makes each later read one array access. So an append then a read of the part just appended copies nothing, which is what a stream's reader and a push-then-peek loop do, and an alternation that reads the older part still flattens, at every second append — a flattening that copies only what was appended since, into the room its first piece's payload holds ([`Self::emit_force_func`]).
     fn unflattened_read_instrs(
         rope: &RopeData,
-        force_func: curios_wasm::FuncName,
-        r: &curios_wasm::LocalName,
-        i: &curios_wasm::LocalName,
-        j: &curios_wasm::LocalName,
-        p: &curios_wasm::LocalName,
-        sb: &curios_wasm::LocalName,
+        force_func: &curios_wasm::FuncName,
+        read_func: &curios_wasm::FuncName,
+        [r, i, j, p, sb]: [&curios_wasm::LocalName; 5],
     ) -> Vec<curios_wasm::Instr> {
         let flat_base = curios_wasm::Instr::If {
             label_name: curios_wasm::LabelName::from("child_view_base"),
@@ -516,7 +744,21 @@ impl<'a, 'b> RopeEmitter<'a, 'b> {
             curios_wasm::Instr::I32Eqz,
             flat_base,
         ];
-        let node_or_force = vec![
+        let of_a_version = match &rope.version {
+            Some(_) => wasm![
+                rope.is(sb, Shape::Version),
+                when(vec![
+                    get(sb),
+                    curios_wasm::Instr::RefAsNonNull,
+                    get(j),
+                    call(read_func),
+                    curios_wasm::Instr::Return,
+                ]),
+            ],
+            None => vec![],
+        };
+        let node_or_force = wasm![
+            of_a_version,
             get(sb),
             cast(&rope.node),
             field_get(&rope.node, &rope.cache_field),
@@ -526,15 +768,7 @@ impl<'a, 'b> RopeEmitter<'a, 'b> {
             curios_wasm::Instr::If {
                 label_name: curios_wasm::LabelName::from("child_node"),
                 block_type: curios_wasm::BlockType::Empty,
-                then_instructions: vec![
-                    get(r),
-                    curios_wasm::Instr::Call {
-                        func_name: force_func,
-                    },
-                    set(p),
-                    get(i),
-                    set(j),
-                ],
+                then_instructions: vec![get(r), call(force_func), set(p), get(i), set(j)],
                 else_instructions: vec![],
             },
         ];
@@ -596,6 +830,7 @@ impl<'a, 'b> RopeEmitter<'a, 'b> {
     /// if r.tag == 0 → r.payload[i]                    ;; leaf
     /// if r.tag == 2 →                                 ;; view: read through
     ///   (r.base.tag == 0 ? r.base.payload : r.base.cache)[r.offset + i]
+    /// if r.tag == 3 →                                 ;; a list's version: `read_version`
     /// r.cache != null → r.cache[i]                    ;; node: answer the memo
     /// otherwise → the child that holds i, or force(r) ;; `unflattened_read_instrs`
     /// ```
@@ -616,13 +851,19 @@ impl<'a, 'b> RopeEmitter<'a, 'b> {
         let p = curios_wasm::LocalName::from("p");
         let j = curios_wasm::LocalName::from("j");
         let sb = curios_wasm::LocalName::from("sb");
+        let v = curios_wasm::LocalName::from("v");
+        let e = curios_wasm::LocalName::from("e");
 
         let i32_val = curios_wasm::ValType::Num(curios_wasm::NumType::I32);
-        let locals = vec![
+        let mut locals = vec![
             (p.clone(), concrete_val(rope.payload.clone(), true)),
             (j.clone(), i32_val.clone()),
             (sb.clone(), concrete_val(rope.base.clone(), true)),
         ];
+        if let Some(version) = &rope.version {
+            let version_type = concrete_val(version.type_name.clone(), true);
+            locals.extend([(v.clone(), version_type.clone()), (e.clone(), version_type)]);
+        }
 
         let get_elem = if packed {
             curios_wasm::Instr::ArrayGetU {
@@ -640,6 +881,13 @@ impl<'a, 'b> RopeEmitter<'a, 'b> {
             Table::top_type(true)
         };
 
+        let of_a_version = match &rope.version {
+            Some(version) => wasm![
+                rope.is(&r, Shape::Version),
+                when(read_version(rope, version, [&r, &i, &p, &v, &e], &get_elem)),
+            ],
+            None => vec![],
+        };
         let instrs = vec![
             // The eager bounds trap. A leaf would trap in the engine on its own payload, but a *view* reads `base.payload[offset + i]`, and a position past the window is a position the base array still holds — so without this a read past the end answers a neighbouring element instead of refusing. What makes every read well-placed is the proof its caller discharged; this is the backstop for a wrong erasure or a wrong checker, and what makes the two carriers' reads agree.
             get(&i),
@@ -666,7 +914,9 @@ impl<'a, 'b> RopeEmitter<'a, 'b> {
                     field_get(&rope.leaf, &rope.payload_field),
                     set(&p),
                 ],
+                // A leaf is asked for first, so its read pays for no version.
                 else_instructions: wasm![
+                    of_a_version,
                     rope.is(&r, Shape::View),
                     curios_wasm::Instr::If {
                         label_name: curios_wasm::LabelName::from("view"),
@@ -713,7 +963,10 @@ impl<'a, 'b> RopeEmitter<'a, 'b> {
                                 label_name: curios_wasm::LabelName::from("settle"),
                                 block_type: curios_wasm::BlockType::Empty,
                                 then_instructions: Self::unflattened_read_instrs(
-                                    rope, force_func, &r, &i, &j, &p, &sb,
+                                    rope,
+                                    &force_func,
+                                    &func_name,
+                                    [&r, &i, &j, &p, &sb],
                                 ),
                                 else_instructions: vec![],
                             },
@@ -735,7 +988,7 @@ impl<'a, 'b> RopeEmitter<'a, 'b> {
         );
     }
 
-    /// `$<carrier>/resolve (ref <base>) -> (ref null <payload>, i32, i32)`: where a rope's run already lies flat, without forcing anything — its payload, the run's length and where the run starts in that payload — for a read that keeps the run it last resolved. A leaf answers its own payload from zero, a flattened node its cache, and a view its base's payload, which is flat, at its offset; a node never flattened answers a null payload, and the reader takes the shared `read` helper instead.
+    /// `$<carrier>/resolve (ref <base>) -> (ref null <payload>, i32, i32)`: where a rope's run already lies flat, without forcing anything — its payload, the run's length and where the run starts in that payload — for a read that keeps the run it last resolved. A leaf answers its own payload from zero, a flattened node its cache, and a view its base's payload, which is flat, at its offset; a node never flattened answers a null payload, and the reader takes the shared `read` helper instead. A list's version is never asked of it: the read tells one by its type, and loads the payload off it.
     ///
     /// The length is the run's `len`, never the payload's, which may hold room past it ([A flattening extends the payload its first piece wrote last](../README.md#a-flattening-extends-the-payload-its-first-piece-wrote-last)).
     pub fn emit_resolve_func(&mut self, rope: &RopeData, func_name: curios_wasm::FuncName) {
@@ -1044,7 +1297,7 @@ impl<'a, 'b> RopeEmitter<'a, 'b> {
             set(&out),
         ];
 
-        // Seal the filled payload into a fresh leaf at the count it was asked for.
+        // A fresh leaf over the filled payload, at the count it was asked for.
         instrs.extend([
             Shape::Leaf.tag(),
             get(&count),
@@ -1161,7 +1414,7 @@ impl<'a, 'b> RopeEmitter<'a, 'b> {
                     },
                 ],
             },
-            // Seal the filled payload into a fresh leaf.
+            // A fresh leaf over the filled payload.
             Shape::Leaf.tag(),
             get(&count),
             get(&out),
@@ -1538,7 +1791,7 @@ impl<'a, 'b> RopeEmitter<'a, 'b> {
         );
     }
 
-    /// `$list/bytes/embed (ref $elems) -> (ref $rope/list)`: embed each raw `$bytes` element into a `$rope/bytes/leaf` in place — the host-built array is fresh, nothing else aliases it — then embed the outer array into a `$rope/list/leaf`. Each element leaf is sealed at its payload's length, exactly as `$bytes/embed` seals a bare one.
+    /// `$list/bytes/embed (ref $elems) -> (ref $rope/list)`: embed each raw `$bytes` element into a `$rope/bytes/leaf` in place — the host-built array is fresh, nothing else aliases it — then embed the outer array into a `$rope/list/leaf`. Each element leaf is as long as its payload, exactly as the one `$bytes/embed` makes of a bare payload.
     pub fn emit_list_bytes_embed_func(&mut self, func_name: curios_wasm::FuncName) {
         let elems = self.table.elems_type();
         let rope = self.table.bytes_rope();
@@ -1636,6 +1889,80 @@ impl<'a, 'b> RopeEmitter<'a, 'b> {
             instrs,
         );
     }
+}
+
+/// What a read at `i` answers of the version in `r`.
+///
+/// ```wat
+/// v := r; p := v.payload
+/// if p == null:                             ;; it handed its payload on, and is read through the newer ones
+///   e := v
+///   loop:
+///     if e.index == i → e.element           ;; the first on the way written there holds what stood there
+///     if v.reads < v.len: v.reads += 1; e := e.newer; p := e.payload; if p == null → loop
+///     else: p := $list/version/payload(v)
+/// p[i]
+/// ```
+///
+/// **What it counts pays for what follows.** The steps the reads of an older version take, all together, are no more than the list is long before it takes a payload of its own, a copy as long.
+fn read_version(
+    rope: &RopeData,
+    version: &VersionData,
+    [r, i, p, v, e]: [&curios_wasm::LocalName; 5],
+    get_elem: &curios_wasm::Instr,
+) -> Vec<curios_wasm::Instr> {
+    let reads = || version.read(v, &version.reads_field);
+    let len = || version.read(v, &rope.len_field);
+    let counted = || {
+        let one_more = wasm![reads(), i32_const(1), curios_wasm::Instr::I32Add];
+        version.write(v, &version.reads_field, one_more)
+    };
+
+    let through_newer = repeat(
+        "newer",
+        wasm![
+            version.read(e, &version.index_field),
+            get(i),
+            curios_wasm::Instr::I32Eq,
+            when(wasm![
+                version.read(e, &version.element_field),
+                curios_wasm::Instr::Return,
+            ]),
+            reads(),
+            len(),
+            curios_wasm::Instr::I32LtU,
+            branch(
+                wasm![
+                    counted(),
+                    version.read(e, &version.newer_field),
+                    tee(e),
+                    field_get(&version.type_name, &rope.payload_field),
+                    tee(p),
+                    curios_wasm::Instr::RefIsNull,
+                    when(vec![br("newer")]),
+                ],
+                vec![
+                    get(v),
+                    curios_wasm::Instr::RefAsNonNull,
+                    call(&version.payload_func),
+                    set(p),
+                ],
+            ),
+        ],
+    );
+    wasm![
+        get(r),
+        cast(&version.type_name),
+        tee(v),
+        field_get(&version.type_name, &rope.payload_field),
+        tee(p),
+        curios_wasm::Instr::RefIsNull,
+        when(wasm![get(v), set(e), through_newer]),
+        get(p),
+        get(i),
+        get_elem.clone(),
+        curios_wasm::Instr::Return,
+    ]
 }
 
 /// Run `body` once for every index `i` below the count `bound` pushes, which is re-read each turn.

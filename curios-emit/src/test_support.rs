@@ -683,7 +683,7 @@ pub fn list_read() -> curios_cps::Module {
     module
 }
 
-/// A list literal settled and its length read — the settle's build arm, which seals a leaf over the run's exact payload.
+/// A list literal settled and its length read — the settle's build arm, which makes a leaf over the run's exact payload.
 pub fn list_settle() -> curios_cps::Module {
     let mut module = curios_cps::Module::new();
     let main = module.reserve_function();

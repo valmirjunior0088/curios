@@ -63,9 +63,9 @@ fn a_constant_of_another_row_keeps_no_write_off() {
     }
 }
 
-/// An update of a list some constant may be stays a copy, and says that a constant is why.
+/// An update of a list some constant may be stays a `ListSet`, and says that a constant is why.
 #[test]
-fn a_list_a_constant_may_be_stays_a_copy_and_says_why() {
+fn a_list_a_constant_may_be_is_not_overwritten_and_says_why() {
     for (constant, given_up) in [(true, vec![Reason::Constant]), (false, vec![])] {
         let mut m = Forged::new();
         let first = if constant { nat(1) } else { m.number(1) };

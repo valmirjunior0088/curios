@@ -1,4 +1,4 @@
-//! What the optimizer writes a list's update as: each `List/set` it leaves, which copies its list, against each `List/overwrite`, which writes into it, at `cps-optm`, over one program for each cause compilation/103 (`documentation/roadmap/compilation/103-a-lists-update-writes-in-place-and-an-older-version-remembers-the-difference.md`) names and its control.
+//! What the optimizer writes a list's update as: each `List/set` it leaves, which answers a version of its list, against each `List/overwrite`, which the rebuild in place proved has the list to itself, at `cps-optm`, over one program for each cause compilation/103 (`documentation/roadmap/compilation/103-a-lists-update-writes-in-place-and-an-older-version-remembers-the-difference.md`) names and its control.
 
 use {
     super::cps_optm_module,
@@ -76,11 +76,11 @@ fn writes(module: &Module, op: Intrinsic) -> u64 {
         .count() as u64
 }
 
-/// How each of compilation/103's programs has its list written: each a copy that 103 names a cause of, and the control written in place.
+/// How each of compilation/103's programs has its list written: each by a `List/set` that 103 names the cause of, and the control by a `List/overwrite`.
 ///
 /// # How to take it
 ///
-/// `cargo xbench measure list_write_census` takes it: for each row, `<row>/set`, the writes left a copy, and `<row>/overwrite`, the writes made in place, counted over the live nodes of the program's module at `cps-optm`.
+/// `cargo xbench measure list_write_census` takes it: for each row, `<row>/set`, the updates left a `List/set`, and `<row>/overwrite`, the updates proved in place, counted over the live nodes of the program's module at `cps-optm`.
 ///
 /// # Its records
 ///

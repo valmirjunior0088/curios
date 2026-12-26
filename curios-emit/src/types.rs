@@ -2,7 +2,7 @@
 //!
 //! # The rope representation
 //!
-//! `Bytes` and `List` are *ropes*: a three-shape tagged union behind the non-final `$rope/bytes` struct base for `Bytes`, and `$rope/list` for lists (both have fields `tag` + `len`). A `leaf` holds a flat payload array (`$bytes` / `$elems`) exactly its run; a `node` holds two children plus a memoization `cache`, which may hold room past the run, and the `$rope/room` record of that room's written extent; a `view` is a window — a `base` rope plus an `offset`. The cost model this buys:
+//! `Bytes` and `List` are *ropes*: a tagged union, of three shapes and a list's fourth, behind the non-final `$rope/bytes` struct base for `Bytes`, and `$rope/list` for lists (both have fields `tag` + `len`). A `leaf` holds a flat payload array (`$bytes` / `$elems`) exactly its run; a `node` holds two children plus a memoization `cache`, which may hold room past the run, and the `$rope/room` record of that room's written extent; a `view` is a window — a `base` rope plus an `offset`; and a list's `version` is what an update answers, a payload the next one writes in place, or what that one changed ([README](../README.md#a-list-that-is-written-has-a-version)). The cost model this buys:
 //!
 //! - `concat`/`append` are O(1): one `node` allocation, no copying.
 //! - `len` is O(1): every shape carries it.
@@ -11,13 +11,14 @@
 //! - `get` inside a loop keeps the run its site last resolved, so reading the same rope again is one identity comparison and one array access, whatever its shape, wherever its run lies flat.
 //! - The first *whole-value read* (`eql` on equal lengths, `map`, a host call, a nonempty proper `slice` of an uncached node, and a `get` that falls in a child of one that is itself an uncached node) forces the rope — one O(n) fill into a fresh flat payload, memoized in the entry node's `cache` (its children are then nulled, releasing the tree). Later reads are O(1) to reach the payload. (A `view` is not memoized: forcing one is a single window copy of exactly its own size.)
 //! - A run read, grown and read again copies only what it grew by. A forcing whose first piece is a flattened node it cannot claim fills a payload with room twice its run, a window first piece one exactly its run, and one whose first piece is a flattened node ending at its payload's written extent, the payload holding the whole run, claims that payload: it writes only the pieces after the first, past the extent, and raises the extent to its own length. So alternating append with a whole-value read, or with a `get` of the older part — which re-forces at every second append, the node above a cached one reading through and the node above that meeting an uncached child — copies each element a bounded number of times over the run's life.
+//! - `List/set` is O(1) on average over a list long enough to have a version: it copies the run at the first update, and then at one in as many as the list is long. The list it was set from reads as it did, by a step for each update since.
 //! - What is left of the hazard: a run handed to a host at every step crosses exact, a copy where its payload holds room; and a run extended two ways at every step copies whole at every step, since a payload's room is one run's to write — as a list that grows and is read through an eager flat build of itself and two more elements does, the build copying what the next append's flattening claims.
 //!
 //! Naive accumulation loops are therefore O(n) by construction, and so are loops that read what they accumulate and head/tail peel loops (`get` head + `slice` tail): the first peel forces once, every later peel is an O(1) window over the settled payload. There is no compile-time recognition anywhere.
 //!
 //! The host ABI is untouched by the rope: wire `Bytes` payloads cross the boundary as the flat `$bytes`/`$elems` arrays (params are taken exact before the call, a payload exactly its run, and results are embedded into fresh leaves after it), so curios-native and curios-browser's bridge only ever see flat arrays, each read by its own length.
 
-use super::{RopeData, Table, concrete_val};
+use super::{RopeData, Table, VersionData, concrete_val};
 
 /// `Flt` — a boxed `f64`: `struct (field $special (f64))`.
 pub fn flt_sub_type(special_field: curios_wasm::FieldName) -> curios_wasm::SubType {
@@ -106,7 +107,7 @@ pub fn rope_room_sub_type(rope: &RopeData) -> curios_wasm::SubType {
     }
 }
 
-/// A rope base (`$rope/bytes` / `$rope/list`) — the non-final struct every helper takes, which a carrier reference enters through its final shapes: `struct (field $tag (i32)) (field $len (i32))`. `tag` is 0 for a leaf, 1 for a node, 2 for a view; `len` is the carrier's element count, so `len` and the tag dispatch never force.
+/// A rope base (`$rope/bytes` / `$rope/list`) — the non-final struct every helper takes, which a carrier reference enters through its final shapes: `struct (field $tag (i32)) (field $len (i32))`. `tag` is 0 for a leaf, 1 for a node, 2 for a view, 3 for a list's version; `len` is the carrier's element count, so `len` and the tag dispatch never force.
 pub fn rope_base_sub_type(rope: &RopeData) -> curios_wasm::SubType {
     curios_wasm::SubType {
         is_final: false,
@@ -175,6 +176,47 @@ pub fn rope_view_sub_type(rope: &RopeData) -> curios_wasm::SubType {
                 ref_field(rope.base.clone(), false, curios_wasm::Mutability::Const),
             ),
             (rope.offset_field.clone(), i32_const_field()),
+        ])),
+    }
+}
+
+/// A list's version (`$rope/list/version`) — final, subtype of the base: a payload the next update writes in place and hands on or, once it has, the element that stood at `index` and the version the payload went to. What each of its fields says is [`VersionData`]'s.
+pub fn rope_version_sub_type(rope: &RopeData, version: &VersionData) -> curios_wasm::SubType {
+    let word = curios_wasm::FieldType {
+        storage_type: curios_wasm::StorageType::Val(curios_wasm::ValType::Num(
+            curios_wasm::NumType::I32,
+        )),
+        mutability: curios_wasm::Mutability::Var,
+    };
+    curios_wasm::SubType {
+        is_final: true,
+        super_types: vec![rope.base.clone()],
+        comp_type: curios_wasm::CompType::Struct(curios_wasm::StructType::from([
+            (rope.tag_field.clone(), i32_const_field()),
+            (rope.len_field.clone(), i32_const_field()),
+            (
+                rope.payload_field.clone(),
+                ref_field(rope.payload.clone(), true, curios_wasm::Mutability::Var),
+            ),
+            (version.sealed_field.clone(), word.clone()),
+            (version.behind_field.clone(), word.clone()),
+            (version.index_field.clone(), word.clone()),
+            (
+                version.element_field.clone(),
+                curios_wasm::FieldType {
+                    storage_type: curios_wasm::StorageType::Val(Table::top_type(true)),
+                    mutability: curios_wasm::Mutability::Var,
+                },
+            ),
+            (
+                version.newer_field.clone(),
+                ref_field(
+                    version.type_name.clone(),
+                    true,
+                    curios_wasm::Mutability::Var,
+                ),
+            ),
+            (version.reads_field.clone(), word),
         ])),
     }
 }

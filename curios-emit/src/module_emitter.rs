@@ -6,7 +6,7 @@ use {
         bytes_sub_type, concrete_val, constants_data_name, elems_sub_type, flt_sub_type,
         holder_sub_type, i32_const, longs_sub_type, null, refusal_data_name, refusal_message,
         rope_base_sub_type, rope_enter_sub_type, rope_leaf_sub_type, rope_node_sub_type,
-        rope_room_sub_type, rope_view_sub_type, words_sub_type,
+        rope_room_sub_type, rope_version_sub_type, rope_view_sub_type, words_sub_type,
     },
     curios_abi::{ENTRY, Namespace, PANIC, WireType},
     curios_num::Binary,
@@ -42,7 +42,7 @@ impl<'a, 'b> ModuleEmitter<'a, 'b> {
             .add_type(rope.room.clone(), rope_room_sub_type(&rope));
     }
 
-    /// One rope carrier's row: its flat payload, the base, and its `leaf`/`node`/`view` subtypes. Each is its own singleton recursion group — `$bytes` must canonicalize equal to the type curios-browser's bridge declares standalone, and a subtype may reference any *earlier* group.
+    /// One rope carrier's row: its flat payload, the base, and its `leaf`/`node`/`view` subtypes and a list's `version`. Each is its own singleton recursion group — `$bytes` must canonicalize equal to the type curios-browser's bridge declares standalone, and a subtype may reference any *earlier* group or itself, as a list's `version` does.
     fn emit_rope_types(&mut self, rope: &RopeData, payload: curios_wasm::SubType) {
         self.module.add_type(rope.payload.clone(), payload);
         self.module
@@ -53,6 +53,12 @@ impl<'a, 'b> ModuleEmitter<'a, 'b> {
             .add_type(rope.node.clone(), rope_node_sub_type(rope));
         self.module
             .add_type(rope.view.clone(), rope_view_sub_type(rope));
+        if let Some(version) = &rope.version {
+            self.module.add_type(
+                version.type_name.clone(),
+                rope_version_sub_type(rope, version),
+            );
+        }
         self.module
             .add_type(rope.enter.clone(), rope_enter_sub_type(rope, false));
         self.module
@@ -962,6 +968,7 @@ impl<'a, 'b> ModuleEmitter<'a, 'b> {
         if self.table.list_set_used() {
             ropes.emit_set_func(
                 &self.table.list_rope(),
+                &Table::list_version(),
                 self.table.list_set_func(),
                 self.table.list_force_func(),
             );
@@ -975,7 +982,9 @@ impl<'a, 'b> ModuleEmitter<'a, 'b> {
             );
         }
 
+        // `set`, `read` and `force` alone ask for a version's payload, and each of the first two calls the last.
         if self.table.list_force_used() {
+            ropes.emit_version_payload_func(&self.table.list_rope(), &Table::list_version());
             ropes.emit_force_func(
                 &self.table.list_rope(),
                 self.table.list_force_func(),

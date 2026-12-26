@@ -109,7 +109,7 @@ impl<'r> ForceWalk<'r> {
         ]
     }
 
-    /// The flat entries answer without walking: a leaf its payload, a cached node its memo (setting `node` on the way for the memoize epilogue). A view goes on to the walk.
+    /// The flat entries answer without walking: a leaf its payload, a cached node its memo (setting `node` on the way for the memoize epilogue), a list's version its payload, sealed. A view goes on to the walk.
     pub fn entry_shortcuts(&self) -> Vec<curios_wasm::Instr> {
         wasm![
             get(&self.r),
@@ -152,6 +152,27 @@ impl<'r> ForceWalk<'r> {
                 ],
                 else_instructions: vec![],
             },
+            self.version_sealed(),
+        ]
+    }
+
+    /// A list's version answers its payload, sealed: what a force answers is kept as a run nothing writes again.
+    fn version_sealed(&self) -> Vec<curios_wasm::Instr> {
+        let Some(version) = &self.rope.version else {
+            return vec![];
+        };
+        wasm![
+            self.rope.is(&self.r, Shape::Version),
+            when(vec![
+                get(&self.r),
+                cast(&version.type_name),
+                i32_const(1),
+                field_set(&version.type_name, &version.sealed_field),
+                get(&self.r),
+                cast(&version.type_name),
+                call(&version.payload_func),
+                curios_wasm::Instr::Return,
+            ]),
         ]
     }
 
@@ -317,7 +338,7 @@ impl<'r> ForceWalk<'r> {
         ]
     }
 
-    /// Copy the flat piece in `flat` into `out` at `dst`: a leaf's payload, a view's window over its flat base, or a flattened node's cache. Not the claimed first piece, already in place: the only piece at offset zero once a claim holds, since a claimed piece is a node and no node is empty.
+    /// Copy the flat piece in `flat` into `out` at `dst`: a leaf's payload, a view's window over its flat base, a flattened node's cache, or the payload of a list's version. Not the claimed first piece, already in place: the only piece at offset zero once a claim holds, since a claimed piece is a node and no node is empty.
     fn place(&self) -> Vec<curios_wasm::Instr> {
         let leaf_payload = |of: &curios_wasm::LocalName| {
             wasm![
@@ -350,6 +371,22 @@ impl<'r> ForceWalk<'r> {
             curios_wasm::Instr::I32Eqz,
             branch(leaf_payload(&self.sb), node_cache(&self.sb)),
         ];
+        // Neither a node nor a list's version, whose payload is copied here at once and so is not sealed.
+        let whole = match &self.rope.version {
+            Some(version) => wasm![
+                self.rope.is(&self.flat, Shape::Version),
+                branch(
+                    vec![
+                        get(&self.flat),
+                        cast(&version.type_name),
+                        call(&version.payload_func),
+                        set(&self.payload),
+                    ],
+                    node_cache(&self.flat),
+                ),
+            ],
+            None => node_cache(&self.flat),
+        };
         wasm![
             get(&self.flat),
             field_get(&self.rope.base, &self.rope.tag_field),
@@ -358,10 +395,7 @@ impl<'r> ForceWalk<'r> {
                 wasm![leaf_payload(&self.flat), i32_const(0), set(&self.src_off)],
                 wasm![
                     self.rope.is(&self.flat, Shape::View),
-                    branch(
-                        view,
-                        wasm![node_cache(&self.flat), i32_const(0), set(&self.src_off)]
-                    ),
+                    branch(view, wasm![whole, i32_const(0), set(&self.src_off)]),
                 ]
             ),
             get(&self.claimed),

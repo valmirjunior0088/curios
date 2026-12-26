@@ -8,6 +8,11 @@ pub use growth::{
 mod scans;
 pub use scans::{Scanned, Scans, fields_checked_in_turn, guard_chain, scanned};
 
+mod versions;
+pub use versions::{
+    LIST_PARTS, MILLION_WRITES, WRITING_LOOPS, loop_parts, run_loop, writing_loops,
+};
+
 mod towers;
 pub use towers::{Shape, Stands, chain, tower};
 

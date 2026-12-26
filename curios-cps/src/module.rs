@@ -77,7 +77,7 @@ struct Graph {
     out_of_line: BTreeSet<FunctionId>,
     /// Each function [`bound_frames`](crate::bound_frames) wrote a twin for, with the twin: what a closure of the function enters where [`IntrinsicCall::HeapApply`](crate::IntrinsicCall::HeapApply) calls it.
     twins: BTreeMap<FunctionId, FunctionId>,
-    /// Each construction and list update that had a value to be written into and stays a copy, by its result, which a heap twin of its function shares, with what refused the write.
+    /// Each construction and list update that had a value to be written into and was refused it, by its result, which a heap twin of its function shares, with what refused the write.
     refused: BTreeMap<ValueId, Refused>,
     entry: Option<FunctionId>,
 }
@@ -157,7 +157,7 @@ impl Module {
         self.graph.write().twins.insert(original, twin);
     }
 
-    /// Record that what builds `result` stays a copy, and what refused it the value it would have been written into.
+    /// Record what refused `result` the value it would have been written into.
     pub(crate) fn record_refused_write(&mut self, result: ValueId, refused: Refused) {
         self.graph.write().refused.insert(result, refused);
     }

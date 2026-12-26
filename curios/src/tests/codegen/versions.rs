@@ -1,37 +1,8 @@
-//! A list reads as it was made, whatever is written from it since, in whatever order the older lists and the newer are read, and whatever is made of them: lists of 32 elements and more, and of one fewer.
+//! A list reads as it was made, whatever is written from it since, in whatever order the older lists and the newer are read, and whatever is made of them: lists of 32 elements and more, which an update answers a version of, and of one fewer. And a loop that writes such a list costs by its writes: `curios-emit/README.md`'s decision "A list that is written has a version".
 
-use {crate::test_support::*, curios_common::fill, std::iter};
+use {crate::test_support::*, curios_common::fill, curios_native::test_support::*, std::iter};
 
-/// What every program here is written with: a list written, read, cut and folded into a number, an index past its end answering it as it is or a number of its own.
-const PARTS: &str = r#"
-use /std/{Bool, Io, List, Nat, Option, Proc, Str, print}
-
-let put(l: List(Nat), i: Nat, x: Nat) -> List(Nat) =>
-    match Bool/holds(i < List/length(l)) | none() => l | some(ok) => List/set(l, i, x, @ok) end;
-
-let at(l: List(Nat), i: Nat) -> Nat =>
-    match List/try_get(l, i) | some(x) => x | none() => 777 end;
-
-let mixed(h: Nat, x: Nat) -> Nat => (h * 31 + x + 7) % 1000003;
-
-let total(l: List(Nat), h: Nat) -> Nat => List/fold(l, h, (x, acc) => mixed(acc, x));
-
-let cut(l: List(Nat), k: Nat) -> List(Nat) =>
-    match Bool/holds(k <= List/length(l)) | none() => l | some(ok) => List/drop(l, k, @ok) end;
-
-let first(l: List(Nat), k: Nat) -> List(Nat) =>
-    match Bool/holds(k <= List/length(l)) | none() => [] | some(ok) => List/take(l, k, @ok) end;
-
-let seen(pool: List(List(Nat)), a: Nat) -> List(Nat) =>
-    match List/try_get(pool, a) | some(l) => l | none() => [] end;
-
-let row(n: Nat) -> List(Nat) => List/range(0, n);
-
-let line(numbers: List(Nat)) -> Io({}) =>
-    print(Str/concat(Str/join(List/map(numbers, (x) => Nat/to_str(x)), " "), "\n"));
-"#;
-
-/// A program over [`PARTS`] and what plain lists print. Each `entry` adds the count of its arguments, which is none, to a length, so nothing of it is computed before it runs.
+/// A program over [`LIST_PARTS`] and what plain lists print. Each `entry` adds the count of its arguments, which is none, to a length, so nothing of it is computed before it runs.
 struct Written {
     /// What it reads that the others do not.
     reads: &'static str,
@@ -39,7 +10,7 @@ struct Written {
     prints: &'static str,
 }
 
-const WRITTEN: [Written; 6] = [
+const WRITTEN: [Written; 8] = [
     Written {
         reads: "each shape a list takes by each thing done to it",
         program: r#"
@@ -226,6 +197,100 @@ const WRITTEN: [Written; 6] = [
 ",
     },
     Written {
+        reads: "a list written and read at the index written in one step, by a loop that has it to itself and by one that has not",
+        program: r#"
+        let along(l: List(Nat), k: Nat, h: Nat) -> Nat =>
+            match k
+            | 0 => total(l, h)
+            | p + 1 =>
+                let made = put(l, p, h % 1000);
+                along(made, p, mixed(mixed(h, at(made, p)), at(made, k)))
+            end;
+
+        let steps(n: Nat) -> List(Nat) =>
+            let a = put(row(n), 3, 500);
+            let one = along(List/replicate(n, 7), n, 1);
+            let two = along(put(row(n), 0, 401), n, one);
+            let three = along(put(a, 4, 600), n, two);
+            [one, two, three, total(a, 0)];
+
+        let entry() -> Io({}) =>
+            let none = List/length(Proc/args()!);
+            List/each([31, 32, 33, 100], (n) => line(steps(n + none)));
+        entry()
+        "#,
+        prints: "668992 424477 896154 334664
+606362 121634 708648 374592
+894513 177524 684373 612358
+823752 344671 327792 455850
+",
+    },
+    Written {
+        reads: "one version read and written from again and again, a list read, written, and read newer and older in a step, two lists read in turn at one place, what the step before wrote, and a list handed from loop to loop and then cut",
+        program: r#"
+        let toggled(v: List(Nat), k: Nat, acc: Nat) -> Nat =>
+            match k
+            | 0 => acc
+            | p + 1 =>
+                let i = p % 32;
+                let x = at(v, i);
+                let made = put(v, i, 9000 + p);
+                toggled(v, p, mixed(mixed(acc, x), at(made, i)))
+            end;
+
+        let both(l: List(Nat), k: Nat, acc: Nat) -> Nat =>
+            match k
+            | 0 => total(l, acc)
+            | p + 1 =>
+                let i = p % 40;
+                let a = at(l, i);
+                let w = put(l, i, a + 1000);
+                let b = at(w, i);
+                both(w, p, mixed(mixed(mixed(acc, a), b), at(l, i)))
+            end;
+
+        let alternate(a: List(Nat), b: List(Nat), k: Nat, acc: Nat) -> Nat =>
+            match k
+            | 0 => total(b, total(a, acc))
+            | p + 1 =>
+                let i = p % 50;
+                alternate(b, put(a, i, p), p, mixed(acc, at(a, i)))
+            end;
+
+        let raised(l: List(Nat), m: Nat, k: Nat, acc: Nat) -> Nat =>
+            match k
+            | 0 => total(l, acc)
+            | p + 1 =>
+                let x = at(l, (p + 1) % (m + 1));
+                raised(put(l, p % (m + 1), x + 1), m, p, mixed(acc, x))
+            end;
+
+        let between(n: Nat) -> List(Nat) =>
+            let v = put(row(n), 0, 701);
+            let t = total(v, total(v, 0));
+            let w = put(v, 1, 702);
+            let win = cut(v, 1);
+            let x = put(w, 2, 703);
+            [t, total(v, 0), total(w, 0), total(x, 0), total(win, 0), at(v, 1), at(w, 1)];
+
+        let entry() -> Io({}) =>
+            let none = List/length(Proc/args()!);
+            List/each([31, 32, 40], (k) =>
+                let n = k + none;
+                let v = put(row(n), 0, 701);
+                let () = line([toggled(v, 200, 0), both(v, 200, 0), alternate(v, put(row(64), 0, 702), 200, 0), raised(v, n - 1, 200, 0)])!;
+                line(between(n)));
+        entry()
+        "#,
+        prints: "326118 621151 562804 82402
+835838 555095 921971 191868 212483 1 702
+933576 649703 455365 604560
+401524 207932 581055 947931 586993 1 702
+933576 748397 917171 278588
+244292 436779 611424 875123 580721 1 702
+",
+    },
+    Written {
         reads: "lists that hold the lists they were set from",
         program: r#"
         induct Tree: Type | leaf(Nat) | node(List(Tree)) end
@@ -333,16 +398,67 @@ fn a_written_list_prints_what_plain_lists_print() {
     } in WRITTEN
     {
         assert_eq!(
-            String::from_utf8_lossy(&run(&fill!("${PARTS}\n${program}", PARTS, program))),
+            String::from_utf8_lossy(&run(&fill!(
+                "${LIST_PARTS}\n${program}",
+                LIST_PARTS,
+                program
+            ))),
             prints,
             "{reads}"
         );
     }
 }
 
+/// Twice the writes collect about twice as often, in each loop. One that copied its list at each write would allocate four times as much, sixteen gigabytes at the larger size, and collect as many times as often. What is counted is what is allocated: the steps a read of an older list takes are none of it.
+#[test]
+fn a_loop_that_writes_a_list_collects_by_its_writes() {
+    let compiled = compiled_of(&writing_loops());
+
+    for (name, digit) in WRITING_LOOPS {
+        let [writes, twice] = [32_000, 64_000]
+            .map(|size| collected(|| run_loop(&compiled, digit, size)).1.collections);
+        assert!(
+            twice <= 2 * writes + 4,
+            "{name}: {writes} collections at 32,000 elements and {twice} at 64,000"
+        );
+    }
+}
+
+/// A list of 4,000 elements, one of them written and all of them read as many times as the program's size.
+const READ_WHOLE_EACH_ROUND: &str = r#"
+${parts}
+
+let reread(l: List(Nat), k: Nat, h: Nat) -> Nat =>
+    match k
+    | 0 => h
+    | p + 1 =>
+        let made = put(l, p % 4000, h % 1000);
+        reread(made, p, total(made, h))
+    end;
+
+let entry() -> Io({}) =>
+    let asked = size()!;
+    line([reread(grown([asked], 3999), asked / 10, 0)]);
+
+entry()
+"#;
+
+/// A loop that writes one element of its list and then reads them all copies it no more often than its writes alone would, reading being no reason to keep a payload from the next write: 8,000 rounds over 4,000 elements copy it twice and collect as none do, where a copy a round would allocate 128 megabytes.
+#[test]
+fn a_loop_that_reads_its_list_whole_after_each_write_copies_it_as_its_writes_do() {
+    let compiled = compiled_of(&fill!(READ_WHOLE_EACH_ROUND, parts = loop_parts()));
+    let [none, rounds] =
+        [0, 8_000].map(|rounds| collected(|| run_loop(&compiled, 0, rounds)).1.collections);
+
+    assert!(
+        rounds <= none + 1,
+        "{none} collections before the first round and {rounds} after 8,000"
+    );
+}
+
 /// Operations drawn from a seed over 36 lists of 31 to 64 elements, held in a list long enough to be written in place itself: writes, with the older list read before and after; windows, joins, maps and folds, some of which write the list they walk; and a comparison. `${seeds}` seeds are run, `${steps}` operations each, and each prints a digest of what was read and of every list left. The seed waits for the program's arguments, so nothing of it is computed before it runs.
 const DRAWN: &str = r#"
-${PARTS}
+${LIST_PARTS}
 
 let kept(pool: List(List(Nat)), a: Nat, l: List(Nat)) -> List(List(Nat)) =>
     match Bool/holds(a < List/length(pool)) | none() => pool | some(ok) => List/set(pool, a, l, @ok) end;
@@ -496,7 +612,7 @@ fn lists_written_in_a_drawn_order_print_what_vectors_print() {
         .collect::<String>();
 
     assert_eq!(
-        run(&fill!(DRAWN, PARTS, seeds = SEEDS, steps = STEPS)),
+        run(&fill!(DRAWN, LIST_PARTS, seeds = SEEDS, steps = STEPS)),
         expected.as_bytes()
     );
 }

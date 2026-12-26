@@ -86,15 +86,15 @@ pub enum Intrinsic {
     ListLen,
     ListGet,
     ListSlice,
-    /// `(list, index, element) -> list`: `list` with `element` at `index`, a copy of its run with the one slot written.
+    /// `(list, index, element) -> list`: `list` with `element` at `index`, `list` itself reading as it did. What the two share is the lowering's ([`curios-emit`'s README](../../curios-emit/README.md#a-list-that-is-written-has-a-version)).
     ListSet,
-    /// `(list, index, element) -> list`: [`Intrinsic::ListSet`] of a list nothing else holds and nothing reads after it, written into the list itself where it is a leaf and copied otherwise. Minted only by the rebuild in place, never by explication.
+    /// `(list, index, element) -> list`: [`Intrinsic::ListSet`] of a list nothing else holds and nothing reads after it, written into the list itself, or into a copy where the shape it has when it runs admits no write. Minted only by the rebuild in place, never by explication.
     ListOverwrite,
     /// The `List` mirror of [`Intrinsic::BytesRest`].
     ListRest,
     ListAppend,
     ListConcat(usize),
-    /// `(list) -> list`: the same value, flat — a leaf answers itself, and anything else answers a fresh leaf over its forced payload (an O(1) wrap, since a payload is written once below its run, save by an overwrite of a leaf nothing else holds, and the leaf holds what it settles: `sharing.rs` keeps an overwrite from either while the other is read). Semantically the identity; representationally the settle explication inserts on stores into fields its sequence-usage census marked indexed-only, so the values a program only ever indexes are flat by the time they are stored.
+    /// `(list) -> list`: the same value, flat — a leaf answers itself, and so does a list's version, whose payload is flat and may still be written; a node or a view answers a fresh leaf over its forced payload (an O(1) wrap, since a payload is written once below its run, save by an overwrite of a leaf nothing else holds, and the leaf holds what it settles: `sharing.rs` keeps an overwrite from either while the other is read). Semantically the identity; representationally the settle explication inserts on stores into fields its sequence-usage census marked indexed-only, so the values a program only ever indexes are flat by the time they are stored.
     ListSettle,
     /// `(list…) -> list`: one exact-length flat leaf holding every element of every operand in order — the eager concatenation `fuse_append_chains` builds where the reads that would have paid the gather are already in evidence. Minted only by the optimizer, like [`Intrinsic::BytesChunk`].
     ListFlat(usize),
@@ -427,8 +427,8 @@ impl Intrinsic {
         match self {
             // A variadic form grows with each operand it joins: a concatenation by one more rope node, a flat leaf by copying one more operand in, a chunk by one more byte written.
             Self::BytesConcat(arity) => Self::weight_of(104 * arity.saturating_sub(1)),
-            Self::ListConcat(arity) => Self::weight_of(50 * arity.saturating_sub(1)),
-            Self::ListFlat(arity) => Self::weight_of(12 + 50 * arity),
+            Self::ListConcat(arity) => Self::weight_of(52 * arity.saturating_sub(1)),
+            Self::ListFlat(arity) => Self::weight_of(12 + 54 * arity),
             // A chunk of three bytes or fewer packs them into the immediate, a wider one writes each into a leaf.
             Self::BytesChunk(arity) if *arity <= 3 => Self::weight_of(1 + 12 * arity),
             Self::BytesChunk(arity) => Self::weight_of(8 + 10 * arity),
@@ -462,6 +462,7 @@ impl Intrinsic {
             | Self::BytesLen
             | Self::BytesReplicate
             | Self::ListGet
+            | Self::ListSlice
             | Self::ListRest
             | Self::ListAppend
             | Self::ListSettle => 2,
@@ -504,7 +505,6 @@ impl Intrinsic {
             | Self::BytesSlice
             | Self::BytesRest
             | Self::ListLen
-            | Self::ListSlice
             | Self::ListSet
             | Self::ListOverwrite
             | Self::TupleGet(_)

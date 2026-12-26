@@ -146,9 +146,9 @@ fn a_rebuild_is_counted_in_the_body_that_builds_it() {
     assert_eq!(rebuilds(&module, function), 1);
 }
 
-/// An update written into its own list is counted as a construction rebuilt in place is, and one that copies its list is not.
+/// An update written into its own list is counted as a construction rebuilt in place is, and one left a `ListSet` is not.
 #[test]
-fn a_list_written_in_place_is_counted_and_a_copied_one_is_not() {
+fn an_update_proved_in_place_is_counted_and_one_left_a_set_is_not() {
     for (op, counted) in [(Intrinsic::ListOverwrite, 1), (Intrinsic::ListSet, 0)] {
         let mut module = Module::new();
         let function = define(&mut module, Some(of("step", 0)), None);

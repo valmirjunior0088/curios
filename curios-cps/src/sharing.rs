@@ -46,7 +46,7 @@ pub struct Rebuild {
 pub struct InPlace {
     pub rows: Vec<Rebuild>,
     pub lists: Vec<NodeId>,
-    /// The constructions and the updates that had a value to be written into and stay copies, with what refused it.
+    /// The constructions and the updates that had a value to be written into and were refused it, with what refused it.
     pub refused: BTreeMap<NodeId, Refused>,
 }
 

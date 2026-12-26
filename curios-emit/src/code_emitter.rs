@@ -1459,9 +1459,9 @@ impl<'a, 'b, 'c> CodeEmitter<'a, 'b, 'c> {
         });
     }
 
-    /// Lower an element read inside a natural loop: the site keeps, in locals of its own, the rope it last resolved, that rope's flat payload, its run's length and where the run starts in the payload, and a read of the same rope compares the index with the length and loads the element. Another rope is resolved by the shared `resolve` helper, which answers where its run already lies flat, without forcing — a leaf's payload, a flattened node's cache, a view's base payload at its offset — and the site keeps that and reads; a node never flattened takes `slow`, the shared `read` helper, which reads it as [A read of a run answers from a part already flat](../README.md#a-read-of-a-run-answers-from-a-part-already-flat) states, and the site forgets what it kept. `immediate` is the arm a value that is not a rope takes, behind the comparison: a `Bytes` read's i31 split.
+    /// Lower an element read inside a natural loop: the site keeps, in locals of its own, the rope it last resolved, that rope's flat payload, its run's length and where the run starts in the payload, and a read of the same rope compares the index with the length and loads the element. A list's version is told by its type, and the payload it holds is loaded off it and read, with nothing kept; one that handed its payload on takes `slow`. Another rope is resolved by the shared `resolve` helper, which answers where its run already lies flat, without forcing — a leaf's payload, a flattened node's cache, a view's base payload at its offset — and the site keeps that and reads; a node never flattened takes `slow`, the shared `read` helper, which reads it as [A read of a run answers from a part already flat](../README.md#a-read-of-a-run-answers-from-a-part-already-flat) states, and the site forgets what it kept. `immediate` is the arm a value that is not a rope takes, behind the comparison: a `Bytes` read's i31 split.
     ///
-    /// The kept payload is safe to read for as long as the rope lives: a leaf's payload is exactly its run, the slots below a run's length are written once and never again save by an overwrite of a leaf nothing else holds, which writes into the payload kept and hands on the same rope, and a view's base is flat ([`curios-emit`'s README](../README.md#a-flattening-extends-the-payload-its-first-piece-wrote-last)). The bound is the run's `len`, never the payload's, which may hold room past it, and an index past it refuses as the helper does. What the site keeps is reset in the preheader of the innermost loop around it, so it lives through that loop alone: kept from the function's start instead, its default would ride through every loop before the site's, a register those loops pay for.
+    /// The kept payload is safe to read for as long as the rope lives: a leaf's payload is exactly its run, the slots below a run's length are written once and never again save by an overwrite of a leaf nothing else holds, which writes into the payload kept and hands on the same rope, and a view's base is flat ([`curios-emit`'s README](../README.md#a-flattening-extends-the-payload-its-first-piece-wrote-last)). A version's is loaded at each read and never kept, since an update hands it on and the version may take another later ([`curios-emit`'s README](../README.md#a-list-that-is-written-has-a-version)). The bound is the run's `len`, never the payload's, which may hold room past it, and an index past it refuses as the helper does. What the site keeps is reset in the preheader of the innermost loop around it, so it lives through that loop alone: kept from the function's start instead, its default would ride through every loop before the site's, a register those loops pay for.
     fn memoized_read(
         &mut self,
         carrier: &'a EmissionValueName,
@@ -1523,12 +1523,12 @@ impl<'a, 'b, 'c> CodeEmitter<'a, 'b, 'c> {
             at.clone(),
             get(&kept_len),
             curios_wasm::Instr::I32GeU,
-            refuse,
+            refuse.clone(),
             get(&kept_payload),
-            at,
+            at.clone(),
             get(&kept_start),
             curios_wasm::Instr::I32Add,
-            load_element,
+            load_element.clone(),
         ];
         let resolved = wasm![
             rope_value.clone(),
@@ -1540,7 +1540,7 @@ impl<'a, 'b, 'c> CodeEmitter<'a, 'b, 'c> {
             curios_wasm::Instr::RefIsNull,
             either(
                 element.clone(),
-                wasm![no_rope(), set(&kept_rope), slow],
+                wasm![no_rope(), set(&kept_rope), slow.clone()],
                 wasm![get(&this), set(&kept_rope), hit.clone()],
             ),
         ];
@@ -1553,6 +1553,66 @@ impl<'a, 'b, 'c> CodeEmitter<'a, 'b, 'c> {
                 either(element.clone(), immediate, resolved),
             ],
             None => resolved,
+        };
+        let miss = match &rope.version {
+            Some(version) => {
+                let written = self.context.push_local(
+                    "read_version",
+                    concrete_val(version.type_name.clone(), true),
+                );
+                let payload = self.context.push_local(
+                    "read_version_payload",
+                    concrete_val(rope.payload.clone(), true),
+                );
+                let of_a_version = curios_wasm::Instr::Block {
+                    label_name: curios_wasm::LabelName::from("read_of_version"),
+                    block_type: curios_wasm::BlockType::Inline(concrete_val(
+                        version.type_name.clone(),
+                        false,
+                    )),
+                    instructions: wasm![
+                        get(&this),
+                        curios_wasm::Instr::BrOnCast {
+                            label_name: curios_wasm::LabelName::from("read_of_version"),
+                            source_type: eq(true),
+                            target_type: curios_wasm::RefType {
+                                is_nullable: false,
+                                heap_type: curios_wasm::HeapType::Concrete(
+                                    version.type_name.clone(),
+                                ),
+                            },
+                        },
+                        curios_wasm::Instr::Drop,
+                        miss,
+                        br("read_done"),
+                    ],
+                };
+                wasm![curios_wasm::Instr::Block {
+                    label_name: curios_wasm::LabelName::from("read_done"),
+                    block_type: curios_wasm::BlockType::Inline(element.clone()),
+                    instructions: wasm![
+                        of_a_version,
+                        set(&written),
+                        version.read(&written, &rope.payload_field),
+                        tee(&payload),
+                        curios_wasm::Instr::RefIsNull,
+                        either(
+                            element.clone(),
+                            slow,
+                            wasm![
+                                at.clone(),
+                                version.read(&written, &rope.len_field),
+                                curios_wasm::Instr::I32GeU,
+                                refuse,
+                                get(&payload),
+                                at,
+                                load_element,
+                            ],
+                        ),
+                    ],
+                }]
+            }
+            None => miss,
         };
 
         let reset = wasm![
@@ -2686,19 +2746,20 @@ impl<'a, 'b, 'c> CodeEmitter<'a, 'b, 'c> {
                 );
             }
             curios_cps::Intrinsic::ListSet | curios_cps::Intrinsic::ListOverwrite => {
-                let set = match op {
-                    curios_cps::Intrinsic::ListOverwrite => {
-                        self.context.table().list_overwrite_func()
-                    }
-                    _ => self.context.table().list_set_func(),
-                };
                 self.emit_instrs(self.context.load_value_instrs(&args[0], LoadAs::List));
                 self.emit_instrs(self.context.load_value_instrs(&args[1], LoadAs::Nat));
                 self.emit_instrs(self.context.load_value_instrs(&args[2], LoadAs::Null));
-                self.emit_instr(curios_wasm::Instr::Call { func_name: set });
-                self.emit_instr(curios_wasm::Instr::LocalSet {
-                    local_name: result_local.clone(),
-                });
+                match op {
+                    curios_cps::Intrinsic::ListOverwrite => {
+                        self.emit_instr(call(&self.context.table().list_overwrite_func()));
+                    }
+                    // Something else may hold the list.
+                    _ => {
+                        self.emit_instr(i32_const(0));
+                        self.emit_instr(call(&self.context.table().list_set_func()));
+                    }
+                }
+                self.emit_instr(set(&result_local));
             }
             curios_cps::Intrinsic::ListAppend => {
                 let rope = self.context.table().list_rope();
@@ -2712,31 +2773,32 @@ impl<'a, 'b, 'c> CodeEmitter<'a, 'b, 'c> {
             curios_cps::Intrinsic::ListSettle => {
                 let rope = self.context.table().list_rope();
                 let exact = self.context.table().list_exact_func();
-                let base_ref = curios_wasm::ValType::Ref(curios_wasm::RefType {
-                    is_nullable: false,
-                    heap_type: curios_wasm::HeapType::Concrete(rope.base.clone()),
-                });
-                self.emit_instrs(self.context.load_value_instrs(&args[0], LoadAs::NonNull));
-                self.emit_instr(Self::is_leaf(&rope));
-                // A leaf answers itself; anything else answers a fresh leaf over its exact payload — an O(1) wrap where the forced payload is the run, since a run's slots are written once, save by an overwrite of a leaf nothing else holds, which the rebuild in place admits of neither while the other is read.
-                let leaf_arm = self.context.load_value_instrs(&args[0], LoadAs::List);
-                let mut build_arm = vec![Shape::Leaf.tag()];
-                build_arm.extend(self.context.load_value_instrs(&args[0], LoadAs::List));
-                build_arm.push(Self::rope_get(&rope, &rope.len_field));
-                build_arm.extend(self.context.load_value_instrs(&args[0], LoadAs::List));
-                build_arm.push(curios_wasm::Instr::Call { func_name: exact });
-                build_arm.push(curios_wasm::Instr::StructNew {
-                    type_name: rope.leaf.clone(),
-                });
-                self.emit_instr(curios_wasm::Instr::If {
-                    label_name: curios_wasm::LabelName::from("settle"),
-                    block_type: curios_wasm::BlockType::Inline(base_ref),
-                    then_instructions: leaf_arm,
-                    else_instructions: build_arm,
-                });
-                self.emit_instr(curios_wasm::Instr::LocalSet {
-                    local_name: result_local.clone(),
-                });
+                let settled = self
+                    .context
+                    .push_local("settled", concrete_val(rope.base.clone(), true));
+                self.emit_instrs(self.context.load_value_instrs(&args[0], LoadAs::List));
+                self.emit_instr(set(&settled));
+                // A leaf answers itself, and so does a version: an overwrite of a leaf made over its payload would write what an older version is read through. A node or a view answers a fresh leaf over its exact payload — an O(1) wrap where the forced payload is the run, since a run's slots are written once, save by an overwrite of a leaf nothing else holds, which the rebuild in place admits of neither while the other is read.
+                self.emit_instrs(wasm![
+                    rope.is(&settled, Shape::Node),
+                    rope.is(&settled, Shape::View),
+                    curios_wasm::Instr::I32Or,
+                    when(vec![
+                        Shape::Leaf.tag(),
+                        get(&settled),
+                        Self::rope_get(&rope, &rope.len_field),
+                        get(&settled),
+                        curios_wasm::Instr::RefAsNonNull,
+                        call(&exact),
+                        curios_wasm::Instr::StructNew {
+                            type_name: rope.leaf.clone(),
+                        },
+                        set(&settled),
+                    ]),
+                    get(&settled),
+                    curios_wasm::Instr::RefAsNonNull,
+                    set(&result_local),
+                ]);
             }
             curios_cps::Intrinsic::ListFlat(_) => {
                 let rope = self.context.table().list_rope();

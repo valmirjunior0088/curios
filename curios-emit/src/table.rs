@@ -1,9 +1,9 @@
 use {
     super::{
-        BigHelper, EmissionBlockName, EmissionBody, EmissionClosure, EmissionClosureName,
+        BigHelper, Chunk, EmissionBlockName, EmissionBody, EmissionClosure, EmissionClosureName,
         EmissionData, EmissionFunction, EmissionFunctionName, EmissionModule, EmissionValue,
-        EmissionValueName, FltHelper, LoadAs, call, concrete_val, emitted_name, field_get, get,
-        i32_const, i64_const, refuse_func_name, tee, when,
+        EmissionValueName, FltHelper, LoadAs, call, concrete_val, emitted_name, field_get,
+        field_set, get, i32_const, i64_const, refuse_func_name, tee, when,
     },
     curios_abi::{Carrier, ForeignFunction, Namespace, WireScalar, WireType},
     curios_num::{Integer, Natural},
@@ -72,6 +72,8 @@ pub enum Shape {
     Leaf = 0,
     Node = 1,
     View = 2,
+    /// A list's alone ([`VersionData`]).
+    Version = 3,
 }
 
 impl Shape {
@@ -81,7 +83,7 @@ impl Shape {
     }
 }
 
-/// The name bundle for one internal rope carrier (`$rope/bytes` or `$rope/list`): the base struct every helper takes, its `leaf`/`node`/`view` subtypes, the block type a reference enters the base through, the flat payload array, the room record both carriers share, and every field name — one handle to thread through the op emitters so packed `Bytes` and `List` share their lowering code.
+/// The name bundle for one internal rope carrier (`$rope/bytes` or `$rope/list`): the base struct every helper takes, its `leaf`/`node`/`view` subtypes and a list's `version`, the block type a reference enters the base through, the flat payload array, the room record both carriers share, and every field name — one handle to thread through the op emitters so packed `Bytes` and `List` share their lowering code.
 #[derive(Debug, Clone)]
 pub struct RopeData {
     pub base: curios_wasm::TypeName,
@@ -104,6 +106,52 @@ pub struct RopeData {
     pub extent_field: curios_wasm::FieldName,
     pub base_field: curios_wasm::FieldName,
     pub offset_field: curios_wasm::FieldName,
+    /// The fourth shape, a list's alone: what an update answers and the next one writes in place.
+    pub version: Option<VersionData>,
+}
+
+/// What a list's version is made of beside its rope: the run itself, or what one update changed of it ([README](../README.md#a-list-that-is-written-has-a-version)).
+#[derive(Debug, Clone)]
+pub struct VersionData {
+    pub type_name: curios_wasm::TypeName,
+    /// `$list/version/payload (ref $rope/list/version) -> (ref $elems)`: the version's payload, one of its own where it had handed its own on.
+    pub payload_func: curios_wasm::FuncName,
+    /// 1 where its payload is never written again, since something reads it as a run that does not change, and 0 where the next update may write it.
+    pub sealed_field: curios_wasm::FieldName,
+    /// How many versions stand behind it, one for each update since a payload was last copied.
+    pub behind_field: curios_wasm::FieldName,
+    /// Of a version that handed its payload on, the index that update wrote.
+    pub index_field: curios_wasm::FieldName,
+    /// Of a version that handed its payload on, what stood at that index.
+    pub element_field: curios_wasm::FieldName,
+    /// Of a version that handed its payload on, the version it handed it to.
+    pub newer_field: curios_wasm::FieldName,
+    /// Of a version that handed its payload on, how many newer versions its reads have gone on to since. At the list's length it takes a payload of its own.
+    pub reads_field: curios_wasm::FieldName,
+}
+
+impl VersionData {
+    /// The shortest list an update answers a version of. The copy of a shorter one has a bound, and costs about what a version would. No measurement has settled the figure.
+    pub const SHORTEST: i32 = 32;
+
+    /// `field` of the version in `of`.
+    pub fn read(
+        &self,
+        of: &curios_wasm::LocalName,
+        field: &curios_wasm::FieldName,
+    ) -> Vec<curios_wasm::Instr> {
+        vec![get(of), field_get(&self.type_name, field)]
+    }
+
+    /// `value` put in `field` of the version in `of`.
+    pub fn write(
+        &self,
+        of: &curios_wasm::LocalName,
+        field: &curios_wasm::FieldName,
+        value: Vec<curios_wasm::Instr>,
+    ) -> Vec<curios_wasm::Instr> {
+        wasm![get(of), value, field_set(&self.type_name, field)]
+    }
 }
 
 impl RopeData {
@@ -976,6 +1024,7 @@ impl<'a> Table<'a> {
             extent_field: curios_wasm::FieldName::from("extent"),
             base_field: curios_wasm::FieldName::from("base"),
             offset_field: curios_wasm::FieldName::from("offset"),
+            version: None,
         }
     }
 
@@ -1000,6 +1049,21 @@ impl<'a> Table<'a> {
             extent_field: curios_wasm::FieldName::from("extent"),
             base_field: curios_wasm::FieldName::from("base"),
             offset_field: curios_wasm::FieldName::from("offset"),
+            version: Some(Self::list_version()),
+        }
+    }
+
+    /// What a list's version is made of beside [`list_rope`](Self::list_rope).
+    pub fn list_version() -> VersionData {
+        VersionData {
+            type_name: curios_wasm::TypeName::from("rope/list/version"),
+            payload_func: curios_wasm::FuncName::from("list/version/payload"),
+            sealed_field: curios_wasm::FieldName::from("sealed"),
+            behind_field: curios_wasm::FieldName::from("behind"),
+            index_field: curios_wasm::FieldName::from("index"),
+            element_field: curios_wasm::FieldName::from("element"),
+            newer_field: curios_wasm::FieldName::from("newer"),
+            reads_field: curios_wasm::FieldName::from("reads"),
         }
     }
 
@@ -1063,7 +1127,7 @@ impl<'a> Table<'a> {
         }
     }
 
-    /// The reference on the stack as `rope`'s base, by its final shape: a branch out on `leaf`, `node` or `view`, and a refusal past them. Every object is a subtype of the non-final base, so a cast to the base is the engine's `is_subtype` call each time, where a test against a final shape is one inline comparison.
+    /// The reference on the stack as `rope`'s base, by its final shape: a branch out on `leaf`, `node`, `view` or a list's `version`, and a refusal past them. Every object is a subtype of the non-final base, so a cast to the base is the engine's `is_subtype` call each time, where a test against a final shape is one inline comparison.
     fn rope_entry(&self, rope: &RopeData, admits_null: bool) -> curios_wasm::Instr {
         let label_name = curios_wasm::LabelName::from("rope_enter");
         let any = curios_wasm::RefType {
@@ -1073,6 +1137,7 @@ impl<'a> Table<'a> {
         // A null passes the first test where it is admitted, a nullable target holding it.
         let mut instructions: Vec<_> = [&rope.leaf, &rope.node, &rope.view]
             .into_iter()
+            .chain(rope.version.as_ref().map(|version| &version.type_name))
             .enumerate()
             .map(|(index, shape)| curios_wasm::Instr::BrOnCast {
                 label_name: label_name.clone(),
@@ -1211,7 +1276,7 @@ impl<'a> Table<'a> {
         self.list_exact.get().is_some()
     }
 
-    /// `$list/set (ref $rope/list, i32, ref null any) -> (ref $rope/list)`: a fresh leaf over a copy of the run with one element written, trapping past its end.
+    /// `$list/set (ref $rope/list, i32, ref null any, i32) -> (ref $rope/list)`: the list with one element written, trapping past its end, the one handed in reading as it did. The last operand is 1 where the rebuild in place proved nothing else holds that one.
     pub fn list_set_func(&self) -> curios_wasm::FuncName {
         self.list_set
             .get_or_init(|| curios_wasm::FuncName::from("list/set"))
@@ -1222,7 +1287,7 @@ impl<'a> Table<'a> {
         self.list_set.get().is_some()
     }
 
-    /// `$list/overwrite (ref $rope/list, i32, ref null any) -> (ref $rope/list)`: a leaf with one element written into its own payload, anything else through [`list_set_func`](Self::list_set_func).
+    /// `$list/overwrite (ref $rope/list, i32, ref null any) -> (ref $rope/list)`: a list nothing else holds with one element written, a leaf into its own payload and anything else through [`list_set_func`](Self::list_set_func).
     pub fn list_overwrite_func(&self) -> curios_wasm::FuncName {
         self.list_overwrite
             .get_or_init(|| curios_wasm::FuncName::from("list/overwrite"))
