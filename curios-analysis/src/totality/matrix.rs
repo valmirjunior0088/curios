@@ -80,7 +80,7 @@ pub enum Unclosed {
 ///
 /// The closure is what makes mutual recursion work without the analysis knowing which members were declared together: `/std/Cli/check`'s `problems` calls `beneath` which calls back, and only the composite path is a cycle.
 ///
-/// By generator extension: every product of call matrices is a shorter product followed by its last factor, so extending each discovered element by the *generators* alone reaches the whole closure — `|closure| × |calls|` compositions, not `|closure|²`. The difference matters for a group whose closure dwarfs its calls, as one member handing its parameters on permuted closes to every permutation of them. Breadth first: the calls are extended in the order they were made, so every product of fewer calls is made before any of more, and a call is first made by a shortest product, whose factors a report names ([`Closure::made_of`]). Each call is kept beside how it was first made, outside its equality, so a call made twice is one call.
+/// By generator extension: every product of call matrices is a shorter product followed by its last factor, so extending each discovered element by the *generators* alone reaches the whole closure, and by those alone whose caller is the element's callee, held by their caller. So a closure costs the compositions it makes, one for each element and each generator that follows it, where composing every two elements costs `|closure|²` and trying every generator `|closure| × |calls|`. The first difference matters for a group whose closure dwarfs its calls, as one member handing its parameters on permuted closes to every permutation of them, and the second for a group of many members, where few calls follow any one. Breadth first: the calls are extended in the order they were made, so every product of fewer calls is made before any of more, and a call is first made by a shortest product, whose factors a report names ([`Closure::made_of`]). Each call is kept beside how it was first made, outside its equality, so a call made twice is one call.
 pub fn close(calls: Vec<Call>) -> Result<Closure, Unclosed> {
     let members = calls
         .iter()
@@ -100,15 +100,17 @@ pub fn close(calls: Vec<Call>) -> Result<Closure, Unclosed> {
             slot.insert(closure.calls.len() - 1);
         }
     }
-    let generators = closure.calls.len();
+    // The generators, by their caller, each caller's in the order given.
+    let mut by_caller = HashMap::<usize, Vec<usize>>::new();
+    for (generator, call) in closure.calls.iter().enumerate() {
+        by_caller.entry(call.caller).or_default().push(generator);
+    }
 
     let mut extended = 0;
     while extended < closure.calls.len() {
-        for by in 0..generators {
+        let callee = closure.calls[extended].callee;
+        for &by in by_caller.get(&callee).into_iter().flatten() {
             let (first, second) = (&closure.calls[extended], &closure.calls[by]);
-            if first.callee != second.caller {
-                continue;
-            }
             let Some(matrix) = first.matrix.compose(&second.matrix) else {
                 return Err(Unclosed::Unmatched {
                     made_of: closure.made_of(extended),

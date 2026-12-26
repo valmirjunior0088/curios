@@ -39,6 +39,17 @@ fn arguments_permuted_without_shrinking_are_erased_before_the_closure() {
     assert_eq!(decide(calls), Totality::Total);
 }
 
+/// A call is extended by the calls its callee makes and tried against no other: a member that calls a quarter of a million others, none of which calls any, closes to its own calls at once. Trying each of its calls against every other would take minutes.
+#[test]
+fn a_call_is_extended_by_its_callees_calls_alone() {
+    let calls = (1..=1 << 18)
+        .map(|callee| call(0, callee, matrix(&[])))
+        .collect::<Vec<_>>();
+    let closure = close(calls.clone()).expect("no call follows another");
+
+    assert!(closure.calls() == calls, "the closure is the calls given");
+}
+
 /// The places among the calls given of the calls the first call of `calls`' closure that repeats without descending was made of.
 fn circuit(calls: Vec<Call>) -> Option<Vec<usize>> {
     let closure = close(calls).ok()?;
