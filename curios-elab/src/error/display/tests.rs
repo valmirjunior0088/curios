@@ -129,7 +129,7 @@ fn a_spent_budget_is_reported_under_what_was_compared() {
 #[test]
 fn a_rejected_candidate_is_reported_with_the_check_that_refused_it() {
     let error = Error::rejected_candidate(
-        Watched::Described("an inferred hole".to_string()),
+        Watched::Described("a type left to inference".to_string()),
         family("Candidate", vec![]),
         Error::type_mismatch(family("Left", vec![]), family("Right", vec![])),
     );
@@ -141,7 +141,7 @@ fn a_rejected_candidate_is_reported_with_the_check_that_refused_it() {
 
     assert_eq!(
         Displayed(&error, spelling, &[]).to_string(),
-        "rejected candidate\n  an inferred hole cannot be `/Candidate`\n  it does not check where it stands\n  type mismatch\n    inferred: `/Left`\n    expected: `/Right`"
+        "rejected candidate\n  a type left to inference cannot be `/Candidate`\n  it does not check where it stands\n  type mismatch\n    inferred: `/Left`\n    expected: `/Right`"
     );
 }
 
@@ -149,7 +149,7 @@ fn a_rejected_candidate_is_reported_with_the_check_that_refused_it() {
 #[test]
 fn a_binder_out_of_a_metavariables_scope_is_reported_as_one() {
     let error = Error::binder_out_of_scope(
-        Watched::Described("an inferred hole".to_string()),
+        Watched::Described("a type left to inference".to_string()),
         family("Candidate", vec![]),
         family("Bound", vec![]),
         None,
@@ -162,7 +162,7 @@ fn a_binder_out_of_a_metavariables_scope_is_reported_as_one() {
 
     assert_eq!(
         Displayed(&error, spelling, &[]).to_string(),
-        "binder out of scope\n  an inferred hole cannot be `/Candidate`\n  `/Bound` is bound beneath it, out of its scope"
+        "binder out of scope\n  a type left to inference cannot be `/Candidate`\n  `/Bound` is bound beneath it, out of its scope"
     );
 }
 

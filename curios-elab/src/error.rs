@@ -764,7 +764,7 @@ pub enum Watched {
         callee: Callee,
         role: Option<WitnessRole>,
     },
-    /// The type of a parameter, an inferred hole: described where it was found, since nothing about it needs a position or names a declaration.
+    /// The type of a parameter, a type left to inference: described where it was found, since nothing about it needs a position or names a declaration.
     Described(String),
     /// A written goal `?`, which a reader knows by where it was written: its extent, which the report notes as a second place.
     Goal(Option<Extent>),

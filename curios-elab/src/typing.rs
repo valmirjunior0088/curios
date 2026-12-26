@@ -942,7 +942,7 @@ impl Context<'_> {
                     )
                     .into_iter()
                     .next()
-                    .unwrap_or_else(|| Watched::Described("an inferred hole".to_string()));
+                    .unwrap_or_else(|| left_to_inference(self, *id));
 
                     return Err(
                         Error::ambiguous_spines(watched, one.clone(), another.clone())
@@ -1747,7 +1747,7 @@ fn unfit_argument(
     None
 }
 
-/// Render what a surviving conversion goal waits on, the metavariables it watched that are still unsolved and those standing unsolved in its sides behind the solutions landed since, each by what it *is* — the implicit or witness argument it fills, the written goal it stands for — never by its id: an id is elaboration state the reader cannot decode, and two blockers rendering alike decides nothing, for the reason the printer's anonymous-metavariable axis gives. Insertion provenance rides the *occurrence*, not the birth entry, so both sides are scanned for the watched ids; a watched metavariable no occurrence names (solved away from the spelling, or watched through a spine) is an inferred hole.
+/// Render what a surviving conversion goal waits on, the metavariables it watched that are still unsolved and those standing unsolved in its sides behind the solutions landed since, each by what it *is* — the implicit or witness argument it fills, the written goal it stands for — never by its id: an id is elaboration state the reader cannot decode, and two blockers rendering alike decides nothing, for the reason the printer's anonymous-metavariable axis gives. Insertion provenance rides the *occurrence*, not the birth entry, so both sides are scanned for the watched ids; a watched metavariable no occurrence names (solved away from the spelling, or watched through a spine) is one left to inference.
 fn watched_blockers(
     context: &Context,
     watching: &BTreeSet<MetavarId>,
@@ -1770,7 +1770,7 @@ fn watched_blockers(
         .collect()
 }
 
-/// A metavariable by what it is, read off the provenance an occurrence of it carries: what a report names it by. One no occurrence names is an inferred hole.
+/// A metavariable by what it is, read off the provenance an occurrence of it carries: what a report names it by. One no occurrence names is told as one left to inference is (`left_to_inference`).
 pub fn watched(context: &Context, id: MetavarId, origin: Option<&MetavarOrigin>) -> Watched {
     match origin {
         Some(MetavarOrigin::Implicit(site)) => {
@@ -1796,8 +1796,23 @@ pub fn watched(context: &Context, id: MetavarId, origin: Option<&MetavarOrigin>)
             Some(binder) => format!("the type of the parameter `{binder}`"),
             None => "the type of a parameter".to_string(),
         }),
-        Some(MetavarOrigin::Hole) | None => Watched::Described("an inferred hole".to_string()),
+        Some(MetavarOrigin::Hole) | None => left_to_inference(context, id),
     }
+}
+
+/// The metavariable `id`, which fills no slot a program names, as a report tells one: by whether it stands for a type or a term, which its own type says. Its reader left it out, so there is no name of theirs to give it.
+fn left_to_inference(context: &Context, id: MetavarId) -> Watched {
+    let of_a_type = context
+        .metavar_entry(id)
+        .is_some_and(|entry| matches!(&**entry.result(), Subterm::Sort(_)));
+
+    Watched::Described(
+        match of_a_type {
+            true => "a type left to inference",
+            false => "a term left to inference",
+        }
+        .to_string(),
+    )
 }
 
 /// A metavariable's insertion provenance and the extent of the occurrence it was read off — what a report names a blocker by.

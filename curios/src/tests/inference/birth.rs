@@ -159,7 +159,7 @@ fn a_literal_waiting_on_a_hole_is_taken_apart_at_the_sort_it_is_met_at() {
     assert_eq!(typecheck(&program("(True/qed(), True/qed())")), Ok(()));
     let refused = error(&program("(True/qed(), 0)"));
     assert!(
-        refused.contains("an inferred hole cannot be `Nat`"),
+        refused.contains("a type left to inference cannot be `Nat`"),
         "got: {refused}"
     );
 }
