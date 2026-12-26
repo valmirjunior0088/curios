@@ -3880,7 +3880,7 @@ impl Convert {
         // Where nothing has typed this pair, or its type is still stuck once forced, it is compared at the type a lookup gives its sides, as the certifier compares it. A type a metavariable holds stuck may yet say what it is, so the pair keeps it. The goal is posed over the raw spellings, which are what it parks under.
         let untyped = match &by {
             By::Type(at) => {
-                !at.is_type_former(&context.syntax())
+                !at.is_type_former()
                     && !matches!(&**at, Subterm::Sort(_))
                     && !blocked_on_unsolved_metavar(context, at)
             }

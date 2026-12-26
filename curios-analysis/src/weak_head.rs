@@ -240,11 +240,7 @@ impl EquationRun {
         value: &Term,
     ) -> Result<Option<Term>, ReduceError> {
         // What names no local is put to no equation either, and is asked first: the mark is kept, where a former is told by its signature.
-        if self.reduced
-            || self.round
-            || !value.has_local_free()
-            || value.is_type_former(&host.syntax())
-        {
+        if self.reduced || self.round || !value.has_local_free() || value.is_type_former() {
             return Ok(None);
         }
         let refined = host.refined_reduct(value)?;

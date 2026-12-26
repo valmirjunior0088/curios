@@ -12,7 +12,6 @@ use {
         By, Classes, Congruence, IntrinsicDriver, Obligation, Outcome, Pass, convert_classed,
         convert_intrinsics,
     },
-    curios_common::SyntaxRegistry,
     curios_core::{
         Build, Cost, Free, Global, Hearing, Intrinsic, Member, Produced, ReduceError, Reducer,
         Sequence, Subterm, Term, Universes,
@@ -87,7 +86,7 @@ impl Convert {
         self.progress = true;
 
         // Compared again as any pair is, and so read again: the two sides in hand were reduced ahead of the solution and still spell the metavariable, which the chain reads as an atom, of a product it cannot divide back out. `?n * 18` against `504` is solved at `28` and would be refused as `?n * 18` against `504`.
-        let by = match this.signature(&context.syntax()).produced {
+        let by = match this.signature().produced {
             Produced::Fixed(type_) => By::Type(type_),
             Produced::Sort => By::sort(),
         };
@@ -156,10 +155,6 @@ impl IntrinsicDriver for Elaborating<'_, '_> {
     /// Solving-side only. The packed-literal view undoes exactly the constant folding that removed the spine spelling from the literal side — `append(0x[], 0x01)` folds to `0x[0x01]`, and no shape congruence relates the folded form to `append(0x[], ?h)` — and the list view pairs what two lists are written to lead with, where the congruence would compare a run of one length with a run of another. The reducer's laws are untouched, and once the goals commit their solutions the two spellings agree by plain reduction, so the certifier needs no matching rule.
     fn solving_view(&mut self, this: &Intrinsic, that: &Intrinsic) -> Option<bool> {
         packed_literal_view(self.cmp, this, that).or_else(|| list_view(self.cmp, this, that))
-    }
-
-    fn syntax(&self) -> SyntaxRegistry {
-        self.context.syntax()
     }
 }
 

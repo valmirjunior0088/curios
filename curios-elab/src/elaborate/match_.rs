@@ -16,7 +16,7 @@ use {
         stuck_on_metavar, zonk_solved_term_metas,
     },
     curios_analysis::{Invert, contracted, scrutinee_solution, wholly_pinned},
-    curios_common::{Plicity, SyntaxRegistry},
+    curios_common::Plicity,
     curios_core::{
         Advance, Atom, Build, Carrier, Cases, Entry, Exhaustion, Free, FreeMonoid, Global,
         InductArm, InductDecl, InductType, Instance, Intrinsic, IntrinsicHead, Keys, Layer, Many,
@@ -1735,12 +1735,9 @@ impl NominalSplit {
             // The goal at this case: the case's targets and value substituted for its variable indices and scrutinee.
             let expected = goal_in_arm(&goal, &head, (&actual_indices, &ix_c), &ctor_val);
             // What the equations hold each payload binder to, kept for the arm that is rebuilt below.
-            let syntax = context.syntax();
             let held = solutions
                 .iter()
-                .filter(|(name, solution)| {
-                    labels.contains(name) && computes_nothing(solution, &syntax)
-                })
+                .filter(|(name, solution)| labels.contains(name) && computes_nothing(solution))
                 .cloned()
                 .collect::<Vec<_>>();
             body(context, expected).map(|body| (body, held))
@@ -2031,10 +2028,10 @@ fn spelled(family: &InductDecl, constructor: &Atom) -> String {
 /// Whether `term` may stand at each place a name stood, computing no more there than reading the name would: a variable, a literal, a sort or a type at its former, which nothing that runs reads, and one of these a literal was added to, taken from or divided into, a step of arithmetic a place.
 ///
 /// The arithmetic is what the size order reads a descent off, and a name an equation holds is graded as it is written (`curios-cert`'s `Scope::graded`), so a recursion on the name descends where one on what it stands for does. A successor of what computes is not one: `slow(n) + 1` is a natural's node, and written at each place it runs `slow` at each.
-fn computes_nothing(term: &Term, syntax: &SyntaxRegistry) -> bool {
+fn computes_nothing(term: &Term) -> bool {
     let mut term = term;
     loop {
-        if term.is_type_former(syntax) {
+        if term.is_type_former() {
             return true;
         }
         term = match &**term {

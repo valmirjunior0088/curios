@@ -12,7 +12,7 @@
 //!
 //! A narrowing carries its bound as an operand too, as [`Intrinsic::NatToByte`] and [`Intrinsic::IntToNat`] state: a bound stated only on `/sys`'s wrapper stops constraining anything the moment that wrapper unfolds, leaving a bare narrowing this table would type from its operand alone, and one that masked instead would change a value, which `documentation/design/arithmetic/nat-and-int-are-an-i31-until-they-outgrow-it.md` forbids. The stated domain buys the inverse besides: `ByteToNat` reduces back through `NatToByte`, which is what lets a bound established in `Nat` survive a trip through `Byte`.
 //!
-//! Every `Produced::Fixed` result goes through the ordinary type-formation judgment in both checkers: the registry supplies identities, not a separate declaration validator.
+//! Every `Produced::Fixed` result goes through the ordinary type-formation judgment in both checkers. A row is read off its node alone and names nothing of the library; a host call's is handed the registry, for the `Option` its wire may state.
 //!
 //! **These rows cover what a program writes, and nothing below erasure.** The lowerings emit sequence reads of their own, where a proposition cannot be stated at all — so what holds those is that they name no extent to get wrong rather than a bound anything re-checks; see [A lowering names the elimination it performs](../../../documentation/design/compilation/a-lowering-names-the-elimination-it-performs.md).
 //!
@@ -21,7 +21,6 @@
 use {
     super::Intrinsic,
     crate::{Build, Free, Nat, Subterm, Term},
-    curios_common::SyntaxRegistry,
     curios_num::{Floating, Integer},
 };
 
@@ -77,8 +76,8 @@ fn known(decision: Term) -> Term {
 
 impl Intrinsic {
     /// Whether this intrinsic is a type former, read off [`signature`](Self::signature) so the roster is stated once: a former lands in a sort, a parameterized one by the sort judgment and a closed one with no operand. An operation that produces a type — a fold over types — has operands, and is a neutral.
-    pub fn is_type_former(&self, syntax: &SyntaxRegistry) -> bool {
-        let signature = self.signature(syntax);
+    pub fn is_type_former(&self) -> bool {
+        let signature = self.signature();
 
         match signature.produced {
             Produced::Sort => true,
@@ -89,13 +88,13 @@ impl Intrinsic {
     }
 
     /// The type this operation produces where its operands state it, a list's element for a read and a fold's result, and `None` where its head shows it: a sort or an intrinsic carrier. It is read off [`signature`](Self::signature), as typing reads it, so a lookup that asks it types an operation stuck on its operands at what typing established.
-    pub fn stated_type(&self, syntax: &SyntaxRegistry) -> Option<Term> {
-        let Produced::Fixed(produced) = self.signature(syntax).produced else {
+    pub fn stated_type(&self) -> Option<Term> {
+        let Produced::Fixed(produced) = self.signature().produced else {
             return None;
         };
         let shown = match &*produced {
             Subterm::Sort(_) => true,
-            Subterm::Intrinsic(carrier) => carrier.is_type_former(syntax),
+            Subterm::Intrinsic(carrier) => carrier.is_type_former(),
             Subterm::Foreign(_)
             | Subterm::FuncType(_)
             | Subterm::Func(_)
@@ -120,7 +119,7 @@ impl Intrinsic {
     /// The operand types and result of this operation, with operands in [`traverse`](Intrinsic::traverse) order.
     ///
     /// Order is the contract: a walker zips this against the operands `traverse` yields, so the two are written to be read together and a mismatch in length is a bug this crate can assert on rather than a silent misalignment downstream.
-    pub fn signature(&self, _syntax: &SyntaxRegistry) -> Signature {
+    pub fn signature(&self) -> Signature {
         let bool_type = || Term::intrinsic(Intrinsic::BoolType);
         let nat_type = || Term::intrinsic(Intrinsic::NatType);
         let byte_type = || Term::intrinsic(Intrinsic::ByteType);

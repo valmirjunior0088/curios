@@ -187,12 +187,10 @@ impl Eraser<'_> {
 
                 self.type_of(context, &tail.open(&values.iter().collect::<Vec<_>>()))
             }
-            curios_core::Subterm::Intrinsic(intrinsic) => {
-                match intrinsic.signature(&context.syntax()).produced {
-                    curios_core::Produced::Fixed(type_) => Ok(type_),
-                    curios_core::Produced::Sort => inferred(context, term),
-                }
-            }
+            curios_core::Subterm::Intrinsic(intrinsic) => match intrinsic.signature().produced {
+                curios_core::Produced::Fixed(type_) => Ok(type_),
+                curios_core::Produced::Sort => inferred(context, term),
+            },
             curios_core::Subterm::Foreign(curios_core::Foreign {
                 function,
                 arguments,

@@ -39,9 +39,6 @@ pub trait IntrinsicDriver: Reducer {
 
     /// The elaborator's solving views, each splitting a pair no congruence relates into goals the driver holds: a `Bytes` literal against an `append` or `concat` spine, at the spine's known lengths, and two lists that lead with written elements, one of them going on past its own, element by element. `Some(true)` once those goals are the driver's, `Some(false)` on a length clash no solution can repair, and `None` where no view applies. The certifier has none, since it compares what the elaborator's solutions already made agree by reduction.
     fn solving_view(&mut self, this: &Intrinsic, that: &Intrinsic) -> Option<bool>;
-
-    /// The registry an operation's signature is read through.
-    fn syntax(&self) -> SyntaxRegistry;
 }
 
 /// What the chain's first pass over a pair came to.
@@ -254,7 +251,7 @@ fn chained(
     let operands = match one_operation {
         false => None,
         true => {
-            let signature = this.signature(&driver.syntax());
+            let signature = this.signature();
             if same_value(&signature.produced, &this, &that) {
                 return Ok((Pass::Settled(Outcome::Equal), "same value"));
             }

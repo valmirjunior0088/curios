@@ -77,7 +77,7 @@ fn synth_intrinsic(
 
     loop {
         let current = with_elaborated(intrinsic, &done);
-        let signature = current.signature(&context.syntax());
+        let signature = current.signature();
 
         // The table and the traversal are two statements of one operand list; zipping them is only sound while they agree, and a disagreement is this crate's bug rather than the term's.
         assert_eq!(

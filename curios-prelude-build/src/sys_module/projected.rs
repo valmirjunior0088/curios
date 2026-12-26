@@ -74,7 +74,7 @@ pub fn projection(
                 .ok_or(())
         })
         .ok()?;
-    let signature = placed.signature(syntax);
+    let signature = placed.signature();
     let former = matches!(signature.produced, Produced::Sort);
     let decision = match &signature.decision {
         Some(decision) => Some(read(params, decision)?),

@@ -48,7 +48,7 @@ pub fn solved_linearly(
     if !holds_one(this) && !holds_one(that) {
         return Ok(false);
     }
-    let Some(carrier) = carrier(context, this) else {
+    let Some(carrier) = carrier(this) else {
         return Ok(false);
     };
     let this = normalized(context, carrier, this)?;
@@ -125,8 +125,8 @@ fn across(difference: &Term, other: &Term) -> Option<(Term, Term)> {
 }
 
 /// The carrier `intrinsic` produces a value of, where it is `Nat` or `Int`.
-fn carrier(context: &Context, intrinsic: &Intrinsic) -> Option<Integral> {
-    let Produced::Fixed(type_) = intrinsic.signature(&context.syntax()).produced else {
+fn carrier(intrinsic: &Intrinsic) -> Option<Integral> {
+    let Produced::Fixed(type_) = intrinsic.signature().produced else {
         return None;
     };
     match &*type_ {

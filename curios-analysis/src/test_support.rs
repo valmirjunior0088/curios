@@ -4,7 +4,6 @@
 
 use {
     crate::*,
-    curios_common::{SyntaxRegistry, test_support::*},
     curios_core::{
         Applications, Free, Global, InductDecl, Member, Polarity, RecursionAt, ReduceError,
         StructDecl, Term, Universes, Variance,
@@ -44,10 +43,6 @@ impl Driver for Scope {
 
     fn member(&self, _: &Global, _: &Universes) -> Option<Member> {
         None
-    }
-
-    fn syntax(&self) -> SyntaxRegistry {
-        SYNTAX
     }
 
     fn assumption(&self, _: &Free) -> Option<&Term> {

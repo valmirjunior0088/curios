@@ -413,7 +413,7 @@ impl ByValue<'_, '_> {
             // An intrinsic *value* is not a type, and an operation stuck on its operands is a neutral of the type its signature produces, which typing read it at before this lookup was asked: one producing a sort — a read of a list of types, a fold whose result is a type — is a type at that sort, and one producing anything else classifies nothing.
             other => {
                 let unclassified = || Error::Unclassified(Term::intrinsic(other.clone()));
-                match other.signature(&self.syntax()).produced {
+                match other.signature().produced {
                     Produced::Fixed(produced) => match self.as_sort(&produced) {
                         Err(Error::NotASort(_)) => Err(unclassified()),
                         sorted => sorted,
@@ -498,7 +498,7 @@ impl ByValue<'_, '_> {
             Subterm::Match(Match { goal, .. }) => Ok(Some(goal.clone())),
 
             // An operation stuck on its operands is a neutral of the type they state, which is its signature's, as typing read it.
-            Subterm::Intrinsic(intrinsic) => Ok(intrinsic.stated_type(&self.syntax())),
+            Subterm::Intrinsic(intrinsic) => Ok(intrinsic.stated_type()),
 
             _ => Ok(None),
         }

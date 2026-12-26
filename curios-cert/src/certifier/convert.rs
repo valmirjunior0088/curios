@@ -303,7 +303,7 @@ fn directed(
     let by = match by {
         By::Type(type_) => {
             let at = certifier.reduce_forced(type_.clone())?;
-            match at.is_type_former(&certifier.syntax()) || matches!(&*at, Subterm::Sort(_)) {
+            match at.is_type_former() || matches!(&*at, Subterm::Sort(_)) {
                 true => By::Type(at),
                 // A type still stuck once forced says nothing of the two sides, so they are compared as two whose position hands them none.
                 false => match own_type(certifier, pairs, this, that)? {
@@ -1575,7 +1575,7 @@ pub fn proof_parts(certifier: &mut ByValue, term: &Term) -> Result<Vec<usize>, E
             at_a_proposition(certifier, telescope, &record.fields)
         }
         Subterm::Intrinsic(operation) => {
-            let signature = operation.signature(&certifier.syntax());
+            let signature = operation.signature();
             let mut proofs = Vec::new();
             for (operand, typed) in operation.operands().into_iter().zip(&signature.operands) {
                 if let Operand::At(type_) = typed

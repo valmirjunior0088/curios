@@ -10,7 +10,6 @@ use {
         Proj, Quality, Shaped, Sort, Struct, StructType, Term, Traverse, Tuple, TupleType,
         UniverseMetaId, Var, Variant, Visitor,
     },
-    curios_common::SyntaxRegistry,
     curios_num::{Floating, Integer},
     std::sync::Arc,
 };
@@ -141,13 +140,13 @@ impl Subterm {
     /// Whether this term, in weak-head normal form, is a type former: a function, record, struct or family type, or an intrinsic one ([`Intrinsic::is_type_former`]). A sort is none, being where types live; neither is a neutral, which has not said what it is.
     ///
     /// Both checkers read it, beside a sort, to tell a goal's type that says what its values are from one still stuck once forced.
-    pub fn is_type_former(&self, syntax: &SyntaxRegistry) -> bool {
+    pub fn is_type_former(&self) -> bool {
         match self {
             Subterm::FuncType(_)
             | Subterm::TupleType(_)
             | Subterm::InductType(_)
             | Subterm::StructType(_) => true,
-            Subterm::Intrinsic(intrinsic) => intrinsic.is_type_former(syntax),
+            Subterm::Intrinsic(intrinsic) => intrinsic.is_type_former(),
             Subterm::Sort(_)
             | Subterm::Foreign(_)
             | Subterm::Func(_)

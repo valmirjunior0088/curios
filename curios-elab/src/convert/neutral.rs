@@ -602,7 +602,7 @@ pub fn synth_neutral(
         // A metavariable's type is the one it was born at, read where it stands, which no solution changes, so a neutral it heads is typed before it is solved: a method read off a witness resolution has not answered yet, whose bound is a proposition by the concept's word whichever witness arrives.
         Subterm::Metavar(metavar) => Ok(context.metavar_type_at(metavar)),
         // An operation stuck on its operands is a neutral of the type they state, which is its signature's, as typing read it.
-        Subterm::Intrinsic(intrinsic) => Ok(intrinsic.stated_type(&context.syntax())),
+        Subterm::Intrinsic(intrinsic) => Ok(intrinsic.stated_type()),
         _ => Ok(None),
     }
 }

@@ -9,7 +9,7 @@ use {
         classable, classed, intrinsics_agree, invert_indices,
     },
     curios_algebra::{Carrier, Integral, Operation},
-    curios_common::{SyntaxRegistry, recurse},
+    curios_common::recurse,
     curios_core::{
         Apply, Atom, Bound, Build, Cases, Cost, Declaration, Free, Func, Global, Hearing, Instance,
         Intrinsic, Keys, Match, Member, Mention, Nat, Operands, ReduceError, Reducer, Subterm,
@@ -791,10 +791,6 @@ impl<D: IntrinsicDriver> IntrinsicDriver for Reduced<'_, D> {
 
     fn solving_view(&mut self, this: &Intrinsic, that: &Intrinsic) -> Option<bool> {
         self.0.solving_view(this, that)
-    }
-
-    fn syntax(&self) -> SyntaxRegistry {
-        self.0.syntax()
     }
 }
 

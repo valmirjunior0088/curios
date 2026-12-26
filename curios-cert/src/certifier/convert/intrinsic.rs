@@ -6,12 +6,11 @@
 
 use {
     super::{Pairs, by_lookup, compare},
-    crate::{ByValue, Certifier, Error},
+    crate::{ByValue, Error},
     curios_analysis::{
         ClassFound, Classes, Congruence, IntrinsicDriver, Obligation, Outcome, Pass,
         convert_classed, convert_intrinsics, foreign_congruence,
     },
-    curios_common::SyntaxRegistry,
     curios_core::{Intrinsic, Reducer, Term},
     curios_tracing::profile,
 };
@@ -88,9 +87,5 @@ impl IntrinsicDriver for ByValue<'_, '_> {
 
     fn solving_view(&mut self, _: &Intrinsic, _: &Intrinsic) -> Option<bool> {
         None
-    }
-
-    fn syntax(&self) -> SyntaxRegistry {
-        Certifier::syntax(self)
     }
 }

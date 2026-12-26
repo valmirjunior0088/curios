@@ -24,7 +24,6 @@
 
 use {
     crate::HeldHeads,
-    curios_common::SyntaxRegistry,
     curios_core::{
         Applications, Argument, Bound, Carrier, Cases, Cost, Exhaustion, Free, Global, InductDecl,
         Member, Polarity, RecursionAt, StructDecl, Subterm, Telescope, Term, Universes, Variance,
@@ -177,9 +176,6 @@ pub trait Driver {
 
     /// The member of a declared recursion that `name` is at `universes`, as this checker's reduction is told it ([`curios_core::Reducer::member`]).
     fn member(&self, name: &Global, universes: &Universes) -> Option<Member>;
-
-    /// The registry an operation's signature is read through, which is what tells a carrier from an operation that answers a type.
-    fn syntax(&self) -> SyntaxRegistry;
 
     /// The type `name` was assumed at, or `None` for a name not in scope.
     fn assumption(&self, name: &Free) -> Option<&Term>;

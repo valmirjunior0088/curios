@@ -30,7 +30,7 @@ pub fn wire_term(wire_type: &WireType, syntax: &SyntaxRegistry) -> Term {
         WireType::Option(element) => {
             let element = wire_term(&(*element).into(), syntax);
             let universes = match &*element {
-                Subterm::Intrinsic(carrier) => match carrier.signature(syntax).produced {
+                Subterm::Intrinsic(carrier) => match carrier.signature().produced {
                     Produced::Fixed(sort) => match &*sort {
                         Subterm::Sort(Sort { quality, level }) => Universes {
                             levels: vec![level.clone()],

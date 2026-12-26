@@ -36,7 +36,7 @@ use {
         equation_threshold, force, pinned_instance, probe_thresholds, read_operands,
         reads_as_settled, refold, unfold_kept_call, unfold_rec_apply, weak_head,
     },
-    curios_common::{SyntaxRegistry, recurse},
+    curios_common::recurse,
     curios_core::{
         Advance, Applications, Apply, Argument, Atom, Bound, Build, ClosedHost, ClosedMemo, Cost,
         Demand, Entry, Free, Func, FuncType, Global, Hearing, InductDecl, InductType, Intrinsic,
@@ -253,10 +253,6 @@ impl Driver for Context<'_> {
     /// [`Driver::force`]: the elaborator grades only by walks minting every binder they grade (`group_totality`), an item's, a group's as it settles and conversion's unfolding gate, so no equation in force names one.
     fn force_graded(&mut self, term: &Term) -> Result<Term, Self::Error> {
         Driver::force(self, term)
-    }
-
-    fn syntax(&self) -> SyntaxRegistry {
-        Context::syntax(self)
     }
 
     fn assumption(&self, name: &Free) -> Option<&Term> {
@@ -509,7 +505,7 @@ impl Context<'_> {
                 typed_parts(telescope, &record.fields)
             }
             Subterm::Intrinsic(operation) => {
-                let signature = operation.signature(&self.syntax());
+                let signature = operation.signature();
                 operation
                     .operands()
                     .into_iter()
@@ -1201,10 +1197,6 @@ impl IntrinsicDriver for Reading<'_, '_> {
 
     fn solving_view(&mut self, _: &Intrinsic, _: &Intrinsic) -> Option<bool> {
         None
-    }
-
-    fn syntax(&self) -> SyntaxRegistry {
-        self.0.syntax()
     }
 }
 

@@ -12,7 +12,7 @@ use {
 
 /// The type of `intrinsic`, having checked every operand against the type this operation demands of it.
 pub fn infer_intrinsic(certifier: &mut Certifier, intrinsic: &Intrinsic) -> Result<Term, Error> {
-    let signature = intrinsic.signature(&certifier.syntax());
+    let signature = intrinsic.signature();
     let operands = intrinsic.operands();
 
     // The table and the traversal are two statements of the same operand list, and zipping them is only safe while they agree. A disagreement is this crate's own bug rather than a fault in the term, so it asserts rather than refusing — see `documentation/design/soundness/an-independent-certifier-re-checks-what-the-elaborator-accepts.md` on what the certifier reports and what it must not.

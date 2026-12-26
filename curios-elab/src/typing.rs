@@ -413,9 +413,7 @@ pub fn waits_on_unsolved_metavar(context: &Context, term: &Term, matches: MatchW
 
     match &**term {
         Subterm::Metavar(Metavar { id, .. }) => context.metavar_solution(*id).is_none(),
-        Subterm::Intrinsic(intrinsic) => {
-            !intrinsic.is_type_former(&context.syntax()) && unsolved(term)
-        }
+        Subterm::Intrinsic(intrinsic) => !intrinsic.is_type_former() && unsolved(term),
         Subterm::Match(matched) => match matches {
             MatchWaits::OnItsHead => waits_on_unsolved_metavar(context, &matched.head, matches),
             MatchWaits::OnItsNode => unsolved(term),
@@ -466,7 +464,7 @@ fn given_by_an_annotation(
         } else if let Some(pairs) = opposite(context, &written, &expected) {
             pending.extend(pairs);
         } else if !written.has_metavar() {
-            standing_in(context, &expected, given);
+            standing_in(&expected, given);
         }
     }
 }
@@ -518,8 +516,7 @@ fn opposite(context: &Context, written: &Lowered, expected: &Term) -> Option<Vec
 }
 
 /// Add to `given` the metavariables that stand in `expected` as a type or an index of their own, `expected` itself or a part beneath type formers alone. One that a `match`, a projection or a call holds decides what a type comes to, and one that is applied has no one answer, so the comparison waits for either.
-fn standing_in(context: &Context, expected: &Term, given: &mut BTreeSet<MetavarId>) {
-    let syntax = context.syntax();
+fn standing_in(expected: &Term, given: &mut BTreeSet<MetavarId>) {
     expected.walk(
         &mut (given, HashSet::new()),
         |(given, seen), node| {
@@ -531,7 +528,7 @@ fn standing_in(context: &Context, expected: &Term, given: &mut BTreeSet<MetavarI
                     given.insert(metavar.id);
                     Enter::Skip(())
                 }
-                former if former.is_type_former(&syntax) => Enter::Descend,
+                former if former.is_type_former() => Enter::Descend,
                 _ => Enter::Skip(()),
             }
         },
@@ -1567,7 +1564,7 @@ fn unread(
     let MetavarOrigin::Implicit(site) = &metavar.origin else {
         return None;
     };
-    if !given.is_type_former(&context.syntax()) {
+    if !given.is_type_former() {
         return None;
     }
     let arguments = match &**given {

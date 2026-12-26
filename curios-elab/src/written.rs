@@ -1223,7 +1223,7 @@ impl Writing {
         if self.unrefined > 0 {
             return None;
         }
-        let decision = intrinsic.signature(&context.syntax()).decision?;
+        let decision = intrinsic.signature().decision?;
         let holds = Global::Authored(context.syntax().proof.holds.qualifier());
         let bound = self.instantiated(&Term::apply(
             Term::instance(holds, Universes::default()),
@@ -1237,7 +1237,7 @@ impl Writing {
 
     /// The type operands of `intrinsic` elaboration infers again where the walk stands, each by its position among the operands: one a later operand's type determines, which unification solves to it from that operand ([`typed_again`]) as it solves a call's hidden argument ([`determined`]). A program writes the operation by its call, `List/length(xs)`, and the type it was taken at is the elaborator's to fill.
     fn typed_again_there(&mut self, context: &mut Context, intrinsic: &Intrinsic) -> Vec<usize> {
-        let signature = intrinsic.signature(&context.syntax()).operands;
+        let signature = intrinsic.signature().operands;
         if !signature
             .iter()
             .any(|operand| matches!(operand, Operand::IsType))
@@ -1538,7 +1538,7 @@ fn answered_by_the_carrier(context: &mut Context, op: InfixOp, intrinsic: &Intri
     if op == InfixOp::Neq {
         return true;
     }
-    let signature = intrinsic.signature(&context.syntax());
+    let signature = intrinsic.signature();
     // `%` at `Int` is a widening of the natural its node holds, so its carrier is what it produces; every other operator's is its operands'.
     let carrier = match (intrinsic, signature.produced, signature.operands.first()) {
         (Intrinsic::NatToInt(_), Produced::Fixed(carrier), _) => carrier,

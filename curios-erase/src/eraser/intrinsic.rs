@@ -17,13 +17,13 @@ pub type Demanded<'a> = (&'a curios_core::Term, curios_core::Operand);
 /// The operands `intrinsic` computes with, in order, each beside what [`Intrinsic::signature`](curios_core::Intrinsic::signature) demands of it.
 ///
 /// The roster is the one statement of an operand's type. Both checkers walk it, so an arm that spelled a type of its own could come to disagree with the one its operand was checked at, and erasure runs after the certifier, where a disagreement is a miscompilation rather than a refusal. Two operands are left out, a run holding nothing of either: one demanded as a type, and the proof of the operation's bound ([`Intrinsic::bound`](curios_core::Intrinsic::bound)) — erasure is where a proof stops existing, and nowhere else has to know.
-fn computed<'a>(context: &Reader, intrinsic: &'a curios_core::Intrinsic) -> Vec<Demanded<'a>> {
+fn computed(intrinsic: &curios_core::Intrinsic) -> Vec<Demanded<'_>> {
     let bound = intrinsic.bound();
 
     intrinsic
         .operands()
         .into_iter()
-        .zip(intrinsic.signature(&context.syntax()).operands)
+        .zip(intrinsic.signature().operands)
         .filter(|(operand, demand)| {
             !matches!(demand, curios_core::Operand::IsType)
                 && !bound.is_some_and(|proof| std::ptr::eq(proof, *operand))
@@ -166,7 +166,7 @@ impl Eraser<'_> {
         /// One scalar-operation arm, over the operands the roster states.
         macro_rules! op {
             ($op:expr) => {{
-                let operands = computed(context, intrinsic);
+                let operands = computed(intrinsic);
                 self.operation(context, $op, &operands, hint)
             }};
         }
@@ -174,7 +174,7 @@ impl Eraser<'_> {
         /// The sequence-family counterpart of `op!`.
         macro_rules! seq {
             ($op:expr) => {{
-                let operands = computed(context, intrinsic);
+                let operands = computed(intrinsic);
                 self.sequence(context, $op, &operands, hint)
             }};
         }
@@ -225,7 +225,7 @@ impl Eraser<'_> {
                 ) {
                     return Ok(self.constant_outcome(curios_anf::Constant::Nat(spine)));
                 }
-                let [inner] = places(computed(context, intrinsic));
+                let [inner] = places(computed(intrinsic));
                 let inner_atom = emitted!(self.demanded(context, &inner)?);
                 let spine_atom = curios_anf::Atom::Constant(
                     self.builder.constant(curios_anf::Constant::Nat(spine)),
@@ -335,7 +335,7 @@ impl Eraser<'_> {
             curios_core::Intrinsic::ListLen { .. } => seq!(curios_anf::SequenceOp::ListLen),
             // A list's element is a read no producer names the carrier of, so it states the one its element type names.
             curios_core::Intrinsic::ListGet { element, .. } => {
-                let operands = computed(context, intrinsic);
+                let operands = computed(intrinsic);
                 let outcome =
                     self.sequence(context, curios_anf::SequenceOp::ListGet, &operands, hint)?;
                 if let Outcome::Emitted(curios_anf::Atom::Value(value)) = outcome {
@@ -348,7 +348,7 @@ impl Eraser<'_> {
             curios_core::Intrinsic::ListAppend { .. } => seq!(curios_anf::SequenceOp::ListAppend),
             curios_core::Intrinsic::ListConcat { .. } => seq!(curios_anf::SequenceOp::ListConcat),
             curios_core::Intrinsic::ListMap { .. } => {
-                let [list, mapper] = places(computed(context, intrinsic));
+                let [list, mapper] = places(computed(intrinsic));
                 let list_atom = emitted!(self.demanded(context, &list)?);
                 let mapper_atom = emitted!(self.demanded(context, &mapper)?);
                 Ok(self.bind(
@@ -363,7 +363,7 @@ impl Eraser<'_> {
             curios_core::Intrinsic::ListFold {
                 element, result, ..
             } => {
-                let operands = places(computed(context, intrinsic));
+                let operands = places(computed(intrinsic));
                 self.erase_list_fold(context, element, result, operands, hint)
             }
 
@@ -383,7 +383,7 @@ impl Eraser<'_> {
                 })
             }
             curios_core::Intrinsic::LatchTrip { .. } => {
-                let [latch] = places(computed(context, intrinsic));
+                let [latch] = places(computed(intrinsic));
                 let latch = emitted!(self.demanded(context, &latch)?);
                 self.thunk(hint.or(Some("io/latch_trip")), move |lowering| {
                     // The latch holds no value of the program's, so tripping it fills its cell with the unit, and whether that was the first is read by nothing: a latch tripped twice is tripped.
@@ -397,7 +397,7 @@ impl Eraser<'_> {
                 })
             }
             curios_core::Intrinsic::LatchTripped { .. } => {
-                let [latch] = places(computed(context, intrinsic));
+                let [latch] = places(computed(intrinsic));
                 let latch = emitted!(self.demanded(context, &latch)?);
                 let polled = self.suspended_poll(context)?;
                 self.thunk(hint.or(Some("io/latch_tripped")), move |lowering| {
@@ -405,7 +405,7 @@ impl Eraser<'_> {
                 })
             }
             curios_core::Intrinsic::Box { .. } => {
-                let [value] = places(computed(context, intrinsic));
+                let [value] = places(computed(intrinsic));
                 let value = emitted!(self.demanded(context, &value)?);
                 self.thunk(hint.or(Some("io/box_new")), move |lowering| {
                     Ok(lowering.bind(
@@ -418,7 +418,7 @@ impl Eraser<'_> {
                 })
             }
             curios_core::Intrinsic::BoxGet { .. } => {
-                let [target] = places(computed(context, intrinsic));
+                let [target] = places(computed(intrinsic));
                 let target = emitted!(self.demanded(context, &target)?);
                 self.thunk(hint.or(Some("io/box_get")), move |lowering| {
                     Ok(lowering.bind(
@@ -431,7 +431,7 @@ impl Eraser<'_> {
                 })
             }
             curios_core::Intrinsic::BoxSet { .. } => {
-                let [target, value] = places(computed(context, intrinsic));
+                let [target, value] = places(computed(intrinsic));
                 let target = emitted!(self.demanded(context, &target)?);
                 let value = emitted!(self.demanded(context, &value)?);
                 self.thunk(hint.or(Some("io/box_set")), move |lowering| {
@@ -449,7 +449,7 @@ impl Eraser<'_> {
             //
             // The operand is erased at the construction site like every other intrinsic's, not inside the thunk. The language is eager: `/sys/Io/pure` is an ordinary call-by-value wrapper, so a surface `Io/pure(e)` has evaluated `e` before this node exists at all, and erasing the operand inside the closure would delay nothing while making this one arm's evaluation order differ from the rest of the roster. What delays a program's effect is `IoBind`.
             curios_core::Intrinsic::IoPure { .. } => {
-                let [value] = places(computed(context, intrinsic));
+                let [value] = places(computed(intrinsic));
                 let value = emitted!(self.demanded(context, &value)?);
                 self.thunk(hint.or(Some("io/pure")), move |_| {
                     Ok(Outcome::Emitted(value))
@@ -457,7 +457,7 @@ impl Eraser<'_> {
             }
             // The description that performs `action`, then the description `continuation` computes from its result. The operands erase at the construction site like the rest of the roster (see `thunk`'s placement rule); the two forces, the test between them and the continuation's application are the performance, and only they stay inside.
             curios_core::Intrinsic::IoBind { .. } => {
-                let [action, continuation] = places(computed(context, intrinsic));
+                let [action, continuation] = places(computed(intrinsic));
                 let action = emitted!(self.demanded(context, &action)?);
                 let continuation = emitted!(self.demanded(context, &continuation)?);
 
@@ -469,7 +469,7 @@ impl Eraser<'_> {
             }
             // The description that suspends on `on` and `tripped`: its performance is the suspension, and whatever forced it decides what happens next.
             curios_core::Intrinsic::IoSuspend { .. } => {
-                let [on, tripped, cancel, rest] = places(computed(context, intrinsic));
+                let [on, tripped, cancel, rest] = places(computed(intrinsic));
                 let on = emitted!(self.demanded(context, &on)?);
                 let tripped = emitted!(self.demanded(context, &tripped)?);
                 let cancel = emitted!(self.demanded(context, &cancel)?);
@@ -483,7 +483,7 @@ impl Eraser<'_> {
             }
             // The description that performs `action` and goes on into `done` with its value or into `suspended` with its suspension.
             curios_core::Intrinsic::IoAdvance { .. } => {
-                let [action, done, suspended] = places(computed(context, intrinsic));
+                let [action, done, suspended] = places(computed(intrinsic));
                 let action = emitted!(self.demanded(context, &action)?);
                 let done = emitted!(self.demanded(context, &done)?);
                 let suspended = emitted!(self.demanded(context, &suspended)?);

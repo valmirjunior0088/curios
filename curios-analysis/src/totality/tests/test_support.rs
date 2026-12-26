@@ -2,7 +2,6 @@
 
 use {
     crate::{HeldHeads, totality::*},
-    curios_common::{SyntaxRegistry, test_support::*},
     curios_core::{
         Applications, CallMatrix, Free, Global, InductDecl, Member, Polarity, RecursionAt, Size,
         StructDecl, Term, Universes, Variance,
@@ -35,10 +34,6 @@ impl Driver for Unreducing {
 
     fn force_graded(&mut self, term: &Term) -> Result<Term, Self::Error> {
         Ok(term.clone())
-    }
-
-    fn syntax(&self) -> SyntaxRegistry {
-        SYNTAX
     }
 
     fn assumption(&self, _: &Free) -> Option<&Term> {
