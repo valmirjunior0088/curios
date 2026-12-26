@@ -1774,11 +1774,7 @@ fn begun<'d, 's: 'd>(
         Survivors::default(),
         over,
     )
-    .beside(match over {
-        None => context.helping(),
-        // What an edit reached is found as the walk goes, and no shelf holds it.
-        Some(_) => None,
-    });
+    .beside(context.helping());
     demand.reach(context, &vocabulary);
     let held_items = demand.held_items().collect::<Vec<_>>();
 

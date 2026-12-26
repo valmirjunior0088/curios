@@ -383,11 +383,16 @@ impl<'s> Unvisited<'s> {
 
     /// Whether `name` is a declaration the walk does not visit and has passed.
     fn passed(&self, name: &Global) -> bool {
-        !self.visited.contains(name)
+        self.holds(name)
             && self
                 .places
                 .place(name)
                 .is_some_and(|place| place.item() < self.at)
+    }
+
+    /// Whether `name` is a declaration the walk does not visit.
+    fn holds(&self, name: &Global) -> bool {
+        !self.visited.contains(name) && self.places.place(name).is_some()
     }
 }
 
@@ -434,6 +439,13 @@ impl<'s> Environment<'s> {
         if let Some(unvisited) = &mut self.unvisited {
             unvisited.at = place;
         }
+    }
+
+    /// Whether `name` is a declaration the walk does not visit.
+    pub fn unvisited(&self, name: &Global) -> bool {
+        self.unvisited
+            .as_ref()
+            .is_some_and(|unvisited| unvisited.holds(name))
     }
 
     /// Whether `name` is a declaration the walk does not visit and has passed.

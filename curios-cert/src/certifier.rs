@@ -803,6 +803,11 @@ impl<'s> Certifier<'s> {
         self.globals.passed(name)
     }
 
+    /// Whether `name` is a declaration of the module the walk does not visit, over a baseline, passed or not: the baseline's, whatever the walk concludes of what it does visit.
+    pub(crate) fn unvisited(&self, name: &Global) -> bool {
+        self.globals.unvisited(name)
+    }
+
     /// The baseline's verdict on `name`, where `name` is a declaration the walk does not visit and has passed: what the walk's own classification is read beside.
     pub(crate) fn passed_totality(&self, name: &Global) -> Option<Totality> {
         self.globals.passed_totality(name)

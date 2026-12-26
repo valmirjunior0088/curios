@@ -60,7 +60,10 @@ pub fn compiled_read_over(
         &globals,
         Some(over.certified(&places)),
         Alongside {
-            records: filed.as_ref().map(|filed| filed as Records<'_>),
+            records: &filed
+                .iter()
+                .map(|filed| filed as Records<'_>)
+                .collect::<Vec<_>>(),
             settling: None,
         },
         *syntax,

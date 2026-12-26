@@ -412,6 +412,11 @@ impl Certification {
         &self.read().abroad
     }
 
+    /// What judging `name` read, as the record holds it: `None` where it holds none.
+    pub fn held(&self, name: &Global) -> Option<&HeldReads> {
+        self.read().by.get(name)
+    }
+
     /// What judging each definition read, as the record holds it, in the order of the definitions' names: what a filing completes.
     pub fn records(&self) -> impl Iterator<Item = (&Global, &HeldReads)> {
         self.read().definitions()

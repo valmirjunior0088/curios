@@ -1,10 +1,12 @@
 //! What a walk takes of the verdicts reached beside it, what it tells of its own, and what a walk run beside another leaves it.
 
 use {
-    super::{Alongside, Settling, certify_ahead, certify_definitions, test_support::*},
+    super::{
+        Alongside, CertifiedBaseline, Settling, certify_ahead, certify_definitions, test_support::*,
+    },
     crate::*,
     curios_common::{fill, test_support::*},
-    curios_core::{Certified, Definitions, Global, HeldReads, Places, Reads},
+    curios_core::{Certification, Certified, Definitions, Global, HeldReads, Places, Reads},
     std::{
         cell::{Cell, RefCell},
         collections::BTreeSet,
@@ -18,7 +20,9 @@ type Item = (usize, Vec<(Global, HeldReads)>);
 #[derive(Default)]
 struct Told {
     after: Cell<usize>,
-    judged: RefCell<Vec<Item>>,
+    /// The places the walk says it is to judge.
+    judges: RefCell<Vec<usize>>,
+    settled: RefCell<Vec<Item>>,
 }
 
 impl Told {
@@ -30,7 +34,7 @@ impl Told {
     }
 
     fn places(&self) -> Vec<usize> {
-        self.judged
+        self.settled
             .borrow()
             .iter()
             .map(|(place, _)| *place)
@@ -40,7 +44,7 @@ impl Told {
     /// What was told, as a cabinet would hold it.
     fn store(&self) -> Shelf {
         Shelf::holding(
-            self.judged
+            self.settled
                 .borrow()
                 .iter()
                 .flat_map(|(_, records)| records.clone())
@@ -50,7 +54,7 @@ impl Told {
 }
 
 impl Settling for Told {
-    fn listens(&self) -> bool {
+    fn listens(&self, _: usize, _: usize) -> bool {
         match self.after.get() {
             0 => true,
             left => {
@@ -60,27 +64,57 @@ impl Settling for Told {
         }
     }
 
-    fn judged(&self, place: usize, records: Vec<(Global, HeldReads)>) {
-        self.judged.borrow_mut().push((place, records));
+    fn judges(&self, place: usize) {
+        self.judges.borrow_mut().push(place);
+    }
+
+    fn settled(&self, place: usize, records: Vec<(Global, HeldReads)>) {
+        self.settled.borrow_mut().push((place, records));
     }
 }
 
-/// `definitions` walked with nothing in scope and no baseline, taking what it can from `store` and telling `told`.
+/// `definitions` walked with nothing in scope and no baseline, taking what it can from `stores`, each asked in turn, and telling `told`.
 fn walked_beside(
     definitions: &Definitions,
-    store: Option<&Shelf>,
+    stores: &[&Shelf],
     told: &Told,
 ) -> Rechecked<Definitions> {
-    let records = store.map(|store| |item: &_| store.records(item));
+    walked_over_beside(definitions, None, stores, told)
+}
+
+/// [`walked_beside`], over what a walk of the module a baseline holds recorded.
+fn walked_over_beside(
+    definitions: &Definitions,
+    baseline: Option<(&Definitions, &Certification)>,
+    stores: &[&Shelf],
+    told: &Told,
+) -> Rechecked<Definitions> {
+    let records = stores
+        .iter()
+        .map(|store| |item: &_| store.records(item))
+        .collect::<Vec<_>>();
+    let places = Places::of(definitions);
+    let earlier = baseline.map(|(definitions, _)| Places::of(definitions));
 
     certify_definitions(
         definitions,
         BUDGET,
         None,
         &Globals::default(),
-        None,
+        baseline
+            .zip(earlier.as_ref())
+            .map(
+                |((definitions, certification), earlier)| CertifiedBaseline {
+                    baseline: Filed {
+                        definitions,
+                        places: earlier,
+                        certification,
+                    },
+                    places: &places,
+                },
+            ),
         Alongside {
-            records: records.as_ref().map(|records| records as _),
+            records: &records.iter().map(|held| held as _).collect::<Vec<_>>(),
             settling: Some(told),
         },
         SYNTAX,
@@ -88,22 +122,24 @@ fn walked_beside(
     .0
 }
 
+/// The place `definitions` holds the item declaring `name` at.
+fn place(definitions: &Definitions, name: &str) -> usize {
+    Places::of(definitions)
+        .place(&global(name))
+        .expect("the module declares the name")
+        .item()
+}
+
 /// What a walk run beside another tells of `definitions`, judging the items that declare `names` in that order.
 fn judged_ahead(definitions: &Definitions, names: &[&str]) -> Told {
     let told = Told::default();
-    let places = Places::of(definitions);
-    let mut order = names.iter().map(|name| {
-        places
-            .place(&global(name))
-            .expect("the module declares the name")
-            .item()
-    });
+    let mut order = names.iter().map(|name| place(definitions, name));
     certify_ahead(
         definitions,
         BUDGET,
         &Globals::default(),
         Alongside {
-            records: None,
+            records: &[],
             settling: Some(&told),
         },
         &mut order,
@@ -131,23 +167,22 @@ fn recursions() -> Definitions {
     )))
 }
 
-/// A walk over no baseline takes a verdict handed to it where every part it read digests as it did, and files it as its own: `five`'s record is marked by a read no judgment of `five` makes, which a walk that judged it would leave out. It tells of nothing it took.
+/// A walk over no baseline takes a verdict handed to it where every part it read digests as it did, and files it as its own: `five`'s record is marked by a read no judgment of `five` makes, which a walk that judged it would leave out. It tells of each item it took, as of one it judged.
 #[test]
 fn a_verdict_whose_reads_stand_is_taken_over_no_baseline() {
     let module = stated(&written());
     let marked = marked();
     let told = Told::default();
 
-    let rechecked = walked_beside(&module, Some(&Shelf::filed(&module, &marked)), &told);
+    let rechecked = walked_beside(&module, &[&Shelf::filed(&module, &marked)], &told);
 
     assert_eq!(rechecked.refusals(), Vec::new());
     assert_eq!(rechecked.certification(), &marked);
-    assert_eq!(told.places(), Vec::<usize>::new());
+    assert_eq!(told.places(), module.items.places().collect::<Vec<_>>());
 }
 
-/// A verdict handed to a walk whose reads moved is passed over, and its item judged: the record of `five` says it unfolded `alias`, which the module spells otherwise.
-#[test]
-fn a_verdict_that_read_a_part_since_moved_is_passed_over_with_no_baseline() {
+/// `written` with `alias` spelled otherwise, and a cabinet holding a record of `written` that says `five` unfolded `alias`: a verdict that does not stand of the module.
+fn respelled() -> (Definitions, Shelf) {
     let unfolding = doctored(walked(&written()).certification(), "five", |certified| {
         Certified {
             reads: Reads {
@@ -157,57 +192,105 @@ fn a_verdict_that_read_a_part_since_moved_is_passed_over_with_no_baseline() {
             ..certified
         }
     });
-    let store = Shelf::filed(&stated(&written()), &unfolding);
-    let respelled = stated(&reading_definitions("((t: Type) => t)(#NatType)", "x"));
-    let five = Places::of(&respelled)
-        .place(&global("five"))
-        .expect("the module declares the name")
-        .item();
-    let told = Told::default();
 
-    let rechecked = walked_beside(&respelled, Some(&store), &told);
+    (
+        stated(&reading_definitions("((t: Type) => t)(#NatType)", "x")),
+        Shelf::filed(&stated(&written()), &unfolding),
+    )
+}
+
+/// A verdict handed to a walk whose reads moved is passed over, and its item judged: the walk files the reads of its own judgment of `five`.
+#[test]
+fn a_verdict_that_read_a_part_since_moved_is_passed_over_with_no_baseline() {
+    let (respelled, stale) = respelled();
+
+    let rechecked = walked_beside(&respelled, &[&stale], &Told::default());
 
     assert_eq!(rechecked.refusals(), Vec::new());
     assert_eq!(
         rechecked.certification(),
         walked(&respelled).certification()
     );
-    assert!(told.places().contains(&five), "the walk judged it");
 }
 
-/// A walk tells of each item it judges, in the order it judges them, with the records a filing would complete: told as it goes, or at once of all it judged before anyone listened.
+/// Where a verdict does not stand another is asked for of whoever holds one next, as a cabinet's is before one a walk beside this one reached: `five`'s is taken, marked by a read no judgment of it makes.
 #[test]
-fn a_walk_tells_of_each_item_it_judges_as_a_filing_would_record_it() {
-    let module = recursions();
-    let alone = walked(&module);
-    let places = Places::of(&module);
+fn a_verdict_that_does_not_stand_leaves_the_next_to_be_asked_for() {
+    let (respelled, stale) = respelled();
+    let marked = marked();
+    let standing = Shelf::filed(&respelled, &marked);
+
+    let rechecked = walked_beside(&respelled, &[&stale, &standing], &Told::default());
+
+    assert_eq!(rechecked.refusals(), Vec::new());
+    assert_eq!(
+        rechecked.certification().reads(&global("five")),
+        marked.reads(&global("five"))
+    );
+}
+
+/// That `told` holds, of each name of `alone`'s module it was told of, the record a filing completes of `alone`.
+fn assert_told_as_filed(told: &Told, alone: &Rechecked<Definitions>) {
     complete(Filed {
         definitions: alone.definitions(),
-        places: &places,
+        places: &Places::of(alone.definitions()),
         certification: alone.certification(),
     });
-
-    for asked in [0, 1, 2] {
-        let told = Told::after(asked);
-        let rechecked = walked_beside(&module, None, &told);
-
-        assert_eq!(rechecked.certification(), alone.certification());
-        assert_eq!(told.places(), module.items.places().collect::<Vec<_>>());
-        for (_, records) in told.judged.borrow().iter() {
-            for (name, record) in records {
-                let (_, filed) = alone
-                    .certification()
-                    .records()
-                    .find(|(filed, _)| *filed == name)
-                    .expect("the walk filed a record of the name");
-                assert_eq!(record.made(), filed.made(), "{name:?}");
-                assert_eq!(record.digest(name), filed.digest(name), "{name:?}");
-            }
+    for (_, records) in told.settled.borrow().iter() {
+        for (name, record) in records {
+            let filed = alone
+                .certification()
+                .held(name)
+                .expect("the walk filed a record of the name");
+            assert_eq!(record.made(), filed.made(), "{name:?}");
+            assert_eq!(record.digest(name), filed.digest(name), "{name:?}");
         }
     }
 }
 
-/// What a walk leaves of a module's items, judged in another order than the module stores them, another takes whole, judging none itself, and answers as it does alone.
+/// A walk tells of each item it settles, in the order it settles them, with the records a filing would complete: told as it goes, or at once of all it settled before anyone listened. It says of every item that it is to judge it.
+#[test]
+fn a_walk_tells_of_each_item_it_judges_as_a_filing_would_record_it() {
+    let module = recursions();
+    let alone = walked(&module);
+    let every = module.items.places().collect::<Vec<_>>();
+
+    for asked in [0, 1, 2] {
+        let told = Told::after(asked);
+        let rechecked = walked_beside(&module, &[], &told);
+
+        assert_eq!(rechecked.certification(), alone.certification());
+        assert_eq!(told.places(), every);
+        assert_eq!(*told.judges.borrow(), every);
+        assert_told_as_filed(&told, &alone);
+    }
+}
+
+/// Over a baseline a walk tells of what it keeps as of what it judges, each with the record a filing of the whole module would complete, and says it is to judge only what is not the baseline's: `alias`, spelled otherwise, and `three`, which unfolds it, once `alias` is settled.
+#[test]
+fn a_walk_over_a_baseline_tells_of_what_it_keeps_and_what_it_is_to_judge() {
+    let baseline = versioned(stated(&written()));
+    let certification = walked(&baseline).certification().clone();
+    let (respelled, _) = respelled();
+    let alias = respelled.items[place(&respelled, "alias")].clone();
+    let edited = replaced(&baseline, "alias", alias);
+    let alone = walked(&edited);
+    let [alias, three, identity, five] =
+        ["alias", "three", "identity", "five"].map(|name| place(&edited, name));
+
+    for asked in [0, 1, 2] {
+        let told = Told::after(asked);
+        let rechecked = walked_over_beside(&edited, Some((&baseline, &certification)), &[], &told);
+
+        assert_eq!(rechecked.refusals(), Vec::new());
+        assert_eq!(rechecked.certification(), alone.certification());
+        assert_eq!(told.places(), [identity, five, alias, three]);
+        assert_eq!(*told.judges.borrow(), [alias, three]);
+        assert_told_as_filed(&told, &alone);
+    }
+}
+
+/// What a walk leaves of a module's items, judged in another order than the module stores them, another takes, and answers as it does alone.
 #[test]
 fn a_walk_takes_what_another_judged_in_an_order_of_its_own() {
     let module = recursions();
@@ -216,10 +299,9 @@ fn a_walk_takes_what_another_judged_in_an_order_of_its_own() {
     assert_eq!(ahead.places().len(), module.items.len());
     let told = Told::default();
 
-    let rechecked = walked_beside(&module, Some(&ahead.store()), &told);
+    let rechecked = walked_beside(&module, &[&ahead.store()], &told);
 
     assert_eq!(rechecked.refusals(), Vec::new());
-    assert_eq!(told.places(), Vec::<usize>::new());
     assert_eq!(rechecked.certification(), alone.certification());
     assert_eq!(rechecked.definitions(), alone.definitions());
 }
@@ -228,18 +310,11 @@ fn a_walk_takes_what_another_judged_in_an_order_of_its_own() {
 #[test]
 fn an_item_judged_before_what_it_names_is_told_of_to_nobody() {
     let module = written();
-    let place = |name| {
-        Places::of(&module)
-            .place(&global(name))
-            .expect("the module declares the name")
-            .item()
-    };
-
     let ahead = judged_ahead(&module, &["five", "alias", "identity", "three"]);
 
     assert_eq!(
         ahead.places(),
-        [place("alias"), place("identity"), place("three")]
+        ["alias", "identity", "three"].map(|name| place(&module, name))
     );
 }
 
@@ -249,7 +324,7 @@ fn a_refused_item_is_told_of_to_nobody() {
     let module = reading_definitions("#NatType", "/alias");
     let told = Told::default();
 
-    let rechecked = walked_beside(&module, None, &told);
+    let rechecked = walked_beside(&module, &[], &told);
 
     let [
         Refusal {
@@ -261,10 +336,7 @@ fn a_refused_item_is_told_of_to_nobody() {
         panic!("one refusal: {:?}", rechecked.refusals())
     };
     assert_eq!(*refused, global("identity"));
-    let identity = Places::of(&module)
-        .place(refused)
-        .expect("the module declares the name")
-        .item();
+    let identity = place(&module, "identity");
     assert_eq!(
         told.places(),
         module

@@ -7,7 +7,7 @@ use {
     curios_cert::{Accepted, Globals, Rechecked, certify_definitions},
     curios_common::{Qualifier, Report, RootSyntax, Source, digest},
     curios_core::{
-        Build, DEFAULT_BUDGET, Definitions, Global, Item, Sharing, method_labels,
+        Build, DEFAULT_BUDGET, Definitions, Global, Item, Order, Sharing, method_labels,
         validate_stored_identities,
     },
     curios_document::Documentation,
@@ -239,7 +239,13 @@ fn unit(
         sharing.structures()
     );
 
-    let (accepted, anf) = certified(root, &core, predecessors, prepared.anchors(), helpers);
+    let (accepted, anf) = certified(
+        root,
+        (&core, traces.order()),
+        predecessors,
+        prepared.anchors(),
+        helpers,
+    );
     // What the certifier stated rebuilt the nodes whose marks it changed, which are consed with the rest: the table holds every node the module shared, so a node the certifier handed back as it was costs nothing.
     let accepted = accepted.shared(&sharing);
 
@@ -251,7 +257,7 @@ fn unit(
 /// The module judged is the hash-consed one the image holds, and certified before it is imaged as a cabinet's unit is: what a compilation restores is these bytes.
 fn certified(
     root: &str,
-    core: &Definitions,
+    (core, order): (&Definitions, &Order),
     predecessors: &[&Unit],
     anchors: &Anchors,
     helpers: usize,
@@ -269,7 +275,7 @@ fn certified(
     let (rechecked, mut certifier) = certifying_with_helpers(
         helpers,
         &globals,
-        core,
+        (core, order),
         (DEFAULT_BUDGET, SYNTAX),
         |alongside| {
             certify_definitions(

@@ -9,7 +9,7 @@
 use {
     super::{Column, Event, Frame, Lines, Live, Opened, Owed, Trees, frame_of, framed_run},
     crate::{Piece, Quoted, Wrote, answered, reader},
-    curios_common::Style,
+    curios_common::{CompilerFault, Style},
     curios_native::{standard_error_farewell, standard_error_leaving, standard_error_size},
     std::{
         ffi::OsStr,
@@ -183,7 +183,10 @@ pub fn transcribe(drawing: Drawing) {
         // The farewell the last frame left is written, never one drawn now: a panic inside a frame holds the transcript's lock.
         let said = panic::take_hook();
         panic::set_hook(Box::new(move |panicked| {
-            standard_error_farewell();
+            // One a thread hands over is told where it is raised, and the drawing goes on until then.
+            if !CompilerFault::is_kept() {
+                standard_error_farewell();
+            }
             said(panicked);
         }));
     }

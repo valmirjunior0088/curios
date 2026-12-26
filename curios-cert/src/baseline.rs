@@ -487,6 +487,14 @@ impl<'a> Adopting<'a> {
             .collect()
     }
 
+    /// Whether what a read of `name` reads, its body where `body`, is the baseline's, of a declaration this walk has settled: one it has not is not known to have moved.
+    pub fn alike(&self, name: &Global, body: bool) -> bool {
+        self.stood.get(name).is_none_or(|stood| match body {
+            true => stood.body,
+            false => stood.signature,
+        })
+    }
+
     /// Record `item` as adopted: everything read of it is the baseline's.
     pub fn adopted(&mut self, item: &Item) {
         for name in item.declared_names() {

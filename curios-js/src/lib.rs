@@ -58,7 +58,9 @@ pub fn compile(source: &str, names: bool) -> Result<Object, JsValue> {
 #[wasm_bindgen(start)]
 pub fn start() {
     panic::set_hook(Box::new(|panicked| {
-        let fault = CompilerFault::hooked(panicked);
+        let Some(fault) = CompilerFault::hooked(panicked) else {
+            return;
+        };
         let thrown = Object::new();
         set(&thrown, "panicked", &JsValue::from(fault.said));
         set(&thrown, "at", &JsValue::from(fault.at));
@@ -70,10 +72,14 @@ pub fn start() {
 #[wasm_bindgen]
 pub fn faulted(said: Option<String>, at: Option<String>) -> JsValue {
     refused(
-        &CompilerFault { said, at }
-            .report()
-            .stating("the program was not judged, and the next one is compiled from a fresh start")
-            .rendered(Kind::Error, &PAINTED),
+        &CompilerFault {
+            said,
+            at,
+            frames: None,
+        }
+        .report()
+        .stating("the program was not judged, and the next one is compiled from a fresh start")
+        .rendered(Kind::Error, &PAINTED),
     )
 }
 

@@ -2,6 +2,8 @@
 //!
 //! A walk makes tasks one after another, each after the ones it needs. Threads beside it, its *helpers*, make tasks ahead of it and leave them here, finished, for the walk to take instead of making them. The walk decides: a task no helper finished is the walk's to make, whatever the reason, so what a helper does moves when a task is made and never what the walk concludes.
 //!
+//! **A helper is handed what the walk asked for and nothing else** ([`Shelf::ask`]). A task somebody needs and nobody asked for may be one the walk finishes without making it.
+//!
 //! **No helper waits for a task.** A helper is handed one whose stated needs are all finished. Where making it shows another need, it says so ([`Claimed::needs`]) and the task waits here behind that one, held by nobody. So no wait can close a cycle. A walk that can cut a task short makes one a helper is making as well ([`Shelf::claim`]), and is told where the helper finishes it first ([`Claimed::overtaken`]): the first finished stands, and what no helper can finish costs the walk nothing beside its own making of it. A walk that cannot waits for the helper ([`Shelf::awaited`]), which waits for nobody.
 //!
 //! **A task claimed is always given back.** [`Claimed`] leaves its task to the walk where it is dropped before it is finished, a panic included.
@@ -62,6 +64,16 @@ pub struct Shelf<T> {
     moved: Condvar,
 }
 
+/// How a task stands for a walk that may come to its tasks in more than one order, the best to come to first.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Prospect {
+    Finished,
+    /// Nobody is making it.
+    Free,
+    /// A helper is making it.
+    Claimed,
+}
+
 /// What the walk is answered of a task it is about to make.
 #[derive(Debug)]
 pub enum Claim<'a, T> {
@@ -100,7 +112,7 @@ impl<T> Shelf<T> {
         }
     }
 
-    /// Let helpers take `tasks`, and everything they need.
+    /// Let helpers take `tasks`, each once everything it needs is finished. What they need is not asked for with them: a walk may yet find that it is not to be made.
     pub fn ask(&self, tasks: impl IntoIterator<Item = usize>) {
         let mut state = self.lock();
         for task in tasks {
@@ -145,6 +157,15 @@ impl<T> Shelf<T> {
         drop(state);
 
         self.claim(task)
+    }
+
+    /// What the walk would do best to come to `task` as things stand: at once where it is finished, last where a helper is making it.
+    pub fn prospect(&self, task: usize) -> Prospect {
+        match &self.lock().tasks[task].stand {
+            Stand::Finished(_) => Prospect::Finished,
+            Stand::Unasked | Stand::Waiting(_) | Stand::Ready | Stand::Left => Prospect::Free,
+            Stand::Claimed => Prospect::Claimed,
+        }
     }
 
     /// What `task` was finished as, where it is.
@@ -249,27 +270,23 @@ impl<T> Drop for Claimed<'_, T> {
 }
 
 impl<T> State<T> {
-    /// Ask for `task` and for everything it needs that nobody asked for.
+    /// Ask for `task`, where nobody has.
     fn ask(&mut self, task: usize) {
-        let mut asked = vec![task];
-        while let Some(task) = asked.pop() {
-            if !matches!(self.tasks[task].stand, Stand::Unasked) {
-                continue;
-            }
-            let held = self.tasks[task]
-                .needs
-                .iter()
-                .copied()
-                .filter(|need| !matches!(self.tasks[*need].stand, Stand::Finished(_)))
-                .collect::<Vec<_>>();
-            self.tasks[task].stand = Stand::Waiting(held.len());
-            for need in &held {
-                self.tasks[*need].behind.insert(task);
-            }
-            if held.is_empty() {
-                self.make_ready(task);
-            }
-            asked.extend(held);
+        if !matches!(self.tasks[task].stand, Stand::Unasked) {
+            return;
+        }
+        let held = self.tasks[task]
+            .needs
+            .iter()
+            .copied()
+            .filter(|need| !matches!(self.tasks[*need].stand, Stand::Finished(_)))
+            .collect::<Vec<_>>();
+        self.tasks[task].stand = Stand::Waiting(held.len());
+        for need in &held {
+            self.tasks[*need].behind.insert(task);
+        }
+        if held.is_empty() {
+            self.make_ready(task);
         }
     }
 

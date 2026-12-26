@@ -239,12 +239,12 @@ impl<'s> Context<'s> {
         self.underway.reader = Reader(Some(writes));
     }
 
-    /// Give the walk over the unit's declarations the helpers `helping` names: a driver that may start any.
+    /// Give the walk over the unit's declarations what starts its helpers: a driver that may start any.
     pub fn beside(&mut self, helping: Helping<'s>) {
         self.underway.helping = Some(helping);
     }
 
-    /// The helpers the walk over the unit's declarations was given, where it was given any.
+    /// What starts the helpers of the walk over the unit's declarations, where it was given any.
     pub(crate) fn helping(&self) -> Option<Helping<'s>> {
         self.underway.helping
     }

@@ -53,11 +53,13 @@ fn a_stopped_check_is_shown_as_the_panic_s_report() {
     let said = Stopped(CompilerFault {
         said: Some("a defect of the compiler's".to_string()),
         at: Some("curios-elab/src/check.rs:12:5".to_string()),
+        frames: None,
     })
     .diagnostic();
     let mute = Stopped(CompilerFault {
         said: None,
         at: None,
+        frames: None,
     })
     .diagnostic();
 

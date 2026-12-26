@@ -122,7 +122,10 @@ impl Put<'_> {
                     places: &now,
                 }),
                 Alongside {
-                    records: records.as_ref().map(|records| records as _),
+                    records: &records
+                        .iter()
+                        .map(|records| records as _)
+                        .collect::<Vec<_>>(),
                     settling: None,
                 },
                 self.syntax,

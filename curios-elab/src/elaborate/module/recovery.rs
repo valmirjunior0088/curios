@@ -221,6 +221,16 @@ impl Survivors {
         self.declaring.get(name).map(|kept| &self.kept[*kept].1)
     }
 
+    /// [`Survivors::item`], where the item breaks no erasure obligation.
+    pub fn unbroken(&self, name: &Global) -> Option<&Item> {
+        let (stamp, item) = &self.kept[*self.declaring.get(name)?];
+
+        self.obligations
+            .iter()
+            .all(|(broken, _)| broken != stamp)
+            .then_some(item)
+    }
+
     /// The declarations that wrote goals.
     pub fn held(&self) -> &[Holding] {
         &self.held

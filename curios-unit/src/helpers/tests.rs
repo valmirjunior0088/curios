@@ -1,30 +1,95 @@
-use super::*;
+use {
+    super::*,
+    std::{
+        panic::{self, AssertUnwindSafe},
+        sync::mpsc,
+    },
+};
 
-/// A walk has helpers where it has gone on for what they cost and has twice that to go, whether by many declarations or by a few long ones, and none where it is done or nearly.
+/// A walk has helpers where it has gone on for what they cost and has twice that to go, whether by many declarations or by a few long ones, and none where it is done or nearly. They cost a walk more the more declarations its unit holds, however few of them it is to make.
 #[test]
 fn helpers_join_a_walk_with_enough_left_to_share() {
     let after = Duration::from_millis;
 
-    for (elapsed, done, of, joined) in [
+    // A unit of a thousand declarations is a tenth of a second to share.
+    for (holds, elapsed, done, of, joined) in [
         // Just begun, however much there is.
-        (after(1), 0, 4000, false),
-        (after(49), 100, 4000, false),
+        (1000, after(1), 0, 1000, false),
+        (1000, after(99), 100, 1000, false),
         // Many short declarations.
-        (after(50), 100, 4000, true),
-        (after(50), 100, 300, true),
-        (after(50), 100, 299, false),
+        (1000, after(100), 100, 1000, true),
+        (1000, after(100), 100, 300, true),
+        (1000, after(100), 100, 299, false),
         // A few long ones.
-        (after(400), 1, 5, true),
+        (1000, after(400), 1, 5, true),
         // One, before anything is finished.
-        (after(400), 0, 5, true),
+        (1000, after(400), 0, 5, true),
         // One declaration left is the walk's, however long the others took.
-        (after(9000), 4, 5, false),
-        (after(9000), 5, 5, false),
+        (1000, after(9000), 4, 5, false),
+        (1000, after(9000), 5, 5, false),
+        // The same few, of a unit that costs four times as much to share.
+        (7000, after(100), 100, 300, false),
+        (7000, after(400), 1, 3, true),
+        (7000, after(400), 1, 2, false),
     ] {
         assert_eq!(
-            is_worth_joining(elapsed, done, of),
+            is_worth_joining(holds, elapsed, done, of),
             joined,
-            "{done} of {of} in {elapsed:?}"
+            "{done} of {of} in {elapsed:?}, of a unit of {holds}"
         );
     }
+}
+
+/// What a walk answers beside one helper that runs `help`, or the fault it stopped on, with every panic a hook told meanwhile. The walk goes on until the helper is beside it, and then for as long as `help` takes.
+fn beside(help: impl Fn() + Sync) -> (Result<usize, CompilerFault>, Vec<CompilerFault>) {
+    let previous = panic::take_hook();
+    let (told, hear) = mpsc::channel();
+    panic::set_hook(Box::new(move |panicked| {
+        if let Some(fault) = CompilerFault::hooked(panicked) {
+            told.send(fault).expect("the test listens");
+        }
+    }));
+    let begun = OnceCell::new();
+    let answered = panic::catch_unwind(AssertUnwindSafe(|| {
+        joined(
+            (1, 0),
+            &begun,
+            |()| {
+                help();
+                Ok(())
+            },
+            |()| {},
+            |joining| {
+                while !joining(1, 1000, &|| Ok(())) {
+                    thread::sleep(JOINING);
+                }
+                7
+            },
+        )
+    }));
+    panic::set_hook(previous);
+
+    (
+        answered.map_err(|panicked| CompilerFault::caught(&*panicked)),
+        hear.try_iter().collect(),
+    )
+}
+
+/// A helper's panic stops the compile once the walk has ended, told once and in the helper's own words, where it was met and not where the threads were joined. A helper that ends well stops nothing.
+#[test]
+fn a_helper_s_panic_is_told_once_in_its_own_words() {
+    let (stopped, told) = beside(|| panic!("the helper's own words"));
+
+    let fault = stopped.expect_err("the compile stops");
+    assert_eq!(fault.said.as_deref(), Some("the helper's own words"));
+    assert!(
+        fault
+            .at
+            .as_deref()
+            .is_some_and(|at| at.contains("tests.rs")),
+        "where the helper stopped: {fault:?}"
+    );
+    assert_eq!(told, [fault]);
+
+    assert_eq!(beside(|| {}), (Ok(7), Vec::new()));
 }

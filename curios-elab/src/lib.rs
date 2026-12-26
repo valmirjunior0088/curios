@@ -83,7 +83,7 @@ mod established;
 pub use established::{Established, Preceding};
 
 mod shelf;
-pub use shelf::{Claim, Claimed, Shelf};
+pub use shelf::{Claim, Claimed, Prospect, Shelf};
 
 mod lints;
 use lints::*;

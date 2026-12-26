@@ -12,7 +12,7 @@ use {
     curios_profile::test_support::*,
     curios_tracing::{OUTCOME, Outcome, QUESTION},
     std::{
-        collections::BTreeMap,
+        collections::BTreeSet,
         fs,
         io::Write,
         path::{Path, PathBuf},
@@ -123,7 +123,7 @@ let () = /std/print(Show/show(One { value = 0 }))!;
 /std/print(Show/show(Two { value = 0 }))
 "#;
 
-// A group is one item, so a query's costliest group is one declaration and never several summed: the witnesses of one module are each a group of one slice, under the elaborator's span, the certifier's and erasure's.
+// A group is one item, so a query's costliest group is one declaration and never several summed: the witnesses of one module are each a group, under the elaborator's span, the certifier's and erasure's, however many attempts at it either checker made.
 #[test]
 fn a_profile_reads_each_witness_of_a_module_as_a_group_of_its_own() {
     let root = Temporary::new("profile", "witnesses");
@@ -134,18 +134,15 @@ fn a_profile_reads_each_witness_of_a_module_as_a_group_of_its_own() {
 
     let timeline = read(&stream);
     for span in [DECLARATION, CERTIFY_DECLARATION, ERASE_ITEM] {
-        let mut witnesses = BTreeMap::<&str, u64>::new();
-        for group in timeline
+        let witnesses = timeline
             .named(span)
             .filter_map(|slice| slice.field("group"))
             .filter(|group| group.contains("witness"))
-        {
-            *witnesses.entry(group).or_default() += 1;
-        }
+            .collect::<BTreeSet<_>>();
 
         assert_eq!(
-            witnesses.values().copied().collect::<Vec<_>>(),
-            [1, 1],
+            witnesses.len(),
+            2,
             "{span} groups the witnesses as {witnesses:?}"
         );
     }

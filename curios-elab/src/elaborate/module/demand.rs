@@ -34,7 +34,7 @@ use {
     curios_common::{Candidates, Facet, part_bytes, recurse},
     curios_core::{
         Abroad, CalleeId, Declarations, Definitions, Global, Item, Mention, Nominal, Place, Places,
-        Trace, WitnessOrigin,
+        ReadItem, Storable, Term, Trace, WitnessOrigin,
     },
     curios_surface::{Lowered, Minted},
     curios_tracing::{profile, sample},
@@ -42,6 +42,7 @@ use {
         cell::RefCell,
         collections::{BTreeMap, BTreeSet, HashMap},
         rc::Rc,
+        sync::Arc,
     },
 };
 
@@ -235,8 +236,8 @@ impl Held {
 
 /// The marked declarations a walk over a baseline is yet to take or to mark the readers of.
 struct Reached {
-    /// The marked declarations nothing undecided holds back, by their leaders, the one written first taken first.
-    ready: BTreeSet<usize>,
+    /// The marked declarations nothing undecided holds back, by their leaders, each with whether it is to be made: those to be kept are taken first, and of either the one written first.
+    ready: BTreeSet<(bool, usize)>,
     /// The marked declarations whose readers are still to be marked.
     frontier: Vec<usize>,
 }
@@ -277,10 +278,18 @@ pub struct Demand<'a> {
     readers: Option<Readers>,
     /// The names the unit declares and the baseline did not.
     gained: Vec<Global>,
+    /// What reads back the item of a declaration that crosses.
+    reader: Box<ReadItem<Term>>,
     /// What each part a record read of a finished declaration, or of another unit, digests to now: asked once, however many records read it. `None` where it will not digest.
     now: RefCell<HashMap<Question, Option<Read>>>,
-    /// The helpers that may finish declarations ahead of the walk, where it has any.
+    /// The prover's vocabulary as far as the unit declares it, which the walk asks for first.
+    vocabulary: BTreeSet<usize>,
+    /// The finished declarations that rest on one not yet on the shelf, by it.
+    resting: HashMap<Global, Vec<usize>>,
+    /// What starts the walk's helpers, where it may have any.
     helping: Option<Helping<'a>>,
+    /// The shelf the walk shares with its helpers, once they are beside it.
+    ahead: Option<Arc<Ahead>>,
 }
 
 /// What a finished walk leaves.
@@ -371,12 +380,16 @@ impl<'a> Demand<'a> {
             asking: false,
             readers: over.map(|over| over.readers.clone()),
             gained: Vec::new(),
+            reader: Term::item_reader(),
             now: RefCell::new(HashMap::new()),
+            vocabulary: BTreeSet::new(),
+            resting: HashMap::new(),
             helping: None,
+            ahead: None,
         }
     }
 
-    /// This walk with the helpers `helping` names, where it is given any.
+    /// This walk with what `helping` starts beside it, where it is given any.
     pub fn beside(self, helping: Option<Helping<'a>>) -> Self {
         Self { helping, ..self }
     }
@@ -526,18 +539,14 @@ impl<'a> Demand<'a> {
     /// **Over a baseline, what the edit reached is decided as what it read is, and nothing else is asked.** Each marked declaration is taken once what it read is decided ([`Held`]). The vocabulary reads what it read where the edit reached none of the declarations settled before the offer, so each declaration stands on its side of the offer and none is asked for ahead of it; where the edit reached one, the vocabulary is asked for as a walk over no baseline asks for it, and a declaration that falls out of what it reads is answered otherwise about the offer, and made.
     pub fn all(&mut self, context: &mut Context, vocabulary: &BTreeSet<Global>) {
         let owners = self.declaring(vocabulary);
+        self.vocabulary = owners.clone();
         let Some(over) = self.over else {
-            if let Some(Helping { ahead, .. }) = self.helping {
-                ahead.begin(owners.iter().copied());
-            }
-            for declaration in &owners {
-                self.ask_for(context, *declaration);
+            for declaration in owners {
+                self.ask_for(context, declaration);
             }
             self.traces.settle_before(self.finished());
             context.offer_lemmas();
-            if let Some(Helping { ahead, .. }) = self.helping {
-                ahead.offer(owners, self.in_written_order());
-            }
+            self.offer();
             for declaration in self.in_written_order() {
                 self.ask_for(context, declaration);
             }
@@ -572,17 +581,27 @@ impl<'a> Demand<'a> {
         }
         context.offer_lemmas();
 
-        while let Some(declaration) = self
-            .reached
-            .as_mut()
-            .and_then(|reached| reached.ready.pop_first())
-        {
+        while let Some(declaration) = self.next_ready() {
             self.ask_for(context, declaration);
         }
         // What the counting left: a marked declaration held back by one no counting reached, asked for as its trace asks.
         for declaration in self.in_written_order() {
             self.ask_for(context, declaration);
         }
+    }
+
+    /// The marked declaration to take next, of those nothing undecided holds back ([`Reached`]). Beside helpers, of those to be made, one a helper finished comes before one nobody is making, and one a helper is making last: what the walk decides is what helpers may go on to, and while it makes a declaration it decides nothing.
+    fn next_ready(&mut self) -> Option<usize> {
+        let ready = &self.reached.as_ref()?.ready;
+        let next = match (*ready.first()?, &self.ahead) {
+            ((true, _), Some(ahead)) => *ready
+                .iter()
+                .min_by_key(|(_, leader)| ahead.prospect(&self.recursions.names(*leader)[0]))?,
+            (first, _) => first,
+        };
+        self.reached.as_mut()?.ready.remove(&next);
+
+        Some(next.1)
     }
 
     /// Ask for `declaration`, which nothing is being asked for ahead of: a cycle it closes is closed by itself.
@@ -875,7 +894,7 @@ impl<'a> Demand<'a> {
         for declaration in marked {
             let held = self.held[&declaration];
             if held.waiting == 0 && held.standing == Standing::Pending {
-                reached.ready.insert(declaration);
+                reached.ready.insert((held.moved, declaration));
             }
         }
         self.reached = Some(reached);
@@ -889,6 +908,7 @@ impl<'a> Demand<'a> {
             return;
         };
         let counted = self.held[&declaration].marked;
+        let mut made = Vec::new();
         for name in self.recursions.names(declaration) {
             let moved = self.moved(&name, declaration);
             for (reader, read) in over.readers.of_name(&name) {
@@ -903,17 +923,21 @@ impl<'a> Demand<'a> {
                 }
                 match counted {
                     true if held.marked => {
-                        if read.meets(moved) {
+                        if read.meets(moved) && !held.moved {
                             held.moved = true;
+                            made.push(read_by);
                         }
                         held.waiting = held.waiting.saturating_sub(1);
                         if held.waiting == 0 {
-                            reached.ready.insert(read_by);
+                            reached.ready.insert((held.moved, read_by));
                         }
                     }
                     true => {}
                     false if read.meets(moved) => {
-                        held.moved = true;
+                        if !held.moved {
+                            held.moved = true;
+                            made.push(read_by);
+                        }
                         if !held.marked {
                             held.marked = true;
                             reached.frontier.push(read_by);
@@ -927,6 +951,11 @@ impl<'a> Demand<'a> {
         self.reached = Some(reached);
         if marking {
             self.mark();
+        }
+        if let Some(ahead) = &self.ahead {
+            for leader in made {
+                ahead.ask(self.firsts(&self.recursions.members(leader)));
+            }
         }
     }
 
@@ -1062,7 +1091,7 @@ impl<'a> Demand<'a> {
             if held.marked
                 && let Some(reached) = &mut self.reached
             {
-                reached.ready.insert(member);
+                reached.ready.insert((true, member));
             }
         }
     }
@@ -1113,6 +1142,9 @@ impl<'a> Demand<'a> {
         self.held_mut(leader).standing = Standing::Finished;
         self.done += self.recursions.members(leader).len();
         context.finish(&self.recursions.names(leader));
+        if let Some(ahead) = self.ahead.clone() {
+            self.shelve(context, &ahead, leader);
+        }
         self.propagated(leader);
         self.tell(context);
     }
@@ -1669,6 +1701,12 @@ impl<'a> Demand<'a> {
     /// Elaborate `declaration`, attempt by attempt, until one reads nothing unfinished.
     fn make(&mut self, context: &mut Context, declaration: usize) -> Result<(), Cycle> {
         let names = self.recursions.names(declaration);
+        let ahead = self.joined(context);
+        let mut claims = match self.claim(context, ahead.as_deref(), declaration)? {
+            Asked::Taken => return Ok(()),
+            Asked::Make(claims) => claims,
+        };
+
         // What the declaration will read, published ahead of its first attempt where it was kept, since each read unpublished would void an attempt: what its lowered form names, which a declaration the baseline never held, a test among them, has nothing else to go by, and what it read where the baseline elaborated it, the witness each of its questions found at a key among it, which the question names by its concept.
         if let Some(over) = self.over {
             let mut read = self.recursions.reaches(declaration);
@@ -1681,23 +1719,17 @@ impl<'a> Demand<'a> {
             self.publisher().publish_needed(context, read);
         }
 
-        let mut claims = match self.claim(context, declaration)? {
-            Asked::Taken => return Ok(()),
-            Asked::Make(claims) => claims,
-        };
-
         loop {
             context.race(overtaken(&claims));
             let stood = self.stood(context, declaration);
             context.race(None);
             let needed = match stood {
                 Ok(stood) => {
-                    self.hand_over(context, declaration, claims, &stood);
                     self.stand(context, declaration, &names, stood);
                     return Ok(());
                 }
                 Err(Void::Overtaken) => {
-                    claims = match self.claim(context, declaration)? {
+                    claims = match self.claim(context, ahead.as_deref(), declaration)? {
                         Asked::Taken => return Ok(()),
                         Asked::Make(claims) => claims,
                     };

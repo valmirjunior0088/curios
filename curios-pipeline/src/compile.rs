@@ -7,7 +7,8 @@ use {
     super::{DumpScope, Judging, Over, Stage},
     curios_abi::{ForeignFunction, ForeignStore, test_report},
     curios_cert::{
-        Accepted, Alongside, Globals, Rechecked, Refusal, certify_definitions, certify_program,
+        Accepted, Alongside, Globals, Rechecked, Records, Refusal, certify_definitions,
+        certify_program,
     },
     curios_common::{
         About, Candidates, Kind, Location, Qualifier, Report, Said, Style, SyntaxRegistry, recurse,
@@ -1995,11 +1996,7 @@ pub fn compile_lowered(
             candidates,
         },
     );
-    // A recompile finds what its edit reached as its walk goes, so it is the walk's alone.
-    let helpers = match over {
-        None => judging.helping(),
-        Some(_) => 0,
-    };
+    let helpers = judging.helping();
     let (walked, mut observed) = elaborating_with_helpers(
         helpers,
         predecessors,
@@ -2087,14 +2084,20 @@ pub fn compile_lowered(
         Some(revision) => globals_after(predecessors, revision.over.moved),
         None => globals(predecessors),
     };
-    // Verdicts a cabinet holds, over a baseline, and otherwise those the certifier's own helpers reach.
+    // The verdicts a cabinet holds, over a baseline, ahead of those the certifier's own helpers reach.
     let filed = over.and_then(|over| over.judgments());
     let (rechecked, mut certifier) = certifying_with_helpers(
         helpers,
         &globals,
-        &core,
+        (&core, traces.order()),
         (judging.budget, *syntax),
         |alongside| {
+            let records = filed
+                .iter()
+                .map(|filed| filed as Records<'_>)
+                .chain(alongside.records.iter().copied())
+                .collect::<Vec<_>>();
+
             certify_definitions(
                 &core,
                 judging.budget,
@@ -2103,12 +2106,9 @@ pub fn compile_lowered(
                 revision
                     .as_ref()
                     .map(|revision| revision.over.certified(&revision.places)),
-                match &filed {
-                    Some(filed) => Alongside {
-                        records: Some(filed),
-                        ..alongside
-                    },
-                    None => alongside,
+                Alongside {
+                    records: &records,
+                    ..alongside
                 },
                 *syntax,
             )

@@ -35,7 +35,7 @@ impl Judging {
         }
     }
 
-    /// How many helpers a whole compile of a unit may start. None where a declaration's judgments are written, which the walk alone writes.
+    /// How many helpers a compile of a unit may start. None where a declaration's judgments are written, which the walk alone writes.
     pub fn helping(&self) -> usize {
         match self.judgments {
             Some(_) => 0,

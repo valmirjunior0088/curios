@@ -8,11 +8,11 @@ use {
     super::{Joining, Module, joined},
     curios_cert::{Alongside, Filed, Globals, Settling, certify_ahead},
     curios_common::{Blob, Digest, Member, SyntaxRegistry},
-    curios_core::{Certification, Definitions, Global, HeldReads, Places, ReadTable},
+    curios_core::{Certification, Definitions, Global, HeldReads, Order, Places, ReadTable},
     curios_elab::{Claim, Claimed, Shelf},
     curios_tracing::profile,
     std::{
-        cell::{Cell, OnceCell, RefCell},
+        cell::{OnceCell, RefCell},
         collections::{BTreeSet, HashMap, VecDeque},
         iter,
     },
@@ -55,12 +55,16 @@ impl Handed {
 }
 
 /// Everything a helper begins from, and the shelf it leaves verdicts on.
+///
+/// **A task is an item, by where it stands in the module**, counted from the first: a unit compiled over a baseline numbers its items otherwise, and a helper's copy of any unit numbers them so.
 struct Begun {
     scope: Vec<Handed>,
     module: Module,
-    /// Where the module holds each item, by its identity: what a record of a judgment is asked for by.
-    places: HashMap<Digest, usize>,
-    /// The places of the items each item reaches ([`Item::reaches`](curios_core::Item::reaches)), itself left out: what the module's own order is made of.
+    /// The task of each item, by its identity: what a record of a judgment is asked for by.
+    identified: HashMap<Digest, usize>,
+    /// The task of each item, by its place in the walk's module.
+    placed: HashMap<usize, usize>,
+    /// The tasks of the items each item reaches, itself left out.
     reached: Vec<BTreeSet<usize>>,
     shelf: Shelf<Records>,
     budget: u64,
@@ -71,21 +75,29 @@ impl Begun {
     fn of(
         globals: &Globals<'_>,
         definitions: &Definitions,
+        order: &Order,
         (budget, syntax): (u64, SyntaxRegistry),
     ) -> Result<Self, String> {
         profile!("certifying::begun");
         let module = Module::of(definitions)?;
-        let held = Places::of(definitions);
-        let reached = definitions
-            .items
+        let items = &definitions.items;
+        let placed = items.places().zip(0..).collect::<HashMap<_, _>>();
+        let named = items
             .places()
-            .map(|place| {
-                definitions.items[place]
-                    .reaches()
+            .zip(0..)
+            .flat_map(|(place, task)| items.names(place).into_iter().map(move |name| (name, task)))
+            .collect::<HashMap<_, _>>();
+        let reached = items
+            .places()
+            .zip(0..)
+            .map(|(place, task)| {
+                order
+                    .reach(&items.names(place)[0])
+                    .expect("a module's order holds every item it stores")
+                    .names
                     .iter()
-                    .filter_map(|name| held.place(name))
-                    .map(|held| held.item())
-                    .filter(|reached| *reached != place)
+                    .filter_map(|name| named.get(name).copied())
+                    .filter(|reached| *reached != task)
                     .collect::<BTreeSet<_>>()
             })
             .collect::<Vec<_>>();
@@ -95,13 +107,14 @@ impl Begun {
                 .units()
                 .map(|(unit, fixed)| Handed::of(unit, fixed))
                 .collect::<Result<_, _>>()?,
-            places: module
+            identified: module
                 .items
                 .iter()
-                .zip(definitions.items.places())
-                .map(|(item, place)| (item.digest, place))
+                .zip(0..)
+                .map(|(item, task)| (item.digest, task))
                 .collect(),
             module,
+            placed,
             shelf: Shelf::new(reached.iter().cloned()),
             reached,
             budget,
@@ -149,7 +162,7 @@ impl Begun {
             self.budget,
             &globals,
             Alongside {
-                records: Some(&|item| self.records(item)),
+                records: &[&|item| self.records(item)],
                 settling: Some(&judging),
             },
             &mut order,
@@ -161,13 +174,13 @@ impl Begun {
 
     /// The records left of the item identified `item`, none where nobody finished it.
     fn records(&self, item: &Digest) -> Records {
-        self.places
+        self.identified
             .get(item)
-            .and_then(|place| self.shelf.finished(*place))
+            .and_then(|task| self.shelf.finished(*task))
             .map_or_else(Records::new, |records| Records::clone(&records))
     }
 
-    /// The places of `task` and of all it reaches that `settled` does not hold, `task`'s last and the others as the module stores them, each held by `settled` from here on.
+    /// `task` and all it reaches that `settled` does not hold, `task`'s last and the others as the module stores them, each held by `settled` from here on.
     fn unsettled(&self, task: usize, settled: &mut BTreeSet<usize>) -> Vec<usize> {
         let mut found = BTreeSet::new();
         let mut asked = vec![task];
@@ -190,12 +203,15 @@ struct Judging<'a> {
 }
 
 impl Settling for Judging<'_> {
-    fn listens(&self) -> bool {
+    fn listens(&self, _: usize, _: usize) -> bool {
         true
     }
 
-    fn judged(&self, place: usize, records: Vec<(Global, HeldReads)>) {
-        // An item on the way to the one claimed is judged here only where the record left of it did not stand, which nobody asked for.
+    /// What a helper is to judge the shelf told it.
+    fn judges(&self, _: usize) {}
+
+    fn settled(&self, place: usize, records: Vec<(Global, HeldReads)>) {
+        // An item on the way to the one claimed is here as the shelf holds it, or judged where the record left of it did not stand, which nobody asked for.
         if let Some(claimed) = self
             .claimed
             .borrow_mut()
@@ -230,34 +246,29 @@ fn written(records: &[(Global, HeldReads)]) -> Records {
 /// What the walk itself draws on and leaves, before helpers have joined it and after.
 struct Walking<'a> {
     begun: &'a OnceCell<Begun>,
-    joining: Joining<'a>,
-    /// How many items the walk has come to, of how many.
-    met: Cell<usize>,
-    of: usize,
-    /// Whether helpers were let at the items yet: once everything judged before they joined is on the shelf.
-    asked: Cell<bool>,
+    joining: Joining<'a, Begun>,
+    /// What makes everything a helper begins from.
+    begin: &'a dyn Fn() -> Result<Begun, String>,
     /// The item the walk is judging itself.
     claimed: RefCell<Option<Claimed<'a, Records>>>,
 }
 
+/// What the walk tells of as it goes once helpers are beside it.
+const LISTENED: &str = "a walk is listened to once helpers have begun";
+
 impl<'a> Walking<'a> {
     /// The records left of the item the walk has come to, identified `item`, waiting for a helper that is judging it. None where the walk is to judge it.
     fn records(&self, item: &Digest) -> Records {
-        self.met.set(self.met.get() + 1);
         // One the walk refused is nobody's from here on.
         self.claimed.take();
-        let Some(begun) = self.begun.get() else {
-            return Records::new();
-        };
-        if !self.asked.replace(true) {
-            begun.shelf.ask(0..self.of);
-        }
+        let claim = self.begun.get().and_then(|begun| {
+            begun
+                .identified
+                .get(item)
+                .map(|task| begun.shelf.awaited(*task))
+        });
 
-        match begun
-            .places
-            .get(item)
-            .map(|place| begun.shelf.awaited(*place))
-        {
+        match claim {
             Some(Claim::Finished(records)) => Records::clone(&records),
             Some(Claim::Yours(claimed)) => {
                 *self.claimed.borrow_mut() = Some(claimed);
@@ -269,22 +280,26 @@ impl<'a> Walking<'a> {
 }
 
 impl Settling for Walking<'_> {
-    fn listens(&self) -> bool {
-        (self.joining)(self.met.get(), self.of)
+    fn listens(&self, judged: usize, of: usize) -> bool {
+        (self.joining)(judged, of, self.begin)
     }
 
-    fn judged(&self, place: usize, records: Vec<(Global, HeldReads)>) {
-        let begun = self
-            .begun
-            .get()
-            .expect("a walk is listened to once helpers have begun");
-        // Judged before helpers joined, and so claimed by nobody, or judged after and claimed as the walk came to it.
+    fn judges(&self, place: usize) {
+        let begun = self.begun.get().expect(LISTENED);
+        begun.shelf.ask([begun.placed[&place]]);
+    }
+
+    fn settled(&self, place: usize, records: Vec<(Global, HeldReads)>) {
+        let begun = self.begun.get().expect(LISTENED);
+        let task = begun.placed[&place];
+        // Claimed as the walk came to it, or by nobody, since it was settled before helpers joined or no helper was to judge it.
         let claimed = self
             .claimed
-            .take()
-            .or_else(|| match begun.shelf.claim(place) {
+            .borrow_mut()
+            .take_if(|claimed| claimed.task() == task)
+            .or_else(|| match begun.shelf.claim(task) {
                 Claim::Yours(claimed) => Some(claimed),
-                // One whose record did not stand, which the walk judged again.
+                // A helper's, which the walk took, or judged again where it did not stand.
                 Claim::Finished(_) => None,
             });
         if let Some(claimed) = claimed {
@@ -293,13 +308,13 @@ impl Settling for Walking<'_> {
     }
 }
 
-/// What `walk`, the certifier's over `definitions` with `globals` in scope, answers with up to `helpers` threads judging items ahead of it, each on `budget` and `syntax`, the walk's own: `walk` is handed what they leave and who hears of what it judges itself. It is handed nothing where there are none.
+/// What `walk`, the certifier's over `definitions`, stored in `order`, with `globals` in scope, answers with up to `helpers` threads judging items ahead of it, each on `budget` and `syntax`, the walk's own: `walk` is handed what they leave and who hears of what it judges itself. It is handed nothing where there are none.
 ///
 /// Helpers join it as they join the elaborator's ([`elaborating_with_helpers`](super::elaborating_with_helpers)).
 pub fn certifying_with_helpers<T>(
     helpers: usize,
     globals: &Globals<'_>,
-    definitions: &Definitions,
+    (definitions, order): (&Definitions, &Order),
     judged: (u64, SyntaxRegistry),
     walk: impl FnOnce(Alongside<'_>) -> T,
 ) -> T {
@@ -309,27 +324,20 @@ pub fn certifying_with_helpers<T>(
     let begun = OnceCell::new();
 
     joined(
-        helpers,
+        (helpers, definitions.items.len()),
         &begun,
-        || Begun::of(globals, definitions, judged),
         Begun::help,
-        || {
-            if let Some(begun) = begun.get() {
-                begun.shelf.close();
-            }
-        },
+        |begun| begun.shelf.close(),
         |joining| {
             let walking = Walking {
                 begun: &begun,
                 joining,
-                met: Cell::new(0),
-                of: definitions.items.len(),
-                asked: Cell::new(false),
+                begin: &|| Begun::of(globals, definitions, order, judged),
                 claimed: RefCell::default(),
             };
 
             walk(Alongside {
-                records: Some(&|item| walking.records(item)),
+                records: &[&|item| walking.records(item)],
                 settling: Some(&walking),
             })
         },

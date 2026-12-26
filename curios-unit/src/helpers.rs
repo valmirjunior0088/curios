@@ -12,17 +12,18 @@ pub use certifying::certifying_with_helpers;
 
 use {
     crate::Predecessors,
-    curios_common::{Blob, Mount, Records, SyntaxRegistry, grown},
+    curios_common::{Blob, CompilerFault, Mount, Records, SyntaxRegistry, grown},
     curios_core::{Definitions, ItemRun, Places, WithoutItems},
     curios_elab::{
-        Ahead, Classifications, Context, Established, Helping, Preceding, Walked, elaborate_ahead,
+        Ahead, Classifications, Context, Established, Helping, Preceding, elaborate_ahead,
     },
     curios_module::PreparedText,
     curios_surface::{Islands, Lowered, Minted},
     curios_tracing::{heard, profile},
     std::{
-        cell::OnceCell,
+        cell::{OnceCell, RefCell},
         rc::Rc,
+        sync::Arc,
         thread,
         time::{Duration, Instant},
     },
@@ -34,16 +35,18 @@ pub const HELPER: &str = "helper";
 /// The most threads one compile takes, the walk's own among them ([`helpers_here`]).
 const THREADS: usize = 8;
 
-/// About what starting helpers costs a walk: writing what they begin from, and waiting for the first of what they finish.
+/// About what starting helpers costs a walk whatever it walks: writing what they begin from, and waiting for the first of what they finish.
 const JOINING: Duration = Duration::from_millis(50);
 
-/// Whether helpers are worth starting for a walk that has finished `done` of its `of` declarations in `elapsed`: where it has gone on for as long as they cost, and what is left, at its pace so far, would take it twice that. A walk that ends sooner is never made slower by helpers, and any other goes on alone for no longer than it had to show.
-fn is_worth_joining(elapsed: Duration, done: usize, of: usize) -> bool {
+/// About what each declaration of the unit adds to that: over a baseline every one the walk keeps is handed to them as well.
+const HANDING: Duration = Duration::from_micros(50);
+
+/// Whether helpers are worth starting for a walk over a unit of `holds` declarations that has finished `done` of the `of` it is to make in `elapsed`: where it has gone on for as long as they cost, and what is left, at its pace so far, would take it twice that. A walk that ends sooner is never made slower by helpers, and any other goes on alone for no longer than it had to show.
+fn is_worth_joining(holds: usize, elapsed: Duration, done: usize, of: usize) -> bool {
+    let cost = JOINING.as_micros() + HANDING.as_micros() * holds as u128;
     let left = (of - done) as u128;
 
-    elapsed >= JOINING
-        && elapsed.as_micros() * left >= 2 * JOINING.as_micros() * done as u128
-        && left > 1
+    elapsed.as_micros() >= cost && elapsed.as_micros() * left >= 2 * cost * done as u128 && left > 1
 }
 
 /// How many helpers this machine has room for beside the walk, at most eight threads together. A machine that does not say how many threads it gives this process is asked for none.
@@ -166,8 +169,9 @@ impl Restored {
     }
 }
 
-/// Everything a helper begins from.
+/// Everything a helper begins from, and the shelf it leaves declarations on.
 struct Begun {
+    ahead: Arc<Ahead>,
     scope: Vec<Handed>,
     /// The unit's lowered module, and each of its items' own bytes.
     outlined: Vec<u8>,
@@ -184,10 +188,12 @@ impl Begun {
         predecessors: Predecessors<'_>,
         lowered: &PreparedText,
         (budget, syntax): (u64, SyntaxRegistry),
+        ahead: Ahead,
     ) -> Result<Self, String> {
         profile!("helpers::begun");
 
         Ok(Self {
+            ahead: Arc::new(ahead),
             scope: predecessors
                 .placed()
                 .iter()
@@ -207,8 +213,8 @@ impl Begun {
         })
     }
 
-    /// Finish declarations until the walk closes `ahead`, on the thread this is called on.
-    fn help(&self, ahead: &Ahead) -> Result<(), String> {
+    /// Finish declarations until the walk closes the shelf, on the thread this is called on.
+    fn help(&self) -> Result<(), String> {
         let scope = self
             .scope
             .iter()
@@ -230,7 +236,7 @@ impl Begun {
             &definitions,
             &mounts,
             &minted,
-            ahead,
+            &self.ahead,
         );
 
         Ok(())
@@ -246,55 +252,68 @@ impl<F: Fn()> Drop for Closing<F> {
     }
 }
 
-/// What a walk asks as it goes, of how many of its tasks it has made and how many it has: whether helpers are beside it, who are started here where they are worth starting by then.
-type Joining<'a> = &'a dyn Fn(usize, usize) -> bool;
+/// What a walk asks as it goes, of how many of its tasks it has made, how many it has, and what makes everything a helper begins from: whether helpers are beside it, who are started here where they are worth starting by then.
+type Joining<'a, B> = &'a dyn Fn(usize, usize, &dyn Fn() -> Result<B, String>) -> bool;
 
-/// What `walk` answers with up to `helpers` threads beside it, once it has shown that they are worth starting ([`is_worth_joining`]): each runs `help` over what `begin` makes for all of them, kept in `begun`, and `close` sends them home where the walk ends.
+/// What `walk`, over a unit of `holds` declarations, answers with up to `helpers` threads beside it, once it has shown that they are worth starting ([`is_worth_joining`]): each runs `help` over what they all begin from, kept in `begun`, and `close` sends them home where the walk ends.
+///
+/// **A helper that panics finishes nothing more, and its panic is told once the walk has ended**, as the walk's own would be: what it had claimed is the walk's, which stops there itself where it meets the same defect. So one panic is told, whichever threads met it.
 fn joined<B: Sync, T>(
-    helpers: usize,
+    (helpers, holds): (usize, usize),
     begun: &OnceCell<B>,
-    begin: impl Fn() -> Result<B, String>,
     help: impl Fn(&B) -> Result<(), String> + Sync,
-    close: impl Fn(),
-    walk: impl FnOnce(Joining<'_>) -> T,
+    close: impl Fn(&B),
+    walk: impl FnOnce(Joining<'_, B>) -> T,
 ) -> T {
     let started = Instant::now();
     let help = &help;
 
     thread::scope(|scope| {
-        let _closing = Closing(close);
-        let joining = |done, of| {
-            if begun.get().is_some() {
-                return true;
+        let closing = Closing(|| {
+            if let Some(begun) = begun.get() {
+                close(begun);
             }
-            if !is_worth_joining(started.elapsed(), done, of) {
-                return false;
-            }
-            let begun: &B = begun.get_or_init(|| {
-                begin().unwrap_or_else(|error| {
-                    panic!("a unit in hand is written for a helper: {error}")
-                })
-            });
-            for helper in 0..helpers {
-                let help = heard(move || {
-                    profile!(HELPER);
-                    // On a segment of its own, as each stage's walk is: a spawned thread's stack is smaller than what a walk may go down before it grows one.
-                    grown(|| help(begun)).expect(WRITTEN);
+        });
+        let working = RefCell::new(Vec::new());
+        let joining = |done: usize, of: usize, begin: &dyn Fn() -> Result<B, String>| {
+            if begun.get().is_none() {
+                if !is_worth_joining(holds, started.elapsed(), done, of) {
+                    return false;
+                }
+                let begun: &B = begun.get_or_init(|| {
+                    begin().unwrap_or_else(|error| {
+                        panic!("a unit in hand is written for a helper: {error}")
+                    })
                 });
-                // One the machine has no room for is work the walk does itself.
-                if thread::Builder::new()
-                    .name(format!("helper {helper}"))
-                    .spawn_scoped(scope, help)
-                    .is_err()
-                {
-                    break;
+                for helper in 0..helpers {
+                    let help = heard(move || {
+                        profile!(HELPER);
+                        // On a segment of its own, as each stage's walk is: a spawned thread's stack is smaller than what a walk may go down before it grows one.
+                        CompilerFault::kept(|| grown(|| help(begun)).expect(WRITTEN))
+                    });
+                    // One the machine has no room for is work the walk does itself.
+                    let Ok(started) = thread::Builder::new()
+                        .name(format!("helper {helper}"))
+                        .spawn_scoped(scope, help)
+                    else {
+                        break;
+                    };
+                    working.borrow_mut().push(started);
                 }
             }
 
             true
         };
 
-        walk(&joining)
+        let answered = walk(&joining);
+        drop(closing);
+        for helper in working.take() {
+            if let Err(fault) = helper.join().expect("a helper hands its panic over") {
+                fault.raise();
+            }
+        }
+
+        answered
     })
 }
 
@@ -311,19 +330,21 @@ pub fn elaborating_with_helpers<T>(
     if helpers == 0 || !lowered.broken().is_empty() {
         return walk(None);
     }
-    let ahead = Ahead::of(lowered.core(), lowered.declarations());
+    let begun = OnceCell::new();
 
     joined(
-        helpers,
-        &OnceCell::new(),
-        || Begun::of(predecessors, lowered, judged),
-        |begun| begun.help(&ahead),
-        || ahead.close(),
+        (helpers, lowered.core().items.len()),
+        &begun,
+        Begun::help,
+        |begun| begun.ahead.close(),
         |joining| {
             walk(Some(Helping {
-                ahead: &ahead,
-                making: &|Walked { done, of, .. }| {
-                    joining(done, of);
+                joining: &|done, of, shelf| {
+                    joining(done, of, &|| {
+                        Begun::of(predecessors, lowered, judged, shelf())
+                    });
+
+                    begun.get().map(|begun| Arc::clone(&begun.ahead))
                 },
             }))
         },

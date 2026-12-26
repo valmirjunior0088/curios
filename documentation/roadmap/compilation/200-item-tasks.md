@@ -1,6 +1,6 @@
 # A compilation is a graph of item tasks
 
-**Its next step is stage 5, a delivery nothing holds back.** A compile elaborates and certifies a unit's declarations one after another on one thread, though each waits on few others. So building a library, and a package heavy in proofs, takes the sum of its declarations' times, where its longest chain of declarations would do. A small program gains nothing here: its time is in the optimizers, [another specification's](303-the-optimizers-read-in-parallel-and-write-in-order.md) subject.
+**Its next step is its retirement: every stage has landed.** A compile elaborates and certifies a unit's declarations one after another on one thread, though each waits on few others. So building a library, and a package heavy in proofs, takes the sum of its declarations' times, where its longest chain of declarations would do. A small program gains nothing here: its time is in the optimizers, [another specification's](303-the-optimizers-read-in-parallel-and-write-in-order.md) subject.
 
 The goal is that threads finish declarations ahead of the walk that asks for them, and that a compile's units, verdicts and reports are the same bytes however many there are.
 
@@ -8,7 +8,7 @@ The goal is that threads finish declarations ahead of the walk that asks for the
 
 - **A declaration is a function of what it reads** ([the decision](../../design/compilation/a-declaration-is-a-function-of-what-it-reads.md)): no identity, budget, cache or order flows from one declaration into another, so where and when one is elaborated is no part of what it is.
 - **An attempt that reads an unfinished declaration is void already**, whatever it concluded, and is made again once what it needed has finished (`curios-elab/src/elaborate/module/demand.rs`, `Needs` in `curios-elab/src/context/needs.rs`). Which declarations are one recursion the same walk finds, their members in an order that follows no schedule (`curios-elab/src/elaborate/module/recursions.rs`).
-- **The elaborator's walk takes what helpers finish**: the shelf (`curios-elab/src/shelf.rs`), what crosses on it and what the walk takes of it (`curios-elab/src/elaborate/module/demand/ahead.rs`), and the threads (`curios-unit/src/helpers.rs`). `curios` and the library's build start them (`Judging::with_helpers`, `helpers_here`), over a unit compiled whole.
+- **The elaborator's walk takes what helpers finish**: the shelf (`curios-elab/src/shelf.rs`), what crosses on it and what the walk takes of it (`curios-elab/src/elaborate/module/demand/ahead.rs`), and the threads (`curios-unit/src/helpers.rs`). `curios` and the library's build start them (`Judging::with_helpers`, `helpers_here`), over a unit compiled whole and over an earlier version of itself.
 - **The certifier's walk takes what helpers judge**, by [the rule a cabinet's records are taken by](../../design/soundness/cached-verdicts.md): what a walk is handed beside its module (`Alongside`), a walk in an order of its own (`certify_ahead`, both in `curios-cert/src/recheck.rs`), and the threads (`curios-unit/src/helpers/certifying.rs`).
 - **A value is written, checked and restored as deep as it nests** ([`curios-archive`'s decision](../../../curios-archive/README.md#a-type-that-reaches-itself-is-walked-with-room-for-its-depth)), so any declaration a compile holds can cross as bytes.
 - **Names cross threads**: qualifiers, symbols and anchors are interned once per process ([`curios-common`'s decision](../../../curios-common/README.md#qualifiers-and-symbols-are-interned-once-per-process)), and compare and hash by what they hold, so no order follows which thread met one first.
@@ -21,6 +21,8 @@ The goal is that threads finish declarations ahead of the walk that asks for the
 **A helper shares nothing.** It is a thread with a heap of its own: a context, a table of consed terms, and the scope and the lowered unit restored from the bytes they are stored as. It attempts one declaration at a time, over what others finished. No representation changes, and no term crosses a thread.
 
 **Only an accepted declaration crosses**, as bytes: its items with their positions, its record of what it read, and what was concluded of it. One that is refused or holds a goal is left, and the walk makes it as if no helper had tried.
+
+**Over a baseline the walk alone decides what is kept, and asks for what is to be made.** It asks for a declaration once it knows it is to make it: one lowered again, and one a part of whose reads has moved. One it keeps is on the shelf in the bytes the baseline holds it in, finished as one it made is, so no helper knows of a baseline, and none makes a declaration the walk may yet keep.
 
 **A recursion its texts show is one task, and any other is the walk's to find.** Declarations whose texts reach one another are one recursion whatever they turn out to read, so a helper makes them as the one item they are. A cycle closed through a witness no text shows: its declarations wait for each other on the shelf, so no helper is handed one of them, and the walk that closes the cycle makes the recursion and leaves it on the shelf for every member.
 
@@ -51,12 +53,6 @@ The goal is that threads finish declarations ahead of the walk that asks for the
 - **GHC's `-j`** stops scaling at a few cores on the tables every module writes, and separate processes scaled better ([GHC #9221](https://gitlab.haskell.org/ghc/ghc/issues/9221)).
 - **An atomic count is paid by every term**: Kontroli measures 28.2% on one thread for its atomic terms on the HOL Light dataset ([Färber, CPP 2022](https://arxiv.org/pdf/2102.08766)), a workload and a representation that are not Curios's and supply no figure for it.
 
-## Stages
-
-Each leaves the tree whole.
-
-5. **A recompile hands helpers what its edit reached.** The baseline crosses as its stored bytes; a declaration lowered again is queued at once, and one that only read such a declaration once the walk finds that a read of it moved. Check: the `incremental_*` suites of `curios-pipeline` with helpers. Where a wide edit to `/std` leaves helpers idle, the stage is dropped and what it showed is filed.
-
 ## Verification
 
 - `/std` and the corpus compile to the same stored units and the same reports with no helper, one and many, under injected delays, with cold and warm cabinets. A difference is a finding, never a fixture update.
@@ -66,6 +62,7 @@ Each leaves the tree whole.
 
 - **Terms every thread shares**, by an atomic count or by Lean's mode bit: every cache, table and context of the elaborator is then made safe to share, and what a thread reads follows the schedule unless each read is guarded. What an atomic count costs is not the reason.
 - **Rounds of a parallel iterator over the ready declarations**: each round waits for its slowest declaration. **Rayon as the pool**: a helper keeps one heap for the whole compile, so each would be one long task, which the standard library's scoped threads are already.
+- **A second form of a finished declaration**, a kept one named by its place in a baseline each helper restores beside the unit: a helper would know which version it reads, and publish a declaration in two ways.
 - **The certifier judging against facts the elaborator claims**, joined at the end: a new argument in the trusted base, where records in the order of what is read need none.
 - **Processes, and a lock-free table**: a lock taken once a declaration is no contention, and threads of one process share the compiler's own images.
 - **A helper that waits for another's declaration**, as rustc's and Salsa's queries do: a wait needs a deadlock detector, and an attempt made again needs none. **An elaborator's walk that waits for its helper**: a declaration the helper could not finish is then made twice over, one making after the other, and a slow refusal takes twice as long.

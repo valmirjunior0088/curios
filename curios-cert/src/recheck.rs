@@ -95,8 +95,8 @@ use {
     super::{
         Adopting, Certifier, CheckedGroup, Error, Filed, Globals, Stated, Totals, Unvisited,
         carried_marks, check_case_counts, check_definition, check_entrypoint, check_induct_decl,
-        check_positions, check_rec_group, check_struct_decl, define_as_stated, define_member,
-        held_digest, read_digest, recursion_of, state_definition, state_rec_group,
+        check_positions, check_rec_group, check_struct_decl, complete, define_as_stated,
+        define_member, held_digest, read_digest, recursion_of, state_definition, state_rec_group,
         stated_entrypoint, stated_marks, universe_verdict, unstated_entry,
     },
     curios_analysis::{
@@ -872,22 +872,25 @@ pub struct CertifiedBaseline<'s> {
 /// Where a walk finds verdicts reached elsewhere, and who hears of its own. Neither is trusted: a verdict is taken where the walk finds it standing.
 #[derive(Clone, Copy, Default)]
 pub struct Alongside<'a> {
-    /// The records of judgments of an item made elsewhere, by its identity ([`ItemRun::identity`]), each a member of a run ([`ReadTable`]): those a cabinet holds, or those walks run beside this one leave ([`certify_ahead`]). A declaration the walk would judge takes a verdict from one where every part it read digests as it did, by the certifier's own digest ([`complete`](crate::complete)).
-    pub records: Option<Records<'a>>,
-    /// Who is told of each item the walk judges.
+    /// Who holds records of judgments of an item made elsewhere, by its identity ([`ItemRun::identity`]), each a member of a run ([`ReadTable`]): a cabinet, and the walks run beside this one ([`certify_ahead`]), each asked in turn until one holds a verdict that stands. A declaration the walk would judge takes a verdict from one where every part it read digests as it did, by the certifier's own digest ([`complete`]).
+    pub records: &'a [Records<'a>],
+    /// Who is told of what the walk judges and settles.
     pub settling: Option<&'a dyn Settling>,
 }
 
 /// What answers with the records held of the item of an identity ([`Alongside::records`]).
 pub type Records<'a> = &'a dyn Fn(&Digest) -> Vec<Blob>;
 
-/// Who a walk tells of the items it judges, for the walks run beside it.
+/// Who a walk tells how it goes, for the walks run beside it. Nothing it is told decides anything the walk concludes.
 pub trait Settling {
-    /// Whether anyone listens. A walk nobody listens to completes no record, and what it judged meanwhile it tells of once somebody does.
-    fn listens(&self) -> bool;
+    /// Whether anyone listens, of a walk that has judged `judged` of the `of` items it knows it is to. A walk nobody listens to completes no record, and once somebody does it tells of everything settled and known before.
+    fn listens(&self, judged: usize, of: usize) -> bool;
 
-    /// The item at `place` was judged and nothing of it refused: the record of each name it declares, in the order it declares them, complete as a filing completes one ([`complete`](crate::complete)), by the identity of the item as it arrived, which is what a walk of the same module asks by.
-    fn judged(&self, place: usize, records: Vec<(Global, HeldReads)>);
+    /// The walk will judge the item at `place`, unless a record of it stands ([`Alongside::records`]).
+    fn judges(&self, place: usize);
+
+    /// The item at `place` stands settled and nothing of it is refused, whether the walk judged it, took its verdict, or keeps the baseline's: the record of each name it declares, in the order it declares them, complete as a filing completes one ([`complete`]), by the identity of the item as it arrived, which is what a walk of the same module asks by.
+    fn settled(&self, place: usize, records: Vec<(Global, HeldReads)>);
 }
 
 /// The span every walk of the certifier opens, a unit's or a program's.
@@ -1187,8 +1190,12 @@ pub fn verdicts_visiting<'s>(
     };
     // What each part read of a declaration settled digests as, which nothing settled after it changes.
     let parts = RefCell::new(HashMap::new());
-    // The places of the items judged, with nothing of them refused, that nobody was told of yet.
-    let mut untold = Vec::new();
+    // What the walk has yet to tell of, where anybody may listen.
+    let mut telling = alongside.settling.map(|settling| {
+        let own = walk.iter().copied().filter(own_terms);
+
+        Telling::new(settling, own, over, &abroad)
+    });
     // The module as the walk states it, settled item by item: an item it judges or takes as it states it, and every other as the baseline's walk stated it. An item of the baseline's the elaborator made again arrives saying what the elaborator stated, so it takes what that walk stated of the item the baseline holds in its place, keeping its own names and places (`certifier::stating`). It is what the walk digests a declaration of its own unit by, so a read is told by what this certifier stated and never by what a module arriving says.
     let mut stated = definitions.clone();
     if let (Some(over), Some(changed)) = (over, &changed) {
@@ -1201,16 +1208,43 @@ pub fn verdicts_visiting<'s>(
     }
 
     // The items as the module stores them, which is every item after the items it reaches where the module was made by the elaborator (`Definitions::ordered`). The walk sorts nothing: an item that names one stored after it finds the name unbound, and a family it stores in one accepted after it finds no vector filed, each of which refuses.
-    let order: Box<dyn Iterator<Item = usize> + '_> = match order {
+    let mut order: Box<dyn Iterator<Item = usize> + '_> = match order {
         // What is refused of the module before any item of it is judged is for the walk this one runs beside to say.
         Some(_) if !verdicts.is_empty() => Box::new(std::iter::empty()),
         Some(order) => Box::new(order),
         None => Box::new(walk.iter().copied()),
     };
-    for place in order {
+    // The item last come to, with how many refusals stood before it.
+    let mut last = None;
+    loop {
+        // Before the next is asked for: whoever gives the walk its order may wait for what it says of this one.
+        if let Some(telling) = &mut telling {
+            if let Some((place, refused)) = last {
+                let settled = verdicts.len() == refused;
+                telling.come_to(definitions, place, settled, over, adopting.as_ref());
+            }
+            if telling.listened() {
+                let now = Settled {
+                    definitions,
+                    stated: &stated,
+                    places: places(),
+                    baseline: over.map(|over| over.baseline),
+                    settled: &settled,
+                    totals: &totals,
+                    polarities: &polarities,
+                    variances: &variances,
+                    applications: &applications,
+                    parts: &parts,
+                };
+                telling.tell(globals, certifier, &now, &certified, &taken);
+            }
+        }
+        let Some(place) = order.next() else {
+            break;
+        };
+        last = Some((place, verdicts.len()));
         let item = &definitions.items[place];
         let item_name = item.declared_names().first().copied();
-        let refused = verdicts.len();
         certifier.at(place);
         certifier.judging(item.declared_names());
         // The nominal registry as the walk reaches each item, as a definition's name is bound: an item is stored after every declaration it reaches (`Definitions::ordered`), so an entry stands before any item that reads it is judged, and one stored ahead of the family or record it reads finds no entry. The environment refuses a name it holds, which the refusal before the walk rules out for every write it makes; a refusal is reported all the same, being the one thing a walk makes of a write it cannot perform. Over a baseline the entries of the declarations the walk does not visit are the baseline's, which answers for each once the walk has passed it.
@@ -1269,7 +1303,7 @@ pub fn verdicts_visiting<'s>(
         }
 
         // A declaration the walk would judge takes the verdict of a record held of the item, where every part the record read digests as it did and the walk can state the item again on its budget.
-        if let Some(held) = alongside.records
+        if !alongside.records.is_empty()
             && let Some(records) = {
                 let now = Settled {
                     definitions,
@@ -1283,7 +1317,7 @@ pub fn verdicts_visiting<'s>(
                     applications: &applications,
                     parts: &parts,
                 };
-                stored(held, globals, certifier, &now, place, item)
+                stored(alongside.records, globals, certifier, &now, place, item)
             }
             && let Some((taken_item, refusals)) = take(certifier, item, &records)
         {
@@ -1628,32 +1662,6 @@ pub fn verdicts_visiting<'s>(
             });
         }
         settled.extend(item.declared_names());
-
-        // Whoever runs walks beside this one is told of the item once it is settled, and first of those judged while nobody listened.
-        if let Some(settling) = alongside.settling {
-            if verdicts.len() == refused {
-                untold.push(place);
-            }
-            if settling.listens() {
-                let now = Settled {
-                    definitions,
-                    stated: &stated,
-                    places: places(),
-                    baseline: over.map(|over| over.baseline),
-                    settled: &settled,
-                    totals: &totals,
-                    polarities: &polarities,
-                    variances: &variances,
-                    applications: &applications,
-                    parts: &parts,
-                };
-                for place in untold.drain(..) {
-                    if let Some(records) = completed(globals, certifier, &now, place, &certified) {
-                        settling.judged(place, records);
-                    }
-                }
-            }
-        }
     }
     // Past every item: the entry reads them all, and declares none of them.
     certifier.at(usize::MAX);
@@ -2113,7 +2121,7 @@ impl Settled<'_> {
 ///
 /// **Read by the certifier's own digest, of what is settled.** A part of a declaration of the walk's unit is digested as the walk settled it, or as the baseline holds it where the walk passed it unvisited; one not settled by now is one the order does not account for, and no record that read it stands. A part of another unit is digested where it stands, and a fixed unit's is recorded nowhere. No record holds a part of the item's own, which its judgment notes as no read (`certifier::reads`): one that did would find it not settled, and not stand.
 fn stored(
-    held: Records<'_>,
+    held: &[Records<'_>],
     globals: &Globals,
     certifier: &Certifier,
     now: &Settled<'_>,
@@ -2121,41 +2129,43 @@ fn stored(
     item: &Item,
 ) -> Option<Vec<(Global, HeldReads)>> {
     let names = item.declared_names();
-    let identity = match now.definitions.items.part(place) {
-        Some(stored) => stored.digest,
-        None => ItemRun::identity(item).ok()?,
-    };
+    let identity = identity(now.definitions, place)?;
     profile!("certify::candidates");
-    let found = held(&identity)
-        .into_iter()
-        .filter_map(|blob| {
-            let member = blob
-                .member
-                .filter(|member| member.kind == ReadTable::KIND)?;
-            let (name, reads, made) =
-                ReadTable::member(blob.bytes.as_slice(), member.index).ok()?;
-            let made = made.filter(|made| {
-                made.input == identity
-                    && made.signatures.len() == reads.signatures.len()
-                    && made.bodies.len() == reads.bodies.len()
-            })?;
 
-            Some((
-                name,
-                Rc::new(ReadRecord::restored(reads, Some(made), blob.digest)),
-            ))
-        })
-        .collect::<Vec<_>>();
+    held.iter().find_map(|held| {
+        let found = held(&identity)
+            .into_iter()
+            .filter_map(|blob| {
+                let member = blob
+                    .member
+                    .filter(|member| member.kind == ReadTable::KIND)?;
+                let (name, reads, made) =
+                    ReadTable::member(blob.bytes.as_slice(), member.index).ok()?;
+                let made = made.filter(|made| {
+                    made.input == identity
+                        && made.signatures.len() == reads.signatures.len()
+                        && made.bodies.len() == reads.bodies.len()
+                })?;
 
-    names
-        .iter()
-        .map(|name| {
-            found
-                .iter()
-                .find(|(found, record)| found == name && stands(globals, certifier, now, record))
-                .map(|(name, record)| (*name, Rc::clone(record)))
-        })
-        .collect()
+                Some((
+                    name,
+                    Rc::new(ReadRecord::restored(reads, Some(made), blob.digest)),
+                ))
+            })
+            .collect::<Vec<_>>();
+
+        names
+            .iter()
+            .map(|name| {
+                found
+                    .iter()
+                    .find(|(found, record)| {
+                        found == name && stands(globals, certifier, now, record)
+                    })
+                    .map(|(name, record)| (*name, Rc::clone(record)))
+            })
+            .collect()
+    })
 }
 
 /// Whether every part `record` read digests now as it did. See [`stored`].
@@ -2182,17 +2192,154 @@ fn stands(
             .all(|(read, recorded)| digest(read, true).is_some_and(|now| now == *recorded))
 }
 
-/// The record of each name the item at `place` declares, as `certified` holds what judging it concluded and read, complete as a filing completes one, by the identity of the item as it arrived: `None` where the item is identified by nothing or a part one read will not digest.
+/// What a walk has yet to tell whoever runs walks beside it ([`Settling`]).
+struct Telling<'a> {
+    settling: &'a dyn Settling,
+    /// Whether anybody has listened yet.
+    listened: bool,
+    /// The places settled, nothing of them refused, that nobody was told of.
+    settled: Vec<usize>,
+    /// The places the walk knows it is to judge and has not come to: every one whose terms are its own, and each whose record read what moved.
+    coming: BTreeSet<usize>,
+    /// Those of them nobody was told of.
+    untold: Vec<usize>,
+    /// How many of those it knew of it has come to.
+    judged: usize,
+}
+
+impl<'a> Telling<'a> {
+    /// Of a walk that judges the items at `own`, whose terms are its own, over `over` where `abroad` says which parts of another unit moved.
+    fn new(
+        settling: &'a dyn Settling,
+        own: impl Iterator<Item = usize>,
+        over: Option<CertifiedBaseline<'_>>,
+        abroad: &RefCell<HashMap<(Global, bool), bool>>,
+    ) -> Self {
+        let mut telling = Self {
+            settling,
+            listened: false,
+            settled: Vec::new(),
+            coming: BTreeSet::new(),
+            untold: Vec::new(),
+            judged: 0,
+        };
+        for place in own {
+            telling.comes(place);
+        }
+        if let Some(over) = over {
+            for ((name, body), _) in abroad.borrow().iter().filter(|(_, stands)| !**stands) {
+                telling.moved(over, name, *body);
+            }
+        }
+
+        telling
+    }
+
+    /// The walk is to judge the item at `place`.
+    fn comes(&mut self, place: usize) {
+        if self.coming.insert(place) {
+            self.untold.push(place);
+        }
+    }
+
+    /// What a read of `name` reads, its body where `body`, is not the baseline's: every item whose record there read it is to be judged.
+    fn moved(&mut self, over: CertifiedBaseline<'_>, name: &Global, body: bool) {
+        let read_by = over.baseline.certification.read_by();
+        let readers = match body {
+            true => read_by.body(name),
+            false => read_by.signature(name),
+        };
+        for place in readers
+            .iter()
+            .filter_map(|reader| over.places.place(reader))
+        {
+            self.comes(place.item());
+        }
+    }
+
+    /// The walk has come to the item at `place` and gone past it, leaving it `settled` or refused.
+    fn come_to(
+        &mut self,
+        definitions: &Definitions,
+        place: usize,
+        settled: bool,
+        over: Option<CertifiedBaseline<'_>>,
+        adopting: Option<&Adopting<'_>>,
+    ) {
+        if self.coming.remove(&place) {
+            self.judged += 1;
+        }
+        if settled {
+            self.settled.push(place);
+        }
+        if let (Some(over), Some(adopting)) = (over, adopting) {
+            for name in definitions.items.names(place) {
+                for body in [false, true] {
+                    if !adopting.alike(&name, body) {
+                        self.moved(over, &name, body);
+                    }
+                }
+            }
+        }
+    }
+
+    /// Whether anybody listens by now.
+    fn listened(&self) -> bool {
+        self.settling
+            .listens(self.judged, self.judged + self.coming.len())
+    }
+
+    /// Tell of everything settled and known, as the walk stands in `now`: with what it judged in `certified` and took from a cabinet in `taken`, and, the first time over a baseline, of every item it does not visit.
+    fn tell(
+        &mut self,
+        globals: &Globals,
+        certifier: &Certifier,
+        now: &Settled<'_>,
+        certified: &BTreeMap<Global, Certified>,
+        taken: &BTreeMap<Global, HeldReads>,
+    ) {
+        if let Some(baseline) = now.baseline
+            && !self.listened
+        {
+            profile!("certify::kept");
+            complete(baseline);
+            for place in now.definitions.items.places() {
+                let names = now.definitions.items.names(place);
+                if certifier.unvisited(&names[0]) {
+                    let records = names
+                        .into_iter()
+                        .map(|name| Some((name, Rc::clone(baseline.certification.held(&name)?))))
+                        .collect::<Option<_>>();
+                    if let Some(records) = records {
+                        self.settling.settled(place, records);
+                    }
+                }
+            }
+        }
+        self.listened = true;
+        for place in self.settled.drain(..) {
+            if let Some(records) = completed(globals, certifier, now, place, certified, taken) {
+                self.settling.settled(place, records);
+            }
+        }
+        // Told last, so nobody is set to judge an item before what it rests on is there to read.
+        for place in self.untold.drain(..) {
+            self.settling.judges(place);
+        }
+    }
+}
+
+/// The record of each name the item at `place` declares, complete as a filing completes one, by the identity of the item as it arrived: of what the walk judged, as `certified` holds what that concluded and read, of what it took from a cabinet, in `taken`, and of what it adopted, as the baseline holds it. `None` where the item is identified by nothing or a part one read will not digest.
 fn completed(
     globals: &Globals,
     certifier: &Certifier,
     now: &Settled<'_>,
     place: usize,
     certified: &BTreeMap<Global, Certified>,
+    taken: &BTreeMap<Global, HeldReads>,
 ) -> Option<Vec<(Global, HeldReads)>> {
     profile!("certify::completed");
-    let item = &now.definitions.items[place];
-    let input = ItemRun::identity(item).ok()?;
+    let input = identity(now.definitions, place)?;
     let digests = |names: &BTreeSet<Global>, body: bool| {
         names
             .iter()
@@ -2200,20 +2347,31 @@ fn completed(
             .collect::<Option<Vec<_>>>()
     };
 
-    item.declared_names()
+    now.definitions
+        .items
+        .names(place)
         .into_iter()
         .map(|name| {
-            let judged = certified
-                .get(&name)
-                .expect("the walk records every name of an item it judges");
-            let record = ReadRecord::new(judged.reads.clone());
+            if let Some(record) = taken.get(&name) {
+                return Some((name, Rc::clone(record)));
+            }
+            let (reads, withdrew) = match (certified.get(&name), now.baseline) {
+                (Some(judged), _) => (&judged.reads, judged.withdrew),
+                (None, Some(baseline)) => (
+                    baseline.certification.reads(&name)?,
+                    baseline.certification.withdrew(&name),
+                ),
+                (None, None) => return None,
+            };
+            let record = ReadRecord::new(reads.clone());
             record.complete(Some(Concluded {
                 input,
-                signatures: digests(&judged.reads.signatures, false)?,
-                bodies: digests(&judged.reads.bodies, true)?,
-                totality: judged.totality,
-                applications: judged.applications.clone(),
-                withdrew: judged.withdrew,
+                signatures: digests(&reads.signatures, false)?,
+                bodies: digests(&reads.bodies, true)?,
+                totality: now.totals.totality(certifier, &name),
+                // Filed only of a name that applies something.
+                applications: now.applications.get(&name).cloned().unwrap_or_default(),
+                withdrew,
                 vectors: now
                     .polarities
                     .get(&name)
@@ -2224,6 +2382,14 @@ fn completed(
             Some((name, Rc::new(record)))
         })
         .collect()
+}
+
+/// What the item of `definitions` at `place` is identified by: the digest it was stored under, or that of its form consed alone ([`ItemRun::identity`]).
+fn identity(definitions: &Definitions, place: usize) -> Option<Digest> {
+    match definitions.items.part(place) {
+        Some(stored) => Some(stored.digest),
+        None => ItemRun::identity(&definitions.items[place]).ok(),
+    }
 }
 
 /// Take the verdict `records`, which a cabinet holds of `item`, hold: what the walk states of the item, as it states what it judges, with each name standing at its type with its real body, as the walk leaves an item it does not judge, and what defining a nominal declaration's names refuses handed back with it. `None` where the walk cannot state a definition or a group again on the budget, none of its names standing: the item is then judged, as one no record stands for is. What stating it read is dropped, the record vouching for what the item reads, so the item judged next files nothing of it.

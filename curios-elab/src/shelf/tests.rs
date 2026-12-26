@@ -29,7 +29,7 @@ fn ready<T>(shelf: &Shelf<T>) -> Option<Claimed<'_, T>> {
 #[test]
 fn a_helper_is_handed_a_task_after_everything_it_needs() {
     let shelf = shelf(&[&[1], &[2], &[]]);
-    shelf.ask([0]);
+    shelf.ask([0, 1, 2]);
 
     for expected in [2, 1, 0] {
         let claimed = ready(&shelf).expect("one task is ready at a time");
@@ -42,12 +42,13 @@ fn a_helper_is_handed_a_task_after_everything_it_needs() {
 
 #[test]
 fn a_task_nobody_asked_for_is_handed_to_no_helper() {
-    let shelf = shelf(&[&[], &[]]);
-    shelf.ask([1]);
+    let shelf = shelf(&[&[], &[], &[0]]);
+    shelf.ask([1, 2]);
 
     ready(&shelf).expect("the task asked for").finish(1);
-    assert!(ready(&shelf).is_none());
-    assert!(matches!(shelf.claim(0), Claim::Yours(_)));
+    assert!(ready(&shelf).is_none(), "nor for another that needs it");
+    yours(shelf.claim(0)).finish(0);
+    assert_eq!(ready(&shelf).expect("what needed it").task(), 2);
 }
 
 #[test]
@@ -56,7 +57,9 @@ fn a_task_that_shows_another_need_waits_behind_it() {
     shelf.ask([0]);
 
     ready(&shelf).expect("the task asked for").needs([1]);
-    let needed = ready(&shelf).expect("the need is asked for with it");
+    assert!(ready(&shelf).is_none(), "the need is not asked for with it");
+    shelf.ask([1]);
+    let needed = ready(&shelf).expect("the need");
     assert_eq!(needed.task(), 1);
     needed.finish(1);
     let again = ready(&shelf).expect("the task again");
@@ -67,7 +70,7 @@ fn a_task_that_shows_another_need_waits_behind_it() {
 #[test]
 fn a_task_asked_for_again_waits_for_each_need_once() {
     let shelf = shelf(&[&[1, 2], &[], &[]]);
-    shelf.ask([0]);
+    shelf.ask([0, 1, 2]);
 
     yours(shelf.claim(0)).needs([]);
     ready(&shelf).expect("the first need").finish(1);
@@ -80,7 +83,7 @@ fn a_task_asked_for_again_waits_for_each_need_once() {
 #[test]
 fn a_task_left_is_the_walks_and_what_needs_it_waits_for_the_walk() {
     let shelf = shelf(&[&[1], &[]]);
-    shelf.ask([0]);
+    shelf.ask([0, 1]);
 
     drop(ready(&shelf).expect("the need"));
     assert!(ready(&shelf).is_none(), "no helper is handed it again");
@@ -121,8 +124,8 @@ fn a_task_two_are_making_is_what_the_first_finished() {
     };
     for walk_first in [true, false] {
         let shelf = shelf(&[&[], &[0]]);
-        shelf.ask([1]);
-        let helper = ready(&shelf).expect("what the task asked for needs");
+        shelf.ask([0, 1]);
+        let helper = ready(&shelf).expect("what the other task needs");
         let walk = yours(shelf.claim(0));
         assert!(!told(&helper) && !told(&walk));
 
@@ -255,6 +258,24 @@ fn a_walk_with_helpers_makes_every_task_after_its_needs() {
         let made = |task| *shelf.finished(task).expect("every task is finished");
         assert_eq!(made(task), 1 + made(task / 2).max(made(task / 3)));
     }
+}
+
+/// A walk that may come to its tasks in more than one order is told which to come to first: one that is finished, then one nobody is making, whether or not it was asked for, then one a helper is making.
+#[test]
+fn a_task_a_helper_is_making_is_the_walk_s_last_prospect() {
+    let shelf = shelf(&[&[], &[], &[]]);
+    shelf.ask([0, 1]);
+    let first = ready(&shelf).expect("the first task");
+    let second = ready(&shelf).expect("the second task");
+    first.finish(0);
+
+    assert_eq!(
+        [0, 1, 2].map(|task| shelf.prospect(task)),
+        [Prospect::Finished, Prospect::Claimed, Prospect::Free]
+    );
+    assert!(Prospect::Finished < Prospect::Free && Prospect::Free < Prospect::Claimed);
+    drop(second);
+    assert_eq!(shelf.prospect(1), Prospect::Free, "left to the walk");
 }
 
 /// A task somebody is making as well may be put back by a helper that found another need. Finished meanwhile, it is handed out to nobody again, whichever claim finished it.

@@ -1,13 +1,20 @@
 //! What the compiler says of a defect of its own, wherever it says it: a panic's report, and a refusal of the compiler's own making that stops before it does harm.
 //!
-//! **A panic is told once, in one report** ([`CompilerFault::report`]), which the command line's hook writes, the language server shows at the document whose check it stopped, and the browser build throws to the page. What the panic said and where it stopped are all a hook is handed and all a catch can learn: a catch is handed the payload alone, so the hook keeps where the panic stopped for a catch on its thread ([`CompilerFault::hooked`], [`CompilerFault::caught`]).
+//! **A panic is told once, in one report** ([`CompilerFault::report`]), which the command line's hook writes, the language server shows at the document whose check it stopped, and the browser build throws to the page. What the panic said and where it stopped are all a hook is handed and all a catch can learn: a catch is handed the payload alone, so the hook keeps the fault for a catch on its thread ([`CompilerFault::hooked`], [`CompilerFault::caught`]).
+//!
+//! **A thread that works for another hands its panic over** ([`CompilerFault::kept`]): nobody is told of it there, and whoever waits for the work raises the fault again, whole, where it is told as its own would be ([`CompilerFault::raise`]).
 
 #[cfg(test)]
 mod tests;
 
 use {
     crate::Report,
-    std::{any::Any, cell::RefCell, panic::PanicHookInfo},
+    std::{
+        any::Any,
+        backtrace::{Backtrace, BacktraceStatus},
+        cell::{Cell, RefCell},
+        panic::{AssertUnwindSafe, PanicHookInfo, catch_unwind, panic_any, resume_unwind},
+    },
 };
 
 /// The line that closes what the compiler says of a defect of its own: whose it is, and where it is reported, the workspace's repository as its manifest states it.
@@ -18,40 +25,79 @@ pub const DEFECT_LINE: &str = concat!(
 );
 
 thread_local! {
-    /// Where the last panic on this thread stopped, as its hook kept it for a catch on the thread to take.
-    static STOPPED_AT: RefCell<Option<String>> = const { RefCell::new(None) };
+    /// The last panic on this thread, as its hook kept it for a catch on the thread to take.
+    static STOPPED: RefCell<Option<CompilerFault>> = const { RefCell::new(None) };
+    /// Whether this thread's panics are handed over, so its hook tells nobody.
+    static KEEPS: Cell<bool> = const { Cell::new(false) };
 }
 
-/// A panic of the compiler's, as its report tells it: what it said, where it said something as text, and where it stopped, where that is known.
+/// A panic of the compiler's, as its report tells it: what it said, where it said something as text, and where it stopped, where that is known, with the frames it stopped in where `RUST_BACKTRACE` asks for them.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CompilerFault {
     pub said: Option<String>,
     pub at: Option<String>,
+    pub frames: Option<String>,
 }
 
 impl CompilerFault {
-    /// The panic a hook is handed, with where it stopped kept for a catch on this thread ([`CompilerFault::caught`]).
-    pub fn hooked(panicked: &PanicHookInfo<'_>) -> Self {
-        let at = panicked.location().map(ToString::to_string);
-        STOPPED_AT.with(|kept| kept.borrow_mut().clone_from(&at));
+    /// The panic a hook is handed, for it to tell: `None` where the thread's panics are handed over ([`CompilerFault::kept`]). Kept, told or not, for a catch on this thread ([`CompilerFault::caught`]).
+    pub fn hooked(panicked: &PanicHookInfo<'_>) -> Option<Self> {
+        let fault = panicked
+            .payload()
+            .downcast_ref::<Self>()
+            .cloned()
+            .unwrap_or_else(|| {
+                let frames = Backtrace::capture();
 
-        Self {
-            said: panicked.payload_as_str().map(str::to_owned),
-            at,
-        }
+                Self {
+                    said: panicked.payload_as_str().map(str::to_owned),
+                    at: panicked.location().map(ToString::to_string),
+                    frames: (frames.status() == BacktraceStatus::Captured)
+                        .then(|| frames.to_string()),
+                }
+            });
+        STOPPED.with(|kept| kept.replace(Some(fault.clone())));
+
+        (!Self::is_kept()).then_some(fault)
+    }
+
+    /// Whether a panic on this thread is handed over, and so told by no hook.
+    pub fn is_kept() -> bool {
+        KEEPS.get()
     }
 
     /// The panic a catch on this thread is handed as `payload`, where it stopped as the hook kept it: nowhere known where no hook of these saw it.
     pub fn caught(payload: &(dyn Any + Send)) -> Self {
+        let kept = STOPPED.with(RefCell::take);
+        if let Some(raised) = payload.downcast_ref::<Self>() {
+            return raised.clone();
+        }
         // A `panic!` and an `expect` hand over their message as a `&str` or a `String`; another payload says nothing as text.
         let said = payload
             .downcast_ref::<&str>()
             .map(|said| (*said).to_owned())
             .or_else(|| payload.downcast_ref::<String>().cloned());
+        let (at, frames) = kept.map_or((None, None), |kept| (kept.at, kept.frames));
 
-        Self {
-            said,
-            at: STOPPED_AT.with(|kept| kept.borrow_mut().take()),
+        Self { said, at, frames }
+    }
+
+    /// What `work` answers, or the panic it stopped on, which no hook of these tells: for a thread that works for another, which raises it ([`CompilerFault::raise`]).
+    ///
+    /// Unwind safety is the caller's to state: what `work` could leave half-written is read by nobody after it stopped, or whole wherever a panic strikes.
+    pub fn kept<T>(work: impl FnOnce() -> T) -> Result<T, Self> {
+        let before = KEEPS.replace(true);
+        let ended = catch_unwind(AssertUnwindSafe(work));
+        KEEPS.set(before);
+
+        ended.map_err(|panicked| Self::caught(&*panicked))
+    }
+
+    /// Stop this thread on the panic another handed over, which is told as it was met there. One whose place nobody knows was seen by no hook of these, and so told already by the one that stood: it is told no more.
+    pub fn raise(self) -> ! {
+        match self.at {
+            Some(_) => panic_any(self),
+            None => resume_unwind(Box::new(self)),
         }
     }
 
