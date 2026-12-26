@@ -5,7 +5,7 @@
 use {
     crate::test_support::*,
     curios_abi::{Failure, HostOp, TtySize},
-    curios_native::test_support::*,
+    curios_native::{ForeignBindings, test_support::*},
 };
 
 // The palette bound is a decided proposition, so an index past the sixteen is refused where it is written rather than clamped or wrapped at runtime.
@@ -263,6 +263,7 @@ fn a_paste_is_told_as_it_arrives() {
             "reads begun,rm\r,ended closed",
         ),
     ];
+    let reading = compile(READING_PROGRAM).expect("the program compiles");
     for (opening, pieces, expected) in cases {
         let chunks = [opening]
             .into_iter()
@@ -272,7 +273,9 @@ fn a_paste_is_told_as_it_arrives() {
             .tty_size(4, 2)
             .stdin_chunks(chunks)
             .build();
-        run_text(READING_PROGRAM, host).expect("the input ends");
+        reading
+            .run(host, ForeignBindings::empty())
+            .expect("the input ends");
         let output = String::from_utf8_lossy(&io.output()).into_owned();
         assert!(output.contains(expected), "{expected}: {output:?}");
     }
@@ -312,6 +315,7 @@ fn a_release_drops_what_no_read_has_decoded() {
         program()
     "#;
     const KEYBOARD: &[u8] = b"\x1b[?1u\x1b[?62c";
+    let releasing = compile(RELEASING_PROGRAM).expect("the program compiles");
     for (opening, first, expected) in [
         (
             SYNCHRONIZED,
@@ -325,7 +329,9 @@ fn a_release_drops_what_no_read_has_decoded() {
             .tty_size(4, 2)
             .stdin_chunks(vec![opening, first, b"q"])
             .build();
-        run_text(RELEASING_PROGRAM, host).expect("the input ends");
+        releasing
+            .run(host, ForeignBindings::empty())
+            .expect("the input ends");
         let output = String::from_utf8_lossy(&io.output()).into_owned();
         // What the session writes to the terminal stands between two reads' answers.
         let told = output
@@ -368,6 +374,7 @@ fn the_start_of_a_key_is_waited_on_by_whichever_read_finds_it() {
         (SYNCHRONIZED, &[b"\x1b["], &[b"b"], "reads alt key closed"),
         (SYNCHRONIZED, &[b"\x1bO"], &[b"b"], "reads alt key closed"),
     ];
+    let reading = compile(READING_PROGRAM).expect("the program compiles");
     for (opening, before, after, expected) in cases {
         let chunks = [opening]
             .into_iter()
@@ -378,7 +385,9 @@ fn the_start_of_a_key_is_waited_on_by_whichever_read_finds_it() {
             host = host.stdin_pause().stdin_chunks(after.to_vec());
         }
         let (host, io) = host.build();
-        run_text(READING_PROGRAM, host).expect("the input ends");
+        reading
+            .run(host, ForeignBindings::empty())
+            .expect("the input ends");
         let output = String::from_utf8_lossy(&io.output()).into_owned();
         assert!(output.contains(expected), "{expected}: {output:?}");
     }
@@ -471,6 +480,11 @@ fn a_dropped_read_loses_nothing_and_starts_no_wait_again() {
             "reads dropped dropped begun,rm\r,ended closed",
         ),
     ];
+    // One program for each time a case works between two reads.
+    let dropping = ["0", "20"].map(|work| {
+        let program = DROPPING_PROGRAM.replace("WORK", work);
+        (work, compile(&program).expect("the program compiles"))
+    });
     for (groups, work, expected) in cases {
         let mut host = MockHost::builder().tty_size(4, 2);
         for (place, group) in groups.iter().enumerate() {
@@ -480,7 +494,13 @@ fn a_dropped_read_loses_nothing_and_starts_no_wait_again() {
             host = host.stdin_chunks(group.to_vec());
         }
         let (host, io) = host.build();
-        run_text(&DROPPING_PROGRAM.replace("WORK", work), host).expect("the input ends");
+        let (_, dropping) = dropping
+            .iter()
+            .find(|(made, _)| *made == work)
+            .expect("a program is compiled for each case's work");
+        dropping
+            .run(host, ForeignBindings::empty())
+            .expect("the input ends");
         let output = String::from_utf8_lossy(&io.output()).into_owned();
         assert!(output.contains(expected), "{expected}: {output:?}");
     }
