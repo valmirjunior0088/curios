@@ -22,6 +22,10 @@ impl UniverseSolver {
         self.constraints.journal_len()
     }
 
+    pub fn rewritten(&self) -> u64 {
+        self.constraints.rewritten()
+    }
+
     /// Minimize flexible metas from their current lower bounds. Repeating to a fixpoint handles classifier chains; unconstrained flexible metas become zero. Generalizable metas are left for declaration finalization. Production reaches minimization through [`UniverseSolver::solve_flexible_in`]; this whole-store form exists for these tests.
     pub fn solve_flexible(&mut self) -> Result<(), UniverseError> {
         let metas = (0..self.metas.len())

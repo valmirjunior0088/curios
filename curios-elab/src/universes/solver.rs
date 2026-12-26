@@ -638,7 +638,7 @@ impl UniverseSolver {
 
     /// Default an equation whose zonked sides differ at exactly one meta atom with a shared offset: `max(s, α+k) = max(s, β+k)` pins one meta to the other instead of parking two inequalities the bound propagators cannot decompose. Without this, independently instantiated spellings of one written annotation meet only here, both metas survive to declaration finalization, and the scheme generalizes two parameters where the program wrote one universe.
     ///
-    /// The direction solves the lesser [`Provenance`] toward the greater — an inferred level toward an occurrence's, an occurrence's toward a chosen one — so the pair keeps the member that decides how it settles; a pair of one provenance takes a fixed direction. The commitment is deliberately incomplete — `max(1, α) = max(1, β)` also admits solutions with the metas apart below the shared constant — so a program that genuinely needs distinct shape-equal instances is refused rather than over-generalized.
+    /// The direction solves the lesser [`Provenance`] toward the greater — an inferred level toward an occurrence's, an occurrence's toward a chosen one — so the pair keeps the member that decides how it settles; of a pair of one provenance the older stands, as where a declaration merges what it forces equal ([`Self::merge_forced_equalities`]). So the level a signature minted stands over its body's, which are newer, and which of two stands is read off the pair and off nothing else the store holds. An assignment rewrites each constraint that names what it solves, so a chain of pairs met from the outside in, as the search for a witness meets one, a level minted at each step, rewrites nothing, where the newer put in the older's place would rewrite at each step what every step before it raised. A chain met from the inside out rewrites that much this way round, and no program is known to raise a constraint at each step of one. The commitment is deliberately incomplete — `max(1, α) = max(1, β)` also admits solutions with the metas apart below the shared constant — so a program that genuinely needs distinct shape-equal instances is refused rather than over-generalized.
     fn default_shape_equal(&mut self, left: &Level, right: &Level) -> Result<(), UniverseError> {
         let left = self.zonk(left)?;
         let right = self.zonk(right)?;
@@ -672,8 +672,7 @@ impl UniverseSolver {
         let (from, to) = match of_a.cmp(&of_b) {
             std::cmp::Ordering::Less => (a, b),
             std::cmp::Ordering::Greater => (b, a),
-            std::cmp::Ordering::Equal if of_a == Provenance::Inferred => (a, b),
-            std::cmp::Ordering::Equal => (b, a),
+            std::cmp::Ordering::Equal => (a.max(b), a.min(b)),
         };
         self.assign(from, Level::meta(to))
     }

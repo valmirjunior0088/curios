@@ -120,6 +120,39 @@ fn of_two_weak_equations_that_cannot_both_hold_the_first_met_is_kept() {
     }
 }
 
+// A search as deep as a type leaves two pairs for each level, the outermost first: the level its witness is minted at is the one the goal stood at, and is zero. The older of two levels stands, on whichever side of a pair it is, so what names it is not rewritten at each: twice the levels rewrite twice as much.
+#[test]
+fn a_chain_of_weak_equations_is_joined_in_its_length() {
+    for older_on_the_left in [true, false] {
+        let rewritten = |length: u64| {
+            let mut solver = UniverseSolver::new(0);
+            let first = open(&mut solver);
+            let mut before = first;
+            for _ in 0..length {
+                let minted = open(&mut solver);
+                let (left, right) = match older_on_the_left {
+                    true => (before, minted),
+                    false => (minted, before),
+                };
+                solver.add_weak_eq(Level::meta(left), Level::meta(right));
+                solver.add_weak_eq(Level::meta(minted), Level::zero());
+                before = minted;
+            }
+
+            let context = solver.finalize([first], [], []).unwrap();
+            assert_eq!(context.parameter_count, 0);
+
+            solver.rewritten()
+        };
+
+        let [short, long] = [64, 128].map(rewritten);
+        assert!(
+            long <= 2 * short,
+            "older on the left: {older_on_the_left}, {short} rewritten and then {long}"
+        );
+    }
+}
+
 // A weak equation met inside a scope that is rolled back was met by nothing that stands.
 #[test]
 fn a_weak_equation_is_withdrawn_with_the_scope_that_met_it() {
