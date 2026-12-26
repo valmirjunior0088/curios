@@ -268,19 +268,31 @@ pub fn named_unit_stage(
                     })
                     .map_err(of_error)
                     .map_err(stopped_part)??,
-                UnitRung::CoreElab => Fold::new(judging, &scoped.scope, through)
-                    .unit(
-                        &scoped.unit,
-                        &mut *progress,
-                        |prelude, produced, compiled| {
-                            let scope = prelude.iter().copied().chain(produced).collect::<Vec<_>>();
-                            let own = compiled.text().expect("a library is lowered from its text");
-
-                            Ok(elaborated_part(asked, &scope, own, Some(compiled.core())))
-                        },
-                    )
+                // A unit in scope answers for what it declares, whatever state the subject is in, so the subject is compiled for a declaration of its own alone.
+                UnitRung::CoreElab => match Fold::new(judging, &scoped.scope, through)
+                    .lowered_unit(&scoped.unit, &mut *progress, |scope, own| {
+                        elaborated_part(asked, scope, own, None)
+                    })
                     .map_err(of_error)
-                    .map_err(stopped_part)?,
+                    .map_err(stopped_part)?
+                {
+                    part if !part.is_empty() => part,
+                    _ => Fold::new(judging, &scoped.scope, through)
+                        .unit(
+                            &scoped.unit,
+                            &mut *progress,
+                            |prelude, produced, compiled| {
+                                let scope =
+                                    prelude.iter().copied().chain(produced).collect::<Vec<_>>();
+                                let own =
+                                    compiled.text().expect("a library is lowered from its text");
+
+                                Ok(elaborated_part(asked, &scope, own, Some(compiled.core())))
+                            },
+                        )
+                        .map_err(of_error)
+                        .map_err(stopped_part)?,
+                },
             };
 
             Ok(Some((described, part)))

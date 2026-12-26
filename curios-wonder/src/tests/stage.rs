@@ -251,34 +251,66 @@ fn a_programs_own_declaration_is_its_part_of_each_rung_a_unit_has() {
     }
 }
 
+/// The declaration at `path`'s part of the unit's rung `rung` of the library `text`, mounted at `answers`, asked the way the one-shot transport asks.
+fn library_part(
+    rung: UnitRung,
+    text: &str,
+    path: &[&str],
+) -> Result<String, crate::UnitPartRefusal> {
+    let unit = RootSource::supplied_module("answers", &Source::held("answers.crs", text))
+        .expect("the text is written as a module");
+
+    crate::named_unit_stage(
+        &Judging::default(),
+        Subject::Unit {
+            scoped: ScopedUnit {
+                scope: Vec::new(),
+                unit,
+            },
+        },
+        &Global::Authored(Qualifier::from(path.to_vec())),
+        rung,
+        &Overlay::default(),
+        None,
+        &mut |_| {},
+    )
+    .map(|described| described.expect("the path names a declaration").1)
+}
+
 /// A library's own declaration answers as a program's does, off the library's lowering and its elaborated module.
 #[test]
 fn a_librarys_own_declaration_is_its_part_of_each_rung_a_unit_has() {
     const LIBRARY: &str = "use /std/{Nat}\npub let answer: Nat = 42;\npub let other: Nat = 7;\n";
     for asked in [UnitRung::Text, UnitRung::Core, UnitRung::CoreElab] {
         let name = Rung::Unit(asked).name();
-        let library = RootSource::supplied_module("answers", &Source::held("answers.crs", LIBRARY))
-            .expect("the text is written as a module");
-        let printed = crate::named_unit_stage(
-            &Judging::default(),
-            Subject::Unit {
-                scoped: ScopedUnit {
-                    scope: Vec::new(),
-                    unit: library,
-                },
-            },
-            &Global::Authored(Qualifier::from(["answers", "answer"])),
-            asked,
-            &Overlay::default(),
-            None,
-            &mut |_| {},
-        )
-        .unwrap_or_else(|_| panic!("{name} is answered"))
-        .expect("the path names a declaration")
-        .1;
+        let printed = library_part(asked, LIBRARY, &["answers", "answer"])
+            .unwrap_or_else(|_| panic!("{name} is answered"));
 
         assert!(printed.contains("answer"), "{name}: {printed}");
         assert!(!printed.contains("other"), "{name}: {printed}");
+    }
+}
+
+/// A declaration of a unit in scope is answered at `core-elab` off that unit, whatever state the subject is in: over a library, and over a program, that does not check. The control is the subject's own declaration, which only its check elaborates.
+#[test]
+fn a_declaration_in_scope_is_answered_over_a_subject_that_does_not_check() {
+    const LIBRARY: &str = "pub let answer: /std/Nat = true;\n";
+    let program = format!("{LIBRARY}\n/std/print(\"ok\")\n");
+    let not = ["std", "Bool", "not"];
+
+    for (part, own) in [
+        (
+            library_part(UnitRung::CoreElab, LIBRARY, &not),
+            library_part(UnitRung::CoreElab, LIBRARY, &["answers", "answer"]),
+        ),
+        (
+            unit_part(UnitRung::CoreElab, &program, &not),
+            unit_part(UnitRung::CoreElab, &program, &["answer"]),
+        ),
+    ] {
+        let part = part.expect("a unit in scope answers for its own");
+        assert!(part.contains("/std/Bool/not"), "{part}");
+        assert!(matches!(own, Err(crate::UnitPartRefusal::Unanswered(_))));
     }
 }
 
