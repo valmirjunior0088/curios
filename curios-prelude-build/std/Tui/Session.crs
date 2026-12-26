@@ -47,7 +47,11 @@ let leaving: Bytes =
         ..ansi/cursor_show,
         ..ansi/off(Mode/alternate_screen())];
 
--- What a session asks the terminal where it opens: the keyboard protocol's flags, each mode it uses where the terminal supports it, and last the device attributes, which every terminal answers.
+-- The alternate screen, which a session enters before it writes anything else to a terminal it takes: ahead of its questions where it opens, and ahead of what it sets where `release` takes the terminal again. Once for each time `leaving` undoes it.
+let screen: Bytes =
+    ansi/on(Mode/alternate_screen());
+
+-- What a session asks the terminal where it opens: the keyboard protocol's flags, each mode it uses where the terminal supports it, and last the device attributes, which every terminal answers. Asked on the alternate screen, since a terminal that does not know a question may print a part of it, as Apple's Terminal prints the `p` that ends one about a mode: the first draw clears it there, where on the screen the program was started from it would stay.
 let asked: Bytes =
     0x[
         ..ansi/keyboard_ask,
@@ -56,12 +60,11 @@ let asked: Bytes =
         ..ansi/ask(Mode/in_band_resize()),
         ..ansi/attributes_ask];
 
--- What a session sets once the terminal has answered: the alternate screen, the hidden cursor, bracketed paste and focus events, and the keyboard protocol, grapheme clusters and in-band resize where the terminal confirmed them.
+-- What a session sets on the alternate screen once the terminal has answered: the hidden cursor, bracketed paste and focus events, and the keyboard protocol, grapheme clusters and in-band resize where the terminal confirmed them.
 let entering(support: Support) -> Bytes =>
     let where(confirmed: Bool, b: Bytes) -> Bytes =>
         match confirmed | true => b | false => 0x[] end;
     0x[
-        ..ansi/on(Mode/alternate_screen()),
         ..ansi/cursor_hide,
         ..ansi/on(Mode/bracketed_paste()),
         ..ansi/on(Mode/focus_events()),
@@ -125,12 +128,12 @@ let supported(replies: List(Reply)) -> Support =>
         clusters = mode(Mode/grapheme_clusters()),
         resize = mode(Mode/in_band_resize()) };
 
---- The controlling terminal taken for the rest of `s`, asked what it supports and set up with it: raw mode, the alternate screen, the hidden cursor, bracketed paste and focus events, and the kitty keyboard protocol, grapheme clusters and in-band resize where the terminal confirmed them, each undone when `s` ends, however it ends. A terminal that answers nothing of what it was asked is set up without them once it has kept the session waiting a second. What it sent beside its answers is the first read's.
+--- The controlling terminal taken for the rest of `s`, in raw mode and on the alternate screen, asked there what it supports and set up with it: the hidden cursor, bracketed paste and focus events, and the kitty keyboard protocol, grapheme clusters and in-band resize where the terminal confirmed them, each undone when `s` ends, however it ends. A terminal that answers nothing of what it was asked is set up without them once it has kept the session waiting a second. What it sent beside its answers is the first read's.
 pub let open(s: Io/Scope) -> Try(Io/Error, Session) =>
     let t = Tty/open(s)!;
     let () = Tty/raw(s, t, leaving)!;
     let input = Reader/new(t)!;
-    let () = Io/write(t, asked)!;
+    let () = Io/write(t, 0x[..screen, ..asked])!;
     let read = answered(input, (inputs = [], replies = [], pasting = false))!;
     let support = supported(read.replies);
     let () = Io/write(t, entering(support))!;
@@ -300,7 +303,7 @@ let remaining(s: Session) -> Io(Duration) =>
 pub let release(@A: Type, s: Session, action: Io(A)) -> Try(Io/Error, A) =>
     let () = undecoded_dropped(s)!;
     let answer = Tty/released(s.tty, leaving, action)!;
-    let () = Io/write(s.tty, entering(s.support))!;
+    let () = Io/write(s.tty, 0x[..screen, ..entering(s.support)])!;
     let now = Tty/size(s.tty)!;
     let () =
         Box/update(s.kept, (kept: Kept) => Kept { ..kept, shown = Option/none(), size = now })!;

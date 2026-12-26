@@ -28,6 +28,9 @@ fn a_palette_index_past_the_sixteen_is_refused() {
 /// What standard input delivers, a read's worth at a time.
 type Chunks = &'static [&'static [u8]];
 
+// The alternate screen, which a session enters each time it takes the terminal, before anything else it writes: what a terminal prints of a question it does not know is then cleared by the first draw, and not left on the screen the program was started from.
+const SCREEN: &str = "\x1b[?1049h";
+
 // What a session asks the terminal where it opens: the keyboard protocol's flags, the three modes it uses where the terminal supports them, and the device attributes last.
 const ASKED: &str = "\x1b[?u\x1b[?2026$p\x1b[?2027$p\x1b[?2048$p\x1b[c";
 
@@ -37,7 +40,7 @@ const LEAVE: &str = "\x1b[<u\x1b[?2048l\x1b[?2027l\x1b[?1004l\x1b[?2004l\x1b[?25
 // The answer of a terminal that supports synchronized output and nothing else the session asks after: a chunk scripted first, so the session opens on it and leaves the keys after it to the program.
 const SYNCHRONIZED: &[u8] = b"\x1b[?2026;2$y\x1b[?62c";
 
-// The session's scope, both ways round: raw mode on, the questions, then the four modes a terminal that answered none of them is set up with, in order; and as the scope ends every mode the session may set undone in reverse, then raw mode off — whichever way the body ended.
+// The session's scope, both ways round: raw mode on, the alternate screen, the questions, then the three modes a terminal that answered none of them is set up with, in order; and as the scope ends every mode the session may set undone in reverse, then raw mode off — whichever way the body ended.
 #[test]
 fn a_session_switches_the_terminal_and_restores_it_in_reverse() {
     let (system, io) = MockHost::builder().tty_size(20, 5).build();
@@ -58,8 +61,12 @@ fn a_session_switches_the_terminal_and_restores_it_in_reverse() {
     )
     .expect("expected result");
     let output = String::from_utf8_lossy(&io.output()).into_owned();
-    let enter = "\x1b[?1049h\x1b[?25l\x1b[?2004h\x1b[?1004h";
-    assert_eq!(output, format!("{ASKED}{enter}{LEAVE}inside"), "{output:?}");
+    let enter = "\x1b[?25l\x1b[?2004h\x1b[?1004h";
+    assert_eq!(
+        output,
+        format!("{SCREEN}{ASKED}{enter}{LEAVE}inside"),
+        "{output:?}"
+    );
     assert_eq!(io.raw_modes(), vec![true, false]);
 }
 
@@ -89,8 +96,12 @@ fn a_session_sets_up_what_the_terminal_confirmed() {
     )
     .expect("expected result");
     let output = String::from_utf8_lossy(&io.output()).into_owned();
-    let enter = "\x1b[?1049h\x1b[?25l\x1b[?2004h\x1b[?1004h\x1b[>1u\x1b[?2027h\x1b[?2048h";
-    assert_eq!(output, format!("{ASKED}{enter}{LEAVE}inside"), "{output:?}");
+    let enter = "\x1b[?25l\x1b[?2004h\x1b[?1004h\x1b[>1u\x1b[?2027h\x1b[?2048h";
+    assert_eq!(
+        output,
+        format!("{SCREEN}{ASKED}{enter}{LEAVE}inside"),
+        "{output:?}"
+    );
 }
 
 // Without a terminal entering the session fails where it starts, as the `Try` it is, and switches nothing.
@@ -134,7 +145,10 @@ fn a_program_runs_against_scripted_keystrokes_and_answers_its_model() {
         .build();
     run_text(LISTING_PROGRAM, system).expect("expected result");
     let output = String::from_utf8_lossy(&io.output()).into_owned();
-    assert!(output.starts_with(ASKED), "{output:?}");
+    assert!(
+        output.starts_with(&format!("{SCREEN}{ASKED}")),
+        "{output:?}"
+    );
     assert!(output.ends_with("\x1b[?1049ltwo"), "{output:?}");
     // The first frame is the whole screen: a clear, the border's corner, the title. The second is a diff: no clear, and the two rows whose highlight moved.
     assert_eq!(output.matches("\x1b[2J").count(), 1, "{output:?}");
@@ -767,9 +781,11 @@ fn a_release_gives_the_terminal_back_around_its_action() {
         .rfind("\x1b[?1049l")
         .expect("the terminal was given back first");
     let taken = output[outside..]
-        .find("\x1b[?1049h")
+        .find(&format!("{SCREEN}\x1b[?25l"))
         .expect("and taken again after");
     assert!(given < outside && taken > 0, "{output:?}");
+    // Once where the session opened and once where the terminal was taken again.
+    assert_eq!(output.matches(SCREEN).count(), 2, "{output:?}");
     assert!(output.ends_with("\x1b[?1049l5"), "{output:?}");
     assert_eq!(io.raw_modes(), vec![true, false, true, false]);
 }

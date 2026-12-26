@@ -34,7 +34,7 @@ pub fn listing_host() -> (MockHost, MockIo) {
 pub fn assert_listing(io: &MockIo) {
     let output = String::from_utf8(io.output()).expect("terminal output is UTF-8");
     assert!(output.starts_with(
-        "\x1b[?u\x1b[?2026$p\x1b[?2027$p\x1b[?2048$p\x1b[c\x1b[?1049h\x1b[?25l\x1b[?2004h\x1b[?1004h"
+        "\x1b[?1049h\x1b[?u\x1b[?2026$p\x1b[?2027$p\x1b[?2048$p\x1b[c\x1b[?25l\x1b[?2004h\x1b[?1004h"
     ), "the listing takes the terminal first");
     assert!(
         output.ends_with(
