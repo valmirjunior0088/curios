@@ -188,11 +188,16 @@ let sequence(b: Bytes, i: Nat) -> Option(Sequence) =>
 let parameter(p: Sequence, k: Nat) -> Option(Nat) =>
     Option/flatten(Option/bind(List/try_get(p.params, k), (subs) => List/first(subs)));
 
+--- What a decode read, and what it left: `rest`, the bytes the chunk ends inside, of a sequence or of what may be a paste's end marker, and `pasting`, whether the chunk ends inside a paste.
+pub let Decoded: Type =
+    {inputs: List(Input), replies: List(Reply), rest: Bytes, pasting: Bool};
+
 induct Step: Type
 | input(Input, Nat)
 | reply(Reply, Nat)
 | skip(Nat)
 | cut()
+| pasting(Nat)
 end
 
 let paste_end: Bytes =
@@ -233,34 +238,42 @@ let scalar(bytes: Bytes, i: Nat, more: Nat) -> Step =>
         end
     end;
 
--- Where the end marker begins, at or after `start`, with room for all six of its bytes: past the last place that has room, the chunk ends inside the paste.
-let paste_end_from(
-    bytes: Bytes,
-    start: Nat,
-    j: Nat,
-    @onward: Holds(start <= j),
-) -> Option({at: Nat, onward: Holds(start <= at), room: Holds(at + 6 <= Bytes/length(bytes))}) =>
-    match Bool/holds(j + 6 <= Bytes/length(bytes))
-    | none() => Option/none()
-    | some(room) =>
-        match Bytes/slice(bytes, j, 6, @room) == paste_end
-        | true => Option/some((at = j, onward = onward, room = room))
-        | false => paste_end_from(bytes, start, j + 1)
+--- Whether the bytes of `bytes` from `j` on are `mark`, or begin it where the chunk ends first.
+let begins(bytes: Bytes, j: Nat, mark: Bytes) -> Bool =>
+    match mark
+    | 0x[] => true
+    | 0x[first, ..more] =>
+        match Bytes/try_get(bytes, j)
+        | none() => true
+        | some(byte) => byte == first && begins(bytes, j + 1, more)
         end
     end;
 
---- A bracketed paste whose text begins at `start` of `bytes`: the text up to the end marker, or a cut where the chunk ends inside the paste.
-let paste(bytes: Bytes, start: Nat) -> Step =>
-    match paste_end_from(bytes, start, start, @Nat/le/refl(start))
-    | none() => Step/cut()
-    | some(marker) =>
-        let before = Bytes/slice(bytes, 0, marker.at);
-        let cut = Bytes/slice/length(bytes, 0, marker.at);
-        match Str/try_of_bytes(Bytes/drop(before, start))
-        | success(s) => Step/input(Input/paste(s), marker.at + 6)
-        | failure(_) => Step/skip(marker.at + 6)
+-- What a chunk holds of a paste open where it begins: its text up to the end marker and where the reading goes on past it, or its text and the bytes that may be the start of a marker the chunk cuts, which are not text yet.
+induct Pasted: Type
+| ended(text: Bytes, next: Nat)
+| open(text: Bytes, held: Bytes)
+end
+
+-- `pasted` where the search has come to: `after` is what follows `i`, and no end marker begins in its first `j` bytes.
+let pasted_from(after: Bytes, i: Nat, j: Nat, @within: Holds(j <= Bytes/length(after))) -> Pasted =>
+    match Bool/holds(j < Bytes/length(after))
+    | none() => Pasted/open(after, 0x[])
+    | some(_) =>
+        match begins(after, j, paste_end)
+        | false => pasted_from(after, i, j + 1)
+        | true =>
+            let text = Bytes/slice(after, 0, j);
+            match j + 6 <= Bytes/length(after)
+            | true => Pasted/ended(text, i + j + 6)
+            | false => Pasted/open(text, Bytes/drop(after, j))
+            end
         end
     end;
+
+--- What `bytes` hold from `i` on of a paste open there.
+let pasted(bytes: Bytes, i: Nat, @inside: Holds(i <= Bytes/length(bytes))) -> Pasted =>
+    pasted_from(Bytes/drop(bytes, i), i, 0);
 
 --- A sequence with the private marker `?`: the replies to what a session asks.
 let replied(p: Sequence) -> Step =>
@@ -280,8 +293,8 @@ let replied(p: Sequence) -> Step =>
     | _ => Step/skip(p.next)
     end;
 
---- A sequence of `bytes` with no private marker and no intermediate: a key, a paste's opener, a resize or a change of focus. An omitted modifier is 1, no modifiers; the key a `~` or a `u` names has no default, both being private finals.
-let sent(bytes: Bytes, p: Sequence) -> Step =>
+--- A sequence with no private marker and no intermediate: a key, a paste's opener, a resize or a change of focus. An omitted modifier is 1, no modifiers; the key a `~` or a `u` names has no default, both being private finals.
+let sent(p: Sequence) -> Step =>
     let m = Option/unwrap_or(parameter(p, 1), 1);
     match p.final
     | '~' =>
@@ -289,7 +302,7 @@ let sent(bytes: Bytes, p: Sequence) -> Step =>
         | none() => Step/skip(p.next)
         | some(n) =>
             match
-            | n == 200 => paste(bytes, p.next)
+            | n == 200 => Step/pasting(p.next)
             | let some(code) = tilde(n) => pressed(modified(code, m), p.next)
             | _ => Step/skip(p.next)
             end
@@ -326,7 +339,7 @@ let csi(bytes: Bytes, j: Nat) -> Step =>
     | some(p) =>
         match p.private
         | '?' => replied(p)
-        | 0, p.intermediate == 0 => sent(bytes, p)
+        | 0, p.intermediate == 0 => sent(p)
         | _ => Step/skip(p.next)
         end
     end;
@@ -361,44 +374,79 @@ let escape(bytes: Bytes, i: Nat) -> Step =>
         end
     end;
 
--- `decode` from `i`: the inputs and the replies read before it, each last first.
-let decode_from(
+--- `bytes` as the inputs and the replies they encode, up to the first sequence the chunk ends inside; that tail is `rest`, for the next chunk to complete. The text of a paste is told as far as it came, and nothing of it is `rest` but what may be its end marker's start.
+pub let decode(bytes: Bytes) -> Decoded =>
+    resume(bytes, false);
+
+-- `resume` from `i`: whether a paste stands open there, and the inputs and the replies read before it, each last first.
+let resume_from(
     bytes: Bytes,
     i: Nat,
+    pasting: Bool,
     inputs: List(Input),
     replies: List(Reply),
-) -> {inputs: List(Input), replies: List(Reply), rest: Bytes} =>
-    let read(rest: Bytes) -> {inputs: List(Input), replies: List(Reply), rest: Bytes} =>
-        (inputs = List/reverse(inputs), replies = List/reverse(replies), rest = rest);
+) -> Decoded =>
+    let read(rest: Bytes, pasting: Bool, inputs: List(Input)) -> Decoded =>
+        (
+            inputs = List/reverse(inputs),
+            replies = List/reverse(replies),
+            rest = rest,
+            pasting = pasting);
     match Bool/holds(i < Bytes/length(bytes))
-    | none() => read(0x[])
+    | none() => read(0x[], pasting, inputs)
     | some(inside) =>
-        let head = Bytes/get(bytes, i, @inside);
-        let n = Byte/to_nat(head);
-        let step =
-            match
-            | n == '\u{1B}' => escape(bytes, i)
-            | n < ' ' || n == '\u{7F}' => pressed(control(n), i + 1)
-            | _ =>
-                match Str/utf8/classify(head)
-                | ascii() => scalar(bytes, i, 0)
-                | lead(more, _, _, _) => scalar(bytes, i, more)
-                | bad() => Step/skip(i + 1)
-                end
-            end;
-        match step
-        | cut() => read(Bytes/drop(bytes, i))
-        | input(one, next) => decode_from(bytes, next, [one, ..inputs], replies)
-        | reply(one, next) => decode_from(bytes, next, inputs, [one, ..replies])
-        | skip(next) => decode_from(bytes, next, inputs, replies)
+        match pasting
+        | true =>
+            let told(text: Bytes) -> List(Input) =>
+                match text
+                | 0x[] => inputs
+                | _ => [Input/paste(Input/Paste/piece(text)), ..inputs]
+                end;
+            match pasted(bytes, i)
+            | ended(text, next) =>
+                resume_from(
+                    bytes,
+                    next,
+                    false,
+                    [Input/paste(Input/Paste/ended()), ..told(text)],
+                    replies)
+            | open(text, held) => read(held, true, told(text))
+            end
+        | false =>
+            let head = Bytes/get(bytes, i, @inside);
+            let n = Byte/to_nat(head);
+            let step =
+                match
+                | n == '\u{1B}' => escape(bytes, i)
+                | n < ' ' || n == '\u{7F}' => pressed(control(n), i + 1)
+                | _ =>
+                    match Str/utf8/classify(head)
+                    | ascii() => scalar(bytes, i, 0)
+                    | lead(more, _, _, _) => scalar(bytes, i, more)
+                    | bad() => Step/skip(i + 1)
+                    end
+                end;
+            match step
+            | cut() => read(Bytes/drop(bytes, i), false, inputs)
+            | pasting(next) =>
+                resume_from(
+                    bytes,
+                    next,
+                    true,
+                    [Input/paste(Input/Paste/begun()), ..inputs],
+                    replies)
+            | input(one, next) => resume_from(bytes, next, false, [one, ..inputs], replies)
+            | reply(one, next) => resume_from(bytes, next, false, inputs, [one, ..replies])
+            | skip(next) => resume_from(bytes, next, false, inputs, replies)
+            end
         end
     end;
 
---- `bytes` as the inputs and the replies they encode, up to the first sequence the chunk ends inside; that tail is `rest`, for the next chunk to complete.
-pub let decode(bytes: Bytes) -> {inputs: List(Input), replies: List(Reply), rest: Bytes} =>
-    decode_from(bytes, 0, [], []);
+--- `decode` of what an earlier one left with the next chunk after it, `from` the `pasting` it answered: whether they begin inside a paste.
+pub let resume(bytes: Bytes, from: Bool) -> Decoded =>
+    resume_from(bytes, 0, from, [], []);
 
---- `rest` once nothing more came: a leading Escape is the Escape key, and what follows it is read again on its own.
+--- `rest` once nothing more came: a leading Escape is the Escape key, and what follows it is read again on its own. For a rest left outside a paste, inside which no byte is a key.
 pub let flush(rest: Bytes) -> {inputs: List(Input), replies: List(Reply)} =>
     match rest
     | 0x[] => (inputs = [], replies = [])

@@ -1,8 +1,12 @@
 --- The bytes a terminal sends, read as the inputs and the replies they encode.
 mod decode
-pub use decode/{let decode, let flush}
+pub use decode/{let decode, let resume, let flush, let Decoded}
 
-use /std/{Bool, Str, Spell, Tty}
+--- A paste as a program is told it, piece by piece, and those pieces put together.
+pub mod Paste
+pub use Paste/{let Paste}
+
+use /std/{Bool, Spell, Tty}
 use /std/ops/{Eql}
 use /std/Tui/{Key}
 
@@ -10,8 +14,8 @@ use /std/Tui/{Key}
 pub induct Input: pub Type
 --- A key was pressed.
 | key(Key)
---- Text was pasted in one go.
-| paste(Str)
+--- Something of a paste, told as it arrives: that it began, its next bytes, or what it came to. Nothing waits for its end, which some terminals fail to send. Until the end is told, whatever the terminal sends is told as pieces, the keys pressed among them, and an Escape only with the byte after it: a program that passes over pastes then answers no key at all, a Ctrl-C included. One that means to stay reachable takes a piece for Ctrl-C where `Input/decode` reads it as that key and nothing else, which the same byte pasted is too, where it arrives alone. A program that wants the paste whole puts it together by `Paste/gathered`.
+| paste(Paste)
 --- The terminal is now this size.
 | resize(Tty/Size)
 --- The terminal gained the focus, or lost it.

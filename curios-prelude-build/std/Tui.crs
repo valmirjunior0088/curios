@@ -86,7 +86,7 @@ use /std/time/{Duration}
 pub struct Tui(M: Type, E: Type): pub Type {
     --- The first model, and the first thing asked of the loop.
     init: {M, Directive(E)},
-    --- The model after an event, and what it asks of the loop.
+    --- The model after an event, and what it asks of the loop. From a paste's beginning until its end is told, every key arrives as `Input/paste`, a Ctrl-C included.
     update: (model: M, event: Event(E)) -> {M, Directive(E)},
     --- The model as a pane, drawn at the terminal's size: a view of exactly that size, its cursor where it asks for one.
     view: (model: M) -> Pane,

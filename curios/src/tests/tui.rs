@@ -170,6 +170,13 @@ const READING_PROGRAM: &str = r#"
     use /std/Tui/{Session, Input}
     let told(event: Input) -> Str =>
         match event
+        | paste(told) =>
+            match told
+            | begun() => "begun"
+            | piece(bytes) => Str/of_bytes_lossy(bytes)
+            | ended() => "ended"
+            | cut() => "cut"
+            end
         | key(k) => match k.code | escape() => "escape" | up() => "up" | _ => "key" end
         | _ => "other"
         end;
@@ -189,6 +196,132 @@ const READING_PROGRAM: &str = r#"
         Io/pure(());
     program()
     "#;
+
+// A paste is told as it arrives and nothing waits for its end, its line break never an Enter: whether the terminal confirmed the keyboard protocol or not, after a key, and where its opener is cut and the wait for the rest of a key meets it. Where the end never comes, what is typed is told still, a Ctrl-C among it, only what may be the end's own beginning is held, and the paste is cut where the input ends.
+#[test]
+fn a_paste_is_told_as_it_arrives() {
+    const KEYBOARD: &[u8] = b"\x1b[?1u\x1b[?62c";
+    let cases: [(&[u8], Chunks, &str); 9] = [
+        (
+            SYNCHRONIZED,
+            &[b"\x1b[200~r", b"m", b"\r", b"\x1b[2", b"01~"],
+            "reads begun,r m \r ended closed",
+        ),
+        (
+            KEYBOARD,
+            &[b"\x1b[200~r", b"m", b"\r", b"\x1b[2", b"01~"],
+            "reads begun,r m \r ended closed",
+        ),
+        (
+            SYNCHRONIZED,
+            &[b"a\x1b", b"[200~r", b"m\x1b[201~q"],
+            "reads key,begun,r m,ended,key closed",
+        ),
+        (
+            SYNCHRONIZED,
+            &[b"\x1b", b"[200~r", b"\x1b[201~"],
+            "reads begun,r ended closed",
+        ),
+        (
+            SYNCHRONIZED,
+            &[b"\x1b[200~r", b"\x03"],
+            "reads begun,r \x03 cut closed",
+        ),
+        (
+            SYNCHRONIZED,
+            &[b"\x1b[200~r\x1b[2"],
+            "reads begun,r cut closed",
+        ),
+        (
+            SYNCHRONIZED,
+            &[b"\x1bO\x1b[200~rm\r\x1b[201~"],
+            "reads key,begun,rm\r,ended closed",
+        ),
+        (
+            SYNCHRONIZED,
+            &[b"\x1bo\x1b[200~rm\r\x1b[201~"],
+            "reads key,begun,rm\r,ended closed",
+        ),
+        (
+            SYNCHRONIZED,
+            &[b"\x1b[20", b"0~rm\r\x1b[201~"],
+            "reads begun,rm\r,ended closed",
+        ),
+    ];
+    for (opening, pieces, expected) in cases {
+        let chunks = [opening]
+            .into_iter()
+            .chain(pieces.iter().copied())
+            .collect();
+        let (host, io) = MockHost::builder()
+            .tty_size(4, 2)
+            .stdin_chunks(chunks)
+            .build();
+        run_text(READING_PROGRAM, host).expect("the input ends");
+        let output = String::from_utf8_lossy(&io.output()).into_owned();
+        assert!(output.contains(expected), "{expected}: {output:?}");
+    }
+}
+
+// What was read and is no input yet is dropped where the terminal is handed over: a paste left open is told as cut, and one cut past its opening marker's second byte, which no wait ends, is not told at all. The key after the session has the terminal back is that key. The control holds nothing.
+#[test]
+fn a_release_drops_what_no_read_has_decoded() {
+    const RELEASING_PROGRAM: &str = r#"
+        use /std/{Str, List, Io, print}
+        use /std/Io/{Try}
+        use /std/ops/{Monad}
+        use /std/Tui/{Session, Input}
+        let told(event: Input) -> Str =>
+            match event
+            | paste(begun()) => "begun"
+            | paste(piece(_)) => "piece"
+            | paste(ended()) => "ended"
+            | paste(cut()) => "cut"
+            | key(_) => "key"
+            | _ => "other"
+            end;
+        let reads(s: Session) -> Try(Io/Error, {}) =>
+            let read = Session/read(s)!;
+            match read
+            | none() => Monad/lift(print("{closed}"))
+            | some(events) =>
+                let _ = print(Str/flatten(["{", Str/join(List/map(events, told), ","), "}"]))!;
+                let () = Session/release(s, Io/pure(()))!;
+                reads(s)
+            end;
+        let program() -> Io({}) =>
+            let _ = Try/run(Try/scope((scope) =>
+                let s = Session/open(scope)!;
+                reads(s)))!;
+            Io/pure(());
+        program()
+    "#;
+    const KEYBOARD: &[u8] = b"\x1b[?1u\x1b[?62c";
+    for (opening, first, expected) in [
+        (
+            SYNCHRONIZED,
+            &b"a\x1b[200~r"[..],
+            "key,begun,piece|cut|key|closed",
+        ),
+        (KEYBOARD, b"a\x1b[20", "key|key|closed"),
+        (SYNCHRONIZED, b"a", "key|key|closed"),
+    ] {
+        let (host, io) = MockHost::builder()
+            .tty_size(4, 2)
+            .stdin_chunks(vec![opening, first, b"q"])
+            .build();
+        run_text(RELEASING_PROGRAM, host).expect("the input ends");
+        let output = String::from_utf8_lossy(&io.output()).into_owned();
+        // What the session writes to the terminal stands between two reads' answers.
+        let told = output
+            .split(['{', '}'])
+            .skip(1)
+            .step_by(2)
+            .collect::<Vec<_>>()
+            .join("|");
+        assert_eq!(told, expected, "{first:?}: {output:?}");
+    }
+}
 
 // The start of a key is given its wait by whichever read finds it held, so an Escape is told with nothing typed after it: one that arrives while a key begun before it is waited out, and one pressed while the session opens. A key cut in pieces is one key and no empty read, whether the terminal confirmed the keyboard protocol or not, and an input already decoded is answered after one wait, not held until the key after it is whole. What stands after the pause is typed once a deadline has passed.
 #[test]
@@ -255,6 +388,13 @@ const DROPPING_PROGRAM: &str = r#"
     use /std/Tui/{Session, Input}
     let told(event: Input) -> Str =>
         match event
+        | paste(told) =>
+            match told
+            | begun() => "begun"
+            | piece(bytes) => Str/of_bytes_lossy(bytes)
+            | ended() => "ended"
+            | cut() => "cut"
+            end
         | key(k) => match k.code | escape() => "escape" | up() => "up" | _ => "key" end
         | _ => "other"
         end;
@@ -280,10 +420,11 @@ const DROPPING_PROGRAM: &str = r#"
     program()
     "#;
 
-// A read dropped where it waits has lost nothing, and the wait for the rest of a key is the key's and not the read's. In order: an input decoded before the drop is the next read's, and the arrow cut behind it is one arrow; an Escape is told thirty milliseconds after it was found, though no read waits that long; an arrow whose rest arrived while the program was at work is read whole, with nothing left of its wait; a character cut between its bytes is never taken for a key; and a sequence cut past its second byte waits for its rest however long that takes. Each group of chunks stands behind a pause, and an empty group makes the pause two deadlines long.
+// A read dropped where it waits has lost nothing, and the wait for the rest of a key is the key's and not the read's. In order: an input decoded before the drop is the next read's, and the arrow cut behind it is one arrow; an Escape is told thirty milliseconds after it was found, though no read waits that long; an arrow whose rest arrived while the program was at work is read whole, with nothing left of its wait; a paste, begun in the session or while it opened, stays open through any number of drops; a character cut between its bytes is never taken for a key; and a sequence cut past its second byte, a paste's opening mark among them, waits for its rest however long that takes. Each group of chunks stands behind a pause, and an empty group makes the pause two deadlines long.
 #[test]
 fn a_dropped_read_loses_nothing_and_starts_no_wait_again() {
-    let cases: [(&[Chunks], &str, &str); 5] = [
+    const PASTING: &[u8] = b"\x1b[?2026;2$y\x1b[?62c\x1b[200~r";
+    let cases: [(&[Chunks], &str, &str); 8] = [
         (
             &[&[SYNCHRONIZED, b"a\x1b"], &[b"[A"]],
             "0",
@@ -300,6 +441,16 @@ fn a_dropped_read_loses_nothing_and_starts_no_wait_again() {
             "reads dropped up closed",
         ),
         (
+            &[&[SYNCHRONIZED, b"\x1b[200~r"], &[], &[b"m\r", b"\x1b[201~"]],
+            "0",
+            "reads begun,r dropped dropped m\r ended closed",
+        ),
+        (
+            &[&[PASTING], &[], &[b"m\r", b"\x1b[201~"]],
+            "0",
+            "reads begun,r dropped dropped m\r ended closed",
+        ),
+        (
             &[&[SYNCHRONIZED, b"\xc3"], &[], &[b"\xa9"]],
             "0",
             "reads dropped dropped key closed",
@@ -308,6 +459,11 @@ fn a_dropped_read_loses_nothing_and_starts_no_wait_again() {
             &[&[SYNCHRONIZED, b"\x1b[1"], &[], &[b";5A"]],
             "0",
             "reads dropped dropped up closed",
+        ),
+        (
+            &[&[SYNCHRONIZED, b"\x1b[20"], &[], &[b"0~rm\r\x1b[201~"]],
+            "0",
+            "reads dropped dropped begun,rm\r,ended closed",
         ),
     ];
     for (groups, work, expected) in cases {

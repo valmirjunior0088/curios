@@ -23,7 +23,7 @@ let joined(left: Str, right: Str) -> Field =>
         text = Str/concat(left, right),
         cursor = Str/At/of_left(left, right, Str/At/finish(left)) };
 
---- `s` put in at the cursor, the cursor after it: what a typed character and a paste are.
+--- `s` put in at the cursor, the cursor after it: what a typed character is, and a paste's text.
 pub let insert(i: Field, s: Str) -> Field =>
     joined(Str/concat(Str/before(i.text, i.cursor), s), Str/after(i.text, i.cursor));
 

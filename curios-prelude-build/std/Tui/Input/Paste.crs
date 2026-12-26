@@ -1,0 +1,38 @@
+use /std/{Bytes, Option, Spell}
+use /std/ops/{Eql}
+
+--- A paste as it arrives: it began, then its bytes a piece at a time, then that it ended or was cut.
+pub induct Paste: pub Type
+--- A paste began: what is told as its pieces was pasted and not typed, a line break in it no Enter.
+| begun()
+--- The next bytes of it, as the terminal sent them. They are divided where the reads fell, so a character may stand in two pieces, and they are text only where they are UTF-8. Never none.
+| piece(Bytes)
+--- The terminal said that the paste ended, so its pieces are the whole of it.
+| ended()
+--- The terminal was given back, or its input ended, before the paste did: no more of it is told as a paste, and its pieces may not be the whole of it. What is left of it may still arrive, as keys.
+| cut()
+end
+
+pub use Paste/*
+
+satisfy Eql(Paste) {
+    ..
+}
+
+satisfy Eql/Lawful(Paste) {
+    ..
+}
+
+satisfy Spell(Paste) {
+    ..
+}
+
+--- `told` taken into what a program holds of the paste in progress, for one that wants its pastes whole: what it then holds, `none` outside a paste, and the paste's bytes where `told` ended it. A paste that is cut is dropped, as is a piece of one whose beginning was not taken in.
+pub let gathered(held: Option(Bytes), told: Paste) -> {held: Option(Bytes), whole: Option(Bytes)} =>
+    match told
+    | begun() => (held = Option/some(0x[]), whole = Option/none())
+    | piece(bytes) =>
+        (held = Option/map(held, (before) => 0x[..before, ..bytes]), whole = Option/none())
+    | ended() => (held = Option/none(), whole = held)
+    | cut() => (held = Option/none(), whole = Option/none())
+    end;

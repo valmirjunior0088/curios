@@ -100,8 +100,8 @@ pub let new(@S: Type, stream: S) -> Io(Reader(S)) =>
 pub let held(@S: Type, r: Reader(S)) -> Io(Bytes) =>
     Box/change(r.ahead, (now: Held) => (now, now.bytes));
 
--- Everything `r` holds, taken as one piece.
-let drained(@S: Type, r: Reader(S)) -> Io(Bytes) =>
+--- Everything `r` holds, taken as one piece.
+pub let drained(@S: Type, r: Reader(S)) -> Io(Bytes) =>
     Box/change(r.ahead, (now: Held) =>
         (Held { ..now, cuts = now.cuts + 1, bytes = 0x[] }, now.bytes));
 
