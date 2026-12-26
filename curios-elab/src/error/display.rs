@@ -8,8 +8,8 @@ mod tests;
 use {
     super::{
         BinderSite, Callee, CycleNeed, CycleReason, DeadArm, Declined, ErasedSite, Error, Followed,
-        GoalReport, LiftEdges, Need, Parted, PatternShape, RecordKeyword, Reported, ShapeDiagnosis,
-        TypeGiven, Underivable, Unfit, Unread, Watched, Whose, WrittenLiteral,
+        GoalReport, LiftEdges, Need, Offer, Parted, PatternShape, RecordKeyword, Reported,
+        ShapeDiagnosis, TypeGiven, Underivable, Unfit, Unread, Watched, Whose, WrittenLiteral,
     },
     crate::{Answer, Conclusion, Origin, Refusal, ordinal, premise_label},
     curios_analysis::{
@@ -2918,16 +2918,29 @@ impl Displayed<'_> {
                                 Code(&target)
                             )),
                         }
-                        if let Some(runner) = &diagnosis.runner {
-                            f.stating(format_args!(
-                                "{} hands the action's {} back to this region",
-                                Code(runner.run.spelled(spelling)),
-                                Code(runner.result.spelled(spelling))
-                            ));
-                            f.stating(format_args!(
-                                "a region whose own type is a {} sequences it",
-                                Code(runner.family.spelled(spelling))
-                            ));
+                        match diagnosis.offer.as_deref() {
+                            None => {}
+                            Some(Offer::Fallible { family, runner }) => {
+                                if let Some(runner) = runner {
+                                    f.stating(format_args!(
+                                        "{} hands the action's {} back to this region",
+                                        Code(runner.run.spelled(spelling)),
+                                        Code(runner.result.spelled(spelling))
+                                    ));
+                                }
+                                f.stating(format_args!(
+                                    "a region whose own type is a {} sequences it",
+                                    Code(family.spelled(spelling))
+                                ));
+                            }
+                            Some(Offer::Within { action, region }) => {
+                                f.stating(format_args!(
+                                    "they are apart in one argument: {} in the action, {} in this region",
+                                    Code(action.spelled(spelling)),
+                                    Code(region.spelled(spelling))
+                                ));
+                                f.stating("no embedding makes the one the other, so the action is converted first");
+                            }
                         }
                         if !diagnosis.source_is_monad {
                             f.stating(format_args!("{} is not a monad", Code(&source)));

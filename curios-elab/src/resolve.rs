@@ -19,17 +19,17 @@ pub use stated::{Applied, FunctionAsked, Stated, function_stated, last_arguments
 use {
     super::{
         BoundAt, Callee, Context, EmbeddingDiagnosis, Error, HeldFrames, Joining, LiftEdges, Need,
-        Occurrence, OpenKey, Outcome, ParkedWork, Reporting, Runner, ShapeDiagnosis, Witness,
-        attempt_discharge, convert_outcome, declared, normalize, normalize_whole, pending,
-        reduce_with, resolved_for_display, zonk_solved_term_metas,
+        Occurrence, Offer, OpenKey, Outcome, ParkedWork, Reporting, Runner, ShapeDiagnosis,
+        Witness, attempt_discharge, convert_outcome, declared, differ, normalize, normalize_whole,
+        pending, reduce_with, resolved_for_display, zonk_solved_term_metas,
     },
     crate::{SlotPositions, is_prop, member_applied, stuck_on_metavar},
     curios_common::{Mount, Plicity, Qualifier, Symbol, SyntaxName, recurse},
     curios_core::{
         Advance, ArgumentSite, Bound, Build, CalleeId, ConceptDecl, Enter, Entry, Extent, Field,
-        Free, Global, HeadKey, Instance, Intrinsic, Mention, Metavar, MetavarId, Proj, StructType,
-        Subterm, Term, Traverse, UniverseContext, Universes, Visit, WitnessKey, WitnessOrigin,
-        WitnessRole, project_literal,
+        Free, Global, HeadKey, InductType, Instance, Intrinsic, Mention, Metavar, MetavarId, Proj,
+        StructType, Subterm, Term, Traverse, UniverseContext, Universes, Visit, WitnessKey,
+        WitnessOrigin, WitnessRole, project_literal,
     },
     curios_surface::{Lowered, Node, Transient},
     std::{
@@ -434,12 +434,16 @@ fn diagnose_embedding(
         _ => None,
     });
 
-    // An action that may fail has no edge into a monad that cannot hold a failure, so no witness is to be declared: the report names what is written instead. Where an edge is declared the region holds one, and the report names the edge.
-    let fallible = fallible(context);
-    let runner = (source_key.as_ref() == Some(&fallible)
-        && target_key.as_ref() != Some(&fallible)
-        && !matches!(edges.as_deref(), Some(LiftEdges::One { .. })))
-    .then(|| runner_names(context));
+    let offer = match edges.as_deref() {
+        // Where an edge is declared between the two the report names the edge.
+        Some(LiftEdges::One { .. }) => None,
+        Some(LiftEdges::Chain(_)) | None => offered(
+            context,
+            &concept_name,
+            [&source_whnf, &target_whnf],
+            [source_key.as_ref(), target_key.as_ref()],
+        ),
+    };
 
     Some(EmbeddingDiagnosis::new(
         source,
@@ -447,9 +451,80 @@ fn diagnose_embedding(
         source_is_monad,
         written_goal,
         edges,
-        runner,
+        offer,
         sequenced,
     ))
+}
+
+/// What the report on a missing edge of `lift` between two `monads`, under these `keys`, offers in its place ([`Offer`]). An action that may fail has no edge into a monad that cannot hold a failure, and one of its region's own family none into it, so in neither is a witness to be declared.
+///
+/// What runs an action that may fail is an `Io`, so it is offered where the region is one or a declared edge carries one there: any other region refuses it as it refused the action. A region that is a variable has no key, so no edge into it is known.
+fn offered(
+    context: &mut Reporting,
+    lift: &Global,
+    monads: [&Term; 2],
+    keys: [Option<&HeadKey>; 2],
+) -> Option<Box<Offer>> {
+    let [Some(from), to] = keys else {
+        return None;
+    };
+    if to == Some(from) {
+        return parted_within(context, lift, from, monads).map(Box::new);
+    }
+    if *from != fallible(context) {
+        return None;
+    }
+    let runs = to.is_some_and(|to| {
+        *to == HeadKey::Io
+            || context.witness_declared(lift, &WitnessKey::from([HeadKey::Io, to.clone()]))
+    });
+
+    Some(Box::new(Offer::Fallible {
+        family: global(context.syntax().report.try_type),
+        runner: runs.then(|| runner_names(context)),
+    }))
+}
+
+/// The one argument in which two `monads` of the family `key` are apart, each a function of its value: `Nat` and `Str` in `(A) => Try(Nat, A)` and `(A) => Try(Str, A)`. `None` where a witness embeds the family in itself, where conversion tells the two apart in more than one argument or in none, and where that argument names the value.
+fn parted_within(
+    context: &mut Reporting,
+    lift: &Global,
+    key: &HeadKey,
+    monads: [&Term; 2],
+) -> Option<Offer> {
+    if context.witness_declared(lift, &WitnessKey::from([key.clone(), key.clone()])) {
+        return None;
+    }
+
+    let value = context.fresh(None);
+    let [action, region] = monads.map(|monad| {
+        let applied = Term::apply(monad.clone(), [Term::free_var(&value)]);
+        match &*reduce_with(context, &applied).ok()? {
+            Subterm::InductType(InductType {
+                params, indices, ..
+            }) => Some(params.iter().chain(indices).cloned().collect::<Vec<_>>()),
+            Subterm::StructType(StructType { params, .. }) => Some(params.clone()),
+            _ => None,
+        }
+    });
+
+    let mut apart = Vec::new();
+    for pair in action?.into_iter().zip(region?) {
+        if differ(context, &Term::type_ground(), &pair.0, &pair.1).ok()? {
+            apart.push(pair);
+        }
+    }
+    let [(action, region)] = apart.as_slice() else {
+        return None;
+    };
+    if action.mentions_free(&value) || region.mentions_free(&value) {
+        return None;
+    }
+
+    Some(Offer::Within {
+        action: resolved_for_display(context, action).into(),
+        region: resolved_for_display(context, region).into(),
+    })
 }
 
 /// The key of the wrapper an action that may fail is.
@@ -460,14 +535,10 @@ fn fallible(context: &Context) -> HeadKey {
 }
 
 /// The names a report offers for an action that may fail ([`Runner`]).
-fn runner_names(context: &Context) -> Box<Runner> {
+fn runner_names(context: &Context) -> Runner {
     let names = context.syntax().report;
 
-    Box::new(Runner::new(
-        global(names.try_type),
-        global(names.try_run),
-        global(names.result_type),
-    ))
+    Runner::new(global(names.try_run), global(names.result_type))
 }
 
 /// Whether `Monad/lift` written out could carry an action of `own` to where one of `wanted` is expected, two monads as functions of their value ([`monad_of`]): where an edge stands between the two, or a program declaring in `module` may declare it ([`may_declare`]). A monad that is a variable has no key, and an edge of it is a premise its function may take.
@@ -489,7 +560,7 @@ pub fn runner(context: &Context, own: &Term, wanted: &Term) -> Option<Box<Runner
     let runs =
         HeadKey::of_whnf(own)? == fallible(context) && HeadKey::of_whnf(wanted)? == HeadKey::Io;
 
-    runs.then(|| runner_names(context))
+    runs.then(|| Box::new(runner_names(context)))
 }
 
 /// `monad`, a function of its value ([`monad_of`]), as `written` spells it, a type of it that applies a name: `(A) => Parse(Str, A)` for `Parse(Str, Byte)`, whose reduct names what `Parse` is defined as. Which argument of the name is the value is `monad`'s to say: the one the name applied to a value there is `monad` at that value. `None` where `written` applies no name, a nominal type being spelled by its reduct already, and where no one argument is the value.

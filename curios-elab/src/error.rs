@@ -586,8 +586,8 @@ pub struct EmbeddingDiagnosis {
     goal: Option<Box<Reported>>,
     /// The declared edges from source to target, where a way of them leads there.
     edges: Option<Box<LiftEdges>>,
-    /// Present where the source is the fallible wrapper the registry names and the target is no instance of it: a failure has no edge into a monad that cannot hold one, so the report names the two ways the action is written instead.
-    runner: Option<Box<Runner>>,
+    /// What the report offers where no edge between the two is to be declared.
+    offer: Option<Box<Offer>>,
     /// Whether a `!` runs the action, the one site that records what it embeds; `false` for an embedding written out, `Monad/lift(action)`.
     sequenced: bool,
 }
@@ -599,7 +599,7 @@ impl EmbeddingDiagnosis {
         source_is_monad: bool,
         goal: Option<Box<Term>>,
         edges: Option<Box<LiftEdges>>,
-        runner: Option<Box<Runner>>,
+        offer: Option<Box<Offer>>,
         sequenced: bool,
     ) -> Self {
         Self {
@@ -608,9 +608,43 @@ impl EmbeddingDiagnosis {
             source_is_monad,
             goal: goal.map(|goal| Box::new((*goal).into())),
             edges,
-            runner,
+            offer,
             sequenced,
         }
+    }
+}
+
+/// What an embedding's report offers its reader where no edge between the two monads is to be declared.
+#[derive(Debug)]
+pub enum Offer {
+    /// The action may fail and its region holds no failure: a region of the wrapper's own `family` sequences it, and `runner` hands its outcome back where the region takes the `Io` that does.
+    Fallible {
+        family: Term,
+        runner: Option<Runner>,
+    },
+    /// The two are one family, apart in one argument, `Try(Nat, A)` and `Try(Str, A)` in their failure: that argument as the action holds it and as its region does. An edge joins two families, and this one has none into itself.
+    Within { action: Reported, region: Reported },
+}
+
+impl Offer {
+    /// The terms it shows. A family's and a runner's are globals the report spells as symbols.
+    fn terms(&self) -> impl Iterator<Item = &Reported> {
+        match self {
+            Self::Fallible { .. } => None,
+            Self::Within { action, region } => Some([action, region]),
+        }
+        .into_iter()
+        .flatten()
+    }
+
+    /// [`Offer::terms`], to be written over.
+    fn terms_mut(&mut self) -> impl Iterator<Item = &mut Reported> {
+        match self {
+            Self::Fallible { .. } => None,
+            Self::Within { action, region } => Some([action, region]),
+        }
+        .into_iter()
+        .flatten()
     }
 }
 
@@ -647,21 +681,16 @@ impl LiftEdges {
     }
 }
 
-/// The names a report offers where an action that may fail meets a region, or stands where an action is expected, with no edge for it, each a global the reader's own imports spell: the wrapper's family, the function that runs one where it stands, and the family of what that hands back.
+/// The names a report offers where an action that may fail meets a region, or stands where an action is expected, with no edge for it, each a global the reader's own imports spell: the function that runs one where it stands, and the family of what that hands back.
 #[derive(Debug)]
 pub struct Runner {
-    family: Term,
     run: Term,
     result: Term,
 }
 
 impl Runner {
-    pub fn new(family: Term, run: Term, result: Term) -> Self {
-        Self {
-            family,
-            run,
-            result,
-        }
+    pub fn new(run: Term, result: Term) -> Self {
+        Self { run, result }
     }
 }
 
@@ -1231,7 +1260,7 @@ macro_rules! parts {
                         source_is_monad: _,
                         goal,
                         edges,
-                        runner: _,
+                        offer,
                         sequenced: _,
                     })) => {
                         $visit(Part::Term(source));
@@ -1241,6 +1270,11 @@ macro_rules! parts {
                         }
                         if let Some(edges) = edges {
                             for term in edges.$terms() {
+                                $visit(Part::Term(term));
+                            }
+                        }
+                        if let Some(offer) = offer {
+                            for term in offer.$terms() {
                                 $visit(Part::Term(term));
                             }
                         }
