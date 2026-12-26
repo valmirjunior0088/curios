@@ -17,7 +17,7 @@ use {
 
 /// A handle the guest shuttles across the host boundary: one of the three standard streams, or a reference to a resource its host opened — a file, socket, TLS config, lookup, child or serial port. It names no wasm value, so the table of rows and every host stay free of the engine: an adapter lifts one from the guest's reference and lowers it to one.
 ///
-/// Null is no handle: it is the padding a reply that carries none fills a handle's slot with ([`WireValue::Handle`](super::WireValue::Handle)), and never a `Handle`.
+/// Null is no handle: it is the padding a reply that carries none fills a handle's slot with ([`HandleSlot`](super::HandleSlot)), and never a `Handle`.
 #[derive(Clone)]
 pub enum Handle {
     Stdin,

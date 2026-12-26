@@ -8,16 +8,16 @@ pub use codes::{Code, CodeSet, ErrnoCodes, StatusCodes, StdioCodes, code_sets};
 
 mod host;
 pub use host::{
-    ADVANCE, Answer, Answered, AnyCarrier, ArchivedForeignFunction, ArchivedForeignStore,
-    ArchivedNamespace, ArchivedWireLeaf, ArchivedWireReference, ArchivedWireResults,
-    ArchivedWireReturn, ArchivedWireScalar, ArchivedWireSignature, ArchivedWireType, BytesCarrier,
-    Carried, Carrier, ChildExit, ChildHandles, ClockReading, ClosedCode, CommandLine, DEADLOCK,
-    ENTRY, ElemsCarrier, Encoded, ExitAsked, F64Carrier, Failure, FileKind, FileStat,
-    ForeignFunction, ForeignStore, Handle, Held, HostFront, HostOp, HostOps, I32Carrier,
-    I64Carrier, LANE_IN, Later, LongsCarrier, Mode, NEVER, Namespace, PANIC, PayloadSlots, Refusal,
-    ReplyShape, ResultShape, RowReply, RunAs, SerialFlow, SerialOp, SerialParity, Settled,
-    StdioMode, TEST_REPORT, Termination, TtySize, Waited, WireBool, WireByte, WireBytes, WireFlt,
-    WireHandle, WireInt, WireLeaf, WireList, WireNat, WireOperand, WireOption, WirePayload,
-    WireReference, WireReply, WireResults, WireReturn, WireScalar, WireShape, WireSignature,
-    WireType, WireValue, Wired, WordsCarrier, host_answers, test_report,
+    ADVANCE, AfterStatus, Answer, Answered, AnyCarrier, ArchivedForeignFunction,
+    ArchivedForeignStore, ArchivedNamespace, ArchivedWireLeaf, ArchivedWireReference,
+    ArchivedWireResults, ArchivedWireReturn, ArchivedWireScalar, ArchivedWireSignature,
+    ArchivedWireType, BytesCarrier, Carried, Carrier, ChildExit, ChildHandles, ClockReading,
+    ClosedCode, CommandLine, DEADLOCK, ENTRY, ElemsCarrier, Encoded, ExitAsked, F64Carrier,
+    Failure, FileKind, FileStat, ForeignFunction, ForeignStore, Handle, HandleSlot, Held,
+    HostFront, HostOp, HostOps, I32Carrier, I64Carrier, LANE_IN, Later, LongsCarrier, Mode, NEVER,
+    Namespace, PANIC, PayloadSlots, Refusal, ReplyShape, ResultShape, RowReply, RunAs, SerialFlow,
+    SerialOp, SerialParity, Settled, StdioMode, TEST_REPORT, Termination, TtySize, Waited,
+    WireBool, WireByte, WireBytes, WireFlt, WireHandle, WireInt, WireLeaf, WireList, WireNat,
+    WireOperand, WireOption, WirePayload, WireReference, WireReply, WireResults, WireReturn,
+    WireScalar, WireShape, WireSignature, WireType, Wired, WordsCarrier, host_answers, test_report,
 };

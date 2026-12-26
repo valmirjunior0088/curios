@@ -1,12 +1,13 @@
 use {
     super::{
-        BundledPlugin, DEFECT, Lift, Lower, Plugin, Raised, Replied, Reply, Stop, Unlinked,
-        bool_of, filled, raised, raised_defect,
+        BundledPlugin, DEFECT, Lift, Lower, Plugin, Raised, Reply, Stop, Unlinked, bool_of, filled,
+        raised, raised_defect, replied,
     },
     curios_abi::{
         Answer, Answered, Carrier, ENTRY, Failure, ForeignFunction, ForeignStore, Handle, HostOp,
         HostOps, LANE_IN, Mode, Namespace, PANIC, Refusal, RowReply, RunAs, SerialFlow, SerialOp,
-        SerialParity, Settled, StdioMode, TEST_REPORT, WireReturn, WireType, for_each_host_op,
+        SerialParity, Settled, StdioMode, TEST_REPORT, WireReply, WireReturn, WireType,
+        for_each_host_op,
     },
     curios_tracing::profile,
     std::{
@@ -580,14 +581,14 @@ impl Answers {
     fn row<Li, Ro, F>(&mut self, op: HostOp, f: F)
     where
         Li: Lift,
-        Ro: RowReply<Reply: Send + 'static>,
+        Ro: RowReply<Reply: WireReply<Values: Lower> + Send + 'static>,
         F: Fn(Li) -> Ro + Send + Sync + 'static,
     {
         self.record(
             op.declared(),
             Stated {
                 params: Li::shape(),
-                returned: Replied::<Ro::Reply>::returned(),
+                returned: <Ro::Reply as WireReply>::Values::returned(),
             },
             // A call's three parts, each a span: its operands read out of the guest, the host's answer, and the reply written back, so what the crossing itself costs is the call's span less these.
             Entered::of(
@@ -595,16 +596,14 @@ impl Answers {
                     let operands = profile!(HOST_LIFT => Li::lift(caller, params))?;
                     match profile!(HOST_ANSWER => f(operands).answered()) {
                         Answered::Now(reply) => profile!(
-                            HOST_LOWER => Replied { op, reply }.reply(caller, results)
+                            HOST_LOWER => replied(op, reply, caller, results)
                         )
                         .map(|()| None),
                         Answered::Later(later) => Ok(Some(filed(later))),
                     }
                 },
                 move |caller, reply: Ro::Reply, results| {
-                    profile!(
-                        HOST_LOWER => Replied { op, reply }.reply(caller, results)
-                    )
+                    profile!(HOST_LOWER => replied(op, reply, caller, results))
                 },
             ),
         );
@@ -903,7 +902,7 @@ fn link(
     Ok(())
 }
 
-/// Answer every row of the table under the name the standard library declares it by ([`HostOp::declared`]). Each import lifts its operands as the row types them, calls the method, and lowers the reply through [`Replied`], at once or once it has come. Generated from the rows it binds, so no row goes unanswered, none is answered twice, and no answer's types can differ from the row's.
+/// Answer every row of the table under the name the standard library declares it by ([`HostOp::declared`]). Each import lifts its operands as the row types them, calls the method, and lowers the reply by [`replied`], at once or once it has come. Generated from the rows it binds, so no row goes unanswered, none is answered twice, and no answer's types can differ from the row's.
 macro_rules! declare_host_rows {
     ($(
         $(#[doc = $doc:literal])*

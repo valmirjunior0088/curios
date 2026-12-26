@@ -3,173 +3,97 @@
 use {
     super::*,
     crate::*,
-    std::{convert::Infallible, num::NonZeroU32, sync::Arc},
+    std::{num::NonZeroU32, sync::Arc},
 };
 
-/// What `reply` crosses as: its values in the order it hands them on, and how it was encoded.
-fn crossed(reply: impl WireReply) -> (Vec<WireValue>, Encoded) {
-    let mut values = Vec::new();
-    let Ok(encoded) = reply.encode(&mut |value| {
-        values.push(value);
-
-        Ok::<_, Infallible>(())
-    });
-
-    (values, encoded)
+/// The reply of `payload`'s values behind `status`.
+fn behind<V>(status: u64, payload: V) -> Encoded<AfterStatus<V>> {
+    Encoded::Reply(AfterStatus { status, payload })
 }
 
 #[test]
 fn a_failure_pads_the_payload_it_does_not_carry() {
     assert_eq!(
-        crossed(Err::<Handle, _>(Failure::WouldBlock)),
-        (
-            vec![
-                WireValue::Nat(StatusCodes::WOULD_BLOCK),
-                WireValue::Handle(None)
-            ],
-            Encoded::Reply
-        )
+        Err::<Handle, _>(Failure::WouldBlock).encode(),
+        behind(StatusCodes::WOULD_BLOCK, HandleSlot(None))
     );
     assert_eq!(
-        crossed(Err::<TtySize, _>(Failure::Other(25))),
-        (
-            vec![
-                WireValue::Nat(StatusCodes::OTHER_BASE + 25),
-                WireValue::Nat(0),
-                WireValue::Nat(0)
-            ],
-            Encoded::Reply
-        )
+        Err::<TtySize, _>(Failure::Other(25)).encode(),
+        behind(StatusCodes::OTHER_BASE + 25, (0, 0))
     );
 }
 
 #[test]
 fn a_stream_answers_its_bytes_or_its_end() {
     assert_eq!(
-        crossed(Ok::<_, Failure>(Some(Box::<[u8]>::from(*b"ab")))),
-        (
-            vec![
-                WireValue::Nat(StatusCodes::OK),
-                WireValue::Bytes(Box::from(*b"ab"))
-            ],
-            Encoded::Reply
-        )
+        Ok::<_, Failure>(Some(Box::<[u8]>::from(*b"ab"))).encode(),
+        behind(StatusCodes::OK, Box::from(*b"ab"))
     );
     assert_eq!(
-        crossed(Ok::<Option<Box<[u8]>>, Failure>(None)),
-        (
-            vec![
-                WireValue::Nat(StatusCodes::EOF),
-                WireValue::Bytes(Box::default())
-            ],
-            Encoded::Reply
-        )
+        Ok::<Option<Box<[u8]>>, Failure>(None).encode(),
+        behind(StatusCodes::EOF, Box::default())
     );
 }
 
 #[test]
 fn an_absence_crosses_as_not_found() {
     assert_eq!(
-        crossed(None::<Box<[u8]>>),
-        (
-            vec![
-                WireValue::Nat(StatusCodes::NOT_FOUND),
-                WireValue::Bytes(Box::default())
-            ],
-            Encoded::Reply
-        )
+        None::<Box<[u8]>>.encode(),
+        behind(StatusCodes::NOT_FOUND, Box::default())
     );
 }
 
 /// A list of naturals is one value, as long as the list is: an empty one crosses as the list it is.
 #[test]
 fn a_list_of_naturals_crosses_as_one_value() {
-    assert_eq!(
-        crossed(vec![0u64, 4]),
-        (vec![WireValue::NatList(vec![0, 4])], Encoded::Reply)
-    );
-    assert_eq!(
-        crossed(Vec::<u64>::new()),
-        (vec![WireValue::NatList(vec![])], Encoded::Reply)
-    );
+    assert_eq!(vec![0u64, 4].encode(), Encoded::Reply(vec![0, 4]));
+    assert_eq!(Vec::<u64>::new().encode(), Encoded::Reply(vec![]));
 }
 
 /// The pair `(code, signal)` has one field that applies, and the other crosses as zero: the code as the byte it is, and a failure's padding a byte too.
 #[test]
 fn a_child_exit_fills_the_field_that_applies() {
     assert_eq!(
-        crossed(Ok::<_, Failure>(ChildExit::Code(3))),
-        (
-            vec![
-                WireValue::Nat(StatusCodes::OK),
-                WireValue::Byte(3),
-                WireValue::Nat(0)
-            ],
-            Encoded::Reply
-        )
+        Ok::<_, Failure>(ChildExit::Code(3)).encode(),
+        behind(StatusCodes::OK, (3, 0))
     );
     assert_eq!(
-        crossed(Ok::<_, Failure>(ChildExit::Signal(
-            NonZeroU32::new(9).unwrap()
-        ))),
-        (
-            vec![
-                WireValue::Nat(StatusCodes::OK),
-                WireValue::Byte(0),
-                WireValue::Nat(9)
-            ],
-            Encoded::Reply
-        )
+        Ok::<_, Failure>(ChildExit::Signal(NonZeroU32::new(9).unwrap())).encode(),
+        behind(StatusCodes::OK, (0, 9))
     );
     assert_eq!(
-        crossed(Err::<ChildExit, _>(Failure::WouldBlock)),
-        (
-            vec![
-                WireValue::Nat(StatusCodes::WOULD_BLOCK),
-                WireValue::Byte(0),
-                WireValue::Nat(0)
-            ],
-            Encoded::Reply
-        )
+        Err::<ChildExit, _>(Failure::WouldBlock).encode(),
+        behind(StatusCodes::WOULD_BLOCK, (0, 0))
     );
 }
 
 /// A stream the call did not pipe crosses as null, which is also what every slot of a failed spawn crosses as.
 #[test]
 fn a_spawn_answers_null_for_a_stream_it_did_not_pipe() {
-    let none = || WireValue::Handle(None);
+    let none = || HandleSlot(None);
     let (child, stdout) = (Handle::Held(Arc::new(7)), Handle::Held(Arc::new(8)));
 
     assert_eq!(
-        crossed(Ok::<_, Failure>(ChildHandles {
+        Ok::<_, Failure>(ChildHandles {
             child: child.clone(),
             stdin: None,
             stdout: Some(stdout.clone()),
             stderr: None,
-        })),
-        (
-            vec![
-                WireValue::Nat(StatusCodes::OK),
-                WireValue::Handle(Some(child)),
+        })
+        .encode(),
+        behind(
+            StatusCodes::OK,
+            (
+                HandleSlot(Some(child)),
                 none(),
-                WireValue::Handle(Some(stdout)),
+                HandleSlot(Some(stdout)),
                 none()
-            ],
-            Encoded::Reply
+            )
         )
     );
     assert_eq!(
-        crossed(Err::<ChildHandles, _>(Failure::NotFound)),
-        (
-            vec![
-                WireValue::Nat(StatusCodes::NOT_FOUND),
-                none(),
-                none(),
-                none(),
-                none()
-            ],
-            Encoded::Reply
-        )
+        Err::<ChildHandles, _>(Failure::NotFound).encode(),
+        behind(StatusCodes::NOT_FOUND, (none(), none(), none(), none()))
     );
 }
 
@@ -179,17 +103,12 @@ fn a_command_line_crosses_its_name_beside_its_arguments() {
     let arguments = vec![Box::from(*b"--port"), Box::default()];
 
     assert_eq!(
-        crossed(Ok::<_, Refusal>(CommandLine {
+        Ok::<_, Refusal>(CommandLine {
             program: Box::from(*b"serve"),
             arguments: arguments.clone(),
-        })),
-        (
-            vec![
-                WireValue::Bytes(Box::from(*b"serve")),
-                WireValue::BytesList(arguments)
-            ],
-            Encoded::Reply
-        )
+        })
+        .encode(),
+        Encoded::Reply((Box::from(*b"serve"), arguments))
     );
 }
 
@@ -197,35 +116,16 @@ fn a_command_line_crosses_its_name_beside_its_arguments() {
 #[test]
 fn a_refusal_stands_in_place_of_any_value() {
     assert_eq!(
-        crossed(Ok::<_, Refusal>(Box::<[u8]>::from([7u8]))),
-        (vec![WireValue::Bytes(Box::from([7]))], Encoded::Reply)
+        Ok::<_, Refusal>(Box::<[u8]>::from([7u8])).encode(),
+        Encoded::Reply(Box::from([7]))
     );
     assert_eq!(
-        crossed(Err::<Box<[u8]>, _>(Refusal("no entropy".to_string()))),
-        (vec![], Encoded::Refused("no entropy".to_string()))
+        Err::<Box<[u8]>, _>(Refusal("no entropy".to_string())).encode(),
+        Encoded::Refused("no entropy".to_string())
     );
 }
 
 #[test]
-fn an_exit_asked_crosses_its_code_in_place_of_any_value() {
-    assert_eq!(crossed(ExitAsked(7)), (vec![], Encoded::Exit(7)));
-}
-
-/// A value that could not be written ends the reply there, with what the writer failed with and nothing handed on after it.
-#[test]
-fn a_reply_stops_at_the_first_value_its_writer_fails_on() {
-    for refused in 0..3 {
-        let mut written = 0;
-        let encoded = Ok::<_, Failure>(TtySize { cols: 80, rows: 24 }).encode(&mut |_| {
-            written += 1;
-
-            match written > refused {
-                true => Err(refused),
-                false => Ok(()),
-            }
-        });
-
-        assert_eq!(encoded, Err(refused));
-        assert_eq!(written, refused + 1);
-    }
+fn an_exit_asked_crosses_its_code_beside_no_value() {
+    assert_eq!(ExitAsked(7).encode(), Encoded::Exit(7, ()));
 }

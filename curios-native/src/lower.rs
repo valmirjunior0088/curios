@@ -1,16 +1,13 @@
 use {
     super::{CarrierOf, ExitTrap, Guest, Raw, Returned, Single, Within, raised},
     curios_abi::{
-        AnyCarrier, BytesCarrier, Carrier, ElemsCarrier, Encoded, Handle, Held, HostOp, I32Carrier,
-        I64Carrier, LongsCarrier, StdioCodes, Termination, WireOperand, WireReply, WireType,
-        WireValue, WordsCarrier,
+        AfterStatus, AnyCarrier, BytesCarrier, Carrier, ElemsCarrier, Encoded, Handle, HandleSlot,
+        Held, HostOp, I32Carrier, I64Carrier, LongsCarrier, StdioCodes, Termination, WireOperand,
+        WireReply, WireType, WordsCarrier,
     },
     std::{any::Any, slice, sync::Arc},
     wasmtime::{AnyRef, AsContextMut, Caller, ExternRef, GcHeapOutOfMemory, I31, Rooted, Val},
 };
-
-#[cfg(test)]
-mod tests;
 
 /// Encoding one host-import result list into wasmtime `Val`s — the outbound half of the FFI boundary (`Lift` is the inbound half), and what a binding's closure answers with ([`Reply`]). A host function returns plain Rust values and the trampoline lands them in wasm-typed result slots.
 ///
@@ -52,6 +49,45 @@ impl<T: Single> Lower for T {
         results[0] = <CarrierOf<T> as Raw>::write(caller, form)?;
 
         Ok(())
+    }
+}
+
+/// A handle's slot: the reference the handle is, or null where the reply carries none.
+impl Lower for HandleSlot {
+    fn shape() -> Vec<WireType> {
+        vec![Self::WIRE]
+    }
+
+    fn lower(
+        self,
+        caller: &mut Caller<'_, Guest>,
+        results: &mut [Val],
+    ) -> Result<(), wasmtime::Error> {
+        let reference = self
+            .0
+            .map(|handle| handle_ref(caller, handle))
+            .transpose()?;
+        results[0] = reference.into();
+
+        Ok(())
+    }
+}
+
+/// A status, then the payload's values in the slots after it.
+impl<V: Lower> Lower for AfterStatus<V> {
+    fn shape() -> Vec<WireType> {
+        [vec![u64::WIRE], V::shape()].concat()
+    }
+
+    fn lower(
+        self,
+        caller: &mut Caller<'_, Guest>,
+        results: &mut [Val],
+    ) -> Result<(), wasmtime::Error> {
+        let (status, payload) = results.split_at_mut(1);
+        self.status.lower(caller, status)?;
+
+        self.payload.lower(caller, payload)
     }
 }
 
@@ -175,7 +211,7 @@ lower_tuple!(A a 0, B b 1, C c 2, D d 3, E e 4);
 lower_tuple!(A a 0, B b 1, C c 2, D d 3, E e 4, F f 5);
 lower_tuple!(A a 0, B b 1, C c 2, D d 3, E e 4, F f 5, G g 6);
 
-/// What an answer's closure comes back with: values that cross, which is every [`Lower`]; a [`Termination`], for a row that does not return; or a reply of a host's row, which returns.
+/// What an answer's closure comes back with: values that cross, which is every [`Lower`], or a [`Termination`], for a row that does not return.
 pub trait Reply {
     /// What the answer comes back with, as its type states it: what a run holds to the row's declaration where the two are linked.
     fn returned() -> Returned;
@@ -213,79 +249,28 @@ impl Reply for Termination {
     }
 }
 
-/// Write one value of a reply into the slot it crosses in, as its wire type crosses.
-fn written(
-    value: WireValue,
-    caller: &mut Caller<'_, Guest>,
-    slot: &mut Val,
-) -> Result<(), wasmtime::Error> {
-    let slot = slice::from_mut(slot);
-
-    match value {
-        WireValue::Nat(value) => value.lower(caller, slot),
-        WireValue::Int(value) => value.lower(caller, slot),
-        WireValue::Byte(value) => value.lower(caller, slot),
-        WireValue::Bytes(bytes) => bytes.lower(caller, slot),
-        WireValue::Handle(Some(handle)) => handle.lower(caller, slot),
-        WireValue::Handle(None) => {
-            slot[0] = Val::AnyRef(None);
-
-            Ok(())
-        }
-        WireValue::NatList(list) => list.lower(caller, slot),
-        WireValue::BytesList(list) => list.lower(caller, slot),
-    }
-}
-
-/// A host's reply to one call of the row `op`, as its binding answers it.
+/// Write the host's `reply` to a call of the row `op` into the call's results.
 ///
-/// Lowering writes each value of the reply as its type encodes it, with no list between, which is what makes it a value of the row's wire types. The guest reads it unchecked, and nothing here holds it to more than its type: what a row promises beyond that is its host's to keep, and the hosts' own tests' to hold.
-pub struct Replied<R> {
-    pub op: HostOp,
-    pub reply: R,
-}
+/// A reply's values are of its row's types, which is what makes them values of the row's wire types. The guest reads them unchecked, and nothing here holds them to more than their types: what a row promises beyond that is its host's to keep, and the hosts' own tests' to hold.
+pub fn replied<R: WireReply<Values: Lower>>(
+    op: HostOp,
+    reply: R,
+    caller: &mut Caller<'_, Guest>,
+    results: &mut [Val],
+) -> Result<(), wasmtime::Error> {
+    match reply.encode() {
+        Encoded::Reply(values) => values.lower(caller, results),
+        // An exit asked returns into the guest: the run keeps the code, and ends with it where the program next waits.
+        Encoded::Exit(code, values) => {
+            caller.data_mut().ask_exit(code);
 
-impl<R: WireReply> Reply for Replied<R> {
-    fn returned() -> Returned {
-        Returned::Values(R::shape().types())
-    }
-
-    fn reply(
-        self,
-        caller: &mut Caller<'_, Guest>,
-        results: &mut [Val],
-    ) -> Result<(), wasmtime::Error> {
-        let refused = |sentence: String| {
-            raised(
-                "host failure",
-                format_args!("{}: {sentence}", self.op.declared()),
-            )
-        };
-
-        let mut slots = results.iter_mut();
-        let encoded = self.reply.encode(&mut |value| {
-            // The slots are the results the row's type states, and the reply is encoded by that type.
-            let Some(slot) = slots.next() else {
-                panic!(
-                    "{}: a reply has more values than its type states",
-                    self.op.declared()
-                );
-            };
-
-            written(value, caller, slot)
-        })?;
-
-        match encoded {
-            Encoded::Reply => Ok(()),
-            // An exit asked returns into the guest: the run keeps the code, and ends with it where the program next waits.
-            Encoded::Exit(code) => {
-                caller.data_mut().ask_exit(code);
-
-                Ok(())
-            }
-            // A host that could not answer a row with no failure lane refuses the call, naming why.
-            Encoded::Refused(sentence) => Err(refused(sentence)),
+            values.lower(caller, results)
         }
+        // A host that could not answer a row with no failure lane refuses the call, naming why.
+        Encoded::Refused(sentence) => Err(raised(
+            "host failure",
+            format_args!("{}: {sentence}", op.declared()),
+        )),
     }
 }
 

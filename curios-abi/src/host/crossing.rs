@@ -1,8 +1,8 @@
 //! How each Rust type a host's row is written in crosses the wire — the knowledge the table's rows read off their types rather than spell as columns.
 //!
-//! An operand type states the [`WireType`] it arrives as ([`WireOperand`]). A payload states the slots a success fills, how it fills them, and the padding a reply without it fills them with ([`WirePayload`]). A reply type, built around a payload, states what crosses back, short of the one label its row states, and encodes the whole reply ([`WireReply`]): a bare payload crosses as its own slots; `Result<T, Failure>` puts a status ahead of them, as do `Result<Option<T>, Failure>`, a stream whose `None` is its end, and `Option<T>`, a lookup whose `None` is absence; `Result<T, Refusal>` crosses as its payload, its host free to refuse the call instead; and [`ExitAsked`] crosses nothing, its call returning and the run keeping its code. The generic shapes are disjoint because no `Option` or `Result` is a payload, which coherence holds rather than a comment.
+//! An operand type states the [`WireType`] it arrives as ([`WireOperand`]). A payload states the slots a success fills, the values it fills them with, and the padding a reply without it fills them with ([`WirePayload`]). A reply type, built around a payload, states what crosses back, short of the one label its row states, and the values it crosses with ([`WireReply`]): a bare payload crosses as its own slots; `Result<T, Failure>` puts a status ahead of them, as do `Result<Option<T>, Failure>`, a stream whose `None` is its end, and `Option<T>`, a lookup whose `None` is absence; `Result<T, Refusal>` crosses as its payload, its host free to refuse the call instead; and [`ExitAsked`] crosses nothing, its call returning and the run keeping its code. The generic shapes are disjoint because no `Option` or `Result` is a payload, which coherence holds rather than a comment.
 //!
-//! A reply hands on each [`WireValue`] it crosses with as it encodes it, in slot order and with no list between, and says how it ended ([`Encoded`]). The runtime writes each into a wasm value as it takes it, and fails with an error of its own: this leaf names no wasm value, and the table's types agree with the bindings built from them by construction, since both are read off the same row.
+//! A reply crosses as values of its own types, one a slot, with no list between: a lone value, a tuple, or either behind a status ([`AfterStatus`]). The runtime writes them into wasm values, and reads off those same types the wire types it answers the row at, so a payload whose slots state others is refused where its row is linked: this leaf names no wasm value.
 //!
 //! **A reply may come later.** A row whose host answers it later is written with [`Later`] around its reply, which crosses as that reply does once it has come; [`RowReply`] reads either back as what crosses and when. No reply is a `Later`, which coherence holds as it holds the rest.
 
@@ -89,24 +89,26 @@ impl<T: WireOperand<Wire: Held>> WireOperand for Option<T> {
     type Wire = WireOption<T::Wire>;
 }
 
-/// One value a reply crosses with, in the vocabulary a row's results are written in.
+/// A handle's slot in a reply: the handle, or null where the reply carries none.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum WireValue {
-    Nat(u64),
-    Int(i64),
-    Byte(u8),
-    Bytes(Box<[u8]>),
-    /// A handle, or null where the reply carries none.
-    Handle(Option<Handle>),
-    NatList(Vec<u64>),
-    BytesList(Vec<Box<[u8]>>),
+pub struct HandleSlot(pub Option<Handle>);
+
+impl WireOperand for HandleSlot {
+    type Wire = WireHandle;
 }
 
-/// How a reply was encoded: every value of it handed on, or none, where it is an exit asked, whose code the run keeps, or the refusal of a call its host could not answer.
+/// The values of a reply that carries a status: the status, then the payload's.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AfterStatus<V> {
+    pub status: u64,
+    pub payload: V,
+}
+
+/// How a call comes back: with the values of its reply, with an exit asked beside them, whose code the run keeps, or refused by a host that could not answer it.
 #[derive(Debug, PartialEq, Eq)]
-pub enum Encoded {
-    Reply,
-    Exit(u8),
+pub enum Encoded<V> {
+    Reply(V),
+    Exit(u8, V),
     Refused(String),
 }
 
@@ -158,134 +160,126 @@ impl<L> PayloadSlots<L> {
             ),
         }
     }
-
-    /// The wire type of each slot, in order.
-    fn types(&self) -> Vec<WireType> {
-        match self {
-            PayloadSlots::None => Vec::new(),
-            PayloadSlots::Value(wire_type, _) => vec![*wire_type],
-            PayloadSlots::Fields(first, second, rest) => [first, second]
-                .into_iter()
-                .chain(rest)
-                .map(|(_, wire_type)| *wire_type)
-                .collect(),
-        }
-    }
 }
 
-/// What a successful call carries: the slots it fills, how it fills them, and what a reply without it fills them with.
+/// What a successful call carries: the slots it fills, the values it fills them with, and what a reply without it fills them with.
 pub trait WirePayload: Sized {
     /// What a row states for every slot to have a label where one is read: a name for a lone value, and nothing for a payload of no slot or of fields that name themselves.
     type Label;
 
     fn slots() -> PayloadSlots<Self::Label>;
 
-    /// Hand each slot's value to `write`, in order, stopping at the first it fails on.
-    fn encode<E>(self, write: &mut impl FnMut(WireValue) -> Result<(), E>) -> Result<(), E>;
+    /// What fills the slots, in order: nothing, one value, or a tuple of one a field.
+    type Values;
 
-    /// Fill the slots of a reply that carries no payload — a failure, an end of stream or an absence. The values are inert: the guest reads the status first and never projects them.
-    fn pad<E>(write: &mut impl FnMut(WireValue) -> Result<(), E>) -> Result<(), E>;
+    fn values(self) -> Self::Values;
+
+    /// What fills the slots of a reply that carries no payload — a failure, an end of stream or an absence. The values are inert: the guest reads the status first and never projects them.
+    fn padding() -> Self::Values;
 }
 
 impl WirePayload for () {
     type Label = ();
+    type Values = ();
 
     fn slots() -> PayloadSlots<()> {
         PayloadSlots::None
     }
 
-    fn encode<E>(self, _: &mut impl FnMut(WireValue) -> Result<(), E>) -> Result<(), E> {
-        Ok(())
-    }
+    fn values(self) {}
 
-    fn pad<E>(_: &mut impl FnMut(WireValue) -> Result<(), E>) -> Result<(), E> {
-        Ok(())
-    }
+    fn padding() {}
 }
 
 impl WirePayload for u64 {
     type Label = &'static str;
+    type Values = Self;
 
     fn slots() -> PayloadSlots<&'static str> {
         PayloadSlots::Value(Self::WIRE, identity)
     }
 
-    fn encode<E>(self, write: &mut impl FnMut(WireValue) -> Result<(), E>) -> Result<(), E> {
-        write(WireValue::Nat(self))
+    fn values(self) -> Self::Values {
+        self
     }
 
-    fn pad<E>(write: &mut impl FnMut(WireValue) -> Result<(), E>) -> Result<(), E> {
-        write(WireValue::Nat(0))
+    fn padding() -> Self::Values {
+        0
     }
 }
 
 impl WirePayload for Box<[u8]> {
     type Label = &'static str;
+    type Values = Self;
 
     fn slots() -> PayloadSlots<&'static str> {
         PayloadSlots::Value(Self::WIRE, identity)
     }
 
-    fn encode<E>(self, write: &mut impl FnMut(WireValue) -> Result<(), E>) -> Result<(), E> {
-        write(WireValue::Bytes(self))
+    fn values(self) -> Self::Values {
+        self
     }
 
-    fn pad<E>(write: &mut impl FnMut(WireValue) -> Result<(), E>) -> Result<(), E> {
-        write(WireValue::Bytes(Box::default()))
+    fn padding() -> Self::Values {
+        Box::default()
     }
 }
 
 /// A handle pads as null, which is no handle, so a successful one is never its padding.
 impl WirePayload for Handle {
     type Label = &'static str;
+    type Values = HandleSlot;
 
     fn slots() -> PayloadSlots<&'static str> {
         PayloadSlots::Value(Self::WIRE, identity)
     }
 
-    fn encode<E>(self, write: &mut impl FnMut(WireValue) -> Result<(), E>) -> Result<(), E> {
-        write(WireValue::Handle(Some(self)))
+    fn values(self) -> Self::Values {
+        HandleSlot(Some(self))
     }
 
-    fn pad<E>(write: &mut impl FnMut(WireValue) -> Result<(), E>) -> Result<(), E> {
-        write(WireValue::Handle(None))
+    fn padding() -> Self::Values {
+        HandleSlot(None)
     }
 }
 
 impl WirePayload for Vec<u64> {
     type Label = &'static str;
+    type Values = Self;
 
     fn slots() -> PayloadSlots<&'static str> {
         PayloadSlots::Value(Self::WIRE, identity)
     }
 
-    fn encode<E>(self, write: &mut impl FnMut(WireValue) -> Result<(), E>) -> Result<(), E> {
-        write(WireValue::NatList(self))
+    fn values(self) -> Self::Values {
+        self
     }
 
-    fn pad<E>(write: &mut impl FnMut(WireValue) -> Result<(), E>) -> Result<(), E> {
-        write(WireValue::NatList(Vec::new()))
+    fn padding() -> Self::Values {
+        Vec::new()
     }
 }
 
 impl WirePayload for Vec<Box<[u8]>> {
     type Label = &'static str;
+    type Values = Self;
 
     fn slots() -> PayloadSlots<&'static str> {
         PayloadSlots::Value(Self::WIRE, identity)
     }
 
-    fn encode<E>(self, write: &mut impl FnMut(WireValue) -> Result<(), E>) -> Result<(), E> {
-        write(WireValue::BytesList(self))
+    fn values(self) -> Self::Values {
+        self
     }
 
-    fn pad<E>(write: &mut impl FnMut(WireValue) -> Result<(), E>) -> Result<(), E> {
-        write(WireValue::BytesList(Vec::new()))
+    fn padding() -> Self::Values {
+        Vec::new()
     }
 }
 
 impl WirePayload for ClockReading {
     type Label = ();
+    type Values = (i64, u64);
 
     fn slots() -> PayloadSlots<()> {
         PayloadSlots::Fields(
@@ -295,42 +289,36 @@ impl WirePayload for ClockReading {
         )
     }
 
-    fn encode<E>(self, write: &mut impl FnMut(WireValue) -> Result<(), E>) -> Result<(), E> {
-        [WireValue::Int(self.secs), WireValue::Nat(self.nanos)]
-            .into_iter()
-            .try_for_each(write)
+    fn values(self) -> Self::Values {
+        (self.secs, self.nanos)
     }
 
-    fn pad<E>(write: &mut impl FnMut(WireValue) -> Result<(), E>) -> Result<(), E> {
-        [WireValue::Int(0), WireValue::Nat(0)]
-            .into_iter()
-            .try_for_each(write)
+    fn padding() -> Self::Values {
+        (0, 0)
     }
 }
 
 impl WirePayload for TtySize {
     type Label = ();
+    type Values = (u64, u64);
 
     fn slots() -> PayloadSlots<()> {
         PayloadSlots::Fields(("cols", WireType::Nat), ("rows", WireType::Nat), Vec::new())
     }
 
-    fn encode<E>(self, write: &mut impl FnMut(WireValue) -> Result<(), E>) -> Result<(), E> {
-        [WireValue::Nat(self.cols), WireValue::Nat(self.rows)]
-            .into_iter()
-            .try_for_each(write)
+    fn values(self) -> Self::Values {
+        (self.cols, self.rows)
     }
 
-    fn pad<E>(write: &mut impl FnMut(WireValue) -> Result<(), E>) -> Result<(), E> {
-        [WireValue::Nat(0), WireValue::Nat(0)]
-            .into_iter()
-            .try_for_each(write)
+    fn padding() -> Self::Values {
+        (0, 0)
     }
 }
 
 /// The kind crosses as its `FileKindCodes` code.
 impl WirePayload for FileStat {
     type Label = ();
+    type Values = (u64, u64, i64, u64);
 
     fn slots() -> PayloadSlots<()> {
         PayloadSlots::Fields(
@@ -343,32 +331,24 @@ impl WirePayload for FileStat {
         )
     }
 
-    fn encode<E>(self, write: &mut impl FnMut(WireValue) -> Result<(), E>) -> Result<(), E> {
-        [
-            WireValue::Nat(self.kind.code()),
-            WireValue::Nat(self.size),
-            WireValue::Int(self.mtime_secs),
-            WireValue::Nat(self.mtime_nanos),
-        ]
-        .into_iter()
-        .try_for_each(write)
+    fn values(self) -> Self::Values {
+        (
+            self.kind.code(),
+            self.size,
+            self.mtime_secs,
+            self.mtime_nanos,
+        )
     }
 
-    fn pad<E>(write: &mut impl FnMut(WireValue) -> Result<(), E>) -> Result<(), E> {
-        [
-            WireValue::Nat(0),
-            WireValue::Nat(0),
-            WireValue::Int(0),
-            WireValue::Nat(0),
-        ]
-        .into_iter()
-        .try_for_each(write)
+    fn padding() -> Self::Values {
+        (0, 0, 0, 0)
     }
 }
 
 /// An exit crosses as the pair `(code, signal)`, the field that does not apply zero: `signal` is nonzero exactly when a signal ended the child. The code crosses as the byte it is, the status every host hands a parent whole.
 impl WirePayload for ChildExit {
     type Label = ();
+    type Values = (u8, u64);
 
     fn slots() -> PayloadSlots<()> {
         PayloadSlots::Fields(
@@ -378,27 +358,22 @@ impl WirePayload for ChildExit {
         )
     }
 
-    fn encode<E>(self, write: &mut impl FnMut(WireValue) -> Result<(), E>) -> Result<(), E> {
-        let (code, signal) = match self {
+    fn values(self) -> Self::Values {
+        match self {
             ChildExit::Code(code) => (code, 0),
             ChildExit::Signal(signal) => (0, u64::from(signal.get())),
-        };
-
-        [WireValue::Byte(code), WireValue::Nat(signal)]
-            .into_iter()
-            .try_for_each(write)
+        }
     }
 
-    fn pad<E>(write: &mut impl FnMut(WireValue) -> Result<(), E>) -> Result<(), E> {
-        [WireValue::Byte(0), WireValue::Nat(0)]
-            .into_iter()
-            .try_for_each(write)
+    fn padding() -> Self::Values {
+        (0, 0)
     }
 }
 
 /// A stream the call did not pipe crosses as null, the padding a failure fills every slot with: which streams a success holds is the call's to say.
 impl WirePayload for ChildHandles {
     type Label = ();
+    type Values = (HandleSlot, HandleSlot, HandleSlot, HandleSlot);
 
     fn slots() -> PayloadSlots<()> {
         PayloadSlots::Fields(
@@ -408,25 +383,29 @@ impl WirePayload for ChildHandles {
         )
     }
 
-    fn encode<E>(self, write: &mut impl FnMut(WireValue) -> Result<(), E>) -> Result<(), E> {
-        write(WireValue::Handle(Some(self.child)))?;
-        [self.stdin, self.stdout, self.stderr]
-            .map(WireValue::Handle)
-            .into_iter()
-            .try_for_each(write)
+    fn values(self) -> Self::Values {
+        (
+            HandleSlot(Some(self.child)),
+            HandleSlot(self.stdin),
+            HandleSlot(self.stdout),
+            HandleSlot(self.stderr),
+        )
     }
 
-    fn pad<E>(write: &mut impl FnMut(WireValue) -> Result<(), E>) -> Result<(), E> {
-        [(); 4]
-            .map(|()| WireValue::Handle(None))
-            .into_iter()
-            .try_for_each(write)
+    fn padding() -> Self::Values {
+        (
+            HandleSlot(None),
+            HandleSlot(None),
+            HandleSlot(None),
+            HandleSlot(None),
+        )
     }
 }
 
 /// The name crosses beside the list of the arguments, a slot of its own.
 impl WirePayload for CommandLine {
     type Label = ();
+    type Values = (Box<[u8]>, Vec<Box<[u8]>>);
 
     fn slots() -> PayloadSlots<()> {
         PayloadSlots::Fields(
@@ -436,22 +415,12 @@ impl WirePayload for CommandLine {
         )
     }
 
-    fn encode<E>(self, write: &mut impl FnMut(WireValue) -> Result<(), E>) -> Result<(), E> {
-        [
-            WireValue::Bytes(self.program),
-            WireValue::BytesList(self.arguments),
-        ]
-        .into_iter()
-        .try_for_each(write)
+    fn values(self) -> Self::Values {
+        (self.program, self.arguments)
     }
 
-    fn pad<E>(write: &mut impl FnMut(WireValue) -> Result<(), E>) -> Result<(), E> {
-        [
-            WireValue::Bytes(Box::default()),
-            WireValue::BytesList(Vec::new()),
-        ]
-        .into_iter()
-        .try_for_each(write)
+    fn padding() -> Self::Values {
+        (Box::default(), Vec::new())
     }
 }
 
@@ -471,19 +440,9 @@ impl<L> ReplyShape<L> {
             ReplyShape::AfterStatus(slots) => WireReturn::Answers(slots.after_status(label)),
         }
     }
-
-    /// The wire types that cross back, in order, which no label changes.
-    pub fn types(&self) -> Vec<WireType> {
-        match self {
-            ReplyShape::Alone(results) => results.types(),
-            ReplyShape::AfterStatus(slots) => {
-                [WireType::Nat].into_iter().chain(slots.types()).collect()
-            }
-        }
-    }
 }
 
-/// A row's whole reply: what its call comes back with, and its encoding.
+/// A row's whole reply: what its call comes back with, and the values it crosses with.
 pub trait WireReply: Sized {
     /// What a row states beside the reply's type, in its `yields` clause: the name of a lone value that crosses beside a status, and nothing for every other reply. A row that states a label its reply has no slot for, or none where it has one, hands [`ReplyShape::returns`] the wrong type and does not compile.
     type Label;
@@ -491,51 +450,51 @@ pub trait WireReply: Sized {
     /// A payload's own slots, a status ahead of them where the reply carries one, or nothing ever for a reply that ends the instance.
     fn shape() -> ReplyShape<Self::Label>;
 
-    /// Hand each value of the reply to `write`, in slot order, and say how the reply was encoded, or what `write` failed with.
-    fn encode<E>(self, write: &mut impl FnMut(WireValue) -> Result<(), E>) -> Result<Encoded, E>;
+    /// What crosses back, a value a slot.
+    type Values;
+
+    fn encode(self) -> Encoded<Self::Values>;
 }
 
-/// A status, then either the payload or its padding.
-fn with_payload<T: WirePayload, E>(
+/// A status, then either the payload's values or its padding.
+fn with_payload<T: WirePayload>(
     status: u64,
     payload: Option<T>,
-    write: &mut impl FnMut(WireValue) -> Result<(), E>,
-) -> Result<Encoded, E> {
-    write(WireValue::Nat(status))?;
-
-    match payload {
-        Some(value) => value.encode(write)?,
-        None => T::pad(write)?,
-    }
-
-    Ok(Encoded::Reply)
+) -> Encoded<AfterStatus<T::Values>> {
+    Encoded::Reply(AfterStatus {
+        status,
+        payload: match payload {
+            Some(value) => value.values(),
+            None => T::padding(),
+        },
+    })
 }
 
 impl<T: WirePayload> WireReply for T {
     type Label = ();
+    type Values = T::Values;
 
     fn shape() -> ReplyShape<()> {
         ReplyShape::Alone(T::slots().alone())
     }
 
-    fn encode<E>(self, write: &mut impl FnMut(WireValue) -> Result<(), E>) -> Result<Encoded, E> {
-        WirePayload::encode(self, write)?;
-
-        Ok(Encoded::Reply)
+    fn encode(self) -> Encoded<Self::Values> {
+        Encoded::Reply(self.values())
     }
 }
 
 impl<T: WirePayload> WireReply for Result<T, Failure> {
     type Label = T::Label;
+    type Values = AfterStatus<T::Values>;
 
     fn shape() -> ReplyShape<T::Label> {
         ReplyShape::AfterStatus(T::slots())
     }
 
-    fn encode<E>(self, write: &mut impl FnMut(WireValue) -> Result<(), E>) -> Result<Encoded, E> {
+    fn encode(self) -> Encoded<Self::Values> {
         match self {
-            Ok(value) => with_payload(StatusCodes::OK, Some(value), write),
-            Err(failure) => with_payload::<T, E>(failure.code(), None, write),
+            Ok(value) => with_payload(StatusCodes::OK, Some(value)),
+            Err(failure) => with_payload::<T>(failure.code(), None),
         }
     }
 }
@@ -543,16 +502,17 @@ impl<T: WirePayload> WireReply for Result<T, Failure> {
 /// The end of the stream crosses as `EOF` beside the payload's padding.
 impl<T: WirePayload> WireReply for Result<Option<T>, Failure> {
     type Label = T::Label;
+    type Values = AfterStatus<T::Values>;
 
     fn shape() -> ReplyShape<T::Label> {
         ReplyShape::AfterStatus(T::slots())
     }
 
-    fn encode<E>(self, write: &mut impl FnMut(WireValue) -> Result<(), E>) -> Result<Encoded, E> {
+    fn encode(self) -> Encoded<Self::Values> {
         match self {
-            Ok(Some(value)) => with_payload(StatusCodes::OK, Some(value), write),
-            Ok(None) => with_payload::<T, E>(StatusCodes::EOF, None, write),
-            Err(failure) => with_payload::<T, E>(failure.code(), None, write),
+            Ok(Some(value)) => with_payload(StatusCodes::OK, Some(value)),
+            Ok(None) => with_payload::<T>(StatusCodes::EOF, None),
+            Err(failure) => with_payload::<T>(failure.code(), None),
         }
     }
 }
@@ -560,15 +520,16 @@ impl<T: WirePayload> WireReply for Result<Option<T>, Failure> {
 /// Absence crosses as `NOT_FOUND` beside the payload's padding.
 impl<T: WirePayload> WireReply for Option<T> {
     type Label = T::Label;
+    type Values = AfterStatus<T::Values>;
 
     fn shape() -> ReplyShape<T::Label> {
         ReplyShape::AfterStatus(T::slots())
     }
 
-    fn encode<E>(self, write: &mut impl FnMut(WireValue) -> Result<(), E>) -> Result<Encoded, E> {
+    fn encode(self) -> Encoded<Self::Values> {
         match self {
-            Some(value) => with_payload(StatusCodes::OK, Some(value), write),
-            None => with_payload::<T, E>(Failure::NotFound.code(), None, write),
+            Some(value) => with_payload(StatusCodes::OK, Some(value)),
+            None => with_payload::<T>(Failure::NotFound.code(), None),
         }
     }
 }
@@ -576,15 +537,16 @@ impl<T: WirePayload> WireReply for Option<T> {
 /// A value, or a refusal: a row with no failure lane whose host could not answer is refused rather than answered with something the host does not have. The refusal never crosses, so the row returns exactly as its payload does.
 impl<T: WirePayload> WireReply for Result<T, Refusal> {
     type Label = ();
+    type Values = T::Values;
 
     fn shape() -> ReplyShape<()> {
         ReplyShape::Alone(T::slots().alone())
     }
 
-    fn encode<E>(self, write: &mut impl FnMut(WireValue) -> Result<(), E>) -> Result<Encoded, E> {
+    fn encode(self) -> Encoded<Self::Values> {
         match self {
-            Ok(value) => WireReply::encode(value, write),
-            Err(Refusal(sentence)) => Ok(Encoded::Refused(sentence)),
+            Ok(value) => Encoded::Reply(value.values()),
+            Err(Refusal(sentence)) => Encoded::Refused(sentence),
         }
     }
 }
@@ -592,13 +554,14 @@ impl<T: WirePayload> WireReply for Result<T, Refusal> {
 /// An exit asked crosses nothing back: the call returns, and the run keeps the code.
 impl WireReply for ExitAsked {
     type Label = ();
+    type Values = ();
 
     fn shape() -> ReplyShape<()> {
         ReplyShape::Alone(<() as WirePayload>::slots().alone())
     }
 
-    fn encode<E>(self, _: &mut impl FnMut(WireValue) -> Result<(), E>) -> Result<Encoded, E> {
-        Ok(Encoded::Exit(self.0))
+    fn encode(self) -> Encoded<Self::Values> {
+        Encoded::Exit(self.0, ())
     }
 }
 
