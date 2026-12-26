@@ -695,10 +695,12 @@ fn spelled(context: &Context, name: &Global) -> Made {
 /// Type-check a nominal declaration — a family, a record or a concept, alone or in a group of one kind — by its entries alone, and return the item holding them as they came out.
 ///
 /// **Inside its item a member is the item's binder, and it is its declaration once the item is whole.** Each member is a local at the type its former's signature elaborates to ([`Context::within_group`]), as a recursion's member is, so a domain written after it, a payload or a field names it and applies it, and nothing reads its cases or its fields: no registry holds an entry for it, since its entry is what the item is elaborating ([`elaborate_entries`]). Once every entry is elaborated each local gives way to its former as its entry spells it ([`Made::former`]), an application of one over its whole parameter list being the node (`documentation/design/theory/a-type-former-applied-in-full-is-its-node.md`), and the entries are registered, whole. The item's levels then close over its entries as a group's close over its signatures ([`close_group_levels`]), and each former is declared as its finished entry makes it.
+///
+/// **It is asked for its goals once its entries are elaborated, and one that holds any goes no further**: they are handed back beside the entries as they stand. Each pass that closes the item, reads what its domains name, registers it, settles its levels or states its members by their declarations, is written for an item with no goal in it.
 fn elaborate_module_nominal(
     context: &mut Context,
     nominals: &Nominals<Lowered>,
-) -> Result<Item, Error> {
+) -> Result<(Item, Vec<MetavarId>), Error> {
     let names = nominals
         .entries()
         .iter()
@@ -718,10 +720,25 @@ fn elaborate_module_nominal(
         .collect::<Vec<_>>();
     let elaborated = context.with_frame(|context| {
         context.within_group(members.clone(), |context| {
-            elaborate_entries(context, nominals, &locals)
+            let (types, entries) = elaborate_entries(context, nominals, &locals)?;
+            let goals = match context.holds_goals() {
+                true => {
+                    let item = Definitions {
+                        items: vec![of_entries(&names, &entries)].into(),
+                    };
+                    goals_met(context, &item, None)
+                }
+                false => Vec::new(),
+            };
+
+            match goals.is_empty() {
+                true => materialized(context, types, entries)
+                    .map(|(types, entries)| (types, entries, goals)),
+                false => Ok((types, entries, goals)),
+            }
         })
     });
-    let (types, entries) = match elaborated {
+    let (types, entries, goals) = match elaborated {
         Ok(elaborated) => elaborated,
         Err(error) => {
             // The refusal is built here, to be read for the member it found no cases or fields of.
@@ -733,6 +750,10 @@ fn elaborate_module_nominal(
             });
         }
     };
+
+    if !goals.is_empty() {
+        return Ok((of_entries(&names, &entries), goals));
+    }
 
     // No former's domains name a member: read once the entries are elaborated, while each names its siblings by their locals, and before the item's levels close.
     if let Some((indexed, member)) = indexed_by_its_group(&entries, &locals) {
@@ -831,19 +852,22 @@ fn elaborate_module_nominal(
     // A later item may compare two instances of a declaration this item declares, so each one's variance is settled here, with the formers defined and the entries stamped.
     record_variances(context, &names)?;
 
-    Ok(Item::Nominal(Nominals::new(
-        names
-            .iter()
-            .map(|name| {
-                let entry =
-                    registered(context, name).expect("a nominal item's name declares an entry");
-                (*name, entry)
-            })
-            .collect(),
-    )))
+    let entries = names
+        .iter()
+        .map(|name| registered(context, name).expect("a nominal item's name declares an entry"))
+        .collect::<Vec<_>>();
+
+    Ok((of_entries(&names, &entries), goals))
 }
 
-/// A nominal item's members elaborated, each named by its local ([`Context::within_group`]): every former's signature, in the order they are written, the member in scope from its own on; every entry, its cases or its fields naming the members by those locals ([`elaborate_family`], [`elaborate_record`]); and whatever they parked, drained, so the item closes over finished terms. The signatures and the entries, with what is solved of them materialized.
+/// The nominal item declaring each of `names` by its entry, in step.
+fn of_entries(names: &[Global], entries: &[Nominal]) -> Item {
+    Item::Nominal(Nominals::new(
+        names.iter().copied().zip(entries.iter().cloned()).collect(),
+    ))
+}
+
+/// A nominal item's members elaborated, each named by its local ([`Context::within_group`]): every former's signature, in the order they are written, the member in scope from its own on; every entry, its cases or its fields naming the members by those locals ([`elaborate_family`], [`elaborate_record`]); and whatever they parked, drained, so what is solved of them is what will be. Nothing is closed: [`materialized`] does that, of an item that holds no goal.
 fn elaborate_entries(
     context: &mut Context,
     nominals: &Nominals<Lowered>,
@@ -875,10 +899,19 @@ fn elaborate_entries(
     }
     context.drain_parked()?;
 
-    // Materialized before the item closes, as a group's members are: what a solution spells is in the entry its local gives way in.
-    let types = signatures
+    let types = signatures.into_iter().map(|(type_, _)| type_).collect();
+    Ok((types, entries))
+}
+
+/// The signatures and the entries of a nominal item ([`elaborate_entries`]) with what is solved of them materialized, before the item closes, as a group's members are: what a solution spells is in the entry its local gives way in.
+fn materialized(
+    context: &mut Context,
+    types: Vec<Term>,
+    entries: Vec<Nominal>,
+) -> Result<(Vec<Term>, Vec<Nominal>), Error> {
+    let types = types
         .iter()
-        .map(|(type_, _)| zonk_solved_term_metas(context, type_))
+        .map(|type_| zonk_solved_term_metas(context, type_))
         .collect();
     let entries = entries
         .into_iter()
@@ -1534,15 +1567,15 @@ fn elaborate_module_item(context: &mut Context, item: &Item<Lowered>) -> Result<
     context.enter_item(owner.copied());
     let recorded = context.checked_mark();
 
-    let (elaborated, vectors) = match item {
+    let (elaborated, vectors, held) = match item {
         // A former files its vectors once its entry is published, read off what the entry makes of it.
         Item::Nominal(nominals) => {
-            elaborate_module_nominal(context, nominals).map(|item| (item, Vec::new()))
+            elaborate_module_nominal(context, nominals).map(|(item, held)| (item, Vec::new(), held))
         }
-        Item::Let(definition) => elaborate_module_let(context, definition),
-        Item::Rec(rec) => {
-            elaborate_module_rec(context, rec).map(|(rec, vectors)| (Item::Rec(rec), vectors))
-        }
+        Item::Let(definition) => elaborate_module_let(context, definition)
+            .map(|(item, vectors)| (item, vectors, Vec::new())),
+        Item::Rec(rec) => elaborate_module_rec(context, rec)
+            .map(|(rec, vectors)| (Item::Rec(rec), vectors, Vec::new())),
     }
     // Attribute *every* failure to the item that caused it, not only universe invariants. A whole-module diagnostic with no declaration name — an exhausted budget or an effect reduced at the type level — costs a full prelude rebuild to localize, which is the expensive way to learn one string.
     .map_err(|error| error.in_declaration(declared.iter().copied()))?;
@@ -1554,7 +1587,11 @@ fn elaborate_module_item(context: &mut Context, item: &Item<Lowered>) -> Result<
     context.finish_universe_transaction();
 
     if context.holds_goals() {
-        let goals = goals_met(context, &alone(context, &elaborated), None);
+        // A nominal item was asked before it closed; a definition is asked here.
+        let goals = match held.is_empty() {
+            true => goals_met(context, &alone(context, &elaborated), None),
+            false => held,
+        };
         if !goals.is_empty() {
             let written = goals_written(item);
             let sites = goals
@@ -1572,12 +1609,10 @@ fn elaborate_module_item(context: &mut Context, item: &Item<Lowered>) -> Result<
             // No obligation is read off a term that holds a goal: the unit is refused for the goal.
             context.truncate_checked(recorded);
             // A type former, a concept and a witness are read by more than their types — a registry entry, a table entry — so one that holds a goal is taken out, and what reads it is withheld.
-            let plain = item.declared_names().into_iter().all(|name| {
-                context.induct_decl(&name).is_none()
-                    && context.struct_decl(&name).is_none()
-                    && context.concept(&name).is_none()
-                    && !context.is_witness_declaration(&name)
-            });
+            let plain = !matches!(elaborated, Item::Nominal(_))
+                && !declared
+                    .iter()
+                    .any(|name| context.is_witness_declaration(name));
             let published = plain && context.publish_held(&elaborated).is_ok();
 
             return Ok(Elaborated::Held {

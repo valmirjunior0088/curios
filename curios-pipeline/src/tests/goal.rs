@@ -1,6 +1,11 @@
 //! What a goal reports — its solution, its pin, its scope and its batch. The candidates suggested to fill one are `suggestion`'s.
 
-use {super::test_support::*, crate::*, curios_common::fill, curios_module::RootSource};
+use {
+    super::test_support::*,
+    crate::*,
+    curios_common::{Report, fill},
+    curios_module::RootSource,
+};
 
 #[test]
 fn a_goal_batch_classifies_as_incomplete_and_a_hard_error_as_failure() {
@@ -572,4 +577,74 @@ fn a_mismatch_that_stops_at_a_definition_holding_a_goal_names_it() {
         assert!(told.contains("type mismatch"), "{told}");
         assert!(!told.contains("holds a goal"), "{told}");
     }
+}
+
+/// What the goals of a type are told, over `use /std/{Nat, Eq}`: a report each, with nothing else told of the program.
+fn told_of(items: &str) -> Vec<String> {
+    let program = entrypoint_of(&fill!(
+        "use /std/{Nat, Eq}\n${items}\n/std/print(\"x\")\n",
+        items
+    ));
+
+    match compile_with_prelude(&Judging::default(), &program, &RootSource::none(), |_| {}) {
+        Err(CompileError::Incomplete(reports)) => reports.iter().map(Report::render).collect(),
+        other => panic!("{items}: its goals alone are told, got {:?}", other.err()),
+    }
+}
+
+/// A type is asked for its goals before anything closes it, so each goal is told whatever a pass that closes one would make of it: one that speaks of the type it stands in, one in the indices of a later member, which names every binder in scope, and each goal of a record or a concept, not the first alone.
+#[test]
+fn a_type_is_asked_for_its_goals_before_it_closes() {
+    let offered = |report: &str, fit: &str| report.contains(&format!("? \u{2248} {fit}"));
+
+    let own = told_of("induct Twin: Type | leaf() | node(left: Twin, same: Eq()(left, ?)) end");
+    assert_eq!(own.len(), 1, "{own:?}");
+    assert!(own[0].contains("`Twin` expected"), "{own:?}");
+    assert!(offered(&own[0], "left"), "{own:?}");
+
+    for later in [
+        "induct A: Type | a(n: Nat, b: B(n)) end\ninduct B: (n: ?) -> Type | b(x: A): (0) end",
+        "induct A: Type | a(n: Nat, b: B(n, 0)) end\ninduct B: (n: Nat, m: ?) -> Type | b(x: A): (0, 0) end",
+    ] {
+        let told = told_of(later);
+        assert_eq!(told.len(), 1, "{later}: {told:?}");
+    }
+
+    for each in [
+        "induct Twice: Type | twice(n: Nat, p: Eq()(n, ?), q: Eq()(?, n)) end",
+        "struct Twice: Type { n: Nat, p: Eq()(n, ?), q: Eq()(?, n) }",
+        "concept Twice(A: Type): Type { n: Nat, p: Eq()(n, ?), q: Eq()(?, n) }",
+    ] {
+        let told = told_of(each);
+        assert_eq!(told.len(), 2, "{each}: {told:?}");
+        for report in &told {
+            assert!(report.contains("`Nat` expected"), "{each}: {report}");
+            assert!(offered(report, "n"), "{each}: {report}");
+        }
+    }
+}
+
+/// What closing a type would refuse of it is told once its goals are filled: a member indexed by its own recursion is refused where the item holds no goal, and its goal alone is told where it holds one.
+#[test]
+fn what_a_type_breaks_as_it_closes_is_told_once_its_goals_are_filled() {
+    let items = |proof: &str| {
+        fill!(
+            "induct A: Type | a() | two(x: A, p: Eq()(0, ${proof}), b: B(x)) end\ninduct B: (x: A) -> Type | b(y: A): (y) end",
+            proof
+        )
+    };
+
+    let told = told_of(&items("?"));
+    assert_eq!(told.len(), 1, "{told:?}");
+    assert!(told[0].contains("`Nat` expected"), "{told:?}");
+
+    let filled = compile(&fill!(
+        "use /std/{Nat, Eq}\n${items}\n/std/print(\"x\")\n",
+        items = items("0")
+    ))
+    .unwrap_err();
+    assert!(
+        filled.contains("`B` is indexed by `A`, which needs it in turn"),
+        "{filled}"
+    );
 }

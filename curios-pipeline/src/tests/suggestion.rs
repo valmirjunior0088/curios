@@ -364,7 +364,7 @@ fn a_goal_in_a_type_stands_where_the_type_is_written() {
             pub let Is(k: Nat, p: Eq()(7, k)) -> Type => Nat;
             pub induct Inner: Type | inner(k: Nat, h: Eq()(k, 7), there: Is(k, ?)) end
         }
-        induct Between: Type | between(k: Nat, h: /std/Eq/Eq()(k, 7), there: Is(k, ?)) end
+        struct Between: Type { k: Nat, h: /std/Eq/Eq()(k, 7), there: Is(k, ?) }
         use /std/{Eq}
         induct Below: Type | below(k: Nat, h: Eq()(k, 7), there: Is(k, ?)) end
         /std/Io/pure(())
@@ -378,7 +378,7 @@ fn a_goal_in_a_type_stands_where_the_type_is_written() {
             .unwrap_or_else(|| panic!("the goal of `{written}` reports: {error}"))
     };
 
-    for outside in ["induct Above", "induct Between"] {
+    for outside in ["induct Above", "struct Between"] {
         let report = report(outside);
         assert!(report.contains("`/std/Eq(@Nat)(7, k)` expected"), "{error}");
         assert!(!report.contains("Eq/sym("), "{error}");
