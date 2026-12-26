@@ -334,7 +334,7 @@ fn a_guards_fact_holds_under_a_match_on_a_variable_it_names() {
     assert_eq!(run(source), b"first");
 }
 
-// An arm's goal takes the case wherever the scrutinee occurs in it, an occurrence an operator spells through a witness of its own among them. `f`'s result matches on `a <= b` and so does `f`, so in each arm the result's match is on that arm's case, which the goal of the match inside the arm shows: a match on a literal.
+// An arm's goal takes the case wherever the scrutinee occurs in it, an occurrence an operator spells through a witness of its own among them. `f`'s result matches on `a <= b` and so does `f`, so in each arm that match is decided, and the goal of the match inside the arm is at what it answers there.
 #[test]
 fn an_arms_goal_takes_the_case_where_an_operator_spells_the_scrutinee() {
     let elaborated = core_elab(
@@ -351,11 +351,97 @@ fn an_arms_goal_takes_the_case_where_an_operator_spells_the_scrutinee() {
         "#,
     );
 
-    assert!(
-        unlaid(&elaborated).contains(&unlaid("#{goal = #NatType} match false"))
-            && unlaid(&elaborated).contains(&unlaid("#{goal = #NatType} match true")),
-        "{elaborated}"
-    );
+    for answered in ["0", "/g(a, b, @/sys/Bool/True/qed())"] {
+        assert!(
+            unlaid(&elaborated).contains(&unlaid(&fill!("(${answered}, 1))} match k", answered))),
+            "{answered}: {elaborated}"
+        );
+    }
+}
+
+// A match on an equation reads its goal for the side it moves, by spelling, and an arm around it decides the goal and leaves the side as the equation states it: `match true | true => twice(n) | … end` beside a goal at `twice(n)`. Neither reduct spells the goal's: the number's unfolds `twice`, and the pair's keeps its field as it stands. The third stands whole in both, no arm having decided any of it.
+#[test]
+fn an_equations_side_is_met_in_a_goal_an_arm_has_decided() {
+    for (type_, left, side) in [
+        (
+            "Nat",
+            "g(0)",
+            "match b | true => twice(n) | false => g(n) end",
+        ),
+        (
+            "{Nat, Nat}",
+            "(g(0), 0)",
+            "(match b | true => g(n) | false => g(n + 1) end, 0)",
+        ),
+        ("Nat", "g(0)", "twice(n)"),
+    ] {
+        let source = fill!(
+            r#"
+            use /std/{Bool, Eq, Nat, print}
+
+            let twice(n: Nat) -> Nat => n + n;
+
+            let carried(
+                b: Bool,
+                n: Nat,
+                g: (Nat) -> Nat,
+                P: (${type_}) -> Type,
+                h: Eq()(${left}, ${side}),
+                p: P(${left}),
+            ) -> P(${side}) =>
+                match b
+                | true => match h | refl() => p end
+                | false => match h | refl() => p end
+                end;
+
+            print("ok")
+            "#,
+            type_,
+            left,
+            side
+        );
+
+        assert_eq!(run(&source), b"ok", "{side}");
+    }
+}
+
+/// A goal is decided where it is read and not only as an arm enters: `at()` states `c` at `true` by its index, inside the arm that decided `b`, so the goal holds one of its two matches as its arm and the other on a value.
+#[test]
+fn an_equations_side_is_met_in_a_goal_an_index_decides_the_rest_of() {
+    let program = |proof: &str| {
+        fill!(
+            r#"
+            use /std/{Bool, Eq, Nat, Option, print}
+
+            induct At: (Option(Bool)) -> Type
+            | at(): (Option/some(true))
+            end
+
+            let carried(
+                Q: (Nat) -> Prop,
+                k: (Nat) -> Nat,
+                x: Nat,
+                y: Nat,
+                b: Bool,
+                c: Bool,
+                e: At(Option/some(c)),
+                h: Eq()(k(0), (match b | true => k(x) | false => 0 end) + (match c | true => k(y) | false => 0 end)),
+                q: Q(${proof}),
+            ) -> Q((match b | true => k(x) | false => 0 end) + (match c | true => k(y) | false => 0 end)) =>
+                match b
+                | true => match e | at() => match h | refl() => q end end
+                | false => match e | at() => match h | refl() => q end end
+                end;
+
+            print("ok")
+            "#,
+            proof
+        )
+    };
+
+    assert_eq!(run(&program("k(0)")), b"ok");
+    let refusal = error(&program("k(1)"));
+    assert!(refusal.contains("type mismatch"), "{refusal}");
 }
 
 /// A scrutinee as the fixtures below write one over a call: the call's answer's type, what is read of the answer, and what an answer holding `3` there is.

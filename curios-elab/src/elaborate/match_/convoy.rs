@@ -13,7 +13,7 @@
 //! **It is written only where nothing is lost by it.** Where the case already solves a variable the function would leave unsolved, where the goal does not name the side, and where the goal restated is no type, the match is the one it was.
 
 use {
-    super::{NominalSplit, open_payload},
+    super::{NominalSplit, decided, open_payload},
     crate::{
         Context, Error, KeyHead, abstract_occurrences, arm_spelling, check_is_sort, is_prop,
         one_once_joined, reduce_with, refine_head, solve_case_indices,
@@ -61,7 +61,8 @@ impl Convoy {
         else {
             unreachable!("an equation has two sides");
         };
-        let goal = arm_spelling(context, &split.goal);
+        // Decided where it is read: an index solved since an arm around entered puts its value into the goal, and with it a match on a value.
+        let goal = decided(&arm_spelling(context, &split.goal));
         let Some(mut moving) = Moving::of(context, right, written_right)? else {
             return Ok(None);
         };
@@ -200,7 +201,7 @@ struct Moving {
 }
 
 impl Moving {
-    /// `side`, written as `written`, as a goal is read for it: as written, as the certifier spells it, and as it reduces. None where it is a variable, which inversion solves.
+    /// `side`, written as `written`, as a goal is read for it: as written, as the certifier spells it, and as it reduces, each with every `match` on a value decided, as the goal is read ([`decided`]). None where it is a variable, which inversion solves.
     fn of(context: &mut Context, side: &Term, written: &Term) -> Result<Option<Self>, Error> {
         let reduced = reduce_with(context, side).probed()?;
         if iter::once(side)
@@ -211,7 +212,7 @@ impl Moving {
         }
         let mut spellings = Vec::new();
         for spelling in [side, written].into_iter().chain(&reduced) {
-            let spelling = arm_spelling(context, spelling);
+            let spelling = decided(&arm_spelling(context, spelling));
             if !spellings.contains(&spelling) {
                 spellings.push(spelling);
             }

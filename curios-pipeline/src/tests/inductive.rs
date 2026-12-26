@@ -2,7 +2,7 @@
 
 use {
     super::test_support::*,
-    curios_core::{Bound, Subterm, Term},
+    curios_core::{Bound, Enter, Match, Subterm, Term},
     curios_surface::Entrypoint,
 };
 
@@ -613,4 +613,84 @@ end
         item.each_term(|term| applied |= applies_a_lambda(term));
     }
     assert!(!applied, "a term of the unit applies a lambda");
+}
+
+/// How many matches on a constructor written out the declarations of `source` hold, in their types, their values and the goals of their matches.
+fn matches_on_a_constructor(source: &str) -> usize {
+    let unit = unit_of(source);
+    let mut found = 0;
+    for item in &unit.core().items {
+        item.each_term(|term| {
+            term.walk(
+                &mut found,
+                |found, term| {
+                    if let Subterm::Match(Match { head, .. }) = &**term
+                        && matches!(&**head, Subterm::Variant(_))
+                    {
+                        *found += 1;
+                    }
+                    Enter::Descend
+                },
+                |_, _, _| (),
+            );
+        });
+    }
+
+    found
+}
+
+/// A goal that matches on the scrutinee is held in each arm as what it is at the arm's case, so a match inside the arm restates no decision the case has made.
+#[test]
+fn a_goal_that_matches_on_the_scrutinee_is_held_at_each_case() {
+    assert_eq!(
+        matches_on_a_constructor(
+            r#"
+use /std/{Nat, Eq}
+
+pub induct Side: pub Type
+| left()
+| right()
+end
+
+pub let level(a: Side, b: Side) -> Eq()(
+    match a | left() => 0 | right() => 0 end,
+    match b | left() => 0 | right() => 0 end,
+) =>
+    match a
+    | left() => match b | left() => Eq/refl() | right() => Eq/refl() end
+    | right() => match b | left() => Eq/refl() | right() => Eq/refl() end
+    end;
+"#
+        ),
+        0
+    );
+}
+
+/// The laws a derivation writes of an order match both values on every constructor under goals that do the same, and hold a comparison at two constructors as its answer: restated in each arm, they were the cube of the constructors.
+#[test]
+fn a_derived_orders_laws_hold_no_comparison_a_case_has_decided() {
+    assert_eq!(
+        matches_on_a_constructor(
+            r#"
+use /std/{Nat}
+use /std/ops/{Eql, Cmp, Ord}
+
+pub induct Side: pub Type
+| left()
+| middle(Nat)
+| right()
+end
+
+satisfy Eql(Side) { .. }
+
+satisfy Eql/Lawful(Side) { .. }
+
+satisfy Cmp(Side) { .. }
+satisfy Ord(Side) { .. }
+
+satisfy Ord/Lawful(Side) { .. }
+"#
+        ),
+        0
+    );
 }

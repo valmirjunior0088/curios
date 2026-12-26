@@ -15,13 +15,13 @@ use {
         refuted_guard, resolved_for_display, same_uncommitted, solve_case_indices,
         stuck_on_metavar, zonk_solved_term_metas,
     },
-    curios_analysis::{Invert, scrutinee_solution, wholly_pinned},
+    curios_analysis::{Invert, contracted, scrutinee_solution, wholly_pinned},
     curios_common::{Plicity, SyntaxRegistry},
     curios_core::{
         Advance, Atom, Build, Carrier, Cases, Entry, Exhaustion, Free, FreeMonoid, Global,
         InductArm, InductDecl, InductType, Instance, Intrinsic, IntrinsicHead, Keys, Layer, Many,
-        Match, Nat, One, Quality, Scope, StructType, Subterm, Telescope, Term, Two, Universes,
-        goal_at,
+        Match, Nat, One, Quality, Scope, StructType, Subterm, Telescope, Term, Traverse, Two,
+        Universes, Visit, goal_at,
     },
     curios_num::{Binary, Natural},
     curios_surface::{Lowered, Node, WrittenPlace, embed},
@@ -233,8 +233,50 @@ fn split_arm(
             context.assume(binder, type_);
         }
         open_arm(context, head, value)?;
-        body(context, goal_at(goal, head, &[], &[], value))
+        body(context, goal_in_arm(goal, head, (&[], &[]), value))
     })
+}
+
+/// The type the arm at `value` of a match on `head` at `goal` is typed at ([`goal_at`]), each `match` it holds on a value written as the arm that takes it ([`decided`]).
+///
+/// **A goal is written again at every match its arm holds**, so one that restated a decision the case has made would hold every arm of it at each: a derived order's laws, whose goals match both values on every constructor, were the cube of the constructors. The certifier is handed the shorter goal and holds it to its own by conversion. A goal that names nothing the case decides is answered as it stands, and not walked.
+fn goal_in_arm(
+    goal: &Term,
+    head: &Term,
+    (actual, targets): (&[Term], &[Term]),
+    value: &Term,
+) -> Term {
+    let at_case = goal_at(goal, head, actual, targets, value);
+
+    match at_case == *goal {
+        true => at_case,
+        false => decided(&at_case),
+    }
+}
+
+/// `term` with each `match` it holds on a value its arms tell apart, under any binder, written as the arm that takes it, by the step a reduction takes ([`contracted`]). No name is unfolded and nothing else is reduced.
+///
+/// **It asks of no value whose case it is**, so a term has one decided spelling, whichever arm decided it and whoever wrote the value: an equation's side is met in a goal by its spelling, and an arm decides the goal and not the side ([`Convoy`]).
+///
+/// **A pass writes each such `match` it meets as its arm, and what the arm holds is the next pass's**: what is put in a node's place is not descended into, and each pass is memoized on node identity, so an arm several matches share is written once a pass and not once for each way to it. A pass that writes none is the last, as many of them as such matches nest and one more.
+fn decided(term: &Term) -> Term {
+    let mut term = term.clone();
+    loop {
+        let mut visit = Visit::rewriting_shared(Box::new(|_, node: &Term| match &**node {
+            // A value is a constructor's or an operation's node, and a match on any other head is passed over unread.
+            Subterm::Match(Match { head, .. })
+                if matches!(&**head, Subterm::Variant(_) | Subterm::Intrinsic(_)) =>
+            {
+                contracted(node)
+            }
+            _ => None,
+        }));
+        let written = term.traverse(&mut visit);
+        if written == term {
+            return written;
+        }
+        term = written;
+    }
 }
 
 /// Open the arm at `value` of a match on `head` in the frame being elaborated: the frame is told what arm it is ([`Context::open_arm`]), and the scrutinee is refined to the case with the locals its solution re-types ([`refine_case`]). An arm on a variable an arm around it already solved re-types them too, and refines what the variable was solved to, which is nothing where that is a constructor or a literal.
@@ -1674,7 +1716,7 @@ impl NominalSplit {
             }
 
             // The goal at this case: the case's targets and value substituted for its variable indices and scrutinee.
-            let expected = goal_at(&goal, &head, &actual_indices, &ix_c, &ctor_val);
+            let expected = goal_in_arm(&goal, &head, (&actual_indices, &ix_c), &ctor_val);
             // What the equations hold each payload binder to, kept for the arm that is rebuilt below.
             let syntax = context.syntax();
             let held = solutions
