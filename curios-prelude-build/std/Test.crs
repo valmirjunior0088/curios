@@ -54,13 +54,7 @@ satisfy Monad/Lift(Test, Test) {
     lift(@_, test) => test,
 }
 
-satisfy (
-    @M: (Type) -> Type,
-    @E: Type,
-    use Monad(M),
-    use Monad/Lift(M, Test),
-    use Show(E),
-) -> Monad/Lift((A: Type) => Try(M, E, A), Test) {
+satisfy (@E: Type, use Show(E)) -> Monad/Lift((A: Type) => Try(E, A), Test) {
     lift(@_, action) =>
         bind(
             Monad/lift(Try/run(action)),
@@ -86,7 +80,7 @@ pub let equal(@A: Type, use Eql(A), use Spell(A), actual: A, expected: A) -> Tes
     end;
 
 --- The test `thunk` builds, where it builds one; where it fails, its error is the test's failure.
-pub let try(@E: Type, @A: Type, use Show(E), thunk: () -> Try(Io, E, Test(A))) -> Test(A) =>
+pub let try(@E: Type, @A: Type, use Show(E), thunk: () -> Try(E, Test(A))) -> Test(A) =>
     bind(Monad/lift(thunk()), (inner) => inner);
 
 --- `test` as a named step: `label` leads the path of each failure it reports, ahead of the steps within it, as `Test/all` names each of its cases by its position.

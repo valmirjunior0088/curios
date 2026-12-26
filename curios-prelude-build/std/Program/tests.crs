@@ -8,7 +8,7 @@ let leave(c: Channel(Nat), n: Nat) -> Io({}) =>
     Io/pure(());
 
 -- The same description, as one that may fail and does not.
-let leave_or_fail(c: Channel(Nat), n: Nat) -> Try(Io, Io/Error, {}) =>
+let leave_or_fail(c: Channel(Nat), n: Nat) -> Try(Io/Error, {}) =>
     Monad/lift(leave(c, n));
 
 -- Whether the next take is `n`.

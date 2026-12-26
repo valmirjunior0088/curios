@@ -46,7 +46,7 @@ pub struct LoneArm {
     pub rests: bool,
 }
 
-/// How many structs of one field a class reads through to the action one holds: `Try(Io, E, A)` holds `Io(Result(E, A))` one deep.
+/// How many structs of one field a class reads through to the action one holds: `Try(E, A)` holds `Io(Result(E, A))` one deep.
 const STRUCT_DEPTH: usize = 4;
 
 /// One written site as it was opened: its declaration (`None` for an entry's final term), its place among the declaration's written binders, the type it binds, and what it is opened as.

@@ -80,7 +80,7 @@ let peer(u: Url) -> Option(Str) =>
     end;
 
 -- One exchange over a connection of its own. The reply is read whether or not the request was written whole: a peer that answers before it has read its request and then stops reading fails the write, and the reply it sent is still there (RFC 9112 §9.6). The failed write is the exchange's failure only where no reply is.
-let exchange(c: Client, request: Request) -> Try(Io, Error, Response) =>
+let exchange(c: Client, request: Request) -> Try(Error, Response) =>
     let u = request.url;
     let named =
         match peer(u)
@@ -169,7 +169,7 @@ let redirected(request: Request, code: Nat, target: Url) -> Request =>
     | false => Request { ..request, url = target, headers = kept }
     end;
 
-let follow(c: Client, request: Request, left: Nat) -> Try(Io, Error, Response) =>
+let follow(c: Client, request: Request, left: Nat) -> Try(Error, Response) =>
     let response = exchange(c, request)!;
     let pointed = Try/attempt(Io/pure(redirect_of(request, response)))!;
     match pointed
@@ -182,7 +182,7 @@ let follow(c: Client, request: Request, left: Nat) -> Try(Io, Error, Response) =
     end;
 
 --- One exchange: connect by the scheme, send the request whole, read the reply as its framing delimits it and no further, and follow a redirect while the limit allows — all under the timeout, whose passing is reported as `timeout`. A reply the peer closes on before it is whole is `incomplete` with what arrived of it, and one that is malformed or past `c.limits` is `refused`. A reply a peer sent before it had read the request is the answer even where the request could not then be sent whole.
-pub let perform(c: Client, request: Request) -> Try(Io, Error, Response) =>
+pub let perform(c: Client, request: Request) -> Try(Error, Response) =>
     let outcome = Io/timeout(c.timeout, Try/run(follow(c, request, c.redirects)))!;
     match outcome
     | none() => Try/raise(Error/timeout())

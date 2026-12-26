@@ -248,7 +248,7 @@ let count(k: Nat, acc: Nat) -> Nat =>
 let fib(n: Nat) -> Nat =>
     match n | 0 => 0 | p + 1 => match p | 0 => 1 | q + 1 => fib(p) + fib(q) end end;
 
-let execute() -> Try(Io, Str, {}) =>
+let execute() -> Try(Str, {}) =>
     let arguments = Proc/args()!;
     let bytes = Option/to_result(List/first(arguments), \"no input\")!;
     let s = Result/map_failure(Str/try_of_bytes(bytes), (_) => \"invalid utf-8\")!;

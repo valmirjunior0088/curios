@@ -267,7 +267,7 @@ fn an_implicit_born_under_an_arms_binder_is_re_expressed_over_the_match_to_type_
     let output = run(r#"
         use /std/{Str, Bytes, Option, Result, Show, Try, Io}
 
-        let program(r: Result(Io/Error, Bytes)) -> Try(Io, Io/Error, Str) =>
+        let program(r: Result(Io/Error, Bytes)) -> Try(Io/Error, Str) =>
             let read =
                 match r
                 | success(v) => Io/pure(Result/success(v))

@@ -161,8 +161,9 @@ fn a_large_payload_binds_without_the_witness() {
     assert_eq!(run(&source), b"sf");
 }
 
-// A monad the level matrix is put to: the `/std` names its programs import, its type at a `Nat` payload and at a `Type` one, its unit and its own sequencing function.
+// A monad the level matrix is put to: the `/std` names its programs import, its type at a `Nat` payload and at a `Type` one, its unit and its own sequencing function, and what the programs declare first where the monad is one of theirs.
 struct Region {
+    declares: &'static str,
     uses: &'static str,
     small: &'static str,
     large: &'static str,
@@ -171,6 +172,7 @@ struct Region {
 }
 
 const RESULT: Region = Region {
+    declares: "",
     uses: "Str, Nat, Bool, Result",
     small: "Result(Str, Nat)",
     large: "Result(Str, Type)",
@@ -179,6 +181,7 @@ const RESULT: Region = Region {
 };
 
 const OPTION: Region = Region {
+    declares: "",
     uses: "Nat, Bool, Option",
     small: "Option(Nat)",
     large: "Option(Type)",
@@ -187,6 +190,7 @@ const OPTION: Region = Region {
 };
 
 const STATE: Region = Region {
+    declares: "",
     uses: "Nat, Bool, State",
     small: "State(Nat, Nat)",
     large: "State(Nat, Type)",
@@ -195,6 +199,7 @@ const STATE: Region = Region {
 };
 
 const IO: Region = Region {
+    declares: "",
     uses: "Nat, Bool, Io",
     small: "Io(Nat)",
     large: "Io(Type)",
@@ -203,29 +208,32 @@ const IO: Region = Region {
 };
 
 const TRY: Region = Region {
+    declares: "",
     uses: "Str, Nat, Bool, Io, Try",
-    small: "Try(Io, Str, Nat)",
-    large: "Try(Io, Str, Type)",
+    small: "Try(Str, Nat)",
+    large: "Try(Str, Type)",
     pure: "Try/pure",
     bind: "Try/bind",
 };
 
-// `Try` over `Io` written as a lambda: the same monad with no bare former in it.
-const TRY_LAMBDA: Region = Region {
-    uses: "Str, Nat, Bool, Io, Try",
-    small: "Try((A: Type) => Io(A), Str, Nat)",
-    large: "Try((A: Type) => Io(A), Str, Type)",
-    pure: "Try/pure",
-    bind: "Try/bind",
+// A transformer over `Io` written as a lambda: a monad with no bare former in it.
+const OVER_LAMBDA: Region = Region {
+    declares: OVER,
+    uses: "Str, Nat, Bool, Io",
+    small: "Over((A: Type) => Io(A), Str, Nat)",
+    large: "Over((A: Type) => Io(A), Str, Type)",
+    pure: "Over/pure",
+    bind: "Over/bind",
 };
 
-// `Try` over a bare nominal former: two instances of `Option` meet as `Try`'s parameter, each unfolding to the lambda its entry makes.
-const TRY_OPTION: Region = Region {
-    uses: "Str, Nat, Bool, Option, Try",
-    small: "Try(Option, Str, Nat)",
-    large: "Try(Option, Str, Type)",
-    pure: "Try/pure",
-    bind: "Try/bind",
+// A transformer over a bare nominal former: two instances of `Option` meet as its parameter, each unfolding to the lambda its entry makes.
+const OVER_OPTION: Region = Region {
+    declares: OVER,
+    uses: "Str, Nat, Bool, Option",
+    small: "Over(Option, Str, Nat)",
+    large: "Over(Option, Str, Type)",
+    pure: "Over/pure",
+    bind: "Over/bind",
 };
 
 const REGIONS: [&Region; 5] = [&RESULT, &OPTION, &STATE, &IO, &TRY];
@@ -241,6 +249,7 @@ enum Spelling {
 impl Region {
     fn program(&self, declarations: &str) -> String {
         let Region {
+            declares,
             uses,
             small,
             large,
@@ -250,6 +259,7 @@ impl Region {
 
         fill!(
             r#"
+            ${declares}
             use /std/{${uses}}
             use /std/ops/{Monad}
             let small(n: Nat) -> ${small} => ${pure}(n);
@@ -257,6 +267,7 @@ impl Region {
             ${declarations}
             /std/print("bound")
             "#,
+            declares,
             uses,
             small,
             pure,
@@ -432,17 +443,19 @@ fn a_region_bound_by_a_written_bind_below_its_action_sits_beside_one_at_its_own_
     }
 }
 
-// `Try/bind` takes its base monad as one argument, and a declaration that names one bare leaves its level to its callers: a larger region is accepted over `Io`, over `Option` and over `Io` eta-expanded.
+// A transformer's own `bind` takes its base monad as one argument, and a declaration that names one bare leaves its level to its callers: a larger region is accepted over `Io`, over `Option` and over `Io` eta-expanded.
 #[test]
 fn a_transformers_own_bind_takes_a_larger_region_over_a_bare_base_monad() {
     let over = |base: &str| {
         fill!(
             r#"
-            use /std/{Str, Nat, Io, Option, Try}
-            let small(n: Nat) -> Try(${base}, Str, Nat) => Try/pure(n);
-            pub let big(n: Nat) -> Try(${base}, Str, Type) => Try/bind(small(n), (_) => Try/pure(Nat));
+            ${over}
+            use /std/{Str, Nat, Io, Option}
+            let small(n: Nat) -> Over(${base}, Str, Nat) => Over/pure(n);
+            pub let big(n: Nat) -> Over(${base}, Str, Type) => Over/bind(small(n), (_) => Over/pure(Nat));
             /std/print("bound")
             "#,
+            over = OVER,
             base
         )
     };
@@ -461,24 +474,24 @@ fn a_bang_sequences_a_decided_action_below_its_region() {
         &STATE,
         &IO,
         &TRY,
-        &TRY_LAMBDA,
-        &TRY_OPTION,
+        &OVER_LAMBDA,
+        &OVER_OPTION,
     ] {
         accepted(&region.huge(Spelling::Bang));
     }
 }
 
-// Over `Try` the base monad is an implicit that unification solves from the action. It is committed as its check rebuilt it, at the domain `Try/bind` takes it at, so the certifier is handed the same monad whichever side solved it. A family is committed at an occurrence of its own, so a bare nominal former read off the action, `Option` under `Try`, is no monad of the action's level alone: the region binds a payload a level above it.
+// Over a transformer the base monad is an implicit that unification solves from the action. It is committed as its check rebuilt it, at the domain the transformer's `bind` takes it at, so the certifier is handed the same monad whichever side solved it. A family is committed at an occurrence of its own, so a bare nominal former read off the action, `Option` under `Over`, is no monad of the action's level alone: the region binds a payload a level above it.
 #[test]
 fn a_monads_own_bind_sequences_a_decided_action_below_its_region() {
-    for region in [&RESULT, &OPTION, &STATE, &TRY, &TRY_LAMBDA, &TRY_OPTION] {
+    for region in [&RESULT, &OPTION, &STATE, &TRY, &OVER_LAMBDA, &OVER_OPTION] {
         accepted(&region.huge(Spelling::Own));
     }
 }
 
 #[test]
 fn a_written_bind_sequences_a_decided_action_below_its_region() {
-    for region in [&RESULT, &OPTION, &STATE, &TRY, &TRY_LAMBDA, &TRY_OPTION] {
+    for region in [&RESULT, &OPTION, &STATE, &TRY, &OVER_LAMBDA, &OVER_OPTION] {
         accepted(&region.huge(Spelling::Written));
     }
 }

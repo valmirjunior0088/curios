@@ -320,7 +320,7 @@ fn a_map_something_else_still_holds_answers_as_if_copied() {
 fn a_map_a_box_holds_answers_as_if_copied() {
     let source = r#"
         use /std/{Str, Nat, Map, List, Option, Result, Try, Io, Proc, Fmt, Box}
-        let execute() -> Try(Io, Str, {}) =>
+        let execute() -> Try(Str, {}) =>
             let arguments = Proc/args()!;
             let bytes = Option/to_result(List/first(arguments), "no input")!;
             let s = Result/map_failure(Str/try_of_bytes(bytes), (_) => "invalid utf-8")!;

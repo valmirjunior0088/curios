@@ -59,7 +59,7 @@ fn a_size_past_the_i31_crosses_back_whole() {
 fn raw_mode_lasts_the_scope_and_is_restored_as_it_ends() {
     let source = r#"
         use /std/{Nat, Show, Try, Io, Tty}
-        let taken(s: Io/Scope) -> Try(Io, Io/Error, Nat) =>
+        let taken(s: Io/Scope) -> Try(Io/Error, Nat) =>
             let t = Tty/open(s)!;
             let _ = Tty/raw(s, t, 0x['<', 'l', '>'])!;
             Try/pure(7);
@@ -83,12 +83,12 @@ fn raw_mode_is_restored_after_a_failing_body_and_refused_without_a_terminal() {
     let source = r#"
         use /std/{Nat, Show, Try, Io, Tty}
         use /std/ops/{Monad}
-        let body: Try(Io, Io/Error, Nat) =
+        let body: Try(Io/Error, Nat) =
             Try/raise(Io/Error/connection_refused());
-        let taken(s: Io/Scope) -> Try(Io, Io/Error, Nat) =>
+        let taken(s: Io/Scope) -> Try(Io/Error, Nat) =>
             let t = Tty/open(s)!;
             let _ = Tty/raw(s, t, 0x[])!;
-            Monad/lift(body);
+            body;
         let entry() -> /std/Io({}) =>
             match Try/run(Try/scope(taken))!
             | success(n) => /std/print(Nat/to_str(n))
@@ -118,7 +118,7 @@ fn raw_mode_is_restored_after_a_failing_body_and_refused_without_a_terminal() {
 fn raw_mode_lasts_across_a_body_that_suspends() {
     let source = r#"
         use /std/{Nat, Show, Try, Io, Tty}
-        let taken(s: Io/Scope) -> Try(Io, Io/Error, Nat) =>
+        let taken(s: Io/Scope) -> Try(Io/Error, Nat) =>
             let t = Tty/open(s)!;
             let _ = Tty/raw(s, t, 0x[])!;
             let _ = Io/yield()!;
@@ -144,7 +144,7 @@ fn the_terminal_is_read_and_written_as_a_stream() {
     let source = r#"
         use /std/{Show, Try, Io, Tty}
         use /std/ops/{Monad}
-        let echoed(s: Io/Scope) -> Try(Io, Io/Error, {}) =>
+        let echoed(s: Io/Scope) -> Try(Io/Error, {}) =>
             let t = Tty/open(s)!;
             let chunk = Io/read(t, 8)!;
             match chunk

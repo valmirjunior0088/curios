@@ -44,10 +44,10 @@ fn try_runs_a_fallible_action_and_fails_with_the_error_shown() {
         run_tests_program(
             r#"
         use /std/{Nat, Str, Io, Try, Path, fs, Test}
-        let exists() -> Try(Io, Io/Error, Test({})) =>
+        let exists() -> Try(Io/Error, Test({})) =>
             let here = fs/exists(Path/of_str("data"))!;
             Try/pure(Test/assert("the file is absent", here == false));
-        let missing() -> Try(Io, Io/Error, Test({})) =>
+        let missing() -> Try(Io/Error, Test({})) =>
             let m = fs/stat(Path/of_str("nope"))!;
             Try/pure(Test/assert("the stat answered", true));
         test an_absent_file => Test/try(exists);

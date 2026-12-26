@@ -14,7 +14,7 @@ fn reads(tail: &str) -> String {
         let text(b: Bytes) -> Str => Result/unwrap_or(Str/try_of_bytes(b), "?");
         let line(found: Option(Bytes)) -> Str =>
             match found | some(b) => text(b) | none() => "<end>" end;
-        let reads(input: Io/Reader(Proc/Input)) -> Try(Io, Io/Error, Str) =>
+        let reads(input: Io/Reader(Proc/Input)) -> Try(Io/Error, Str) =>
             let a = Io/Reader/line(input)!;
             let b = Io/Reader/line(input)!;
             let c = Io/Reader/until(input, ',')!;
@@ -42,7 +42,7 @@ const WIRE: &str = r#"
     use /std/time/{Duration}
     use /std/ops/{Monad}
     struct Wire: Type { Channel(Bytes) }
-    let next(w: Wire) -> Try(Io, Io/Error, Io/Chunk) =>
+    let next(w: Wire) -> Try(Io/Error, Io/Chunk) =>
         let got = Channel/take(w.0)!;
         match got
         | none() => Try/pure(Io/Chunk/ended())
@@ -67,7 +67,7 @@ const WIRE: &str = r#"
 /// A stream of a program's own that fails where the program says: a read of it takes the next of what was sent on its channel, bytes or a failure, and it ends once the channel is finished.
 const BROKEN: &str = r#"
     struct Broken: Type { Channel(Result(Io/Error, Bytes)) }
-    let after(b: Broken) -> Try(Io, Io/Error, Io/Chunk) =>
+    let after(b: Broken) -> Try(Io/Error, Io/Chunk) =>
         let got = Channel/take(b.0)!;
         match got
         | none() => Try/pure(Io/Chunk/ended())

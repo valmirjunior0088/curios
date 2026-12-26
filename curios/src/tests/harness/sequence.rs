@@ -43,24 +43,20 @@ fn a_failed_assertion_skips_the_remaining_test_continuations() {
 }
 
 #[test]
-fn one_try_embedding_serves_io_and_test_bases() {
+fn a_try_that_fails_in_a_test_fails_it_with_its_error() {
     assert_eq!(
         run_tests_program(
             r#"
         use /std/{Nat, Str, Io, Try, Test, print}
         use /std/ops/{Monad}
-        let io_error() -> Try(Io, Str, Nat) => Try/raise("io error");
-        let test_error() -> Try(Test, Str, Nat) => Try/raise("test error");
+        let io_error() -> Try(Str, Nat) => Try/raise("io error");
         test first =>
             let _ = io_error()!;
-            Monad/lift(print("unreached"));
-        test second =>
-            let _ = test_error()!;
             Monad/lift(print("unreached"));
         ()
     "#
         ),
-        b"/first: failed\n  io error\n/second: failed\n  test error\n"
+        b"/first: failed\n  io error\n"
     );
 }
 
@@ -103,7 +99,7 @@ fn a_test_can_inspect_expected_errors_as_data() {
         run_tests_program(
             r#"
         use /std/{Nat, Str, Io, Try, Test}
-        let refused() -> Try(Io, Str, Nat) => Try/raise("expected refusal");
+        let refused() -> Try(Str, Nat) => Try/raise("expected refusal");
         let check() -> Test({}) =>
             let outcome = Try/run(refused())!;
             match outcome
@@ -115,23 +111,5 @@ fn a_test_can_inspect_expected_errors_as_data() {
         "#
         ),
         b"/checked: passed\n"
-    );
-}
-
-#[test]
-fn a_try_embedding_requires_its_bases_declared_embedding() {
-    let refusal = error(
-        r#"
-        use /std/{Nat, Str, Option, Try, Test}
-        let action() -> Try(Option, Str, Nat) => Try/pure(1);
-        let check() -> Test({}) =>
-            let value = action()!;
-            Test/equal(value, 1);
-        ()
-    "#,
-    );
-    assert!(
-        refusal.contains("Lift") && refusal.contains("Option"),
-        "{refusal}"
     );
 }

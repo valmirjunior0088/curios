@@ -238,7 +238,7 @@ fn a_result_computed_from_an_argument_is_read() {
                 match b | ${first} => Io({}) | ${rest} => Nat end;
             let say(b: ${argument}) -> Shape(b) =>
                 match b | ${first} => print("said\n") | ${rest} => 0 end;
-            let execute() -> Try(Io, Str, {}) =>
+            let execute() -> Try(Str, {}) =>
                 let () = ${action}!;
                 Try/pure(());
             execute()

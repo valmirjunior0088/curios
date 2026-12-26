@@ -1,6 +1,5 @@
 -- toml-test's TOML 1.0 documents, decoded by `Toml/decode`: each invalid one refused, and each valid one read to the value the tagged JSON beside it states, compared as toml-test compares the two, a NaN of either sign a NaN and floats as IEEE compares them. The one argument is the directory holding toml-test's lists and cases; every case answered otherwise is named, and the program fails where any is.
-use /std/{Str, List, Option, Result, Try, Io, Proc, Fmt, Json, Toml, Map, Path, File, Int, Flt,
-    Bool}
+use /std/{Str, List, Option, Result, Try, Proc, Fmt, Json, Toml, Map, Path, File, Int, Flt, Bool}
 use /std/ops/{Monad}
 use /std/time/{Date, Time, DateTime, OffsetDateTime}
 
@@ -60,7 +59,7 @@ let agree(value: Toml, expected: Json) -> Bool =>
     end;
 
 --- The file at `name` under `root`, as text where it is text.
-let text(root: Path, name: Str) -> Try(Io, Str, Option(Str)) =>
+let text(root: Path, name: Str) -> Try(Str, Option(Str)) =>
     let bytes =
         Try/map_failure(
             File/read_all(Path/join(root, Path/of_str(name))),
@@ -68,7 +67,7 @@ let text(root: Path, name: Str) -> Try(Io, Str, Option(Str)) =>
     Try/pure(Result/to_option(Str/try_of_bytes(bytes)));
 
 --- What is wrong with the case `name` under `root`, or nothing.
-let judged(root: Path, name: Str) -> Try(Io, Str, Option(Str)) =>
+let judged(root: Path, name: Str) -> Try(Str, Option(Str)) =>
     let source = text(root, name)!;
     let decoded = Option/bind(source, (s: Str) => Result/to_option(Toml/decode(s)));
     match (Str/starts_with(name, "invalid/"), decoded)
@@ -92,7 +91,7 @@ let judged(root: Path, name: Str) -> Try(Io, Str, Option(Str)) =>
         end
     end;
 
-let execute() -> Try(Io, Str, {}) =>
+let execute() -> Try(Str, {}) =>
     let arguments = Proc/args()!;
     let given =
         Option/to_result(List/first(arguments), "the corpus's directory is the one argument")!;

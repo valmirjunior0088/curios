@@ -93,7 +93,7 @@ fn a_body_reads_an_annotated_parameter_whose_expected_type_is_open() {
         concept Named(K: Type): Type { of: Type }
         satisfy Named(Nat) { of = Option(Nat) }
         concept Runs(S: Type): Type { On(Type) -> Type }
-        satisfy Runs(Nat) { On(A) => Try(Io, Str, A) }
+        satisfy Runs(Nat) { On(A) => Try(Str, A) }
         concept Other(K: Type): Type { of: Type }
         satisfy Other(Nat) { of = List((@k: Nat, Nat) -> Nat) }
         let whole(@M: (Type) -> Type, @A: Type, m: M(A), f: (M(A)) -> Nat) -> Nat => f(m);

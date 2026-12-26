@@ -129,7 +129,7 @@ fn a_program_s_own_stream_proves_every_chunk_holds_a_byte() {
             use /std/{Bytes, Bool, Str, List, Result, Try, Io, print}
             use /std/Io/{Latch}
             struct Pieces: Type { List({Latch, Bytes}) }
-            let next(ps: List({Latch, Bytes})) -> Try(Io, Io/Error, Io/Chunk) =>
+            let next(ps: List({Latch, Bytes})) -> Try(Io/Error, Io/Chunk) =>
                 match ps
                 | [] => Try/pure(Io/Chunk/ended())
                 | [p, ..more] =>

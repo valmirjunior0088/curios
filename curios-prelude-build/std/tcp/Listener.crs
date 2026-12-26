@@ -12,13 +12,13 @@ pub struct Listener: Type {
 --- A listener at this address, the address reusable: `ok` beside its handle, or the status of the failure.
 foreign socket_listen(Bytes) -> {status: Nat, handle: Handle};
 
-let listening(addr: Bytes) -> Try(Io, Io/Error, Listener) =>
+let listening(addr: Bytes) -> Try(Io/Error, Listener) =>
     let reply = socket_listen(addr)!;
     let () = Status/succeeded(reply.status)!;
     Try/pure(Listener { reply.handle });
 
 --- A listener bound to `host` at `port` into `s`, which closes it when it ends, the address reusable so a restart does not wait out the previous socket.
-pub let listen(s: Io/Scope, host: Str, port: Port) -> Try(Io, Io/Error, Listener) =>
+pub let listen(s: Io/Scope, host: Str, port: Port) -> Try(Io/Error, Listener) =>
     let addr = resolve(host, port)!;
     let l = listening(addr)!;
     let () = Io/Scope/defer(s, (_) => Io/close(l))!;
@@ -28,7 +28,7 @@ pub let listen(s: Io/Scope, host: Str, port: Port) -> Try(Io, Io/Error, Listener
 foreign socket_accept(Handle) -> {status: Nat, handle: Handle};
 
 --- The next connection on `l`, waiting until a peer arrives; the handle is the library's, so this stays private and `accept` hands out a `Socket`.
-let accepted(l: Listener) -> Try(Io, Io/Error, Handle) =>
+let accepted(l: Listener) -> Try(Io/Error, Handle) =>
     let (reply, settled) =
         Handle/retried(
             l.0,
@@ -40,7 +40,7 @@ let accepted(l: Listener) -> Try(Io, Io/Error, Handle) =>
     Try/pure(reply.handle);
 
 --- The next connection, waiting until a peer arrives, opened into `s` as `Socket/connect` opens one.
-pub let accept(s: Io/Scope, l: Listener) -> Try(Io, Io/Error, Socket) =>
+pub let accept(s: Io/Scope, l: Listener) -> Try(Io/Error, Socket) =>
     let h = accepted(l)!;
     let () = owned(s, h)!;
     Try/pure(Socket { h });
@@ -82,7 +82,7 @@ let served(
     Io/pure(why);
 
 -- How a serving ended: with the failure that kept it from starting, which `attempt` raises, or with the one that stopped its accepting, which `attempt` answers.
-let ended(attempt: Try(Io, Io/Error, Io/Error)) -> Io(Io/Error) =>
+let ended(attempt: Try(Io/Error, Io/Error)) -> Io(Io/Error) =>
     let ending = Try/run(attempt)!;
     Io/pure(Result/unwrap_or_else(ending, (why) => why));
 

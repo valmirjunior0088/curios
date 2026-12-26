@@ -133,9 +133,9 @@ pub use Channel/{let Channel}
 pub mod Box
 pub use Box/{let Box}
 
---- The error channel over a monad: an `M(Result(E, A))` sequenced so that a failure stops the region.
+--- An action that may fail: an `Io(Result(E, A))` sequenced so that a failure stops the region.
 ---
---- Inside a `Try` region, `!` sequences a `Result`, an action of the base monad, or an `Io` action where the base lifts one. Every host operation that can fail returns a `Try`. `both` and `all` run fallible actions side by side, the first failure failing them all.
+--- Inside a `Try` region, `!` sequences a `Try` of the same failure, a `Result` or an `Io` action. Every host operation that can fail returns a `Try`. `both` and `all` run fallible actions side by side, the first failure failing them all.
 pub mod Try
 pub use Try/{let Try}
 

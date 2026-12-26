@@ -442,7 +442,7 @@ fn a_directive_s_work_writes_to_a_file_open_around_the_loop() {
         use /std/{File, Path, Str, Nat, Try, Tui, Io}
         use /std/Tui/{View, Directive}
         use /std/ops/{Monad}
-        let program() -> Try(Io, Io/Error, Nat) =>
+        let program() -> Try(Io/Error, Nat) =>
             Try/scope((s) =>
                 let log = File/open(s, Path/of_str("log.txt"), File/Mode/write())!;
                 let save() -> Io(Nat) =>

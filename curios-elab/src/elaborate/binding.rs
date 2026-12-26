@@ -769,7 +769,7 @@ fn region_monad(
 ///
 /// **The value is the last argument**, the one a right-biased partial application abstracts: `State(S, Nat)` is `(A) => State(S, A)` at `Nat`, and `M(Nat)`, `M` a variable of the enclosing scope, `(A) => M(A)`. Whether what is read *is* a monad is witness resolution's answer.
 ///
-/// **It reads a region whose value is still unsolved**, which is not a region with no monad. A lambda handed to a parameter at `(Nat) -> Try(Io, Io/Error, A)`, `A` the caller's implicit, has the region `Try(Io, Io/Error, ?)`: only the value the `!` itself will solve is open. [`region_monad`] asks conversion, which leaves both the abstracted slot and the argument flexible and declines, and reads the region here instead, so annotating the enclosing type changes nothing.
+/// **It reads a region whose value is still unsolved**, which is not a region with no monad. A lambda handed to a parameter at `(Nat) -> Try(Io/Error, A)`, `A` the caller's implicit, has the region `Try(Io/Error, ?)`: only the value the `!` itself will solve is open. [`region_monad`] asks conversion, which leaves both the abstracted slot and the argument flexible and declines, and reads the region here instead, so annotating the enclosing type changes nothing.
 pub fn monad_of(context: &mut Context, type_: &Term, sort: &Term) -> Option<Term> {
     let binder = context.fresh(None);
     let slot = Term::free_var(&binder);

@@ -15,13 +15,13 @@ fn cut_after(passes: usize) -> Vec<&'static str> {
 /// How many counts of passes a sweep cuts after, from none: more than any action here takes to end by itself.
 const PASSES: usize = 16;
 
-/// A program racing `action`, a `Try(Io, Io/Error, {})` written over the names `imports` bring, against a branch that yields a pass for each of its arguments and then answers: it prints `ended` where the action answered first, and `cut` where it was dropped.
+/// A program racing `action`, a `Try(Io/Error, {})` written over the names `imports` bring, against a branch that yields a pass for each of its arguments and then answers: it prints `ended` where the action answered first, and `cut` where it was dropped.
 fn raced(imports: &str, action: &str) -> String {
     fill!(
         r#"
         use /std/{Nat, List, Try, Io, Proc, print}
         ${imports}
-        let action() -> Try(Io, Io/Error, {}) =>
+        let action() -> Try(Io/Error, {}) =>
             ${action};
         let cutter(k: Nat) -> Io({}) =>
             match k
@@ -324,7 +324,7 @@ const WAIT_CUT: &str = r#"
         | 0 => Io/pure(())
         | j + 1 => Io/bind(Io/yield(), (()) => cutter(j))
         end;
-    let program(passes: Nat) -> Try(Io, Io/Error, {}) =>
+    let program(passes: Nat) -> Try(Io/Error, {}) =>
         Try/scope((s) =>
             let c = Proc/Child/spawn(s, Proc { ..Proc/new("greet", []), stdout = Proc/Stdio/piped() })!;
             let waits() -> Io({}) =>
@@ -333,7 +333,7 @@ const WAIT_CUT: &str = r#"
             let () = Io/select([waits(), cutter(passes)])!;
             let output = Io/Reader/new(Proc/Child/stdout(c))!;
             let read = Io/Reader/rest(output)!;
-            Monad/lift(Io/write(Proc/stdout, read)));
+            Io/write(Proc/stdout, read));
     let main() -> Io({}) =>
         let arguments = Proc/args()!;
         let ended = Try/run(program(List/length(arguments)))!;

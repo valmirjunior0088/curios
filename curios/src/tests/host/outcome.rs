@@ -26,7 +26,7 @@ let verdict(@A: Type, r: Result(Io/Error, A)) -> Byte => match r | success(_) =>
 /// Run `subject`, a `Try` with no value inside a scope `s`, against `host`, and the code it exits with.
 fn exit_code(subject: &str, host: impl HostOps + Send + Sync + 'static) -> u8 {
     let tail = "
-let subject() -> Try(Io, Io/Error, {}) =>
+let subject() -> Try(Io/Error, {}) =>
     Try/scope((s) => SUBJECT);
 let main() -> Io({}) =>
     let r = Try/run(subject())!;
@@ -106,15 +106,15 @@ fn a_stream_row_s_failure_is_the_error_it_names() {
             denying(bare(), HostOp::HandleRead),
         ),
         (
-            "Monad/lift(Io/write(/std/Proc/stdout, 0x[1]))",
+            "Io/write(/std/Proc/stdout, 0x[1])",
             denying(bare(), HostOp::HandleWrite),
         ),
         (
-            "Monad/lift(Io/flush(/std/Proc/stdout))",
+            "Io/flush(/std/Proc/stdout)",
             denying(bare(), HostOp::HandleFlush),
         ),
         (
-            "Monad/lift(Io/finish(/std/Proc/stdout))",
+            "Io/finish(/std/Proc/stdout)",
             denying(bare(), HostOp::HandleFinish),
         ),
     ]);
@@ -132,11 +132,11 @@ fn a_filesystem_row_s_failure_is_the_error_it_names() {
             denying(bare(), HostOp::FileStat),
         ),
         (
-            r#"Monad/lift(fs/remove_file(Path/of_str("a")))"#,
+            r#"fs/remove_file(Path/of_str("a"))"#,
             denying(bare(), HostOp::FileRemove),
         ),
         (
-            r#"Monad/lift(fs/rename(Path/of_str("a"), Path/of_str("b")))"#,
+            r#"fs/rename(Path/of_str("a"), Path/of_str("b"))"#,
             denying(bare(), HostOp::FileRename),
         ),
         (
@@ -144,11 +144,11 @@ fn a_filesystem_row_s_failure_is_the_error_it_names() {
             denying(bare(), HostOp::DirList),
         ),
         (
-            r#"Monad/lift(fs/create_dir(Path/of_str("a")))"#,
+            r#"fs/create_dir(Path/of_str("a"))"#,
             denying(bare(), HostOp::DirCreate),
         ),
         (
-            r#"Monad/lift(fs/remove_dir(Path/of_str("a")))"#,
+            r#"fs/remove_dir(Path/of_str("a"))"#,
             denying(bare(), HostOp::DirRemove),
         ),
         (
@@ -168,7 +168,7 @@ fn a_tree_is_removed_with_none_of_it_listed() {
 
     assert_eq!(
         exit_code(
-            r#"Monad/lift(fs/remove_all(Path/of_str("data")))"#,
+            r#"fs/remove_all(Path/of_str("data"))"#,
             denying(seeded, HostOp::DirList),
         ),
         0
@@ -198,7 +198,7 @@ fn a_device_row_s_failure_is_the_error_it_names() {
 
     each_fails(vec![
         (
-            "let t = Tty/open(s)!; Monad/lift(Tty/raw(s, t, 0x[]))",
+            "let t = Tty/open(s)!; Tty/raw(s, t, 0x[])",
             denying(with_terminal(), HostOp::TtyTake),
         ),
         (
@@ -260,7 +260,7 @@ fn a_network_row_s_failure_is_the_error_it_names() {
             denying(bare(), HostOp::TlsServerConfig),
         ),
         (
-            r#"let c = tcp/Socket/connect(s, "h", /std/tcp/Port/of_nat(80))!; Monad/lift(Io/finish(c))"#,
+            r#"let c = tcp/Socket/connect(s, "h", /std/tcp/Port/of_nat(80))!; Io/finish(c)"#,
             denying(with_peer(false), HostOp::HandleFinish),
         ),
     ]);
@@ -629,7 +629,7 @@ fn furnished() -> (MockHost, MockIo) {
 fn told(program: &str) -> String {
     let source = fill!(
         r#"use /std/{File, Io, Path, Proc, Serial, Show, Try, Tty, print, tcp}
-        let program() -> Try(Io, Io/Error, {}) =>
+        let program() -> Try(Io/Error, {}) =>
             ${program};
         Io/bind(Try/run(program()), (ended) =>
             print(match ended | success(()) => "answered" | failure(why) => Show/show(why) end))"#,

@@ -67,7 +67,7 @@ pub let until(@A: Type, attempt: Io(Option(A)), wait: Io(Waiting)) -> Io(A) =>
     end;
 
 -- `acc`, then everything `s` yields up to the end of the stream.
-let read_onto(@S: Type, use Io/Read(S), s: S, acc: Bytes) -> Try(Io, Io/Error, Bytes) =>
+let read_onto(@S: Type, use Io/Read(S), s: S, acc: Bytes) -> Try(Io/Error, Bytes) =>
     let c = Io/read(s, 4096)!;
     match c
     | bytes(b) => read_onto(s, 0x[..acc, ..b])
@@ -75,5 +75,5 @@ let read_onto(@S: Type, use Io/Read(S), s: S, acc: Bytes) -> Try(Io, Io/Error, B
     end;
 
 --- Everything `s` yields up to the end of the stream, for a caller whose stream no one else reads, so what a cancel or a failure drops is lost to no one: a stream another may read on is read through `/std/Io/Reader/rest`, which keeps what it read in its reader. Every chunk holds a byte, so every read short of the end is progress.
-pub let read_to_end(@S: Type, use Io/Read(S), s: S) -> Try(Io, Io/Error, Bytes) =>
+pub let read_to_end(@S: Type, use Io/Read(S), s: S) -> Try(Io/Error, Bytes) =>
     read_onto(s, 0x[]);

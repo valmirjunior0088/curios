@@ -12,8 +12,8 @@ let failed_with(@A: Type, outcome: Result(Str, A)) -> Option(Str) =>
 
 -- Two actions that succeed answer both, in their order.
 test both_answers_both_successes_in_their_order =>
-    let ones: Try(Io, Str, Nat) = Try/pure(1);
-    let twos: Try(Io, Str, Nat) = Try/pure(2);
+    let ones: Try(Str, Nat) = Try/pure(1);
+    let twos: Try(Str, Nat) = Try/pure(2);
     let outcome = Try/run(Try/both(ones, twos))!;
     Test/assert(
         "both answers its actions' answers",
@@ -25,9 +25,9 @@ test both_answers_both_successes_in_their_order =>
 -- A failure answers for both, and the action still waiting is cancelled where it waits rather than run to its end.
 test a_failure_answers_both_and_cancels_the_other_where_it_waits =>
     let ran = Latch/new()!;
-    let fails: Try(Io, Str, {}) = Try/raise("refused");
+    let fails: Try(Str, {}) = Try/raise("refused");
     -- A function, so its body sequences on its own: a `let`'s value would run its actions here, before `both`.
-    let slow() -> Try(Io, Str, {}) =>
+    let slow() -> Try(Str, {}) =>
         let () = Io/sleep(Duration/of_secs(3600))!;
         let () = Latch/trip(ran)!;
         Try/pure(());
@@ -39,7 +39,7 @@ test a_failure_answers_both_and_cancels_the_other_where_it_waits =>
 
 -- `all` answers each action's value in their order, and the first failure answers for all of them.
 test all_answers_each_action_or_the_first_failure =>
-    let actions: List(Try(Io, Str, Nat)) = [Try/pure(10), Try/pure(20)];
+    let actions: List(Try(Str, Nat)) = [Try/pure(10), Try/pure(20)];
     let answers = Try/run(Try/all(actions))!;
     let refused = Try/run(Try/all([Try/pure(1), Try/raise("refused")]))!;
     Test/all([

@@ -14,7 +14,7 @@ const PROGRAM: &str = r#"
     use /std/{Str, Nat, List, Option, Result, Try, Io, Proc, Fmt, Bytes, Flt}
     use /std/Tui/{Style, Frame, View}
     use /std/http/{Url, Field}
-    let execute() -> Try(Io, Str, {}) =>
+    let execute() -> Try(Str, {}) =>
         let arguments = Proc/args()!;
         let bytes = Option/to_result(List/first(arguments), "no input")!;
         let s = Result/map_failure(Str/try_of_bytes(bytes), (_) => "invalid utf-8")!;

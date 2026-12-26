@@ -12,7 +12,7 @@ pub struct Tty: Type {
 }
 
 --- The controlling terminal, opened to read and write into `s`, which closes it when it ends: the terminal whatever the standard streams are, so a program reading data from standard input and writing its answer to standard output still meets its user. A process outside any session has none, and is refused.
-pub let open(s: Io/Scope) -> Try(Io, Io/Error, Tty) =>
+pub let open(s: Io/Scope) -> Try(Io/Error, Tty) =>
     let h = Handle/open(Str/to_bytes("/dev/tty"), File/Mode/read_write())!;
     let t = Tty { h };
     let () = Io/Scope/defer(s, (_) => Io/close(t))!;
@@ -43,13 +43,13 @@ let give_back(t: Tty) -> Io({}) =>
     Io/pure(());
 
 --- Raw mode on `t` for the rest of `s`, with `leave` the bytes that undo what the program sets on the terminal meanwhile: when `s` ends, however it ends, `leave` is written and the settings `t` had are restored. The host holds both, so a trap or a terminating signal undoes the terminal too, where no release of `s` runs. A failure to give the terminal back as `s` ends is dropped, a scope's end having nobody to tell.
-pub let raw(s: Io/Scope, t: Tty, leave: Bytes) -> Try(Io, Io/Error, {}) =>
+pub let raw(s: Io/Scope, t: Tty, leave: Bytes) -> Try(Io/Error, {}) =>
     let status = tty_take(t.0, leave)!;
     let () = Status/succeeded(status)!;
     Monad/lift(Io/Scope/defer(s, (_) => give_back(t)));
 
 --- `action` run with `t` given back — its leave bytes written and its settings restored — and `t` taken again once `action` answers, raw once more with `leave` the bytes that undo what the program sets on it: how a program that has taken its terminal hands it to another for a while, an editor, a pager or a shell. A failure to give it or to take it again is raised.
-pub let released(@A: Type, t: Tty, leave: Bytes, action: Io(A)) -> Try(Io, Io/Error, A) =>
+pub let released(@A: Type, t: Tty, leave: Bytes, action: Io(A)) -> Try(Io/Error, A) =>
     let gave = tty_give(t.0)!;
     let () = Status/succeeded(gave)!;
     let answer = action!;
@@ -61,7 +61,7 @@ pub let released(@A: Type, t: Tty, leave: Bytes, action: Io(A)) -> Try(Io, Io/Er
 foreign tty_size(Handle) -> {status: Nat, cols: Nat, rows: Nat};
 
 --- The terminal's size now.
-pub let size(t: Tty) -> Try(Io, Io/Error, Size) =>
+pub let size(t: Tty) -> Try(Io/Error, Size) =>
     let reply = tty_size(t.0)!;
     let () = Status/succeeded(reply.status)!;
     Try/pure(Size { w = reply.cols, h = reply.rows });

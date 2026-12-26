@@ -276,7 +276,7 @@ fn child_program(body: &str) -> String {
         r#"
         use /std/{Str, Bytes, Nat, Option, Result, Show, Try, Io, Path, Proc}
         let text(b: Bytes) -> Str => Result/unwrap_or(Str/try_of_bytes(b), "?");
-        let program() -> Try(Io, Io/Error, Str) =>
+        let program() -> Try(Io/Error, Str) =>
             Try/scope((scope) => ${body});
         let main() -> Io({}) =>
             let r = Try/run(program())!;
@@ -377,7 +377,7 @@ fn a_child_given_an_empty_directory_is_not_started_in_the_parents() {
 fn a_cancelled_scope_kills_the_child_spawned_into_it() {
     let source = child_program(
         r#"
-            let body() -> Try(Io, Io/Error, {}) =>
+            let body() -> Try(Io/Error, {}) =>
                 Try/scope((inner) =>
                     let _ = Proc/Child/spawn(inner, Proc/new("sleepy", []))!;
                     let _ = Io/sleep(/std/time/Duration/of_secs(60))!;
@@ -508,11 +508,11 @@ fn a_wait_answers_though_the_output_never_stops() {
 fn an_output_closed_after_a_wait_answers_nothing_the_wait_held() {
     let source = child_program(
         r#"
-            let greeted(s: Io/Scope) -> Try(Io, Io/Error, Proc/Child(Proc/Stdio/inherit(), Proc/Stdio/piped(), Proc/Stdio/inherit())) =>
+            let greeted(s: Io/Scope) -> Try(Io/Error, Proc/Child(Proc/Stdio/inherit(), Proc/Stdio/piped(), Proc/Stdio/inherit())) =>
                 let child = Proc/Child/spawn(s, Proc { ..Proc/new("greet", []), stdout = Proc/Stdio/piped() })!;
                 let _ = Proc/Child/wait(child)!;
                 Try/pure(child);
-            let answered(i: Proc/Child/Source) -> Try(Io, Io/Error, Str) =>
+            let answered(i: Proc/Child/Source) -> Try(Io/Error, Str) =>
                 let r = Try/run(Io/read(i, 100))!;
                 Try/pure(match r | success(bytes(b)) => text(b) | success(ended()) => "ended" | failure(e) => Show/show(e) end);
             let held = greeted(scope)!;

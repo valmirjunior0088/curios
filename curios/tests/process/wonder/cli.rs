@@ -1140,7 +1140,7 @@ let bump(t: Tree) -> Tree =>
 let sum(t: Tree) -> Nat =>
     match t | leaf(a) => a | node(l, r) => sum(l) + 2 * sum(r) end;
 
-let execute() -> Try(Io, Str, {}) =>
+let execute() -> Try(Str, {}) =>
     let arguments = Proc/args()!;
     let t = build(List/length(arguments), 1);
     let () = Fmt/print(\"% %\\n\")(sum(bump(t)))(${after})!;

@@ -16,12 +16,12 @@ const EXCHANGE: &str = r#"
     use /std/{Str, Bytes, Show, Try, Io, Proc}
     use /std/tcp/{Socket}
     use /std/ops/{Monad}
-    let exchange(c: Socket) -> Try(Io, Io/Error, Bytes) =>
+    let exchange(c: Socket) -> Try(Io/Error, Bytes) =>
         let () = Io/write(c, Str/to_bytes("GET /\r\n\r\n"))!;
         let r = Io/Reader/new(c)!;
         Io/Reader/rest(r);
     let program() -> Io({}) =>
-        let r = Try/run(Try/scope((s) => let opened = Socket/connect(s, "example.com", /std/tcp/Port/of_nat(80))!; Monad/lift(exchange(opened))))!;
+        let r = Try/run(Try/scope((s) => let opened = Socket/connect(s, "example.com", /std/tcp/Port/of_nat(80))!; exchange(opened)))!;
         match r
         | success(response) => Io/bind(Try/run(Io/write(Proc/stdout, response)), (_) => Io/pure(()))
         | failure(e) => /std/print(Show/show(e))
@@ -279,7 +279,7 @@ fn a_handler_writes_to_a_file_open_around_its_server() {
         use /std/{File, Path, Str, Try, Io}
         use /std/tcp/{Listener}
         use /std/ops/{Monad}
-        let program() -> Try(Io, Io/Error, {}) =>
+        let program() -> Try(Io/Error, {}) =>
             Try/scope((s) =>
                 let log = File/open(s, Path/of_str("log.txt"), File/Mode/write())!;
                 let _ = Listener/serve("0.0.0.0", /std/tcp/Port/of_nat(8080), (_) =>
@@ -332,7 +332,7 @@ fn listen_and_accept_serve_one_connection_by_hand() {
         use /std/{Str, Bytes, Result, Show, Try, Io}
         use /std/tcp/{Listener, Socket}
         use /std/ops/{Monad}
-        let session() -> Try(Io, Io/Error, {}) =>
+        let session() -> Try(Io/Error, {}) =>
             Try/scope((s) =>
                 let l = Listener/listen(s, "0.0.0.0", /std/tcp/Port/of_nat(8080))!;
                 let c = Listener/accept(s, l)!;
@@ -342,7 +342,7 @@ fn listen_and_accept_serve_one_connection_by_hand() {
                     | bytes(bytes, @_) => Io/write(c, 0x[..Str/to_bytes("one: "), ..bytes])
                     | _ => Try/pure(())
                     end;
-                Monad/lift(reply));
+                reply);
         let program() -> Io({}) =>
             let r = Try/run(session())!;
             match r

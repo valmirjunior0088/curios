@@ -27,7 +27,7 @@ let mode_code(mode: Mode) -> Nat =>
     end;
 
 --- The handle the file at `path` opens to in `mode`: what a file and a terminal are each opened through.
-pub let open(path: Bytes, mode: Mode) -> Try(Io, Io/Error, Handle) =>
+pub let open(path: Bytes, mode: Mode) -> Try(Io/Error, Handle) =>
     let reply = file_open(path, mode_code(mode))!;
     let () = Status/succeeded(reply.status)!;
     Try/pure(reply.handle);

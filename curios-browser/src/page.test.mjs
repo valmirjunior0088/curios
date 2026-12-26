@@ -229,7 +229,7 @@ let sum(n: Nat) -> Nat =>
     let one = Byte/low(n);
     let other = Byte/low(n * 3);
     Bytes/fold(0x[${elements}], n, (element, total) => total + Byte/to_nat(element));
-let main() -> Try(Io, Str, {}) =>
+let main() -> Try(Str, {}) =>
     let argument = Option/to_result(List/first(Proc/args()!), "no argument")!;
     let text = Result/map_failure(Str/try_of_bytes(argument), (_) => "no text")!;
     let n = Option/to_result(Nat/try_of_str(text), "no number")!;

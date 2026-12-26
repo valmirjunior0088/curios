@@ -55,12 +55,12 @@ pub let of_bytes(program: Path, args: List(Bytes)) -> Proc =>
         stdout = Stdio/inherit(),
         stderr = Stdio/inherit() };
 
-let fed(i: Child/Sink, input: Bytes) -> Try(Io, Io/Error, {}) =>
+let fed(i: Child/Sink, input: Bytes) -> Try(Io/Error, {}) =>
     let () = Io/write(i, input)!;
     Io/finish(i);
 
 -- A child that stops reading before its input is all written leaves the rest unread, which is its own to answer for: the broken pipe is no failure of the run.
-let feed(i: Child/Sink, input: Bytes) -> Try(Io, Io/Error, {}) =>
+let feed(i: Child/Sink, input: Bytes) -> Try(Io/Error, {}) =>
     Try/rescue(
         fed(i, input),
         (e) => match e | broken_pipe() => Try/pure(()) | _ => Try/raise(e) end);
@@ -69,7 +69,7 @@ let feed(i: Child/Sink, input: Bytes) -> Try(Io, Io/Error, {}) =>
 let exchange(
     c: Child(Stdio/piped(), Stdio/piped(), Stdio/piped()),
     input: Bytes,
-) -> Try(Io, Io/Error, {exit: Exit, stdout: Bytes, stderr: Bytes}) =>
+) -> Try(Io/Error, {exit: Exit, stdout: Bytes, stderr: Bytes}) =>
     let ((), (stdout, stderr)) =
         Try/both(
             feed(Child/stdin(c), input),
@@ -78,10 +78,7 @@ let exchange(
     Try/pure((exit = exit, stdout = stdout, stderr = stderr));
 
 --- `p` run to its end with `input` written to its standard input, which then ends, and both outputs captured, and how it ended. The input is written while the outputs are read, so neither stalls the other. A child that stops reading before it has read all of `input` leaves the rest unread, which is no failure of the run: how it ended is its own to say. A run cancelled where it waits has written part of the input and read part of the outputs, and its child is killed with its scope.
-pub let run(
-    p: Proc,
-    input: Bytes,
-) -> Try(Io, Io/Error, {exit: Exit, stdout: Bytes, stderr: Bytes}) =>
+pub let run(p: Proc, input: Bytes) -> Try(Io/Error, {exit: Exit, stdout: Bytes, stderr: Bytes}) =>
     Try/scope((s) =>
         let piped =
             Proc { ..p, stdin = Stdio/piped(), stdout = Stdio/piped(), stderr = Stdio/piped() };
@@ -89,7 +86,7 @@ pub let run(
         exchange(c, input));
 
 --- `p` run with its streams as wired, and how it ended. Nothing is left to read an output `p` pipes: what the child writes to it is held until the child has ended, and then dropped. Wired `Stdio/null()`, it is not held at all.
-pub let status(p: Proc) -> Try(Io, Io/Error, Exit) =>
+pub let status(p: Proc) -> Try(Io/Error, Exit) =>
     Try/scope((s) =>
         let c = Child/spawn(s, p)!;
         Child/wait(c));
@@ -123,7 +120,7 @@ pub let env(name: Str) -> Io(Option(Bytes)) =>
 foreign proc_cwd() -> {status: Nat, path: Bytes};
 
 --- The working directory of this process.
-pub let cwd() -> Try(Io, Io/Error, Path) =>
+pub let cwd() -> Try(Io/Error, Path) =>
     let reply = proc_cwd()!;
     let () = Status/succeeded(reply.status)!;
     Try/pure(Path/of_bytes(reply.path));

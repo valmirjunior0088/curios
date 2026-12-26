@@ -18,12 +18,12 @@ fn a_read_waits_and_resumes_across_a_chunk_boundary() {
         use /std/{Str, Bytes, Show, Try, Io, Proc}
         use /std/tcp/{Socket}
         use /std/ops/{Monad}
-        let exchange(c: Socket) -> Try(Io, Io/Error, Bytes) =>
+        let exchange(c: Socket) -> Try(Io/Error, Bytes) =>
             let () = Io/write(c, Str/to_bytes("GET /\r\n\r\n"))!;
             let r = Io/Reader/new(c)!;
             Io/Reader/rest(r);
         let program() -> Io({}) =>
-            let r = Try/run(Try/scope((s) => let opened = Socket/connect(s, "example.com", /std/tcp/Port/of_nat(80))!; Monad/lift(exchange(opened))))!;
+            let r = Try/run(Try/scope((s) => let opened = Socket/connect(s, "example.com", /std/tcp/Port/of_nat(80))!; exchange(opened)))!;
             match r
             | success(response) => Io/bind(Try/run(Io/write(Proc/stdout, response)), (_) => Io/pure(()))
             | failure(e) => /std/print(Show/show(e))
@@ -163,7 +163,7 @@ fn constructing_a_read_performs_no_effect() {
     run_text(
         r#"
         use /std/{Str, Io, Try, Proc}
-        let discarded: Try(Io, Io/Error, Io/Chunk) = Io/read(Proc/stdin, 100);
+        let discarded: Try(Io/Error, Io/Chunk) = Io/read(Proc/stdin, 100);
         let entry() -> /std/Io({}) =>
             let r = Try/run(Io/read(Proc/stdin, 100))!;
             match r

@@ -92,7 +92,7 @@ const SERVER: &str = r#"
     use /std/ops/{Monad}
     use /std/tcp/{Listener, Socket}
     use /std/http/{Server, Request, Response, Url}
-    let work(r: Request) -> Try(Io, Io/Error, Response) =>
+    let work(r: Request) -> Try(Io/Error, Response) =>
         let said =
             Response/of_text(
                 200,
@@ -109,7 +109,7 @@ const SERVER: &str = r#"
         | success(reply) => Io/pure(reply)
         | failure(why) => Io/pure(Response/of_text(500, Show/show(why)))
         end;
-    let session() -> Try(Io, Io/Error, {}) =>
+    let session() -> Try(Io/Error, {}) =>
         Try/scope((s) =>
             let l = Listener/listen(s, "0.0.0.0", /std/tcp/Port/of_nat(8080))!;
             let c = Listener/accept(s, l)!;

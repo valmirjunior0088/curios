@@ -219,7 +219,7 @@ fn over(indices: &[usize]) -> Level {
     Level::max(indices.iter().map(|&index| param(index)))
 }
 
-/// The hypotheses `/std/Try`'s lift between two `Try`s is checked under, as the certifier's profile recorded them: 27 constraints over 29 parameters, among them two equalities spelled as opposing pairs and six parameters pinned to zero.
+/// The hypotheses a transformer's lift between two of its bases is checked under, as the certifier's profile recorded them of one that stood in `/std`: 27 constraints over 29 parameters, among them two equalities spelled as opposing pairs and six parameters pinned to zero.
 fn try_lift_hypotheses() -> Vec<UniverseConstraint> {
     let equal_left: &[usize] = &[0, 20, 21, 22, 23, 28];
     let equal_right: &[usize] = &[1, 20, 24, 25, 26, 28];

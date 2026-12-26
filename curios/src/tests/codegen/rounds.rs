@@ -166,7 +166,7 @@ fn a_function_handing_itself_to_a_helper_called_once_is_not_moved_into_itself() 
         let hand(m: Nat, f: (Nat) -> Nat) -> Nat => f(m);
         let spin(m: Nat) -> Nat => hand(m, spin);
         let one(_n: Nat) -> Nat => 1;
-        let execute() -> Try(Io, Str, {}) =>
+        let execute() -> Try(Str, {}) =>
             let arguments = Proc/args()!;
             let n = List/length(arguments);
             let () = Fmt/print("%\n")(match one(n) | 0 => spin(n) | _ => n end)!;
@@ -188,7 +188,7 @@ fn chains_of_appends_begun_one_inside_another_are_each_fused() {
             let q2 = 0x[..q, x];
             let p2 = 0x[..p, y];
             Bytes/length(p2) * 10 + (match Bytes/eql(p2, q2) | true => 1 | false => 0 end);
-        let execute() -> Try(Io, Str, {}) =>
+        let execute() -> Try(Str, {}) =>
             let arguments = Proc/args()!;
             let input = match List/try_get(arguments, 0) | some(b) => b | none() => 0x[] end;
             let answer = match input
@@ -213,7 +213,7 @@ fn functions_calling_each_other_over_one_of_theirs_are_not_copied_into_themselve
             match n | 0 => seen | p + 1 => beside(add, p, seen) end;
         let beside(f: (Nat) -> Nat, p: Nat, seen: Nat) -> Nat =>
             walk(p, f(seen)) * 3 + f(p);
-        let execute() -> Try(Io, Str, {}) =>
+        let execute() -> Try(Str, {}) =>
             let arguments = Proc/args()!;
             let n = List/length(arguments);
             let () = Fmt/print("%\n")(walk(n, n))!;

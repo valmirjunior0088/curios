@@ -1324,7 +1324,7 @@ pub fn answer_witness(
 
 /// An embedding a goal waits for with something of its source open, `Monad/Lift(?N, M)`: what the item's drain names the source of, once nothing else is left to.
 ///
-/// **An action that names no monad is one of the monad it is embedded into**, as it is one of its region's under a `!`. A source that names some of its monad, `Try(?M, E)` into `Try(Io, E)`, is given the rest of it so, and one that names another is none.
+/// **An action that names no monad is one of the monad it is embedded into**, as it is one of its region's under a `!`. A source that names some of its monad, `Over(?M, E)` into `Over(Io, E)` for a transformer `Over`, is given the rest of it so, and one that names another is none.
 pub struct OpenEmbedding {
     /// The goal, its two monads reduced and what is solved of them spelled.
     goal: Term,
@@ -1544,7 +1544,7 @@ pub fn register_witness(
     }
 
     // Each side is weighed as it reduces at every part, a goal being met as it reduces, and by the bound that holds however the parameters are filled: the head by the least it comes to, a premise by the most.
-    // Termination (Paterson's conditions): every `use` premise is strictly smaller than the concept application it serves — its variables are this witness's own binders, none of them occurs more often than in the head, and it has fewer nodes in all — so resolution through it is structurally decreasing, with no fuel or tabling. A premise may name a constant beside a binder, `Lift(Io, M)` under a head `Lift(Io, (A) => Try(M, E, A))`, which a variables-only rule would refuse for nothing: the constant weighs one node and decreases like any other. A dictionary is weighed on neither side: a goal is looked up by its key, so one that grows there goes on growing however large a dictionary its head holds, and one that shrinks there ends however large a dictionary its premise does.
+    // Termination (Paterson's conditions): every `use` premise is strictly smaller than the concept application it serves — its variables are this witness's own binders, none of them occurs more often than in the head, and it has fewer nodes in all — so resolution through it is structurally decreasing, with no fuel or tabling. A premise may name a constant beside a binder, `Lift(Io, M)` under a head `Lift(Io, (A) => Over(M, E, A))`, which a variables-only rule would refuse for nothing: the constant weighs one node and decreases like any other. A dictionary is weighed on neither side: a goal is looked up by its key, so one that grows there goes on growing however large a dictionary its head holds, and one that shrinks there ends however large a dictionary its premise does.
     let binder_names: BTreeSet<&Free> = binders.iter().map(|(_, n, _)| n).collect();
     let head = reduced_keyed(context, &concept_name, &params)?;
     let (head_size, head_occurrences) = measure(&head, &binder_names, Side::Head);

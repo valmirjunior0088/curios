@@ -339,7 +339,7 @@ fn every_conformance_case_normalizes_through_the_library_as_the_database_states(
             | _ => false
             end;
 
-        let otherwise(input: Reader(Proc/Input), found: List(Str)) -> Try(Io, Error, List(Str)) =>
+        let otherwise(input: Reader(Proc/Input), found: List(Str)) -> Try(Error, List(Str)) =>
             match Reader/line_text(input)!
             | none() => Try/pure(found)
             | some(line) =>
@@ -349,7 +349,7 @@ fn every_conformance_case_normalizes_through_the_library_as_the_database_states(
                 end
             end;
 
-        let execute() -> Try(Io, Error, {}) =>
+        let execute() -> Try(Error, {}) =>
             let input = Reader/new(Proc/stdin)!;
             let found = otherwise(input, [])!;
             Monad/lift(print(Str/flatten(List/map(found, (case) => Str/concat(case, "\n")))));
@@ -430,7 +430,7 @@ fn answering(head: &str, answer: &str) -> String {
 
         ${answer}
 
-        let each(r: Reader(Proc/Input)) -> Try(Io, Io/Error, {}) =>
+        let each(r: Reader(Proc/Input)) -> Try(Io/Error, {}) =>
             let line = Reader/line_text(r)!;
             match line
             | none() => Try/pure(())
@@ -444,7 +444,7 @@ fn answering(head: &str, answer: &str) -> String {
                 each(r)
             end;
 
-        let main() -> Try(Io, Io/Error, {}) =>
+        let main() -> Try(Io/Error, {}) =>
             let r = Reader/new(Proc/stdin)!;
             each(r);
 

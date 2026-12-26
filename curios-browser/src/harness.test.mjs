@@ -135,7 +135,7 @@ const KEEP = `
 use /std/{Io, Proc}
 foreign keep(Bytes) -> Bytes;
 foreign poke() -> {};
-let main() -> /std/Try(Io, Io/Error, {}) =>
+let main() -> /std/Try(Io/Error, {}) =>
     let b = 0x[0x61, 0x62, 0x63];
     let r = keep(b)!;
     let _ = poke()!;

@@ -155,5 +155,5 @@ let wait_on(p: Pipe) -> Io(Waiting) =>
     Io/pure(Waiting { ..w, tripped = [latch] });
 
 --- Up to `n` bytes, of those held first and of the pipe once none is, waiting while neither has any.
-pub let read(p: Pipe, n: Nat, @_: Holds(0 < n)) -> Try(Io, Error, Chunk) =>
+pub let read(p: Pipe, n: Nat, @_: Holds(0 < n)) -> Try(Error, Chunk) =>
     Try/attempt(until(read_now(p, n), wait_on(p)));

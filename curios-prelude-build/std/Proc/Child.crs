@@ -38,7 +38,7 @@ satisfy Io/Close(Sink) {
     close(i) => Io/close(i.0),
 }
 
-let finished(i: Sink) -> Try(Io, Io/Error, {}) =>
+let finished(i: Sink) -> Try(Io/Error, {}) =>
     let () = Io/flush(i.0)!;
     Monad/lift(Io/close(i.0));
 
@@ -110,7 +110,7 @@ foreign proc_spawn(List(Bytes), Option(Bytes), List(Bytes), Nat, Nat, Nat) -> {
     stderr: Handle};
 
 --- Start `p` into `s`: when `s` ends the child is killed if it still runs, and its handle and pipes are closed, so a child outlives the scope it was started in only where this process may not signal it, which the scope's end does not say and `kill` does. The child arrives with a pipe for each stream `p` piped, in the one call that starts it, and its type says which those are. An environment key that is empty or holds `=` names no variable, and is refused with `EINVAL` before anything starts.
-pub let spawn(s: Io/Scope, p: Proc) -> Try(Io, Io/Error, Child(p.stdin, p.stdout, p.stderr)) =>
+pub let spawn(s: Io/Scope, p: Proc) -> Try(Io/Error, Child(p.stdin, p.stdout, p.stderr)) =>
     let () = env_checked(p.env)!;
     let reply =
         proc_spawn(
@@ -196,7 +196,7 @@ pub let kill(
     @output: Proc/Stdio,
     @errors: Proc/Stdio,
     c: Child(input, output, errors),
-) -> Try(Io, Io/Error, {}) =>
+) -> Try(Io/Error, {}) =>
     let status = proc_kill(c.handle)!;
     -- A wait that answered let go of the child's handle, whether it told how the child ended or that the host could not know, so `closed` leaves nothing to signal, and is no failure.
     let () =
@@ -233,7 +233,7 @@ pub let wait(
     @output: Proc/Stdio,
     @errors: Proc/Stdio,
     c: Child(input, output, errors),
-) -> Try(Io, Io/Error, Proc/Exit) =>
+) -> Try(Io/Error, Proc/Exit) =>
     let (reply, settled) =
         Io/scope((taking) =>
             let _ = Io/Scope/spawn(taking, on_end(input, c.to_stdin, (h) => hand_on(h, c.unsent)))!;

@@ -105,7 +105,7 @@ fn effectful_match_scrutinee_runs_once() {
         use /std/{File, Path, Try, Io}
         use /std/ops/{Monad}
         let entry() -> /std/Io({}) =>
-            match Try/run(Try/scope((s) => let f = File/open(s, Path/of_str("log.txt"), File/Mode/append())!; Monad/lift(Io/write(f, /std/Str/to_bytes("x")))))!
+            match Try/run(Try/scope((s) => let f = File/open(s, Path/of_str("log.txt"), File/Mode/append())!; Io/write(f, /std/Str/to_bytes("x"))))!
             | success(_) => /std/print("ok")
             | failure(_) => /std/print("error")
             end;

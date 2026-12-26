@@ -59,14 +59,14 @@ let settled_of(code: Nat) -> Settled =>
     end;
 
 --- Nothing where `code` is `ok`, and the failure it names otherwise: what a reading asks of a reply before it reads its payload. A read's end or a wait, which a reply read so cannot answer, is a reply its row rules out.
-pub let succeeded(code: Nat) -> Try(Io, Io/Error, {}) =>
+pub let succeeded(code: Nat) -> Try(Io/Error, {}) =>
     match of_code(code)
     | settled(s) => answer(s)
     | blocked() => Try/raise(Io/Error/invalid_reply())
     end;
 
 --- Nothing where the operation did what it was asked, and the failure it names otherwise: what a reading answers once its operation settled. A read's end, which a reply read so cannot answer, is a reply its row rules out.
-pub let answer(s: Settled) -> Try(Io, Io/Error, {}) =>
+pub let answer(s: Settled) -> Try(Io/Error, {}) =>
     match s
     | ok() => Try/pure(())
     | failed(e) => Try/raise(e)

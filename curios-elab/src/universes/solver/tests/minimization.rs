@@ -148,7 +148,7 @@ fn a_mutually_bounded_cycle_closes_at_a_non_zero_floor() {
     assert_eq!(solver.solution(right), Some(&Level::constant(2)));
 }
 
-/// A cycle whose floors feed one another. `max(base, payload) ≤ payload` with `payload ≤ base` and `1 ≤ payload` has the least solution of one for both, but neither has a principal bound while the other is open, and one round of floors from zero puts `payload` at one and `base` at zero, which `payload ≤ base` refuses. Each round reads the floors the round before found, so `base` follows `payload` to one and the component closes. This is what a `!` region meets at a payload above level zero: the region's monad typed at one sort for its domain and codomain, the `Try` witness bounding the payload's level by the base's, and the payload bounding the domain from below.
+/// A cycle whose floors feed one another. `max(base, payload) ≤ payload` with `payload ≤ base` and `1 ≤ payload` has the least solution of one for both, but neither has a principal bound while the other is open, and one round of floors from zero puts `payload` at one and `base` at zero, which `payload ≤ base` refuses. Each round reads the floors the round before found, so `base` follows `payload` to one and the component closes. This is what a `!` region meets at a payload above level zero: the region's monad typed at one sort for its domain and codomain, a transformer's witness bounding the payload's level by the base's, and the payload bounding the domain from below.
 #[test]
 fn a_cycle_through_a_maximum_closes_at_its_least_solution() {
     let mut solver = UniverseSolver::new(0);

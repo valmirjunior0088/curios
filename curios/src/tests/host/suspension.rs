@@ -363,7 +363,7 @@ fn the_real_host_sleeps_a_suspension_on_a_timer_until_its_instant() {
         r#"
         use /std/{Io, Str, Path, File, Try}
         use /std/time/{Instant, Duration}
-        let main() -> Try(Io, Io/Error, {}) =>
+        let main() -> Try(Io/Error, {}) =>
             let start = Instant/now()!;
             let _ = Io/sleep(Duration/of_millis(30))!;
             let slept = Duration/to_millis(Instant/diff(Instant/now()!, start));
@@ -397,7 +397,7 @@ fn the_real_host_runs_a_branch_while_another_waits_on_a_fifo() {
     let source = fill!(
         r#"
         use /std/{Io, Str, Path, File, Try}
-        let main() -> Try(Io, Io/Error, {}) =>
+        let main() -> Try(Io/Error, {}) =>
             let (read, marked) = Io/both(Try/run(File/read_all(Path/of_str("${fifo}"))), Try/run(File/write_all(Path/of_str("${marker}"), Str/to_bytes("ran"))))!;
             let _ = marked!;
             let bytes = read!;
@@ -535,7 +535,7 @@ fn the_real_host_runs_a_branch_while_another_waits_on_a_row_answered_later() {
         r#"
         use /std/{Io, Str, Path, File, Try, Nat}
         foreign fetch(Nat) -> Nat;
-        let main() -> Try(Io, Io/Error, {}) =>
+        let main() -> Try(Io/Error, {}) =>
             let (n, marked) = Io/both(fetch(3), Try/run(File/write_all(Path/of_str("${marker}"), Str/to_bytes("ran"))))!;
             let _ = marked!;
             File/write_all(Path/of_str("${report}"), Str/to_bytes(Nat/to_str(n)));

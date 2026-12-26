@@ -554,13 +554,13 @@ An action of another monad than its region's is lifted through the `Monad/Lift` 
 
 ### Host effects and `Io`
 
-Every operation that touches the host — writing to a handle, reading a clock, calling a `foreign` function, exiting — answers an `Io(T)`: a description of a computation that yields a `T`, not the `T`, which only a program's final term performs ([Declarations and modules](#declarations-and-modules)). A host operation that can fail answers a `Try(M, E, A)` over its base monad, `Try(Io, Io/Error, File)` for `File/open`, and `!` sequences it in a `Try` region. Why: [Effects are descriptions, and the carrier has no eliminator](design/theory/effects-are-descriptions-and-the-carrier-has-no-eliminator.md).
+Every operation that touches the host — writing to a handle, reading a clock, calling a `foreign` function, exiting — answers an `Io(T)`: a description of a computation that yields a `T`, not the `T`, which only a program's final term performs ([Declarations and modules](#declarations-and-modules)). A host operation that can fail answers a `Try(E, A)`, which answers an `A` or fails with an `E`, `Try(Io/Error, File)` for `File/open`, and `!` sequences it in a `Try` region. Why: [Effects are descriptions, and the carrier has no eliminator](design/theory/effects-are-descriptions-and-the-carrier-has-no-eliminator.md).
 
 ```crs
 use /std/{File, Path, Bytes, Try, Io}
 use /std/Io/{Reader}
 
-pub let contents() -> Try(Io, Io/Error, Bytes) =>
+pub let contents() -> Try(Io/Error, Bytes) =>
     Try/scope((s) =>
         let f = File/open(s, Path/of_str("notes.txt"), File/Mode/read())!;
         let r = Reader/new(f)!;
@@ -599,7 +599,7 @@ pub let job() -> Job({}) =>
     Monad/pure(());
 ```
 
-`Monad/lift(action)` names the same embedding, its target monad read from where it stands. An action that names no monad of its own, a `Monad/pure` by itself, is one of the monad it is embedded into, as it is one of its region's under a `!`: in a written `Monad/lift`, and in a function that takes its action, or a handler of one, through a `use Monad/Lift(N, M)`. Nothing else in the declaration may name its monad, it may go into no other embedding, and the monad it goes into must have an embedding in itself, as `Io`, `Test` and a `Try` over either have; otherwise the monad is written, `Monad/lift(@Io, action)`. A lift is inserted only where `!` is written: an action of another monad anywhere else, a region's tail or an argument, is written `Monad/lift(action)`.
+`Monad/lift(action)` names the same embedding, its target monad read from where it stands. An action that names no monad of its own, a `Monad/pure` by itself, is one of the monad it is embedded into, as it is one of its region's under a `!`: in a written `Monad/lift`, and in a function that takes its action, or a handler of one, through a `use Monad/Lift(N, M)`. Nothing else in the declaration may name its monad, it may go into no other embedding, and the monad it goes into must have an embedding in itself, as `Io` and `Test` have; otherwise the monad is written, `Monad/lift(@Io, action)`. A lift is inserted only where `!` is written: an action of another monad anywhere else, a region's tail or an argument, is written `Monad/lift(action)`.
 
 Embeddings never chain: an action of `Io` sequences in a `Sched` region only where `Monad/Lift(Io, Sched)` is declared. Why: [A fallible operation returns `Try`, and `!` lifts along declared edges](design/prelude/a-fallible-operation-returns-try-and-bang-lifts-along-declared-edges.md).
 
@@ -903,7 +903,7 @@ A program is top-level items followed by one final term, the description it perf
 The final term is performed through `/std/Program`, the concept whose `execute` says what a value of a type does as a whole program, so its type is any with a witness there:
 
 - an `Io({})` is the program itself; no other result has a witness, so a final term that computes a value discards it explicitly;
-- a `Try(Io, E, {})` whose `E` has a `Show` witness is run, and a failure is written to standard error as it shows and ends the program with status `1`;
+- a `Try(E, {})` whose `E` has a `Show` witness is run, and a failure is written to standard error as it shows and ends the program with status `1`;
 - a `()` is an empty program.
 
 A `/std/Test({})` closes no program: a test is [declared](#test-declarations) and run by `curios test`, which presents what it found.
@@ -914,7 +914,7 @@ Each tail of the final term closes the program: a tail is reached through a loca
 use /std/{Io, Try, File, Path, print}
 use /std/ops/{Monad}
 
-let main() -> Try(Io, Io/Error, {}) =>
+let main() -> Try(Io/Error, {}) =>
     let text = File/read_all_text(Path/of_str("notes.txt"))!;
     Monad/lift(print(text));
 
