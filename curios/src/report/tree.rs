@@ -307,7 +307,7 @@ impl Trees {
                 };
 
                 beneath.into_iter().fold(closed, |block, line| {
-                    block.then(dim(TRUNK)).then(format_args!("    {line}\n"))
+                    block.then(dim(TRUNK)).then("    ").then(line).then("\n")
                 })
             }
             Event::Summed { tree, sum, taken } => {

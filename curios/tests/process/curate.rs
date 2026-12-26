@@ -99,6 +99,47 @@ fn curios(directory: &Path, configuration: &Path, arguments: &[&str]) -> Output 
         .expect("run the compiler")
 }
 
+/// The names a module exports are shown and obeyed by no terminal: an escape sequence in one is drawn, and a line's end ends no line of the report.
+#[test]
+fn what_a_module_exports_is_shown_and_steers_nothing() {
+    let root = Temporary::new("cli-pin", "steering");
+    let configuration = root.join("gitconfig");
+    write(&root, "gitconfig", "");
+    let app = app(&root);
+    // A module of one memory, exported as `name`: its header and memory section, then its export section.
+    let name = b"quiet\x1b[2J\nloud";
+    let length = u8::try_from(name.len()).expect("a short name");
+    let module = [
+        &b"\0asm\x01\0\0\0\x05\x03\x01\0\x01\x07"[..],
+        &[length + 4, 1, length],
+        name,
+        &[2, 0],
+    ]
+    .concat();
+    fs::write(app.join("module.wasm"), module).expect("the module is written");
+
+    let pinned = curios(
+        &app,
+        &configuration,
+        &[
+            "pin",
+            "foreign",
+            "quiet",
+            "--target",
+            "native",
+            "--path",
+            "module.wasm",
+        ],
+    );
+
+    let told = String::from_utf8(pinned.stderr).expect("a transcript is text");
+    assert!(
+        told.contains("exports: quiet\u{241B}[2J\u{240A}loud\n"),
+        "{told}"
+    );
+    assert!(!told.contains('\x1b'), "{told}");
+}
+
 /// A `curate` run where `git` has set `GIT_DIR` and `GIT_INDEX_FILE`, as it does for a hook of a linked worktree and for `git rebase --exec`, fetches into a repository of its own: the one those name keeps its `HEAD`, its index and its remotes.
 #[test]
 fn a_curate_leaves_the_repository_it_runs_in_as_it_was() {

@@ -444,7 +444,10 @@ impl<'a> Printer<'a> {
     pub fn finished(&self) {
         if !self.unpassed.is_empty() {
             apart();
-            said(self.unpassed.join("\n"));
+            said(Piece::joined(
+                self.unpassed.iter().cloned().map(Piece::from),
+                "\n",
+            ));
             apart();
         }
         total(self.totals.line(), self.spent);

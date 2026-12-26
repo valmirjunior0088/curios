@@ -680,8 +680,8 @@ fn dispatch() -> Result<(), Failure> {
             let mut tree = Tree::of(&Subject::Directory(directory.clone()), None);
 
             for file in written.iter().filter(|written| !written.is_dir()) {
-                let file = file.strip_prefix(&directory).unwrap_or(file).display();
-                tree.stood(Step::Write, false, file, Vec::new());
+                let file = file.strip_prefix(&directory).unwrap_or(file);
+                tree.stood(Step::Write, false, file.display().to_string(), Vec::new());
             }
             tree.stood(
                 Step::Try,
@@ -1079,7 +1079,7 @@ fn exited(dispatched: Result<(), Failure>) -> ExitCode {
             ExitCode::FAILURE
         }
         Err(Failure::Halted(stop)) => {
-            said(stop.to_string());
+            said(Piece::lines(&stop.to_string()));
 
             ExitCode::FAILURE
         }

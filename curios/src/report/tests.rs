@@ -12,7 +12,7 @@ use {
     },
 };
 
-/// A piece holds what its reader is shown and, beside it, what is kept: painted where the reader sees colour, the text itself in the kept form, and an escape sequence the text carries is the text's own in both.
+/// A piece holds what its reader is shown and, beside it, what is kept: painted where the reader sees colour, and the same text in the kept form, drawn in both where it is no literal.
 #[test]
 fn a_piece_is_built_as_its_reader_sees_it_and_plain() {
     let coloured = Style {
@@ -35,10 +35,15 @@ fn a_piece_is_built_as_its_reader_sees_it_and_plain() {
     let unpainted = Piece::painted(&Style::plain(), "demo", |style, text| style.bold(text));
     assert_eq!(unpainted.shown, unpainted.plain);
 
-    // A name that carries an escape sequence is kept as it was written, where stripping the painted line would take it for paint.
-    let named = Piece::painted(&coloured, "a\x1b[1mb", |style, text| style.bold(text));
-    assert_eq!(named.plain, "a\x1b[1mb");
-    assert_eq!(named.shown, "\x1b[1ma\x1b[1mb\x1b[0m");
+    // What a name holds that a terminal would obey is drawn in both forms, painted or not; a literal is the compiler's own, and a line's end in one is a line's end.
+    let named = Piece::painted(&coloured, "a\x1b[2J\nb", |style, text| style.bold(text));
+    assert_eq!(named.plain, "a\u{241B}[2J\u{240A}b");
+    assert_eq!(named.shown, "\x1b[1ma\u{241B}[2J\u{240A}b\x1b[0m");
+    let text = "a\x1b[2J\nb".to_string();
+    assert_eq!(Piece::from(format_args!("{text}")).shown, named.plain);
+    assert_eq!(Piece::from(text).shown, named.plain);
+    assert_eq!(Piece::lines("a\x1b[2J\nb").shown, "a\u{241B}[2J\nb");
+    assert_eq!(Piece::from("a\nb").shown, "a\nb");
 
     let joined = Piece::joined(
         [

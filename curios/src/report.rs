@@ -46,7 +46,7 @@ use tree::*;
 pub use tree::{Quoted, Wrote};
 
 use {
-    curios_common::{CompilerFault, Kind, Qualifier, STDIN_NAME, Style},
+    curios_common::{CompilerFault, Kind, Qualifier, STDIN_NAME, Style, drawn},
     curios_package::Named,
     std::{
         env, fmt,
@@ -105,7 +105,9 @@ pub fn answered() -> &'static Style {
 
 /// A stretch of a transcript's line in both its forms: as whoever reads standard error sees it, and plain, as it is kept for a page.
 ///
-/// Built in both where it is made, and never read back out of what was painted: a line may carry an escape sequence of its own, in a path or a test's name, which a reading of the painted form would take for paint.
+/// **What a command reads is shown and never obeyed.** A path, a name and a failure may each hold an escape sequence or a line's end that whoever wrote the project put there, so a piece takes as it stands a literal alone, which is the compiler's own words, and draws any other text ([`drawn`]). Its type holds that, and no site has to remember it.
+///
+/// Built in both forms where it is made, and never read back out of what was painted.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Piece {
     shown: String,
@@ -113,9 +115,9 @@ pub struct Piece {
 }
 
 impl Piece {
-    /// `text` as `paint` paints it for `style`'s reader, beside `text` itself.
+    /// `text`, drawn, as `paint` paints it for `style`'s reader, beside itself.
     fn painted(style: &Style, text: impl fmt::Display, paint: fn(&Style, &str) -> String) -> Self {
-        let plain = text.to_string();
+        let plain = drawn(&text.to_string());
 
         Self {
             shown: paint(style, &plain),
@@ -123,12 +125,19 @@ impl Piece {
         }
     }
 
-    /// What `render` makes of something for whoever reads standard error, beside what it makes of it for a reader who sees no colour: a report, rendered for each.
+    /// What `render` makes of something for whoever reads standard error, beside what it makes of it for a reader who sees no colour: a report, which draws its own text, rendered for each.
     pub fn rendered(render: impl Fn(&Style) -> String) -> Self {
         Self {
             shown: render(reader()),
             plain: render(&PLAIN),
         }
+    }
+
+    /// `text` of several lines, each drawn, and their ends alone obeyed.
+    pub fn lines(text: &str) -> Self {
+        let lines = text.split('\n').map(|line| Piece::from(line.to_string()));
+
+        Piece::joined(lines, "\n")
     }
 
     /// This piece and `next` after it.
@@ -141,7 +150,7 @@ impl Piece {
     }
 
     /// `pieces` in order, with `between` between each two.
-    pub fn joined(pieces: impl IntoIterator<Item = Piece>, between: &str) -> Self {
+    pub fn joined(pieces: impl IntoIterator<Item = Piece>, between: &'static str) -> Self {
         pieces.into_iter().enumerate().fold(
             Piece::default(),
             |joined, (index, piece)| match index {
@@ -152,15 +161,32 @@ impl Piece {
     }
 }
 
-/// Text no one paints is the same in both forms.
-impl<T: fmt::Display> From<T> for Piece {
-    fn from(text: T) -> Self {
-        let text = text.to_string();
+/// A literal is taken as it stands, and the same in both forms.
+impl From<&'static str> for Piece {
+    fn from(literal: &'static str) -> Self {
+        Self {
+            shown: literal.to_string(),
+            plain: literal.to_string(),
+        }
+    }
+}
+
+/// Text the command made or read is drawn, and the same in both forms.
+impl From<String> for Piece {
+    fn from(text: String) -> Self {
+        let text = drawn(&text);
 
         Self {
             shown: text.clone(),
             plain: text,
         }
+    }
+}
+
+/// Drawn as the text it writes is.
+impl From<fmt::Arguments<'_>> for Piece {
+    fn from(written: fmt::Arguments<'_>) -> Self {
+        written.to_string().into()
     }
 }
 
@@ -188,7 +214,7 @@ fn trouble(ending: &str) -> bool {
 fn worded(ending: &str) -> Piece {
     match trouble(ending) {
         true => troubled(ending),
-        false => ending.into(),
+        false => ending.to_string().into(),
     }
 }
 

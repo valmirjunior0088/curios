@@ -48,8 +48,8 @@ fn stand_in(scalar: char) -> Option<char> {
     }
 }
 
-/// `text` as a pane draws it: each scalar as itself, or as what stands in for it ([`stand_in`]).
-fn drawn(text: &str) -> String {
+/// `text` as a pane draws it, and a line of a transcript: each scalar as itself, or as what stands in for one a terminal would obey, a line's end among them (`stand_in`).
+pub fn drawn(text: &str) -> String {
     text.chars()
         .map(|scalar| stand_in(scalar).unwrap_or(scalar))
         .collect()

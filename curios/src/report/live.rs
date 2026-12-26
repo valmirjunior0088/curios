@@ -13,7 +13,7 @@
 use {
     super::{Event, Trees, grouped, seconds},
     crate::{Piece, reader},
-    curios_common::clusters,
+    curios_common::{clusters, drawn},
     std::{mem, time::Instant},
 };
 
@@ -48,7 +48,7 @@ impl Running {
                 grouped(walk.of as u64)
             ));
             if let Some(on) = &walk.on {
-                line.push_str(&format!(" · `{on}`"));
+                line.push_str(&format!(" · `{}`", drawn(on)));
             }
         }
 

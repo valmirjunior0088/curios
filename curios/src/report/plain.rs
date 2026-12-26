@@ -15,7 +15,7 @@
 use {
     super::{Closing, Event, Node, Opened, Owed, bold, dim, seconds, worded},
     crate::{Piece, Quoted, Wrote},
-    curios_common::Style,
+    curios_common::{Style, drawn},
     std::collections::BTreeMap,
 };
 
@@ -203,7 +203,7 @@ impl Lines {
             Quoted::Output => style.dim(">"),
             Quoted::Error => style.aside(">"),
         };
-        let frame = format!("{}{mark}", style.bold(format!("`{path}`")));
+        let frame = format!("{}{mark}", style.bold(format!("`{}`", drawn(path))));
 
         match owed {
             Owed::Nothing => String::new(),
