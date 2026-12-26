@@ -202,10 +202,25 @@ let paste_end: Bytes =
 let pressed(k: Key, next: Nat) -> Step =>
     Step/input(Input/key(k), next);
 
---- The character the byte of `bytes` at `i` begins and `more` bytes continue, read up to past them: the bytes are decided text as the bytes they are, so the text is known to hold them and has a first character. A byte that begins none is passed over, and a character the chunk ends inside is cut.
+--- Whether the bytes of `bytes` from `j` on, as far as they have come, go on with the character read up to `scan`.
+let goes_on(bytes: Bytes, j: Nat, scan: Str/utf8/Scan) -> Bool =>
+    match Bytes/try_get(bytes, j)
+    | none() => true
+    | some(byte) =>
+        match Str/utf8/step(byte, scan)
+        | bad() => false
+        | next => goes_on(bytes, j + 1, next)
+        end
+    end;
+
+--- The character the byte of `bytes` at `i` begins and `more` bytes continue, read up to past them: the bytes are decided text as the bytes they are, so the text is known to hold them and has a first character. A byte that begins none is passed over, as is one the bytes that have come do not go on with, and a character the chunk ends inside is cut.
 let scalar(bytes: Bytes, i: Nat, more: Nat) -> Step =>
     match Bool/holds(i + (more + 1) <= Bytes/length(bytes))
-    | none() => Step/cut()
+    | none() =>
+        match goes_on(bytes, i, Str/utf8/Scan/lead())
+        | true => Step/cut()
+        | false => Step/skip(i + 1)
+        end
     | some(within) =>
         let piece = Bytes/slice(bytes, i, more + 1, @within);
         match Str/Valid/try(Str/utf8/Scan/lead(), piece)

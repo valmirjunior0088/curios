@@ -173,6 +173,19 @@ test a_byte_that_begins_no_character_is_passed_over_alone =>
             k(Key/Code/char('c')),
             k(Key/Code/char('d'))]);
 
+-- A character cut is held only while what has come may still be one: a byte that cannot go on with it is read at once.
+test a_cut_character_holds_no_byte_that_is_not_its_own =>
+    let read(b: Bytes, expected: List(Input), rest: Bytes) -> Test({}) =>
+        let read = Input/decode(b);
+        Test/all([Test/equal(read.inputs, expected), Test/equal(read.rest, rest)]);
+    let interrupt = Input/key(Key/with_ctrl(Key/Code/char('c')));
+    Test/all([
+        read(0x[0xF0, 0x03], [interrupt], 0x[]),
+        read(0x[0xC3, 0x03], [interrupt], 0x[]),
+        read(0x[0xF0, 0x80], [], 0x[]),
+        read(0x[0xF0], [], 0x[0xF0]),
+        read(0x[0xF0, 0x9F], [], 0x[0xF0, 0x9F])]);
+
 -- One keystroke is one key whichever encoding the terminal sends it in: the legacy bytes and the kitty protocol's, read once nothing more came.
 test a_keystroke_is_one_key_under_either_encoding =>
     let csi(body: Bytes) -> Bytes => 0x[0x1B, '[', ..body];

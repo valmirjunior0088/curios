@@ -25,6 +25,9 @@ fn a_palette_index_past_the_sixteen_is_refused() {
     );
 }
 
+/// What standard input delivers, a read's worth at a time.
+type Chunks = &'static [&'static [u8]];
+
 // What a session asks the terminal where it opens: the keyboard protocol's flags, the three modes it uses where the terminal supports them, and the device attributes last.
 const ASKED: &str = "\x1b[?u\x1b[?2026$p\x1b[?2027$p\x1b[?2048$p\x1b[c";
 
@@ -159,87 +162,150 @@ fn a_pause_in_the_keys_lets_the_loop_ask_the_size_and_read_a_resize() {
     assert_eq!(output.matches("\x1b[2J").count(), 2, "{output:?}");
 }
 
+// What each read of a session answers until its input ends: a space a read, and a word an input.
+const READING_PROGRAM: &str = r#"
+    use /std/{Str, List, Io, print}
+    use /std/Io/{Try}
+    use /std/ops/{Monad}
+    use /std/Tui/{Session, Input}
+    let told(event: Input) -> Str =>
+        match event
+        | key(k) => match k.code | escape() => "escape" | up() => "up" | _ => "key" end
+        | _ => "other"
+        end;
+    let reads(s: Session) -> Try(Io/Error, {}) =>
+        let read = Session/read(s)!;
+        match read
+        | none() => Monad/lift(print(" closed"))
+        | some(events) =>
+            let _ = print(Str/concat(" ", Str/join(List/map(events, told), ",")))!;
+            reads(s)
+        end;
+    let program() -> Io({}) =>
+        let _ = Try/run(Try/scope((scope) =>
+            let s = Session/open(scope)!;
+            let _ = print("reads")!;
+            reads(s)))!;
+        Io/pure(());
+    program()
+    "#;
+
+// The start of a key is given its wait by whichever read finds it held, so an Escape is told with nothing typed after it: one that arrives while a key begun before it is waited out, and one pressed while the session opens. A key cut in pieces is one key and no empty read, whether the terminal confirmed the keyboard protocol or not, and an input already decoded is answered after one wait, not held until the key after it is whole. What stands after the pause is typed once a deadline has passed.
 #[test]
-fn a_session_carries_incomplete_input_into_its_next_read() {
-    let (host, io) = MockHost::builder()
-        .tty_size(4, 2)
-        .stdin_chunks(vec![
-            SYNCHRONIZED.to_vec(),
-            b"\x1b".to_vec(),
-            b"[".to_vec(),
-            b"A".to_vec(),
-        ])
-        .build();
-    run_text(r#"
-        use /std/{Nat, List, Option, Io, print}
-        use /std/Io/{Try}
-        use /std/Tui/{Session}
-        let program() -> Io({}) =>
-            let outcome = Try/run(Try/scope((scope) =>
-                let s = Session/open(scope)!;
-                let first = Session/read(s)!;
-                let _ = print(match first | some(events) => Nat/to_str(List/length(events)) | none() => "eof" end)!;
-                let second = Session/read(s)!;
-                let _ = print(match second
-                    | some(events) => match events
-                        | [event, .._] => match event
-                            | key(k) => match k.code | up() => " up " | _ => " wrong-key " end
-                            | _ => " wrong-event "
-                            end
-                        | [] => " missing "
-                        end
-                    | none() => " early-eof "
-                    end)!;
-                let third = Session/read(s)!;
-                let _ = print(match third | none() => "eof" | some(_) => "more" end)!;
-                Try/pure(())))!;
-            Io/pure(());
-        program()
-    "# , host).expect("held input");
-    let output = String::from_utf8_lossy(&io.output()).into_owned();
-    assert!(output.contains("0 up eof"), "{output:?}");
-    assert_eq!(io.raw_modes(), vec![true, false]);
+fn the_start_of_a_key_is_waited_on_by_whichever_read_finds_it() {
+    const ESCAPED: &[u8] = b"\x1b[?2026;2$y\x1b[?62c\x1b";
+    const KEYBOARD: &[u8] = b"\x1b[?1u\x1b[?62c";
+    let cases: [(&[u8], Chunks, Chunks, &str); 6] = [
+        (
+            SYNCHRONIZED,
+            &[b"\x1b", b"a\x1b"],
+            &[b"b"],
+            "reads key escape key closed",
+        ),
+        (
+            SYNCHRONIZED,
+            &[b"\x1b", b"a\x1b"],
+            &[],
+            "reads key escape closed",
+        ),
+        (ESCAPED, &[], &[b"b"], "reads escape key closed"),
+        (SYNCHRONIZED, &[b"\x1b", b"[", b"A"], &[], "reads up closed"),
+        (
+            SYNCHRONIZED,
+            &[b"a\x1b", b"[", b"A"],
+            &[],
+            "reads key up closed",
+        ),
+        (KEYBOARD, &[b"\x1b", b"[A"], &[], "reads up closed"),
+    ];
+    for (opening, before, after, expected) in cases {
+        let chunks = [opening]
+            .into_iter()
+            .chain(before.iter().copied())
+            .collect();
+        let mut host = MockHost::builder().tty_size(4, 2).stdin_chunks(chunks);
+        if !after.is_empty() {
+            host = host.stdin_pause().stdin_chunks(after.to_vec());
+        }
+        let (host, io) = host.build();
+        run_text(READING_PROGRAM, host).expect("the input ends");
+        let output = String::from_utf8_lossy(&io.output()).into_owned();
+        assert!(output.contains(expected), "{expected}: {output:?}");
+    }
 }
 
-// A read dropped while it waits for the rest of a key has lost nothing: `a` arrives with the start of an escape sequence, the read keeps `a` and waits for the rest, a deadline shorter than that wait drops it there, and the next read answers `a` before the arrow the rest of the sequence makes. The scripted input's pause ends in the turn the deadline passes, and the driver steps the branches of a choice in their order, so the deadline is listed first to come before the rest of the key.
+// What each read answers in a program whose own work is ready every sixteen milliseconds and drops the read that waits then, `dropped` for each; the work takes `WORK` milliseconds.
+const DROPPING_PROGRAM: &str = r#"
+    use /std/{Str, List, Io, print}
+    use /std/Io/{Try}
+    use /std/ops/{Monad}
+    use /std/time/{Duration}
+    use /std/Tui/{Session, Input}
+    let told(event: Input) -> Str =>
+        match event
+        | key(k) => match k.code | escape() => "escape" | up() => "up" | _ => "key" end
+        | _ => "other"
+        end;
+    let reads(s: Session) -> Try(Io/Error, {}) =>
+        let next = Io/timeout(Duration/of_millis(16), Try/run(Session/read(s)))!;
+        match next
+        | none() =>
+            let _ = print(" dropped")!;
+            let () = Io/sleep(Duration/of_millis(WORK))!;
+            reads(s)
+        | some(failure(why)) => Try/raise(why)
+        | some(success(none())) => Monad/lift(print(" closed"))
+        | some(success(some(events))) =>
+            let _ = print(Str/concat(" ", Str/join(List/map(events, told), ",")))!;
+            reads(s)
+        end;
+    let program() -> Io({}) =>
+        let _ = Try/run(Try/scope((scope) =>
+            let s = Session/open(scope)!;
+            let _ = print("reads")!;
+            reads(s)))!;
+        Io/pure(());
+    program()
+    "#;
+
+// A read dropped where it waits has lost nothing, and the wait for the rest of a key is the key's and not the read's. In order: an input decoded before the drop is the next read's, and the arrow cut behind it is one arrow; an Escape is told thirty milliseconds after it was found, though no read waits that long; an arrow whose rest arrived while the program was at work is read whole, with nothing left of its wait; and a character cut between its bytes is never taken for a key. Each group of chunks stands behind a pause, and an empty group makes the pause two deadlines long.
 #[test]
-fn a_read_dropped_while_it_waits_for_the_rest_of_a_key_keeps_what_it_decoded() {
-    let (host, io) = MockHost::builder()
-        .tty_size(4, 2)
-        .stdin_chunks(vec![SYNCHRONIZED.to_vec(), b"a\x1b".to_vec()])
-        .stdin_pause()
-        .stdin_chunks(vec![b"[A".to_vec()])
-        .build();
-    run_text(r#"
-        use /std/{Io, print}
-        use /std/Io/{Try}
-        use /std/time/{Duration}
-        use /std/ops/{Monad}
-        use /std/Tui/{Session}
-        let program() -> Io({}) =>
-            let outcome = Try/run(Try/scope((scope) =>
-                let s = Session/open(scope)!;
-                let dropped = Io/select([
-                    Monad/lift(Io/bind(Io/sleep(Duration/of_millis(1)), (()) => Io/pure(true))),
-                    Monad/bind(Try/run(Session/read(s)), (_) => Monad/pure(false))])!;
-                let _ = print(match dropped | true => "dropped " | false => "answered " end)!;
-                let second = Session/read(s)!;
-                let _ = print(match second
-                    | some(events) => match events
-                        | [event, .._] => match event
-                            | key(k) => match k.code | char(_) => "char" | up() => "up" | _ => "other-key" end
-                            | _ => "other-event"
-                            end
-                        | [] => "none-read"
-                        end
-                    | none() => "eof"
-                    end)!;
-                Try/pure(())))!;
-            Io/pure(());
-        program()
-    "# , host).expect("held input");
-    let output = String::from_utf8_lossy(&io.output()).into_owned();
-    assert!(output.contains("dropped char"), "{output:?}");
+fn a_dropped_read_loses_nothing_and_starts_no_wait_again() {
+    let cases: [(&[Chunks], &str, &str); 4] = [
+        (
+            &[&[SYNCHRONIZED, b"a\x1b"], &[b"[A"]],
+            "0",
+            "reads dropped key up closed",
+        ),
+        (
+            &[&[SYNCHRONIZED, b"\x1b"], &[], &[b"q"]],
+            "0",
+            "reads dropped escape key closed",
+        ),
+        (
+            &[&[SYNCHRONIZED, b"\x1b"], &[b"[A"]],
+            "20",
+            "reads dropped up closed",
+        ),
+        (
+            &[&[SYNCHRONIZED, b"\xc3"], &[], &[b"\xa9"]],
+            "0",
+            "reads dropped dropped key closed",
+        ),
+    ];
+    for (groups, work, expected) in cases {
+        let mut host = MockHost::builder().tty_size(4, 2);
+        for (place, group) in groups.iter().enumerate() {
+            if place > 0 {
+                host = host.stdin_pause();
+            }
+            host = host.stdin_chunks(group.to_vec());
+        }
+        let (host, io) = host.build();
+        run_text(&DROPPING_PROGRAM.replace("WORK", work), host).expect("the input ends");
+        let output = String::from_utf8_lossy(&io.output()).into_owned();
+        assert!(output.contains(expected), "{expected}: {output:?}");
+    }
 }
 
 // A session is a handle: a draw diffs against the frame the last one wrote, and a size asked is the size it knows from then on, so a frame of another size is written whole.

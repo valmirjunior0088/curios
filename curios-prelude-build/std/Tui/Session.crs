@@ -1,7 +1,7 @@
 use /std/{Nat, Bytes, Bool, List, Option, Result, Eq, Box, Io, Tty, prove}
 use /std/Io/{Reader, Try}
 use /std/ops/{Monad}
-use /std/time/{Duration}
+use /std/time/{Duration, Instant}
 use /std/Tui/{Frame, View, Input, Reply, Mode, render, ansi}
 
 -- A frame the terminal shows, at the size it was drawn at.
@@ -19,11 +19,12 @@ struct Support: Type {
     resize: Bool,
 }
 
--- What a session keeps between its reads and its draws: the frame the terminal shows, where one is known; the size the terminal was last known at; and the inputs that arrived before anything read them.
+-- What a session keeps between its reads and its draws: the frame the terminal shows, where one is known; the size the terminal was last known at; the inputs that arrived before anything read them; and when a read first found the start of a key held, where one has since the last arrival.
 struct Kept: Type {
     shown: Option(Shown),
     size: Tty/Size,
     pending: List(Input),
+    since: Option(Instant),
 }
 
 --- A terminal taken: what it confirmed it supports, and in one slot what it shows, the size it was last known at and the inputs that arrived before anything read them. A handle, so every copy of it holds the one terminal's state, and a draw diffs against the frame the last one wrote whoever holds the copy.
@@ -71,18 +72,16 @@ let entering(support: Support) -> Bytes =>
 let patience: Duration =
     Duration/of_millis(1000);
 
--- One arrival of input read whole, its inputs and replies, what it leaves undecoded staying held: the state is whether the arrival has come.
+-- One arrival of input read whole, what it leaves undecoded staying held: the state is whether the arrival has come.
 let arrival(
-    arrived: Bool,
+    come: Bool,
     held: Bytes,
-) -> Reader/Step(held, Bool, {}, {inputs: List(Input), replies: List(Reply)}) =>
-    match arrived
+) -> Reader/Step(held, Bool, {}, {inputs: List(Input), replies: List(Reply), rest: Bytes}) =>
+    match come
     | false => Reader/Step/more(true)
     | true =>
         let read = Input/decode(held);
-        Reader/Step/took(
-            (inputs = read.inputs, replies = read.replies),
-            Bytes/length(held) - Bytes/length(read.rest))
+        Reader/Step/took(read, Bytes/length(held) - Bytes/length(read.rest))
     end;
 
 -- What the terminal answers of what it was asked, and the inputs that came with the answers: read until the device attributes arrive, the input ends, or the terminal keeps the session waiting past `patience`.
@@ -128,7 +127,13 @@ pub let open(s: Io/Scope) -> Try(Io/Error, Session) =>
     let support = supported(read.replies);
     let () = Io/write(t, entering(support))!;
     let size = Tty/size(t)!;
-    let kept = Box/new(Kept { shown = Option/none(), size = size, pending = read.inputs })!;
+    let kept =
+        Box/new(
+            Kept {
+                shown = Option/none(),
+                size = size,
+                pending = read.inputs,
+                since = Option/none() })!;
     Try/pure(Session { tty = t, input = input, support = support, kept = kept });
 
 --- The size the session last knew the terminal at: the one it was opened at, asked since, or reported in the terminal's input.
@@ -184,75 +189,92 @@ pub let draw(@w: Nat, @h: Nat, s: Session, v: View/Sized(w, h)) -> Try(Io/Error,
         Try/raise(why)
     end;
 
--- One arrival of input and the inputs it completes, what it leaves undecoded staying held: the state is whether the arrival has come.
-let burst(arrived: Bool, held: Bytes) -> Reader/Step(held, Bool, {}, List(Input)) =>
-    match arrived
-    | false => Reader/Step/more(true)
-    | true =>
-        let decoded = Input/decode(held);
-        Reader/Step/took(decoded.inputs, Bytes/length(held) - Bytes/length(decoded.rest))
-    end;
-
---- The next burst of input, waiting until one arrives; `none` once the terminal's input has ended. What arrived where the session opened is the first burst. A read that fails is raised, the one a burst opens with and the one it waits on for the rest of a key alike. Where the terminal speaks the kitty keyboard protocol its Escape key is a sequence of its own, so bytes a burst leaves held are always the start of one and wait for the next; elsewhere a lone Escape is the key once nothing more comes.
+--- The next burst of input, waiting until one arrives; `none` once the terminal's input has ended. What arrived where the session opened is the first burst. A read that fails is raised, the one a burst opens with and the one it waits on for the rest of a key alike. Where the terminal speaks the kitty keyboard protocol its Escape key is a sequence of its own, so bytes held are always the start of one and wait for the next. Elsewhere a lone Escape is the key once nothing more comes: the start of a key is given thirty milliseconds for its rest from when a read first finds it held, however many reads are dropped in that time, and an input already decoded is withheld for one such wait and no more. The reads of a session come one after another: two that wait at once would divide one terminal's bytes between them.
 pub let read(s: Session) -> Try(Io/Error, Option(List(Input))) =>
+    let next: Io(
+        Result(Reader/Stop(Bool, {}), {inputs: List(Input), replies: List(Reply), rest: Bytes})) =
+        Try/run(Reader/take(s.input, arrival, false));
+    -- The rest of the key begun, waited for as long as is left of its wait. What has arrived by then is read before the wait is looked at, so a key whose rest is there is read whole even where nothing is left.
+    let settled() -> Try(Io/Error, Option(List(Input))) =>
+        let left = remaining(s)!;
+        let more = Io/timeout(left, next)!;
+        match more
+        | some(success(now)) =>
+            let () = keep(s, now.inputs)!;
+            read(s)
+        | some(failure(failed(_, why))) => Try/raise(why)
+        | _ =>
+            -- Nothing more came: what is held is read as it stands, and taken.
+            let flushed: Result(Reader/Stop({}, {}), List(Input)) =
+                Try/run(
+                    Reader/take(
+                        s.input,
+                        ((): {}, held: Bytes) =>
+                            Reader/Step/took(Input/flush(held).inputs, Bytes/length(held)),
+                        ()))!;
+            match flushed
+            | success(last) =>
+                let () = keep(s, last)!;
+                read(s)
+            | failure(failed((), why)) => Try/raise(why)
+            -- The take answers at its first look, so it neither meets the input's end nor is refused, and nothing is held that a read would lose.
+            | failure(ended(())) | failure(refused(())) => read(s)
+            end
+        end;
     let pending = taken_pending(s)!;
     match pending
     | [_, .._] => Try/pure(Option/some(pending))
-    | [] => arrived(s)
+    | [] =>
+        -- What is held already is looked at before anything is waited for without a deadline, whatever left it: an earlier read, one that was dropped, or the session's opening.
+        let held = Reader/held(s.input)!;
+        match begun(s.support, held)
+        | true => settled()
+        | false =>
+            let got = next!;
+            match got
+            | failure(stop) =>
+                match stop
+                | failed(_, why) => Try/raise(why)
+                | _ => Try/pure(Option/none())
+                end
+            | success(now) =>
+                -- Kept before the wait for the rest of a key, so a read dropped in that wait has lost none of it. An arrival that completes nothing is no burst, and the read goes on.
+                let () = keep(s, now.inputs)!;
+                match begun(s.support, now.rest)
+                | true => settled()
+                | false => read(s)
+                end
+            end
+        end
     end;
 
 -- The inputs `s` keeps for its next read, taken.
 let taken_pending(s: Session) -> Io(List(Input)) =>
     Box/change(s.kept, (kept: Kept) => (Kept { ..kept, pending = [] }, kept.pending));
 
--- `inputs` kept after what `s` keeps for its next read.
-let kept_pending(s: Session, inputs: List(Input)) -> Io({}) =>
-    Box/update(s.kept, (kept: Kept) => Kept { ..kept, pending = [..kept.pending, ..inputs] });
+-- What an arrival or a flush completed, kept after what `s` keeps for its next read. What it leaves held has a wait of its own.
+let keep(s: Session, inputs: List(Input)) -> Io({}) =>
+    Box/update(s.kept, (kept: Kept) =>
+        Kept { ..kept, pending = [..kept.pending, ..inputs], since = Option/none() });
 
--- The next burst read from the terminal itself.
-let arrived(s: Session) -> Try(Io/Error, Option(List(Input))) =>
-    let arrival = Try/run(Reader/take(s.input, burst, false));
-    let got = arrival!;
-    match got
-    | failure(stop) =>
-        match stop
-        | failed(_, why) => Try/raise(why)
-        | _ => Try/pure(Option/none())
-        end
-    | success(inputs) =>
-        let rest = Reader/held(s.input)!;
-        match Bytes/is_empty(rest) || s.support.keyboard
-        | true => Try/pure(Option/some(inputs))
-        | false =>
-            -- What the burst decoded is kept for the next read before the wait for the rest of a key, so a read dropped in that wait has lost none of it.
-            let () = kept_pending(s, inputs)!;
-            let more = Io/timeout(Duration/of_millis(30), arrival)!;
-            let decoded = taken_pending(s)!;
-            match more
-            | some(success(settled)) => Try/pure(Option/some([..decoded, ..settled]))
-            | some(failure(failed(_, why))) =>
-                let () = kept_pending(s, decoded)!;
-                Try/raise(why)
-            | _ =>
-                -- Nothing more came: what is held is read as it stands, and taken.
-                let flushed: Result(Reader/Stop({}, {}), List(Input)) =
-                    Try/run(
-                        Reader/take(
-                            s.input,
-                            ((): {}, held: Bytes) =>
-                                Reader/Step/took(Input/flush(held).inputs, Bytes/length(held)),
-                            ()))!;
-                match flushed
-                | success(last) => Try/pure(Option/some([..decoded, ..last]))
-                | failure(failed((), why)) =>
-                    let () = kept_pending(s, decoded)!;
-                    Try/raise(why)
-                -- The input ended, or the take was refused, which this one never is: neither holds a key, so what was decoded is the burst.
-                | failure(ended(())) | failure(refused(())) => Try/pure(Option/some(decoded))
-                end
-            end
-        end
+-- Whether `held` is the start of a key that a wait tells from the key itself: it begins with an Escape, and the terminal's Escape key is no sequence of its own. A character cut between its bytes is no key by itself, and waits for the rest.
+let begun(support: Support, held: Bytes) -> Bool =>
+    match held
+    | 0x[] => false
+    | 0x[head, .._] =>
+        match head | 0x1B => Bool/not(support.keyboard) | _ => false end
     end;
+
+-- What is left of the wait for the rest of the key held: thirty milliseconds from when a read first found its start, which is now where none had; nothing or less once they have passed.
+let remaining(s: Session) -> Io(Duration) =>
+    let now = Instant/now()!;
+    let since =
+        Box/change(s.kept, (kept: Kept) =>
+            match kept.since
+            | some(found) => (kept, found)
+            | none() => (Kept { ..kept, since = Option/some(now) }, now)
+            end)!;
+    Io/pure(Instant/diff(Instant/add(since, Duration/of_millis(30)), now));
 
 --- `action` run with the terminal given back — its modes undone and its settings restored — and taken again once it answers, set up as it was where the session opened; the next draw is whole, and the size is asked again.
 pub let release(@A: Type, s: Session, action: Io(A)) -> Try(Io/Error, A) =>

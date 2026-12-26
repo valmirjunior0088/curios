@@ -376,27 +376,26 @@ struct Chunked {
 struct Pauses {
     /// Each pause, as how many chunks are left when it is met, in order.
     left: VecDeque<usize>,
-    /// Where the clock stood when the front pause was met, so it ends once a wait sleeps past it.
+    /// Where the clock stood when the front pause was met, so it ends where a wait begins past it.
     met_at: Option<i128>,
 }
 
 impl Pauses {
-    /// Whether a pause holds back the next of `left` chunks, the clock standing at `now`.
+    /// Whether a pause holds back the next of `left` chunks, met here at `now` where this is the first look at it.
     fn holds(&mut self, left: usize, now: i128) -> bool {
         if self.left.front() != Some(&left) {
             return false;
         }
-        match self.met_at {
-            None => {
-                self.met_at = Some(now);
-                true
-            }
-            Some(at) if now > at => {
-                self.left.pop_front();
-                self.met_at = None;
-                false
-            }
-            Some(_) => true,
+        self.met_at.get_or_insert(now);
+
+        true
+    }
+
+    /// End the pause that was met before `now`, as a wait begins there: what it held back is ready from this wait on, and was not in the turn the deadline before it woke.
+    fn end(&mut self, now: i128) {
+        if self.met_at.is_some_and(|at| now > at) {
+            self.left.pop_front();
+            self.met_at = None;
         }
     }
 }
@@ -1287,6 +1286,9 @@ impl HostOps for MockHost {
     }
 
     fn wait(&self, on: Vec<Handle>) -> Result<(), Refusal> {
+        let now = *self.clock.lock().expect(UNPOISONED);
+        self.input_pauses.lock().expect(UNPOISONED).end(now);
+
         loop {
             let seen = *self.wakes.count.lock().expect(UNPOISONED);
 
@@ -2093,7 +2095,7 @@ impl MockHostBuilder {
         self
     }
 
-    /// Pause standard input before the chunks appended after this: nothing more is ready until a wait has slept past a deadline, so a program that waits on its input and a deadline at once has the deadline come there, as it would where a person stops typing.
+    /// Pause standard input before the chunks appended after this: nothing more is ready until a wait has slept past a deadline, so a program that waits on its input and a deadline at once has the deadline come there, whichever it steps first, as it would where a person stops typing. The pause ends where the next wait begins, and two with no chunk between them are two deadlines.
     pub fn stdin_pause(mut self) -> Self {
         self.input_pauses.push(self.input_chunks.len());
 
