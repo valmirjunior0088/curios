@@ -171,9 +171,9 @@ fn folds_constant_arg_through_let_function() {
     );
 }
 
-// A local `rec` nested inside another local `rec`'s body: `go` (inner) is an ordinary term-level construct here — never lambda-lifted, never spliced anywhere — so it just works, elaborated and erased in place exactly where written. Runtime-tainted so codegen cannot const-fold it away.
+// A thunk applied where it stands reads the parameter it captures and calls a recursion with it. The process's arguments decide the parameter, so the call is made as the program runs and nothing folds it away.
 #[test]
-fn nested_local_rec_runs_correctly() {
+fn a_thunk_applied_where_it_stands_calls_a_recursion_with_what_it_captures() {
     assert_eq!(
         run(r#"
         use /std/{Nat, Str, List, Io}

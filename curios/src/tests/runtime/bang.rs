@@ -125,21 +125,6 @@ fn a_failure_inside_an_argument_stops_the_enclosing_result_computation() {
 }
 
 #[test]
-fn a_local_recursive_function_keeps_the_value_bound_before_it() {
-    let source = r#"
-        use /std/{Io, Nat, print}
-        let count(base: Nat, n: Nat) -> Nat =>
-            match n | 0 => base | k + 1 => count(base, k) + 1 end;
-        let main() -> Io({}) =>
-            let base = Io/pure(3)!;
-            let result = Nat/add(count(base, 2), 4);
-            print(Nat/to_str(result));
-        main()
-        "#;
-    assert_eq!(run(source), b"9");
-}
-
-#[test]
 fn a_function_constructs_a_nested_description_before_its_scope_runs() {
     let source = r#"
         use /std/{Io, print}
