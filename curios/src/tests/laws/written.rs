@@ -568,22 +568,19 @@ const CARRIERS: &[Carrier] = &[
             // And a literal over a product of two widened sums narrows to the natural the same product folds to, its floor with it: written as the fold writes one, where a literal left over the distributed sum would be that number under a spelling conversion does not hold to it.
             "Eq()(Int/to_nat(+2 * ((Int/of_nat(m) + +1) * (Int/of_nat(n) + +1)), @s), 2 * ((m + 1) * (n + 1)))",
             "Eq()(Int/to_nat(+2 * ((Int/of_nat(m) + +1) * (Int/of_nat(n) + +1)), @s), 2 * (m * n) + 2 * m + 2 * n + 2)",
-            "Eq()(Int/of_nat(n) >= +0, true)",
-            "Eq()(Int/of_nat(m) + Int/of_nat(n) + 1 > +0, true)",
             // And a stuck comparison of widened naturals is the `Nat` comparison of the same relation.
             "Eq()(Int/of_nat(m) < Int/of_nat(n), m < n)",
             "Eq()(Int/of_nat(m) == Int/of_nat(n), m == n)",
             // And across the `<`/`<=` seam, a literal beside a widened natural being a widened natural: `a + 1 <= b` is `a < b` over ℤ.
             "Eq()(Int/of_nat(m) + 1 <= Int/of_nat(n), m < n)",
             "Eq()(Int/of_nat(m) < Int/of_nat(n) + 1, m <= n)",
-            // A left shift is its value times `Nat`'s power of two widened, its one equation, at a count and at a sum of two alike, so the embedding goes through a shift and a widened value shifted is at least zero.
+            // A left shift is its value times `Nat`'s power of two widened, its one equation, at a count and at a sum of two alike, so the embedding goes through a shift.
             "Eq()(Int/shl(i, n), i * Int/of_nat(Nat/pow(2, n)))",
             "Eq()(Int/shl(i, n + m), i * Int/of_nat(Nat/pow(2, n + m)))",
             "Eq()(Int/of_nat(Nat/shl(m, n)), Int/shl(Int/of_nat(m), n))",
             "Eq()(Int/of_nat(Nat/shl(m, n + m)), Int/shl(Int/of_nat(m), n + m))",
             "Eq()(Int/shl(+1, n), Int/of_nat(Nat/shl(1, n)))",
             "Eq()(Int/shl(Int/shl(i, n), m), Int/shl(Int/shl(i, m), n))",
-            "Eq()(+0 <= Int/shl(Int/of_nat(m), n), true)",
             // A quotient, a remainder and a right shift are `Nat`'s at either form of what they are taken of and by.
             "Eq()(Int/of_nat(m) / Int/of_nat(n + 1), Int/of_nat(m / (n + 1)))",
             "Eq()(Int/rem(Int/of_nat(m), Int/of_nat(n + 1)), m % (n + 1))",
@@ -610,6 +607,17 @@ const CARRIERS: &[Carrier] = &[
             "Eq()(Int/shl(+1, n + m), Int/shl(+1, n) * Int/shl(+1, m))",
             "Eq()(+0 < Int/shl(+1, n), true)",
         ],
+    },
+    Carrier {
+        // A sum of widened naturals is at least zero, and so is one shifted. Apart from the rows above, whose binders hold proofs: a decision that comes to `true` is what each of those proves, and a goal offers what is in scope before it offers `Eq/refl()`.
+        name: "Int against Nat, with no proof in scope",
+        binders: "m: Nat, n: Nat, i: Int",
+        held: &[
+            "Eq()(Int/of_nat(n) >= +0, true)",
+            "Eq()(Int/of_nat(m) + Int/of_nat(n) + 1 > +0, true)",
+            "Eq()(+0 <= Int/shl(Int/of_nat(m), n), true)",
+        ],
+        refused: &["Eq()(+0 <= Int/shl(i, n), true)"],
     },
     Carrier {
         // `/std/Nat`'s `min` and `max` are definitions, each a `match` on `a <= b`: a row is held where that comparison reduces, and every law of the lattice is a lemma.

@@ -25,7 +25,13 @@ let /Cut: (
             #NatType,
             #ListConcat(#NatType, [#List(#NatType, [0]), #List(#NatType, [k]), t]),
             n,
-            (#{universes = {levels = [0]}} /sys/Bool/known_of_holds)(#NatLe(#Nat(Succ(1, n)), #ListLen(#NatType, #ListConcat(#NatType, [#List(#NatType, [0]), #List(#NatType, [k]), t]))), w));
+            (#{universes = {levels = [0]}} /sys/Bool/known_of_holds)(
+                #NatLe(
+                    #Nat(Succ(1, n)),
+                    #ListLen(
+                        #NatType,
+                        #ListConcat(#NatType, [#List(#NatType, [0]), #List(#NatType, [k]), t]))),
+                w));
 
 let /Claim: (v: #NatType) -> Prop =
     (v: #NatType) => /sys/Bool/Holds(#NatEql(v, 0));
@@ -49,7 +55,7 @@ let /zero: (
                 #ListLen(
                     #NatType,
                     #ListConcat(#NatType, [#List(#NatType, [0]), #List(#NatType, [k]), t])))),
-    ) => #{node = Variant} /sys/Bool/True/qed();
+    ) => /sys/Bool/True/qed();
 
 let /moved: (
     k: #NatType,
@@ -93,4 +99,4 @@ let /bad: (
                     #ListConcat(#NatType, [#List(#NatType, [0]), #List(#NatType, [k]), t])))),
     ) => /moved(k, t, @w);
 
-/bad(1, #List(#NatType, []), @#{node = Variant} /sys/Bool/True/qed())
+/bad(1, #List(#NatType, []), @/sys/Bool/True/qed())

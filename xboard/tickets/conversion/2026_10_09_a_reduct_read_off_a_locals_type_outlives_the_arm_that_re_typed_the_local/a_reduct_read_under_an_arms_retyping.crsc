@@ -5,7 +5,7 @@ induct /Read: (i: #BoolType) -> pub Prop
 end
 
 ((b: #BoolType, p: #{node = InductType} /Read()(b)) =>
-    ((w: #{node = InductType} /sys/Bool/True()) =>
+    ((w: /sys/Bool/True) =>
         (
             k: /sys/Bool/Holds(
                 #{
@@ -13,9 +13,9 @@ end
                     cases = {family = /Read, stated = #{node = InductType} /Read()(b)}}
                 match p | mk(x) => x end),
         ) => k)(
-        #{goal = #{node = InductType} /sys/Bool/True()}
+        #{goal = /sys/Bool/True}
         match b
-        | false => #{node = Variant} /sys/Bool/True/qed()
+        | false => /sys/Bool/True/qed()
         | true =>
             ((
                 h: /sys/Bool/Holds(
@@ -23,5 +23,5 @@ end
                         goal = #BoolType,
                         cases = {family = /Read, stated = #{node = InductType} /Read()(b)}}
                     match p | mk(x2) => x2 end),
-            ) => #{node = Variant} /sys/Bool/True/qed())(#{node = Variant} /sys/Bool/True/qed())
-        end)(#{node = Variant} /sys/Bool/True/qed()))(false, #{node = Variant} /Read/mk(false))
+            ) => /sys/Bool/True/qed())(/sys/Bool/True/qed())
+        end)(/sys/Bool/True/qed()))(false, #{node = Variant} /Read/mk(false))

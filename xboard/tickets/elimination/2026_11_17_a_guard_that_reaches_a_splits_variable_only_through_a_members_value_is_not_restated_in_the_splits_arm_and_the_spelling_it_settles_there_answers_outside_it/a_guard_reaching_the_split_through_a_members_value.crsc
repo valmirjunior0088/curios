@@ -27,18 +27,18 @@
                 #{goal = #BoolType}
                 match #NatEql(g(0), g(1)) | false => k(1) | true => k(0) end
             | false =>
-                #{goal = /sys/Bool/Holds(k(0)), cases = {family = /sys/Bool/False}}
+                #{goal = /sys/Bool/Holds(k(0)), cases = {family = /sys/Eq}}
                 match gd2 end
             | true =>
-                let w: #{node = InductType} /sys/Bool/True() =
-                    #{goal = #{node = InductType} /sys/Bool/True()}
+                let w: /sys/Bool/True =
+                    #{goal = /sys/Bool/True}
                     match c
-                    | false => #{node = Variant} /sys/Bool/True/qed()
+                    | false => /sys/Bool/True/qed()
                     | true =>
-                        let u: /sys/Bool/Holds(k(0)) = #{node = Variant} /sys/Bool/True/qed();
-                        #{node = Variant} /sys/Bool/True/qed()
+                        let u: /sys/Bool/Holds(k(0)) = /sys/Bool/True/qed();
+                        /sys/Bool/True/qed()
                     end;
-                #{node = Variant} /sys/Bool/True/qed()
+                /sys/Bool/True/qed()
             end;
     f(guard))(
     false,
@@ -46,4 +46,4 @@
     (n3: #NatType) => #NatEql(n3, 1),
     0,
     1,
-    #{node = Variant} /sys/Bool/True/qed())
+    /sys/Bool/True/qed())

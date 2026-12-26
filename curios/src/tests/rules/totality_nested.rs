@@ -416,7 +416,7 @@ fn a_field_of_a_parameter_handed_on_is_applied_where_its_callee_applies_it() {
         let all(@T: Type, e: Inner(T), s: List(T)) -> True =>
             match s
             | [] => True/qed()
-            | [x, ..xs] => match e.step(x) | qed() => all(e, xs) end
+            | [x, ..xs] => match e.step(x) | refl() => all(e, xs) end
             end;
 
         let through(@T: Type, o: Outer(T), s: List(T)) -> True => all(o.inner, s);
@@ -581,7 +581,7 @@ fn a_record_recursing_through_a_slot_that_holds_an_applied_definition_descends()
         let all(@T: Type, e: Inner(T), s: List(T)) -> True =>
             match s
             | [] => True/qed()
-            | [x, ..xs] => match e.step(x) | qed() => all(e, xs) end
+            | [x, ..xs] => match e.step(x) | refl() => all(e, xs) end
             end;
 
         let each(@T: Type, e: Inner(T)) -> Inner(List(T)) => Inner { step(s) => all(e, s) };

@@ -14,6 +14,7 @@ mod arm;
 mod chain;
 mod coherence;
 mod coverage;
+mod decided;
 mod effect;
 mod equation;
 mod eta;

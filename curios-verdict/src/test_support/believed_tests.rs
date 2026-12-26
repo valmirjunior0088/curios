@@ -54,10 +54,10 @@ pub let loop(@A: Sort, n: Nat) -> Box(A) => loop(n);
 
 /// A unit whose proof `/app/t` reaches `/lib/loop` at `Prop`, at `True`, Curios/Core the certifier alone judges.
 const PROJECTED_AT_PROP: &str = r"
-let /app/t: (#{node = InductType} /sys/Bool/True()) -> #{node = InductType} /sys/Bool/True() =
+let /app/t: (/sys/Bool/True) -> /sys/Bool/True =
     #{field = Struct(/lib/Box, 0)}
     (#{universes = {levels = [0], qualities = [Prop]}} /lib/loop)(
-        @#{node = InductType} /sys/Bool/True(),
+        @/sys/Bool/True,
         0).0;
 ";
 
@@ -226,8 +226,7 @@ fn verdict_moved(looping: bool) -> String {
             #{universes = {levels = [0]}}
             /lib/Box/box)(
             @
-                #{node = InductType}
-                /sys/Bool/True(),
+                /sys/Bool/True,
             /sys/Bool/True/qed()
         );
 "
@@ -254,8 +253,7 @@ induct /lib/Box(
 | box(p: P)
 end
 let /lib/Q : Prop =
-    #{node = InductType}
-    /sys/Bool/True();
+    /sys/Bool/True;
 #{universe_context = {parameter_count = 1}}
 let /lib/unbox : (
     @P:
@@ -364,17 +362,15 @@ fn a_match_over_a_family_an_edit_gave_a_case_is_judged_again() {
     );
 }
 
-/// `/lib/Q`, the proposition `q` spells, and `/lib/t`, which proves it by `True`'s constructor: `t` stored after `Q`, or ahead of it where `t_first`.
+/// `/lib/Q`, the proposition `q` spells, and `/lib/t`, which proves it by `True`'s proof: `t` stored after `Q`, or ahead of it where `t_first`.
 fn q_and_t(q: &str, t_first: bool) -> String {
     let q = fill!(
         r"let /lib/Q : Prop =
-    #{node = InductType}
     ${q};
 ",
         q
     );
     let t = r"let /lib/t : /lib/Q =
-    #{node = Variant}
     /sys/Bool/True/qed();
 ";
 
@@ -392,14 +388,14 @@ fn a_declaration_an_edit_moved_past_its_reader_is_unbound_where_the_reader_is_ju
         .step(
             "lib",
             WrittenIn::CoreText,
-            &q_and_t("/sys/Bool/True()", false),
+            &q_and_t("/sys/Bool/True", false),
         )
         .expect("the unit builds");
 
     let stepped = history.step(
         "lib",
         WrittenIn::CoreText,
-        &q_and_t("/sys/Bool/False()", true),
+        &q_and_t("/sys/Bool/False", true),
     );
 
     assert!(
@@ -418,13 +414,10 @@ fn declarations_renamed_into_each_others_places_are_compared_by_their_names() {
     let unit = |first: (&str, &str), second: (&str, &str)| {
         fill!(
             r"let ${first_name} : Prop =
-    #{node = InductType}
     ${first_value};
 let ${second_name} : Prop =
-    #{node = InductType}
     ${second_value};
 let /lib/t : /lib/Q =
-    #{node = Variant}
     /sys/Bool/True/qed();
 ",
             first_name = first.0,
@@ -438,20 +431,14 @@ let /lib/t : /lib/Q =
         .step(
             "lib",
             WrittenIn::CoreText,
-            &unit(
-                ("/lib/Q", "/sys/Bool/True()"),
-                ("/lib/R", "/sys/Bool/False()"),
-            ),
+            &unit(("/lib/Q", "/sys/Bool/True"), ("/lib/R", "/sys/Bool/False")),
         )
         .expect("the unit builds");
 
     let stepped = history.step(
         "lib",
         WrittenIn::CoreText,
-        &unit(
-            ("/lib/R", "/sys/Bool/True()"),
-            ("/lib/Q", "/sys/Bool/False()"),
-        ),
+        &unit(("/lib/R", "/sys/Bool/True"), ("/lib/Q", "/sys/Bool/False")),
     );
 
     assert!(
@@ -470,7 +457,6 @@ fn a_name_declared_under_a_mount_its_unit_does_not_claim_is_asked_of_the_unit_th
     let declared = |q: &str| {
         fill!(
             r"let /b/Q : Prop =
-    #{node = InductType}
     ${q};
 ",
             q
@@ -478,20 +464,19 @@ fn a_name_declared_under_a_mount_its_unit_does_not_claim_is_asked_of_the_unit_th
     };
     let mut history = History::new();
     history
-        .step("a", WrittenIn::CoreText, &declared("/sys/Bool/True()"))
+        .step("a", WrittenIn::CoreText, &declared("/sys/Bool/True"))
         .expect("the unit claiming `/a` builds");
     history
         .step(
             "b",
             WrittenIn::CoreText,
             r"let /b/t : /b/Q =
-    #{node = Variant}
     /sys/Bool/True/qed();
 ",
         )
         .expect("the unit claiming `/b` builds");
 
-    let stepped = history.step("a", WrittenIn::CoreText, &declared("/sys/Bool/False()"));
+    let stepped = history.step("a", WrittenIn::CoreText, &declared("/sys/Bool/False"));
 
     assert!(
         matches!(
@@ -511,7 +496,6 @@ fn kinds(q: &str, tested: bool) -> String {
         true => {
             r"#{kind = Test}
 let /lib/check : /lib/Q =
-    #{node = Variant}
     /sys/Bool/True/qed();
 "
         }
@@ -520,10 +504,8 @@ let /lib/check : /lib/Q =
 
     fill!(
         r"let /lib/Q : Prop =
-    #{node = InductType}
     ${q};
 ${check}let /lib/t : /lib/Q =
-    #{node = Variant}
     /sys/Bool/True/qed();
 ",
         q,
@@ -544,7 +526,7 @@ fn a_proof_over_its_unit_compiled_for_the_other_kind_is_judged_again_where_what_
     };
     let opened = || Verdicts::at(Cabinet::of(&directory.join("project"), None));
 
-    let tested = written(&kinds("/sys/Bool/True()", true));
+    let tested = written(&kinds("/sys/Bool/True", true));
     let tested_root = RootSource::one_file("lib", &file, &tested).tested();
     with_prelude(|prelude| {
         super::read(
@@ -557,7 +539,7 @@ fn a_proof_over_its_unit_compiled_for_the_other_kind_is_judged_again_where_what_
     .map(|_| ())
     .expect("the tested unit builds");
 
-    let built = written(&kinds("/sys/Bool/False()", false));
+    let built = written(&kinds("/sys/Bool/False", false));
     let built_root = RootSource::one_file("lib", &file, &built);
     let verdicts = opened();
     assert!(
@@ -590,13 +572,10 @@ fn a_proof_over_its_unit_compiled_for_the_other_kind_is_judged_again_where_what_
 fn beside_filler(q: &str, filler: &str) -> String {
     fill!(
         r"let /lib/Q : Prop =
-    #{node = InductType}
     ${q};
 let /lib/t : /lib/Q =
-    #{node = Variant}
     /sys/Bool/True/qed();
 let /lib/filler : Prop =
-    #{node = InductType}
     ${filler};
 ",
         q,
@@ -612,21 +591,21 @@ fn a_proof_over_a_unit_compiled_over_a_baseline_is_judged_again_where_what_it_re
         .step(
             "lib",
             WrittenIn::CoreText,
-            &beside_filler("/sys/Bool/True()", "/sys/Bool/True()"),
+            &beside_filler("/sys/Bool/True", "/sys/Bool/True"),
         )
         .expect("the unit builds");
     history
         .step(
             "lib",
             WrittenIn::CoreText,
-            &beside_filler("/sys/Bool/True()", "/sys/Bool/False()"),
+            &beside_filler("/sys/Bool/True", "/sys/Bool/False"),
         )
         .expect("the unit builds over its first text");
 
     let stepped = history.step(
         "lib",
         WrittenIn::CoreText,
-        &beside_filler("/sys/Bool/False()", "/sys/Bool/False()"),
+        &beside_filler("/sys/Bool/False", "/sys/Bool/False"),
     );
 
     assert!(
@@ -726,8 +705,7 @@ fn a_proof_over_a_unit_a_session_kept_is_judged_again_where_what_it_read_moved()
     let refused = with_prelude(|prelude| {
         let predecessors = Predecessors::over(prelude);
         let text = r"let /lib/Q : Prop =
-    #{node = InductType}
-    /sys/Bool/False();
+    /sys/Bool/False;
 "
         .parse::<CoreFile>()
         .expect("the item parses");
@@ -767,7 +745,7 @@ fn a_proof_over_a_unit_a_session_kept_is_judged_again_where_what_it_read_moved()
 fn a_declaration_stored_ahead_of_what_it_reads_is_refused_over_its_baseline() {
     let ordered = "\
 let /lib/Q : Prop =
-    #{node = InductType} /sys/Bool/True();
+    /sys/Bool/True;
 let /lib/t : /lib/Q =
     /sys/Bool/True/qed();
 ";
@@ -775,7 +753,7 @@ let /lib/t : /lib/Q =
 let /lib/t : /lib/Q =
     /sys/Bool/True/qed();
 let /lib/Q : Prop =
-    #{node = InductType} /sys/Bool/True();
+    /sys/Bool/True;
 ";
     let undeclared = |stepped: &Result<(), Stopped>| {
         matches!(

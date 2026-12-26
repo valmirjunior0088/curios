@@ -1876,7 +1876,7 @@ fn elaborate_induct_match(
         term,
     } = input;
 
-    // A match with no arms is a vacuous elimination — either of an empty inductive (`False`) or of one whose every constructor inversion-clashes at the scrutinee's indices. Such a match compiles to unreachable code that never inspects the scrutinee. A proof/type scrutinee carries no runtime content (sort-driven erasure), so an empty match discharging an erased witness of falsity into a relevant result is sound without a usage discipline.
+    // A match with no arms is a vacuous elimination — either of an inductive that declares no case or of one whose every constructor inversion-clashes at the scrutinee's indices. Such a match compiles to unreachable code that never inspects the scrutinee. A proof/type scrutinee carries no runtime content (sort-driven erasure), so an empty match discharging an erased witness of falsity into a relevant result is sound without a usage discipline.
     let vacuous = cases.is_empty() && default.is_none();
     let split = NominalSplit::resolve(context, scrutinee, goal, &mode, vacuous)?;
     let undecided = split.admit(context, cases.is_empty(), default.is_some())?;

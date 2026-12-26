@@ -28,18 +28,18 @@ end
         | true => k(0)
         end
     | false =>
-        #{goal = /sys/Bool/Holds(z), cases = {family = /sys/Bool/False}}
+        #{goal = /sys/Bool/Holds(z), cases = {family = /sys/Eq}}
         match guard end
     | true =>
-        let w: #{node = InductType} /sys/Bool/True() =
-            #{goal = #{node = InductType} /sys/Bool/True(), cases = {family = /At}}
+        let w: /sys/Bool/True =
+            #{goal = /sys/Bool/True, cases = {family = /At}}
             match e
             | at() =>
-                let u: /sys/Bool/Holds(k(0)) = #{node = Variant} /sys/Bool/True/qed();
-                #{node = Variant} /sys/Bool/True/qed()
-            | other(f) => #{node = Variant} /sys/Bool/True/qed()
+                let u: /sys/Bool/Holds(k(0)) = /sys/Bool/True/qed();
+                /sys/Bool/True/qed()
+            | other(f) => /sys/Bool/True/qed()
             end;
-        t(#{node = Variant} /sys/Bool/True/qed())
+        t(/sys/Bool/True/qed())
     end)(
     (n5: #NatType) => false,
     #{node = Variant} /At/other((n6: #NatType) => false),
@@ -49,4 +49,4 @@ end
     0,
     false,
     (x2: /sys/Bool/Holds(false)) => x2,
-    #{node = Variant} /sys/Bool/True/qed())
+    /sys/Bool/True/qed())

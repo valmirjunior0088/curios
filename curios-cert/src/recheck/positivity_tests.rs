@@ -1,4 +1,4 @@
-//! Strict positivity as the certifier judges it, and the premise it rests on, of families the elaborator refuses before a module exists: a family nested in itself through an intrinsic carrier, a family indexed by a declaration that holds it, a recursion rotating its parameters, a definition before its family naming it in its own recursive call's argument, and a summary read under a declaration pair's vectors as they climb, written in Curios/Core and put to the certifier with nothing in scope, declaring the propositions it uses.
+//! Strict positivity as the certifier judges it, and the premise it rests on, of families the elaborator refuses before a module exists: a family nested in itself through an intrinsic carrier, a family indexed by a declaration that holds it, a family counting its own children, a recursion rotating its parameters, a definition before its family naming it in its own recursive call's argument, and a summary read under a declaration pair's vectors as they climb, written in Curios/Core and put to the certifier with nothing in scope, declaring the propositions it uses.
 
 use {super::test_support::*, crate::*, curios_common::fill, curios_core::Global};
 
@@ -1141,6 +1141,52 @@ fn two_recursions_that_lead_back_to_each_other_are_read_by_the_two_unfoldings() 
             .any(|verdict| verdict.name == Some(global("Good"))
                 && matches!(verdict.error, Error::NotPositive { .. })),
         "{verdicts:?}"
+    );
+}
+
+/// `/Sized(T, n)`, a list beside the equation with `true` of the decision that it is `n` long; `/Node(T)`, a list of `T` beside a `/Sized` of as many numbers; and `/Tree`, whose one case holds `payload`.
+fn a_family_counting_children(payload: &str) -> Vec<Refusal> {
+    text_refusals(&fill!(
+        r#"
+induct /Eq(A: Type): (x: A, y: A) -> pub Prop
+| refl(z: A): (z, z)
+end
+
+struct /Sized(T: Type, n: #NatType): pub Type {
+    list: #ListType(T),
+    counted: #{node = InductType} /Eq(#BoolType)(#NatEql(#ListLen(T, list), n), true),
+}
+
+struct /Node(T: Type): pub Type {
+    kids: #ListType(T),
+    weights: #{node = StructType} /Sized(#NatType, #ListLen(T, kids)),
+}
+
+induct /Tree: pub Type
+| node(${payload})
+end
+"#,
+        payload
+    ))
+}
+
+// `/Sized` states its count in an index, and an index is read both ways, so `/Tree`, handing one the count of its own children, reaches itself both ways. `/Node` counts them at a type parameter, which a count, a number whatever the parameter is given, is read past. `curios`'s `tests::rules::positivity_datum` puts the same declarations to the elaborator under this name. Rename both or neither.
+#[test]
+fn a_family_counts_its_own_children_at_a_parameter_alone() {
+    let verdicts = a_family_counting_children(
+        "kids: #ListType(#{node = InductType} /Tree()), weights: #{node = StructType} /Sized(#NatType, #ListLen(#{node = InductType} /Tree(), kids))",
+    );
+    assert!(
+        verdicts
+            .iter()
+            .any(|verdict| verdict.name == Some(global("Tree"))
+                && matches!(verdict.error, Error::NotPositive { .. })),
+        "{verdicts:?}"
+    );
+
+    assert_eq!(
+        a_family_counting_children("n: #{node = StructType} /Node(#{node = InductType} /Tree())"),
+        Vec::new()
     );
 }
 

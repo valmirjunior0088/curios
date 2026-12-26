@@ -8,8 +8,9 @@ use {
         Occurrence, Opened, ParkedWork, Provenance, Restriction, SlotPositions, blocked_on_metavar,
         callee, check, check_as, check_is_sort, convert, differ, elaborate, equate, expect,
         expect_as, is_proof_in, may_be_lost, metavar_origins, metavar_spines, mismatch, monad_of,
-        read_by_value, reduce_with, resolve_witness_goal, resolve_witness_goal_or, resolves,
-        states_a_type, stuck_on_metavar, written_place, zonk_solved_term_metas,
+        pending, read_by_value, reduce_with, resolve_witness_goal, resolve_witness_goal_or,
+        resolved_for_display, resolves, states_a_type, stuck_on_metavar, written_place,
+        zonk_solved_term_metas,
     },
     curios_common::{InfixOp, MethodForm, OperatorMethod, Plicity, Symbol},
     curios_core::{
@@ -672,9 +673,9 @@ pub fn elaborate_bang(
     //
     // **Whether the region is a monad at all is decided here, not left to the wrapper.** The region is already reduced and not flex, so its head is a former, a variable or an atom; a variable-headed region — `M(Nat)` under a `use Monad(M)` premise — is exactly what the imitation solves. `None` therefore means the head applies to nothing and `?M(?B)` can never meet it; a monad read and no witness of it means nothing to sequence through. Left to the wrapper, either would be reported against a premise of a call the author never wrote. Deciding both here changes no acceptance, only what the reader is told.
     let Some(monad) = region_monad(context, &region, term.extent())? else {
-        return Err(Error::bang_region_not_a_monad(region).at_opt(term.extent()));
+        return Err(no_monad(context, [&expected.type_, &region]).at_opt(term.extent()));
     };
-    let witness = sequencing_witness(context, &monad, region, term)?;
+    let witness = sequencing_witness(context, &monad, [&expected.type_, &region], term)?;
     let bind = context.syntax().monad.bind;
     // The call is read as one written out: the monad and the witness found for it stand in it as the terms they are.
     let head = Lowered::registered_method(bind);
@@ -695,6 +696,20 @@ pub fn elaborate_bang(
         field: bind.field.to_string(),
     };
     elaborate(context, &app, mode).map_err(|error| said_of_the_bang(error, &bound))
+}
+
+/// The refusal of a `!` in a region of type `written`, which came to `reduced` and is no monad's, each shown in its display form.
+fn no_monad(context: &mut Context, [written, reduced]: [&Term; 2]) -> Error {
+    pending(
+        context,
+        [written, reduced],
+        |reporting, [written, reduced]| {
+            Error::bang_region_not_a_monad(
+                resolved_for_display(reporting, &written),
+                resolved_for_display(reporting, &reduced),
+            )
+        },
+    )
 }
 
 /// `error`, raised by the call of `bind` a `!` is elaborated through, as the `!` the reader wrote says it: the action it runs is checked as that call's first argument, a call no reader wrote, so the site naming it is left out and the action stands where it was written.
@@ -721,7 +736,7 @@ fn said_of_the_bang(error: Error, bind: &CalleeId) -> Error {
 fn sequencing_witness(
     context: &mut Context,
     monad: &Term,
-    region: Term,
+    region: [&Term; 2],
     term: &Lowered,
 ) -> Result<Option<Term>, Error> {
     let bind = context.syntax().monad.bind;
@@ -749,8 +764,8 @@ fn sequencing_witness(
     };
     let (slot, witness) =
         context.fresh_witness_metavar(goal.clone(), term.extent(), provenance.clone());
-    resolve_witness_goal_or(context, slot, &goal, provenance, term, |_, _| {
-        Error::bang_region_not_a_monad(region)
+    resolve_witness_goal_or(context, slot, &goal, provenance, term, |context, _| {
+        no_monad(context, region)
     })?;
 
     Ok(Some(witness))

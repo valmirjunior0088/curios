@@ -2429,9 +2429,12 @@ impl Displayed<'_> {
                 f.stating("`!` sequences in its region's monad, read from the region's type");
                 f.stating("annotate the enclosing result type to fix the monad");
             }
-            Error::BangRegionNotAMonad { region } => {
+            Error::BangRegionNotAMonad { region, reduced } => {
                 f.text("not a monad");
-                f.stating(format_args!("region: {}", Code(region.spelled(spelling))));
+                f.stating(format_args!(
+                    "region: {}",
+                    reducing(region, reduced, spelling)
+                ));
                 f.stating("`!` sequences in its region's monad, read from the region's type");
                 f.stating("a function whose result is not a monad has nowhere to sequence one");
             }

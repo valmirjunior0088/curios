@@ -175,7 +175,7 @@ fn suggest_in_scope(
         }
     }
 
-    // Complete fits first, then fewest holes, then pool order; discovery order breaks the remaining ties (the sort is stable). Structural dedup follows: a referenced global can rediscover a constructor the local pass already found. Where the bound holds, `True/qed()` — the term the fill writes for a reduct that is `True`, found as a constructor or a referenced global — is seen already: `prove()` stands for it.
+    // Complete fits first, then fewest holes, then pool order; discovery order breaks the remaining ties (the sort is stable). Structural dedup follows: a referenced global can rediscover a constructor the local pass already found. Where the bound holds, `True/qed()` — the library's name for a proof of what computes, found as a referenced global — is seen already: `prove()` stands for it.
     candidates.sort_by_key(|candidate| (candidate.holes, candidate.pool));
     let mut seen: Vec<Lowered> = Vec::new();
     if holds {

@@ -187,7 +187,7 @@ fn a_members_field_handed_where_its_callee_applies_it_is_the_member_at_that_path
         struct Outer(A: Type): Type { inner: Inner(A) }
 
         let all(@T: Type, e: Inner(T), s: List(T)) -> True =>
-            match s | [] => True/qed() | [x, ..rest] => match e.step(x) | qed() => all(e, rest) end end;
+            match s | [] => True/qed() | [x, ..rest] => match e.step(x) | refl() => all(e, rest) end end;
 
         let w: Outer(Doc) = Outer {
             inner = Inner { step(d) => match d | leaf() => True/qed() | arr(s) => all(w.inner, s) end },
@@ -220,7 +220,7 @@ fn a_premises_field_read_as_a_value_that_holds_no_function_is_no_use() {
         satisfy (@T: Type, use Mark(T)) -> Mark(List(T)) { mark = Mark/mark(@T) + 1 }
 
         let all_big(@T: Type, use Big(T), xs: List(T)) -> True =>
-            match xs | [] => True/qed() | [x, ..rest] => match Big/big(x) | qed() => all_big(rest) end end;
+            match xs | [] => True/qed() | [x, ..rest] => match Big/big(x) | refl() => all_big(rest) end end;
 
         satisfy (@T: Type, use Big(T)) -> Big(List(T)) { big = all_big }
 
@@ -258,7 +258,7 @@ fn a_definition_that_applies_nothing_of_its_parameter_states_so_to_its_callers()
         satisfy (@T: Type, use Mark(T)) -> Mark(List(T)) { mark = 1 }
 
         let all_big(@T: Type, use Big(T), xs: List(T)) -> True =>
-            match xs | [] => True/qed() | [x, ..rest] => match Big/big(x) | qed() => all_big(rest) end end;
+            match xs | [] => True/qed() | [x, ..rest] => match Big/big(x) | refl() => all_big(rest) end end;
 
         satisfy (@T: Type, use Big(T)) -> Big(List(T)) { big = all_big }
 

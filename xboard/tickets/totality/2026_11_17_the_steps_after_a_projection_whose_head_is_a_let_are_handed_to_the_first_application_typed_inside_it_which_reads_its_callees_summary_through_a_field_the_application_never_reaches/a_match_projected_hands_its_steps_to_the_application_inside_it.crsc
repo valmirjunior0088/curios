@@ -1,36 +1,39 @@
 -- The tuple carrier's recursion with a match as the projected head: its scrutinee, a constructor holding `/g(n, …)`, is typed first, and its one arm answers a tuple that applies the callback at `n`.
 induct /Box: Type
-| box({#NatType, ((#NatType) -> #{node = InductType} /sys/Bool/False()) -> #NatType})
+| box({#NatType, ((#NatType) -> /sys/Bool/False) -> #NatType})
 end
 
 let /g: (
     n: #NatType,
     u: (#NatType) -> #NatType,
-) -> {#NatType, ((#NatType) -> #{node = InductType} /sys/Bool/False()) -> #NatType} =
+) -> {#NatType, ((#NatType) -> /sys/Bool/False) -> #NatType} =
     (n: #NatType, u: (#NatType) -> #NatType) =>
         (
             u(0),
-            (f: (#NatType) -> #{node = InductType} /sys/Bool/False()) =>
+            (f: (#NatType) -> /sys/Bool/False) =>
                 #{goal = #NatType}
                 match n
                 | 0 => 0
                 | k + 1 =>
-                    #{goal = #NatType, cases = {family = /sys/Bool/False}} match f(k) end
+                    #{
+                        goal = #NatType,
+                        cases = {
+                            family = /sys/Eq,
+                            stated =
+                                #{node = InductType, universes = {levels = [0], qualities = [Type]}}
+                                /sys/Eq(#BoolType)(false, true)}}
+                    match f(k) end
                 end);
 
 #{rec = /spin, proof = true}
-let /spin: (n: #NatType) -> #{node = InductType} /sys/Bool/False() =
+let /spin: (n: #NatType) -> /sys/Bool/False =
     (n: #NatType) =>
         (
             #{
-                goal = {
-                    #NatType,
-                    (
-                        (#NatType) -> #{node = InductType} /sys/Bool/False(),
-                    ) -> #{node = InductType} /sys/Bool/False()},
+                goal = {#NatType, ((#NatType) -> /sys/Bool/False) -> /sys/Bool/False},
                 cases = {family = /Box}}
             match #{node = Variant} /Box/box(/g(n, (x: #NatType) => x))
-            | box(r) => (0, (f: (#NatType) -> #{node = InductType} /sys/Bool/False()) => f(n))
+            | box(r) => (0, (f: (#NatType) -> /sys/Bool/False) => f(n))
             end).1((c: #NatType) => /spin(c));
 
 /spin(0)

@@ -158,7 +158,7 @@ fn a_bang_in_a_region_that_is_no_monad_names_the_region_type() {
         let sequenced() -> Holds(true) => let _ = Io/pure(1)!; True/qed();
         /std/Io/pure(())
         "#,
-            "True",
+            "Holds(true)",
         ),
     ] {
         let error = typecheck(source).expect_err("a non-monadic region must refuse");

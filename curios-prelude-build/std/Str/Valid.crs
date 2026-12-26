@@ -46,7 +46,7 @@ let at_lead(s: Scan) -> Bool =>
 
 --- That `b`, read from the scan state `s`, lands back between characters: `Valid` from any state.
 ---
---- Decided, so it has no constructors to match. A proof walks the bytes instead: `from(s, 0x[c, ..t])` reduces to `from(step(c, s), t)`, so the evidence for the whole is the evidence for the tail. A recursive call passes the tail explicitly, as `@t`, since inferring it from the evidence would need the whole.
+--- Decided, so matching on a proof of it says nothing of the bytes. A proof about it walks them instead: `from(s, 0x[c, ..t])` reduces to `from(step(c, s), t)`, so the evidence for the whole is the evidence for the tail. A recursive call passes the tail explicitly, as `@t`, since inferring it from the evidence would need the whole.
 pub let from(s: Scan, b: Bytes) -> Prop =>
     Holds(at_lead(scan_from(s, b)));
 

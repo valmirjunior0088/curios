@@ -82,7 +82,7 @@ fn a_candidate_over_a_lambdas_binder_commits_and_leaves_the_implicit_to_its_own_
 
 #[test]
 fn a_conversion_parked_under_refinements_notes_the_dependence() {
-    // `Below/mk`'s proof checks against `Holds(?c < 0xD800)` — a match stuck on the unsolved index — and parks under the `code < 0xD800` arm's refinement. Nothing ever pins `?c`, so the survivor's report must say the goal was postponed and note the refinement dependence.
+    // `Below/mk`'s proof checks against `Holds(?c < 0xD800)` — an equation with a side stuck on the unsolved index — and parks under the `code < 0xD800` arm's refinement. Nothing ever pins `?c`, so the survivor's report must say the goal was postponed and note the refinement dependence.
     let source = r#"
         use /std/{Nat, Io}
         use /std/Bool/{True, Holds}
@@ -114,7 +114,7 @@ fn a_conversion_parked_under_refinements_notes_the_dependence() {
 
 #[test]
 fn a_metavariable_blocked_match_comparison_parks_until_the_index_lands() {
-    // The proof argument is checked before anything pins `@b`, against `Holds(0 < Bytes/length(?b))` — a match stuck on the metavariable. The goal must park and discharge once the witness argument solves `?b`, in either argument order.
+    // The proof argument is checked before anything pins `@b`, against `Holds(0 < Bytes/length(?b))` — an equation with a side stuck on the metavariable. The goal must park and discharge once the witness argument solves `?b`, in either argument order.
     let source = r#"
         use /std/Str/{Valid}
         use /std/{Nat, Byte, Bytes, Io}

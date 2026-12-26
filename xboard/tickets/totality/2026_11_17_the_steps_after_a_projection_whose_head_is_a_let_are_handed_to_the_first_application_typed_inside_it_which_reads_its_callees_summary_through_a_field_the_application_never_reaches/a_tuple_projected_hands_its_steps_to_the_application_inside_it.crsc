@@ -2,24 +2,29 @@
 let /g: (
     n: #NatType,
     u: (#NatType) -> #NatType,
-) -> {#NatType, ((#NatType) -> #{node = InductType} /sys/Bool/False()) -> #NatType} =
+) -> {#NatType, ((#NatType) -> /sys/Bool/False) -> #NatType} =
     (n: #NatType, u: (#NatType) -> #NatType) =>
         (
             u(0),
-            (f: (#NatType) -> #{node = InductType} /sys/Bool/False()) =>
+            (f: (#NatType) -> /sys/Bool/False) =>
                 #{goal = #NatType}
                 match n
                 | 0 => 0
                 | k + 1 =>
-                    #{goal = #NatType, cases = {family = /sys/Bool/False}} match f(k) end
+                    #{
+                        goal = #NatType,
+                        cases = {
+                            family = /sys/Eq,
+                            stated =
+                                #{node = InductType, universes = {levels = [0], qualities = [Type]}}
+                                /sys/Eq(#BoolType)(false, true)}}
+                    match f(k) end
                 end);
 
 #{rec = /spin, proof = true}
-let /spin: (n: #NatType) -> #{node = InductType} /sys/Bool/False() =
+let /spin: (n: #NatType) -> /sys/Bool/False =
     (n: #NatType) =>
-        (
-            /g(n, (x: #NatType) => x),
-            (f: (#NatType) -> #{node = InductType} /sys/Bool/False()) => f(n)).1((c: #NatType) =>
+        (/g(n, (x: #NatType) => x), (f: (#NatType) -> /sys/Bool/False) => f(n)).1((c: #NatType) =>
             /spin(c));
 
 /spin(0)

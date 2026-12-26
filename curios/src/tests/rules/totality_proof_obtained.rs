@@ -513,7 +513,7 @@ fn a_partial_erased_scrutinee_is_still_reached() {
 
         let use_it(n : Nat) -> Nat =>
             match mk(spin(0))
-            | qed() => n
+            | refl() => n
             end;
 
         /std/print(Nat/to_str(use_it(5)))

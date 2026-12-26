@@ -14,4 +14,4 @@ let /b/same: #{node = InductType} /b/Same()(/a/f2) =
 let /b/cast: (h: (#NatType) -> #NatType, s: #{node = InductType} /b/Same()(h)) -> /b/Zero(h(1)) =
     (h: (#NatType) -> #NatType, s: #{node = InductType} /b/Same()(h)) =>
         #{goal = /b/Zero(h(1)), cases = {family = /b/Same}}
-        match s | mk() => #{node = Variant} /sys/Bool/True/qed() end;
+        match s | mk() => /sys/Bool/True/qed() end;

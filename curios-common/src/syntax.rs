@@ -394,11 +394,11 @@ impl StringSyntax {
 #[derive(Debug, Clone, Copy)]
 pub struct ProofSyntax {
     pub true_qed: SyntaxName,
-    /// The trivially true proposition itself. Named beside its constructor because discharging an obligation needs both halves: this one recognises a goal worth discharging, `true_qed` inhabits it.
+    /// The proposition [`ProofSyntax::true_qed`] proves, which the roster declares it at.
     pub true_type: SyntaxName,
     /// The proposition nothing inhabits: what an entry put as a proof is judged at, the claim being that no closed term has it.
     pub false_type: SyntaxName,
-    /// The reflection of a decided comparison into a proposition — `Holds(b)`, which reduces to [`ProofSyntax::true_type`] on a refined scrutinee, and that is what lets an obligation be discharged without a written proof.
+    /// The reflection of a decided comparison into a proposition — `Holds(b)`, the equation of `b` with `true`, whose two sides are one on a refined scrutinee, and that is what lets an obligation be discharged without a written proof.
     ///
     /// **Every bound a declaration of `/sys` states is this one of a decision, rather than a proposition of its own.** The decision is a term core's table already builds (`Signature::decision`), so naming four separate propositions — `Lt`, `Le`, `NonZero`, `NonNeg` — would make the roster reach into a root above it for what it can spell itself.
     pub holds: SyntaxName,

@@ -1,4 +1,4 @@
-//! A value standing where data is expected, read past the type parameters it carries: a list beside a proof of its length, a vector, a proposition a stuck `match` computes, a callback, and what is no datum: a value a proof casts to a variable it equates with a sort, a parameter answering a type where it stands outside a datum, and a family at a sort its caller states.
+//! A value standing where data is expected, read past the type parameters it carries: a list beside a proof of its length, a vector, a count of a family's own children, a proposition a stuck `match` computes, a callback, and what is no datum: a value a proof casts to a variable it equates with a sort, a parameter answering a type where it stands outside a datum, and a family at a sort its caller states.
 
 use {super::test_support::*, crate::test_support::*, curios_core::Polarity, curios_elab::Error};
 
@@ -47,6 +47,33 @@ fn a_family_holds_a_vector_of_itself() {
     .by_elaborator_in(
         "/Rose",
         |error| matches!(error, Error::NotStrictlyPositive { name, .. } if *name == global("/Rose")),
+    );
+}
+
+// `/std/List/Sized` states its count in an index of `Eq`, and an index is read both ways, so a family handing one the count of its own children reaches itself both ways. `Node` counts them at a type parameter, which a count, a number whatever the parameter is given, is read past. `curios-cert`'s `recheck::positivity_tests` puts the same declarations to the certifier under this name. Rename both or neither.
+#[test]
+fn a_family_counts_its_own_children_at_a_parameter_alone() {
+    control(
+        r#"
+        use /std/{Nat, List}
+
+        struct Node(T: Type): pub Type { kids: List(T), weights: List/Sized(Nat, List/length(kids)) }
+
+        induct Tree: pub Type
+        | node(n: Node(Tree))
+        end
+
+        /std/print("tree")
+        "#,
+        b"tree",
+    )
+    .refused(&[(
+        "node(n: Node(Tree))",
+        "node(kids: List(Tree), weights: List/Sized(Nat, List/length(kids)))",
+    )])
+    .by_elaborator_in(
+        "/Tree",
+        |error| matches!(error, Error::NotStrictlyPositive { name, .. } if *name == global("/Tree")),
     );
 }
 

@@ -24,7 +24,7 @@
 //! **What is not read is recorded.** A proposition stating a decision the view does not read — a disjunction, an opaque `Bool` function — is kept for the report, and so is every statement the reader passes over, read whatever its sort, for a refusal to name those that are propositions about its bound.
 
 use {
-    super::{decision_of, global, in_scope, is_empty, stated},
+    super::{Goal, decision_of, global, goal_of, in_scope, stated},
     crate::{
         Binders, Context, Error, LinearForm, LinearView, LinearViews, Reported, answers_guard,
         arm_spelling, asked_of_atoms, classing_among, distributed, is_whole, open_layer, ordered,
@@ -563,7 +563,7 @@ impl<'a> Reader<'a> {
         Ok(self.read)
     }
 
-    /// A proposition `proof` inhabits: the facts it states, if it states any — read as a bound is, through the decision its `Holds` is stuck on, or as an equation. A type read here as a fact is one [`states_a_fact`](super::states_a_fact) answers for, which a report's writer keeps its tables by.
+    /// A proposition `proof` inhabits: the facts it states, if it states any — read as a bound is, through the decision it equates with `true`, or as an equation. A type read here as a fact is one [`states_a_fact`](super::states_a_fact) answers for, which a report's writer keeps its tables by.
     fn proposition(
         &mut self,
         context: &mut Context,
@@ -575,11 +575,12 @@ impl<'a> Reader<'a> {
             return self.decision(context, &decision, type_, proof, origin);
         }
         let reduced = reduce_with(context, type_)?;
-        if let Some(decision) = decision_of(context, &reduced)? {
-            return self.decision(context, &decision, type_, proof, origin);
-        }
-        if is_empty(context, &reduced) {
-            return self.refutation(context, proof, origin);
+        match goal_of(context, &reduced)? {
+            Some(Goal::Decision(decision)) => {
+                return self.decision(context, &decision, type_, proof, origin);
+            }
+            Some(Goal::Absurd) => return self.refutation(context, proof, origin),
+            Some(Goal::Disjunction(_)) | None => {}
         }
         let equality = Global::Authored(context.syntax().equality.family.qualifier());
         if let Some([type_, left, right]) = equation_of(equality, &reduced)
@@ -2726,8 +2727,8 @@ fn conjoined(first: Lowered, second: &Term) -> Lowered {
     Lowered::intrinsic(Intrinsic::BoolAnd(first, embed(second)))
 }
 
-/// `Holds(decision)` as elaboration leaves it, at no universe: what a report names a conjunct's fact by.
-fn held_as(context: &Context, decision: &Term) -> Term {
+/// `Holds(decision)` as elaboration leaves it, at no universe: what a report names a conjunct's fact and an open bound by.
+pub fn held_as(context: &Context, decision: &Term) -> Term {
     let holds = Global::Authored(context.syntax().proof.holds.qualifier());
     Term::apply(
         Term::instance(holds, Universes::default()),
@@ -2806,12 +2807,12 @@ fn taken(
     Lowered::apply(Lowered::func(binders, body), [embed(decision), proof])
 }
 
-/// `match refuted end`: a proof whose type reduces to an empty proposition, eliminated in the place of whatever is expected.
+/// `match refuted end`: a proof whose type reduces to an equation of two values apart, eliminated in the place of whatever is expected. The family is a name alone, elaboration reading the scrutinee's own, so a proof of an empty family's goes the same way.
 pub fn eliminate(context: &mut Context, refuted: Lowered) -> Lowered {
     let goal = Lowered::hole(context.mint_metavar());
     let cases = Vec::<(curios_core::Atom, Vec<(Plicity, Free)>, Lowered)>::new();
-    let empty = Global::Authored(context.syntax().proof.false_type.qualifier());
-    Lowered::induct_match_marked(empty, refuted, goal, cases, None)
+    let equality = Global::Authored(context.syntax().equality.family.qualifier());
+    Lowered::induct_match_marked(equality, refuted, goal, cases, None)
 }
 
 /// `let x: statement = body; x`: `body` elaborated against `statement` rather than against whatever position it is put in.

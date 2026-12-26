@@ -1,5 +1,9 @@
 pub use /sys/{let Bool}
-pub use /sys/Bool/{True, False, Holds}
+pub use /sys/Bool/{False, Holds}
+
+--- The proposition that always holds, with its proof.
+pub mod True
+pub use True/{let True}
 
 --- Conjunction, with what a proof of one holds of its halves.
 pub mod and

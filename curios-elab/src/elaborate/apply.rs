@@ -249,7 +249,7 @@ pub fn insert_implicit_argument(
             return Err(refused);
         }
     }
-    let reduct = (proposition && matches!(&*reduced, Subterm::InductType(_))).then_some(reduced);
+    let reduct = (proposition && says_more(&reduced)).then_some(reduced);
     let (slot, hole) = context.fresh_metavar(
         type_.clone(),
         origin.extent(),
@@ -364,7 +364,7 @@ pub fn attempt_discharge(
         return Err(refused);
     }
     note_dead_guard(context, slot);
-    if matches!(&*reduced, Subterm::InductType(_)) {
+    if says_more(&reduced) {
         context.note_reduct(slot, reduced);
     }
     Ok(scope_waits)
@@ -425,6 +425,11 @@ pub fn retry_discharge(
         context.repark(ParkedWork::Discharge { slot, bound, at }, origin, frames);
     }
     Ok(())
+}
+
+/// Whether a bound's reduct tells its reader more than the bound does: a family it came to, or the `False` a decision that fails is named by ([`Trivial::Reduct`]). A decision still open says what the bound says.
+fn says_more(reduct: &Term) -> bool {
+    matches!(&**reduct, Subterm::InductType(_) | Subterm::Instance(_))
 }
 
 /// Whether a bound's reduct still waits on an unsolved metavariable, so that a later solution may yet bring it to truth: one it mentions, or one a solution of those comes down to, since reduction leaves the argument of a stuck call as it stands. A reduct that waits on none has said all it will, and what is left is what the scope says.

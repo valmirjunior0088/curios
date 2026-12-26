@@ -47,7 +47,7 @@ fn a_callback_applied_by_any_route_at_a_value_not_below_is_not_graded_below() {
         "| 0 => let g = (x : Nat) => f(x); g(n + 1)",
         "| 0 => let g(x : Nat) -> True => f(x); g(n + 1)",
         "| 0 => go(f, n + 1, 1)",
-        "| 0, (match f(n + 1) | qed() => true end) => True/qed() | 0 => True/qed()",
+        "| 0, (match f(n + 1) | refl() => true end) => True/qed() | 0 => True/qed()",
         "| 0 => (f, n + 1).0((f, n + 1).1)",
         "| 0 => match Box/hold(f) | hold(g) => g(n + 1) end",
         "| 0 => Runs/run(n, f, n + 1)",

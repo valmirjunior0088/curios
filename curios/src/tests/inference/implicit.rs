@@ -564,7 +564,7 @@ fn a_candidate_rejected_where_its_implicit_was_born_is_reported_as_one() {
 
     assert!(
         refusal.contains(
-            "the implicit argument `z` of `Eq/refl` cannot be `Le { low = y, @ok = /std/Bool/True/qed() }`\n│  it does not check where the argument was left out\n│  type mismatch\n│    inferred: `/std/Bool/True`\n│    expected: `Holds(y <= z)`"
+            "the implicit argument `z` of `Eq/refl` cannot be `Le { low = y, @ok = Eq/refl(@/std/Bool, @true) }`\n│  it does not check where the argument was left out\n│  type mismatch\n│    inferred: `Eq(@/std/Bool)(true, true)`\n│    expected: `Holds(y <= z)`\n│    `true` and `y <= z` differ"
         ),
         "{refusal}"
     );

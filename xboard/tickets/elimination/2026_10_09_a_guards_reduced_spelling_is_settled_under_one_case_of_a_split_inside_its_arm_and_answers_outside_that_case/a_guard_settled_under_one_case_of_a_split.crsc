@@ -18,19 +18,19 @@ end
         #{goal = #BoolType, cases = {family = /Read, stated = #{node = InductType} /Read()(b)}}
         match p | mk(x2) => g(x2) end
     | false =>
-        #{goal = /sys/Bool/Holds(g(false)), cases = {family = /sys/Bool/False}}
+        #{goal = /sys/Bool/Holds(g(false)), cases = {family = /sys/Eq}}
         match guard end
     | true =>
         #{goal = /sys/Bool/Holds(g(false))}
         match b
         | false =>
-            #{goal = /sys/Bool/Holds(g(false)), cases = {family = /sys/Bool/False}}
+            #{goal = /sys/Bool/Holds(g(false)), cases = {family = /sys/Eq}}
             match chosen end
-        | true => #{node = Variant} /sys/Bool/True/qed()
+        | true => /sys/Bool/True/qed()
         end
     end)(
     (c2: #BoolType) => c2,
     true,
     #{node = Variant} /Read/mk(true),
-    #{node = Variant} /sys/Bool/True/qed(),
-    #{node = Variant} /sys/Bool/True/qed())
+    /sys/Bool/True/qed(),
+    /sys/Bool/True/qed())

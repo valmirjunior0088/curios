@@ -1649,7 +1649,7 @@ fn equal_where_eql(
 /// The zero-arm match on `held`: the arm of two constructors `eql` holds apart, where the hypothesis reduces to a proposition with no proof.
 fn refuted(context: &mut Context, site: &Site<'_>, held: &Free) -> Lowered {
     site.at(Lowered::induct_match_marked(
-        Global::Authored(context.syntax().proof.false_type.qualifier()),
+        Global::Authored(context.syntax().equality.family.qualifier()),
         Lowered::free_var(held),
         goal(context),
         Vec::<(Atom, Vec<(Plicity, Free)>, Lowered)>::new(),

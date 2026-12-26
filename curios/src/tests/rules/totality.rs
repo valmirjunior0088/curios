@@ -51,7 +51,7 @@ const BUILT_AT_AN_INFERRED_POSITION: &str = r#"
     struct Box : pub Type { p : True }
     let build(n : Nat) -> Box => Box { p = True/qed() };
     let conjured : Nat =
-        match build(0).p | qed() => 7
+        match build(0).p | refl() => 7
         end;
     /std/print(Nat/to_str(conjured))
     "#;
@@ -110,7 +110,7 @@ fn a_proof_resting_on_a_partial_definition_is_refused_however_it_is_reached() {
             BUILT_AT_AN_INFERRED_POSITION,
             b"7".as_slice(),
             "/conjured",
-            vec![at_false[0], at_false[1], loops, (" | qed() => 7", "")],
+            vec![at_false[0], at_false[1], loops, (" | refl() => 7", "")],
         ),
     ] {
         control(source, prints)
@@ -323,7 +323,7 @@ const KNOT: &str = r#"
         let all(@T: Type, i: Inner(T), s: List(T)) -> True =>
             match s
             | [] => True/qed()
-            | [x, ..rest] => match i.step(x) | qed() => all(i, rest) end
+            | [x, ..rest] => match i.step(x) | refl() => all(i, rest) end
             end;
 
         let each(@T: Type, o: Outer(T)) -> Inner(List(T)) =>

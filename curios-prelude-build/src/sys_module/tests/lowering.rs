@@ -25,9 +25,9 @@ fn rejects_sys_reference_in_term_from_user_code() {
     );
 }
 
-// An absolute path is guarded at the root it names, and a walk on through the standard library's facade reaches what the facade shows: `/std/Bool/True` is `/sys`'s, re-exported, and its constructor is walked into through the facade rather than past it.
+// An absolute path is guarded at the root it names, and a walk on through the standard library's facade reaches what the facade shows: `/std/Bool/True` is `/sys`'s, re-exported, and the proof beside it is walked into through the facade rather than past it.
 #[test]
-fn an_absolute_path_reaches_a_constructor_the_facade_shows() {
+fn an_absolute_path_reaches_a_name_the_facade_shows() {
     lower_with_prelude("/std/Bool/True/qed()").unwrap();
 }
 

@@ -3,4 +3,4 @@
     #{goal = /sys/Bool/False} match n
     | 0 => h
     | pred + 1; ih => ih
-    end)(2, #{node = Variant} /sys/Bool/True/qed())
+    end)(2, /sys/Bool/True/qed())

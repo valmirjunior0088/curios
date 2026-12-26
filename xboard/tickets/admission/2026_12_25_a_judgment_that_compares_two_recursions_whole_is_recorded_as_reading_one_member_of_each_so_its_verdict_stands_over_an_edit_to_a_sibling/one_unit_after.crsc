@@ -34,4 +34,4 @@ let /p/same: #{node = InductType} /p/Same()(/p/f2) =
 let /p/cast: (h: (#NatType) -> #NatType, s: #{node = InductType} /p/Same()(h)) -> /p/Zero(h(1)) =
     (h: (#NatType) -> #NatType, s: #{node = InductType} /p/Same()(h)) =>
         #{goal = /p/Zero(h(1)), cases = {family = /p/Same}}
-        match s | mk() => #{node = Variant} /sys/Bool/True/qed() end;
+        match s | mk() => /sys/Bool/True/qed() end;

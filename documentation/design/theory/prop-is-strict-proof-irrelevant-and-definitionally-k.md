@@ -22,7 +22,7 @@
 - **One small `Prop`**, a statement over a large type left outside it: a predicate over a type variable, membership in a list or an accessibility relation, could not be a proposition at a large carrier.
 - **Exempting a proof payload from sizing**, on the ground that irrelevance erases it: a small family then holds a proof of a large proposition, which is the payload the hole is built from.
 - **Univalence**, forever: under K all proofs of an identity are equal, so a univalent equality with content cannot be added.
-- **Classifying every type by its reduct**: a closed `Holds(d)` is decided, and a text scanned to learn that `Str/Valid(b)` is a proposition, to be told what the head's declaration states; the irrelevance gate would then run a proposition to learn that no proof of it need be.
+- **Classifying every type by its reduct**: a proposition a match computes is run to the arm it takes, to be told what the head's declaration states; the irrelevance gate would then run a proposition to learn that no proof of it need be.
 - **Reading `Type` off a declaration as well**: it says the application is no proposition and not which type it is, which every reader that asks goes on to reduce it for.
 - **Reading a recursive group's claim about its member**: nothing has checked it where it is read, so such an application is classified by what it reduces to.
 - **Reducing the proof where the indices do not decide**, which is what such a match did before it fired on them: the proof of an equation between two open ends is a stuck lemma, so reducing it decides nothing the indices do not, at the cost above.

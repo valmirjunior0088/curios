@@ -1021,6 +1021,10 @@ macro_rules! parts {
                 reduced,
                 unit_for_a_type: _,
             }
+            | Self::BangRegionNotAMonad {
+                region: read,
+                reduced,
+            }
             | Self::MatrixStructHead {
                 head: _,
                 scrutinee: read,
@@ -1042,7 +1046,6 @@ macro_rules! parts {
                 $visit(Part::Stated(reduced));
             }
             Self::NotAStructType { found: read }
-            | Self::BangRegionNotAMonad { region: read }
             | Self::UnknownSuperclass {
                 concept: _,
                 target: read,
@@ -1921,9 +1924,10 @@ pub enum Error {
     BangRegionUndetermined,
     /// A postfix `!` in a region whose type is *known* and is no monad — the rigid twin of [`Error::BangRegionUndetermined`], and the case `documentation/language.md` states as "a `(Str, Bool) -> Bool` has nowhere to sequence one".
     ///
-    /// Raised by `elaborate_bang` alone, which reads the region's monad and resolves its `Monad` witness itself: a region whose head applies to nothing has no monad to read, and one whose monad has no witness has nothing to sequence through. Left to `/std/ops/Monad/bind`, either would be reported against a premise of a call the author never wrote. `region` is the type the reader must look at, the result of the function the `!` stands in.
+    /// Raised by `elaborate_bang` alone, which reads the region's monad and resolves its `Monad` witness itself: a region whose head applies to nothing has no monad to read, and one whose monad has no witness has nothing to sequence through. Left to `/std/ops/Monad/bind`, either would be reported against a premise of a call the author never wrote. `region` is the type the reader must look at, the result of the function the `!` stands in, and `reduced` what it came to, whose head was read.
     BangRegionNotAMonad {
         region: Box<Reported>,
+        reduced: Box<Reported>,
     },
     /// A postfix `!` outside a function's body: in a top-level value or a witness's value. A function's body is the one region a `!` sequences in, a test's body and a program's final term each counting as one, so a value that sequences is written as a function of none.
     BangOutsideAFunction,
@@ -2547,9 +2551,10 @@ impl Error {
         Self::BangRegionUndetermined
     }
 
-    pub fn bang_region_not_a_monad<U: Into<Term>>(region: U) -> Self {
+    pub fn bang_region_not_a_monad<U: Into<Term>, V: Into<Term>>(region: U, reduced: V) -> Self {
         Self::BangRegionNotAMonad {
             region: Box::new(Reported::from(region)),
+            reduced: Box::new(Reported::from(reduced)),
         }
     }
 
@@ -3430,7 +3435,7 @@ impl Error {
 
     /// What the procedure that proves a bound left in this error, shown as every other term of a report is ([`goal_shown`]), which gives a recursive call its name back: a refusal is made while its bound is tried, in an attempt that may be dropped, and a reduct is what reduction answered, so neither was shown where it was made.
     ///
-    /// Each undischarged bound's reduct is first taken again from its bound, solved by now, and evaluated ([`normalize`]), so its report reads the arguments of the proposition the bound came to as the values they are: the reduct noted when the bound was tried is weak-head, and may predate a solution its arguments wait on. One past the budget, or that comes to no proposition, is left as noted.
+    /// Each undischarged bound's reduct is first taken again from its bound, solved by now, and evaluated ([`normalize`]), so its report reads the arguments of the proposition the bound came to as the values they are: the reduct noted when the bound was tried is weak-head, and may predate a solution its arguments wait on. One past the budget, or that comes to no proposition, is left as noted, and so is a decision that fails, noted by its name: evaluated, `False` would read as the equation it stands for.
     fn show_refusals(&mut self, context: &mut Context) {
         if let Self::UndischargedBound {
             bound,
@@ -3438,7 +3443,8 @@ impl Error {
             ..
         } = self
         {
-            if let Ok(evaluated) = normalize(context, bound.held().clone())
+            if matches!(&**reduct.held(), Subterm::InductType(_))
+                && let Ok(evaluated) = normalize(context, bound.held().clone())
                 && matches!(&*evaluated, Subterm::InductType(_))
             {
                 reduct.rewrite(|_| evaluated);

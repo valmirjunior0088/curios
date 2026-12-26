@@ -43,12 +43,10 @@ let /case: (
                 goal =
                     #{node = InductType, universes = {levels = [0], qualities = [Type]}}
                     /sys/Eq(#BoolType)(true, X(false)),
-                cases = {family = /sys/Bool/False}}
+                cases = {family = /sys/Eq}}
             match h end
         | true =>
-            (#{universes = {levels = [0], qualities = [Type]}} /sys/Eq/refl)(
-                @#BoolType,
-                @X(true))
+            (#{universes = {levels = [0], qualities = [Type]}} /sys/Eq/refl)(@#BoolType, @X(true))
         end;
 
 let /step: (
@@ -65,24 +63,22 @@ let /no: (
     e:
         #{node = InductType, universes = {levels = [0], qualities = [Type]}}
         /sys/Eq(#BoolType)(b, #BoolXor(b, true)),
-) -> #{node = InductType} /sys/Bool/False() =
+) -> /sys/Bool/False =
     (
         b: #BoolType,
         e:
             #{node = InductType, universes = {levels = [0], qualities = [Type]}}
             /sys/Eq(#BoolType)(b, #BoolXor(b, true)),
     ) =>
-        #{goal = #{node = InductType} /sys/Bool/False()}
+        #{goal = /sys/Bool/False}
         match b
         | false =>
-            #{goal = #{node = InductType} /sys/Bool/False(), cases = {family = /sys/Eq}}
-            match e end
+            #{goal = /sys/Bool/False, cases = {family = /sys/Eq}} match e end
         | true =>
-            #{goal = #{node = InductType} /sys/Bool/False(), cases = {family = /sys/Eq}}
-            match e end
+            #{goal = /sys/Bool/False, cases = {family = /sys/Eq}} match e end
         end;
 
-let /absurd: (c: #BoolType, h: /sys/Bool/Holds(c)) -> #{node = InductType} /sys/Bool/False() =
+let /absurd: (c: #BoolType, h: /sys/Bool/Holds(c)) -> /sys/Bool/False =
     (c: #BoolType, h: /sys/Bool/Holds(c)) => /no(/loops(c), /step(c, h));
 
-/absurd(true, #{node = Variant} /sys/Bool/True/qed())
+/absurd(true, /sys/Bool/True/qed())

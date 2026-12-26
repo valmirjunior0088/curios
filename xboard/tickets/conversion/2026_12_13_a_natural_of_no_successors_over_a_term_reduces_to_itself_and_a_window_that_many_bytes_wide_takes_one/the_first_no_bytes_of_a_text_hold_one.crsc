@@ -13,7 +13,14 @@ let /Cut: (
         n: #NatType,
         @w: /sys/Bool/Holds(
             #NatLe(#NatAdd(0, n), #BytesLen(#BytesConcat([#BytesAppend(0x[], h), t])))),
-    ) => #BytesSlice(#BytesConcat([#BytesAppend(0x[], h), t]), 0, n, (#{universes = {levels = [0]}} /sys/Bool/known_of_holds)(#NatLe(#NatAdd(0, n), #BytesLen(#BytesConcat([#BytesAppend(0x[], h), t]))), w));
+    ) =>
+        #BytesSlice(
+            #BytesConcat([#BytesAppend(0x[], h), t]),
+            0,
+            n,
+            (#{universes = {levels = [0]}} /sys/Bool/known_of_holds)(
+                #NatLe(#NatAdd(0, n), #BytesLen(#BytesConcat([#BytesAppend(0x[], h), t]))),
+                w));
 
 let /Empty: (b: #BytesType) -> Prop =
     (b: #BytesType) => /sys/Bool/Holds(#NatEql(#BytesLen(b), 0));
@@ -28,7 +35,7 @@ let /zero: (
         t: #BytesType,
         @w: /sys/Bool/Holds(
             #NatLe(#NatAdd(0, 0), #BytesLen(#BytesConcat([#BytesAppend(0x[], h), t])))),
-    ) => #{node = Variant} /sys/Bool/True/qed();
+    ) => /sys/Bool/True/qed();
 
 let /moved: (
     h: #ByteType,
@@ -54,4 +61,4 @@ let /bad: (
             #NatLe(#NatAdd(0, 0), #BytesLen(#BytesConcat([#BytesAppend(0x[], h), t])))),
     ) => /moved(h, t, @w);
 
-/bad(#Byte(0), 0x[], @#{node = Variant} /sys/Bool/True/qed())
+/bad(#Byte(0), 0x[], @/sys/Bool/True/qed())

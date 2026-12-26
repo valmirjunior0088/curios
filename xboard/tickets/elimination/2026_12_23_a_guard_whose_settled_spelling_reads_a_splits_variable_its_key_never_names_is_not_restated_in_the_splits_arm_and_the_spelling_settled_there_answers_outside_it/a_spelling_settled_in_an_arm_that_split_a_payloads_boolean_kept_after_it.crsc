@@ -20,21 +20,10 @@ induct /Pack: Type
 | pack(c: #BoolType, h: (/F(c)) -> #NatType, p: /F(c), q: /F(c))
 end
 
-let /Told: (
-    r:
-        #{node = InductType, universes = {levels = [0]}}
-        /Got(#{node = InductType} /sys/Bool/False()),
-) -> Prop =
-    (
-        r:
-            #{node = InductType, universes = {levels = [0]}}
-            /Got(#{node = InductType} /sys/Bool/False()),
-    ) =>
+let /Told: (r: #{node = InductType, universes = {levels = [0]}} /Got(/sys/Bool/False)) -> Prop =
+    (r: #{node = InductType, universes = {levels = [0]}} /Got(/sys/Bool/False)) =>
         #{goal = Prop, cases = {family = /Got}}
-        match r
-        | got(_e) => #{node = InductType} /sys/Bool/False()
-        | none() => #{node = InductType} /sys/Bool/True()
-        end;
+        match r | got(_e) => /sys/Bool/False | none() => /sys/Bool/True end;
 
 let /kept: (e: #{node = InductType} /Pack()) -> #{node = InductType} /Pack() =
     (e: #{node = InductType} /Pack()) => e;
@@ -52,16 +41,8 @@ let /test: (k: (#NatType) -> #BoolType, e: #{node = InductType} /Pack()) -> #Boo
         end;
 
 #{proof = true}
-let /told: (
-    r:
-        #{node = InductType, universes = {levels = [0]}}
-        /Got(#{node = InductType} /sys/Bool/False()),
-) -> /Told(r) =
-    (
-        r:
-            #{node = InductType, universes = {levels = [0]}}
-            /Got(#{node = InductType} /sys/Bool/False()),
-    ) =>
+let /told: (r: #{node = InductType, universes = {levels = [0]}} /Got(/sys/Bool/False)) -> /Told(r) =
+    (r: #{node = InductType, universes = {levels = [0]}} /Got(/sys/Bool/False)) =>
         #{goal = /Told(r), cases = {family = /Got}}
         match r | got(e) => e | none() => /sys/Bool/True/qed() end;
 
@@ -121,5 +102,5 @@ let /lemma: (
         /k,
         (_y: #NatType) => /Pack/pack(false, (n: /F(false)) => n, 1, 0),
         0,
-        #{node = InductType} /sys/Bool/False(),
+        /sys/Bool/False,
         (e: /sys/Bool/Holds(/k(0))) => e))

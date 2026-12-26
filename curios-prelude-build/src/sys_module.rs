@@ -1,6 +1,6 @@
 //! The roster of `/sys`: every intrinsic type and operation the language provides, built directly as `text` AST and compiled as the prelude's `/sys` unit, so intrinsics participate in the module system like any other binding.
 //!
-//! Bodies bake `Intrinsic` nodes in directly, so the roster needs no internal name resolution — but for `/sys/Bool`'s own `Holds`, the proposition a declaration states its bound in, the proof of `True`, and `known_of_holds`, the step to the bound the node asks for, each named absolutely so a declaration resolves wherever the roster puts it.
+//! Bodies bake `Intrinsic` nodes in directly, so the roster needs no internal name resolution — but for `Eq`, the proposition a declaration states its bound in, `/sys/Bool`'s `Holds`, the proof of `True`, and `known_of_holds`, the step to the bound the node asks for, each named absolutely so a declaration resolves wherever the roster puts it.
 //!
 //! `Option`, `Eq` and `known_of_holds` are parsed from declarations so a repeated lowering of each written `Type` or `Prop` retains its universe identity. Intrinsic bodies have no surface spelling and are built structurally; their declarations are assembled beside them.
 //!
@@ -30,10 +30,7 @@ use {
     curios_common::{RootKind, SyntaxRegistry},
     curios_module::{RootSource, SYNTAX},
     curios_num::{Natural, Rounding},
-    curios_surface::{
-        Doc, Intrinsic, Match, MatchPattern, MatrixArm, Module, Subterm, TopCase, TopInduct,
-        TopItem,
-    },
+    curios_surface::{Intrinsic, Module, Term, TopItem},
     curios_unicode::{
         PACKED_COMPOSITE, PACKED_ENTRY, PACKED_RECORD, PACKED_RUN, class_codes, packed_mappings,
         packed_normalization, packed_tables,
@@ -70,82 +67,73 @@ fn eq_decl() -> TopItem {
     module.items.into_iter().next().expect("one declaration")
 }
 
-// `pub induct True: pub Prop | qed() end` — the trivially true proposition and its proof, which every discharged obligation is answered with.
-fn true_prop() -> TopItem {
-    TopItem::Induct(TopInduct {
-        core: (),
-        doc: Some(Doc {
-            lines: vec!["The proposition that always holds.".to_string()],
-            span: None,
-        }),
-        vis_pub: true,
-        rep_pub: true,
-        label: "True".into(),
-        params: Vec::new(),
-        indices: Vec::new(),
-        result_sort: prop(),
-        cases: vec![TopCase {
-            doc: Some(Doc {
-                lines: vec!["Its proof, which anything may produce.".to_string()],
-                span: None,
-            }),
-            label: "qed".into(),
-            payload: Vec::new(),
-            target: None,
-        }],
-    })
+/// `Eq()(b, true)`: that the decision `b` holds.
+fn holding(syntax: &SyntaxRegistry, b: Term) -> Term {
+    let equality = applied(absolute(&syntax.equality.family.qualifier()), Vec::new());
+
+    applied(equality, vec![b, intrinsic(Intrinsic::Bool(true))])
 }
 
-// `pub induct False: pub Prop end` — no cases, so a value of it is a contradiction and a match on one eliminates into anything.
-fn false_prop() -> TopItem {
-    TopItem::Induct(TopInduct {
-        core: (),
-        doc: Some(Doc {
-            lines: vec![
-                "The proposition with no proof, which anything may be concluded from.".to_string(),
-            ],
-            span: None,
-        }),
-        vis_pub: true,
-        rep_pub: true,
-        label: "False".into(),
-        params: Vec::new(),
-        indices: Vec::new(),
-        result_sort: prop(),
-        cases: Vec::new(),
-    })
-}
+/// The propositions a decision is stated by, each the one equation at a side of its own, so a decision that holds has one statement: `True` at `true` beside the module of its proof, `False` at `false`, and `Holds` at whatever it is handed.
+fn propositions(syntax: &SyntaxRegistry) -> Vec<TopItem> {
+    let qed = pub_fn(
+        "qed",
+        vec![],
+        absolute(&syntax.proof.true_type.qualifier()),
+        applied(absolute(&syntax.equality.refl.qualifier()), Vec::new()),
+    );
 
-// `pub let Holds(b: Bool) -> Prop => match b | true => True | false => False end;` — the reflection of a decision into a claim, which every decided bound this roster states is built from. A refined comparison reduces the match away, which is what discharges an obligation with nothing written.
-fn holds() -> Decl {
-    documented(
-        &[
-            "That `b` is `true`, as a proposition: `True` where it is and `False` where it is not.",
-            "",
-            "The reflection of a decision into a claim, which is what every decided bound is made of. A literal operand discharges what an intrinsic demands because the decision reduces and this reduces with it.",
-        ],
-        pub_fn(
-            "Holds",
-            vec![("b", bool_())],
-            prop(),
-            Subterm::Match(Match {
-                head: name("b"),
-                arms: vec![
-                    MatrixArm::of(MatchPattern::Bool(true), name("True")),
-                    MatrixArm::of(MatchPattern::Bool(false), name("False")),
-                ],
-            })
-            .into(),
+    vec![
+        documented(
+            &["The proposition that always holds."],
+            pub_let(
+                "True",
+                prop(),
+                holding(syntax, intrinsic(Intrinsic::Bool(true))),
+            ),
+        )
+        .into_item(),
+        pub_mod(
+            "True",
+            items(vec![documented(
+                &["Its proof, which anything may produce."],
+                qed,
+            )]),
         ),
-    )
+        documented(
+            &["The proposition with no proof, which anything may be concluded from."],
+            pub_let(
+                "False",
+                prop(),
+                holding(syntax, intrinsic(Intrinsic::Bool(false))),
+            ),
+        )
+        .into_item(),
+        documented(
+            &[
+                "That `b` is `true`, as a proposition: the equation `Eq()(b, true)`, which is `True` where it is and `False` where it is not.",
+                "",
+                "The claim a decision makes, which is what every decided bound is made of. A literal operand discharges what an intrinsic demands because the decision reduces, and the equation then has one side twice.",
+            ],
+            pub_fn(
+                "Holds",
+                vec![("b", bool_())],
+                prop(),
+                holding(syntax, name("b")),
+            ),
+        )
+        .into_item(),
+    ]
 }
 
 // The step from `Holds(b)`, which a declaration states its bound in, to the bound a node asks for of `b` (`Intrinsic::signature`): every operation that holds a proof crosses by it, so the two are met in one place. No syntax writes a level, so it is generic in that of the `Prop` it writes, and each use settles at the `Prop 0` a node asks at.
 fn known_of_holds() -> TopItem {
     let module: Module = r#"
-        --- What is so of `true` is so of `b`, where `b` holds: the bound an operation of the language asks for, from the claim a declaration states.
+        --- What is so of `true` is so of `b`, where `b` holds: the bound an operation of the language asks for, from the claim a declaration states: the value carried along the equation the claim is.
         pub let known_of_holds(b: Bool, h: Holds(b)) -> (family: (Bool) -> Prop, value: family(true)) -> family(b) =>
-            (family, value) => match b | true => value | false => match h end end;
+            (_, value) =>
+                let refl() = h;
+                value;
     "#
     .parse()
     .expect("the step between the two bounds parses");
@@ -1023,19 +1011,15 @@ fn declared(syntax: &SyntaxRegistry) -> Vec<SysModule> {
             constant("Bytes", syntax, Intrinsic::BytesType),
             items(bytes_ops(syntax)),
         ),
-        // The propositions `/sys`'s own operations state their preconditions in sit beside the decision they reflect: `Holds` is written beside every bound in the roster, `True` and `False` are what it reduces to, and `known_of_holds` takes a proof of it to the bound a node asks for.
+        // The propositions `/sys`'s own operations state their preconditions in sit beside the decision they reflect: `Holds` is written beside every bound in the roster, `True` and `False` are it at each decision, and `known_of_holds` takes a proof of it to the bound a node asks for.
         SysModule::carrier(
             "Bool",
             &["The two truth values, `true` and `false`."],
             constant("Bool", syntax, Intrinsic::BoolType),
             [
                 items(bool_ops(syntax)),
-                vec![
-                    true_prop(),
-                    false_prop(),
-                    holds().into_item(),
-                    known_of_holds(),
-                ],
+                propositions(syntax),
+                vec![known_of_holds()],
             ]
             .concat(),
         ),

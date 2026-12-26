@@ -28,8 +28,8 @@
 //! **What it is not.** The fill stays what its documentation says it is, a unique answer and no search. This procedure is a separate, fallible step after it.
 
 mod facts;
-pub use facts::Origin;
 use facts::*;
+pub use facts::{Origin, held_as};
 
 mod proof;
 use proof::*;
@@ -52,11 +52,11 @@ use {
         unfolded_with, zonk_solved_term_metas,
     },
     curios_algebra::Monomial,
-    curios_analysis::Classes,
+    curios_analysis::{Classes, WeakHeadHost},
     curios_common::{EqlSyntax, InfixOp, Plicity, Said, SyntaxName},
     curios_core::{
-        Apply, Build, Cases, Exhaustion, Field, Free, Global, Match, Names, Probe, Proj, Subterm,
-        Term,
+        Apply, Build, Cost, Exhaustion, Field, Free, Global, Instance, Intrinsic, Names, Probe,
+        Proj, Subterm, Term,
     },
     curios_surface::{Lowered, embed},
     curios_tracing::{profile, sample},
@@ -74,18 +74,77 @@ pub enum Entailed {
 enum Goal {
     /// `Holds(e)`: the decision `e` is `true`.
     Decision(Term),
-    /// A proposition with no constructor: the facts must refute each other.
+    /// A proposition nothing proves, a decision that fails or a family with no constructor: the facts must refute each other.
     Absurd,
     /// `Holds(e)` of a disjunction `e`: refuted whole, its last side the goal and every other side's failure a fact.
     Disjunction(Disjunction),
 }
 
+/// What a proposition says of a decision, where it is the equation of one with `true`, as `Holds(b)` is.
+pub enum Decision {
+    /// The decision is `true`.
+    Held,
+    /// The decision is `false`, so the proposition has no proof.
+    Refuted,
+    /// The decision reduces to neither: as the equation states it, and as it reduces.
+    Open { stated: Term, reduced: Term },
+}
+
+/// What `proposition`, in weak head normal form, says of a decision: `None` where it is no equation of one with `true`, which its right side says as it stands ([`stands_for_true`]). The decision alone is computed: an equation is in that form whatever its sides are.
+pub fn read_decision(context: &mut Context, proposition: &Term) -> Result<Option<Decision>, Error> {
+    let equality = Global::Authored(context.syntax().equality.family.qualifier());
+    let Some([_, left, right]) = equation_of(equality, proposition) else {
+        return Ok(None);
+    };
+    if !stands_for_true(context, right)? {
+        return Ok(None);
+    }
+    let reduced = reduce_with(context, left)?;
+
+    Ok(Some(match &*reduced {
+        Subterm::Intrinsic(Intrinsic::Bool(true)) => Decision::Held,
+        Subterm::Intrinsic(Intrinsic::Bool(false)) => Decision::Refuted,
+        _ => Decision::Open {
+            stated: left.clone(),
+            reduced,
+        },
+    }))
+}
+
+/// Whether `side` is `true` as it stands: the value, or a name that stands for it, which a solved hole, a local a guard or a `let` gives its value, and a definition each are.
+///
+/// Names are followed and nothing else is computed. A hypothesis is read at every search its scope is in, so a side that is long to compute would otherwise be paid for by a bound that has nothing to do with it.
+fn stands_for_true(context: &Context, side: &Term) -> Result<bool, Error> {
+    let mut read = side.clone();
+    loop {
+        context.spend(Cost::STEP).map_err(|error| {
+            Error::from_reduce(error, |refusal| {
+                Error::reduce_exhausted(side.clone(), refusal)
+            })
+        })?;
+        let named = match &*read {
+            Subterm::Intrinsic(Intrinsic::Bool(value)) => return Ok(*value),
+            Subterm::Var(_) | Subterm::Metavar(_) => WeakHeadHost::stands_for(context, &read),
+            Subterm::Instance(Instance { name, universes }) => {
+                context.declared_value(name, universes)
+            }
+            _ => None,
+        };
+        match named {
+            Some(value) => read = value,
+            None => return Ok(false),
+        }
+    }
+}
+
 /// The goal `reduced` states, or `None` for a proposition the procedure reads nothing in.
 fn goal_of(context: &mut Context, reduced: &Term) -> Result<Option<Goal>, Error> {
-    if let Some(decision) = decision_of(context, reduced)? {
-        return Ok(Some(Goal::Decision(decision)));
-    }
-    Ok(is_empty(context, reduced).then_some(Goal::Absurd))
+    Ok(match read_decision(context, reduced)? {
+        Some(Decision::Open { reduced, .. }) => Some(Goal::Decision(reduced)),
+        Some(Decision::Refuted) => Some(Goal::Absurd),
+        Some(Decision::Held) => None,
+        None => is_empty(context, reduced).then_some(Goal::Absurd),
+    })
 }
 
 /// Whether `reduced` is a proposition with no constructor.
@@ -102,21 +161,12 @@ fn is_empty(context: &Context, reduced: &Term) -> bool {
         .is_none()
 }
 
-/// The decision `reduced` states is `true`, or `None` for a proposition the procedure reads nothing in. `/sys` states `Holds(b)` as `match b | true => True | false => False end`, so a bound it did not decide reduces to `Holds(b)` kept, a call whose unfolding is that match stuck on its decision, and the match is read through the call. A weak head normal form leaves a match's arms as elaborated, so the true arm is reduced before it is compared with the truth.
+/// The decision `reduced` states is `true`, or `None` where it states none still open.
 fn decision_of(context: &mut Context, reduced: &Term) -> Result<Option<Term>, Error> {
-    let reduced = unfolded_with(context, reduced)?;
-    let Subterm::Match(Match {
-        head,
-        cases: Cases::Bool { true_case, .. },
-        ..
-    }) = &*reduced
-    else {
-        return Ok(None);
-    };
-    let truth = Global::Authored(context.syntax().proof.true_type.qualifier());
-    let arm = reduce_with(context, true_case)?;
-    let holds = matches!(&*arm, Subterm::InductType(induct) if induct.name == truth);
-    Ok(holds.then(|| head.clone()))
+    Ok(match goal_of(context, reduced)? {
+        Some(Goal::Decision(decision)) => Some(decision),
+        Some(Goal::Absurd | Goal::Disjunction(_)) | None => None,
+    })
 }
 
 /// A proof of `bound`, whose reduct `reduced` the fill found no inhabitant in, from the facts in scope — under whatever refinements are live, which the caller has made the ones a solution for the bound's slot is judged under.
@@ -169,8 +219,9 @@ fn searched(context: &mut Context, bound: &Term, reduced: &Term) -> Result<Entai
     if context.entailing() {
         return Ok(Entailed::Refused(Refusal::default()));
     }
-    // The bound's reduct is read at the stuck `match` it unfolds to where reduction kept a call — `Holds(b)`, or a definition of a proposition as `Valid(…)` is — so its decision, its emptiness and a conjunct's bound (`over`) are read off that `match`.
-    let reduced = &unfolded_with(context, reduced)?;
+    // The bound's reduct is handed over under the library's name for it ([`Trivial::Reduct`]), so it is reduced to the equation that is, which its decision and a conjunct's bound (`over`) are read off; and where reduction kept a call, as of a definition of a proposition, it is read at the stuck `match` that unfolds to.
+    let reduced = reduce_with(context, reduced)?;
+    let reduced = &unfolded_with(context, &reduced)?;
     // What the search reads in the bound, where it reads anything: a fact that states the bound proves it either way.
     let goal = goal_of(context, reduced)?;
     // The decision as the bound spells it, which the proof is written over where the bound's reduct is only read.
@@ -381,7 +432,7 @@ fn through_operator(
     })
 }
 
-/// A bound that is a conjunction, proved by a fact that states it whole or by a proof of each conjunct joined with `and/both` — the proof a reader writes, `Bool/and/both(a, b, prove(), prove())`. Each conjunct is a bound of its own, stated as `bound` states its decision where that opens to `Holds`, and otherwise as `reduced` is, the match `Holds` reduces to, over the conjunct. A conjunct not proved refuses the whole with its own refusal, which names it; with `and/both` out of scope the bound is refused as it would be with no procedure.
+/// A bound that is a conjunction, proved by a fact that states it whole or by a proof of each conjunct joined with `and/both` — the proof a reader writes, `Bool/and/both(a, b, prove(), prove())`. Each conjunct is a bound of its own, stated as `bound` states its decision where that opens to `Holds`, and otherwise as `reduced` is, the equation of its decision with `true`, over the conjunct. A conjunct not proved refuses the whole with its own refusal, which names it; with `and/both` out of scope the bound is refused as it would be with no procedure.
 fn conjoined(
     context: &mut Context,
     bound: &Term,
@@ -683,15 +734,15 @@ fn stated(context: &mut Context, written: &Lowered) -> Result<Option<Term>, Erro
     verdict
 }
 
-/// `reduced`, the match `Holds` reduces to, over `decision` in place of the one it decided.
+/// `reduced`, the equation of a decision with `true`, over `decision` in place of the one it states.
 fn over(reduced: &Term, decision: &Term) -> Term {
-    match &**reduced {
-        Subterm::Match(matched) => Term::from(Subterm::Match(Match {
-            head: decision.clone(),
-            ..matched.clone()
-        })),
-        _ => reduced.clone(),
-    }
+    let Subterm::InductType(equation) = &**reduced else {
+        unreachable!("a bound that states a decision is the equation of it with `true`");
+    };
+    let mut equation = equation.clone();
+    equation.indices[0] = decision.clone();
+
+    Term::from(Subterm::InductType(equation))
 }
 
 /// The linear half: the goal and the facts read by one reader, the search over them and the negated goal, and the proof the certificate stands for. An absurd goal has no target and no negation: the facts must refute each other alone.

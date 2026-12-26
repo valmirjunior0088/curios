@@ -103,7 +103,7 @@ fn a_pair_names_the_definitions_unfolded_to_reach_it() {
     );
 }
 
-/// A refusal that reads the shape of a type states the type as written and, where the head it read is a former spelled otherwise, what it reduces to: a call, a projection, a match on a tuple and on constructors, and a function and a tuple checked against an alias. A scrutinee held to a carrier is a mismatch of the type as written, with the pair it parts on.
+/// A refusal that reads the shape of a type states the type as written and, where the head it read is a former spelled otherwise, what it reduces to: a call, a projection, a match on a tuple and on constructors, a function and a tuple checked against an alias, and a `!` in a function that answers one. A scrutinee held to a carrier is a mismatch of the type as written, with the pair it parts on.
 #[test]
 fn a_type_whose_shape_is_refused_is_stated_as_written_and_as_it_reduces() {
     let report = refused(
@@ -123,6 +123,7 @@ fn a_type_whose_shape_is_refused_is_stated_as_written_and_as_it_reduces() {
         pub let e() -> Names() => (x) => x;
         pub let f() -> Names() => (1, 2);
         pub let g(n: Count()) -> Nat => match n | one() => 1 | two() => 2 end;
+        pub let h() -> Count() => let n = Io/pure(1)!; n;
 
         Io/pure(())
     "#,
@@ -136,6 +137,7 @@ fn a_type_whose_shape_is_refused_is_stated_as_written_and_as_it_reduces() {
         "unexpected function\n│  expected: `Names()`, which reduces to `List(Str)`",
         "unexpected tuple\n│  expected: `Names()`, which reduces to `List(Str)`",
         "scrutinee: `Count()`, which reduces to `Nat`",
+        "region: `Count()`, which reduces to `Nat`",
     ] {
         assert!(report.contains(line), "no `{line}` in: {report}");
     }

@@ -238,7 +238,7 @@ impl Eraser<'_> {
 
 /// The function type `type_` is, or `None` where it is none, asked of the type's arms before it is reduced ([`Reader::arm_heads`]).
 ///
-/// **What a decided bound is spared.** `Holds(c)` reduces to `True` or `False` by evaluating `c`, which a bound's `c` may do by running an accumulation the checkers ran already; neither arm of the match it unfolds to is a function type, so its stand-in is the unit constant with `c` unevaluated.
+/// **What a proposition a match computes is spared.** It reduces to an arm by evaluating what the match is on, which may run an accumulation the checkers ran already; where no arm is a function type its stand-in is the unit constant whichever arm it takes, with nothing evaluated.
 pub fn function_type(
     context: &mut Reader,
     type_: &curios_core::Term,
