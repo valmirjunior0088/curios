@@ -153,10 +153,6 @@ impl<I: ArenaId, T> Arena<I, T> {
     pub fn live_count(&self) -> usize {
         self.slots.iter().filter(|slot| slot.is_some()).count()
     }
-
-    pub fn tombstone_count(&self) -> usize {
-        self.slots.iter().filter(|slot| slot.is_none()).count()
-    }
 }
 
 /// The value of a live identity, for a reader that holds the identity from a live part of what owns the arena: [`get`](Arena::get) asks whether it is live, and this states that it is. An identity whose slot is empty, removed or not defined yet, or one this arena never minted, is the reader's broken invariant, and it panics naming the identity at the reader's line.

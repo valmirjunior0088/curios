@@ -324,11 +324,10 @@ fn every_guarded_operation_is_classified_as_trapping() {
 }
 
 #[test]
-fn return_continuation_is_a_bodyless_non_tombstone_slot() {
+fn a_return_continuation_is_a_slot_with_no_body() {
     let module = minimal_module();
     let function = module.function(module.entry().unwrap()).unwrap();
     assert!(module.continuation(function.return_cont).is_none());
-    assert_eq!(module.tombstones().3, 0);
     module.verify().unwrap();
 }
 

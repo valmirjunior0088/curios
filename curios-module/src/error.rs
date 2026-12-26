@@ -393,11 +393,6 @@ impl LoadError {
             LoadError::Read { .. } | LoadError::Parse(_) => vec![self.report()],
         }
     }
-
-    /// Renders the failure for the user. [`report`](Self::report) rendered, so the two cannot disagree about where.
-    pub fn format(&self) -> String {
-        self.report().render()
-    }
 }
 
 /// What a unit that did not lower is refused with: the lowering's own refusal, and the report of each item the parser could not read, in the order they are written. A reader fixing an item is owed the refusal in the same run, and one fixing the refusal the items, as a unit that lowers hands them on ([`PreparedText::broken`](crate::PreparedText::broken)).

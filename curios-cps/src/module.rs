@@ -848,29 +848,6 @@ impl Module {
             });
         }
     }
-
-    pub fn tombstones(&self) -> (usize, usize, usize, usize) {
-        let return_continuations = self
-            .graph
-            .functions
-            .iter_live()
-            .map(|(_, function)| function.return_cont)
-            .collect::<BTreeSet<_>>();
-        (
-            self.graph.nodes.tombstone_count(),
-            self.graph.values.tombstone_count(),
-            self.graph.functions.tombstone_count(),
-            self.graph
-                .continuations
-                .slots()
-                .iter()
-                .enumerate()
-                .filter(|(index, slot)| {
-                    slot.is_none() && !return_continuations.contains(&ContinuationId(*index as u32))
-                })
-                .count(),
-        )
-    }
 }
 
 /// A node read by an id the reader holds from a live part of the module, which the arena states to be live ([`Arena`]'s `Index`): [`Module::node`] asks whether it is.

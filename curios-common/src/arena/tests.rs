@@ -32,7 +32,6 @@ fn mint_and_get_round_trip() {
     assert_eq!(arena.get(second), Some(&"second"));
     assert_eq!(arena.slots(), [Some("first"), Some("second")]);
     assert_eq!(arena.live_count(), 2);
-    assert_eq!(arena.tombstone_count(), 0);
 }
 
 #[test]
@@ -71,7 +70,6 @@ fn remove_tombstones_without_moving_identities() {
     assert_eq!(arena.get(first), None);
     assert_eq!(arena.get(second), Some(&2));
     assert_eq!(arena.slots(), [None, Some(2)]);
-    assert_eq!(arena.tombstone_count(), 1);
 
     // The identity space keeps growing past the tombstone; nothing is reused.
     let third = arena.mint(3);
@@ -110,7 +108,6 @@ fn compact_packs_the_live_entries_and_answers_where_each_moved() {
 
     let moved = arena.compact();
 
-    assert_eq!(arena.tombstone_count(), 0);
     assert_eq!(arena.slots(), [Some(1), Some(3)]);
     assert_eq!(moved.len(), 2);
     assert_eq!(arena.get(moved[&first]), Some(&1));

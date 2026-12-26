@@ -998,7 +998,7 @@ fn compiled(source: &str) -> Result<(), String> {
     fs::write(&path, source).expect("the row's text is written");
     let opened = || {
         open_entrypoint(&path, Some(&PackageRoot::new(PACKAGE, &*root)))
-            .map_err(|refused| refused.format())
+            .map_err(|refused| refused.report().render())
     };
     let store = ReadBack::at(&root);
     let judging = Judging::default();
