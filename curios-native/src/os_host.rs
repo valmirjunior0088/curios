@@ -1898,7 +1898,7 @@ impl HostOps for OsHost {
                 };
 
                 return Err(Refusal(format!(
-                    "the system refused the pipe a reply to come wakes the wait through: {why}"
+                    "the system refused the pipe that wakes a wait for a later answer: {why}"
                 )));
             }
 

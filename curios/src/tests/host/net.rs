@@ -44,7 +44,7 @@ fn an_exchange_round_trips_a_scripted_endpoint() {
     assert_eq!(io.output(), b"HTTP/1.0 200 OK\r\n\r\nhello");
 }
 
-// A name that resolves to two addresses is tried at each in turn: nothing listens at the first, and the exchange is with the second. Where nothing listens at either, the refusal of the last is the answer.
+// A name that resolves to two addresses is tried at each in turn: nothing listens at the first, and the exchange is with the second. Where nothing listens at either, the refusal is the answer.
 #[test]
 fn a_name_of_two_addresses_connects_at_the_one_that_listens() {
     let exchange = compile(EXCHANGE).expect("the exchange compiles");
@@ -62,6 +62,45 @@ fn a_name_of_two_addresses_connects_at_the_one_that_listens() {
         .build();
     exchange
         .run(system, ForeignBindings::empty())
+        .expect("expected result");
+    assert_eq!(io.output(), b"the connection was refused");
+}
+
+/// A host that takes no connection: the first asked for fails as the first of `failures` says and the second as the second does; every other row is answered as `behind` does.
+struct Unconnected {
+    behind: MockHost,
+    asked: AtomicUsize,
+    failures: [Failure; 2],
+}
+
+impl HostFront for Unconnected {
+    type Behind = MockHost;
+
+    fn behind(&self) -> &MockHost {
+        &self.behind
+    }
+
+    fn socket_connect(&self, _io: Handle, _addr: Box<[u8]>) -> Result<(), Failure> {
+        Err(self.failures[self.asked.fetch_add(1, Ordering::Relaxed)])
+    }
+}
+
+// Where no address takes the connection, the failure is the first one's. The system lists an address this machine has no route to last, so the last failure would say the network is unreachable of a peer that refused.
+#[test]
+fn a_name_none_of_whose_addresses_connects_fails_as_the_first_does() {
+    let (behind, io) = MockHost::builder()
+        .resolving("example.com", ["first.example", "second.example"])
+        .build();
+    compile(EXCHANGE)
+        .expect("the exchange compiles")
+        .run(
+            Unconnected {
+                behind,
+                asked: AtomicUsize::new(0),
+                failures: [Failure::ConnectionRefused, Failure::PermissionDenied],
+            },
+            ForeignBindings::empty(),
+        )
         .expect("expected result");
     assert_eq!(io.output(), b"the connection was refused");
 }

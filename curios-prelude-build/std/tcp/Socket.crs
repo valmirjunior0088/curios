@@ -79,7 +79,7 @@ let connect_addr(s: Io/Scope, host: Str, addr: Bytes, tls: Bool) -> Try(Io/Error
     let () = Try/rescue(upgrade(h, host, tls), (e) => release_raising(closing, e))!;
     Try/pure(Socket { handle = h, closing = closing });
 
--- A connection to the first of the addresses a name resolved to that takes one, each tried in its turn: `addr`, and then those of `rest`. Where none takes one, the failure of the last is the answer.
+-- A connection to the first of the addresses a name resolved to that takes one, each tried in its turn: `addr`, and then those of `rest`. Where none takes one, the failure of the first is the answer: the system lists an address this machine cannot reach after those it can, so the last to fail says the least of the peer.
 let connect_each(
     s: Io/Scope,
     host: Str,
@@ -93,11 +93,11 @@ let connect_each(
         let tried = Try/run(connect_addr(s, host, addr, tls))!;
         match tried
         | success(socket) => Try/pure(socket)
-        | failure(_) => connect_each(s, host, next, more, tls)
+        | failure(why) => Try/map_failure(connect_each(s, host, next, more, tls), (_) => why)
         end
     end;
 
---- A connection to `host` at `port`, in the clear, opened into `s`. A name that resolves to several addresses is tried at each in the order the system answers them, and the failure of the last is the answer where none takes the connection. When `s` ends the connection is closed and the peer told nothing, so a message is ended by whoever wrote it, `Io/finish` its last act: a TLS peer reads an end without one as a message cut short, and what the connection still holds of a write that was cut goes with it.
+--- A connection to `host` at `port`, in the clear, opened into `s`. A name that resolves to several addresses is tried at each in the order the system answers them, and the failure of the first is the answer where none takes the connection. When `s` ends the connection is closed and the peer told nothing, so a message is ended by whoever wrote it, `Io/finish` its last act: a TLS peer reads an end without one as a message cut short, and what the connection still holds of a write that was cut goes with it.
 pub let connect(s: Io/Scope, host: Str, port: Port) -> Try(Io/Error, Socket) =>
     let found = resolve_each(host, port)!;
     connect_each(s, host, found.first, found.rest, false);
