@@ -529,6 +529,8 @@ impl Writing {
     }
 
     /// Whether resolution, asked where the walk stands for the concept application `witness` is a dictionary of, answers with a dictionary that converts with it.
+    ///
+    /// **A witness resolves through its own entry, which a report on one that holds a goal finds taken out.** Resolution then answers that the witness of that key was withheld, past every premise in scope, and the dictionary, named by the local its declaration elaborated under, is that witness, one standing at a key: what is written there resolves to it.
     fn restored(&mut self, context: &mut Context, witness: &Term) -> bool {
         // An open slot is one already.
         if matches!(&**witness, Subterm::Metavar(_)) {
@@ -544,9 +546,14 @@ impl Writing {
             return false;
         };
 
+        let own = matches!(
+            opened.head_name(),
+            Some(Mention::Local(name)) if context.is_recursive_member(&name)
+        );
         let origin = embed(&opened);
         context.asking(
             |context| match resolve_witness(context, &goal, None, &origin) {
+                Ok(Resolution::Poisoned) => own,
                 Ok(Resolution::Solved(answer)) => {
                     let answer = zonk_solved_term_metas(context, &answer);
                     matches!(

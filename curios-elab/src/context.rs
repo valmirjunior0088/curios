@@ -101,8 +101,8 @@ use {
     curios_analysis::Erased,
     curios_common::{Qualifier, SyntaxRegistry},
     curios_core::{
-        Build, DEFAULT_BUDGET, Declarations, DefinitionKind, Extent, Free, Global, Item,
-        MetavarSpine, Nominal, Subterm, Term, Universes, WrittenBinder,
+        Bound, Build, DEFAULT_BUDGET, Declarations, DefinitionKind, Extent, Free, Global, Item,
+        MetavarSpine, Nominal, Subterm, Term, UniverseContext, Universes, WrittenBinder,
     },
     curios_surface::{Imports, Lowered, Mints},
     std::{collections::BTreeSet, mem, rc::Rc},
@@ -461,46 +461,31 @@ impl<'s> Context<'s> {
         ran
     }
 
-    /// Publish an item that holds a written goal by its types alone: each name stays assumed at its type, zonked, and is bound to nothing. What the item elaborated to holds the metavariables of the state its declaration elaborated in, which no other declaration reads, so what reads this one reads a constant of its type and what would unfold it stays stuck where the goal did. The verdict filed while it elaborated is taken out, read as it was off a body its author has not finished. Refused where a type holds a goal itself.
-    pub(crate) fn publish_held(&mut self, item: &Item) -> Result<(), Error> {
-        let types = match item {
-            Item::Let(definition) => vec![(
-                definition.name,
-                zonk(self, &definition.type_)?,
-                definition.universe_context.clone(),
-            )],
-            Item::Rec(rec) => rec
-                .exports()
-                .iter()
-                .enumerate()
-                .map(|(index, definition)| {
-                    Ok((
-                        definition.name,
-                        zonk(self, &rec.member(index).type_)?,
-                        rec.universe_context().clone(),
-                    ))
-                })
-                .collect::<Result<_, Error>>()?,
-            Item::Nominal(_) => Vec::new(),
-        };
-        // A declaration's formers and a family's constructors are made of its elaborated entries, which hold no goal: each is declared at its type.
-        let item = self.carrying(item.clone());
-        let made = item
-            .formers()
-            .into_iter()
-            .chain(item.constructors())
-            .map(|made| Ok((made.name, zonk(self, &made.type_)?, made.universe_context)))
-            .collect::<Result<Vec<_>, Error>>()?;
+    /// Publish an item that holds a written goal by its types alone, `types` its names at the types they are declared by: each name stays assumed at its type, zonked, and is bound to nothing. What the item elaborated to holds the metavariables of the state its declaration elaborated in, which no other declaration reads, so what reads this one reads a constant of its type and what would unfold it stays stuck where the goal did. The verdict filed while it elaborated is taken out, read as it was off a body its author has not finished.
+    ///
+    /// Whether it was: a type that holds a metavariable nothing solved, a goal or what waits on one, is no type another declaration can read, and nothing is published of its item.
+    pub(crate) fn publish_held(
+        &mut self,
+        types: Vec<(Global, Term, UniverseContext)>,
+    ) -> Result<bool, Error> {
+        if types
+            .iter()
+            .any(|(_, type_, _)| zonk_solved_term_metas(self, type_).has_metavar())
+        {
+            return Ok(false);
+        }
+
         // Consed as a finished item is ([`Context::publish`]): what reads a type here reads the form its unit stores.
         let sharing = self.underway.published.clone();
-        for (name, type_, universe_context) in types.into_iter().chain(made) {
+        for (name, type_, universe_context) in types {
+            let type_ = zonk(self, &type_)?;
             self.forget(&name);
             self.record_unfilled(&name);
             self.declare(&name, &sharing.share(&type_));
             self.set_universe_context(&name, universe_context);
         }
 
-        Ok(())
+        Ok(true)
     }
 
     /// Publish a finished item: bind each of its names to what it elaborated to and file the registry entries it declares, each zonked ([`zonk_published`](crate::zonk_published)) and consed in the table the unit's declarations are published through (`Underway::published`). What another declaration reads of this one then holds no metavariable of the state it was elaborated in, which the next declaration replaces, and is the form its unit stores, one node for each structure as it is spelled under no position, whether it was elaborated here or taken from a record. The item the unit holds keeps its positions: the declaration's own judgments and its erasure read those.

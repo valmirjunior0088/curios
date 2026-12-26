@@ -529,7 +529,7 @@ fn written_head(type_: &Lowered) -> Option<Global> {
 fn elaborate_module_let(
     context: &mut Context,
     def: &Definition<Lowered>,
-) -> Result<(Item, Vec<(Global, Vectors)>), Error> {
+) -> Result<Reached, Error> {
     let name = def.name;
     let outer_site = context.set_checked_site(def.name);
     let checked = check_is_sort(context, &def.type_);
@@ -598,6 +598,28 @@ fn elaborate_module_let(
     }
 
     let (universe_context, type_, body) = finalize_definition(context, &def.name, type_, body)?;
+    let definition = Definition {
+        name: def.name,
+        kind: def.kind.clone(),
+        universe_context: universe_context.clone(),
+        proof: def.proof,
+        // Stated where the item is published, over its final terms.
+        value_sort: None,
+        type_: type_.clone(),
+        body: body.clone(),
+    };
+    // A witness whose body names itself is a recursive group of one, closed over the local it named itself by; its name is a member's, so a later item reducing a call of it meets the call and not a free name the certifier would refuse.
+    let item = match own.filter(|_| recursive) {
+        Some(own) => Item::Rec(RecItem::try_new(vec![(own, definition)]).map_err(Error::from)?),
+        None => Item::Let(Box::new(definition)),
+    };
+    if let Some(goals) = goals_held(context, || item.clone()) {
+        let types = (!context.is_witness_declaration(&def.name))
+            .then(|| vec![(def.name, type_, universe_context)]);
+        context.restore_checked_site(outer_site);
+        return Ok(Reached::Holding { item, goals, types });
+    }
+
     // What the witness recorded while its own name was its local names it by its declaration from here on, as what a group stores outside itself does.
     if let Some(own) = own {
         let instance = universe_context.identity_instance();
@@ -611,18 +633,7 @@ fn elaborate_module_let(
         .restate_recorded(context, solved_from, checked_from)?;
     }
 
-    if let Some(own) = own.filter(|_| recursive) {
-        // The witness is a recursive group of one, closed over the local it named itself by; its name is a member's, so a later item reducing a call of it meets the call and not a free name the certifier would refuse.
-        let definition = Definition {
-            name: def.name,
-            kind: def.kind.clone(),
-            universe_context: universe_context.clone(),
-            proof: def.proof,
-            value_sort: None,
-            type_: type_.clone(),
-            body,
-        };
-        let rec = RecItem::try_new(vec![(own, definition)]).map_err(Error::from)?;
+    if let Item::Rec(rec) = &item {
         // Classified as the group it now is, not assumed total the way a `let` may be: a witness that evaluates itself descends on nothing, and the erasure obligations are entitled to know.
         let verdict = group_totality(context, rec.group())?;
         context.define_member(rec.member(0), &def.kind, !verdict.is_total());
@@ -631,10 +642,10 @@ fn elaborate_module_let(
         context.restore_checked_site(outer_site);
 
         record_definition_totalities(context, &rec.definitions(), verdict)?;
-        record_applications(context, &rec, verdict.is_unfounded())?;
+        record_applications(context, rec, verdict.is_unfounded())?;
 
-        let vectors = member_vectors(context, &rec, verdict)?;
-        return Ok((Item::Rec(rec), vectors));
+        let vectors = member_vectors(context, rec, verdict)?;
+        return Ok(Reached::Closed(item, vectors));
     }
 
     context.redeclare(&name, &type_);
@@ -652,24 +663,13 @@ fn elaborate_module_let(
 
     context.restore_checked_site(outer_site);
 
-    let definition = Definition {
-        name: def.name,
-        kind: def.kind.clone(),
-        universe_context,
-        proof: def.proof,
-        // Stated where the item is published, over its final terms.
-        value_sort: None,
-        type_,
-        body,
-    };
-
     // Classify now, so a later item's *written* type can be refused before it is reduced. A `let` is its own group, hence total as far as the group verdict is concerned.
-    record_definition_totalities(context, std::slice::from_ref(&definition), Totality::Total)?;
+    record_definition_totalities(context, &item.definitions(), Totality::Total)?;
     // How it applies its parameters, as a group's member files it, so a call through it is graded where it applies them; a reading that fails leaves it summarizing nothing, as a group's does, and a budget that runs out refuses the declaration for it.
-    if let Some(Some(applications)) = definition_applications(context, &definition.body).probed()? {
-        context.record_definition_applications(&definition.name, applications);
+    if let Some(Some(applications)) = definition_applications(context, &body).probed()? {
+        context.record_definition_applications(&name, applications);
     }
-    Ok((Item::Let(Box::new(definition)), vec![(def.name, vectors)]))
+    Ok(Reached::Closed(item, vec![(name, vectors)]))
 }
 
 /// The entry `name` declares as the registry holds it, from where its item closed over its members: a family's, a record's, or a concept's with its record. `None` for a name that declares none.
@@ -699,11 +699,11 @@ fn spelled(context: &Context, name: &Global) -> Made {
 ///
 /// **Inside its item a member is the item's binder, and it is its declaration once the item is whole.** Each member is a local at the type its former's signature elaborates to ([`Context::within_group`]), as a recursion's member is, so a domain written after it, a payload or a field names it and applies it, and nothing reads its cases or its fields: no registry holds an entry for it, since its entry is what the item is elaborating ([`elaborate_entries`]). Once every entry is elaborated each local gives way to its former as its entry spells it ([`Made::former`]), an application of one over its whole parameter list being the node (`documentation/design/theory/a-type-former-applied-in-full-is-its-node.md`), and the entries are registered, whole. The item's levels then close over its entries as a group's close over its signatures ([`close_group_levels`]), and each former is declared as its finished entry makes it.
 ///
-/// **It is asked for its goals once its entries are elaborated, and one that holds any goes no further**: they are handed back beside the entries as they stand. Each pass that closes the item, reads what its domains name, registers it, settles its levels or states its members by their declarations, is written for an item with no goal in it.
+/// **It is asked for its goals once its entries are elaborated, and one that holds any goes no further**: they are handed back beside the entries as they stand ([`goals_held`]).
 fn elaborate_module_nominal(
     context: &mut Context,
     nominals: &Nominals<Lowered>,
-) -> Result<(Item, Vec<MetavarId>), Error> {
+) -> Result<Reached, Error> {
     let names = nominals
         .entries()
         .iter()
@@ -724,20 +724,10 @@ fn elaborate_module_nominal(
     let elaborated = context.with_frame(|context| {
         context.within_group(members.clone(), |context| {
             let (types, entries) = elaborate_entries(context, nominals, &locals)?;
-            let goals = match context.holds_goals() {
-                true => {
-                    let item = Definitions {
-                        items: vec![of_entries(&names, &entries)].into(),
-                    };
-                    goals_met(context, &item, None)
-                }
-                false => Vec::new(),
-            };
-
-            match goals.is_empty() {
-                true => materialized(context, types, entries)
-                    .map(|(types, entries)| (types, entries, goals)),
-                false => Ok((types, entries, goals)),
+            match goals_held(context, || of_entries(&names, &entries)) {
+                Some(goals) => Ok((types, entries, Some(goals))),
+                None => materialized(context, types, entries)
+                    .map(|(types, entries)| (types, entries, None)),
             }
         })
     });
@@ -754,8 +744,12 @@ fn elaborate_module_nominal(
         }
     };
 
-    if !goals.is_empty() {
-        return Ok((of_entries(&names, &entries), goals));
+    if let Some(goals) = goals {
+        return Ok(Reached::Holding {
+            item: of_entries(&names, &entries),
+            goals,
+            types: None,
+        });
     }
 
     // No former's domains name a member: read once the entries are elaborated, while each names its siblings by their locals, and before the item's levels close.
@@ -860,7 +854,8 @@ fn elaborate_module_nominal(
         .map(|name| registered(context, name).expect("a nominal item's name declares an entry"))
         .collect::<Vec<_>>();
 
-    Ok((of_entries(&names, &entries), goals))
+    // A former files its vectors once its entry is published, read off what the entry makes of it.
+    Ok(Reached::Closed(of_entries(&names, &entries), Vec::new()))
 }
 
 /// The nominal item declaring each of `names` by its entry, in step.
@@ -1055,10 +1050,7 @@ fn close_group_levels(
 }
 
 /// Type-check a recursion and return its rebuilt structural group. The group is opened at one fresh local a member, which the members name one another by while they elaborate ([`Context::within_group`]): the group's own binder, over which the output closes them into one [`RecItem`], publishing each export as its folded structural member. A term the group stores outside itself — a registry entry, a solution — names a member by its declaration instead, at the group's own instance.
-fn elaborate_module_rec(
-    context: &mut Context,
-    rec: &RecItem<Lowered>,
-) -> Result<(RecItem, Vec<(Global, Vectors)>), Error> {
+fn elaborate_module_rec(context: &mut Context, rec: &RecItem<Lowered>) -> Result<Reached, Error> {
     // Where what the group records begins, so what it names of the group can be restated once it has an instance.
     let solved_from = context.solutions_committed();
     let checked_from = context.checked_mark();
@@ -1112,8 +1104,6 @@ fn elaborate_module_rec(
         .iter()
         .map(|body| outside.stamped(context, body))
         .collect::<Result<Vec<_>, _>>()?;
-    outside.restate_recorded(context, solved_from, checked_from)?;
-
     let definitions = defs
         .iter()
         .zip(types)
@@ -1128,7 +1118,23 @@ fn elaborate_module_rec(
             body,
         })
         .collect::<Vec<_>>();
-    let rec = RecItem::try_new(locals.into_iter().zip(definitions).collect())?;
+    let rec = RecItem::try_new(locals.iter().copied().zip(definitions).collect())?;
+    if let Some(goals) = goals_held(context, || Item::Rec(rec.clone())) {
+        let witness = names
+            .iter()
+            .any(|name| context.is_witness_declaration(name));
+        let types = match witness {
+            true => None,
+            false => Some(outside.declared_types(context, &rec)?),
+        };
+        return Ok(Reached::Holding {
+            item: Item::Rec(rec),
+            goals,
+            types,
+        });
+    }
+
+    outside.restate_recorded(context, solved_from, checked_from)?;
     // Classified whole, and before a member is defined: its members may mention each other, so no member's verdict is settled until the group's descent is, and one of a group that does not descend is defined with nothing to unfold to.
     let group = group_totality(context, rec.group())?;
 
@@ -1147,7 +1153,7 @@ fn elaborate_module_rec(
     record_applications(context, &rec, group.is_unfounded())?;
 
     let vectors = member_vectors(context, &rec, group)?;
-    Ok((rec, vectors))
+    Ok(Reached::Closed(Item::Rec(rec), vectors))
 }
 
 /// Each member's vectors, read off its value as a `let`'s are off its body: its value is its name, which the variance walk reads by the least fixpoint of the group's unfolding where the group terminates, read once for the group with nothing reduced ([`group_levels`]) for a member that answers no type; a group not known to terminate is read as written. Two instances of a member apart in a level only its parameters' types state are then one before either unfolds, as the certifier finds them.
@@ -1224,6 +1230,25 @@ impl Outside<'_> {
             self.declared,
             &self.stamped(context, value)?,
         ))
+    }
+
+    /// Each member of `rec`, a group that goes no further than its goals, at the type it is declared by: with what is solved of it materialized, and [`stored`](Self::stored) then, since a body may have solved a metavariable of it to a term that names a member by its local.
+    fn declared_types(
+        &self,
+        context: &Context,
+        rec: &RecItem,
+    ) -> Result<Vec<(Global, Term, UniverseContext)>, Error> {
+        rec.definitions()
+            .iter()
+            .map(|definition| {
+                let type_ = zonk_solved_term_metas(context, &definition.type_);
+                Ok((
+                    definition.name,
+                    self.stored(context, &type_)?,
+                    definition.universe_context.clone(),
+                ))
+            })
+            .collect()
     }
 
     /// The solutions committed since `solved_from` and the terms settled since `checked_from`, each [`stored`](Self::stored): what the declaration recorded while its members were locals, which a later zonk, the obligations and the reports read once it has closed. `Eq()(a, a)` in a constructor's payload solves `Eq`'s `@A` to the member's reduct from before its generalization, with no instance, and `Eq()`'s recorded type carries it into the proof-totality check.
@@ -1570,15 +1595,10 @@ fn elaborate_module_item(context: &mut Context, item: &Item<Lowered>) -> Result<
     context.enter_item(owner.copied());
     let recorded = context.checked_mark();
 
-    let (elaborated, vectors, held) = match item {
-        // A former files its vectors once its entry is published, read off what the entry makes of it.
-        Item::Nominal(nominals) => {
-            elaborate_module_nominal(context, nominals).map(|(item, held)| (item, Vec::new(), held))
-        }
-        Item::Let(definition) => elaborate_module_let(context, definition)
-            .map(|(item, vectors)| (item, vectors, Vec::new())),
-        Item::Rec(rec) => elaborate_module_rec(context, rec)
-            .map(|(rec, vectors)| (Item::Rec(rec), vectors, Vec::new())),
+    let reached = match item {
+        Item::Nominal(nominals) => elaborate_module_nominal(context, nominals),
+        Item::Let(definition) => elaborate_module_let(context, definition),
+        Item::Rec(rec) => elaborate_module_rec(context, rec),
     }
     // Attribute *every* failure to the item that caused it, not only universe invariants. A whole-module diagnostic with no declaration name — an exhausted budget or an effect reduced at the type level — costs a full prelude rebuild to localize, which is the expensive way to learn one string.
     .map_err(|error| error.in_declaration(declared.iter().copied()))?;
@@ -1589,13 +1609,13 @@ fn elaborate_module_item(context: &mut Context, item: &Item<Lowered>) -> Result<
     context.close_qualities();
     context.finish_universe_transaction();
 
-    if context.holds_goals() {
-        // A nominal item was asked before it closed; a definition is asked here.
-        let goals = match held.is_empty() {
-            true => goals_met(context, &alone(context, &elaborated), None),
-            false => held,
-        };
-        if !goals.is_empty() {
+    let (elaborated, vectors) = match reached {
+        Reached::Closed(elaborated, vectors) => (elaborated, vectors),
+        Reached::Holding {
+            item: held,
+            goals,
+            types,
+        } => {
             let written = goals_written(item);
             let sites = goals
                 .into_iter()
@@ -1611,20 +1631,21 @@ fn elaborate_module_item(context: &mut Context, item: &Item<Lowered>) -> Result<
             }
             // No obligation is read off a term that holds a goal: the unit is refused for the goal.
             context.truncate_checked(recorded);
-            // A type former, a concept and a witness are read by more than their types — a registry entry, a table entry — so one that holds a goal is taken out, and what reads it is withheld.
-            let plain = !matches!(elaborated, Item::Nominal(_))
-                && !declared
-                    .iter()
-                    .any(|name| context.is_witness_declaration(name));
-            let published = plain && context.publish_held(&elaborated).is_ok();
+            // What holds a goal in its own type is taken out, as a type is, and what reads it is withheld.
+            let published = match types {
+                Some(types) => context
+                    .publish_held(types)
+                    .map_err(|error| error.in_declaration(declared.iter().copied()))?,
+                None => false,
+            };
 
             return Ok(Elaborated::Held {
-                item: elaborated,
+                item: held,
                 sites,
                 published,
             });
         }
-    }
+    };
 
     let mut published = zonk_published(context, &elaborated)
         .map_err(|error| error.in_declaration(declared.iter().copied()))?;
@@ -1711,6 +1732,37 @@ fn settle_published(
     Ok(broken)
 }
 
+/// What an item's elaboration came to, ahead of its boundary.
+enum Reached {
+    /// Closed, with the vectors of each definition it declares.
+    Closed(Item, Vec<(Global, Vectors)>),
+    /// Asked for its goals where its elaboration ended ([`goals_held`]) and holding these, it went no further: the item as it stands.
+    Holding {
+        item: Item,
+        goals: Vec<MetavarId>,
+        /// Each definition's name at the type it is declared by meanwhile, naming no local of the item's. `None` for a family, a record, a concept and a witness, which are read by more than their types, an entry of a registry or of the witness table, so one that holds a goal is taken out, and what reads it is withheld.
+        types: Option<Vec<(Global, Term, UniverseContext)>>,
+    },
+}
+
+/// The goals `item` holds, or `None` where it holds none.
+///
+/// **An item is asked once, where its elaboration ends and before anything closes it**: a type once its entries are elaborated, a definition, a recursion and a witness once their levels are settled. Each pass past that place was written for an item with no goal in it: one refuses it, one stops on a former named in it, and the restatement of a recursion rewrites what a report reads.
+fn goals_held(context: &Context, item: impl FnOnce() -> Item) -> Option<Vec<MetavarId>> {
+    if !context.holds_goals() {
+        return None;
+    }
+    let goals = goals_met(
+        context,
+        &Definitions {
+            items: vec![item()].into(),
+        },
+        None,
+    );
+
+    (!goals.is_empty()).then_some(goals)
+}
+
 /// What one attempt at an item came to.
 enum Elaborated {
     /// The item, zonked, as the context now holds it, with the erasure obligations it breaks.
@@ -1721,13 +1773,6 @@ enum Elaborated {
         sites: Vec<GoalSite>,
         published: bool,
     },
-}
-
-/// `item` as a module of its own, with the registry entries its names declare as the context holds them: what its goals are found in.
-fn alone(context: &Context, item: &Item) -> Definitions {
-    Definitions {
-        items: vec![context.carrying(item.clone())].into(),
-    }
 }
 
 /// The prover's vocabulary, as far as the unit declares it: the names its proofs write or read ([`EntailmentSyntax::targets`](curios_common::EntailmentSyntax::targets)).

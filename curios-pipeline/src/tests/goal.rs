@@ -631,6 +631,50 @@ fn a_type_is_asked_for_its_goals_before_it_closes() {
     }
 }
 
+/// A recursion and a witness are asked for their goals before what they recorded is restated, so a report reads both the goal's type and its scope in one set of names: a fact in scope answers a goal that speaks of the function it stands in, and nothing is spelled as the compiler holds it.
+#[test]
+fn a_recursion_and_a_witness_are_asked_for_their_goals_before_they_close() {
+    let own = told_of(
+        "let f(n: Nat) -> Nat => match n | 0 => 0 | p + 1 => let back(e: Eq()(f(p), 0)) -> Eq()(0, f(p)) => Eq/sym(?); f(p) end;",
+    );
+    assert_eq!(own.len(), 1, "{own:?}");
+    assert!(
+        own[0].contains("it follows from the facts in scope") && own[0].contains("? \u{2248} e"),
+        "{own:?}"
+    );
+    assert!(!own[0].contains("/f("), "{own:?}");
+
+    let witness = told_of(
+        "concept Same(A: Type): Type { same(A, A) -> /std/Bool, }\ninduct Tree: Type | leaf() | node(left: Tree) end\nsatisfy Same(Tree) { same(a, b) => match a | leaf() => true | node(l) => let _e: Eq()(Same/same(l, l), ?) = Eq/refl(); true end, }",
+    );
+    assert_eq!(witness.len(), 1, "{witness:?}");
+    assert!(
+        witness[0].contains("`Same/same(l, l)` inferred")
+            && !witness[0].contains("as the compiler holds it"),
+        "{witness:?}"
+    );
+}
+
+/// A definition that holds a goal is read by its type alone, which names the members of its recursion by their declarations: here the type of `odd` holds the element type its signature left out, which the body of `even` solves to a type that names `even`. A reader that states another is told so, and one that states this is told nothing.
+#[test]
+fn a_held_member_is_declared_at_a_type_that_names_its_recursion_from_outside() {
+    let items = |read: &str| {
+        fill!(
+            "let even(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => let none: /std/List(Eq()(even(0), 0)) = []; let same: Eq()(none, none) = Eq/refl(); odd(k, same) end;\nlet odd(n: Nat, _e: Eq()([], [])) -> Nat => match n | 0 => ? | k + 1 => even(k) end;\nlet _r(e: Eq(@/std/List(Eq()(even(${read}), 0)))([], [])) -> Nat => odd(1, e);",
+            read
+        )
+    };
+
+    assert_eq!(told_of(&items("0")).len(), 1);
+
+    let other = compile(&fill!(
+        "use /std/{Nat, Eq}\n${items}\n/std/print(\"x\")\n",
+        items = items("1")
+    ))
+    .unwrap_err();
+    assert!(other.contains("`1` and `0` differ"), "{other}");
+}
+
 /// What closing a type would refuse of it is told once its goals are filled: a member indexed by its own recursion is refused where the item holds no goal, and its goal alone is told where it holds one.
 #[test]
 fn what_a_type_breaks_as_it_closes_is_told_once_its_goals_are_filled() {
