@@ -1196,10 +1196,7 @@ let main() -> /std/Io({}) =>
 main()
 `);
 
-  assert.deepEqual(
-    [exitCode, stdout],
-    [7, "second|first|"],
-  );
+  assert.deepEqual([exitCode, stdout], [7, "second|first|"]);
 });
 
 test("a release that waits on nothing in a deadlock lets the release before it run", async () => {
