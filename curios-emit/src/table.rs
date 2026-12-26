@@ -131,7 +131,7 @@ pub struct VersionData {
 }
 
 impl VersionData {
-    /// The shortest list an update answers a version of. The copy of a shorter one has a bound, and costs about what a version would. No measurement has settled the figure.
+    /// The shortest list an update answers a version of. The copy of a shorter one has a bound, and costs about what a version would. The figure is settled by no sitting yet: the bench's `list_version_measurements` reads where the two cost alike.
     pub const SHORTEST: i32 = 32;
 
     /// `field` of the version in `of`.

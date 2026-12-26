@@ -371,6 +371,11 @@ const MEASUREMENTS: &[Measurement] = &[
         take: list_write_census,
     },
     Measurement {
+        name: "list_version_measurements",
+        spread: Spread::Moves,
+        take: list_version_measurements,
+    },
+    Measurement {
         name: "stored_prelude_measurements",
         spread: Spread::Moves,
         take: stored_prelude_measurements,
