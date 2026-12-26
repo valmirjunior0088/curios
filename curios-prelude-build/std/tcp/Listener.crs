@@ -22,7 +22,7 @@ let listening(addr: Bytes) -> Try(Io/Error, Listener) =>
 pub let listen(s: Io/Scope, host: Str, port: Port) -> Try(Io/Error, Listener) =>
     let addr = resolve(host, port)!;
     let l = listening(addr)!;
-    let () = Io/Scope/defer(s, (_) => Io/close(l))!;
+    let () = Io/defer(s, (_) => Io/close(l))!;
     Try/pure(l);
 
 --- The next connection on this listener: `ok` beside its handle, or the status of the failure.
@@ -88,7 +88,7 @@ let connection(v: Serving) -> Io({}) =>
 
 -- A branch that accepts the next connection, beside whatever runs.
 let accept_next(v: Serving) -> Io({}) =>
-    let _ = Io/Scope/spawn(v.scope, connection(v))!;
+    let _ = Io/spawn(v.scope, connection(v))!;
     Io/pure(());
 
 -- One connection more, and the next accepted beside it while fewer are open than may be.
@@ -126,7 +126,7 @@ let served(
         accept_next(
             Serving { scope = s, listener = l, connections, held, stopped, ready, handler })!;
     let why = Future/wait(stopped)!;
-    let () = Io/Scope/join_all(s)!;
+    let () = Io/join_all(s)!;
     Io/pure(why);
 
 -- How a serving ended: with the failure that kept it from starting, which `attempt` raises, or with the one that stopped its accepting, which `attempt` answers.
@@ -175,7 +175,7 @@ pub let serve_tls(
             let reply = tls_server_config(cert, key)!;
             let () = Status/succeeded(reply.status)!;
             let cfg = reply.handle;
-            let () = Io/Scope/defer(s, (_) => Io/close(cfg))!;
+            let () = Io/defer(s, (_) => Io/close(cfg))!;
             let l = listen(s, host, port)!;
             let why = served(s, l, connections, (socket) => upgraded(cfg, socket), handler)!;
             Try/pure(why)));

@@ -4,7 +4,7 @@
 
 ## What is missing
 
-**A program is one instance on one thread.** The native host enters a module on a thread built for it ([`curios-native`'s decision](../../../curios-native/README.md#a-module-runs-on-a-stack-of-its-own)) and advances it turn by turn, waiting between turns on what its suspension names ([A wait is a suspension, and only the host waits](../../design/prelude/a-wait-is-a-suspension-and-only-the-host-waits.md)); a page runs it on its main thread (`documentation/usage.md`). `/std/Io/Scope`'s children are branches of that one instance, advanced by one driver, so they wait together and compute one at a time: no program computes on two cores at once.
+**A program is one instance on one thread.** The native host enters a module on a thread built for it ([`curios-native`'s decision](../../../curios-native/README.md#a-module-runs-on-a-stack-of-its-own)) and advances it turn by turn, waiting between turns on what its suspension names ([A wait is a suspension, and only the host waits](../../design/prelude/a-wait-is-a-suspension-and-only-the-host-waits.md)); a page runs it on its main thread (`documentation/usage.md`). A scope's children, which `Io/spawn` starts, are branches of that one instance, advanced by one driver, so they wait together and compute one at a time: no program computes on two cores at once.
 
 **A fault ends everything.** A trap in any branch ends the instance, and the instance is the program. Nothing a program writes can keep one part running while another has failed.
 
@@ -30,7 +30,7 @@ Ruled out in the same discussion: a placement primitive a program calls, `place`
 
 ## Open questions
 
-- **The names.** `Task` is `/std/Io/Scope`'s child and `/std/Proc` a child process of the operating system, so neither word is free; the concept's name with them.
+- **The names.** `/std/Io/Task` is a child a scope runs and `/std/Proc` a child process of the operating system, so neither word is free; the concept's name with them.
 - **What an entry may hold.** A witness whose methods need premises: entries allowed only premise-free, or the dictionaries a start site resolved recorded and sent with the start.
 - **How a message wakes its receiver.** A latch is tripped on one heap and the host reads none, so an inbox is a handle the host files, and the host table gains its rows: start, send, receive and an exit's report, each stated against [A host operation is a foreign declaration](../../design/runtime/a-host-operation-is-a-foreign-declaration-whose-types-are-its-whole-contract.md).
 - **What a handle that crosses is.** Moved, so that its sender holds it no more, or shared, and what closing it then means on each side.

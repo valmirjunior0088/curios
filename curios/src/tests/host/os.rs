@@ -55,7 +55,7 @@ fn every_way_of_exiting_releases_the_scopes_still_open_before_the_run_ends() {
         r#"
         use /std/{Io, List, Nat, Proc, Str, print, print_err}
         use /std/Io/{Scope, Try}
-        use /std/Io/Scope/{Ended}
+        use /std/Io/{Ended}
         use /std/time/{Duration}
         use /std/ops/{Monad}
 
@@ -74,17 +74,17 @@ fn every_way_of_exiting_releases_the_scopes_still_open_before_the_run_ends() {
                 let _ = Io/both(Io/sleep(Duration/of_secs(+10)), Proc/exit(@{}, 9))!;
                 Monad/pure(())
             | 3 =>
-                let _ = Scope/spawn(s, Proc/exit(@{}, 5))!;
-                Scope/join_all(s)
+                let _ = Io/spawn(s, Proc/exit(@{}, 5))!;
+                Io/join_all(s)
             | _ => Monad/lift(spin())
             end;
 
         let entry() -> Try(Io/Error, {}) =>
             let count = List/length(Proc/args()!);
             Try/scope((outer) =>
-                let () = Scope/defer(outer, (how: Ended) => told("outer", how))!;
+                let () = Io/defer(outer, (how: Ended) => told("outer", how))!;
                 Try/scope((inner) =>
-                    let () = Scope/defer(inner, (how: Ended) => told("inner", how))!;
+                    let () = Io/defer(inner, (how: Ended) => told("inner", how))!;
                     let () = ending(inner, count)!;
                     Try/pure(())));
 

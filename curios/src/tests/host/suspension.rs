@@ -86,10 +86,10 @@ fn a_program_suspended_on_a_filled_cell_goes_on_into_its_rest() {
         r#"
         use /std/{Io}
         use /std/ops/{Monad}
-        let told(ended: Io/Scope/Ended) -> Io({}) =>
+        let told(ended: Io/Ended) -> Io({}) =>
             /std/print(match ended | finished() => "finished|" | cancelled() => "cancelled|" end);
         let entry() -> /std/Io({}) =>
-            let _ = Io/scope((scope) => let _ = Io/Scope/defer(scope, (how) => told(how))!; Monad/lift(Io/bind(Io/yield(), (_) => /std/print("resumed|"))))!;
+            let _ = Io/scope((scope) => let _ = Io/defer(scope, (how) => told(how))!; Monad/lift(Io/bind(Io/yield(), (_) => /std/print("resumed|"))))!;
             /std/print("after|");
         entry()
         "#,
@@ -109,11 +109,11 @@ fn a_program_suspended_on_an_empty_cell_alone_ends_reporting_the_deadlock() {
         use /std/{Io}
         use /std/Io/{Future}
         use /std/ops/{Monad}
-        let told(ended: Io/Scope/Ended) -> Io({}) =>
+        let told(ended: Io/Ended) -> Io({}) =>
             /std/print(match ended | finished() => "finished|" | cancelled() => "cancelled|" end);
         let entry() -> /std/Io({}) =>
             let never = Future/new(@{})!;
-            let _ = Io/scope((scope) => let _ = Io/Scope/defer(scope, (how) => told(how))!; Monad/lift(Io/bind(Future/wait(never), (_) => /std/print("resumed|"))))!;
+            let _ = Io/scope((scope) => let _ = Io/defer(scope, (how) => told(how))!; Monad/lift(Io/bind(Future/wait(never), (_) => /std/print("resumed|"))))!;
             /std/print("after|");
         entry()
         "#,
@@ -135,8 +135,8 @@ fn a_cancel_that_suspends_part_way_runs_to_its_end() {
         use /std/time/{Duration}
         use /std/ops/{Monad}
         let entry() -> /std/Io({}) =>
-            let release(_: Io/Scope/Ended) -> Io({}) => Io/bind(Io/sleep(Duration/zero), (_) => /std/print("abandoned|"));
-            let _ = Io/scope((scope) => let _ = Io/Scope/defer(scope, (how) => release(how))!; Monad/lift(Io/bind(Io/select(@{}, []), (_) => /std/print("resumed|"))))!;
+            let release(_: Io/Ended) -> Io({}) => Io/bind(Io/sleep(Duration/zero), (_) => /std/print("abandoned|"));
+            let _ = Io/scope((scope) => let _ = Io/defer(scope, (how) => release(how))!; Monad/lift(Io/bind(Io/select(@{}, []), (_) => /std/print("resumed|"))))!;
             /std/print("after|");
         entry()
         "#,
@@ -156,7 +156,7 @@ fn a_program_suspended_on_no_handle_runs_its_cancel_and_ends_reporting_the_deadl
         use /std/{Io}
         use /std/ops/{Monad}
         let entry() -> /std/Io({}) =>
-            let _ = Io/scope((scope) => let _ = Io/Scope/defer(scope, (_) => /std/print("abandoned|"))!; Monad/lift(Io/bind(Io/select(@{}, []), (_) => /std/print("resumed|"))))!;
+            let _ = Io/scope((scope) => let _ = Io/defer(scope, (_) => /std/print("abandoned|"))!; Monad/lift(Io/bind(Io/select(@{}, []), (_) => /std/print("resumed|"))))!;
             /std/print("after|");
         entry()
         "#,
@@ -233,9 +233,9 @@ fn a_release_that_waits_holds_an_exit_until_it_has_run() {
         use /std/{Io, Proc}
         use /std/time/{Duration}
         use /std/ops/{Monad}
-        let release(_: Io/Scope/Ended) -> Io({}) => Io/bind(Io/sleep(Duration/zero), (_) => /std/print("slept|"));
+        let release(_: Io/Ended) -> Io({}) => Io/bind(Io/sleep(Duration/zero), (_) => /std/print("slept|"));
         let entry() -> /std/Io({}) =>
-            let _ = Io/scope((scope) => let _ = Io/Scope/defer(scope, (how) => release(how))!; Monad/lift(Proc/exit(@{}, 7)))!;
+            let _ = Io/scope((scope) => let _ = Io/defer(scope, (how) => release(how))!; Monad/lift(Proc/exit(@{}, 7)))!;
             /std/print("after|");
         entry()
         "#,
@@ -251,10 +251,10 @@ fn an_exit_releases_the_scope_it_is_made_in_before_the_run_ends() {
         r#"
         use /std/{Io, Proc}
         use /std/ops/{Monad}
-        let told(ended: Io/Scope/Ended) -> Io({}) =>
+        let told(ended: Io/Ended) -> Io({}) =>
             /std/print(match ended | finished() => "finished|" | cancelled() => "cancelled|" end);
         let entry() -> /std/Io({}) =>
-            let _ = Io/scope((scope) => let _ = Io/Scope/defer(scope, (how) => told(how))!; Monad/lift(Proc/exit(@{}, 7)))!;
+            let _ = Io/scope((scope) => let _ = Io/defer(scope, (how) => told(how))!; Monad/lift(Proc/exit(@{}, 7)))!;
             /std/print("after|");
         entry()
         "#,
@@ -270,7 +270,7 @@ const WAITING: &str = r#"
         use /std/time/{Duration}
         let release() -> Io({}) => Io/bind(/std/print("releasing|"), (_) => Io/bind(Io/sleep(Duration/of_millis(1)), (_) => /std/print("released|")));
         let entry() -> /std/Io({}) =>
-            let () = Io/scope((s) => let () = Io/Scope/defer(s, (_) => release())!; Io/sleep(Duration/of_secs(1)))!;
+            let () = Io/scope((s) => let () = Io/defer(s, (_) => release())!; Io/sleep(Duration/of_secs(1)))!;
             /std/print("after|");
         entry()
         "#;
@@ -297,9 +297,9 @@ fn a_scope_tells_the_host_once_that_a_release_is_pending_and_once_that_none_is()
         let entry() -> Io({}) =>
             let () = Io/scope((_) => Io/pure(()))!;
             Io/scope((s) =>
-                let () = Io/Scope/defer(s, (_) => waits())!;
-                let () = Io/Scope/defer(s, (_) => Io/Scope/defer(s, (_) => waits()))!;
-                let () = Io/scope((inner) => Io/Scope/defer(inner, (_) => waits()))!;
+                let () = Io/defer(s, (_) => waits())!;
+                let () = Io/defer(s, (_) => Io/defer(s, (_) => waits()))!;
+                let () = Io/scope((inner) => Io/defer(inner, (_) => waits()))!;
                 waits());
         entry()
         "#;
@@ -333,9 +333,9 @@ fn a_release_that_exits_in_a_deadlock_leaves_the_deadlocks_code_and_its_report()
         r#"
         use /std/{Io, Proc}
         use /std/ops/{Monad}
-        let release(_: Io/Scope/Ended) -> Io({}) => Io/bind(/std/print("released|"), (_) => Proc/exit(@{}, 4));
+        let release(_: Io/Ended) -> Io({}) => Io/bind(/std/print("released|"), (_) => Proc/exit(@{}, 4));
         let entry() -> /std/Io({}) =>
-            let _ = Io/scope((scope) => let _ = Io/Scope/defer(scope, (how) => release(how))!; Monad/lift(Io/bind(Io/select(@{}, []), (_) => /std/print("resumed|"))))!;
+            let _ = Io/scope((scope) => let _ = Io/defer(scope, (how) => release(how))!; Monad/lift(Io/bind(Io/select(@{}, []), (_) => /std/print("resumed|"))))!;
             /std/print("after|");
         entry()
         "#,
@@ -372,12 +372,12 @@ fn a_release_that_exits_during_an_exit_lets_the_release_before_it_run() {
         r#"
         use /std/{Io, Proc, Str}
         use /std/ops/{Monad}
-        let told(name: Str, how: Io/Scope/Ended) -> Io({}) =>
+        let told(name: Str, how: Io/Ended) -> Io({}) =>
             /std/print(Str/concat(name, match how | finished() => " finished|" | cancelled() => " cancelled|" end));
         let entry() -> /std/Io({}) =>
             let _ = Io/scope((scope) =>
-                let () = Io/Scope/defer(scope, (how: Io/Scope/Ended) => told("first", how))!;
-                let () = Io/Scope/defer(scope, (how: Io/Scope/Ended) => Io/bind(told("second", how), (_) => Proc/exit(@{}, 8)))!;
+                let () = Io/defer(scope, (how: Io/Ended) => told("first", how))!;
+                let () = Io/defer(scope, (how: Io/Ended) => Io/bind(told("second", how), (_) => Proc/exit(@{}, 8)))!;
                 Monad/lift(Proc/exit(@{}, 7)))!;
             /std/print("after|");
         entry()
@@ -399,8 +399,8 @@ fn a_release_that_waits_on_nothing_in_a_deadlock_lets_the_release_before_it_run(
         use /std/ops/{Monad}
         let entry() -> /std/Io({}) =>
             let _ = Io/scope((scope) =>
-                let () = Io/Scope/defer(scope, (_) => /std/print("first|"))!;
-                let () = Io/Scope/defer(scope, (_) => Io/bind(/std/print("second|"), (_) => Io/select(@{}, [])))!;
+                let () = Io/defer(scope, (_) => /std/print("first|"))!;
+                let () = Io/defer(scope, (_) => Io/bind(/std/print("second|"), (_) => Io/select(@{}, [])))!;
                 Monad/lift(Io/select(@{}, [])))!;
             /std/print("after|");
         entry()

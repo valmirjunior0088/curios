@@ -28,7 +28,7 @@ end
 pub let open(s: Io/Scope, path: Path, mode: Mode) -> Try(Io/Error, File) =>
     let h = Handle/open(Path/to_bytes(path), mode)!;
     let f = File { h };
-    let () = Io/Scope/defer(s, (_) => Io/close(f))!;
+    let () = Io/defer(s, (_) => Io/close(f))!;
     Try/pure(f);
 
 --- A new empty file under the system's temporary directory — the one `TMPDIR` names, or `/tmp` — its name `prefix` and sixteen random hexadecimal digits, opened to write into `s`, which closes and removes it when it ends, and readable by its owner alone: its path beside it. A failure to remove it is dropped, a scope's end having nobody to tell: a body that must know it is gone removes it itself with `fs/remove_file`, and the scope then finds nothing there. A name another file holds already is drawn again, and `prefix` holds no `/`, which would name another directory: decided where it is written, so a literal one needs nothing more. Python's `tempfile.NamedTemporaryFile` and Go's `os.CreateTemp`.
@@ -41,7 +41,7 @@ pub let temp(
     let opened = Try/run(open(s, path, Mode/create_private()))!;
     match opened
     | success(file) =>
-        let () = Io/Scope/defer(s, (_) => closed_and_removed(file, path))!;
+        let () = Io/defer(s, (_) => closed_and_removed(file, path))!;
         Try/pure((path = path, file = file))
     | failure(already_exists()) => temp(s, prefix)
     | failure(failed) => Try/raise(failed)

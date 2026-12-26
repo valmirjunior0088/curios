@@ -12,13 +12,13 @@ fn a_scope_releases_before_propagating_a_failure_reached_after_yielding() {
             r#"
         use /std/{Io, Test, print}
         use /std/ops/{Monad}
-        let release(ended: Io/Scope/Ended) -> Io({}) =>
+        let release(ended: Io/Ended) -> Io({}) =>
             print(match ended | finished() => "finished|" | cancelled() => "cancelled|" end);
         let body() -> Test({}) =>
             let _ = print("body|")!;
             let _ = Io/yield()!;
             Test/assert("the body fails after yielding", false);
-        test protected => Test/scope((s) => let _ = Io/Scope/defer(s, (how) => release(how))!; Monad/lift(body()));
+        test protected => Test/scope((s) => let _ = Io/defer(s, (how) => release(how))!; Monad/lift(body()));
         ()
         "#
         ),
@@ -33,12 +33,12 @@ fn a_scope_releases_before_its_successful_payload_continues() {
             r#"
         use /std/{Nat, Io, Test, print}
         use /std/ops/{Monad}
-        let release(_: Io/Scope/Ended) -> Io({}) => print("released|");
+        let release(_: Io/Ended) -> Io({}) => print("released|");
         let body() -> Test(Nat) =>
             let _ = Io/yield()!;
             Test/pure(42);
         let check() -> Test({}) =>
-            let value = Test/scope((s) => let _ = Io/Scope/defer(s, (how) => release(how))!; Monad/lift(body()))!;
+            let value = Test/scope((s) => let _ = Io/defer(s, (how) => release(how))!; Monad/lift(body()))!;
             let _ = print("continued|")!;
             Test/equal(value, 42);
         test checked => check();
@@ -57,13 +57,13 @@ fn an_external_race_cancels_a_suspended_test_and_runs_its_release() {
         r#"
         use /std/{Io, Test, print}
         use /std/ops/{Monad}
-        let release(ended: Io/Scope/Ended) -> Io({}) =>
+        let release(ended: Io/Ended) -> Io({}) =>
             print(match ended | finished() => "finished|" | cancelled() => "cancelled|" end);
         let body() -> Test({}) =>
             let _ = print("waiting|")!;
             let _ = Io/select(@{}, [])!;
             Test/assert("it holds", true);
-        let protected() -> Test({}) => Test/scope((s) => let _ = Io/Scope/defer(s, (how) => release(how))!; Monad/lift(body()));
+        let protected() -> Test({}) => Test/scope((s) => let _ = Io/defer(s, (how) => release(how))!; Monad/lift(body()));
         let competing() -> Io({}) =>
             let _ = Io/yield()!;
             Io/pure(());
@@ -91,10 +91,10 @@ fn a_scope_cancels_a_started_child_before_propagating_the_tests_failure() {
                 let _ = print("child-started|")!;
                 let _ = Channel/try_push(started, ())!;
                 Io/select(@{}, []);
-            Io/scope((scope) => let _ = Io/Scope/defer(scope, (_) => print("child-cancelled|"))!; Monad/lift(waiting()));
+            Io/scope((scope) => let _ = Io/defer(scope, (_) => print("child-cancelled|"))!; Monad/lift(waiting()));
         let body(s: Io/Scope) -> Test({}) =>
             let started = Channel/new(@{}, 1)!;
-            let _ = Io/Scope/spawn(s, child(started))!;
+            let _ = Io/spawn(s, child(started))!;
             let _ = Channel/take(started)!;
             Monad/lift(Test/assert("the scoped test fails", false));
         test scoped => Test/scope(body);
@@ -114,11 +114,11 @@ fn a_test_reads_an_action_that_took_too_long_once_its_scope_is_released() {
         use /std/{Io, Option, Test, print}
         use /std/time/{Duration}
         use /std/ops/{Monad}
-        let release(ended: Io/Scope/Ended) -> Io({}) =>
+        let release(ended: Io/Ended) -> Io({}) =>
             print(match ended | finished() => "finished|" | cancelled() => "cancelled|" end);
         let waiting() -> Io({}) =>
             Io/scope((s) =>
-                let _ = Io/Scope/defer(s, (how) => release(how))!;
+                let _ = Io/defer(s, (how) => release(how))!;
                 let _ = Io/sleep(Duration/of_secs(50))!;
                 Monad/lift(print("unreached|")));
         test answered =>
@@ -139,10 +139,10 @@ fn a_test_that_exits_inside_a_scope_is_released_before_it_ends() {
         r#"
         use /std/{Io, Proc, Test, print}
         use /std/ops/{Monad}
-        let release(ended: Io/Scope/Ended) -> Io({}) =>
+        let release(ended: Io/Ended) -> Io({}) =>
             print(match ended | finished() => "finished|" | cancelled() => "cancelled|" end);
         test exiting => Test/scope((s) =>
-            let _ = Io/Scope/defer(s, (how) => release(how))!;
+            let _ = Io/defer(s, (how) => release(how))!;
             let () = Proc/exit(@{}, 4)!;
             Monad/lift(Test/assert("past the exit", false)));
         ()

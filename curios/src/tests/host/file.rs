@@ -173,7 +173,7 @@ fn a_file_a_release_opens_into_its_scope_is_closed_as_it_is_opened() {
             let opening(s: Io/Scope) -> Io({}) =>
                 let opened = Try/run(File/open(s, Path/of_str("out.txt"), File/Mode/write()))!;
                 Monad/lift(/std/print(match opened | success(_) => "opened" | failure(_) => "error" end));
-            Io/scope((s) => Io/Scope/defer(s, (_) => opening(s)));
+            Io/scope((s) => Io/defer(s, (_) => opening(s)));
         entry()
         "#;
 

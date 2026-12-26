@@ -146,7 +146,7 @@ pub let temp_dir(
     let created = Try/run(Status/succeeded(status))!;
     match created
     | success(()) =>
-        let () = Io/Scope/defer(s, (_) => removed(path))!;
+        let () = Io/defer(s, (_) => removed(path))!;
         Try/pure(path)
     | failure(already_exists()) => temp_dir(s, prefix)
     | failure(failed) => Try/raise(failed)

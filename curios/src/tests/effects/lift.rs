@@ -793,10 +793,10 @@ fn an_action_that_names_no_monad_is_one_of_the_monad_it_is_embedded_into() {
             Monad/lift(action);
         pub let in_a_scope() -> Io(Nat) =>
             Io/scope((s) =>
-                let one = Io/Scope/spawn(s, run(Monad/pure(4)))!;
-                let another = Io/Scope/spawn(s, run(Monad/pure(5)))!;
-                let four = Io/Scope/Task/join(one)!;
-                let five = Io/Scope/Task/join(another)!;
+                let one = Io/spawn(s, run(Monad/pure(4)))!;
+                let another = Io/spawn(s, run(Monad/pure(5)))!;
+                let four = Io/Task/join(one)!;
+                let five = Io/Task/join(another)!;
                 Monad/pure(Option/unwrap_or(four, 0) + Option/unwrap_or(five, 0)));
         let answered(run: Io(Result(Str, Nat))) -> Io(Nat) =>
             let outcome = run!;

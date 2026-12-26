@@ -905,7 +905,7 @@ use /std/time/{Duration}
 
 test first_waits =>
     let () = Io/scope((s) =>
-        let () = Io/Scope/defer(s, (_) => print_err("released\n"))!;
+        let () = Io/defer(s, (_) => print_err("released\n"))!;
         let () = print_err("ready\n")!;
         Io/sleep(Duration/of_secs(60)))!;
     Test/assert("it holds", true);

@@ -343,7 +343,7 @@ let release() -> Io({}) =>
     Io/bind(print("releasing|"), (_) => Io/bind(Io/sleep(Duration/of_millis(HELD)), (_) => print("released|")));
 let entry() -> Io({}) =>
     let () = Io/scope((s) =>
-        let () = Io/Scope/defer(s, (_) => release())!;
+        let () = Io/defer(s, (_) => release())!;
         let () = print("ready|")!;
         Io/sleep(Duration/of_secs(60)))!;
     print("after|");
@@ -565,7 +565,7 @@ let served() -> Io({}) => wired(Proc/Stdio/null(), Proc/Stdio/inherit());
 let helped() -> Io({}) => wired(Proc/Stdio/piped(), Proc/Stdio/piped());
 let entry() -> Io({}) =>
     let () = Io/scope((s) =>
-        let () = Io/Scope/defer(s, (_) => print("released|"))!;
+        let () = Io/defer(s, (_) => print("released|"))!;
         let () = RUNS()!;
         print("goes on|"))!;
     print("over|");
@@ -712,7 +712,7 @@ let computed(n: Nat) -> Io({}) =>
     match count(n, 1) < 1000003 | true => print("computed|") | false => print("past|") end;
 let scoped(body: Io({})) -> Io({}) =>
     Io/scope((s) =>
-        let () = Io/Scope/defer(s, (_) => print("released|"))!;
+        let () = Io/defer(s, (_) => print("released|"))!;
         body);
 let entry() -> Io({}) =>
     let () = BEFORE!;

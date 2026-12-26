@@ -183,22 +183,17 @@ pub let main(@M: Type, @E: Type, app: Tui(M, E)) -> Try(Io/Error, M) =>
         running(children, app, s));
 
 --- `a` run beside the loop in `children`, and a second child handing its answer to the loop through `answers`: a quit waits on the first, never on the queue the second may wait on.
-let performed(
-    @E: Type,
-    children: Io/Scope,
-    answers: Channel(E),
-    a: Io(E),
-) -> Io(Io/Scope/Task(E)) =>
-    let task = Io/Scope/spawn(children, a)!;
+let performed(@E: Type, children: Io/Scope, answers: Channel(E), a: Io(E)) -> Io(Io/Task(E)) =>
+    let task = Io/spawn(children, a)!;
     let handed() -> Io({}) =>
-        let got = Io/Scope/Task/join(task)!;
+        let got = Io/Task/join(task)!;
         match got
         | some(e) =>
             let _ = Channel/push(answers, e)!;
             Io/pure(())
         | none() => Io/pure(())
         end;
-    let _ = Io/Scope/spawn(children, handed())!;
+    let _ = Io/spawn(children, handed())!;
     Io/pure(task);
 
 -- The loop runs these itself, so their answers never wait on the loop's own queue: a push there waits while it is full, and only the loop takes from it.
@@ -219,7 +214,7 @@ let issue(
     s: Session,
     answers: Channel(E),
     d: Directive(E),
-) -> Try(Io/Error, {tasks: List(Io/Scope/Task(E)), answered: List(E), quit: Bool}) =>
+) -> Try(Io/Error, {tasks: List(Io/Task(E)), answered: List(E), quit: Bool}) =>
     let a = asked(d);
     let tasks = Io/all(List/map(a.work, (w) => performed(children, answers, w)))!;
     let answered = released(s, a.released)!;
@@ -240,7 +235,7 @@ let fold(
     answers: Channel(E),
     m: M,
     events: List(Event(E)),
-) -> Try(Io/Error, {model: M, tasks: List(Io/Scope/Task(E)), quit: Bool}) =>
+) -> Try(Io/Error, {model: M, tasks: List(Io/Task(E)), quit: Bool}) =>
     match events
     | [] => Try/pure((model = m, tasks = [], quit = false))
     | [e, ..more] =>
@@ -274,20 +269,20 @@ let draw(@M: Type, @E: Type, app: Tui(M, E), s: Session, m: M) -> Try(Io/Error, 
     Session/draw(s, app.view(m)(size.w, size.h));
 
 --- `m`, once each of `tasks` has answered.
-let quitting(@M: Type, @E: Type, m: M, tasks: List(Io/Scope/Task(E))) -> Try(Io/Error, M) =>
+let quitting(@M: Type, @E: Type, m: M, tasks: List(Io/Task(E))) -> Try(Io/Error, M) =>
     match tasks
     | [] => Try/pure(m)
     | [t, ..more] =>
-        let _ = Io/Scope/Task/join(t)!;
+        let _ = Io/Task/join(t)!;
         quitting(m, more)
     end;
 
 --- The next deadline for asking the terminal of `s` its size, a tenth of a second off, where the terminal does not report it: a child of `children`, so a wake the loop has meanwhile cancels the loop's wait on it and not the sleep, and it passes when it is due whatever wakes the loop before it.
-let deadline(children: Io/Scope, s: Session) -> Io(Option(Io/Scope/Task({}))) =>
+let deadline(children: Io/Scope, s: Session) -> Io(Option(Io/Task({}))) =>
     match Session/reports_size(s)
     | true => Io/pure(Option/none())
     | false =>
-        let task = Io/Scope/spawn(children, Io/sleep(Duration/of_millis(100)))!;
+        let task = Io/spawn(children, Io/sleep(Duration/of_millis(100)))!;
         Io/pure(Option/some(task))
     end;
 
@@ -302,7 +297,7 @@ let after(
     m: M,
     events: List(Event(E)),
     reading: Bool,
-    due: Option(Io/Scope/Task({})),
+    due: Option(Io/Task({})),
 ) -> Try(Io/Error, M) =>
     let queued = waiting(answers, events)!;
     let folded = fold(children, app, s, answers, m, queued)!;
@@ -323,7 +318,7 @@ let step(
     answers: Channel(E),
     m: M,
     reading: Bool,
-    due: Option(Io/Scope/Task({})),
+    due: Option(Io/Task({})),
 ) -> Try(Io/Error, M) =>
     let never: Io(Wake(E)) = Io/select([]);
     let read() -> Io(Wake(E)) =>
@@ -339,7 +334,7 @@ let step(
     let tick() -> Io(Wake(E)) =>
         match due
         | some(task) =>
-            let passed = Io/Scope/Task/join(task)!;
+            let passed = Io/Task/join(task)!;
             match passed | some(()) => Io/pure(Wake/tick()) | none() => never end
         | none() => never
         end;

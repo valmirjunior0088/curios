@@ -16,7 +16,7 @@ pub struct Tty: Type {
 pub let open(s: Io/Scope) -> Try(Io/Error, Tty) =>
     let h = Handle/open(Str/to_bytes("/dev/tty"), File/Mode/read_write())!;
     let t = Tty { h };
-    let () = Io/Scope/defer(s, (_) => Io/close(t))!;
+    let () = Io/defer(s, (_) => Io/close(t))!;
     Try/pure(t);
 
 --- Close `t` before its scope ends. The scope's own close then finds nothing to close.
@@ -47,7 +47,7 @@ let give_back(t: Tty) -> Io({}) =>
 pub let raw(s: Io/Scope, t: Tty, leave: Bytes) -> Try(Io/Error, {}) =>
     let status = tty_take(t.0, leave)!;
     let () = Status/succeeded(status)!;
-    Monad/lift(Io/Scope/defer(s, (_) => give_back(t)));
+    Monad/lift(Io/defer(s, (_) => give_back(t)));
 
 --- `action` run with `t` given back — its leave bytes written and its settings restored — and `t` taken again once `action` answers, raw once more with `leave` the bytes that undo what the program sets on it: how a program that has taken its terminal hands it to another for a while, an editor, a pager or a shell. A failure to give it or to take it again is raised.
 pub let released(@A: Type, t: Tty, leave: Bytes, action: Io(A)) -> Try(Io/Error, A) =>

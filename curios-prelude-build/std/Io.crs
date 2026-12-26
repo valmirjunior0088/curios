@@ -25,14 +25,13 @@ pub use Latch/{let Latch}
 pub mod Reader
 pub use Reader/{let Reader}
 
---- What a body does with the scope `scope` runs it in: spawning children into it and joining them, deferring releases to it, and how it ended as each release is told.
-pub mod Scope
+--- Waiting for a task's answer.
+pub mod Task
 
 use /std/{Bytes, Nat, Int, Bool, List, Option, Box, Program, prove}
 use /std/ops/{Monad}
 use /std/List/{Sized}
-use /std/Io/Scope/{Ended}
-use /std/internal/{Handle, Waiting, suspend_on, wait_tripped}
+use /std/internal/{Handle, Waiting, on_tripped, suspend_on, until, wait_tripped}
 use /std/time/{Duration, Instant}
 use /std/Bool/{False, Holds}
 
@@ -63,13 +62,13 @@ struct Live: Type {
     idle: Option(Latch),
 }
 
--- What a scope holds of its releases: those deferred to it, the latest first, while it runs, and how it ended from the step that takes them out to run them, so a release deferred from then on is run at once (`Scope/defer`) and none is ever filed where nothing will run it.
+-- What a scope holds of its releases: those deferred to it, the latest first, while it runs, and how it ended from the step that takes them out to run them, so a release deferred from then on is run at once (`defer`) and none is ever filed where nothing will run it.
 induct Releases: Type
 | pending(List((Ended) -> Io({})))
 | taken(Ended)
 end
 
--- Declared here and not in its module, so that `scope` builds it and nothing outside `Io` does. Its children the driver has not taken; how many have not ended; its releases; and the latch tripped at the step its children go no further, its body having answered or its cancel having begun, so that whatever waits on one of them is told.
+-- Its children the driver has not taken; how many have not ended; its releases; and the latch tripped at the step its children go no further, its body having answered or its cancel having begun, so that whatever waits on one of them is told.
 --- What a scope's body spawns its children into and defers its releases to.
 pub struct Scope: Type {
     children: Box(Children),
@@ -78,9 +77,9 @@ pub struct Scope: Type {
     stopped: Latch,
 }
 
---- `body` run with a scope it spawns children into and opens resources into, and its answer once it has one. The children run beside the body, and those still running when the body answers are cancelled where they wait: a description's answer is all it yields, so a child the body needs is joined before it answers. One that has not started by then never does: a body that spawns `print("one")` and answers `Io/pure(())` prints nothing, and one that answers `Io/Scope/join_all(s)` prints it. Then every release deferred to the scope runs, the latest first, told whether the scope `finished` or was `cancelled` where it waited — however it ends, its children are cancelled before its resources are released. A release that waits holds the scope's answer until it is done. A run that a signal asks to end runs them where it next waits, as one that exits does; one that traps, or that a signal ends at once, runs none.
+--- `body` run with a scope it spawns children into and opens resources into, and its answer once it has one. The children run beside the body, and those still running when the body answers are cancelled where they wait: a description's answer is all it yields, so a child the body needs is joined before it answers. One that has not started by then never does: a body that spawns `print("one")` and answers `Io/pure(())` prints nothing, and one that answers `Io/join_all(s)` prints it. Then every release deferred to the scope runs, the latest first, told whether the scope `finished` or was `cancelled` where it waited — however it ends, its children are cancelled before its resources are released. A release that waits holds the scope's answer until it is done. A run that a signal asks to end runs them where it next waits, as one that exits does; one that traps, or that a signal ends at once, runs none.
 ---
---- A scope, a resource opened into it and a task of it are plain values, so a body can hand one out, and one used after the scope has ended is over. An operation on the resource answers `closed`, and a resource opened into the ended scope is closed as it is opened. `Scope/spawn`, `Scope/Task/join`, `Scope/join_all` and `Scope/defer` say what each does then.
+--- A scope, a resource opened into it and a task of it are plain values, so a body can hand one out, and one used after the scope has ended is over. An operation on the resource answers `closed`, and a resource opened into the ended scope is closed as it is opened. `spawn`, `Task/join`, `join_all` and `defer` say what each does then.
 pub let scope(@A: Type, body: (Scope) -> Io(A)) -> Io(A) =>
     let children = Box/new(Children { spawned = [], called = Option/none() })!;
     let live = Box/new(Live { count = 0, idle = Option/none() })!;
@@ -149,6 +148,100 @@ let released(s: Scope, how: Ended) -> Io({}) =>
 
 --- Whether a scope has a release pending, told to the host: while one has, whatever asks the program to end from outside waits for its releases.
 foreign releases_pending(Bool) -> {};
+
+--- How a scope ended, as each release deferred to it is told.
+pub induct Ended: pub Type
+--- It ran to its end.
+| finished()
+--- What advanced it dropped it while it waited.
+| cancelled()
+end
+
+-- One more child of `live`.
+let child_started(live: Box(Live)) -> Io({}) =>
+    Box/update(live, (l: Live) => Live { ..l, count = l.count + 1 });
+
+-- One child of `live` ended: the count lowered, and every join waiting woken where none is left.
+let child_ended(live: Box(Live)) -> Io({}) =>
+    let idle =
+        Box/change(live, (l: Live) =>
+            match l.count
+            | m + 2 => (Live { ..l, count = m + 1 }, Option/none())
+            | _ => (Live { count = 0, idle = Option/none() }, l.idle)
+            end)!;
+    match idle | some(latch) => Latch/trip(latch) | none() => pure(()) end;
+
+-- What `join_all` asks: done where no child of `s` is left, or none goes any further.
+let none_left(s: Scope) -> Io(Option({})) =>
+    let l = Box/get(s.live)!;
+    let stopped = Latch/tripped(s.stopped)!;
+    pure(
+        match stopped || l.count == 0
+        | true => Option/some(())
+        | false => Option/none()
+        end);
+
+-- The latch a join waits on while children are left: the one there, or a fresh one left there. The latch is made before the change that leaves it, since a change cannot make one, and only where none is there.
+let idle_latch(live: Box(Live)) -> Io(Latch) =>
+    let there = Box/get(live)!;
+    match there.idle
+    | some(latch) => pure(latch)
+    | none() =>
+        let fresh = Latch/new()!;
+        Box/change(live, (l: Live) =>
+            match l.idle
+            | some(latch) => (l, latch)
+            | none() => (Live { ..l, idle = Option/some(fresh) }, fresh)
+            end)
+    end;
+
+-- What `join_all` suspends on.
+let idled(s: Scope) -> Io(Waiting) =>
+    let latch = idle_latch(s.live)!;
+    pure(on_tripped([latch, s.stopped]));
+
+-- Beside the answer stands its scope's latch, tripped at the step its children go no further.
+--- A child a scope runs: its answer once it has one.
+pub struct Task(A: Type): Type {
+    answer: Future(A),
+    stopped: Latch,
+}
+
+--- `child` run beside the body of the scope `s`, answering at once with the task `Task/join` waits on. Any branch may spawn into a scope that is running, one beside the scope as one inside it, and the child starts whatever the body waits on. A child still running when the body of its scope answers is cancelled where it waits, and one spawned once the scope has answered never runs, which its join says, answering `none`, and nothing else does. What it answers, a failure as much as a value, is read only by a join: a child nobody joins fails without anyone hearing it.
+pub let spawn(@A: Type, s: Scope, child: Io(A)) -> Io(Task(A)) =>
+    let f = Future/new()!;
+    let finished = bind(child, (a) => bind(Future/fill(f, a), (()) => child_ended(s.live)));
+    let stopped = Latch/tripped(s.stopped)!;
+    let () =
+        match stopped | true => pure(()) | false => filed(s, finished) end!;
+    pure(Task { answer = f, stopped = s.stopped });
+
+-- `child` left for the driver of `s` to take, and the driver called to it where it waits. A scope whose children go no further is left none, since nothing would take it from there.
+let filed(s: Scope, child: Io({})) -> Io({}) =>
+    let () = child_started(s.live)!;
+    let called =
+        Box/change(s.children, (c: Children) =>
+            (Children { spawned = [child, ..c.spawned], called = Option/none() }, c.called))!;
+    match called
+    | some(latch) => Latch/trip(latch)
+    | none() => pure(())
+    end;
+
+--- Until every child spawned into `s` has ended, those spawned meanwhile among them: what a body that needs all of its children finished asks before it answers. Done at once where the scope has ended.
+pub let join_all(s: Scope) -> Io({}) =>
+    until(none_left(s), idled(s));
+
+--- `release` run when `s` ends, told how it ended: after its children are cancelled, and before every release deferred to it earlier. What a scope's resources are closed by, so nothing opened into a scope outlives it: deferred to a scope that has ended, or by one of its releases as they run, `release` runs at once, told how the scope ended.
+pub let defer(s: Scope, release: (Ended) -> Io({})) -> Io({}) =>
+    -- The host is told where the release is the first.
+    let next =
+        Box/change(s.releases, (releases: Releases) =>
+            match releases
+            | pending([]) => (Releases/pending([release]), releases_pending(true))
+            | pending(earlier) => (Releases/pending([release, ..earlier]), pure(()))
+            | taken(how) => (releases, release(how))
+            end)!;
+    next;
 
 --- A handle ready once the monotonic clock reads at least so many seconds and nanoseconds.
 foreign clock_deadline(Int, Nat) -> Handle;

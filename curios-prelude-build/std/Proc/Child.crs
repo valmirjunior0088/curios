@@ -132,7 +132,7 @@ pub let spawn(s: Io/Scope, p: Proc) -> Try(Io/Error, Child(p.stdin, p.stdout, p.
             from_stdout = from_stdout,
             from_stderr = from_stderr,
             unsent = unsent };
-    let () = Io/Scope/defer(s, (_) => release(c))!;
+    let () = Io/defer(s, (_) => release(c))!;
     Try/pure(c);
 
 --- What this process writes the child's standard input through: the pipe's end where it was piped, and nothing where it was not.
@@ -236,9 +236,9 @@ pub let wait(
 ) -> Try(Io/Error, Proc/Exit) =>
     let (reply, settled) =
         Io/scope((taking) =>
-            let _ = Io/Scope/spawn(taking, on_end(input, c.to_stdin, (h) => hand_on(h, c.unsent)))!;
-            let _ = Io/Scope/spawn(taking, on_end(output, c.from_stdout, Pipe/keep))!;
-            let _ = Io/Scope/spawn(taking, on_end(errors, c.from_stderr, Pipe/keep))!;
+            let _ = Io/spawn(taking, on_end(input, c.to_stdin, (h) => hand_on(h, c.unsent)))!;
+            let _ = Io/spawn(taking, on_end(output, c.from_stdout, Pipe/keep))!;
+            let _ = Io/spawn(taking, on_end(errors, c.from_stderr, Pipe/keep))!;
             exit_reply(c.handle))!;
     let () = on_end(input, c.to_stdin, Io/close)!;
     let () = on_end(output, c.from_stdout, Pipe/settle)!;

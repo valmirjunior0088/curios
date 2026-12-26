@@ -401,7 +401,7 @@ fn serve_answers_while_a_child_of_its_caller_still_runs() {
         use /std/tcp/{Listener}
         use /std/ops/{Monad}
         Io/scope((s) =>
-            let _ = Io/Scope/spawn(s, Io/select(@{}, []))!;
+            let _ = Io/spawn(s, Io/select(@{}, []))!;
             let why = Listener/serve("0.0.0.0", /std/tcp/Port/of_nat(8080), 8, (_) => Monad/pure(()))!;
             Monad/lift(/std/print(Show/show(why))))
         "#;

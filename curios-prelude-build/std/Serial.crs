@@ -100,7 +100,7 @@ pub let open(s: Io/Scope, path: Path, c: Config) -> Try(Io/Error, Serial) =>
             of_flow(c.flow))!;
     let () = Status/succeeded(reply.status)!;
     let port = Serial { reply.handle };
-    let () = Io/Scope/defer(s, (_) => Io/close(port))!;
+    let () = Io/defer(s, (_) => Io/close(port))!;
     Try/pure(port);
 
 --- Close `s` before its scope ends, as the scope does when it ends. What it accepted and has not sent is discarded, so the close never waits on the wire: `drain` first to send it.

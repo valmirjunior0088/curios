@@ -221,13 +221,13 @@ fn two_branches_on_one_reader_each_get_a_whole_line() {
                 let sent = Channel/new(@Bytes, 4)!;
                 let input = Io/Reader/new(Wire { sent })!;
                 let _ = Channel/try_push(sent, Str/to_bytes("${before}"))!;
-                let first = Io/Scope/spawn(s, reading(input))!;
-                let second = Io/Scope/spawn(s, reading(input))!;
+                let first = Io/spawn(s, reading(input))!;
+                let second = Io/spawn(s, reading(input))!;
                 let _ = Io/yield()!;
                 let _ = Io/yield()!;
                 let _ = Channel/try_push(sent, Str/to_bytes("${arrival}"))!;
-                let _ = Io/Scope/Task/join(first)!;
-                let _ = Io/Scope/Task/join(second)!;
+                let _ = Io/Task/join(first)!;
+                let _ = Io/Task/join(second)!;
                 Monad/pure(());
             Io/scope(both_read)
             "#,
@@ -270,11 +270,11 @@ fn bytes_left_by_a_piece_wake_a_branch_waiting_on_the_reader() {
             let sent = Channel/new(@Bytes, 4)!;
             let input = Io/Reader/new(Wire { sent })!;
             let _ = Channel/try_push(sent, Str/to_bytes("ab"))!;
-            let waiting = Io/Scope/spawn(s, reading(input))!;
+            let waiting = Io/spawn(s, reading(input))!;
             let _ = Io/yield()!;
             let _ = Io/yield()!;
             let _ = one_cut(input)!;
-            let _ = Io/Scope/Task/join(waiting)!;
+            let _ = Io/Task/join(waiting)!;
             Monad/pure(());
         Io/scope(both_read)
         "#,

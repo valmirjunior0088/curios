@@ -95,7 +95,7 @@ fn a_file_a_release_opens_into_its_scope_is_closed() {
                 let _ = Try/run(File/open(s, Path/of_str("data.txt"), File/Mode/read()))!;
                 Monad/lift(Io/yield());
             Try/scope((s) =>
-                let () = Io/Scope/defer(s, (_) => opening(s))!;
+                let () = Io/defer(s, (_) => opening(s))!;
                 Try/pure(()))"#,
         || MockHost::builder().files([("data.txt", "x")]),
         true,
