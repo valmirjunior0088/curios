@@ -1767,7 +1767,7 @@ fn a_refused_bound_reads_no_field_of_a_text_or_a_character() {
     );
 
     let byte = refusal("", "b: Byte", "Holds(Byte/to_nat(b) < 200)");
-    assert!(byte.contains("failing at `b = 0xC8`"), "{byte}");
+    assert!(byte.contains("it fails at `b = 0xC8`"), "{byte}");
 
     let named = "pub struct Named: pub Type { size: Nat, label: Str, @ok: Eq()(label, \"a\") }";
     let own = refusal(named, "v: Named", "Holds(v.size <= 255)");

@@ -146,7 +146,7 @@ fn a_missing_arm_names_the_literals_its_value_is_none_of() {
         ),
         (
             "let f(y: Byte) -> Nat => match y | 0x07 => 1 end;",
-            &["`y` is none of `0x07`", "`y = 0x00`"],
+            &["`y` is none of `0x07`", "they all hold at `y = 0x00`"],
         ),
         (
             "let f(y: Byte) -> Nat => match y | 'a' => 1 | '0' => 2 end;",

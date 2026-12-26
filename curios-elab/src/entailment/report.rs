@@ -525,9 +525,12 @@ pub fn confirmed(context: &mut Context, views: &LinearViews, outcome: &SearchOut
     let mut given: Vec<(Term, &Integer)> = Vec::new();
     values.iter().all(|(term, value)| {
         let closed = term.substitute(&solutions);
-        // A character's code is a number a program gives it only where a character has it.
-        let codeless = character_read(context, term).is_some() && character_at(value).is_none();
-        if codeless || !any_value(term) {
+        // A character's code is a number a program gives it only where a character has it, and a byte's only where a byte counts it.
+        let of_none = match &**term {
+            Subterm::Intrinsic(Intrinsic::ByteToNat(_)) => byte_at(value).is_none(),
+            _ => character_read(context, term).is_some() && character_at(value).is_none(),
+        };
+        if of_none || !any_value(term) {
             return reduce_with(context, &closed)
                 .ok()
                 .and_then(|reduced| integer(&reduced))
@@ -542,13 +545,14 @@ pub fn confirmed(context: &mut Context, views: &LinearViews, outcome: &SearchOut
     })
 }
 
-/// Whether a program may give `term` any value of its type, whatever it gives a term of another spelling: a local, a call or a field of one, and the length of a list that is one.
+/// Whether a program may give `term` any value of its type, whatever it gives a term of another spelling: a local, a call or a field of one, the length of a list that is one, and the number of a byte that is one.
 fn any_value(term: &Term) -> bool {
     match &**term {
         Subterm::Var(_) => true,
         Subterm::Apply(apply) => any_value(&apply.head),
         Subterm::Proj(proj) => any_value(&proj.head),
         Subterm::Intrinsic(Intrinsic::ListLen { list, .. }) => any_value(list),
+        Subterm::Intrinsic(Intrinsic::ByteToNat(byte)) => any_value(byte),
         _ => false,
     }
 }
