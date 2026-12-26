@@ -357,7 +357,7 @@ impl Intrinsic {
         }
     }
 
-    /// The carrier, the operation and the two operands of this intrinsic, where it is an operation the law table declares commutative — the one statement of which operations denote one value with their operands in either order.
+    /// The carrier, the operation and the two operands of this intrinsic, where it is an operation the law table declares commutative. [`Operation::commutes`] states the same of every such operation but the sum and the product, for the reader that decides two orders equal.
     pub fn commutative(&self) -> Option<((Carrier, Operation), &Term, &Term)> {
         match self.algebra() {
             Declaration::Operation {
