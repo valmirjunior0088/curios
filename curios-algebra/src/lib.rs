@@ -20,7 +20,7 @@ mod division;
 pub use division::{FloorSplit, Half, floor_law, signed_cofactor};
 
 mod law;
-pub use law::{Constant, Declared, Expr, Family, Law, Position, TABLE, declares};
+pub use law::{Constant, Declared, Family, Position, TABLE, declares};
 
 mod magnitude;
 pub use magnitude::Scale;
@@ -33,3 +33,6 @@ pub use outcome::{Conclusion, Deduction};
 
 mod product;
 pub use product::{distribute, distribution_size, pair_factors};
+
+#[cfg(any(test, feature = "test-support"))]
+pub mod test_support;

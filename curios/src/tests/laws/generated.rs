@@ -4,7 +4,10 @@
 
 use {
     super::*,
-    curios_algebra::{Carrier, Constant, Expr, Family, Integral, Law, Operation, TABLE},
+    curios_algebra::{
+        Carrier, Constant, Family, Integral, Operation, TABLE,
+        test_support::{Expr, Law},
+    },
 };
 
 /// Every family the table declares, at the operation and carrier declaring it.

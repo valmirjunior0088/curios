@@ -1,7 +1,10 @@
 //! What a generated law means at closed values: each operation the law table names, computed through `curios-num` apart from the compiler, and each law held at every assignment of its variables over a small grid of values per carrier — at `Flt`, the binary64 pattern grid.
 
 use {
-    curios_algebra::{Carrier, Constant, Expr, Integral, Law, Operation},
+    curios_algebra::{
+        Carrier, Constant, Integral, Operation,
+        test_support::{Expr, Law},
+    },
     curios_num::{Binary, Floating, Integer, Natural},
 };
 

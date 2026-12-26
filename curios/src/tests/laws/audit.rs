@@ -6,7 +6,10 @@
 
 use {
     super::*,
-    curios_algebra::{Carrier, Constant, Expr, Family, Integral, Law, Operation, declares},
+    curios_algebra::{
+        Carrier, Constant, Family, Integral, Operation, declares,
+        test_support::{Expr, Law},
+    },
 };
 
 /// Every generated law with its sides swapped.

@@ -1,6 +1,6 @@
-//! Law families: what a kind of operation satisfies, stated once over variables and the constants a carrier supplies, and the table of which operation at which carrier implements which family.
+//! Law families: what a kind of operation satisfies, and the table of which operation at which carrier implements which family.
 //!
-//! A [`Family`] states its laws over abstract operands, as [`Law`]s between [`Expr`]s. [`TABLE`] names, for each operation at each carrier, exactly the families conversion decides for it — `And` at `Bool` has the unit `true` and the absorber `false` on the left alone, its definition matching on its first operand, and `And` at ℕ the absorber `0` on the left alone and no unit, for the same reason — so a family is stated wherever it holds and nowhere it does not. A caller instantiates the laws, spells them at its own syntax, and holds each against the procedure that decides it and against the carrier's semantics at closed values.
+//! A [`Family`] is a kind of law and the constants and companion operations its instances need. [`TABLE`] names, for each operation at each carrier, exactly the families conversion decides for it — `And` at `Bool` has the unit `true` and the absorber `false` on the left alone, its definition matching on its first operand, and `And` at ℕ the absorber `0` on the left alone and no unit, for the same reason — so a family is stated wherever it holds and nowhere it does not. The equations each states are the suites' (`test_support`), which spell every one as a program and hold it against the procedure that decides it and against the carrier's semantics at closed values.
 //!
 //! **The table is a claim about the implementation, not about mathematics.** A law true of a carrier and not decided — the associativity of `and` at ℕ, the commutation of a floating-point sum — has no row here: declaring it would state a law conversion refuses. The families a checker decides by rules reading `Intrinsic::algebra`'s declarations and those it decides by rules of its own sit in one table, since what the table records is what holds, whichever rule makes it hold.
 
@@ -54,44 +54,6 @@ pub enum Family {
     InversePair,
     /// An exponent onto the operation named, by the two equations a recursion on it has: `x ⋆ 0` is that operation's unit and `x ⋆ (y + 1) = (x ⋆ y) ⊗ x`.
     Exponent(Operation),
-}
-
-/// A term a law states: a variable of one carrier, a constant, or an operation at a carrier applied to operands.
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub enum Expr {
-    Var {
-        index: usize,
-        carrier: Carrier,
-    },
-    Constant {
-        value: Constant,
-        carrier: Carrier,
-    },
-    Apply {
-        carrier: Carrier,
-        operation: Operation,
-        operands: Vec<Expr>,
-    },
-}
-
-impl Expr {
-    /// The carrier the term's value is of: a variable's or a constant's own, and an operation's result, a comparison's being the Boolean algebra whatever it compares.
-    pub fn carrier(&self) -> Carrier {
-        match self {
-            Expr::Var { carrier, .. } | Expr::Constant { carrier, .. } => *carrier,
-            Expr::Apply {
-                carrier, operation, ..
-            } => result_carrier(*carrier, *operation),
-        }
-    }
-}
-
-/// One equation a family states, from the family it instantiates.
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub struct Law {
-    pub family: Family,
-    pub left: Expr,
-    pub right: Expr,
 }
 
 /// The families one operation at one carrier implements.
@@ -351,148 +313,6 @@ pub const TABLE: &[Declared] = &[
     },
 ];
 
-impl Family {
-    /// The laws this family states of `operation` at `carrier`, each over variables numbered from zero.
-    pub fn laws(self, carrier: Carrier, operation: Operation) -> Vec<Law> {
-        let operand = operand_carrier(carrier, operation);
-        let second = second_carrier(carrier, operation);
-        let result = result_carrier(carrier, operation);
-        let var = |index| Expr::Var {
-            index,
-            carrier: operand,
-        };
-        let constant = |value, carrier| Expr::Constant { value, carrier };
-        let apply = |operation, operands| Expr::Apply {
-            carrier,
-            operation,
-            operands,
-        };
-        let law = |left, right| Law {
-            family: self,
-            left,
-            right,
-        };
-        let (x, y, z) = (var(0), var(1), var(2));
-        // The variable a one-sided law stands in the second position: a shift's count, a natural at both carriers.
-        let counted = Expr::Var {
-            index: 0,
-            carrier: second,
-        };
-
-        match self {
-            Family::Unit(side, unit) => sided(side, |at_right| match at_right {
-                true => law(
-                    apply(operation, vec![x.clone(), constant(unit, second)]),
-                    x.clone(),
-                ),
-                false => law(
-                    apply(operation, vec![constant(unit, operand), counted.clone()]),
-                    counted.clone(),
-                ),
-            }),
-            Family::Absorber(side, absorber) => sided(side, |at_right| {
-                let operands = match at_right {
-                    true => vec![x.clone(), constant(absorber, second)],
-                    false => vec![constant(absorber, operand), counted.clone()],
-                };
-                law(apply(operation, operands), constant(absorber, result))
-            }),
-            Family::Idempotence => vec![law(apply(operation, vec![x.clone(), x.clone()]), x)],
-            Family::SelfCancellation(value) => vec![law(
-                apply(operation, vec![x.clone(), x]),
-                constant(value, result),
-            )],
-            Family::Commutativity => vec![law(
-                apply(operation, vec![x.clone(), y.clone()]),
-                apply(operation, vec![y, x]),
-            )],
-            Family::Associativity => vec![law(
-                apply(
-                    operation,
-                    vec![apply(operation, vec![x.clone(), y.clone()]), z.clone()],
-                ),
-                apply(operation, vec![x, apply(operation, vec![y, z])]),
-            )],
-            Family::Distribution(over) => vec![
-                law(
-                    apply(
-                        operation,
-                        vec![x.clone(), apply(over, vec![y.clone(), z.clone()])],
-                    ),
-                    apply(
-                        over,
-                        vec![
-                            apply(operation, vec![x.clone(), y.clone()]),
-                            apply(operation, vec![x.clone(), z.clone()]),
-                        ],
-                    ),
-                ),
-                law(
-                    apply(
-                        operation,
-                        vec![apply(over, vec![y.clone(), z.clone()]), x.clone()],
-                    ),
-                    apply(
-                        over,
-                        vec![
-                            apply(operation, vec![y, x.clone()]),
-                            apply(operation, vec![z, x]),
-                        ],
-                    ),
-                ),
-            ],
-            Family::Negation(negation) => vec![law(
-                negated(apply(operation, vec![x.clone(), y.clone()])),
-                apply(negation, vec![x, y]),
-            )],
-            Family::SuccessorSeam(strict) => {
-                let successor = Expr::Apply {
-                    carrier: operand,
-                    operation: Operation::Sum,
-                    operands: vec![x.clone(), constant(Constant::One, operand)],
-                };
-                vec![law(
-                    apply(operation, vec![successor, y.clone()]),
-                    apply(strict, vec![x, y]),
-                )]
-            }
-            Family::Cancellation(difference) => {
-                let combined = apply(operation, vec![x.clone(), y.clone()]);
-                vec![
-                    law(
-                        apply(difference, vec![combined.clone(), y.clone()]),
-                        x.clone(),
-                    ),
-                    law(apply(difference, vec![combined, x]), y),
-                ]
-            }
-            Family::Exponent(onto) => {
-                let sum = |left, right| apply(Operation::Sum, vec![left, right]);
-                let one = constant(Constant::One, second);
-                vec![
-                    law(
-                        apply(operation, vec![x.clone(), constant(Constant::Zero, second)]),
-                        constant(Constant::One, result),
-                    ),
-                    law(
-                        apply(operation, vec![x.clone(), sum(y.clone(), one)]),
-                        apply(onto, vec![apply(operation, vec![x.clone(), y]), x]),
-                    ),
-                ]
-            }
-            Family::InversePair => {
-                let x = Expr::Var { index: 0, carrier };
-                let back = Expr::Apply {
-                    carrier: operand,
-                    operation: Operation::Conversion { from: carrier },
-                    operands: vec![x.clone()],
-                };
-                vec![law(apply(operation, vec![back]), x)]
-            }
-        }
-    }
-}
-
 /// Whether [`TABLE`] declares `family` of `operation` at `carrier`.
 pub fn declares(carrier: Carrier, operation: Operation, family: Family) -> bool {
     TABLE.iter().any(|declared| {
@@ -500,56 +320,6 @@ pub fn declares(carrier: Carrier, operation: Operation, family: Family) -> bool 
             && declared.operation == operation
             && declared.families.contains(&family)
     })
-}
-
-/// The carrier an operation's operands are of: a conversion's source, and otherwise the carrier it is declared at.
-fn operand_carrier(carrier: Carrier, operation: Operation) -> Carrier {
-    match operation {
-        Operation::Conversion { from } => from,
-        _ => carrier,
-    }
-}
-
-/// The carrier an operation's second operand is of: a shift's count is a natural whatever is shifted, and every other operation's second operand is of its first's carrier.
-fn second_carrier(carrier: Carrier, operation: Operation) -> Carrier {
-    match operation {
-        Operation::ShiftLeft | Operation::ShiftRight => Carrier::Integral(Integral::Natural),
-        _ => operand_carrier(carrier, operation),
-    }
-}
-
-/// The carrier an operation's result is of: a comparison's is the Boolean algebra, and every other operation's is the carrier it is declared at.
-fn result_carrier(carrier: Carrier, operation: Operation) -> Carrier {
-    match operation {
-        Operation::Equal | Operation::Unequal | Operation::Less | Operation::AtMost => {
-            Carrier::Boolean
-        }
-        _ => carrier,
-    }
-}
-
-/// The Boolean negation, `x xor true`.
-fn negated(operand: Expr) -> Expr {
-    Expr::Apply {
-        carrier: Carrier::Boolean,
-        operation: Operation::Xor,
-        operands: vec![
-            operand,
-            Expr::Constant {
-                value: Constant::True,
-                carrier: Carrier::Boolean,
-            },
-        ],
-    }
-}
-
-/// The instances of a one-sided law at the sides named, the right first.
-fn sided(side: Position, instance: impl Fn(bool) -> Law) -> Vec<Law> {
-    match side {
-        Position::Right => vec![instance(true)],
-        Position::Left => vec![instance(false)],
-        Position::Both => vec![instance(true), instance(false)],
-    }
 }
 
 #[cfg(test)]
