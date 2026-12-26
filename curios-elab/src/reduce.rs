@@ -1275,7 +1275,11 @@ fn settle_again(
     height: Height,
 ) -> Result<(), ReduceError> {
     recurse(|| {
-        if let Some(kept) = kept_spelling(context, entry, height)? {
+        // What the test for keeping asks is no step of a settlement it is paid for inside, so it is recorded apart, as a settlement again records its own.
+        context.begin_probes();
+        let kept = kept_spelling(context, entry, height);
+        context.end_probes();
+        if let Some(kept) = kept? {
             context.record_settled_key_again(entry.clone(), height, kept);
             return Ok(());
         }

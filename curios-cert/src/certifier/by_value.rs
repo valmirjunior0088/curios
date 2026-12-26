@@ -313,7 +313,11 @@ impl ByValue<'_, '_> {
         height: usize,
     ) -> Result<(), ReduceError> {
         recurse(|| {
-            if let Some(kept) = kept_spelling(self, index, height)? {
+            // What the test for keeping asks is no step of a settlement it is paid for inside, so it is recorded apart, as a settlement again records its own.
+            self.certifier.scope.begin_probes();
+            let kept = kept_spelling(self, index, height);
+            self.certifier.scope.end_probes();
+            if let Some(kept) = kept? {
                 self.certifier
                     .scope
                     .settle_again(index, height, self.plain, kept);
