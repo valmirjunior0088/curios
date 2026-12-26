@@ -167,6 +167,7 @@ pub enum Mode {
         #[arg(
             long,
             value_name = "PORT",
+            value_parser = str::parse::<u16>,
             help = format!("The loopback port a page is served on, beside `--target browser` (default: {})", Code(PORT))
         )]
         port: Option<u16>,
@@ -257,6 +258,7 @@ pub enum Mode {
         #[arg(
             long,
             value_name = "PORT",
+            value_parser = str::parse::<u16>,
             help = format!("The loopback port the pages are served on, beside `--target browser` (default: {})", Code(PORT))
         )]
         port: Option<u16>,

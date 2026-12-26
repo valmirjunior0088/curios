@@ -338,6 +338,10 @@ fn a_line_that_does_not_parse_is_refused_as_a_report() {
             "invalid value\n│  written: `99999999999999999999`\n│  `--budget` takes no number this large\n├─ try; curios run --help\n└─ [error] --budget",
         ),
         (
+            vec!["curios", "run", "--port", "99999"],
+            "invalid value\n│  written: `99999`\n│  `--port` takes no number this large\n├─ try; curios run --help\n└─ [error] --port",
+        ),
+        (
             vec!["curios", "compile", "--output"],
             "missing argument\n│  `--output` takes a value\n├─ try; curios compile --help\n└─ [error] --output",
         ),
