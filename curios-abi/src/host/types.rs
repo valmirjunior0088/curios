@@ -125,6 +125,15 @@ impl fmt::Display for Failure {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Refusal(pub String);
 
+/// What ended a wait between a program's turns ([`HostOps::wait`](super::HostOps::wait)).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Waited {
+    /// A handle of those waited on is ready.
+    Ready,
+    /// The run was asked, from outside the program, to end: it ends as an exit with this code ends it, its releases run. A host says so once a run, and its waits after it are for handles alone, so what those releases wait on is waited for.
+    Ending(u8),
+}
+
 /// A clock reading, as `clock_wall` and `clock_mono` answer it: whole seconds from the clock's origin, signed, and the nanoseconds past them, below 10⁹. A moment before the origin is its seconds below zero and the nanoseconds counting forward, as WASI's `system-clock` instant is: one nanosecond before is `{ secs: -1, nanos: 999_999_999 }`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ClockReading {

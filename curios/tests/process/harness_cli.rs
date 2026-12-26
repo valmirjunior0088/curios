@@ -8,7 +8,7 @@ use {
         ffi::OsStr,
         fs,
         io::{Read, Write, pipe},
-        os::unix::ffi::OsStrExt,
+        os::{unix, unix::ffi::OsStrExt},
         path::Path,
         process::{Command, ExitStatus, Output, Stdio},
     },
@@ -882,4 +882,71 @@ fn a_goal_beside_a_refusal_exits_one_with_both_reported() {
     let report = stderr(&output);
     assert!(report.contains("pub let broken : Nat = true;"), "{report}");
     assert!(report.contains("└─ [goal]"), "{report}");
+}
+
+/// A terminating signal ends the test under way as it ends a program, its releases run and its ending told, and then the command, by that signal: the tests after it are not run.
+#[test]
+fn a_terminating_signal_ends_the_test_under_way_and_runs_no_other() {
+    let root = temporary("signalled");
+    write(
+        &root,
+        "curios.toml",
+        concat!(
+            "compiler = \"",
+            env!("CARGO_PKG_VERSION"),
+            "\"\nname = \"app\"\n"
+        ),
+    );
+    write(
+        &root,
+        "lib.crs",
+        r#"use /std/{Io, Test, print_err}
+use /std/time/{Duration}
+
+test first_waits =>
+    let () = Io/scope((s) =>
+        let () = Io/Scope/defer(s, (_) => print_err("released\n"))!;
+        let () = print_err("ready\n")!;
+        Io/sleep(Duration/of_secs(60)))!;
+    Test/assert("it holds", true);
+
+test second_is_not_run =>
+    let () = print_err("second\n")!;
+    Test/assert("it holds", true);
+"#,
+    );
+    let mut child = Command::new(env!("CARGO_BIN_EXE_curios"))
+        .env_remove(CABINET)
+        .current_dir(&root)
+        .arg("test")
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("run the compiler");
+    let mut stderr = child.stderr.take().expect("the stream is piped");
+    let mut said = Vec::new();
+    let mut chunk = [0; 256];
+    while !said.windows(6).any(|window| window == b"ready\n") {
+        let read = stderr.read(&mut chunk).expect("the command writes");
+        assert!(read > 0, "{}", String::from_utf8_lossy(&said));
+        said.extend_from_slice(&chunk[..read]);
+    }
+    let sent = Command::new("kill")
+        .args(["-INT", &child.id().to_string()])
+        .status()
+        .expect("the signal is sent");
+    stderr.read_to_end(&mut said).expect("the stream is read");
+    let status = child.wait().expect("the command is waited on");
+    let said = String::from_utf8(said).expect("the text is UTF-8");
+
+    assert!(sent.success(), "{sent:?}");
+    assert_eq!(
+        unix::process::ExitStatusExt::signal(&status),
+        Some(2),
+        "{said}"
+    );
+    assert!(said.contains("released\n"), "{said}");
+    assert!(said.contains("exited 130"), "{said}");
+    assert!(!said.contains("second"), "{said}");
 }

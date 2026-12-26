@@ -311,6 +311,8 @@ export async function run(config) {
 
       return new Made({ ready: () => monotonic() >= at, at });
     },
+    // Nothing outside the program asks a page's run to end, so what its scopes have to release is no news here.
+    releases_pending: () => {},
     // Sixty-four random bits: a `Nat`, so a `BigInt`.
     rand_word: () => crypto.getRandomValues(new BigUint64Array(1))[0],
     // The name a page runs its program under, and the arguments it passes after it. The playground has none it could truthfully call a program's, so there the call is refused, as the row's reply lets a host, rather than answered with a name and an empty list a program would read as facts; a list that holds no name is refused too.

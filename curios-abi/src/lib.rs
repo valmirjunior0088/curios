@@ -16,7 +16,7 @@ pub use host::{
     ForeignFunction, ForeignStore, Handle, Held, HostFront, HostOp, HostOps, I32Carrier,
     I64Carrier, LANE_IN, Later, LongsCarrier, Mode, NEVER, Namespace, PANIC, PayloadSlots, Refusal,
     ReplyShape, ResultShape, RowReply, RunAs, SerialFlow, SerialOp, SerialParity, Settled,
-    StdioMode, TEST_REPORT, Termination, TtySize, WireBool, WireByte, WireBytes, WireFlt,
+    StdioMode, TEST_REPORT, Termination, TtySize, Waited, WireBool, WireByte, WireBytes, WireFlt,
     WireHandle, WireInt, WireLeaf, WireList, WireNat, WireOperand, WireOption, WirePayload,
     WireReference, WireReply, WireResults, WireReturn, WireScalar, WireShape, WireSignature,
     WireType, WireValue, Wired, WordsCarrier, host_answers, test_report,

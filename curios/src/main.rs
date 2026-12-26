@@ -31,7 +31,9 @@ use {
     curios_common::{Code, Kind, OsError, Report, Style, rewrite_whole},
     curios_document::write_documentation,
     curios_module::SYNTAX,
-    curios_native::{Bundle, Compiled, GuestMap, OsHost, Stop, module_exports, start_engine},
+    curios_native::{
+        Bundle, Compiled, GuestMap, OsHost, Stop, end_as_signalled, module_exports, start_engine,
+    },
     curios_package::{
         Delivering, Entry, Fetch, Pinning, Probe, Refused, Repoint, Target, curate, note_running,
         pin, scaffold,
@@ -1030,13 +1032,14 @@ fn dispatch() -> Result<(), Failure> {
     Ok(())
 }
 
-/// The one place the process exits: the report of a command that could not get to its end, every [`Failure`]'s code, and the transcript's end, whatever the command came to.
+/// The one place the process exits: the report of a command that could not get to its end, every [`Failure`]'s code, and the transcript's end, whatever the command came to. A command whose program a terminating signal asked to end ends by that signal in place of the code ([`end_as_signalled`]).
 fn main() -> ExitCode {
     // Before anything else: a server left open across a build of the compiler answers as the file it started from.
     note_running();
     report_faults();
     let code = exited(dispatch());
     finish();
+    end_as_signalled();
 
     code
 }

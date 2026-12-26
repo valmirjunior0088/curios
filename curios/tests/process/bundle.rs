@@ -11,7 +11,8 @@ use {
     },
     std::{
         fs,
-        io::Write,
+        io::{Read, Write},
+        os::unix,
         path::Path,
         process::{Command, Stdio},
     },
@@ -487,6 +488,65 @@ fn deaf_pipe() -> std::io::PipeWriter {
     let (reader, writer) = std::io::pipe().expect("open a pipe");
     drop(reader);
     writer
+}
+
+/// An executable asked to end by a terminating signal runs the releases of every scope still open and then ends by that signal, as `run` ends the program.
+#[test]
+fn a_terminating_signal_runs_an_executables_releases_and_then_ends_it() {
+    let root = Temporary::new("cli-bundle", "signalled");
+    let package = root.join("waiter");
+    let output = root.join("waiter.out");
+    fs::create_dir_all(&package).expect("create the temp package");
+    fs::write(
+        package.join("curios.toml"),
+        concat!(
+            "compiler = \"",
+            env!("CARGO_PKG_VERSION"),
+            "\"\nname = \"waiter\"\n"
+        ),
+    )
+    .expect("write the manifest");
+    fs::write(
+        package.join("exe.crs"),
+        r#"use /std/{Io, print}
+use /std/time/{Duration}
+let entry() -> Io({}) =>
+    Io/scope((s) =>
+        let () = Io/Scope/defer(s, (_) => print("released"))!;
+        let () = print("ready|")!;
+        Io/sleep(Duration/of_secs(60)));
+entry()
+"#,
+    )
+    .expect("write the temp source");
+    compile(&package, &output);
+
+    let mut run = Command::new(&output)
+        .stdout(Stdio::piped())
+        .spawn()
+        .expect("exec the bundle");
+    let mut stdout = run.stdout.take().expect("standard output is piped");
+    let mut ready = [0; 6];
+    stdout
+        .read_exact(&mut ready)
+        .expect("the program says it is ready");
+    let sent = Command::new("kill")
+        .args(["-TERM", &run.id().to_string()])
+        .status()
+        .expect("the signal is sent");
+    let mut after = String::new();
+    stdout
+        .read_to_string(&mut after)
+        .expect("the program writes to its end");
+    let status = run.wait().expect("the bundle ends");
+
+    assert!(sent.success(), "{sent:?}");
+    assert_eq!((&ready, after.as_str()), (b"ready|", "released"));
+    assert_eq!(
+        unix::process::ExitStatusExt::signal(&status),
+        Some(15),
+        "{status:?}"
+    );
 }
 
 /// A `print` whose reader has gone ends the program with 141, the status a shell reports for a process `SIGPIPE` ended, and says nothing.

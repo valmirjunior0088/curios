@@ -6,6 +6,7 @@ use {
     std::{
         fs,
         io::{BufRead, BufReader, Read, Write},
+        os::unix,
         path::Path,
         process::{Command, Stdio},
         sync::mpsc,
@@ -283,6 +284,187 @@ fn a_cut_write_to_standard_output_reaches_its_reader_at_the_programs_end() {
     assert_eq!(written.len(), 7 << 17, "{status:?}");
     assert!(written == b"abcdefg".repeat(1 << 17), "out of order");
     assert!(status.success(), "{status:?}");
+}
+
+/// `source` run by `command`, the compiler or what starts it, until it has written `ready` on standard output, sent `signals` in order, each once the program has written what stands beside it, and read to its end: the signal that ended the process, where one did, and what it wrote after `ready`.
+fn signalled(
+    command: &mut Command,
+    source: &str,
+    signals: &[(&str, &str)],
+) -> (Option<i32>, String) {
+    let mut child = command
+        .env_remove(CABINET)
+        .args(["run", "-"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .expect("the command starts");
+    child
+        .stdin
+        .take()
+        .expect("standard input is piped")
+        .write_all(source.as_bytes())
+        .expect("the command takes the program");
+    let mut stdout = child.stdout.take().expect("standard output is piped");
+    let mut written = Vec::new();
+    let mut chunk = [0; 256];
+    for (seen, signal) in signals {
+        while !written.ends_with(seen.as_bytes()) {
+            let read = stdout.read(&mut chunk).expect("the program writes");
+            assert!(read > 0, "ended before `{seen}`: {written:?}");
+            written.extend_from_slice(&chunk[..read]);
+        }
+        let sent = Command::new("kill")
+            .args([format!("-{signal}"), child.id().to_string()])
+            .status()
+            .expect("the signal is sent");
+        assert!(sent.success(), "{sent:?}");
+    }
+    stdout
+        .read_to_end(&mut written)
+        .expect("the program writes to its end");
+    let status = child.wait().expect("the command ends");
+
+    (
+        unix::process::ExitStatusExt::signal(&status),
+        String::from_utf8(written).expect("the program writes text"),
+    )
+}
+
+/// A program that waits a minute in a scope, and whose release writes, waits as many milliseconds as `HELD` is replaced by and writes again.
+const HELD: &str = r#"
+use /std/{Io, print}
+use /std/time/{Duration}
+let release() -> Io({}) =>
+    Io/bind(print("releasing|"), (_) => Io/bind(Io/sleep(Duration/of_millis(HELD)), (_) => print("released|")));
+let entry() -> Io({}) =>
+    let () = Io/scope((s) =>
+        let () = Io/Scope/defer(s, (_) => release())!;
+        let () = print("ready|")!;
+        Io/sleep(Duration/of_secs(60)))!;
+    print("after|");
+entry()
+"#;
+
+/// The compiler, to run a program with.
+fn curios() -> Command {
+    Command::new(env!("CARGO_BIN_EXE_curios"))
+}
+
+// The first signal that asks a program to end is heard as an exit is: every scope still open is released, waits of its releases included, and the process then ends by that signal, so what started it sees what it saw before.
+#[test]
+fn a_signal_that_asks_a_program_to_end_runs_its_releases_first() {
+    for (signal, number) in [("INT", 2), ("TERM", 15)] {
+        assert_eq!(
+            signalled(
+                &mut curios(),
+                &HELD.replace("HELD", "5"),
+                &[("ready|", signal)]
+            ),
+            (Some(number), "ready|releasing|released|".to_string()),
+            "{signal}"
+        );
+    }
+}
+
+/// A program that does what `BEFORE` is replaced by and then computes for some seconds without waiting, each computation told as it ends: `scoped` runs a body in a scope whose release writes.
+const COMPUTING: &str = r#"
+use /std/{Io, Nat, print}
+use /std/time/{Duration}
+let count(n: Nat, sum: Nat) -> Nat => match n | 0 => sum | k + 1 => count(k, (sum * 7 + k) % 1000003) end;
+let computed(n: Nat) -> Io({}) =>
+    match count(n, 1) < 1000003 | true => print("computed|") | false => print("past|") end;
+let scoped(body: Io({})) -> Io({}) =>
+    Io/scope((s) =>
+        let () = Io/Scope/defer(s, (_) => print("released|"))!;
+        body);
+let entry() -> Io({}) =>
+    let () = BEFORE!;
+    computed(4000000000);
+entry()
+"#;
+
+// A signal waits for a program only where it has something to release: one that computes ends by the first signal, as any process does, where it opened no scope, where its scope has ended before the signal comes, and, where the scope ends after it with no wait between, as its release has run.
+#[test]
+fn a_signal_ends_a_program_that_computes_with_nothing_to_release() {
+    for (before, written) in [
+        (r#"print("ready|")"#, "ready|"),
+        (
+            r#"Io/bind(scoped(Io/pure(())), (_) => print("ready|"))"#,
+            "released|ready|",
+        ),
+        (
+            r#"scoped(Io/bind(print("ready|"), (_) => computed(200000000)))"#,
+            "ready|computed|released|",
+        ),
+    ] {
+        assert_eq!(
+            signalled(
+                &mut curios(),
+                &COMPUTING.replace("BEFORE", before),
+                &[("ready|", "TERM")]
+            ),
+            (Some(15), written.to_string()),
+            "{before}"
+        );
+    }
+}
+
+// One that has something to release and computes is waited for: it goes on to its next wait, where it is released, unless a second signal ends it first.
+#[test]
+fn a_signal_waits_for_a_program_that_computes_with_something_to_release() {
+    let source = COMPUTING.replace(
+        "BEFORE",
+        r#"scoped(Io/bind(print("ready|"), (_) => Io/bind(computed(200000000), (_) => Io/sleep(Duration/of_secs(60)))))"#,
+    );
+
+    assert_eq!(
+        signalled(&mut curios(), &source, &[("ready|", "TERM")]),
+        (Some(15), "ready|computed|released|".to_string())
+    );
+    assert_eq!(
+        signalled(
+            &mut curios(),
+            &source.replace("200000000", "4000000000"),
+            &[("ready|", "TERM"), ("", "TERM")]
+        ),
+        (Some(15), "ready|".to_string())
+    );
+}
+
+// A terminal's closing is no request to end: a program started ignoring it, as `nohup` starts one, goes on until it is asked, and one started without ends at once, no release run.
+#[test]
+fn a_program_that_ignores_its_terminals_closing_goes_on() {
+    let source = HELD.replace("HELD", "5");
+    let mut ignoring = Command::new("sh");
+    ignoring.args([
+        "-c",
+        r#"trap '' HUP; exec "$0" "$@""#,
+        env!("CARGO_BIN_EXE_curios"),
+    ]);
+
+    assert_eq!(
+        signalled(&mut ignoring, &source, &[("ready|", "HUP"), ("", "TERM")]),
+        (Some(15), "ready|releasing|released|".to_string())
+    );
+    assert_eq!(
+        signalled(&mut curios(), &source, &[("ready|", "HUP")]),
+        (Some(1), "ready|".to_string())
+    );
+}
+
+// The second ends it at once, whichever it is, as a release that never ends needs.
+#[test]
+fn a_second_terminating_signal_ends_the_program_at_once() {
+    assert_eq!(
+        signalled(
+            &mut curios(),
+            &HELD.replace("HELD", "60000"),
+            &[("ready|", "INT"), ("releasing|", "TERM")]
+        ),
+        (Some(15), "ready|releasing|".to_string())
+    );
 }
 
 /// The code `source` ends with, and what it says on standard error after "cut", where the reader of its standard output goes once its last write was cut.

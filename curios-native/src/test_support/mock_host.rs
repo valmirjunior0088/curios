@@ -6,7 +6,7 @@ use {
     curios_abi::{
         Answer, ChildExit, ChildHandles, ClockReading, ClosedCode, CommandLine, ErrnoCodes,
         ExitAsked, Failure, FileKind, FileStat, Handle, HostOps, Later, Mode, Refusal, SerialFlow,
-        SerialOp, SerialParity, Settled, StdioMode, TtySize,
+        SerialOp, SerialParity, Settled, StdioMode, TtySize, Waited,
     },
     std::{
         collections::{BTreeSet, HashMap, VecDeque},
@@ -756,6 +756,8 @@ pub struct MockHost {
     env: HashMap<Vec<u8>, Vec<u8>>,
     /// Every switch of a terminal, in order: `true` where `tty_take` took one and `false` where it was given back. Shared with [`MockIo::raw_modes`], so a test can see that a scope took the terminal and gave it back.
     raw_modes: Arc<Mutex<Vec<bool>>>,
+    /// Everything the program's scopes told of their releases, in order: `true` where one has its first pending and `false` where its last has run. Shared with [`MockIo::releases_pending`].
+    releases_pending: Arc<Mutex<Vec<bool>>>,
     /// Every terminal taken and not yet given back, by its handle, with the leave bytes a give writes to it.
     taken: Mutex<Vec<(Handle, Vec<u8>)>>,
     /// Terminal sizes served in order, repeating the last; an empty script answers `ENOTTY` as a host with no terminal does.
@@ -778,6 +780,8 @@ pub struct MockHost {
     serial_drains: Arc<Mutex<Vec<Vec<u8>>>>,
     /// How often a reply filed for later has woken, which a wait on one sleeps until it changes.
     wakes: Arc<Wakes>,
+    /// How many waits are still to come before one is ended by the run's being asked to end, with the code it is asked to end with, or none where nothing asks.
+    asked: Mutex<Option<(u64, u8)>>,
 }
 
 /// How long a wait on replies to come, and on nothing else, sleeps for one to wake before it refuses the run: a reply the script gives wakes at once, so only one a real future gives — blocking work run elsewhere — is slept for at all.
@@ -1285,7 +1289,20 @@ impl HostOps for MockHost {
             .collect()
     }
 
-    fn wait(&self, on: Vec<Handle>) -> Result<(), Refusal> {
+    fn wait(&self, on: Vec<Handle>) -> Result<Waited, Refusal> {
+        {
+            let mut asked = self.asked.lock().expect(UNPOISONED);
+            match *asked {
+                Some((0, code)) => {
+                    *asked = None;
+
+                    return Ok(Waited::Ending(code));
+                }
+                Some((waits, code)) => *asked = Some((waits - 1, code)),
+                None => {}
+            }
+        }
+
         let now = *self.clock.lock().expect(UNPOISONED);
         self.input_pauses.lock().expect(UNPOISONED).end(now);
 
@@ -1293,7 +1310,7 @@ impl HostOps for MockHost {
             let seen = *self.wakes.count.lock().expect(UNPOISONED);
 
             if on.iter().any(|handle| self.ready(handle)) {
-                return Ok(());
+                return Ok(Waited::Ready);
             }
 
             // The wait sleeps until the soonest deadline it holds out for, and every deadline at or before it is due.
@@ -1312,7 +1329,7 @@ impl HostOps for MockHost {
                 let mut clock = self.clock.lock().expect(UNPOISONED);
                 *clock = (*clock).max(at);
 
-                return Ok(());
+                return Ok(Waited::Ready);
             }
 
             // A native wait on watches alone sleeps until one is ready, and nothing moves a script but the program: one that readies none would be waited on without end, so the run is refused saying so. A reply to come is the one thing that moves elsewhere, so a wait that holds out for one sleeps until one wakes.
@@ -1533,6 +1550,13 @@ impl HostOps for MockHost {
             .unwrap_or((0, 0));
 
         reading(nanoseconds(scripted)).ok_or_else(|| past_the_wire("the wall clock"))
+    }
+
+    fn releases_pending(&self, pending: bool) {
+        self.releases_pending
+            .lock()
+            .expect(UNPOISONED)
+            .push(pending);
     }
 
     fn clock_deadline(&self, secs: i64, nanos: u64) -> Handle {
@@ -1895,6 +1919,7 @@ pub struct MockIo {
     captures: Arc<Mutex<Vec<Vec<u8>>>>,
     socket_events: Arc<Mutex<Vec<SocketEvent>>>,
     raw_modes: Arc<Mutex<Vec<bool>>>,
+    releases_pending: Arc<Mutex<Vec<bool>>>,
     kills: Arc<Mutex<Vec<Vec<u8>>>>,
     serial_opens: Arc<Mutex<Vec<SerialOpen>>>,
     serial_controls: Arc<Mutex<Vec<(u64, bool)>>>,
@@ -1946,6 +1971,11 @@ impl MockIo {
         self.raw_modes.lock().expect(UNPOISONED).clone()
     }
 
+    /// Everything the guest's scopes told of their releases, in order: `true` where one has its first pending, `false` where its last has run.
+    pub fn releases_pending(&self) -> Vec<bool> {
+        self.releases_pending.lock().expect(UNPOISONED).clone()
+    }
+
     /// The program names of the children the guest killed, in order.
     pub fn kills(&self) -> Vec<Vec<u8>> {
         self.kills.lock().expect(UNPOISONED).clone()
@@ -1990,6 +2020,7 @@ pub struct MockHostBuilder {
     connect_pending: bool,
     pending_flushes: u64,
     pending_finishes: u64,
+    asked: Option<(u64, u8)>,
     clock_wall_seq: VecDeque<(i64, u64)>,
     clock_mono_seq: VecDeque<(i64, u64)>,
     args: Option<Vec<Vec<u8>>>,
@@ -2300,6 +2331,13 @@ impl MockHostBuilder {
         self
     }
 
+    /// Have the run asked to end from outside the program, with `code`, at the wait it makes after `waits` others, as the native host asks it where a terminating signal arrives.
+    pub fn asked_to_end(mut self, waits: u64, code: u8) -> Self {
+        self.asked = Some((waits, code));
+
+        self
+    }
+
     /// Script the wall-clock readings served by `clock_wall`, in order, each `(secs, nanos)`. When the script is exhausted `clock_wall` falls back to `(0, 0)`.
     pub fn wall<I: IntoIterator<Item = (i64, u64)>>(mut self, readings: I) -> Self {
         self.clock_wall_seq.extend(readings);
@@ -2344,6 +2382,7 @@ impl MockHostBuilder {
         let captures = Arc::new(Mutex::new(Vec::new()));
         let socket_events = Arc::new(Mutex::new(Vec::new()));
         let raw_modes = Arc::new(Mutex::new(Vec::new()));
+        let releases_pending = Arc::new(Mutex::new(Vec::new()));
         let kills = Arc::new(Mutex::new(Vec::new()));
         let serial_opens = Arc::new(Mutex::new(Vec::new()));
         let serial_controls = Arc::new(Mutex::new(Vec::new()));
@@ -2358,6 +2397,7 @@ impl MockHostBuilder {
             captures: captures.clone(),
             socket_events: socket_events.clone(),
             raw_modes: raw_modes.clone(),
+            releases_pending: releases_pending.clone(),
             kills: kills.clone(),
             serial_opens: serial_opens.clone(),
             serial_controls: serial_controls.clone(),
@@ -2386,6 +2426,7 @@ impl MockHostBuilder {
             connect_pending: self.connect_pending,
             pending_flushes: Mutex::new(self.pending_flushes),
             pending_finishes: Mutex::new(self.pending_finishes),
+            asked: Mutex::new(self.asked),
             socket_events,
             captures,
             clock_wall_seq: Mutex::new(self.clock_wall_seq),
@@ -2397,6 +2438,7 @@ impl MockHostBuilder {
             args: self.args.unwrap_or_else(|| vec![PROGRAM.to_vec()]),
             env: self.env,
             raw_modes,
+            releases_pending,
             taken: Mutex::new(Vec::new()),
             tty_sizes: Mutex::new(self.tty_sizes),
             cwd: self.cwd.unwrap_or_else(|| b"/".to_vec()),

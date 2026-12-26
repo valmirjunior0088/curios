@@ -7,7 +7,7 @@ use {
     curios_abi::{
         Answer, ChildExit, ChildHandles, ClockReading, CommandLine, ExitAsked, Failure, FileKind,
         FileStat, Handle, HostOps, Later, Mode, Refusal, SerialFlow, SerialOp, SerialParity,
-        Settled, StdioMode, TtySize,
+        Settled, StdioMode, TtySize, Waited,
     },
     dns_lookup::{AddrInfoHints, LookupErrorKind, SockType, getaddrinfo},
     rustix::{
@@ -45,7 +45,7 @@ use {
         slice, str,
         sync::{
             Arc, LazyLock, Mutex, MutexGuard, OnceLock, PoisonError, Weak,
-            atomic::{AtomicBool, Ordering},
+            atomic::{AtomicBool, AtomicUsize, Ordering},
         },
         task::{Context, Poll, Wake, Waker},
     },
@@ -689,7 +689,7 @@ impl Waits {
     }
 }
 
-/// The native-OS `Host`: the standard streams pass straight through, the process's own unless its caller hands it others, and every other handle — files, plain and TLS sockets, listeners, replies to come, TLS configs — is a reference to what it names (`Held`), so the BSD-style lifecycle transitions a handle in place and the host keeps no list of what is open. This is the host the CLI's `run` and a bundled executable execute under; tests reach for `MockHost` instead. Each instance is self-contained: its own monotonic clock origin, `args`, and lazily-opened wake pipe.
+/// The native-OS `Host`: the standard streams pass straight through, the process's own unless its caller hands it others, and every other handle — files, plain and TLS sockets, listeners, replies to come, TLS configs — is a reference to what it names (`Held`), so the BSD-style lifecycle transitions a handle in place and the host keeps no list of what is open. This is the host the CLI's `run` and a bundled executable execute under; tests reach for `MockHost` instead. Each instance is self-contained: its own monotonic clock origin, `args`, and lazily-opened wake pipe. The signals are the process's: one that runs programs through a host has `SIGINT` and `SIGTERM` caught from the first release a run leaves pending, and calls [`end_as_signalled`] after each run, since a run that follows a signal nobody answered ends at its first wait.
 pub struct OsHost {
     /// Monotonic origin: `clock_mono` reports elapsed time since this.
     start: std::time::Instant,
@@ -701,8 +701,10 @@ pub struct OsHost {
     wake: OnceLock<Result<WakePipe, rustix::io::Errno>>,
     /// Every terminal `tty_take` took and nothing has given back, so `tty_give` and [`Drop`] undo exactly what the program set and restore what it found. Host state with an exit obligation: a terminal left raw, or on the alternate screen, outlives the process that switched it.
     taken: Arc<Mutex<Vec<Taken>>>,
-    /// Whether the thread that gives every terminal back at a terminating signal is running, started by the first take.
+    /// Whether the thread that gives every terminal back at a terminating signal has been handed the terminals this host takes, at the first take.
     signals: OnceLock<()>,
+    /// What the run over this host has to release, while which a terminating signal asks it to end.
+    releases: Releases,
     /// Whether standard output and standard error are a pipe or a socket, read on the first write to each: a gated write to one is bounded by what it takes without blocking. See [`OsHost::hand_on_standard`].
     bounded: [OnceLock<bool>; 2],
     /// Whether each standard stream is a FIFO, by its place among input, output and error, read the first time one is waited on. See [`OsHost::standard_fifo`].
@@ -739,6 +741,7 @@ impl OsHost {
             wake: OnceLock::new(),
             taken: Arc::new(Mutex::new(Vec::new())),
             signals: OnceLock::new(),
+            releases: Releases::default(),
             bounded: [OnceLock::new(), OnceLock::new()],
             fifos: [OnceLock::new(), OnceLock::new(), OnceLock::new()],
             closed: [
@@ -1039,9 +1042,10 @@ pub fn standard_error_size() -> Option<(u16, u16)> {
         .map(|size| (size.ws_col, size.ws_row))
 }
 
-/// Hand on what the host still holds of the standard streams' writes, then give back every terminal still taken. A run drops the host after a trap is classified and before the process exits, so a program's end, by its answer, a trap or an `exit`, leaves no message it wrote to standard output or standard error unwritten that its reader would still take, and each terminal as the program found it, whether or not the program's own scope ran.
+/// Hand on what the host still holds of the standard streams' writes, then give back every terminal still taken. A run drops the host after a trap is classified and before the process exits, so a program's end, by its answer, a trap or an `exit`, leaves no message it wrote to standard output or standard error unwritten that its reader would still take, and each terminal as the program found it, whether or not the program's own scope ran. What the run left unreleased is let go of first, since handing on may wait for a reader, and nothing is left to hear a signal that comes meanwhile.
 impl Drop for OsHost {
     fn drop(&mut self) {
+        self.releases.abandoned();
         self.hand_on_standard_at_end();
         give_back_all(&self.taken);
     }
@@ -1058,22 +1062,125 @@ struct Taken {
 /// The signals whose default action ends the process, and which a terminal it took would outlive as the program left it.
 const ENDING: [i32; 4] = [SIGTERM, SIGHUP, SIGQUIT, SIGINT];
 
-/// What a terminating signal is met with before it ends the process: the terminals every host still holds, then what the last write through [`standard_error_leaving`] left for standard error.
+/// The signals that ask a program to end, which a run with a release pending hears: Ctrl-C's, and what `kill`, a service manager and a system going down send.
+const REQUESTS: [i32; 2] = [SIGINT, SIGTERM];
+
+/// What a terminating signal is met with: how many runs have a release pending, which the first asks to end, and what one that ends the process does before it, the terminals every host still holds given back, then what the last write through [`standard_error_leaving`] left written on standard error.
 ///
-/// Its lock is taken past a poison: the thread that meets a signal reads it however the program ended, and each field is pushed to or replaced in one step, so it is whole wherever a panic strikes.
+/// Its lock is taken past a poison: the thread that meets a signal reads it however the program ended, and each field is pushed to, counted or replaced in one step, so it is whole wherever a panic strikes.
 struct Endings {
+    pending: usize,
     taken: Vec<Weak<Mutex<Vec<Taken>>>>,
     farewell: Vec<u8>,
 }
 
 static ENDINGS: Mutex<Endings> = Mutex::new(Endings {
+    pending: 0,
     taken: Vec::new(),
     farewell: Vec::new(),
 });
 
+/// The terminating signal the runs with a release pending were asked to end by: the process's first that found one, set once.
+static ASKED: OnceLock<i32> = OnceLock::new();
+
+/// What a run has to release, as its scopes tell it ([`HostOps::releases_pending`]): while it has anything, a terminating signal asks it to end, once, where one that finds no run with anything ends the process.
+#[derive(Default)]
+struct Releases {
+    /// How many of its scopes have a release pending.
+    scopes: AtomicUsize,
+    /// Whether this run has been told of the signal.
+    told: AtomicBool,
+}
+
+impl Releases {
+    /// One more scope has a release pending. The run's first has the signals that ask a program to end met by the thread, and where the system refuses the thread each keeps its default action.
+    fn filed(&self) {
+        if self.scopes.fetch_add(1, Ordering::SeqCst) == 0 {
+            if let Some(watching) = watching() {
+                watching.catch(&REQUESTS);
+            }
+            ENDINGS
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .pending += 1;
+        }
+    }
+
+    /// One scope fewer has one. Where that leaves no run with any, a signal this one was asked to end by and has not been told of, since it has not waited since, has nothing left to wait for, and ends the process.
+    fn emptied(&self) {
+        let before = self.scopes.fetch_sub(1, Ordering::SeqCst);
+        assert_ne!(
+            before, 0,
+            "a scope tells that its releases have run after it told that one was pending"
+        );
+
+        if before == 1 {
+            let mut endings = ENDINGS.lock().unwrap_or_else(PoisonError::into_inner);
+            endings.pending -= 1;
+            if endings.pending == 0
+                && !self.told.load(Ordering::SeqCst)
+                && let Some(signal) = ASKED.get()
+            {
+                end_by(&endings, *signal);
+            }
+        }
+    }
+
+    /// The run is over: what a trap left unreleased, or an embedder's row that ended the run where it was called, is pending no longer.
+    fn abandoned(&self) {
+        if self.scopes.swap(0, Ordering::SeqCst) > 0 {
+            ENDINGS
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .pending -= 1;
+        }
+    }
+
+    /// The signal this run is asked to end by, said once.
+    fn asked(&self) -> Option<i32> {
+        ASKED
+            .get()
+            .copied()
+            .filter(|_| !self.told.swap(true, Ordering::SeqCst))
+    }
+
+    /// What a wait polls beside its handles while the run has something to release and has not been told. The pipe is written and never read, so it stays readable, and never closed, [`Asking`] holding both its ends, where a writer's closing is the one thing a poll of a pipe leaves out on macOS: a wait that watches it needs no `select(2)`.
+    fn watched(&self) -> Option<Polled> {
+        if self.scopes.load(Ordering::SeqCst) == 0 || self.told.load(Ordering::SeqCst) {
+            return None;
+        }
+
+        Some(Polled {
+            owner: Owner::Shared(Arc::clone(&watching()?.asking) as _),
+            asked: PollFlags::IN,
+            fifo: false,
+        })
+    }
+}
+
+/// The pipe a run hears a signal by, both its ends open for as long as the process runs.
+struct Asking {
+    read: std::io::PipeReader,
+    write: std::io::PipeWriter,
+}
+
+impl AsFd for Asking {
+    fn as_fd(&self) -> BorrowedFd<'_> {
+        self.read.as_fd()
+    }
+}
+
+/// The code a run a signal asked to end ends with, unless the program asked one first: what a shell reports for a process the signal ended.
+fn signalled(signal: i32) -> u8 {
+    u8::try_from(128 + signal).expect("a terminating signal's number is below 128")
+}
+
 /// Write `shown` on standard error and leave `farewell` as what a terminating signal arriving after it writes there, under the lock that signal's thread takes, so its bytes never land inside a write.
 pub fn standard_error_leaving(shown: &[u8], farewell: Vec<u8>) {
-    watch_endings();
+    // A write that leaves nothing needs no signal met, and a process started ignoring its terminal's closing goes on ignoring it.
+    if !farewell.is_empty() {
+        watch_endings();
+    }
     let mut endings = ENDINGS.lock().unwrap_or_else(PoisonError::into_inner);
     let _ = std::io::stderr().write_all(shown);
     endings.farewell = farewell;
@@ -1094,59 +1201,128 @@ impl Drop for Watch {
     }
 }
 
-/// Start, once in the process, the thread that meets a terminating signal: it gives back every terminal a host still holds, writes the farewell, and lets the signal end the process, so its parent sees it end by that signal.
-///
-/// Each signal wakes the thread through a pipe of its own, which its handler writes with `write(2)`. A socket pair would be woken with `send(2)`, which a sandbox that forbids sending on sockets refuses, and the signal would be caught and never acted on. The thread is started before any handler is registered, a signal whose registration fails keeps its default action, and once the thread has ended and the process has not, as where the system refuses its wait, each handler takes that action itself ([`Watch`]), giving back no terminal and writing no farewell, so no signal is caught that nothing acts on, but one that arrives between the end of the wait and the handlers' being told.
-fn watch_endings() {
-    static WATCHING: OnceLock<()> = OnceLock::new();
-    WATCHING.get_or_init(|| {
-        let Ok(pipes) = ENDING
-            .iter()
-            .map(|_| std::io::pipe())
-            .collect::<Result<Vec<_>, _>>()
-        else {
-            return;
-        };
-        let (reads, writes): (Vec<_>, Vec<_>) = pipes.into_iter().unzip();
-        let unwatched = Arc::new(AtomicBool::new(false));
-        let watch = Watch(Arc::clone(&unwatched));
-
-        let waiting = std::thread::Builder::new().spawn(move || {
-            let _watch = watch;
-            let watched = reads
-                .iter()
-                .map(|read| Watched {
-                    fd: read.as_fd(),
-                    asked: PollFlags::IN,
-                    fifo: true,
-                })
-                .collect::<Vec<_>>();
-
-            let Ok(arrived) = ready(&watched, None) else {
-                return;
-            };
-            let place = *arrived
-                .first()
-                .expect("a wait with no deadline ends where a descriptor is ready");
-
-            let endings = ENDINGS.lock().unwrap_or_else(PoisonError::into_inner);
-            for taken in endings.taken.iter().filter_map(Weak::upgrade) {
-                give_back_all(&taken);
-            }
-            let _ = std::io::stderr().write_all(&endings.farewell);
-            // A signal whose default action ends the process ends it here, or aborts it.
-            let _ = emulate_default_handler(ENDING[place]);
-        });
-
-        if waiting.is_ok() {
-            for (signal, write) in ENDING.into_iter().zip(writes) {
-                handle(signal, write, &unwatched);
-            }
-        }
-    });
+/// End the process by the terminating signal its runs were asked to end by, where one came while a run had a release pending: what whoever ran a program calls once it has said how the run ended, so its parent sees the process end by that signal, and nothing the run had to say is lost. Without one it does nothing.
+pub fn end_as_signalled() {
+    let endings = ENDINGS.lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some(signal) = ASKED.get() {
+        end_by(&endings, *signal);
+    }
 }
 
-/// Have `signal` write to `write`, and take its default action itself wherever `unwatched` holds. The write is registered first: where that fails nothing else is, so the signal keeps its default action.
+/// Give back every terminal a host still holds, write the farewell, and let `signal` end the process, so its parent sees it end by that signal. The first process of a container has no default action to die by, so it exits with the code a shell reports for one the signal ended.
+fn end_by(endings: &Endings, signal: i32) {
+    for taken in endings.taken.iter().filter_map(Weak::upgrade) {
+        give_back_all(&taken);
+    }
+    let _ = std::io::stderr().write_all(&endings.farewell);
+    if rustix::process::getpid().is_init() {
+        std::process::exit(i32::from(signalled(signal)));
+    }
+    // A signal whose default action ends the process ends it here, or aborts it.
+    let _ = emulate_default_handler(signal);
+}
+
+/// The thread that meets a terminating signal, as whoever has a signal caught reaches it.
+struct Watching {
+    /// The pipe the runs hear by that they are asked to end.
+    asking: Arc<Asking>,
+    /// Whether the thread has ended, and each handler takes its signal's default action itself.
+    unwatched: Arc<AtomicBool>,
+    /// The writing end of each signal's pipe, by the signal's place in [`ENDING`], until its handler is registered and takes it: held, since a pipe with no writer reads as one written.
+    writes: Mutex<Vec<Option<std::io::PipeWriter>>>,
+}
+
+impl Watching {
+    /// Have each of `signals` met by the thread from here on, where it is not already.
+    fn catch(&self, signals: &[i32]) {
+        let mut writes = self.writes.lock().unwrap_or_else(PoisonError::into_inner);
+
+        for (signal, write) in ENDING.into_iter().zip(writes.iter_mut()) {
+            if signals.contains(&signal)
+                && let Some(write) = write.take()
+            {
+                handle(signal, write, &self.unwatched);
+            }
+        }
+    }
+}
+
+/// Start, once in the process, the thread that meets a terminating signal, or answer none where the system refuses the thread or a pipe. The first `SIGINT` or `SIGTERM` that finds a run with a release pending asks it to end, as an exit does ([`HostOps::wait`]), and whoever ran it ends the process by that signal once it has ([`end_as_signalled`]). Any other the thread meets, the second among them, ends the process at once ([`end_by`]): one that comes while no run has any, or while the run asked to end computes without waiting or waits in a release. A run asked to end whose last release runs before it has waited is ended there ([`Releases::emptied`]).
+///
+/// **A signal is caught only by who needs it met** ([`Watching::catch`]). The system keeps one action a signal, and a handler replaces the one the process was started with, an ignored signal's among them. So a run has the two that ask a program to end caught from its first release on, [`REQUESTS`], and leaves `SIGHUP`, which `nohup` has a program ignore, and `SIGQUIT` as they stand; who takes a terminal, or draws a status on one, has them all caught, since it must be given back.
+///
+/// Each signal wakes the thread through a pipe of its own, which its handler writes with `write(2)`. A socket pair would be woken with `send(2)`, which a sandbox that forbids sending on sockets refuses, and the signal would be caught and never acted on. The thread is started before any handler is registered, a signal whose registration the system refuses, as none is known to refuse one of these, ends the process, its pipe left with no writer reading as written, and once the thread has ended and the process has not, as where the system refuses its wait, each handler takes that action itself ([`Watch`]), giving back no terminal and writing no farewell, so no signal is caught that nothing acts on, but one that arrives between the end of the wait and the handlers' being told.
+fn watching() -> Option<&'static Watching> {
+    static WATCHING: OnceLock<Option<Watching>> = OnceLock::new();
+    WATCHING
+        .get_or_init(|| {
+            let pipes = ENDING
+                .iter()
+                .map(|_| std::io::pipe())
+                .collect::<Result<Vec<_>, _>>()
+                .ok()?;
+            let (mut reads, writes): (Vec<_>, Vec<_>) = pipes.into_iter().unzip();
+            let (read, write) = std::io::pipe().ok()?;
+            let asking = Arc::new(Asking { read, write });
+            let ask = Arc::clone(&asking);
+            let unwatched = Arc::new(AtomicBool::new(false));
+            let watch = Watch(Arc::clone(&unwatched));
+
+            std::thread::Builder::new()
+                .spawn(move || {
+                    let _watch = watch;
+
+                    loop {
+                        let watched = reads
+                            .iter()
+                            .map(|read| Watched {
+                                fd: read.as_fd(),
+                                asked: PollFlags::IN,
+                                fifo: true,
+                            })
+                            .collect::<Vec<_>>();
+                        let Ok(arrived) = ready(&watched, None) else {
+                            return;
+                        };
+                        let place = *arrived
+                            .first()
+                            .expect("a wait with no deadline ends where a descriptor is ready");
+                        let signal = ENDING[place];
+
+                        let endings = ENDINGS.lock().unwrap_or_else(PoisonError::into_inner);
+                        // The byte this signal's handler wrote is taken, so the next wait ends at the next signal, and handed to the runs with a release pending.
+                        let mut byte = [0];
+                        let asked = REQUESTS.contains(&signal)
+                            && endings.pending > 0
+                            && ASKED.set(signal).is_ok()
+                            && reads[place]
+                                .read_exact(&mut byte)
+                                .and_then(|()| (&ask.write).write_all(&byte))
+                                .is_ok();
+                        if !asked {
+                            return end_by(&endings, signal);
+                        }
+                    }
+                })
+                .ok()?;
+
+            Some(Watching {
+                asking,
+                unwatched,
+                writes: Mutex::new(writes.into_iter().map(Some).collect()),
+            })
+        })
+        .as_ref()
+}
+
+/// Have every terminating signal met ([`watching`]), for who leaves a terminal in a state it must be given back from.
+fn watch_endings() {
+    if let Some(watching) = watching() {
+        watching.catch(&ENDING);
+    }
+}
+
+/// Have `signal` write to `write`, and take its default action itself wherever `unwatched` holds. The write is registered first, so a signal the thread is not woken by is given no other action.
 fn handle(signal: i32, write: std::io::PipeWriter, unwatched: &Arc<AtomicBool>) {
     if pipe::register(signal, write).is_ok() {
         flag::register_conditional_default(signal, Arc::clone(unwatched))
@@ -1485,14 +1661,17 @@ impl HostOps for OsHost {
             .collect()
     }
 
-    fn wait(&self, on: Vec<Handle>) -> Result<(), Refusal> {
-        // A poll ends at a watch's event, at the soonest deadline or where a reply to come wakes; one that ends with nothing of `on` ready looks again.
+    fn wait(&self, on: Vec<Handle>) -> Result<Waited, Refusal> {
+        // A poll ends at a watch's event, at the soonest deadline, where a reply to come wakes or where a signal asks the run to end; one that ends with nothing of `on` ready looks again.
         loop {
+            if let Some(signal) = self.releases.asked() {
+                return Ok(Waited::Ending(signalled(signal)));
+            }
             let wake = self.looked();
             settle_woken(&on);
-            let (waits, ready) = self.waits(&on, std::time::Instant::now(), wake);
+            let (mut waits, ready) = self.waits(&on, std::time::Instant::now(), wake);
             if ready.contains(&true) {
-                return Ok(());
+                return Ok(Waited::Ready);
             }
             if waits.stranded {
                 let why = match self.wake.get() {
@@ -1505,6 +1684,7 @@ impl HostOps for OsHost {
                 )));
             }
 
+            waits.polled.extend(self.releases.watched());
             let deadline = waits.deadline;
             let fired = waits.poll(deadline).map_err(|errno| {
                 Refusal(format!(
@@ -1513,7 +1693,7 @@ impl HostOps for OsHost {
                 ))
             })?;
             if !fired.is_empty() {
-                return Ok(());
+                return Ok(Waited::Ready);
             }
         }
     }
@@ -1735,6 +1915,13 @@ impl HostOps for OsHost {
 
     fn clock_mono(&self) -> Result<ClockReading, Refusal> {
         reading_after(self.start.elapsed()).ok_or_else(|| past_the_wire("the monotonic clock"))
+    }
+
+    fn releases_pending(&self, pending: bool) {
+        match pending {
+            true => self.releases.filed(),
+            false => self.releases.emptied(),
+        }
     }
 
     fn clock_deadline(&self, secs: i64, nanos: u64) -> Handle {

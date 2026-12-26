@@ -5,7 +5,7 @@
 use {
     super::{ExitTrap, Guest},
     crate::{handle_of, raised, raised_defect},
-    curios_abi::{ADVANCE, DEADLOCK, Handle, HostOps},
+    curios_abi::{ADVANCE, DEADLOCK, Handle, HostOps, Waited},
     wasmtime::{
         AnyRef, AsContextMut, Func, Instance, OwnedRooted, RootScope, Rooted, Store, TypedFunc,
     },
@@ -35,7 +35,7 @@ enum Turned {
 
 /// Run `entry` turn by turn under `host`, answering what the program yielded.
 ///
-/// Where the program suspends with an exit asked, that suspension's cancel is run to its end, which runs the releases of every scope still open, and the run ends with the code asked. A suspension on no handle can never be advanced, since no wait could end: it is a deadlock, which asks an exit with code `1` of its own and reports [`DEADLOCK`] on standard error once its cancel has run.
+/// Where the program suspends with an exit asked, that suspension's cancel is run to its end, which runs the releases of every scope still open, and the run ends with the code asked. An ending asked from outside the program, which `host` answers a wait with, is an exit asked at that suspension. A suspension on no handle can never be advanced, since no wait could end: it is a deadlock, which asks an exit with code `1` of its own and reports [`DEADLOCK`] on standard error once its cancel has run.
 pub fn run_turns(
     store: &mut Store<Guest>,
     instance: &Instance,
@@ -53,28 +53,34 @@ pub fn run_turns(
     };
 
     loop {
-        turned = match turned {
+        let (on, cancel, rest) = match turned {
             Turned::Yielded(value) => {
                 return Ok(value.map(|value| value.to_rooted(&mut *store)));
             }
-            Turned::Suspended { on, cancel, .. }
-                if on.is_empty() || store.data().exit_asked().is_some() =>
-            {
-                let deadlocked = store.data().exit_asked().is_none();
-                let code = store.data_mut().ask_exit(1);
-                finish(store, &advance, cancel, host)?;
-                if deadlocked {
-                    // The report is the host's last word on the run, and a stream that refuses it leaves nothing to say why.
-                    let _ = host.handle_write(Handle::Stderr, DEADLOCK.as_bytes().into());
-                }
-
-                return Err(wasmtime::Error::from(ExitTrap(code)));
-            }
-            Turned::Suspended { on, rest, .. } => {
-                waited(host, on)?;
-                step(store, &advance, rest)?
-            }
+            Turned::Suspended { on, cancel, rest } => (on, cancel, rest),
         };
+        let deadlocked = on.is_empty() && store.data().exit_asked().is_none();
+        let code = match store.data().exit_asked() {
+            Some(code) => code,
+            None if deadlocked => 1,
+            None => match waited(host, on)? {
+                Waited::Ready => {
+                    turned = step(store, &advance, rest)?;
+                    continue;
+                }
+                Waited::Ending(code) => code,
+            },
+        };
+
+        // Asked before the cancel runs, so an exit one of its releases asks changes nothing.
+        store.data_mut().ask_exit(code);
+        finish(store, &advance, cancel, host)?;
+        if deadlocked {
+            // The report is the host's last word on the run, and a stream that refuses it leaves nothing to say why.
+            let _ = host.handle_write(Handle::Stderr, DEADLOCK.as_bytes().into());
+        }
+
+        return Err(wasmtime::Error::from(ExitTrap(code)));
     }
 }
 
@@ -91,7 +97,7 @@ fn step(
     took(&mut scope, turn)
 }
 
-/// Run `cancel` to its end, waiting where it suspends. Where it suspends on no handle in turn — a release that exits, or waits on nothing — nothing could wake it, so it is dropped where it waits, as a driver drops a branch: its own cancel runs, and so do the releases deferred before it.
+/// Run `cancel` to its end, waiting where it suspends. Where it suspends on no handle in turn — a release that exits, or waits on nothing — nothing could wake it, so it is dropped where it waits, as a driver drops a branch: its own cancel runs, and so do the releases deferred before it. An ending asked while it runs asks for what is under way, so the wait it ended is made again.
 fn finish(
     store: &mut Store<Guest>,
     advance: &Advance,
@@ -102,9 +108,11 @@ fn finish(
 
     loop {
         turned = match turned {
-            Turned::Suspended { on, rest, .. } if !on.is_empty() => {
-                waited(host, on)?;
-                step(store, advance, rest)?
+            Turned::Suspended { on, cancel, rest } if !on.is_empty() => {
+                match waited(host, on.clone())? {
+                    Waited::Ready => step(store, advance, rest)?,
+                    Waited::Ending(_) => Turned::Suspended { on, cancel, rest },
+                }
             }
             Turned::Suspended { cancel, .. } => step(store, advance, cancel)?,
             Turned::Yielded(_) => return Ok(()),
@@ -112,8 +120,8 @@ fn finish(
     }
 }
 
-/// Wait on `on`; a system that refuses the wait refuses the run.
-fn waited(host: &(dyn HostOps + Send + Sync), on: Vec<Handle>) -> Result<(), wasmtime::Error> {
+/// Wait on `on`, and say what ended the wait; a system that refuses the wait refuses the run.
+fn waited(host: &(dyn HostOps + Send + Sync), on: Vec<Handle>) -> Result<Waited, wasmtime::Error> {
     host.wait(on)
         .map_err(|refusal| raised("host failure", refusal.0))
 }

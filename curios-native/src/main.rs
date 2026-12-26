@@ -4,8 +4,8 @@
 
 use {
     curios_native::{
-        Bundle, Compiled, DeclaredModule, GuestMap, MachineCode, OsHost, Stop, extract_bundle,
-        fault_line, plugin_bindings, shared_engine, start_engine,
+        Bundle, Compiled, DeclaredModule, GuestMap, MachineCode, OsHost, Stop, end_as_signalled,
+        extract_bundle, fault_line, plugin_bindings, shared_engine, start_engine,
     },
     std::{
         backtrace::{Backtrace, BacktraceStatus},
@@ -95,12 +95,15 @@ fn main() -> ExitCode {
         program.run(OsHost::with_args(args), bindings)
     };
 
-    match launch() {
+    let ended = match launch() {
         Ok(code) => ExitCode::from(code),
         Err(stop) => {
             eprintln!("{stop}");
 
             ExitCode::FAILURE
         }
-    }
+    };
+    end_as_signalled();
+
+    ended
 }

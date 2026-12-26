@@ -6,7 +6,7 @@ use {
     curios_abi::{
         Answer, ChildExit, ChildHandles, ClockReading, CommandLine, ExitAsked, Failure, FileStat,
         Handle, HostOp, HostOps, Later, Mode, Refusal, SerialFlow, SerialOp, SerialParity, Settled,
-        StdioMode, TtySize, for_each_host_op,
+        StdioMode, TtySize, Waited, for_each_host_op,
     },
     curios_common::Qualifier,
     curios_core::DEFAULT_BUDGET,
@@ -504,7 +504,7 @@ macro_rules! declare_lying_host {
             )*
 
             // No row answers these three, so there is nothing to lie about.
-            fn wait(&self, on: Vec<Handle>) -> Result<(), Refusal> {
+            fn wait(&self, on: Vec<Handle>) -> Result<Waited, Refusal> {
                 self.inner.wait(on)
             }
 

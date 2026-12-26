@@ -16,7 +16,7 @@ use {
     super::{
         ChildExit, ChildHandles, ClockReading, CommandLine, ExitAsked, Failure, FileStat, Handle,
         Later, Mode, Refusal, RowReply, SerialFlow, SerialOp, SerialParity, StdioMode, TtySize,
-        WireOperand, WireReply, WireSignature,
+        Waited, WireOperand, WireReply, WireSignature,
     },
     std::{any::Any, pin::Pin, sync::LazyLock},
 };
@@ -88,6 +88,9 @@ macro_rules! for_each_host_op {
 
             /// A handle that is ready once the monotonic clock `clock_mono` reads is at `secs` seconds and `nanos` nanoseconds or past them: what a description suspends on to wait until a deadline. Nanoseconds past a second carry into the seconds. A deadline already past is ready at once, and one past what the host's clock can hold is never ready.
             ClockDeadline: fn clock_deadline(secs: i64, nanos: u64) -> Handle { module: Io }
+
+            /// Tell the host whether a scope has a release pending: `true` as the first is deferred to it, and `false` once the last has run, or was dropped where it waited, each once a scope. A program is asked to end from outside, at its next [`HostOps::wait`], only while it has one pending; one that has none is ended as whatever runs the host ends a process.
+            ReleasesPending: fn releases_pending(pending: bool) -> () { module: Io }
 
             /// Sixty-four random bits, as the number they spell: a reply of one size, so no count is asked that a host could answer short of. A host that cannot find the entropy for them refuses the call, naming why.
             RandWord: fn rand_word() -> Result<u64, Refusal> { module: rand }
@@ -213,8 +216,8 @@ macro_rules! declare_host_rows {
         pub trait HostOps {
             $($(#[doc = $doc])* fn $name(&self, $($p: $t),*) -> $r;)*
 
-            /// Wait until a handle of `on` is ready, as `handle_ready` would report it — at once where one already is, and never before: a sleep the system ends early is slept again. No program calls it: a program suspends on `on`, and the host's loop waits here before advancing it, so the rest it advances finds what it waited for; once a program has returned, its run waits here for a standard stream to take what is still held of its writes. A system that refuses the wait refuses the run, naming why. `on` is never empty, which is a program waiting on nothing the host holds, and the loop's to report.
-            fn wait(&self, on: Vec<Handle>) -> Result<(), Refusal>;
+            /// Wait until a handle of `on` is ready, as `handle_ready` would report it, or the run is asked to end — at once where either already is, and never before: a sleep the system ends early is slept again. No program calls it: a program suspends on `on`, and the host's loop waits here before advancing it, so the rest it advances finds what it waited for; once a program has returned, its run waits here for a standard stream to take what is still held of its writes. A system that refuses the wait refuses the run, naming why. `on` is never empty, which is a program waiting on nothing the host holds, and the loop's to report.
+            fn wait(&self, on: Vec<Handle>) -> Result<Waited, Refusal>;
 
             /// File `answer`, a reply that comes later, polled once here: what it settled with where that is at once, or else the handle it is filed under, which is ready once it has settled. No program calls it, nor [`settled`](HostOps::settled): the run's adapter for a row files what the row's answerer hands it, the call suspends on the handle, and the call that asks again reads the reply back. `handle_close` drops a filed answer, and its future with it.
             fn later(&self, answer: Answer) -> Result<Settled, Handle>;
@@ -239,7 +242,7 @@ macro_rules! declare_host_rows {
             )*
 
             /// [`HostOps::wait`], as the host behind waits.
-            fn wait(&self, on: Vec<Handle>) -> Result<(), Refusal> {
+            fn wait(&self, on: Vec<Handle>) -> Result<Waited, Refusal> {
                 self.behind().wait(on)
             }
 
@@ -261,7 +264,7 @@ macro_rules! declare_host_rows {
                 }
             )*
 
-            fn wait(&self, on: Vec<Handle>) -> Result<(), Refusal> {
+            fn wait(&self, on: Vec<Handle>) -> Result<Waited, Refusal> {
                 HostFront::wait(self, on)
             }
 

@@ -19,7 +19,7 @@ use {
     curios::{BrowserModule, Cwasm, Outcome, TargetPayload, TestSubject, Tested, test_subjects},
     curios_browser::{Posted, Stream},
     curios_common::{Code, DEFECT_LINE, Qualifier, Report},
-    curios_native::{OsHost, Stop, TestEnd},
+    curios_native::{OsHost, Stop, TestEnd, end_as_signalled},
     curios_package::{Refused, Selection},
     curios_pipeline::{CompileError, Judging, ScheduledTest, TestModule},
     curios_verdict::Verdicts,
@@ -169,6 +169,8 @@ pub fn run_tests(
                 TestHost::new(OsHost::with_args(arguments), Arc::clone(&frame))
             });
             printer.ended(end.into(), frame.wrote(), began.elapsed());
+            // A signal that asked this test to end asked it of the command, whose other tests are not run.
+            end_as_signalled();
         }
     }
 

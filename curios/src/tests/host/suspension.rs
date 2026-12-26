@@ -1,4 +1,4 @@
-//! A program that suspends: the host's turn loop advancing it — through a timer, through a cell already filled, through the binds a suspension passes out of, through a cancel that suspends in turn, through a FIFO a branch waits on, through an embedder's row answered later — what it reports of one suspended on nothing it can wait for, and how it ends one that asked to exit.
+//! A program that suspends: the host's turn loop advancing it — through a timer, through a cell already filled, through the binds a suspension passes out of, through a cancel that suspends in turn, through a FIFO a branch waits on, through an embedder's row answered later — what it reports of one suspended on nothing it can wait for, and how it ends one that asked to exit, or that was asked to end from outside.
 
 use {
     crate::test_support::*,
@@ -262,6 +262,68 @@ fn an_exit_releases_the_scope_it_is_made_in_before_the_run_ends() {
 
     assert_eq!((code, output.as_slice()), (7, b"cancelled|".as_slice()));
     assert!(errors.is_empty(), "{}", String::from_utf8_lossy(&errors));
+}
+
+/// A program that waits in a scope whose release waits in turn, each step told on standard output.
+const WAITING: &str = r#"
+        use /std/{Io}
+        use /std/time/{Duration}
+        let release() -> Io({}) => Io/bind(/std/print("releasing|"), (_) => Io/bind(Io/sleep(Duration/of_millis(1)), (_) => /std/print("released|")));
+        let entry() -> /std/Io({}) =>
+            let () = Io/scope((s) => let () = Io/Scope/defer(s, (_) => release())!; Io/sleep(Duration/of_secs(1)))!;
+            /std/print("after|");
+        entry()
+        "#;
+
+// A run asked to end from outside ends where it waits, as an exit made there would end it: the scope's release runs to its end, waits of its own included, nothing after the scope runs, and the run ends with the code it was asked to end with. The control, asked nothing, goes on past the scope.
+#[test]
+fn a_run_asked_to_end_from_outside_runs_its_releases_and_ends_with_that_code() {
+    let (asked, asked_io) = MockHost::builder().asked_to_end(0, 143).build();
+    let (left, left_io) = MockHost::builder().build();
+
+    assert_eq!(status(WAITING, asked), 143);
+    assert_eq!(asked_io.output(), b"releasing|released|");
+    assert_eq!(status(WAITING, left), 0);
+    assert_eq!(left_io.output(), b"releasing|released|after|");
+}
+
+// A scope tells the host once that it has a release pending and once that the last has run, however many are deferred to it and wherever the run is asked to end, a wait of a release among them; one that defers nothing tells nothing, and a release deferred by another as it runs is among those the scope told of. The last run is asked at a wait it never makes.
+#[test]
+fn a_scope_tells_the_host_once_that_a_release_is_pending_and_once_that_none_is() {
+    let source = r#"
+        use /std/{Io}
+        use /std/time/{Duration}
+        let waits() -> Io({}) => Io/sleep(Duration/of_millis(1));
+        let entry() -> Io({}) =>
+            let () = Io/scope((_) => Io/pure(()))!;
+            Io/scope((s) =>
+                let () = Io/Scope/defer(s, (_) => waits())!;
+                let () = Io/Scope/defer(s, (_) => Io/Scope/defer(s, (_) => waits()))!;
+                let () = Io/scope((inner) => Io/Scope/defer(inner, (_) => waits()))!;
+                waits());
+        entry()
+        "#;
+
+    for (waits, code) in [(0, 143), (1, 143), (2, 143), (3, 143), (4, 0)] {
+        let (system, io) = MockHost::builder().asked_to_end(waits, 143).build();
+
+        assert_eq!(status(source, system), code, "asked at wait {waits}");
+        assert_eq!(
+            io.releases_pending(),
+            [true, true, false, false],
+            "asked at wait {waits}"
+        );
+    }
+}
+
+// Asked to end while an exit's releases run, a run cuts none of them, and the code the program asked is the run's; whether the process then ends with it or by the signal is whoever ran it to say, and the native commands end by the signal.
+#[test]
+fn a_run_asked_to_end_while_an_exits_releases_run_keeps_the_exits_code() {
+    let source = WAITING.replace("Io/sleep(Duration/of_secs(1))", "/std/Proc/exit(@{}, 7)");
+    let (system, io) = MockHost::builder().asked_to_end(0, 143).build();
+
+    assert_eq!(status(&source, system), 7);
+    assert_eq!(io.output(), b"releasing|released|");
 }
 
 // A deadlock asks the exit with code 1 before its cancel runs, so a release that exits in that cancel leaves the deadlock's code, and the report is still said.
