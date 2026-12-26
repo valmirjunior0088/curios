@@ -1,6 +1,6 @@
 # The optimizers read in parallel and write in order
 
-**Not refined yet.** This specification reserves running the ANF and CPS optimizers, and explication between them, on several workers, the stages [item tasks](200-item-tasks.md) leaves out. What it gathers is the state of the art and the shape that fits these stages. Over an archived `/std` they take a share of a program's compile that grows from `hello_world` to `toml_round_trip`, the CPS optimizer most of it, read under `--profile` and held by no record of the bench. What it waits on stands below, and its refinement is the session that takes it.
+**Not refined yet.** This specification reserves running the ANF and CPS optimizers, and explication between them, on several workers: a compile runs them on one thread, after both checkers, whose declarations [helpers](../../design/compilation/a-helper-hands-over-finished-declarations-alone.md) finish on others. What it gathers is the state of the art and the shape that fits these stages. Over an archived `/std` they take a share of a program's compile that grows from `hello_world` to `toml_round_trip`, the CPS optimizer most of it, read under `--profile` and held by no record of the bench. What it waits on stands below, and its refinement is the session that takes it.
 
 ## What is known
 
@@ -9,7 +9,7 @@
 - **Its budgets are spent in an order that is part of the output.** Specialization spends one module-wide, non-refundable allowance of copied weight, contexts taken by priority, ties broken by identity (`CopyBudget`, `CopyPriority`); a copier's allowance is one figure for the module (`optimize.rs`).
 - **Some facts are the whole module's and some a function's.** The value flow is a 0CFA over the whole module on the shared solver ([A closure call reaches only what flows to it](../../../curios-cps/README.md#a-closure-call-reaches-only-what-flows-to-it)), and so are the call analysis and the closed recursion; liveness and the sharing reads walk one function's blocks (`curios-cps/src/sharing.rs`), and representation is decided at each boundary whose parties the module sees ([Representation is decided wherever every party is visible](../../../curios-cps/README.md#representation-is-decided-wherever-every-party-is-visible)).
 - **The ANF passes are few** ([The ANF optimizer is thin](../../../curios-anf/README.md#the-anf-optimizer-is-thin)): pruning, compile-time evaluation of closed terms, reconstruction over a graph of construction sites, and the two recursions made loops, each over one recursion.
-- **Neither crate holds a Core term.** `curios-anf` and `curios-cps` depend on no `curios-core`, so making their state cross a thread is their own change alone, and item tasks' helpers, which share nothing, give it no representation to follow: the facts are `Rc`s behind a `RefCell` (`Readings`, `curios-cps/src/module/readings.rs`), and the solver and the sharing reads keep `RefCell`s (`curios-cps/src/dataflow.rs`, `sharing.rs`).
+- **Neither crate holds a Core term.** `curios-anf` and `curios-cps` depend on no `curios-core`, so making their state cross a thread is their own change alone, and the checkers' helpers, which share nothing, give it no representation to follow: the facts are `Rc`s behind a `RefCell` (`Readings`, `curios-cps/src/module/readings.rs`), and the solver and the sharing reads keep `RefCell`s (`curios-cps/src/dataflow.rs`, `sharing.rs`).
 
 ## Peers
 
@@ -35,7 +35,7 @@ These are directions for the refining session, each to be settled there.
 - **A closed term is evaluated on a worker.** The ANF optimizer's compile-time evaluation of a closed term is a function of the term, so each candidate's evaluation runs apart and its result is applied in order.
 - **The lowering is an item's.** Lowering an item into the CPS module is a function of the item, as erasure's fragment is of its declaration, so items lower apart and join in item order where `main` binds them; whether the lowering composes so is the refinement's first question.
 - **A write confined to one function is last.** A local pass rewriting one function on a worker needs identities minted in an order no schedule moves, a range of the function's own or a renumbering at the join, and a function whose rewrite reads nothing a sibling's rewrite writes, which the scope tree and not a flat list of functions decides.
-- **The determinism contract is item tasks'.** The same bytes for every number of workers, held by a differential, on as many threads as the product states in `Judging`.
+- **The determinism contract is the checkers'.** The same bytes for every number of workers, held by a differential, on as many threads as the product states in `Judging`.
 
 ## What it waits on
 
@@ -44,4 +44,4 @@ These are directions for the refining session, each to be settled there.
 
 ## Non-goals
 
-Partitioning the module for an interprocedural decision; the emitter, which item tasks leaves out too; a second representation of either module for the workers.
+Partitioning the module for an interprocedural decision; the emitter; a second representation of either module for the workers.
