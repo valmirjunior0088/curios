@@ -548,7 +548,7 @@ fn a_function_beside_a_family_nothing_gives_is_guessed_at_last() {
     );
 }
 
-// A goal may hold the function it asks about beneath a binder as well, as a concept over `F(F(X))` and `F` does, and is answered by the witness at the type's own former in both places, wherever the value stands in it. Two goals may each hold the other's function there: neither waits for ever, and both are taken at the last argument once nothing more can give them.
+// A goal may hold the function it asks about beneath a binder as well, as a concept over `F(F(X))` and `F` does, and is answered by the witness at the type's own former in both places, wherever the value stands in it. Two goals may each hold the other's function there, and neither waits for the other.
 #[test]
 fn a_function_waits_neither_for_itself_nor_for_one_that_waits_for_it() {
     let source = |witness: &str, body: &str| {
@@ -608,6 +608,94 @@ fn a_function_waits_neither_for_itself_nor_for_one_that_waits_for_it() {
         "#,
     );
     assert_eq!(run(&both), b"5");
+}
+
+// Two goals that hold each other's function beneath a binder are each asked at the former the other's argument gives, by the witness declared there and by a premise alike, so which argument is written first decides nothing, where the function guessed at first would take the last argument of a `Back`.
+#[test]
+fn two_functions_whose_goals_hold_each_other_are_stated_in_either_order() {
+    let source = |body: &str| {
+        families(&fill!(
+            r#"
+            concept Hom(F: (Type) -> Type, G: (Type) -> Type): pub Type { name: Nat }
+            let ahead(
+                @F: (Type) -> Type,
+                @G: (Type) -> Type,
+                @A: Type,
+                @B: Type,
+                use Hom(F, (X: Type) => G(List(X))),
+                use Hom(G, (X: Type) => F(List(X))),
+                f: F(A),
+                g: G(B),
+            ) -> Nat => 5;
+            let behind(
+                @F: (Type) -> Type,
+                @G: (Type) -> Type,
+                @A: Type,
+                @B: Type,
+                use Hom(F, (X: Type) => G(List(X))),
+                use Hom(G, (X: Type) => F(List(X))),
+                g: G(B),
+                f: F(A),
+            ) -> Nat => 5;
+            ${body}
+            "#,
+            body
+        ))
+    };
+
+    for call in ["ahead(fwd(), back())", "behind(back(), fwd())"] {
+        let declared = source(&fill!(
+            r#"
+            satisfy (@S: Type, @T: Type) -> Hom((A: Type) => Fwd(S, A), (A: Type) => Back(List(A), T)) {
+                name = 1
+            }
+            satisfy (@S: Type, @T: Type) -> Hom((A: Type) => Back(A, S), (A: Type) => Fwd(T, List(A))) {
+                name = 2
+            }
+            print(Nat/to_str(${call}))
+            "#,
+            call
+        ));
+        assert_eq!(run(&declared), b"5", "{call}");
+
+        let premised = source(&fill!(
+            r#"
+            let under(
+                use Hom((A: Type) => Fwd(Bool, A), (A: Type) => Back(List(A), Bool)),
+                use Hom((A: Type) => Back(A, Bool), (A: Type) => Fwd(Bool, List(A))),
+            ) -> Nat => ${call};
+            print("ok")
+            "#,
+            call
+        ));
+        assert_eq!(run(&premised), b"ok", "{call}");
+    }
+}
+
+// A goal may name its function again beneath a binder, applied to no variable alone, `(X) => F(List(X))` beside `F`. A premise is held to it with the premise's own function in both places, so the question ends: left open there, the function would be asked for again to answer it.
+#[test]
+fn a_premise_answers_a_goal_that_names_its_function_twice() {
+    let source = |second: &str| {
+        families(&fill!(
+            r#"
+            concept Hom(F: (Type) -> Type, G: (Type) -> Type): pub Type { name: Nat }
+            let flat(
+                @F: (Type) -> Type,
+                @A: Type,
+                use Hom(F, (X: Type) => F(List(X))),
+                m: F(A),
+            ) -> Nat => 5;
+            let under(use Hom((A: Type) => Back(A, Bool), (A: Type) => ${second})) -> Nat =>
+                flat(back());
+            print("ok")
+            "#,
+            second
+        ))
+    };
+
+    assert_eq!(run(&source("Back(List(A), Bool)")), b"ok");
+    let report = error(&source("Back(A, Bool)"));
+    assert!(report.contains("no witness"), "{report}");
 }
 
 // A premise answers for a type its function is, so one over the same family that is not the region's is passed over, however near it is written: a declared witness answers past it, and so does a premise farther out. Alone, it answers nothing.

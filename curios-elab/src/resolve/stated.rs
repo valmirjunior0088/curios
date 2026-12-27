@@ -15,7 +15,7 @@ use {
         Term, Universes, WitnessKey, WitnessOrigin,
     },
     std::{
-        collections::{BTreeMap, VecDeque},
+        collections::{BTreeMap, BTreeSet, VecDeque},
         iter,
     },
 };
@@ -195,7 +195,7 @@ struct Asking {
     params: Vec<Term>,
     /// The types given to each parameter beside the function that is a hole as well, by the parameter's place.
     beside: Vec<(usize, Given)>,
-    /// Whether a parameter beside the function is open beneath its binder at a family a waiting conversion gives, `(X) => ?G(Bool, X)` where `?G(Bool, Nat)` waits against a `Fwd(Bool, Nat)`: what answers the goal moves with that family, which the term that awaits the two takes first. The function's own family is none to wait for: the function would wait for itself.
+    /// Whether a parameter beside the function is open beneath its binder at a family a waiting conversion gives, `(X) => ?G(Bool, X)` where `?G(Bool, Nat)` waits against a `Fwd(Bool, Nat)`: a premise is held to the goal whole, and so waits for that family, which the term that awaits the two takes first. A witness declared is found by the former the family is given, and waits for nothing. The function's own family is none to wait for: the function would wait for itself.
     waits: bool,
     /// The slot whose goal it is.
     why: WitnessOrigin,
@@ -250,11 +250,15 @@ fn open_family(context: &mut Context, param: &Term) -> Result<Option<MetavarId>,
     })
 }
 
-/// Whether a conversion that waits gives `family` a type former, as `?F(Bool, Nat)` against `Fwd(Bool, Nat)` does: the term that awaits the two takes the family from it. A variable's application is no such type, since nothing guesses at one.
-fn given_a_former(context: &mut Context, family: MetavarId) -> Result<bool, Error> {
+/// The type formers the conversions that wait give `family`, `Fwd` for `?F(Bool, Nat)` against `Fwd(Bool, Nat)`: the term that awaits the two takes the family from it, and whichever argument the value is, the family applies that former. A variable's application is no such type, since nothing guesses at one.
+fn formers_given(context: &mut Context, family: MetavarId) -> Result<BTreeSet<HeadKey>, Error> {
     Ok(Given::all(context, family)?
-        .iter()
-        .any(|given| !given.applied.is_a_variables()))
+        .into_iter()
+        .filter_map(|given| match given.applied.former {
+            Former::Key(key) => Some(key),
+            Former::Variable(_) => None,
+        })
+        .collect())
 }
 
 /// What the witnesses declared say of a goal ([`FunctionAsked::declared`]).
@@ -328,7 +332,7 @@ impl FunctionAsked {
                             if let Some(family) = open_family(context, &param)?
                                 && family != metavar
                             {
-                                waits |= given_a_former(context, family)?;
+                                waits |= !formers_given(context, family)?.is_empty();
                             }
                         }
                     }
@@ -362,11 +366,8 @@ impl FunctionAsked {
         arguments: &[(Plicity, Term)],
         parameters: Parameters,
     ) -> Result<Option<Vec<Term>>, Error> {
-        // Two functions whose goals hold each other's family wait for each other, so nothing waits where the pair is guessed at.
-        if self.goal.as_ref().is_some_and(|goal| goal.waits) && !context.guesses() {
-            return Ok(None);
-        }
-
+        // Two functions whose goals hold each other's family wait for each other under a premise, so nothing waits where the pair is guessed at.
+        let waits = self.goal.as_ref().is_some_and(|goal| goal.waits) && !context.guesses();
         let premises = context.witness_scope().cloned().collect::<Vec<_>>();
         let mut reached = premises
             .into_iter()
@@ -388,6 +389,9 @@ impl FunctionAsked {
                 };
                 if concept != self.concept {
                     continue;
+                }
+                if waits {
+                    return Ok(None);
                 }
                 match self.fits(context, &type_, &params, applied, arguments)? {
                     Probe::Yes => answers.push(self.at_values(context, &params, values)?),
@@ -435,6 +439,8 @@ impl FunctionAsked {
     }
 
     /// Whether a dictionary of `type_`, the concept at `params`, answers the goal over `applied`: its function at `arguments` is that type, each function it has for a hole beside is the type that one is given, and the goal at its functions is `type_`, so what else stands beside them is the goal's too. What the question solves is undone.
+    ///
+    /// **The holes are solved to its functions before the goal is held to it**, so a goal that names one again beneath a binder, `Hom(?F, (X) => ?F(List(X)))`, reads the dictionary's function there. Left open, `?F(List(X))` against that function's type would ask of `?F` what is being asked here, without end; and of two goals that hold each other's family, each question solves one hole more.
     fn fits(
         &self,
         context: &mut Context,
@@ -455,16 +461,16 @@ impl FunctionAsked {
         if let Some(goal) = &self.goal
             && goal.params.len() > self.functions.len()
         {
-            let mut asked = goal.params.clone();
-            for at in &self.functions {
-                asked[*at] = params[*at].clone();
+            let beside = goal.beside.iter().map(|(at, _)| at);
+            for at in self.functions.iter().chain(beside) {
+                pairs.push((params[*at].clone(), goal.params[*at].clone()));
             }
             for (at, given) in &goal.beside {
                 let read = Term::apply_marked(params[*at].clone(), given.arguments.clone());
                 pairs.push((read, given.applied.type_.clone()));
-                asked[*at] = params[*at].clone();
             }
-            let asked = Term::struct_type_at(self.concept, goal.universes.clone(), asked);
+            let params = goal.params.clone();
+            let asked = Term::struct_type_at(self.concept, goal.universes.clone(), params);
             pairs.push((type_.clone(), asked));
         }
 
@@ -507,8 +513,17 @@ impl FunctionAsked {
                     KeyedBy::Head(head) => head,
                     // The function itself stands there, as in `(X) => F(F(X))` beside `F`: whatever argument the value is, the function applies the type's own former.
                     KeyedBy::Open(Some(family)) if family == goal.function => key.clone(),
-                    KeyedBy::Open(_) if context.guesses() => return Ok(Declared::Nothing),
-                    KeyedBy::Open(_) => return Ok(Declared::Undecided),
+                    KeyedBy::Open(family) => {
+                        let mut formers = match family {
+                            Some(family) => formers_given(context, family)?,
+                            None => BTreeSet::new(),
+                        };
+                        match formers.pop_first() {
+                            Some(former) if formers.is_empty() => former,
+                            _ if context.guesses() => return Ok(Declared::Nothing),
+                            _ => return Ok(Declared::Undecided),
+                        }
+                    }
                     KeyedBy::Nothing => return Ok(Declared::Nothing),
                 };
                 heads.insert(position, head);
