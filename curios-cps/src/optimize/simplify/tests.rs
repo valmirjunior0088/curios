@@ -170,6 +170,95 @@ fn a_jump_that_hands_a_switch_its_number_goes_to_the_arm() {
     assert!(!forward_continuations(&mut module));
 }
 
+/// Each of a chain of switches that hands the next one its number goes to the arm the last of them takes, and so does the jump into the first, however long the chain is: in one walk where each link asks of the number, and in two where the links between only hand it on, since a switch is gone past once some jump hands it its number itself. The chain is as long as `tests::nesting` nests matches, each made on the one inside it: walked from every link anew, it takes minutes.
+#[test]
+fn a_chain_of_switches_that_know_their_numbers_is_walked_once() {
+    for (asks_between, walks) in [(true, 1), (false, 2)] {
+        a_chain_is_walked(asks_between, walks);
+    }
+}
+
+fn a_chain_is_walked(asks_between: bool, walks: usize) {
+    const LINKS: usize = 20_000;
+
+    let mut module = Module::new();
+    let return_cont = module.reserve_continuation();
+    let nat = |value: u32| Atom::Literal(Literal::Nat(Natural::from(value)));
+    let of = |name: &str, params, body| Continuation {
+        lineage: None,
+        debug_name: Some(name.into()),
+        params,
+        body,
+        terminates: false,
+    };
+    let asking = |module: &mut Module, value, target: [ContinuationId; 2], numbers: bool| {
+        let [zero, one] = [0, 1].map(|number| Edge {
+            target: target[number as usize],
+            args: numbers.then(|| nat(number)).into_iter().collect(),
+        });
+        module.add_node(Node::Switch {
+            scrutinee: Atom::Value(value),
+            cases: [(0, zero), (1, one)].into(),
+            default: None,
+        })
+    };
+
+    let arms = [0, 1].map(|answer| {
+        let body = module.add_node(Node::ApplyCont(Edge {
+            target: return_cont,
+            args: vec![nat(answer)],
+        }));
+        module.add_continuation(of("arm", vec![], body))
+    });
+    let mut links = Vec::with_capacity(LINKS);
+    let mut asks = Vec::with_capacity(LINKS);
+    for _ in 0..LINKS {
+        let asked = module.add_value(Some("asked".into()));
+        let ask = match links.last() {
+            Some(next) if asks_between => asking(&mut module, asked, [*next; 2], true),
+            Some(next) => module.add_node(Node::ApplyCont(Edge {
+                target: *next,
+                args: vec![Atom::Value(asked)],
+            })),
+            None => asking(&mut module, asked, arms, false),
+        };
+        links.push(module.add_continuation(of("link", vec![asked], ask)));
+        if asks_between || asks.is_empty() {
+            asks.push(ask);
+        }
+    }
+    let given = module.add_value(Some("given".into()));
+    let first = asking(&mut module, given, [links[LINKS - 1]; 2], true);
+    let body = module.add_node(Node::LetCont {
+        continuations: arms.into_iter().chain(links).collect(),
+        body: first,
+    });
+    let main = module.add_function(Function {
+        lineage: None,
+        debug_name: Some("main".into()),
+        params: vec![given],
+        return_cont,
+        body,
+        droppable: Droppable::Never,
+        terminates: false,
+    });
+    module.set_entry(main);
+
+    for _ in 0..walks {
+        assert!(
+            forward_continuations(&mut module),
+            "links that ask of the number: {asks_between}"
+        );
+    }
+    for ask in asks.into_iter().chain([first]) {
+        assert_eq!(
+            targets(&module, ask),
+            arms,
+            "links that ask of the number: {asks_between}"
+        );
+    }
+}
+
 /// And stays where it is where an arm reads what it hands, which going past the continuation would leave unbound.
 #[test]
 fn a_jump_to_a_switch_whose_arm_reads_the_number_stays() {

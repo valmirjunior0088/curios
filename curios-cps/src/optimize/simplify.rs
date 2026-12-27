@@ -110,6 +110,64 @@ impl Onward {
             }
         }
     }
+
+    /// Every edge a jump may take from here.
+    fn edges(&self) -> impl Iterator<Item = &Edge> {
+        let (jump, cases, default) = match self {
+            Self::Jump(edge) => (Some(edge), None, None),
+            Self::Switch { cases, default, .. } => (None, Some(cases.values()), default.as_ref()),
+        };
+
+        jump.into_iter()
+            .chain(cases.into_iter().flatten())
+            .chain(default)
+    }
+
+    /// [`Onward::edges`], each to be written.
+    fn edges_mut(&mut self) -> impl Iterator<Item = &mut Edge> {
+        let (jump, cases, default) = match self {
+            Self::Jump(edge) => (Some(edge), None, None),
+            Self::Switch { cases, default, .. } => {
+                (None, Some(cases.values_mut()), default.as_mut())
+            }
+        };
+
+        jump.into_iter()
+            .chain(cases.into_iter().flatten())
+            .chain(default)
+    }
+}
+
+/// Where a jump into each continuation that computes nothing goes on to, beside the parameters it hands its arguments to.
+type Forwarding = BTreeMap<ContinuationId, (Vec<ValueId>, Onward)>;
+
+/// Take each edge of `forwarding` as far as it leads, those it leads into first. A jump then passes a chain of continuations in one step, where the match a match is made on hands each of a program's nested matches a number the next one asks: walked from every jump, `n` of them cost `n` squared.
+fn settle(forwarding: &mut Forwarding) {
+    let mut entered = BTreeSet::new();
+    for start in forwarding.keys().copied().collect::<Vec<_>>() {
+        // Each continuation is met once on the way in, and once those its edges lead into are settled.
+        let mut stack = vec![(start, false)];
+        while let Some((at, reached)) = stack.pop() {
+            let Some((_, onward)) = forwarding.get(&at) else {
+                continue;
+            };
+            if reached {
+                let mut settled = onward.edges().cloned().collect::<Vec<_>>();
+                for edge in &mut settled {
+                    thread_edge(edge, forwarding, &mut false);
+                }
+                let (_, onward) = forwarding.get_mut(&at).expect("a forwarding just read");
+                for (edge, settled) in onward.edges_mut().zip(settled) {
+                    *edge = settled;
+                }
+                continue;
+            }
+            if entered.insert(at) {
+                stack.push((at, true));
+                stack.extend(onward.edges().map(|edge| (edge.target, false)));
+            }
+        }
+    }
 }
 
 /// The number `args` hands the parameter `asked` of `params`, where it hands one written out that a case can name.
@@ -272,7 +330,7 @@ fn free_arms(module: &mut Module, choosers: &BTreeMap<ContinuationId, Chooser>) 
 pub fn forward_continuations(module: &mut Module) -> bool {
     let choosers = choosers(module);
     let freed = free_arms(module, &choosers);
-    let forwarding = module
+    let mut forwarding = module
         .live_continuations()
         .filter_map(|(id, continuation)| {
             let onward = match module.node(continuation.body)? {
@@ -293,7 +351,7 @@ pub fn forward_continuations(module: &mut Module) -> bool {
             };
             Some((id, (continuation.params.clone(), onward)))
         })
-        .collect::<BTreeMap<_, _>>();
+        .collect::<Forwarding>();
     if forwarding.is_empty() {
         return false;
     }
@@ -326,6 +384,8 @@ pub fn forward_continuations(module: &mut Module) -> bool {
         }
         target
     };
+    // Behind the identities, which are read a step at a time: a call's continuation is only ever passed by one that hands on what it is handed.
+    settle(&mut forwarding);
 
     let forwards = |target: &ContinuationId| forwarding.contains_key(target);
     let mut threaded = Vec::new();
@@ -378,11 +438,7 @@ pub fn forward_continuations(module: &mut Module) -> bool {
     }
     changed
 }
-fn thread_edge(
-    edge: &mut Edge,
-    forwarding: &BTreeMap<ContinuationId, (Vec<ValueId>, Onward)>,
-    changed: &mut bool,
-) {
+fn thread_edge(edge: &mut Edge, forwarding: &Forwarding, changed: &mut bool) {
     let original = edge.clone();
     let mut replacement = original.clone();
     let mut seen = BTreeSet::new();
