@@ -22,13 +22,14 @@
 ## The design
 
 - **One account, built in one place.** It is the circuit of the recursion that does not descend, recorded beside its verdict and stated by one function (`Classified::undescended_stated`, with `undescended_notes` for its calls, `curios-elab/src/error/display.rs`), and every refusal that rests on a definition not known to terminate states it: a recursion with no value, a comparison stuck on a member, a type that stands on a definition kept folded, and a bound whose term stands for nothing.
+- **A search that runs out is part of the account.** Where the budget ends before the circuit is found (`classify_totality`, `circuit_through`, `curios-elab/src/totality.rs`), that is recorded beside the verdict in the circuit's place, and the account says it in one line and names no other cause.
 - **A term that stands for nothing is said to.** A member kept folded is looked for through a stuck operation's operands as at its head, `blocker` left as it is, since a type's being stuck is what the checkers ask of it; a bound or a comparison stuck on one names the member and its account in the place of a value it fails at or of two types.
 
 ## Stage 2: every refusal that rests on one states it
 
 The bound's refusal and the comparison's ask the one question, through a stuck operation's operands; the same look finds a definition whose goal stands, told in the line a mismatch at its head has today; the line on a definition kept folded is the account's, and is told only of a definition that still stands in what the side reduces to.
 
-**Check.** Both programs over `g` and `h`, each with `h` written first and with `g` written first, name `g` and its circuit, and a bound over a parameter still names the value it fails at. The mismatch at `Held/On(@Nat, Nat)` carries no line of `spin`, and `a_monadic_type_computation_that_does_not_descend_stays_folded` keeps its own. The bound `held(a) < 3` and the mismatch over `held(a) + 1` name `held` and its goal, and with `held`'s body written neither carries the line.
+**Check.** Both programs over `g` and `h`, each with `h` written first and with `g` written first, name `g` and its circuit, and a bound over a parameter still names the value it fails at. The mismatch at `Held/On(@Nat, Nat)` carries no line of `spin`, and `a_monadic_type_computation_that_does_not_descend_stays_folded` keeps its own. The bound `held(a) < 3` and the mismatch over `held(a) + 1` name `held` and its goal, and with `held`'s body written neither carries the line. A recursion whose circuit is not found under a small `--budget` is told so in that line, and is told its circuit under the default one.
 
 ## Retirement
 
