@@ -4090,6 +4090,139 @@ fn a_bound_is_proved_where_a_guard_comes_to_another_constructor() {
     }
 }
 
+/// The case a guard comes to is read off what it is and never off how it is spelled: through a local, a name for its type or for a value, a field, a record built in place, a function of the whole record or a tuple. The arm a value does take, under each, is refused.
+#[test]
+fn a_guard_that_comes_to_another_constructor_is_known_through_any_name_for_it() {
+    for (binders, matched, guard) in [
+        (
+            "g: (Nat) -> Option(Nat), y: Nat",
+            "match g(y)",
+            "let o = next(g(y)); match o",
+        ),
+        (
+            "g: (Nat) -> Maybe, y: Nat",
+            "match g(y)",
+            "match next(g(y))",
+        ),
+        (
+            "g: (Nat) -> Option(Nat), y: Nat",
+            "match g(y)",
+            "match named(g(y))",
+        ),
+        ("p: Pair, y: Nat", "match p.one", "match next(p.one)"),
+        ("p: Pair, y: Nat", "match p.one", "match whole(p)"),
+        (
+            "p: {Option(Nat), Nat}, y: Nat",
+            "match p.0",
+            "match next(p.0)",
+        ),
+        (
+            "g: (Nat) -> Option(Nat), y: Nat",
+            "let p = Pair { one = g(y), two = y }; match p.one",
+            "match next(g(y))",
+        ),
+    ] {
+        let program = |arms: &str| {
+            fill!(
+                r#"
+                use /std/{Nat, Bool, Option}
+                use /std/Bool/{Holds}
+                struct Pair: pub Type { one: Option(Nat), two: Nat }
+                let Maybe: Type = Option(Nat);
+                let empty: Option(Nat) = Option/none();
+                let told(b: Bool, @_: Holds(b)) -> Nat => 1;
+                let next(o: Option(Nat)) -> Option(Nat) => match o | some(n) => Option/some(n + 1) | none() => Option/none() end;
+                let named(o: Option(Nat)) -> Option(Nat) => match o | some(_) => o | none() => empty end;
+                let whole(p: Pair) -> Option(Nat) => next(p.one);
+                let f(${binders}) -> Nat => ${matched} | none() => 0 | some(_) => ${guard} ${arms} end end;
+                /std/print("")
+                "#,
+                binders,
+                matched,
+                guard,
+                arms
+            )
+        };
+
+        assert_eq!(
+            typecheck(&program("| none() => told(y < 4) | some(_) => 0")),
+            Ok(()),
+            "{guard}"
+        );
+        let refusal = error(&program("| none() => 0 | some(_) => told(y < 4)"));
+        assert!(
+            refusal.contains("undischarged bound"),
+            "`{guard}`: {refusal}"
+        );
+    }
+}
+
+/// A contradiction is its arm's alone: the same bound beside the arm, before it or after it, and in the arm next to it is refused, though the one inside it is proved.
+#[test]
+fn a_contradiction_among_the_facts_of_an_arm_proves_nothing_outside_it() {
+    let program = |body: &str| {
+        fill!(
+            r#"
+            use /std/{Nat, Bool, Option}
+            use /std/Bool/{Holds}
+            let told(b: Bool, @_: Holds(b)) -> Nat => 1;
+            let next(o: Option(Nat)) -> Option(Nat) => match o | some(n) => Option/some(n + 1) | none() => Option/none() end;
+            let f(g: (Nat) -> Option(Nat), y: Nat) -> Nat => match g(y) | none() => 0 | some(_) => ${body} end;
+            /std/print("")
+            "#,
+            body
+        )
+    };
+    let dead = "match next(g(y)) | none() => told(y < 4) | some(_) => 0 end";
+
+    assert_eq!(
+        typecheck(&program(&format!("let a = {dead}; a + 1"))),
+        Ok(())
+    );
+    for body in [
+        format!("let a = {dead}; a + told(y < 4)"),
+        format!("told(y < 4) + {dead}"),
+        dead.replace("some(_) => 0", "some(_) => told(y < 4)"),
+    ] {
+        let refusal = error(&program(&body));
+        assert!(
+            refusal.contains("undischarged bound"),
+            "`{body}`: {refusal}"
+        );
+    }
+}
+
+/// Two facts contradict one another only where they are of one term: a call at another argument, at a local that stands for another, or of another function under the same name proves nothing.
+#[test]
+fn facts_that_only_look_alike_do_not_contradict_one_another() {
+    let program = |inner: &str| {
+        fill!(
+            r#"
+            use /std/{Nat, Bool, Option}
+            use /std/Bool/{Holds}
+            let told(b: Bool, @_: Holds(b)) -> Nat => 1;
+            let next(o: Option(Nat)) -> Option(Nat) => match o | some(n) => Option/some(n + 1) | none() => Option/none() end;
+            let f(g: (Nat) -> Option(Nat), h: (Nat) -> Option(Nat), y: Nat, z: Nat) -> Nat => match g(y) | none() => 0 | some(x) => ${inner} | none() => told(x < 4) | some(_) => 0 end end;
+            /std/print("")
+            "#,
+            inner
+        )
+    };
+
+    assert_eq!(typecheck(&program("match next(g(y))")), Ok(()));
+    for inner in [
+        "match next(g(z))",
+        "let y = z; match next(g(y))",
+        "let g = h; match next(g(y))",
+    ] {
+        let refusal = error(&program(inner));
+        assert!(
+            refusal.contains("undischarged bound"),
+            "`{inner}`: {refusal}"
+        );
+    }
+}
+
 /// What was tried on the way to a bound's proof is held to nothing: matches around it on a function not shown to end, which the proof names nowhere, leave the bound proved, whether the facts are read as they stand or rewritten by one another.
 #[test]
 fn what_a_bound_was_asked_with_is_no_part_of_its_declaration() {
