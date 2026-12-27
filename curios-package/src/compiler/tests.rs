@@ -148,3 +148,18 @@ fn two_binaries_digest_differently() {
     assert_ne!(digested("one"), digested("two"));
     assert_eq!(digested("one"), digested("one"));
 }
+
+/// A memo cut inside its digest still bears the running binary's stamp, and is made again: what is left of the digest is no compiler's name. The control is the memo whole.
+#[test]
+fn a_memo_cut_short_is_made_again() {
+    let (_root, cabinet) = cabinet("compiler-cut");
+    let truth = compiler(&cabinet).expect("a running binary");
+    let record = cabinet.compiler();
+    let whole = fs::read_to_string(&record).unwrap();
+
+    for left in [whole.len() - truth.len(), whole.len() - 1, whole.len()] {
+        fs::write(&record, &whole[..left]).unwrap();
+        assert_eq!(compiler(&cabinet), Ok(truth.clone()), "{left}");
+        assert_eq!(fs::read_to_string(&record).unwrap(), whole, "{left}");
+    }
+}

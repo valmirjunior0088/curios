@@ -19,7 +19,7 @@ mod tests;
 
 use {
     crate::Cabinet,
-    curios_common::{Fingerprint, read_text, write_whole},
+    curios_common::{Digest, Fingerprint, read_text, write_whole},
     std::{
         fmt,
         fs::{self, File, Metadata},
@@ -138,7 +138,9 @@ fn identity(running: &Running, cabinet: &Cabinet) -> Result<String, Unidentified
     let recorded = read_text(&record).ok();
     let named = recorded
         .as_deref()
-        .and_then(|recorded| recorded.rsplit_once(' '));
+        .and_then(|recorded| recorded.rsplit_once(' '))
+        // A memo cut short is no memo: what is left of its digest is no compiler's name.
+        .filter(|(_, digest)| Digest::from_hex(digest).is_some());
     if let Some((seen, digest)) = named
         && seen == running.stamp
     {
