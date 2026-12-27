@@ -18,8 +18,8 @@ use {
         pipe::PIPE_BUF,
         stdio::{dup2_stderr, dup2_stdin, dup2_stdout, stderr, stdin, stdout},
         termios::{
-            LocalModes, OptionalActions, QueueSelector, SpecialCodeIndex, Termios, tcflush,
-            tcgetattr, tcgetpgrp, tcgetwinsize, tcsetattr,
+            Action, LocalModes, OptionalActions, QueueSelector, SpecialCodeIndex, Termios, tcflow,
+            tcflush, tcgetattr, tcgetpgrp, tcgetwinsize, tcsetattr,
         },
     },
     rustls::{
@@ -2279,6 +2279,11 @@ impl HostOps for OsHost {
     fn tty_take(&self, io: Handle, leave: Box<[u8]>) -> Result<(), Failure> {
         let leave = leave.into_vec();
         let outcome = self.with_fd(&io, |fd| {
+            // Asked first, for what the system does of a process in its terminal's background that asks it: stop it until its shell brings it forward. A read stops nobody, and would find the settings the shell edits its own line with, given back later as the ones the program found. Nothing else comes of it where no output was stopped. A kernel may lack the call and still have the terminal, as gVisor's does, so whether there is one is for the read of its settings to say.
+            match tcflow(fd, Action::OOn) {
+                Ok(()) | Err(rustix::io::Errno::NOTTY) => {}
+                Err(errno) => return Err(errno),
+            }
             let current = tcgetattr(fd)?;
             // Before the terminal is changed, so no signal finds it raw with nobody to give it back, and before the records are held, which the thread that meets one takes after the lock this takes.
             self.give_back_on_signals();

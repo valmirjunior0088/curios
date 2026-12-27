@@ -1,6 +1,8 @@
 //! What the native host's suites share: a wait driven to its answer, a pseudo-terminal, and the loopback endpoints and pipes they read and write.
 
-pub use crate::test_support::{ended_within, far_end, pseudo_terminal, read_until, written_to};
+pub use crate::test_support::{
+    ended_within, far_end, lead_session_on, pseudo_terminal, read_until, written_to,
+};
 
 use {super::*, std::sync::mpsc};
 

@@ -4,7 +4,7 @@ use {
     super::{test_support::*, *},
     curios_abi::ErrnoCodes,
     curios_common::test_support::*,
-    rustix::termios::{Action, ControlModes, InputModes, tcflow},
+    rustix::termios::{ControlModes, InputModes},
     std::{io::Read, os::unix},
 };
 
