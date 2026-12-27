@@ -94,8 +94,8 @@ let walked(
     | 0 => Eq/refl()
     | v + 1 =>
         let inner: Holds(0 < down(n / 256, v)) = reaches;
-        let _ = down_at_most(n / 256, v);
-        let _ = Nat/DivMod/of(n, 256);
+        let at_most = down_at_most(n / 256, v);
+        let split = Nat/DivMod/of(n, 256);
         match n == 0
         | true => match prove(@False) end
         | false => Eq/cong((z: Bytes) => 0x[Byte/low(n), ..z], walked(n / 256, v, inner))
@@ -157,10 +157,10 @@ pub let to_nat_inj(
         match b
         | 0x[] => match no_cons(h, t, Eq/sym(same)) end
         | 0x[k, ..p] =>
-            let _ = Byte/below(h);
-            let _ = Byte/below(k);
-            let _ = to_nat/cons(h, t);
-            let _ = to_nat/cons(k, p);
+            let in_byte_h = Byte/below(h);
+            let in_byte_k = Byte/below(k);
+            let joined_h = to_nat/cons(h, t);
+            let joined_k = to_nat/cons(k, p);
             let tails: Eq()(to_nat(t), to_nat(p)) = prove();
             let heads: Eq()(h, k) = Byte/to_nat_inj(h, k, prove());
             let lens: Eq()(length(t), length(p)) = Eq/cong((n: Nat) => n - 1, same);
@@ -173,7 +173,7 @@ pub let to_nat_inj(
 
 -- The recursion [`walk`] performs terminates, which is what lets injectivity recurse the same way.
 let high_below(n: Nat, positive: Holds(0 < n)) -> Holds(n / 256 < n) =>
-    let _ = Nat/DivMod/of(n, 256);
+    let split = Nat/DivMod/of(n, 256);
     prove();
 
 -- A cons taken apart, or `none` for no bytes: one function of the whole value, which congruence needs, and no half invented for the run that has none.
@@ -261,8 +261,8 @@ let rejoined(
     highs: Eq()(x / 256, y / 256),
     digits: Eq()(x % 256, y % 256),
 ) -> Eq()(x, y) =>
-    let _ = Nat/DivMod/of(x, 256);
-    let _ = Nat/DivMod/of(y, 256);
+    let split_x = Nat/DivMod/of(x, 256);
+    let split_y = Nat/DivMod/of(y, 256);
     prove();
 
 -- Course-of-values induction, because the recursion divides rather than decrements. Each step takes the encodings apart at their first bytes: zero against anything is `encodes_zero_alone`'s, and two positive numbers rejoin their high parts, alike by the induction hypothesis, with their low digits.

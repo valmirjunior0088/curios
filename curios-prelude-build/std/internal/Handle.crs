@@ -118,7 +118,7 @@ pub let read_now(h: Handle, n: Nat, @_: Holds(0 < n)) -> Io(Option(Result(Io/Err
         end);
 
 --- Up to `n` bytes, waiting while the host would block, once what waits beside this has run.
-let read_waiting(h: Handle, n: Nat, @_: Holds(0 < n)) -> Io(Result(Io/Error, Io/Chunk)) =>
+let read_waiting(h: Handle, n: Nat, @positive: Holds(0 < n)) -> Io(Result(Io/Error, Io/Chunk)) =>
     let () = Io/yield()!;
     until(read_now(h, n), watching(h, Interest/readable));
 

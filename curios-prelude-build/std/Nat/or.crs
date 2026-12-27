@@ -54,8 +54,8 @@ pub let below(
             match k
             | 0 => match p end
             | kp + 1 =>
-                let _ = Nat/shr/halves(xp + 1);
-                let _ = Nat/shr/halves(yp + 1);
+                let halves_x = Nat/shr/halves(xp + 1);
+                let halves_y = Nat/shr/halves(yp + 1);
                 let inner = below(Nat/shr(xp + 1, 1), Nat/shr(yp + 1, 1), kp, prove(), prove());
                 let left: Holds(xp + 1 - 2 * Nat/shr(xp + 1, 1) <= 1) = prove();
                 let right: Holds(yp + 1 - 2 * Nat/shr(yp + 1, 1) <= 1) = prove();

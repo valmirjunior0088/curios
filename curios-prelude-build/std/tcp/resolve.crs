@@ -20,6 +20,6 @@ pub let resolve_each(
     end;
 
 --- The first address `host` resolves to, with `port`: what a listener binds.
-pub let resolve(host: Str, port: Nat, @_: Holds(port < ports)) -> Io/Try(Io/Error, Bytes) =>
+pub let resolve(host: Str, port: Nat, @below: Holds(port < ports)) -> Io/Try(Io/Error, Bytes) =>
     let found = resolve_each(host, port)!;
     Io/Try/pure(found.first);

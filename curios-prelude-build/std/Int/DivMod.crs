@@ -63,22 +63,22 @@ let euclid(
     bounded: Holds(Int/rem(i, d) < Int/abs(d))} =>
     match (Int/view(i), Int/view(d))
     | (nonneg(a), nonneg(b)) =>
-        let _ = Nat/DivMod/of(a, b);
+        let split = Nat/DivMod/of(a, b);
         (joined = prove(), bounded = prove())
     | (nonneg(a), neg(b)) =>
-        let _ = Nat/DivMod/of(a, b + 1);
+        let split = Nat/DivMod/of(a, b + 1);
         (joined = prove(), bounded = prove())
     | (neg(a), nonneg(b)) =>
-        let _ = Nat/DivMod/of(a, b);
+        let split = Nat/DivMod/of(a, b);
         (joined = prove(), bounded = prove())
     | (neg(a), neg(b)) =>
-        let _ = Nat/DivMod/of(a, b + 1);
+        let split = Nat/DivMod/of(a, b + 1);
         (joined = prove(), bounded = prove())
     end;
 
 --- Division with remainder, certified: the quotient and remainder `/` and `Int/rem` compute, with their equation and bound.
 ---
---- Bound by a `let` where a proof reads one of the two, as in `let _ = Int/DivMod/of(i, d);`: neither reduction nor the elaborator's procedure knows Euclid's facts of a quotient it is not handed them for.
+--- Bound by a `let` where a proof reads one of the two, as in `let split = Int/DivMod/of(i, d);`: neither reduction nor the elaborator's procedure knows Euclid's facts of a quotient it is not handed them for.
 pub let of(i: Int, d: Int, @ok: NonZero(d)) -> DivMod(i, d) =>
     let proved = euclid(i, d);
     DivMod {

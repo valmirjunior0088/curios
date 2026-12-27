@@ -256,7 +256,7 @@ pub let is_unseen(c: Char) -> Bool =>
 -- Its low four bits are below sixteen by Euclid's facts of them.
 -- The upper-case hexadecimal digit of `n`'s lowest four bits.
 let low_hex_digit(n: Nat) -> Char =>
-    let _ = Nat/DivMod/of(n, 0x10);
+    let split = Nat/DivMod/of(n, 0x10);
     to_ascii_upper(of_hex_digit(n % 0x10));
 
 -- A scalar value is below `0x110000`, so it takes six digits at most.
@@ -342,23 +342,23 @@ pub let to_utf8(c: Char) -> Bytes =>
     match
     | code < 0x80 => 0x[Byte/of_nat(code)]
     | code < 0x800 =>
-        let _ = Nat/DivMod/of(code, 0x40);
+        let split = Nat/DivMod/of(code, 0x40);
         0x[Byte/of_nat(0xC0 + code / 0x40), Byte/of_nat(0x80 + code % 0x40)]
     | code < 0x10000 =>
-        let _ = Nat/DivMod/of(code, 0x40);
-        let _ = Nat/DivMod/of(code, 0x1000);
-        let _ = Nat/DivMod/of(code % 0x1000, 0x40);
+        let split_last = Nat/DivMod/of(code, 0x40);
+        let split_lead = Nat/DivMod/of(code, 0x1000);
+        let split_second = Nat/DivMod/of(code % 0x1000, 0x40);
         0x[
             Byte/of_nat(0xE0 + code / 0x1000),
             Byte/of_nat(0x80 + code % 0x1000 / 0x40),
             Byte/of_nat(0x80 + code % 0x40)]
     | _ =>
         let scalar = Valid/at_most(code, c.valid);
-        let _ = Nat/DivMod/of(code, 0x40);
-        let _ = Nat/DivMod/of(code, 0x1000);
-        let _ = Nat/DivMod/of(code % 0x1000, 0x40);
-        let _ = Nat/DivMod/of(code, 0x40000);
-        let _ = Nat/DivMod/of(code % 0x40000, 0x1000);
+        let split_last = Nat/DivMod/of(code, 0x40);
+        let split_tail = Nat/DivMod/of(code, 0x1000);
+        let split_third = Nat/DivMod/of(code % 0x1000, 0x40);
+        let split_lead = Nat/DivMod/of(code, 0x40000);
+        let split_second = Nat/DivMod/of(code % 0x40000, 0x1000);
         0x[
             Byte/of_nat(0xF0 + code / 0x40000),
             Byte/of_nat(0x80 + code % 0x40000 / 0x1000),

@@ -123,7 +123,7 @@ let connecting(
     s: Io/Scope,
     host: Str,
     port: Nat,
-    @_: Holds(port < ports),
+    @below: Holds(port < ports),
     tls: Bool,
     stagger: Duration,
 ) -> Io/Try(Io/Error, Socket) =>
@@ -138,7 +138,7 @@ pub let connect(
     s: Io/Scope,
     host: Str,
     port: Nat,
-    @_: Holds(port < ports),
+    @below: Holds(port < ports),
     stagger: Duration,
 ) -> Io/Try(Io/Error, Socket) =>
     connecting(s, host, port, false, stagger);
@@ -148,7 +148,7 @@ pub let connect_tls(
     s: Io/Scope,
     host: Str,
     port: Nat,
-    @_: Holds(port < ports),
+    @below: Holds(port < ports),
     stagger: Duration,
 ) -> Io/Try(Io/Error, Socket) =>
     connecting(s, host, port, true, stagger);

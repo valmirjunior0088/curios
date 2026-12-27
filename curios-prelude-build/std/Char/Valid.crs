@@ -32,7 +32,7 @@ pub let above_surrogates(
 
 --- A byte's number is a scalar value.
 pub let of_byte(b: Byte) -> Valid(Byte/to_nat(b)) =>
-    let _ = Byte/below(b);
+    let in_byte = Byte/below(b);
     below_surrogates(Byte/to_nat(b), prove());
 
 --- A scalar value is at most `U+10FFFF`.

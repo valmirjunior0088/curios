@@ -229,7 +229,7 @@ end
 let pasted_from(after: Bytes, i: Nat, j: Nat, @within: Holds(j <= Bytes/length(after))) -> Pasted =>
     match Bool/holds(j < Bytes/length(after))
     | none() => Pasted/open(after, 0x[])
-    | some(_) =>
+    | some(inside) =>
         match begins(after, j, paste_end)
         | false => pasted_from(after, i, j + 1)
         | true =>

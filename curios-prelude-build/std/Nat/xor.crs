@@ -54,8 +54,8 @@ pub let below(
             match k
             | 0 => match p end
             | kp + 1 =>
-                let _ = Nat/shr/halves(xp + 1);
-                let _ = Nat/shr/halves(yp + 1);
+                let halves_x = Nat/shr/halves(xp + 1);
+                let halves_y = Nat/shr/halves(yp + 1);
                 let inner = below(Nat/shr(xp + 1, 1), Nat/shr(yp + 1, 1), kp, prove(), prove());
                 let left: Holds(xp + 1 - 2 * Nat/shr(xp + 1, 1) <= 1) = prove();
                 let right: Holds(yp + 1 - 2 * Nat/shr(yp + 1, 1) <= 1) = prove();
@@ -87,14 +87,14 @@ pub let complement(
         | _ + 1 => match p end
         end
     | kp + 1 =>
-        let _ = Nat/pow/positive(2, kp, True/qed());
+        let positive = Nat/pow/positive(2, kp, True/qed());
         match r
         | 0 => zero_r(2 * Nat/pow(2, kp) - 1)
         | rp + 1 =>
             let m = 2 * Nat/pow(2, kp) - 1;
             let h = Nat/shr(rp + 1, 1);
-            let _ = Nat/shr/halves(rp + 1);
-            let _ = Nat/shr/halves(m);
+            let halves_r = Nat/shr/halves(rp + 1);
+            let halves_m = Nat/shr/halves(m);
             let inner = complement(h, kp, prove());
             let step = halved(m, rp + 1, prove(), prove());
             let half: Eq()(Nat/shr(m, 1), Nat/pow(2, kp) - 1) = prove();

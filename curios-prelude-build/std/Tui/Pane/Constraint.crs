@@ -53,7 +53,7 @@ pub let distribute(cs: List(Constraint), avail: Nat) -> Sized(Nat, List/length(c
     let share(c: Constraint) -> Nat =>
         match Bool/holds(0 < weights)
         | none() => claimed(avail, c)
-        | some(_) => claimed(avail, c) + spare * weight(c) / weights
+        | some(positive) => claimed(avail, c) + spare * weight(c) / weights
         end;
     let shortfall = avail - total(List/map(cs, share));
     settled(cs, share, shortfall).out;

@@ -3737,7 +3737,7 @@ pub let canonical_in(
                     twigs1.1,
                     twigs2.1,
                     Eq/cong((n: Nat) => n - 1, long),
-                    (x, _) =>
+                    (x, from) =>
                         Eq/subst(
                             (n: Nat) =>
                                 Eq()(

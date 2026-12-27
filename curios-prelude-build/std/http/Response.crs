@@ -64,9 +64,9 @@ pub let with_header(
     r: Response,
     name: Str,
     value: Str,
-    @_: Holds(Field/Name/is_name(name)),
+    @token: Holds(Field/Name/is_name(name)),
     @_: Holds(Bool/not(owned(Field/Name { text = name }))),
-    @_: Holds(Bytes/all(Str/to_bytes(value), Field/Value/admits)),
+    @clean: Holds(Bytes/all(Str/to_bytes(value), Field/Value/admits)),
 ) -> Response =>
     Response { ..r, headers = [..r.headers, Field/of(name, value)], @bodied = r.bodied };
 
@@ -90,14 +90,14 @@ pub let of(
     code: Nat,
     kind: Str,
     body: Bytes,
-    @_: Holds(100 <= code && code <= 999),
-    @_: Holds(Bytes/all(Str/to_bytes(kind), Field/Value/admits)),
-    @_: Holds(Status/carries_content(code) || Bytes/is_empty(body)),
+    @three: Holds(100 <= code && code <= 999),
+    @clean: Holds(Bytes/all(Str/to_bytes(kind), Field/Value/admits)),
+    @bodied: Holds(Status/carries_content(code) || Bytes/is_empty(body)),
 ) -> Response =>
     Response { status = Status/of(code), headers = [Field/of("content-type", kind)], body = body };
 
 --- A reply with `code`, its usual reason, and neither headers nor content: what a 204 or a 304 is.
-pub let empty(code: Nat, @_: Holds(100 <= code && code <= 999)) -> Response =>
+pub let empty(code: Nat, @three: Holds(100 <= code && code <= 999)) -> Response =>
     Response {
         status = Status/of(code),
         headers = [],
@@ -109,7 +109,7 @@ pub let empty(code: Nat, @_: Holds(100 <= code && code <= 999)) -> Response =>
 pub let of_text(
     code: Nat,
     s: Str,
-    @_: Holds(100 <= code && code <= 999),
+    @three: Holds(100 <= code && code <= 999),
     @content: Holds(Status/carries_content(code)),
 ) -> Response =>
     match Status/carries_content(code)
@@ -121,7 +121,7 @@ pub let of_text(
 pub let of_json(
     code: Nat,
     j: Json,
-    @_: Holds(100 <= code && code <= 999),
+    @three: Holds(100 <= code && code <= 999),
     @content: Holds(Status/carries_content(code)),
 ) -> Response =>
     match Status/carries_content(code)

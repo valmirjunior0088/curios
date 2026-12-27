@@ -19,7 +19,7 @@ let top_below(n: Nat) -> Holds(top(n) < 16) =>
             match m < 16
             | true => prove()
             | false =>
-                let _ = Nat/DivMod/of(m, 256);
+                let split = Nat/DivMod/of(m, 256);
                 ih(m / 256, prove())
             end,
         n);
@@ -73,8 +73,8 @@ let walked(
     | 0 => Eq/sym(Bytes/concat/empty_r(walk(n, l)))
     | v + 1 =>
         let inner: Holds(0 < down(n / 256, v)) = reaches;
-        let _ = down_at_most(n / 256, v);
-        let _ = Nat/DivMod/of(n, 256);
+        let at_most = down_at_most(n / 256, v);
+        let split = Nat/DivMod/of(n, 256);
         match n < 16
         | true => match prove(@False) end
         | false =>
@@ -99,7 +99,7 @@ let as_walked(n: Nat, l: Nat) -> Eq()(from(n, l), walk(n, l)) =>
                 | false =>
                     match l < 8
                     | true =>
-                        let _ = Nat/DivMod/of(m, 256);
+                        let split = Nat/DivMod/of(m, 256);
                         Eq/cong((z: Bytes) => 0x[..z, Byte/low(m)], ih(m / 256, prove())(l + 1))
                     | false => halved_walks(false, walk, walked, m, l, start(m))
                     end
@@ -123,7 +123,7 @@ let walk_count(
                 match m < 16
                 | true => Eq/sym(Bytes/concat/empty_r(first(l + rank(m), top(m), @top_below(m))))
                 | false =>
-                    let _ = Nat/DivMod/of(m, 256);
+                    let split = Nat/DivMod/of(m, 256);
                     Eq/trans(
                         Eq/cong((z: Bytes) => 0x[..z, Byte/low(m)], ih(m / 256, prove())(l + 1)),
                         Bytes/concat/assoc(
@@ -149,8 +149,8 @@ let rank_mono(a: Nat, b: Nat, le: Holds(a <= b)) -> Holds(rank(a) <= rank(b)) =>
                 | m < 16 => prove()
                 | b < 16 => match prove(@False) end
                 | _ =>
-                    let _ = Nat/DivMod/of(m, 256);
-                    let _ = Nat/DivMod/of(b, 256);
+                    let split_m = Nat/DivMod/of(m, 256);
+                    let split_b = Nat/DivMod/of(b, 256);
                     let inner: Holds(rank(m / 256) <= rank(b / 256)) =
                         ih(m / 256, prove())(b / 256, prove());
                     prove()
@@ -185,8 +185,8 @@ let top_mono(
                 | false =>
                     match b < 16
                     | false =>
-                        let _ = Nat/DivMod/of(m, 256);
-                        let _ = Nat/DivMod/of(b, 256);
+                        let split_m = Nat/DivMod/of(m, 256);
+                        let split_b = Nat/DivMod/of(b, 256);
                         ih(m / 256, prove())(b / 256, prove(), prove())
                     end
                 end,
@@ -369,8 +369,8 @@ let tails(
                     | false => match ranks end
                     end
                 | false =>
-                    let _ = Nat/DivMod/of(m, 256);
-                    let _ = Nat/DivMod/of(b, 256);
+                    let split_m = Nat/DivMod/of(m, 256);
+                    let split_b = Nat/DivMod/of(b, 256);
                     match
                     | b < 16 => match prove(@False) end
                     | m / 256 < b / 256 =>

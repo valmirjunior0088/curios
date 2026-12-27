@@ -268,7 +268,7 @@ let span(
     match
     | 1 < count =>
         let half = count / 2;
-        let _ = Nat/DivMod/of(count, 2);
+        let split = Nat/DivMod/of(count, 2);
         match half + half < count
         | false =>
             combine(

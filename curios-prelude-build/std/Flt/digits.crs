@@ -103,7 +103,7 @@ pub let generate(
                 let mp10 = mp * 10;
                 let mm10 = mm * 10;
                 let (d, rem) = div_mod(r * 10, s);
-                let _ = Nat/DivMod/of(r * 10, s);
+                let split = Nat/DivMod/of(r * 10, s);
                 let high =
                     match even | true => rem + mp10 >= s | false => rem + mp10 > s end;
                 match rem < mm10
@@ -163,7 +163,7 @@ pub let setup(f_mant: Nat, exp_field: Nat) -> Start =>
     match exp_field >= 1075
     | true =>
         let ep = exp_field - 1075;
-        let _ = Nat/pow/positive(2, ep, prove());
+        let positive = Nat/pow/positive(2, ep, prove());
         match f_mant == hidden
         | true =>
             (
@@ -186,7 +186,7 @@ pub let setup(f_mant: Nat, exp_field: Nat) -> Start =>
         end
     | false =>
         let abs_e = 1075 - Nat/max(exp_field, 1);
-        let _ = Nat/pow/positive(2, abs_e, prove());
+        let positive = Nat/pow/positive(2, abs_e, prove());
         match exp_field < 2 || Bool/not(f_mant == hidden)
         | true =>
             (
@@ -254,8 +254,8 @@ pub let render(f_mant: Nat, exp_field: Nat, even: Bool) -> Str =>
 pub let decimal_digits(m: Nat, e: Int, k: Int) -> Nat =>
     let numerator = Nat/shl(m, Int/abs(Int/max(e, +0))) * Nat/pow(10, Int/abs(Int/min(k, +0)));
     let denominator = Nat/shl(1, Int/abs(Int/min(e, +0))) * Nat/pow(10, Int/abs(Int/max(k, +0)));
-    let _ = Nat/pow/positive(2, Int/abs(Int/min(e, +0)), prove());
-    let _ = Nat/pow/positive(10, Int/abs(Int/max(k, +0)), prove());
+    let positive_two = Nat/pow/positive(2, Int/abs(Int/min(e, +0)), prove());
+    let positive_ten = Nat/pow/positive(10, Int/abs(Int/max(k, +0)), prove());
     let (q, rem) = div_mod(numerator, denominator);
     let up = rem * 2 > denominator || rem * 2 == denominator && Bool/not(Nat/is_even(q));
     match up | true => q + 1 | false => q end;

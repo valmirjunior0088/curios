@@ -151,7 +151,7 @@ let _a_remainder_is_below_the_divisors_magnitude(
 
 -- What a right shift drops, by its bounds, at an integer of either sign and so at the natural or the negative it stands for.
 let _a_shift_by_one_undoes_a_double_and_its_odd_bit(x: Int) -> Eq()(Int/shr(2 * x + 1, 1), x) =>
-    let _ = Int/shr/bounds(2 * x + 1, 1);
+    let between = Int/shr/bounds(2 * x + 1, 1);
     prove();
 
 -- Euclid's division at both signs, each split rejoined: the quotient's multiple of the divisor and the remainder are the dividend, and the remainder is below the divisor's magnitude.

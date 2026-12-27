@@ -34,8 +34,8 @@ pub let low(n: Nat) -> Byte =>
 --- `b` as two lowercase hexadecimal digits, the high one first: `0f` for `15`.
 pub let to_hex_str(b: Byte) -> Str =>
     let n = to_nat(b);
-    let _ = below(b);
-    let _ = Nat/DivMod/of(n, 0x10);
+    let in_byte = below(b);
+    let split = Nat/DivMod/of(n, 0x10);
     Str/concat(Str/of_char(Char/of_hex_digit(n / 0x10)), Str/of_char(Char/of_hex_digit(n % 0x10)));
 
 --- An ASCII uppercase letter lowered; any other byte unchanged.
@@ -69,8 +69,8 @@ pub let ge(a: Byte, b: Byte) -> Bool =>
 -- A conjunction never exceeds its first operand, which is below `256`.
 --- The bitwise conjunction.
 pub let and(a: Byte, b: Byte) -> Byte =>
-    let _ = below(a);
-    let _ = Nat/and/at_most_l(to_nat(a), to_nat(b));
+    let in_byte = below(a);
+    let at_most = Nat/and/at_most_l(to_nat(a), to_nat(b));
     of_nat(Nat/and(to_nat(a), to_nat(b)));
 
 -- A join of bits reaches no bit neither side can, and `256` is the power of two at eight.
@@ -97,7 +97,7 @@ pub let not(a: Byte) -> Byte =>
 pub let shl(a: Byte, count: Nat) -> Byte =>
     match count < 8
     | true =>
-        let _ = Nat/and/at_most_r(Nat/shl(to_nat(a), count), 0xFF);
+        let at_most = Nat/and/at_most_r(Nat/shl(to_nat(a), count), 0xFF);
         of_nat(Nat/and(Nat/shl(to_nat(a), count), 0xFF))
     | false => 0
     end;
@@ -105,8 +105,8 @@ pub let shl(a: Byte, count: Nat) -> Byte =>
 -- No guard and no mask: a right shift only ever discards bits, so the result is under the byte's own bound at every count.
 --- The byte shifted right by `count`, the bits carried past zero discarded.
 pub let shr(a: Byte, count: Nat) -> Byte =>
-    let _ = below(a);
-    let _ = Nat/shr/at_most(to_nat(a), count);
+    let in_byte = below(a);
+    let at_most = Nat/shr/at_most(to_nat(a), count);
     of_nat(Nat/shr(to_nat(a), count));
 
 -- The count is taken modulo the width, which is what makes this total without a guard: the remainder carries its own bound in the term, so the shift below can never reach far enough to leave the envelope.
@@ -114,14 +114,14 @@ pub let shr(a: Byte, count: Nat) -> Byte =>
 pub let rotl(a: Byte, count: Nat) -> Byte =>
     let places = count % 8;
     let turned = Nat/or(Nat/shl(to_nat(a), places), Nat/shr(to_nat(a), 8 - places));
-    let _ = Nat/and/at_most_r(turned, 0xFF);
+    let at_most = Nat/and/at_most_r(turned, 0xFF);
     of_nat(Nat/and(turned, 0xFF));
 
 --- The byte rotated right by `count`, the bits carried past zero re-entering at the top.
 pub let rotr(a: Byte, count: Nat) -> Byte =>
     let places = count % 8;
     let turned = Nat/or(Nat/shr(to_nat(a), places), Nat/shl(to_nat(a), 8 - places));
-    let _ = Nat/and/at_most_r(turned, 0xFF);
+    let at_most = Nat/and/at_most_r(turned, 0xFF);
     of_nat(Nat/and(turned, 0xFF));
 
 --- The order of the two values.

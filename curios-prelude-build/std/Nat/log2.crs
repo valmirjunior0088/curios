@@ -6,7 +6,7 @@ pub let log2(n: Nat, @_: Holds(0 < n)) -> Nat =>
     match n < 2
     | true => 0
     | false =>
-        let _ = Nat/DivMod/of(n, 2);
+        let split = Nat/DivMod/of(n, 2);
         log2(n / 2) + 1
     end;
 
@@ -19,7 +19,7 @@ pub let bounds(
     match n < 2
     | true => (low = prove(), high = prove())
     | false =>
-        let _ = Nat/DivMod/of(n, 2);
+        let split = Nat/DivMod/of(n, 2);
         let inner = bounds(n / 2);
         let low: Holds(2 * Nat/pow(2, log2(n / 2)) <= n) = prove();
         let high: Holds(n < 2 * (2 * Nat/pow(2, log2(n / 2)))) = prove();

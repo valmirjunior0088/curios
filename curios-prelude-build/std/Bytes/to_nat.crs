@@ -93,7 +93,7 @@ let walk_below(b: Bytes) -> Holds(walk(b) < Nat/pow(256, Bytes/length(b))) =>
     | 0x[] => True/qed()
     | 0x[h, ..t] =>
         let top = Byte/below(h);
-        let _ = walk_below(t);
+        let inner = walk_below(t);
         prove()
     end;
 

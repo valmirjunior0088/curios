@@ -233,7 +233,7 @@ let ipv6(s: Str) -> Option(List(Nat)) =>
 
 -- `n` in lowercase hexadecimal, with no zero ahead of it (RFC 5952 §4.1, §4.3).
 let group_text(n: Nat) -> Str =>
-    let _ = Nat/DivMod/of(n, 16);
+    let split = Nat/DivMod/of(n, 16);
     let digit = Str/of_char(Char/of_hex_digit(n % 16));
     match n < 16
     | true => digit
@@ -526,8 +526,8 @@ let escaped_bytes(b: Bytes) -> Field/Value =>
     | 0x[h, ..t] =>
         let rest = escaped_bytes(t);
         let n = Byte/to_nat(h);
-        let _ = Byte/below(h);
-        let _ = Nat/DivMod/of(n, 16);
+        let in_byte = Byte/below(h);
+        let split = Nat/DivMod/of(n, 16);
         let quoted =
             Field/Value/cons(
                 Field/Value/Octet { byte = '%' },

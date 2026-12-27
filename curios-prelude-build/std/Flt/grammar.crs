@@ -31,7 +31,7 @@ pub let of_decimal(negative: Bool, d: Nat, e: Int) -> Flt =>
         let sh =
             Int/of_nat(54 + Nat/bit_length(spelled.denominator))
                 - Int/of_nat(Nat/bit_length(spelled.numerator));
-        let _ = Nat/pow/positive(2, Int/abs(sh), prove());
+        let positive_two = Nat/pow/positive(2, Int/abs(sh), prove());
         let aligned: Ratio =
             match sh >= +0
             | true =>

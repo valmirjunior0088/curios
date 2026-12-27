@@ -12,7 +12,7 @@ let two_at_most(k: Nat, pos: Holds(0 < k)) -> Holds(2 <= Nat/pow(2, k)) =>
     match k
     | 0 => match pos end
     | kp + 1 =>
-        let _ = Nat/pow/positive(2, kp, True/qed());
+        let positive = Nat/pow/positive(2, kp, True/qed());
         prove()
     end;
 
@@ -225,7 +225,7 @@ pub let bounds(
     | m + 1 =>
         match m + 1 < line
         | true =>
-            let _ = Nat/log2/bounds(m + 1);
+            let between = Nat/log2/bounds(m + 1);
             (low = prove(), high = prove())
         | false => bounds_past(m + 1, True/qed())
         end

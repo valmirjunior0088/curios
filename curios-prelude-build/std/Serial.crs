@@ -59,7 +59,7 @@ pub struct Config: pub Type {
 }
 
 --- `baud` with the frame nearly every device speaks: 8 data bits, no parity, 1 stop bit, and no flow control. The speed has no default, since only the device knows it.
-pub let config(baud: Nat, @_: Holds(0 < baud && baud < Nat/pow(2, 32))) -> Config =>
+pub let config(baud: Nat, @settable: Holds(0 < baud && baud < Nat/pow(2, 32))) -> Config =>
     Config {
         baud = baud,
         data_bits = DataBits/eight(),

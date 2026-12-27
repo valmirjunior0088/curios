@@ -33,7 +33,7 @@ pub let empty: Value =
     Value { bytes = 0x[] };
 
 --- The value the literal `s` spells.
-pub let of_str(s: Str, @_: Holds(Bytes/all(Str/to_bytes(s), admits))) -> Value =>
+pub let of_str(s: Str, @clean: Holds(Bytes/all(Str/to_bytes(s), admits))) -> Value =>
     Value { bytes = Str/to_bytes(s) };
 
 --- The value `b` holds, or `none` where an octet of it may not stand in one.
@@ -98,14 +98,14 @@ let digit(n: Nat, @below: Holds(n < 10)) -> Octet =>
 
 -- `n` in two digits ahead of `rest`, what is past its tens left out.
 let two_digits(n: Nat, rest: Value) -> Value =>
-    let _ = Nat/DivMod/of(n / 10, 10);
-    let _ = Nat/DivMod/of(n, 10);
+    let split_tens = Nat/DivMod/of(n / 10, 10);
+    let split_ones = Nat/DivMod/of(n, 10);
     cons(digit(n / 10 % 10), cons(digit(n % 10), rest));
 
 -- `n`, below ten thousand, in four digits ahead of `rest`: the year as the fixed-length form writes it.
 let year_digits(n: Nat, rest: Value, @below: Holds(n < 10000)) -> Value =>
-    let _ = Nat/DivMod/of(n, 1000);
-    let _ = Nat/DivMod/of(n / 100, 10);
+    let split_thousands = Nat/DivMod/of(n, 1000);
+    let split_hundreds = Nat/DivMod/of(n / 100, 10);
     cons(digit(n / 1000), cons(digit(n / 100 % 10), two_digits(n, rest)));
 
 -- The weekday in the three letters the Internet message format writes it in.

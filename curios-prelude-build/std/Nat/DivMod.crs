@@ -60,7 +60,7 @@ let euclid(
 
 --- Division with remainder, certified: the quotient and remainder `/` and `%` compute, with their equation and bound.
 ---
---- Bound by a `let` where a proof reads one of the two, as in `let _ = Nat/DivMod/of(n, d);`: neither reduction nor the elaborator's procedure knows Euclid's facts of a quotient it is not handed them for.
+--- Bound by a `let` where a proof reads one of the two, as in `let split = Nat/DivMod/of(n, d);`: neither reduction nor the elaborator's procedure knows Euclid's facts of a quotient it is not handed them for.
 pub let of(n: Nat, d: Nat, @ok: Nat/NonZero(d)) -> DivMod(n, d) =>
     let proved = euclid(n, d);
     DivMod {
@@ -78,7 +78,7 @@ pub let le_div_of_mul_le(
     @ok: Nat/NonZero(d),
     p: Holds(m * d <= n),
 ) -> Holds(m <= n / d) =>
-    let _ = of(n, d);
+    let split = of(n, d);
     prove();
 
 --- `n < m * d` gives `n / d < m`: a quotient of at least `m` would scale past `n`, since the quotient's multiple of `d` is at most `n` — a product the elaborator proves from the facts in scope.
@@ -89,7 +89,7 @@ pub let div_lt_of_lt_mul(
     @ok: Nat/NonZero(d),
     p: Holds(n < m * d),
 ) -> Holds(n / d < m) =>
-    let _ = of(n, d);
+    let split = of(n, d);
     prove();
 
 -- The quotient is pinned from both sides by Euclid's facts of `n` and the ones given, each a product the elaborator proves from the facts in scope, and the remainder is what the identity leaves once the two quotients are one.

@@ -40,9 +40,9 @@ pub let with_header(
     r: Request,
     name: Str,
     value: Str,
-    @_: Holds(Field/Name/is_name(name)),
+    @token: Holds(Field/Name/is_name(name)),
     @_: Holds(Bool/not(owned(Field/Name { text = name }))),
-    @_: Holds(Bytes/all(Str/to_bytes(value), Field/Value/admits)),
+    @clean: Holds(Bytes/all(Str/to_bytes(value), Field/Value/admits)),
 ) -> Request =>
     Request { ..r, headers = [..r.headers, Field/of(name, value)] };
 

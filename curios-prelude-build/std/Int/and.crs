@@ -11,12 +11,12 @@ pub let remainder(
 ) -> Eq()(
     and(i, Int/of_nat(Nat/pow(2, k) - 1)),
     Int/of_nat(Int/rem(i, Int/of_nat(Nat/pow(2, k)), @Nat/pow/nonzero(2, k, True/qed())))) =>
-    let _ = Nat/pow/positive(2, k, True/qed());
+    let positive = Nat/pow/positive(2, k, True/qed());
     match Int/view(i)
     | nonneg(n) => Eq/cong(Int/of_nat, Nat/and/remainder(n, k))
     | neg(n) =>
         let p = Nat/pow(2, k);
-        let _ = Nat/DivMod/of(n, p);
+        let split = Nat/DivMod/of(n, p);
         let kept: Eq()(Nat/and(p - 1, n), n % p) =
             Eq/trans(Nat/and/comm(p - 1, n), Nat/and/remainder(n, k));
         let flipped: Eq()(Nat/xor(p - 1, n % p), p - (n % p + 1)) =

@@ -53,7 +53,7 @@ pub let comm(x: Nat, y: Nat) -> Eq()(and(x, y), and(y, x)) =>
                             let nought: Eq()(n, 0) = prove();
                             match nought | refl() => zero_r(m) end
                         | false =>
-                            let _ = Nat/shr/halves(m);
+                            let halves = Nat/shr/halves(m);
                             let inner = ih(Nat/shr(m, 1), prove())(Nat/shr(n, 1));
                             prove()
                         end
@@ -76,8 +76,8 @@ pub let at_most_r(x: Nat, y: Nat) -> Holds(and(x, y) <= y) =>
                         match n == 0
                         | true => True/qed()
                         | false =>
-                            let _ = Nat/shr/halves(m);
-                            let _ = Nat/shr/halves(n);
+                            let halves_m = Nat/shr/halves(m);
+                            let halves_n = Nat/shr/halves(n);
                             let inner = ih(Nat/shr(n, 1), prove())(Nat/shr(m, 1));
                             let small: Holds(m - 2 * Nat/shr(m, 1) <= 1) = prove();
                             match m - 2 * Nat/shr(m, 1)
@@ -105,8 +105,8 @@ pub let at_most_l(x: Nat, y: Nat) -> Holds(and(x, y) <= x) =>
                         match n == 0
                         | true => True/qed()
                         | false =>
-                            let _ = Nat/shr/halves(m);
-                            let _ = Nat/shr/halves(n);
+                            let halves_m = Nat/shr/halves(m);
+                            let halves_n = Nat/shr/halves(n);
                             let inner = ih(Nat/shr(m, 1), prove())(Nat/shr(n, 1));
                             let small: Holds(n - 2 * Nat/shr(n, 1) <= 1) = prove();
                             match n - 2 * Nat/shr(n, 1)
@@ -133,16 +133,16 @@ pub let remainder(
             zero_r(x),
             Nat/DivMod/unique(x, 1, x, 0, Eq/sym(Nat/mul/one(x)), True/qed()).remainder)
     | kp + 1 =>
-        let _ = Nat/pow/positive(2, kp, True/qed());
+        let positive = Nat/pow/positive(2, kp, True/qed());
         match x
         | 0 => Eq/sym(Nat/DivMod/below(0, Nat/pow(2, kp + 1), prove()).remainder)
         | xp + 1 =>
             let p = Nat/pow(2, kp);
             let m = 2 * p - 1;
             let h = Nat/shr(xp + 1, 1);
-            let _ = Nat/shr/halves(xp + 1);
-            let _ = Nat/shr/halves(m);
-            let _ = Nat/DivMod/of(h, p);
+            let halves_x = Nat/shr/halves(xp + 1);
+            let halves_m = Nat/shr/halves(m);
+            let split = Nat/DivMod/of(h, p);
             let inner = remainder(h, kp);
             let step = halved(xp + 1, m, prove(), prove());
             let half: Eq()(Nat/shr(m, 1), p - 1) = prove();

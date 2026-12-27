@@ -7,7 +7,7 @@ let bare_ok(s: Str) -> Bool =>
     Bool/not(Str/is_empty(s)) && Str/fold(s, true, (c, ok) => ok && is_bare_char(c));
 
 -- The code `n`, below 128 and so one byte, as the escape `\u00XX`.
-let short_escape(n: Nat, @_: Holds(n < 0x80)) -> Str =>
+let short_escape(n: Nat, @ascii: Holds(n < 0x80)) -> Str =>
     Str/concat("\\u00", Byte/to_hex_str(Byte/of_nat(n)));
 
 --- What a character is written as inside a basic string, when it is not written as itself: the quote, the backslash, the control characters and DEL, which TOML escapes.

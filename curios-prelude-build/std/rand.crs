@@ -36,7 +36,7 @@ pub let bytes(n: Nat) -> Io(Sized(n)) =>
 pub let below(n: Nat, @ok: Holds(0 < n)) -> Io(Nat/Below(n)) =>
     let bits = Nat/bit_length(n - 1);
     let raw = bytes((bits + 7) / 8)!;
-    let _ = Nat/pow/positive(2, bits, prove());
+    let positive = Nat/pow/positive(2, bits, prove());
     let value = Bytes/to_nat(raw.bytes) % Nat/pow(2, bits);
     match value < n
     | true => Io/pure(Nat/Below/of(value))

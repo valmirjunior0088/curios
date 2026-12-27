@@ -74,8 +74,8 @@ pub let down_at_most(n: Nat, w: Nat) -> Holds(down(n, w) <= n) =>
     match w
     | 0 => Nat/le/refl(n)
     | v + 1 =>
-        let _ = down_at_most(n / 256, v);
-        let _ = Nat/DivMod/of(n, 256);
+        let inner = down_at_most(n / 256, v);
+        let split = Nat/DivMod/of(n, 256);
         let at_most: Holds(down(n / 256, v) <= n) = prove();
         at_most
     end;
@@ -157,7 +157,7 @@ let cut(
         digits(low_first, n - Nat/shl(Nat/shr(n, 8 * w), 8 * w), w))} =>
     let high = Nat/shr(n, 8 * w);
     let under = n - Nat/shl(high, 8 * w);
-    let _ = Nat/shr/bounds(n, 8 * w);
+    let between = Nat/shr/bounds(n, 8 * w);
     let small: Holds(under < Nat/pow(2, 8 * w)) = prove();
     let joined: Eq()(high * Nat/pow(2, 8 * w) + under, n) = prove();
     let scale: Eq()(Nat/pow(2, 8 * w), Nat/pow(256, w)) = Eq/sym(Nat/pow/of_pow(2, 8, w));

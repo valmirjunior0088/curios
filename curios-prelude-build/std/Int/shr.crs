@@ -29,9 +29,9 @@ pub let bounds(
     high: Holds(x < (shr(x, k) + +1) * Int/of_nat(Nat/pow(2, k)))} =>
     match Int/view(x)
     | nonneg(n) =>
-        let _ = Nat/shr/bounds(n, k);
+        let between = Nat/shr/bounds(n, k);
         (low = prove(), high = prove())
     | neg(n) =>
-        let _ = Nat/shr/bounds(n, k);
+        let between = Nat/shr/bounds(n, k);
         (low = prove(), high = prove())
     end;

@@ -37,7 +37,7 @@ let find(
             | false => Option/none()
             | true =>
                 let mid = (span.lo + span.hi) / 2;
-                let _ = Nat/DivMod/of(span.lo + span.hi, 2);
+                let split = Nat/DivMod/of(span.lo + span.hi, 2);
                 let place = Nat/Below/of(@records, mid);
                 match
                 | key < first(place) => again(Span(records) { lo = span.lo, hi = mid }, prove())
@@ -50,7 +50,7 @@ let find(
 --- The code `table`'s run holding `c` gives it, or `missing` where no run does: a search by halves over the runs of a table `/sys/unicode` holds, which ascend and never meet.
 pub let class(table: Bytes, missing: Nat, c: Char) -> Nat =>
     let runs = Bytes/length(table) / 7;
-    let _ = Nat/DivMod/of(Bytes/length(table), 7);
+    let split = Nat/DivMod/of(Bytes/length(table), 7);
     match find(
         runs,
         (i) => number(table, 7 * i.number),
@@ -126,7 +126,7 @@ pub let every_record_lands(table: Bytes) -> Bool =>
     Nat/all_below(Bytes/length(table) / 17, (i) => record_lands(table, i));
 
 -- Whether `code` is one of the scalars a record covering it from `first`, stepping by `step`, steps through.
-let stepped(code: Nat, first: Nat, step: Nat, _: Holds(1 <= step)) -> Bool =>
+let stepped(code: Nat, first: Nat, step: Nat, positive: Holds(1 <= step)) -> Bool =>
     (code - first) % step == 0;
 
 -- What a record's first target becomes for `code`, moved as far as `code` is from the record's first: a scalar value, since the target's range is one and `code` lies no further than the record's last.
@@ -136,7 +136,7 @@ let moved(
     last: Nat,
     code: Nat,
     range: Holds(Valid/scalars(target, target + (last - first))),
-    _: Holds(code <= last),
+    at_most: Holds(code <= last),
 ) -> Char =>
     let to = target + (code - first);
     Char {
@@ -238,7 +238,7 @@ let onto(c: Char, r: Record, fact: Holds(lands(r))) -> Str =>
 --- What `c` becomes under the mapping `table` packs, every record of which lands among the scalars: the characters of the record that covers it, or `c` itself where none does.
 pub let mapping(table: Bytes, landing: Holds(every_record_lands(table)), c: Char) -> Str =>
     let records = Bytes/length(table) / 17;
-    let _ = Nat/DivMod/of(Bytes/length(table), 17);
+    let split = Nat/DivMod/of(Bytes/length(table), 17);
     match find(
         records,
         (i) => number(table, 17 * i.number),
@@ -335,7 +335,7 @@ pub let decomposition(
     c: Char,
 ) -> Option(Str) =>
     let count = Bytes/length(entries) / 7;
-    let _ = Nat/DivMod/of(Bytes/length(entries), 7);
+    let split = Nat/DivMod/of(Bytes/length(entries), 7);
     match find(
         count,
         (i) => number(entries, 7 * i.number),
@@ -386,7 +386,7 @@ pub let composite(
     b: Char,
 ) -> Option(Char) =>
     let count = Bytes/length(table) / 9;
-    let _ = Nat/DivMod/of(Bytes/length(table), 9);
+    let split = Nat/DivMod/of(Bytes/length(table), 9);
     match find(
         count,
         (i) => pair_key(table, i.number),
