@@ -530,8 +530,8 @@ impl Placed {
         }
         if let Some(certification) = certification {
             for (name, described) in &mut self.declarations {
-                if own.declared_as(name).is_some() && described.declared.states_totality() {
-                    described.totality = certification.totality(name);
+                if own.declared_as(name).is_some() {
+                    described.totality = told(definitions, &places, certification, name);
                 }
             }
         }
@@ -807,8 +807,7 @@ impl<'s> Saying<'s> {
             stated: said.stated,
             type_: None,
             totality: unit
-                .filter(|_| said.declared.states_totality())
-                .and_then(|unit| unit.certification().totality(&name)),
+                .and_then(|unit| told(unit.core(), unit.places(), unit.certification(), &name)),
             members: said.members,
             witnesses: said.witnesses,
             unread: said.unread,
@@ -881,7 +880,7 @@ pub struct Described {
     pub stated: Option<Stated>,
     /// The type it was elaborated at, spelled for a reader standing at it; none where the unit that declares it holds no definition under the name, and none of one named at a place, whose head states it.
     pub type_: Option<String>,
-    /// Whether a definition terminates on every input, as the certifier recorded it of the unit that declares it ([`Totality`]), and none for anything but a function or a value, or where the record files none under the name.
+    /// Whether a definition terminates on every input, as the certifier recorded it of the unit that declares it ([`Totality`]), and none for a proof, for what is no definition an author wrote, or where the record files none under the name.
     pub totality: Option<Totality>,
     /// Its members by name, in the order they are declared: a family's constructors, a structure's fields, a concept's methods.
     pub members: Vec<String>,
@@ -2139,9 +2138,14 @@ fn spelled(
             .stated
             .or_else(|| asked.qualifier().and_then(|path| adopted(&path.join()))),
         type_: type_.map(|type_| type_.spelled(&spelling).to_string()),
-        totality: certification
-            .filter(|_| said.declared.states_totality())
-            .and_then(|certification| certification.totality(&name)),
+        totality: certification.and_then(|certification| match kept {
+            Some((_, places)) => told(definitions, places, certification, &name),
+            None => definitions
+                .items
+                .iter()
+                .find_map(|item| item.definition(&name))
+                .and_then(|definition| certification.told(&definition)),
+        }),
         members: said.members,
         witnesses: said.witnesses,
         unread: said.unread,
@@ -2220,6 +2224,18 @@ fn declared_type(definitions: &Definitions, places: &Places, name: &Global) -> O
     item_type(&definitions.items[places.place(name)?.item()], name)
 }
 
+/// What a reader is told of the totality of `name`, which the module `definitions` declares at one of `places`, as `certification`, the module's record, says it ([`Certification::told`]). `None` for a name the module holds no definition under.
+fn told(
+    definitions: &Definitions,
+    places: &Places,
+    certification: &Certification,
+    name: &Global,
+) -> Option<Totality> {
+    let definition = definitions.items[places.place(name)?.item()].definition(name)?;
+
+    certification.told(&definition)
+}
+
 /// The type `record` declares its field labelled `label` at, its parameters and the fields before it each read by the name it is written with: what a field answers. None where `record` declares no field under `label`.
 fn declared_field(record: &StructDecl, label: &str) -> Option<Term> {
     let hinted = |offset: usize, hints: Vec<Option<&str>>| {
@@ -2251,9 +2267,7 @@ fn declared_field(record: &StructDecl, label: &str) -> Option<Term> {
 
 /// The type `item` holds of `name`: a definition's, a `foreign`'s, or a constructor's as its family's entry makes it. None where the item declares no such name.
 fn item_type(item: &Item, name: &Global) -> Option<Term> {
-    item.definitions()
-        .into_iter()
-        .find(|definition| definition.name == *name)
+    item.definition(name)
         .map(|definition| definition.type_)
         .or_else(|| {
             item.foreign()

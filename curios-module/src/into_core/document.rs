@@ -76,21 +76,13 @@ impl<'a> Checked<'a> {
         }
     }
 
-    /// The definition the checked module holds under `name`, where it holds one.
-    fn definition(&self, name: &curios_core::Global) -> Option<curios_core::Definition> {
-        self.definitions.items[self.places.place(name)?.item()]
-            .definitions()
-            .into_iter()
-            .find(|definition| definition.name == *name)
-    }
-
-    /// What the certifier concluded of `name`'s termination, where a reader is told it ([`curios_core::Declared::states_totality`]): of a function or a value, and never of a type.
+    /// What the certifier concluded of `name`'s termination, where a reader is told it ([`curios_core::Certification::told`]).
     fn totality(&self, name: &curios_core::Global) -> Option<Totality> {
-        self.definition(name)
-            .filter(|definition| {
-                curios_core::Declared::defined(&definition.type_).states_totality()
-            })
-            .and(self.certification.totality(name))
+        let definition =
+            self.definitions.items[self.places.place(name)?.item()].definition(name)?;
+
+        self.certification
+            .told(&definition)
             .map(|totality| match totality {
                 curios_core::Totality::Total => Totality::Total,
                 curios_core::Totality::Partial => Totality::Partial,

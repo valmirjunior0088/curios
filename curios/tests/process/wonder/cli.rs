@@ -752,17 +752,17 @@ fn a_block_states_what_a_source_does_not_show_and_holds_the_source() {
         named("/one_is_one"),
         concat!(
             "/one_is_one\n",
-            "│  total\n",
             "├─ --- One is one.\n",
             "│  let one_is_one: Eq()(1, 1)\n",
             "└─ [declaration] facts.crs:28:5\n",
         )
     );
-    // A type its author wrote states nothing beside its line: the sort its line ends in says it is a type, and one not known to terminate is refused where it is written, so a totality would say nothing.
+    // A type its author wrote states whether it is known to terminate, as a function does: one that loops may be named, and no checker computes it.
     assert_eq!(
         named("/Sizes"),
         concat!(
             "/Sizes\n",
+            "│  total\n",
             "├─ --- A pair of sizes.\n",
             "│  let Sizes: Type\n",
             "└─ [declaration] facts.crs:38:5\n",
@@ -868,10 +868,11 @@ fn what_the_compiler_provides_is_answered_on_the_path_asked() {
         "{add}"
     );
 
-    // A type the library's author wrote states nothing either: one that ends in `Prop` says on its line that it is a proposition.
+    // A type the library's author wrote states its totality, as a function does, and nothing more: one that ends in `Prop` says on its line that it is a proposition.
     let valid = named("/std/Char/Valid");
     assert!(
-        valid.starts_with("/std/Char/Valid\n├─ --- That `code` is a Unicode scalar value"),
+        valid
+            .starts_with("/std/Char/Valid\n│  total\n├─ --- That `code` is a Unicode scalar value"),
         "{valid}"
     );
 
@@ -890,14 +891,15 @@ fn what_the_compiler_provides_is_answered_on_the_path_asked() {
         "{placed}"
     );
 
-    // A type the library's author wrote states nothing at a place that mentions it either, answered off the unit in scope that declares it.
+    // A place that mentions such a type answers the same, off the unit in scope that declares it.
     let mentioned = stdout(&curios(
         &root,
         &["wonder", "--at", "<stdin>:1:39"],
         "let kept(code: /std/Nat, p: /std/Char/Valid(code)) -> /std/Char/Valid(code) => p;\n/std/print(\"\")\n",
     ));
     assert!(
-        mentioned.starts_with("/std/Char/Valid\n├─ --- That `code` is a Unicode scalar value"),
+        mentioned
+            .starts_with("/std/Char/Valid\n│  total\n├─ --- That `code` is a Unicode scalar value"),
         "{mentioned}"
     );
 }
@@ -919,14 +921,14 @@ fn a_block_says_where_a_declaration_is_declared_once() {
         "{show}"
     );
 
-    // Looking up a proof from a dependency shows its certified totality at the use site.
+    // A proof of a dependency states no totality at the use site, nothing running one.
     let proof = stdout(&curios(
         &root,
         &["wonder", "--at", "<stdin>:1:28"],
         "let q = /std/Option/some_inj;\n/std/print(\"\")\n",
     ));
     assert!(
-        proof.starts_with("/std/Option/some_inj\n│  total\n├─ --- "),
+        proof.starts_with("/std/Option/some_inj\n├─ --- "),
         "{proof}"
     );
 }

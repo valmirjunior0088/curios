@@ -6,9 +6,10 @@ use {
     curios_module::{Overlay, SYNTAX},
     curios_package::{Governing, order},
     curios_pipeline::Judging,
+    curios_prelude::with_prelude,
     curios_surface::{Format, Formatted, WrittenIn},
     curios_wonder::{std_documentation, test_support::*},
-    std::fs,
+    std::{collections::BTreeSet, fs},
 };
 
 /// The standard library's record, off the prelude the compiler was built with — exactly what `document --std` renders.
@@ -55,14 +56,18 @@ fn the_standard_library_documents_from_the_archive() {
             .and_then(|declaration| declaration.totality)
     };
     assert_eq!(checked("try_get"), Some(Totality::Total));
-    assert_eq!(checked("of_insert"), Some(Totality::Total));
+    assert_eq!(checked("of_insert"), None, "a proof");
 
-    // A definition says what it is: a function or a value by its totality, what the compiler provides by the word of the root that provides it, and one whose result is a sort by that sort, the last word of its signature, which no pill says again.
-    let ends_on_a_sort = |signature: &Signature| {
-        signature.marks.last().is_some_and(|mark| {
-            mark.marked == Marked::Word(Class::Sort) && mark.end == signature.text.trim_end().len()
-        })
-    };
+    // A definition says what it is: one its author wrote by its totality, and what the compiler provides by the word of the root that provides it. What says neither is a proof.
+    let proofs = with_prelude(|prelude| {
+        prelude
+            .iter()
+            .flat_map(|unit| unit.core().items.iter())
+            .flat_map(|item| item.definitions())
+            .filter(|definition| definition.proof)
+            .filter_map(|definition| definition.name.qualifier().copied())
+            .collect::<BTreeSet<_>>()
+    });
     let silent = documentation
         .modules
         .iter()
@@ -72,7 +77,7 @@ fn the_standard_library_documents_from_the_archive() {
                 .filter(|declaration| {
                     declaration.totality.is_none()
                         && declaration.chip.is_none()
-                        && !ends_on_a_sort(&declaration.signature)
+                        && !proofs.contains(&declaration.named)
                 })
                 .map(|declaration| format!("{}/{}", page.path.join(), declaration.name))
         })
@@ -456,7 +461,7 @@ fn a_member_a_module_exposes_is_the_line_that_exposes_it() {
     );
 }
 
-/// **A page says of a declaration what its checks established.** Whether a definition is proven total is the certifier's to say, for a proof as for a value.
+/// **A page says of a declaration what its checks established.** Whether a definition is proven total is the certifier's to say, and of a proof, which nothing runs, it is not said.
 #[test]
 fn a_declaration_carries_its_certified_totality() {
     let documentation = shades();
@@ -467,18 +472,18 @@ fn a_declaration_carries_its_certified_totality() {
             .unwrap_or_else(|| panic!("{name} on the library's page"))
     };
 
-    assert_eq!(named("same").totality, Some(Totality::Total));
+    assert_eq!(named("same").totality, None, "a proof");
 
     assert_eq!(named("other").totality, Some(Totality::Total));
 
-    // A type states no totality, and a definition another page declares carries what that page's does.
+    // A family is no definition, and a definition another page declares carries what that page's does.
     assert_eq!(named("Shade").totality, None);
     assert_eq!(named("pitch").totality, Some(Totality::Total));
 }
 
-/// **A declaration that cannot be partial states no totality.** What the compiler provides has no body an author wrote, and a definition into a sort is refused where it is not known to terminate, so neither is told total, where a function its author wrote is.
+/// **What its author wrote and a program or a type computes states its totality.** What the compiler provides has no body an author wrote, and a proof is computed by nothing, so neither is told total, where a function and a type its author wrote are.
 #[test]
-fn a_declaration_that_cannot_be_partial_states_no_totality() {
+fn what_its_author_wrote_to_be_computed_states_its_totality() {
     let documentation = standard_library();
     let declared = |module: &str, name: &str| {
         documentation
@@ -499,8 +504,13 @@ fn a_declaration_that_cannot_be_partial_states_no_totality() {
     assert_eq!(add.totality, None, "a function the compiler provides");
     assert_eq!(
         declared("/std/Char/Valid", "Valid").totality,
+        Some(Totality::Total),
+        "a type its author wrote"
+    );
+    assert_eq!(
+        declared("/std/Nat/le", "refl").totality,
         None,
-        "a definition into a sort"
+        "a proof its author wrote"
     );
     assert_eq!(
         declared("/std/Map/try_get", "try_get").totality,

@@ -281,14 +281,17 @@ fn a_programs_own_private_declaration_is_answered_by_its_own_path() {
     );
 }
 
-/// A definition is answered with the totality the certifier recorded of it, off the unit that declares it: the program's own, a recursion that descends and one that does not, and the library's. A structure is answered with none, its former being no definition a reader wrote, and so is a `foreign`, which cannot be partial, as its page states none.
+/// A definition is answered with the totality the certifier recorded of it, off the unit that declares it: the program's own, a recursion that descends and one that does not, a type alike, and the library's. A proof is answered with none, nothing running one, and so is a structure, its former being no definition a reader wrote, and a `foreign`, which cannot be partial, as its page states none.
 #[test]
 fn a_definition_is_answered_with_its_totality() {
-    let program = "use /std/{Nat, print}\nforeign ask(Nat) -> Nat;\nlet halve(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => match k | 0 => 0 | j + 1 => halve(j) + 1 end end;\nlet spin(n: Nat) -> Nat => spin(n + 1);\nprint(\"\")";
+    let program = "use /std/{Nat, print}\nforeign ask(Nat) -> Nat;\nlet halve(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => match k | 0 => 0 | j + 1 => halve(j) + 1 end end;\nlet spin(n: Nat) -> Nat => spin(n + 1);\nlet Row(n: Nat) -> Type => match n | 0 => {} | k + 1 => {Nat, Row(k)} end;\nlet Loop(n: Nat) -> Type => Loop(n + 1);\nlet named(n: Nat) -> /std/Eq()(spin(n), spin(n)) => /std/Eq/refl();\nprint(\"\")";
     let totality = |path| described(program, path).expect("in scope").totality;
 
     assert_eq!(totality("/halve"), Some(Totality::Total));
     assert_eq!(totality("/spin"), Some(Totality::Unfounded));
+    assert_eq!(totality("/Row"), Some(Totality::Total));
+    assert_eq!(totality("/Loop"), Some(Totality::Unfounded));
+    assert_eq!(totality("/named"), None);
     assert_eq!(totality("/std/Bool/not"), Some(Totality::Total));
     assert_eq!(totality("/ask"), None);
     assert_eq!(
@@ -299,7 +302,7 @@ fn a_definition_is_answered_with_its_totality() {
     );
 }
 
-/// A definition whose result is a sort says so in the last word of its head, which no fact says again, on a block as on a page; what proves a proposition states only its totality.
+/// A definition whose result is a sort says so in the last word of its head, which no fact says again, on a block as on a page, so its totality is its one word; what proves a proposition states nothing either, nothing running it.
 #[test]
 fn a_definition_into_a_sort_states_no_word_its_head_ends_in() {
     let program = "use /std/{Nat, print}\nuse /std/Bool/{Holds, True}\nlet Small(n: Nat) -> Prop => Holds(n < 3);\nlet Pair(A: Type) -> Type => {A, A};\nlet small_two: Small(2) = True/qed();\nlet either(S: Sort) -> Sort => S;\nprint(\"\")";
@@ -313,11 +316,11 @@ fn a_definition_into_a_sort_states_no_word_its_head_ends_in() {
             .collect::<Vec<_>>()
     };
 
-    assert_eq!(words("/Small"), Vec::<String>::new());
-    assert_eq!(words("/Pair"), Vec::<String>::new());
-    assert_eq!(words("/small_two"), ["total"]);
-    assert_eq!(words("/either"), Vec::<String>::new());
-    assert_eq!(words("/std/Cli/WellFormed"), Vec::<String>::new());
+    assert_eq!(words("/Small"), ["total"]);
+    assert_eq!(words("/Pair"), ["total"]);
+    assert_eq!(words("/small_two"), Vec::<String>::new());
+    assert_eq!(words("/either"), ["total"]);
+    assert_eq!(words("/std/Cli/WellFormed"), ["total"]);
 }
 
 /// A path that names nothing in scope answers nothing.

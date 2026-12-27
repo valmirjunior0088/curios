@@ -384,6 +384,16 @@ impl Certification {
         self.totalities.get(name).copied()
     }
 
+    /// What a reader is told of the totality of `definition`, one of the unit this record is of: the classification of a function, a value or a type its author wrote, whose own recursion may not be shown to end.
+    ///
+    /// **A proof is told none.** It is closed over nothing ([`Definition::closed_over`]), so it is filed total though it rest on a loop, and that it answers on every input was shown of nothing; nothing runs a proof, and no judgment unfolds one. Neither is a witness or a test, whose body answers whoever resolves or runs it and is named by no program.
+    pub fn told(&self, definition: &Definition) -> Option<Totality> {
+        match definition.kind {
+            DefinitionKind::Authored if !definition.proof => self.totality(&definition.name),
+            DefinitionKind::Authored | DefinitionKind::Witness | DefinitionKind::Test => None,
+        }
+    }
+
     /// How `name` applies its parameters, where this record files it: a definition applying none of them, or using each it applies otherwise as well, has nothing filed.
     pub fn applications(&self, name: &Global) -> Option<&Applications> {
         self.applications.get(name)
@@ -603,11 +613,6 @@ impl Declared {
     /// Whether the name is a written definition: a type, a function or a value.
     pub fn is_defined(self) -> bool {
         matches!(self, Declared::Function | Declared::Value | Declared::Type)
-    }
-
-    /// Whether a reader is told the name's totality: a written function or value, whose recursion its author wrote and may have left partial. A written type is told none, since its body is a type position and one not known to terminate is refused where it is written, so an accepted type is total and the word says nothing; and so is every name an item makes, and every `foreign`, a call of which is a description whatever its host does.
-    pub fn states_totality(self) -> bool {
-        matches!(self, Declared::Function | Declared::Value)
     }
 
     /// What a name of a declaration declared as `self` is painted as: a type former and a written type as a type, a written function and a test as a function, and each other as its own. `None` for a witness, whose name the compiler gives and no reader writes.
@@ -1621,6 +1626,13 @@ impl<T: Build> Item<T> {
             Item::Rec(rec) => rec.definitions(),
             Item::Nominal(_) | Item::Foreign(_) => Vec::new(),
         }
+    }
+
+    /// The definition this item declares under `name`, where it declares one.
+    pub fn definition(&self, name: &Global) -> Option<Definition<T>> {
+        self.definitions()
+            .into_iter()
+            .find(|definition| definition.name == *name)
     }
 
     /// Each name this item states terms for, in the order of [`Item::declared_names`], with the scheme it is generalized under and those terms: a definition's type and body, a `foreign`'s type, and none of a nominal declaration, which states an entry and nothing of its formers and constructors ([`Item::nominals`]).
