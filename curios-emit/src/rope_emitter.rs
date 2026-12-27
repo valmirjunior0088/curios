@@ -189,8 +189,8 @@ impl<'a, 'b> RopeEmitter<'a, 'b> {
     ///     w := version{r.len, out, behind: r.behind + 1}
     ///     r := version{r.len, no payload, i, out[i], w}
     ///     out[i] := x; return w
-    ///   r.sealed := 1                         ;; as many versions behind it as it is long: it keeps its payload
-    /// out := a copy of force(r); out[i] := x
+    /// ;; sealed, or as many versions behind it as it is long: it keeps its payload
+    /// out := a copy of force(r); out[i] := x  ;; a version it forces, it seals
     /// if alone or r.len < SHORTEST: return leaf{r.len, out}
     /// version{r.len, out, behind: 0}
     /// ```
@@ -277,7 +277,6 @@ impl<'a, 'b> RopeEmitter<'a, 'b> {
             get(&n),
             curios_wasm::Instr::I32LtU,
             when(handed_on),
-            version.write(&v, &version.sealed_field, vec![i32_const(1)]),
         ];
         let instrs = wasm![
             get(&r),
