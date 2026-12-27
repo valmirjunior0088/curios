@@ -326,7 +326,44 @@ fn a_reader_is_told_of_a_failure_a_tls_write_met() {
     }
 }
 
-/// A writer waits for the socket of a stream that failed while records are still to be pushed, and is told nothing by the failure, which its flush does not answer: woken, it would flush, block and be woken again for as long as the socket takes nothing. A reader of the same stream is told at once. The record that fails it is one nothing seals.
+/// And a writer is told of the failure where the host still holds what the socket takes nothing of: its flush comes to the failure then, so it is woken into it. The peer here reads none of what fills the two sockets between them.
+#[test]
+fn a_writer_is_told_of_a_failure_its_blocked_tls_stream_met() {
+    let host = OsHost::with_args(vec![]);
+    let (client, server, others) = half_shaken(&host);
+
+    assert_eq!(host.handle_flush(client.clone()), Ok(()));
+    assert!(awaited(&host, &server, true, false));
+    assert_eq!(
+        host.handle_read(server.clone(), 8),
+        Ok(Some(Box::from(*b"hello")))
+    );
+    assert_eq!(
+        host.handle_write(server.clone(), vec![0; 1 << 25].into()),
+        Err(Failure::WouldBlock)
+    );
+    while watched(&host, &server, false, true) {
+        assert_eq!(host.handle_flush(server.clone()), Err(Failure::WouldBlock));
+    }
+
+    locked(&server, |held| {
+        let Some(OsResource::ServerTls { conn, .. }) = &mut held.resource else {
+            panic!("the server is a TLS stream");
+        };
+        conn.read_tls(&mut &[0x17, 0x03, 0x03, 0x00, 0x01, 0x00][..])
+            .expect("the stream takes the record");
+        assert!(conn.process_new_packets().is_err());
+    })
+    .expect("the server is filed");
+    assert!(watched(&host, &server, false, true));
+    assert_eq!(host.handle_flush(server.clone()), Err(Failure::TlsError));
+
+    for handle in [client, server].into_iter().chain(others) {
+        host.handle_close(handle);
+    }
+}
+
+/// A writer whose writes the host holds none of waits for the socket of a stream that failed while records are still to be pushed: its flush pushes those and never comes to the failure, so told of it, it would flush, block and be woken again for as long as the socket takes nothing. One whose writes the host still holds is told, and so is a reader. The record that fails the stream is one nothing seals.
 #[test]
 fn a_writer_waits_for_the_socket_of_a_tls_stream_that_failed() {
     let host = OsHost::with_args(vec![]);
@@ -351,10 +388,15 @@ fn a_writer_waits_for_the_socket_of_a_tls_stream_that_failed() {
         assert!(conn.process_new_packets().is_err());
         assert!(conn.wants_write());
 
-        [PollFlags::OUT, PollFlags::IN].map(|asked| tls_watch(conn, asked))
+        [
+            (PollFlags::OUT, false),
+            (PollFlags::OUT, true),
+            (PollFlags::IN, false),
+        ]
+        .map(|(asked, holds)| tls_watch(conn, asked, holds))
     })
     .expect("the server is filed");
-    assert_eq!(asked, [Some(PollFlags::OUT), None]);
+    assert_eq!(asked, [Some(PollFlags::OUT), None, None]);
 
     for handle in [client, server].into_iter().chain(others) {
         host.handle_close(handle);
