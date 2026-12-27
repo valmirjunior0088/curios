@@ -110,6 +110,40 @@ fn an_action_or_a_string_given_for_what_it_holds_is_told_what_to_write() {
     }
 }
 
+/// A pattern held to an action is told of the `!` that hands over its answer, as a mismatch is, whether it is of no fields, of a tuple, of a structure, of a constructor, of a number or of a list, over an `Io` and over a structure that wraps one and has a `Monad`. Held to a value that is no action, a structure over an `Io` with no `Monad` among them, it is told of its type alone.
+#[test]
+fn a_pattern_held_to_an_action_is_told_what_hands_over_its_answer() {
+    let action = "an action was given where its result was expected\n│  run it with `!`, inside another action";
+
+    for pattern in ["()", "(_, _)", "Point { x = _ }", "some(_)", "0", "[]"] {
+        for (type_, told) in [
+            ("Io(Nat)", true),
+            ("Io/Try(Str, Nat)", true),
+            ("Job(Nat)", false),
+            ("Flt", false),
+        ] {
+            let source = fill!(
+                r#"
+                use /std/{Nat, Flt, Str, Io}
+
+                struct Point: pub Type { x: Nat }
+                struct Job(A: Type): pub Type { run: Io(A) }
+                let _f(a: ${type_}) -> Nat => match a | ${pattern} => 0 end;
+
+                Io/pure(())
+                "#,
+                type_,
+                pattern,
+            );
+            let error = compile(&source).map(|_| ()).unwrap_err();
+            assert!(
+                error.contains(&format!("`{type_}`")) && error.contains(action) == told,
+                "unexpected report of `{pattern}` at `{type_}`: {error}"
+            );
+        }
+    }
+}
+
 #[test]
 fn a_type_given_where_something_of_another_type_belongs_is_told_by_its_two_sides_alone() {
     // A proposition and a type where a number belongs: neither is `Nat`, so nothing of either was expected, and the report says no more than what was inferred and what was expected.

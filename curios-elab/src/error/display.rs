@@ -37,6 +37,12 @@ fn codes<T: fmt::Display>(items: impl IntoIterator<Item = T>) -> String {
         .join(", ")
 }
 
+/// Say onto `f` what takes the answer of an action that stands where its answer was due.
+fn action_given(f: &mut Said) {
+    f.stating("an action was given where its result was expected");
+    f.stating("run it with `!`, inside another action");
+}
+
 /// The article a sentence writes before `spelled`, a type or a monad as a report spells it.
 fn article(spelled: &str) -> &'static str {
     match spelled.trim_start_matches('/').chars().next() {
@@ -1197,10 +1203,7 @@ impl Displayed<'_> {
                     Some(Given::Type) => {
                         f.stating("a type was given where a value of it was expected");
                     }
-                    Some(Given::Action) => {
-                        f.stating("an action was given where its result was expected");
-                        f.stating("run it with `!`, inside another action");
-                    }
+                    Some(Given::Action) => action_given(f),
                     Some(Given::Answer(pure)) => {
                         f.stating(
                             "a value was given where an action with that result was expected",
@@ -3305,6 +3308,10 @@ impl Displayed<'_> {
             Error::CheckedAs { site, error } => {
                 Displayed(error, Rc::clone(spelling), anchors).say(f);
                 f.stating(site_said(site, spelling));
+            }
+            Error::OfAnAction { error } => {
+                Displayed(error, Rc::clone(spelling), anchors).say(f);
+                action_given(f);
             }
             Error::KeptFolded { folded, error } => {
                 Displayed(error, Rc::clone(spelling), anchors).say(f);

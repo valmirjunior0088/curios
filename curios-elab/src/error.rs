@@ -1044,6 +1044,7 @@ macro_rules! parts {
             Self::Located { extent: _, error }
             | Self::InDeclaration { names: _, error }
             | Self::KeptFolded { folded: _, error }
+            | Self::OfAnAction { error }
             | Self::InScope { scope: _, error } => $visit(Part::Context(error)),
             Self::InArms { arms, error } => {
                 for arm in arms {
@@ -2379,6 +2380,10 @@ pub enum Error {
         folded: Folded,
         error: Box<Error>,
     },
+    /// A refusal of a pattern by the type of the value it takes apart, where that value is an action (`Context::holds_an_io`): the report says what hands over its answer, as a mismatch of an action does ([`Given::Action`]).
+    OfAnAction {
+        error: Box<Error>,
+    },
     /// A refusal that found no cases or fields of `member`, raised inside the item that declares it: the report says the member is being declared there, where it is its item's binder, named as the report names that binder, and nothing reads what it holds.
     BeingDeclared {
         member: Free,
@@ -2519,6 +2524,7 @@ variants!(Error {
     InArms,
     CheckedAs,
     KeptFolded,
+    OfAnAction,
     BeingDeclared,
     InScope,
     Batch,

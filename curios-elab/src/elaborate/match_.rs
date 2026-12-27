@@ -211,8 +211,8 @@ impl Scrutinee {
     }
 }
 
-/// The refusal `refuse` builds of a scrutinee whose type, `written`, came to `reduced`, each shown as its reader can write it ([`resolved_for_display`]).
-fn refused_scrutinee(
+/// The refusal `refuse` builds of a scrutinee whose type, `written`, came to `reduced`, each shown as its reader can write it ([`resolved_for_display`]), and said of an action where that type is one's ([`Error::OfAnAction`]). Every pattern refused by the type of what it takes apart is refused here.
+pub fn refused_scrutinee(
     context: &mut Context,
     [written, reduced]: [&Term; 2],
     refuse: impl FnOnce(Term, Term) -> Error + 'static,
@@ -221,10 +221,18 @@ fn refused_scrutinee(
         context,
         [written, reduced],
         move |reporting, [written, reduced]| {
-            refuse(
+            let action = reporting.holds_an_io(&reduced);
+            let refused = refuse(
                 resolved_for_display(reporting, &written),
                 resolved_for_display(reporting, &reduced),
-            )
+            );
+
+            match action {
+                true => Error::OfAnAction {
+                    error: Box::new(refused),
+                },
+                false => refused,
+            }
         },
     )
 }

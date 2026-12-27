@@ -22,12 +22,13 @@ use {
         BoolSplit, Expectation, Front, Mode, NatSplit, NominalSplit, Scrutinee, SecondName,
         Sequence, SequenceSplit, SwitchSplit, absurd, elaborate, payload_fills, placed_members,
         plain_labels, projected_over, realize, realize_truth, record_keyword, reference,
+        refused_scrutinee,
     },
     crate::{
         BoundAt, Context, Entailed, Error, HeldFrames, ParkedWork, Passed, PatternShape, Resolved,
-        TupleLiteral, TypedUse, Unreached, WrittenLiteral, check, entail, expect_as, pending,
-        quality_of, reduce_with, resolved_for_display, stuck_on_metavar, tuple_literal,
-        undetermined_type, written_place, zonk_solved_term_metas,
+        TupleLiteral, TypedUse, Unreached, WrittenLiteral, check, entail, expect_as, quality_of,
+        reduce_with, stuck_on_metavar, tuple_literal, undetermined_type, written_place,
+        zonk_solved_term_metas,
     },
     curios_common::{Plicity, SyntaxRegistry, recurse},
     curios_core::{
@@ -1433,14 +1434,14 @@ impl<'m> Compiler<'m> {
         instead: Option<String>,
     ) -> Error {
         let pattern = self.written(context, row);
-        let refusal = pending(
+        let refusal = refused_scrutinee(
             context,
             [scrutinee.written(), scrutinee.type_()],
-            move |reporting, [written, type_]| Error::MatrixLiteralColumn {
+            move |written, reduced| Error::MatrixLiteralColumn {
                 pattern,
                 literal,
-                scrutinee: Box::new(resolved_for_display(reporting, &written).into()),
-                reduced: Box::new(resolved_for_display(reporting, &type_).into()),
+                scrutinee: Box::new(written.into()),
+                reduced: Box::new(reduced.into()),
                 instead,
             },
         );
@@ -3623,13 +3624,13 @@ fn held_to_structure(
                 return Err(undetermined);
             }
 
-            Err(pending(
+            Err(refused_scrutinee(
                 context,
                 [&written, &type_],
-                move |reporting, [written, type_]| Error::MatrixStructHead {
+                move |written, reduced| Error::MatrixStructHead {
                     head,
-                    scrutinee: Box::new(resolved_for_display(reporting, &written).into()),
-                    reduced: Box::new(resolved_for_display(reporting, &type_).into()),
+                    scrutinee: Box::new(written.into()),
+                    reduced: Box::new(reduced.into()),
                 },
             ))
         }
@@ -3652,13 +3653,13 @@ fn held_to_tuple(context: &mut Context, column: &Column, written: usize) -> Resu
                 return Err(undetermined);
             }
 
-            Err(pending(
+            Err(refused_scrutinee(
                 context,
                 [&inferred, &type_],
-                move |reporting, [inferred, type_]| Error::MatrixTupleArity {
+                move |scrutinee, reduced| Error::MatrixTupleArity {
                     written,
-                    scrutinee: Box::new(resolved_for_display(reporting, &inferred).into()),
-                    reduced: Box::new(resolved_for_display(reporting, &type_).into()),
+                    scrutinee: Box::new(scrutinee.into()),
+                    reduced: Box::new(reduced.into()),
                 },
             ))
         }
