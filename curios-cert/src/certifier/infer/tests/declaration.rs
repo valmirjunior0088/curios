@@ -1,4 +1,4 @@
-//! Constructors, eliminations, definitions and instances, and the descent a recursive declaration owes.
+//! Constructors, eliminations, definitions and instances, and whether a recursion is found to end.
 
 use {
     crate::certifier::infer::test_support::*,

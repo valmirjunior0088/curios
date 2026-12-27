@@ -345,7 +345,7 @@ fn a_constructor_of_the_programs_own_family_may_be_handed_what_a_function_answer
     );
 }
 
-// A proof may project a proof field out of a structural recursion's call of itself: the group descends, so the proof reaches nothing not known to terminate.
+// A proof may project a proof field out of a structural recursion's call of itself: the group descends, so the call unfolds and its field is the proof the arm wrote.
 #[test]
 fn a_proof_field_of_a_members_own_call_is_taken_apart() {
     control(

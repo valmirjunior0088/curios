@@ -78,7 +78,7 @@ pub enum Kind {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[curios_archive::archived]
 pub enum Totality {
-    /// Proven to answer on every input: an `Io` it answers is a description, whose run the verdict says nothing of.
+    /// Proven to answer on every input that total functions build: an `Io` it answers is a description, whose run the verdict says nothing of.
     Total,
     /// Not proven total, through what it reaches; its own recursion descends.
     Partial,

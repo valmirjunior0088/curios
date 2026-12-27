@@ -706,7 +706,7 @@ induct /W(k: #{node = InductType} /N()): pub Type
 end
 "#;
 
-/// A group that may not terminate is read as written, never by its unfolding: neither checker unfolds it, and the walk opening it would spend the set's budget before the set is refused for reaching it, by name. A call of a member is met by the estimate where the walk meets it, but forcing the definition its arm applies reduces the addition beneath, which unfolds the call inside the reduction, so read by its unfolding, the set is refused for the budget.
+/// A group that may not terminate is read as written, never by its unfolding: neither checker unfolds it, and the walk opening it would spend the set's budget. A call of a member is met by the estimate where the walk meets it, but forcing the definition its arm applies reduces the addition beneath, which unfolds the call inside the reduction, so read by its unfolding, the set is refused for the budget.
 #[test]
 fn a_group_that_may_not_terminate_is_read_as_written() {
     let mut certifier = certifier();

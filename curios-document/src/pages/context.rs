@@ -655,7 +655,7 @@ fn facts(declaration: &Declaration) -> Vec<Fact> {
         Totality::Total => fact(
             "total",
             "plain",
-            "proven total: it answers on every input, and an Io it answers is a description, whose run may not end",
+            "proven total: it answers on every input that total functions build, and an Io it answers is a description, whose run may not end",
         ),
         Totality::Partial => fact("partial", "", "not proven total"),
         Totality::Unfounded => fact(

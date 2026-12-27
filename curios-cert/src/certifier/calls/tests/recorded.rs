@@ -25,7 +25,7 @@ fn a_call_in_a_nominal_values_parameter_is_recorded() {
     assert!(!descends(&mut certifier, &group(body)));
 }
 
-/// A term naming a member is typed wherever it stands, whatever the certifier remembers of it. `rec a : Prop = b, b : Prop = b` states one body twice, and the call it holds is `a`'s to `b` in the first and `b`'s to itself in the second — the cycle that does not descend. The members are propositions, so the group owes descent and its bodies read it by value, and nothing there classifies `b`: a body that is a type former over `b`, as `List(b)` is, would read `b` by value at its sort and run the budget out before the gate.
+/// A term naming a member is typed wherever it stands, whatever the certifier remembers of it. `rec a : Prop = b, b : Prop = b` states one body twice, and the call it holds is `a`'s to `b` in the first and `b`'s to itself in the second — the cycle that does not descend.
 #[test]
 fn a_call_is_recorded_in_every_body_that_states_it() {
     assert!(!descends(

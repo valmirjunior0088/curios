@@ -873,9 +873,9 @@ fn a_law_beside_a_method_recursing_through_its_own_witness_descends() {
     }
 }
 
-/// A call written in a type is a call the recursion owes a descent for, on a member's own parameter and on a field lambda's. The certifier's typing records each, so the walk both checkers share counts it too. Each control makes the same call at something smaller.
+/// A call written in a type is a call of the recursion, on a member's own parameter and on a field lambda's. The certifier's typing records each, so the walk both checkers share counts it too. Each control makes the same call at something smaller.
 #[test]
-fn a_call_in_a_type_a_body_writes_is_one_the_recursion_owes_a_descent_for() {
+fn a_call_in_a_type_a_body_writes_is_a_call_of_the_recursion() {
     for (source, prints, edit) in [
         (
             r#"

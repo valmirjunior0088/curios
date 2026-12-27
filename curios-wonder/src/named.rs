@@ -880,7 +880,7 @@ pub struct Described {
     pub stated: Option<Stated>,
     /// The type it was elaborated at, spelled for a reader standing at it; none where the unit that declares it holds no definition under the name, and none of one named at a place, whose head states it.
     pub type_: Option<String>,
-    /// Whether a definition terminates on every input, as the certifier recorded it of the unit that declares it ([`Totality`]), and none for a proof, for what is no definition an author wrote, or where the record files none under the name.
+    /// Whether a definition terminates on every input that total functions build, as the certifier recorded it of the unit that declares it ([`Totality`]), and none for a proof, for what is no definition an author wrote, or where the record files none under the name.
     pub totality: Option<Totality>,
     /// Its members by name, in the order they are declared: a family's constructors, a structure's fields, a concept's methods.
     pub members: Vec<String>,

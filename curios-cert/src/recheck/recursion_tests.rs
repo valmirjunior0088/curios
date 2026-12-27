@@ -627,7 +627,7 @@ fn a_lambda_typed_at_a_sibling_stands() {
     );
 }
 
-/// No member of `b` and `c` yields a sort, so the group owes no descent, and `c`'s body states `Holds(b)`.
+/// `c`'s body states `Holds(b)`, and `b` calls nothing, so the recursion ends.
 const A_VALUE_READING_A_SIBLING: &str = r#"
 #{rec = /b}
 let /b: #BoolType = true;
@@ -642,9 +642,9 @@ let /read : #BoolType =
 /std/Bool/False
 "#;
 
-// A group that owes no descent reads a member by value where it states one: `b` calls nothing, so `Holds(b)` is the `True` `qed` inhabits.
+// A group that descends reads a member by value where it states one: `b` calls nothing, so `Holds(b)` is the `True` `qed` inhabits.
 #[test]
-fn a_member_of_a_group_that_owes_no_descent_is_read_once_known_to_terminate() {
+fn a_member_of_a_group_that_descends_is_read_by_value() {
     let verdicts = core_text_refusals(&fill!(
         "${PROPOSITIONS}\n${A_VALUE_READING_A_SIBLING}",
         PROPOSITIONS,
@@ -1083,7 +1083,7 @@ let /spin: (n: #NatType) -> #{node = InductType} /std/Bool/False() =
     );
 }
 
-/// `f : BoxP = f`, a group written inline whose member's type is a record holding a proof of `True`, and `/read` the proof read off it: the member's type yields no sort, so its group owes no descent of its own, and `/read` is a proof reached through a group that does not descend.
+/// `f : BoxP = f`, a recursion that does not end, whose type is a record holding a proof of `True`, and `/read` the proof read off it.
 const A_PROOF_READ_OFF_A_GROUP_AT_A_RECORD: &str = r#"
 struct /BoxP: pub Type {
     p: #{node = InductType} /std/Bool/True(),
