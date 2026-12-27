@@ -70,8 +70,11 @@ Writing an arm that never runs, or exchanging two matches, does not decide wheth
   ```
 
   `m` is below `n`, and `e` makes it `k`. An arm left out is the one `e` rules out. Written by hand for `low`, both checkers accept it, and at `low(n, v)` in the same form it is refused.
+
 - **An arm on the same term still lends its names.** They are below that term already.
+
 - **A match on a call still takes the parts**, so `g` stands.
+
 - **What unfolds a call keeps the match under its own variable**: `((n: Nat, w: Vect(n)) => match w | … end)(y + z, v)`, and never a value put into it. `Bool/and/second` at that term was accepted by both checkers on 2026-12-26.
 
 ## Open
@@ -89,6 +92,7 @@ Writing an arm that never runs, or exchanging two matches, does not decide wheth
   ```
 
   Three answers. **The name as written**: the author writes `a` there, as they must today once the arm is written. **The elaborator tries the other name** in a recursive call where the group does not descend: both are in scope, and the certifier checks what is handed on. **The size order reads both**: a rule of the trusted base over what conversion concluded. The first is recommended, with the second only if stage 4 finds a program that needs it.
+
 - **What it costs.** The match is tested again at run time, and a call whose second value is a variable no longer computes past it. Stage 2 counts the matches of `/std` it reaches.
 
 ## How others answer it

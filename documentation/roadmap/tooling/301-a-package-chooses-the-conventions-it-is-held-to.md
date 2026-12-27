@@ -20,11 +20,17 @@ A package has no way to ask that its public names be documented, or that what it
   ```
 
 - **The nine stay always on.** One of them named in the table is refused where it is written, saying so, as is a name that is no lint's.
+
 - **A setting is `true` or `false`.** No severity, since a lint already has one outcome, `check`'s exit code; no group and no preset; no exception for a file, a line or a name.
+
 - **The table is inherited as `[format]` is**: an umbrella's is every member's, and a member that writes its own is refused naming its umbrella. It says nothing of a dependency.
+
 - **`undocumented-pub` tells a name a consumer can reach that has no prose**: a module, a declaration, and a field, case or method of a public representation. A block of empty lines is none.
+
 - **It follows visibility, not the word `pub`.** A private link anywhere in the chain ends it: a `pub` name beneath a private module is seen by that module's own tree alone, and is not told. A `pub use` that exposes such a name to consumers makes it reachable, and it is told once, where it is declared. This is the export view the lowering resolves and `curios document` shows, asked and not worked out a second time.
+
 - **Neither a `satisfy` nor another package's name is told.** A `satisfy` has no name to look up, and 433 of `/std`'s 519 have no block; a name re-exported from a dependency is documented where it is declared.
+
 - **`check` decides it, and no stored build holds it**, as it decides `unused-dependency`, so changing the table compiles nothing again.
 
 ## Open
