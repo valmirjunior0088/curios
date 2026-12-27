@@ -149,15 +149,21 @@ let restyled(f: (Style) -> Style, tile: Tile) -> Tile =>
     | continuation() => tile
     end;
 
+-- The tiles `g` takes in `style`: itself, and a continuation where it is wide.
+let tiles(g: Glyph, style: Style) -> List(Tile) =>
+    match Glyph/width(g) == 2
+    | true => [Tile/glyph(g, style), Tile/continuation()]
+    | false => [Tile/glyph(g, style)]
+    end;
+
 -- `v` drawn as rows of tiles: `View/height(v)` rows of `View/width(v)` tiles each.
 let drawn(v: View) -> List(List(Tile)) =>
     match v
     | filled(g, style, fw, fh) =>
-        let run = row(fw, List/flatten(List/replicate(fw, Tile/of_glyph(g, style))));
+        let run = row(fw, List/flatten(List/replicate(fw, tiles(g, style))));
         List/replicate(fh, run.list)
     | line(style, l) =>
-        let written =
-            row(Line/width(l), List/flatten(List/map(l.glyphs, (g) => Tile/of_glyph(g, style))));
+        let written = row(Line/width(l), List/flatten(List/map(l.glyphs, (g) => tiles(g, style))));
         [written.list]
     | beside(left, right) =>
         let tall = View/height(v);
