@@ -65,6 +65,7 @@ claims! {
     list => ["List"],
     list_sized => ["List", "Sized"],
     io => ["Io"],
+    io_error => ["Io", "Error"],
     io_latch => ["Io", "Latch"],
     io_try => ["Io", "Try"],
     program => ["Program"],
