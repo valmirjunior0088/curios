@@ -17,11 +17,7 @@ what = "Run the jig's tests out of the workspace's one build: these task files h
 # The workspace's build is `curios`'s too, which embeds the launcher and the library's images.
 consumes = [".compiler.launcher.produces.binary", ".compiler.binaryen.produces.library", ".compiler.prelude.produces.images"]
 run = [
-    # One thread each, as the compiler's tests have it.
-    {
-        env = { BINARYEN_CORES = "1", RAYON_NUM_THREADS = "1" },
-        do = ["{.tools.cargo-nextest}", "nextest", "run", "--workspace", "--all-targets", "--all-features", "--no-fail-fast", "--filterset", "package(x*)"],
-    },
+    ["{.tools.cargo-nextest}", "nextest", "run", "--workspace", "--all-targets", "--all-features", "--no-fail-fast", "--filterset", "package(x*)"],
 ]
 
 [agents]

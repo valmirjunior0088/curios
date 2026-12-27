@@ -86,9 +86,5 @@ what = "Run the compiler's tests out of the workspace's one build; alone reaches
 consumes = [".compiler.launcher.produces.binary", ".compiler.binaryen.produces.library", ".compiler.prelude.produces.images"]
 run = [
     # The targets by their kinds rather than `--all-targets`: the jig's programs, `xbench` and `xboard`, link the whole compiler, and only the jig's step runs their tests. The packages stay all, so the build is the one every step shares.
-    # Each test is a process of its own, and nextest runs one a core: Binaryen and Cranelift would each start in every one of them a pool of as many threads again, Binaryen's waiting for all of its own at each pass.
-    {
-        env = { BINARYEN_CORES = "1", RAYON_NUM_THREADS = "1" },
-        do = ["{.tools.cargo-nextest}", "nextest", "run", "--workspace", "--lib", "--test", "*", "--bin", "curios", "--bin", "curios-native", "--all-features", "--no-fail-fast", "--no-tests=warn", "--filterset", "(package({.compiler.package[) | package(]})) & ({.compiler.filterset[ | ]})", ["--partition", "{.compiler.partition[]}"]],
-    },
+    ["{.tools.cargo-nextest}", "nextest", "run", "--workspace", "--lib", "--test", "*", "--bin", "curios", "--bin", "curios-native", "--all-features", "--no-fail-fast", "--no-tests=warn", "--filterset", "(package({.compiler.package[) | package(]})) & ({.compiler.filterset[ | ]})", ["--partition", "{.compiler.partition[]}"]],
 ]
