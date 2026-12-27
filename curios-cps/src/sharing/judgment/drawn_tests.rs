@@ -892,6 +892,8 @@ struct Run<'a> {
     module: &'a Module,
     constant: BTreeSet<ValueId>,
     heap: Vec<Vec<Datum>>,
+    /// Each store an update handed on: the index it wrote, the element that stood there, and the store that holds the rest.
+    handed: BTreeMap<usize, (usize, Datum, usize)>,
     /// What was named where each function was made.
     made: Vec<Names>,
     /// Each constant met, which is built once.
@@ -912,16 +914,29 @@ impl Run<'_> {
         Datum::Window(self.object(elements), 0, length)
     }
 
+    /// What stands in `store`, read through the newer ones where an update handed it on.
+    fn stored(&self, store: usize) -> Vec<Datum> {
+        let Some(&(index, element, newer)) = self.handed.get(&store) else {
+            return self.heap[store].clone();
+        };
+        let mut stored = self.stored(newer);
+        stored[index] = element;
+        stored
+    }
+
     fn elements(&self, list: Datum) -> Vec<Datum> {
         let (store, start, length) = list.window();
-        self.heap[store][start..start + length].to_vec()
+        self.stored(store)[start..start + length].to_vec()
     }
 
     /// `list` with `more` past its end, in its own store where nothing stands there. A constant's has no room for more.
     fn extended(&mut self, list: Datum, more: Vec<Datum>) -> Datum {
         let (store, start, length) = list.window();
         let of_store = |built: &Datum| matches!(built, Datum::Window(of, ..) if *of == store);
-        if self.heap[store].len() != start + length || self.constants.values().any(of_store) {
+        if self.handed.contains_key(&store)
+            || self.heap[store].len() != start + length
+            || self.constants.values().any(of_store)
+        {
             let elements = [self.elements(list), more].concat();
             return self.list(elements);
         }
@@ -949,13 +964,30 @@ impl Run<'_> {
             }
             Intrinsic::ListGet => self.elements(args[0])[args[1].index()],
             Intrinsic::ListSet | Intrinsic::ListOverwrite => {
-                let list = match op == Intrinsic::ListOverwrite {
-                    true => args[0],
-                    false => self.list(self.elements(args[0])),
-                };
-                let (store, start, length) = list.window();
-                self.heap[store][start..start + length][args[1].index()] = args[2];
-                list
+                let (store, start, length) = args[0].window();
+                assert!(
+                    args[1].index() < length,
+                    "a drawn index is one of its list's"
+                );
+                let at = start + args[1].index();
+                // A store handed on takes one of its own before it is written, and what reads through it goes on doing so.
+                if self.handed.contains_key(&store) {
+                    self.heap[store] = self.stored(store);
+                    self.handed.remove(&store);
+                }
+                if op == Intrinsic::ListOverwrite {
+                    self.heap[store][at] = args[2];
+                    return args[0];
+                }
+                let mut written = self.heap[store].clone();
+                let stood = std::mem::replace(&mut written[at], args[2]);
+                let newer = self.object(written);
+                let of_store =
+                    |built: &Datum| matches!(built, Datum::Window(of, ..) if *of == store);
+                if !self.constants.values().any(of_store) {
+                    self.handed.insert(store, (at, stood, newer));
+                }
+                Datum::Window(newer, start, length)
             }
             Intrinsic::ListAppend => self.extended(args[0], vec![args[1]]),
             Intrinsic::ListConcat(2) | Intrinsic::ListFlat(2) => {
@@ -1102,6 +1134,7 @@ fn answer(module: &Module) -> Vec<u64> {
         module,
         constant: Shape::of(module).constant,
         heap: Vec::new(),
+        handed: BTreeMap::new(),
         made: vec![Names::default()],
         constants: BTreeMap::new(),
         read: Vec::new(),
