@@ -3267,6 +3267,14 @@ impl Displayed<'_> {
                 f.stating("a premise is weighed where the witness is declared");
                 f.stating("what that comes to is known only where the witness is used");
             }
+            Error::WitnessParameterLeftOpen { parameter, head } => {
+                let parameter = Code(parameter.spelled(spelling)).to_string();
+                let head = Code(head.spelled(spelling));
+                f.text("unanswerable witness");
+                f.stating(format_args!("declared at: {head}"));
+                f.stating(format_args!("no goal says what {parameter} is"));
+                f.stating("a goal gives a parameter where the type has one answer for it");
+            }
             Error::ExplicitWitnessParam => {
                 f.text("explicit witness parameter");
                 f.stating("a witness's parameters are implicit, `@`, or `use` premises");

@@ -341,7 +341,7 @@ fn a_method_passed_as_a_value_is_its_field_of_the_witness_its_use_resolves() {
     assert_eq!(run(source), b"1, 2, 3");
 }
 
-/// A witness is held to a goal by what the goal's type is, never by how it is written, so one at an operation of its parameters, or at a parameter applied, answers no goal: `Gap(x - y)` leaves the operands several answers, though it is written with two of them. One at a bare parameter answers the same goals.
+/// A witness is held to a goal by what the goal's type is, never by how it is written, so one at an operation of its parameters, or at a parameter applied, would answer no goal, `Gap(x - y)` leaving the operands several answers though it is written with two of them, and is refused where it is declared. One at a bare parameter answers the same goals.
 #[test]
 fn a_witness_answers_no_goal_that_leaves_its_parameters_open() {
     let source = |declared: &str, goal: &str| {
@@ -370,8 +370,9 @@ fn a_witness_answers_no_goal_that_leaves_its_parameters_open() {
         ),
     ] {
         let report = error(&source(declared, goal));
+        let (_, head) = declared.rsplit_once("-> ").expect("a telescope");
         assert!(
-            report.contains(&format!("no witness\n│  wanted: `Tagged({goal})`")),
+            report.contains(&format!("unanswerable witness\n│  declared at: `{head}`")),
             "{report}"
         );
     }

@@ -1235,6 +1235,10 @@ macro_rules! parts {
                 $visit(Part::Term(held));
                 $visit(Part::Term(premise));
             }
+            Self::WitnessParameterLeftOpen { parameter, head } => {
+                $visit(Part::Term(parameter));
+                $visit(Part::Term(head));
+            }
             Self::MatrixUncovered {
                 value: _,
                 indexed: _,
@@ -2258,6 +2262,11 @@ pub enum Error {
     UnweighedWitnessPremise {
         premise: Box<Reported>,
     },
+    /// An `@` parameter of a witness that its head gives no goal an answer for, as `Gap(a + b)` gives none for `a`: a goal is held to the head by a comparison that chooses nothing, so the witness answers none.
+    WitnessParameterLeftOpen {
+        parameter: Box<Reported>,
+        head: Box<Reported>,
+    },
     /// A witness telescope declares an explicit parameter; nothing could supply it at resolution time.
     ExplicitWitnessParam,
     /// An arm of an indexed-inductive match was omitted, but inversion could not prove the case impossible at the scrutinee's indices.
@@ -2432,6 +2441,7 @@ variants!(Error {
     ImplicitConceptMemberUnfillable,
     NonRegularWitnessPremise,
     UnweighedWitnessPremise,
+    WitnessParameterLeftOpen,
     ExplicitWitnessParam,
     MissingArmNotImpossible,
     Poisoned,
@@ -3394,6 +3404,16 @@ impl Error {
     pub fn unweighed_witness_premise<T: Into<Term>>(premise: T) -> Self {
         Self::UnweighedWitnessPremise {
             premise: Box::new(Reported::from(premise)),
+        }
+    }
+
+    pub fn witness_parameter_left_open<P: Into<Term>, H: Into<Term>>(
+        parameter: P,
+        head: H,
+    ) -> Self {
+        Self::WitnessParameterLeftOpen {
+            parameter: Box::new(Reported::from(parameter)),
+            head: Box::new(Reported::from(head)),
         }
     }
 

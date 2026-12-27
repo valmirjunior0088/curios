@@ -1564,6 +1564,8 @@ struct WitnessSignature {
     /// Each binder as what it is to the witness ([`witness_parameter`]), opened free variable and declared type, in written order.
     pub binders: Vec<(Parameter, Free, Term)>,
     pub concept: Global,
+    /// The concept application it is declared at, under the opened binders.
+    pub terminal: Term,
     /// The concept application's parameters, under the opened binders.
     pub params: Vec<Term>,
     pub key: WitnessKey,
@@ -1669,6 +1671,7 @@ fn read_witness_signature(
     Ok(WitnessSignature {
         binders,
         concept: *concept_name,
+        terminal: terminal.clone(),
         params: params.clone(),
         key: WitnessKey::from(heads),
     })
@@ -1735,6 +1738,7 @@ pub fn register_witness(
     let WitnessSignature {
         binders,
         concept: concept_name,
+        terminal,
         params,
         key,
     } = read_witness_signature(context, signature)?;
@@ -1809,20 +1813,67 @@ pub fn register_witness(
         return Err(Error::orphan_witness(concept_name, key, *module));
     }
 
-    if let Some(first) = context.insert_witness(
-        concept_name,
-        key,
-        Witness {
-            name: *name,
-            module: *module,
-            universe_context,
-            signature: signature.clone(),
-        },
-    ) {
+    let witness = Witness {
+        name: *name,
+        module: *module,
+        universe_context,
+        signature: signature.clone(),
+    };
+    if let Some(parameter) = left_open(context, &witness, &binders, &terminal)? {
+        return Err(Error::witness_parameter_left_open(
+            Term::free_var(&parameter),
+            terminal,
+        ));
+    }
+
+    if let Some(first) = context.insert_witness(concept_name, key, witness) {
         return Err(Error::duplicate_witness(concept_name, key, first, *module));
     }
 
     Ok(())
+}
+
+/// The `@` parameter of `witness` that its head leaves open where it is held to its own spelling, `itself` over `binders` as variables, as [`instantiate`] holds it to a goal. That comparison decides and chooses nothing, so a parameter it finds no answer for there, where the goal spells each part the head does, it finds none for at any goal. A premise is resolved and a bound is proved once the rest are known, so neither is one.
+fn left_open(
+    context: &mut Context,
+    witness: &Witness,
+    binders: &[(Parameter, Free, Term)],
+    itself: &Term,
+) -> Result<Option<Free>, Error> {
+    let mark = context.solution_mark();
+    let left = context.with_frame(|context| {
+        for (_, binder, type_) in binders {
+            context.assume(binder, type_);
+        }
+        let OpenedWitness {
+            args,
+            bounds,
+            terminal,
+            ..
+        } = open_witness(context, witness, None)?;
+        convert_outcome(context, &Term::type_ground(), &terminal, itself).map_err(|error| {
+            Error::from_reduce(error, |refusal| {
+                Error::convert_exhausted(terminal.clone(), itself.clone(), refusal)
+            })
+        })?;
+
+        Ok(binders
+            .iter()
+            .zip(&args)
+            .find_map(|((parameter, binder, _), (_, argument))| {
+                let Subterm::Metavar(hole) = &**argument else {
+                    return None;
+                };
+                let asked = *parameter == Parameter::Implicit
+                    && bounds.iter().all(|(bound, ..)| *bound != hole.id);
+
+                (asked && context.metavar_solution(hole.id).is_none()).then_some(*binder)
+            }))
+    });
+    context.rollback_solutions(mark);
+    context.end_solutions(mark);
+
+    left
 }
 
 /// Which side of a witness is weighed ([`measure`]). The search ends where every premise is smaller than its head however the witness's parameters are filled, so the two are held to opposite bounds.

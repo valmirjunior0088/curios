@@ -57,6 +57,47 @@ fn duplicate_witness_reports_its_declaring_module() {
     });
 }
 
+// A witness answers a goal that says what each of its parameters is, so one whose head gives a goal no answer for a parameter answers none, and is refused where it is declared. The control's head, a successor, gives its own.
+#[test]
+fn a_witness_whose_head_leaves_a_parameter_open_is_refused() {
+    let control = control(
+        r#"
+        use /std/{Nat, List}
+        concept Tagged(T: Type): pub Type { tag: Nat }
+        induct Gap: (Nat) -> Type | gap(n: Nat): (n) end
+        struct Wrap(T: Type): pub Type { size: Nat }
+        satisfy (@a: Nat) -> Tagged(Gap(a + 1)) { tag = 7 }
+        satisfy (@A: Type) -> Tagged(Wrap(List(A))) { tag = 8 }
+        let tag(x: Nat) -> Nat => Tagged/tag(@Gap(x + 1)) + Tagged/tag(@Wrap(List(Nat)));
+        /std/print(Nat/to_str(tag(0)))
+        "#,
+        b"15",
+    );
+    for (declared, instead, witness) in [
+        (
+            "(@a: Nat) -> Tagged(Gap(a + 1))",
+            "(@a: Nat, @b: Nat) -> Tagged(Gap(a + b))",
+            "/witness~/Tagged(/Gap)",
+        ),
+        (
+            "(@a: Nat) -> Tagged(Gap(a + 1))",
+            "(@a: Nat, @b: Nat) -> Tagged(Gap(a + 1))",
+            "/witness~/Tagged(/Gap)",
+        ),
+        (
+            "(@A: Type) -> Tagged(Wrap(List(A)))",
+            "(@F: (Type) -> Type, @A: Type) -> Tagged(Wrap(F(A)))",
+            "/witness~/Tagged(/Wrap)",
+        ),
+    ] {
+        control
+            .refused(&[(declared, instead)])
+            .by_elaborator_in(witness, |error| {
+                matches!(error, Error::WitnessParameterLeftOpen { .. })
+            });
+    }
+}
+
 // Two *different* declaring modules, the branch the same-module collapse above must not swallow: with one witness in each, the report names both. `/B` owns neither the concept nor the type, so the orphan rule would refuse it too — the duplicate insert is reached first only because `/A` declared the pair, and the fixture keeps `/B` importing them rather than declaring its own. The control's `/B` declares nothing.
 #[test]
 fn a_duplicate_across_two_modules_names_both() {
