@@ -4,6 +4,7 @@
 
 use {
     crate::test_support::*,
+    curios_common::fill,
     curios_native::{ForeignBindings, test_support::*},
 };
 
@@ -141,18 +142,23 @@ fn the_lines_are_driven_in_order_and_a_discard_drops_the_boot_banner() {
     );
 }
 
-// An unscripted device is `not_found`, and a speed outside the row's range is `other(22)` before any device is looked for. A frame outside the row's is no `Serial/Config`: five data bits are refused where they are written.
+// An unscripted device is `not_found`. A frame or a speed outside the row's ranges is one no `Serial/Config` holds: five data bits, a speed of zero and one past 32 bits are refused where they are written, and a speed read at run time is taken under a guard.
 #[test]
 fn opens_are_refused_by_name() {
     let source = r#"
-        use /std/{Str, Result, Show, Io, Path, Serial}
+        use /std/{Nat, Option, Str, Result, Show, Io, Path, Serial}
         let elsewhere: Path = Path/of_str("/dev/ttyACM9");
+        let _fastest: Serial/Config = Serial/config(4294967295);
+        let _read(speed: Nat) -> Option(Serial/Config) =>
+            match 0 < speed && speed < Nat/pow(2, 32)
+            | true => Option/some(Serial/config(speed))
+            | false => Option/none()
+            end;
         let shown(@A: Type, r: Result(Io/Error, A)) -> Str =>
             match r | success(_) => "ok" | failure(e) => Show/show(e) end;
         let program() -> Io({}) =>
             let missing = Io/Try/run(Io/Try/scope((scope) => let _ = Serial/open(scope, elsewhere, Serial/config(9600))!; Io/Try/pure(())))!;
-            let stalled = Io/Try/run(Io/Try/scope((scope) => let _ = Serial/open(scope, elsewhere, Serial/config(0))!; Io/Try/pure(())))!;
-            /std/print(Str/join([shown(missing), shown(stalled)], " "));
+            /std/print(shown(missing));
         program()
         "#;
 
@@ -160,10 +166,7 @@ fn opens_are_refused_by_name() {
         .serial([("/dev/ttyUSB0", Vec::<&str>::new())])
         .build();
     run_text(source, system).expect("expected result");
-    assert_eq!(
-        io.output(),
-        b"/dev/ttyACM9: nothing is there /dev/ttyACM9: the system's error 22"
-    );
+    assert_eq!(io.output(), b"/dev/ttyACM9: nothing is there");
 
     let framed = error(
         r#"
@@ -173,6 +176,21 @@ fn opens_are_refused_by_name() {
         "#,
     );
     assert!(framed.contains("Serial/DataBits"), "{framed}");
+
+    for speed in ["0", "4294967296"] {
+        let refused = error(&fill!(
+            r#"
+            use /std/{Io, Serial}
+            let set: Serial/Config = Serial/config(${speed});
+            Io/pure(())
+            "#,
+            speed
+        ));
+        assert!(
+            refused.contains("of `Serial/config` was not discharged"),
+            "{refused}"
+        );
+    }
 }
 
 // `list` names the devices the host has by the paths it gives them, in byte order, and a host with none has an empty list rather than a failure.

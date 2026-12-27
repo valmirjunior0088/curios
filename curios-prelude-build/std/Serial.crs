@@ -1,4 +1,5 @@
 use /std/{Nat, Bool, List, Path, Io}
+use /std/Bool/{Holds}
 use /std/internal/{Handle, Status, naming}
 
 --- An open serial port.
@@ -41,10 +42,12 @@ pub induct StopBits: pub Type
 | two()
 end
 
---- How a port is opened: its speed and its frame. The speed is the device's to take: the host refuses one outside the range its field states as `other(22)`, before it touches the device.
+--- How a port is opened: its speed and its frame. Which speeds a device runs at is its own, and `open` refuses one it does not.
 pub struct Config: pub Type {
-    --- From 1 through 4294967295.
+    --- The speed, in bits a second.
     baud: Nat,
+    --- Why a line may be set to the speed: a system's setting of 32 bits holds it, and it is not zero, which is how a line is hung up.
+    @settable: Holds(0 < baud && baud < Nat/pow(2, 32)),
     --- How many bits of data each character holds.
     data_bits: DataBits,
     --- The parity bit each character is framed with.
@@ -56,7 +59,7 @@ pub struct Config: pub Type {
 }
 
 --- `baud` with the frame nearly every device speaks: 8 data bits, no parity, 1 stop bit, and no flow control. The speed has no default, since only the device knows it.
-pub let config(baud: Nat) -> Config =>
+pub let config(baud: Nat, @_: Holds(0 < baud && baud < Nat/pow(2, 32))) -> Config =>
     Config {
         baud = baud,
         data_bits = DataBits/eight(),
