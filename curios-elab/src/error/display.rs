@@ -470,9 +470,7 @@ fn refused(said: &mut Said, refusal: &Refusal, spelling: &Rc<Spelling>) {
             "the search for a proof ran out of its bound of {cap} derived rows"
         )),
         Conclusion::Unfinished => {
-            said.stating(
-                "the search for a proof ran out of its budget over the fields of what they name",
-            );
+            said.stating("the search for a proof ran out of its budget");
         }
         Conclusion::Unwritten => {
             said.stating("the lemmas a proof would use are not in scope here");

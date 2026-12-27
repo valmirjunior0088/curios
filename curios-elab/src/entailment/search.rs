@@ -12,6 +12,7 @@
 
 use {
     crate::{LinearForm, Monomial},
+    curios_common::recurse,
     curios_num::{Integer, Natural},
     curios_tracing::profile,
     std::{cmp::Ordering, fmt, ops::Range},
@@ -31,7 +32,7 @@ pub enum Search {
 }
 
 /// Values every row of a search is satisfied by, and what of the rows they do not keep over the integers.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct Assignment {
     /// A value for every unknown a row names: an integer wherever one lies in the unknown's interval, zero where no row is left to bound it, a rational otherwise.
     pub values: Vec<(Monomial, Rational)>,
@@ -39,12 +40,18 @@ pub struct Assignment {
     pub rounded: Option<LinearForm>,
 }
 
-/// The two arms of a case split the search may open: the forms each adds to the ones it holds.
+/// The two arms of a case split the search may open.
 pub struct Arms {
     /// Where the split's decision holds.
-    pub holds: Vec<LinearForm>,
+    pub holds: Branch,
     /// Where it fails.
-    pub fails: Vec<LinearForm>,
+    pub fails: Branch,
+}
+
+/// One arm of a case split: the forms it adds to the ones the search holds, and the splits that stand in it alone, opened ahead of those after its own.
+pub struct Branch {
+    pub forms: Vec<LinearForm>,
+    pub splits: Vec<Arms>,
 }
 
 /// A refutation, per case of the splits it opened.
@@ -64,6 +71,36 @@ pub enum Certificate {
 }
 
 impl Certificate {
+    /// Whether this one, of a case, takes anything the case gave it: a form at one of the places `own`, or one of the `splits` that stand in the case alone, which come first of those its path may open.
+    fn takes(&self, own: &Range<usize>, splits: usize) -> bool {
+        let mut standing = self;
+        for _ in 0..splits {
+            match standing {
+                Certificate::Unopened(certificate) => standing = certificate,
+                Certificate::Split { .. } => return true,
+                Certificate::Leaf(_) | Certificate::Common(_) => break,
+            }
+        }
+
+        standing.weighs(own)
+    }
+
+    /// This one, of a case it takes nothing of ([`Certificate::takes`]), as one of what the case was opened over.
+    fn outside(self, own: &Range<usize>, splits: usize) -> Certificate {
+        let mut standing = self;
+        for _ in 0..splits {
+            standing = match standing {
+                Certificate::Unopened(certificate) => *certificate,
+                closed => {
+                    standing = closed;
+                    break;
+                }
+            };
+        }
+
+        standing.without(own)
+    }
+
     /// Whether a combination of this one weighs a form at one of the places `own`.
     fn weighs(&self, own: &Range<usize>) -> bool {
         match self {
@@ -137,17 +174,56 @@ pub fn plan(
             Search::Satisfied(_) => {}
         }
     }
+    let splits = splits.iter().collect::<Vec<_>>();
+
+    opening(forms, negated, assignment, &splits, budget)
+}
+
+/// [`plan`] from where `assignment` satisfies `forms` and the negated goal: the first of `splits` opened, and each of its cases searched over what stands after it, the splits of the case's own first.
+///
+/// A case that adds no form is not searched before a split of its own is opened, `assignment` being an answer to it already.
+fn opening(
+    forms: &[LinearForm],
+    negated: &[LinearForm],
+    assignment: Assignment,
+    splits: &[&Arms],
+    budget: &mut usize,
+) -> Plan {
     let Some((cases, later)) = splits.split_first() else {
         return Plan::Satisfied(assignment);
     };
-    // The refutation of the case that adds `extra`, and otherwise what the search comes to: values, a cap run out, or a refutation that needs no case.
-    let mut case = |extra: &[LinearForm]| {
-        let with = forms.iter().chain(extra).cloned().collect::<Vec<_>>();
+    // The refutation of a case, and otherwise what the search comes to: values, a cap run out, or a refutation that needs no case.
+    let mut case = |branch: &Branch| {
+        let with = forms
+            .iter()
+            .chain(&branch.forms)
+            .cloned()
+            .collect::<Vec<_>>();
         let own = forms.len()..with.len();
-        match plan(&with, negated, &[], later, budget) {
-            Plan::Certified(certificate) if certificate.weighs(&own) => Ok(certificate),
+        let splits = branch
+            .splits
+            .iter()
+            .chain(later.iter().copied())
+            .collect::<Vec<_>>();
+        let searched = match branch.forms.is_empty() {
+            true => Search::Satisfied(assignment.clone()),
+            false => {
+                let with_goal = with.iter().chain(negated).cloned().collect::<Vec<_>>();
+                refute(&with_goal, budget)
+            }
+        };
+        let planned = match searched {
+            Search::Refuted(multipliers) => Plan::Certified(Certificate::Leaf(multipliers)),
+            Search::Exhausted => Plan::Exhausted,
+            Search::Satisfied(assignment) => {
+                recurse(|| opening(&with, negated, assignment, &splits, budget))
+            }
+        };
+        let own_splits = branch.splits.len();
+        match planned {
+            Plan::Certified(certificate) if certificate.takes(&own, own_splits) => Ok(certificate),
             Plan::Certified(certificate) => Err(Plan::Certified(Certificate::Unopened(Box::new(
-                certificate.without(&own),
+                certificate.outside(&own, own_splits),
             )))),
             other => Err(other),
         }

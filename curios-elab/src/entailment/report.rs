@@ -3,7 +3,7 @@
 //! Terms, not strings: the report is spelled where it is displayed, for the reader the bound's own spelling is for, so a fact reads as the author would write it. What the check of a proof the procedure wrote said is the one thing said otherwise ([`Conclusion::Rejected`]): it is about the compiler, so it is said where the check stands, in Curios/Core proper, as a certifier refusal is.
 
 use {
-    super::{Facts, Origin, Rational, Respelling, check, names_beneath},
+    super::{Facts, Origin, Rational, Respelling, Split, check, names_beneath},
     crate::{
         Atoms, Binders, Context, Error, HeldFrames, Integral, Monomial, Opened, Polynomial,
         Reported, goal_shown, is_prop, locals_outside_spines, normalize, reached_by_name,
@@ -728,7 +728,7 @@ pub(super) fn considered(facts: &Facts) -> Vec<(Origin, Reported)> {
     let cases = facts
         .splits()
         .iter()
-        .flat_map(|split| split.holds().iter().chain(split.fails()))
+        .flat_map(Split::facts)
         .filter(|fact| fact.origin.named().is_some());
     let scope = facts
         .facts()

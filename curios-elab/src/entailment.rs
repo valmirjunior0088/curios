@@ -9,11 +9,12 @@
 //! - A proposition a fact in scope states outright — a hypothesis, a proof field one level down, or a conjunct of a conjunction either of them or a live guard's true arm states, its heads opened or, where the search finds no proof either, its reduct read, whose statement converts with the bound with nothing solved: [`stated_by_a_fact`]. The fact is the proof, whatever the proposition is: a decision the linear view reads nothing in, or an inductive proposition the procedure never opens, such as an equation.
 //! - A `Nat` or `Int` comparison that follows from the facts in scope ([`Reader`]) by linear arithmetic over the rationals, a strict integer fact strengthened to its successor, within the search's cap ([`refute`]): a `<` or a `<=` as it stands, a disequality through the equation its negation is, and an equality through the two cases its negation makes ([`negated`]), `Bool/not` of each read as the comparison true exactly where it fails, in a fact, a guard or the goal alike.
 //! - Through the operations whose definitions are linear facts: a truncated subtraction through the case split `omega` makes and an `Int`'s `abs` through the split on its operand's sign, each opened only where the search needs it ([`plan`]) — a subtraction being asked first through what both of its cases state, so a sum of them that turns on no case opens none. A quotient, a remainder, a shift and a power are read as the atoms they are, at either carrier: Euclid's two facts of a division, a shift's bounds and that a power is positive are facts an author brings, `/std/Nat/DivMod/of`'s and `/std/Int/DivMod/of`'s, `/std/Nat/shr/bounds`'s and `/std/Int/shr/bounds`'s and `/std/Nat/pow/positive`'s.
-//! - Where linear arithmetic finds an assignment, through the products of pairs of facts and the negated goal, as `nlinarith` does ([`products`]): what a multiplier that is no literal needs, `Nat/div_mod`'s among them. A case a split opens multiplies its own facts by them and by one another ([`case_products`]), so the fact a case adds — each order the disequality an equality goal is refuted through makes — enters a product as an order's negated goal does.
+//! - Where linear arithmetic finds an assignment, through the products of pairs of facts and the negated goal, as `nlinarith` does ([`products`]): what a multiplier that is no literal needs, `Nat/div_mod`'s among them. A case a split opens multiplies its own facts by them and by one another ([`case_products`]), so the fact a case adds — each order the disequality an equality goal is refuted through makes — enters a product as an order's negated goal does; and a case within a case by those of the one it stands in.
 //! - Where the products leave one too, through the disequalities the scope states, each as the strict bound its sides' order makes of it ([`disequalities`]): `total / (n + m)` under `Holds(n != 0)`. Asked after the facts and their products, so a bound they prove is proved as it was before a disequality was read at all.
 //! - Where all of those leave one, through the bounds the facts give over the integers alone: a row whose coefficients share a factor its constant does not, rounded where the values found break it, and split on ([`roundings`]): `2 * a != 3`, which no fact is needed for. A consequence no such bound gives is refused, as `omega` without its dark and grey shadows refuses it.
 //! - Where every one of those leaves one, through the values a decision chooses, each read as the two it is chosen between, off what it computes to and under no name ([`choices`]): `Nat/min(x, y) <= x`, and a bound through a clamp a program wrote. Asked after them, since each such value doubles the cases.
 //! - Where every one of those leaves one, through the proof fields of the values the bound and the facts are read out of, at any depth, a local's name looked through ([`fields_beneath`]): the whole search again, with them.
+//! - Where that leaves one too, through the statements that one of two decisions comes out one way, `a || b` where it holds and `a && b` where it fails, each a split whose cases the two are ([`disjunctions`]): the whole search again, over them. Asked last of all, since a bound that turns on several is a case for each way they fall. One that runs out of the cap says so: the values found before it may be some the statement rules out.
 //! - An empty proposition the facts refute: a bound at `False`, which is what `prove(@False)` asks for and what closes a leaf of a match no arm reaches.
 //! - A conjunction of any of these, conjunct by conjunct, the proofs joined by `and/both` ([`conjoined`]). `&&`, `||` and `Bool/not` are read at the match each unfolds to, so a match a program writes itself is read as they are.
 //! - An equation at a type that decides its equality, through the decision: `Eq()(a, b)` where `a == b` has a witness and the laws of that equality resolve is asked as `Holds(a == b)`, a bound of its own proved as any of these is, and answered by `Eql/Lawful`'s law over that proof ([`equated`]). Where none resolve, the refusal names them. A type with no witness, as `Flt`, states no decision, and its equation is read as any proposition the procedure reads nothing in.
@@ -52,7 +53,7 @@ use {
         zonk_solved_term_metas,
     },
     curios_analysis::WeakHeadHost,
-    curios_common::{EqlSyntax, InfixOp, Plicity, Said, SyntaxName},
+    curios_common::{EqlSyntax, InfixOp, Plicity, Said, SyntaxName, recurse},
     curios_core::{
         Apply, Build, Cost, Exhaustion, Field, Free, Global, Instance, Intrinsic, Names, Probe,
         Proj, Subterm, Term, Universes,
@@ -383,7 +384,7 @@ fn searched(context: &mut Context, bound: &Term, reduced: &Term) -> Result<Entai
         if let Some(entailed) = stated_by_a_fact(context, bound, StatedBy::Reduct)? {
             return Ok(entailed);
         }
-        // Last, so a bound proved without the fields beneath its facts' values is proved as it was.
+        // Last, so a bound proved without the fields beneath its facts' values, and with no case of what they state of one of two things, is proved as it was.
         match left {
             Some((goal, left)) => beneath(context, goal, stated.as_ref(), bound, *left, refused),
             None => Ok(Entailed::Refused(refused)),
@@ -846,9 +847,9 @@ struct Left {
     facts: Facts,
 }
 
-/// The search `left` made again, with what the values its facts are read out of state by their own proof fields ([`fields_beneath`]): the proof they give, and otherwise the refusal to report, which is `refused` where they state nothing more.
+/// The search `left` made again, with what the values its facts are read out of state by their own proof fields ([`fields_beneath`]), and where that leaves values too, with the cases of what its facts state of one of two decisions ([`disjunctions`]): the proof they give, and otherwise the refusal to report, which is `refused` where there is neither.
 ///
-/// **On a budget of its own**, as large as a declaration's: the bound may be proved yet, by what is asked of it once its scope is known, and a type that holds as many values as a numeral says would spend that first. A run out is no proof, and is told as what it is ([`Conclusion::Unfinished`]), since a field not read may rule out the values found without it.
+/// **On a budget of its own**, as large as a declaration's: the bound may be proved yet, by what is asked of it once its scope is known, and a type that holds as many values as a numeral says would spend that first. A run out is no proof, and is told as what it is ([`Conclusion::Unfinished`]), since what is not read may rule out the values found without it.
 fn beneath(
     context: &mut Context,
     goal: &Goal,
@@ -860,24 +861,46 @@ fn beneath(
     let Left {
         mut atoms,
         target,
-        facts,
+        mut facts,
     } = left;
     let target = target.as_ref();
-    let searched =
-        context.aside_whole(
-            |context| match fields_beneath(context, &mut atoms, facts, target)? {
-                Some(facts) => {
-                    proved_over(context, goal, stated, bound, &mut atoms, target, facts).map(Some)
+    let searched = context.aside_whole(|context| {
+        let mut searched = None;
+        if fields_beneath(context, &mut atoms, &mut facts, target)? {
+            let mut facts = facts.clone();
+            facts.leave_disjunctions();
+            match proved_over(context, goal, stated, bound, &mut atoms, target, facts)? {
+                Entailed::Refused(refusal) if ended_in_values(&refusal) => {
+                    searched = Some(Entailed::Refused(refusal));
                 }
-                None => Ok(None),
-            },
-        );
+                answered => return Ok(Some(answered)),
+            }
+        }
+        let mut opened = false;
+        while disjunctions(context, &mut atoms, &mut facts, target)? {
+            opened = true;
+            // The values a case names state facts by their own fields as the scope's do, and those may be of one of two decisions in turn.
+            fields_beneath(context, &mut atoms, &mut facts, target)?;
+        }
+        if !opened {
+            return Ok(searched);
+        }
+        proved_over(context, goal, stated, bound, &mut atoms, target, facts).map(Some)
+    });
 
     match searched {
         Ok(searched) => Ok(searched.unwrap_or(Entailed::Refused(refused))),
         Err(error) if error.is_exhausted() => Ok(Entailed::Refused(refused.unfinished())),
         Err(error) => Err(error),
     }
+}
+
+/// Whether the search `refusal` tells of ended in values, which alone are gone on from: one that ran out is no better off with more to read, and a proof that did not check is the procedure's mistake, which is said.
+fn ended_in_values(refusal: &Refusal) -> bool {
+    matches!(
+        refusal.conclusion(),
+        Conclusion::Counterexample(_) | Conclusion::Undecided
+    )
 }
 
 /// The linear half: the goal and the facts read by one reader, the search over them and the negated goal, and the proof the certificate stands for. An absurd goal has no target and no negation: the facts must refute each other alone.
@@ -918,8 +941,10 @@ fn linear(
             Some(target)
         }
     };
-    let facts = reader.collect(context, target.as_ref())?;
+    let mut facts = reader.collect(context, target.as_ref())?;
     let left = facts.clone();
+    // Read with the fields beneath, once every way a bound is proved without them has been asked.
+    facts.leave_disjunctions();
     let searched = proved_over(
         context,
         goal,
@@ -929,14 +954,8 @@ fn linear(
         target.as_ref(),
         facts,
     )?;
-    // Values alone are gone on from: a search that ran out is no better off with more to read, and a proof that did not check is the procedure's mistake, which is said.
     Ok(match searched {
-        Entailed::Refused(refusal)
-            if matches!(
-                refusal.conclusion(),
-                Conclusion::Counterexample(_) | Conclusion::Undecided
-            ) =>
-        {
+        Entailed::Refused(refusal) if ended_in_values(&refusal) => {
             let facts = left;
             Linear::Open(
                 refusal,
@@ -1199,7 +1218,7 @@ fn search(facts: &Facts, negated: &[Fact], budget: &mut usize) -> Plan {
         &forms_of(facts.facts()),
         &forms_of(negated),
         &forms_of(facts.common()),
-        &arms_of(facts),
+        &arms_of(facts.splits()),
         budget,
     )
 }
@@ -1222,7 +1241,7 @@ fn valued(
         &linear,
         &forms_of(negated),
         &common,
-        &arms_of(facts),
+        &arms_of(facts.splits()),
         &mut budget,
     );
     *derived += DERIVED_ROWS - budget;
@@ -1240,14 +1259,18 @@ fn forms_of(facts: &[Fact]) -> Vec<LinearForm> {
     facts.iter().map(|fact| fact.form.clone()).collect()
 }
 
-/// The case splits of `facts`, as the forms each case adds.
-fn arms_of(facts: &Facts) -> Vec<Arms> {
-    facts
-        .splits()
+/// The case splits `splits`, as the forms each case adds and the splits that stand in it.
+fn arms_of(splits: &[Split]) -> Vec<Arms> {
+    let branch = |case: &SplitCase| Branch {
+        forms: forms_of(&case.facts),
+        splits: recurse(|| arms_of(&case.splits)),
+    };
+
+    splits
         .iter()
         .map(|split| Arms {
-            holds: forms_of(split.holds()),
-            fails: forms_of(split.fails()),
+            holds: branch(split.holds()),
+            fails: branch(split.fails()),
         })
         .collect()
 }

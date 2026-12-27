@@ -20,8 +20,8 @@
 
 use {
     super::{
-        Certificate, Disjunction, Fact, Facts, Parts, Respelling, Split, Target, case_of,
-        comparison_of, eliminate, global, in_scope, qed, split,
+        Certificate, Disjunction, Fact, Facts, Parts, Respelling, Split, SplitCase, Target,
+        case_of, comparison_of, eliminate, global, in_scope, qed, split,
     },
     crate::{
         Atom, Atoms, Comparison, Context, Error, Integral, Number, Step, answers_guard, solved,
@@ -140,7 +140,7 @@ pub fn write(
         match case.write(
             context,
             facts.facts().to_vec(),
-            facts.splits(),
+            &facts.splits().iter().collect::<Vec<_>>(),
             certificate,
             &mut arms,
         )? {
@@ -172,7 +172,7 @@ impl Case<'_> {
         &self,
         context: &mut Context,
         facts: Vec<Fact>,
-        splits: &[Split],
+        splits: &[&Split],
         certificate: &Certificate,
         arms: &mut Vec<Arm>,
     ) -> Result<Option<Lowered>, Error> {
@@ -198,16 +198,30 @@ impl Case<'_> {
                         facts.iter().map(|fact| &fact.form).collect::<Vec<_>>()
                     );
                 };
-                let with = |extra: &[Fact]| facts.iter().chain(extra).cloned().collect::<Vec<_>>();
+                // What a case is written over: its own facts beside the ones it was opened over, and its own splits ahead of those after its split.
+                let with =
+                    |case: &SplitCase| facts.iter().chain(&case.facts).cloned().collect::<Vec<_>>();
                 let depth = arms.len();
                 arms.extend(Arm::of(opened, true));
-                let Some(holds) = self.write(context, with(opened.holds()), later, holds, arms)?
+                let Some(holds) = self.write(
+                    context,
+                    with(opened.holds()),
+                    &opened.holds().ahead_of(later),
+                    holds,
+                    arms,
+                )?
                 else {
                     return Ok(None);
                 };
                 arms.truncate(depth);
                 arms.extend(Arm::of(opened, false));
-                let Some(fails) = self.write(context, with(opened.fails()), later, fails, arms)?
+                let Some(fails) = self.write(
+                    context,
+                    with(opened.fails()),
+                    &opened.fails().ahead_of(later),
+                    fails,
+                    arms,
+                )?
                 else {
                     return Ok(None);
                 };

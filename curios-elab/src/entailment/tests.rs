@@ -25,6 +25,14 @@ fn form(terms: &[(i64, usize)], constant: i64) -> LinearForm {
     }
 }
 
+/// A case that adds `forms` and stands over no split of its own.
+fn branch(forms: Vec<LinearForm>) -> Branch {
+    Branch {
+        forms,
+        splits: Vec::new(),
+    }
+}
+
 fn search(forms: &[LinearForm]) -> Search {
     let mut budget = DERIVED_ROWS;
     refute(forms, &mut budget)
@@ -162,8 +170,8 @@ fn a_split_on_a_bound_handed_back_refutes_what_only_the_integers_do() {
     let bound = rounded(&forms).expect("the values are halves");
     // The bound, and its failure: `x <= 1`, and `2 <= x`.
     let arms = Arms {
-        holds: vec![bound],
-        fails: vec![form(&[(-1, 0)], 2)],
+        holds: branch(vec![bound]),
+        fails: branch(vec![form(&[(-1, 0)], 2)]),
     };
     let mut budget = DERIVED_ROWS;
     let Plan::Certified(certificate) = plan(&forms, &[], &[], &[arms], &mut budget) else {
@@ -214,12 +222,12 @@ fn truncated() -> (Vec<LinearForm>, LinearForm, Vec<Arms>) {
     let facts = vec![form(&[(-1, 0), (1, 1)], 0)];
     let negated = form(&[(1, 0), (-1, 1), (-1, 2)], 1);
     let arms = Arms {
-        holds: vec![
+        holds: branch(vec![
             form(&[(-1, 0), (1, 1)], 0),
             form(&[(-1, 0), (1, 1), (1, 2)], 0),
             form(&[(1, 0), (-1, 1), (-1, 2)], 0),
-        ],
-        fails: vec![form(&[(1, 0), (-1, 1)], 1), form(&[(1, 2)], 0)],
+        ]),
+        fails: branch(vec![form(&[(1, 0), (-1, 1)], 1), form(&[(1, 2)], 0)]),
     };
     (facts, negated, vec![arms])
 }
@@ -239,7 +247,10 @@ fn a_split_is_opened_only_where_the_search_without_it_found_an_assignment() {
     else {
         panic!("each case refutes the negated goal");
     };
-    for (certificate, arm) in [(holds, &splits[0].holds), (fails, &splits[0].fails)] {
+    for (certificate, arm) in [
+        (holds, &splits[0].holds.forms),
+        (fails, &splits[0].fails.forms),
+    ] {
         let Certificate::Leaf(multipliers) = *certificate else {
             panic!("one split is enough");
         };
@@ -267,6 +278,43 @@ fn a_split_is_opened_only_where_the_search_without_it_found_an_assignment() {
     ));
 }
 
+/// A case's own split is opened in that case alone, ahead of the splits after the case's, and a case that adds nothing but one is not searched before it is: `x` is one of three values and `x <= 0`, a search a value beside the first.
+#[test]
+fn a_cases_own_split_is_opened_in_that_case_alone() {
+    let is = |value: i64| vec![form(&[(1, 0)], -value), form(&[(-1, 0)], value)];
+    let one_of = |values: [i64; 3]| Arms {
+        holds: branch(is(values[0])),
+        fails: Branch {
+            forms: Vec::new(),
+            splits: vec![Arms {
+                holds: branch(is(values[1])),
+                fails: branch(is(values[2])),
+            }],
+        },
+    };
+    let least = [form(&[(1, 0)], 0)];
+    let mut budget = DERIVED_ROWS;
+    let Plan::Certified(Certificate::Split { holds, fails }) =
+        plan(&least, &[], &[], &[one_of([3, 5, 7])], &mut budget)
+    else {
+        panic!("no value of the three is at most nought");
+    };
+    assert!(matches!(*holds, Certificate::Leaf(_)));
+    let Certificate::Split { holds, fails } = *fails else {
+        panic!("the second split stands where the first fails");
+    };
+    assert!(matches!(
+        (*holds, *fails),
+        (Certificate::Leaf(_), Certificate::Leaf(_))
+    ));
+
+    let mut budget = DERIVED_ROWS;
+    assert!(matches!(
+        plan(&least, &[], &[], &[one_of([3, 5, 0])], &mut budget),
+        Plan::Satisfied(_)
+    ));
+}
+
 /// A split the refutation takes nothing of is left unopened, and costs the one search that found it so: its other case is not searched, and what stands after it is written over the forms without it.
 #[test]
 fn a_split_that_refutes_nothing_is_left_unopened() {
@@ -284,8 +332,8 @@ fn a_split_that_refutes_nothing_is_left_unopened() {
 
     // An order of two unknowns nothing else names, ahead of the split that refutes.
     let idle = |at: usize| Arms {
-        holds: vec![form(&[(1, at), (-1, at + 1)], 1)],
-        fails: vec![form(&[(-1, at), (1, at + 1)], 0)],
+        holds: branch(vec![form(&[(1, at), (-1, at + 1)], 1)]),
+        fails: branch(vec![form(&[(-1, at), (1, at + 1)], 0)]),
     };
     splits.insert(0, idle(3));
     let (beside_one, once) = spent(&splits);
@@ -371,7 +419,7 @@ fn a_budget_runs_across_every_case() {
         refute(&forms, &mut budget);
         DERIVED_ROWS - budget
     };
-    let each = spent(&[]) + spent(&splits[0].holds) + spent(&splits[0].fails);
+    let each = spent(&[]) + spent(&splits[0].holds.forms) + spent(&splits[0].fails.forms);
     assert!(each > 0, "every case derives rows");
 
     let mut budget = DERIVED_ROWS;

@@ -182,6 +182,71 @@ const ROWS: &[Row] = &[
         "x: Nat, p: Holds(x < 10)",
         "Holds(x < 5 || (match 11 <= x | true => false | false => true end))",
     ),
+    // One of several that holds, each of which proves the bound: two of them and four, a range among them, a field's, where a conjunction fails, one of them a disequality, which is a split of its case alone, two such facts that the bound turns on together, and one that names a value whose own field is what bounds it.
+    claim("b: Nat, p: Holds(b == 3 || 7 < b)", "Holds(0 < b)"),
+    claim(
+        "b: Nat, p: Holds(b == 3 || b == 5 || b == 7 || b == 9)",
+        "Holds(b < 10)",
+    ),
+    claim(
+        "c: Nat, p: Holds(c < 0xD800 || 0xE000 <= c && c <= 0x10FFFF)",
+        "Holds(c <= 0x10FFFF)",
+    ),
+    claim("v: {n: Nat, ok: Holds(n < 3 || n == 8)}", "Holds(v.n <= 8)"),
+    claim(
+        "x: Nat, p: Holds(Bool/not(3 <= x && x <= 9)), q: Holds(x <= 9)",
+        "Holds(x < 3)",
+    ),
+    claim(
+        "x: Nat, y: Nat, p: Holds(x < 3 || x != y), q: Holds(x <= y), r: Holds(3 <= y)",
+        "Holds(x < y)",
+    ),
+    claim(
+        "a: Nat, b: Nat, p: Holds(a == 1 || a == 2), q: Holds(b == 3 || b == 4)",
+        "Holds(a + b <= 6)",
+    ),
+    claim(
+        "x: Nat, r: {at: {number: Nat, ok: Holds(number < 10)}}, p: Holds(x <= r.at.number || x == 3)",
+        "Holds(x < 10)",
+    ),
+    // One whose value states one of two things by a field of its own, one that names a value a condition chooses, one a side of which is a conjunction that holds by its negation failing, and that same conjunction where a guard's false arm states it.
+    claim(
+        "x: Nat, r: {at: {number: Nat, ok: Holds(number < 3 || number == 8)}}, p: Holds(x <= r.at.number || x == 3)",
+        "Holds(x <= 8)",
+    ),
+    claim(
+        "a: Nat, b: Nat, x: Nat, p: Holds(x <= Nat/min(a, b) || x == 0)",
+        "Holds(x <= a)",
+    ),
+    claim(
+        "i: Nat, n: Nat, p: Holds(Bool/not(0 < n && Bool/not(3 <= i && i <= 9))), q: Holds(0 < n)",
+        "Holds(i <= 9)",
+    ),
+    body(
+        "a: Nat, b: Nat",
+        "{}",
+        "match Bool/not(a < 5 && b < 5) | true => () | false => let _: Holds(a + b < 9) = prove(); () end",
+    ),
+    // A product of two unknowns, one of them one of several: of two, and of three, where the sign of the third side's is that side's to give.
+    claim(
+        "x: Nat, y: Nat, p: Holds(x == 1 || x == 3), q: Holds(y <= 5)",
+        "Holds(x * y <= 15)",
+    ),
+    claim(
+        "x: Int, y: Int, p: Holds(x == +1 || x == +2 || x == +3), q: Holds(y <= +5)",
+        "Holds(x * y <= +15)",
+    ),
+    // A guard's, in its true arm, and a range check's in its false one.
+    body(
+        "b: Nat",
+        "{}",
+        "match b == 9600 || b == 115200 | true => let _: Holds(0 < b) = prove(); () | false => () end",
+    ),
+    body(
+        "n: Nat, q: Holds(n <= 10)",
+        "Nat",
+        "match Nat/in_range(n, 3, 20) | true => 0 | false => let _: Holds(n < 3) = prove(); 0 end",
+    ),
     // `Bool/not` of an order, read as the order true exactly where it fails: a hypothesis, the goal, a side of a disjunction, a guard in either arm, at `Int`, and negated twice.
     claim("x: Nat, p: Holds(Bool/not(10 <= x))", "Holds(x < 11)"),
     claim("x: Nat, p: Holds(x < 10)", "Holds(Bool/not(11 <= x))"),
@@ -1227,9 +1292,26 @@ const CONTROLS: &[Row] = &[
         "f: (Nat) -> Nat, r: Nat, s: Nat, e: Eq()(r, s), p: Holds(f(r) < 10)",
         "Holds(f(s) < 10)",
     ),
-    // A range check's false arm, a disjunction.
+    // One of several that holds, where one of them does not prove the bound: a value among them, and a range check's false arm with nothing said of its upper end; and one of two that the view reads nothing in, though the other proves it.
+    claim("b: Nat, p: Holds(b == 0 || 7 < b)", "Holds(0 < b)"),
+    claim(
+        "b: Nat, p: Holds(b == 3 || b == 5 || b == 7 || b == 0)",
+        "Holds(0 < b)",
+    ),
+    claim(
+        "h: (Nat) -> Bool, n: Nat, p: Holds(h(0) || 9 < n)",
+        "Holds(9 < n)",
+    ),
+    claim(
+        "a: Nat, b: Nat, x: Nat, p: Holds(x <= Nat/max(a, b) || x == 0)",
+        "Holds(x <= a)",
+    ),
+    claim(
+        "x: Int, y: Int, p: Holds(x == +1 || x == +2 || x == +4), q: Holds(y <= +5)",
+        "Holds(x * y <= +15)",
+    ),
     body(
-        "n: Nat, q: Holds(n <= 10)",
+        "n: Nat",
         "Nat",
         "match Nat/in_range(n, 3, 20) | true => 0 | false => let _: Holds(n < 3) = prove(); 0 end",
     ),
@@ -1547,6 +1629,47 @@ fn a_split_opens_nearest_guard_first_and_one_a_bound_takes_nothing_of_is_dropped
 
     // Where it is the outermost, every guard inside it is opened first, in one of its cases alone: what refutes that one takes nothing of the guard. In both, twelve would be 4 096 cases.
     assert_eq!(typecheck(&guarded(12, false, read)), Ok(()));
+}
+
+/// A fact that one of several holds is told once, whole, with a value it admits where the bound fails, and once as not read where one of them, however deep, states nothing the search reads. Where its cases run out of the cap the report says that, and gives no value: the ones found before the cases were read may be some the fact rules out.
+#[test]
+fn a_refusal_over_one_of_several_gives_no_value_they_rule_out() {
+    let refusal = |binders: &str, claim: &str| {
+        typecheck(&format!(
+            "{HEADER}\nlet row({binders}) -> {claim} => prove(@{claim});\nIo/pure(())"
+        ))
+        .expect_err("the bound does not follow, or the cap is reached")
+    };
+    let admitted = refusal("b: Nat, p: Holds(b == 0 || b == 9600)", "Holds(0 < b)");
+    assert_eq!(
+        admitted.matches("a hypothesis, `p`").count(),
+        1,
+        "{admitted}"
+    );
+    assert!(
+        admitted.contains("it fails at `b = 0`") && !admitted.contains("not read"),
+        "{admitted}"
+    );
+    let silent = refusal(
+        "h: (Nat) -> Bool, b: Nat, p: Holds(7 < b || h(0) || b == 2)",
+        "Holds(0 < b)",
+    );
+    assert_eq!(silent.matches("a hypothesis, `p`").count(), 1, "{silent}");
+    assert!(silent.contains("not read: a hypothesis, `p`"), "{silent}");
+
+    let binders = ["a", "b", "c"].map(|name| {
+        let sides = (0..16)
+            .map(|value| format!("{name} == {value}"))
+            .collect::<Vec<_>>()
+            .join(" || ");
+        format!("{name}: Nat, p{name}: Holds({sides})")
+    });
+    let stopped = refusal(&binders.join(", "), "Holds(a + b + c <= 45)");
+    assert!(
+        stopped.contains("ran out of its bound of 4096 derived rows")
+            && !stopped.contains("fails at"),
+        "{stopped}"
+    );
 }
 
 /// The cap bounds what splits a bound does turn on cost. Each pair's two differences are read by their cases, and the sum over the pairs is a case for each way all their orders fall: one is filled, and seven are refused for the cap and for nothing else.
@@ -1941,7 +2064,7 @@ fn a_refused_bound_whose_law_is_not_reached_says_its_report_ran_out() {
     );
 }
 
-/// A text and a character are shown whole in what a refused bound says: no line reads the proof either holds of itself, and a code or a byte's number a bound fails at is its literal. A code no character has is no value a program gives one, so it stands as the number the search found. A program's own structure is read by its fields as ever.
+/// A text and a character are shown whole in what a refused bound says: no line reads the proof either holds of itself, and a code or a byte's number a bound fails at is its literal. A code no character has is none a bound fails at, since a character's own proof says which it has: past the last before the surrogates, the first after them. A program's own structure is read by its fields as ever.
 #[test]
 fn a_refused_bound_reads_no_field_of_a_text_or_a_character() {
     let refusal = |items: &str, binders: &str, claim: &str| {
@@ -1965,7 +2088,7 @@ fn a_refused_bound_reads_no_field_of_a_text_or_a_character() {
 
     let surrogate = refusal("", "c: Char", "Holds(c.code < 0xD800)");
     assert!(
-        surrogate.contains("the search finds it failing at `c.code = 55296`"),
+        surrogate.contains("it fails at `c = '\u{E000}'`"),
         "{surrogate}"
     );
 

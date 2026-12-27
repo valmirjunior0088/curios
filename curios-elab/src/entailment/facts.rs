@@ -12,6 +12,7 @@
 //! - Where their products leave an assignment too, a disequality the scope states — an `==` guard's false arm, a `!=` guard's true one, a hypothesis or a field stating either, `Bool/not` of an equality among them — as the strict bound it is where reduction orders its sides, `n != 0` being `0 < n`, and otherwise through the two cases the order of its sides makes ([`Reader::distinct`]); and a `!=` guard's false arm as the equation it is ([`disequalities`]). Read last and by a reader of its own, so what the scope kept hands out no atom, class or spelling a search before it reads ([`Kept`]).
 //! - Where every stage before leaves an assignment, the two cases of the decision that chooses a value, what the value computes to being a match on a `Bool`: `Nat/min(a, b)`, a clamp a program wrote, a size a flag chooses. In each case the value is that arm, by the match's own step ([`Reader::choice`]).
 //! - Where that leaves one too, the proof fields of each value the goal and the facts are read out of, at any depth: `s.port.below` of `let p = s.port.number;`, and `p.size.below` where a field of `p` says that `p.at` is below `p.size.number` ([`fields_beneath`]). A local's name is looked through to what it stands for.
+//! - Where every one of those does, a statement that one of two decisions comes out one way — `a || b` where it holds, `a && b` where it fails, a hypothesis's, a field's or a guard's — through its two cases, each read as a statement of its own, to any depth ([`disjunctions`]), and with them the proof fields of the values the cases name.
 //! - That every monomial over naturals is at least zero, which computes: `0 <= n` is `true` by `<=`'s own equation.
 //!
 //! A local definition and a variable a match refined need no reading of their own: every statement is read reduced, so a fact stated over a `let` meets a goal stated over its value, and one over `k` meets one over the successor an arm refined `k` to.
@@ -22,7 +23,7 @@
 //!
 //! **A fact is `left <= right` at its carrier**, as the proof's lemmas take it: a strict fact is the loose one of its successor, which is how Core spells a strict order at `Nat` as at `Int`, and an equation is two facts. Its form is `left - right` aligned to `<=`, read by the one reader every fact and the goal share, so their atoms are one table's.
 //!
-//! **What is not read is recorded.** A proposition stating a decision the view does not read — a disjunction, an opaque `Bool` function — is kept for the report, and so is every statement the reader passes over, read whatever its sort, for a refusal to name those that are propositions about its bound.
+//! **What is not read is recorded.** A proposition stating a decision the view does not read — an opaque `Bool` function, a disjunction one side of which is one — is kept for the report, and so is every statement the reader passes over, read whatever its sort, for a refusal to name those that are propositions about its bound.
 
 use {
     super::{Goal, Valued, decision_of, global, goal_of, in_scope, stated},
@@ -208,6 +209,8 @@ pub struct Facts {
     passed: Vec<(Origin, Term)>,
     /// What the scope states that is read last ([`disequalities`]).
     kept: Vec<Kept>,
+    /// What the scope states of one of two decisions, read after everything else ([`disjunctions`]).
+    one_of: Vec<OneOf>,
     /// Each reduct an operand was read through, beside the operand as stated.
     spelled: Vec<(Term, Term)>,
     defined: Defined,
@@ -243,9 +246,33 @@ struct Kept {
     origin: Origin,
 }
 
+/// A statement that one of two decisions comes out as `holds` says: `first || second` where it holds, and `first && second` where it fails, which is where one of the two does.
+///
+/// Kept as a [`Kept`] comparison is, and read later still: its cases multiply what every split after it costs. Whether its two decisions state anything the view reads is told by reading them ([`Reader::either`]).
+#[derive(Clone)]
+struct OneOf {
+    first: Term,
+    second: Term,
+    holds: bool,
+    /// What shows it: `Holds(first || second)`, or `Holds(Bool/not(first && second))`.
+    proof: Lowered,
+    /// The statement as its origin spells it.
+    stated: Term,
+    origin: Origin,
+}
+
 impl Facts {
     pub fn facts(&self) -> &[Fact] {
         &self.facts
+    }
+
+    /// Leave what the scope states of one of two decisions unread, as a search that does not come to it reports it.
+    pub fn leave_disjunctions(&mut self) {
+        let left = std::mem::take(&mut self.one_of);
+        self.unread.extend(
+            left.into_iter()
+                .map(|one_of| (one_of.origin, one_of.stated)),
+        );
     }
 
     /// Add `facts` to what the scope states.
@@ -391,9 +418,69 @@ pub struct Split {
     /// The guard as reduction leaves it, by which a second guard is told to be this one ([`Reader::open`]); `None` where that is a truth value.
     asked: Option<Term>,
     /// Where it holds: the guard, and for a subtraction `b + (a - b) = a` by `add_back`.
-    holds: Vec<Fact>,
+    holds: SplitCase,
     /// Where it fails: the strict bound the guard gives by failing ([`of_failed`]), and for a subtraction `a - b <= 0`, by `sub_le`.
-    fails: Vec<Fact>,
+    fails: SplitCase,
+}
+
+/// One case of a [`Split`]: the facts it adds, and the splits that stand in it alone, their guards or their facts being of what the case states.
+#[derive(Clone)]
+pub struct SplitCase {
+    pub facts: Vec<Fact>,
+    pub splits: Vec<Split>,
+}
+
+impl From<Vec<Fact>> for SplitCase {
+    fn from(facts: Vec<Fact>) -> Self {
+        SplitCase {
+            facts,
+            splits: Vec::new(),
+        }
+    }
+}
+
+impl SplitCase {
+    /// The splits a path through this case may open: its own, and then `later`, those after its split.
+    pub fn ahead_of<'s>(&'s self, later: &[&'s Split]) -> Vec<&'s Split> {
+        self.splits.iter().chain(later.iter().copied()).collect()
+    }
+
+    /// Its facts and those of every case within it.
+    fn all(&self) -> Vec<&Fact> {
+        let within = self
+            .splits
+            .iter()
+            .flat_map(|split| recurse(|| split.facts()));
+
+        self.facts.iter().chain(within).collect()
+    }
+
+    /// Tell every fact it adds, at any depth, as `stated`: none is what the scope states, which is `stated` alone.
+    fn tell(&mut self, stated: &Term) {
+        for fact in &mut self.facts {
+            fact.stated = stated.clone();
+        }
+        for split in &mut self.splits {
+            for case in [&mut split.holds, &mut split.fails] {
+                recurse(|| case.tell(stated));
+            }
+        }
+    }
+
+    /// Whether it adds nothing, what it states being nothing the view reads.
+    fn is_silent(&self) -> bool {
+        self.facts.is_empty() && self.splits.is_empty()
+    }
+
+    /// Whether what it adds refutes itself.
+    fn is_false(&self) -> bool {
+        self.facts.iter().any(|fact| fact.form.is_false())
+    }
+
+    fn extend(&mut self, other: SplitCase) {
+        self.facts.extend(other.facts);
+        self.splits.extend(other.splits);
+    }
 }
 
 /// A guard joined to a split open on a comparison that is it to conversion ([`Reader::open`]).
@@ -439,12 +526,20 @@ impl Split {
         self.asked.as_ref()
     }
 
-    pub fn holds(&self) -> &[Fact] {
+    pub fn holds(&self) -> &SplitCase {
         &self.holds
     }
 
-    pub fn fails(&self) -> &[Fact] {
+    pub fn fails(&self) -> &SplitCase {
         &self.fails
+    }
+
+    /// The facts of both its cases, at any depth.
+    pub fn facts(&self) -> Vec<&Fact> {
+        [&self.holds, &self.fails]
+            .into_iter()
+            .flat_map(SplitCase::all)
+            .collect()
     }
 }
 
@@ -466,6 +561,7 @@ impl<'a> Reader<'a> {
                 unread: Vec::new(),
                 passed: Vec::new(),
                 kept: Vec::new(),
+                one_of: Vec::new(),
                 spelled: Vec::new(),
                 defined: Defined::default(),
             },
@@ -667,11 +763,48 @@ impl<'a> Reader<'a> {
                 });
                 Ok(())
             }
-            _ => {
-                self.read.unread.push((origin, stated.clone()));
-                Ok(())
-            }
+            _ => self.one_of(context, comparison, true, stated, proof, origin),
         }
+    }
+
+    /// What `proof` shows of `decision`, a reduct that is no comparison, by its coming out as `holds` says: that one of two decisions comes out so, kept for the last reading ([`OneOf`]), where it is `||` and holds or `&&` and fails. `Bool/not` is read as what it negates coming out the other way: one that fails leaves a decision that holds, which is read as any that does. Any other is left unread.
+    fn one_of(
+        &mut self,
+        context: &mut Context,
+        decision: &Term,
+        holds: bool,
+        stated: &Term,
+        proof: Lowered,
+        origin: Origin,
+    ) -> Result<(), Error> {
+        if let Some(negated) = negation_of(decision) {
+            if !holds {
+                let proof = undone(context, negated, proof);
+
+                return recurse(|| self.decision(context, negated, stated, proof, origin));
+            }
+            let reduced = reduce_with(context, negated)?;
+            let reduced = read_as(context, &reduced)?;
+
+            return recurse(|| self.one_of(context, &reduced, false, stated, proof, origin));
+        }
+        let parts = match holds {
+            true => disjoined_in(context, decision)?,
+            false => conjoined_in(context, decision)?,
+        };
+        match parts {
+            Some((first, second)) => self.read.one_of.push(OneOf {
+                first,
+                second,
+                holds,
+                proof,
+                stated: stated.clone(),
+                origin,
+            }),
+            None => self.read.unread.push((origin, stated.clone())),
+        }
+
+        Ok(())
     }
 
     /// The two parts of a conjunction `proof` holds, each stated beside it and proved from the whole ([`conjunct`]).
@@ -740,21 +873,106 @@ impl<'a> Reader<'a> {
     ) -> Result<(), Error> {
         for (side, at_second) in [(&first, false), (&second, true)] {
             let proof = disjunct(context, [&first, &second], at_second, proof.clone());
-            let origin = origin.clone();
-            let reduced = reduce_with(context, side)?;
-            let reduced = read_as(context, &reduced)?;
-            match reduced.as_bool() {
-                // A side the scope decides says nothing by failing, or that no value is here.
-                Some(false) => {}
-                Some(true) => self.refutation(context, proof, origin)?,
-                None => match disjoined_in(context, &reduced)? {
-                    Some(sides) => recurse(|| self.denied(context, sides, proof, origin))?,
-                    None => self.guard(context, &reduced, false, side, proof, origin)?,
-                },
-            }
+            self.fails(context, side, proof, origin.clone())?;
         }
 
         Ok(())
+    }
+
+    /// What `side` states by failing, which `proof` shows it does: a disjunction, that each of its sides fails, and a comparison as a guard's false arm does.
+    fn fails(
+        &mut self,
+        context: &mut Context,
+        side: &Term,
+        proof: Lowered,
+        origin: Origin,
+    ) -> Result<(), Error> {
+        let reduced = reduce_with(context, side)?;
+        let reduced = read_as(context, &reduced)?;
+        match reduced.as_bool() {
+            // A side the scope decides says nothing by failing, or that no value is here.
+            Some(false) => Ok(()),
+            Some(true) => self.refutation(context, proof, origin),
+            None => match disjoined_in(context, &reduced)? {
+                Some(sides) => recurse(|| self.denied(context, sides, proof, origin)),
+                None => self.guard(context, &reduced, false, side, proof, origin),
+            },
+        }
+    }
+
+    /// The split a statement of one of two decisions is, its cases given by the two where a disequality's are made by the order of its sides ([`Reader::distinct`]): on the first decision, whose case where it comes out as stated reads it so, and whose other case reads the second, which is then the one that does ([`remaining`]). Each is read as a statement of its own, so a side that is one of two in turn, or a disequality, is a split of that case alone. Whether it was opened.
+    ///
+    /// **One a side of which states nothing the view reads is left unread**, whole: the case of that side would add nothing, and what refutes it would refute the scope with no case opened.
+    fn either(&mut self, context: &mut Context, one_of: OneOf) -> Result<bool, Error> {
+        let OneOf {
+            first,
+            second,
+            holds,
+            proof,
+            stated,
+            origin,
+        } = one_of;
+        let unread = self.read.unread.len();
+        let case = context.fresh(None);
+        let shown = Lowered::free_var(&case);
+        let left = remaining(context, [&first, &second], holds, proof, shown.clone());
+        let mut comes_out = |context: &mut Context, side: &Term, proof: Lowered| {
+            let origin = origin.clone();
+            let mut case = self.case(context, |reader, context| match holds {
+                true => {
+                    let stated = held_as(context, side);
+                    reader.decision(context, side, &stated, proof, origin)
+                }
+                false => reader.fails(context, side, proof, origin),
+            })?;
+            case.tell(&stated);
+            Ok::<_, Error>(case)
+        };
+        let its = comes_out(context, &first, shown)?;
+        let other = comes_out(context, &second, left)?;
+        if its.is_silent() || other.is_silent() {
+            self.read.unread.truncate(unread);
+            self.read.unread.push((origin, stated));
+
+            return Ok(false);
+        }
+        let (stands, falls) = match holds {
+            true => (its, other),
+            false => (other, its),
+        };
+
+        self.open(context, first, case, stands, falls)?;
+
+        Ok(true)
+    }
+
+    /// What `read` reads as one case of a split, apart from the scope's: its facts, and as splits of the case what it kept for a later reading, which is read here since nothing after the case may.
+    fn case(
+        &mut self,
+        context: &mut Context,
+        read: impl FnOnce(&mut Self, &mut Context) -> Result<(), Error>,
+    ) -> Result<SplitCase, Error> {
+        let facts = std::mem::take(&mut self.read.facts);
+        let splits = std::mem::take(&mut self.read.splits);
+        let kept = std::mem::take(&mut self.read.kept);
+        let one_of = std::mem::take(&mut self.read.one_of);
+        let result = read(self, context).and_then(|()| {
+            for kept in std::mem::take(&mut self.read.kept) {
+                self.last(context, kept)?;
+            }
+            for one_of in std::mem::take(&mut self.read.one_of) {
+                recurse(|| self.either(context, one_of))?;
+            }
+            Ok(())
+        });
+        let case = SplitCase {
+            facts: std::mem::replace(&mut self.read.facts, facts),
+            splits: std::mem::replace(&mut self.read.splits, splits),
+        };
+        self.read.kept = kept;
+        self.read.one_of = one_of;
+
+        result.map(|()| case)
     }
 
     /// The guards live now — the arm's at insertion, the birth's at a retry, since the caller installed those.
@@ -876,8 +1094,7 @@ impl<'a> Reader<'a> {
         origin: Origin,
     ) -> Result<(), Error> {
         let Some((carrier, relation, left, right)) = sides(comparison) else {
-            self.read.unread.push((origin, written.clone()));
-            return Ok(());
+            return self.one_of(context, comparison, case, written, proof, origin);
         };
         // A negation's false arm states what it negates, negated twice.
         let proof = match negation_of(comparison) {
@@ -985,7 +1202,7 @@ impl<'a> Reader<'a> {
         for fact in holds.iter_mut().chain(&mut fails) {
             fact.stated = stated.clone();
         }
-        self.open(context, loose(a, b), case, holds, fails)
+        self.open(context, loose(a, b), case, holds.into(), fails.into())
     }
 
     /// What the operations the facts and the goal are read over define, until a reading meets no new one: a magnitude's cases hold its operand, which may be a widened truncated subtraction, and a subtraction's cases hold its operands, which may be magnitudes.
@@ -1086,7 +1303,7 @@ impl<'a> Reader<'a> {
                         read(reader, context, holds, Lowered::free_var(&case))
                     })
                 });
-                self.open(context, guard, case, holds?, fails?)
+                self.open(context, guard, case, holds?.into(), fails?.into())
             }
         }
     }
@@ -1267,7 +1484,7 @@ impl<'a> Reader<'a> {
                     let fails = self.apart(context, |reader, context| {
                         reader.truncated(context, &a, &b, proof)
                     })?;
-                    self.open(context, guard, case, holds, fails)?;
+                    self.open(context, guard, case, holds.into(), fails.into())?;
                 }
             }
         }
@@ -1327,8 +1544,8 @@ impl<'a> Reader<'a> {
         context: &mut Context,
         guard: Term,
         case: Free,
-        holds: Vec<Fact>,
-        fails: Vec<Fact>,
+        holds: SplitCase,
+        fails: SplitCase,
     ) -> Result<(), Error> {
         let asked = Some(solved(context, &guard)?).filter(|reduced| reduced.as_bool().is_none());
         let mut joined = None;
@@ -1349,10 +1566,7 @@ impl<'a> Reader<'a> {
             }
         }
         let Some(at) = joined else {
-            let refuting = [&holds, &fails]
-                .iter()
-                .all(|case| case.iter().any(|fact| fact.form.is_false()));
-            let at = match refuting {
+            let at = match holds.is_false() && fails.is_false() {
                 true => 0,
                 false => self.read.splits.len(),
             };
@@ -1435,17 +1649,23 @@ impl<'a> Reader<'a> {
         Ok(())
     }
 
-    /// What the facts from the place `facts` on, and the comparisons kept from the place `kept` on, are over: each side as stated, and each atom a fact's sides were read as.
+    /// What the facts from the place `facts` on, and the comparisons kept from the place `kept` on, are over.
     fn operands(&self, facts: usize, kept: usize) -> Vec<Term> {
-        let mut operands = Vec::new();
-        for fact in &self.read.facts[facts..] {
-            operands.extend([fact.left.clone(), fact.right.clone()]);
-            operands.extend(self.atoms_of(&fact.form));
-        }
+        let mut operands = self.read.facts[facts..]
+            .iter()
+            .flat_map(|fact| self.over(fact))
+            .collect::<Vec<_>>();
         for kept in &self.read.kept[kept..] {
             operands.extend([kept.left.clone(), kept.right.clone()]);
         }
         operands
+    }
+
+    /// What `fact` is over: each side as stated, and each atom its sides were read as.
+    fn over(&self, fact: &Fact) -> Vec<Term> {
+        let mut over = vec![fact.left.clone(), fact.right.clone()];
+        over.extend(self.atoms_of(&fact.form));
+        over
     }
 
     /// The atoms of `form`, as the terms they are.
@@ -1480,11 +1700,7 @@ impl<'a> Reader<'a> {
 
     /// The forms of the facts, of every case of every split, and of `target`.
     fn forms<'b>(&'b self, target: Option<&'b Target>) -> impl Iterator<Item = &'b LinearForm> {
-        let cases = self
-            .read
-            .splits
-            .iter()
-            .flat_map(|split| split.holds.iter().chain(&split.fails));
+        let cases = self.read.splits.iter().flat_map(Split::facts);
         self.read
             .facts
             .iter()
@@ -2026,13 +2242,50 @@ pub fn disequalities(
     if kept.is_empty() {
         return Ok(false);
     }
+    read_late(context, atoms, facts, target, |reader, context| {
+        kept.into_iter()
+            .try_for_each(|kept| reader.last(context, kept))
+    })?;
+    Ok(true)
+}
+
+/// What the statements of one of two decisions the scope kept add to `facts`, `b == 9600 || b == 115200` among them: a split each, its cases what the two decisions state ([`Reader::either`]). Whether one was opened.
+///
+/// Read once every stage has left values, over the fields of what the facts name too, since its cases multiply those of every split a bound turns on: a bound proved without them is proved as it was. The stages are then asked again over what it reads, as they are of any split a scope states.
+pub fn disjunctions(
+    context: &mut Context,
+    atoms: &mut Atoms,
+    facts: &mut Facts,
+    target: Option<&Target>,
+) -> Result<bool, Error> {
+    profile!("entailment::disjunctions");
+    let one_of = std::mem::take(&mut facts.one_of);
+    if one_of.is_empty() {
+        return Ok(false);
+    }
+    let mut opened = false;
+    read_late(context, atoms, facts, target, |reader, context| {
+        for one_of in one_of {
+            opened |= reader.either(context, one_of)?;
+        }
+        Ok(())
+    })?;
+    Ok(opened)
+}
+
+/// What `read` reads after a search over `facts`, added to them, with what the operations it meets define.
+fn read_late(
+    context: &mut Context,
+    atoms: &mut Atoms,
+    facts: &mut Facts,
+    target: Option<&Target>,
+    read: impl FnOnce(&mut Reader<'_>, &mut Context) -> Result<(), Error>,
+) -> Result<(), Error> {
     let mut reader = Reader::new(atoms);
-    // The splits already read, so a disequality's joins the one open on its comparison.
+    // The splits already read, so one read here joins the one open on its comparison.
     reader.read.splits = std::mem::take(&mut facts.splits);
     reader.read.defined = std::mem::take(&mut facts.defined);
-    for kept in kept {
-        reader.last(context, kept)?;
-    }
+    read(&mut reader, context)?;
     reader.definitions(context, target)?;
     // The monomials these facts were read over need their signs too.
     reader.naturals(context, target)?;
@@ -2043,7 +2296,7 @@ pub fn disequalities(
     facts.common.extend(read.common);
     facts.unread.extend(read.unread);
     facts.spelled.extend(read.spelled);
-    Ok(true)
+    Ok(())
 }
 
 /// What the values a decision chooses add to `facts`, `Nat/min(a, b)` being `a` where `a <= b` and `b` where it is not: a split a value ([`Reader::choice`]), read by a reader of its own over the same atoms, as [`disequalities`] are. Whether there was one to read.
@@ -2086,7 +2339,7 @@ pub fn choices(
     Ok(opened)
 }
 
-/// `facts` with what the values they and the goal are read out of state by their own proof fields, and what the values those name state in turn: `None` where that is no fact `facts` does not hold.
+/// What the values `facts` and the goal are read out of state by their own proof fields, and what the values those name state in turn, added to `facts`: whether that was anything they did not hold.
 ///
 /// Read after every other stage, from the facts as the first of them had them, so a bound proved without it is proved as it was.
 ///
@@ -2094,12 +2347,21 @@ pub fn choices(
 pub fn fields_beneath(
     context: &mut Context,
     atoms: &mut Atoms,
-    facts: Facts,
+    facts: &mut Facts,
     target: Option<&Target>,
-) -> Result<Option<Facts>, Error> {
+) -> Result<bool, Error> {
     profile!("entailment::fields_beneath");
-    let mut reader = Reader { atoms, read: facts };
-    let mut operands = reader.operands(0, 0);
+    let mut reader = Reader::new(atoms);
+    std::mem::swap(&mut reader.read, facts);
+    // The cases of one of two decisions name values of their own; an operation's name what its operands do. Put first, so what the scope's own facts name is looked into ahead of them.
+    let mut operands = reader
+        .read
+        .splits
+        .iter()
+        .flat_map(Split::facts)
+        .flat_map(|fact| reader.over(fact))
+        .collect::<Vec<_>>();
+    operands.extend(reader.operands(0, 0));
     if let Some(target) = target {
         operands.extend([target.left.clone(), target.right.clone()]);
         operands.extend(reader.atoms_of(&target.form));
@@ -2111,21 +2373,21 @@ pub fn fields_beneath(
             context.var_reduct(name).cloned()
         });
         looked += values.len();
-        let (facts, kept) = (reader.read.facts.len(), reader.read.kept.len());
+        let (read, kept) = (reader.read.facts.len(), reader.read.kept.len());
         for value in &values {
             reader.read_fields(context, value)?;
         }
-        operands = reader.operands(facts, kept);
+        operands = reader.operands(read, kept);
         gained |= !operands.is_empty();
     }
     sample!("entailment::fields_beneath", looked);
-    if !gained {
-        return Ok(None);
+    if gained {
+        reader.definitions(context, target)?;
+        // The monomials these facts were read over need their signs too.
+        reader.naturals(context, target)?;
     }
-    reader.definitions(context, target)?;
-    // The monomials these facts were read over need their signs too.
-    reader.naturals(context, target)?;
-    Ok(Some(reader.read))
+    std::mem::swap(&mut reader.read, facts);
+    Ok(gained)
 }
 
 /// The split on `rounded <= 0`, a bound a search's rows give over whole numbers and its values break ([`Assignment::rounded`](super::Assignment)), added after every other split of `facts`: whether it was.
@@ -2163,7 +2425,7 @@ pub fn rounding(
     }
     // The splits already read, so a rounding that is one's comparison joins it.
     reader.read.splits = std::mem::take(&mut facts.splits);
-    reader.open(context, guard, case, holds, fails)?;
+    reader.open(context, guard, case, holds.into(), fails.into())?;
     let read = reader.read;
     facts.splits = read.splits;
     facts.spelled.extend(read.spelled);
@@ -2244,7 +2506,7 @@ pub fn products(
     Ok(reader.read.facts)
 }
 
-/// The products of each case's own facts with the factors [`products`] multiplies and with one another, added to that case: a fact a split opens — the disequality an equality goal is refuted through among them — is multiplied where it holds, as the negated goal of an order is. Whether any case gained one.
+/// The products of each case's own facts with the factors [`products`] multiplies and with one another, added to that case: a fact a split opens — the disequality an equality goal is refuted through among them — is multiplied where it holds, as the negated goal of an order is; and so is each case within a case, by the facts of the one it stands in too. Whether any case gained one.
 pub fn case_products(
     context: &mut Context,
     atoms: &mut Atoms,
@@ -2258,16 +2520,36 @@ pub fn case_products(
         .collect::<Vec<_>>();
     let mut gained = false;
     for split in &mut facts.splits {
-        for case in [&mut split.holds, &mut split.fails] {
-            let own = case.clone();
-            let mut reader = Reader::new(atoms);
-            for (index, first) in own.iter().enumerate() {
-                for second in factors.iter().chain(&own[index + 1..]) {
-                    product(context, &mut reader, first, second)?;
-                }
+        gained |= multiply_cases(context, atoms, split, &factors)?;
+    }
+    Ok(gained)
+}
+
+/// [`case_products`] of the two cases of `split`, which stand where `factors` do.
+fn multiply_cases(
+    context: &mut Context,
+    atoms: &mut Atoms,
+    split: &mut Split,
+    factors: &[Fact],
+) -> Result<bool, Error> {
+    let mut gained = false;
+    for case in [&mut split.holds, &mut split.fails] {
+        let own = case.facts.clone();
+        let mut reader = Reader::new(atoms);
+        for (index, first) in own.iter().enumerate() {
+            for second in factors.iter().chain(&own[index + 1..]) {
+                product(context, &mut reader, first, second)?;
             }
-            gained |= !reader.read.facts.is_empty();
-            case.extend(reader.read.facts);
+        }
+        let read = reader.read.facts;
+        gained |= !read.is_empty();
+        case.facts.extend(read);
+        if case.splits.is_empty() {
+            continue;
+        }
+        let within = [factors, own.as_slice()].concat();
+        for split in &mut case.splits {
+            gained |= recurse(|| multiply_cases(context, atoms, split, &within))?;
         }
     }
     Ok(gained)
@@ -2771,6 +3053,16 @@ fn conjoined(first: Lowered, second: &Term) -> Lowered {
     Lowered::conjoined(first, embed(second))
 }
 
+/// `first || second`, as a function of its first side.
+fn either_of(first: Lowered, second: &Term) -> Lowered {
+    Lowered::bool_match(
+        first,
+        Lowered::intrinsic(Intrinsic::BoolType),
+        embed(second),
+        Lowered::intrinsic(Intrinsic::Bool(true)),
+    )
+}
+
 /// `Holds(decision)` as elaboration leaves it, at no universe: what a report names a conjunct's fact and an open bound by.
 pub fn held_as(context: &Context, decision: &Term) -> Term {
     let holds = Global::Authored(context.syntax().proof.holds.qualifier());
@@ -2823,12 +3115,7 @@ fn disjunct(
     let holds = global(context.syntax().proof.holds);
     let decision = context.fresh(None);
     let whole = context.fresh(None);
-    let either = Lowered::bool_match(
-        Lowered::free_var(&decision),
-        Lowered::intrinsic(Intrinsic::BoolType),
-        embed(second),
-        Lowered::intrinsic(Intrinsic::Bool(true)),
-    );
+    let either = either_of(Lowered::free_var(&decision), second);
     let stated = Lowered::apply(holds.clone(), [negation(either)]);
     let (side, held) = match at_second {
         true => (embed(second), Lowered::free_var(&whole)),
@@ -2843,6 +3130,42 @@ fn disjunct(
         (whole, stated),
     ];
     Lowered::apply(Lowered::func(binders, body), [embed(first), proof])
+}
+
+/// That the second of two decisions comes out as `holds` says, from `proof` that one of the two does and `other` that the first does not.
+///
+/// `(b, h, n) => match b | true => match n end | false => h end` applied to `first`, `proof` and `other`, for `||`: `h` a proof of `b || second` and `n` one of `Bool/not(b)`, so where `b` is `false` that is `second`, which `h` proves, and where it is `true` `n` refutes it. For `&&`, `h` a proof of `Bool/not(b && second)` and `n` one of `b`, with the arms the other way about. Over a variable, for the reason [`split`] gives.
+fn remaining(
+    context: &mut Context,
+    [first, second]: [&Term; 2],
+    holds: bool,
+    proof: Lowered,
+    other: Lowered,
+) -> Lowered {
+    let [decision, whole, apart] = [(); 3].map(|()| context.fresh(None));
+    let variable = Lowered::free_var(&decision);
+    let joined = match holds {
+        true => either_of(variable.clone(), second),
+        false => conjoined(variable.clone(), second),
+    };
+    let stated = case_of(context, joined, holds);
+    let unlike = case_of(context, variable.clone(), !holds);
+    let shown = Lowered::free_var(&whole);
+    let refuted = eliminate(context, Lowered::free_var(&apart));
+    let (at_false, at_true) = match holds {
+        true => (shown, refuted),
+        false => (refuted, shown),
+    };
+    let goal = Lowered::hole(context.mint_metavar());
+    let cases = Lowered::bool_match(variable, goal, at_false, at_true);
+    let statement = case_of(context, embed(second), holds);
+    let body = bound(context, statement, cases);
+    let binders = [
+        (decision, Lowered::intrinsic(Intrinsic::BoolType)),
+        (whole, stated),
+        (apart, unlike),
+    ];
+    Lowered::apply(Lowered::func(binders, body), [embed(first), proof, other])
 }
 
 /// That a match on `decision` with `arms`, the false one and the true one, is the arm its case takes, from `proof` of that case.
