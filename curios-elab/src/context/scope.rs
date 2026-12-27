@@ -13,8 +13,8 @@ use {
     curios_analysis::{recorded_as_written, recorded_equation, records_case_equation, retyped},
     curios_common::{Plicity, Qualifier},
     curios_core::{
-        Advance, Build, DefinitionKind, Free, Global, Label, Member, MemberDefinition, Mention,
-        RecGroup, Recursion, Subterm, Term, Universes,
+        Advance, Bound, Build, DefinitionKind, Free, Global, Label, Member, MemberDefinition,
+        Mention, RecGroup, Recursion, Subterm, Term, Universes,
     },
     curios_surface::WrittenPlace,
     std::rc::Rc,
@@ -518,7 +518,7 @@ impl<'s> Context<'s> {
             let written = self.at_solution(&spellings[0].1.written, solutions);
             let key = self.certifier_spelling(&written.0);
             let case = self.certifier_spelling(&written.1);
-            let ends = self.recorded_among(&recorded, &key, &case);
+            let ends = self.recorded_among(|term| self.stands_among(&recorded, term), &key, &case);
             let as_written = ends
                 .as_ref()
                 .is_some_and(|(at, to)| *at == key && *to == case);
@@ -612,44 +612,56 @@ impl<'s> Context<'s> {
         zonk_solved_term_metas(self, term).substitute(solutions)
     }
 
-    /// What is recorded of a scrutinee and its case, each as the certifier spells it, `standing` being the equations in force so spelled, the newest last: `curios_analysis::recorded_equation`, two spellings the same where they are one now ([`at_one_instance`]), which joins no level.
+    /// What is recorded of a scrutinee and its case, each as the certifier spells it, `stands` answering what an equation in force gives a term so spelled: `curios_analysis::recorded_equation`, two spellings the same where they are one now ([`at_one_instance`]), which joins no level.
     fn recorded_among(
         &self,
-        standing: &[(Term, Term)],
+        stands: impl Fn(&Term) -> Option<Term>,
         scrutinee: &Term,
         case: &Term,
     ) -> Option<(Term, Term)> {
         let same = |this: &Term, that: &Term| at_one_instance(self, this, that).unwrap_or(false);
-        let stands = |term: &Term| {
-            standing
-                .iter()
-                .rev()
-                .find(|(key, _)| same(key, term))
-                .map(|(_, value)| value.clone())
-        };
 
         recorded_equation(scrutinee, case, stands, same)
+    }
+
+    /// What the newest of `standing` that is on `term` gives it, `standing` being equations as the certifier spells them, the newest last.
+    fn stands_among(&self, standing: &[(Term, Term)], term: &Term) -> Option<Term> {
+        standing
+            .iter()
+            .rev()
+            .find(|(key, _)| at_one_instance(self, key, term).unwrap_or(false))
+            .map(|(_, value)| value.clone())
+    }
+
+    /// What the newest equation in force on `term` gives it, `term` and the equation each as the certifier spells it.
+    ///
+    /// **An equation is spelled again only where it may be on `term`.** Its key is its scrutinee as the certifier spelled it where it was registered, and an arm that refines a variable registers every equation again at the solution ([`Context::restate_equations`]): so a key that holds no metavariable is its scrutinee's spelling still, up to its levels, and one apart from `term` in more than those is of another term. A key that held one is spelled again, a solution found since having said what stands there. Spelling every one of them at each equation recorded costs the square of a match's numerals, whose catch-all is typed past one failed test for each.
+    fn standing_for(&self, term: &Term) -> Option<Term> {
+        let asked = term.hash_up_to_universes();
+        let mut standing = self.typing.frames.scrutinee_equations_that(|entry| {
+            entry.key.has_metavar() || entry.key.hash_up_to_universes() == asked
+        });
+        standing.sort_by_key(|(frame, entry)| (*frame, entry.equation));
+
+        standing
+            .into_iter()
+            .rev()
+            .find(|(_, entry)| {
+                let spelled = self.certifier_spelling(&entry.original);
+
+                at_one_instance(self, &spelled, term).unwrap_or(false)
+            })
+            .map(|(_, entry)| self.certifier_spelling(&entry.value))
     }
 
     /// Record an arm's equation where it is recorded under another term than its `scrutinee`, and keep the two for a report on an arm where nothing is recorded (`Frames::leave_unrecorded`), answering that it is seen to. `false` where the scrutinee is recorded as it is written, which the caller then does under every spelling it is met by.
     ///
     /// **Asked on the certifier's spellings**, of the scrutinee, its case and every equation in force: which term an equation is recorded under is read through the others, and read off another spelling it could be another term in each checker.
     pub(crate) fn record_unless_as_written(&mut self, scrutinee: &Term, case: &Term) -> bool {
-        let mut standing = self.typing.frames.scrutinee_equations();
-        standing.sort_by_key(|(frame, entry)| (*frame, entry.equation));
-        let standing = standing
-            .into_iter()
-            .map(|(_, entry)| {
-                (
-                    self.certifier_spelling(&entry.original),
-                    self.certifier_spelling(&entry.value),
-                )
-            })
-            .collect::<Vec<_>>();
         let key = self.certifier_spelling(scrutinee);
         let value = self.certifier_spelling(case);
         let written = (scrutinee.clone(), case.clone());
-        match self.recorded_among(&standing, &key, &value) {
+        match self.recorded_among(|term| self.standing_for(term), &key, &value) {
             Some((at, to)) if at == key && to == value => return false,
             Some(turned) => {
                 self.typing.caches.invalidate_for_refinement();

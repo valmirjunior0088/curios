@@ -118,6 +118,9 @@ const STATED: Stated = Stated {
         (Growth::BytesSpreads, "elaborate"),
         (Growth::BytesSpreads, "certify"),
         (Growth::BytesSpreads, "erase"),
+        // An arm of a match on `a` knows `a` for a successor, so each match in it on `a` is its last arm, and one match is handed on however many are written. `HeadlessMatches` is the nest whose matches all stand.
+        (Growth::Matches, "certify"),
+        (Growth::Matches, "erase"),
         // A module is a scope and holds no term: what grows is the path of the one value at its centre, which no counted stage reads.
         (Growth::Modules, "lower"),
         (Growth::Modules, "elaborate"),
@@ -130,24 +133,19 @@ const STATED: Stated = Stated {
         (Growth::Tests, "erase"),
     ],
     past: &[
+        (Growth::Lambdas, "certify", GENERATED_PROGRAMS),
         (Growth::Lists, "elaborate", GENERATED_PROGRAMS),
-        (Growth::Projections, "certify", GENERATED_PROGRAMS),
         (Growth::StructLiterals, "elaborate", GENERATED_PROGRAMS),
         (Growth::StructLiterals, "certify", GENERATED_PROGRAMS),
         (Growth::StructLiterals, "erase", GENERATED_PROGRAMS),
         (Growth::Bangs, "elaborate", GENERATED_PROGRAMS),
         (Growth::Bangs, "certify", GENERATED_PROGRAMS),
         (Growth::Bangs, "erase", GENERATED_PROGRAMS),
-        (Growth::Declarations, "elaborate", GENERATED_PROGRAMS),
         (Growth::TuplePatterns, "lower", GENERATED_PROGRAMS),
         (Growth::TuplePatterns, "elaborate", GENERATED_PROGRAMS),
         (Growth::TuplePatterns, "certify", GENERATED_PROGRAMS),
-        (Growth::StructPatterns, "elaborate", GENERATED_PROGRAMS),
-        (Growth::StructPatterns, "certify", GENERATED_PROGRAMS),
         (Growth::TupleMatchPatterns, "elaborate", GENERATED_PROGRAMS),
         (Growth::TupleMatchPatterns, "certify", GENERATED_PROGRAMS),
-        (Growth::StructMatchPatterns, "elaborate", GENERATED_PROGRAMS),
-        (Growth::StructMatchPatterns, "certify", GENERATED_PROGRAMS),
         (Growth::VariantPatterns, "certify", MATCHES_NEST),
         (Growth::VariantPatterns, "erase", MATCHES_NEST),
         (Growth::VariantMatchPatterns, "certify", MATCHES_NEST),
@@ -155,7 +153,6 @@ const STATED: Stated = Stated {
         (Growth::ListMatchPatterns, "elaborate", MATCHES_NEST),
         (Growth::ListMatchPatterns, "certify", MATCHES_NEST),
         (Growth::ListMatchPatterns, "erase", MATCHES_NEST),
-        (Growth::GuardChain, "elaborate", GENERATED_PROGRAMS),
     ],
 };
 
@@ -287,6 +284,7 @@ fn base(growth: Growth) -> usize {
         | Growth::CodomainSummed
         | Growth::Lambdas
         | Growth::Lets
+        | Growth::HeadlessMatches
         | Growth::ChainedMatches => 100,
         Growth::Matches => 200,
         Growth::Loops => 128,
@@ -330,7 +328,7 @@ fn base(growth: Growth) -> usize {
         | Growth::StructMatchPatterns
         | Growth::Modules => 250,
         // These and the next grow as the square of their depth or faster, in a stage a document of compilation's roadmap holds, so each base is held to what is counted in seconds.
-        Growth::BindGuards | Growth::HeadlessMatches | Growth::Bangs | Growth::TuplePatterns => 100,
+        Growth::BindGuards | Growth::Bangs | Growth::TuplePatterns => 100,
         Growth::LocalFunctions
         | Growth::StructLiterals
         | Growth::VariantPatterns

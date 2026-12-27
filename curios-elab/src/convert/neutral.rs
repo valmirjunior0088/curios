@@ -151,7 +151,12 @@ pub fn hold_at_one_instance(
 /// Whether two spellings are one universe instance now: apart in nothing but their levels and sorts, each level pair one as the universe solver reads it with nothing committed ([`UniverseSolver::reads_as_one`](crate::UniverseSolver::reads_as_one)) and each sort pair one as far as it is solved ([`UniverseSolver::quality`](crate::UniverseSolver::quality)). It commits nothing: the identity a frame asks of a key registered again and of a spelling an arm restates, and that two spellings of one guard ask before both are recorded, where [`hold_at_one_instance`] is a hit's and commits.
 ///
 /// **It reads the solutions found so far and never the order between levels**, so two levels that order alone holds one, each at most the other, read as two until one is solved to the other. That keeps two entries where one would do, and never one where two are: an identity asked by holding the two one and taking it back would answer whether they could be, and a registration that committed would join levels no program asked to join.
+///
+/// **Their hashes up to levels and sorts are asked first**, which walks neither: an arm holds its equation against each one in force, and nearly all of them are of other terms.
 pub fn at_one_instance(context: &Context, this: &Term, that: &Term) -> Result<bool, ReduceError> {
+    if this.hash_up_to_universes() != that.hash_up_to_universes() {
+        return Ok(false);
+    }
     let Alignment::Pending {
         compared, sorts, ..
     } = align_universe_levels(context, this, that, &EveryPosition, None)?

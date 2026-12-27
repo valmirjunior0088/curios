@@ -260,19 +260,22 @@ fn looks_checking(source: &str) -> [u64; 2] {
     looked(source)
 }
 
-/// Matches nested in one another's catch-all arm, each splitting on the same parameter, check in their size: eight hundred look at fewer than two and a half times what four hundred do, where the certifier recording each checked term by value before it knew the term's half walked every nested match again at each depth.
+/// A match on many numerals, and matches nested in one another's arms, check in their size: twice as many are looked at fewer than two and a half times as often. The elaborator spelled every equation in force again for each it recorded, one a guard and one for each numeral a catch-all is past; and the certifier, recording each checked term by value before it knew the term's half, walked every nested match again at each depth.
 #[test]
-fn matches_nested_in_one_another_s_arms_check_in_their_size() {
-    let fewer = looks_checking(&grown(Growth::Matches, 400));
-    let more = looks_checking(&grown(Growth::Matches, 800));
-    for (checker, (fewer, more)) in ["the elaborator", "the certifier"]
-        .into_iter()
-        .zip(fewer.into_iter().zip(more))
-    {
-        assert!(
-            more * 2 < fewer * 5,
-            "{checker} looked at {more} nodes of eight hundred matches and {fewer} of four hundred"
-        );
+fn arms_and_matches_nested_in_them_check_in_their_size() {
+    for (growth, size) in [(Growth::Arms, 400), (Growth::HeadlessMatches, 200)] {
+        let fewer = looks_checking(&grown(growth, size));
+        let more = looks_checking(&grown(growth, size * 2));
+        for (checker, (fewer, more)) in ["the elaborator", "the certifier"]
+            .into_iter()
+            .zip(fewer.into_iter().zip(more))
+        {
+            assert!(
+                more * 2 < fewer * 5,
+                "{checker} looked at {more} nodes of `{growth:?}` at {} and {fewer} at {size}",
+                size * 2
+            );
+        }
     }
 }
 

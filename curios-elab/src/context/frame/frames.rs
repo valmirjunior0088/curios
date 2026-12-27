@@ -1022,18 +1022,26 @@ impl<'s> Frames<'s> {
 
     /// Every equation the window leaves in force with the depth of the frame that registers it, aliases among them, innermost frame first: what a variable's refinement is read against.
     pub fn scrutinee_equations(&self) -> Vec<(usize, ScrutineeEntry)> {
+        self.scrutinee_equations_that(|_| true)
+    }
+
+    /// [`Frames::scrutinee_equations`], those `may` admits alone: one it leaves out is not copied.
+    pub fn scrutinee_equations_that(
+        &self,
+        may: impl Fn(&ScrutineeEntry) -> bool,
+    ) -> Vec<(usize, ScrutineeEntry)> {
+        let may = &may;
         self.refined_in_view()
-            .flat_map(|frame| {
+            .flat_map(move |frame| {
                 frame
                     .refinement_scrutinees
                     .iter()
                     .filter(move |(_, entry)| {
                         !entry.withheld && !self.withheld_inside(frame.depth, &entry.key)
                     })
-                    .map(|(_, entry)| {
-                        self.mark(frame.number);
-                        (frame.depth, entry.clone())
-                    })
+                    .inspect(move |_| self.mark(frame.number))
+                    .filter(move |(_, entry)| may(entry))
+                    .map(move |(_, entry)| (frame.depth, entry.clone()))
             })
             .collect()
     }
