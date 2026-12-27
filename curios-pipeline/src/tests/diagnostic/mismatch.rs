@@ -56,6 +56,54 @@ fn a_type_given_where_something_of_it_belongs_is_told_so() {
     }
 }
 
+/// An action where what it answers belongs is told of the `!` that runs it, an `Io` and a structure over one alike, and a string literal where a character belongs of the quotes a character takes. An action that answers something else, a string that is no literal, and an `Option`, which a `match` takes apart as well as a `!`, are told by their two sides alone.
+#[test]
+fn an_action_or_a_string_given_for_what_it_holds_is_told_what_to_write() {
+    let refused = |binding: &str| {
+        let source = fill!(
+            r#"
+            use /std/{Nat, Char, Str, Option, Io}
+
+            ${binding}
+
+            Io/pure(())
+            "#,
+            binding,
+        );
+
+        compile(&source).map(|_| ()).unwrap_err()
+    };
+    let action = "an action was given where its result was expected\n│  run it with `!`, inside another action";
+    let quotes = "a string was given where a character was expected\n│  write a character between single quotes, `'a'`";
+
+    for (binding, told) in [
+        ("let _f(a: Io(Nat)) -> Nat => a;", action),
+        ("let _f(a: Io/Try(Str, Nat)) -> Nat => a;", action),
+        (r#"let _c: Char = "a";"#, quotes),
+    ] {
+        let error = refused(binding);
+        assert!(
+            error.contains("type mismatch") && error.contains(told),
+            "unexpected report of `{binding}`: {error}"
+        );
+    }
+
+    for binding in [
+        "let _f(a: Io(Str)) -> Nat => a;",
+        "let _f(a: Option(Nat)) -> Nat => a;",
+        "struct Job(A: Type): pub Type { run: Io(A) }\nlet _f(a: Job(Nat)) -> Nat => a;",
+        "let _f(s: Str) -> Char => s;",
+    ] {
+        let error = refused(binding);
+        assert!(
+            error.contains("type mismatch")
+                && !error.contains("run it with")
+                && !error.contains(quotes),
+            "unexpected report of `{binding}`: {error}"
+        );
+    }
+}
+
 #[test]
 fn a_type_given_where_something_of_another_type_belongs_is_told_by_its_two_sides_alone() {
     // A proposition and a type where a number belongs: neither is `Nat`, so nothing of either was expected, and the report says no more than what was inferred and what was expected.

@@ -11,8 +11,8 @@ mod tests;
 
 use {
     super::{
-        Beside, Context, CycleMember, DeadArm, EnclosingArm, Error, Escaping, Folded, HeldFrames,
-        Mode, Parted, Problem, Rejected, Relation, Reported, TypeGiven, applied_head, callee,
+        Beside, Context, CycleMember, DeadArm, EnclosingArm, Error, Escaping, Folded, Given,
+        HeldFrames, Mode, Parted, Problem, Rejected, Relation, Reported, applied_head, callee,
         circuit_through, contracted_at_head, contracted_redexes, decided_sort_of, differ,
         elaborate, is_action, locals_outside_spines, may_embed, monad_of, monads_differ, normalize,
         normalize_for, numeral_default, parted, passages, quality_of, read_outside_spines,
@@ -84,7 +84,7 @@ pub fn pending<const N: usize>(
     }))
 }
 
-/// A mismatch between `this` and `that`, the sides of a conversion about `term`, with what the conversion said beside it: the report [`display_mismatch`] chooses, built where it is reported. `given` is what `term` elaborated to, where the raise has it in hand: the report then says where it is the very type expected of it ([`with_type_given`]).
+/// A mismatch between `this` and `that`, the sides of a conversion about `term`, with what the conversion said beside it: the report [`display_mismatch`] chooses, built where it is reported. `given` is what `term` elaborated to, where the raise has it in hand: the report reads it, with `term`, for what was given in the place of what was expected ([`with_given`]).
 pub fn mismatch(
     context: &mut Context,
     term: &Lowered,
@@ -149,42 +149,81 @@ fn mismatch_of(
             _ => None,
         };
         let report = with_parting(reporting, report, [&this, &that], part);
-        let report = match &given {
-            Some(given) => with_type_given(reporting, report, given, [&this, &that]),
-            None => report,
-        };
+        let report = with_given(reporting, report, &term, given.as_ref(), [&this, &that]);
         said_beside(reporting, report, beside)
     })
 }
 
-/// `report` saying that what was given is the very type expected of it ([`TypeGiven`]), where it is a mismatch of two types, `inferred` a sort, and `given`, what the term it is about elaborated to, is not apart from `expected` once the two are compared as the types they are, whatever is still open ([`differ`]): `Eq()(a, b)` against an `Eq` whose arguments nothing has solved is not. A comparison the budget refuses tells nothing, and neither does a report of another kind.
-fn with_type_given(
+/// `report` saying what was given in the place of what was expected ([`given_instead`]), where it is a mismatch of two types: a report of another kind tells of something else.
+fn with_given(
     reporting: &mut Reporting,
     mut report: Error,
-    given: &Term,
-    [inferred, expected]: [&Term; 2],
+    term: &Lowered,
+    elaborated: Option<&Term>,
+    sides: [&Term; 2],
 ) -> Error {
     if let Error::TypeMismatch {
         inferred: shown,
-        type_given,
+        given,
         ..
     } = &mut report
     {
-        let kind = match &**shown.held() {
-            Subterm::Sort(Sort {
-                quality: Quality::Prop,
-                level: _,
-            }) => Some(TypeGiven::Proposition),
-            Subterm::Sort(_) => Some(TypeGiven::Type),
-            _ => None,
-        };
-        *type_given = kind.filter(|_| {
-            reporting.asking_comparison(|context| differ(context, inferred, given, expected))
-                == Ok(false)
-        });
+        *given = given_instead(reporting, term, elaborated, shown.held(), sides);
     }
 
     report
+}
+
+/// What `term` is in the place of what was expected ([`Given`]), `inferred` and `expected` being the two types a comparison told apart, `shown` the first as the report shows it, and `elaborated` what the term came to where its caller had it in hand.
+///
+/// The type expected of a term is itself what was given where `inferred` is a sort, and an action's answer is of it where `inferred` is its monad at `expected`. Each is so where the two are not apart, whatever is still open ([`differ`]): `Eq()(a, b)` against an `Eq` whose arguments nothing has solved is not. A comparison the budget refuses tells nothing.
+fn given_instead(
+    reporting: &mut Reporting,
+    term: &Lowered,
+    elaborated: Option<&Term>,
+    shown: &Term,
+    [inferred, expected]: [&Term; 2],
+) -> Option<Given> {
+    let sort = match &**shown {
+        Subterm::Sort(Sort {
+            quality: Quality::Prop,
+            level: _,
+        }) => Some(Given::Proposition),
+        Subterm::Sort(_) => Some(Given::Type),
+        _ => None,
+    };
+    if sort.is_some() {
+        let elaborated = elaborated?;
+        let apart =
+            reporting.asking_comparison(|context| differ(context, inferred, elaborated, expected));
+
+        return sort.filter(|_| apart == Ok(false));
+    }
+
+    let [text, character] = literal_carriers(reporting);
+    if matches!(&**term, Node::Core(Subterm::Struct(literal)) if literal.name == text) {
+        let expected = reduce_forced(reporting, expected.clone()).ok()?;
+
+        return matches!(&*expected, Subterm::StructType(type_) if type_.name == character)
+            .then_some(Given::Text);
+    }
+
+    if !reporting.holds_an_io(inferred) {
+        return None;
+    }
+    let action = reduce_forced(reporting, inferred.clone()).ok()?;
+    // A structure over an `Io` whose `Monad` nothing declares is no action a `!` sequences.
+    if !is_action(reporting, &action).ok()? {
+        return None;
+    }
+    let apart = reporting.asking_comparison(|context| {
+        let monad = monad_of(context, &action, &Term::type_ground()).ok()??;
+        let answering = Term::apply(monad, [expected.clone()]);
+
+        differ(context, &Term::type_ground(), inferred, &answering).ok()
+    });
+
+    (apart == Some(false)).then_some(Given::Action)
 }
 
 /// A solution refused because it would carry a binder out of its scope, where no mismatch stands for it: the report [`escaping_binder`] makes, built where it is reported.
@@ -218,7 +257,7 @@ fn with_parting(
         inferred,
         expected,
         declined,
-        type_given,
+        given,
         ..
     } = report
     else {
@@ -241,7 +280,7 @@ fn with_parting(
         declined,
         parted,
         unfilled,
-        type_given,
+        given,
     }
 }
 

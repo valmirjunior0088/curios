@@ -8,9 +8,9 @@ mod tests;
 use {
     super::{
         BinderSite, Callee, CycleNeed, CycleReason, DeadArm, Declined, EnclosingArm, ErasedSite,
-        Error, Followed, GoalReport, LiftEdges, Need, Offer, Parted, Passage, PatternShape,
-        RecordKeyword, Reported, ShapeDiagnosis, TypeGiven, TypedUse, Underivable, Unfit, Unread,
-        Watched, Whose, WrittenLiteral, asked_apart,
+        Error, Followed, Given, GoalReport, LiftEdges, Need, Offer, Parted, Passage, PatternShape,
+        RecordKeyword, Reported, ShapeDiagnosis, TypedUse, Underivable, Unfit, Unread, Watched,
+        Whose, WrittenLiteral, asked_apart,
     },
     crate::{Answer, Conclusion, Origin, Refusal, ordinal, premise_label},
     curios_analysis::{
@@ -1278,7 +1278,7 @@ impl Displayed<'_> {
                 declined,
                 parted,
                 unfilled,
-                type_given,
+                given,
             } => {
                 f.text("type mismatch");
                 let apart = parted.as_ref().and_then(|parted| {
@@ -1295,12 +1295,20 @@ impl Displayed<'_> {
                     ));
                 }
                 // The collision every beginner meets once: a type handed over where a value of it belonged — `Eq/cong(f, Eq()(a, b))` with the statement in the proof's seat. The mismatch line already says `Prop` against `Eq()(…)`, but only to a reader who knows a proposition is a type and a proof is its inhabitant, which is the very thing they have not learned yet. One sentence names the level confusion; the `Type` twin is the same mistake with a type where a value belonged.
-                match type_given {
-                    Some(TypeGiven::Proposition) => {
+                match given {
+                    Some(Given::Proposition) => {
                         f.stating("a proposition was given where a proof of it was expected");
                     }
-                    Some(TypeGiven::Type) => {
+                    Some(Given::Type) => {
                         f.stating("a type was given where a value of it was expected");
+                    }
+                    Some(Given::Action) => {
+                        f.stating("an action was given where its result was expected");
+                        f.stating("run it with `!`, inside another action");
+                    }
+                    Some(Given::Text) => {
+                        f.stating("a string was given where a character was expected");
+                        f.stating("write a character between single quotes, `'a'`");
                     }
                     None => {}
                 }

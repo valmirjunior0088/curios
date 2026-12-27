@@ -506,6 +506,11 @@ impl Context<'_> {
         })
     }
 
+    /// Whether `type_` is an `Io`, or a structure of one field that holds one: an action wherever it stands, no region having to say so, which nothing but a `!` takes an answer from.
+    pub(crate) fn holds_an_io(&mut self, type_: &Term) -> bool {
+        self.class_of(type_, None) == Some(SiteClass::Action)
+    }
+
     /// What a slot of `type_` is to a lint: `{}` where it is written so, and nothing else asked of it.
     fn slot_class(type_: &Term) -> Option<SiteClass> {
         matches!(&**type_, Subterm::TupleType(tuple) if tuple.telescope.is_empty())

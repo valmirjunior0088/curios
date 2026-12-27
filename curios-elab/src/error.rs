@@ -992,13 +992,17 @@ pub enum Declined {
     Unpaired,
 }
 
-/// A type standing where something of that very type was expected ([`Error::TypeMismatch`]): what a mismatch's report says was given, and what was wanted of it.
+/// What was given in the place of what was expected ([`Error::TypeMismatch`]), where a mismatch can tell that the one is what the other is had by, or is written like it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum TypeGiven {
+pub enum Given {
     /// A proposition, where a proof of it was expected: `Eq()(a, b)` in the seat of its own proof.
     Proposition,
     /// A type that is no proposition, where a value of it was expected: `Nat` in a number's seat.
     Type,
+    /// An action, where what it answers was expected: `Io(Nat)` in a number's seat. A `!` is the one way from the one to the other, in a body that is itself an action.
+    Action,
+    /// A string literal, where a character was expected: `"a"` in the seat of `'a'`.
+    Text,
 }
 
 /// What an error holds that a walk over it reads: `E`, `T` and `R` are references to an error, a term and a refusal, shared where the walk reads ([`Error::each_part`]) and exclusive where it writes ([`Error::each_part_mut`]), and a name is only ever read.
@@ -1100,7 +1104,7 @@ macro_rules! parts {
                 declined: _,
                 parted,
                 unfilled: _,
-                type_given: _,
+                given: _,
             } => {
                 $visit(Part::Stated(inferred));
                 $visit(Part::Stated(expected));
@@ -1717,8 +1721,8 @@ pub enum Error {
         parted: Option<Box<Parted>>,
         /// The definition a side of the pair stops at, where a goal is written in it: a name bound to nothing until the goal is filled, so the two may yet agree.
         unfilled: Option<Global>,
-        /// What was given, where the term the mismatch is about is the very type expected of it, for all a comparison asked for the report can tell, and nothing of that type.
-        type_given: Option<TypeGiven>,
+        /// What was given in the place of what was expected, where a comparison asked for the report can tell.
+        given: Option<Given>,
     },
     /// A conversion stuck on a read through a member of a recursive group that does not descend, which stands for nothing there, so its two sides could not agree: what disagrees is that member's recursion, not the program's terms (`Settling`). Reported at the read, with the member's declaration as a note.
     MemberNotKnownToTerminate {
@@ -2623,7 +2627,7 @@ impl Error {
             declined: None,
             parted: None,
             unfilled: None,
-            type_given: None,
+            given: None,
         }
     }
 
@@ -2650,7 +2654,7 @@ impl Error {
                 expected,
                 parted,
                 unfilled,
-                type_given,
+                given,
                 ..
             } => Self::TypeMismatch {
                 inferred,
@@ -2658,7 +2662,7 @@ impl Error {
                 declined,
                 parted,
                 unfilled,
-                type_given,
+                given,
             },
             other => other,
         }
