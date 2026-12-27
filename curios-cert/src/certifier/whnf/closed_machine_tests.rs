@@ -413,6 +413,71 @@ fn the_closed_machine_keeps_the_last_call_its_stuck_form_names_as_the_strategy_d
     }
 }
 
+/// A chain that took an arm is what it computed to, a call of any declaration, in both evaluators: `member(3)`, whose step is `g(member(pred))` over an opaque `g`, is `g(member(2))`, and where the step is a definition's call that is stuck, it is that call, the first of two where one hands on to the other. A chain that ends on a `match` written in place is the call it began with, and so is one that took no arm.
+#[test]
+fn the_closed_machine_leaves_a_call_reached_past_an_arm_as_the_strategy_does() {
+    let declare = |certifier: &mut Certifier| {
+        declare_g(certifier);
+        declared(
+            certifier,
+            "let /least: (a: #NatType, b: #NatType) -> #NatType = (a: #NatType, b: #NatType) => #{goal = #NatType} match a | 0 => 0 | pred + 1 => b end;",
+        );
+        declared(
+            certifier,
+            "let /handed: (a: #NatType, b: #NatType) -> #NatType = (a: #NatType, b: #NatType) => /least(a, b);",
+        );
+    };
+    let armless = "#{rec = /member}\nlet /member: (n: #NatType) -> #NatType = (n: #NatType) => /least(/g(0), /member(n));";
+
+    for (label, member, expected) in [
+        (
+            "an opaque call",
+            descending("/g(/member(pred))"),
+            "/g(/member(2))",
+        ),
+        (
+            "a definition's call",
+            descending("/least(/g(0), /member(pred))"),
+            "/least(/g(0), /member(2))",
+        ),
+        (
+            "the first of two definitions' calls",
+            descending("/handed(/g(0), /member(pred))"),
+            "/handed(/g(0), /member(2))",
+        ),
+        (
+            "a match in place",
+            descending("#{goal = #NatType} match /g(0) | 0 => 0 | other + 1 => /member(pred) end"),
+            "/member(3)",
+        ),
+        ("no arm", armless.to_string(), "/member(3)"),
+    ] {
+        let call = term("/member(3)");
+
+        let mut machined = certifier();
+        let mut strategy = strategy_certifier();
+        for certifier in [&mut machined, &mut strategy] {
+            declare(certifier);
+            declared(certifier, &member);
+        }
+
+        let reached = machined
+            .reduce_forced(call.clone())
+            .expect("the machine reduces");
+        assert_eq!(reached, term(expected), "{label}");
+        assert_eq!(
+            Ok(reached.clone()),
+            strategy.reduce_forced(call),
+            "{label}: the machine and the strategy disagreed"
+        );
+        assert_eq!(
+            machined.reduce_forced(reached.clone()),
+            Ok(reached),
+            "{label}: what forcing answers is its own forced form"
+        );
+    }
+}
+
 /// **The operands of a call that unfolds to nothing stand as the strategy leaves them.** A `foreign` has a type and no body, so a call of it is a form reduction stops on, and nothing is substituted for what it is handed: evaluated here and left as written there, one closed term would have two spellings.
 #[test]
 fn the_operands_of_a_call_that_unfolds_to_nothing_are_left_as_the_strategy_leaves_them() {

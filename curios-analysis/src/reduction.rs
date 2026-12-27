@@ -103,30 +103,6 @@ pub fn unfold_rec_proj(
     Ok(project_literal(&field, driver.force_rec(unfolded)?).ok())
 }
 
-/// Whether one unfolding of the folded call `folded`, at its weak-head form `reduct`, re-sticks: a stuck form, no folded call, that still mentions the group `folded` is a call on. It is what [`ReductionDriver::force_rec`] asks of where its chain ends, asked of one step. A head constructor, a reduct free of the group, or another folded call is an unfolding that took its match apart.
-pub fn restuck(
-    driver: &mut impl ReductionDriver,
-    folded: &Term,
-    reduct: &Term,
-) -> Result<bool, ReduceError> {
-    Ok(forced_member(driver, folded)?.is_some_and(|member| stuck_naming(driver, reduct, &member)))
-}
-
-/// Whether `reduct` is stuck, no folded call, and still names a member of `member`'s recursion: an unfolding of a call of it that re-sticks ([`restuck`]).
-fn stuck_naming(driver: &impl ReductionDriver, reduct: &Term, member: &Member) -> bool {
-    // An application or a projection no unfolding opens is stuck as a `match` on a variable is, as a forcing reads one.
-    let stuck = matches!(
-        &**reduct,
-        Subterm::Match(_)
-            | Subterm::Var(_)
-            | Subterm::Metavar(_)
-            | Subterm::Proj(_)
-            | Subterm::Apply(_)
-    ) && driver.called_member(reduct).is_none();
-
-    stuck && member.recursion().is_named_by(reduct)
-}
-
 /// The member of a declared recursion `term` is, where it is the bare name of one.
 pub fn member_named(driver: &impl Reducer, term: &Term) -> Option<Member> {
     match &**term {
@@ -135,7 +111,7 @@ pub fn member_named(driver: &impl Reducer, term: &Term) -> Option<Member> {
     }
 }
 
-/// The member `folded` denotes a call of, whose recursion is the first a forcing enters and the one [`restuck`] asks about: at the root of its call's path, the same place [`unfold_rec_apply`] and [`unfold_rec_proj`] take it from, or, where another head stands there, at the root of what that head reduces to.
+/// The member `folded` denotes a call of, whose recursion is the first a forcing enters and the one [`restuck`](crate::restuck) asks about: at the root of its call's path, the same place [`unfold_rec_apply`] and [`unfold_rec_proj`] take it from, or, where another head stands there, at the root of what that head reduces to.
 pub fn forced_member(
     driver: &mut impl ReductionDriver,
     folded: &Term,

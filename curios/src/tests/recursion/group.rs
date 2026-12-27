@@ -279,6 +279,45 @@ fn two_members_met_again_where_one_takes_a_constructor_apart_convert() {
     );
 }
 
+/// Two recursions that conjoin one decision as often, one a step at a time and one two, are one at a number both take apart, whatever joins their conjuncts: a pair met again past an arm of each is unfolded again, the operator and a program's own function alike. At two numbers, and at a variable, which neither takes apart, they stay two.
+#[test]
+fn two_recursions_of_two_strides_are_one_where_both_take_their_number_apart() {
+    let program = |joined: fn(&str, &str) -> String, claim: &str| {
+        let one = joined("q", "one(k, q)");
+        let last = joined("q", "true");
+        let two = joined("q", &format!("({})", joined("q", "two(j, q)")));
+        fill!(
+            r#"
+            use /std/{Nat, Bool, Eq}
+            pub let both(a: Bool, b: Bool) -> Bool => match a | true => b | false => false end;
+            let one(n: Nat, q: Bool) -> Bool => match n | 0 => true | k + 1 => ${one} end;
+            let two(n: Nat, q: Bool) -> Bool =>
+                match n
+                | 0 => true
+                | k + 1 => match k | 0 => ${last} | j + 1 => ${two} end
+                end;
+            let same(n: Nat, q: Bool) -> Eq()(${claim}) => Eq/refl();
+            /std/print("")
+            "#,
+            one,
+            last,
+            two,
+            claim,
+        )
+    };
+
+    for joined in [
+        (|a, b| format!("{a} && {b}")) as fn(&str, &str) -> String,
+        |a, b| format!("both({a}, {b})"),
+    ] {
+        assert_eq!(typecheck(&program(joined, "one(4, q), two(4, q)")), Ok(()));
+        for apart in ["one(4, q), two(3, q)", "one(n + 4, q), two(n + 4, q)"] {
+            let report = typecheck(&program(joined, apart)).expect_err(apart);
+            assert!(report.contains("type mismatch"), "{apart}: {report}");
+        }
+    }
+}
+
 /// A type that is a recursion's call held at a stuck `match` has the sort its arms have, asked where two applications at it are compared.
 #[test]
 fn a_type_that_calls_a_recursion_in_a_stuck_match_is_compared_at() {

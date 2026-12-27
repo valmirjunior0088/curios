@@ -1931,6 +1931,43 @@ fn a_refusal_names_a_recursive_call_the_procedure_unfolded() {
     );
 }
 
+/// A recursive predicate states its conjuncts past the arm its argument takes, whatever joins them: the operator, or a program's own function of the same match. At a variable it takes no arm and states nothing, and a `match` in the conjunction's place is not opened, since an arm's recursion may stand on the case the arm is of.
+#[test]
+fn a_recursive_predicate_states_its_conjuncts_past_an_arm_whatever_joins_them() {
+    let program = |step: &str, list: &str| {
+        fill!(
+            r#"${HEADER}
+            let both(a: Bool, b: Bool) -> Bool => match a | true => b | false => false end;
+            let every(xs: List(Str), p: (Str) -> Bool) -> Bool =>
+                match xs | [] => true | [x, ..rest] => ${step} end;
+            let first(x: Str, rest: List(Str), p: (Str) -> Bool, held: Holds(every(${list}, p))) -> Holds(p(x)) =>
+                prove();
+            Io/pure(())"#,
+            HEADER,
+            step,
+            list,
+        )
+    };
+
+    for step in ["p(x) && every(rest, p)", "both(p(x), every(rest, p))"] {
+        typecheck(&program(step, "[x, ..rest]"))
+            .unwrap_or_else(|report| panic!("{step}: {report}"));
+        let report = typecheck(&program(step, "rest")).expect_err("a variable takes no arm");
+        assert!(
+            report.contains("nothing discharged `Holds(p(x))`"),
+            "{step}: {report}"
+        );
+    }
+
+    let exit = "match p(x) | true => every(rest, p) | false => false end";
+    let report =
+        typecheck(&program(exit, "[x, ..rest]")).expect_err("a match in place is not opened");
+    assert!(
+        report.contains("nothing discharged `Holds(p(x))`"),
+        "{report}"
+    );
+}
+
 /// A function with no answer at a value states its domain, and a call outside it is refused where it is written: zero has no logarithm, so `Nat/log2(0)` names the bound nothing discharged, where `Nat/bit_length`, total with nothing chosen, is taken at zero.
 #[test]
 fn a_logarithm_of_zero_is_refused_where_it_is_written() {

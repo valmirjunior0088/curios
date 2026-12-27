@@ -329,10 +329,12 @@ enum Frame {
         arguments: Vec<Argument>,
         demand: Demand,
     },
-    /// The restuck test of `force`, one guard a call it unfolds: a reduct that is still neutral — a match, a variable, a metavariable, a projection, or an application no unfolding opens — and still mentions the group is answered with the guard's call. A later call's guard is met first and a folded call passes every guard as it stands, so what a chain of calls answers is the last whose group its reduct mentions, as the recursive strategy keeps it.
+    /// The restuck test of `force`, one guard a call it unfolds: a reduct that is still neutral — a match, a variable, a metavariable, a projection, or an application no unfolding opens — and still mentions the group is answered with the guard's call, unless it is an application or a projection reached past an arm. A later call's guard is met first and a folded call passes every guard as it stands, so what a chain of calls answers is the last whose group its reduct mentions, as the recursive strategy keeps it.
     RecGuard {
         folded: Term,
         member: Member,
+        /// Whether an arm or a field was taken since, in the call's own tail ([`Machine::arm`]).
+        past: bool,
     },
     /// A match waiting for its scrutinee.
     MatchK {
@@ -357,6 +359,8 @@ enum Frame {
     Memo {
         key: Term,
         demand: Demand,
+        /// Under an application whose function is opened, what has been seen since: a definition's call is kept where what it comes to is a stuck `match` and no arm was taken on the way, as the weak-head loop keeps the first call it unfolded since the last one, so a stuck form is spelled alike whichever evaluator reached it.
+        since: Option<Since>,
     },
     /// A `let` run evaluating its bindings left to right; `values` holds those already in.
     LetK {
@@ -434,6 +438,17 @@ impl<H: Reducer> Reducer for Tap<'_, H> {
     fn equations_in_force(&self) -> bool {
         self.host.equations_in_force()
     }
+}
+
+/// What an application under a [`Frame::Memo`] has come to since its function was opened.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Since {
+    /// Nothing but unfolding.
+    Unfolding,
+    /// An arm, a field, or a recursion's call entered: what the application comes to is that one's.
+    Past,
+    /// A later call of the same run kept, in whose place this one stands where it is a call, being the first.
+    Kept,
 }
 
 struct Machine {
@@ -519,6 +534,59 @@ impl Machine {
         Ok(())
     }
 
+    /// Go on to `body`, an arm or a field taken, and note it of every call whose tail stands under focus. Each is noted once: a call already past an arm stands over none that is not.
+    fn arm(&mut self, body: Term, demand: Demand) -> Step {
+        for frame in self.stack.iter_mut().rev() {
+            match frame {
+                Frame::Memo { since: None, .. } | Frame::PathFunc { .. } => {}
+                Frame::RecGuard { past: true, .. }
+                | Frame::Memo {
+                    since: Some(Since::Past),
+                    ..
+                } => break,
+                Frame::RecGuard { past, .. } => *past = true,
+                Frame::Memo {
+                    since: Some(since), ..
+                } => *since = Since::Past,
+                _ => break,
+            }
+        }
+
+        Step::Eval(body, demand)
+    }
+
+    /// Set `mark` on the applications whose tail stands under focus and that have come to nothing but unfolding, down to the first a recursion's call stands under.
+    fn mark(&mut self, mark: Since) {
+        for frame in self.stack.iter_mut().rev() {
+            match frame {
+                Frame::Memo { since: None, .. } | Frame::PathFunc { .. } => {}
+                Frame::Memo {
+                    since: Some(since @ Since::Unfolding),
+                    ..
+                } => *since = mark,
+                _ => return,
+            }
+        }
+    }
+
+    /// Guard `folded`, a call of `member`'s recursion being unfolded.
+    fn guard<H: Reducer>(
+        &mut self,
+        host: &mut H,
+        folded: Term,
+        member: Member,
+    ) -> Result<(), ReduceError> {
+        self.mark(Since::Past);
+        self.push(
+            host,
+            Frame::RecGuard {
+                folded,
+                member,
+                past: false,
+            },
+        )
+    }
+
     fn eval<H: ClosedHost>(
         &mut self,
         host: &mut H,
@@ -551,6 +619,7 @@ impl Machine {
                 Frame::Memo {
                     key,
                     demand: Demand::Forced,
+                    since: None,
                 },
             )?;
 
@@ -586,7 +655,7 @@ impl Machine {
                 if cases.stated().is_some()
                     && let Some(body) = cases.unread()
                 {
-                    return Ok(Step::Eval(body, demand));
+                    return Ok(self.arm(body, demand));
                 }
                 // An arm that names its payload is bound to what the instance the match states says of it, where it states one the host reads a payload off: the scrutinee is no more evaluated than above.
                 if let Some((tag, arm)) = cases.sole_arm()
@@ -595,9 +664,16 @@ impl Machine {
                     && payload.len() == arm.arity()
                 {
                     let refs = payload.iter().collect::<Vec<_>>();
-                    return Ok(Step::Eval(arm.open(&refs), demand));
+                    return Ok(self.arm(arm.open(&refs), demand));
                 }
-                self.push(host, Frame::Memo { key, demand })?;
+                self.push(
+                    host,
+                    Frame::Memo {
+                        key,
+                        demand,
+                        since: None,
+                    },
+                )?;
                 self.push(
                     host,
                     Frame::MatchK {
@@ -730,7 +806,9 @@ impl Machine {
             } => {
                 // Recorded once here, for every shape the head turns out to have, rather than by each arm below deciding for itself. Deferring the decision to the arms would rest on two grounds, and only one holds: a folded spelling must indeed never be served to a demand that would unfold it, which [`Frame::Memo`] itself enforces by refusing to record a recursive call — but *a member's calls never repeat within a run* is false. `let (a, b) = go(…)` is projection sugar, so one call is demanded once per component, and with the recursive arm left unrecorded each level would double the work: a recursion returning a pair would cost exponentially more than its single-value twin.
                 if let Some(key) = memo_key {
-                    self.push(host, Frame::Memo { key, demand })?;
+                    let opened = matches!(&*value, Subterm::Func(func) if func.telescope.len() == arguments.len());
+                    let since = opened.then_some(Since::Unfolding);
+                    self.push(host, Frame::Memo { key, demand, since })?;
                 }
 
                 if let Subterm::Instance(Instance { name, universes }) = &*value
@@ -778,7 +856,7 @@ impl Machine {
                             head: head.clone(),
                             arguments: arguments.clone(),
                         }));
-                        self.push(host, Frame::RecGuard { folded, member })?;
+                        self.guard(host, folded, member)?;
                         self.push(host, Frame::Spine { arguments, demand })?;
                         Ok(Step::Eval(head, Demand::Forced))
                     }
@@ -806,14 +884,18 @@ impl Machine {
                 member,
             } => match Term::unwrap_or_clone(value) {
                 Subterm::Func(Func { telescope, .. }) if telescope.len() == params.len() => {
-                    self.push(host, Frame::RecGuard { folded, member })?;
+                    self.guard(host, folded, member)?;
                     self.beta(host, telescope, params, Demand::Forced)
                 }
                 // The member's body did not expose a saturated function: the folded spelling stays the normal form, exactly as `force` keeps it.
                 _ => Ok(Step::Value(folded)),
             },
 
-            Frame::RecGuard { folded, member } => {
+            Frame::RecGuard {
+                folded,
+                member,
+                past,
+            } => {
                 // An application reaching here is one no unfolding opened, which `force` reads as stuck as it reads a match on a variable: `g(member(2))` under an opaque `g` is the folded `member(3)` under both. A folded call is what a later guard kept, or a call nothing unfolds: what this one unfolded to is past its match, so it is kept too.
                 let neutral = host.called_member(&value).is_none()
                     && matches!(
@@ -826,7 +908,9 @@ impl Machine {
                             | Subterm::Apply(_)
                     );
 
-                match neutral && member.recursion().is_named_by(&value) {
+                let reached = past && matches!(&*value, Subterm::Proj(_) | Subterm::Apply(_));
+
+                match neutral && !reached && member.recursion().is_named_by(&value) {
                     true => Ok(Step::Value(folded)),
                     false => Ok(Step::Value(value)),
                 }
@@ -853,19 +937,20 @@ impl Machine {
                             },
                         )?;
                     }
-                    self.push(host, Frame::RecGuard { folded, member })?;
+                    self.guard(host, folded, member)?;
                     self.push(host, Frame::ProjPath { field })?;
 
                     return Ok(Step::Eval(value, Demand::Forced));
                 }
 
                 match project_literal(&field, value) {
-                    Ok(component) => Ok(Step::Eval(component, demand)),
+                    Ok(component) => Ok(self.arm(component, demand)),
                     Err(head) => Ok(Step::Value(Term::from(Subterm::Proj(Proj { head, field })))),
                 }
             }
 
             Frame::ProjPath { field } => match project_literal(&field, value) {
+                // The field is the call's own path, no step past it.
                 Ok(component) => Ok(Step::Eval(component, Demand::Forced)),
                 Err(head) => Ok(Step::Value(Term::from(Subterm::Proj(Proj { head, field })))),
             },
@@ -887,7 +972,19 @@ impl Machine {
                 self.let_advance(host, values, bindings, next, tail, demand)
             }
 
-            Frame::Memo { key, demand } => {
+            Frame::Memo { key, demand, since } => {
+                let stuck = match since {
+                    Some(Since::Kept) => true,
+                    Some(Since::Unfolding) => matches!(&*value, Subterm::Match(_)),
+                    Some(Since::Past) | None => false,
+                };
+                let value = match stuck && key.is_call() {
+                    true => {
+                        self.mark(Since::Kept);
+                        key.clone()
+                    }
+                    false => value,
+                };
                 // One entry of two `Term` handles, on the buffer row, charged before the write and only where there will be one — what is recorded at all is [`ClosedMemo::records`]'s, which [`ClosedMemo::remember`] holds to whatever a caller charged.
                 if its_own_forced_form(host, &value) {
                     host.spend(Cost::buffer(2))?;
@@ -974,7 +1071,7 @@ impl Machine {
             }
             Finish::Arm { body, demand } => {
                 let refs = args.done.iter().collect::<Vec<_>>();
-                Ok(Step::Eval(body.open(&refs), demand))
+                Ok(self.arm(body.open(&refs), demand))
             }
             Finish::Intrinsic {
                 key,
@@ -1039,6 +1136,7 @@ impl Machine {
                     Frame::Memo {
                         key,
                         demand: Demand::Forced,
+                        since: None,
                     },
                 )?;
                 Ok(Step::Eval(value, Demand::Forced))
@@ -1101,8 +1199,8 @@ impl Machine {
                 false_case,
                 true_case,
             } => match scrutinee.as_bool() {
-                Some(false) => Ok(Step::Eval(false_case, demand)),
-                Some(true) => Ok(Step::Eval(true_case, demand)),
+                Some(false) => Ok(self.arm(false_case, demand)),
+                Some(true) => Ok(self.arm(true_case, demand)),
                 None => Ok(Step::Value(Term::from(Subterm::Match(Match {
                     head: scrutinee,
                     goal,
@@ -1114,7 +1212,7 @@ impl Machine {
             },
 
             Cases::Switch { keys, default } => match switch_arm(&keys, &default, &scrutinee) {
-                Some(arm) => Ok(Step::Eval(arm.clone(), demand)),
+                Some(arm) => Ok(self.arm(arm.clone(), demand)),
                 None => Ok(Step::Value(Term::from(Subterm::Match(Match {
                     head: scrutinee,
                     goal,
@@ -1154,7 +1252,7 @@ impl Machine {
                         }
                         None => {
                             if let Some(default) = default {
-                                return Ok(Step::Eval(default, demand));
+                                return Ok(self.arm(default, demand));
                             }
                         }
                     }
@@ -1181,7 +1279,7 @@ impl Machine {
                 .uncons(Term::unwrap_or_clone(scrutinee));
 
                 match layer {
-                    Layer::Empty => Ok(Step::Eval(
+                    Layer::Empty => Ok(self.arm(
                         match carrier {
                             Carrier::Nat { empty_case, .. }
                             | Carrier::Bytes { empty_case, .. }
@@ -1189,7 +1287,7 @@ impl Machine {
                         },
                         demand,
                     )),
-                    Layer::Cons { head, tail } => Ok(Step::Eval(
+                    Layer::Cons { head, tail } => Ok(self.arm(
                         match &carrier {
                             Carrier::Nat { cons_case, .. } => cons_case.open(&[&tail]),
                             Carrier::Bytes { cons_case, .. } | Carrier::List { cons_case, .. } => {

@@ -21,7 +21,7 @@ pub use case_equation::{
 
 mod reduction;
 pub use reduction::{
-    ReductionDriver, forced_member, member_named, restuck, unfold_rec_apply, unfold_rec_proj,
+    ReductionDriver, forced_member, member_named, unfold_rec_apply, unfold_rec_proj,
 };
 
 mod weak_head;
@@ -29,7 +29,7 @@ mod weak_head;
 use weak_head::LastCalls;
 pub use weak_head::{
     Reducts, RefinedWritten, WeakHeadHost, canonical_operands, contracted, force, reduce_folded,
-    resolved_spelling, step_let, unfold_kept_call, unfold_spelling, weak_head,
+    resolved_spelling, restuck, step_let, unfold_kept_call, unfold_spelling, weak_head,
 };
 
 mod classify;

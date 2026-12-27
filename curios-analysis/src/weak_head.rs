@@ -574,9 +574,11 @@ fn step_match(forced: Term, goal: Term, cases: Cases) -> Step {
 ///
 /// The main loop treats a recursive call as a normal form, which is what keeps a recursive definition from unfolding forever at every occurrence. An eliminator that actually needs the value calls this, which unfolds and re-reduces until it reaches one.
 ///
-/// An unfolding is kept when it achieved something, and there are three ways to have achieved something. A **head constructor** means an eliminator can absorb the result — a productive definition exposing `cons(x, f(k))` has made progress even though `f` is still named underneath. A reduct **carrying no member of the group** means the recursion is finished — `f(0, acc)` reducing to `acc` is an answer, and an answer is not less of one for being a variable. **Another call** means a match was taken apart to reach it — `f(s(k), acc)` reducing to `f(k, s(acc))` is a step, whether or not the next one sticks. What is discarded is the remaining case: the last unfolding, where it is still neutral and still names the group it was a call on. Returning the folded spelling of that call instead is what stops the unfold-and-restuck cycle — without it a recursive function on a symbolic argument grows one more copy of its own body at every demand and never reaches a normal form.
+/// An unfolding is kept when it achieved something, and there are three ways to have achieved something. A **head constructor** means an eliminator can absorb the result — a productive definition exposing `cons(x, f(k))` has made progress even though `f` is still named underneath. A reduct **carrying no member of the group** means the recursion is finished — `f(0, acc)` reducing to `acc` is an answer, and an answer is not less of one for being a variable. **A call past an arm** means a match was taken apart to reach it — `f(s(k), acc)` reducing to `f(k, s(acc))` is a step, whether or not the next one sticks, and so is `every([x, ..t])` reducing to `both(p(x), every(t))`, whose head is another definition's. What is discarded is the remaining case: an unfolding that took no arm, or that ends on a `match` written in place, still neutral and still naming the group it was a call on. Returning the folded spelling of that call instead is what stops the unfold-and-restuck cycle — without it a recursive function on a symbolic argument grows one more copy of its own body at every demand and never reaches a normal form.
 ///
-/// Reading the head alone cannot separate *stuck* from *finished*, since both are neutral; reading the occurrence alone cannot separate *restuck* from *productive*, since both name the group. The clause needs both. So of the calls the chain unfolds it keeps the last whose group the neutral form it ends on names, and that form where it names none (`LastCalls`).
+/// **A match in place is no call.** What a call is handed is run whatever the values, so a total recursion ends every chain of them; an arm is run in its case alone, and `f(i)` reducing to `match i < n | true => f(i + 1) | false => 0 end` would be opened again at `i + 1`, and again.
+///
+/// Reading the head alone cannot separate *stuck* from *finished*, since both are neutral; reading the occurrence alone cannot separate *restuck* from *productive*, since both name the group. The clause needs both, and whether an arm was taken since. So of the calls the chain unfolds it keeps the last whose group the neutral form it ends on names, unless that form is a call past an arm, and that form where it names none (`LastCalls`).
 ///
 /// **Which group is asked is no part of the rule.** The chain may pass through any number of them before it sticks, and the one it sticks on need be neither the forced term's nor the last it entered: a method that hands its match to another recursive function sticks in that function's answer, on its own recursion. A rule that gave the forced term's group a test of its own would hand back the first call of the chain with every arm taken since discarded, and one that asked each call only of its own next unfolding would do so in that case. Unfolding the kept call anew follows the same chain to the same end, which is why it comes back itself.
 ///
@@ -649,6 +651,8 @@ pub struct LastCalls {
     /// The recursion each member's name stands for, at whichever levels it was entered, for every recursion entered.
     recursions: HashMap<Global, RecursionAt>,
     steps: u64,
+    /// The last of the unfoldings that took an arm on the way to an application or a projection, zero where none did.
+    arm: u64,
 }
 
 impl LastCalls {
@@ -682,10 +686,15 @@ impl LastCalls {
             self.enter(&member, call);
         }
 
-        host.whnf(body)
+        let reached = host.whnf(body.clone())?;
+        if past_an_arm(host, body, &reached)? {
+            self.arm = self.steps;
+        }
+
+        Ok(reached)
     }
 
-    /// The form the chain is left at where it ends on the neutral `value`: of the calls taken, the last in a group `value` names, or else `value`. A folded call that nothing unfolds is itself the last of the chain. A chain that entered no group has no call for `value` to name, and `value` is its answer unwalked.
+    /// The form the chain is left at where it ends on the neutral `value`: of the calls taken, the last in a group `value` names, or else `value`, which it also is where an arm was taken from that call on and `value` is no match. A folded call that nothing unfolds is itself the last of the chain. A chain that entered no group has no call for `value` to name, and `value` is its answer unwalked.
     pub fn keep(self, host: &impl WeakHeadHost, value: Term) -> Term {
         if self.last.is_empty() || host.called_member(&value).is_some() {
             return value;
@@ -706,11 +715,108 @@ impl LastCalls {
                 }
             });
 
+        if self.arm >= latest && !matches!(&*value, Subterm::Match(_)) {
+            return value;
+        }
+
         self.last
             .into_values()
             .find(|(step, _)| *step == latest)
             .map_or(value, |(_, call)| call)
     }
+}
+
+/// Whether `reached`, an application or a projection the main loop took `body` to, stands past an arm, a field or an equation's answer: whether it is none of the forms `body` is by the steps that only unfold it. `false` of any other form, which [`force`] tells apart by itself.
+pub fn past_an_arm(
+    host: &mut impl WeakHeadHost,
+    mut body: Term,
+    reached: &Term,
+) -> Result<bool, ReduceError> {
+    if !matches!(&**reached, Subterm::Apply(_) | Subterm::Proj(_)) {
+        return Ok(false);
+    }
+
+    while body != *reached {
+        // What a function whose body is a match reaches is past that match, so the body is not opened to see it.
+        if let Subterm::Apply(apply) = &*body
+            && let Subterm::Func(func) = &*apply.head
+            && matches!(&**func.telescope.terminal(), Subterm::Match(_))
+        {
+            return Ok(true);
+        }
+
+        host.spend(Cost::STEP)?;
+        let step = match Term::unwrap_or_clone(body.clone()) {
+            name @ (Subterm::Var(_) | Subterm::Metavar(_)) => step_name(host, name.into()),
+            Subterm::Apply(apply) => step_apply(host, apply)?,
+            Subterm::Let(let_) => Step::Continue(step_let(host, let_)?),
+            Subterm::Instance(instance) => step_instance(host, instance)?,
+            Subterm::Proj(proj) => match step_proj(host, proj)? {
+                Step::Continue(_) => return Ok(true),
+                stuck => stuck,
+            },
+            // A match, or any form no unfolding opens: what was reached is past it.
+            _ => return Ok(true),
+        };
+        body = match step {
+            Step::Continue(next) => next,
+            // Stuck, it is the form it was with its head reduced, or what forcing a recursion's call on its path came to, which is past an arm wherever it is another.
+            Step::Stop(stuck) => {
+                let head = |host: &mut _, head: &Term| ReductionDriver::whnf(host, head.clone());
+                let respelled = match &*body {
+                    Subterm::Apply(apply) => Term::from(Subterm::Apply(Apply {
+                        head: head(host, &apply.head)?,
+                        arguments: apply.arguments.clone(),
+                    })),
+                    Subterm::Proj(proj) => Term::from(Subterm::Proj(Proj {
+                        head: head(host, &proj.head)?,
+                        field: proj.field.clone(),
+                    })),
+                    _ => stuck,
+                };
+                return Ok(respelled != *reached);
+            }
+        };
+    }
+
+    Ok(false)
+}
+
+/// Whether one unfolding of the folded call `folded`, at its weak-head form `reduct`, re-sticks: a stuck form, no folded call, that still mentions the group `folded` is a call on, reached past no arm or a `match` written in place. It is what [`force`] asks of where its chain ends, asked of one step. A head constructor, a reduct free of the group, another folded call, or a call past an arm is an unfolding that took its match apart.
+pub fn restuck(
+    host: &mut impl WeakHeadHost,
+    folded: &Term,
+    reduct: &Term,
+) -> Result<bool, ReduceError> {
+    let Some(member) = forced_member(host, folded)? else {
+        return Ok(false);
+    };
+    // An application or a projection no unfolding opens is stuck as a `match` on a variable is, as a forcing reads one.
+    let stuck = matches!(
+        &**reduct,
+        Subterm::Match(_)
+            | Subterm::Var(_)
+            | Subterm::Metavar(_)
+            | Subterm::Proj(_)
+            | Subterm::Apply(_)
+    ) && host.called_member(reduct).is_none();
+    if !stuck || !member.recursion().is_named_by(reduct) {
+        return Ok(false);
+    }
+
+    let body = match (member_named(host, folded), &**folded) {
+        (Some(named), _) => Some(named.unfolding()),
+        (None, Subterm::Apply(apply)) => unfold_rec_apply(host, apply.clone())?,
+        (None, Subterm::Proj(proj)) => unfold_rec_proj(host, proj.clone())?,
+        (None, _) => None,
+    };
+    // A call nothing unfolds took no arm.
+    let Some(body) = body else {
+        return Ok(true);
+    };
+    let reached = host.whnf(body.clone())?;
+
+    Ok(!past_an_arm(host, body, &reached)?)
 }
 
 /// `term` past every call `kept_call` kept, each unfolded until the stuck `match` its unfolding is: the form a reader of that `match`'s inside reads.
