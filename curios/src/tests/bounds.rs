@@ -1825,29 +1825,49 @@ fn a_stage_that_runs_out_is_passed_over() {
     );
 }
 
-/// A guard that an arm inside its own leaves over a name the guard has not is told as not read, and never as a proof the compiler failed to write: the arm's equation answers no form over that name.
+/// A guard that an arm inside its own leaves over a name the guard has not proves what it says of that name, `x < 5` where `g(y)` is `some(x)`, and a bound past it is told with the guard read so. Inside a fact that could not be an arm's own, where the guard's equation is put to no form over that name, it is told as not read and never as a proof the compiler failed to write, and the bound is proved once it is asked again with the facts of its arms as hypotheses.
 #[test]
-fn a_guard_left_over_a_name_it_has_not_is_told_as_not_read() {
-    let refused = typecheck(
-        r#"
-        use /std/{Nat, Bool, Option, print, prove}
-        use /std/Bool/{Holds}
-        let small(o: Option(Nat)) -> Bool => match o | some(n) => n < 5 | none() => false end;
-        let f(g: (Nat) -> Option(Nat), y: Nat) -> Nat =>
-            match small(g(y))
-            | true => match g(y) | some(x) => let _: Holds(x < 9) = prove(); 0 | none() => 1 end
-            | false => 2
-            end;
-        print("ok")
-        "#,
-    )
-    .expect_err("the guard is not read past the match on `g(y)`");
+fn a_guard_left_over_a_name_it_has_not_proves_what_it_says_of_it() {
+    let program = |[opened, closed]: [&str; 2], bound: &str| {
+        fill!(
+            r#"
+            use /std/{Nat, Bool, Option, List, Eq, print, prove}
+            use /std/Bool/{Holds}
+            let small(o: Option(Nat)) -> Bool => match o | some(n) => n < 5 | none() => false end;
+            let f(g: (Nat) -> Option(Nat), y: Nat, xs: List(Nat), u: {Nat, Nat}, e: Eq()(u.1, List/length(xs) + 1)) -> Nat =>
+                match small(g(y))
+                | true =>
+                    match g(y)
+                    | some(x) => ${opened} let _: Holds(x < ${bound}) = prove(); 0 ${closed}
+                    | none() => 1
+                    end
+                | false => 2
+                end;
+            print("ok")
+            "#,
+            opened,
+            closed,
+            bound
+        )
+    };
 
-    assert!(
-        refused.contains("not read: a guard, `small(g(y))`")
-            && !refused.contains("a proof was found and did not check"),
-        "{refused}"
-    );
+    for (arm, told) in [
+        (["", ""], "a guard, `small(g(y))`: `x <= 4`"),
+        (
+            ["match e | refl() =>", "end"],
+            "not read: a guard, `small(g(y))`",
+        ),
+    ] {
+        assert_eq!(typecheck(&program(arm, "9")), Ok(()), "{arm:?}");
+
+        let refused = typecheck(&program(arm, "4")).expect_err("the guard states less");
+        assert!(
+            refused.contains("undischarged bound")
+                && refused.contains(told)
+                && !refused.contains("a proof was found and did not check"),
+            "{arm:?}: {refused}"
+        );
+    }
 }
 
 /// A guard in scope that never ends keeps no bound from what else proves it, stuck as it is until an arm inside its own decides the call it waits on. A bound that nothing else proves is refused as a bound, and the guard is named with what computing it may spend. The control's guard ends.
@@ -2417,31 +2437,63 @@ fn a_refused_bound_names_each_proposition_it_could_not_read_that_mentions_it() {
     }
 }
 
-/// A bound that needs what two arms say of one call of the function being defined, a check of it and a match on it, is refused by that call and a way round it, and as no defect to report. The way round is accepted: a function handed the value checks and matches its parameter.
+/// A bound that needs what two arms say of one call of the function being defined, a check of it and a match on it, follows from them: checked and then matched, matched and then checked, the call bound by a `let`, and the call one of another function of the same recursion. A bound one short of what the two say is refused as one nothing discharged, and as no defect to report. Beside a fact no arm could record of its scrutinee, a matched proof of a computed length, the two are not put together: the bound is refused by that call and a way round it, as no defect to report, and the way round is accepted, a function handed the value checking and matching its parameter.
 #[test]
-fn a_bound_two_arms_give_of_the_functions_own_call_is_refused_by_the_call() {
-    let program = |declared: &str| {
+fn a_bound_follows_from_what_two_arms_say_of_the_functions_own_call() {
+    let program = |declared: &str, bound: &str, call: &str| {
+        let declared = declared.replace("BOUND", bound);
+
         fill!(
             r#"
-            use /std/{Nat, Bool, List}
+            use /std/{Nat, Bool, List, Eq}
             use /std/Bool/{Holds}
 
             let told(b: Bool, @_: Holds(b)) -> Nat => 1;
             ${declared}
 
-            /std/print(Nat/to_str(size([4, 5])))
+            /std/print(Nat/to_str(${call}))
             "#,
-            declared
+            declared,
+            call
         )
     };
+
+    for declared in [
+        "let size(xs: List(Nat)) -> Nat =>\n    match xs\n    | [] => 0\n    | [_, ..t] => match size(t) < 10 | false => 0 | true => match size(t) | 0 => 0 | w + 1 => told(BOUND) end end\n    end;",
+        "let size(xs: List(Nat)) -> Nat =>\n    match xs\n    | [] => 0\n    | [_, ..t] => match size(t) | 0 => 0 | w + 1 => match size(t) < 10 | false => 0 | true => told(BOUND) end end\n    end;",
+        "let size(xs: List(Nat)) -> Nat =>\n    match xs\n    | [] => 0\n    | [_, ..t] => let s = size(t); match s < 10 | false => 0 | true => match s | 0 => 0 | w + 1 => told(BOUND) end end\n    end;",
+        "let size(xs: List(Nat)) -> Nat =>\n    match xs\n    | [] => 0\n    | [_, ..t] => match other(t) < 10 | false => 0 | true => match other(t) | 0 => 0 | w + 1 => told(BOUND) end end\n    end;\nlet other(xs: List(Nat)) -> Nat => match xs | [] => 0 | [_, ..t] => size(t) end;",
+    ] {
+        assert_eq!(
+            run(&program(declared, "w <= 8", "size([4, 5])")),
+            b"0",
+            "{declared}"
+        );
+
+        let refused = error(&program(declared, "w <= 7", "size([4, 5])"));
+        assert!(
+            refused.contains("undischarged bound")
+                && !refused.contains("did not check")
+                && !refused.contains(DEFECT_LINE),
+            "{declared}: {refused}"
+        );
+    }
+
+    let beside = "xs: List(Nat), table: List(Nat), u: {List(Nat), Nat}, e: Eq()(u.1, List/length(table) + 1)";
+    let call = "size([4, 5], [], ([], 1), Eq/refl())";
     let refused = error(&program(
-        "let size(xs: List(Nat)) -> Nat =>\n    match xs\n    | [] => 0\n    | [_, ..t] => match size(t) < 10 | false => 0 | true => match size(t) | 0 => 0 | w + 1 => told(w <= 8) end end\n    end;",
+        &fill!(
+            "let size(${beside}) -> Nat =>\n    match e | refl() =>\n    match xs\n    | [] => 0\n    | [_, ..t] => match size(t, table, u, e) < 10 | false => 0 | true => match size(t, table, u, e) | 0 => 0 | w + 1 => told(BOUND) end end\n    end end;",
+            beside
+        ),
+        "w <= 8",
+        call,
     ));
 
     for said in [
         "undischarged bound",
-        "two arms here say something of `size(t)`, a call of a function still being defined",
-        "a function handed `size(t)` can check it and match it",
+        "two arms here say something of `size(t, table, u, e)`, a call of a function still being defined",
+        "a function handed `size(t, table, u, e)` can check it and match it",
     ] {
         assert!(refused.contains(said), "{said}: {refused}");
     }
@@ -2451,7 +2503,12 @@ fn a_bound_two_arms_give_of_the_functions_own_call_is_refused_by_the_call() {
     );
 
     let through = program(
-        "let row(s: Nat) -> Nat => match s < 10 | false => 0 | true => match s | 0 => 0 | w + 1 => told(w <= 8) end end;\nlet size(xs: List(Nat)) -> Nat => match xs | [] => 0 | [_, ..t] => row(size(t)) end;",
+        &fill!(
+            "let row(s: Nat) -> Nat => match s < 10 | false => 0 | true => match s | 0 => 0 | w + 1 => told(BOUND) end end;\nlet size(${beside}) -> Nat => match e | refl() => match xs | [] => 0 | [_, ..t] => row(size(t, table, u, e)) end end;",
+            beside
+        ),
+        "w <= 8",
+        call,
     );
 
     assert_eq!(run(&through), b"0");
@@ -3750,7 +3807,6 @@ fn the_bounds_of_a_declaration_share_what_asking_them_again_may_spend() {
             use /std/{Nat, Bool, Option}
             use /std/Bool/{Holds}
             let told(b: Bool, @_: Holds(b)) -> Nat => 1;
-            let fits(o: Option(Nat)) -> Bool => match o | some(n) => n < 5 | none() => false end;
             let down(n: Nat, k: Nat) -> Nat => match n | 0 => k | m + 1 => down(m, k + 1) end;
             let f(g: (Nat) -> Option(Nat)) -> Nat => ${body};
             /std/print("")
@@ -3761,7 +3817,7 @@ fn the_bounds_of_a_declaration_share_what_asking_them_again_may_spend() {
     // What makes each dear is said of the bound's own variable, so no choice of facts leaves it out.
     let bound = |at: &str| {
         format!(
-            "(match g({at}) | none() => 0 | some(x) => match down(50, x) | 0 => 0 | _ + 1 => match fits(g({at})) | false => 0 | true => told(x < 5) end end end)"
+            "(match g({at}) | none() => 0 | some(x) => match down(50, x) | 53 => told(x < 4) | _ => 0 end end)"
         )
     };
     let bounds = (0..12).map(|at| bound(&at.to_string())).collect::<Vec<_>>();

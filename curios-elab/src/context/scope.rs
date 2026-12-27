@@ -979,6 +979,11 @@ impl<'s> Context<'s> {
         self.typing.frames.shows_an_equation()
     }
 
+    /// The entries of the one equation the view in force withholds alone (`Frames::withheld_alone`).
+    pub(crate) fn withheld_alone(&self) -> Vec<([usize; 2], &ScrutineeEntry)> {
+        self.typing.frames.withheld_alone()
+    }
+
     pub(crate) fn visible_scrutinee_entries(
         &self,
     ) -> impl Iterator<Item = (EntryName, &ScrutineeEntry)> {

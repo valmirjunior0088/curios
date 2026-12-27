@@ -397,7 +397,7 @@ fn an_equation_is_settled_again_under_an_arm_on_an_expression() {
     });
 }
 
-/// An answer a reduced spelling gave is final. Each guard is a match on `e(c)`, so an arm on `e(c)` at `true` spells it as its `true` arm. The first is assumed `(c, c)` and spelled `(c, c)`, its own value; the other two are spelled as each other's values, `(c, d)` assumed `(d, c)` and `(d, c)` assumed `(c, d)`. A form that comes to the first value is it, and one that comes to `(c, d)` is `(d, c)`: each equation answers once, and what it answers is put to no reduced spelling. The written spellings are still asked of it: the last guard is spelled `(d, d)` and assumed `f(c)`, which is a scrutinee itself, assumed `(c, c)`, so a form that comes to `(d, d)` is `(c, c)`.
+/// An answer a reduced spelling gave is final. Each guard is a match on `e(c)`, so an arm on `e(c)` at `true` spells it as its `true` arm. The first is assumed `(c, c)` and spelled `(c, c)`, its own value; the other two are spelled as each other's values, `(c, d)` assumed `(d, c)` and `(d, c)` assumed `(c, d)`. A form that comes to the first value is it, and one that comes to `(c, d)` is `(d, c)`: each equation answers once, and what it answers is put to no reduced spelling. The written spellings are still asked of it: the last guard is spelled `(c, 7)` and assumed `f(c)`, which is a scrutinee itself, assumed `(c, c)`, so a form that comes to `(c, 7)` is `(c, c)`.
 #[test]
 fn an_answer_a_reduced_spelling_gave_is_put_to_none_again() {
     let mut certifier = Certifier::new(20_000);
@@ -421,12 +421,12 @@ fn an_answer_a_reduced_spelling_gave_is_put_to_none_again() {
         "#{goal = {#NatType, #NatType}} match e(c) | false => (0, 0) | true => (c, c) end, \
          #{goal = {#NatType, #NatType}} match e(c) | false => (1, 1) | true => (c, d) end, \
          #{goal = {#NatType, #NatType}} match e(c) | false => (2, 2) | true => (d, c) end, \
-         #{goal = {#NatType, #NatType}} match e(c) | false => (5, 5) | true => (d, d) end, \
+         #{goal = {#NatType, #NatType}} match e(c) | false => (5, 5) | true => (c, 7) end, \
          f(c), \
          e(c), \
          #{goal = {#NatType, #NatType}} match e(c) | false => (3, 3) | true => (c, c) end, \
          #{goal = {#NatType, #NatType}} match e(c) | false => (4, 4) | true => (c, d) end, \
-         #{goal = {#NatType, #NatType}} match e(c) | false => (6, 6) | true => (d, d) end, \
+         #{goal = {#NatType, #NatType}} match e(c) | false => (6, 6) | true => (c, 7) end, \
          (c, c), (c, d), (d, c)",
     );
 
@@ -1285,4 +1285,117 @@ fn an_equation_answers_nothing_while_a_local_older_than_it_is_bound_again() {
         }
         assert_eq!(certifier.refinement_of(&apart), Some(term("3")));
     });
+}
+/// A guard answers what it is spelled as under an arm inside it, a binder that arm brings in among it: under `f(n) <= 9`, an arm that takes `f(n)` for `k + 1` spells the guard `k + 1 <= 9`, which names `k` where the guard as written names `n`. It is answered whichever form was asked first: a form over `n` alone settles the guard there ahead of it. The control is a bound the guard does not state.
+#[test]
+fn a_guard_answers_a_form_over_a_binder_an_arm_inside_it_brings_in() {
+    for asked_before in [false, true] {
+        let mut certifier = certifier();
+        let [guard, call, case, over_n, stated, past] = under(
+            &mut certifier,
+            "f: (x: #NatType) -> #NatType, n: #NatType, k: #NatType",
+            "#NatLe(f(n), 9), f(n), #NatAdd(k, 1), #NatLe(n, 3), \
+             #NatLe(#NatAdd(k, 1), 9), #NatLe(#NatAdd(k, 1), 8)",
+        );
+
+        certifier.scoped(|certifier| {
+            certifier
+                .refine(guard, term("true"))
+                .expect("the guard records");
+            certifier
+                .refine(call, case)
+                .expect("the arm's equation records");
+            if asked_before {
+                assert_eq!(certifier.reduce(over_n).expect("reduces").as_bool(), None);
+            }
+
+            assert_eq!(
+                certifier.reduce(stated).expect("reduces").as_bool(),
+                Some(true),
+                "asked before: {asked_before}"
+            );
+            assert_eq!(certifier.reduce(past).expect("reduces").as_bool(), None);
+        });
+    }
+}
+
+/// Beside an equation no arm could record of its scrutinee a guard answers what it is written as, and no form over a binder an arm inside it brings in. Under `f(n) <= 9` and `f(n)` at `k + 1`, `k + 1 <= 9` is the guard; where `h(n)` stands for `g(n)`, a term read on, for `n + 1`, which names a binder of its own key, or for `k + 2`, which names one the arm brought in, it is put to no guard over `n`. It is told by where the form stands and not by what was asked before: answered outside the arm that records such an equation, whether or not it is asked there, unanswered in that arm and in an arm inside it, and answered again once the arm is left.
+#[test]
+fn a_guard_answers_no_form_over_a_brought_binder_beside_an_equation_no_arm_could_record() {
+    for (value, asked_outside) in ["g(n)", "#NatAdd(n, 1)", "#NatAdd(k, 2)"]
+        .into_iter()
+        .flat_map(|value| [(value, false), (value, true)])
+    {
+        let mut certifier = certifier();
+        let [guard, call, case, stated, other, read_on, inner, inner_case] = under(
+            &mut certifier,
+            "f: (x: #NatType) -> #NatType, g: (x: #NatType) -> #NatType, \
+             h: (x: #NatType) -> #NatType, n: #NatType, k: #NatType, j: #NatType",
+            &fill!(
+                "#NatLe(f(n), 9), f(n), #NatAdd(k, 1), #NatLe(#NatAdd(k, 1), 9), h(n), ${value}, \
+                 g(k), #NatAdd(j, 1)",
+                value
+            ),
+        );
+        let answered = |certifier: &mut Certifier| {
+            certifier.reduce(stated.clone()).expect("reduces").as_bool()
+        };
+        let at = format!("`h(n)` for `{value}`, asked outside: {asked_outside}");
+
+        certifier.scoped(|certifier| {
+            certifier
+                .refine(guard, term("true"))
+                .expect("the guard records");
+            certifier
+                .refine(call, case)
+                .expect("the arm's equation records");
+            if asked_outside {
+                assert_eq!(answered(certifier), Some(true), "{at}");
+            }
+            certifier.scoped(|certifier| {
+                certifier
+                    .refine(other, read_on)
+                    .expect("the equation records");
+                assert_eq!(answered(certifier), None, "{at}");
+                certifier.scoped(|certifier| {
+                    certifier
+                        .refine(inner, inner_case)
+                        .expect("the inner arm's equation records");
+                    assert_eq!(answered(certifier), None, "{at}");
+                });
+            });
+            assert_eq!(answered(certifier), Some(true), "{at}");
+        });
+    }
+}
+
+/// What a guard answers is told from the form, and not from what was asked before it: `x * x <= 2` is `z + 1 <= 2` where an arm on a term that comes to `x * x` takes it for `z + 1`, and a form over `z` is answered alike whether nothing was asked ahead of it, one over `x`, or one over `y`, which settles that arm's equation, and then one over `x`, which settles the guard past it.
+#[test]
+fn what_a_guard_answers_is_not_told_by_what_was_asked_before() {
+    let [unasked, past_one, past_two] = [0, 1, 2].map(|asked| {
+        let mut certifier = certifier();
+        let [call, case, guard, inner, inner_case, over_y, over_x, stated] = under(
+            &mut certifier,
+            "g: (y: #NatType) -> #NatType, y: #NatType, x: #NatType, z: #NatType",
+            "g(y), #NatAdd(x, 1), #NatLe(#NatMul(x, x), 2), \
+             #NatMul(#NatSub(g(y), 1), #NatSub(g(y), 1)), #NatAdd(z, 1), \
+             #NatLe(y, 49), #NatLe(x, 49), #NatLe(#NatAdd(z, 1), 2)",
+        );
+
+        certifier.scoped(|certifier| {
+            for (scrutinee, value) in [(call, case), (guard, term("true")), (inner, inner_case)] {
+                certifier
+                    .refine(scrutinee, value)
+                    .expect("the equation records");
+            }
+            for form in [over_y, over_x].into_iter().skip(2 - asked) {
+                certifier.reduce(form).expect("reduces");
+            }
+
+            certifier.reduce(stated).expect("reduces").as_bool()
+        })
+    });
+
+    assert_eq!(unasked, past_one);
+    assert_eq!(unasked, past_two);
 }

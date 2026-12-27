@@ -3,8 +3,8 @@
 use {
     super::test_support::*,
     curios_analysis::{
-        Declarations, Invert, PositivityRefusal, could_answer, group_totality, invert_indices,
-        positivity_vectors, variance_vectors,
+        Declarations, EquationInView, Invert, PositivityRefusal, could_answer, group_totality,
+        invert_indices, positivity_vectors, variance_vectors,
     },
     curios_cert::{Certifier, Error, test_support::hold},
     curios_common::{Plicity, Qualifier},
@@ -739,12 +739,18 @@ fn every_walk_answers_a_doubling_term_in_its_own_size() {
 
     let form = Term::apply(Term::free_var(&z), [doubled(Term::free_var(&x))]);
     let key = Term::apply(Term::free_var(&z), [Term::free_var(&x)]);
+    let value = doubled(Term::free_var(&z));
+    let in_view = [EquationInView {
+        equation: [0, 0],
+        key: &key,
+        value: &value,
+    }];
 
     let rows: Vec<(&str, bool)> = vec![
         (
             "a stuck form read for the keys that could answer it",
             certifier()
-                .reading(|certifier| could_answer(certifier, [&key], &form, &[]))
+                .reading(|certifier| could_answer(certifier, &in_view, &in_view, &[], &form, &[]))
                 .is_ok(),
         ),
         (

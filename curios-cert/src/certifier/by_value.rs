@@ -14,8 +14,8 @@ mod test_support;
 use {
     super::{Again, Certifier, Converted, Error, Settled, kept_spelling, proof_parts},
     curios_analysis::{
-        By, Driver, Erased, HeldHeads, ReadsProofs, Reducts, another_case, held_pairs,
-        reduce_folded, resolved_spelling, unfold_kept_call,
+        By, Driver, Erased, HeldHeads, ReadsProofs, Reducts, another_case, built_by_a_call,
+        held_pairs, reduce_folded, resolved_spelling, unfold_kept_call,
     },
     curios_common::recurse,
     curios_core::{
@@ -450,11 +450,6 @@ impl ByValue<'_, '_> {
         self.certifier.scope.asked_among(admitted, self.plain)
     }
 
-    /// The case value `term` is refined to under a reduced spelling this reading's reduction already settled, innermost arm first (`Scope::refinement_of_reduct`).
-    pub(crate) fn refinement_of_reduct(&self, term: &Term) -> Option<Term> {
-        self.certifier.scope.refinement_of_reduct(term, self.plain)
-    }
-
     /// The equations in force a stuck form may be put to, as their positions and keys (`Scope::keys_in_force`).
     pub(crate) fn keys_in_force(&self) -> Vec<(usize, Term)> {
         self.certifier.scope.keys_in_force()
@@ -608,6 +603,10 @@ impl ReadsProofs for ByValue<'_, '_> {
         Ok(proof_parts(self, term)
             .probed_refusal()?
             .unwrap_or_default())
+    }
+
+    fn built_by_a_call(&self, term: &Term) -> Option<Term> {
+        built_by_a_call(&**self, term)
     }
 }
 

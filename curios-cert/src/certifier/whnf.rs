@@ -26,8 +26,9 @@ mod test_support;
 use {
     super::{Again, ByValue, Certifier, Probes, stated_payload, unread_payload},
     curios_analysis::{
-        Answered, ReductionDriver, RefinedWritten, WeakHeadHost, answers, canonical_operands,
-        could_answer, force, unfold_kept_call, weak_head,
+        Answered, EquationInView, ReductionDriver, RefinedWritten, WeakHeadHost, answers,
+        canonical_operands, could_answer, first_not_an_arms_own, force, unfold_kept_call,
+        weak_head, widens_the_filter,
     },
     curios_common::recurse,
     curios_core::{
@@ -372,7 +373,7 @@ enum Pass {
 /// The span a scan's pass over the equations in force opens, once a probe.
 pub const WHNF_SCAN: &str = "whnf::scan";
 
-/// A scan's one pass over the equations in force, before a settlement is paid for: each settled spelling compared with `canonical`, then each settled one among `admitted` put to the rule both reducers share. A term the certifier's own conversion holds one with a key is the key's term.
+/// A scan's one pass over the equations `admitted`, before a settlement is paid for: each settled spelling compared with `canonical`, then each put to the rule both reducers share. One the filter kept the form from answers it by no spelling, though it be the form: which are settled is what was asked before, and decides nothing. A term the carriers' readers hold equal to a key is the key's term, and so is one the certifier's own conversion says is; one whose threshold the form does not meet is passed over unread, the rule being silent of it.
 ///
 /// **Its span is opened once a probe**, so its calls beside [`WHNF_REFINED_REDUCT`]'s tell a scan that passes over the equations again.
 fn settled_pass(
@@ -381,8 +382,12 @@ fn settled_pass(
     admitted: &[usize],
 ) -> Result<Pass, ReduceError> {
     profile!(WHNF_SCAN);
-    if let Some(refined) = certifier.refinement_of_reduct(canonical) {
-        return Ok(Pass::Answer(refined));
+    for &index in admitted {
+        if let Some(Some(settled)) = certifier.settled_refinement(index)
+            && settled.reduct == *canonical
+        {
+            return Ok(Pass::Answer(settled.value));
+        }
     }
     let mut unsettled = Vec::new();
     for &index in admitted {
@@ -408,19 +413,43 @@ fn admitted(
     candidate: &Term,
     proofs: &[Free],
 ) -> Result<Vec<usize>, ReduceError> {
-    let keys = certifier.keys_in_force();
+    let held = equations_in_view(certifier);
+    let in_view = held.iter().map(as_filtered).collect::<Vec<_>>();
+    let withheld = equation_withheld_alone(certifier);
+    let withheld = withheld.iter().map(as_filtered).collect::<Vec<_>>();
     let admitted = certifier.withholding(0, |certifier| {
         certifier.plainly(|certifier| {
-            could_answer(
-                certifier,
-                keys.iter().map(|(_, key)| key),
-                candidate,
-                proofs,
-            )
+            could_answer(certifier, &in_view, &in_view, &withheld, candidate, proofs)
         })
     })?;
 
-    Ok(admitted.into_iter().map(|at| keys[at].0).collect())
+    Ok(admitted.into_iter().map(|at| held[at].0).collect())
+}
+
+/// The equation withheld alone in the view in force (`Scope::withheld_alone`), as [`equations_in_view`] gives one.
+fn equation_withheld_alone(certifier: &ByValue) -> Option<(usize, Term, Term)> {
+    let index = certifier.scope.withheld_alone()?;
+    let (key, _, value) = certifier.scope.equation(index);
+
+    Some((index, key.clone(), value.clone()))
+}
+
+/// The equations in force a stuck form may be put to (`Scope::keys_in_force`), each its position, its key and the value it stands for.
+fn equations_in_view(certifier: &ByValue) -> Vec<(usize, Term, Term)> {
+    certifier
+        .keys_in_force()
+        .into_iter()
+        .map(|(index, key)| (index, key, certifier.scope.equation(index).2.clone()))
+        .collect()
+}
+
+/// An equation of [`equations_in_view`] as the filter reads it.
+fn as_filtered((index, key, value): &(usize, Term, Term)) -> EquationInView<'_> {
+    EquationInView {
+        equation: [0, *index],
+        key,
+        value,
+    }
 }
 
 /// The spelling of the equation at `index` at `height`, past its own, where it is its spelling one height down: kept, with nothing reduced. `None` where it is not, and where no probe has asked for the spelling one height down, which leaves it to be settled as before.
@@ -469,20 +498,47 @@ fn answers_a_probe(
     added: usize,
     probes: &Probes,
 ) -> Result<bool, ReduceError> {
-    let (key, resolved) = {
-        let (key, resolved, _) = certifier.scope.equation(added);
-        (key.clone(), resolved.cloned())
+    let (key, resolved, value) = {
+        let (key, resolved, value) = certifier.scope.equation(added);
+        (key.clone(), resolved.cloned(), value.clone())
     };
     let met = |term: &Term| *term == key || resolved.as_ref() == Some(term);
     if probes.written().iter().any(met) {
         return Ok(true);
     }
+    let held = equations_in_view(certifier);
+    let others = held
+        .iter()
+        .filter(|(index, ..)| *index != added)
+        .map(|(_, key, _)| key);
+    if widens_the_filter(
+        &value,
+        others.chain(probes.stuck().iter().map(|stuck| &stuck.form)),
+    ) {
+        return Ok(true);
+    }
+    let in_view = held.iter().map(as_filtered).collect::<Vec<_>>();
+    let withheld = equation_withheld_alone(certifier);
+    let withheld = withheld.iter().map(as_filtered).collect::<Vec<_>>();
+    // The step up turns off the forms the filter admits by what the equations bring in: every equation before the one it adds could be an arm's own, and that one could not.
+    if !probes.stuck().is_empty()
+        && first_not_an_arms_own(&*certifier, in_view.iter().chain(&withheld)) == Some([0, added])
+    {
+        return Ok(true);
+    }
+    let asked = [EquationInView {
+        equation: [0, added],
+        key: &key,
+        value: &value,
+    }];
 
     for stuck in probes.stuck() {
         let canonical = &stuck.form;
         let proofs = certifier.proofs_named(canonical)?;
         let admitted = certifier.withholding(0, |certifier| {
-            certifier.plainly(|certifier| could_answer(certifier, [&key], canonical, &proofs))
+            certifier.plainly(|certifier| {
+                could_answer(certifier, &asked, &in_view, &withheld, canonical, &proofs)
+            })
         })?;
         if admitted.is_empty() {
             continue;

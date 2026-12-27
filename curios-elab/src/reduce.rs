@@ -30,10 +30,11 @@ use {
         written_sort_of,
     },
     curios_analysis::{
-        Answered, Driver, HeldHeads, Judge, ReadsProofs, ReductionDriver, Reducts, RefinedWritten,
-        WeakHeadHost, answers, canonical_operands, case_target_indices, contracted, could_answer,
-        force, pinned_instance, reads_as_settled, reduce_folded, step_let, unfold_kept_call,
-        unfold_rec_apply, weak_head,
+        Answered, Driver, EquationInView, HeldHeads, Judge, ReadsProofs, ReductionDriver, Reducts,
+        RefinedWritten, WeakHeadHost, answers, built_by_a_call, canonical_operands,
+        case_target_indices, contracted, could_answer, first_not_an_arms_own, force,
+        pinned_instance, reads_as_settled, reduce_folded, step_let, unfold_kept_call,
+        unfold_rec_apply, weak_head, widens_the_filter,
     },
     curios_common::recurse,
     curios_core::{
@@ -458,6 +459,10 @@ impl ReadsProofs for Context<'_> {
 
         Ok(proofs)
     }
+
+    fn built_by_a_call(&self, term: &Term) -> Option<Term> {
+        built_by_a_call(self, term)
+    }
 }
 
 impl Context<'_> {
@@ -823,7 +828,7 @@ pub const REDUCE_REFINED_REDUCT: &str = "reduce::refined_reduct";
 ///
 /// So each entry is compared at the form reduction itself gives it — weak-head, operands canonical where it is a tagged comparison, solved metavariables materialized — exactly as the certifier settles and compares, a spelling found by its hash up to its universes and held at the probe's instance where it is the form ([`hold_at_one_instance`]). What else conversion holds equal to a reduct is the shared rule's to ask ([`answered`]), so no spelling but the probe's own is compared with a reduct here. The settled spellings are asked first, newest first, and only when none answers is the newest entry not yet asked settled, one at a time, until one answers or none is left: a settlement is the one cost here, and a probe an already-settled spelling answers pays none.
 ///
-/// **What decides whether to settle at all is the certifier's filter**: an entry is a candidate only if the probe reads no local its key does not, as conversion reads it (`curios_analysis::could_answer`). Without it, every stuck form under a binder some other judgment opened would settle some key in any arm. And the probe must bear a local itself, as the certifier's must: a local-free term has nothing an arm's equation could be about that reduction would not already have decided.
+/// **What decides whether to settle at all is the certifier's filter**: an entry is a candidate only if the probe reads no local but its key's and those the entries in view bring in among them, as conversion reads it (`curios_analysis::could_answer`). Without it, every stuck form under a binder some other judgment opened would settle some key in any arm. And the probe must bear a local itself, as the certifier's must: a local-free term has nothing an arm's equation could be about that reduction would not already have decided.
 ///
 /// **A local inside a metavariable's spine is none the probe bears, solved or not.** The spine names every local in scope where the metavariable was born, so the filter would admit a form that names a local only there for every entry over those locals, and each would be settled for a form the certifier never probes: the metavariable is the unifier's to solve and no reduct of any key, and a form holding it, as `Option(?A)` is compared while a catch-all's `Option/none()` waits for its type argument, is one the certifier is handed only with the solution in its place. So the form is read as the certifier is handed it, its solved metavariables spelled as their solutions — a filled recursive slot as its member's name — and is probed only where it names a local outside an unsolved one's occurrence (`locals_outside_spines`); where a solution lands, its spelling is reduced again, and probed. A form whose locals all stand in the spines of solved ones names none so read, whether or not a metavariable is left in it: `Le(?T)`, which an operator's witness is resolved at, is `Le(Nat)` once its operands have solved `?T`, and is reduced again at every operator under every arm around it.
 ///
@@ -968,14 +973,21 @@ pub fn may_answer(
     name: &EntryName,
     term: &Term,
 ) -> Result<bool, ReduceError> {
-    let key = entries_in_view(context)
-        .into_iter()
+    let in_view = entries_in_view(context);
+    let guard = in_view
+        .iter()
         .find(|entry| entry.name == *name)
-        .map(|entry| entry.key)
         .expect("a guard being read is in view");
+    let asked = [Filtered::new(
+        context,
+        &guard.name,
+        &guard.key,
+        &guard.value,
+    )];
+    let in_view = filtered_in_view(context, &in_view);
     let proofs = proofs_named(context, term)?;
 
-    Ok(!admitted_among(context, term, &proofs, vec![key])?.is_empty())
+    Ok(!admitted_among(context, term, &proofs, &asked, &in_view)?.is_empty())
 }
 
 /// The entries in view `probe` could be the term of (`curios_analysis::could_answer`), by their places in `in_view`, each asked once a probe by plain reduction: an entry's key and the probe both read as the certifier spells them ([`Context::certifier_spelling`]), as the certifier's own filter reads its own. A solved metavariable stands over a spine of every local in scope where it was born — a guard written through a concept holds its witness as one — so left standing it reads as naming them all, and the filter would pass what the certifier's does not. A local definition left named reads the other way, on either side: under `let n = m + 0`, a guard over `n` names no `m`, and a form over `m` would be put to no equation, and a form over `n` names no `m` where the guard is read over it, where the certifier, which holds both by value, answers each.
@@ -985,30 +997,81 @@ fn admitted(
     proofs: &[Free],
     in_view: &[InView],
 ) -> Result<Vec<usize>, ReduceError> {
-    let keys = in_view.iter().map(|entry| entry.key.clone()).collect();
+    if !context.shows_an_equation() {
+        return Ok(Vec::new());
+    }
+    let in_view = filtered_in_view(context, in_view);
 
-    admitted_among(context, probe, proofs, keys)
+    admitted_among(context, probe, proofs, &in_view, &in_view)
 }
 
-/// [`admitted`] among the entries held under `keys` alone, by their places, read in the view [`admitted`] reads every entry in: every equation withheld, and each variable an arm in view refines as it refines it.
+/// An entry as the filter reads it: which equation it spells, two entries of one equation being one, and its key and its value as the certifier spells them.
+struct Filtered {
+    equation: [usize; 2],
+    key: Term,
+    value: Term,
+}
+
+impl Filtered {
+    fn new(context: &Context, name: &EntryName, key: &Term, value: &Term) -> Self {
+        Self {
+            equation: [name.depth(), name.equation()],
+            key: context.certifier_spelled(key),
+            value: context.certifier_spelled(value),
+        }
+    }
+
+    fn read(&self) -> EquationInView<'_> {
+        EquationInView {
+            equation: self.equation,
+            key: &self.key,
+            value: &self.value,
+        }
+    }
+}
+
+/// The entries `in_view` as the filter reads them, in their order.
+fn filtered_in_view(context: &Context, in_view: &[InView]) -> Vec<Filtered> {
+    in_view
+        .iter()
+        .map(|entry| Filtered::new(context, &entry.name, &entry.key, &entry.value))
+        .collect()
+}
+
+/// [`admitted`] among the entries `asked` alone, by their places there, read in the view [`admitted`] reads every entry in: every equation withheld, and each variable an arm in view refines as it refines it.
 fn admitted_among(
     context: &mut Context,
     probe: &Term,
     proofs: &[Free],
-    keys: Vec<Term>,
+    asked: &[Filtered],
+    in_view: &[Filtered],
 ) -> Result<Vec<usize>, ReduceError> {
     if !context.shows_an_equation() {
         return Ok(Vec::new());
     }
-    let keys = keys
-        .iter()
-        .map(|key| context.certifier_spelled(key))
-        .collect::<Vec<_>>();
+    let withheld = filtered_withheld_alone(context);
+    let [asked, in_view, withheld] = [asked, in_view, &withheld]
+        .map(|entries| entries.iter().map(Filtered::read).collect::<Vec<_>>());
     let candidate = context.certifier_spelled(probe);
     // Read with every equation withheld and asking nothing, as the certifier reads it: a part the filter reduces is a reduction no probe interrupts, so probes do not nest as deep as the form goes.
     context.with_every_equation_withheld(|context| {
-        context.plainly(|context| could_answer(context, &keys, &candidate, proofs))
+        context.plainly(|context| {
+            could_answer(context, &asked, &in_view, &withheld, &candidate, proofs)
+        })
     })
+}
+
+/// The equation the view in force withholds alone (`Context::withheld_alone`), as the filter reads its entries.
+fn filtered_withheld_alone(context: &Context) -> Vec<Filtered> {
+    context
+        .withheld_alone()
+        .into_iter()
+        .map(|(equation, entry)| Filtered {
+            equation,
+            key: context.certifier_spelled(&entry.key),
+            value: context.certifier_spelled(&entry.value),
+        })
+        .collect()
 }
 
 /// The binders `probe` names that are themselves proofs: assumed at a proposition, so conversion reads them nowhere, and a stuck form naming one a scrutinee does not may still be that scrutinee's term. The certifier's `proofs_named`, by the elaborator's own classifier: the filter this answers for passes them over (`curios_analysis::could_answer`).
@@ -1096,7 +1159,7 @@ enum Pass<'e> {
 /// The span a scan's pass over the entries in view opens, once a probe.
 pub const REDUCE_SCAN: &str = "reduce::scan";
 
-/// A scan's one pass over `in_view`, before a settlement is paid for, which is the certifier's order: each settled spelling compared with the form's by their cached hashes up to their universes, and where the two are equal held to one instance ([`hold_at_one_instance`]); then each settled one among `admitted` put to the rule both reducers share ([`answered`]).
+/// A scan's one pass over the entries `admitted`, by their places in `in_view`, before a settlement is paid for, which is the certifier's order: each settled spelling compared with the form's by their cached hashes up to their universes, and where the two are equal held to one instance ([`hold_at_one_instance`]); then each put to the rule both reducers share ([`answered`]). One the filter kept the form from answers it by no spelling, as in the certifier.
 ///
 /// **Its span is opened once a probe**, so its calls beside [`REDUCE_REFINED_REDUCT`]'s tell a scan that passes over the entries again.
 fn settled_pass<'e>(
@@ -1106,7 +1169,7 @@ fn settled_pass<'e>(
     admitted: &[usize],
 ) -> Result<Pass<'e>, ReduceError> {
     profile!(REDUCE_SCAN);
-    for entry in in_view {
+    for entry in admitted.iter().map(|at| &in_view[*at]) {
         if let Some(Some(settled)) = context.settled_key(&entry.name)
             && settled.reduct.hash_up_to_universes() == probe.hash_up_to_universes()
             && hold_at_one_instance(context, probe, &settled.reduct)?
@@ -1259,14 +1322,40 @@ fn answers_a_probe(
         }
     }
 
+    let in_view = entries_in_view(context);
+    let in_view = filtered_in_view(context, &in_view);
+    let asked = added
+        .iter()
+        .map(|(name, entry)| Filtered::new(context, name, &entry.key, &entry.value))
+        .collect::<Vec<_>>();
+    for entry in &asked {
+        let others = in_view
+            .iter()
+            .filter(|other| other.equation != entry.equation)
+            .map(|other| &other.key);
+        let forms = probes.stopped().iter().map(|stuck| &stuck.probe);
+        if widens_the_filter(&entry.value, others.chain(forms)) {
+            return Ok(true);
+        }
+    }
+
+    // The step up turns off the forms the filter admits by what the equations bring in: every equation before the one it adds could be an arm's own, and that one could not.
+    if !probes.stopped().is_empty() {
+        let withheld = filtered_withheld_alone(context);
+        let recorded = [&in_view, &withheld, &asked]
+            .into_iter()
+            .flatten()
+            .map(Filtered::read)
+            .collect::<Vec<_>>();
+        let first = first_not_an_arms_own(&*context, &recorded);
+        if first.is_some_and(|first| asked.iter().any(|entry| entry.equation == first)) {
+            return Ok(true);
+        }
+    }
+
     for stuck in probes.stopped() {
         let proofs = proofs_named(context, &stuck.probe)?;
-        let admitted = admitted_among(
-            context,
-            &stuck.probe,
-            &proofs,
-            added.iter().map(|(_, entry)| entry.key.clone()).collect(),
-        )?;
+        let admitted = admitted_among(context, &stuck.probe, &proofs, &asked, &in_view)?;
         for (name, entry) in admitted.iter().map(|at| &added[*at]) {
             if context.settled_key(name).is_none() {
                 settle(context, name, &entry.key)?;

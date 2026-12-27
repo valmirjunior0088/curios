@@ -1354,6 +1354,44 @@ fn a_field_equated_with_a_value_over_itself_is_read_to_one_end() {
     }
 }
 
+// Beside fields equated with values over themselves a guard hands them no term. `p.0` for `q.0 + k`, `r.0` for `s.0 + j`, `q` for `r` and `p` for `s` say `p.0` of itself, and the arm on `p.0` at `0` breaks the circle; beside them stand a guard `p2.1 < 9` and `p2.1` at `m + 1`, inside those arms or around them. A claim whose two sides hold one match on `m < 8` over `p.1` is one term as it stands: the guard is asked for nothing there, so `p.1` is not read, and a claim whose sides differ, or that `m < 8` is `true`, is refused as a mismatch and by no budget spent. Without those fields the guard answers `m < 8`.
+#[test]
+fn a_guard_beside_a_field_equated_with_a_value_over_itself_hands_it_no_term() {
+    let circle = "p: {Nat, Nat}, q: {Nat, Nat}, r: {Nat, Nat}, s: {Nat, Nat}, k: Nat, j: Nat, p2: {Nat, Nat}, a: Eq()(p.0, q.0 + k), b: Eq()(r.0, s.0 + j), c: Eq()(q, r), d: Eq()(p, s)";
+    let chasing = [
+        "a | refl() => ${body}",
+        "b | refl() => ${body}",
+        "c | refl() => ${body}",
+        "d | refl() => ${body}",
+        "p.0 | 0 => ${body} | _ + 1 => 0",
+    ];
+    let guard = [
+        "p2.1 < 9 | true => ${body} | false => 0",
+        "p2.1 | 0 => 0 | m + 1 => ${body}",
+    ];
+    let picked = "(match m < 8 | true => p.1 | false => 0 end)";
+    let same = format!("{picked} + 0, {picked}");
+
+    for arms in [
+        [&chasing[..], &guard[..]].concat(),
+        [&guard[..], &chasing[..]].concat(),
+    ] {
+        let accepted = control(&read_in_arms(circle, &arms, &same), b"ok");
+
+        for other in [format!("{picked} + 1, {picked}"), "m < 8, true".to_owned()] {
+            accepted
+                .refused(&[(&same, &other)])
+                .by_elaborator_in("/read", |error| matches!(error, Error::TypeMismatch { .. }));
+        }
+    }
+    control(
+        &read_in_arms("p: {Nat, Nat}, p2: {Nat, Nat}", &guard, "m < 8, true"),
+        b"ok",
+    )
+    .refused(&[("m < 8, true", "m < 7, true")])
+    .by_elaborator_in("/read", |error| matches!(error, Error::TypeMismatch { .. }));
+}
+
 // A sum answered with a sum that is itself once reduced is read to one end: at a floor of one, at a floor of two, through two equations, and through a call; and so is a field answered with a match that holds it in the arm taken. The last two come back to nothing they were at: one is read through two equations, and one meets its first sum again with its answer by a reduced spelling spent. The refusals claim another number.
 #[test]
 fn a_sum_answered_with_itself_is_read_to_one_end() {

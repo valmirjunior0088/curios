@@ -1050,6 +1050,20 @@ impl<'s> Frames<'s> {
         })
     }
 
+    /// The entries of the one equation the view in force withholds alone ([`Frames::withhold_equation`]), each the depth of its frame and its equation beside its key and its value: what a view at its height counts and does not ask. No alias, and none that withholds an equation of a frame outside.
+    pub fn withheld_alone(&self) -> Vec<([usize; 2], &ScrutineeEntry)> {
+        let Some((depth, equation)) = self.masked else {
+            return Vec::new();
+        };
+
+        self.frame_at(depth)
+            .into_iter()
+            .flat_map(|frame| frame.refinement_scrutinees.iter())
+            .filter(|(_, entry)| entry.equation == equation && !entry.alias && !entry.withheld)
+            .map(|(_, entry)| ([depth, equation], entry))
+            .collect()
+    }
+
     /// The entries of `frame` a scan reads, in the order they were registered: no alias, and none withheld or set aside.
     fn shown<'a>(&'a self, frame: &'a Frame) -> impl Iterator<Item = (i64, &'a ScrutineeEntry)> {
         frame.refinement_scrutinees.iter().filter(|(_, entry)| {

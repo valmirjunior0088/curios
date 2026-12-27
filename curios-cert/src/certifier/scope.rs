@@ -524,15 +524,6 @@ impl Scope {
             .map(|(_, entry)| entry.value.clone())
     }
 
-    /// The case value `term` is refined to under a *reduced* spelling already settled, innermost arm first.
-    ///
-    /// The escalation the written spelling's probe misses reach, and it settles nothing itself: an equation whose reduced spelling has never been asked for at the height in view cannot answer here.
-    pub fn refinement_of_reduct(&self, term: &Term, plain: bool) -> Option<Term> {
-        self.in_force_innermost_first()
-            .find(|(index, _)| self.reduct(*index, plain) == Some(Some(term)))
-            .map(|(_, entry)| entry.value.clone())
-    }
-
     /// The height the view in force reads a reduced spelling at: how many equations it holds one up against. With one equation withheld alone, whose spelling is being settled again or asked about, that is one short of the view: the others answer as they did before the innermost of them was recorded.
     ///
     /// **An equation's spelling at a height is a function of the spellings beneath it.** At its own height, one past its position, it is its key reduced with the equation and every one inside it withheld ([`Scope::hide_refinements_from`]). At each height past that it is its own spelling reduced on, with every equation before the height in view but itself ([`Scope::mask_refinement`]), each of those read one height down. So a spelling at a height rests only on spellings at lower ones, and which of two equations a probe asked first moves neither.
@@ -570,6 +561,12 @@ impl Scope {
     pub fn equation(&self, index: usize) -> (&Term, Option<&Term>, &Term) {
         let entry = &self.refinements[index];
         (&entry.key, entry.resolved.as_ref(), &entry.value)
+    }
+
+    /// The position of the equation withheld alone before the limit, where one is and no arm has restated it ([`Scope::mask_refinement`]): the one a view at its height counts and does not ask.
+    pub fn withheld_alone(&self) -> Option<usize> {
+        self.masked()
+            .filter(|index| !self.refinements[*index].aside)
     }
 
     /// The equations in force a stuck form may be put to, innermost first, as their positions and their keys: each no arm has restated. What [`could_answer`](curios_analysis::could_answer) is asked of, once a probe, to admit the positions its scan reads and settles.

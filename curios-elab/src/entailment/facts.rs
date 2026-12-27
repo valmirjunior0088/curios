@@ -2911,7 +2911,7 @@ impl GuardRead {
 
     /// The same guard as the arms inside its own leave it, where there are any and they do not decide it: decided, it states nothing by itself.
     ///
-    /// **And where its equation could answer that reading.** An arm inside may put into the guard what the guard does not name, as `small(f(y))` is `x < 5` in an arm that takes `f(y)` for `some(x)`, and no equation is put to a form over a name its scrutinee has not ([`may_answer`]): the fact would be true and its proof refused. The guard is then read as it stood.
+    /// **And where its equation could answer that reading** ([`may_answer`]). An arm inside may put into the guard what the guard does not name, as `small(f(y))` is `x < 5` in an arm that takes `f(y)` for `some(x)`. The guard's equation is put to that form where every equation in force could be an arm's own, and beside one that could not be it is put to none over a name its scrutinee has not: there the fact would be true and its proof refused, and the guard is read as it stood.
     fn left(
         context: &mut Context,
         name: &EntryName,

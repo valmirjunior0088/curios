@@ -368,9 +368,9 @@ fn a_guard_on_a_recursive_call_answers_in_its_arm() {
     );
 }
 
-/// A case of a `let` bound to a call is the call's, and moves no guard over the `let`: the guard stands for `p(g(y))`, which names no `w`, in both checkers.
+/// A case of a `let` bound to a call is the call's, and reaches a guard over the `let`: the guard stands for `p(g(y))`, which is `p(Option/some(w))` in the arm that takes `g(y)` for `some(w)`, in both checkers. A claim of the guard at another value is refused by the elaborator.
 #[test]
-fn a_case_of_a_let_bound_to_a_call_moves_no_guard_over_it() {
+fn a_case_of_a_let_bound_to_a_call_reaches_a_guard_over_it() {
     let program = |claimed: &str| {
         fill!(
             r#"
@@ -392,9 +392,14 @@ fn a_case_of_a_let_bound_to_a_call_moves_no_guard_over_it() {
         )
     };
 
-    assert_eq!(run(&program("t")), b"1");
-    let error = error(&program("Option/some(w)"));
-    assert!(!error.contains("certifier refusal"), "{error}");
+    for claimed in ["t", "Option/some(w)"] {
+        assert_eq!(run(&program(claimed)), b"1", "{claimed}");
+    }
+    let error = error(&program("Option/some(w + 1)"));
+    assert!(
+        error.contains("type mismatch") && !error.contains("certifier refusal"),
+        "expected the elaborator to refuse the claim, got: {error}"
+    );
 }
 
 // A search for a bound reads what the scope holds, and settles nothing of it: under two matches on one call, an equation a `let` names is what it was once a bound stated after it is proved.

@@ -255,32 +255,46 @@ pub fn constructed<D: Driver>(driver: &D, term: &Term) -> Option<(Global, Atom)>
     }
 }
 
-/// The family and the constructor of the value a call builds where it hands every argument to a definition whose body is a lambda answering a constructed value, as a constructor's definition is ([`Made::constructors`](curios_core::Made::constructors)), which the call is by one substitution. The body is read where the call names it and not reduced, and the name is asked of nothing else: a name beside it, its family's among them, may be one whose declaration waits on the term being read.
-fn called_constructor<D: Driver>(driver: &D, term: &Term) -> Option<(Global, Atom)> {
-    let Subterm::Apply(Apply { head, arguments }) = &**term else {
+/// A call that hands every argument to a definition whose body is a lambda answering a constructed value, as a constructor's definition is ([`Made::constructors`](curios_core::Made::constructors)), which the call is by one substitution. The body is read where the call names it and not reduced, and the name is asked of nothing else: a name beside it, its family's among them, may be one whose declaration waits on the term being read.
+struct ConstructorCall<'t> {
+    /// The lambda's binders, over the constructed value it answers.
+    lambda: &'t Telescope<Term>,
+    answer: &'t Variant,
+    call: &'t Apply,
+}
+
+/// `term` as the call of a constructor's definition it is, where it is one.
+fn constructor_call<'t, D: Driver>(driver: &'t D, term: &'t Term) -> Option<ConstructorCall<'t>> {
+    let Subterm::Apply(call) = &**term else {
         return None;
     };
-    let Subterm::Instance(Instance { name, .. }) = &**head else {
+    let Subterm::Instance(Instance { name, .. }) = &*call.head else {
         return None;
     };
     let Subterm::Func(Func { telescope }) = &**driver.body(name)? else {
         return None;
     };
-    let mut taken = 0;
-    let mut entry = telescope;
-    while let Telescope::Cons(_, _, rest, ..) = entry {
-        taken += 1;
-        entry = rest.body();
-    }
-    let Telescope::Done(answer) = entry else {
-        unreachable!("a telescope past its entries is done");
+    let Subterm::Variant(answer) = &**telescope.terminal() else {
+        return None;
     };
-    match &***answer {
-        Subterm::Variant(Variant { name, tag, .. }) if taken == arguments.len() => {
-            Some((*name, tag.clone()))
-        }
-        _ => None,
-    }
+
+    (telescope.len() == call.arguments.len()).then_some(ConstructorCall {
+        lambda: telescope,
+        answer,
+        call,
+    })
+}
+
+/// The family and the constructor of the value a call of a constructor's definition builds ([`ConstructorCall`]).
+fn called_constructor<D: Driver>(driver: &D, term: &Term) -> Option<(Global, Atom)> {
+    constructor_call(driver, term)
+        .map(|ConstructorCall { answer, .. }| (answer.name, answer.tag.clone()))
+}
+
+/// The constructed value a call of a constructor's definition builds (`ConstructorCall`): the lambda's answer with the call's arguments put for its binders, the one substitution the call is that value by.
+pub fn built_by_a_call<D: Driver>(driver: &D, term: &Term) -> Option<Term> {
+    constructor_call(driver, term)
+        .map(|ConstructorCall { lambda, call, .. }| lambda.open(&call.params().collect::<Vec<_>>()))
 }
 
 /// Whether `term` is written as the value it is, so an elimination of it reads its case off it: a constructed value, a call of a constructor's definition ([`constructed`]), a literal, a successor, or a list or bytes whose front is written.
@@ -288,9 +302,20 @@ pub fn written_as_a_case<D: Driver>(driver: &D, term: &Term) -> bool {
     opens_as_a_case(term) || constructed(driver, term).is_some()
 }
 
-/// The places, among `keys`, of those an equation keyed on which could answer `candidate`: those a reduct of which `candidate` could be a term conversion holds equal to, read as conversion reads it and reducing only what conversion would reduce to compare it. `proofs` is the binders `candidate` names that are themselves proofs. The reduction is the caller's, and plain.
+/// An equation in view as the filter in front of it reads it ([`could_answer`]).
+#[derive(Clone, Copy)]
+pub struct EquationInView<'e> {
+    /// Which equation it is, as its checker counts them: two spellings of one are one equation.
+    pub equation: [usize; 2],
+    /// The spelling it is keyed on.
+    pub key: &'e Term,
+    /// The value it stands for.
+    pub value: &'e Term,
+}
+
+/// The places, among `asked`, of the equations that could answer `candidate`: those a reduct of whose key `candidate` could be a term conversion holds equal to, read as conversion reads it and reducing only what conversion would reduce to compare it. `in_view` is every equation such a reduct may be taken under, and `proofs` the binders `candidate` names that are themselves proofs. The reduction is the caller's, and plain.
 ///
-/// Reduction substitutes only closed definition bodies and subterms of the term it is reducing, so it can introduce a *global* name and can drop a local, but of itself introduces no local the term did not already mention. An equation in view does, through the value it stands for, and this filter does not follow it: under `g(y)` assumed `some(x)`, a guard `pick(g(y), k)` spelled `k(x)` is put to no form for naming `x`, which only refuses.
+/// Reduction substitutes only closed definition bodies and subterms of the term it is reducing, so it can introduce a *global* name and can drop a local, but of itself introduces no local the term did not already mention. An equation in view does, through the value it stands for: under `g(y)` assumed `some(x)`, a guard `pick(g(y), k)` is spelled `k(x)`. So a form is held to the binders the key names and those the equations in view bring in among them (`reaches`), where every equation in view or withheld could be an arm's own ([`first_not_an_arms_own`]). Beside one that could not, equations can say a term of itself, and a guard answered through a binder brought in hands them a term its asker never read, which is then reduced for as long as the budget lasts: there a form is held to the binders the key names alone.
 ///
 /// **A binder counts where conversion reads it.** Conversion compares two stuck forms part by part, reducing each part before it compares it, so a binder one names that its reduction erases is one it never reads — `f(b + 0 * c)` is `f(b)` to it, and so are `f(Pair { left = b, right = c }.left)` and `ft(Box(b + 0 * c))` — and it reads no proof: `w(a, p2) < 5` is the scrutinee `w(a, p1) < 5` under another proof of one bound. So a binder the key does not name ends the test where it stands as a variable in a part reduction has left — the candidate as reduction leaves a stuck form, and its head, a fold's operands, a projection's head and a match's scrutinee, each as reduction left it — and every other part that names one, an argument, a field, a type former's parameters and indices, a telescope's entries outside its binders, a match's goal, is reduced ([`Reducer::reduce_forced`]) and read in turn. A binder that is a proof is passed over, and so is an application of one, which is a proof too; and so is any part the checker's conversion compares at a proposition ([`ReadsProofs::proof_parts`]), asked only of a part that would otherwise end the test. Each checker says which are proofs.
 ///
@@ -305,24 +330,48 @@ pub fn written_as_a_case<D: Driver>(driver: &D, term: &Term) -> bool {
 /// Globals are deliberately not tested, and the asymmetry is the point: a reduct's globals are not bounded by the key's, so testing them would exclude exactly the unfoldings a settlement exists to perform.
 ///
 /// Admitting every form refuses nothing that holds, and costs what it puts to the equations: under a guard over a web of definitions, an arm whose stuck forms name other binders settles and classes each of them against the web, which `curios`' `tests::unfolding::a_guard_over_a_web_puts_forms_over_other_binders_to_no_equation` holds within the default budget. Tightening it does change verdicts, silently, by dropping refinements; `curios-cert`'s `whnf::equation_scope_tests::a_reduct_that_drops_a_local_is_still_reached` is the guard on that direction.
-pub fn could_answer<'k>(
+pub fn could_answer(
     reducer: &mut impl ReadsProofs,
-    keys: impl IntoIterator<Item = &'k Term>,
+    asked: &[EquationInView<'_>],
+    in_view: &[EquationInView<'_>],
+    withheld: &[EquationInView<'_>],
     candidate: &Term,
     proofs: &[Free],
 ) -> Result<Vec<usize>, ReduceError> {
-    let mut asked = HashMap::<Vec<Free>, bool>::new();
+    // A form no binder of which an equation brings in is held to the binders each key names: most are, their binders opened by another judgment. So is every form beside an equation that could not be an arm's own.
+    let brought = candidate
+        .mentions()
+        .locals()
+        .filter(|name| !proofs.contains(name))
+        .any(|name| {
+            in_view
+                .iter()
+                .any(|equation| equation.value.mentions().contains(name))
+        })
+        && first_not_an_arms_own(reducer, in_view.iter().chain(withheld)).is_none();
+    let mut read = HashMap::<Vec<Free>, bool>::new();
     let mut admitted = Vec::new();
-    for (at, key) in keys.into_iter().enumerate() {
-        let named = key.mentions();
-        let foreign = |name: &Free| !named.contains(name) && !proofs.contains(name);
+    for (at, equation) in asked.iter().enumerate() {
+        let named = equation.key.mentions();
         // Told before the key's locals are gathered: most keys a form is put to name all it does.
+        if !candidate
+            .mentions()
+            .locals()
+            .any(|name| !named.contains(name) && !proofs.contains(name))
+        {
+            admitted.push(at);
+            continue;
+        }
+        let locals = match brought {
+            true => reaches(equation, in_view),
+            false => named.locals().copied().collect(),
+        };
+        let foreign = |name: &Free| !locals.contains(name) && !proofs.contains(name);
         if !candidate.mentions().locals().any(foreign) {
             admitted.push(at);
             continue;
         }
-        let locals = named.locals().copied().collect::<Vec<_>>();
-        let could = match asked.get(&locals) {
+        let could = match read.get(&locals) {
             Some(could) => *could,
             None => {
                 let mut walk = Walk {
@@ -331,7 +380,7 @@ pub fn could_answer<'k>(
                     read: HashMap::new(),
                 };
                 let could = walk.reads(reducer, candidate, Stands::Left)?;
-                asked.insert(locals, could);
+                read.insert(locals, could);
                 could
             }
         };
@@ -343,10 +392,179 @@ pub fn could_answer<'k>(
     Ok(admitted)
 }
 
+/// The first of `recorded`, in the order they were recorded, that could not be an arm's own equation, and `None` where each could: its value written as a pattern (`written_as_a_pattern`) whose binders no spelling of its own key names and no equation recorded before it does. Two entries of one equation are two spellings of it.
+///
+/// **An equation whose value is a case written out over binders it alone opens is a step of evaluation**, as an arm records of its own scrutinee where the family's index pins no field of the case: a form rewritten by it is the form one step on at every value that reaches the arm, and a reduction that takes such steps alone ends where the term's own does. An equation that stands for a term read on is none: its value is a stuck form another equation answers, and round a circle of them a reduction never ends though no value reaches the arm. Nor is one whose value names a binder already named: a cycle of constructors over a recursive type, `p.0` for `link(q)` and `q.0` for `link(p)`, is written out all the way down, and a function that walks it unfolds without end.
+pub fn first_not_an_arms_own<'e>(
+    reducer: &impl ReadsProofs,
+    recorded: impl IntoIterator<Item = &'e EquationInView<'e>>,
+) -> Option<[usize; 2]> {
+    let mut recorded = recorded.into_iter().collect::<Vec<_>>();
+    recorded.sort_by_key(|entry| entry.equation);
+    let mut named = HashSet::<Free>::new();
+    for spellings in recorded.chunk_by(|one, other| one.equation == other.equation) {
+        let taken = |name: &Free| {
+            named.contains(name)
+                || spellings
+                    .iter()
+                    .any(|spelling| spelling.key.mentions().contains(name))
+        };
+        let mut read = HashMap::new();
+        let own = spellings
+            .iter()
+            .all(|entry| written_as_a_pattern(reducer, entry.value, &taken, &mut read));
+        if !own {
+            return Some(spellings[0].equation);
+        }
+        for entry in spellings {
+            named.extend(entry.key.mentions().locals().copied());
+            named.extend(entry.value.mentions().locals().copied());
+        }
+    }
+
+    None
+}
+
+/// Whether `term` is written as a pattern over binders none of which is `taken`: such a binder, or a value written out over such parts all the way down — a constructed value, a tuple, a structure, a call of a constructor's definition handed every argument, a literal, a successor, a list or bytes with at most one part whose length is not written. Read as it is recorded, nothing of it reduced, and a part two values share once.
+///
+/// **A sum of two binders, or two lists joined, is no pattern**: it is stuck on its operands, and an equation may be recorded under it.
+///
+/// **The type a value carries is no part of its pattern.** A constructed value's parameters, a structure's and a list's element type are its family's as the scrutinee's type states them, whichever arm records the value, so the equation says nothing of them and no binder is read there: in a function over a type `A`, every case of an `Option(A)` names `A`. A call of a constructor's definition is read as the constructed value it builds ([`ReadsProofs::built_by_a_call`]), so the same holds of it.
+fn written_as_a_pattern(
+    reducer: &impl ReadsProofs,
+    term: &Term,
+    taken: &impl Fn(&Free) -> bool,
+    read: &mut HashMap<usize, (Term, bool)>,
+) -> bool {
+    if let Some((_, written)) = read.get(&term.identity()) {
+        return *written;
+    }
+    let written = recurse(|| {
+        let mut all = |parts: &mut dyn Iterator<Item = &Term>| {
+            let mut written = true;
+            for part in parts {
+                written = written && written_as_a_pattern(reducer, part, taken, read);
+            }
+
+            written
+        };
+
+        match &**term {
+            Subterm::Var(var) => var.as_free().is_some_and(|name| !taken(name)),
+            Subterm::Variant(variant) => all(&mut variant.payload.iter()),
+            Subterm::Tuple(tuple) => all(&mut tuple.fields.iter()),
+            Subterm::Struct(structure) => all(&mut structure.fields.iter()),
+            Subterm::Apply(_) => reducer
+                .built_by_a_call(term)
+                .is_some_and(|value| all(&mut slice::from_ref(&value).iter())),
+            Subterm::Intrinsic(intrinsic) => match intrinsic {
+                Intrinsic::Bool(_)
+                | Intrinsic::Int(_)
+                | Intrinsic::Byte(_)
+                | Intrinsic::Bytes(..) => true,
+                Intrinsic::Nat(_) => {
+                    let (_, rest) = Nat::decompose(term);
+                    Nat::is_zero(&rest) || (rest != *term && all(&mut [&rest].into_iter()))
+                }
+                Intrinsic::NatAdd(left, right) => {
+                    (!left.has_local_free() || !right.has_local_free())
+                        && all(&mut [left, right].into_iter())
+                }
+                Intrinsic::List { items, .. } => all(&mut items.as_slice().iter()),
+                Intrinsic::ListConcat { operands, .. } | Intrinsic::BytesConcat { operands } => {
+                    operands
+                        .iter()
+                        .filter(|part| !of_written_length(part))
+                        .count()
+                        <= 1
+                        && all(&mut operands.iter())
+                }
+                Intrinsic::BytesAppend { bytes, element } => all(&mut [bytes, element].into_iter()),
+                Intrinsic::ListAppend { list, item, .. } => all(&mut [list, item].into_iter()),
+                _ => false,
+            },
+            _ => false,
+        }
+    });
+    read.insert(term.identity(), (term.clone(), written));
+
+    written
+}
+
+/// Whether the list or bytes `term` has its length written: a literal, one an item is appended to, or a join of such.
+fn of_written_length(term: &Term) -> bool {
+    recurse(|| match &**term {
+        Subterm::Intrinsic(Intrinsic::List { .. } | Intrinsic::Bytes(..)) => true,
+        Subterm::Intrinsic(
+            Intrinsic::BytesAppend { bytes: front, .. } | Intrinsic::ListAppend { list: front, .. },
+        ) => of_written_length(front),
+        Subterm::Intrinsic(
+            Intrinsic::ListConcat { operands, .. } | Intrinsic::BytesConcat { operands },
+        ) => operands.iter().all(of_written_length),
+        _ => false,
+    })
+}
+
+/// The binders a reduct of `equation`'s key may name: the key's own, and those the value of another equation in view names once its key names one already among them, until none brings more.
+///
+/// Its own equation is withheld while its spelling is settled, and brings in nothing.
+///
+/// **It may miss one.** An equation whose key names none of these can be spelled over one of them, by what a third brings in: under `g(y)` assumed `some(x)`, a match on `pick(g(y))` is one on `x / 2`, and answers a part of a guard over `x / 2`. What it brings in there is not followed, so a form that names it is put to no guard over `x`, whatever was asked before, and what it would answer is refused.
+///
+/// **In the order they were recorded**, which `in_view` holds innermost first: a key names what an equation before it brought in, so one pass follows a chain however long.
+fn reaches(equation: &EquationInView<'_>, in_view: &[EquationInView<'_>]) -> Vec<Free> {
+    let mut names = equation
+        .key
+        .mentions()
+        .locals()
+        .copied()
+        .collect::<Vec<_>>();
+    let mut rest = in_view
+        .iter()
+        .rev()
+        .filter(|other| other.equation != equation.equation && other.value.has_local_free())
+        .collect::<Vec<_>>();
+    loop {
+        let unmet = rest.len();
+        rest.retain(|other| {
+            let met = other
+                .key
+                .mentions()
+                .locals()
+                .any(|name| names.contains(name));
+            if met {
+                for name in other.value.mentions().locals() {
+                    if !names.contains(name) {
+                        names.push(*name);
+                    }
+                }
+            }
+
+            !met
+        });
+        if rest.len() == unmet {
+            return names;
+        }
+    }
+}
+
+/// Whether an equation standing for `value`, brought into view, may admit a form to an equation the filter kept it from ([`could_answer`]): where `value` names a binder one of `named_by` names, the forms asked before and the keys of the other equations in view. An arm's case names binders the arm opens, which nothing before it does.
+pub fn widens_the_filter<'t>(value: &Term, named_by: impl IntoIterator<Item = &'t Term>) -> bool {
+    let brought = value.mentions();
+
+    value.has_local_free()
+        && named_by
+            .into_iter()
+            .any(|term| term.mentions().locals().any(|name| brought.contains(name)))
+}
+
 /// What [`could_answer`] asks its checker beyond reduction: which parts of a stuck form its conversion compares at a proposition, and so reads nowhere.
 pub trait ReadsProofs: Reducer {
     /// The parts of `term` this checker's conversion compares at a proposition, by their identities, typed as it types each: an application's arguments by its head's telescope, a type former's parameters and indices and a constructor's parameters by its arity, a constructor's payload and a struct literal's fields by the declaration's, each opened at the parts before it, and an operation's operands by its signature. Empty where no lookup types them, which reads every part.
     fn proof_parts(&mut self, term: &Term) -> Result<Vec<usize>, ReduceError>;
+
+    /// The constructed value `term` builds where it is a call of a constructor's definition handed every argument ([`built_by_a_call`]), by the declarations this checker reads.
+    fn built_by_a_call(&self, term: &Term) -> Option<Term>;
 }
 
 /// How a part of a stuck form stands to reduction, which is how [`could_answer`] reads it.

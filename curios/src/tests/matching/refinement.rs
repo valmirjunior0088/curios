@@ -473,6 +473,156 @@ fn a_binder_is_a_proof_by_what_the_arm_in_force_says_of_its_type() {
     }
 }
 
+// A guard over a computed value answers a bound over what a match on that value binds: `n / 2 < 10` is `k < 9` where `n / 2` is `k + 1`. It is answered whatever else the arm asks and in whichever order, a bound over `n` alone among it, and a bound the guard does not state is refused.
+#[test]
+fn a_guard_over_a_value_bounds_what_a_match_on_the_value_binds() {
+    let program = |arm: &str| {
+        fill!(
+            r#"
+            use /std/{Nat, Bool}
+            use /std/Bool/{Holds}
+            let told(b: Bool, @_: Holds(b)) -> Nat => 1;
+            let row(n: Nat) -> Nat =>
+                match n < 50
+                | true =>
+                    match n / 2 < 10
+                    | true => match n / 2 | 0 => 0 | k + 1 => ${arm} end
+                    | false => 100
+                    end
+                | false => 200
+                end;
+            /std/print(Nat/to_str(row(15) + row(40)))
+            "#,
+            arm
+        )
+    };
+
+    for arm in [
+        "told(k < 9)",
+        "told(k < 9) + told(n <= 49) - 1",
+        "told(n <= 49) + told(k < 9) - 1",
+    ] {
+        assert_eq!(run(&program(arm)), b"101", "{arm}");
+    }
+    assert!(error(&program("told(k < 8)")).contains("undischarged bound"));
+}
+
+/// Beside a fact no arm could record of its scrutinee, a guard answers no claim by computing through a binder an arm inside it brings in. `f(n) <= 9` is `k + 1 <= 9` where `f(n)` is `k + 1`, and a claim of it by `Eq/refl()` stands outside an arm that matches a proof of `u.1` being a list's length and one more, and after that arm. Inside it the claim is refused by the elaborator, whether or not it was made outside first; a bound there is still proved from the arm's facts, and one the guard does not state is refused.
+#[test]
+fn beside_a_fact_no_arm_records_a_guard_answers_no_claim_through_a_binder_brought_in() {
+    let program = |arm: &str| {
+        fill!(
+            r#"
+            use /std/{Nat, Bool, List, Eq}
+            use /std/Bool/{Holds}
+            let told(b: Bool, @_: Holds(b)) -> Nat => 1;
+            let read(f: (Nat) -> Nat, n: Nat, table: List(Nat), u: {List(Nat), Nat}, e: Eq()(u.1, List/length(table) + 1)) -> Nat =>
+                match f(n) <= 9
+                | true => match f(n) | 0 => 0 | k + 1 => ${arm} end
+                | false => 0
+                end;
+            /std/print(Nat/to_str(read((x) => x, 4, [], ([], 1), Eq/refl())))
+            "#,
+            arm
+        )
+    };
+    let claim = "let _: Eq()(k + 1 <= 9, true) = Eq/refl();";
+
+    for arm in [
+        format!("{claim} 1"),
+        format!("let w: Nat = match e | refl() => 0 end; {claim} 1 + w"),
+        "match e | refl() => told(k + 1 <= 9) end".to_owned(),
+    ] {
+        assert_eq!(run(&program(&arm)), b"1", "{arm}");
+    }
+    for arm in [
+        format!("match e | refl() => {claim} 1 end"),
+        format!("{claim} match e | refl() => {claim} 1 end"),
+    ] {
+        let refused = error(&program(&arm));
+        assert!(
+            refused.contains("type mismatch") && !refused.contains("certifier refusal"),
+            "{arm}: {refused}"
+        );
+    }
+    assert!(
+        error(&program("match e | refl() => told(k + 1 <= 8) end")).contains("undischarged bound")
+    );
+}
+
+/// A case of a type over a parameter is an arm's own, though every such case names the parameter. In a function over `A`, inside a match on an `Option(A)` and one on a call handed a `List(A)`, `f(n) <= 9` still answers `k + 1 <= 9` where `f(n)` is `k + 1`, as it does over `Nat`, and the claim the guard does not state is refused.
+#[test]
+fn a_case_of_a_type_over_a_parameter_is_an_arms_own() {
+    let program = |bound: &str| {
+        fill!(
+            r#"
+            use /std/{Nat, Eq, Option, List}
+            let first(@A: Type, xs: List(A)) -> Option(A) =>
+                match xs | [] => Option/none() | [a, .._] => Option/some(a) end;
+            let read(@A: Type, f: (Nat) -> Nat, g: (Nat) -> Option(A), xs: List(A), n: Nat) -> Nat =>
+                match g(n)
+                | none() => 0
+                | some(_) =>
+                    match first(xs)
+                    | none() => 0
+                    | some(_) =>
+                        match f(n) <= 9
+                        | true => match f(n) | 0 => 0 | k + 1 => let _: Eq()(k + 1 <= ${bound}, true) = Eq/refl(); k end
+                        | false => 0
+                        end
+                    end
+                end;
+            /std/print(Nat/to_str(read((x) => x, (x) => Option/some(x), [1], 3)))
+            "#,
+            bound
+        )
+    };
+
+    assert_eq!(run(&program("9")), b"2");
+    let refused = error(&program("8"));
+    assert!(refused.contains("type mismatch"), "{refused}");
+}
+
+/// A constructor's call inside the value a matched proof hands is read as the value it builds. `e` equates a field of `u` with `Option/some` of a pair that holds another `Option/some(x)`: where the equation is recorded the outer is a constructed value and the inner still a call of its constructor's definition, handed the function's type `A`, which the match on `first(xs)` names before it. The fact is a pattern over `x` all the same, so `f(n) <= 9` answers `k + 1 <= 9` through the binder the arm inside it brings in, and the claim the guard does not state is refused.
+#[test]
+fn a_constructors_call_in_a_matched_fact_is_read_as_the_value_it_builds() {
+    let program = |bound: &str| {
+        fill!(
+            r#"
+            use /std/{Nat, Eq, Option, List}
+            let first(@A: Type, xs: List(A)) -> Option(A) =>
+                match xs | [] => Option/none() | [a, .._] => Option/some(a) end;
+            let read(
+                @A: Type,
+                f: (Nat) -> Nat,
+                xs: List(A),
+                x: A,
+                n: Nat,
+                u: {Option({Option(A), Nat}), Nat},
+                e: Eq()(u.0, Option/some((Option/some(x), 3))),
+            ) -> Nat =>
+                match first(xs)
+                | none() => 0
+                | some(_) =>
+                    match e
+                    | refl() =>
+                        match f(n) <= 9
+                        | true => match f(n) | 0 => 0 | k + 1 => let _: Eq()(k + 1 <= ${bound}, true) = Eq/refl(); k end
+                        | false => 0
+                        end
+                    end
+                end;
+            /std/print(Nat/to_str(read((x) => x, [7], 7, 3, (Option/some((Option/some(7), 3)), 0), Eq/refl())))
+            "#,
+            bound
+        )
+    };
+
+    assert_eq!(run(&program("9")), b"2");
+    let refused = error(&program("8"));
+    assert!(refused.contains("type mismatch"), "{refused}");
+}
+
 // **A guard answers its own term, not a second fact.** A probe looks up a guard's term and decides no proposition, so a bound the guards do not imply stays stuck — `i < n` and `len(l) == n * k` bound `i * k + k` by `len(l)` and say nothing of `i * k + k + 1`. A bound they do imply through arithmetic is the procedure that proves a bound from the facts in scope, which `tests::bounds` holds: its grid fills `i * k + k <= len(l)` from these two guards by a product.
 #[test]
 fn a_bound_the_guards_do_not_imply_is_still_stuck() {
