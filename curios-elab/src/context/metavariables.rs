@@ -283,6 +283,11 @@ impl<'s> Context<'s> {
         self.underway.attempt.solutions.note_dead_arm(id, dead);
     }
 
+    /// [`Solutions::note_ran_out`](super::Solutions::note_ran_out).
+    pub(crate) fn note_ran_out(&mut self, id: MetavarId) {
+        self.underway.attempt.solutions.note_ran_out(id);
+    }
+
     /// [`Solutions::note_written`](super::Solutions::note_written).
     pub(crate) fn note_written(&mut self, id: MetavarId, extent: Extent) {
         self.underway.attempt.solutions.note_written(id, extent);

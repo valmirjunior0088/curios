@@ -120,7 +120,7 @@ use {
 /// The least power of ten above the most a site of `/std`, `programs/` and `language.md`'s examples spends, which the bench's `classification_allowance_measurements` counts and holds.
 pub const LINT_ALLOWANCE: u64 = 100_000;
 
-/// What asking whether a guard says that the arm around a refusal is never taken may spend, apart from its declaration's budget as a lint's question is: as much, and one run out says nothing of the arm. What asking a guard whether it rules out a case no arm takes may spend too, each guard its own: one run out closes no case. A guard may compute for as long as the program likes, and a report that computed it first would tell a spent budget in place of what is wrong.
+/// What asking whether a guard says that the arm around a refusal is never taken may spend, apart from its declaration's budget as a lint's question is: as much, and the report says of one run out that it ran out ([`Error::ran_out`](crate::Error)). What asking a guard whether it rules out a case no arm takes may spend too, each guard its own: one run out closes no case. A guard may compute for as long as the program likes, and a report that computed it first would tell a spent budget in place of what is wrong.
 pub const DEAD_ARM_ALLOWANCE: u64 = LINT_ALLOWANCE;
 
 /// What asking whether a name leaving its scope is why conversions were left undecided may spend, all of them together, apart from their declaration's budget: as much, and one run out leaves them told as undecided.

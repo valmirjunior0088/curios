@@ -303,6 +303,10 @@ impl<'a> Zonk<'a> {
                     Some(dead) => unsolved.in_dead_arm(dead),
                     None => unsolved,
                 };
+                let unsolved = match entry.ran_out() {
+                    true => unsolved.ran_out(),
+                    false => unsolved,
+                };
                 unsolved.in_scope(ReaderScope::held(
                     entry.frames().witnesses().map(|(name, _)| *name).collect(),
                     self.members_named(),
@@ -991,8 +995,9 @@ pub fn report_goals(
             .map(|obligation| (obligation.this.clone(), obligation.that.clone()))
             .collect::<Vec<_>>();
         // A local nobody named that stands for a term is read as the term where the goal stands. One the program computes has no line in its scope, and a proof keeps its own, since a bound is proved from it. So does one the question is refused of: a line is left out only where it is known to say nothing.
+        let mut ran_out = false;
         let (telescope, unreached, result, solution, held_up) = context.reporting(|context| {
-            context.standing_on(&frames, |context| {
+            let read = context.standing_on(&frames, |context| {
                 // What nothing its reader writes reaches: a value nobody named, a blank or what a match opened to read a pattern, and one whose name a later binder took. A bound follows from a proof whatever it is called, one a tuple or a structure holds among them, and resolution finds a premise.
                 let by_name = reached_by_name(context, telescope.iter());
                 let mut unreached = Vec::new();
@@ -1032,7 +1037,10 @@ pub fn report_goals(
                         .map(|(this, that)| (read(this), read(that)))
                         .collect::<Vec<_>>(),
                 )
-            })
+            });
+            ran_out |= context.is_spent();
+
+            read
         });
         // Each term is shown as a report shows it, a solution being a reduct that may hold what no reader could write back; then written as a program writes it where the goal stands, standing on the frames it was born under — a `use` argument resolution puts back there left out, a method called as a program calls it — its universe instances left to the printer to leave out (Curios cannot even spell `.{…}`, so a report never shows one — solved or unsolved).
         let (mut scope, mut goal, mut solution, mut obligations) = context.reporting(|context| {
@@ -1057,13 +1065,15 @@ pub fn report_goals(
                     )
                 })
                 .collect::<Vec<_>>();
+            ran_out |= context.is_spent();
+
             (scope, goal, solution, obligations)
         });
         let mut answer = suggestions.answer;
 
         // A candidate is written already but for the terms it holds, each read and written as any other term of the report is.
         let candidates = context.reporting(|context| {
-            context.standing_on(&frames, |context| {
+            let candidates = context.standing_on(&frames, |context| {
                 // What the procedure said of the goal was made while the goal was tried, so its terms are shown here, as the report's others were where they were read.
                 if let Some(answer) = &mut answer {
                     answer.show(context);
@@ -1088,7 +1098,10 @@ pub fn report_goals(
                         })
                     })
                     .collect::<Vec<_>>()
-            })
+            });
+            ran_out |= context.is_spent();
+
+            candidates
         });
 
         reports.push(
@@ -1101,6 +1114,7 @@ pub fn report_goals(
                 solution,
             )
             .beside(obligations, candidates, answer)
+            .running_out(ran_out)
             .less(&unreached)
             .naming(context.members_named()),
         );

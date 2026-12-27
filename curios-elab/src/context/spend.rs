@@ -21,6 +21,8 @@ pub struct Spend {
     budget: u64,
     /// Work left in the current declaration's budget. `Cell` because the conversion queue spends through a shared borrow.
     remaining: Cell<u64>,
+    /// Whether a charge was refused since the budget was last restored ([`Spend::is_spent`]).
+    refused: Cell<bool>,
     /// How many guarded reduction levels are live, and the deepest this declaration has reached. `Cell` for `remaining`'s reason; see [`Spend::enter_level`].
     depth: Cell<usize>,
     peak_depth: Cell<usize>,
@@ -37,6 +39,7 @@ impl Spend {
         Self {
             budget,
             remaining: Cell::new(budget),
+            refused: Cell::new(false),
             depth: Cell::new(0),
             peak_depth: Cell::new(0),
             overtaken: None,
@@ -59,11 +62,17 @@ impl Spend {
         }
     }
 
-    /// Go on from what was asked on `aside`, one [`Spend::aside`] made: where it was cut short, so is this.
+    /// Go on from what was asked on `aside`, one [`Spend::aside`] made: where it was cut short, so is this, and a charge it refused was refused here.
     pub fn resume(&self, aside: &Self) {
+        self.recall(aside.is_spent());
         if aside.is_cut() {
             self.cut_short();
         }
+    }
+
+    /// Count a charge refused, where `spent` says that one was by a budget this one stands for: one set aside from it, or its own before it was restored for a question asked inside a report.
+    pub fn recall(&self, spent: bool) {
+        self.refused.set(self.refused.get() || spent);
     }
 
     /// Afford nothing more, the attempt under way overtaken.
@@ -84,6 +93,7 @@ impl Spend {
     /// A saturated cost is refused without being compared, so a size that overflowed while being computed can never look affordable. That is the one case where the budget is not consulted at all, and [`Cost`]'s module documentation carries why.
     pub fn spend(&self, cost: Cost) -> Result<(), ReduceError> {
         if cost.is_refused() {
+            self.refused.set(true);
             return Err(ReduceError::exhausted(self.budget, cost));
         }
 
@@ -102,6 +112,7 @@ impl Spend {
                 // Built before the budget moves, from bounded metadata alone — see `curios-cert`'s `Spend::spend`, which does the same thing for the same reason.
                 let refusal = ReduceError::exhausted(self.budget, cost);
                 self.remaining.set(0);
+                self.refused.set(true);
 
                 Err(refusal)
             }
@@ -139,13 +150,14 @@ impl Spend {
         sample!(TERM_LOOKS, curios_core::looks() - self.looked.get());
         self.looked.set(curios_core::looks());
         self.remaining.set(self.budget);
+        self.refused.set(false);
         self.depth.set(0);
         self.peak_depth.set(0);
     }
 
-    /// Whether nothing is left to spend, as after a charge past what was left ([`Spend::spend`]); one refused for its size alone leaves the budget as it was.
+    /// Whether a charge was refused since the budget was last restored, here or on one set aside from it, for what was left or for its size: what was asked was then not asked to its end.
     pub fn is_spent(&self) -> bool {
-        self.remaining.get() == 0
+        self.refused.get()
     }
 
     /// The units each declaration may spend.

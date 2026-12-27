@@ -339,7 +339,7 @@ pub fn attempt_discharge(
     Ok(scope_waits)
 }
 
-/// Record on `slot`, a bound given up, why the arm it was born in is never taken, where a guard says so ([`dead_guard`]). The bound is reported once its arm has closed, by a walk that cannot reduce a guard, so the reason is found here and kept ([`MetaEntry::dead_arm`](crate::MetaEntry)). An arm its scrutinee's indices rule out says so already, by the frames the slot was born under.
+/// Record on `slot`, a bound given up, why the arm it was born in is never taken, where a guard says so ([`dead_guard`]), or that asking spent its allowance. The bound is reported once its arm has closed, by a walk that cannot reduce a guard, so the reason is found here and kept ([`MetaEntry::dead_arm`](crate::MetaEntry)). An arm its scrutinee's indices rule out says so already, by the frames the slot was born under.
 fn note_dead_guard(context: &mut Context, slot: MetavarId) {
     let Some(entry) = context.metavar_entry(slot) else {
         return;
@@ -351,7 +351,8 @@ fn note_dead_guard(context: &mut Context, slot: MetavarId) {
     let frames = entry.frames().clone();
     match dead_guard(context, &frames) {
         Ok(Some(dead)) => context.note_dead_arm(slot, dead),
-        Ok(None) | Err(_) => {}
+        Ok(None) => {}
+        Err(_spent) => context.note_ran_out(slot),
     }
 }
 

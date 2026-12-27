@@ -68,6 +68,7 @@ fn a_mismatch_thrown_away_spends_and_mints_nothing() {
     assert_eq!(next_identity(&mut context), before.map(|index| index + 1));
 }
 
+/// A report is built where it is shown, which mints what it writes, and on a budget of its own: its declaration's is as it was.
 #[test]
 fn a_mismatch_shown_builds_its_report_where_it_is_shown() {
     let mut context = Context::with_default_budget(SYNTAX);
@@ -87,7 +88,7 @@ fn a_mismatch_shown_builds_its_report_where_it_is_shown() {
         panic!("a mismatch between a function type and Bool is reported as one");
     };
 
-    assert!(context.consumed().units() > spent);
+    assert_eq!(context.consumed().units(), spent);
     assert!(next_identity(&mut context) > before.map(|index| index + 1));
     assert_eq!(*inferred.held(), under_a_binder());
 }

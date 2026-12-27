@@ -47,6 +47,8 @@ pub struct MetaEntry {
     refusal: Option<Rc<Refusal>>,
     /// Why the arm the metavariable was born in is never taken, where a guard says so: found where the bound it stands for was given up, since the report of the bound is made once the arm has closed, by a walk that cannot reduce a guard. An arm its scrutinee's indices rule out is the frames' to say ([`HeldFrames::dead_arm`]).
     dead_arm: Option<Rc<DeadArm>>,
+    /// Whether that was not found out, the last time it was asked, for the budget it was asked on: the report of the bound says so ([`Error::ran_out`](crate::Error)).
+    ran_out: bool,
     /// What the leaf no arm reaches says of itself, where the metavariable is the proof of `False` that leaf waits behind: an unsolved one is reported as the case's refusal, never as an omitted argument.
     unreached: Option<Rc<Unreached>>,
     /// Where the term the metavariable was minted for is written, where its mint was handed one: a call's for an omitted implicit, a literal's for its element type. An unsolved one is reported there, whichever of its occurrences the report's walk meets, since an occurrence a substitution rebuilt carries no place.
@@ -98,6 +100,10 @@ impl MetaEntry {
 
     pub fn dead_arm(&self) -> Option<&Rc<DeadArm>> {
         self.dead_arm.as_ref()
+    }
+
+    pub fn ran_out(&self) -> bool {
+        self.ran_out
     }
 
     pub fn unreached(&self) -> Option<&Unreached> {
@@ -1006,6 +1012,7 @@ impl Solutions {
             reduct: None,
             refusal: None,
             dead_arm: None,
+            ran_out: false,
             unreached: None,
             stands_in_for: None,
             written: None,
@@ -1113,6 +1120,14 @@ impl Solutions {
     pub fn note_dead_arm(&mut self, id: MetavarId, dead: DeadArm) {
         if let Some(Some(entry)) = self.entries.get_mut(id.0) {
             entry.dead_arm = Some(Rc::new(dead));
+            entry.ran_out = false;
+        }
+    }
+
+    /// Record that whether the arm `id` was born in is ever taken was not found out for the budget, for the report the hole becomes.
+    pub fn note_ran_out(&mut self, id: MetavarId) {
+        if let Some(Some(entry)) = self.entries.get_mut(id.0) {
+            entry.ran_out = true;
         }
     }
 

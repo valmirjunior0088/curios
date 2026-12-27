@@ -180,6 +180,9 @@ fn parted_line(
     ));
 }
 
+/// What a report says where its budget was spent before each of its questions had an answer.
+const REPORT_RAN_OUT: &str = "this report ran out of its budget, and may leave something out";
+
 /// What a report on a dead arm adds, a fact each: that the arm is never taken and what says so — its own guard or scrutinee, that of an arm around it that its case contradicts, or its scrutinee's indices. What rules it out by itself also says what to write instead ([`without_the_arm`]).
 pub fn dead_arm_note(said: &mut Said, dead: &DeadArm, spelling: &Rc<Spelling>) {
     said.stating("this arm is never taken");
@@ -370,6 +373,9 @@ pub fn goal_said(report: &GoalReport, spelling: &Rc<Spelling>) -> Said {
     for candidate in &report.candidates {
         said.stating(format_args!("? \u{2248} {}", clause(candidate)));
     }
+    if report.ran_out {
+        said.stating(REPORT_RAN_OUT);
+    }
 
     said
 }
@@ -518,9 +524,6 @@ fn refused(said: &mut Said, refusal: &Refusal, spelling: &Rc<Spelling>) {
             said.stating("it reads a product of unknowns as an unknown of its own");
         }
         Conclusion::Unsearched | Conclusion::Counterexample(_) | Conclusion::Undecided => {}
-    }
-    if refusal.unanswered() {
-        said.stating("this report ran out of its budget, and may leave something out");
     }
 }
 
@@ -3430,6 +3433,10 @@ impl Displayed<'_> {
                         reached(&folded.definition, spelling)
                     )),
                 }
+            }
+            Error::ReportRanOut { error } => {
+                Displayed(error, Rc::clone(spelling), anchors).say(f);
+                f.stating(REPORT_RAN_OUT);
             }
             Error::BeingDeclared { member, error } => {
                 Displayed(error, Rc::clone(spelling), anchors).say(f);

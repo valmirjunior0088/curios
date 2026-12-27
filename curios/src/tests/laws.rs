@@ -148,6 +148,7 @@ fn elaborated(name: &str, program: &str, claims: &[&str]) -> Vec<bool> {
                 }
                 curios_elab::Error::Located { error, .. }
                 | curios_elab::Error::InArms { error, .. }
+                | curios_elab::Error::ReportRanOut { error }
                 | curios_elab::Error::InScope { error, .. } => error,
                 _ => break,
             };

@@ -41,8 +41,6 @@ pub struct Refusal {
     flow: Option<u64>,
     /// What the report asks past what the search left, until it is made ([`Refusal::show`]): none where the bound was not searched.
     asks: Option<Box<Asks>>,
-    /// Whether the budget the report asked on was spent before each question had its answer.
-    unanswered: bool,
 }
 
 /// What the report of a refused search asks that reading what the search left does not answer, held as [`Pending`](crate::Pending) holds any other report's: computing it where the search refuses would spend the budget the bound is judged on, for words that may never be read.
@@ -224,10 +222,6 @@ impl Refusal {
         self.flow
     }
 
-    pub fn unanswered(&self) -> bool {
-        self.unanswered
-    }
-
     /// This refusal as the conclusion of the judgment `flow` leads out of: the outermost bound's, a conjunct's refusal handed up through its conjunction's.
     pub(crate) fn concluding(&mut self, flow: u64) {
         self.flow = Some(flow);
@@ -384,14 +378,14 @@ impl Refusal {
                 .iter()
                 .map(|[reduct, stated]| (reduct.held().clone(), stated.held().clone()))
                 .collect::<Vec<_>>();
-            let asked = context.aside_whole(|context| {
+            // What was answered before a question ran out stands, and that one did is said by the report this is part of ([`Error::ran_out`]).
+            let _spent = context.aside_whole(|context| {
                 context.standing_on(&frames, |context| {
                     let asked = self.ask(context, passed, &spelled, &valued);
 
                     asked.and(self.tell_through_names(context))
                 })
             });
-            self.unanswered = asked.is_err();
         }
         if let Conclusion::Counterexample(values) = &mut self.conclusion {
             for (atom, value) in values {

@@ -507,6 +507,8 @@ pub struct GoalReport {
     candidates: Vec<Lowered>,
     /// What would have filled the goal says of it, where the goal is a bound: that it follows, from the facts in scope it names, or the refusal of the procedure that proves a bound from them, rendered as a refused bound's report renders it.
     answer: Option<Answer>,
+    /// Whether what the report asked was not asked to its end, its budget spent.
+    ran_out: bool,
 }
 
 impl GoalReport {
@@ -563,6 +565,7 @@ impl GoalReport {
             obligations: Vec::new(),
             candidates: Vec::new(),
             answer: None,
+            ran_out: false,
         }
     }
 
@@ -579,6 +582,11 @@ impl GoalReport {
             answer,
             ..self
         }
+    }
+
+    /// The report, saying that it may leave something out where `ran_out` says that its budget was spent.
+    pub fn running_out(self, ran_out: bool) -> Self {
+        Self { ran_out, ..self }
     }
 
     /// The report with no line for a local of `unreached`, those nothing its reader writes reaches in the order they were bound, that no term it shows mentions: a goal lists what its reader can use. The last bound is asked first, since a type names only what was bound ahead of it.
@@ -1097,6 +1105,7 @@ macro_rules! parts {
             Self::Located { extent: _, error }
             | Self::InDeclaration { names: _, error }
             | Self::KeptFolded { folded: _, error }
+            | Self::ReportRanOut { error }
             | Self::InScope { scope: _, error } => $visit(Part::Context(error)),
             Self::Instead { given, error } => {
                 for term in given.$terms() {
@@ -1595,6 +1604,7 @@ macro_rules! parts {
                     obligations,
                     candidates: _,
                     answer,
+                    ran_out: _,
                 } in reports
                 {
                     for (name, type_) in scope {
@@ -2488,6 +2498,10 @@ pub enum Error {
         folded: Folded,
         error: Box<Error>,
     },
+    /// An error whose report asked more than its budget held, whichever of its questions did: the report says that it may leave something out, and names no other cause (`Error::ran_out`).
+    ReportRanOut {
+        error: Box<Error>,
+    },
     /// A refusal of a pattern by the type of the value it takes apart, where that value is had from the one given: the report says how, as a mismatch does ([`Given`]).
     Instead {
         given: Given,
@@ -2642,6 +2656,7 @@ variants!(Error {
     InArms,
     CheckedAs,
     KeptFolded,
+    ReportRanOut,
     Instead,
     Resting,
     BeingDeclared,
@@ -3659,6 +3674,23 @@ impl Error {
         }
     }
 
+    /// Say that what this error's report asks was not asked to its end, the budget it asked on spent: once, however many of its questions ran out. An error that is itself a spent budget's says so already, and each member of a batch and each goal is a report of its own.
+    pub(crate) fn ran_out(self) -> Self {
+        match self {
+            Self::Batch(_) | Self::Goals(_) => self,
+            error if error.is_exhausted() || error.says_it_ran_out() => error,
+            error => Self::ReportRanOut {
+                error: Box::new(error),
+            },
+        }
+    }
+
+    /// Whether this error says already that its report ran out ([`Error::ran_out`]), under whatever was stamped over it.
+    fn says_it_ran_out(&self) -> bool {
+        matches!(self, Self::ReportRanOut { .. })
+            || self.context().is_some_and(Self::says_it_ran_out)
+    }
+
     /// This error with no word of the arms it names so far that a guard or a scrutinee rules out: what refuses a pattern's shape as it leaves the match it stands in, whose own arms those are. One its indices rule out is kept, since a clash solves nothing and the pattern's column may be typed otherwise for it.
     pub fn outside_ruled_out_arms(self) -> Self {
         let Self::InArms { mut arms, error } = self else {
@@ -3701,6 +3733,7 @@ impl Error {
             Self::MatrixUncovered { beside, more, .. } => Some((beside, more)),
             Self::Located { error, .. }
             | Self::InScope { error, .. }
+            | Self::ReportRanOut { error }
             | Self::InArms { error, .. } => error.cases_beside_mut(),
             _ => None,
         }
@@ -3710,7 +3743,9 @@ impl Error {
     fn arms_mut(&mut self) -> Option<&mut Vec<EnclosingArm>> {
         match self {
             Self::InArms { arms, .. } => Some(arms),
-            Self::Located { error, .. } | Self::InScope { error, .. } => error.arms_mut(),
+            Self::Located { error, .. }
+            | Self::InScope { error, .. }
+            | Self::ReportRanOut { error } => error.arms_mut(),
             _ => None,
         }
     }
@@ -3825,15 +3860,20 @@ impl Error {
             .reader_scope()
             .and_then(|scope| scope.frames.clone())
             .unwrap_or_default();
-        context.reporting(|context| {
+        let ran_out = context.reporting(|context| {
             context.standing_on(&frames, |context| {
                 error.show_refusals(context);
                 error.write_terms(context);
             });
+
+            context.is_spent()
         });
         error.let_go_of_frames();
 
-        error
+        match ran_out {
+            true => error.ran_out(),
+            false => error,
+        }
     }
 
     /// What the procedure that proves a bound left in this error, shown as every other term of a report is ([`goal_shown`]): a refusal is made while its bound is tried, in an attempt that may be dropped, and a reduct is what reduction answered, so neither was shown where it was made. What the refusal's report asks past them is asked here as well ([`Refusal::show`]).

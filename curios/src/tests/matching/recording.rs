@@ -39,7 +39,7 @@ fn a_bound_given_up_in_a_dead_arm_says_the_arm_is_never_taken() {
     );
 }
 
-/// A guard that is long to compute is no part of what a report under it costs: whether the arm is ever taken is asked on an allowance of its own, so the report names what is wrong and not a spent budget, and the declaration goes on with the budget it had. The control asks no bound under the same guard.
+/// A guard that is long to compute is no part of what a report under it costs: whether the arm is ever taken is asked on an allowance of its own, so the report names what is wrong and not a spent budget, says that it ran out, and the declaration goes on with the budget it had. The control asks no bound under the same guard.
 #[test]
 fn a_bound_given_up_under_a_guard_long_to_compute_is_told_as_the_bound() {
     let under = |divided: &str| {
@@ -63,9 +63,54 @@ fn a_bound_given_up_under_a_guard_long_to_compute_is_told_as_the_bound() {
     assert_eq!(typecheck(&under("n + 3")), Ok(()));
     let error = error(&under("10 / n"));
     assert!(
-        error.contains("undischarged bound") && !error.contains("budget"),
+        error.contains("undischarged bound")
+            && error.contains("this report ran out of its budget, and may leave something out")
+            && !error.contains("budget spent"),
         "expected the report to be of the division, got: {error}"
     );
+}
+
+/// An arm no value takes is said to be one where its guard is computed within what a report may ask, and where it is not the report says that it ran out and nothing of the arm: a bound given up in the arm and an error raised in it alike, once each.
+#[test]
+fn a_report_that_does_not_reach_the_guard_of_its_arm_says_it_ran_out() {
+    let report = |rounds: &str, wrong: &str| {
+        error(&fill!(
+            r#"
+            use /std/{Nat, Bool, print}
+            use /std/Bool/{True, Holds}
+
+            let slow(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => slow(k) end;
+            let flag: Bool = false;
+            let needs(n: Nat, @_: Holds(flag)) -> Nat => n;
+            let asked(n: Nat) -> Nat =>
+                match slow(${rounds})
+                | 0 => 0
+                | _ + 1 => ${wrong}
+                end;
+
+            print(Nat/to_str(asked(1)))
+            "#,
+            rounds,
+            wrong
+        ))
+    };
+
+    for wrong in ["needs(n)", "let _p: Holds(1 < 0) = True/qed(); 0"] {
+        let reached = report("3", wrong);
+        assert!(
+            reached.contains("this arm is never taken") && !reached.contains("ran out"),
+            "{wrong}: {reached}"
+        );
+
+        let unreached = report("20000000", wrong);
+        let said = unreached.matches("this report ran out of its budget");
+        assert!(
+            said.count() == 1
+                && !unreached.contains("never taken")
+                && !unreached.contains("budget spent"),
+            "{wrong}: {unreached}"
+        );
+    }
 }
 
 /// The report of `dead`, whose parameters are `binders` and whose body is `body`, over functions that ignore what they are handed, a family indexed by a natural, and a bound that is never proved.

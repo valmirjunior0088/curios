@@ -23,10 +23,10 @@ use {
     curios_analysis::{By, Undescended, blocker, records_case_equation, stopped_at},
     curios_common::{Plicity, Qualifier},
     curios_core::{
-        Advance, Apply, Atom, Bound, Build, Cases, Enter, Entry, Field, Free, FuncType, Global,
-        HeadKey, Instance, Intrinsic, Match, Mention, Metavar, MetavarOrigin, Proj, Quality,
-        RecGroup, ReduceError, Sort, Struct, Subterm, Term, Totality, Traverse, Universes, Var,
-        Variant, Visit, instantiate_universes,
+        Advance, Apply, Atom, Bound, Build, Cases, Enter, Entry, Exhaustion, Field, Free, FuncType,
+        Global, HeadKey, Instance, Intrinsic, Match, Mention, Metavar, MetavarOrigin, Proj,
+        Quality, RecGroup, ReduceError, Sort, Struct, Subterm, Term, Totality, Traverse, Universes,
+        Var, Variant, Visit, instantiate_universes,
     },
     curios_surface::{
         Lowered, Method, Node, Spelling, Transient, carrier_former, embed, operation_declared,
@@ -1212,7 +1212,26 @@ fn held_beside(context: &Context, beside: Option<Beside>) -> Option<Beside> {
 
 impl Error {
     /// This error with every report it holds built, each standing on the frames it was raised on: the reports a refusal shows, made where the refusal stands and before what its attempt wrote is undone, and settled for their reader after ([`Error::settled`]).
+    ///
+    /// **On a budget of its own**, and never on what its declaration has left: a declaration refused near the end of its budget is told as one refused at the start of it, and a report that spends its own says so ([`Error::ran_out`]). A refusal that is a spent budget's is built on what is left, which is nothing: what it shows is what the budget went on.
     pub(crate) fn shown(self, context: &mut Context) -> Self {
+        if self.is_exhausted() {
+            return self.built(context);
+        }
+        let (error, ran_out) = context.aside_whole(|context| {
+            let error = self.built(context);
+
+            (error, context.is_spent())
+        });
+
+        match ran_out {
+            true => error.ran_out(),
+            false => error,
+        }
+    }
+
+    /// [`Error::shown`], on the budget in hand.
+    fn built(self, context: &mut Context) -> Self {
         let mut error = match self {
             Self::Pending(pending) => {
                 let Pending { frames, build } = *pending;
@@ -1223,13 +1242,18 @@ impl Error {
 
                         resting(&mut reporting, report)
                     })
-                    .shown(context);
+                    .built(context);
             }
             // Made below, of a refusal built already: read again, it would say twice what it stands on.
             Self::KeptFolded { .. } => return self,
+            Self::ReportRanOut { error } => {
+                return Self::ReportRanOut {
+                    error: Box::new(error.built(context)),
+                };
+            }
             error => error,
         };
-        error.rebuild_held(&mut |held| held.shown(context));
+        error.rebuild_held(&mut |held| held.built(context));
 
         // A refusal is made ready once, so a type it states that stands on a definition kept folded is named here whatever refused it. What says more of another error states no type of its own.
         let reporting = Reporting(context);
