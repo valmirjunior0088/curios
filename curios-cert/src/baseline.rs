@@ -150,7 +150,7 @@ struct Readable<'a> {
 impl Readable<'_> {
     /// The digest of what a read reads of the declaration: what it unfolds to, where `body`, and otherwise its signature. See [`read_digest`].
     ///
-    /// **A member's body is its whole recursion.** Whoever is handed a member is handed the recursion it is one of ([`curios_core::Member::recursion`]) under the one name it asked by: two recursions are compared member for member, and a climb of one reads every body. So a read of any member digests the names of them all, which decide the call a stuck form is kept as, and each one's type and body.
+    /// **A member's body is its whole recursion.** Whoever is handed a member is handed the recursion it is one of ([`curios_core::Member::recursion`]) under the one name it asked by: two recursions are compared member for member, and a climb of one reads every body. So a read of any member digests the names of them all, which decide the call a stuck form is kept as, and every part each one holds.
     fn digest(&self, body: bool) -> Result<String, String> {
         let sharing = Sharing::new();
         let Held {
@@ -165,13 +165,12 @@ impl Readable<'_> {
                 let members = recursion
                     .members()
                     .map(|(name, member)| {
-                        (
-                            *name,
-                            member.type_.arity() as u64,
-                            sharing.share(member.type_.body()),
-                            member.body.arity() as u64,
-                            sharing.share(member.body.body()),
-                        )
+                        let scopes = member
+                            .scopes()
+                            .map(|scope| (scope.arity() as u64, sharing.share(scope.body())))
+                            .collect::<Vec<_>>();
+
+                        (*name, scopes)
                     })
                     .collect::<Vec<_>>();
 

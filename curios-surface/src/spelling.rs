@@ -2236,6 +2236,7 @@ fn items_written<T: Printable, D: Rendered>(
                     proof: definition.proof,
                     value_sort: definition.value_sort.as_ref(),
                     recursion: None,
+                    inhabitant: None,
                 };
                 each(CoreItem::Let(member.written(spelling)))?;
             }
@@ -2247,7 +2248,9 @@ fn items_written<T: Printable, D: Rendered>(
                 let locals = (0..rec.exports().len())
                     .map(|index| Free::local(GROUPED + index as u64, None))
                     .collect::<Vec<_>>();
-                let definitions = rec.opened(&locals.iter().map(T::free_var).collect::<Vec<_>>());
+                let members = locals.iter().map(T::free_var).collect::<Vec<_>>();
+                let definitions = rec.opened(&members);
+                let inhabitants = rec.inhabitants(&members);
                 let universes = rec.universe_context().identity_instance();
                 let spelling = &Rc::new(spelling.grouping(locals.iter().copied().zip(
                     rec.exports().iter().map(|export| Instance {
@@ -2255,12 +2258,15 @@ fn items_written<T: Printable, D: Rendered>(
                         universes: universes.clone(),
                     }),
                 )));
-                for (definition, held) in definitions.iter().zip(rec.exports()) {
+                for ((definition, held), inhabitant) in
+                    definitions.iter().zip(rec.exports()).zip(&inhabitants)
+                {
                     let member = Member {
                         definition,
                         proof: held.proof,
                         value_sort: None,
                         recursion: Some(&rec.exports()[0].name),
+                        inhabitant: inhabitant.as_ref(),
                     };
                     each(CoreItem::Let(member.written(spelling)))?;
                 }
@@ -2365,6 +2371,8 @@ struct Member<'a, T: Shaped> {
     value_sort: Option<&'a Sort>,
     /// The recursion it is a member of, by its first member's name.
     recursion: Option<&'a Global>,
+    /// What it states as its inhabitant, a member of a recursion alone stating one.
+    inhabitant: Option<&'a T>,
 }
 
 impl<T: Printable> Member<'_, T> {
@@ -2382,6 +2390,9 @@ impl<T: Printable> Member<'_, T> {
             fields.insert(0, ("rec", value(named(spelling, recursion))));
         }
         let written = |term: &T| written_term(term.clone(), &spelling.with_words(term));
+        if let Some(inhabitant) = self.inhabitant {
+            fields.push(("inhabitant", value(written(inhabitant))));
+        }
 
         TopLet {
             doc: None,

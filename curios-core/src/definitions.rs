@@ -11,10 +11,10 @@ use {
         Abroad, Applications, Atom, Bound, Build, ConceptDecl, Cursor, Enter, Entry, ForeignAt,
         Free, Func, FuncType, Global, GroupAt, InductDecl, InductParam, Intrinsic, Items, LetAt,
         Level, Lexicon, Marks, MemberDefinition, Members, Mentions, MetavarId, Place, Places,
-        Polarity, Quality, ReadEntry, ReadTable, ReadersOf, RecGroup, RecMember, Recursion, Shaped,
-        Sharing, Sort, Storable, StructDecl, StructType, Subterm, Symbols, Task, TaskRecord,
-        Telescope, Term, Traverse, UniverseContext, UniverseError, Universes, Variance, Visitor,
-        WitnessId,
+        Polarity, Quality, ReadEntry, ReadTable, ReadersOf, RecGroup, RecMember, RecMemberScopes,
+        Recursion, Shaped, Sharing, Sort, Storable, StructDecl, StructType, Subterm, Symbols, Task,
+        TaskRecord, Telescope, Term, Traverse, UniverseContext, UniverseError, Universes, Variance,
+        Visitor, WitnessId,
     },
     curios_common::{
         Blob, Class, Digest, Facet, InKeyOrder, Mount, Plicity, Qualifier, Recorded, Records,
@@ -1000,6 +1000,21 @@ impl<T: Shaped> RecItem<T> {
             })
             .collect()
     }
+
+    /// What each member states as its inhabitant, opened at `members` as [`RecItem::opened`] opens the rest of it.
+    pub fn inhabitants(&self, members: &[T]) -> Vec<Option<T>> {
+        let name_refs = members.iter().collect::<Vec<_>>();
+
+        self.group
+            .iter()
+            .map(|member| {
+                member
+                    .inhabitant
+                    .as_ref()
+                    .map(|inhabitant| inhabitant.open(&name_refs))
+            })
+            .collect()
+    }
 }
 
 impl<T: Build> RecItem<T> {
@@ -1021,19 +1036,26 @@ impl<T: Build> RecItem<T> {
         }
     }
 
-    /// Open the recursive scopes against their exported names: each member's references to the group read as the declarations they are, at the group's own instance.
-    ///
-    /// The returned definitions are a read-only projection; the authoritative types and bodies remain structurally shared in the group's scheme.
-    pub fn definitions(&self) -> Vec<Definition<T>> {
-        let names = self
-            .definitions
+    /// This item with what each member states as its inhabitant, over `locals`, what [`RecItem::try_new`] was handed for each.
+    pub fn with_inhabitants(&self, locals: &[Free], inhabitants: Vec<Option<T>>) -> Self {
+        self.with_group(self.group.with_inhabitants(locals, inhabitants))
+    }
+
+    /// Each member's name at the group's own instance, as another declaration names it.
+    fn named(&self) -> Vec<T> {
+        self.definitions
             .iter()
             .map(|definition| {
                 T::instance(definition.name, self.universe_context.identity_instance())
             })
-            .collect::<Vec<_>>();
+            .collect()
+    }
 
-        self.opened(&names)
+    /// Open the recursive scopes against their exported names: each member's references to the group read as the declarations they are, at the group's own instance.
+    ///
+    /// The returned definitions are a read-only projection; the authoritative types and bodies remain structurally shared in the group's scheme.
+    pub fn definitions(&self) -> Vec<Definition<T>> {
+        self.opened(&self.named())
     }
 }
 
@@ -1636,19 +1658,29 @@ impl<T: Build> Item<T> {
             .find(|definition| definition.name == *name)
     }
 
-    /// Each name this item states terms for, in the order of [`Item::declared_names`], with the scheme it is generalized under and those terms: a definition's type and body, a `foreign`'s type, and none of a nominal declaration, which states an entry and nothing of its formers and constructors ([`Item::nominals`]).
+    /// Each name this item states terms for, in the order of [`Item::declared_names`], with the scheme it is generalized under and those terms: a definition's type and body, and a recursion's member's inhabitant where it states one, a `foreign`'s type, and none of a nominal declaration, which states an entry and nothing of its formers and constructors ([`Item::nominals`]).
     ///
     /// **What every check of the levels a declaration mentions is asked over.** A kind of item says here what it states, so a check asks each of them, and one that is new is told by the compiler to answer rather than passed over by a check written for the others.
     pub fn schemes(&self) -> Vec<(Global, UniverseContext, Vec<T>)> {
         match self {
-            Item::Let(_) | Item::Rec(_) => self
-                .definitions()
-                .into_iter()
-                .map(|definition| {
-                    let stated = vec![definition.type_, definition.body];
-                    (definition.name, definition.universe_context, stated)
-                })
-                .collect(),
+            Item::Let(definition) => vec![(
+                definition.name,
+                definition.universe_context.clone(),
+                vec![definition.type_.clone(), definition.body.clone()],
+            )],
+            Item::Rec(rec) => {
+                let members = rec.named();
+
+                iter::zip(rec.opened(&members), rec.inhabitants(&members))
+                    .map(|(definition, inhabitant)| {
+                        let stated = [definition.type_, definition.body]
+                            .into_iter()
+                            .chain(inhabitant)
+                            .collect();
+                        (definition.name, definition.universe_context, stated)
+                    })
+                    .collect()
+            }
             Item::Foreign(foreign) => vec![(
                 foreign.name,
                 foreign.universe_context.clone(),
@@ -1999,9 +2031,8 @@ impl<T: Shaped> Item<T> {
             Item::Foreign(foreign) => foreign.reaches(),
             Item::Rec(rec) => {
                 let mut names = BTreeSet::new();
-                for member in rec.group.iter() {
-                    names.extend(member.type_.body().reaches());
-                    names.extend(member.body.body().reaches());
+                for scope in rec.group.iter().flat_map(RecMemberScopes::scopes) {
+                    names.extend(scope.body().reaches());
                 }
                 names
             }
@@ -2181,7 +2212,7 @@ impl<T: Shaped, B: Bound<T>> Carried<T> for B {
     }
 }
 
-/// Every position of `item` that can hold a bound value, offered to `visit` with the top-level name owning it: each definition's type and body, a recursive group's opened against its members' names, a `foreign`'s operands and answer, then what the entry of each former it declares carries.
+/// Every position of `item` that can hold a bound value, offered to `visit` with the top-level name owning it: each definition's type and body, a recursive group's opened against its members' names with the inhabitant each states, a `foreign`'s operands and answer, then what the entry of each former it declares carries.
 ///
 /// One list, read by every walk that asks what a module or one item of it carries — the certifier's refusal of what no finished module holds below it ([`unfinished_of`]), and the read of an item's terms as they were written ([`Item::each_term`]). A second copy is how a position quietly stops being covered, which is the failure the enumeration exists to prevent, so a new question about an item's contents is a new `visit` and never a new walk.
 fn item_positions<T: Build>(
@@ -2191,6 +2222,14 @@ fn item_positions<T: Build>(
     for definition in item.definitions() {
         visit(Some(&definition.name), &definition.type_);
         visit(Some(&definition.name), &definition.body);
+    }
+
+    if let Item::Rec(rec) = item {
+        for (definition, inhabitant) in iter::zip(&rec.definitions, rec.inhabitants(&rec.named())) {
+            if let Some(inhabitant) = &inhabitant {
+                visit(Some(&definition.name), inhabitant);
+            }
+        }
     }
 
     if let Item::Foreign(foreign) = item {

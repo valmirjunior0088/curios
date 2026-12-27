@@ -224,6 +224,56 @@ let /m/f: (n: #NatType) -> #NatType =
     assert_eq!(module_read_back(&definitions), definitions);
 }
 
+/// A recursion's member states its inhabitant as a term over the group, a member it names by its path being the group's own, and its text reads back; one that states none reads back stating none, and a definition by itself has none to state.
+#[test]
+fn a_member_states_its_inhabitant_and_reads_back() {
+    let text = "\
+#{rec = /f, inhabitant = (c: #IoType(#NatType)) => (k: #NatType) => c}
+let /f: (k: #NatType) -> #IoType(#NatType) =
+    (k: #NatType) => /g(k);
+
+#{rec = /f, inhabitant = () => /f}
+let /g: (k: #NatType) -> #IoType(#NatType) =
+    (k: #NatType) => /h(k);
+
+#{rec = /f}
+let /h: (k: #NatType) -> #IoType(#NatType) =
+    (k: #NatType) => /f(k);
+";
+    let read = |text: &str| {
+        let file = text.parse::<CoreFile>().expect("the text parses");
+        to_core(&file, &FormScope::over(SYNTAX, [])).map(|(definitions, _)| definitions)
+    };
+    let definitions = read(text).expect("the text reads");
+    let [Item::Rec(rec)] = definitions.items.iter().collect::<Vec<_>>()[..] else {
+        panic!("one recursion");
+    };
+    let members = ["f", "g", "h"].map(|name| {
+        Term::instance(
+            global(&[name]),
+            UniverseContext::empty().identity_instance(),
+        )
+    });
+    let inhabitants = rec.inhabitants(&members);
+
+    assert!(inhabitants[0].is_some());
+    assert_eq!(
+        inhabitants[1..],
+        [
+            Some(Term::func(Vec::<(Free, Term)>::new(), members[0].clone())),
+            None
+        ]
+    );
+    assert_eq!(module_read_back(&definitions), definitions);
+
+    let refused = read("#{inhabitant = () => 0}\nlet /a: #NatType = 1;\n")
+        .expect_err("a definition by itself states no inhabitant");
+    assert_eq!(
+        refused.refusal,
+        Refusal::UnknownField("inhabitant".to_string())
+    );
+}
+
 /// A local no binder in the text binds is written whole by its identity and read back as that local, which a reader's own binders are minted apart from; a report names it by its word alone.
 #[test]
 fn a_local_no_binder_binds_reads_back_as_itself() {

@@ -669,12 +669,25 @@ impl<T: Shaped> LetBinding<T> {
     }
 }
 
-/// One member of a recursive group as the knot stores it. Both scopes are closed over the whole group, so any member may reference any other.
+/// One member of a recursive group as the knot stores it. Each scope is closed over the whole group, so any member may reference any other.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 #[curios_archive::archived]
 pub struct RecMemberScopes<T: Shaped = Term> {
     pub type_: Scope<Many, T, T::Place>,
     pub body: Scope<Many, T, T::Place>,
+    /// The member's **inhabitant**: a value at `type_`, written where the recursion is not shown to end, as a function literal over the carriers of effects the value rests on, often none. A claim as the rest of the member is, which the certifier types; no reduction takes it and nothing runs it.
+    pub inhabitant: Option<Scope<Many, T, T::Place>>,
+}
+
+impl<T: Shaped> RecMemberScopes<T> {
+    /// Every scope the member holds, its type first, then its body, then the inhabitant it states.
+    ///
+    /// **What every question of what a member holds is asked over**, so a part it comes to hold is answered for by each of them: a digest, a comparison or a walk that named the parts it reads would pass over a new one.
+    pub fn scopes(&self) -> impl Iterator<Item = &Scope<Many, T, T::Place>> {
+        [&self.type_, &self.body]
+            .into_iter()
+            .chain(&self.inhabitant)
+    }
 }
 
 /// One member of a recursive group as it is built: the label the group binds it by, its type and its body, each read in a scope that binds every member's label ([`RecGroup::closing`]).
@@ -689,7 +702,7 @@ pub struct RecMember<N, T = Term> {
 ///
 /// **A group binds no universe.** Its members' level and quality parameters are the enclosing declaration's, positionally, so an instance of that declaration substitutes them with every other level it binds and every reader of a member reads one thing. A group that bound its own would be a second reading of the same index — the one the certifier admitted Hurkens' paradox through, `xboard/archive/formation/2026_11_02_a_group_met_as_a_bare_projection_is_checked_under_the_enclosing_declarations_constraints_and_read_under_the_readers/` — since a scope walk shadows what a positional reader substitutes. `check_group` therefore checks a member's terms as written, under the constraints the declaration holding the group assumed.
 ///
-/// **A group states nothing of whether it ends.** That is each checker's answer, read off the calls its members make, and a member unfolds only where the checker found it to: one that does not is held under its name with nothing to unfold to.
+/// **A group states nothing of whether it ends.** That is each checker's answer, read off the calls its members make, and a member unfolds only where the checker found it to: one that does not is held under its name with nothing to unfold to. An inhabitant beside a member ([`RecMemberScopes::inhabitant`]) is no such statement: it is a value of the member's type, whichever the answer.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 #[curios_archive::archived]
 pub struct RecGroup<T: Shaped = Term> {
@@ -714,6 +727,7 @@ impl<T: Shaped> RecGroup<T> {
                     .map(|member| RecMemberScopes {
                         type_: Scope::close(arity, &labels, member.type_.clone()),
                         body: Scope::close(arity, &labels, member.body.clone()),
+                        inhabitant: None,
                     })
                     .collect(),
             ),
@@ -723,9 +737,10 @@ impl<T: Shaped> RecGroup<T> {
     /// A group of scopes already closed, each binding one binder per member: what the traversals that rebuild a group in place hand back, which preserve every arity because they reopen nothing.
     pub(crate) fn from_scopes(items: Vec<RecMemberScopes<T>>) -> Self {
         assert!(
-            items.iter().all(|member| {
-                member.type_.arity() == items.len() && member.body.arity() == items.len()
-            }),
+            items
+                .iter()
+                .flat_map(RecMemberScopes::scopes)
+                .all(|scope| scope.arity() == items.len()),
             "a group's member scopes bind one binder per member"
         );
         Self {
@@ -742,6 +757,11 @@ impl<T: Shaped> RecGroup<T> {
                         Ok(RecMemberScopes {
                             type_: member.type_.try_map_body(&mut map)?,
                             body: member.body.try_map_body(&mut map)?,
+                            inhabitant: member
+                                .inhabitant
+                                .as_ref()
+                                .map(|inhabitant| inhabitant.try_map_body(&mut map))
+                                .transpose()?,
                         })
                     })
                     .collect::<Result<_, E>>()?,
@@ -761,6 +781,36 @@ impl<T: Shaped> RecGroup<T> {
                 .map(|member| RecMemberScopes {
                     type_: member.type_.map_body(&mut map),
                     body: member.body.map_body(&mut map),
+                    inhabitant: member
+                        .inhabitant
+                        .as_ref()
+                        .map(|inhabitant| inhabitant.map_body(&mut map)),
+                })
+                .collect(),
+        )
+    }
+
+    /// This group with what each member states as its inhabitant, one entry a member, each closed over every member's label in `labels` as [`RecGroup::closing`] closes a body.
+    pub fn with_inhabitants<N: Labelled<T::Place>>(
+        &self,
+        labels: &[N],
+        inhabitants: Vec<Option<T>>,
+    ) -> Self {
+        assert_eq!(
+            inhabitants.len(),
+            self.length(),
+            "a group states an inhabitant or none for each member"
+        );
+        let labels = labels.iter().collect::<Vec<_>>();
+        let arity = Many(labels.len());
+
+        Self::from_scopes(
+            self.iter()
+                .zip(inhabitants)
+                .map(|(member, inhabitant)| RecMemberScopes {
+                    inhabitant: inhabitant
+                        .map(|inhabitant| Scope::close(arity, &labels, inhabitant)),
+                    ..member.clone()
                 })
                 .collect(),
         )
@@ -788,6 +838,10 @@ where
                 .map(|member| RecMemberScopes {
                     type_: visit.scope(&member.type_),
                     body: visit.scope(&member.body),
+                    inhabitant: member
+                        .inhabitant
+                        .as_ref()
+                        .map(|inhabitant| visit.scope(inhabitant)),
                 })
                 .collect(),
         )
@@ -798,12 +852,14 @@ where
 impl<T: Shaped> Bound<T> for RecGroup<T> {
     fn any_term(&self, pred: &mut dyn FnMut(&T) -> bool) -> bool {
         self.iter()
-            .any(|member| member.type_.any_term(pred) || member.body.any_term(pred))
+            .flat_map(RecMemberScopes::scopes)
+            .any(|scope| scope.any_term(pred))
     }
 
     fn reach(&self) -> usize {
         self.iter()
-            .map(|member| member.type_.reach().max(member.body.reach()))
+            .flat_map(RecMemberScopes::scopes)
+            .map(Bound::reach)
             .max()
             .unwrap_or(0)
     }
@@ -811,18 +867,21 @@ impl<T: Shaped> Bound<T> for RecGroup<T> {
     fn mentions(&self) -> Mentions {
         Mentions::union(
             self.iter()
-                .flat_map(|member| [member.type_.mentions(), member.body.mentions()]),
+                .flat_map(RecMemberScopes::scopes)
+                .map(Bound::mentions),
         )
     }
 
     fn has_metavar(&self) -> bool {
         self.iter()
-            .any(|member| member.type_.has_metavar() || member.body.has_metavar())
+            .flat_map(RecMemberScopes::scopes)
+            .any(Bound::has_metavar)
     }
 
     fn has_universe_meta(&self) -> bool {
         self.iter()
-            .any(|member| member.type_.has_universe_meta() || member.body.has_universe_meta())
+            .flat_map(RecMemberScopes::scopes)
+            .any(Bound::has_universe_meta)
     }
 }
 

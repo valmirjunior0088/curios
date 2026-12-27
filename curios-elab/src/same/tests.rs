@@ -137,6 +137,50 @@ fn paired(first: &str, second: &str) -> Item {
     Item::Rec(RecItem::new(vec![member(0, first), member(1, second)]))
 }
 
+/// `first : Nat = 0` and `second : Nat = 1` as [`paired`] writes them, `T` and `U`, the first stating `inhabitant` as its inhabitant.
+fn stating(inhabitant: Option<usize>) -> Item {
+    let Item::Rec(rec) = paired("T", "U") else {
+        unreachable!("a recursion");
+    };
+    let locals = [Free::local(0, Some("T")), Free::local(1, Some("U"))];
+    let inhabitant = inhabitant.map(|value| Term::intrinsic(Intrinsic::Nat(Nat::new(value))));
+
+    Item::Rec(rec.with_inhabitants(&locals, vec![inhabitant, None]))
+}
+
+/// What a member states as its inhabitant is a part of its recursion: two recursions apart in it alone, one stating another value or none, are two, whichever member is asked, so a verdict that stood on the one is not kept for the other.
+#[test]
+fn a_recursion_that_states_another_inhabitant_is_another_part() {
+    let total = total();
+    let compared = |item| Compared {
+        item,
+        classified: &total,
+        island: Qualifier::empty(),
+    };
+    let held = stating(Some(0));
+    let stated = [
+        (stating(Some(0)), true),
+        (stating(Some(1)), false),
+        (stating(None), false),
+    ];
+
+    for name in ["T", "U"].map(named) {
+        let digest = |item: &Item| {
+            let place = item.placed_alone(&name).expect("the group declares it");
+            let question = Question::Signature(name);
+
+            item_part_digest(item, place, &total, Qualifier::empty(), &question)
+                .expect("a part digests")
+        };
+        for (made, alike) in &stated {
+            let same = Same::of(compared(made), compared(&held), &name);
+
+            assert_eq!(same.answers(&Question::Signature(name)), *alike);
+            assert_eq!(digest(made) == digest(&held), *alike);
+        }
+    }
+}
+
 /// A member's name is its place in the group: two members that change names leave every term of the group as it was, and each name reads the other's member, so its signature and its body compare otherwise and digest otherwise.
 #[test]
 fn a_member_that_takes_anothers_place_is_another_part() {

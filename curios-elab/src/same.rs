@@ -389,13 +389,12 @@ pub fn item_part_digest(
                 .iter()
                 .zip(rec.group().iter())
                 .map(|(definition, member)| {
-                    (
-                        definition.name,
-                        member.type_.arity() as u64,
-                        sharing.share(member.type_.body()),
-                        member.body.arity() as u64,
-                        sharing.share(member.body.body()),
-                    )
+                    let scopes = member
+                        .scopes()
+                        .map(|scope| (scope.arity() as u64, sharing.share(scope.body())))
+                        .collect::<Vec<_>>();
+
+                    (definition.name, scopes)
                 })
                 .collect::<Vec<_>>();
 
@@ -465,7 +464,7 @@ fn spelled_alike(this: &Term, that: &Term) -> bool {
     this.equal_as_spelled(that)
 }
 
-/// Whether two groups are one as a unit stores them: one declared context, the same members' names in one order, and each member's type and body spelled alike.
+/// Whether two groups are one as a unit stores them: one declared context, the same members' names in one order, and every part a member holds spelled alike.
 fn groups_alike(this: &RecItem, that: &RecItem) -> bool {
     let names = |rec: &RecItem| {
         rec.exports()
@@ -481,10 +480,10 @@ fn groups_alike(this: &RecItem, that: &RecItem) -> bool {
             .iter()
             .zip(that.group().iter())
             .all(|(this, that)| {
-                this.type_.arity() == that.type_.arity()
-                    && this.body.arity() == that.body.arity()
-                    && spelled_alike(this.type_.body(), that.type_.body())
-                    && spelled_alike(this.body.body(), that.body.body())
+                this.scopes().count() == that.scopes().count()
+                    && this.scopes().zip(that.scopes()).all(|(this, that)| {
+                        this.arity() == that.arity() && spelled_alike(this.body(), that.body())
+                    })
             })
 }
 

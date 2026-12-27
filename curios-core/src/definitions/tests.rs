@@ -54,6 +54,35 @@ fn a_top_level_rec_item_binds_its_members_in_the_shared_group() {
     );
 }
 
+/// What a member states as its inhabitant is a term the item states: what it names is reached, and each question asked of an item's terms is asked of it, the levels it mentions by the scheme's and what it holds by every position's.
+#[test]
+fn an_inhabitant_is_asked_what_its_members_type_and_body_are() {
+    let loop_ = fresh(Some("loop"));
+    let base = Term::instance(
+        Global::Authored(Qualifier::from(["base"])),
+        Universes::default(),
+    );
+    let without = RecItem::new(vec![(
+        loop_,
+        member("loop", UniverseContext::empty(), &loop_),
+    )]);
+    let stating = without.with_inhabitants(&[loop_], vec![Some(base.clone())]);
+
+    for (rec, stated) in [(without, false), (stating, true)] {
+        let item = Item::Rec(rec);
+        let mut held = Vec::new();
+        item.each_term(|term| held.push(term.clone()));
+
+        assert_eq!(held.contains(&base), stated);
+        assert_eq!(item.schemes()[0].2.contains(&base), stated);
+        assert_eq!(
+            item.reaches()
+                .contains(&Global::Authored(Qualifier::from(["base"]))),
+            stated
+        );
+    }
+}
+
 #[test]
 fn recursive_members_cannot_silently_discard_different_universe_contexts() {
     let polymorphic = UniverseContext {

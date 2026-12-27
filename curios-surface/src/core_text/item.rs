@@ -56,7 +56,10 @@ pub fn to_core(
         }
         let alone = match item {
             CoreItem::Let(definition) => {
-                Item::Let(Box::new(definition_read(definition, &mut reader)?))
+                let mut fields = Fields::of(&definition.core.fields, definition.label.span())?;
+                let alone = definition_read(definition, &mut fields, &mut reader)?;
+                fields.finish()?;
+                Item::Let(Box::new(alone))
             }
             CoreItem::Induct(_) | CoreItem::Struct(_) | CoreItem::Concept(_) => {
                 Item::Nominal(nominals_read(&[item], &mut reader)?)
@@ -182,6 +185,9 @@ fn recursion_stated(item: &CoreItem) -> Result<Option<(Global, &CoreValue)>, Rea
 /// The field a declaration's decorator names its recursion under.
 const RECURSION: &str = "rec";
 
+/// The field a recursion's member states its inhabitant under, a value of its type ([`RecMemberScopes::inhabitant`](curios_core::RecMemberScopes::inhabitant)).
+const INHABITANT: &str = "inhabitant";
+
 /// The name `item` declares, where it is a member of a recursion.
 fn declared_by(item: &CoreItem) -> Option<Global> {
     match item {
@@ -230,11 +236,12 @@ fn definitions_read(members: &[&CoreItem], reader: &mut Reader<'_>) -> Result<It
         members
             .iter()
             .map(|member| match member {
-                CoreItem::Let(definition) => definition_read(definition, reader),
+                CoreItem::Let(definition) => member_read(definition, reader),
                 _ => unreachable!("a recursion of definitions holds no other kind"),
             })
             .collect::<Result<Vec<_>, _>>()
     })?;
+    let (read, inhabitants): (Vec<_>, Vec<_>) = read.into_iter().unzip();
     one_scheme(
         members,
         read.iter().map(|definition| &definition.universe_context),
@@ -260,23 +267,52 @@ fn definitions_read(members: &[&CoreItem], reader: &mut Reader<'_>) -> Result<It
             )
         })
         .collect::<Vec<_>>();
-    let grouped = read
+    // A term of the group's as the group holds it: a member it names by its path is the group's binder.
+    let grouped = |term: &Term| {
+        let bound = references
+            .iter()
+            .fold(term.clone(), |term, (reference, binder)| {
+                term.replace_term(reference, binder)
+            });
+
+        instances(&bound)
+    };
+    let inhabitants = inhabitants
+        .iter()
+        .map(|inhabitant| inhabitant.as_ref().map(grouped))
+        .collect();
+    let definitions = read
         .into_iter()
-        .zip(locals)
-        .map(|(mut definition, local)| {
-            for (reference, binder) in &references {
-                definition.type_ = definition.type_.replace_term(reference, binder);
-                definition.body = definition.body.replace_term(reference, binder);
-            }
-            definition.type_ = instances(&definition.type_);
-            definition.body = instances(&definition.body);
-            (local, definition)
+        .zip(&locals)
+        .map(|(definition, local)| {
+            let definition = Definition {
+                type_: grouped(&definition.type_),
+                body: grouped(&definition.body),
+                ..definition
+            };
+            (*local, definition)
         })
         .collect();
+    let rec = RecItem::try_new(definitions).expect("the members state one scheme");
 
-    Ok(Item::Rec(
-        RecItem::try_new(grouped).expect("the members state one scheme"),
-    ))
+    Ok(Item::Rec(rec.with_inhabitants(&locals, inhabitants)))
+}
+
+/// A recursion's member under its decorator, beside what it states as its inhabitant, a term over the whole group as its body is.
+fn member_read(
+    written: &TopLet<CoreText>,
+    reader: &mut Reader<'_>,
+) -> Result<(Definition, Option<Term>), ReadError> {
+    let mut fields = Fields::of(&written.core.fields, written.label.span())?;
+    fields.take(RECURSION);
+    let inhabitant = fields
+        .take(INHABITANT)
+        .map(|value| core_read(&value_term(value)?, reader))
+        .transpose()?;
+    let definition = definition_read(written, &mut fields, reader)?;
+    fields.finish()?;
+
+    Ok((definition, inhabitant))
 }
 
 /// Nominal declarations of one kind as the item holding their entries: one that no other needs, or a recursion's members.
@@ -347,14 +383,13 @@ fn sort_read(value: &CoreValue, reader: &mut Reader<'_>) -> Result<Sort, ReadErr
     }
 }
 
-/// One definition under its decorator, by its name, type and body.
+/// One definition by its name, type and body, with what `fields`, its decorator's, state of any definition taken from them.
 fn definition_read(
     written: &TopLet<CoreText>,
+    fields: &mut Fields<'_>,
     reader: &mut Reader<'_>,
 ) -> Result<Definition, ReadError> {
-    let mut fields = Fields::of(&written.core.fields, written.label.span())?;
-    fields.take(RECURSION);
-    let universe_context = scheme_read(&mut fields)?;
+    let universe_context = scheme_read(fields)?;
     let kind = fields.take("kind").map(kind_read).transpose()?;
     let proof = fields
         .take("proof")
@@ -378,7 +413,6 @@ fn definition_read(
         type_: core_read(type_, reader)?,
         body: core_read(body, reader)?,
     };
-    fields.finish()?;
 
     Ok(definition)
 }

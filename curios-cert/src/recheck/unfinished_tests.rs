@@ -37,6 +37,12 @@ let /f : ${residue} = 0;\n#{rec = /f}\nlet /g : #NatType = 0;\n0",
 let /f : #NatType = ${residue};\n#{rec = /f}\nlet /g : #NatType = 0;\n0",
     ),
     (
+        "a group member's inhabitant",
+        Some("f"),
+        "#{rec = /f, inhabitant = () => ${residue}}
+let /f : #NatType = /f;\n0",
+    ),
+    (
         "a family's parameter",
         Some("F"),
         "induct /F(n: ${residue}): pub Type\nend\n0",
