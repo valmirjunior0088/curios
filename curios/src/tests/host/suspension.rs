@@ -271,14 +271,17 @@ const WAITING: &str = r#"
         entry()
         "#;
 
-// A run asked to end from outside ends where it waits, as an exit made there would end it: the scope's release runs to its end, waits of its own included, nothing after the scope runs, and the run ends with the code it was asked to end with. The control, asked nothing, goes on past the scope.
+// A run asked to end from outside ends where it waits, as an exit made there would end it: the scope's release runs to its end, waits of its own included, nothing after the scope runs, and the run ends with the code it was asked to end with. Asked while the release waits, it lets it go on to its end all the same. The control, asked nothing, goes on past the scope.
 #[test]
 fn a_run_asked_to_end_from_outside_runs_its_releases_and_ends_with_that_code() {
     let (asked, asked_io) = MockHost::builder().asked_to_end(0, 143).build();
+    let (begun, begun_io) = MockHost::builder().asked_to_end(1, 143).build();
     let (left, left_io) = MockHost::builder().build();
 
     assert_eq!(status(WAITING, asked), 143);
     assert_eq!(asked_io.output(), b"releasing|released|");
+    assert_eq!(status(WAITING, begun), 143);
+    assert_eq!(begun_io.output(), b"releasing|released|");
     assert_eq!(status(WAITING, left), 0);
     assert_eq!(left_io.output(), b"releasing|released|after|");
 }
@@ -338,6 +341,36 @@ fn a_scope_tells_the_host_where_the_last_of_its_releases_ran_early() {
 
     assert_eq!(told(again), [true, false, true, false]);
     assert_eq!(told(asked), [true, false]);
+}
+
+// A release deferred to a scope that has ended runs at once, and is one the host is told of as any other is, so an ending asked while it waits lets it run to its end.
+#[test]
+fn a_release_deferred_to_a_scope_that_has_ended_is_told_to_the_host() {
+    let source = r#"
+        use /std/{Io}
+        use /std/time/{Duration}
+        let release() -> Io({}) => Io/bind(Io/sleep(Duration/of_millis(1)), (_) => /std/print("released|"));
+        let entry() -> Io({}) =>
+            let s = Io/scope((s) => Io/pure(s))!;
+            let _ = Io/defer(s, release())!;
+            /std/print("after|");
+        entry()
+        "#;
+
+    for (waits, code, output) in [
+        (0, 143, b"released|".as_slice()),
+        (1, 0, b"released|after|"),
+    ] {
+        let (system, io) = MockHost::builder().asked_to_end(waits, 143).build();
+
+        assert_eq!(status(source, system), code, "asked at wait {waits}");
+        assert_eq!(io.output(), output, "asked at wait {waits}");
+        assert_eq!(
+            io.releases_pending(),
+            [true, false],
+            "asked at wait {waits}"
+        );
+    }
 }
 
 // Asked to end while an exit's releases run, a run cuts none of them, and the code the program asked is the run's; whether the process then ends with it or by the signal is whoever ran it to say, and the native commands end by the signal.
@@ -410,6 +443,102 @@ fn a_release_that_exits_during_an_exit_lets_the_release_before_it_run() {
     assert_eq!((code, output.as_slice()), (7, b"second|first|".as_slice()));
 }
 
+// A release that waits for good within another, in one branch and in two that end side by side: each is dropped where it waits, once nothing is left to wake it, and what was deferred before it runs, in the scope within and in the one around.
+#[test]
+fn releases_that_wait_for_good_within_releases_are_dropped_at_the_end_of_a_program() {
+    let program = |ending: &str| {
+        fill!(
+            r#"
+            use /std/{Io, print}
+            use /std/Io/{Future}
+            let releasing(f: Future({}), last: Io({})) -> Io({}) =>
+                Io/scope((s) =>
+                    let _ = Io/defer(s, last)!;
+                    let _ =
+                        Io/defer(
+                            s,
+                            Io/scope((t) =>
+                                let _ = Io/defer(t, print("inner|"))!;
+                                let _ = Io/defer(t, Future/wait(f))!;
+                                Io/pure(())))!;
+                    Io/pure(()));
+            let program() -> Io({}) =>
+                let f = Future/new(@{})!;
+                let () = ${ending}!;
+                print("after|");
+            program()
+            "#,
+            ending
+        )
+    };
+    for (ending, printed) in [
+        (r#"releasing(f, print("outer|"))"#, "inner|outer|"),
+        (
+            r#"Io/bind(Io/both(releasing(f, print("outer|")), releasing(f, print("outer|"))), (_) => Io/pure(()))"#,
+            "inner|inner|outer|outer|",
+        ),
+        (
+            r#"Io/select([Io/select([releasing(f, print("outer|")), Io/yield()]), Io/yield()])"#,
+            "inner|outer|",
+        ),
+    ] {
+        let (code, output, _) = ended(&program(ending));
+
+        assert_eq!(code, 1, "{ending}");
+        assert_eq!(
+            String::from_utf8_lossy(&output),
+            format!("{printed}{}", curios_abi::DEADLOCK),
+            "{ending}"
+        );
+    }
+}
+
+// A scope that ends cancels its children side by side, and its body before its own releases: a release that waits for good holds up neither the release of the child beside it nor, once it is dropped, that of the scope around it.
+#[test]
+fn a_release_that_waits_for_good_keeps_no_other_from_running() {
+    let program = |ending: &str| {
+        fill!(
+            r#"
+            use /std/{Io, print}
+            use /std/Io/{Future}
+            let holding(begun: Future({}), release: Io({})) -> Io({}) =>
+                Io/scope((s) =>
+                    let _ = Io/defer(s, release)!;
+                    let () = Future/fill(begun, ())!;
+                    Io/never());
+            let program() -> Io({}) =>
+                let first = Future/new(@{})!;
+                let second = Future/new(@{})!;
+                let () = ${ending}!;
+                print("after|");
+            program()
+            "#,
+            ending
+        )
+    };
+    for ending in [
+        r#"Io/scope((s) =>
+                    let _ = Io/spawn(s, holding(first, Io/never()))!;
+                    let _ = Io/spawn(s, holding(second, print("released|")))!;
+                    let () = Future/wait(first)!;
+                    Future/wait(second))"#,
+        r#"Io/select([
+                    Io/scope((s) =>
+                        let _ = Io/defer(s, print("released|"))!;
+                        holding(first, Io/never())),
+                    Future/wait(first)])"#,
+    ] {
+        let (code, output, _) = ended(&program(ending));
+
+        assert_eq!(code, 1, "{ending}");
+        assert_eq!(
+            String::from_utf8_lossy(&output),
+            format!("released|{}", curios_abi::DEADLOCK),
+            "{ending}"
+        );
+    }
+}
+
 // In a deadlock's cancel too, a release that waits on nothing is dropped where it waits, and the release deferred before it runs before the deadlock is reported.
 #[test]
 fn a_release_that_waits_on_nothing_in_a_deadlock_lets_the_release_before_it_run() {
@@ -434,7 +563,7 @@ fn a_release_that_waits_on_nothing_in_a_deadlock_lets_the_release_before_it_run(
     );
 }
 
-// The real host sleeps in the certifier until the timer's instant; the program reads the clock on both sides of the wait and reports through a file, since the real host's standard output cannot be captured.
+// The real host sleeps in the kernel until the timer's instant; the program reads the clock on both sides of the wait and reports through a file, since the real host's standard output cannot be captured.
 #[test]
 fn the_real_host_sleeps_a_suspension_on_a_timer_until_its_instant() {
     let root = curios_common::test_support::Temporary::new("host", "suspension-timer");

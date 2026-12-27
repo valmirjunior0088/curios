@@ -3,9 +3,21 @@ use /std/{Bool, Box, Int, Io, List, Nat, Option, Test, Channel}
 use /std/Io/{Future, Latch}
 use /std/time/{Duration}
 
+-- `gate` filled once what runs beside this has come to wait for it, by a wait that no cut of theirs ends.
+let opened_later(gate: Future({})) -> Io({}) =>
+    let () = Io/sleep(Duration/of_millis(+1))!;
+    Future/fill(gate, ());
+
 -- One run more of a release, left where the test reads it.
 let counted(runs: Box(Nat)) -> Io({}) =>
     Box/update(runs, (n: Nat) => n + 1);
+
+-- `a` cut once `when` answers, and again while that cut waits, so that a release of `a` which waits is cut twice.
+let cut_twice(a: Io({}), when: Io({})) -> Io({}) =>
+    let cutting = Future/new(@{})!;
+    Io/select([
+        Io/select([a, Io/bind(when, (()) => Future/fill(cutting, ()))]),
+        Future/wait(cutting)]);
 
 test a_yield_at_the_top_of_a_program_goes_on =>
     let () = Io/yield()!;
@@ -162,16 +174,18 @@ test a_scope_ends_past_a_release_a_branch_beside_it_asked_for =>
     let ran = Box/get(order)!;
     Test/equal(ran, [1, 2, 3, 4]);
 
--- One dropped where it waits goes no further, and its scope does not begin it again.
+-- One cut where it waits goes on from there, and its scope does not begin it again.
 test a_release_cut_where_it_waits_is_not_run_again_by_its_scope =>
     let runs = Box/new(0)!;
+    let gate = Future/new(@{})!;
     let waiting() -> Io({}) =>
         let () = counted(runs)!;
-        Io/never(@{});
-    let () =
+        Future/wait(gate);
+    let during =
         Io/scope((s) =>
             let r = Io/defer(s, waiting())!;
-            Io/select([Io/release(r), Io/yield()]))!;
+            cut_twice(Io/release(r), Io/yield()));
+    let ((), ()) = Io/both(during, opened_later(gate))!;
     let after = Box/get(runs)!;
     Test/equal(after, 1);
 
@@ -186,31 +200,118 @@ test a_release_asked_for_once_its_scope_has_ended_is_done_at_once =>
     let after = Box/get(runs)!;
     Test/equal(after, 2);
 
--- A scope that answered runs its releases, the latest first, and the latest waits for good: dropped there, it is the end of that release alone, and the one deferred before it still runs.
-test a_scope_cut_while_a_release_waits_runs_the_releases_after_it =>
-    let runs = Box/new(0)!;
-    let never = Future/new(@{})!;
+-- A release that `select` cuts at its first wait: the rest of it ran, through a wait on the clock, and the one deferred before it after it, by the time `select` answered.
+test a_release_that_has_begun_runs_to_its_end_though_it_is_cut =>
+    let order = Box/new(@List(Nat), [])!;
+    let left(n: Nat) -> Io({}) => Box/update(order, (ns) => [..ns, n]);
+    let waiting() -> Io({}) =>
+        let () = left(1)!;
+        let () = Io/yield()!;
+        let () = left(2)!;
+        let () = Io/sleep(Duration/of_millis(+1))!;
+        left(3);
     let body =
-        Io/scope((scope) =>
-            let _ = Io/defer(scope, counted(runs))!;
-            let _ = Io/defer(scope, Future/wait(never))!;
+        Io/scope((s) =>
+            let _ = Io/defer(s, left(4))!;
+            let _ = Io/defer(s, waiting())!;
             Io/pure(()));
-    let () = Io/select([body, Io/pure(())])!;
+    let () = Io/select([Io/yield(), body])!;
+    let ran = Box/get(order)!;
+    Test/equal(ran, [1, 2, 3, 4]);
+
+-- A release that waits for a branch beside the cut, which lets it go on only once the cut has come.
+test a_release_that_waits_for_a_branch_beside_the_cut_runs_to_its_end =>
+    let runs = Box/new(0)!;
+    let gate = Future/new(@{})!;
+    let ending =
+        Io/scope((s) =>
+            let _ = Io/defer(s, Io/bind(Future/wait(gate), (()) => counted(runs)))!;
+            Io/pure(()));
+    let ((), ()) = Io/both(Io/select([ending, Io/yield()]), opened_later(gate))!;
     let after = Box/get(runs)!;
     Test/equal(after, 1);
 
--- Two branches of a body each wait for the scope's children: the child's end wakes both, where a wake one of them took would leave the other waiting for good.
--- A branch that says it has begun and then waits for good, in a scope whose one release is `release`.
-let holding(begun: Future({}), release: Io({})) -> Io({}) =>
-    Io/scope((s) =>
-        let _ = Io/defer(s, release)!;
-        let () = Future/fill(begun, ())!;
-        Io/never());
+-- The same, cut again while the first cut waits for it: how often a release is cut does not say whether it is done.
+test a_release_cut_twice_as_it_waits_for_another_branch_runs_to_its_end =>
+    let runs = Box/new(0)!;
+    let gate = Future/new(@{})!;
+    let ending =
+        Io/scope((s) =>
+            let _ = Io/defer(s, Io/bind(Future/wait(gate), (()) => counted(runs)))!;
+            Io/pure(()));
+    let ((), ()) = Io/both(cut_twice(ending, Io/yield()), opened_later(gate))!;
+    let after = Box/get(runs)!;
+    Test/equal(after, 1);
 
--- A release that says it has begun and then waits for good, so that what drops it drops it there.
-let stuck(begun: Future({})) -> Io({}) =>
-    let () = Future/fill(begun, ())!;
-    Io/never();
+-- And one within another, which no cut reaches, since the one around it goes on.
+test a_release_within_a_release_cut_twice_runs_to_its_end =>
+    let runs = Box/new(0)!;
+    let gate = Future/new(@{})!;
+    let ending(release: Io({})) -> Io({}) =>
+        Io/scope((s) =>
+            let _ = Io/defer(s, release)!;
+            Io/pure(()));
+    let inner = ending(Io/bind(Future/wait(gate), (()) => counted(runs)));
+    let nested = ending(Io/bind(inner, (()) => counted(runs)));
+    let ((), ()) = Io/both(cut_twice(nested, Io/yield()), opened_later(gate))!;
+    let after = Box/get(runs)!;
+    Test/equal(after, 2);
+
+-- A release that only lets others run, cut twice at one turn.
+test a_release_cut_twice_as_it_lets_others_run_runs_to_its_end =>
+    let runs = Box/new(0)!;
+    let yielding() -> Io({}) =>
+        let () = Io/yield()!;
+        let () = Io/yield()!;
+        let () = Io/yield()!;
+        counted(runs);
+    let ending =
+        Io/scope((s) =>
+            let _ = Io/defer(s, yielding())!;
+            Io/pure(()));
+    let () = cut_twice(ending, Io/yield())!;
+    let after = Box/get(runs)!;
+    Test/equal(after, 1);
+
+-- One deferred to a scope that has ended, which runs at once, and is cut there.
+test a_release_deferred_past_its_scope_runs_to_its_end_though_it_is_cut =>
+    let past = ended()!;
+    let runs = Box/new(0)!;
+    let waiting() -> Io({}) =>
+        let () = Io/sleep(Duration/of_millis(+1))!;
+        counted(runs);
+    let late = Io/bind(Io/defer(past.scope, waiting()), (_) => Io/pure(()));
+    let () = Io/select([late, Io/yield()])!;
+    let after = Box/get(runs)!;
+    Test/equal(after, 1);
+
+-- The same release, asked for ahead of its scope's end by a branch that is cut.
+test a_release_asked_for_by_a_branch_that_is_cut_runs_to_its_end =>
+    let runs = Box/new(0)!;
+    let waiting() -> Io({}) =>
+        let () = Io/yield()!;
+        let () = Io/sleep(Duration/of_millis(+1))!;
+        counted(runs);
+    let during =
+        Io/scope((s) =>
+            let r = Io/defer(s, waiting())!;
+            let () = Io/select([Io/yield(), Io/release(r)])!;
+            Box/get(runs))!;
+    Test/equal(during, 1);
+
+-- A scope that answered runs its releases, the latest first, and is cut twice while the latest waits: it goes on to its end, and the one deferred before it runs after it.
+test a_scope_cut_while_a_release_waits_runs_the_releases_after_it =>
+    let order = Box/new(@List(Nat), [])!;
+    let left(n: Nat) -> Io({}) => Box/update(order, (ns) => [..ns, n]);
+    let gate = Future/new(@{})!;
+    let body =
+        Io/scope((scope) =>
+            let _ = Io/defer(scope, left(2))!;
+            let _ = Io/defer(scope, Io/bind(Future/wait(gate), (()) => left(1)))!;
+            Io/pure(()));
+    let ((), ()) = Io/both(cut_twice(body, Io/yield()), opened_later(gate))!;
+    let ran = Box/get(order)!;
+    Test/equal(ran, [1, 2]);
 
 -- Two branches of one `both`, cut together: the first one's release waits for what the second one's does, so neither waits for the other to be cancelled first.
 test the_releases_of_branches_cut_together_run_side_by_side =>
@@ -226,39 +327,7 @@ test the_releases_of_branches_cut_together_run_side_by_side =>
     let done = Box/get(heard)!;
     Test/assert("the first branch's release heard the second's", done);
 
--- A scope that ends cancels its children side by side. The first one's release is dropped where it waits, and the second is cancelled all the same.
-test a_cancel_dropped_where_it_waits_is_followed_by_the_branches_after_it =>
-    let first = Future/new(@{})!;
-    let second = Future/new(@{})!;
-    let releasing = Future/new(@{})!;
-    let released = Box/new(false)!;
-    let () =
-        Io/select([
-            Io/scope((s) =>
-                let _ = Io/spawn(s, holding(first, stuck(releasing)))!;
-                let _ = Io/spawn(s, holding(second, Box/set(released, true)))!;
-                let () = Future/wait(first)!;
-                Future/wait(second)),
-            Future/wait(releasing)])!;
-    let done = Box/get(released)!;
-    Test/assert("the second branch's release ran", done);
-
--- A scope dropped where it waits cancels its body, and then runs its own releases. The body's cancel is itself dropped where it waits, and the scope's release runs all the same.
-test a_scopes_release_runs_where_its_bodys_cancel_is_dropped =>
-    let begun = Future/new(@{})!;
-    let releasing = Future/new(@{})!;
-    let released = Box/new(false)!;
-    let () =
-        Io/select([
-            Io/select([
-                Io/scope((s) =>
-                    let _ = Io/defer(s, Box/set(released, true))!;
-                    holding(begun, stuck(releasing))),
-                Future/wait(begun)]),
-            Future/wait(releasing)])!;
-    let done = Box/get(released)!;
-    Test/assert("the scope's release ran", done);
-
+-- Two branches of a body each wait for the scope's children: the child's end wakes both, where a wake one of them took would leave the other waiting for good.
 test every_join_of_a_scope_answers_once_its_children_have_ended =>
     let joined =
         Io/scope((scope) =>

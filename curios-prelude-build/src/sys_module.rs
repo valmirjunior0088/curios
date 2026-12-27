@@ -773,7 +773,7 @@ fn io_ops(syntax: &SyntaxRegistry) -> Vec<Decl> {
         ),
         documented(
             &[
-                "The description that suspends until a handle of `on` may be ready or a latch of `tripped` is tripped, then goes on as `rest`; whoever drops it instead performs `cancel`.",
+                "The description that suspends until a handle of `on` may be ready or a latch of `tripped` is tripped, then goes on as `rest`; whoever drops it instead performs `cancel`. A host that ends a program goes on as `rest` with nothing moved, where `on` is empty, to say that nothing ever will.",
                 "",
                 "It waits on nothing itself: whoever advances it decides what a suspension means. The host waits on `on` and advances `rest`; a combinator runs something else first, or drops it after performing `cancel`. A latch is tripped by the program alone, so the host, which waits while nothing of the program runs, never reads one: a suspension on no handle that reaches it is a deadlock.",
             ],

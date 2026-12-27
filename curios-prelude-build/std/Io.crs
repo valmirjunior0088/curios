@@ -133,7 +133,7 @@ let released(s: Scope) -> Io({}) =>
     let () = Box/update(s.releases, (rs: Releases) => Releases { ..rs, ended = true })!;
     each(s.releases);
 
--- The latest of `releases`, and then those before it, each taken out as it is run, so one that another asks for first is not run again, and each run however the one before it ended: a release dropped where it waits has its cancel performed, as `using` performs a body's, and those before it then run, so none is lost to a wait in another.
+-- The latest of `releases`, and then those before it, each taken out as it is run, so one that another asks for first is not run again, and each run however the one before it ended: one dropped at the end of a program, where nothing is left to wake it, has its cancel performed, as `using` performs a body's, and those before it then run, so none is lost to a wait in another.
 let each(releases: Box(Releases)) -> Io({}) =>
     let latest =
         Box/change(releases, (rs: Releases) =>
@@ -154,7 +154,29 @@ let finishing(releases: Box(Releases), run: Io({})) -> Io({}) =>
                 let done = rs.done + 1;
                 (Releases { ..rs, done = done }, done == rs.next))!;
         match last | true => releases_pending(false) | false => pure(()) end;
-    using(finished(), run);
+    using(finished(), to_its_end(run));
+
+-- `run`, which goes on where it is cut, however often: the cancel of a wait of its own is that wait again and the rest of it, so what cuts it waits for its end. A wait on no handle may be one that nothing is left to wake, which the host says at the end of a program by going on from it though nothing it waits on has moved, which a driver passes on (`woken`) and nothing else says (`left`).
+let to_its_end(run: Io({})) -> Io({}) =>
+    /sys/Io/advance(
+        run,
+        (()) => pure(()),
+        (on, tripped, cancel, rest) =>
+            let further =
+                match on
+                | [] => left(tripped, cancel, rest)
+                | _ => to_its_end(rest)
+                end;
+            /sys/Io/suspend(
+                on,
+                tripped,
+                to_its_end(/sys/Io/suspend(on, tripped, cancel, rest)),
+                further));
+
+-- What going on from a release's wait on no handle comes to: the rest of the release where a latch it waits on is tripped, and otherwise what drops it, since nothing will ever wake it.
+let left(tripped: List(Latch), cancel: Io({}), rest: Io({})) -> Io({}) =>
+    let ended = any_tripped(tripped)!;
+    match ended | true => to_its_end(rest) | false => cancel end;
 
 -- The release of `filed` numbered `number`, beside the others, where it is there. The latest stands first and no number is given twice, so one below the number asked for says that it is gone.
 let taken(filed: List(Filed), number: Nat) -> Option({Io({}), List(Filed)}) =>
@@ -258,30 +280,34 @@ pub struct Release: Type {
     number: Nat,
 }
 
---- `run` as the release of `s`: run when `s` ends, however it ends, after its children are cancelled and before every release deferred to it earlier that has not run; or run before that, where `release` is given what this answers. What a scope's resources are closed by, so nothing opened into a scope outlives it: deferred to a scope that has ended, or by one of its releases as the scope ends, `run` runs at once, and what is answered then finds nothing to run. It is told nothing of how the scope ended, since a body that dealt with a failure of its own ends as one that met none: what a peer is to hear is for whoever wrote the message to say, by `Io/finish`.
+--- `run` as the release of `s`: run when `s` ends, however it ends, after its children are cancelled and before every release deferred to it earlier that has not run; or run before that, where `release` is given what this answers. What a scope's resources are closed by, so nothing opened into a scope outlives it: deferred to a scope that has ended, or by one of its releases as the scope ends, `run` runs at once, and what is answered then finds nothing to run. It is told nothing of how the scope ended, since a body that dealt with a failure of its own ends as one that met none: what a peer is to hear is for whoever wrote the message to say, by `Io/finish`. A release that has begun runs to its end: a `select` or a `timeout` that settles meanwhile waits for it, and so does an ending asked from outside, so one that waits for a peer, or for another branch, is given a `timeout` of its own, around that wait: one around a scope the release runs waits for that scope's releases in turn.
 pub let defer(s: Scope, run: Io({})) -> Io(Release) =>
     let (number, first) =
         Box/change(s.releases, (rs: Releases) =>
+            let number = rs.next;
+            -- The host is told where no release was there to run.
+            let told =
+                match rs.done == number
+                | true => releases_pending(true)
+                | false => pure(())
+                end;
             match rs.ended
-            | true => (rs, (rs.next, run))
+            | true =>
+                (
+                    Releases { ..rs, next = number + 1 },
+                    (number, bind(told, (()) => finishing(s.releases, run))))
             | false =>
                 (
                     Releases {
                         ..rs,
-                        filed = [Filed { number = rs.next, run = run }, ..rs.filed],
-                        next = rs.next + 1 },
-                    (
-                        rs.next,
-                        match rs.done == rs.next
-                        | true => releases_pending(true)
-                        | false => pure(())
-                        end))
+                        filed = [Filed { number = number, run = run }, ..rs.filed],
+                        next = number + 1 },
+                    (number, told))
             end)!;
-    -- The host is told where no release was there to run.
     let () = first!;
     pure(Release { releases = s.releases, number = number });
 
---- `r` run now, where it has not run and is not running, and then not again when its scope ends: how a program lets go of something before the scope it is in ends, and the scope keeps nothing of it. One that has run, that runs at this moment or whose scope has ended is done at once: whoever asks second does not wait for the first. A release cut where it waits goes no further, as at its scope's end, and its scope does not run it again.
+--- `r` run now, where it has not run and is not running, and then not again when its scope ends: how a program lets go of something before the scope it is in ends, and the scope keeps nothing of it. One that has run, that runs at this moment or whose scope has ended is done at once: whoever asks second does not wait for the first. A release that has begun runs to its end though what asked for it is cut, as at its scope's end, and its scope does not run it again.
 pub let release(r: Release) -> Io({}) =>
     let found =
         Box/change(r.releases, (rs: Releases) =>
@@ -562,11 +588,31 @@ let drive(held: List(Branch), intake: Intake, settled: Io(Bool)) -> Io({}) =>
                         /sys/Io/suspend([], [latch], cancel, rest)
                     | false =>
                         let called = intake.called!;
-                        /sys/Io/suspend(handles(next), [..called, ..latches(next)], cancel, rest)
+                        let on = handles(next);
+                        let waited = [..called, ..latches(next)];
+                        let further =
+                            match on | [] => woken(next, waited, intake, settled) | _ => rest end;
+                        /sys/Io/suspend(on, waited, cancel, further)
                     end
                 end
             end
         end
+    end;
+
+-- `next`, which waits on no handle, gone on with: as ever where a latch of `waited` is tripped, and otherwise with each branch gone on from as well, since what goes on from this though nothing moved says that nothing will wake any of them.
+let woken(next: List(Branch), waited: List(Latch), intake: Intake, settled: Io(Bool)) -> Io({}) =>
+    let moved = any_tripped(waited)!;
+    match moved
+    | true => drive(next, intake, settled)
+    | false =>
+        let latch = ready()!;
+        let told =
+            List/map(next, (b: Branch) =>
+                match b
+                | waiting(on, _, cancel, rest) => Branch/waiting(on, [latch], cancel, rest)
+                | fresh(start) => Branch/fresh(start)
+                end);
+        drive(told, intake, settled)
     end;
 
 -- What a driver over a fixed set of branches takes on.

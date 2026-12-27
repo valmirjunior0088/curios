@@ -97,7 +97,7 @@ fn step(
     took(&mut scope, turn)
 }
 
-/// Run `cancel` to its end, waiting where it suspends. Where it suspends on no handle in turn — a release that exits, or waits on nothing — nothing could wake it, so it is dropped where it waits, as a driver drops a branch: its own cancel runs, and so do the releases deferred before it. An ending asked while it runs asks for what is under way, so the wait it ended is made again.
+/// Run `cancel` to its end, waiting where it suspends. Where it suspends on no handle in turn — a release that exits, or waits on nothing — nothing could wake it, and it is told so by its rest, which a driver goes on from while nothing has moved only to pass this on: what waits there is dropped, its own cancel run, and so are the releases deferred before it. Its cancel would not say it: a release makes its wait again wherever it is cancelled, since beside a branch that runs something may yet wake it. An ending asked while it runs asks for what is under way, so the wait it ended is made again.
 fn finish(
     store: &mut Store<Guest>,
     advance: &Advance,
@@ -114,7 +114,7 @@ fn finish(
                     Waited::Ending(_) => Turned::Suspended { on, cancel, rest },
                 }
             }
-            Turned::Suspended { cancel, .. } => step(store, advance, cancel)?,
+            Turned::Suspended { rest, .. } => step(store, advance, rest)?,
             Turned::Yielded(_) => return Ok(()),
         };
     }
