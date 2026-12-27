@@ -115,8 +115,8 @@ fn past_the_wire(clock: &str) -> Refusal {
     ))
 }
 
-/// The accept queue `socket_listen` asks for, which the kernel clamps to `somaxconn`: how many connections may wait for a `socket_accept` before the system turns the next away.
-const ACCEPT_QUEUE: i32 = 128;
+/// The accept queue `socket_listen` asks for: as many connections as the system lets wait for a `socket_accept`, its `somaxconn`, which it holds any larger number to. A peer past them is told nothing, and its system asks again a second later at the soonest. A waiting connection costs its memory as it comes, so the queue is its machine's to bound, 4,096 on Linux and 128 on macOS where nobody set another. No more than 16 bits hold with their sign, which is how macOS keeps the number: a `somaxconn` set past that would come out negative there, and the listener hear nobody.
+const ACCEPT_QUEUE: i32 = 32_767;
 
 /// A stream socket for `address`: non-blocking from birth, so a connect, an accept, a read and a write on it answer `WouldBlock` rather than wait, and sending each write as it is made. Left to itself the system holds a small write back until the peer has acknowledged the one before, which a peer waiting for the rest puts off by forty milliseconds. What a listener accepts has what the listener was given.
 fn stream_socket(address: std::net::SocketAddr) -> std::io::Result<Socket> {
