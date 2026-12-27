@@ -11,7 +11,8 @@ use {
         synth_neutral, zonk_solved_term_metas,
     },
     curios_core::{
-        Bound, Definitions, Extent, Free, Global, HeadKey, Proj, Subterm, Term, WrittenBinder,
+        Bound, Definitions, Extent, Free, Global, HeadKey, Proj, Subterm, Term, Unread,
+        WrittenBinder,
     },
     curios_surface::{FieldLabel, Lint, Lowered, SiteClass, WrittenAt},
     curios_tracing::sample,
@@ -100,17 +101,48 @@ pub struct Sites {
     opened: Vec<Opened>,
     /// The places of a match pattern's binders, which the matrix compiler binds by `let`s of its own, or as the payloads of a case: what [`Context::site_binding`] opens as slots, and what [`Context::bound_by_a_pattern`] tells from a binder a type may be written at. A place is a pattern's or a `let`'s, never both, so nothing here is rolled back.
     patterns: BTreeSet<(Option<Global>, u32)>,
+    /// The places, each in its declaration, where a `let`'s value or a match of one arm settled something of a type written outside it ([`Context::note_informing`]).
+    informing: Vec<(Option<Global>, Extent)>,
+}
+
+/// How much of what [`Sites`] lists stood: the watermark a rollback takes it back to.
+#[derive(Debug, Clone, Copy)]
+pub struct SitesMark {
+    opened: usize,
+    informing: usize,
+}
+
+/// Whether deleting `site` leaves every type written outside it settled: not where `informing` holds the place of a `let`'s value or one inside its pattern, whose names alone are then given up. A place further inside the value is another term's, which may settle a type of the value's own.
+fn deletable(site: &Unread, informing: &[Extent]) -> bool {
+    match site {
+        Unread::Let { pattern, value, .. } => !informing
+            .iter()
+            .any(|at| *value == Some(*at) || pattern.is_some_and(|pattern| pattern.holds(at))),
+        Unread::Binder { .. } | Unread::Wildcard { .. } => true,
+    }
 }
 
 impl Sites {
-    /// How many sites stand opened: the watermark a rollback takes them back to.
-    pub fn mark(&self) -> usize {
-        self.opened.len()
+    /// What stands listed: the watermark a rollback takes it back to.
+    pub fn mark(&self) -> SitesMark {
+        SitesMark {
+            opened: self.opened.len(),
+            informing: self.informing.len(),
+        }
     }
 
-    /// Take back every site opened since `mark`: one opened inside what is rolled back binds nothing that stands.
-    pub fn truncate(&mut self, mark: usize) {
-        self.opened.truncate(mark);
+    /// Take back every site opened, and every place noted, since `mark`: one inside what is rolled back binds nothing that stands, and settles nothing that does.
+    pub fn truncate(&mut self, mark: SitesMark) {
+        self.opened.truncate(mark.opened);
+        self.informing.truncate(mark.informing);
+    }
+
+    /// Take out every place noted whose declaration `of` holds of.
+    fn take_informing(&mut self, of: impl Fn(&Option<Global>) -> bool) -> Vec<Extent> {
+        self.informing
+            .extract_if(.., |(declaration, _)| of(declaration))
+            .map(|(_, at)| at)
+            .collect()
     }
 
     /// Take out every site whose declaration `of` holds of.
@@ -173,13 +205,19 @@ impl Context<'_> {
     }
 
     /// How many written sites stand opened: the watermark a refused or void attempt takes them back to, as a rollback inside an attempt does ([`Sites::mark`]).
-    pub(crate) fn sites_mark(&self) -> usize {
+    pub(crate) fn sites_mark(&self) -> SitesMark {
         self.underway.sites.mark()
     }
 
     /// Take back every site opened since `mark`: one an attempt that is undone opened was opened at a type of that attempt's state, which the next attempt counts its metavariables in again, so what a binder was opened at is read off the attempt that stands alone.
-    pub(crate) fn truncate_sites(&mut self, mark: usize) {
+    pub(crate) fn truncate_sites(&mut self, mark: SitesMark) {
         self.underway.sites.truncate(mark);
+    }
+
+    /// Note that what is elaborated at `at` settled something of a type written outside it, which a lint that would delete it reads: without it that type may be left open, and the program refused.
+    pub(crate) fn note_informing(&mut self, at: Extent) {
+        let declaration = self.declaration();
+        self.underway.sites.informing.push((declaration, at));
     }
 
     /// Take out every row watched whose declaration `of` holds of.
@@ -418,9 +456,14 @@ impl Context<'_> {
         let facts = self.facts_credited();
         // A declaration's names share what it minted, so the one it is written as holds the sites of every one.
         let minted = Rc::clone(&self.underway.minted);
+        let informing = self.underway.sites.take_informing(|declaration| {
+            declaration.is_some_and(|declaration| names.contains(&declaration))
+        });
         let sites = written
             .iter()
-            .flat_map(|name| minted.of(name).unread.iter().cloned())
+            .flat_map(|name| minted.of(name).unread.iter())
+            .filter(|site| deletable(site, &informing))
+            .cloned()
             .collect::<Vec<_>>();
         let lowered = written
             .iter()
@@ -435,6 +478,7 @@ impl Context<'_> {
             |arm| {
                 self.typing.frames.read_any(&arm.frames)
                     || names.iter().any(|name| arm.body.mentions_declaration(name))
+                    || informing.contains(&arm.at)
             },
             |binder| {
                 binder
@@ -478,11 +522,16 @@ impl Context<'_> {
         let facts = self.facts_credited();
         let minted = Rc::clone(&self.underway.minted);
         let lone = self.take_lone_arms(Option::is_none);
+        let informing = self.underway.sites.take_informing(Option::is_none);
 
         site_lints(
-            &minted.entry.unread,
+            minted
+                .entry
+                .unread
+                .iter()
+                .filter(|site| deletable(site, &informing)),
             &lone,
-            |arm| self.typing.frames.read_any(&arm.frames),
+            |arm| self.typing.frames.read_any(&arm.frames) || informing.contains(&arm.at),
             |binder| credited.contains(&(binder.declaration, binder.ordinal)),
             |binder| {
                 binder

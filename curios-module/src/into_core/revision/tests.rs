@@ -750,9 +750,20 @@ fn zeros_of(unit: &PreparedText) -> Vec<String> {
                     binder,
                     alternative,
                 } => (format!("wildcard {binder:?} {alternative}"), at),
-                curios_core::Unread::Let { name, at, binders } => {
-                    (format!("let {name:?} {binders:?}"), at)
-                }
+                curios_core::Unread::Let {
+                    name,
+                    at,
+                    pattern,
+                    value,
+                    binders,
+                } => (
+                    format!(
+                        "let {name:?} {binders:?} {:?} {:?}",
+                        placed(*pattern),
+                        placed(*value)
+                    ),
+                    at,
+                ),
             };
             format!("{what} at {:?}", placed(*at))
         });

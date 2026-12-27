@@ -112,7 +112,9 @@ fn worded(site: &Unread, class: impl Fn(&WrittenBinder) -> Option<SiteClass>) ->
             }
         }
         // A `let` that does nothing, underlined at its pattern: its value runs no action, so it is deleted with nothing lost — or, where it holds an action, run as was likely meant.
-        Unread::Let { name, at, binders } => {
+        Unread::Let {
+            name, at, binders, ..
+        } => {
             let class = match binders.as_slice() {
                 [binder] => class(binder),
                 _ => None,

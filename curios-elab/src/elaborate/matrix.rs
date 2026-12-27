@@ -25,9 +25,9 @@ use {
         refused_scrutinee,
     },
     crate::{
-        BoundAt, Context, Entailed, Error, HeldFrames, ParkedWork, Passed, PatternShape, Resolved,
-        TupleLiteral, TypedUse, Unreached, WrittenLiteral, check, entail, expect, expect_as,
-        literal_carriers, quality_of, reduce_with, stuck_on_metavar, tuple_literal,
+        BirthMark, BoundAt, Context, Entailed, Error, HeldFrames, ParkedWork, Passed, PatternShape,
+        Resolved, TupleLiteral, TypedUse, Unreached, WrittenLiteral, check, entail, expect,
+        expect_as, literal_carriers, quality_of, reduce_with, stuck_on_metavar, tuple_literal,
         undetermined_type, written_place, zonk_solved_term_metas,
     },
     curios_common::{Plicity, SyntaxRegistry, recurse},
@@ -84,8 +84,10 @@ pub fn elaborate_matrix(
         return elaborate(context, &bound, mode);
     }
 
-    let mut compiler = Compiler::over(context, matrix, term, mode.clone());
+    let births = context.mark_births();
+    let mut compiler = Compiler::over(context, matrix, term, mode.clone(), births);
     let compiled = compiler.whole(context, mode);
+    context.end_births(births);
 
     compiled.map_err(|error| match compiler.misshapen.get() {
         true => error.outside_ruled_out_arms(),
@@ -954,6 +956,8 @@ struct Compiler<'m> {
     waiting: usize,
     /// Whether what refused the match is the shape a pattern of it is written in ([`Compiler::misshapen`]).
     misshapen: cell::Cell<bool>,
+    /// Where the match began to be read, by what had been born: what its head and its pattern settled of a type written outside it is asked where its one row's body begins.
+    births: BirthMark,
 }
 
 /// How many cases of a dispatch are asked after beside the first that no arm matches, to be named with it where none matches them either: a family may declare any number, each is asked of the facts in scope, and a reader is served by a few and the count, three in all as a goal's report offers three fits.
@@ -973,7 +977,13 @@ struct Fallthrough<'m> {
 
 impl<'m> Compiler<'m> {
     /// The compiler of `matrix`, which `term` holds, standing where the match is entered, no row of it read.
-    fn over(context: &mut Context, matrix: &'m Matrix, term: &'m Lowered, mode: Mode) -> Self {
+    fn over(
+        context: &mut Context,
+        matrix: &'m Matrix,
+        term: &'m Lowered,
+        mode: Mode,
+        births: BirthMark,
+    ) -> Self {
         let written = matrix.rows().collect::<Vec<_>>();
         let rows = written.len();
         Self {
@@ -999,6 +1009,7 @@ impl<'m> Compiler<'m> {
             syntax: context.syntax(),
             waiting: 0,
             misshapen: cell::Cell::new(false),
+            births,
         }
     }
 
@@ -1633,6 +1644,11 @@ impl<'m> Compiler<'m> {
 
         match stray {
             None => {
+                // Asked ahead of the body, whose own solutions the match is no part of.
+                if self.rows.len() == 1 {
+                    let head = self.matrix.head.extent();
+                    context.note_informed(self.births, head.or_else(|| self.term.extent()));
+                }
                 self.watch_lone(context, row, &at);
                 let leaf = self.body_of(context, line);
 

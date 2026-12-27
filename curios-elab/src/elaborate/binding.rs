@@ -27,6 +27,28 @@ use {
     },
 };
 
+/// The type and the value of one binding of a block, whose annotation is `type_` and whose value is `body`.
+fn elaborate_bound(
+    context: &mut Context,
+    type_: &Lowered,
+    body: &Lowered,
+) -> Result<(Term, Term), Error> {
+    // A silent hole as the annotation is the lowering of a typeless local `let x = e`: infer the body's type instead of checking the body against the hole. This is what lets a lambda/tuple/atom body — which `check` against an unsolved hole would reject — be bound without an annotation. A written goal `let x : ? = e` is a bare metavariable too but not a hole (`MetavarOrigin` states the rule): it takes the annotation path below, as every other annotation site does, so the goal term is elaborated, solved by the check and reported by zonk. Otherwise check the body against the (possibly partial) annotation.
+    match &**type_ {
+        Node::Core(Subterm::Metavar(metavar)) if metavar.is_hole() => {
+            let (body_elaborated, inferred) = elaborate(context, body, Mode::Infer)?;
+            Ok((inferred, body_elaborated))
+        }
+        // The body is checked against — and the binder assumed at — the *rebuilt* annotation: insertion saturates applications during elaboration, and a lowered (under-applied) type reaching the reducer would open a telescope at the wrong arity.
+        _ => {
+            let type_elaborated = check_is_sort(context, type_)?.0;
+            let stated = Expectation::stated(type_elaborated.clone());
+            let body_elaborated = check_as(context, body, stated)?;
+            Ok((type_elaborated, body_elaborated))
+        }
+    }
+}
+
 /// Elaborate a local `let` block. The bindings are a flat `Vec` in one node, so this loops over them — elaborating each binding's type/body, minting its binder, and defining it in a single frame — rather than recursing once per binding, which a long straight-line sequence of `let`s would overflow the stack with. The tail continues with one ordinary (recursive) `elaborate`, its depth bounded by how the tail nests, not by chain length. Rebuilding is one `Term::let_block`, which closes the bindings back into a single flat `Let` in one pass. The whole block is one source term with one extent, stamped by `elaborate`'s wrapper — no per-binding extent bookkeeping.
 pub fn elaborate_let(
     context: &mut Context,
@@ -52,20 +74,11 @@ pub fn elaborate_let(
                 )
             };
 
-            // A silent hole as the annotation is the lowering of a typeless local `let x = e`: infer the body's type instead of checking the body against the hole. This is what lets a lambda/tuple/atom body — which `check` against an unsolved hole would reject — be bound without an annotation. A written goal `let x : ? = e` is a bare metavariable too but not a hole (`MetavarOrigin` states the rule): it takes the annotation path below, as every other annotation site does, so the goal term is elaborated, solved by the check and reported by zonk. Otherwise check the body against the (possibly partial) annotation.
-            let (type_elaborated, body_elaborated) = match &*type_ {
-                Node::Core(Subterm::Metavar(metavar)) if metavar.is_hole() => {
-                    let (body_elaborated, inferred) = elaborate(context, &body, Mode::Infer)?;
-                    (inferred, body_elaborated)
-                }
-                // The body is checked against — and the binder assumed at — the *rebuilt* annotation: insertion saturates applications during elaboration, and a lowered (under-applied) type reaching the reducer would open a telescope at the wrong arity.
-                _ => {
-                    let type_elaborated = check_is_sort(context, &type_)?.0;
-                    let stated = Expectation::stated(type_elaborated.clone());
-                    let body_elaborated = check_as(context, &body, stated)?;
-                    (type_elaborated, body_elaborated)
-                }
-            };
+            let births = context.mark_births();
+            let bound = elaborate_bound(context, &type_, &body);
+            context.note_informed(births, body.place());
+            context.end_births(births);
+            let (type_elaborated, body_elaborated) = bound?;
             let written = let_.tail().label(index);
             let label = context.fresh_from(written);
             let place = written_place(written);

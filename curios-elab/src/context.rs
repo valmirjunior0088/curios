@@ -20,7 +20,7 @@ use credits::*;
 
 mod sites;
 use sites::*;
-pub use sites::{Binding, LoneArm, Observed, SITES_CLASSIFY, SITES_COLUMN};
+pub use sites::{Binding, LoneArm, Observed, SITES_CLASSIFY, SITES_COLUMN, SitesMark};
 
 mod declared;
 pub use declared::Declared;
@@ -55,8 +55,8 @@ pub use traced::{Answered, ArchivedAnswered, ArchivedQuestion, Question};
 mod solutions;
 use solutions::*;
 pub use solutions::{
-    AwaitId, BoundAt, MetaEntry, ParkedChoice, ParkedConversion, ParkedMark, ParkedProblem,
-    ParkedWork, Scoped, ShapedLiteral, Sides, Waiting,
+    AwaitId, BirthMark, BoundAt, MetaEntry, ParkedChoice, ParkedConversion, ParkedMark,
+    ParkedProblem, ParkedWork, Scoped, ShapedLiteral, Sides, Waiting,
 };
 
 mod spend;
@@ -160,8 +160,10 @@ pub struct SolutionMark {
     parked: ParkedMark,
     universe: UniverseMark,
     credited_len: usize,
-    /// How many written sites had been opened ([`Sites::mark`]).
-    sites_len: usize,
+    /// What had been informed since the innermost mark of births ([`Solutions::informed`]).
+    informed: Option<u64>,
+    /// How many written sites had been opened, and places noted beside them ([`Sites::mark`]).
+    sites: SitesMark,
     /// How many rows of matches of one arm stood watched ([`Context::lone_arms_mark`]).
     lone_arms_len: usize,
     /// How many settled terms had been recorded with their types ([`Context::record_checked`]).

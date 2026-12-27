@@ -7,7 +7,7 @@
 //! **A void attempt is undone as a refused item is, and poisons nothing.** An attempt that read a declaration not yet elaborated concluded nothing ([`Context::need`]), so it leaves no refusal, no poisoned key and no dependent to withhold: its declaration goes back to what the unit seeded — a concept's edges as lowered, no registry entry of a family or a record, no binding, no table entry, a witness still declared under the key it is spelled at — and is attempted again once what it needed has elaborated.
 
 use {
-    crate::{Attempted, Context, Error, GoalSite},
+    crate::{Attempted, Context, Error, GoalSite, SitesMark},
     curios_core::{Definitions, Entrypoint, Global, Item},
     curios_surface::Lowered,
     std::collections::{BTreeSet, HashMap},
@@ -91,7 +91,7 @@ pub struct ItemMark {
     settled: usize,
     credited: usize,
     lone_arms: usize,
-    sites: usize,
+    sites: SitesMark,
 }
 
 impl ItemMark {

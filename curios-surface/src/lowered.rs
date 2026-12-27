@@ -97,6 +97,14 @@ impl Lowered {
         self.extent
     }
 
+    /// Where a `let`'s value is placed: at its own extent, or at its body's where it is a function written by its head, which has none. The lowering and elaboration both ask, so one place names the `let` to each.
+    pub fn place(&self) -> Option<Extent> {
+        self.extent.or_else(|| match &**self {
+            Node::Core(Subterm::Func(func)) => func.telescope.terminal().extent(),
+            _ => None,
+        })
+    }
+
     /// This term written at `extent`, where it holds no extent of its own.
     pub fn with_extent(mut self, extent: Extent) -> Self {
         if self.extent.is_none() {

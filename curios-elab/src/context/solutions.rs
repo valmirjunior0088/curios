@@ -6,7 +6,9 @@
 
 use {
     super::{BirthTelescope, Conversion, Converted, HeldFrames, HeldSpines, Sought},
-    crate::{DeadArm, Expectation, Problem, Refusal, TupleLiteral, Unreached, tuple_literal},
+    crate::{
+        DeadArm, Expectation, Problem, QualityMark, Refusal, TupleLiteral, Unreached, tuple_literal,
+    },
     curios_common::{Entropy, Keyed},
     curios_core::{
         ArgumentSite, Bound, Extent, Free, Func, Metavar, MetavarId, MetavarOrigin, Subterm, Term,
@@ -55,6 +57,8 @@ pub struct MetaEntry {
     left_to_arms: bool,
     /// Its place among the metavariables links hold together.
     held: Held,
+    /// How many metavariables were born before it: what tells one a term minted from one that stood before the term ([`Solutions::mark_births`]).
+    born: u64,
 }
 
 impl MetaEntry {
@@ -144,6 +148,25 @@ struct Awaiting {
     depth: usize,
     /// Whether it is still reading its parts or completing. A term that has completed awaits nothing.
     standing: bool,
+}
+
+/// Where a term began to be read, by how many metavariables had been born ([`Solutions::mark_births`]).
+#[derive(Debug, Clone, Copy)]
+pub struct BirthMark {
+    births: u64,
+    /// The serial the next problem to wait would stand at: one at it or past it began to wait inside the term.
+    waits: u64,
+    /// Which sorts had been decided ([`UniverseSolver::quality_mark`](crate::UniverseSolver::quality_mark)).
+    sorts: QualityMark,
+    /// What the mark around this one had seen informed ([`Solutions::informed`]).
+    outer: Option<u64>,
+}
+
+impl BirthMark {
+    /// Which sorts had been decided where the term began to be read.
+    pub fn sorts(&self) -> QualityMark {
+        self.sorts
+    }
 }
 
 /// How a metavariable's telescope stands to the frames it holds.
@@ -488,6 +511,10 @@ pub struct Solutions {
     held_log: Vec<(MetavarId, Held)>,
     /// The literals that gave a metavariable its shape since the last drain. A product is sized where it is held to its metavariable, and the drain reads it again once every field is settled.
     shaped: Vec<ShapedLiteral>,
+    /// How many metavariables have been born.
+    births: u64,
+    /// The first born of those solved since the innermost [`BirthMark`] in force was taken: one figure, so a term asks what it settled of what stood before it without reading what it solved.
+    informed: Option<u64>,
     /// The member local each recursive slot stands for.
     ///
     /// A slot is the placeholder a recursion's member is known by while its body is being checked, and `elaborate_module_rec` defines the member's *local* to it — so reduction turns a recursive reference into the slot, and a committed solution can carry one. A group closes over its members' **locals** (`RecItem::try_new`), so a slot reaching that point is not something the closing can bind: zonk expands it to the member's body instead, the body mentions that solution again, and the walk never ends. Knowing the local lets both substitution walks spell the member as the bindable thing it is.
@@ -551,6 +578,8 @@ impl Solutions {
             reading: None,
             held_log: Vec::new(),
             shaped: Vec::new(),
+            births: 0,
+            informed: None,
             rec_slot_names: BTreeMap::new(),
             unfolded: BTreeSet::new(),
             solve_blockers: BTreeMap::new(),
@@ -983,7 +1012,51 @@ impl Solutions {
                 awaited: self.reading,
                 members: 1,
             },
+            born: self.births,
         });
+        self.births += 1;
+    }
+
+    /// Begin a term: what [`Solutions::informs_outside`] is asked of until [`Solutions::end_births`] ends it. The marks nest as the terms do.
+    pub fn mark_births(&mut self, sorts: QualityMark) -> BirthMark {
+        BirthMark {
+            births: self.births,
+            waits: self.parked.serials,
+            sorts,
+            outer: self.informed.take(),
+        }
+    }
+
+    /// Whether anything since `mark`, the innermost in force, solved a metavariable born before it, or leaves a problem that waits on one now, a problem answered since having said only what it solved, and a discharge filling its own hole alone: the term it began says something of what stands outside it.
+    pub fn informs_outside(&self, mark: BirthMark) -> bool {
+        self.informed.is_some_and(|born| born < mark.births)
+            || self
+                .parked
+                .since(mark.waits)
+                .filter(|(_, parked)| !matches!(parked.work, ParkedWork::Discharge { .. }))
+                .flat_map(|(_, parked)| &parked.watching)
+                .filter_map(|id| self.entry(*id))
+                .any(|entry| entry.born < mark.births)
+    }
+
+    /// End the term `mark` began, what it informed being informed inside the term around it too.
+    pub fn end_births(&mut self, mark: BirthMark) {
+        self.informed = self.informed.into_iter().chain(mark.outer).min();
+    }
+
+    /// What has been informed since the innermost mark, for a rollback to put back ([`Solutions::restore_informed`]).
+    pub fn informed(&self) -> Option<u64> {
+        self.informed
+    }
+
+    /// Put back what stood informed where a rollback returns to.
+    pub fn restore_informed(&mut self, informed: Option<u64>) {
+        self.informed = informed;
+    }
+
+    /// Note that a metavariable born after `born` others was solved.
+    fn inform(&mut self, born: u64) {
+        self.informed = Some(self.informed.map_or(born, |first| first.min(born)));
     }
 
     /// Record where the term `id` was minted for is written, at its birth.
@@ -1069,6 +1142,8 @@ impl Solutions {
             false => Vec::new(),
         };
         entry.solution = Some(term);
+        let born = entry.born;
+        self.inform(born);
         self.link(mentioned.into_iter().chain([id]));
         self.newly_solved.push(id);
         self.serials += 1;

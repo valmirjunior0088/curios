@@ -31,6 +31,9 @@ pub enum Unread {
     Let {
         name: Option<String>,
         at: Option<Extent>,
+        /// The whole of its pattern, from its head where it is a structure's, and where its value is placed (`Lowered::place` of `curios-surface`): where elaboration notes that the `let` settled a type written outside it. `None` for one written nowhere.
+        pattern: Option<Extent>,
+        value: Option<Extent>,
         binders: Vec<WrittenBinder>,
     },
 }

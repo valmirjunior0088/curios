@@ -34,7 +34,8 @@ fn a_pattern_nested_twenty_thousand_deep_is_weighed_and_read() {
         }],
     };
     let term = Lowered::matrix(matrix.clone());
-    let compiler = Compiler::over(&mut context, &matrix, &term, Mode::Infer);
+    let births = context.mark_births();
+    let compiler = Compiler::over(&mut context, &matrix, &term, Mode::Infer, births);
     let pattern =
         Unfailing::of(compiler.row(0).pattern()).expect("a `_` in tuples takes nothing apart");
     compiler.unfailing(&mut context, 0, &pattern).unwrap();

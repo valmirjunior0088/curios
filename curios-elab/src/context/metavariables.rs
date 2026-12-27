@@ -6,8 +6,8 @@ mod test_support;
 use {
     super::{MetaKind, SharedSpine},
     crate::{
-        BirthTelescope, Context, DeadArm, DomainScope, GoalObligation, HeldFrames, MetaEntry,
-        Provenance, Question, Refusal, Restriction, Scoped, SolutionMark, Unreached,
+        BirthMark, BirthTelescope, Context, DeadArm, DomainScope, GoalObligation, HeldFrames,
+        MetaEntry, Provenance, Question, Refusal, Restriction, Scoped, SolutionMark, Unreached,
         metavar_spines, read_by_value, zonk_solved_term_metas,
     },
     curios_core::{
@@ -730,6 +730,28 @@ impl<'s> Context<'s> {
         self.underway.attempt.solutions.solve(id, term);
     }
 
+    /// Begin a term a lint may say to take out ([`Solutions::mark_births`](super::Solutions::mark_births)).
+    pub(crate) fn mark_births(&mut self) -> BirthMark {
+        let sorts = self.underway.attempt.universe_solver.quality_mark();
+        self.underway.attempt.solutions.mark_births(sorts)
+    }
+
+    /// Note `at`, a place inside the term `mark` began, where the term has settled something of what stood before it: what a lint that would take the term out reads ([`Context::note_informing`]).
+    pub(crate) fn note_informed(&mut self, mark: BirthMark, at: Option<Extent>) {
+        let attempt = &self.underway.attempt;
+        if (attempt.solutions.informs_outside(mark)
+            || attempt.universe_solver.decides_outside(mark.sorts()))
+            && let Some(at) = at
+        {
+            self.note_informing(at);
+        }
+    }
+
+    /// End the term `mark` began.
+    pub(crate) fn end_births(&mut self, mark: BirthMark) {
+        self.underway.attempt.solutions.end_births(mark);
+    }
+
     /// Run `check`, which judges a solution a comparison offered for a metavariable: the comparison `extent`'s term was asked at, for the slot `site` of a callee where it fills one. A level bound raised in the check is told there ([`Context::solved_for`]), since the solution is a type its reader handed to nothing and holds the places it was written at for something else. The check of a solution inside another's is told where the other is.
     pub(crate) fn solving_for<R>(
         &mut self,
@@ -768,7 +790,8 @@ impl<'s> Context<'s> {
             parked: self.underway.attempt.solutions.mark_parked(),
             universe: self.underway.attempt.universe_solver.mark(),
             credited_len: self.underway.credits.mark(),
-            sites_len: self.underway.sites.mark(),
+            informed: self.underway.attempt.solutions.informed(),
+            sites: self.underway.sites.mark(),
             lone_arms_len: self.lone_arms_mark(),
             checked_len: self.underway.checked.mark(),
             questions: self.typing.asking.questions(),
@@ -818,7 +841,12 @@ impl<'s> Context<'s> {
         // A proof written inside what is rolled back reads nothing that stands.
         self.underway.credits.truncate(mark.credited_len);
         // Nor does a site opened inside it bind anything that stands.
-        self.underway.sites.truncate(mark.sites_len);
+        self.underway.sites.truncate(mark.sites);
+        // Nor does what was solved inside it settle anything outside a term.
+        self.underway
+            .attempt
+            .solutions
+            .restore_informed(mark.informed);
         // Nor is a row watched inside it a body that stands.
         self.truncate_lone_arms(mark.lone_arms_len);
         // Nor does a term settled inside it settle anything. It belonged to a candidate that is discarded, and the type it settled at may be a metavariable whose solution has just been unwound: left recorded, what settles the item's places would zonk it at the item's end and report an implicit argument of a call the program never kept.

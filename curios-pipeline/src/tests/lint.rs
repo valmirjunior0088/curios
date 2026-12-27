@@ -809,6 +809,144 @@ let _lone(n: Nat) -> Nat =>
     }
 }
 
+/// A `let` nothing reads that settles the type of what stands before it gives up its name and stays: deleted, it leaves that type open. Where the type is written, the same `let` settles nothing.
+#[test]
+fn a_let_that_settles_a_type_outside_it_gives_up_its_name_alone() {
+    let told = |empty: &str, bound: &str| {
+        lints_of(&unit_of(&fill!(
+            "use /std/{Nat, List}
+
+pub let f(n: Nat) -> Nat =>
+    let ${empty} = [];
+    let ${bound} = xs;
+    n + List/length(xs);
+",
+            empty,
+            bound
+        )))
+    };
+
+    assert_eq!(
+        told("xs", "ys: List(Nat)"),
+        ["unused-binder: unused binder\n  `ys` is never used\n  write `_` in its name's place"]
+    );
+    assert_eq!(told("xs", "_: List(Nat)"), Vec::<String>::new());
+    assert_eq!(
+        told("xs: List(Nat)", "ys: List(Nat)"),
+        ["unused-let: unused let\n  `ys` is never used, and its value runs no action\n  delete it"]
+    );
+}
+
+/// A `let` that makes two `Sort`s of its declaration's signature one is kept: without it they are two, and a record over both has no sort. One that names a single `Sort` twice settles nothing.
+#[test]
+fn a_let_that_makes_two_written_sorts_one_is_kept() {
+    let unit = unit_of(
+        "use /std/{Nat}
+
+let joined(@T: Type, _: T, _: T) -> Nat => 0;
+
+pub let pair(A: Sort, B: Sort, x: A, y: B) -> {left: A, right: B} =>
+    let _ = joined(A, B);
+    (left = x, right = y);
+
+pub let alone(A: Sort, x: A) -> A =>
+    let _ = joined(A, A);
+    x;
+",
+    );
+
+    assert_eq!(placed_lints(&unit, LintKind::UnusedLet), [(10, 9)]);
+}
+
+/// A `let` that hands a value of an open type to a function of any type says nothing of that type, though the two wait on each other while the call is read. One that holds two open types alike does, where the second is what says the first.
+#[test]
+fn a_let_that_only_reads_an_open_type_is_deleted() {
+    let unit = unit_of(
+        "use /std/{Nat, List}
+
+let alike(@T: Type, _: T, _: T) -> Nat => 0;
+
+pub induct Slot(A: Type): pub Type
+| empty()
+end
+
+let seen(@T: Type, _: Slot(T)) -> Nat => 0;
+
+pub let f(n: Nat) -> Slot(Nat) =>
+    let held = Slot/empty();
+    let count = seen(held);
+    let kept: Slot(Nat) = held;
+    kept;
+
+pub let g(n: Nat) -> Nat =>
+    let xs = [];
+    let ws = [];
+    let _ = alike(xs, ws);
+    let ys: List(Nat) = ws;
+    n + List/length(xs) + List/length(ys);
+",
+    );
+
+    assert_eq!(placed_lints(&unit, LintKind::UnusedLet), [(13, 9)]);
+}
+
+/// What a `let` inside a value settles of that value's own keeps the inner `let`, and says nothing of the one around it.
+#[test]
+fn a_let_around_one_that_settles_a_type_of_its_own_is_deleted() {
+    let unit = unit_of(
+        "use /std/{Nat, List}
+
+pub let f(n: Nat) -> Nat =>
+    let count =
+        match n
+        | 0 => 0
+        | _ + 1 =>
+            let xs = [];
+            let _: List(Nat) = xs;
+            List/length(xs)
+        end;
+    n;
+",
+    );
+
+    assert_eq!(
+        lints_of(&unit),
+        [
+            "unused-let: unused let\n  `count` is never used, and its value runs no action\n  delete it"
+        ]
+    );
+}
+
+/// A match of one arm whose head settles the type of what stands before it is kept, whatever its body reads.
+#[test]
+fn a_lone_arm_whose_head_settles_a_type_outside_it_is_kept() {
+    let told = |empty: &str| {
+        lints_of(&unit_of(&fill!(
+            "use /std/{Nat, List}
+
+pub induct Done: pub Type | done() end
+
+pub let seen(_: List(Nat)) -> Done => Done/done();
+
+pub let f(n: Nat) -> Nat =>
+    let ${empty} = [];
+    match seen(xs)
+    | done() => n + List/length(xs)
+    end;
+",
+            empty
+        )))
+    };
+
+    assert_eq!(told("xs"), Vec::<String>::new());
+    assert_eq!(
+        told("xs: List(Nat)"),
+        [
+            "unused-case: unused case\n  this match decides nothing its body reads\n  write the body without the match"
+        ]
+    );
+}
+
 /// A default named as a constructor is refused at the binder it is about.
 #[test]
 fn a_default_named_as_a_constructor_is_refused_at_its_binder() {

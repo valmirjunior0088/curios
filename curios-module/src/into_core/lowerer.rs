@@ -266,6 +266,10 @@ fn ordinal(place: usize) -> u32 {
 struct LetCandidate {
     name: Option<String>,
     span: Option<Span>,
+    /// The whole pattern, from its head where it is a structure's.
+    pattern: Option<Span>,
+    /// Where the value is placed ([`Lowered::place`]).
+    value: Option<curios_core::Extent>,
     places: Vec<usize>,
 }
 
@@ -417,6 +421,11 @@ impl<'a, 'b> Lowerer<'a, 'b> {
                     .span
                     .as_ref()
                     .and_then(|span| self.context.extent(span)),
+                pattern: let_
+                    .pattern
+                    .as_ref()
+                    .and_then(|span| self.context.extent(span)),
+                value: let_.value,
                 binders: let_.places.iter().map(binder).collect(),
             })
             .collect::<Vec<_>>();
@@ -424,7 +433,7 @@ impl<'a, 'b> Lowerer<'a, 'b> {
     }
 
     /// Note `binding`, whose pattern wrote `binders`, as a `let` that runs no action, once however often its text is lowered: one none of whose binders anything reads is an unread site. Where a binder it writes is no candidate, a leaf placed nowhere, nothing is noted.
-    fn note_let(&self, binding: &LetBinding, binders: &[Binder]) {
+    fn note_let(&self, binding: &LetBinding, binders: &[Binder], value: &Lowered) {
         // A constructor in the pattern holds the value to its case, which what follows may rest on, as a match's lone arm does: such a `let` reads its value whatever its binders are.
         if holds_constructor(&binding.binder) {
             return;
@@ -450,9 +459,13 @@ impl<'a, 'b> Lowerer<'a, 'b> {
             | Pattern::Variant { .. } => None,
         };
         noted.extend(span.clone());
-        self.lets
-            .borrow_mut()
-            .push(LetCandidate { name, span, places });
+        self.lets.borrow_mut().push(LetCandidate {
+            name,
+            span,
+            pattern: whole_pattern(&binding.binder),
+            value: value.place(),
+            places,
+        });
     }
 
     /// Mint one binder identity per name no source writes, in order — a `foreign`'s operands and what a call that does not return is wanted at. Nothing is brought into scope: the caller decides where each binder is visible, and the identity it holds is the one every such region re-enters.
@@ -1087,7 +1100,7 @@ impl<'a, 'b> Lowerer<'a, 'b> {
             .iter()
             .any(|frame| matches!(frame, RegionFrame::Bang { .. }))
         {
-            self.note_let(binding, &binders);
+            self.note_let(binding, &binders, &value);
         }
         self.pattern_frames(
             &binding.binder,
@@ -2057,6 +2070,18 @@ fn pattern_span(pattern: &Pattern) -> Option<Span> {
         .collect::<Vec<_>>();
     let (first, last) = (spans.first()?, spans.last()?);
     Some(Span::new(first.source.clone(), first.start, last.end))
+}
+
+/// The whole of `pattern` as it is written: what [`pattern_span`] gives, from the head where it is a structure's, whose leaves stand after it.
+fn whole_pattern(pattern: &Pattern) -> Option<Span> {
+    let leaves = pattern_span(pattern);
+    let Pattern::Struct(StructPattern { head, .. }) = pattern else {
+        return leaves;
+    };
+    let head = head.span()?;
+    let end = leaves.map_or(head.end, |leaves| leaves.end);
+
+    Some(Span::new(head.source.clone(), head.start, end))
 }
 
 /// Whether `pattern` holds a constructor anywhere, which reads the value it takes apart.

@@ -24,6 +24,13 @@ pub struct QualityMeta {
     pub written: bool,
 }
 
+/// How many qualities had been minted, and how many solved, where a term began to be read ([`UniverseSolver::quality_mark`]).
+#[derive(Debug, Clone, Copy)]
+pub struct QualityMark {
+    minted: usize,
+    solved: usize,
+}
+
 /// A `Sort` its declaration wrote and then decided: no caller's to state.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DecidedSort {
@@ -215,6 +222,22 @@ impl UniverseSolver {
             self.qualities[meta.0].solution = None;
             self.qualities[meta.0].solved_at = None;
         }
+    }
+
+    /// Where the qualities stand as a term begins, for [`UniverseSolver::decides_outside`] to be asked at its end.
+    pub fn quality_mark(&self) -> QualityMark {
+        QualityMark {
+            minted: self.qualities.len(),
+            solved: self.quality_log.len(),
+        }
+    }
+
+    /// Whether a quality minted before `mark` has been solved since: two `Sort`s a signature writes are one parameter or two by it.
+    pub fn decides_outside(&self, mark: QualityMark) -> bool {
+        self.quality_log
+            .iter()
+            .skip(mark.solved)
+            .any(|solved| solved.0 < mark.minted)
     }
 
     /// Whether any quality was minted: none is where no sort was left to inference, which is most declarations.

@@ -165,3 +165,13 @@ pub struct Extent {
     /// The stamp of the text the extent was taken in: what finds that text among its anchor's, and tells it apart from the one the anchor holds once it has changed.
     pub stamp: u32,
 }
+
+impl Extent {
+    /// Whether `other` lies inside this range, of the same text.
+    pub fn holds(&self, other: &Extent) -> bool {
+        self.anchor == other.anchor
+            && self.stamp == other.stamp
+            && self.start <= other.start
+            && other.end <= self.end
+    }
+}

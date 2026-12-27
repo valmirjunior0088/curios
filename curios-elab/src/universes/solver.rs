@@ -8,6 +8,7 @@ mod constraints;
 use constraints::*;
 
 mod qualities;
+pub use qualities::QualityMark;
 use qualities::*;
 
 #[cfg(test)]
