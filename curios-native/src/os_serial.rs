@@ -85,6 +85,18 @@ fn apply(fd: &OwnedFd, termios: &mut Termios, speed: u32) -> rustix::io::Result<
     }
 }
 
+/// Hold `applied`, the settings a device reports once an open has set its own, to the `speed` and the `frame` asked: `FrameNotTaken` or `SpeedNotTaken` where the device took another.
+fn taken(applied: &Termios, speed: u32, frame: ControlModes) -> Result<(), Failure> {
+    if applied.control_modes & FRAME != frame {
+        return Err(Failure::FrameNotTaken);
+    }
+    if !serial_speed_made(speed, applied.output_speed()) {
+        return Err(Failure::SpeedNotTaken);
+    }
+
+    Ok(())
+}
+
 /// The serial devices the system has, each by a path an open takes, sorted.
 ///
 /// A terminal class entry is a serial device when a device stands behind it, which a console, a virtual terminal and a pseudo-terminal have none of, and when its driver found the port: the 8250 driver registers its legacy ports whether or not a chip answers, and reports one that did not as type `0`. A device udev named under `/dev/serial/by-id` is listed by that name, the first in byte order where it has several, and any other by its node.
@@ -181,14 +193,7 @@ impl SerialPort {
 
         apply(&fd, &mut termios, speed).map_err(refused)?;
 
-        let applied = tcgetattr(&fd).map_err(refused)?;
-
-        if applied.control_modes & FRAME != frame {
-            return Err(Failure::FrameNotTaken);
-        }
-        if !serial_speed_made(speed, applied.output_speed()) {
-            return Err(Failure::SpeedNotTaken);
-        }
+        taken(&tcgetattr(&fd).map_err(refused)?, speed, frame)?;
 
         Ok(Self(fd))
     }
@@ -233,3 +238,6 @@ impl AsFd for SerialPort {
         self.0.as_fd()
     }
 }
+
+#[cfg(test)]
+mod tests;
