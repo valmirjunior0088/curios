@@ -5,13 +5,13 @@ use /std/Bool/{True, Holds}
 let walk(b: Bytes) -> Nat =>
     match b | 0x[] => 0 | 0x[h, ..t] => Byte/to_nat(h) + 256 * walk(t) end;
 
--- [`walk`], which writes the rest's number again at each byte, and so by halves: a run that holds `8 * pow(2, j)` bytes and more is their number and the rest's shifted past them, so a number is written again once a level.
+-- [`walk`], which writes the rest's number again at each byte, and so by halves: a run of more than `8 * pow(2, j)` bytes is their number and the rest's shifted past them, so a number is written again once a level.
 let halved(b: Bytes, k: Nat) -> Nat =>
     match k
     | 0 => walk(b)
     | j + 1 =>
         let w = 8 * Nat/pow(2, j);
-        match w <= Bytes/length(b)
+        match w < Bytes/length(b)
         | true => halved(Bytes/slice(b, 0, w), j) + Nat/shl(halved(Bytes/drop(b, w), j), 8 * w)
         | false => halved(b, j)
         end
@@ -21,7 +21,7 @@ let halved(b: Bytes, k: Nat) -> Nat =>
 pub let to_nat(b: Bytes) -> Nat =>
     match Bytes/length(b) <= 8
     | true => walk(b)
-    | false => halved(b, Nat/bit_length((Bytes/length(b) - 1) / 8))
+    | false => halved(b, Nat/log2(Bytes/length(b)) - 2)
     end;
 
 -- A run read in two: its front's number, and the rest's times the power at the front's length.
@@ -61,7 +61,7 @@ let halved_walks(b: Bytes, k: Nat) -> Eq()(halved(b, k), walk(b)) =>
     | 0 => Eq/refl()
     | j + 1 =>
         let w = 8 * Nat/pow(2, j);
-        match w <= Bytes/length(b)
+        match w < Bytes/length(b)
         | true =>
             Eq/trans(
                 Eq/cong2(
@@ -77,7 +77,7 @@ let halved_walks(b: Bytes, k: Nat) -> Eq()(halved(b, k), walk(b)) =>
 let as_walked(b: Bytes) -> Eq()(to_nat(b), walk(b)) =>
     match Bytes/length(b) <= 8
     | true => Eq/refl()
-    | false => halved_walks(b, Nat/bit_length((Bytes/length(b) - 1) / 8))
+    | false => halved_walks(b, Nat/log2(Bytes/length(b)) - 2)
     end;
 
 --- A byte before a run: `to_nat(0x[h, ..t])` is `Byte/to_nat(h) + 256 * to_nat(t)`.
