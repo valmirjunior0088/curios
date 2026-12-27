@@ -393,7 +393,7 @@ impl<'s> Frames<'s> {
         );
     }
 
-    /// Replace the type `name` is declared at, its universe context kept: a declaration's signature upgraded to its rebuilt form, as [`Frames::reassume`] upgrades a binder's. Panics where `name` is not declared.
+    /// Replace the type `name` is declared at, its universe context kept: a declaration's signature upgraded to its rebuilt form, as [`Frames::reassume_all`] upgrades a binder's. Panics where `name` is not declared.
     pub fn redeclare(&mut self, name: &Global, type_: &Term) {
         self.declarations
             .assumptions
@@ -438,16 +438,20 @@ impl<'s> Frames<'s> {
             .map(|(_, witness)| witness)
     }
 
-    /// Replace the type of an existing assumption in place: the innermost binding of `name`. Used where a recursion elaborates: a member is assumed at the type its signature elaborated to, then held at that type reading the group through its slots while the bodies are checked. Panics if `name` has no prior assumption: every caller has assumed it earlier in the same frame.
-    pub fn reassume(&mut self, name: &Free, type_: &Term) {
-        self.binder_of(name)
+    /// Replace the type of each of `bindings`, existing assumptions of one frame, in place: the innermost binding of each name. Used where a recursion elaborates: a member is assumed at the type its signature elaborated to, then held at that type reading the group through its slots while the bodies are checked. Panics if a name has no prior assumption: the caller has assumed each earlier in the same frame.
+    pub fn reassume_all(&mut self, bindings: Vec<(Free, Term)>) {
+        let Some(&(first, _)) = bindings.first() else {
+            return;
+        };
+
+        self.binder_of(&first)
             .unwrap_or_else(|| {
                 panic!(
-                    "reassume: '{}' has no local binding to replace",
-                    name.faithful()
+                    "reassume_all: '{}' has no local binding to replace",
+                    first.faithful()
                 )
             })
-            .rebind(name, type_);
+            .rebind_all(bindings);
     }
 
     pub fn assumption(&self, name: &Free) -> Option<&Term> {

@@ -264,13 +264,13 @@ impl<'s> Context<'s> {
         self.typing.frames.witness_scope()
     }
 
-    /// [`Frames::reassume`](super::Frames::reassume), invalidating the elaboration cache — an entry elaborated between a recursion's lowered `assume` and this upgrade could embed the lowered signature.
-    pub(crate) fn reassume(&mut self, name: &Free, type_: &Term) {
+    /// [`Frames::reassume_all`](super::Frames::reassume_all), invalidating the elaboration cache — an entry elaborated between a recursion's lowered `assume` and this upgrade could embed the lowered signature.
+    pub(crate) fn reassume_all(&mut self, bindings: Vec<(Free, Term)>) {
         self.typing.caches.invalidate_for_reassumption();
-        self.typing.frames.reassume(name, type_);
+        self.typing.frames.reassume_all(bindings);
     }
 
-    /// [`Frames::redeclare`](super::Frames::redeclare), invalidating the elaboration cache as [`Context::reassume`] does.
+    /// [`Frames::redeclare`](super::Frames::redeclare), invalidating the elaboration cache as [`Context::reassume_all`] does.
     pub(crate) fn redeclare(&mut self, name: &Global, type_: &Term) {
         self.typing.caches.invalidate_for_reassumption();
         self.typing.frames.redeclare(name, type_);

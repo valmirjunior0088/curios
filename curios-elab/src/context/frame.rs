@@ -991,15 +991,24 @@ impl Frame {
             .is_some_and(|binding| binding.place >= self.first_local)
     }
 
-    /// Replace the type of `name`'s innermost binding, at its place among the locals.
-    pub fn rebind(&mut self, name: &Free, type_: &Term) {
-        let Some(mut binding) = self.assumptions.get(name).cloned() else {
-            return;
-        };
-        binding.type_ = type_.clone();
-        self.rebound += 1;
-        self.locals.insert(binding.place, (*name, type_.clone()));
-        self.assumptions.insert(*name, binding);
+    /// Replace the type of each of `bindings`, binders of this frame's own, at its place among the locals, with the scope restated once for them all. Panics where the frame binds one of them in none of its own.
+    pub fn rebind_all(&mut self, bindings: Vec<(Free, Term)>) {
+        for (name, type_) in bindings {
+            assert!(
+                self.binds_itself(&name),
+                "'{}' is no binder of the frame that binds the others",
+                name.faithful()
+            );
+            let mut binding = self
+                .assumptions
+                .get(&name)
+                .cloned()
+                .expect("a binder of the frame's own is bound");
+            binding.type_ = type_.clone();
+            self.rebound += 1;
+            self.locals.insert(binding.place, (name, type_));
+            self.assumptions.insert(name, binding);
+        }
         if self.depth > 0 {
             self.restate_scope();
         }

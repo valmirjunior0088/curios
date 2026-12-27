@@ -1513,9 +1513,7 @@ fn elaborate_members(
         .iter()
         .map(|type_| type_.substitute(&through))
         .collect::<Vec<_>>();
-    for (local, type_) in locals.iter().zip(&read) {
-        context.reassume(local, type_);
-    }
+    context.reassume_all(locals.iter().copied().zip(read.iter().cloned()).collect());
     let site = |members: &[usize]| {
         ErasedSite::Recursive(
             members

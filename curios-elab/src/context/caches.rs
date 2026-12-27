@@ -830,7 +830,7 @@ impl Caches {
         self.clear_sorts();
     }
 
-    /// An assumption's type was replaced in place (`reassume`), or an arm bound its locals again at the types its case gives them (`assume_all`): an entry elaborated before could embed the type that stood, a recursion's lowered signature among them, so the elaboration cache clears. A reduct can rest on such a type too, through a question it put to conversion, and none goes here: an arm clears them as it opens (`Context::solve`) and as it closes ([`Caches::invalidate_frame_exit`]), and `reassume` puts in place the type that stood, elaborated. Stamped.
+    /// An assumption's type was replaced in place (`reassume_all`), or an arm bound its locals again at the types its case gives them (`assume_all`): an entry elaborated before could embed the type that stood, a recursion's lowered signature among them, so the elaboration cache clears. A reduct can rest on such a type too, through a question it put to conversion, and none goes here: an arm clears them as it opens (`Context::solve`) and as it closes ([`Caches::invalidate_frame_exit`]), and `reassume_all` puts in place the type that stood, elaborated. Stamped.
     pub fn invalidate_for_reassumption(&mut self) {
         self.note_write();
         self.clear_elaborations();

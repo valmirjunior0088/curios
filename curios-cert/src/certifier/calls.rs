@@ -16,7 +16,7 @@ use {
         base_part, binder_bounds, call_path, decide, grade, group_parts, handed, handed_member,
         handed_within, part_calls, refined_by_arm, relevance, ruled_out, stored_calls,
     },
-    curios_core::{Build, Carrier, Free, Global, Intrinsic, Nat, RecGroup, Subterm, Term},
+    curios_core::{Build, Carrier, Free, Global, Intrinsic, Names, Nat, RecGroup, Subterm, Term},
     curios_num::Natural,
     std::{iter, mem},
 };
@@ -63,6 +63,8 @@ pub(super) struct Entered {
 struct Frame {
     /// The locals its members are assumed under while the bodies are checked.
     members: Vec<Free>,
+    /// The same locals, as a term is asked whether it names any.
+    names: Names,
     /// The group's parts ([`PartShape`]): each member's leading lambdas and each field lambda of the record under them, with the arity a call to it is graded over.
     parts: Vec<PartShape>,
     /// The fields of its members' records that hold a definition ([`GroupParts`]).
@@ -340,13 +342,10 @@ impl Calls {
     /// Whether `term` names a member of a group whose body is being checked. Such a term may hold a call, which is recorded where it is typed and graded against the member whose body states it, so no judgment about it is remembered: [`Certifier::infer_hit`](super::Certifier::infer_hit).
     pub fn names_member(&self, term: &Term) -> bool {
         term.has_local_free()
-            && self.frame.as_ref().is_some_and(|frame| {
-                frame.caller.is_some()
-                    && frame
-                        .members
-                        .iter()
-                        .any(|member| term.mentions_free(member))
-            })
+            && self
+                .frame
+                .as_ref()
+                .is_some_and(|frame| frame.caller.is_some() && term.mentions_any(&frame.names))
     }
 }
 
@@ -380,6 +379,7 @@ impl Certifier<'_> {
         self.calls.context = SizeContext::default();
         self.calls.frame = Some(Frame {
             members: members.to_vec(),
+            names: Names::new(members.iter().copied()),
             parts: shapes,
             held,
             stored,

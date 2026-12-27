@@ -2,10 +2,11 @@
 
 use {
     crate::{
-        Build, Global, Many, RecGroup, RecMemberScopes, Scope, Term, Universes,
+        Bound, Build, Global, Many, RecGroup, RecMemberScopes, Scope, Term, Universes,
         instantiate_universes,
     },
     std::{
+        collections::BTreeMap,
         hash::{Hash, Hasher},
         ops::ControlFlow,
         rc::Rc,
@@ -158,11 +159,8 @@ impl RecursionAt {
         .is_break()
     }
 
+    /// Member `index`'s `part`, each reference to a member that member's name, made where the first is met: a reduction opens a body at every call it unfolds, and a body of a recursion of hundreds names a few of them.
     fn opened(&self, index: usize, part: impl FnOnce(&RecMemberScopes) -> &Scope<Many>) -> Term {
-        let names = (0..self.length())
-            .map(|member| self.name(member))
-            .collect::<Vec<_>>();
-        let refs = names.iter().collect::<Vec<_>>();
         let member = self
             .recursion
             .group
@@ -170,10 +168,16 @@ impl RecursionAt {
             .nth(index)
             .expect("recursive member index in bounds");
 
-        part(member)
-            .try_map_body(|body| instantiate_universes(body, &self.universes))
+        let mut names = BTreeMap::new();
+
+        instantiate_universes(part(member).body(), &self.universes)
             .expect(STATED_WHOLE)
-            .open(&refs)
+            .instantiate_by(self.length(), |named| {
+                names
+                    .entry(named)
+                    .or_insert_with(|| self.name(named))
+                    .clone()
+            })
     }
 }
 
