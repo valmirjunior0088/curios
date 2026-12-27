@@ -6,8 +6,9 @@ use {
     curios_common::{Plicity, Qualifier},
     curios_core::{
         Build, CalleeId, ConceptDecl, DefinitionKind, Free, Global, GroundSort, HeadKey, Intrinsic,
-        Level, MetavarId, Nat, One, Scope, StructDecl, Telescope, Term, UniverseConstraintOrigin,
-        UniverseContext, UniverseMetaId, UniverseRole, Universes, WitnessKey, WitnessOrigin,
+        Level, MetavarId, Nat, One, Quality, Scope, Sort, StructDecl, Subterm, Telescope, Term,
+        UniverseConstraintOrigin, UniverseContext, UniverseMetaId, UniverseRole, Universes,
+        WitnessKey, WitnessOrigin,
     },
     curios_surface::{Lowered, Minted, Mints, WrittenPlace, embed},
     std::{collections::BTreeSet, rc::Rc},
@@ -580,6 +581,63 @@ fn a_rollback_that_withdrew_a_level_constraint_clears_what_a_question_may_rest_o
     context.end_solutions(mark);
     assert_eq!(context.cached_reduced(&sum), None);
     assert_eq!(context.cached_reduced(&closed), Some(literal(3)));
+}
+
+/// Two calls refused one instance are refused it for what the solver holds of their levels or their sorts, so a call left standing for it rests on that as one answered rests on the equations: what was reduced inside the scope goes with what kept the two apart.
+#[test]
+fn a_rollback_that_withdrew_what_kept_two_instances_apart_clears_what_was_left_standing() {
+    let mut context = context();
+    let x = context.fresh(Some("x"));
+    context.assume(&x, &nat());
+    let two = Term::intrinsic(Intrinsic::Nat(Nat::new(2usize)));
+    let sum = Term::intrinsic(Intrinsic::nat_add(Term::free_var(&x), two));
+    let [low, high] =
+        [(); 2].map(|()| Level::meta(context.universes_mut().fresh(UniverseRole::Flexible, None)));
+    let sort = context.universes_mut().fresh_sort();
+    let Subterm::Sort(Sort { quality: open, .. }) = &*sort else {
+        panic!("a sort is made a sort: {sort:?}");
+    };
+    let open = *open;
+
+    for by_sorts in [false, true] {
+        let mark = context.solution_mark();
+        let (this, that) = match by_sorts {
+            true => {
+                let solved = context
+                    .universes_mut()
+                    .unify_qualities(open, Quality::Prop, None);
+                assert!(solved, "an open sort may be `Prop`");
+
+                (
+                    Term::sort_at(open, low.clone()),
+                    Term::sort_at(Quality::Type, low.clone()),
+                )
+            }
+            false => {
+                context
+                    .universes_mut()
+                    .add_leq(
+                        low.succ().expect("a level has one above it"),
+                        high.clone(),
+                        UniverseConstraintOrigin::Converted,
+                    )
+                    .expect("one fresh level may be below another");
+
+                (Term::type_at(low.clone()), Term::type_at(high.clone()))
+            }
+        };
+        assert_eq!(hold_at_one_instance(&mut context, &this, &that), Ok(false));
+        context.reduce(sum.clone(), &sum);
+        context.rollback_solutions(mark);
+        context.end_solutions(mark);
+
+        assert_eq!(context.cached_reduced(&sum), None, "by sorts: {by_sorts}");
+        assert_eq!(
+            hold_at_one_instance(&mut context, &this, &that),
+            Ok(true),
+            "by sorts: {by_sorts}"
+        );
+    }
 }
 
 /// Whether a binder is a proof is read off its type under the solutions in force, so an answer is kept as a reduct is: a rollback that unwound nothing keeps it, and one that unwound a solution keeps what was filed before its mark and drops what was filed since, which may have read the solution and is asked again.

@@ -85,9 +85,11 @@ pub fn identify_universe_levels(
     Ok(Identification::Identified)
 }
 
-/// Hold two spellings of one refinement key to one universe instance, answering whether they can be: every level the two differ in is committed equal, as [`identify_universe_levels`] commits two sides apart in levels alone, and every sort is held one ([`UniverseSolver::unify_qualities`](crate::UniverseSolver::unify_qualities)). Two unequal ground levels, two sorts that each state one and state two, and two sides apart in more than their universes decline the key with nothing inserted. A hit's question — make them one — beside [`at_one_instance`], which asks whether they are one now, and [`may_be_at_one_instance`], whether they could be.
+/// Hold two spellings of one refinement key to one universe instance, answering whether they can be: every level the two differ in is committed equal, as [`identify_universe_levels`] commits two sides apart in levels alone, and every sort is held one ([`UniverseSolver::unify_qualities`](crate::UniverseSolver::unify_qualities)). Two unequal ground levels, two sorts that each state one and state two, two levels that what is required so far keeps apart, and two sides apart in more than their universes decline the key with nothing inserted. A hit's question — make them one — beside [`at_one_instance`], which asks whether they are one now, and [`may_be_at_one_instance`], whether they could be.
 ///
-/// A key is found up to its universes, every occurrence of a polymorphic scrutinee minting an instance of its own and the key being found while they are open (`reduce`'s `key_spelling`). A hit then rests on the two instances being one: what it hands back is the arm's value for the scrutinee as the arm recorded it, and `Type u` embeds a level in a term, so two instances of one stuck call can be two values. Left unsaid, the two close wherever their own bounds put them, and where that is apart the elaborator has refined a term the certifier's key, which keeps its levels, does not answer. Committed, they close together, or the declaration is refused where its levels close.
+/// A key is found up to its universes, every occurrence of a polymorphic scrutinee minting an instance of its own and the key being found while they are open (`reduce`'s `key_spelling`). A hit then rests on the two instances being one: what it hands back is the arm's value for the scrutinee as the arm recorded it, and `Type u` embeds a level in a term, so two instances of one stuck call can be two values. Left unsaid, the two close wherever their own bounds put them, and where that is apart the elaborator has refined a term the certifier's key, which keeps its levels, does not answer. Committed, they close together, or, where a line below puts one over the other, the declaration is refused where its levels close.
+///
+/// **What the levels require is asked before anything is committed** ([`UniverseSolver::may_be_one`](crate::UniverseSolver::may_be_one)), since an equation is recorded without asking whether they still have a model. Two instances a line above has put one over the other are two calls, which reduction reads each by its own; committed and undone, they would leave a question in progress to answer no.
 ///
 /// **A sort is part of the instance.** A stuck call reached through a definition that has closed holds every sort its instance states decided, while the key the arm records, written in the declaration still being checked, holds a metavariable for each sort nothing has yet decided: a proof written `Eq/refl()` at both is `Type` in the one and open in the other. Two spellings apart in that alone are one instance once it is solved, as two apart in an open level are, so the walk pairs sorts beside levels and the commitment solves them with the levels.
 ///
@@ -95,20 +97,34 @@ pub fn identify_universe_levels(
 ///
 /// It reads no family's variance: the certifier's key is the scrutinee compared with every level, so a key let through on an irrelevant one would answer a term the certifier reduces before it answers. Past a key the guard is [`levels_clash_to_conversion`].
 ///
-/// A hit that holds the two at one instance writes to the solver, as a classing that joins two classes does, so it is noted as a question put to conversion is ([`Context::note_question`]): a scope rolled back past it withdraws the equations, and with them every reduct taken meanwhile. A question asked with nothing committed that meets one answers no, as it does wherever answering yes would commit (`same_uncommitted`).
+/// A hit that holds the two at one instance writes to the solver, as a classing that joins two classes does, and a pair declined for its levels or its sorts is declined for what the solver holds of them. Either is noted as a question put to conversion is ([`Context::note_question`]): a scope rolled back past it withdraws the equations, or what kept the two apart, and with them every reduct taken meanwhile, a call left standing among them. A question asked with nothing committed that meets a hit answers no, as it does wherever answering yes would commit (`same_uncommitted`).
 pub fn hold_at_one_instance(
     context: &mut Context,
     this: &Term,
     that: &Term,
 ) -> Result<bool, ReduceError> {
-    let Alignment::Pending {
-        compared, sorts, ..
-    } = align_universe_levels(context, this, that, &EveryPosition, None)?
-    else {
-        return Ok(false);
+    let (compared, sorts) = match align_universe_levels(context, this, that, &EveryPosition, None)?
+    {
+        Alignment::Pending {
+            compared, sorts, ..
+        } => (compared, sorts),
+        Alignment::GroundUnequal | Alignment::Curried { .. } => {
+            context.note_question();
+            return Ok(false);
+        }
+        Alignment::Distinct => return Ok(false),
     };
     if compared.is_empty() && sorts.is_empty() {
         return Ok(true);
+    }
+    context.note_question();
+
+    if !context
+        .universes()
+        .may_be_one(&compared)
+        .map_err(ReduceError::Universe)?
+    {
+        return Ok(false);
     }
 
     // How many pairs a key's hit commits, per hit that commits any.
@@ -128,30 +144,8 @@ pub fn hold_at_one_instance(
         context.rollback_solutions(mark);
     }
     context.end_solutions(mark);
-    if held {
-        context.note_question();
-    }
 
     Ok(held)
-}
-
-/// [`hold_at_one_instance`] where every level required so far lets the two be one, and nothing committed where it does not: an equation is recorded without asking whether the levels still have a model ([`UniverseSolver::add_eq`](crate::UniverseSolver::add_eq)), so two instances a line above has put one over the other are held one there, and the declaration refused where its levels close. For a reader that has another way to go, and asked where it has something to hold.
-pub fn settle_at_one_instance(
-    context: &mut Context,
-    this: &Term,
-    that: &Term,
-) -> Result<bool, ReduceError> {
-    let mark = context.solution_mark();
-    let before = context.universes().state_token();
-    let held = hold_at_one_instance(context, this, that);
-    let stands = matches!(held, Ok(true))
-        && (context.universes().state_token() == before || context.universes().consistent());
-    if !stands {
-        context.rollback_solutions(mark);
-    }
-    context.end_solutions(mark);
-
-    held.map(|_| stands)
 }
 
 /// Whether two spellings are one universe instance now: apart in nothing but their levels and sorts, each level pair one as the universe solver reads it with nothing committed ([`UniverseSolver::reads_as_one`](crate::UniverseSolver::reads_as_one)) and each sort pair one as far as it is solved ([`UniverseSolver::quality`](crate::UniverseSolver::quality)). It commits nothing: the identity a frame asks of a key registered again and of a spelling an arm restates, and that two spellings of one guard ask before both are recorded, where [`hold_at_one_instance`] is a hit's and commits.
@@ -179,7 +173,7 @@ pub fn at_one_instance(context: &Context, this: &Term, that: &Term) -> Result<bo
         .all(|(this_sort, that_sort)| universes.quality(this_sort) == universes.quality(that_sort)))
 }
 
-/// Whether two spellings could be held at one universe instance: apart in nothing but their levels and sorts, and in no pair of ground levels. It commits nothing and answers yes wherever [`hold_at_one_instance`] might: a pair of sorts, or a level the order between levels keeps apart, may still decline the hit. The question of a key a frame set aside, which a probe meets at instances of its own (`reduce`'s `refined_written`).
+/// Whether two spellings could be held at one universe instance: apart in nothing but their levels and sorts, and in no pair of ground levels. It commits nothing and answers yes wherever [`hold_at_one_instance`] might: a pair of sorts, or two levels that what is required so far keeps apart, may still decline the hit. The question of a key a frame set aside, which a probe meets at instances of its own (`reduce`'s `refined_written`).
 pub fn may_be_at_one_instance(
     context: &Context,
     this: &Term,

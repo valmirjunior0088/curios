@@ -5,8 +5,8 @@ use {
     crate::*,
     curios_core::{
         Build, Constructors, DefinitionKind, Free, GroundSort, InductDecl, Intrinsic, Level,
-        Quality, QualityParam, Telescope, Term, UniverseConstraint, UniverseContext, UniverseParam,
-        UniverseRole, Universes, Variance,
+        Quality, QualityParam, Telescope, Term, UniverseConstraint, UniverseConstraintOrigin,
+        UniverseContext, UniverseParam, UniverseRole, Universes, Variance,
     },
 };
 
@@ -231,6 +231,57 @@ fn a_chain_through_two_levels_holds_its_one_true_step_and_refuses_the_rest() {
             one_number(&mut context, &x, &this, &that),
             [one; 3],
             "{this:?} against {that:?}"
+        );
+    }
+}
+
+/// Two uses apart in an open level each are one once the two are joined, and the join is kept; where what is required so far puts one level over the other, joining them would leave the levels no model, so the two are not one and nothing of the attempt stands: neither level is solved to the other, and the order between them is required as it was. Under `w`, over `Wrap` invariant in its level.
+#[test]
+fn a_join_that_leaves_the_levels_no_model_is_no_join() {
+    for apart in [false, true] {
+        let mut context = context();
+        declare_wrap(&mut context, Variance::Invariant);
+        let (w, _) = reader(&mut context, Term::type_at(Level::constant(1)));
+        let [low, high] = [(); 2]
+            .map(|()| Level::meta(context.universes_mut().fresh(UniverseRole::Flexible, None)));
+        if apart {
+            context
+                .universes_mut()
+                .add_leq(
+                    low.succ().expect("a level has one above it"),
+                    high.clone(),
+                    UniverseConstraintOrigin::Converted,
+                )
+                .expect("one fresh level may be below another");
+        }
+        let [this, that] = [&low, &high].map(|level| {
+            Term::apply(
+                w.clone(),
+                [Term::induct_type_at(
+                    nominal("Wrap"),
+                    [level.clone()],
+                    [nat_type()],
+                    Vec::<Term>::new(),
+                )],
+            )
+        });
+
+        assert_eq!(
+            one_once_joined(&mut context, &this, &that, true),
+            Ok(!apart),
+            "apart: {apart}"
+        );
+        let universes = context.universes();
+        assert_eq!(
+            universes.reads_as_one(&low, &high),
+            Ok(!apart),
+            "apart: {apart}"
+        );
+        assert!(universes.consistent(), "apart: {apart}");
+        assert_eq!(
+            universes.may_be_one(&[(low, high)]),
+            Ok(!apart),
+            "apart: {apart}"
         );
     }
 }

@@ -358,6 +358,45 @@ fn a_bound_below_a_length_is_decided_by_the_successor_guard() {
     assert_eq!(run(source), b"6");
 }
 
+/// An arm's equation answers a call at other levels only where the two calls may be one. Under a match on `g(n)`, a line that puts a second `g(n)` over the first's levels keeps the two apart, and what is asked of the second below it is read by the call itself: two functions of one body agree on it, as they do without the line, and what is not so of it is refused as that.
+#[test]
+fn an_equation_answers_no_call_a_line_above_keeps_at_other_levels() {
+    let source = |lines: [&str; 2]| {
+        fill!(
+            r#"
+            use /std/{Nat, Eq}
+            induct Code: pub Type
+            | code(t: Type)
+            end
+            struct At(A: Type, a: A): pub Type { b: A }
+            let g(n: Nat) -> Code => match n | 0 => Code/code(Nat) | _ + 1 => Code/code(Nat) end;
+            let size(c: Code) -> Nat => match c | code(_) => 1 end;
+            let count(c: Code) -> Nat => match c | code(_) => 1 end;
+            let f(n: Nat) -> Nat =>
+                match g(n)
+                | code(t) =>
+                    let y: Code = g(n);
+                    ${lines}
+                    0
+                end;
+            /std/print("ok")
+            "#,
+            lines = lines.join(" ")
+        )
+    };
+    let over = "let _: (Eq()(y, Code/code(At(Type, t)))) -> Nat = (_) => 0;";
+
+    for line in ["", over] {
+        // The line stands by itself, so what is refused below it is refused for the claim.
+        for claim in ["", "let _: Eq()(size(y), count(y)) = Eq/refl();"] {
+            typecheck(&source([line, claim]))
+                .unwrap_or_else(|error| panic!("{line} {claim}: {error}"));
+        }
+        let refusal = error(&source([line, "let _: Eq()(size(y), 3) = Eq/refl();"]));
+        assert!(refusal.contains("type mismatch"), "{line}: {refusal}");
+    }
+}
+
 // **A guard answers its own term, not a second fact.** A probe looks up a guard's term and decides no proposition, so a bound the guards do not imply stays stuck — `i < n` and `len(l) == n * k` bound `i * k + k` by `len(l)` and say nothing of `i * k + k + 1`. A bound they do imply through arithmetic is the procedure that proves a bound from the facts in scope, which `tests::bounds` holds: its grid fills `i * k + k <= len(l)` from these two guards by a product.
 #[test]
 fn a_bound_the_guards_do_not_imply_is_still_stuck() {

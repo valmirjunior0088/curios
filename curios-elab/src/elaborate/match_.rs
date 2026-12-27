@@ -11,10 +11,10 @@ use {
         BinderSite, Context, DEAD_ARM_ALLOWANCE, DeadArm, EnteredCase, Error, HeldFrames,
         InductCase, Outcome, Passed, ScrutineeCase, SolutionMark, SortReader, TypedUse, check_as,
         check_is_sort, comes_to, contradicted_guard, decided_sort_of, differ, enter_catch_all,
-        enter_induct_case, equal_to_value, expect, hold_prop, is_prop, may_be_at_one_instance,
-        mismatch, pending, quality_of, read_through_unnamed, reduce_with, refine_case,
-        refuted_guard, resolved_for_display, settle_at_one_instance, solve_case_indices,
-        stuck_on_metavar, subsume_outcome, undetermined_type, zonk_solved_term_metas,
+        enter_induct_case, equal_to_value, expect, hold_at_one_instance, hold_prop, is_prop,
+        may_be_at_one_instance, mismatch, pending, quality_of, read_through_unnamed, reduce_with,
+        refine_case, refuted_guard, resolved_for_display, solve_case_indices, stuck_on_metavar,
+        subsume_outcome, undetermined_type, zonk_solved_term_metas,
     },
     curios_analysis::{Invert, constructed, contracted, scrutinee_solution, wholly_pinned},
     curios_common::Plicity,
@@ -424,7 +424,7 @@ pub fn called_parts(context: &Context, value: &Term) -> Vec<Term> {
 ///
 /// The arm's case is still to be `known`, what the term is known to be ([`known_as`]), so of two arms on it the one in force answers. An arm that was written at its parts gives none, and is not asked ([`name_parts`]). Each name is to be one the arm itself binds, and is to read as a value taken apart or a variable ([`opens`]): over `pack(n: Nat, v: Vect(n))`, `n` solved to `f(k)` is no variable a match on `v` solves, and a second match left standing has one.
 ///
-/// Two occurrences of a term hold levels of their own, and the arm's names are the second's parts only where the two are one instance. So they are held at one ([`settle_at_one_instance`]) for the arm whose names are taken and for no other, and an arm the levels keep them apart from gives none. A universe error reads as two terms.
+/// Two occurrences of a term hold levels of their own, and the arm's names are the second's parts only where the two are one instance. So they are held at one ([`hold_at_one_instance`]) for the arm whose names are taken and for no other, and an arm the levels keep them apart from gives none. A universe error reads as two terms.
 fn names_around(
     context: &mut Context,
     head: &Term,
@@ -448,7 +448,7 @@ fn names_around(
         if names.iter().all(|name| {
             is_bound_by(&arm, name) && opens(context, &context.certifier_spelling(name))
         }) && may_be_at_one_instance(context, &case, known).unwrap_or(false)
-            && settle_at_one_instance(context, &guard, &head).unwrap_or(false)
+            && hold_at_one_instance(context, &guard, &head).unwrap_or(false)
         {
             return Some(names);
         }

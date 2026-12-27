@@ -363,6 +363,54 @@ fn an_inconsistency_names_no_constraint_its_conflict_does_not_need() {
     );
 }
 
+/// What may be held one is what the store has a model for once it is, which is more than that two levels be equal in some model: `max(s, a)` and `max(s, b)` are equal at `s` above both, and an equation of them holds `a` and `b` one. Pairs are held in turn, so what one holds one is read in the next, where the two levels left apart are then one pair and not two.
+#[test]
+fn levels_may_be_held_one_where_the_equation_leaves_a_model() {
+    let below = |solver: &mut UniverseSolver, lower: &Level, upper: &Level| {
+        solver
+            .add_leq(
+                lower.succ().unwrap(),
+                upper.clone(),
+                UniverseConstraintOrigin::Converted,
+            )
+            .unwrap();
+    };
+    for in_turn in [false, true] {
+        for apart in [false, true] {
+            let mut solver = UniverseSolver::new(0);
+            let [shared, low, high, this, that] =
+                [(); 5].map(|()| Level::meta(solver.fresh(UniverseRole::Flexible, None)));
+            if apart {
+                below(&mut solver, &low, &high);
+            }
+            let pairs = match in_turn {
+                false => vec![(
+                    Level::max([shared.clone(), low]),
+                    Level::max([shared, high]),
+                )],
+                true => vec![
+                    (this.clone(), that.clone()),
+                    (
+                        Level::max([shared.clone(), this, low]),
+                        Level::max([shared, that, high]),
+                    ),
+                ],
+            };
+
+            let may = solver.may_be_one(&pairs).unwrap();
+            assert!(solver.solution_log.is_empty(), "nothing is recorded");
+            for (left, right) in pairs {
+                solver
+                    .add_eq(left, right, UniverseConstraintOrigin::Converted)
+                    .unwrap();
+            }
+
+            assert_eq!(may, solver.consistent(), "in turn {in_turn}, apart {apart}");
+            assert_eq!(may, !apart, "in turn {in_turn}");
+        }
+    }
+}
+
 /// A refusal is worded from the constraint of its conflict raised last, the one the rest refuses.
 #[test]
 fn an_inconsistency_is_worded_from_the_constraint_its_conflict_raised_last() {

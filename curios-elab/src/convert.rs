@@ -11,7 +11,7 @@ mod neutral;
 use neutral::*;
 pub use neutral::{
     Binders, Opened, SortReader, apply_param_types, at_one_instance, hold_at_one_instance,
-    levels_clash_to_conversion, may_be_at_one_instance, settle_at_one_instance, synth_neutral,
+    levels_clash_to_conversion, may_be_at_one_instance, synth_neutral,
 };
 
 mod occurrence;
@@ -331,7 +331,7 @@ fn asked_of_atoms_inside(
     }
 }
 
-/// Whether `others` each convert with `first` once their open levels and sorts are joined, with no term metavariable solved: each compared with `first` as an ordinary check compares them, nothing withheld, and everything that wrote undone unless `commit` asks for the join and every one is one with `first` by it. A join the solver refuses is no join: the atoms are not one, and nothing of the attempt stands.
+/// Whether `others` each convert with `first` once their open levels and sorts are joined, with no term metavariable solved: each compared with `first` as an ordinary check compares them, nothing withheld, and everything that wrote undone unless `commit` asks for the join and every one is one with `first` by it. A join the solver refuses is no join: the atoms are not one, and nothing of the attempt stands. Nor is one that leaves the levels no model, which is asked here, since an equation is recorded without asking it ([`UniverseSolver::add_eq`](crate::UniverseSolver::add_eq)): two uses a line above has put one over the other are two, as they are to a key's hit. A store with no model before the join keeps no two apart, its conflict being the declaration's to report.
 ///
 /// **A join kept is noted as a question put to conversion**, as a key's hit is ([`hold_at_one_instance`]): a scope rolled back past it withdraws the equations, and with them every reduct taken meanwhile. Asked inside a question that commits nothing, it joins all the same, and the question sees its store moved and answers no, as it does wherever answering yes would commit.
 fn joined<'t>(
@@ -343,6 +343,7 @@ fn joined<'t>(
 ) -> Result<ClassFound, ReduceError> {
     let mark = context.solution_mark();
     let solutions = context.solutions_committed();
+    let universes = context.universes().state_token();
     let outer = context.withhold(None);
     let mut found = Ok(true);
     for other in others {
@@ -364,7 +365,13 @@ fn joined<'t>(
     }
     context.withhold(outer);
     let one = found == Ok(true) && context.solutions_committed() == solutions;
-    let kept = one && commit;
+    let modelled = !one
+        || context
+            .universes()
+            .state_token()
+            .requires_the_same_as(&universes)
+        || context.universes().consistent();
+    let kept = one && modelled && commit;
     if !kept {
         context.rollback_solutions(mark);
     }
@@ -373,7 +380,10 @@ fn joined<'t>(
     if kept {
         context.note_question();
     }
-    Ok(ClassFound::from(one))
+
+    Ok(ClassFound::from(
+        one && (modelled || !context.universes().consistent()),
+    ))
 }
 
 /// Which of `atoms` are one by `same`, as a classing asks of them (`curios-analysis`'s `Classes::of`). The comparison is one conversion inside another, so it buys its depth with stack.

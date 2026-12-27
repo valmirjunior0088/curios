@@ -71,7 +71,7 @@ pub struct UniverseStateToken {
 }
 
 impl UniverseStateToken {
-    /// Whether the solver requires of every level here what it required at `other`: no metavariable minted, no constraint added and no level solved between the two. A weak equation requires nothing, the two instances it came from being one type whatever its levels are, so one recorded between the two is no difference here, though it is a write to whoever asks whether the solver moved at all.
+    /// Whether the solver requires of every level here what it required at `other`: no metavariable minted, no constraint added and no level solved between the two. It may answer no where all of that was taken back since, a rollback restoring what a level solved rewrote and not the count of the rewrites, so it is asked before one. A weak equation requires nothing, the two instances it came from being one type whatever its levels are, so one recorded between the two is no difference here, though it is a write to whoever asks whether the solver moved at all.
     pub fn requires_the_same_as(&self, other: &Self) -> bool {
         self.next_meta == other.next_meta
             && self.constraints == other.constraints
@@ -650,34 +650,10 @@ impl UniverseSolver {
         let asked = [left, right];
         let left = self.zonk(left)?;
         let right = self.zonk(right)?;
-        if left.constant != right.constant {
-            return Ok(());
-        }
-        let only_left: Vec<_> = left
-            .atoms
-            .iter()
-            .filter(|(head, offset)| right.atoms.get(head) != Some(offset))
-            .collect();
-        let only_right: Vec<_> = right
-            .atoms
-            .iter()
-            .filter(|(head, offset)| left.atoms.get(head) != Some(offset))
-            .collect();
-        let ([(left_head, left_offset)], [(right_head, right_offset)]) =
-            (only_left.as_slice(), only_right.as_slice())
-        else {
+        let Some((a, b)) = self.one_apart(&left, &right) else {
             return Ok(());
         };
-        if left_offset != right_offset {
-            return Ok(());
-        }
-        let (LevelHead::Meta(a), LevelHead::Meta(b)) = (**left_head, **right_head) else {
-            return Ok(());
-        };
-        let (Some(of_a), Some(of_b)) = (self.provenance(a), self.provenance(b)) else {
-            return Ok(());
-        };
-        let (from, to) = match of_a.cmp(&of_b) {
+        let (from, to) = match self.provenance(a).cmp(&self.provenance(b)) {
             std::cmp::Ordering::Less => (a, b),
             std::cmp::Ordering::Greater => (b, a),
             std::cmp::Ordering::Equal => (a.max(b), a.min(b)),
@@ -685,6 +661,29 @@ impl UniverseSolver {
         let pair = (self.asked_for(asked[0], a)?, self.asked_for(asked[1], b)?);
         self.equated.push(pair);
         self.assign(from, Level::meta(to))
+    }
+
+    /// The one level each of two zonked levels has that the other has not, both of them open and at one shared offset: the two an equation of `left` and `right` holds one, by solving one to the other ([`Self::default_shape_equal`]). `None` for two levels apart in any other way.
+    fn one_apart(&self, left: &Level, right: &Level) -> Option<(UniverseMetaId, UniverseMetaId)> {
+        if left.constant != right.constant {
+            return None;
+        }
+        let alone = |level: &Level, other: &Level| {
+            let mut alone = level
+                .atoms()
+                .filter(|(head, offset)| other.atoms.get(head) != Some(offset));
+
+            match (alone.next(), alone.next()) {
+                (Some((LevelHead::Meta(meta), offset)), None) => {
+                    self.provenance(meta).map(|_| (meta, offset))
+                }
+                _ => None,
+            }
+        };
+        let (a, left_offset) = alone(left, right)?;
+        let (b, right_offset) = alone(right, left)?;
+
+        (left_offset == right_offset).then_some((a, b))
     }
 
     /// The level of `asked` that `representative` stands for now, which is the one an equation of `asked` was asked of.
@@ -1676,6 +1675,47 @@ impl UniverseSolver {
     pub fn consistent(&self) -> bool {
         profile!("universe::consistent");
         satisfiable(self.constraints.iter())
+    }
+
+    /// Whether the store keeps a model once each of `pairs` is held one in turn, nothing recorded: what a step with another way to go asks before it holds them so ([`UniverseSolver::add_eq`]). A store that has no model already keeps no pair apart: its conflict is the declaration's to report.
+    ///
+    /// **An equation holds more than its two levels one.** `max(s, a)` with `max(s, b)` holds `a` and `b` one ([`Self::one_apart`]), where some model has both under `s` and apart. So each pair is read as the store would read it then, through what the pairs before it hold one, and the two levels it would solve together are what is asked of the model.
+    pub fn may_be_one(&self, pairs: &[(Level, Level)]) -> Result<bool, UniverseError> {
+        if pairs.is_empty() {
+            return Ok(true);
+        }
+        let mut solved = BTreeMap::<UniverseMetaId, UniverseMetaId>::new();
+        let mut held = Vec::with_capacity(2 * pairs.len());
+        for (left, right) in pairs {
+            let through = |level: &Level| {
+                self.zonk(level)?.substitute(|head| match head {
+                    LevelHead::Meta(meta) => solved.get(&meta).copied().map(Level::meta),
+                    LevelHead::Param(_) => None,
+                })
+            };
+            let (left, right) = (through(left)?, through(right)?);
+            let (left, right) = match self.one_apart(&left, &right) {
+                Some((a, b)) => {
+                    for standing in solved.values_mut().filter(|standing| **standing == a) {
+                        *standing = b;
+                    }
+                    solved.insert(a, b);
+
+                    (Level::meta(a), Level::meta(b))
+                }
+                None => (left, right),
+            };
+            held.push(UniverseConstraint {
+                lower: left.clone(),
+                upper: right.clone(),
+            });
+            held.push(UniverseConstraint {
+                lower: right,
+                upper: left,
+            });
+        }
+
+        Ok(satisfiable(self.constraints.iter().chain(&held)) || !self.consistent())
     }
 
     /// The store's consistency, or the conflict it holds, for a caller that reports one: a least set of its constraints with no model ([`Self::conflict`]).
