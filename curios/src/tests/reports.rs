@@ -591,33 +591,52 @@ fn a_report_writes_a_hidden_argument_the_calls_result_names_and_its_parts_leave_
     assert!(report.contains("same(kept(@x, g))"), "{report}");
 }
 
-/// A witness a report leaves out is a goal of the pasted call, so a hidden argument its type names is left out only where the call finds the witness without it: `Monad((A) => ?(Bool, A))` is found by none, and `Eql(?)` once `x` says what the type is.
+/// A witness a report leaves out is a goal of the pasted call, which waits for what the call's other arguments say, so a hidden argument its type names is left out where one of them says it and written where none does: `F` is what `m` says it is in `before(m)`, and `beside` takes a number that says nothing of it. What is left out is found again, `before(m)` checked as it is told and `Eql(?)` answered once `x` says what the type is.
 #[test]
 fn a_report_writes_a_hidden_argument_a_witness_it_leaves_out_waits_on() {
-    let report = error(
-        r#"
-        use /std/{Nat, Bool}
-        use /std/ops/{Eql, Monad}
-        struct Fwd(S: Type, A: Type): pub Type { A }
-        satisfy (@S: Type) -> Monad((A: Type) => Fwd(S, A)) {
-            pure(a) => Fwd { a },
-            bind(m, next) => Fwd { next(m.0).0 },
-        }
-        induct Gap: (Nat) -> Type | gap(n: Nat): (n) end
-        let before(@F: (Type, Type) -> Type, use Monad((A: Type) => F(Bool, A)), _m: F(Bool, Nat)) -> Nat => 1;
-        let alike(@A: Type, use Eql(A), a: A) -> Bool => a == a;
-        let counted(b: Bool, n: Nat) -> Nat => match b | true => n | false => 0 end;
-        let _used(
-            x: Nat,
-            m: Fwd(Bool, Nat),
-            g: Gap(counted(alike(@Nat, x), before(@(S: Type, A: Type) => Fwd(S, A), m))),
-        ) -> Gap(2) => g;
-        /std/print("no")
-        "#,
-    );
+    let source = |body: &str| {
+        fill!(
+            r#"
+            use /std/{Nat, Bool}
+            use /std/ops/{Eql, Monad}
+            struct Fwd(S: Type, A: Type): pub Type { A }
+            satisfy (@S: Type) -> Monad((A: Type) => Fwd(S, A)) {
+                pure(a) => Fwd { a },
+                bind(m, next) => Fwd { next(m.0).0 },
+            }
+            induct Gap: (Nat) -> Type | gap(n: Nat): (n) end
+            let before(@F: (Type, Type) -> Type, use Monad((A: Type) => F(Bool, A)), _m: F(Bool, Nat)) -> Nat => 1;
+            let beside(@F: (Type, Type) -> Type, use Monad((A: Type) => F(Bool, A)), _n: Nat) -> Nat => 1;
+            let alike(@A: Type, use Eql(A), a: A) -> Bool => a == a;
+            let counted(b: Bool, n: Nat) -> Nat => match b | true => n | false => 0 end;
+            let _used(x: Nat, m: Fwd(Bool, Nat)${body};
+            /std/print("no")
+            "#,
+            body,
+        )
+    };
+    let held = |call: &str| {
+        fill!(
+            ", g: Gap(counted(alike(@Nat, x), ${call}))) -> Gap(2) => g",
+            call
+        )
+    };
+    let fwd = "@(S: Type, A: Type) => Fwd(S, A)";
 
-    assert!(
-        report.contains("counted(alike(x), before(@Fwd, m))"),
-        "{report}"
-    );
+    for (call, told) in [
+        (format!("before({fwd}, m)"), "before(m)"),
+        (format!("beside({fwd}, x)"), "beside(@Fwd, x)"),
+    ] {
+        let report = error(&source(&held(&call)));
+        assert!(
+            report.contains(&format!("counted(alike(x), {told})")),
+            "{report}"
+        );
+        assert_eq!(
+            typecheck(&source(&format!(") -> Nat => counted(alike(x), {told})"))),
+            Ok(()),
+            "{told}"
+        );
+    }
+    assert!(typecheck(&source(") -> Nat => beside(x)")).is_err());
 }
