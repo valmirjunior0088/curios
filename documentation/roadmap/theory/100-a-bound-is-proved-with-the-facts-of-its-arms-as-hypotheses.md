@@ -1,8 +1,8 @@
 # A bound is proved with the facts of its arms as hypotheses
 
-**What breaks today.** Correct programs are refused, and the order or the number of a program's matches decides which. An arm knows facts, that `List/length(xs)` is `m + 1`, that a guard is `true`, and both checkers apply them by rewriting: one answer at a time, at one height, in one order. The prover reads a bound and the guards around it through that rewriting, so what it can prove depends on it too. Three of the shapes below are met by ordinary programs, and each asks for a bound. None accepts anything false.
+**What breaks today.** Correct programs are refused, and the order or the number of a program's matches decides which. An arm knows facts, that `List/length(xs)` is `m + 1`, that a guard is `true`, and both checkers apply them by rewriting: one answer at a time, at one height, in one order. The prover reads a bound and the guards around it through that rewriting, so what it can prove depends on it too. One of the shapes below is met by ordinary programs, and it asks for a bound. None accepts anything false.
 
-**Its next step is a delivery**, the first stage. It waits on nothing.
+**The first stage is in**: a bound the search refuses is asked again with the facts of its arms as hypotheses (`curios-elab/src/entailment/hypotheses.rs`). The next is a delivery, the second.
 
 **Rewritten on 2026-12-26 around bounds** (decided by the user). It was to put the terms of any refused comparison in classes and write a step wherever two met. A scratch build of that showed that every ordinary program it is for asks for a bound, that a bound's proof already has a place of its own, and that handing the prover the facts as hypotheses reaches those programs with no classes at all. A step for an equation claimed by `Eq/refl()`, or for an argument of a type a fact makes another, is given up: it reaches only shapes nobody is known to have met, and the same claims are proved where `prove()` asks for them.
 
@@ -12,17 +12,12 @@ Each is refused by `cargo curios check -` at `880ffa7e3b` on 2026-12-26, and its
 
 **Met by ordinary programs:**
 
-- **A call matched twice.** `match List/length(xs) | 0 => 0 | _ + 1 => match List/length(xs) | 0 => 0 | m + 1 => List/get(xs, m) end end`. Control: matched once.
-- **A size matched before the flag it depends on.** Over `size(h)` answering `match h.long | true => h.extra | false => 4 end`, under `match h.extra <= Bytes/length(b) | true`, `match size(h) | 12` and `match h.long | true`, the bound of `Bytes/get(b, 11)`. Control: the flag matched outside the size.
 - **A bound that needs the guard and the match together.** Under `match List/length(xs) < 10 | true` and `match List/length(xs) | w + 1`, `told(w <= 8)`, by the certifier alone. Control: the same with a variable `n` for `List/length(xs)`; and `w <= 7`, which does not follow, is refused.
 
 **Met by nobody known**, each claimed by `prove()`:
 
-- **A guard whose text no longer holds what a later match answers.** Over `next(n)` answering `n + 1`, under `match next(n) + m < 10 | true` and `match next(n) | 3`, `Eq()(m < 7, true)`. Control: the two matches the other way round.
-- **A sum, or a call of a function a field holds, matched twice.** Under `match x + y | u + 1` and `match x + y | w + 1`, `Eq()(x + y, w + 1)`. Control: `f(x)` for the sum, `f` a parameter.
 - **A guard spelled through an outer match.** Over `small(o)` answering `match o | some(n) => n < 5 | none() => false end`, under `match g(y) | some(x)` and `match small(g(y)) | true`, `Holds(x < 5)`. Control: a line before it that says nothing of `x`.
 - **A fact inside the argument of another.** Over `g(n)` answering `match n | 0 => 7 | _ + 1 => 3 end` and `h: (Nat) -> Bool`, under `match g(a) | 3` and `match h(3) | true`, `Eq()(h(g(a)), true)`. Control: `h` of two arguments, the guard `h(3, a)` and the claim `h(g(a), a)`.
-- **A fact learned between two calls.** Under `p.0 = k(0)`, `q.0 = k(1)`, `p = (k(5), 0)` by a call and `q = (k(0), 0)` by the same call, each an equation matched at `refl()` in that order, `Eq()(k(0), k(1))`. Control: the first two the other way round.
 - **Two calls matched apart, then made one.** Under `match f(n)` at `u + 1`, `match f(m)` at `v + 1` and `match e | refl()` for `e: Eq()(n, m)`, `Eq()(f(m), u + 1)`. Control: `Eq()(f(m), v + 1)`.
 - **A spelling kept past a newer fact.** Under matches at `true` on `e(0)`, `pick(e(small(e(1))), s(0), s(1))` and `e(1)`, the line `let _: Eq()(e(same(2)), e(2)) = Eq/refl();` and then a match on `u(0)`, `Eq()(s(0), true)`, by the certifier alone. Control: without the line.
 - **One claim under three facts.** Under `e(1)`, `e(0)` and `pick(e(small(e(1))), s(0), s(1))` matched at `true`, `Eq()(s(0), true)` is proved in four of the six orders of the matches and refused in the two that match `e(1)` last.
@@ -37,7 +32,7 @@ Where the search refuses a bound under facts, the elaborator asks it again with 
 ((xs: List(Nat), w: Nat, g: Eq()(List/length(xs) < 10, true), e: Eq()(List/length(xs), w + 1)) -> Holds(w <= 8) => …)(xs, w, Eq/refl(), Eq/refl())
 ```
 
-Inside it nothing rewrites, so the two checkers read the same thing and the order of the matches says nothing. Outside it each fact is handed over by reflexivity, at the spelling its arm recorded it under, which either checker answers without computing. The bound it returns is the one its place asks for, as it is spelled there.
+Inside it nothing rewrites, so the two checkers read the same thing and the order of the matches says nothing. Outside it each fact is handed over by reflexivity, at the spelling its arm recorded it under, which the certifier answers from the equation as it is written. The elaborator checks the function and not what hands the facts over: it answers a sum by an outer arm's equation before it looks the sum up as written. The bound it returns is the one its place asks for, as it is spelled there.
 
 The prover's decision states this already of the cases it opens itself: [a split is a convoy](../../design/arithmetic/a-bound-that-follows-from-the-facts-in-scope-is-proved-by-the-elaborator.md), so that "every fact of a case is proved from an argument and none by what an arm's equation answers". A guard is its one exception, and stops being one where the exception costs a program.
 
@@ -52,13 +47,13 @@ The prover's decision states this already of the cases it opens itself: [a split
 - **A test that failed is handed over as its negation holding**, the form the search reads.
 - **No value is chosen and no variable solved** by the asking.
 - **A proof names no function that is not known to end.** A fact over such a function is a hypothesis of no proof, so a bound that needs one is refused as it is today.
-- **Facts that contradict one another prove any bound**, by the search's own refutation: no value reaches the arm. They are no licence to hold two terms one.
+- **An arm no value reaches keeps its refusal.** Its facts contradict one another and would prove any bound, and what its reader is told is that the arm is never taken. A proof is given up where the equations in force prove `False` together, unless the bound is `False` by its name, as `prove(@False)` and a case no arm takes ask for it.
+- **A search that ran out of its cap is not asked again**, which would run out over the same facts.
 
 ## Stages
 
-1. **A bound the search refuses** is asked again with the facts as hypotheses. It accepts the first two ordinary programs, the guard whose text no longer holds a later match's answer, and the sum and the field's call matched twice, each beside a claim that does not follow and is refused.
-2. **A bound proved by a guard another arm's match says more of** is proved from the hypotheses instead, where that checks. It accepts the third ordinary program, the programs `hk-guard-reach` is for, `match n / 2 < 10 | true` over `match n / 2 | k + 1` and the bound `k < 9`, whatever else the arm asks before it, and those of the seventeen programs of the test `a_guard_is_read_through_a_match_that_says_more_of_it`, on the branch `housekeeping/guard-through-facts`, that no `Option` stands between. The guards it is asked of are told without a search.
-3. **What the facts make equal together is handed over as well**: two terms are one where a fact says so, or where they are one operation, constructor, field or call over parts that are, found over the bound and the facts under a stated cap, each found equation proved from the facts by the match a reader would write. It accepts the fact inside the argument of another, both orders of the three facts that are refused, and a guard through an `Option`. Whatever of the lists above stands refused after it is filed as findings with its program. **It lands only if it earns its cost**: where the library costs one part in a hundred more to check than after the second stage, or a program accepted then is lost, it is left out, and what it was for is filed as findings.
+2. **A bound proved by a guard another arm's match says more of** is proved from the hypotheses instead, where that checks. It accepts the third ordinary program, the programs `hk-guard-reach` is for, `match n / 2 < 10 | true` over `match n / 2 | k + 1` and the bound `k < 9`, whatever else the arm asks before it, and those of the seventeen programs of the test `a_guard_is_read_through_a_match_that_says_more_of_it`, on the branch `housekeeping/guard-through-facts`, that no `Option` stands between, but the fourth, whose arm no value reaches. The guards it is asked of are told without a search.
+3. **The facts are rewritten by one another**, where the bound is refused from them as they stand: where what one arm matched stands in another's fact or in the bound, its case is put there, under a stated cap, and the proof is carried across by the match a reader would write. It was to be classes of equal terms, closed under every operation; one direction, from what is matched to its case, reaches every shape here that a proof can. It accepts the fact inside the argument of another, both orders of the three facts that are refused, and a guard through an `Option`. Whatever of the lists above stands refused after it is filed as findings with its program. **It lands only if it earns its cost**: where the library costs one part in a hundred more to check than after the second stage, or a program accepted then is lost, it is left out, and what it was for is filed as findings.
 4. **The decisions restated and this retired**, with the branch `housekeeping/guard-through-facts` told to be spent.
 
 **Verification.** `/std` before and after, declaration by declaration: the same but where a proof is written so. The certifier's code unchanged. The library costs less than a tenth more to check. The programs saved from earlier work, those a match stands in, keep their verdicts but where a refused one is accepted.

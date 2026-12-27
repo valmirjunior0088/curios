@@ -41,6 +41,8 @@ pub struct Refusal {
     halves: Vec<Half>,
     /// The decision the bound asks for, as the bound spells it, where it is one: what a guard that decides the bound writes.
     goal: Option<Box<Reported>>,
+    /// What asking again with the facts of the arms as hypotheses came to ([`from_hypotheses`](super::from_hypotheses)), where that was asked of the bound, or of the conjunct of it the refusal is about, which its conjunction is then not asked for.
+    again: Option<Again>,
     /// The flow out of the judgment of the bound that concluded with this refusal, where a hearing drew one ([`Held::flow_out`](curios_tracing::Held::flow_out)): what the judgment of the hole the bound leaves ends, reading the refusal beneath itself.
     flow: Option<u64>,
     /// What the report asks past what the search left, until it is made ([`Refusal::show`]): none where the bound was not searched.
@@ -65,6 +67,15 @@ struct Asks {
 pub enum Half {
     First,
     Second,
+}
+
+/// What asking a refused bound again with the facts of its arms as hypotheses came to, short of a proof.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Again {
+    /// The facts do not prove it so either, or not by a proof that may stand.
+    Refused,
+    /// It ran out of its allowance, so many units, which says nothing of the bound.
+    RanOut(u64),
 }
 
 /// The search's conclusion, as the report states it.
@@ -232,6 +243,15 @@ impl Refusal {
         self.goal.as_deref()
     }
 
+    pub fn again(&self) -> Option<Again> {
+        self.again
+    }
+
+    /// Keep what asking again came to.
+    pub fn asked_again(&mut self, again: Again) {
+        self.again = Some(again);
+    }
+
     pub fn flow(&self) -> Option<u64> {
         self.flow
     }
@@ -247,12 +267,13 @@ impl Refusal {
         self
     }
 
-    /// Whether the refusal says anything at all: a bound the procedure read nothing in reports exactly as it would with no procedure. A conjunction's refusal names the conjunct it is about, so it says that much.
+    /// Whether the refusal says anything at all: a bound the procedure read nothing in reports exactly as it would with no procedure. A conjunction's refusal names the conjunct it is about, so it says that much, and one that asking again ran out of an allowance says that.
     pub fn is_silent(&self) -> bool {
         self.considered.is_empty()
             && self.unread.is_empty()
             && self.conclusion == Conclusion::Unsearched
             && self.conjunct.is_none()
+            && !matches!(self.again, Some(Again::RanOut(_)))
     }
 
     /// This refusal, of a search whose budget ran out before every fact was read: the values found without them are told of nothing.

@@ -3,9 +3,10 @@
 use {
     crate::{Answered, Context, DEAD_ARM_ALLOWANCE, Question},
     curios_common::Qualifier,
-    curios_core::{Cost, Global, ReduceError, Trace},
+    curios_core::{Cost, Free, Global, ReduceError, Term, Trace},
     curios_surface::{Minted, island_as_named},
     std::{
+        collections::HashMap,
         mem,
         rc::Rc,
         sync::{Arc, atomic::AtomicBool},
@@ -105,6 +106,22 @@ impl<'s> Context<'s> {
         (allowance < budget).then(|| allowance.saturating_mul(10).min(budget))
     }
 
+    /// `ask`, a refused bound asked again with the facts of its arms as hypotheses, on what is left of the allowance its declaration has for that ([`HYPOTHESES_PART`](crate::HYPOTHESES_PART)), the budget set aside and after it what it was.
+    pub(crate) fn on_hypotheses<R>(&mut self, ask: impl FnOnce(&mut Self) -> R) -> R {
+        let again = self.typing.spend.take_again();
+        let budget = mem::replace(&mut self.typing.spend, again);
+        let answered = ask(self);
+        let again = mem::replace(&mut self.typing.spend, budget);
+        self.typing.spend.asked_again(again);
+
+        answered
+    }
+
+    /// The allowance a declaration has for asking its refused bounds again ([`HYPOTHESES_PART`](crate::HYPOTHESES_PART)).
+    pub(crate) fn hypotheses_allowance(&self) -> u64 {
+        self.typing.spend.allowance_again()
+    }
+
     /// The module the declaration being elaborated is declared in (empty for the root): the one the member under way is, where a group elaborates, and otherwise the item's. `None` when no surface item is being elaborated — which suppresses the representation-privacy checks (see the field's invariant).
     pub(crate) fn island(&self) -> Option<&Qualifier> {
         let item = self.underway.posture.island()?;
@@ -173,6 +190,29 @@ impl<'s> Context<'s> {
         let previous = self.underway.posture.stand(None);
         let result = f(self);
         self.underway.posture.stand(previous);
+
+        result
+    }
+
+    /// Whether a refused bound is being asked again, with the facts of its arms as hypotheses.
+    pub(crate) fn asking_again(&self) -> bool {
+        self.underway.posture.asking_again()
+    }
+
+    /// The proof the variable `name` stands for, where a refused bound is being asked again and `name` was put for one.
+    pub(crate) fn proof_behind(&self, name: &Free) -> Option<&Term> {
+        self.underway.posture.proof_behind(name)
+    }
+
+    /// Run `f` as a refused bound's second asking, `proofs` holding each variable put for a proof there beside that proof.
+    pub(crate) fn with_asking_again<R>(
+        &mut self,
+        proofs: HashMap<Free, Term>,
+        f: impl FnOnce(&mut Self) -> R,
+    ) -> R {
+        let previous = self.underway.posture.set_asking_again(Some(proofs));
+        let result = f(self);
+        self.underway.posture.set_asking_again(previous);
 
         result
     }

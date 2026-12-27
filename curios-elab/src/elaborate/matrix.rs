@@ -27,9 +27,9 @@ use {
     crate::{
         BirthMark, BoundAt, Context, Entailed, Error, HeldFrames, LonePlace, ParkedWork, Passed,
         PatternShape, Resolved, TupleLiteral, TypedUse, Uncomputed, Unreached, WrittenLiteral,
-        check, entail_within, equal_in_its_arm, expect, expect_as, literal_carriers, overturned,
-        quality_of, reduce_with, stuck_on_metavar, tuple_literal, undetermined_type, written_place,
-        zonk_solved_term_metas,
+        check, entail_again, entail_within, equal_in_its_arm, expect, expect_as, literal_carriers,
+        overturned, quality_of, reduce_with, stuck_on_metavar, tuple_literal, undetermined_type,
+        written_place, zonk_solved_term_metas,
     },
     curios_common::{Plicity, SyntaxRegistry, recurse},
     curios_core::{
@@ -1544,16 +1544,11 @@ impl<'m> Compiler<'m> {
         let (bound, reduced) = empty(context)?;
 
         let mut allowance = context.first_allowance();
-        let (refusal, spent) = loop {
+        let (credited, entailed, spent) = loop {
             let credited = context.credited_mark();
-            let refusal = match entail_within(context, &bound, &reduced, allowance)? {
-                Entailed::Proved(proof) => {
-                    let at = self.term.extent();
-                    context.place_credited(credited, at.map(|at| ProofAsked { at, case: true }));
-                    let proof = asked_for(context, &bound, proof)?;
-                    return absurd(context, proof, reduced, mode, self.term);
-                }
-                Entailed::Refused(refusal) => refusal,
+            let entailed = entail_within(context, &bound, &reduced, allowance)?;
+            let Entailed::Refused(refusal) = &entailed else {
+                break (credited, entailed, None);
             };
             let spent = match self.overturned(context, &mode, allowance)? {
                 Overturned::Closed(arm, type_) => return Ok((arm, type_)),
@@ -1562,8 +1557,17 @@ impl<'m> Compiler<'m> {
             let open = spent.is_some() || refusal.uncomputed().is_some();
             match context.next_allowance(allowance) {
                 Some(more) if open && !self.naming_beside => allowance = more,
-                _ => break (refusal, spent),
+                _ => break (credited, entail_again(context, &bound, entailed)?, spent),
             }
+        };
+        let refusal = match entailed {
+            Entailed::Proved(proof) => {
+                let at = self.term.extent();
+                context.place_credited(credited, at.map(|at| ProofAsked { at, case: true }));
+                let proof = asked_for(context, &bound, proof)?;
+                return absurd(context, proof, reduced, mode, self.term);
+            }
+            Entailed::Refused(refusal) => refusal,
         };
         let case = case(self.value(0), spent);
         let frames = context.hold_frames();

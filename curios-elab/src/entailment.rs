@@ -20,6 +20,7 @@
 //! - An equation at a type that decides its equality, through the decision: `Eq()(a, b)` where `a == b` has a witness and the laws of that equality resolve is asked as `Holds(a == b)`, a bound of its own proved as any of these is, and answered by `Eql/Lawful`'s law over that proof ([`equated`]). Where none resolve, the refusal names them. A type with no witness, as `Flt`, states no decision, and its equation is read as any proposition the procedure reads nothing in.
 //! - A term equal to itself, `Holds(a == a)`, by the one `==` its own comes to, as `a.one == a.one` is where the type holds one field, where nothing above proves it ([`by_its_part`]), and then by a law of the recursion being elaborated ([`equal_to_itself`]): the law may be the proof under way, so a proof the facts give, or a part's law, is taken ahead of it.
 //! - An equation whose two sides convert with nothing solved, at any type, by `Eq/refl()`, where nothing above proves it ([`asked_last`]). One whose sides are one as written never comes here: it is the fill's.
+//! - Any of these that no fact read as its arm holds it proves, from the facts of the arms as hypotheses, the proof a function of them applied where the bound stands ([`from_hypotheses`]).
 //! - A disjunction of comparisons, refuted whole: every side but the last read as failing and the last the goal, the proof split on each side in turn ([`disjoined`]). A side that is a match saying `||` or `Bool/not` is read as the operator.
 //!
 //! **A proof stands however a metavariable is solved, and a refusal does not.** The search reads the bound's statement and everything its scope holds, so a bound it refused is asked again while any of them holds a metavariable not yet solved ([`HeldFrames::terms`](crate::HeldFrames::terms)).
@@ -32,12 +33,15 @@ mod facts;
 pub use facts::Origin;
 use facts::*;
 
+mod hypotheses;
+use hypotheses::*;
+
 mod proof;
 use proof::*;
 
 mod report;
 use report::*;
-pub use report::{Answer, Conclusion, EqualCalls, Half, Refusal, Valued, equal_by_law};
+pub use report::{Again, Answer, Conclusion, EqualCalls, Half, Refusal, Valued, equal_by_law};
 
 mod search;
 pub use search::Rational;
@@ -201,10 +205,10 @@ pub fn trivially_inhabited(context: &mut Context, type_: &Term) -> Result<Trivia
     })
 }
 
-/// `Eq/refl()` of the equation `reduced`, both of whose sides are `true`: at the instance the equation stands at, its two arguments written, so nothing of it is left to solve.
+/// `Eq/refl()` of the equation `reduced`, whose left side comes to its right as it is written: at the instance the equation stands at, its two arguments written, so nothing of it is left to solve.
 fn reflexivity_of(context: &Context, reduced: &Term) -> Term {
     let Subterm::InductType(equation) = &**reduced else {
-        unreachable!("a decision that holds is stated by an equation");
+        unreachable!("reflexivity is asked of an equation");
     };
     let refl = Global::Authored(context.syntax().equality.refl.qualifier());
 
@@ -249,7 +253,7 @@ pub fn entail(context: &mut Context, bound: &Term, reduced: &Term) -> Result<Ent
     entailed(context, bound, reduced, true, guards)
 }
 
-/// [`entail`], made once, each guard read on `allowance`: for a question whose asker has guards of its own to ask between one search and the next, a case no arm takes.
+/// [`entail`], made once, each guard read on `allowance`, and not asked again with the facts of its arms as hypotheses: for a question whose asker has guards of its own to ask between one search and the next, a case no arm takes, and asks it again after the last ([`entail_again`]).
 pub fn entail_within(
     context: &mut Context,
     bound: &Term,
@@ -257,6 +261,19 @@ pub fn entail_within(
     allowance: u64,
 ) -> Result<Entailed, Error> {
     entailed(context, bound, reduced, true, Guards::once(allowance))
+}
+
+/// `refused`, what the last [`entail_within`] of `bound` came to, or what asking the bound again with the facts of its arms as hypotheses makes of it. Once and not at each search: the facts are the same at every one, and so is the allowance they are asked on.
+pub fn entail_again(
+    context: &mut Context,
+    bound: &Term,
+    refused: Entailed,
+) -> Result<Entailed, Error> {
+    let entailment = context.open_entailment(bound);
+    let mut entailed = asked_again(context, bound, refused);
+    context.close_entailment(entailment, &mut entailed);
+
+    entailed
 }
 
 /// [`entail`], of a question a derived law asks ([`MetavarOrigin::Law`](curios_core::MetavarOrigin::Law)): the law under way, at the value the question is of, is the question, so it is no answer to it. A part of the question is a bound like any other.
@@ -276,6 +293,8 @@ fn entailed(
     profile!("entailment::entail");
     let entailment = context.open_entailment(bound);
     let mark = context.solution_mark();
+    // Whoever reads the guards again itself asks the bound again itself.
+    let asks_again = guards.reads_to_the_last();
     let mut entailed = loop {
         let searched = searched(context, bound, reduced, &mut guards);
         if !matches!(searched, Ok(Entailed::Refused(_))) || !guards.read_on_more(context) {
@@ -301,9 +320,35 @@ fn entailed(
             Err(error) => entailed = Err(error),
         }
     }
+    if asks_again {
+        entailed = entailed.and_then(|entailed| asked_again(context, bound, entailed));
+    }
     context.close_entailment(entailment, &mut entailed);
 
     entailed
+}
+
+/// `entailed`, what a search for `bound` came to, or where that was a refusal what asking the bound again with the facts of its arms as hypotheses makes of it ([`from_hypotheses`]): a proof, or the refusal with what the asking came to.
+///
+/// A search that ran out of its cap is refused for what it costs, and is not made again. A conjunct's refusal has been asked again as that conjunct, and its conjunction is refused with it; a decision's says nothing of the equation it was asked for, which a fact may state.
+fn asked_again(
+    context: &mut Context,
+    bound: &Term,
+    mut entailed: Entailed,
+) -> Result<Entailed, Error> {
+    if let Entailed::Refused(refusal) = &mut entailed
+        && !matches!(refusal.conclusion(), Conclusion::Exhausted(_))
+        && !(refusal.conjunct().is_some() && refusal.again().is_some())
+        && !context.entailing()
+    {
+        match from_hypotheses(context, bound)? {
+            Some(Ok(proof)) => return Ok(Entailed::Proved(proof)),
+            Some(Err(again)) => refusal.asked_again(again),
+            None => {}
+        }
+    }
+
+    Ok(entailed)
 }
 
 /// What proves a `bound` the search refused, asked last so that what the facts prove they prove without it: of a term equal to itself, what proves its part so, then a law of the recursion being elaborated, which may be the proof under way and is none where it goes round, and then `Eq/refl()`, of an equation whose two sides convert with nothing solved.
@@ -938,7 +983,7 @@ struct Left {
 enum Sought {
     /// The proof its certificate stands for, with the facts it was written over.
     Proof(Box<Unchecked>),
-    Refused(Refusal),
+    Refused(Box<Refusal>),
 }
 
 /// A proof as written, which [`checked`] judges.
@@ -992,7 +1037,7 @@ fn beneath(
         Ok(Some(Sought::Proof(unchecked))) => {
             checked(context, goal, stated, bound, &atoms, &unchecked)
         }
-        Ok(Some(Sought::Refused(refusal))) => Ok(Entailed::Refused(refusal)),
+        Ok(Some(Sought::Refused(refusal))) => Ok(Entailed::Refused(*refusal)),
         Ok(None) => Ok(Entailed::Refused(refused)),
         Err(error) if error.is_exhausted() => Ok(Entailed::Refused(refused.unfinished())),
         Err(error) => Err(error),
@@ -1093,7 +1138,7 @@ fn linear_over(
         Sought::Refused(refusal) if ended_in_values(&refusal) => {
             let facts = left;
             Linear::Open(
-                refusal,
+                *refusal,
                 Box::new(Left {
                     atoms,
                     target,
@@ -1101,7 +1146,7 @@ fn linear_over(
                 }),
             )
         }
-        Sought::Refused(refusal) => Linear::Answered(Entailed::Refused(refusal)),
+        Sought::Refused(refusal) => Linear::Answered(Entailed::Refused(*refusal)),
     }))
 }
 
@@ -1135,8 +1180,14 @@ fn sought(
             let mut left = Some(values);
             // The facts as the linear search read them, which the disequalities are read over where the products run out.
             let unmultiplied = facts.clone();
-            let products = products(context, atoms, &facts, &negated)?;
-            let cased = case_products(context, atoms, &mut facts, &negated)?;
+            // A bound asked again is asked for no product: a match hands over two bounds as a hypothesis where its arm's equation adds none, so the facts' pairs are many times those the first asking has multiplied.
+            let (products, cased) = match context.asking_again() {
+                true => (Vec::new(), false),
+                false => (
+                    products(context, atoms, &facts, &negated)?,
+                    case_products(context, atoms, &mut facts, &negated)?,
+                ),
+            };
             let with_products = match !products.is_empty() || cased {
                 true => {
                     facts.extend(products);
@@ -1237,7 +1288,7 @@ fn sought(
         Ok(certificate) => certificate,
         Err(outcome) => {
             let refusal = refusal(context, goal, stated, bound, atoms, &facts, outcome);
-            return Ok(Sought::Refused(refusal));
+            return Ok(Sought::Refused(Box::new(refusal)));
         }
     };
     // What the certificate proves: the bound, and of a disjunction its last side.
@@ -1273,7 +1324,7 @@ fn sought(
         Written::Unwritten => {
             let outcome = SearchOutcome::Unwritten;
             let refusal = refusal(context, goal, stated, bound, atoms, &facts, outcome);
-            return Ok(Sought::Refused(refusal));
+            return Ok(Sought::Refused(Box::new(refusal)));
         }
     };
     // What a written proof costs its checkers grows with its size: the nodes of each proof, as written and before either checks it.

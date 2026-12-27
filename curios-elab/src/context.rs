@@ -123,6 +123,9 @@ pub const LINT_ALLOWANCE: u64 = 100_000;
 /// What asking whether a guard says that the arm around a refusal is never taken may spend, apart from its declaration's budget as a lint's question is: as much, and the report says of one run out that it ran out ([`Error::ran_out`](crate::Error)). What reading a guard for what it proves, and asking one whether it rules out a case no arm takes, may spend at first too, each guard its own: one run out is asked again where nothing settles the bound or the case without it, on ten times as much at each asking and at last on as much as the declaration's budget, and the first is named by the refusal where that runs out as well ([`Uncomputed`](crate::Uncomputed)). A guard may compute for as long as the program likes, and a report that computed it first would tell a spent budget in place of what is wrong.
 pub const DEAD_ARM_ALLOWANCE: u64 = LINT_ALLOWANCE;
 
+/// Which part of what a declaration may spend asking its refused bounds again with the facts of their arms as hypotheses may, all of them together and beside it: a tenth, so a declaration spends at most that much more than its budget. Beside it, since with no fact in force what a guard answered computes, for as long as it likes, and a declaration whose bound is proved once more is known would have paid for the asking; and a part of it, so `--budget` moves both.
+pub const HYPOTHESES_PART: u64 = 10;
+
 /// What asking whether a name leaving its scope is why conversions were left undecided may spend, all of them together, apart from their declaration's budget: as much, and one run out leaves them told as undecided.
 pub const ESCAPE_ALLOWANCE: u64 = LINT_ALLOWANCE;
 

@@ -15,8 +15,8 @@
 use {
     super::{NominalSplit, decided, open_payload},
     crate::{
-        Context, Error, KeyHead, abstract_occurrences, arm_spelling, check_is_sort, is_prop,
-        one_once_joined, reduce_with, refine_head, solve_case_indices,
+        Context, Error, KeyHead, abstract_occurrences, arm_spelling, check_is_sort, children,
+        is_prop, one_once_joined, reduce_with, refine_head, solve_case_indices,
     },
     curios_analysis::Invert,
     curios_core::{Bound, Build, Entry, Free, Global, InductType, Probe, Subterm, Term},
@@ -384,15 +384,4 @@ fn keeps_what_is_solved(
     };
 
     Ok(today.read.iter().all(|read| beneath.read.contains(read)))
-}
-
-/// The terms `term` holds one level down.
-fn children(term: &Term) -> Vec<Term> {
-    let mut children = Vec::new();
-    Bound::any_term(&**term, &mut |child: &Term| {
-        children.push(child.clone());
-        false
-    });
-
-    children
 }

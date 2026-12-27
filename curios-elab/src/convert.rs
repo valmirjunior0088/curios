@@ -14,8 +14,8 @@ pub use neutral::{
 };
 
 mod occurrence;
-pub use occurrence::abstract_occurrences;
 use occurrence::*;
+pub use occurrence::{abstract_occurrences, children};
 
 mod pairs;
 pub use pairs::*;

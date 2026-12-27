@@ -549,7 +549,7 @@ impl Split {
 /// **A guard may compute for as long as its program likes**, and a bound that has nothing to do with it is no less proved for it: so each is read on an allowance of its own, taken from no declaration's budget, and one that runs out states nothing. That it was not read is no answer, so where nothing settles the bound without it every guard is read again on more ([`Guards::read_on_more`]), and a refusal names each that ran out of the last allowance ([`Refusal::uncomputed`](super::Refusal::uncomputed)).
 pub struct Guards {
     allowance: u64,
-    /// Whether what ran out is read again on more: not where whoever asks reads again itself, or asks once.
+    /// Whether what ran out is read again on more: not where whoever asks reads again itself, or asks once ([`Guards::reads_to_the_last`]).
     more: bool,
     /// The equation of each guard passed over, by the depth of its frame and its number there. The spellings of one equation are one guard, and what is too long to compute in one is so in the other.
     passed: Vec<(usize, usize)>,
@@ -573,6 +573,11 @@ impl Guards {
             more: true,
             ..Self::once(context.first_allowance())
         }
+    }
+
+    /// Whether the search makes all of its readings itself, the last of them on as much as the declaration's budget: its refusal is then the last word on the facts as their arms hold them.
+    pub fn reads_to_the_last(&self) -> bool {
+        self.more
     }
 
     /// Whether the search goes on without the guard `name` names.
@@ -2094,11 +2099,12 @@ fn beneath(context: &mut Context, stated: &Term) -> Result<Option<Term>, Error> 
     })
 }
 
-/// The hole's own binders, each at its innermost binding: the frames past the base, read as a metavariable born here is. They are in scope order, those someone named ahead of each `_`, and each `_` ahead of those nobody wrote, so a fact both a matched value's own local and the pattern's binder state is read by the name in the program, which is then a name something reads. An arm assumes again each local its case re-types, at the case's statement, which is the outer one with the case's solution substituted, so the outer binding states no fact the inner one does not.
+/// The hole's own binders, each at its innermost binding: the frames past the base, read as a metavariable born here is. They are in scope order, those someone named ahead of each `_`, and each `_` ahead of those nobody wrote, so a fact both a matched value's own local and the pattern's binder state is read by the name in the program, which is then a name something reads. A variable put for a proof where a bound is asked again is none of them, a proof that stands in a term being no fact of the scope ([`Context::proof_behind`]). An arm assumes again each local its case re-types, at the case's statement, which is the outer one with the case's solution substituted, so the outer binding states no fact the inner one does not.
 pub fn binders(context: &Context) -> Vec<(Free, Term)> {
     let mut binders = context
         .birth_telescope()
         .iter()
+        .filter(|(name, _)| context.proof_behind(name).is_none())
         .cloned()
         .collect::<Vec<_>>();
     binders.sort_by_key(|(name, _)| {
@@ -2340,15 +2346,18 @@ fn fields(
 /// The first field `term` reads out of a structure whose representation the item may not open, as that structure and the field's place, at any depth: in what a call applies as in what it is applied to. `None` where the item's author could write each read it makes.
 ///
 /// **A method is none of them.** A concept's dictionary is a record, and a sealed one's methods are called by their paths from anywhere.
+///
+/// **A variable put for a proof is read as that proof.** Where a bound is asked again a call holds the variable in the proof's place, and it reads what it read.
 pub fn closed_read(context: &Context, term: &Term) -> Option<(Global, usize)> {
+    let stands_for = |name: &Free| context.proof_behind(name).cloned();
     let mut seen = HashSet::new();
-    let mut reads = named(vec![term.clone()], &mut seen, |_| None);
+    let mut reads = named(vec![term.clone()], &mut seen, stands_for);
     let mut at = 0;
     while let Some(read) = reads.get(at).cloned() {
         at += 1;
         match &*read {
             Subterm::Apply(apply) => {
-                reads.extend(named(vec![apply.head.clone()], &mut seen, |_| None));
+                reads.extend(named(vec![apply.head.clone()], &mut seen, stands_for));
             }
             Subterm::Proj(Proj {
                 field: Field::Struct(family, index),
@@ -3238,7 +3247,7 @@ fn side(context: &mut Context, stated: Term) -> Result<Disjunction, Error> {
 }
 
 /// Whether `head` is `name` at any instance, as an elaborated statement writes a declaration.
-fn names(head: &Term, name: Global) -> bool {
+pub fn names(head: &Term, name: Global) -> bool {
     matches!(&**head, Subterm::Instance(instance) if instance.name == name)
 }
 

@@ -3,6 +3,7 @@
 //! Reduction is bounded by a budget, and the budget is a declaration's: it is restored in full at every declaration boundary, so whether a declaration is accepted is a fact about the declaration and never about how much the ones before it spent. Counting work rather than elapsed time is what makes the answer a fact about the program instead of about the machine that ran it. The [`Spend`] is that budget with what has been drawn from it: the work left, the depth reduction has reached, and the heaviest judgment made so far, which a measurement reads.
 
 use {
+    crate::HYPOTHESES_PART,
     curios_core::{BUDGET_CONSUMED, BUDGET_DEPTH, Consumption, Cost, ReduceError, TERM_LOOKS},
     curios_tracing::sample,
     std::{
@@ -31,11 +32,26 @@ pub struct Spend {
     cut: Cell<bool>,
     /// The look count where the declaration being elaborated began, which its [`TERM_LOOKS`] sample is read from ([`Spend::restore`]).
     looked: Cell<u64>,
+    /// What asking a declaration's refused bounds again may spend, all of them together and beside its budget ([`HYPOTHESES_PART`]): restored with it, and set aside and overtaken with it, so that what a report or a lint asks again draws on nothing of the attempt's. `None` in that allowance itself, and in a budget while a bound is asked again on its own ([`Spend::take_again`]).
+    again: Option<Box<Spend>>,
 }
 
 impl Spend {
-    /// A budget under which each declaration may spend `budget` units.
+    /// A budget under which each declaration may spend `budget` units, and beside them what asking its refused bounds again may.
     pub fn new(budget: u64) -> Self {
+        Self {
+            again: Some(Box::new(Self::alone(Self::part(budget)))),
+            ..Self::alone(budget)
+        }
+    }
+
+    /// Of a budget of `budget` units, what asking refused bounds again may spend beside it.
+    fn part(budget: u64) -> u64 {
+        budget / HYPOTHESES_PART
+    }
+
+    /// `budget` units with nothing beside them.
+    fn alone(budget: u64) -> Self {
         Self {
             budget,
             remaining: Cell::new(budget),
@@ -45,21 +61,46 @@ impl Spend {
             overtaken: None,
             cut: Cell::new(false),
             looked: Cell::new(curios_core::looks()),
+            again: None,
         }
+    }
+
+    /// The units a declaration has for asking its refused bounds again.
+    pub fn allowance_again(&self) -> u64 {
+        Self::part(self.budget)
+    }
+
+    /// What is left of them, to be drawn on while a bound is asked again and handed back after ([`Spend::asked_again`]).
+    pub fn take_again(&mut self) -> Self {
+        *self
+            .again
+            .take()
+            .expect("no bound is asked again inside one that is")
+    }
+
+    /// Take back `again`, what a bound was asked again on. Where it was cut short, so is this; a charge it refused is said beside the bound it was refused for, and is none of this budget's.
+    pub fn asked_again(&mut self, again: Self) {
+        if again.is_cut() {
+            self.cut_short();
+        }
+        self.again = Some(Box::new(again));
     }
 
     /// Spend for an attempt that another may overtake, which `overtaken` is raised by: from then on nothing more is afforded, so the attempt ends at its next step. `None` for an attempt nobody else makes.
     pub fn race(&mut self, overtaken: Option<Arc<AtomicBool>>) {
+        if let Some(again) = &mut self.again {
+            again.race(overtaken.clone());
+        }
         self.overtaken = overtaken;
         self.cut.set(false);
     }
 
     /// Spend of `allowance` for what is asked aside from this one's judgments: what overtakes this attempt overtakes it too.
     pub fn aside(&self, allowance: u64) -> Self {
-        Self {
-            overtaken: self.overtaken.clone(),
-            ..Self::new(allowance)
-        }
+        let mut aside = Self::new(allowance);
+        aside.race(self.overtaken.clone());
+
+        aside
     }
 
     /// Go on from what was asked on `aside`, one [`Spend::aside`] made: where it was cut short, so is this, and a charge it refused was refused here.
@@ -149,6 +190,14 @@ impl Spend {
         sample!(BUDGET_DEPTH, self.peak_depth.get() as u64);
         sample!(TERM_LOOKS, curios_core::looks() - self.looked.get());
         self.looked.set(curios_core::looks());
+        self.refill();
+    }
+
+    /// Restore the full budget, with the depth that may be reached before paying again and what asking again may spend beside it.
+    fn refill(&self) {
+        if let Some(again) = &self.again {
+            again.refill();
+        }
         self.remaining.set(self.budget);
         self.refused.set(false);
         self.depth.set(0);

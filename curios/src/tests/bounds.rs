@@ -7,7 +7,7 @@
 use {
     crate::test_support::*,
     curios_common::{DEFECT_LINE, Qualifier, Source, fill},
-    curios_core::{Build, Global, Intrinsic, Item, Term},
+    curios_core::{Build, DEFAULT_BUDGET, Global, Intrinsic, Item, Term},
     curios_module::SYNTAX,
     curios_pipeline::{Judging, read_core_text, test_support::*},
     curios_surface::{Entrypoint, embed},
@@ -3442,5 +3442,298 @@ fn a_member_of_a_recursion_reads_what_its_own_module_may() {
         let refused = typecheck(&source("Type", last)).expect_err("the field is private");
         assert!(refused.contains("undischarged bound"), "{last}: {refused}");
         assert_eq!(typecheck(&source("pub Type", last)), Ok(()), "{last}");
+    }
+}
+
+/// A bound asked again reads nothing off a proof that stands in a call, as one asked first reads nothing off it: the proof was found where the call is written, here out of a field its reader may not read, and neither what it proves nor a field of the call that holds it is theirs. Where the representation is open each bound is proved, and so is one over the same call that the guards prove.
+#[test]
+fn a_proof_a_call_holds_gives_a_bound_asked_again_no_field_its_reader_may_not_read() {
+    let source = |representation: &str, call: &str| {
+        fill!(
+            r#"
+            use /std/{Nat, Bool, List, Io}
+            use /std/Bool/{Holds}
+            mod Box {
+                use /std/{Nat}
+                use /std/Bool/{Holds}
+                pub struct Box(n: Nat): ${representation} { port: Nat/Below(10), small: Holds(n < 10) }
+                pub let number(n: Nat, b: Box(n)) -> Nat => b.port.number;
+                pub let ten(n: Nat, @_: Holds(n < 10)) -> Nat => n;
+                pub let field(n: Nat, b: Box(n), @_: Holds(ten(number(n, b)) < 10)) -> Nat => 0;
+                pub let held(n: Nat, b: Box(n), g: (m: Nat, @_: Holds(m < 10)) -> Nat/Below(20), @_: Holds(g(n).number < 20)) -> Nat => 0;
+                pub let spare(n: Nat, b: Box(n), w: Nat, @_: Holds(w <= 8 + ten(number(n, b)))) -> Nat => 0;
+            }
+            let row(n: Nat, b: /Box/Box(n), g: (m: Nat, @_: Holds(m < 10)) -> Nat/Below(20), xs: List(Nat)) -> Nat =>
+                match List/length(xs) < 10
+                | true => match List/length(xs) | 0 => 0 | w + 1 => ${call} end
+                | false => 0
+                end;
+            Io/pure(())
+            "#,
+            representation,
+            call
+        )
+    };
+
+    for call in ["/Box/field(n, b)", "/Box/held(n, b, g)"] {
+        let refused = typecheck(&source("Type", call)).expect_err("the field is private");
+        assert!(refused.contains("undischarged bound"), "{call}: {refused}");
+        assert_eq!(typecheck(&source("pub Type", call)), Ok(()), "{call}");
+    }
+    for representation in ["Type", "pub Type"] {
+        let spare = source(representation, "/Box/spare(n, b, w)");
+        assert_eq!(typecheck(&spare), Ok(()), "{representation}");
+    }
+}
+
+/// A proof written into a call is no fact of the scope the call stands in, and a guard that has nothing to do with a bound makes it none: the bound is refused with the guard around it as without. Named first, the proof is a fact in both.
+#[test]
+fn a_proof_a_call_holds_is_no_fact_whatever_stands_around_it() {
+    let program = |[opened, closed]: [&str; 2], bound: &str| {
+        fill!(
+            r#"
+            use /std/{Nat, Bool, Io}
+            use /std/Bool/{Holds}
+            let ten(n: Nat, @_: Holds(n < 10)) -> Nat => n;
+            let told(b: Bool, @_: Holds(b)) -> Nat => 1;
+            let f(g: (Nat) -> Nat, h: (x: Nat) -> Holds(g(x) < 10), t: Nat, k: Nat) -> Nat =>
+                ${opened} ${bound} ${closed};
+            Io/pure(())
+            "#,
+            opened,
+            bound,
+            closed
+        )
+    };
+
+    for around in [["", ""], ["match k * k < 50 | true =>", "| false => 0 end"]] {
+        let refused = typecheck(&program(around, "told(ten(g(t), @h(t)) < 10)"))
+            .expect_err("nothing in scope states it");
+        assert!(
+            refused.contains("undischarged bound"),
+            "{around:?}: {refused}"
+        );
+        assert_eq!(
+            typecheck(&program(around, "let p = h(t); told(ten(g(t), @p) < 10)")),
+            Ok(()),
+            "{around:?}"
+        );
+    }
+}
+
+/// A case left to no arm is asked again once, when no guard is left to compute, and not at each reading of a guard that takes several: one such a guard closes leaves what asking again may spend to the bounds after it. Its false neighbour is refused.
+#[test]
+fn a_case_a_guard_closes_leaves_a_later_bound_its_asking() {
+    let program = |rounds: &str, bound: &str| {
+        fill!(
+            r#"
+            use /std/{Nat, Bool, List, Eq, print}
+            use /std/Bool/{Holds}
+            let slow(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => slow(k) end;
+            let long(n: Nat, j: Nat) -> Bool => match slow(${rounds}) | 0 => 0 < n | _ + 1 => 0 < j end;
+            let told(b: Bool, @_: Holds(b)) -> Nat => 1;
+            let f(g: (Nat) -> Nat, t: Nat, n: Nat, xs: List(Nat), u: {Nat, Nat}, e: Eq()(u.1, List/length(xs) + 1)) -> Nat =>
+                (match long(n, t) | true => match n | k + 1 => k end | false => 0 end)
+                + (match e
+                    | refl() =>
+                        match g(t) < 10
+                        | false => 0
+                        | true => match g(t) | 0 => 0 | w + 1 => told(w <= ${bound}) end
+                        end
+                    end);
+            print("ok")
+            "#,
+            rounds,
+            bound
+        )
+    };
+
+    for rounds in ["3", "10000"] {
+        typecheck_within(2_000_000, &program(rounds, "8")).unwrap_or_else(|error| {
+            panic!("{rounds}: the case leaves the bound its asking: {error}")
+        });
+    }
+    let refused = typecheck_within(2_000_000, &program("10000", "7"))
+        .expect_err("the facts do not prove so much");
+    assert!(
+        refused.contains("undischarged bound") && !refused.contains("ran out of the"),
+        "{refused}"
+    );
+}
+
+/// The facts of two arms prove together the bound neither proves alone, and prove no stronger one: a length matched twice, a guard over what a function gives and the flag it reads, a guard a later match says part of, a sum and a field's call each matched twice, and an equation learned on either side of a call.
+#[test]
+fn a_bound_follows_from_the_facts_of_two_arms_together() {
+    let program = |items: &str, body: &str, asked: &str| {
+        fill!(
+            r#"
+            use /std/{Nat, Bool, List, Bytes, Eq, prove}
+            use /std/Bool/{Holds}
+            let told(b: Bool, @_: Holds(b)) -> Nat => 1;
+            ${items}
+            ${body};
+            /std/print("")
+            "#,
+            items = items,
+            body = body.replace("ASKED", asked)
+        )
+    };
+
+    for (items, body, holds, fails) in [
+        (
+            "",
+            "let f(xs: List(Nat)) -> Nat => match List/length(xs) | 0 => 0 | _ + 1 => match List/length(xs) | 0 => 0 | m + 1 => ASKED end end",
+            "List/get(xs, m)",
+            "List/get(xs, m + 1)",
+        ),
+        (
+            "struct Header: pub Type { long: Bool, extra: Nat }
+            let size(h: Header) -> Nat => match h.long | true => h.extra | false => 4 end;",
+            "let f(h: Header, b: Bytes) -> Nat => match h.extra <= Bytes/length(b) | false => 0 | true => match size(h) | 12 => match h.long | true => ASKED | false => 0 end | _ => 0 end end",
+            "told(11 < Bytes/length(b))",
+            "told(12 < Bytes/length(b))",
+        ),
+        (
+            "let next(n: Nat) -> Nat => n + 1;",
+            "let f(n: Nat, m: Nat) -> Nat => match next(n) + m < 10 | false => 0 | true => match next(n) | 3 => ASKED | _ => 0 end end",
+            "told(m < 7)",
+            "told(m < 6)",
+        ),
+        (
+            "",
+            "let f(x: Nat, y: Nat) -> Nat => match x + y | 0 => 0 | u + 1 => match x + y | 0 => 0 | w + 1 => ASKED end end",
+            "told(x + y == w + 1)",
+            "told(x + y == w)",
+        ),
+        (
+            "struct Has: pub Type { run: (Nat) -> Nat }",
+            "let f(h: Has, x: Nat) -> Nat => match h.run(x) | 0 => 0 | u + 1 => match h.run(x) | 0 => 0 | w + 1 => ASKED end end",
+            "told(h.run(x) == w + 1)",
+            "told(h.run(x) == w)",
+        ),
+        // An equation is asked for its decision first, which these facts do not prove.
+        (
+            "let at(k: (Nat) -> Bool, n: Nat) -> {Bool, Nat} => (k(n), 0);",
+            "let f(k: (Nat) -> Bool, p: {Bool, Nat}, q: {Bool, Nat}, a: Eq()(p.0, k(0)), b: Eq()(q.0, k(1)), c: Eq()(p, at(k, 5)), d: Eq()(q, at(k, 0))) -> Nat => match a | refl() => match b | refl() => match c | refl() => match d | refl() => ASKED end end end end",
+            "let _: Eq()(k(0), k(1)) = prove(); 1",
+            "let _: Eq()(k(0), k(2)) = prove(); 1",
+        ),
+        // The same, its first two equations written the other way round.
+        (
+            "let at(k: (Nat) -> Bool, n: Nat) -> {Bool, Nat} => (k(n), 0);",
+            "let f(k: (Nat) -> Bool, p: {Bool, Nat}, q: {Bool, Nat}, a: Eq()(k(0), p.0), b: Eq()(k(1), q.0), c: Eq()(p, at(k, 5)), d: Eq()(q, at(k, 0))) -> Nat => match a | refl() => match b | refl() => match c | refl() => match d | refl() => ASKED end end end end",
+            "let _: Eq()(k(0), k(1)) = prove(); 1",
+            "let _: Eq()(k(0), k(2)) = prove(); 1",
+        ),
+    ] {
+        typecheck(&program(items, body, holds))
+            .unwrap_or_else(|refusal| panic!("`{holds}` in `{body}`: {refusal}"));
+        let refusal = error(&program(items, body, fails));
+        assert!(
+            refusal.contains("undischarged bound"),
+            "`{fails}` in `{body}`: {refusal}"
+        );
+    }
+}
+
+/// What the facts of an arm no value reaches prove together is proved where a program asks for the contradiction by its name, and any other bound given up there is refused with what its reader can use: that the arm is never taken.
+#[test]
+fn a_contradiction_among_the_facts_of_an_arm_is_used_where_it_is_asked_for() {
+    let program = |body: &str| {
+        fill!(
+            r#"
+            use /std/{Nat, Bool, prove}
+            use /std/Bool/{False}
+            let three(n: Nat) -> Nat => 3;
+            let f(n: Nat) -> Nat => match three(n) | 0 => ${body} | _ + 1 => 1 end;
+            /std/print(Nat/to_str(f(2)))
+            "#,
+            body
+        )
+    };
+
+    assert_eq!(run(&program("match prove(@False) end")), b"1");
+    let refusal = error(&program("10 / n"));
+    assert!(
+        refusal.contains("undischarged bound") && refusal.contains("this arm is never taken"),
+        "{refusal}"
+    );
+}
+
+/// A match leaves a case to no arm where the facts of the arms around it rule it out together, as it does where one alone does: a length one short of two is not nought. Under a guard that says less the case is missed.
+#[test]
+fn a_case_the_facts_rule_out_together_is_left_to_no_arm() {
+    let program = |ruled_out: &str| {
+        fill!(
+            r#"
+            use /std/{Nat, List}
+            let f(xs: List(Nat)) -> Nat => match List/length(xs) + 1 | ${ruled_out} | _ => match List/length(xs) | m + 1 => List/get(xs, m) end end;
+            /std/print(Nat/to_str(f([4, 5])))
+            "#,
+            ruled_out
+        )
+    };
+
+    assert_eq!(run(&program("0 => 0 | 1 => 0")), b"5");
+    let refusal = error(&program("0 => 0 | 2 => 0"));
+    assert!(refusal.contains("missing arm"), "{refusal}");
+}
+
+/// A bound asked again with the facts of its arms as hypotheses is asked on an allowance, a tenth of the budget, since what a guard answered then computes for as long as it likes. One run out is said, and a budget that affords it says nothing of it.
+#[test]
+fn asking_a_bound_again_says_where_its_allowance_ran_out() {
+    let source = r#"
+        use /std/{Nat, Bool}
+        use /std/Bool/{Holds}
+        let told(b: Bool, @_: Holds(b)) -> Nat => 1;
+        let down(n: Nat, k: Nat) -> Nat => match n | 0 => k | m + 1 => down(m, k + 1) end;
+        let f(z: Nat) -> Nat => match down(1000, z) | 3 => told(z < 3) | _ => 0 end;
+        /std/print("")
+    "#;
+
+    let refused =
+        |budget: u64| typecheck_within(budget, source).expect_err("the bound does not hold");
+    let short = refused(1_000_000);
+    assert!(
+        short.contains("undischarged bound")
+            && short.contains("ran out of the 100000 units a declaration has for that"),
+        "{short}"
+    );
+    let afforded = refused(DEFAULT_BUDGET);
+    assert!(
+        afforded.contains("undischarged bound") && !afforded.contains("ran out of the"),
+        "{afforded}"
+    );
+}
+
+/// Whether a bound is proved says nothing of what its arm asked before it: under a guard over what a match inside it says more of, the bound is proved alone, before another bound and after it, and one past it is refused in each.
+#[test]
+fn a_bound_does_not_follow_what_its_arm_asked_before_it() {
+    let program = |asked: &str| {
+        fill!(
+            r#"
+            use /std/{Nat, Bool, Option}
+            use /std/Bool/{Holds}
+            let told(b: Bool, @_: Holds(b)) -> Nat => 1;
+            let half(o: Option(Nat)) -> Nat => match o | some(n) => n / 2 | none() => 0 end;
+            let f(n: Nat, o: (Nat) -> Option(Nat)) -> Nat => match half(o(n)) < 4 | false => 0 | true => match o(n) | none() => 0 | some(x) => ${asked} end end;
+            /std/print("")
+            "#,
+            asked
+        )
+    };
+
+    for asked in [
+        "told(half(o(n)) <= MOST)",
+        "told(half(o(n)) <= MOST) + told(x <= x + n)",
+        "told(x <= x + n) + told(half(o(n)) <= MOST)",
+    ] {
+        typecheck(&program(&asked.replace("MOST", "3")))
+            .unwrap_or_else(|refusal| panic!("`{asked}`: {refusal}"));
+        let refusal = error(&program(&asked.replace("MOST", "2")));
+        assert!(
+            refusal.contains("undischarged bound"),
+            "`{asked}`: {refusal}"
+        );
     }
 }

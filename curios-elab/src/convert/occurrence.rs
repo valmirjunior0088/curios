@@ -2,7 +2,7 @@
 
 use {
     crate::{Context, MatchWaits, waits_on_unsolved_metavar, zonk_solved_term_metas},
-    curios_core::{Apply, Build, Free, Metavar, Subterm, Term, Traverse, Visit},
+    curios_core::{Apply, Bound, Build, Free, Metavar, Subterm, Term, Traverse, Visit},
 };
 
 /// Replace every occurrence of a subject term in `t` — matched by the same term equality conversion uses, at any depth (binder names are entropy-fresh, so a free-named subject cannot be captured by an inner scope) — with its birth binder's name. Top-down: an outer match wins and is not descended into. Subjects are pairwise distinct by construction, so the match is unambiguous.
@@ -69,4 +69,15 @@ pub fn pattern_variables(context: &Context, metavar: &Metavar, apply: &Apply) ->
 /// The metavariable-headed application is the case [`Convert::imitate_flex_apply`](super::Convert::imitate_flex_apply) states the rule for and only covers against a nominal type: `?f(a) ≡ t` against a *value* `t` has no imitation to try, but refuting nothing proves nothing either — a constant solution could still exist, and pinning `a` later may expose an abstraction. A hard mismatch here would make `Eq/cong(?, h)` report "type mismatch" for a hole standing exactly where the function belongs.
 pub fn blocked_on_unsolved_metavar(context: &Context, term: &Term) -> bool {
     waits_on_unsolved_metavar(context, term, MatchWaits::OnItsNode)
+}
+
+/// The terms `term` holds one level down.
+pub fn children(term: &Term) -> Vec<Term> {
+    let mut children = Vec::new();
+    Bound::any_term(&**term, &mut |child: &Term| {
+        children.push(child.clone());
+        false
+    });
+
+    children
 }

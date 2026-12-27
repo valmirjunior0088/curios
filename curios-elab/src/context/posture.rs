@@ -1,8 +1,12 @@
 //! The stance a surface judgment is made in.
 //!
-//! Two facts about *where* elaboration stands, each set for an extent and put back when the extent ends: the module whose item is being elaborated, which the representation-privacy checks judge a use site from, and whether the prover that discharges a bound from the facts in scope is running. Neither is a fact about a term: a context that elaborates nothing — one that only reads finished terms — is in no stance at all, and the privacy checks, which are a property of *surface* elaboration, are structurally off there.
+//! Three facts about *where* elaboration stands, each set for an extent and put back when the extent ends: the module whose item is being elaborated, which the representation-privacy checks judge a use site from, whether the prover that discharges a bound from the facts in scope is running, and, where what it is asked is a refused bound again, which variables stand there for proofs. None is a fact about a term: a context that elaborates nothing — one that only reads finished terms — is in no stance at all, and the privacy checks, which are a property of *surface* elaboration, are structurally off there.
 
-use curios_common::Qualifier;
+use {
+    curios_common::Qualifier,
+    curios_core::{Free, Term},
+    std::collections::HashMap,
+};
 
 /// Where surface elaboration stands.
 #[derive(Debug)]
@@ -11,6 +15,8 @@ pub struct Posture {
     island: Option<Qualifier>,
     /// Whether the procedure that proves a bound from the facts in scope is running. It does not run inside itself: what it elaborates is its own candidate, and a bound one of the candidate's operands carries is not the one it was asked about.
     entailing: bool,
+    /// Where a refused bound is being asked again, with the facts of its arms as hypotheses, each variable that stands there for a proof its terms hold, beside that proof. `None` where none is being asked.
+    asking_again: Option<HashMap<Free, Term>>,
 }
 
 impl Default for Posture {
@@ -19,6 +25,7 @@ impl Default for Posture {
         Self {
             island: Some(Qualifier::empty()),
             entailing: false,
+            asking_again: None,
         }
     }
 }
@@ -42,5 +49,23 @@ impl Posture {
     /// Start or stop the prover's extent, answering whether it was running.
     pub fn set_entailing(&mut self, entailing: bool) -> bool {
         std::mem::replace(&mut self.entailing, entailing)
+    }
+
+    /// Whether a refused bound is being asked again.
+    pub fn asking_again(&self) -> bool {
+        self.asking_again.is_some()
+    }
+
+    /// The proof `name` stands for, where a refused bound is being asked again and `name` was put for one.
+    pub fn proof_behind(&self, name: &Free) -> Option<&Term> {
+        self.asking_again.as_ref()?.get(name)
+    }
+
+    /// Start or stop the extent a refused bound is asked again in, `asking_again` being the proofs put for variables there, answering what the context stood in.
+    pub fn set_asking_again(
+        &mut self,
+        asking_again: Option<HashMap<Free, Term>>,
+    ) -> Option<HashMap<Free, Term>> {
+        std::mem::replace(&mut self.asking_again, asking_again)
     }
 }

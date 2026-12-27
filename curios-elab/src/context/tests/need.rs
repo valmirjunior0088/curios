@@ -529,6 +529,33 @@ fn what_an_overtaken_attempt_asks_aside_is_cut_short_with_it() {
     assert!(!context.needs_nothing());
 }
 
+/// What asking a refused bound again may spend goes with the budget it is a part of: what is asked aside, a report among it, asks again on the part of its own allowance and leaves the attempt's as it was, and an attempt overtaken while it asks a bound again is cut short there and stays so.
+#[test]
+fn what_asking_again_may_spend_is_set_aside_and_overtaken_with_the_budget() {
+    let mut context = context();
+    let [a, _] = unit_of_two(&mut context);
+    let left = |context: &mut Context| context.on_hypotheses(|context| context.remaining_budget());
+    let step = |context: &mut Context| context.on_hypotheses(|context| context.spend(Cost::STEP));
+    let overtaken = Arc::new(AtomicBool::new(false));
+    context.attempt(&[a]);
+    context.race(Some(Arc::clone(&overtaken)));
+    let whole = context.hypotheses_allowance();
+    assert_eq!(left(&mut context), whole);
+    assert!(step(&mut context).is_ok());
+    let after = left(&mut context);
+    assert!(after < whole);
+
+    assert_eq!(context.reporting(left), whole);
+    assert_eq!(context.aside(8 * HYPOTHESES_PART, left), 8);
+    context.reporting(|context| while step(context).is_ok() {});
+    assert_eq!(left(&mut context), after);
+
+    overtaken.store(true, Ordering::Relaxed);
+    assert!(context.needs_nothing());
+    assert!(step(&mut context).is_err());
+    assert!(!context.needs_nothing());
+}
+
 /// A proof the elaborator writes applies no name of its own unit until the unit's walk offers them, and then every one that elaborated, wherever each is written.
 #[test]
 fn a_proof_applies_a_name_of_its_unit_once_the_walk_offers_them() {

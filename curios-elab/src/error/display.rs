@@ -12,7 +12,7 @@ use {
         RecordKeyword, Reported, ShapeDiagnosis, TypedUse, Uncomputed, Underivable, Unfit, Unread,
         UntypedName, Watched, Whose, WrittenLiteral, asked_apart,
     },
-    crate::{Answer, Conclusion, Origin, Refusal, Valued},
+    crate::{Again, Answer, Conclusion, Origin, Refusal, Valued},
     curios_analysis::{
         Circuit, CircuitCall, CircuitParam, CircuitPart, DeclaredPart, MemberLabel, Undescended,
     },
@@ -562,6 +562,11 @@ fn refused(said: &mut Said, refusal: &Refusal, spelling: &Rc<Spelling>) {
             said.stating("it reads a product of unknowns as an unknown of its own");
         }
         Conclusion::Unsearched | Conclusion::Counterexample(_) | Conclusion::Undecided => {}
+    }
+    if let Some(Again::RanOut(allowance)) = refusal.again() {
+        said.stating(format_args!(
+            "asked again with what the arms around it matched as hypotheses, it ran out of the {allowance} units a declaration has for that"
+        ));
     }
 }
 
