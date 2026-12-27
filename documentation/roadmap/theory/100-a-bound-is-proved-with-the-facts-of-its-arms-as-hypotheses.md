@@ -51,8 +51,9 @@ The prover's decision states this already of the cases it opens itself: [a split
 - **A test that failed is handed over as its negation holding**, the form the search reads.
 - **No value is chosen and no variable solved** by the asking.
 - **A proof names no function that is not known to end.** A fact over such a function is a hypothesis of no proof, so a bound that needs one is refused as it is today.
-- **An arm no value reaches keeps its refusal.** Its facts contradict one another and would prove any bound, and what its reader is told is that the arm is never taken. A proof is given up where the equations in force prove `False` together, unless the bound is `False` by its name, as `prove(@False)` and a case no arm takes ask for it.
+- **An arm no value reaches keeps its refusal.** Its facts contradict one another and would prove any bound, and what its reader is told is that the arm is never taken. A proof is given up where the equations it was asked with prove `False` together, unless the bound is `False` by its name, as `prove(@False)` and a case no arm takes ask for it.
 - **A search that ran out of its cap is not asked again**, which would run out over the same facts.
+- **The facts that bear on a bound are asked first**, those of the variables it names, and every fact only where they do not prove it: over a record of forty checked fields, a tenth of the work.
 - **Nothing is asked while anything waits.** A bound refused in a scope that still holds an unsolved variable is asked again by the search once it is solved, as it is today, and so by this asking only where its refusal stands.
 - **The askings of a declaration share one allowance**, a tenth of its budget and beside it, restored with it: so a declaration spends at most a tenth more than its budget, however many bounds it has, and one run out is said beside the refusal.
 - **A bound asked again is asked for no product**, so one that needs two arms' facts and a product of them is refused.

@@ -3717,18 +3717,19 @@ fn the_bounds_of_a_declaration_share_what_asking_them_again_may_spend() {
             let told(b: Bool, @_: Holds(b)) -> Nat => 1;
             let fits(o: Option(Nat)) -> Bool => match o | some(n) => n < 5 | none() => false end;
             let down(n: Nat, k: Nat) -> Nat => match n | 0 => k | m + 1 => down(m, k + 1) end;
-            let f(z: Nat, w: Nat, g: (Nat) -> Option(Nat)) -> Nat => ${body};
+            let f(g: (Nat) -> Option(Nat)) -> Nat => ${body};
             /std/print("")
             "#,
             body
         )
     };
-    let bound = |counted: &str, at: &str| {
+    // What makes each dear is said of the bound's own variable, so no choice of facts leaves it out.
+    let bound = |at: &str| {
         format!(
-            "(match down(50, {counted}) | 53 => match g({at}) | none() => 0 | some(x) => match fits(g({at})) | false => 0 | true => told(x < 5) end end | _ => 0 end)"
+            "(match g({at}) | none() => 0 | some(x) => match down(50, x) | 0 => 0 | _ + 1 => match fits(g({at})) | false => 0 | true => told(x < 5) end end end)"
         )
     };
-    let (one, other) = (bound("z", "0"), bound("w", "1"));
+    let (one, other) = (bound("0"), bound("1"));
     let both = format!("{one} + {other}");
 
     for body in [&one, &other] {
@@ -3943,6 +3944,83 @@ fn a_bound_over_a_function_not_shown_to_end_is_proved_through_it() {
             "`{items}`: {refusal}"
         );
     }
+}
+
+/// A bound is asked first with the facts that bear on it, so the checks of a record's other fields take nothing from its allowance: six bounds, each of one field, are proved under a budget that asking each with every field's checks would run out of. One that does not follow is refused, asked with every fact in the end.
+#[test]
+fn a_bound_is_asked_first_with_the_facts_that_bear_on_it() {
+    let program = |last: &str| {
+        let bounds = (0..5)
+            .map(|field| format!("told(x{field} < 5) + "))
+            .collect::<String>()
+            + last;
+        let body = (0..6).rev().fold(bounds, |body, field| {
+            format!(
+                "match g({field}) | none() => 0 | some(x{field}) => match fits(g({field})) | false => 0 | true => {body} end end"
+            )
+        });
+        fill!(
+            r#"
+            use /std/{Nat, Bool, Option}
+            use /std/Bool/{Holds}
+            let told(b: Bool, @_: Holds(b)) -> Nat => 1;
+            let fits(o: Option(Nat)) -> Bool => match o | some(n) => n < 5 | none() => false end;
+            let f(g: (Nat) -> Option(Nat)) -> Nat => ${body};
+            /std/print("")
+            "#,
+            body
+        )
+    };
+
+    assert_eq!(typecheck_within(400_000, &program("told(x5 < 5)")), Ok(()));
+    let refusal = error(&program("told(x5 < 4)"));
+    assert!(refusal.contains("undischarged bound"), "{refusal}");
+}
+
+/// A bound the facts of its own variables do not prove is asked with every fact: what decides its guard is known by a match that names no variable of the bound's, and by another that decides that one.
+#[test]
+fn a_bound_is_asked_with_every_fact_where_those_that_bear_on_it_are_short() {
+    let program = |asked: &str| {
+        fill!(
+            r#"
+            use /std/{Nat, Bool, Option}
+            use /std/Bool/{Holds}
+            let told(b: Bool, @_: Holds(b)) -> Nat => 1;
+            let pick(b: Bool, x: Bool, y: Bool) -> Bool => match b | true => x | false => y end;
+            let f(g: (Nat) -> Option(Nat), e: (Nat) -> Bool, s: (Nat) -> Bool, y: Nat) -> Nat =>
+                match pick(e(1), s(0), s(1)) | false => 0 | true => match g(y) | none() => 0 | some(x) => match pick(s(0), x < 5, x < 9) | false => 0 | true => match e(1) | false => 0 | true => ${asked} end end end end;
+            /std/print("")
+            "#,
+            asked
+        )
+    };
+
+    assert_eq!(typecheck(&program("told(x < 5)")), Ok(()));
+    let refusal = error(&program("told(x < 4)"));
+    assert!(refusal.contains("undischarged bound"), "{refusal}");
+}
+
+/// A bound that follows from the facts that bear on it is proved where others contradict one another, since its proof uses none of them; one that would follow from the contradiction alone is refused as in any arm no value reaches.
+#[test]
+fn a_contradiction_that_does_not_bear_on_a_bound_takes_nothing_from_its_proof() {
+    let program = |asked: &str| {
+        fill!(
+            r#"
+            use /std/{Nat, Bool, Option}
+            use /std/Bool/{Holds}
+            let told(b: Bool, @_: Holds(b)) -> Nat => 1;
+            let fits(o: Option(Nat)) -> Bool => match o | some(n) => n < 5 | none() => false end;
+            let f(g: (Nat) -> Option(Nat), y: Nat) -> Nat =>
+                match g(0) | none() => 0 | some(z) => match fits(g(0)) | false => 0 | true => match 7 < z | false => 0 | true => match g(y) | none() => 0 | some(x) => match fits(g(y)) | false => 0 | true => ${asked} end end end end end;
+            /std/print("")
+            "#,
+            asked
+        )
+    };
+
+    assert_eq!(typecheck(&program("told(x < 5)")), Ok(()));
+    let refusal = error(&program("told(x < 4)"));
+    assert!(refusal.contains("undischarged bound"), "{refusal}");
 }
 
 /// What was tried on the way to a bound's proof is held to nothing: matches around it on a function not shown to end, which the proof names nowhere, leave the bound proved, whether the facts are read as they stand or rewritten by one another.

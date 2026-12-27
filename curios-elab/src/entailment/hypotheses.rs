@@ -14,7 +14,9 @@
 //!
 //! **Nothing is asked while anything waits.** A bound refused in a scope that holds an unsolved metavariable, or that holds one itself, is asked again once it is solved, and may be proved then as it would be with no asking of this kind: so the bound is asked here only where its refusal stands.
 //!
-//! **An arm no value reaches keeps its refusal.** Its facts contradict one another and would prove any bound, and what its reader is told is that the arm is never taken. So a proof is given up where every equation in force, those an inner one answers for among them, proves `False`, unless `False` is the bound by its name, as `prove(@False)` and a case no arm takes ask for it.
+//! **An arm no value reaches keeps its refusal.** Its facts contradict one another and would prove any bound, and what its reader is told is that the arm is never taken. So a proof is given up where the equations it was asked with, those an inner one answers for among them, prove `False` together, unless `False` is the bound by its name, as `prove(@False)` and a case no arm takes ask for it.
+//!
+//! **The facts that bear on the bound are asked first** ([`bearing_on`]), and every fact only where those do not prove it. An arm deep in a record's checks holds two for each field, each taken by elaborating it and read against every other, and a bound of one field rests on two.
 //!
 //! **What the facts say of one another is asked last.** Where one fact's scrutinee stands in another, or in the bound, `fits(g(y))` beside `g(y)` at `some(x)`, the search reads two unrelated terms. Refused so, the bound is asked once more with each statement rewritten by the others' equations ([`rewritten`]), a fact's proof carried to what it is rewritten to and the bound's back from it. Both are carried inside the function, which is handed the arm's facts and nothing made of them.
 //!
@@ -40,6 +42,7 @@ use {
 };
 
 /// An equation in force, a scrutinee and its case, each as the certifier is handed it.
+#[derive(Clone)]
 struct Fact {
     scrutinee: Term,
     case: Term,
@@ -74,12 +77,23 @@ pub fn from_hypotheses(
         let facts = in_force(context);
         let locals = locals(context)?;
         let bound = context.certifier_spelling(bound);
-
-        context.standing_alone_on(&HeldFrames::default(), |context| {
-            context.with_frame(|context| {
-                Hypotheses::over(context, locals, recorded).asked(context, &facts, &bound)
+        let bearing = bearing_on(&facts, &bound);
+        let ask = |context: &mut Context, facts: &[Fact]| {
+            context.standing_alone_on(&HeldFrames::default(), |context| {
+                context.with_frame(|context| {
+                    Hypotheses::over(context, &locals, recorded).asked(context, facts, &bound)
+                })
             })
-        })
+        };
+
+        if !bearing.is_empty() && bearing.len() < facts.len() {
+            if let Some(proof) = ask(context, &bearing)? {
+                return Ok(Some(proof));
+            }
+            context.rollback_solutions(mark);
+            context.truncate_checked(recorded);
+        }
+        ask(context, &facts)
     });
     let asked = match asked {
         Ok(Some(proof)) => Ok(Ok(proof)),
@@ -122,6 +136,59 @@ fn in_force(context: &Context) -> Vec<Fact> {
         .collect()
 }
 
+/// The facts of `facts` that bear on `bound`, in the order they are in: each that names a variable an arm bound which the bound names, or which a fact taken before it does, and each in which the scrutinee of one taken stands. None where the bound names no such variable.
+///
+/// What is asked first, since an arm deep in a record's checks holds a fact for each field and a bound rests on those of one. A choice and no verdict: a bound these do not prove is asked with every fact.
+fn bearing_on(facts: &[Fact], bound: &Term) -> Vec<Fact> {
+    let named = |term: &Term| term.mentions().locals().copied().collect::<HashSet<_>>();
+    let bound_by_an_arm = facts
+        .iter()
+        .flat_map(|fact| named(&fact.case))
+        .collect::<HashSet<_>>();
+    let mut reached = &named(bound) & &bound_by_an_arm;
+    let mut taken = vec![false; facts.len()];
+    loop {
+        let next = facts.iter().enumerate().position(|(at, fact)| {
+            let names = &named(&fact.scrutinee) | &named(&fact.case);
+            !taken[at]
+                && (!names.is_disjoint(&reached)
+                    || facts.iter().zip(&taken).any(|(other, &taken)| {
+                        taken && stands_in(&fact.scrutinee, &other.scrutinee)
+                    }))
+        });
+        let Some(at) = next else {
+            break;
+        };
+        taken[at] = true;
+        let names = &named(&facts[at].scrutinee) | &named(&facts[at].case);
+        reached.extend(&names & &bound_by_an_arm);
+    }
+
+    facts
+        .iter()
+        .zip(taken)
+        .filter(|(_, taken)| *taken)
+        .map(|(fact, _)| fact.clone())
+        .collect()
+}
+
+/// Whether `part` stands in `term`, universe levels apart: two uses of one definition are at levels of their own.
+fn stands_in(term: &Term, part: &Term) -> bool {
+    let wanted = part.hash_up_to_universes();
+    let mut read = HashSet::new();
+    let mut pending = vec![term.clone()];
+    while let Some(at) = pending.pop() {
+        if at.hash_up_to_universes() == wanted {
+            return true;
+        }
+        if read.insert(at.identity()) {
+            pending.extend(children(&at));
+        }
+    }
+
+    false
+}
+
 /// The locals a hypothesis may name, in scope order, each beside its type as the certifier is handed it. A local definition and a variable an arm solved are read by value, so neither is one, but for a definition that is a proof: what it proves is a hypothesis, and which proof it is says nothing.
 fn locals(context: &mut Context) -> Result<Vec<(Free, Term)>, Error> {
     let mut locals = Vec::new();
@@ -161,16 +228,16 @@ struct Taken {
 
 impl Hypotheses {
     /// `locals`, assumed where the context stands.
-    fn over(context: &mut Context, locals: Vec<(Free, Term)>, recorded: usize) -> Self {
+    fn over(context: &mut Context, locals: &[(Free, Term)], recorded: usize) -> Self {
         let parameters = locals
-            .into_iter()
+            .iter()
             .map(|(name, type_)| {
-                context.assume(&name, &type_);
+                context.assume(name, type_);
 
                 Parameter {
-                    binder: name,
-                    type_,
-                    argument: Term::free_var(&name),
+                    binder: *name,
+                    type_: type_.clone(),
+                    argument: Term::free_var(name),
                 }
             })
             .collect();
