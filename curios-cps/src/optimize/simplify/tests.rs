@@ -2,7 +2,7 @@
 
 use {
     super::*,
-    crate::*,
+    crate::{test_support::*, *},
     curios_num::{Natural, test_support::*},
     std::collections::{BTreeMap, BTreeSet},
 };
@@ -178,6 +178,127 @@ fn a_jump_to_a_switch_whose_arm_reads_the_number_stays() {
     assert!(!forward_continuations(&mut module));
     assert_eq!(targets(&module, first)[0], join);
     assert_eq!(targets(&module, second), [join, join]);
+}
+
+/// What one side of a join hands it: a construction of the family it switches on, with this tag; one of another family; or what the entry was handed.
+#[derive(Clone, Copy)]
+enum Handed {
+    Tagged(u32),
+    Foreign,
+    Given,
+}
+
+/// [`tagged_join`], its two sides handing the join `sides`, with the switch on what it is handed and the arms of `0` and `1`.
+fn dispatching(sides: [Handed; 2]) -> (Module, NodeId, [ContinuationId; 2]) {
+    let (mut module, _, first, second, given) = tagged_join();
+    let foreign = tagged_family(&mut module, "foreign");
+    for (jump, side) in [first, second].into_iter().zip(sides) {
+        let Some(Node::ApplyCont(Edge { args, .. })) = module.node(jump) else {
+            panic!("a jump to the join");
+        };
+        let handed = args[0].clone();
+        let built = module
+            .live_nodes()
+            .find_map(|(id, node)| match node {
+                Node::LetValue { result, .. } if handed == Atom::Value(*result) => Some(id),
+                _ => None,
+            })
+            .expect("each side builds what it hands");
+        if let Handed::Given = side {
+            let Some(Node::ApplyCont(Edge { args, .. })) = module.node_mut(jump) else {
+                panic!("a jump to the join");
+            };
+            *args = vec![Atom::Value(given)];
+            continue;
+        }
+        let Some(Node::LetValue {
+            value: ValueExpr::Row(row, fields),
+            ..
+        }) = module.node_mut(built)
+        else {
+            panic!("each side builds a row");
+        };
+        match side {
+            Handed::Tagged(tag) => {
+                fields[0] = Atom::Literal(Literal::Nat(Natural::from(tag)));
+            }
+            _ => *row = foreign,
+        }
+    }
+    module.verify().unwrap();
+
+    let (switch, arms) = module
+        .live_nodes()
+        .find_map(|(id, node)| match node {
+            Node::Switch {
+                cases,
+                default: None,
+                ..
+            } => Some((id, [cases[&0].target, cases[&1].target])),
+            _ => None,
+        })
+        .expect("the join switches on the tag");
+
+    (module, switch, arms)
+}
+
+/// A match keeps the arms of the constructors something builds: both stay where both reach it, one is jumped to where it alone does, and where nothing of the family arrives no run does. What the entry is handed was built out of sight, and may be any.
+#[test]
+fn a_switch_on_a_tag_keeps_the_cases_something_builds() {
+    use Handed::{Foreign, Given, Tagged};
+
+    for sides in [[Tagged(0), Tagged(1)], [Given, Tagged(1)]] {
+        let (mut module, ..) = dispatching(sides);
+        assert!(!prune_switches(&mut module), "{module}");
+    }
+
+    for (sides, taken) in [
+        ([Tagged(0), Tagged(0)], 0),
+        ([Tagged(1), Tagged(1)], 1),
+        ([Foreign, Tagged(1)], 1),
+    ] {
+        let (mut module, switch, arms) = dispatching(sides);
+        assert!(prune_switches(&mut module));
+        assert!(
+            matches!(module.node(switch), Some(Node::ApplyCont(edge)) if edge.target == arms[taken]),
+            "{module}"
+        );
+        module.verify().unwrap();
+        assert!(!prune_switches(&mut module));
+    }
+
+    let (mut module, switch, _) = dispatching([Foreign, Foreign]);
+    assert!(prune_switches(&mut module));
+    assert!(matches!(module.node(switch), Some(Node::Unreachable)));
+    module.verify().unwrap();
+}
+
+/// A default answers the numbers no case names: it stays where one of them arrives, goes where none does, and is jumped to where nothing else does.
+#[test]
+fn a_default_stays_for_a_number_no_case_names() {
+    for (tags, jumped, kept) in [
+        ([0, 0], Some(0), None),
+        ([5, 5], Some(1), None),
+        ([0, 5], None, Some((vec![0], true))),
+        ([0, 1], None, Some((vec![0, 1], false))),
+    ] {
+        let (mut module, switch, arms) = dispatching(tags.map(Handed::Tagged));
+        let Some(Node::Switch { cases, default, .. }) = module.node_mut(switch) else {
+            panic!("the join switches on the tag");
+        };
+        *default = cases.get(&1).cloned();
+
+        assert!(prune_switches(&mut module));
+        match (module.node(switch), jumped, kept) {
+            (Some(Node::ApplyCont(edge)), Some(arm), _) => assert_eq!(edge.target, arms[arm]),
+            (Some(Node::Switch { cases, default, .. }), _, Some((named, falls))) => {
+                assert_eq!(cases.keys().copied().collect::<Vec<_>>(), named);
+                assert_eq!(default.is_some(), falls);
+            }
+            _ => panic!("{tags:?}: {module}"),
+        }
+        module.verify().unwrap();
+    }
 }
 
 /// A chooser bound inside another gives its arms up with it whichever of the two was minted first, as a join is before the function contified around it.

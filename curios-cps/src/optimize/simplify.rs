@@ -985,6 +985,92 @@ pub fn answer_row_tests(module: &mut Module) -> bool {
     true
 }
 
+/// Take out of each switch on a field the cases that none of the constructions reaching the object writes there ([`ValueFlow::numbers`](crate::ValueFlow::numbers)), in one sweep: the one edge left is jumped to, and where none is left no run arrives.
+///
+/// The field is a constructor's tag above all. A library's type names every failure there is and a program meets a few of them, so an arm for each of the rest, with all that only it calls, is work no run does. The switch is asked where it turns on what a read answers; one that a jump hands the number is left as it is.
+///
+/// It reads the solve [`answer_row_tests`] read just before it, wherever that changed nothing.
+pub fn prune_switches(module: &mut Module) -> bool {
+    let reads = module
+        .live_nodes()
+        .filter_map(|(_, node)| match node {
+            Node::LetIntrinsic {
+                result, op, args, ..
+            } => match (op, args.as_slice()) {
+                (Intrinsic::RowGet(row, index), [Atom::Value(read)]) => {
+                    Some((*result, (*read, Some(*row), *index)))
+                }
+                (Intrinsic::TupleGet(index), [Atom::Value(read)]) => {
+                    Some((*result, (*read, None, *index)))
+                }
+                _ => None,
+            },
+            _ => None,
+        })
+        .collect::<BTreeMap<_, _>>();
+    let asks = module.live_nodes().any(|(_, node)| {
+        matches!(node, Node::Switch { scrutinee: Atom::Value(number), .. } if reads.contains_key(number))
+    });
+    if !asks {
+        return false;
+    }
+
+    let flow = module.value_flow();
+    let mut pruned = Vec::new();
+    for (id, node) in module.live_nodes() {
+        let Node::Switch {
+            scrutinee: Atom::Value(number),
+            cases,
+            default,
+        } = node
+        else {
+            continue;
+        };
+        let Some(numbers) = reads
+            .get(number)
+            .and_then(|(read, row, index)| flow.numbers(module, *read, *row, *index))
+        else {
+            continue;
+        };
+        let kept = cases.keys().filter(|case| numbers.contains(*case)).count();
+        // The default answers a number no case does.
+        let falls = default.is_some() && kept < numbers.len();
+        let edges = kept + usize::from(falls);
+        if edges > 1 && edges == cases.len() + usize::from(default.is_some()) {
+            continue;
+        }
+
+        let cases = cases
+            .iter()
+            .filter(|(case, _)| numbers.contains(*case))
+            .map(|(case, edge)| (*case, edge.clone()))
+            .collect::<BTreeMap<_, _>>();
+        let default = default.clone().filter(|_| falls);
+        let left = match edges {
+            0 => Node::Unreachable,
+            1 => Node::ApplyCont(
+                cases
+                    .into_values()
+                    .chain(default)
+                    .next()
+                    .expect("one edge is left"),
+            ),
+            _ => Node::Switch {
+                scrutinee: Atom::Value(*number),
+                cases,
+                default,
+            },
+        };
+        pruned.push((id, left));
+    }
+
+    let changed = !pruned.is_empty();
+    for (id, left) in pruned {
+        module[id] = left;
+    }
+    changed
+}
+
 /// Delete a known call only when its carried proof permits omission and every result is unread. A bodyless return sentinel has no local result demand, so a tail call is kept.
 ///
 /// The jump retains the resume's arity with fillers. Nothing reads a result, and unread work that still names one is taken out by [`eliminate_dead_bindings`] as the next `shrink` begins, before the filler is put in its place. Taking one demand snapshot is sufficient because deleting these calls can only remove demands; newly dead results are found in the next optimizer round.

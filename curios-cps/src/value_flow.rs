@@ -6,7 +6,7 @@
 //!
 //! **Any is what the module does not see.** That is the entry's parameters, and what a heap call answers, which only a module [`bound_frames`](crate::bound_frames) rewrote holds. A host's reply is its wire values, no closure and no construction, and the advance enters only the descriptions the entry surfaced, which take no parameter, so every other parameter takes what the module's own calls hand it. A heap call states no flow of its arguments, since the module states it already: the function it enters and that function's twin bind their parameters under the same values ([`Module::twin`](crate::Module::twin)), and the native call or list map it stands in for is in the module beside it. A callee that may be any reaches every function some atom names that takes as many parameters, and a read out of a value that may be any reads the summary, since every aggregate is one the module builds.
 //!
-//! **The rows a value may be are its constructions' rows**, every row where it may be any. They are what [`ValueFlow::rows`] answers the row tests, and what [`Module::entry_suspension`] reads off the entry's returns for its ABI ([An entry exports only the turns it can return](../../documentation/design/compilation/an-entry-exports-only-the-turns-it-can-return.md)): each function-return position has its own fact, even where no caller receives it, so only what reaches the entry's returns decides its capability, and a suspension consumed inside the program does not escape merely because it was built.
+//! **The rows a value may be are its constructions' rows**, every row where it may be any. They are what [`ValueFlow::rows`] answers the row tests, what those constructions write in a field is what [`ValueFlow::numbers`] answers the switches on one, and the rows are what [`Module::entry_suspension`] reads off the entry's returns for its ABI ([An entry exports only the turns it can return](../../documentation/design/compilation/an-entry-exports-only-the-turns-it-can-return.md)): each function-return position has its own fact, even where no caller receives it, so only what reaches the entry's returns decides its capability, and a suspension consumed inside the program does not escape merely because it was built.
 //!
 //! **A solve serves every reader of the module as it stands.** The module files its solve with the generation it was read at ([`Module::value_flow`]), so where several read one module, as the entry's capability and the frame bound do of the module the rebuild in place leaves, they read one solve.
 //!
@@ -29,7 +29,7 @@ mod row_tests;
 use {
     super::{
         Atom, BoxOp, Callee, CellOp, ContinuationId, FunctionId, Intrinsic, IntrinsicCall, Lattice,
-        Module, Node, NodeId, Repr, RowId, Rules, Solver, ValueExpr, ValueId,
+        Literal, Module, Node, NodeId, Repr, RowId, Rules, Solver, ValueExpr, ValueId,
     },
     std::collections::{BTreeMap, BTreeSet},
 };
@@ -447,6 +447,8 @@ enum FlowKey {
 pub struct ValueFlow {
     facts: BTreeMap<FlowKey, ValueFact>,
     numbering: Numbering,
+    /// The slots a rebuild writes, whose constructions so no longer say what they hold.
+    rewritten: BTreeSet<(RowId, usize)>,
 }
 
 impl ValueFlow {
@@ -454,7 +456,11 @@ impl ValueFlow {
         let constructions = Constructions::of(module);
         let numbering = Numbering::of(module, &constructions);
         let facts = solve(module, &constructions, &numbering);
-        Self { facts, numbering }
+        Self {
+            facts,
+            numbering,
+            rewritten: constructions.rewritten,
+        }
     }
 
     /// The rows of the constructions `fact` may be, every row where it may be any.
@@ -514,6 +520,46 @@ impl ValueFlow {
             Held::Any => None,
         }
     }
+
+    /// The numbers field `index` of `value` may hold in `module`, the one this flow was solved over, where it is read as a struct of `row`, or as a tuple where that is `None`: what a switch on the field may meet. Each construction of the kind `value` may be writes one, so there is none where no such construction reaches it. `None` where it may be any, where one of them writes there what is no literal, where a rebuild writes the slot, or where the module holds no such value.
+    pub fn numbers(
+        &self,
+        module: &Module,
+        value: ValueId,
+        row: Option<RowId>,
+        index: usize,
+    ) -> Option<BTreeSet<u32>> {
+        if row.is_some_and(|row| self.rewritten.contains(&(row, index))) {
+            return None;
+        }
+        let Held::Of(constructions) = &self.facts.get(&FlowKey::Value(value))?.constructions else {
+            return None;
+        };
+
+        constructions
+            .iter()
+            .map(|construction| construction as usize)
+            .filter(|construction| self.numbering.built[*construction] == row)
+            .map(|construction| {
+                written_number(&module[self.numbering.constructions[construction]], index)
+            })
+            .collect()
+    }
+}
+
+/// The number the row or the tuple `node` builds holds at `index`, where it builds one and writes a literal there.
+fn written_number(node: &Node, index: usize) -> Option<u32> {
+    let Node::LetValue {
+        value: ValueExpr::Row(_, fields) | ValueExpr::Tuple(fields),
+        ..
+    } = node
+    else {
+        return None;
+    };
+    match fields.get(index)? {
+        Atom::Literal(Literal::Nat(number)) => u32::try_from(number).ok(),
+        _ => None,
+    }
 }
 
 /// How many fields the tuple `node` builds has, where it builds one.
@@ -550,10 +596,11 @@ impl Module {
     }
 }
 
-/// The constructions each read may take a slot of: a row's by its row, and every tuple's.
+/// The constructions each read may take a slot of, a row's by its row and every tuple's, and the slots a rebuild writes over them.
 struct Constructions {
     rows: BTreeMap<RowId, BTreeSet<NodeId>>,
     tuples: BTreeSet<NodeId>,
+    rewritten: BTreeSet<(RowId, usize)>,
 }
 
 impl Constructions {
@@ -561,6 +608,7 @@ impl Constructions {
         let mut constructions = Constructions {
             rows: BTreeMap::new(),
             tuples: BTreeSet::new(),
+            rewritten: BTreeSet::new(),
         };
         for (id, node) in module.live_nodes() {
             if let Node::LetValue { value, .. } = node {
@@ -571,7 +619,10 @@ impl Constructions {
                     ValueExpr::Tuple(_) => {
                         constructions.tuples.insert(id);
                     }
-                    ValueExpr::Literal(_) | ValueExpr::List(_) | ValueExpr::Rebuilt { .. } => {}
+                    ValueExpr::Rebuilt { row, slots, .. } => constructions
+                        .rewritten
+                        .extend(slots.iter().map(|(index, _)| (*row, *index))),
+                    ValueExpr::Literal(_) | ValueExpr::List(_) => {}
                 }
             }
         }

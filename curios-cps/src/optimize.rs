@@ -207,6 +207,7 @@ impl Rounds {
             | pass!("cps::forward_calls", forward_calls(module))
             | pass!("cps::shrink", shrink(module))
             | pass!("cps::answer_row_tests", answer_row_tests(module))
+            | pass!("cps::prune_switches", prune_switches(module))
             | pass!("cps::answer_window_guards", answer_window_guards(module))
             | pass!("cps::dedupe_computations", dedupe_computations(module))
             | pass!(

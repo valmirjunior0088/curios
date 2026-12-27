@@ -502,9 +502,9 @@ fn a_numbers_text_holds_no_level_of_the_number_across_the_rest() {
     assert_eq!(io.output(), b"20001");
 }
 
-/// A recursion with no end that keeps its frames stops once the heap it was given is spent, on the engine's refusal to grow it: the frames past the budget are heap continuations ([`curios_cps::bound_frames`]), so the stack never decides how deep a recursion goes. The chain is built under a constructor, which no monoid closes, so the recursion keeps a frame a level.
+/// A recursion past what the heap holds, keeping its frames, stops once the heap it was given is spent, on the engine's refusal to grow it: the frames past the budget are heap continuations ([`curios_cps::bound_frames`]), so the stack never decides how deep a recursion goes. The chain is built under a constructor, which no monoid closes, so the recursion keeps a frame a level. It has an end the heap never reaches: of a chain no case ends, what counts it is a loop that reads none of it, and the frames are kept for nobody.
 #[test]
-fn a_recursion_with_no_end_stops_on_the_heap_it_was_given() {
+fn a_recursion_past_the_heap_stops_on_the_heap_it_was_given() {
     let compiled = compile(
         r#"
         use /std/{Nat, Str, Io}
@@ -512,7 +512,11 @@ fn a_recursion_with_no_end_stops_on_the_heap_it_was_given() {
         | stop()
         | link(Chain)
         end
-        let forever(n: Nat) -> Chain => Chain/link(forever(n + 1));
+        let forever(n: Nat) -> Chain =>
+            match n == 1000000000
+            | true => Chain/stop()
+            | false => Chain/link(forever(n + 1))
+            end;
         let length(c: Chain) -> Nat =>
             match c | stop() => 0 | link(rest) => length(rest) + 1 end;
         let entry() -> /std/Io({}) =>
@@ -524,7 +528,7 @@ fn a_recursion_with_no_end_stops_on_the_heap_it_was_given() {
     .expect("the recursion compiles");
     let (system, _io) = MockHost::builder().build();
     let refusal = run_within_heap(&compiled, system, 64 << 20)
-        .expect_err("a recursion with no end cannot answer")
+        .expect_err("a chain the heap cannot hold is never counted")
         .to_string();
 
     assert!(

@@ -238,6 +238,54 @@ fn a_heap_call_answers_any_row_its_continuation_may() {
     assert_eq!(module.value_flow().rows(received), Some(Rows::Any));
 }
 
+/// A field holds what the constructions that reach it write there, until a rebuild may have written it over.
+#[test]
+fn a_field_holds_the_numbers_its_constructions_write() {
+    let number = |value: u32| Atom::Literal(Literal::Nat(Natural::from(value)));
+    for rebuilds in [false, true] {
+        let mut row = None;
+        let (module, received) = resumed_with(false, |module, returned, next| {
+            let family = tagged_family(module, "family");
+            row = Some(family);
+            let (built, next) = match rebuilds {
+                false => (returned, next),
+                true => {
+                    let built = module.add_value(Some("built".into()));
+                    let rebuilt = module.add_node(Node::LetValue {
+                        result: returned,
+                        value: ValueExpr::Rebuilt {
+                            of: Atom::Value(built),
+                            row: family,
+                            slots: vec![(0, number(4))],
+                        },
+                        next,
+                    });
+                    (built, rebuilt)
+                }
+            };
+            module.add_node(Node::LetValue {
+                result: built,
+                value: ValueExpr::Row(family, vec![number(3), Atom::Filler]),
+                next,
+            })
+        });
+        let flow = module.value_flow();
+        let at = |index| flow.numbers(&module, received, row, index);
+
+        assert_eq!(
+            at(0),
+            (!rebuilds).then(|| BTreeSet::from([3])),
+            "rebuilds: {rebuilds}"
+        );
+        assert_eq!(at(1), None, "a filler is no number");
+        assert_eq!(
+            flow.numbers(&module, received, None, 0),
+            Some(BTreeSet::new()),
+            "no tuple reaches it"
+        );
+    }
+}
+
 /// What the entry is handed may be any row, and so may what is read of a slot that takes any reference. A slot of numbers or of lists hands on none, whatever is stored there.
 #[test]
 fn a_slot_that_holds_no_row_hands_on_none() {
