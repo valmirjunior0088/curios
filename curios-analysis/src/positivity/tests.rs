@@ -1,4 +1,4 @@
-//! The polarity lattice's own laws, and the closure over the occurrence relation.
+//! The polarity lattice's own laws, and what the occurrence relation refuses, held to the relation closed.
 //!
 //! Pure functions of the relation, so they need no checker and stay beside the analysis. The tests that drive `positivity_vectors` through a real `Driver` are in `curios-analysis/tests/driven/positivity.rs`; that directory's `main.rs` says why.
 
@@ -27,25 +27,143 @@ fn relation(edges: &[(&str, &str, Polarity)]) -> Occurrences {
     relation
 }
 
-fn diagonal(closed: &BTreeMap<Global, BTreeMap<Global, Polarity>>, name: &str) -> Option<Polarity> {
-    closed
-        .get(&declaration(name))
-        .and_then(|reached| reached.get(&declaration(name)))
-        .copied()
+/// At what polarity `name` reaches itself.
+fn diagonal(occurrences: &Occurrences, name: &str) -> Option<Polarity> {
+    let name = declaration(name);
+
+    reaching(occurrences, &name).get(&name).copied()
 }
 
-// `/std/Toml`, whose recursion travels `Toml → Map → Node → Toml` with every step strict. Three hops means the direct relation says nothing about the diagonal at all — the acceptance test reads a fact only the closure knows.
+/// `occurrences` closed by its definition: what every path composes to, however long, joined.
+fn closed(occurrences: &Occurrences) -> Occurrences {
+    let mut closed = occurrences.clone();
+    loop {
+        let mut next = closed.clone();
+        for (owner, edges) in occurrences {
+            for (middle, first) in edges {
+                for (target, second) in closed.get(middle).into_iter().flatten() {
+                    let reached = next
+                        .entry(*owner)
+                        .or_default()
+                        .entry(*target)
+                        .or_insert(Polarity::Unused);
+                    *reached = reached.join(first.compose(*second));
+                }
+            }
+        }
+        if next == closed {
+            return closed;
+        }
+        closed = next;
+    }
+}
+
+/// Every relation over `names` in which each names each other, and itself, at one of `ways` or not at all.
+fn relations<'a>(
+    names: &'a [Global],
+    ways: &'a [Polarity],
+) -> impl Iterator<Item = Occurrences> + 'a {
+    let choices = ways.len() + 1;
+
+    (0..choices.pow(names.len().pow(2) as u32)).map(move |relation| {
+        let mut occurrences = Occurrences::new();
+        for place in 0..names.len().pow(2) {
+            if let Some(way) = ways.get(relation / choices.pow(place as u32) % choices) {
+                occurrences
+                    .entry(names[place / names.len()])
+                    .or_default()
+                    .insert(names[place % names.len()], *way);
+            }
+        }
+        occurrences
+    })
+}
+
+// The acceptance test is the diagonal of the relation closed, and a refusal is told by the refused declaration's column of it. Both are answered with nothing closed, and held here to what closing says: over every relation of three declarations that name each other strictly or negatively, and every one of two at any polarity.
+#[test]
+fn what_is_refused_is_what_the_relation_closed_refuses() {
+    let names = ["A", "B", "C"].map(declaration);
+    let (mut accepted, mut refused) = (0, 0);
+    for occurrences in
+        relations(&names, &[Polarity::Strict, Polarity::Neg]).chain(relations(&names[..2], &EVERY))
+    {
+        let closed = closed(&occurrences);
+        let reaches = |owner: &Global, target: &Global| {
+            let reached = closed.get(owner).and_then(|reached| reached.get(target));
+            reached.copied().unwrap_or(Polarity::Unused)
+        };
+
+        let expected = names.iter().find(|&name| !reaches(name, name).accepting());
+        assert_eq!(
+            unaccepted(&occurrences, &names),
+            expected,
+            "{occurrences:?}"
+        );
+        match expected {
+            Some(_) => refused += 1,
+            None => accepted += 1,
+        }
+        for target in &names {
+            let reached = reaching(&occurrences, target);
+            for owner in &names {
+                assert_eq!(
+                    reached.get(owner).copied().unwrap_or(Polarity::Unused),
+                    reaches(owner, target),
+                    "{target:?} in {owner:?}: {occurrences:?}"
+                );
+            }
+        }
+    }
+    assert!(
+        accepted > 0 && refused > 0,
+        "{accepted} accepted, {refused} refused"
+    );
+}
+
+// A ring is judged in its length. Closed, one of twenty thousand declarations is a table of four hundred million entries, filled in twenty thousand rounds.
+#[test]
+fn a_long_ring_is_judged_with_nothing_closed() {
+    const LENGTH: usize = 20_000;
+
+    let names = (0..LENGTH)
+        .map(|place| declaration(&format!("T{place:05}")))
+        .collect::<Vec<_>>();
+    let ring = |last: Polarity| {
+        (0..LENGTH)
+            .map(|place| {
+                let polarity = match place + 1 == LENGTH {
+                    true => last,
+                    false => Polarity::Strict,
+                };
+                (
+                    names[place],
+                    BTreeMap::from([(names[(place + 1) % LENGTH], polarity)]),
+                )
+            })
+            .collect::<Occurrences>()
+    };
+
+    assert_eq!(unaccepted(&ring(Polarity::Strict), &names), None);
+    let broken = ring(Polarity::Neg);
+    assert_eq!(unaccepted(&broken, &names), Some(&names[0]));
+    assert_eq!(
+        reaching(&broken, &names[0]).get(&names[0]),
+        Some(&Polarity::Mixed)
+    );
+}
+
+// `/std/Toml`, whose recursion travels `Toml → Map → Node → Toml` with every step strict. Three hops means no one occurrence says anything of the diagonal: it is what the path back composes to.
 #[test]
 fn a_strict_cycle_closes_to_a_strict_diagonal() {
-    let closed = close(&relation(&[
+    let occurrences = relation(&[
         ("Toml", "Map", Polarity::Strict),
         ("Map", "Node", Polarity::Strict),
         ("Node", "Toml", Polarity::Strict),
-    ]));
+    ]);
 
-    assert_eq!(diagonal(&closed, "Toml"), Some(Polarity::Strict));
-    assert_eq!(diagonal(&closed, "Map"), Some(Polarity::Strict));
-    assert_eq!(diagonal(&closed, "Node"), Some(Polarity::Strict));
+    assert_eq!(diagonal(&occurrences, "Toml"), Some(Polarity::Strict));
+    assert_eq!(diagonal(&occurrences, "Map"), Some(Polarity::Strict));
+    assert_eq!(diagonal(&occurrences, "Node"), Some(Polarity::Strict));
 }
 
 // One negative step anywhere in a cycle condemns every member of it, which is what makes the check independent of which declaration the user happened to write first.
@@ -53,60 +171,57 @@ fn a_strict_cycle_closes_to_a_strict_diagonal() {
 // The diagonal lands at `Mixed` rather than `Neg` because the closure joins over paths of *every* length: once a cycle exists it can be traversed any number of times, and a lap that is negative once is positive twice. That is the honest answer, and acceptance does not care — neither grade is accepting.
 #[test]
 fn one_negative_step_condemns_the_whole_cycle() {
-    let closed = close(&relation(&[
+    let occurrences = relation(&[
         ("Left", "Right", Polarity::Strict),
         ("Right", "Left", Polarity::Neg),
-    ]));
+    ]);
 
-    assert_eq!(diagonal(&closed, "Left"), Some(Polarity::Mixed));
-    assert_eq!(diagonal(&closed, "Right"), Some(Polarity::Mixed));
-    assert!(!diagonal(&closed, "Left").unwrap().accepting());
+    assert_eq!(diagonal(&occurrences, "Left"), Some(Polarity::Mixed));
+    assert_eq!(diagonal(&occurrences, "Right"), Some(Polarity::Mixed));
+    assert!(!diagonal(&occurrences, "Left").unwrap().accepting());
 }
 
 // A strict cycle, by contrast, is stable under any number of laps: `Strict` is idempotent under composition, so traversing it repeatedly cannot manufacture the ambiguity above and a sound declaration is never rejected for looping.
 #[test]
 fn a_strict_cycle_does_not_drift_under_repeated_laps() {
-    let closed = close(&relation(&[
+    let occurrences = relation(&[
         ("Ping", "Pong", Polarity::Strict),
         ("Pong", "Ping", Polarity::Strict),
-    ]));
+    ]);
 
-    assert_eq!(diagonal(&closed, "Ping"), Some(Polarity::Strict));
-    assert!(diagonal(&closed, "Ping").unwrap().accepting());
+    assert_eq!(diagonal(&occurrences, "Ping"), Some(Polarity::Strict));
+    assert!(diagonal(&occurrences, "Ping").unwrap().accepting());
 }
 
 // Two negative steps compose back to positive — and positive is still not accepting. This is `Bad2` spread across two declarations: the sign is right but the occurrence crossed arrows, so it is not strictly positive.
 #[test]
 fn two_negative_steps_compose_to_a_positive_but_unaccepting_diagonal() {
-    let closed = close(&relation(&[
-        ("Up", "Down", Polarity::Neg),
-        ("Down", "Up", Polarity::Neg),
-    ]));
+    let occurrences = relation(&[("Up", "Down", Polarity::Neg), ("Down", "Up", Polarity::Neg)]);
 
-    assert_eq!(diagonal(&closed, "Up"), Some(Polarity::Pos));
-    assert!(!diagonal(&closed, "Up").unwrap().accepting());
+    assert_eq!(diagonal(&occurrences, "Up"), Some(Polarity::Pos));
+    assert!(!diagonal(&occurrences, "Up").unwrap().accepting());
 }
 
 // A declaration that reaches a cycle without being part of it is not itself rejected. Positivity is a property of the path *back*, not of having mentioned something suspicious.
 #[test]
 fn reaching_a_bad_cycle_without_joining_it_is_not_a_rejection() {
-    let closed = close(&relation(&[
+    let occurrences = relation(&[
         ("Outer", "Left", Polarity::Strict),
         ("Left", "Right", Polarity::Strict),
         ("Right", "Left", Polarity::Neg),
-    ]));
+    ]);
 
-    assert_eq!(diagonal(&closed, "Outer"), None);
-    assert!(!diagonal(&closed, "Left").unwrap().accepting());
+    assert_eq!(diagonal(&occurrences, "Outer"), None);
+    assert!(!diagonal(&occurrences, "Left").unwrap().accepting());
 }
 
-// A predecessor unit's declarations are sinks of the relation: they cannot mention a successor's, so a declaration that travels through one has no way back and the closure terminates without inventing an edge.
+// A predecessor unit's declarations are sinks of the relation: they cannot mention a successor's, so a declaration that travels through one has no way back, and is reached by none.
 #[test]
 fn a_sink_contributes_no_path_back() {
-    let closed = close(&relation(&[("User", "PreludeList", Polarity::Strict)]));
+    let occurrences = relation(&[("User", "PreludeList", Polarity::Strict)]);
 
-    assert_eq!(diagonal(&closed, "User"), None);
-    assert_eq!(diagonal(&closed, "PreludeList"), None);
+    assert_eq!(diagonal(&occurrences, "User"), None);
+    assert_eq!(diagonal(&occurrences, "PreludeList"), None);
 }
 
 #[test]

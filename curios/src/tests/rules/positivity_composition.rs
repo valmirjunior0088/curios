@@ -265,7 +265,7 @@ fn a_self_mentioning_parameter_needs_the_fixpoint_to_settle() {
     assert_eq!(run(source), b"settled");
 }
 
-// A step and the suspended rest of it in miniature: two declarations, each reaching the other, with the recursive occurrence behind a thunk. The group boundary lives on `Item::Rec` and not on the registry entry, so this passes only because the occurrence relation is closed transitively rather than by asking who shares a recursion.
+// A step and the suspended rest of it in miniature: two declarations, each reaching the other, with the recursive occurrence behind a thunk. The group boundary lives on `Item::Nominal` and not on the registry entry, so nothing asks who shares a group: the two stand in one component of the occurrence relation, and every occurrence inside it is strict.
 #[test]
 fn a_mutually_recursive_group_reaching_itself_through_a_thunk_is_admitted() {
     let source = r#"
@@ -286,7 +286,7 @@ fn a_mutually_recursive_group_reaching_itself_through_a_thunk_is_admitted() {
     assert_eq!(run(source), b"mutual");
 }
 
-// A cycle whose negative step is in the *other* member. Neither declaration is negative on its own inspection, and the group boundary is not on the registry entry, so this is caught only by closing the occurrence relation transitively. The control's `back` produces a `Left` rather than consuming one.
+// A cycle whose negative step is in the *other* member. Neither declaration is negative on its own inspection, and the group boundary is not on the registry entry, so this is caught only by reading every occurrence inside the component of the occurrence relation the two stand in. The control's `back` produces a `Left` rather than consuming one.
 #[test]
 fn a_negative_cycle_through_a_mutual_group_is_rejected() {
     control(

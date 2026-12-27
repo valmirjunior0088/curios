@@ -4,9 +4,9 @@
 //!
 //! "Modulo polarity" is load-bearing, not a refinement. A check that only recognizes recursive occurrences in immediate payload positions rejects `/std/Toml`, whose recursion travels `Toml → Map(Str, Toml) → struct field → Node → leaf`. Polarity does not weaken the rule — every functor it admits was polynomial already; it only lets the checker recognize that fact through abstraction.
 //!
-//! The pass computes two facts over the same walk (`occurrences`). The **parameter polarities** — how each type former uses its *i*th parameter — are what composition consumes, and they persist on [`curios_core::InductDecl`] and [`curios_core::StructDecl`] so the prelude's are computed once at archive-build time rather than re-derived per compilation. The **occurrence relation** — at what polarity declaration `D` appears inside declaration `E`, transitively closed — is transient; it exists to answer the acceptance test and is discarded.
+//! The pass computes two facts over the same walk (`occurrences`). The **parameter polarities** — how each type former uses its *i*th parameter — are what composition consumes, and they persist on [`curios_core::InductDecl`] and [`curios_core::StructDecl`] so the prelude's are computed once at archive-build time rather than re-derived per compilation. The **occurrence relation** — at what polarity declaration `D` appears inside declaration `E` — is transient; it exists to answer the acceptance test and is discarded.
 //!
-//! Acceptance is one predicate: the diagonal of the closed occurrence relation must be [`Polarity::Strict`] or [`Polarity::Unused`] for every declaration — no declaration reaches itself through a non-strict path. That predicate does not change. Every future improvement to the analysis changes how precisely `occurrences` computes, never what the test admits.
+//! Acceptance is one predicate: the diagonal of the occurrence relation, closed under composition, must be [`Polarity::Strict`] or [`Polarity::Unused`] for every declaration — no declaration reaches itself through a non-strict path. It is read off the relation's strongly connected components, and the relation is never closed (`unaccepted`). That predicate does not change. Every future improvement to the analysis changes how precisely `occurrences` computes, never what the test admits.
 //!
 //! A structure meets a second rule once it is strictly positive: it reaches itself through no path of record fields and function results alone, a field of a structure, a component of a tuple or, at `Type`, the result of a function at every step ([`Holding`]). Held through fields alone, such a structure has no finite value, and the size order reads a field strictly below its record, so a recursion on one would descend without end on the open value a checker reduces a type under; held through a function's result as well, eta by the goal's type, which projects a structure's fields and applies a function, would pose a goal at it again without end. A struct its checker has not judged yet ([`Driver::judged`]), one whose own declaration is under way, is one this rule has not read, so conversion's reading of its inhabitants ends where it meets one again.
 //!
@@ -34,7 +34,7 @@ use {
         Climbing, Climbs, Data, Driver, Peeled, Segment, call_path, climb, codomain, forceable,
         opened, peel,
     },
-    curios_common::{Keyed, recurse},
+    curios_common::{Keyed, recurse, strongly_connected},
     curios_core::{
         Advance, Atom, Bound, Build, Carrier, Cases, Enter, Entry, Free, FuncType, Global,
         InductDecl, InductType, Intrinsic, Match, Member, Mention, Polarity, RecursionAt,
@@ -44,6 +44,7 @@ use {
     std::{
         collections::{BTreeMap, BTreeSet, HashMap, HashSet},
         hash::{Hash, Hasher},
+        mem,
         rc::Rc,
     },
 };
@@ -169,7 +170,7 @@ pub fn positivity_vectors<D: Driver>(
     }
 
     let mut consulted = Consulted::of(declarations);
-    let (vectors, closed, exhausted) = fixpoint(driver, &mut consulted, &split);
+    let (vectors, occurrences, exhausted) = fixpoint(driver, &mut consulted, &split);
 
     // Nothing computed past a refused reduction is handed back: an acceptance would file a vector that may hold the budget's `Mixed`, and a refusal may be that reading's alone.
     if let Some((walked, error)) = exhausted {
@@ -179,24 +180,14 @@ pub fn positivity_vectors<D: Driver>(
         });
     }
 
-    for name in &names {
-        let diagonal = closed
-            .get(name)
-            .and_then(|reached| reached.get(name))
-            .copied()
-            .unwrap_or(Polarity::Unused);
-        if diagonal.accepting() {
-            continue;
-        }
-
+    if let Some(name) = unaccepted(&occurrences, &names) {
         return Err(PositivityRefusal::NotPositive(refusal(
             driver,
             &mut consulted,
             &split,
             &vectors,
-            &closed,
+            &occurrences,
             name,
-            diagonal,
         )));
     }
 
@@ -795,7 +786,7 @@ fn sweep<D: Driver>(
 
 /// How a family a declaration's reduct names bears on the occurrence relation, which the fixpoint reads and the walk's skip reads by the same rule ([`Walk::names_a_target`]).
 enum Bearing {
-    /// One of the set: its occurrence is an edge the closure follows.
+    /// One of the set: its occurrence is an edge a path may take.
     Member,
     /// One outside the set its driver has judged: no path through it returns to the set.
     Sink,
@@ -814,9 +805,11 @@ fn bearing<D: Driver>(driver: &D, vectors: &Vectors, name: &Global) -> Result<Be
     }
 }
 
-/// The two fixpoints, run together over the whole declaration set to stability, then the occurrence relation closed transitively — beside the first reduction the driver refused, and the declaration whose walk it was.
+/// The two fixpoints, run together over the whole declaration set to stability, beside the first reduction the driver refused, and the declaration whose walk it was.
 ///
 /// Whole-set rather than declaration-by-declaration because a single ordered pass gets the wrong answer twice over. `Node(V)` mentions itself, so its own vector is an input to computing it; and in the mutual pair `A(X) | a(B(X))` / `B(X) | b(f : (X) -> Nat)`, `A` only learns that it is negative in `X` on the round after `B` does. Seeding at `Unused` and joining upward computes the least fixpoint, which is the right one: an inductive declaration *is* the least fixpoint of its own unfolding.
+///
+/// **A declaration is read again only where a vector it read has moved.** A walk reads the vector of a family where it meets an occurrence of it, and each occurrence it meets is an edge, so what a declaration names is all its reading can rest on. The rounds take the declarations in name order, one whose vector moved sending back the ones that read it before.
 fn fixpoint<D: Driver>(
     driver: &mut D,
     consulted: &mut Consulted<'_>,
@@ -828,17 +821,21 @@ fn fixpoint<D: Driver>(
             .map(|(name, entry)| (*name, vec![Polarity::Unused; entry.params.len()]))
             .collect(),
     };
-    let mut direct: Occurrences = BTreeMap::new();
+    let mut occurrences: Occurrences = BTreeMap::new();
     let mut exhausted = None;
+    // Which declarations named each when they were last read, or before.
+    let mut readers: BTreeMap<Global, BTreeSet<Global>> = BTreeMap::new();
+    let mut due = split.keys().copied().collect::<BTreeSet<_>>();
 
-    loop {
-        let mut changed = false;
-        for (name, entry) in split {
+    while !due.is_empty() {
+        let mut round = mem::take(&mut due);
+        while let Some(name) = round.pop_first() {
+            let entry = &split[&name];
             let (found, refused) = sweep(driver, consulted, &vectors, entry);
             if exhausted.is_none()
                 && let Some(error) = refused
             {
-                exhausted = Some((*name, error));
+                exhausted = Some((name, error));
             }
 
             let mut vector = vec![Polarity::Unused; entry.params.len()];
@@ -852,10 +849,10 @@ fn fixpoint<D: Driver>(
                         // A family outside the set its driver has not judged is no sink: what it reaches is unread, so it is read as reaching this declaration again, at `Mixed`. One whose read the driver refuses leaves the walk unfinished, as a reduction it refuses does.
                         let (other, polarity) = match bearing(driver, &vectors, &other) {
                             Ok(Bearing::Member | Bearing::Sink) => (other, polarity),
-                            Ok(Bearing::Unjudged) => (*name, polarity.compose(Polarity::Mixed)),
+                            Ok(Bearing::Unjudged) => (name, polarity.compose(Polarity::Mixed)),
                             Err(error) => {
-                                exhausted.get_or_insert((*name, error));
-                                (*name, polarity.compose(Polarity::Mixed))
+                                exhausted.get_or_insert((name, error));
+                                (name, polarity.compose(Polarity::Mixed))
                             }
                         };
                         edges
@@ -866,55 +863,71 @@ fn fixpoint<D: Driver>(
                 }
             }
 
-            if vectors.computed.get(name) != Some(&vector) {
-                vectors.computed.insert(*name, vector);
-                changed = true;
+            for other in edges.keys() {
+                readers.entry(*other).or_default().insert(name);
             }
-            if direct.get(name) != Some(&edges) {
-                direct.insert(*name, edges);
-                changed = true;
+            occurrences.insert(name, edges);
+            if vectors.computed.get(&name) != Some(&vector) {
+                vectors.computed.insert(name, vector);
+                // One still to come this round reads the vector as it stands now.
+                let read = readers.get(&name).into_iter().flatten().copied();
+                due.extend(read.filter(|reader| !round.contains(reader)));
             }
-        }
-        if !changed {
-            break;
         }
     }
 
-    (vectors, close(&direct), exhausted)
+    (vectors, occurrences, exhausted)
 }
 
-/// Transitively close the occurrence relation under composition: if `middle` occurs in `owner` at `first` and `target` occurs in `middle` at `second`, then `target` occurs in `owner` at `first ∘ second`.
+/// The first of `names` that reaches itself through a path that is not strict, where one does: the acceptance test, read off the strongly connected components of `occurrences` ([`strongly_connected()`]).
 ///
-/// This is what removes any need for the check to know which declarations were declared as one mutually recursive group. That grouping lives on the item holding the entries (`Item::Nominal`) and not on an entry, so asking "who else is in my group" would mean reaching outside the registry; closing the relation instead reaches every member of every cycle by construction.
-fn close(direct: &Occurrences) -> Occurrences {
-    let mut closed = direct.clone();
-    loop {
-        let mut changed = false;
-        let reached = closed.clone();
-        for (owner, edges) in direct {
-            for (middle, first) in edges {
-                let Some(onward) = reached.get(middle) else {
-                    continue;
-                };
-                for (target, second) in onward {
-                    let composed = first.compose(*second);
-                    let slot = closed
-                        .entry(*owner)
-                        .or_default()
-                        .entry(*target)
-                        .or_insert(Polarity::Unused);
-                    let joined = slot.join(composed);
-                    if *slot != joined {
-                        *slot = joined;
-                        changed = true;
-                    }
-                }
-            }
-        }
-        if !changed {
-            return closed;
+/// **A declaration is refused where an occurrence inside its component is not strict.** What it reaches itself at is the join, over every path back to it, of what the path's occurrences compose to. Such a path stays in its component, and one passes by any occurrence there. A composition no part of which is [`Polarity::Unused`] is strict where every part is and nowhere else, and so is a join. So one search answers for every declaration, in the size of the relation, where closing it would find at what polarity each declaration reaches each other: a table of all of them by all of them, filled a step of a path at a time.
+///
+/// This is what removes any need for the check to know which declarations were declared as one mutually recursive group. That grouping lives on the item holding the entries (`Item::Nominal`) and not on an entry, so asking "who else is in my group" would mean reaching outside the registry; a component holds every member of every cycle by construction.
+fn unaccepted<'n>(occurrences: &Occurrences, names: &'n [Global]) -> Option<&'n Global> {
+    let named = |owner: &Global| {
+        let edges = occurrences.get(owner).into_iter().flatten();
+        edges.filter(|(_, polarity)| **polarity != Polarity::Unused)
+    };
+    let components = strongly_connected(names.iter().copied(), |owner| {
+        named(&owner).map(|(other, _)| *other).collect::<Vec<_>>()
+    });
+    let refused = components
+        .iter()
+        .filter(|members| {
+            members.iter().flat_map(named).any(|(other, polarity)| {
+                !polarity.accepting() && members.binary_search(other).is_ok()
+            })
+        })
+        .flatten()
+        .collect::<BTreeSet<_>>();
+
+    names.iter().find(|name| refused.contains(name))
+}
+
+/// At what polarity `target` occurs in each declaration that reaches it, itself among them where it does: the join, over every path from the declaration to `target`, of what the path's occurrences compose to. Climbed back from `target`, a declaration read again where one it names is found higher.
+fn reaching(occurrences: &Occurrences, target: &Global) -> BTreeMap<Global, Polarity> {
+    let mut owners: BTreeMap<Global, Vec<(Global, Polarity)>> = BTreeMap::new();
+    for (owner, edges) in occurrences {
+        for (other, polarity) in edges {
+            owners.entry(*other).or_default().push((*owner, *polarity));
         }
     }
+
+    let mut reached = BTreeMap::new();
+    let mut climbed = vec![(*target, Polarity::Strict)];
+    while let Some((other, back)) = climbed.pop() {
+        for (owner, polarity) in owners.get(&other).into_iter().flatten() {
+            let found = reached.entry(*owner).or_insert(Polarity::Unused);
+            let joined = found.join(polarity.compose(back));
+            if *found != joined {
+                *found = joined;
+                climbed.push((*owner, joined));
+            }
+        }
+    }
+
+    reached
 }
 
 /// Name the piece of `name` that a non-strict path back to `name` starts from.
@@ -927,11 +940,11 @@ fn refusal<D: Driver>(
     consulted: &mut Consulted<'_>,
     split: &BTreeMap<Global, Split>,
     vectors: &Vectors,
-    closed: &Occurrences,
+    occurrences: &Occurrences,
     name: &Global,
-    diagonal: Polarity,
 ) -> NotPositive {
     let entry = &split[name];
+    let reached = reaching(occurrences, name);
     let mut climbs = Climbs::default();
     for part in &entry.parts {
         let mut walk = Walk::over(driver, consulted, &mut climbs, vectors, entry);
@@ -941,7 +954,7 @@ fn refusal<D: Driver>(
             let Target::Decl(other) = target else {
                 continue;
             };
-            // A direct self-occurrence stands on its own; anything else has to find its way back, and `closed` already knows how.
+            // A direct self-occurrence stands on its own; anything else has to find its way back, and `reached` says how.
             let back = match other == *name {
                 true => Polarity::Strict,
                 // A family outside the set its driver has not judged reaches back as the fixpoint read it.
@@ -951,7 +964,7 @@ fn refusal<D: Driver>(
                 {
                     Polarity::Mixed
                 }
-                false => match closed.get(&other).and_then(|reached| reached.get(name)) {
+                false => match reached.get(&other) {
                     Some(back) => *back,
                     None => continue,
                 },
@@ -973,7 +986,9 @@ fn refusal<D: Driver>(
         name: *name,
         part: DeclaredPart::Whole,
         type_: Term::type_ground(),
-        polarity: diagonal,
+        polarity: *reached
+            .get(name)
+            .expect("a declaration is refused for reaching itself"),
     }
 }
 

@@ -4,10 +4,10 @@ use {
     super::test_support::*,
     curios_analysis::{Declarations, Driver, PositivityRefusal, positivity_vectors},
     curios_cert::{Certifier, test_support::*},
-    curios_common::Qualifier,
+    curios_common::{Qualifier, fill},
     curios_core::{
-        Build, Free, Global, GroundSort, Intrinsic, Level, Polarity, Telescope, Term,
-        UniverseContext, Universes,
+        Atom, Build, Constructors, Free, Global, GroundSort, InductDecl, InductParam, Intrinsic,
+        Level, Polarity, Telescope, Term, UniverseContext, Universes,
     },
     std::collections::BTreeMap,
 };
@@ -319,6 +319,241 @@ fn a_strict_self_occurrence_is_admitted() {
     let vectors = positivity_vectors(&mut certifier, Declarations::of(&inducts, &BTreeMap::new()))
         .expect("a strictly positive declaration is admitted");
     assert_eq!(vectors.get(&name), Some(&Vec::new()));
+}
+
+/// What a payload of [`what_a_group_is_judged_is_what_its_equations_say`] holds: the family's parameter, a number, a family of the group at what fills its parameter, a function out of something, or a list of it.
+#[derive(Debug)]
+enum Holds {
+    Parameter,
+    Number,
+    Member(usize, Box<Holds>),
+    From(Box<Holds>),
+    List(Box<Holds>),
+}
+
+impl Holds {
+    /// One drawn over a group of `members`, no deeper than `depth`.
+    fn drawn(draw: &mut impl FnMut(usize) -> usize, members: usize, depth: usize) -> Self {
+        let inner = |draw: &mut _| Box::new(Self::drawn(draw, members, depth - 1));
+        match draw(if depth == 0 { 3 } else { 9 }) {
+            0 => Self::Number,
+            1 | 2 => Self::Parameter,
+            3 => Self::From(inner(draw)),
+            4 => Self::List(inner(draw)),
+            _ => Self::Member(draw(members), inner(draw)),
+        }
+    }
+
+    fn term(&self, names: &[Global], parameter: &Free) -> Term {
+        match self {
+            Self::Parameter => Term::free_var(parameter),
+            Self::Number => Term::intrinsic(Intrinsic::NatType),
+            Self::Member(member, held) => Term::induct_type(
+                names[*member],
+                [held.term(names, parameter)],
+                Vec::<Term>::new(),
+            ),
+            Self::From(held) => Term::func_type(
+                [(Free::local(1, Some("x")), held.term(names, parameter))],
+                Term::intrinsic(Intrinsic::NatType),
+            ),
+            Self::List(held) => Term::intrinsic(Intrinsic::ListType(held.term(names, parameter))),
+        }
+    }
+
+    /// What it holds at `polarity` under each member's `vectors`, joined into `parameter`, what the family's parameter stands at, and `members`, what each of the group occurs at.
+    fn read(
+        &self,
+        polarity: Polarity,
+        vectors: &[Polarity],
+        parameter: &mut Polarity,
+        members: &mut [Polarity],
+    ) {
+        if polarity == Polarity::Unused {
+            return;
+        }
+        match self {
+            Self::Parameter => *parameter = parameter.join(polarity),
+            Self::Number => {}
+            Self::Member(member, held) => {
+                members[*member] = members[*member].join(polarity);
+                held.read(
+                    polarity.compose(vectors[*member]),
+                    vectors,
+                    parameter,
+                    members,
+                );
+            }
+            Self::From(held) => held.read(polarity.flip(), vectors, parameter, members),
+            Self::List(held) => held.read(polarity, vectors, parameter, members),
+        }
+    }
+}
+
+/// A group is judged as its equations say, whichever of its members are read again and however its relation is asked. Four hundred groups are drawn, of one to five families over one type parameter, each of two payloads; the equations are solved here by reading every payload in every round and closing the relation whole. The first family that reaches itself through a path that is not strict is the one refused, and where none does the vectors are the equations'.
+#[test]
+fn what_a_group_is_judged_is_what_its_equations_say() {
+    let mut state = 1_u64;
+    let mut draw = |below: usize| {
+        state = state
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1_442_695_040_888_963_407);
+        (state >> 33) as usize % below
+    };
+
+    let (mut accepted, mut refused) = (0, 0);
+    for _ in 0..400 {
+        let members = 1 + draw(5);
+        let group = (0..members)
+            .map(|_| [(); 2].map(|()| Holds::drawn(&mut draw, members, 3)))
+            .collect::<Vec<_>>();
+        let names = (0..members)
+            .map(|member| Global::Authored(Qualifier::from([format!("G{member}").as_str()])))
+            .collect::<Vec<_>>();
+
+        let mut vectors = vec![Polarity::Unused; members];
+        let mut reached;
+        loop {
+            let mut next = vec![Polarity::Unused; members];
+            reached = vec![vec![Polarity::Unused; members]; members];
+            for (member, payloads) in group.iter().enumerate() {
+                for held in payloads {
+                    held.read(
+                        Polarity::Strict,
+                        &vectors,
+                        &mut next[member],
+                        &mut reached[member],
+                    );
+                }
+            }
+            if next == vectors {
+                break;
+            }
+            vectors = next;
+        }
+        // Each pass finds paths twice as long, and as many as there are members find every one that decides.
+        for _ in 0..members {
+            for (owner, middle, target) in (0..members.pow(3)).map(|step| {
+                (
+                    step / members.pow(2),
+                    step / members % members,
+                    step % members,
+                )
+            }) {
+                let through = reached[owner][middle].compose(reached[middle][target]);
+                reached[owner][target] = reached[owner][target].join(through);
+            }
+        }
+        let expected = (0..members).find(|&member| !reached[member][member].accepting());
+
+        let mut certifier = certifier();
+        let parameter = Free::local(100, Some("X"));
+        let inducts = names
+            .iter()
+            .zip(&group)
+            .map(|(name, [first, second])| {
+                let payload = [(101, first), (102, second)].map(|(binder, held)| {
+                    (Free::local(binder, None), held.term(&names, &parameter))
+                });
+                let declaration = InductDecl::new(
+                    UniverseContext::default(),
+                    Telescope::build([(parameter, Term::type_ground())], Telescope::done(())),
+                    Constructors::try_from(vec![(
+                        Atom::from("c"),
+                        InductParam::over(&[&parameter], Telescope::build(payload, Vec::new())),
+                    )])
+                    .expect("one constructor"),
+                    GroundSort::Type(Level::zero()),
+                    true,
+                );
+                (*name, declaration)
+            })
+            .collect::<BTreeMap<_, _>>();
+        for (name, entry) in &inducts {
+            certifier
+                .declare_induct(name, entry)
+                .expect("a name is declared once");
+        }
+
+        let judged =
+            positivity_vectors(&mut certifier, Declarations::of(&inducts, &BTreeMap::new()));
+        match (expected, judged) {
+            (Some(member), Err(PositivityRefusal::NotPositive(refusal))) => {
+                assert_eq!(refusal.name, names[member], "{group:?}");
+                refused += 1;
+            }
+            (None, Ok(judged)) => {
+                let stated = names
+                    .iter()
+                    .copied()
+                    .zip(vectors.iter().map(|vector| vec![*vector]))
+                    .collect::<BTreeMap<_, _>>();
+                assert_eq!(judged, stated, "{group:?}");
+                accepted += 1;
+            }
+            (expected, judged) => panic!("{expected:?}, {judged:?}: {group:?}"),
+        }
+    }
+    assert!(
+        accepted > 0 && refused > 0,
+        "{accepted} accepted, {refused} refused"
+    );
+}
+
+/// `/${held}`, whose payload holds its parameter as `${payload}`; a recursion of types that answers it one arm down and calls itself in the other; and `/${holder}`, whose payload is a call of that recursion on a number no reduction reads.
+const HELD: &str = r#"
+induct /${held}(X: Type): pub Type
+| held(x: ${payload})
+end
+"#;
+const ANSWERED: &str = r#"
+#{rec = /answered}
+let /answered: (X: Type, n: #NatType) -> Type =
+    (X: Type, n: #NatType) =>
+        #{goal = Type}
+        match n
+        | 0 => #{node = InductType} /${held}(X)
+        | m + 1 => {#NatType, /answered(X, m)}
+        end;
+"#;
+const HOLDER: &str = r#"
+induct /${holder}(X: Type): pub Type
+| holder(n: #NatType, x: /answered(X, n))
+end
+"#;
+
+/// A family is judged again where the vector that moved is of one it meets through a recursion alone: `x: answered(X, n)` names no family, and holds `X` as the one the recursion's body answers does. The two are named either way round, so the one that holds the other is read before it once and after it once.
+#[test]
+fn a_family_met_through_a_recursion_is_followed_as_one_met_by_name() {
+    for [held, holder] in [["A", "B"], ["B", "A"]] {
+        for (payload, polarity) in [
+            ("X", Polarity::Strict),
+            ("(x: X) -> #NatType", Polarity::Strict.flip()),
+        ] {
+            let mut certifier = certifier();
+            declared(&mut certifier, &fill!(HELD, held, payload));
+            checked(&mut certifier, &fill!(ANSWERED, held)).expect("the recursion ends");
+            declared(&mut certifier, &fill!(HOLDER, holder));
+            let inducts = [held, holder]
+                .map(|name| {
+                    let name = Global::Authored(Qualifier::from([name]));
+                    let declaration = Driver::induct_decl(&certifier, &name)
+                        .cloned()
+                        .expect("each family is declared");
+                    (name, declaration)
+                })
+                .into_iter()
+                .collect::<BTreeMap<_, _>>();
+
+            let vectors =
+                positivity_vectors(&mut certifier, Declarations::of(&inducts, &BTreeMap::new()))
+                    .expect("neither reaches itself");
+            assert!(
+                vectors.values().eq([&vec![polarity], &vec![polarity]]),
+                "{holder} of {held}, {payload}: {vectors:?}"
+            );
+        }
+    }
 }
 
 /// A declaration's carried polarity vector is not evidence.
