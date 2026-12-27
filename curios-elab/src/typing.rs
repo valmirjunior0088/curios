@@ -8,7 +8,7 @@ use {
         ParkedConversion, ParkedProblem, ParkedWork, Problem, Reporting, ShapedLiteral, SortReader,
         Sought, Spines, Unfit, Unread, Waiting, Watched, Whose, align, answer_witness, callee,
         compare_answers, convert_outcome, elaborate, elaborate_func_settle, escape_of, escaped,
-        hold_spines, mismatch, mismatch_waited, no_witness_error, numeral_default,
+        hold_spines, mismatch, mismatch_at, mismatch_waited, no_witness_error, numeral_default,
         obligation_shown, pending, problem_outcome, reduce_forced, reduces_to_false,
         resolved_for_display, retry_discharge, retry_witness, subsume_outcome, synth_neutral,
         waits_as_reference, waits_for_its_goal, written_intrinsic_former, zonk_solved_term_metas,
@@ -345,13 +345,17 @@ fn held(
     outcome: Outcome,
 ) -> Result<(), Error> {
     let expected = &expectation.type_;
-    let site = expectation.site.as_ref();
 
     match outcome {
         Outcome::Converts => context.retry_parked(),
-        Outcome::Mismatch(beside) => {
-            Err(mismatch(context, term, given, inferred, expected, beside).checked_as(site))
-        }
+        Outcome::Mismatch(beside) => Err(mismatch_at(
+            context,
+            term,
+            given,
+            inferred,
+            expectation,
+            beside,
+        )),
         // Undecided: blocked on unsolved metavariables. Park the goals to be retried when a watched metavariable is solved and succeed provisionally: an oracle reads what still waits as its question undecided.
         Outcome::Blocked(goals) => {
             let types = Rc::new([inferred.clone(), expected.clone()]);
@@ -360,7 +364,7 @@ fn held(
                     ParkedWork::Conversion {
                         problem: goal,
                         types: Rc::clone(&types),
-                        site: site.cloned(),
+                        site: expectation.site.clone(),
                     },
                     term.clone(),
                 );

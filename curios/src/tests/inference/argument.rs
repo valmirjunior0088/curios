@@ -228,6 +228,33 @@ fn a_mismatch_in_an_arm_of_an_argument_names_the_parameter() {
     );
 }
 
+/// An arm refused against another arm's type, where nothing states the match's, is told so, a literal among them; where the type is stated, and where what is refused stands inside the arm, nothing is said of arms.
+#[test]
+fn an_arm_apart_from_another_is_told_that_the_arms_settle_the_type() {
+    let arms = "no type is stated for this `match`, so the one expected is another arm's";
+    let refused = |bound: &str| {
+        error(&format!(
+            "use /std/{{Nat, Str}}\nlet label(n: Nat) -> Str =>\n    let {bound};\n    said;\n/std/print(label(2))\n"
+        ))
+    };
+
+    for (bound, told) in [
+        ("said = match n | 0 => \"none\" | _ => n end", true),
+        ("said = match n | 0 => \"none\" | _ => 1 end", true),
+        ("said: Str = match n | 0 => \"none\" | _ => n end", false),
+        (
+            "said = match n | 0 => \"none\" | _ => Str/concat(n, \"\") end",
+            false,
+        ),
+    ] {
+        let report = refused(bound);
+        assert!(
+            report.contains("type mismatch") && report.contains(arms) == told,
+            "{bound}: {report}"
+        );
+    }
+}
+
 // A literal's field fills a slot of its structure, and an operand one of its operator, each named as its reader wrote it.
 #[test]
 fn a_mismatched_field_or_operand_names_its_slot() {

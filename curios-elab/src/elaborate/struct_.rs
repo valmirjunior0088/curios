@@ -196,6 +196,7 @@ pub fn check_dependent_fields(
                 type_: ty,
                 site: site.clone(),
                 now: false,
+                among_arms: false,
             },
             &BTreeSet::new(),
         ),

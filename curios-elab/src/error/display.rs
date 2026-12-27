@@ -1279,6 +1279,7 @@ impl Displayed<'_> {
                 parted,
                 unfilled,
                 given,
+                among_arms,
             } => {
                 f.text("type mismatch");
                 let apart = parted.as_ref().and_then(|parted| {
@@ -1311,6 +1312,11 @@ impl Displayed<'_> {
                         f.stating("write a character between single quotes, `'a'`");
                     }
                     None => {}
+                }
+                if *among_arms {
+                    f.stating(
+                        "no type is stated for this `match`, so the one expected is another arm's",
+                    );
                 }
                 if let Some(Declined::Unpaired) = declined {
                     f.stating(

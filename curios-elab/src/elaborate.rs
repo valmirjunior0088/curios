@@ -74,11 +74,14 @@ impl Mode {
         }
     }
 
-    /// `type_`, a type this mode's expectation specializes, with the slot that expectation is the type of: what a `match`'s arm is checked at, its goal at the arm's case. A synthesizing mode names no slot.
+    /// `type_`, a type this mode's expectation specializes, with the slot that expectation is the type of: what a `match`'s arm is checked at, its goal at the arm's case. A synthesizing mode names no slot, and the goal is what the arms settle among themselves.
     pub fn at(&self, type_: Term) -> Expectation {
         match self {
             Mode::Check(expected) => expected.at(type_),
-            Mode::Infer => Expectation::own(type_),
+            Mode::Infer => Expectation {
+                among_arms: true,
+                ..Expectation::own(type_)
+            },
         }
     }
 }
@@ -90,6 +93,8 @@ pub struct Expectation {
     pub site: Option<ArgumentSite>,
     /// Whether a function checked at it is read now, whoever hands it over having asked whether it waits ([`waits_for`](crate::waits_for)) or its turn having come. One reached any other way, as an outer function's body or an arm is, asks for itself.
     pub now: bool,
+    /// Whether nothing states the type but the arms of a `match` among themselves, the first read giving it: what a refusal says, since its reader wrote it nowhere.
+    pub among_arms: bool,
 }
 
 impl Expectation {
@@ -99,6 +104,7 @@ impl Expectation {
             type_,
             site: None,
             now: false,
+            among_arms: false,
         }
     }
 
@@ -108,6 +114,7 @@ impl Expectation {
             type_,
             site: Some(site),
             now: false,
+            among_arms: false,
         }
     }
 
@@ -117,6 +124,7 @@ impl Expectation {
             type_,
             site: self.site.clone(),
             now: false,
+            among_arms: self.among_arms,
         }
     }
 

@@ -7,8 +7,8 @@ use {
         BinderSite, Binding, Context, DomainScope, EmbeddingSite, Error, Expectation, Mode,
         Occurrence, Opened, ParkedWork, Provenance, Restriction, SlotPositions, blocked_on_metavar,
         callee, check, check_as, check_is_sort, convert, differ, elaborate, equate, expect,
-        expect_as, is_proof_in, may_be_lost, metavar_origins, metavar_spines, mismatch, monad_of,
-        pending, read_by_value, reduce_with, reference, resolve_witness_goal,
+        expect_as, is_proof_in, may_be_lost, metavar_origins, metavar_spines, mismatch_at,
+        monad_of, pending, read_by_value, reduce_with, reference, resolve_witness_goal,
         resolve_witness_goal_or, resolved_for_display, resolves, states_a_type, stuck_on_metavar,
         written_place, zonk_solved_term_metas,
     },
@@ -302,10 +302,7 @@ pub fn elaborate_num_lit(
             } else {
                 default_type
             };
-            return Err(
-                mismatch(context, term, None, &inferred, &expected.type_, None)
-                    .checked_as(expected.site.as_ref()),
-            );
+            return Err(mismatch_at(context, term, None, &inferred, expected, None));
         }
         // Everything else — the `Char` default, an expected `/std/Char`, an unsolved metavariable, or a genuine mismatch — is answered by the certified value itself: elaborating it infers the `Char` struct type, solves a waiting metavariable to it, and reports any mismatch against the type the literal has.
         (None, LoweredNumLit::Character(character)) => {

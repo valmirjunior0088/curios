@@ -1105,6 +1105,7 @@ macro_rules! parts {
                 parted,
                 unfilled: _,
                 given: _,
+                among_arms: _,
             } => {
                 $visit(Part::Stated(inferred));
                 $visit(Part::Stated(expected));
@@ -1723,6 +1724,8 @@ pub enum Error {
         unfilled: Option<Global>,
         /// What was given in the place of what was expected, where a comparison asked for the report can tell.
         given: Option<Given>,
+        /// Whether the type expected is one the arms of a `match` settle among themselves, nothing stating it.
+        among_arms: bool,
     },
     /// A conversion stuck on a read through a member of a recursive group that does not descend, which stands for nothing there, so its two sides could not agree: what disagrees is that member's recursion, not the program's terms (`Settling`). Reported at the read, with the member's declaration as a note.
     MemberNotKnownToTerminate {
@@ -2628,6 +2631,7 @@ impl Error {
             parted: None,
             unfilled: None,
             given: None,
+            among_arms: false,
         }
     }
 
@@ -2655,6 +2659,7 @@ impl Error {
                 parted,
                 unfilled,
                 given,
+                among_arms,
                 ..
             } => Self::TypeMismatch {
                 inferred,
@@ -2663,9 +2668,19 @@ impl Error {
                 parted,
                 unfilled,
                 given,
+                among_arms,
             },
             other => other,
         }
+    }
+
+    /// This report saying whether the type expected is one the arms of a `match` settle among themselves, where it is a type mismatch; any other report says what it says already.
+    pub fn among_arms(mut self, settled: bool) -> Self {
+        if let Self::TypeMismatch { among_arms, .. } = &mut self {
+            *among_arms = settled;
+        }
+
+        self
     }
 
     pub fn rejected_candidate<T: Into<Term>>(watched: Watched, candidate: T, error: Error) -> Self {

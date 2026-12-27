@@ -11,9 +11,9 @@ mod tests;
 
 use {
     super::{
-        Beside, Context, CycleMember, DeadArm, EnclosingArm, Error, Escaping, Folded, Given,
-        HeldFrames, Mode, Parted, Problem, Rejected, Relation, Reported, applied_head, callee,
-        circuit_through, contracted_at_head, contracted_redexes, decided_sort_of, differ,
+        Beside, Context, CycleMember, DeadArm, EnclosingArm, Error, Escaping, Expectation, Folded,
+        Given, HeldFrames, Mode, Parted, Problem, Rejected, Relation, Reported, applied_head,
+        callee, circuit_through, contracted_at_head, contracted_redexes, decided_sort_of, differ,
         elaborate, is_action, locals_outside_spines, may_embed, monad_of, monads_differ, normalize,
         normalize_for, numeral_default, parted, passages, quality_of, read_outside_spines,
         reduce_forced, settle_qualities, stuck_on_metavar, watched, writes_operation, written,
@@ -93,7 +93,30 @@ pub fn mismatch(
     that: &Term,
     beside: Option<Beside>,
 ) -> Error {
-    mismatch_of(context, term, given, [this, that], None, beside)
+    mismatch_of(context, term, given, [this, that], None, false, beside)
+}
+
+/// [`mismatch`] of `term`, whose type is `inferred`, with the type `expectation` holds: the report names the slot that type is of, and says where the arms of a match alone state it.
+pub fn mismatch_at(
+    context: &mut Context,
+    term: &Lowered,
+    given: Option<&Term>,
+    inferred: &Term,
+    expectation: &Expectation,
+    beside: Option<Beside>,
+) -> Error {
+    let types = [inferred, &expectation.type_];
+
+    mismatch_of(
+        context,
+        term,
+        given,
+        types,
+        None,
+        expectation.among_arms,
+        beside,
+    )
+    .checked_as(expectation.site.as_ref())
 }
 
 /// [`mismatch`] of the two `types` a comparison about `term` began from, refused once it had waited: `waited` is the part of them that did, and `beside` what its conversion said beside it. The report is the one the comparison would have had at once, and `waited` is where the two differ should asking them again not tell.
@@ -104,16 +127,17 @@ pub fn mismatch_waited(
     waited: &Problem,
     beside: Option<Beside>,
 ) -> Error {
-    mismatch_of(context, term, None, types, Some(waited), beside)
+    mismatch_of(context, term, None, types, Some(waited), false, beside)
 }
 
-/// The report of [`mismatch`] and of [`mismatch_waited`].
+/// The report of [`mismatch`], of [`mismatch_at`] and of [`mismatch_waited`].
 fn mismatch_of(
     context: &mut Context,
     term: &Lowered,
     given: Option<&Term>,
     [this, that]: [&Term; 2],
     waited: Option<&Problem>,
+    among_arms: bool,
     beside: Option<Beside>,
 ) -> Error {
     let term = term.clone();
@@ -150,7 +174,7 @@ fn mismatch_of(
         };
         let report = with_parting(reporting, report, [&this, &that], part);
         let report = with_given(reporting, report, &term, given.as_ref(), [&this, &that]);
-        said_beside(reporting, report, beside)
+        said_beside(reporting, report.among_arms(among_arms), beside)
     })
 }
 
@@ -258,6 +282,7 @@ fn with_parting(
         expected,
         declined,
         given,
+        among_arms,
         ..
     } = report
     else {
@@ -281,6 +306,7 @@ fn with_parting(
         parted,
         unfilled,
         given,
+        among_arms,
     }
 }
 
