@@ -997,7 +997,7 @@ pub enum Callee {
 }
 
 /// What was given in the place of what was expected ([`Error::TypeMismatch`]), where a mismatch can tell that the one is what the other is had by, or is written like it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Given {
     /// A proposition, where a proof of it was expected: `Eq()(a, b)` in the seat of its own proof.
     Proposition,
@@ -1009,6 +1009,8 @@ pub enum Given {
     Answer(Global),
     /// A string literal, where a character was expected: `"a"` in the seat of `'a'`.
     Text,
+    /// A value of a family, where what one constructor of it holds was expected: an `Option(Nat)` in a number's seat. The constructor's tag, `some`.
+    Holding(String),
 }
 
 /// What an error holds that a walk over it reads: `E`, `T` and `R` are references to an error, a term and a refusal, shared where the walk reads ([`Error::each_part`]) and exclusive where it writes ([`Error::each_part_mut`]), and a name is only ever read.

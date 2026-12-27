@@ -14,18 +14,18 @@ use {
         Beside, Context, CycleMember, Error, Escaping, Expectation, Folded, Given, HeldFrames,
         Mode, Parted, Problem, Rejected, Relation, Reported, applied_head, callee, circuit_through,
         contracted_at_head, contracted_redexes, decided_sort_of, differ, elaborate, equal_by_law,
-        is_action, locals_outside_spines, may_embed, monad_of, monads_differ, normalize,
+        is_action, is_prop, locals_outside_spines, may_embed, monad_of, monads_differ, normalize,
         normalize_for, numeral_default, parted, passages, quality_of, read_outside_spines,
         reduce_forced, settle_qualities, stuck_on_metavar, watched, writes_operation, written,
         zonk_solved_term_metas,
     },
     curios_analysis::{By, blocker, stopped_at},
-    curios_common::Qualifier,
+    curios_common::{Plicity, Qualifier},
     curios_core::{
-        Apply, ArgumentSite, Atom, Bound, Build, Cases, Enter, Field, Free, Global, HeadKey,
-        Instance, Intrinsic, Match, Mention, Metavar, MetavarOrigin, Proj, Quality, RecGroup,
-        ReduceError, Sort, Struct, Subterm, Term, Totality, Traverse, Universes, Var, Variant,
-        Visit, instantiate_universes,
+        Advance, Apply, ArgumentSite, Atom, Bound, Build, Cases, Enter, Entry, Field, Free, Global,
+        HeadKey, Instance, Intrinsic, Match, Mention, Metavar, MetavarOrigin, Proj, Quality,
+        RecGroup, ReduceError, Sort, Struct, Subterm, Term, Totality, Traverse, Universes, Var,
+        Variant, Visit, instantiate_universes,
     },
     curios_surface::{
         Lowered, Method, Node, Spelling, Transient, embed, operation_declared, syn_call,
@@ -201,7 +201,7 @@ fn with_given(
 
 /// What `term` is in the place of what was expected ([`Given`]), `inferred` and `expected` being the two types a comparison told apart, `shown` the first as the report shows it, and `elaborated` what the term came to where its caller had it in hand.
 ///
-/// The type expected of a term is itself what was given where `inferred` is a sort, an action's answer is of it where `inferred` is its monad at `expected`, and a value is what the action due answers where `expected` is an `Io` at `inferred`. Each is so where the two are not apart, whatever is still open ([`differ`]): `Eq()(a, b)` against an `Eq` whose arguments nothing has solved is not. A comparison the budget refuses tells nothing.
+/// The type expected of a term is itself what was given where `inferred` is a sort, an action's answer is of it where `inferred` is its monad at `expected`, a value is what the action due answers where `expected` is an `Io` at `inferred`, and a constructor holds one of it where `inferred` is a family at `expected` ([`holding`]). Each is so where the two are not apart, whatever is still open ([`differ`]): `Eq()(a, b)` against an `Eq` whose arguments nothing has solved is not. A comparison the budget refuses tells nothing.
 fn given_instead(
     reporting: &mut Reporting,
     term: &Lowered,
@@ -237,6 +237,10 @@ fn given_instead(
         return answers(reporting, inferred, expected).then_some(Given::Action);
     }
 
+    if let Some(constructor) = holding(reporting, inferred, expected) {
+        return Some(Given::Holding(constructor));
+    }
+
     // The operation of the language that makes an `Io` of a value, where its reader has a name for it: a library's own actions are made by what the library states.
     let due = reduce_forced(reporting, expected.clone()).ok()?;
     if HeadKey::of_whnf(&due) != Some(HeadKey::Io) {
@@ -247,6 +251,68 @@ fn given_instead(
         .filter(|pure| reporting.reader_writes(pure))?;
 
     answers(reporting, expected, inferred).then_some(Given::Answer(pure))
+}
+
+/// The constructor of the family `type_` is that holds a value of the type `due`, by its tag, where exactly one does: one whose one plain part is of a type the family takes as a parameter, as `some(A)` of an `Option(A)` is, and that parameter is `due` in `type_`.
+///
+/// **It is read off the declaration, and off a parameter alone.** A program's own family is read as the library's is. A part whose type the declaration writes itself is one case of what the family means, as a text is of a `Json`, where one at a parameter is what whoever wrote the type put there. `None` where a `match` may not take the part out: a family its reader cannot open ([`opens`]), a proposition, and one that takes an index, which may rule the constructor out; and where the parameter is still open.
+fn holding(reporting: &mut Reporting, type_: &Term, due: &Term) -> Option<String> {
+    let reduced = reduce_forced(reporting, type_.clone()).ok()?;
+    let Subterm::InductType(family) = &*reduced else {
+        return None;
+    };
+    if !family.indices.is_empty()
+        || !opens(reporting, &family.name)
+        || is_prop(reporting, &reduced).ok()?
+    {
+        return None;
+    }
+    let declaration = reporting.induct_decl(&family.name)?.clone();
+    let declared = declaration.at(&family.universes);
+    // Each parameter a name of its own, so that a part written at one is told from a part whose type is what the parameter stands for here.
+    let names = family
+        .params
+        .iter()
+        .map(|_| reporting.fresh(None))
+        .collect::<Vec<_>>();
+    let parameters = names.iter().map(Term::free_var).collect::<Vec<_>>();
+
+    let mut constructors = Vec::new();
+    for tag in declaration.constructor_order() {
+        let payload = declared.payload(tag, &parameters)?.ok()?;
+        let mut cursor = payload.cursor();
+        let mut plain = Vec::new();
+        while let Some(Entry { mark, domain, .. }) = cursor.entry() {
+            cursor.advance_fresh(|hint| reporting.fresh(hint));
+            if mark == Plicity::Explicit {
+                plain.push(domain);
+            }
+        }
+        let [part] = plain.as_slice() else {
+            continue;
+        };
+        let held = names
+            .iter()
+            .zip(&family.params)
+            .find(|(name, _)| matches!(&**part, Subterm::Var(var) if var.as_free() == Some(*name)));
+        let Some((_, held)) = held else {
+            continue;
+        };
+        let held = reduce_forced(reporting, held.clone()).ok()?;
+        if stuck_on_metavar(reporting, &held) {
+            continue;
+        }
+        let apart = reporting
+            .asking_comparison(|context| differ(context, &Term::type_ground(), &held, due));
+        if apart == Ok(false) {
+            constructors.push(tag.as_string());
+        }
+    }
+
+    match constructors.len() {
+        1 => constructors.pop(),
+        _ => None,
+    }
 }
 
 /// Whether `action` is an action a `!` sequences and what it answers is of the type `answer`, in the sense of [`given_instead`]: the two are not told apart.

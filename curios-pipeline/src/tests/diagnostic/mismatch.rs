@@ -56,7 +56,7 @@ fn a_type_given_where_something_of_it_belongs_is_told_so() {
     }
 }
 
-/// An action where what it answers belongs is told of the `!` that runs it, an `Io` and a structure over one alike, and a string literal where a character belongs of the quotes a character takes. An action that answers something else, a string that is no literal, and an `Option`, which a `match` takes apart as well as a `!`, are told by their two sides alone.
+/// An action where what it answers belongs is told of the `!` that runs it, an `Io` and a structure over one alike, and a string literal where a character belongs of the quotes a character takes. An action that answers something else and a string that is no literal are told by their two sides alone.
 #[test]
 fn an_action_or_a_string_given_for_what_it_holds_is_told_what_to_write() {
     let refused = |binding: &str| {
@@ -92,7 +92,6 @@ fn an_action_or_a_string_given_for_what_it_holds_is_told_what_to_write() {
 
     for binding in [
         "let _f(a: Io(Str)) -> Nat => a;",
-        "let _f(a: Option(Nat)) -> Nat => a;",
         "let _f(s: Str) -> Io(Nat) => s;",
         "let _f(n: Nat) -> Io/Try(Str, Nat) => n;",
         "let _f(n: Nat) -> Option(Nat) => n;",
@@ -106,6 +105,60 @@ fn an_action_or_a_string_given_for_what_it_holds_is_told_what_to_write() {
                 && !error.contains(pure)
                 && !error.contains(quotes),
             "unexpected report of `{binding}`: {error}"
+        );
+    }
+}
+
+/// A value of a family is told of its one constructor that holds what was expected, at a parameter of the family, and of the `match` that takes it out: an `Option`'s, either of a `Result`'s, one of a program's own, an action held by one, and one whose parameter a numeral's default gives. Nothing is said where two constructors hold it or none does, where the part stands beside another or is of a type the declaration writes, where the parameter is open, and where a `match` may take nothing out: a list, a family that takes an index, and one whose constructors are not its reader's.
+#[test]
+fn a_value_one_constructor_holds_is_told_to_be_taken_out_with_a_match() {
+    for (item, constructor) in [
+        ("let _f(a: Option(Nat)) -> Nat => a;", Some("some")),
+        ("let _f(a: Result(Str, Nat)) -> Nat => a;", Some("success")),
+        ("let _f(a: Result(Str, Nat)) -> Str => a;", Some("failure")),
+        ("let _f(a: Option(Io(Nat))) -> Io(Nat) => a;", Some("some")),
+        ("let _n: Nat = Option/some(1);", Some("some")),
+        (
+            "induct Tree(A: Type): pub Type | leaf(A) | fork(Tree(A), Tree(A)) end\nlet _f(a: Tree(Nat)) -> Nat => a;",
+            Some("leaf"),
+        ),
+        ("let _f(a: Result(Nat, Nat)) -> Nat => a;", None),
+        ("let _f(a: Option(Str)) -> Nat => a;", None),
+        ("let _n: Nat = Option/none();", None),
+        ("let _f(a: List(Nat)) -> Nat => a;", None),
+        ("let _f(a: Json) -> Str => a;", None),
+        (
+            "induct Twice(A: Type): pub Type | twice(A, A) end\nlet _f(a: Twice(Nat)) -> Nat => a;",
+            None,
+        ),
+        (
+            "induct Slot(A: Type): (Nat) -> pub Type | full(A): (1) | empty(): (0) end\nlet _f(a: Slot(Nat)(0)) -> Nat => a;",
+            None,
+        ),
+        (
+            "mod Own { pub induct Shut(A: Type): Type | shut(A) end }\nlet _f(a: Own/Shut(Nat)) -> Nat => a;",
+            None,
+        ),
+    ] {
+        let source = fill!(
+            r#"
+            use /std/{Nat, Str, List, Option, Result, Json, Io}
+
+            ${item}
+
+            Io/pure(())
+            "#,
+            item,
+        );
+        let error = compile(&source).map(|_| ()).unwrap_err();
+        let told = constructor.map(|constructor| {
+            format!("its `{constructor}(_)` holds a value of the type expected, take it out with a `match`")
+        });
+        assert!(
+            error.contains("type mismatch")
+                && told.as_ref().is_none_or(|told| error.contains(told))
+                && error.contains("holds a value of the type expected") == told.is_some(),
+            "unexpected report of `{item}`: {error}"
         );
     }
 }

@@ -1214,6 +1214,9 @@ impl Displayed<'_> {
                         f.stating("a string was given where a character was expected");
                         f.stating("write a character between single quotes, `'a'`");
                     }
+                    Some(Given::Holding(constructor)) => f.stating(format_args!(
+                        "its `{constructor}(_)` holds a value of the type expected, take it out with a `match`"
+                    )),
                     None => {}
                 }
                 if *among_arms {
