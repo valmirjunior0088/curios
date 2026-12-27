@@ -1590,37 +1590,11 @@ impl<'a> Reader<'a> {
 
     /// The facts the proof fields of `value` state, which a side or another fact is read out of: each value once, and no fact whose form is held already, which would teach the search nothing.
     ///
-    /// **Its proof is a read of `value`, so `value` has to stand where the bound does.** One found inside a reduct may hold an arm that is well typed under its own case alone, and is elaborated here before anything is read of it, as an arm a decision chooses is ([`Reader::choice`]). One read out of a representation the item may not open is left, since its author could not name it.
+    /// **Its proof is a read of `value`, so `value` has to stand where the bound does.** One found inside a reduct may hold an arm that is well typed under its own case alone, and is elaborated here before anything is read of it, as an arm a decision chooses is ([`Reader::choice`]). One read out of a representation the item may not open states nothing ([`fields_of`]).
     fn read_fields(&mut self, context: &mut Context, value: &Term) -> Result<(), Error> {
         let value = zonk_solved_term_metas(context, value);
         if !self.read.defined.opened.insert(value.clone()) {
             return Ok(());
-        }
-        // Asked of every read `value` is made of: `b.outer.inner` is read out of `b` as `b.outer` is.
-        let mut seen = HashSet::new();
-        let mut reads = named(vec![value.clone()], &mut seen, |_| None);
-        let mut at = 0;
-        // A call is read out of its head as well: `b.limit(n)` out of `b.limit`.
-        while let Some(read) = reads.get(at).cloned() {
-            if let Subterm::Apply(apply) = &*read {
-                reads.extend(named(vec![apply.head.clone()], &mut seen, |_| None));
-            }
-            at += 1;
-        }
-        for read in &reads {
-            if let Subterm::Proj(Proj {
-                field: Field::Struct(family, _),
-                ..
-            }) = &**read
-            {
-                let public = context
-                    .struct_decl(family)
-                    .expect("a former a term in hand names is in hand")
-                    .rep_public;
-                if context.closed_representation(family, public) {
-                    return Ok(());
-                }
-            }
         }
         context.spend(Cost::STEP).map_err(|error| {
             Error::from_reduce(error, |refusal| {
@@ -2174,8 +2148,43 @@ fn fields(
     Ok(Some(stated))
 }
 
-/// What the proof fields of `term`, an application or a field read, state: nothing where a lookup gives it no type, or one that is neither a tuple's nor a structure's.
+/// The first field `term` reads out of a structure whose representation the item may not open, as that structure and the field's place, at any depth: in what a call applies as in what it is applied to. `None` where the item's author could write each read it makes.
+///
+/// **A method is none of them.** A concept's dictionary is a record, and a sealed one's methods are called by their paths from anywhere.
+pub fn closed_read(context: &Context, term: &Term) -> Option<(Global, usize)> {
+    let mut seen = HashSet::new();
+    let mut reads = named(vec![term.clone()], &mut seen, |_| None);
+    let mut at = 0;
+    while let Some(read) = reads.get(at).cloned() {
+        at += 1;
+        match &*read {
+            Subterm::Apply(apply) => {
+                reads.extend(named(vec![apply.head.clone()], &mut seen, |_| None));
+            }
+            Subterm::Proj(Proj {
+                field: Field::Struct(family, index),
+                ..
+            }) if context.concept(family).is_none() => {
+                let public = context
+                    .struct_decl(family)
+                    .expect("a former a term in hand names is in hand")
+                    .rep_public;
+                if context.closed_representation(family, public) {
+                    return Some((*family, *index));
+                }
+            }
+            _ => {}
+        }
+    }
+
+    None
+}
+
+/// What the proof fields of `term`, an application or a field read, state: nothing where a lookup gives it no type, or one that is neither a tuple's nor a structure's, and nothing where it is read out of a representation the item may not open ([`closed_read`]), since a proof the procedure writes makes no read its author could not.
 fn fields_of(context: &mut Context, term: &Term) -> Result<Vec<Statement>, Error> {
+    if closed_read(context, term).is_some() {
+        return Ok(Vec::new());
+    }
     let Some(Some(type_)) = synth_neutral(
         context,
         &Binders::default(),

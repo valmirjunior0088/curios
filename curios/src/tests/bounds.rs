@@ -3072,3 +3072,56 @@ fn a_guard_over_an_item_read_in_bounds_is_met_past_a_match_on_a_field() {
         assert!(refusal.contains("undischarged bound"), "{body}: {refusal}");
     }
 }
+
+/// A bound is proved from a private field where its author may read it, inside the module and beneath it, and nowhere else, whether the bound names the field or a call unfolds to it. A sealed concept's method is anyone's to call, so what it answers states its bound everywhere.
+#[test]
+fn a_bound_is_proved_from_no_field_its_author_may_not_read() {
+    const NEEDED: &str = "let row(b: /Box/Box) -> Nat => /Box/need(b);";
+    const CALLED: &str = "let row(b: /Box/Box, n: Nat) -> Holds(/Box/at(b, n) < 10) => prove();";
+    const METHOD: &str = "let row(A: Type, use /Pick/Pick(A), a: A) -> Holds(/Pick/Pick/pick(a).number < 10) => prove();";
+    let source = |representation: &str, [inside, beneath, outside]: [&str; 3]| {
+        r#"
+        use /std/{Nat, Io, prove}
+        use /std/Bool/{Holds}
+        mod Pick {
+            use /std/{Nat}
+            pub concept Pick(A: Type): Type { pick(A) -> Nat/Below(10) }
+        }
+        mod Box {
+            use /std/{Nat, prove}
+            use /std/Bool/{Holds}
+            pub struct Box: REPRESENTATION { limit: (Nat) -> Nat/Below(10), port: Nat/Below(10) }
+            pub let need(b: Box, @_: Holds(b.port.number < 10)) -> Nat => 0;
+            pub let at(b: Box, n: Nat) -> Nat => b.limit(n).number;
+            INSIDE
+            mod Beneath {
+                use /std/{Nat, prove}
+                use /std/Bool/{Holds}
+                BENEATH
+            }
+        }
+        OUTSIDE
+        Io/pure(())
+        "#
+        .replace("REPRESENTATION", representation)
+        .replace("INSIDE", inside)
+        .replace("BENEATH", beneath)
+        .replace("OUTSIDE", outside)
+    };
+
+    for row in [NEEDED, CALLED] {
+        for (representation, rows) in [
+            ("Type", [row, "", ""]),
+            ("Type", ["", row, ""]),
+            ("pub Type", ["", "", row]),
+        ] {
+            assert_eq!(typecheck(&source(representation, rows)), Ok(()), "{row}");
+        }
+        let refused = typecheck(&source("Type", ["", "", row])).expect_err("the field is private");
+        assert!(
+            refused.contains("the search finds it failing at"),
+            "{refused}"
+        );
+    }
+    assert_eq!(typecheck(&source("Type", ["", "", METHOD])), Ok(()));
+}
