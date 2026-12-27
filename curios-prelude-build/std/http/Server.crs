@@ -66,9 +66,11 @@ let moved(p: Phase, n: Nat) -> Io({}) =>
 satisfy Io/Read(Phase) {
     read(p, n, @positive) =>
         let got = Io/read(p.socket, n, @positive)!;
-        let () = moved(
-            p,
-            match got | bytes(b) => Bytes/length(b) | ended() => 0 end)!;
+        let () =
+            match got
+            | bytes(b) => moved(p, Bytes/length(b))
+            | ended() => Io/pure(())
+            end!;
         Io/Try/pure(got),
 }
 
@@ -88,21 +90,21 @@ let written(p: Phase, bytes: Bytes) -> Io/Try(Io/Error, {}) =>
 -- Until `ends` has passed, looked at again each time it was to pass, since what moves meanwhile moves it on.
 let passed(ends: Box(Instant)) -> Io({}) =>
     let at = Box/get(ends)!;
+    let () = Io/sleep_until(at)!;
+    let later = Box/get(ends)!;
+    match at < later | true => passed(ends) | false => Io/pure(()) end;
+
+-- A phase of `c` under `s` that begins now.
+let begun(s: Server, c: Socket) -> Io(Phase) =>
     let now = Instant/now()!;
-    match now < at
-    | true =>
-        let () = Io/sleep_until(at)!;
-        passed(ends)
-    | false => Io/pure(())
-    end;
+    let ends = Box/new(Instant/add(now, s.timeout))!;
+    Io/pure(Phase { socket = c, server = s, ends });
 
 -- What `phase` answers of a phase of `c` under `s`, or nothing once the peer has spent what it was given, `phase` then cancelled where it waits.
 let paced(@A: Type, s: Server, c: Socket, phase: (Phase) -> Io(A)) -> Io(Option(A)) =>
-    let now = Instant/now()!;
-    let ends = Box/new(Instant/add(now, s.timeout))!;
-    let p = Phase { socket = c, server = s, ends };
+    let p = begun(s, c)!;
     let done: Io(Option(A)) = Io/bind(phase(p), (a) => Io/pure(Option/some(a)));
-    let spent: Io(Option(A)) = Io/bind(passed(ends), (()) => Io/pure(Option/none()));
+    let spent: Io(Option(A)) = Io/bind(passed(p.ends), (()) => Io/pure(Option/none()));
     Io/select([done, spent]);
 
 -- How reading a request ended with none for the handler: with the refusal the server answers; with a question about the server itself, `OPTIONS *`, which it answers too; or with nothing to answer — a peer that connected and sent nothing, or a wire that failed.
@@ -209,17 +211,25 @@ let request(
         end
     end;
 
--- What `p`'s peer still sends, read and dropped until the peer closes, sends nothing for `quiet`, or has sent `left` octets.
-let drain(p: Phase, quiet: Duration, left: Nat) -> Io({}) =>
+-- What `p`'s peer still sends, read and dropped until the peer closes, sends nothing for the server's `quiet`, spends what the phase gave it, or has sent `left` octets. Only the read waits here, so it waits under the shorter of the two times and in one driver.
+let drain(p: Phase, left: Nat) -> Io({}) =>
     match left
     | 0 => Io/pure(())
     | _ =>
-        let arrived = Io/timeout(quiet, Io/Try/run(Io/read(p, 65536)))!;
+        let now = Instant/now()!;
+        let ends = Box/get(p.ends)!;
+        let given = Instant/diff(ends, now);
+        let within =
+            match given < p.server.quiet
+            | true => given
+            | false => p.server.quiet
+            end;
+        let arrived = Io/timeout(within, Io/Try/run(Io/read(p, 65536)))!;
         match arrived
         | none() => Io/pure(())
         | some(read) =>
             match read
-            | success(bytes(b)) => drain(p, quiet, left - Nat/min(left, Bytes/length(b)))
+            | success(bytes(b)) => drain(p, left - Nat/min(left, Bytes/length(b)))
             | success(ended()) | failure(_) => Io/pure(())
             end
         end
@@ -263,8 +273,8 @@ let send(s: Server, c: Socket, method: Method, reply: Response) -> Io({}) =>
     match sent
     | none() | some(false) => Io/pure(())
     | some(true) =>
-        let _ = paced(s, c, (p) => drain(p, s.quiet, s.limits.head + s.limits.content))!;
-        Io/pure(())
+        let p = begun(s, c)!;
+        drain(p, s.limits.head + s.limits.content)
     end;
 
 -- What the server answers a question about itself with: the methods it reads, and no content, which a reply to `OPTIONS` says by a length of zero (RFC 9110 §9.3.7).
