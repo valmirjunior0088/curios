@@ -28,7 +28,8 @@ use {
         Visit, instantiate_universes,
     },
     curios_surface::{
-        Lowered, Method, Node, Spelling, Transient, embed, syn_call, written_operator,
+        Lowered, Method, Node, Spelling, Transient, embed, operation_declared, syn_call,
+        written_operator,
     },
     std::{
         collections::{BTreeMap, HashMap, HashSet, VecDeque},
@@ -200,7 +201,7 @@ fn with_given(
 
 /// What `term` is in the place of what was expected ([`Given`]), `inferred` and `expected` being the two types a comparison told apart, `shown` the first as the report shows it, and `elaborated` what the term came to where its caller had it in hand.
 ///
-/// The type expected of a term is itself what was given where `inferred` is a sort, and an action's answer is of it where `inferred` is its monad at `expected`. Each is so where the two are not apart, whatever is still open ([`differ`]): `Eq()(a, b)` against an `Eq` whose arguments nothing has solved is not. A comparison the budget refuses tells nothing.
+/// The type expected of a term is itself what was given where `inferred` is a sort, an action's answer is of it where `inferred` is its monad at `expected`, and a value is what the action due answers where `expected` is an `Io` at `inferred`. Each is so where the two are not apart, whatever is still open ([`differ`]): `Eq()(a, b)` against an `Eq` whose arguments nothing has solved is not. A comparison the budget refuses tells nothing.
 fn given_instead(
     reporting: &mut Reporting,
     term: &Lowered,
@@ -232,22 +233,39 @@ fn given_instead(
             .then_some(Given::Text);
     }
 
-    if !reporting.holds_an_io(inferred) {
+    if reporting.holds_an_io(inferred) {
+        return answers(reporting, inferred, expected).then_some(Given::Action);
+    }
+
+    // The operation of the language that makes an `Io` of a value, where its reader has a name for it: a library's own actions are made by what the library states.
+    let due = reduce_forced(reporting, expected.clone()).ok()?;
+    if HeadKey::of_whnf(&due) != Some(HeadKey::Io) {
         return None;
     }
-    let action = reduce_forced(reporting, inferred.clone()).ok()?;
+    let pure = Intrinsic::io_pure(inferred.clone(), inferred.clone());
+    let pure = operation_declared(&pure, reporting.syntax().roots.sys)
+        .filter(|pure| reporting.reader_writes(pure))?;
+
+    answers(reporting, expected, inferred).then_some(Given::Answer(pure))
+}
+
+/// Whether `action` is an action a `!` sequences and what it answers is of the type `answer`, in the sense of [`given_instead`]: the two are not told apart.
+fn answers(reporting: &mut Reporting, action: &Term, answer: &Term) -> bool {
+    let Ok(reduced) = reduce_forced(reporting, action.clone()) else {
+        return false;
+    };
     // A structure over an `Io` whose `Monad` nothing declares is no action a `!` sequences.
-    if !is_action(reporting, &action).ok()? {
-        return None;
+    if !matches!(is_action(reporting, &reduced), Ok(true)) {
+        return false;
     }
     let apart = reporting.asking_comparison(|context| {
-        let monad = monad_of(context, &action, &Term::type_ground()).ok()??;
-        let answering = Term::apply(monad, [expected.clone()]);
+        let monad = monad_of(context, &reduced, &Term::type_ground()).ok()??;
+        let answering = Term::apply(monad, [answer.clone()]);
 
-        differ(context, &Term::type_ground(), inferred, &answering).ok()
+        differ(context, &Term::type_ground(), action, &answering).ok()
     });
 
-    (apart == Some(false)).then_some(Given::Action)
+    apart == Some(false)
 }
 
 /// A solution refused because it would carry a binder out of its scope, where no mismatch stands for it: the report [`escaping_binder`] makes, built where it is reported.

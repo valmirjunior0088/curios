@@ -1309,9 +1309,19 @@ pub fn carrier_former(sys: &str, head: &HeadKey) -> Option<Global> {
         HeadKey::Nominal(_) | HeadKey::TupleType(_) => return None,
     };
 
-    match intrinsic_form(former, |_| false) {
+    operation_declared(&former, sys)
+}
+
+/// The declaration under `/sys` a reader writes `operation` by, `sys` being the word `/sys` is mounted at: `/sys/Io/pure` for `IoPure`. None for one a form of the grammar writes, and for a handle, which nothing does.
+pub fn operation_declared<T: IntrinsicOperand>(
+    operation: &Intrinsic<T>,
+    sys: &str,
+) -> Option<Global> {
+    match intrinsic_form(operation.clone(), |_| false) {
         IntrinsicForm::Named(path) => Some(intrinsic_global(sys, path)),
-        IntrinsicForm::Call { path, .. } => Some(intrinsic_global(sys, &path)),
+        IntrinsicForm::Call { path, .. } | IntrinsicForm::Proved { path, .. } => {
+            Some(intrinsic_global(sys, &path))
+        }
         _ => None,
     }
 }

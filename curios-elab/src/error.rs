@@ -1001,6 +1001,8 @@ pub enum Given {
     Type,
     /// An action, where what it answers was expected: `Io(Nat)` in a number's seat. A `!` is the one way from the one to the other, in a body that is itself an action.
     Action,
+    /// What an action answers, where the `Io` was expected: a `Nat` in the seat of an `Io(Nat)`. The declaration is the operation that makes the one of the other, `/sys/Io/pure`.
+    Answer(Global),
     /// A string literal, where a character was expected: `"a"` in the seat of `'a'`.
     Text,
 }

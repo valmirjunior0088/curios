@@ -87,7 +87,7 @@ pub use spelling::{
     DisplayNames, Faithful, FaithfulUniverse, FormScope, IntrinsicForm, IntrinsicOperand,
     LiteralEntry, Minting, ReaderNames, ReaderPosition, Rename, Shorten, Spellable, Spelled,
     Spelling, build_rename, carrier_former, display_names, intrinsic_call, intrinsic_form,
-    intrinsic_former, intrinsic_global,
+    intrinsic_former, intrinsic_global, operation_declared,
 };
 
 mod wire;

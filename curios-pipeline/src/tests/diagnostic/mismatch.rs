@@ -75,11 +75,13 @@ fn an_action_or_a_string_given_for_what_it_holds_is_told_what_to_write() {
     };
     let action = "an action was given where its result was expected\n│  run it with `!`, inside another action";
     let quotes = "a string was given where a character was expected\n│  write a character between single quotes, `'a'`";
+    let pure = "a value was given where an action with that result was expected\n│  make it one with `Io/pure`";
 
     for (binding, told) in [
         ("let _f(a: Io(Nat)) -> Nat => a;", action),
         ("let _f(a: Io/Try(Str, Nat)) -> Nat => a;", action),
         (r#"let _c: Char = "a";"#, quotes),
+        ("let _f(n: Nat) -> Io(Nat) => n;", pure),
     ] {
         let error = refused(binding);
         assert!(
@@ -91,6 +93,9 @@ fn an_action_or_a_string_given_for_what_it_holds_is_told_what_to_write() {
     for binding in [
         "let _f(a: Io(Str)) -> Nat => a;",
         "let _f(a: Option(Nat)) -> Nat => a;",
+        "let _f(s: Str) -> Io(Nat) => s;",
+        "let _f(n: Nat) -> Io/Try(Str, Nat) => n;",
+        "let _f(n: Nat) -> Option(Nat) => n;",
         "struct Job(A: Type): pub Type { run: Io(A) }\nlet _f(a: Job(Nat)) -> Nat => a;",
         "let _f(s: Str) -> Char => s;",
     ] {
@@ -98,6 +103,7 @@ fn an_action_or_a_string_given_for_what_it_holds_is_told_what_to_write() {
         assert!(
             error.contains("type mismatch")
                 && !error.contains("run it with")
+                && !error.contains(pure)
                 && !error.contains(quotes),
             "unexpected report of `{binding}`: {error}"
         );
