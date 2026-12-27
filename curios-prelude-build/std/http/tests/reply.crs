@@ -141,6 +141,13 @@ test a_reply_head_is_read_as_its_grammar_spells_it =>
             Result/success((Option/some(Field/Value/of_str("one two three")), Option/some("hi")))),
         Test/equal(
             Result/map(
+                read(
+                    Method/get(),
+                    "HTTP/1.1 200 OK\r\nX-A:\r\n one\r\nContent-Length: 2\r\n\r\nhi"),
+                (r) => Response/header(r, "x-a")),
+            Result/success(Option/some(Field/Value/of_str("one")))),
+        Test/equal(
+            Result/map(
                 Response/try_of_bytes(
                     Limits/client,
                     Method/get(),

@@ -100,37 +100,35 @@ let field(line: Bytes) -> Result(Refusal, Field) =>
 let indented(line: Bytes) -> Bool =>
     match line | 0x[byte, .._] => octets/is_ows(byte) | 0x[] => false end;
 
--- `f` with the fold `line` read as a space and what follows it, as RFC 9112 §5.2 has a user agent read one.
-let folded(f: Field, line: Bytes) -> Result(Refusal, Field) =>
-    match Field/Value/try_of_bytes(0x[..f.value.bytes, ' ', ..octets/trim(line)])
-    | some(value) => Result/success(Field { name = f.name, value = value })
-    | none() => Result/failure(Refusal/malformed("a field's value holds no control octet"))
-    end;
-
--- The fields the lines left hold, after those `found` holds, last first.
+-- The fields the lines left hold, after `last`, the field line in hand, and those `found` holds, last first. A fold is joined onto the line in hand before any of it is read, since a value may begin past one: a fold and the whitespace around it are one space (RFC 9112 §5.2).
 let fields_from(
     folding: Bool,
     rest: List(Bytes),
+    last: Bytes,
     found: List(Field),
 ) -> Result(Refusal, List(Field)) =>
     match rest
-    | [] => Result/success(List/reverse(found))
+    | [] =>
+        let read = field(last)!;
+        Result/success(List/reverse([read, ..found]))
     | [line, ..more] =>
-        match indented(line)
-        | false =>
-            let read = field(line)!;
-            fields_from(folding, more, [read, ..found])
-        | true =>
-            match (folding, found)
-            | (true, [last, ..before]) =>
-                let joined = folded(last, line)!;
-                fields_from(folding, more, [joined, ..before])
-            | (true, []) | (false, _) =>
-                Result/failure(Refusal/malformed("a field line begins with whitespace"))
-            end
+        let text = octets/trim(line);
+        match (indented(line), folding)
+        | (false, _) =>
+            let read = field(last)!;
+            fields_from(folding, more, text, [read, ..found])
+        | (true, true) => fields_from(folding, more, 0x[..last, ' ', ..text], found)
+        | (true, false) => Result/failure(Refusal/malformed("a field line begins with whitespace"))
         end
     end;
 
 --- The fields `lines` hold, in order. A line that begins with whitespace is refused, or, where `folding`, read as a space and the rest of the line before it, which a head's first field line has none of.
 pub let fields(lines: List(Bytes), folding: Bool) -> Result(Refusal, List(Field)) =>
-    fields_from(folding, lines, []);
+    match lines
+    | [] => Result/success([])
+    | [line, ..more] =>
+        match indented(line)
+        | true => Result/failure(Refusal/malformed("a field line begins with whitespace"))
+        | false => fields_from(folding, more, octets/trim(line), [])
+        end
+    end;
