@@ -9,13 +9,14 @@ use {
     super::{Expectation, Fill, Misaligned, Mode, align, elaborate, record_keyword, stands_at},
     crate::{
         BinderSite, Context, DEAD_ARM_ALLOWANCE, DeadArm, EnteredCase, Error, Given, HeldFrames,
-        InductCase, Outcome, Passed, RecordKeyword, ScrutineeCase, SolutionMark, SortReader,
-        TypedUse, check_as, check_is_sort, comes_to, contradicted_guard, decided_sort_of, differ,
-        enter_catch_all, enter_induct_case, equal_to_value, expect, hold_at_one_instance,
-        hold_prop, holding, is_prop, locals_outside_spines, matched_on, may_be_at_one_instance,
-        mismatch, pending, quality_of, read_outside_spines, read_through_unnamed, reduce_with,
-        refine_case, refuted_guard, resolved_for_display, solve_case_indices, stuck_on_metavar,
-        subsume_outcome, undetermined_type, zonk_solved_term_metas,
+        InductCase, LINT_ALLOWANCE, Outcome, Passed, RecordKeyword, ScrutineeCase, SolutionMark,
+        SortReader, TypedUse, check_as, check_is_sort, comes_to, contradicted_guard,
+        decided_sort_of, differ, enter_catch_all, enter_induct_case, equal_to_value, expect,
+        hold_at_one_instance, hold_prop, holding, is_prop, locals_outside_spines, matched_on,
+        may_be_at_one_instance, mismatch, one_once_joined, pending, quality_of,
+        read_outside_spines, read_through_unnamed, reduce_with, refine_case, refuted_guard,
+        resolved_for_display, solve_case_indices, stuck_on_metavar, subsume_outcome,
+        undetermined_type, zonk_solved_term_metas,
     },
     curios_analysis::{Invert, constructed, contracted, scrutinee_solution, wholly_pinned},
     curios_common::Plicity,
@@ -1999,6 +2000,19 @@ impl NominalSplit {
     /// The constructor the scrutinee is known to be a value of.
     pub fn known_tag(&self) -> Option<&Atom> {
         self.known.as_ref().map(|known| &known.case)
+    }
+
+    /// Whether the match is on an equation whose two sides are one where it stands, so that its case, `refl()`, states nothing: the `unused-case` lint's question, asked on [`LINT_ALLOWANCE`] with nothing committed. Two sides a term still open stands between, and two the allowance does not reach the end of, are not told to be one.
+    pub fn equates_a_term_with_itself(&self, context: &mut Context) -> bool {
+        let equality = Global::Authored(context.syntax().equality.family.qualifier());
+        let [left, right] = self.actual_indices.as_slice() else {
+            return false;
+        };
+
+        self.name == equality
+            && context.aside(LINT_ALLOWANCE, |context| {
+                one_once_joined(context, left, right, false) == Ok(true)
+            })
     }
 
     /// This match written as the body of a function of its equation's right side, where its goal names one its case leaves standing ([`Convoy::of`]), so that its arm reads that side as the left. Where it is left as it was, what looking for the side solved or joined is undone.

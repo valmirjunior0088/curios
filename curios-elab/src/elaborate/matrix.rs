@@ -958,6 +958,8 @@ struct Compiler<'m> {
     misshapen: cell::Cell<bool>,
     /// Where the match began to be read, by what had been born: what its head and its pattern settled of a type written outside it is asked where its one row's body begins.
     births: BirthMark,
+    /// Whether the one case the match's one row states is an equation of a term with itself ([`NominalSplit::equates_a_term_with_itself`]), which its body reads nothing of whatever it asks.
+    idle: bool,
 }
 
 /// How many cases of a dispatch are asked after beside the first that no arm matches, to be named with it where none matches them either: a family may declare any number, each is asked of the facts in scope, and a reader is served by a few and the count, three in all as a goal's report offers three fits.
@@ -1009,6 +1011,7 @@ impl<'m> Compiler<'m> {
             syntax: context.syntax(),
             waiting: 0,
             misshapen: cell::Cell::new(false),
+            idle: false,
             births,
         }
     }
@@ -1699,7 +1702,14 @@ impl<'m> Compiler<'m> {
                 outermost,
             } => expected.type_ != outermost.stands,
         };
-        context.watch_lone_arm(&self.held, head, places, written.body().body(), goal_moved);
+        context.watch_lone_arm(
+            &self.held,
+            head,
+            places,
+            written.body().body(),
+            goal_moved,
+            self.idle,
+        );
     }
 
     /// The first candidate at a leaf when it has guards to run, and `rest`, the candidates after it: what a value there takes where one of its guards fails.
@@ -2022,6 +2032,13 @@ impl<'m> Compiler<'m> {
                 split.learn(context, true)?;
             }
             let split = Rc::new(split);
+            // Asked where the match stands, ahead of its arm, whose own equation is no reason for the two sides to be one.
+            if matches!(at, At::Top(_))
+                && let [row] = self.rows.as_slice()
+                && refutations(row.pattern()) == 1
+            {
+                self.idle = split.equates_a_term_with_itself(context);
+            }
             let outermost = self.outermost(&at, split.result_type(), || {
                 stated
                     .into_iter()

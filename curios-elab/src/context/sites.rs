@@ -39,7 +39,7 @@ pub struct LoneArm {
     pub declaration: Option<Global>,
     /// Where it is reported: the match's head.
     pub at: Extent,
-    /// The frames of the cases its row states, by the numbers they were entered as (`Frames::watch_above`).
+    /// The frames of the cases its row states, by the numbers they were entered as (`Frames::watch_above`): none where its one case is an equation of a term with itself, which states nothing a read of its frame could be a read of.
     pub frames: Vec<u64>,
     /// The written binders its pattern writes.
     pub binders: Vec<WrittenBinder>,
@@ -47,6 +47,8 @@ pub struct LoneArm {
     pub body: Lowered,
     /// Whether the body rests on the cases its row states in a way no lookup says: it is typed at another goal than the match stands at, which the cases moved, or it calls a recursion written around it, read as one of its own item is.
     pub rests: bool,
+    /// Whether the case is an equation of a term with itself, which states nothing: no mention its body makes reads it.
+    pub idle: bool,
 }
 
 /// How many structs of one field a class reads through to the action one holds: `Try(E, A)` holds `Io(Result(E, A))` one deep.
@@ -162,7 +164,7 @@ pub const SITES_COLUMN: &str = "sites::column";
 pub const SITES_CLASSIFY: &str = "sites::classify";
 
 impl Context<'_> {
-    /// Watch the row of a match of one arm whose head stands at `at`, its binders written at `places`, as its body is elaborated over the frames that stand above `held`, the frames the match was entered under: those are the frames of the cases the row states ([`LoneArm`]).
+    /// Watch the row of a match of one arm whose head stands at `at`, its binders written at `places`, as its body is elaborated over the frames that stand above `held`, the frames the match was entered under: those are the frames of the cases the row states ([`LoneArm`]). `goal_moved` says that the body stands at another goal than the match, and `idle` that the row's one case is an equation of a term with itself: the goal it moves is the match's own, and neither it nor what the body asks its frame rests on the case.
     pub(crate) fn watch_lone_arm(
         &mut self,
         held: &HeldFrames,
@@ -170,14 +172,19 @@ impl Context<'_> {
         places: Vec<u32>,
         body: &Lowered,
         goal_moved: bool,
+        idle: bool,
     ) {
-        let rests = goal_moved
-            || body
-                .mentions()
-                .locals()
-                .any(|name| self.is_recursive_member(name));
+        let rests = !idle
+            && (goal_moved
+                || body
+                    .mentions()
+                    .locals()
+                    .any(|name| self.is_recursive_member(name)));
         let declaration = self.declaration();
-        let frames = self.typing.frames.watch_above(held);
+        let frames = match idle {
+            true => Vec::new(),
+            false => self.typing.frames.watch_above(held),
+        };
         self.underway.lone_arms.push(LoneArm {
             declaration,
             at,
@@ -191,6 +198,7 @@ impl Context<'_> {
                 .collect(),
             body: body.clone(),
             rests,
+            idle,
         });
     }
 
@@ -477,7 +485,7 @@ impl Context<'_> {
             &lone,
             |arm| {
                 self.typing.frames.read_any(&arm.frames)
-                    || names.iter().any(|name| arm.body.mentions_declaration(name))
+                    || !arm.idle && names.iter().any(|name| arm.body.mentions_declaration(name))
                     || informing.contains(&arm.at)
             },
             |binder| {

@@ -1108,6 +1108,52 @@ pub let idle(f: (Nat) -> Nat, g: (Nat) -> Nat, F: (Nat) -> Type, n: Nat, e: Eq()
     );
 }
 
+/// An equation of a term with itself states nothing of an argument's size, so a call of the function itself after it reads nothing of its case.
+#[test]
+fn a_lone_arm_on_an_idle_equation_is_reported_before_a_call_of_the_function() {
+    let unit = unit_of(
+        "use /std/{Nat, Eq}
+
+pub let down(n: Nat, e: Eq()(n, n)) -> Nat =>
+    match n
+    | 0 => 0
+    | k + 1 => match e | refl() => down(k, Eq/refl()) end
+    end;
+",
+    );
+
+    assert_eq!(placed_lints(&unit, LintKind::UnusedCase), [(6, 22)]);
+}
+
+/// A match on an equation of a term with itself decides nothing, though its body stands at the goal the equation moves, and so does one whose two sides the arm around it makes one. Where nothing makes them one the match is kept.
+#[test]
+fn a_lone_arm_on_an_equation_of_a_term_with_itself_is_reported() {
+    let unit = unit_of(
+        "use /std/{Nat, Bool, Eq}
+
+pub let same(f: (Nat) -> Nat, F: (Nat) -> Type, n: Nat, e: Eq()(f(n), f(n + 0)), d: F(f(n))) -> F(f(n + 0)) =>
+    match e | refl() => d end;
+
+pub let inside(a: Nat, b: Nat, F: (Bool) -> Type, e: Eq()(true, a < b), d: F(true), other: F(false)) -> F(a < b) =>
+    match a < b
+    | true => match e | refl() => d end
+    | false => other
+    end;
+
+pub let apart(a: Nat, b: Nat, F: (Bool) -> Type, e: Eq()(true, a < b), d: F(true)) -> F(a < b) =>
+    match e | refl() => d end;
+",
+    );
+
+    assert_eq!(
+        lints_of(&unit),
+        [
+            "unused-case: unused case\n  this match decides nothing its body reads\n  write the body without the match",
+            "unused-case: unused case\n  this match decides nothing its body reads\n  write the body without the match"
+        ]
+    );
+}
+
 /// A head that runs an action keeps its match, whose way out would not run it; the same match over a value is reported.
 #[test]
 fn a_lone_arm_whose_head_runs_an_action_is_kept() {
