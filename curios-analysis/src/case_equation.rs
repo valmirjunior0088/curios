@@ -325,11 +325,13 @@ pub struct EquationInView<'e> {
 ///
 /// **Elaboration's own form ends the test.** An unsolved metavariable is no Core term the certifier compares, and the elaborator's conversion holds a metavariable equal to nothing but itself inside a question, so one naming a binder the key does not is no reduct of the key. Its spine read reduced would unfold a local whose definition holds the metavariable again while a recursive definition is elaborated, which the walk, filing what it read of a part only once that part is read, would not meet again.
 ///
-/// That makes this a filter and not a rule: every candidate an eager key would match still passes it, because such a candidate *is* a reduct of the key. What it excludes is the traffic — every stuck form produced under a binder some other judgment opened, which is most of what a probe at a stuck reduct sees — most of it at the first such binder, standing as an operand reduction has already left, before anything is reduced.
+/// **A name an arm gives a value is put to the equations recorded after it alone** (`names_a_value`), which is a rule and no filter: it decides which of two names a value is spelled by.
+///
+/// The rest is a filter and not a rule: every candidate an eager key would match still passes it, because such a candidate *is* a reduct of the key. What it excludes is the traffic — every stuck form produced under a binder some other judgment opened, which is most of what a probe at a stuck reduct sees — most of it at the first such binder, standing as an operand reduction has already left, before anything is reduced.
 ///
 /// Globals are deliberately not tested, and the asymmetry is the point: a reduct's globals are not bounded by the key's, so testing them would exclude exactly the unfoldings a settlement exists to perform.
 ///
-/// Admitting every form refuses nothing that holds, and costs what it puts to the equations: under a guard over a web of definitions, an arm whose stuck forms name other binders settles and classes each of them against the web, which `curios`' `tests::unfolding::a_guard_over_a_web_puts_forms_over_other_binders_to_no_equation` holds within the default budget. Tightening it does change verdicts, silently, by dropping refinements; `curios-cert`'s `whnf::equation_scope_tests::a_reduct_that_drops_a_local_is_still_reached` is the guard on that direction.
+/// Admitting every form proves nothing false, and costs what it puts to the equations: each stuck form of an arm settles every guard around it, at every height, so a lookup under twenty guards over other variables takes many times as long to check, and one under a guard that is dear to compute pays for computing it. Tightening it does change verdicts, silently, by dropping refinements; `curios-cert`'s `whnf::equation_scope_tests::a_reduct_that_drops_a_local_is_still_reached` is the guard on that direction.
 pub fn could_answer(
     reducer: &mut impl ReadsProofs,
     asked: &[EquationInView<'_>],
@@ -349,9 +351,13 @@ pub fn could_answer(
                 .any(|equation| equation.value.mentions().contains(name))
         })
         && first_not_an_arms_own(reducer, in_view.iter().chain(withheld)).is_none();
+    let case_of = names_a_value(candidate, in_view);
     let mut read = HashMap::<Vec<Free>, bool>::new();
     let mut admitted = Vec::new();
     for (at, equation) in asked.iter().enumerate() {
+        if case_of.is_some_and(|case_of| equation.equation <= case_of) {
+            continue;
+        }
         let named = equation.key.mentions();
         // Told before the key's locals are gathered: most keys a form is put to name all it does.
         if !candidate
@@ -505,11 +511,39 @@ fn of_written_length(term: &Term) -> bool {
     })
 }
 
+/// The equation in view whose case `candidate` is, where that case names a binder its own arm opened: a name the arm gives a value, `some(u)` in `match again(n) | some(u) => …`.
+///
+/// **Of two names for one value the later stands.** Two matches on one value name it twice: under `wrap(n)` assumed `some(w)` and then `again(n)` assumed `some(u)`, both computing to `some(n)`, each case is a term the other's equation is about, and put to both, `some(w)` would come to `some(u)` and `some(u)` to `some(w)`. So a name is put to the equations recorded after its own and to none before, and the later name is what every spelling of the value comes to.
+///
+/// **A name its arm opened, and no other case.** `k(0)` assumed the value of `p.0` names nothing the arm brings in and may be another equation's scrutinee, recorded before this one or after it.
+fn names_a_value(candidate: &Term, in_view: &[EquationInView<'_>]) -> Option<[usize; 2]> {
+    if !candidate.has_local_free() {
+        return None;
+    }
+    let named = candidate.hash_up_to_universes();
+
+    in_view
+        .iter()
+        .filter(|case| {
+            case.value.hash_up_to_universes() == named
+                && case.value.mentions().locals().any(|name| {
+                    !case.key.mentions().contains(name)
+                        && !in_view.iter().any(|other| {
+                            other.equation < case.equation
+                                && (other.key.mentions().contains(name)
+                                    || other.value.mentions().contains(name))
+                        })
+                })
+        })
+        .map(|case| case.equation)
+        .max()
+}
+
 /// The binders a reduct of `equation`'s key may name: the key's own, and those the value of another equation in view names once its key names one already among them, until none brings more.
 ///
 /// Its own equation is withheld while its spelling is settled, and brings in nothing.
 ///
-/// **It may miss one.** An equation whose key names none of these can be spelled over one of them, by what a third brings in: under `g(y)` assumed `some(x)`, a match on `pick(g(y))` is one on `x / 2`, and answers a part of a guard over `x / 2`. What it brings in there is not followed, so a form that names it is put to no guard over `x`, whatever was asked before, and what it would answer is refused.
+/// **It may miss one.** An equation whose key names none of these can be spelled over one of them, by what a third brings in: under `g(y)` assumed `some(x)`, a match on `pick(g(y))` is one on `x / 2`, and answers a part of a guard over `x / 2`. What it brings in there is not followed, so a form that names it is put to no guard over `x`, whatever was asked before: a claim that rests on it by computing is refused, and a bound is proved from the two facts as hypotheses.
 ///
 /// **In the order they were recorded**, which `in_view` holds innermost first: a key names what an equation before it brought in, so one pass follows a chain however long.
 fn reaches(equation: &EquationInView<'_>, in_view: &[EquationInView<'_>]) -> Vec<Free> {

@@ -473,6 +473,63 @@ fn a_binder_is_a_proof_by_what_the_arm_in_force_says_of_its_type() {
     }
 }
 
+/// Two matches on one value name it twice, and every spelling of the value is one with every other by computing alone, whichever of the two names it is spelled by and whichever match stands outside. A value that is another is refused.
+#[test]
+fn two_names_for_one_value_are_one_with_every_spelling_of_it() {
+    let boxed = (
+        "match wrap(n) | none() => 0 | some(w) => match again(n) | none() => 0 | some(u) => ARM end end",
+        vec![
+            "Option/some(w)",
+            "Option/some(u)",
+            "Option/some(n)",
+            "wrap(n)",
+            "again(n)",
+        ],
+        "Option/some(m)",
+    );
+    let counted = (
+        "match n / 2 | 0 => 0 | w + 1 => match half(n) | 0 => 0 | u + 1 => ARM end end",
+        vec!["w + 1", "u + 1", "n / 2", "half(n)"],
+        "u + 2",
+    );
+
+    for (arms, spellings, other) in [boxed, counted] {
+        let program = |left: &str, right: &str| {
+            let body = arms.replace(
+                "ARM",
+                &format!("let _: Eq()({left}, {right}) = Eq/refl(); 1"),
+            );
+
+            fill!(
+                r#"
+                use /std/{Nat, Option, Eq}
+                let wrap(n: Nat) -> Option(Nat) => Option/some(n);
+                let again(n: Nat) -> Option(Nat) => Option/some(n);
+                let half(n: Nat) -> Nat => n / 2;
+                let f(n: Nat, m: Nat) -> Nat => ${body};
+                /std/print("")
+                "#,
+                body
+            )
+        };
+
+        for left in &spellings {
+            for right in &spellings {
+                assert_eq!(
+                    typecheck(&program(left, right)),
+                    Ok(()),
+                    "{left} and {right}"
+                );
+            }
+            let refusal = error(&program(left, other));
+            assert!(
+                refusal.contains("type mismatch"),
+                "{left} and {other}: {refusal}"
+            );
+        }
+    }
+}
+
 // A guard over a computed value answers a bound over what a match on that value binds: `n / 2 < 10` is `k < 9` where `n / 2` is `k + 1`. It is answered whatever else the arm asks and in whichever order, a bound over `n` alone among it, and a bound the guard does not state is refused.
 #[test]
 fn a_guard_over_a_value_bounds_what_a_match_on_the_value_binds() {
