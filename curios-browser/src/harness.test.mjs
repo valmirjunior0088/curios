@@ -1043,11 +1043,9 @@ test("a wait already over, or ended by a promise that settles at once, still let
     ["Io/bind(Io/sleep(Duration/of_millis(0)), (_) => poll())", (on) => on],
     ["poll()", async (on) => on],
   ]) {
-    let on = false;
-    const began = performance.now();
-    setTimeout(() => {
-      on = true;
-    }, 40);
+    let asked = 0;
+    let turns = 0;
+    let began;
 
     const { stdout, trap } = await execute(
       `
@@ -1066,12 +1064,21 @@ main()
       {
         foreign: {
           "/ready": () => {
-            // Ends a run whose page never has a turn, which would otherwise go on for ever.
+            // A turn of the page is asked for as the program first looks, and a second once the first has come, so the program finds both only where its waits go on giving the page turns.
+            if (asked === turns && turns < 2) {
+              asked += 1;
+              setTimeout(() => {
+                turns += 1;
+              }, 0);
+            }
+
+            // Ends a run whose page never has a turn, which would otherwise go on for ever. By the clock, since the harness gives a turn by it and the looks between two are as many as fit.
+            began ??= performance.now();
             if (performance.now() - began > 5000) {
               throw new Error("the page had no turn in five seconds");
             }
 
-            return answered(on);
+            return answered(turns === 2);
           },
         },
       },
@@ -1272,14 +1279,20 @@ main()
 });
 
 test("a hook's promise answers its row later, and the rest of the program runs while it is pending", async () => {
+  // Settled by the rest of the program alone, so a run that held the rest for the promise would never end.
+  let settle;
   const { exitCode, stdout } = await execute(
     `
 foreign fetch(Nat) -> Nat;
+foreign settle() -> {};
 use /std/{Io, Nat, print}
 use /std/time/{Duration}
+let rest() -> Io({}) =>
+    let _ = Io/sleep(Duration/of_millis(1))!;
+    let _ = print("tick ")!;
+    settle();
 let main() -> /std/Io({}) =>
-    let tick = Io/bind(Io/sleep(Duration/of_millis(5)), (_) => print("tick "));
-    let (n, _) = Io/both(fetch(3), tick)!;
+    let (n, _) = Io/both(fetch(3), rest())!;
     print(Nat/to_str(n));
 main()
 `,
@@ -1287,8 +1300,11 @@ main()
       foreign: {
         "/fetch": (n) =>
           new Promise((resolve) => {
-            setTimeout(() => resolve(n * 2n), 40);
+            settle = () => resolve(n * 2n);
           }),
+        "/settle": () => {
+          settle();
+        },
       },
     },
   );
