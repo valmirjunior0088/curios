@@ -1,4 +1,8 @@
-use {super::*, curios_common::test_support::*};
+use {
+    super::*,
+    curios_common::test_support::*,
+    std::{fs::File, time::Duration},
+};
 
 /// A workspace of one crate, with the program Cargo built of it listing `listed` as what it was compiled from.
 fn built(name: &str, listed: &[&str]) -> (Temporary, PathBuf) {
@@ -45,6 +49,31 @@ fn a_program_is_of_the_files_cargo_lists_and_their_manifests() {
     ]
     .map(|file| root.join(file));
     assert_eq!(sources(&root, &program).unwrap(), expected);
+}
+
+/// A source written after the program was built is told, and a manifest is not: Cargo holds one by the time it was written and the other by what it says. Nor is a source whose time is ahead of the clock: no build made now would be newer.
+#[test]
+fn a_source_written_since_the_program_was_built_is_told() {
+    let (root, program) = built("since", &["one/src/lib.rs"]);
+    fs::write(&program, "program").unwrap();
+    let now = SystemTime::now();
+    let hours = |count: u64| Duration::from_secs(3600 * count);
+    let write = |file: &Path, at| {
+        let file = File::options().write(true).open(root.join(file)).unwrap();
+        file.set_modified(at).unwrap();
+    };
+    let source = root.join("one/src/lib.rs");
+
+    write(&program, now - hours(2));
+    write(&source, now - hours(3));
+    write(Path::new("one/Cargo.toml"), now - hours(1));
+    assert_eq!(written_since(&program).unwrap(), None);
+
+    write(&source, now - hours(1));
+    assert_eq!(written_since(&program).unwrap(), Some(source.clone()));
+
+    write(&source, now + hours(1));
+    assert_eq!(written_since(&program).unwrap(), None);
 }
 
 #[test]

@@ -40,6 +40,12 @@ pub fn make(directory: &Path) -> Result<(), String> {
     if images.current() {
         return Ok(());
     }
+    if let Some(source) = written_since(&program)? {
+        return Err(format!(
+            "{} changed after the program that makes the standard library's images was built: run `cargo xtask compiler prelude` again, which builds it again first",
+            source.display()
+        ));
+    }
 
     let mut sources = sources(workspace, &program)?;
     // Beside the library's own files, which the walk answers as it reads them.
