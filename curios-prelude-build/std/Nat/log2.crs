@@ -1,4 +1,4 @@
-use /std/{Nat, Eq, prove}
+use /std/{Nat, prove}
 use /std/Bool/{Holds}
 
 --- The exponent of the highest power of two not above a positive `n`. Zero has none, since every power of two is above it: [`Nat/bit_length`] is the count that is total. It halves `n` once a bit, writing what is left each time, so the length of a number of many thousand bits is asked of that one too.
@@ -21,9 +21,7 @@ pub let bounds(
     | false =>
         let _ = Nat/DivMod/of(n, 2);
         let inner = bounds(n / 2);
-        let step: Eq()(log2(n / 2) + 1, log2(n)) = Eq/refl();
         let low: Holds(2 * Nat/pow(2, log2(n / 2)) <= n) = prove();
         let high: Holds(n < 2 * (2 * Nat/pow(2, log2(n / 2)))) = prove();
-        let refl() = step;
         (low = low, high = high)
     end;

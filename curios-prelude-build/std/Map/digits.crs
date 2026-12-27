@@ -266,12 +266,7 @@ pub let Parting(a: Bytes, b: Bytes, found: Parted) -> Prop =>
 --- What `crit` answers is true of the two runs.
 pub let parting(a: Bytes, b: Bytes) -> Parting(a, b, crit(a, b)) =>
     let inner = spec(a, b, 0);
-    match parts(a, b, 0)
-    | same() => inner
-    | at(c) =>
-        let refl() = Nat/le/antisym(c - 4 * 0, c, prove(), prove());
-        inner.apart
-    end;
+    match parts(a, b, 0) | same() => inner | at(_) => inner.apart end;
 
 --- Two runs apart at a position are apart at it either way round.
 pub let turned(a: Bytes, b: Bytes, c: Nat, apart: Apart(a, b, c)) -> Apart(b, a, c) =>
