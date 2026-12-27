@@ -28,7 +28,7 @@ pub struct Pipe: Type {
 }
 
 --- The pipe of `handle`, nothing of it taken yet.
-pub let of(handle: Handle) -> Io(Pipe) =>
+pub let new(handle: Handle) -> Io(Pipe) =>
     let held = Box/new(Held { bytes = 0x[], rest = Rest/open(), readers = Option/none() })!;
     Io/pure(Pipe { handle = handle, held = held });
 

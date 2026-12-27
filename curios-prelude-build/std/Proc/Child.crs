@@ -125,8 +125,8 @@ let started(s: Io/Scope, p: Proc) -> Io/Try(Io/Error, Child(p.stdin, p.stdout, p
             stdio_of(p.stderr))!;
     let () = Status/succeeded(reply.status)!;
     let to_stdin = end_of(p.stdin, reply.stdin, (h) => Io/pure(h))!;
-    let from_stdout = end_of(p.stdout, reply.stdout, Pipe/of)!;
-    let from_stderr = end_of(p.stderr, reply.stderr, Pipe/of)!;
+    let from_stdout = end_of(p.stdout, reply.stdout, Pipe/new)!;
+    let from_stderr = end_of(p.stderr, reply.stderr, Pipe/new)!;
     let unsent: Io/Future(Io/Error) = Io/Future/new()!;
     let c =
         Child(p.stdin, p.stdout, p.stderr) {

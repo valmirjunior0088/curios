@@ -330,7 +330,7 @@ fn a_peer_that_never_pauses_does_not_outlast_a_timeout() {
 
     for opened in [
         connected.as_str(),
-        r#"Proc/Child/stdout(Proc/Child/spawn(s, Proc { ..Proc/new("yes", []), stdout = Proc/Stdio/piped() })!)"#,
+        r#"Proc/Child/stdout(Proc/Child/spawn(s, Proc { ..Proc/of("yes", []), stdout = Proc/Stdio/piped() })!)"#,
         r#"/std/File/open(s, /std/Path/of_str("/dev/zero"), /std/File/Mode/read())!"#,
     ] {
         let source = fill!(

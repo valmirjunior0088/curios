@@ -126,8 +126,8 @@ fn run_drains_a_real_child_through_the_scheduler() {
         use /std/{Str, Bytes, Option, Result, Show, Io, Path, File, Proc}
         let text(b: Bytes) -> Str => Result/unwrap_or(Str/try_of_bytes(b), "?");
         let program() -> Io/Try(Io/Error, {}) =>
-            let e = Proc/run(Proc/new("/bin/echo", ["hi"]), 0x[])!;
-            let c = Proc/run(Proc/new("/bin/cat", []), Str/to_bytes("fed"))!;
+            let e = Proc/run(Proc/of("/bin/echo", ["hi"]), 0x[])!;
+            let c = Proc/run(Proc/of("/bin/cat", []), Str/to_bytes("fed"))!;
             let first = Str/flatten([text(e.stdout), ":", Show/show(e.exit)]);
             let second = Str/flatten([text(c.stdout), ":", Show/show(c.exit)]);
             File/write_all(Path/of_str("${path}"), Str/to_bytes(Str/flatten([first, "|", second])));
@@ -159,7 +159,7 @@ fn a_child_receives_an_argument_that_is_no_text_unchanged() {
         r#"
         use /std/{Show, Io, Path, File, Proc}
         let program() -> Io/Try(Io/Error, {}) =>
-            let e = Proc/run(Proc/of_bytes(Path/of_str("/bin/echo"), [0x[0xFF, 0x61]]), 0x[])!;
+            let e = Proc/run(Proc { ..Proc/of("/bin/echo", []), args = [0x[0xFF, 0x61]] }, 0x[])!;
             File/write_all(Path/of_str("${path}"), e.stdout);
         let main() -> Io({}) =>
             let r = Io/Try/run(program())!;
@@ -189,7 +189,7 @@ fn a_real_child_given_an_empty_directory_fails_as_the_system_fails_it() {
         r#"
         use /std/{Str, Option, Show, Io, Path, File, Proc}
         let program() -> Io/Try(Io/Error, {}) =>
-            let echo = Proc { ..Proc/new("/bin/echo", []), stdout = Proc/Stdio/null() };
+            let echo = Proc { ..Proc/of("/bin/echo", []), stdout = Proc/Stdio/null() };
             let here = Proc/status(echo)!;
             let nowhere = Io/Try/run(Proc/status(Proc { ..echo, cwd = Option/some(Path/of_str("")) }))!;
             let shown = match nowhere | success(e) => Show/show(e) | failure(e) => Show/show(e) end;
@@ -272,7 +272,7 @@ const PIPED: &str = r#"
     let grown(b: Bytes, n: Nat) -> Bytes => match n | 0 => b | m + 1 => grown(0x[..b, ..b], m) end;
     let mebibyte: Bytes = grown(0x[0x61], 20);
     let started(s: Io/Scope, script: Str, stdin: Proc/Stdio, stdout: Proc/Stdio) -> Io/Try(Io/Error, Proc/Child(stdin, stdout, Proc/Stdio/inherit())) =>
-        Proc/Child/spawn(s, Proc { ..Proc/new("/bin/sh", ["-c", script]), stdin = stdin, stdout = stdout });
+        Proc/Child/spawn(s, Proc { ..Proc/of("/bin/sh", ["-c", script]), stdin = stdin, stdout = stdout });
     let cut(@A: Type, timed: Option(A)) -> Str => match timed | none() => "cut" | some(_) => "whole" end;
 "#;
 
@@ -476,7 +476,7 @@ fn both_outputs_are_read_whole_after_a_wait() {
         let program() -> Io/Try(Io/Error, {}) =>
             Io/Try/scope((s) =>
                 let c = Proc/Child/spawn(s, Proc {
-                    ..Proc/new("/bin/sh", ["-c", "seq 1 150000; seq 1 150000 >&2"]),
+                    ..Proc/of("/bin/sh", ["-c", "seq 1 150000; seq 1 150000 >&2"]),
                     stdout = Proc/Stdio/piped(),
                     stderr = Proc/Stdio/piped() })!;
                 let exit = Proc/Child/wait(c)!;
@@ -589,7 +589,7 @@ fn the_status_of_a_child_that_fills_its_pipe_is_answered() {
         "status-of-a-full-pipe",
         r#"
         let program() -> Io/Try(Io/Error, {}) =>
-            let exit = Proc/status(Proc { ..Proc/new("head", ["-c", "65537", "/dev/zero"]), stdout = Proc/Stdio/piped() })!;
+            let exit = Proc/status(Proc { ..Proc/of("head", ["-c", "65537", "/dev/zero"]), stdout = Proc/Stdio/piped() })!;
             File/write_all(Path/of_str("${path}"), Str/to_bytes(Show/show(exit)));
         "#,
     );

@@ -516,7 +516,7 @@ const RUNS_A_CHILD: &str = r#"
 use /std/{Nat, Bytes, Io, Proc, Tty, print}
 use /std/Proc/{Child}
 use /std/time/{Duration}
-let child: Proc = Proc/new("sh", ["-c", "CHILD"]);
+let child: Proc = Proc/of("sh", ["-c", "CHILD"]);
 let waited() -> Io({}) => Io/bind(Io/Try/run(Proc/status(child)), (_) => Io/pure(()));
 let beside() -> Io({}) =>
     let _ = Io/Try/run(Io/Try/scope((s) =>
@@ -973,7 +973,7 @@ let told(r: Result(Io/Error, Proc/Outcome)) -> Str =>
     | failure(e) => Show/show(e)
     end;
 let entry() -> Io({}) =>
-    let r = Io/Try/run(Proc/run(Proc/new("/bin/echo", ["hello"]), 0x[]))!;
+    let r = Io/Try/run(Proc/run(Proc/of("/bin/echo", ["hello"]), 0x[]))!;
     /std/print(told(r));
 entry()
 "#;
@@ -1040,7 +1040,7 @@ let program() -> Io/Try(Io/Error, {}) =>
         let t = File/temp(s, "file-")!;
         let d = fs/temp_dir(s, "directory-")!;
         let () = File/write_all(Path/of_str("plain"), 0x[])!;
-        let _ = Proc/status(Proc/new("/bin/ls", ["-ld", Show/show(t.path), Show/show(d), "plain"]))!;
+        let _ = Proc/status(Proc/of("/bin/ls", ["-ld", Show/show(t.path), Show/show(d), "plain"]))!;
         Io/Try/pure(()));
 let main() -> Io({}) =>
     match Io/Try/run(program())!

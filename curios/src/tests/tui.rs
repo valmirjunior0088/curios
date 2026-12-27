@@ -929,7 +929,7 @@ const PICKER_PROGRAM: &str = r#"
     let fruit: List(Str) = ["apple", "banana", "blueberry", "cherry"];
 
     let matching(f: Field) -> Listing(Str) =>
-        Listing/new(List/filter(fruit, (s: Str) => Str/starts_with(s, f.text)));
+        Listing/of(List/filter(fruit, (s: Str) => Str/starts_with(s, f.text)));
 
     let save(chosen: Option(Str)) -> Io(Nat) =>
         let _ = print(Str/concat("saved ", Option/unwrap_or(chosen, "nothing")))!;
@@ -951,7 +951,7 @@ const PICKER_PROGRAM: &str = r#"
     let app: Tui(Model, Nat) =
         Tui {
             init = (
-                Model { field = Field/empty, listing = matching(Field/empty), focus = Focus/new(Part/filter(), [Part/items()]) },
+                Model { field = Field/empty, listing = matching(Field/empty), focus = Focus/of(Part/filter(), [Part/items()]) },
                 Directive/none()),
             update(model, event) =>
                 match event

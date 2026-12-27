@@ -139,7 +139,7 @@ fn a_handle_wrapper_is_built_only_beneath_its_module() {
     }
 
     let pipe = error(
-        "foreign token() -> Handle;\nlet forged() -> /std/Io({}) => /std/Io/bind(token(), (h) => /std/Io/bind(/std/Proc/Pipe/of(h), (_) => /std/Io/pure(())));\n/std/print(\"unreachable\")\n",
+        "foreign token() -> Handle;\nlet forged() -> /std/Io({}) => /std/Io/bind(token(), (h) => /std/Io/bind(/std/Proc/Pipe/new(h), (_) => /std/Io/pure(())));\n/std/print(\"unreachable\")\n",
     );
     assert!(pipe.contains("`Pipe` is private to `/std/Proc`"), "{pipe}");
 }

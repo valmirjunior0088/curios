@@ -5,7 +5,7 @@ pub const LISTING_PROGRAM: &str = r#"
     use /std/Tui/{Style, Pane, Key, Event, Directive, Listing}
     let app: Tui(Listing(Str), Nat) =
         Tui {
-            init = (Listing/new(["one", "two", "three"]), Directive/none()),
+            init = (Listing/of(["one", "two", "three"]), Directive/none()),
             update(model, event) =>
                 match event
                 | input(key(k)) =>

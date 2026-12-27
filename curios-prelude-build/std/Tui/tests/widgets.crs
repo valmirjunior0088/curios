@@ -32,7 +32,7 @@ let itself(s: Str) -> Str =>
 
 -- The selection moves down and stops at the end; the rows scroll so it stays in view.
 test a_listing_moves_within_its_bounds_and_scrolls_to_its_selection =>
-    let l = Listing/new(["one", "two", "three"]);
+    let l = Listing/of(["one", "two", "three"]);
     let down = (m: Listing(Str)) => Listing/handle(m, press(Key/Code/down()), 2);
     let moved = down(down(down(l)));
     Test/all([
@@ -42,11 +42,11 @@ test a_listing_moves_within_its_bounds_and_scrolls_to_its_selection =>
             shown(Listing/view(moved, itself, Style/plain, Style/plain)(5, 2)),
             "two  /three"),
         Test/equal(Listing/index(Listing/handle(l, press(Key/Code/up()), 2)), Option/some(0)),
-        Test/equal(Listing/index(Listing/new(@Str, [])), Option/none())]);
+        Test/equal(Listing/index(Listing/of(@Str, [])), Option/none())]);
 
 -- A selection that moves within the rows shown leaves them where they are: up from the last of three rows shown keeps the same three, where a listing scrolling to its selection from the top would show the selection last.
 test a_selection_moving_within_the_rows_shown_leaves_them =>
-    let l = Listing/new(["0", "1", "2", "3", "4", "5"]);
+    let l = Listing/of(["0", "1", "2", "3", "4", "5"]);
     let step = (m: Listing(Str), code: Key/Code) => Listing/handle(m, press(code), 3);
     let at_four =
         step(
@@ -59,7 +59,7 @@ test a_selection_moving_within_the_rows_shown_leaves_them =>
 
 -- A page is the height the listing is shown at, a page past either end stops at that end, and a key with a modifier is the program's.
 test a_listing_pages_and_leaves_a_modified_key =>
-    let l = Listing/new(["0", "1", "2", "3", "4"]);
+    let l = Listing/of(["0", "1", "2", "3", "4"]);
     let paged = Listing/handle(l, press(Key/Code/page_down()), 3);
     Test/all([
         Test/equal(Listing/index(paged), Option/some(3)),
@@ -75,7 +75,7 @@ test a_listing_pages_and_leaves_a_modified_key =>
 
 -- A listing holds items of the program's own type, and shows each as the function it is handed writes it.
 test a_listing_shows_its_items_through_a_function =>
-    let l = Listing/handle(Listing/new([10, 20]), press(Key/Code/down()), 2);
+    let l = Listing/handle(Listing/of([10, 20]), press(Key/Code/down()), 2);
     Test/all([
         Test/equal(Listing/selected(l), Option/some(20)),
         Test/equal(shown(Listing/view(l, Nat/to_str, Style/plain, Style/plain)(2, 2)), "10/20")]);
@@ -92,7 +92,7 @@ test a_listing_with_nothing_selected_highlights_no_row =>
         Test/equal(
             first_row_marked(Listing { items = ["one", "two"], cursor = Option/none(), first = 0 }),
             false),
-        Test/equal(first_row_marked(Listing/new(["one", "two"])), true)]);
+        Test/equal(first_row_marked(Listing/of(["one", "two"])), true)]);
 
 -- A field edits at its cursor, which never passes its text, and its view asks for the terminal's cursor where the field's stands.
 test a_field_edits_at_its_cursor_and_places_the_terminal_s =>
@@ -142,7 +142,7 @@ test a_paste_is_put_in_whole =>
 
 -- Tab moves the keys on round the ring and Shift with Tab back, from either end to the other.
 test the_focus_rings_round_its_labels =>
-    let f = Focus/new(1, [2, 3]);
+    let f = Focus/of(1, [2, 3]);
     let tab = (g: Focus(Nat)) => Focus/handle(g, press(Key/Code/tab()));
     let back = (g: Focus(Nat)) => Focus/handle(g, Key { ..press(Key/Code/tab()), shift = true });
     Test/all([

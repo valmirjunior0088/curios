@@ -532,7 +532,7 @@ fn a_child_is_ended_and_its_pipes_are_closed() {
             r#"Proc/Child/spawn(
                     s,
                     Proc {
-                        ..Proc/new("greet", []),
+                        ..Proc/of("greet", []),
                         stdin = Proc/Stdio/piped(),
                         stdout = Proc/Stdio/piped(),
                         stderr = Proc/Stdio/piped() })"#,
@@ -553,7 +553,7 @@ const WAIT_CUT: &str = r#"
         end;
     let program(passes: Nat) -> Io/Try(Io/Error, {}) =>
         Io/Try/scope((s) =>
-            let c = Proc/Child/spawn(s, Proc { ..Proc/new("greet", []), stdout = Proc/Stdio/piped() })!;
+            let c = Proc/Child/spawn(s, Proc { ..Proc/of("greet", []), stdout = Proc/Stdio/piped() })!;
             let waits() -> Io({}) =>
                 let _ = Io/Try/run(Proc/Child/wait(c))!;
                 Monad/pure(());

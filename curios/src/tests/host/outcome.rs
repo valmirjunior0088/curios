@@ -396,17 +396,17 @@ fn a_name_resolving_to_no_address_is_not_found() {
 #[test]
 fn a_process_row_s_failure_is_the_error_it_names() {
     each_fails(vec![(
-        r#"let _ = Proc/Child/spawn(s, Proc/new("x", []))!; Io/Try/pure(())"#,
+        r#"let _ = Proc/Child/spawn(s, Proc/of("x", []))!; Io/Try/pure(())"#,
         denying(bare(), HostOp::ProcSpawn),
     )]);
     each_fails(vec![(
-        r#"let c = Proc/Child/spawn(s, Proc/new("x", []))!;
+        r#"let c = Proc/Child/spawn(s, Proc/of("x", []))!;
                let _ = Proc/Child/wait(c)!;
                Io/Try/pure(())"#,
         denying(with_child(false), HostOp::ProcWait),
     )]);
     each_fails(vec![(
-        r#"let c = Proc/Child/spawn(s, Proc { ..Proc/new("x", []), stdout = Proc/Stdio/piped() })!;
+        r#"let c = Proc/Child/spawn(s, Proc { ..Proc/of("x", []), stdout = Proc/Stdio/piped() })!;
                let killed = Io/Try/run(Proc/Child/kill(c))!;
                let _ = Io/read(Proc/Child/stdout(c), 100)!;
                match killed | failure(e) => Io/Try/raise(e) | success(()) => Io/Try/pure(()) end"#,
@@ -454,7 +454,7 @@ fn a_failure_a_wait_meets_in_a_pipe_is_answered_by_the_read_that_reaches_it() {
 
     assert_eq!(
         exit_code(
-            r#"let c = Proc/Child/spawn(s, Proc { ..Proc/new("x", []), stdout = Proc/Stdio/piped() })!;
+            r#"let c = Proc/Child/spawn(s, Proc { ..Proc/of("x", []), stdout = Proc/Stdio/piped() })!;
                let _ = Proc/Child/wait(c)!;
                let first = Io/read(Proc/Child/stdout(c), 100)!;
                match first
@@ -497,7 +497,7 @@ impl HostFront for Unflushed {
 fn a_failure_to_hand_on_a_child_s_input_is_answered_by_the_wait() {
     assert_eq!(
         exit_code(
-            r#"let c = Proc/Child/spawn(s, Proc { ..Proc/new("x", []), stdin = Proc/Stdio/piped() })!;
+            r#"let c = Proc/Child/spawn(s, Proc { ..Proc/of("x", []), stdin = Proc/Stdio/piped() })!;
                let _ = Proc/Child/wait(c)!;
                Io/Try/pure(())"#,
             Unflushed {
@@ -543,7 +543,7 @@ impl HostFront for UnflushedOnce {
 fn a_failure_to_hand_on_outlives_the_wait_that_met_it() {
     assert_eq!(
         exit_code(
-            r#"let c = Proc/Child/spawn(s, Proc { ..Proc/new("x", []), stdin = Proc/Stdio/piped() })!;
+            r#"let c = Proc/Child/spawn(s, Proc { ..Proc/of("x", []), stdin = Proc/Stdio/piped() })!;
                let cut() -> Io({}) =>
                    let _ = Io/Try/run(Proc/Child/wait(c))!;
                    Monad/pure(());
@@ -585,7 +585,7 @@ fn the_failures_std_absorbs_by_design_are_absorbed() {
     );
     assert_eq!(
         exit_code(
-            r#"let _ = Proc/Child/spawn(s, Proc/new("x", []))!;
+            r#"let _ = Proc/Child/spawn(s, Proc/of("x", []))!;
                Io/Try/pure(())"#,
             denying(with_child(true), HostOp::ProcKill),
         ),
@@ -760,7 +760,7 @@ fn a_resource_used_past_its_scope_is_closed() {
     let read = r#"File/open(s, Path/of_str("a"), File/Mode/read())"#;
     let written = r#"File/open(s, Path/of_str("b"), File/Mode/write())"#;
     let serial = r#"Serial/open(s, Path/of_str("/dev/x"), Serial/config(9600))"#;
-    let child = r#"Proc/Child/spawn(s, Proc { ..Proc/new("x", []), stdin = Proc/Stdio/piped(), stdout = Proc/Stdio/piped() })"#;
+    let child = r#"Proc/Child/spawn(s, Proc { ..Proc/of("x", []), stdin = Proc/Stdio/piped(), stdout = Proc/Stdio/piped() })"#;
     let peer = r#"tcp/Socket/connect(s, "h", 80, /std/time/Duration/zero)"#;
     let uses = [
         (read, "Io/read(r, 8)"),

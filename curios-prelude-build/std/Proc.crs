@@ -41,15 +41,11 @@ pub struct Proc: pub Type {
     stderr: Stdio,
 }
 
---- `program` with `args`, the UTF-8 bytes of each text, inheriting the working directory, the environment and every stream: the door a program's own literals go through.
-pub let new(program: Str, args: List(Str)) -> Proc =>
-    of_bytes(Path/of_str(program), List/map(args, Str/to_bytes));
-
---- `program` with `args` as the bytes they are, inheriting the working directory, the environment and every stream: a name the system holds that is no text, as one `fs` lists or `Proc/args` answers, handed on unchanged.
-pub let of_bytes(program: Path, args: List(Bytes)) -> Proc =>
+--- `program` with `args`, the UTF-8 bytes of each text, inheriting the working directory, the environment and every stream. A name the system holds that is no text, as one `fs` lists or `Proc/args` answers, is handed on unchanged through the fields: `Proc { ..Proc/of("echo", []), args = names }`.
+pub let of(program: Str, args: List(Str)) -> Proc =>
     Proc {
-        program = program,
-        args = args,
+        program = Path/of_str(program),
+        args = List/map(args, Str/to_bytes),
         cwd = Option/none(),
         env = [],
         stdin = Stdio/inherit(),

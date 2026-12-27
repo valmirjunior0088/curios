@@ -293,7 +293,7 @@ fn child_program(body: &str) -> String {
 fn run_captures_both_outputs_and_the_exit() {
     let source = child_program(
         r#"
-            let out = Proc/run(Proc/new("greet", ["world"]), 0x[])!;
+            let out = Proc/run(Proc/of("greet", ["world"]), 0x[])!;
             Io/Try/pure(Str/flatten([text(out.stdout), "|", text(out.stderr), "|", Show/show(out.exit)]))
         "#,
     );
@@ -314,9 +314,9 @@ fn run_captures_both_outputs_and_the_exit() {
 fn what_two_runs_left_is_compared_whole() {
     let source = child_program(
         r#"
-            let first = Proc/run(Proc/new("greet", []), 0x[])!;
-            let again = Proc/run(Proc/new("greet", []), 0x[])!;
-            let other = Proc/run(Proc/new("warn", []), 0x[])!;
+            let first = Proc/run(Proc/of("greet", []), 0x[])!;
+            let again = Proc/run(Proc/of("greet", []), 0x[])!;
+            let other = Proc/run(Proc/of("warn", []), 0x[])!;
             Io/Try/pure(Str/join([/std/Bool/to_str(first == again), /std/Bool/to_str(first == other)], " "))
         "#,
     );
@@ -337,8 +337,8 @@ fn what_two_runs_left_is_compared_whole() {
 fn status_reports_a_signal_and_an_unknown_program_is_not_found() {
     let source = child_program(
         r#"
-            let crashed = Proc/status(Proc/new("crash", []))!;
-            let missing = Io/Try/run(Proc/status(Proc { ..Proc/new("missing", []), cwd = Option/some(Path/of_str("/tmp")) }))!;
+            let crashed = Proc/status(Proc/of("crash", []))!;
+            let missing = Io/Try/run(Proc/status(Proc { ..Proc/of("missing", []), cwd = Option/some(Path/of_str("/tmp")) }))!;
             let shown = match missing | success(e) => Show/show(e) | failure(e) => Show/show(e) end;
             Io/Try/pure(Str/join([Show/show(crashed), shown], " "))
         "#,
@@ -376,7 +376,7 @@ fn what_no_program_can_be_handed_is_told_and_nothing_starts() {
     ] {
         let source = child_program(&fill!(
             r#"
-            let ended = Io/Try/run(Proc/status(Proc { ..Proc/new("x", []), ${field} }))!;
+            let ended = Io/Try/run(Proc/status(Proc { ..Proc/of("x", []), ${field} }))!;
             Io/Try/pure(match ended | success(exit) => Show/show(exit) | failure(e) => Show/show(e.why) end)
             "#,
             field
@@ -395,7 +395,7 @@ fn what_no_program_can_be_handed_is_told_and_nothing_starts() {
 fn a_childs_exit_code_is_a_byte() {
     let source = child_program(
         r#"
-            let exit = Proc/status(Proc/new("fail", []))!;
+            let exit = Proc/status(Proc/of("fail", []))!;
             let code: /std/Byte = match exit | exited(code) => code | signaled(_) => 0 end;
             Io/Try/pure(Str/join([Show/show(exit), Nat/to_str(/std/Byte/to_nat(code))], " "))
         "#,
@@ -413,8 +413,8 @@ fn a_childs_exit_code_is_a_byte() {
 fn a_child_given_an_empty_directory_is_not_started_in_the_parents() {
     let source = child_program(
         r#"
-            let here = Proc/status(Proc/new("greet", []))!;
-            let nowhere = Io/Try/run(Proc/status(Proc { ..Proc/new("greet", []), cwd = Option/some(Path/of_str("")) }))!;
+            let here = Proc/status(Proc/of("greet", []))!;
+            let nowhere = Io/Try/run(Proc/status(Proc { ..Proc/of("greet", []), cwd = Option/some(Path/of_str("")) }))!;
             let shown = match nowhere | success(e) => Show/show(e) | failure(e) => Show/show(e) end;
             Io/Try/pure(Str/join([Show/show(here), shown], " "))
         "#,
@@ -437,7 +437,7 @@ fn a_cancelled_scope_kills_the_child_spawned_into_it() {
         r#"
             let body() -> Io/Try(Io/Error, {}) =>
                 Io/Try/scope((inner) =>
-                    let _ = Proc/Child/spawn(inner, Proc/new("sleepy", []))!;
+                    let _ = Proc/Child/spawn(inner, Proc/of("sleepy", []))!;
                     let _ = Io/sleep(/std/time/Duration/of_secs(60))!;
                     Io/Try/pure(()));
             let ran = Io/timeout(/std/time/Duration/zero, Io/Try/run(body()))!;
@@ -457,7 +457,7 @@ fn a_scope_releases_its_child_and_kills_nothing_that_has_ended() {
     let source = child_program(
         r#"
             let () = Io/Try/scope((inner) =>
-                let _ = Proc/Child/spawn(inner, Proc/new("done", []))!;
+                let _ = Proc/Child/spawn(inner, Proc/of("done", []))!;
                 Io/Try/pure(()))!;
             Io/Try/pure("returned")
         "#,
@@ -477,7 +477,7 @@ fn a_scope_releases_its_child_and_kills_nothing_that_has_ended() {
 fn a_piped_output_is_read_through_the_stream_witness() {
     let source = child_program(
         r#"
-            let child = Proc/Child/spawn(scope, Proc { ..Proc/new("greet", []), stdout = Proc/Stdio/piped() })!;
+            let child = Proc/Child/spawn(scope, Proc { ..Proc/of("greet", []), stdout = Proc/Stdio/piped() })!;
             let bytes = Io/Try/bind(/std/ops/Monad/lift(/std/Io/Reader/new(Proc/Child/stdout(child))), /std/Io/Reader/rest)!;
             let exit = Proc/Child/wait(child)!;
             Io/Try/pure(Str/flatten([text(bytes), "|", Show/show(exit)]))
@@ -496,7 +496,7 @@ fn a_piped_output_is_read_through_the_stream_witness() {
 fn both_outputs_are_read_after_a_wait() {
     let source = child_program(
         r#"
-            let child = Proc/Child/spawn(scope, Proc { ..Proc/new("greet", []), stdout = Proc/Stdio/piped(), stderr = Proc/Stdio/piped() })!;
+            let child = Proc/Child/spawn(scope, Proc { ..Proc/of("greet", []), stdout = Proc/Stdio/piped(), stderr = Proc/Stdio/piped() })!;
             let exit = Proc/Child/wait(child)!;
             let errors = Io/Reader/new(Proc/Child/stderr(child))!;
             let second = Io/Reader/rest(errors)!;
@@ -544,7 +544,7 @@ impl HostFront for Overflowing {
 fn a_wait_answers_though_the_output_never_stops() {
     let source = child_program(
         r#"
-            let child = Proc/Child/spawn(scope, Proc { ..Proc/new("greet", []), stdout = Proc/Stdio/piped() })!;
+            let child = Proc/Child/spawn(scope, Proc { ..Proc/of("greet", []), stdout = Proc/Stdio/piped() })!;
             let exit = Proc/Child/wait(child)!;
             Io/Try/pure(Show/show(exit))
         "#,
@@ -567,7 +567,7 @@ fn an_output_closed_after_a_wait_answers_nothing_the_wait_held() {
     let source = child_program(
         r#"
             let greeted(s: Io/Scope) -> Io/Try(Io/Error, Proc/Child(Proc/Stdio/inherit(), Proc/Stdio/piped(), Proc/Stdio/inherit())) =>
-                let child = Proc/Child/spawn(s, Proc { ..Proc/new("greet", []), stdout = Proc/Stdio/piped() })!;
+                let child = Proc/Child/spawn(s, Proc { ..Proc/of("greet", []), stdout = Proc/Stdio/piped() })!;
                 let _ = Proc/Child/wait(child)!;
                 Io/Try/pure(child);
             let answered(i: Proc/Child/Source) -> Io/Try(Io/Error, Str) =>
@@ -597,11 +597,11 @@ fn an_output_closed_after_a_wait_answers_nothing_the_wait_held() {
 fn a_child_holds_a_pipe_for_exactly_the_streams_it_piped() {
     let source = child_program(
         r#"
-            let c = Proc/Child/spawn(scope, Proc { ..Proc/new("greet", []), stdin = Proc/Stdio/piped(), stdout = Proc/Stdio/null() })!;
+            let c = Proc/Child/spawn(scope, Proc { ..Proc/of("greet", []), stdin = Proc/Stdio/piped(), stdout = Proc/Stdio/null() })!;
             let _: Proc/Child/Sink = Proc/Child/stdin(c);
             let (): {} = Proc/Child/stdout(c);
             let (): {} = Proc/Child/stderr(c);
-            let d = Proc/Child/spawn(scope, Proc { ..Proc/new("greet", []), stdin = Proc/Stdio/null(), stdout = Proc/Stdio/piped(), stderr = Proc/Stdio/piped() })!;
+            let d = Proc/Child/spawn(scope, Proc { ..Proc/of("greet", []), stdin = Proc/Stdio/null(), stdout = Proc/Stdio/piped(), stderr = Proc/Stdio/piped() })!;
             let (): {} = Proc/Child/stdin(d);
             let _: Proc/Child/Source = Proc/Child/stdout(d);
             let _: Proc/Child/Source = Proc/Child/stderr(d);
@@ -621,7 +621,7 @@ fn a_child_holds_a_pipe_for_exactly_the_streams_it_piped() {
 fn an_end_that_was_not_piped_is_refused_as_a_stream() {
     let refused = error(&child_program(
         r#"
-            let c = Proc/Child/spawn(scope, Proc/new("greet", []))!;
+            let c = Proc/Child/spawn(scope, Proc/of("greet", []))!;
             let out: Proc/Child/Source = Proc/Child/stdout(c);
             let bytes = Io/Try/bind(/std/Io/Reader/new(out), /std/Io/Reader/rest)!;
             Io/Try/pure(text(bytes))
@@ -630,7 +630,7 @@ fn an_end_that_was_not_piped_is_refused_as_a_stream() {
 
     assert!(
         refused.contains(
-            r#"inferred: `Proc/Child/End(Proc/new("greet", []).stdout, Proc/Child/Source)`"#
+            r#"inferred: `Proc/Child/End(Proc/of("greet", []).stdout, Proc/Child/Source)`"#
         ) && refused.contains("expected: `Proc/Child/Source`"),
         "{refused}"
     );

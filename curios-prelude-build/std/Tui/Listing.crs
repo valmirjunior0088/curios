@@ -12,7 +12,7 @@ pub struct Listing(A: Type): pub Type {
 }
 
 --- `items` with the first selected and shown first.
-pub let new(@A: Type, items: List(A)) -> Listing(A) =>
+pub let of(@A: Type, items: List(A)) -> Listing(A) =>
     Listing { items = items, cursor = Nat/Below/try_of(List/length(items), 0), first = 0 };
 
 --- The selected index, or `none`.

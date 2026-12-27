@@ -14,7 +14,7 @@ pub struct Focus(P: Type): pub Type {
 }
 
 --- `first` holding the keys, and `rest` after it in the ring.
-pub let new(@P: Type, first: P, rest: List(P)) -> Focus(P) =>
+pub let of(@P: Type, first: P, rest: List(P)) -> Focus(P) =>
     Focus { labels = [first, ..rest], at = 0 };
 
 --- The label holding the keys.
