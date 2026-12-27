@@ -360,3 +360,19 @@ fn a_fetched_module_is_read_only_where_the_cabinet_holds_it() {
     fs::write(&filed, bytes).unwrap();
     assert_eq!(read().expect("the module filed whole"), bytes);
 }
+
+/// A provider's handle is what `curios pin` takes, a name as a package's is: `_` names nothing, and a word of the language is no name.
+#[test]
+fn a_provider_under_no_name_is_refused() {
+    let naming = |handle: &str| {
+        format!(
+            "name = \"crypto\"\n\n[foreign.{handle}.native]\npath = \"m.wasm\"\nhash = \"f1:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\"\n"
+        )
+    };
+
+    for (handle, reason) in [("_", "it names nothing"), ("let", "it is a keyword")] {
+        let refusal = refuse(&naming(handle));
+        assert!(refusal.contains(reason), "{handle}: {refusal}");
+    }
+    parse(&naming("sha2"));
+}

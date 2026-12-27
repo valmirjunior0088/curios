@@ -1035,6 +1035,10 @@ impl ExecutableRow {
     fn executable(self, name: &str) -> Result<Executable, Refused> {
         let Self { path } = self;
 
+        if name == "_" {
+            return Err(Refused::of("invalid name")
+                .stating("`_` names nothing, and an executable is run by its name"));
+        }
         if !is_identifier(name) {
             return Err(Refused::of("invalid name")
                 .stating(format_args!(

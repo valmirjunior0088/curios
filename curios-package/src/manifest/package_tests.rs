@@ -157,19 +157,22 @@ fn a_name_no_path_could_spell_is_refused() {
     }
 }
 
-/// An executable's name is what `curios run <name>` dispatches on, so it cannot be spelled like a file.
+/// An executable's name is what `curios run <name>` dispatches on, so it cannot be spelled like a file, nor be `_`, which names nothing. A keyword is one, being written in no program.
 #[test]
 fn an_executable_named_by_no_identifier_is_refused() {
-    let refusal = refuse(
-        r#"
-            name = "json"
+    let naming = |name: &str| format!("name = \"json\"\n\n[executables]\n{name} = {{}}\n");
 
-            [executables]
-            run-me = {}
-        "#,
-    );
-
-    assert!(refusal.contains("not named by one identifier"), "{refusal}");
+    for (name, reason) in [
+        ("run-me", "not named by one identifier"),
+        ("_", "`_` names nothing"),
+    ] {
+        let refusal = refuse(&naming(name));
+        assert!(refusal.contains(reason), "{name}: {refusal}");
+    }
+    let Manifest::Package(package) = parse(&naming("let")) else {
+        panic!("a manifest declaring `name` is a package");
+    };
+    assert!(package.executables.contains_key("let"));
 }
 
 /// A manifest still written as rows of `[[executables]]` meets the reader's own refusal: an array is written where a table is read.
