@@ -240,7 +240,7 @@ fn a_walk_through_an_application_of_a_datums_payload_does_not_descend() {
     );
 }
 
-// The same walk in retained code answers a datum and may loop, so it is `Unfounded`, not refused: descending through the payload's application, it would be known to terminate and unfold, over what it answers of a `W` general recursion builds, `let mk(n: Nat) -> W => W/node((k) => mk(k))`. The control's payload is the child itself.
+// The same walk in retained code answers a datum and may loop, so it is `Unfounded`, not refused: descending through the payload's application, it would be shown to end and unfold, over what it answers of a `W` general recursion builds, `let mk(n: Nat) -> W => W/node((k) => mk(k))`. The control's payload is the child itself.
 #[test]
 fn a_retained_walk_through_an_application_of_a_datums_payload_does_not_descend() {
     control(

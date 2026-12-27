@@ -108,7 +108,7 @@ fn a_rec_group_over_a_dependent_family_closes_without_expanding_its_own_members(
     assert_eq!(run(source), b"7");
 }
 
-// A member not known to terminate stands for nothing in its group's bodies, as the certifier checks them: no judgment inside a body reads a member withheld, its own body or a sibling's, written before it or after it. `f` calls itself at `0`, nothing below its argument, and `h` closes a cycle with `g` that does not descend, so each stands for nothing and its bound stays undischarged. The elaborator once opened a member's slot into the body it was filled with, an earlier sibling's at once and its own or a later one's on retry, and so filled each bound here — each refused by the certifier.
+// A member not shown to end stands for nothing in its group's bodies, as the certifier checks them: no judgment inside a body reads a member withheld, its own body or a sibling's, written before it or after it. `f` calls itself at `0`, nothing below its argument, and `h` closes a cycle with `g` that does not descend, so each stands for nothing and its bound stays undischarged. The elaborator once opened a member's slot into the body it was filled with, an earlier sibling's at once and its own or a later one's on retry, and so filled each bound here — each refused by the certifier.
 #[test]
 fn no_judgment_inside_a_group_reads_a_member_withheld_from_it() {
     let bounded = |member: &str, groups: &str| {
@@ -176,7 +176,7 @@ fn a_cycle_that_does_not_descend_is_read_by_value_in_neither_order() {
     }
 }
 
-// A recursion's signatures are sorted with its members opaque, so the `T(2)` that `val`, which `T` calls, answers is read stuck, at the sort `Type`; its bodies are checked with the members known to terminate unfolding, where `T(2)` reduces through `T`. The two readings cannot disagree on which sort `T(2)` is: `T`'s result sort holds every arm to `Type`, so an arm that is a proposition is refused where `T`'s body is checked, and no member's type folds to a `Prop` the opaque reading took for a `Type`. Refused by the elaborator, not the certifier.
+// A recursion's signatures are sorted with its members opaque, so the `T(2)` that `val`, which `T` calls, answers is read stuck, at the sort `Type`; its bodies are checked with the members shown to end unfolding, where `T(2)` reduces through `T`. The two readings cannot disagree on which sort `T(2)` is: `T`'s result sort holds every arm to `Type`, so an arm that is a proposition is refused where `T`'s body is checked, and no member's type folds to a `Prop` the opaque reading took for a `Type`. Refused by the elaborator, not the certifier.
 #[test]
 fn a_members_type_cannot_fold_to_a_proposition() {
     let error = error(
@@ -239,7 +239,7 @@ fn a_slot_reached_from_its_own_solution_is_judged() {
         "let T(n: Nat) -> Type => match n | 0 => (Nat) -> Nat | k + 1 => let _w = val; T(k) end;
         let val: T(2) = id((x) => x + 1);",
         "val(3)",
-        "`T` is kept folded: its recursion does not descend, so no type unfolds it",
+        "`T` is kept folded: its recursion is not shown to end, so no type unfolds it",
     );
 }
 

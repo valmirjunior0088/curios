@@ -1169,7 +1169,7 @@ pub fn verdicts_visiting<'s>(
     // The record of each name the walk judged, built at the end of the item that settled it from what that item concluded and read, so it holds that judgment's reads alone.
     let mut certified: BTreeMap<Global, Certified> = BTreeMap::new();
     certifier.take_reads();
-    // The definitions not known to terminate, as the walk comes to know them: the environment's, then each item's as it is judged.
+    // The definitions not shown to end, as the walk comes to know them: the environment's, then each item's as it is judged.
     let mut totals = Totals::seeded(globals);
     // The records the walk took a verdict from, of a cabinet, by the name each was filed under.
     let mut taken = BTreeMap::<Global, HeldReads>::new();
@@ -1473,7 +1473,7 @@ pub fn verdicts_visiting<'s>(
                                 name: item_name,
                                 error,
                             });
-                            // A group whose check refused reached no verdict the walk could vouch for, and is taken as not known to terminate, as an item refused before it is judged is (`Totals::refused`): each export is the member it names, with no value.
+                            // A group whose check refused reached no verdict the walk could vouch for, and is taken as not shown to end, as an item refused before it is judged is (`Totals::refused`): each export is the member it names, with no value.
                             let unfounded = true;
                             let recursion = recursion_of(&members, rec.group());
                             for member in 0..members.len() {

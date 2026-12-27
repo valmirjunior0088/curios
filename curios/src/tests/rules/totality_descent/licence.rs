@@ -499,7 +499,7 @@ fn an_element_read_at_an_index_is_below_its_list() {
     );
 }
 
-// The arm of a match on an equation writes a payload held to a quotient of a variable as that quotient, so a recursion on the payload descends as one on the quotient does. The payload's own name says nothing of its size, since the order reads nothing an index equation concluded: kept there, `down` would be a function not known to terminate, which nothing unfolds. The refusal divides by one, which is no descent however it is spelled.
+// The arm of a match on an equation writes a payload held to a quotient of a variable as that quotient, so a recursion on the payload descends as one on the quotient does. The payload's own name says nothing of its size, since the order reads nothing an index equation concluded: kept there, `down` would be a function not shown to end, which nothing unfolds. The refusal divides by one, which is no descent however it is spelled.
 #[test]
 fn a_quotient_an_equation_names_is_below_what_it_divides() {
     control(

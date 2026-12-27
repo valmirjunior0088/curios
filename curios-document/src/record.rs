@@ -80,9 +80,9 @@ pub enum Kind {
 pub enum Totality {
     /// Proven to answer on every input that total functions build: an `Io` it answers is a description, whose run the verdict says nothing of.
     Total,
-    /// Not proven total, through what it reaches; its own recursion descends.
+    /// A definition it reaches is not shown to end; its own recursion, where it has one, is.
     Partial,
-    /// Its own recursion is not shown to descend, so no type computes through it.
+    /// Its own recursion is not shown to end, so no type computes through it.
     Unfounded,
 }
 

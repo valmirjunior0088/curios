@@ -519,7 +519,7 @@ pub struct Solutions {
     ///
     /// A slot is the placeholder a recursion's member is known by while its body is being checked, and `elaborate_module_rec` defines the member's *local* to it — so reduction turns a recursive reference into the slot, and a committed solution can carry one. A group closes over its members' **locals** (`RecItem::try_new`), so a slot reaching that point is not something the closing can bind: zonk expands it to the member's body instead, the body mentions that solution again, and the walk never ends. Knowing the local lets both substitution walks spell the member as the bindable thing it is.
     rec_slot_names: BTreeMap<MetavarId, Free>,
-    /// The recursive slots whose group descends, which reduction reads through from where the group is settled (`Settling`). Every other slot stands for nothing, filled or not, so no reduction unfolds a member that may not terminate.
+    /// The recursive slots whose group descends, which reduction reads through from where the group is settled (`Settling`). Every other slot stands for nothing, filled or not, so no reduction unfolds a member not shown to end.
     unfolded: BTreeSet<MetavarId>,
     /// Why a solve could not commit: the unsolved metavariables `Convert::solve`'s embedded-metavariable guard found riding inside a candidate, with what each one fills and where it was written. The last attempt wins, so a metavariable that never solves leaves the reason it never did.
     ///
@@ -616,7 +616,7 @@ impl Solutions {
         self.unfolded.insert(id);
     }
 
-    /// Whether `id` is a recursive slot whose member is not known to terminate, which reduction reads as standing for nothing.
+    /// Whether `id` is a recursive slot whose member is not shown to end, which reduction reads as standing for nothing.
     pub fn is_withheld_rec_slot(&self, id: MetavarId) -> bool {
         self.is_rec_slot(id) && !self.unfolded.contains(&id)
     }

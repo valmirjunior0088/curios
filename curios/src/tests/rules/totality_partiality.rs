@@ -456,7 +456,7 @@ fn a_proof_scrutinee_naming_a_loop_is_accepted() {
     .edited(&[("lemma(@fine(0))", "lemma(@spin(0))")], b"0");
 }
 
-// A type may name a loop it never applies: a finished declaration whose recursion does not descend unfolds to nothing in either checker, so a type naming it reaches nothing that loops. `spin` is such a declaration, and so is the witness `Joint` resolves to for a pair of actions, whose method runs `Io/both`: a parameter type counting a list `spin` is mapped over, a pair's answers read through the witness's `Answers`, and a list of actions `spin` is mapped over counted through a function's result type, each formerly refused as a type reaching what may not terminate, are accepted, and run.
+// A type may name a loop it never applies: a finished declaration whose recursion does not descend unfolds to nothing in either checker, so a type naming it reaches nothing that loops. `spin` is such a declaration, and so is the witness `Joint` resolves to for a pair of actions, whose method runs `Io/both`: a parameter type counting a list `spin` is mapped over, a pair's answers read through the witness's `Answers`, and a list of actions `spin` is mapped over counted through a function's result type, each formerly refused as a type reaching what is not shown to end, are accepted, and run.
 #[test]
 fn a_type_naming_a_loop_it_never_applies_is_accepted() {
     let preamble = r#"

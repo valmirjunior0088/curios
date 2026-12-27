@@ -1222,15 +1222,15 @@ impl Displayed<'_> {
                 f.stating(format_args!("with: {}", Code(that.spelled(spelling))));
                 refusal.say_spent(f);
             }
-            Error::MemberNotKnownToTerminate {
+            Error::MemberNotShownToEnd {
                 member,
                 undescended,
                 inferred,
                 expected,
             } => {
-                f.text("read through a member not known to terminate");
+                f.text("read through a member not shown to end");
                 f.stating(format_args!(
-                    "{} is read here, and its recursion is not known to descend, so it stands for nothing",
+                    "{} is read here, and its recursion is not shown to end, so it stands for nothing",
                     member.spelled(spelling)
                 ));
                 if let Some(undescended) = undescended {
@@ -3381,11 +3381,11 @@ impl Displayed<'_> {
                 Displayed(error, Rc::clone(spelling), anchors).say(f);
                 match &folded.through {
                     None => f.stating(format_args!(
-                        "{} is kept folded: its recursion does not descend, so no type unfolds it",
+                        "{} is kept folded: its recursion is not shown to end, so no type unfolds it",
                         reached(&folded.definition, spelling)
                     )),
                     Some(through) => f.stating(format_args!(
-                        "{} reaches {}, which is kept folded: its recursion does not descend, so no type unfolds it",
+                        "{} reaches {}, which is kept folded: its recursion is not shown to end, so no type unfolds it",
                         reached(through, spelling),
                         reached(&folded.definition, spelling)
                     )),

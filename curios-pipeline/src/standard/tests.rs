@@ -631,7 +631,7 @@ fn lets_in_runs(
         .collect()
 }
 
-/// **A report's term reads back.** Beside every `let` of the library two declarations are written: its type and its body as a report raised in it prints them, and a proof by `Eq/refl()` that what those declare is the `let`. The files are lowered and elaborated as the library, over the archive, and the certifier walks what comes of it. So each printed term is accepted where its reader stands, and is the term it was printed from by the conversion of each checker, at the universe levels that checker is handed: a printed term states none, and elaboration solves for them. A `let` not known to terminate is named by no type, so what is written for one is that it has its printed type.
+/// **A report's term reads back.** Beside every `let` of the library two declarations are written: its type and its body as a report raised in it prints them, and a proof by `Eq/refl()` that what those declare is the `let`. The files are lowered and elaborated as the library, over the archive, and the certifier walks what comes of it. So each printed term is accepted where its reader stands, and is the term it was printed from by the conversion of each checker, at the universe levels that checker is handed: a printed term states none, and elaboration solves for them. A `let` not shown to end is named by no type, so what is written for one is that it has its printed type.
 ///
 /// A `let` the translation declines, one naming what its module cannot among them, has nothing written beside it, and each is listed ([`DECLINED`]). One refused as printed, or whose proof is, is found by leaving it out and compiling again, so every `let` that does not read back is named, and not the first alone ([`REFUSED`], [`UNPROVED`]); and the proofs the certifier refuses are listed with the `let`s they are of ([`UNCERTIFIED`]).
 ///
@@ -785,7 +785,7 @@ fn every_let_of_the_library_reads_back_as_a_report_prints_it(part: usize) {
                             );
                             beside.insert(added, (name, is_proof));
                         }
-                        // A `let` not known to terminate may unfold nowhere, so `Eq/refl()` does not show it to be its printed form: what is written for one is that it has the printed type.
+                        // A `let` not shown to end may unfold nowhere, so `Eq/refl()` does not show it to be its printed form: what is written for one is that it has the printed type.
                         let total = std
                             .traces()
                             .classified(&name)

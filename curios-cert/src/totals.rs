@@ -1,4 +1,4 @@
-//! The verdict each definition is filed with, whether it is known to terminate ([`Totals`]), and which half of a program a term at a type belongs to, by what erasure deletes ([`ByValue::erased_half`]).
+//! The verdict each definition is filed with, whether it is shown to end ([`Totals`]), and which half of a program a term at a type belongs to, by what erasure deletes ([`ByValue::erased_half`]).
 //!
 //! Nothing is asked of a proof or a type for what it reaches. A recursion not shown to end stands for nothing in every judgment and answers a type that has a value, both held where its group is checked (`check_group`), so a proof or a type may name one, or anything that reaches one (`documentation/design/soundness/a-recursion-not-shown-to-end-answers-a-type-that-has-a-value.md`). What reads a verdict is what outlives the judgment: a later unit, which defines an `Unfounded` definition with no value as this walk did, and the back end, which drops a call nothing uses where the function called is `Total`.
 //!
@@ -60,7 +60,7 @@ impl<'g> Totals<'g> {
         self.settled.insert(name, totality);
     }
 
-    /// The declarations of `mentioned`, what an item's or the entry's terms mention, that are not its `own` and are not known to terminate, each read as a mention no rule may have typed is ([`Certifier::read_verdict`]). A declaration nothing answers for refuses it, as one no declaration is registered for: a rule refuses such a name where it types it, and only an arm no reduction takes, which no rule types, holds one past them. The name of a registry entry a construction heads is none of these, no verdict being asked of one ([`Term::first_declaration`]): it is held to an entry once the item is judged.
+    /// The declarations of `mentioned`, what an item's or the entry's terms mention, that are not its `own` and are not shown to end, each read as a mention no rule may have typed is ([`Certifier::read_verdict`]). A declaration nothing answers for refuses it, as one no declaration is registered for: a rule refuses such a name where it types it, and only an arm no reduction takes, which no rule types, holds one past them. The name of a registry entry a construction heads is none of these, no verdict being asked of one ([`Term::first_declaration`]): it is held to an entry once the item is judged.
     ///
     /// Asked before the item is judged, so one it refuses never enters the environment (see [`Totals`]).
     pub fn outside(
@@ -83,16 +83,16 @@ impl<'g> Totals<'g> {
         Ok(partial)
     }
 
-    /// Record `item`, which [`Totals::outside`] refused before it was judged, as not known to terminate: every name it declares `Partial`, as a definition whose classification is unknown is. A refused walk files no record, so the verdict reaches no further than what the walk reports.
+    /// Record `item`, which [`Totals::outside`] refused before it was judged, as not shown to end: every name it declares `Partial`, as a definition whose classification is unknown is. A refused walk files no record, so the verdict reaches no further than what the walk reports.
     pub fn refused(&mut self, item: &Item) {
         for name in item.declared_names() {
             self.settled.insert(name, Totality::Partial);
         }
     }
 
-    /// Classify a judged `item`, recording a verdict for every name it declares: what it reaches outside itself not known to terminate is `outside` ([`Totals::outside`]), and `unfounded` says whether its recursion does not descend.
+    /// Classify a judged `item`, recording a verdict for every name it declares: what it reaches outside itself not shown to end is `outside` ([`Totals::outside`]), and `unfounded` says whether its recursion does not descend.
     ///
-    /// A former and a constructor are `Total`, each being made of an entry the walk accepted. A `foreign` is so too, a call of it being a description whatever its host does, unless its type names one outside not known to terminate. A definition is `Unfounded` where the item's recursion is, a sibling reaching the loop by the name of the member it calls; `Partial` where it is closed over a name of `outside` ([`Definition::closed_over`](curios_core::Definition::closed_over)); and the item's definitions are then closed over one another. `refused` says the item's check refused it, and a proof is then closed over what it mentions, no check vouching for it.
+    /// A former and a constructor are `Total`, each being made of an entry the walk accepted. A `foreign` is so too, a call of it being a description whatever its host does, unless its type names one outside not shown to end. A definition is `Unfounded` where the item's recursion is, a sibling reaching the loop by the name of the member it calls; `Partial` where it is closed over a name of `outside` ([`Definition::closed_over`](curios_core::Definition::closed_over)); and the item's definitions are then closed over one another. `refused` says the item's check refused it, and a proof is then closed over what it mentions, no check vouching for it.
     pub fn classify(
         &mut self,
         item: &Item,

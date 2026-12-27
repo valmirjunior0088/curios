@@ -397,7 +397,7 @@ impl Certifier<'_> {
         });
     }
 
-    /// Read the group's members by value in its bodies, each as its declaration's name in `values` ([`Calls::member_value`]), the group having been found to end.
+    /// Read the group's members by value in its bodies, each as its declaration's name in `values` ([`Calls::member_value`]), the group having been shown to end.
     ///
     /// What the scope's tables hold of a term naming a member was read while it stood for nothing, so reading it by value discards them, as a local re-typed does. The reading ends with the scope the members were assumed in, past which nothing names them.
     pub(super) fn read_members(&mut self, values: Vec<Term>) {

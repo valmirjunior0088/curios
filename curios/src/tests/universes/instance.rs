@@ -73,7 +73,7 @@ fn a_solution_naming_its_own_group_is_stamped_with_the_groups_instance() {
     }
 }
 
-// `use_call`'s two spellings of `zip` are two instances of one recursion, and both checkers accept the program. A member of one known to terminate is compared at the levels its unfolding holds, and `zip`'s holds none of its own: what it answers is pairs of what it is handed. So the instance of `zip` the result names leaves its callers no level to choose, and the signature keeps the two levels its writer chose, `A`'s and `B`'s, which is what the count pins. Every other level is an occurrence's at a position its family or member is irrelevant in, and finalization settles each at the level its argument or its floor gives it (`UniverseSolver::finalize`): `List(A)` at `A`'s, `Eq()(List/length(same(a)), n)` at zero, and `zip`'s at its floors.
+// `use_call`'s two spellings of `zip` are two instances of one recursion, and both checkers accept the program. A member of one shown to end is compared at the levels its unfolding holds, and `zip`'s holds none of its own: what it answers is pairs of what it is handed. So the instance of `zip` the result names leaves its callers no level to choose, and the signature keeps the two levels its writer chose, `A`'s and `B`'s, which is what the count pins. Every other level is an occurrence's at a position its family or member is irrelevant in, and finalization settles each at the level its argument or its floor gives it (`UniverseSolver::finalize`): `List(A)` at `A`'s, `Eq()(List/length(same(a)), n)` at zero, and `zip`'s at its floors.
 #[test]
 fn a_signature_instantiating_one_recursive_definition_twice_keeps_only_its_writers_levels() {
     typecheck_within(DEFAULT_BUDGET, TWO_INSTANCES_OF_ZIP)

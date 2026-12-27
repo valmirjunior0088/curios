@@ -28,7 +28,7 @@ use {
     },
 };
 
-/// Whether a definition is known to terminate on every input that definitions known to terminate build, and where it is not, whether its own recursion is why.
+/// Whether a definition is shown to end on every input that definitions shown to end build, and where it is not, whether its own recursion is why.
 ///
 /// Neither `Partial` nor `Unfounded` is "proven divergent": a productive corecursive definition and a genuine infinite loop are both not proven total, and both remain legal wherever erasure keeps them. The variants are ordered by how much of the reason is the definition's own, so the verdict of a term made of parts is the greatest of theirs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]

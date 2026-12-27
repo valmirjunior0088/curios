@@ -21,7 +21,7 @@ use {
 
 /// The verdict of each of `definitions`, one item's, whose own recursion comes to `group`, by the declarations `named` gives of each.
 ///
-/// One is `Unfounded` where the recursion does not descend, and short of that `Partial` where it names anything not known to terminate, a sibling among them. Short of both it waits where it names one whose verdict waits, since what fills the goal may not terminate; one that is partial already is so whatever fills it. Everything named outside the item has finished, so each such name has a verdict or waits, and the siblings are iterated, since each may name the others.
+/// One is `Unfounded` where the recursion does not descend, and short of that `Partial` where it names anything not shown to end, a sibling among them. Short of both it waits where it names one whose verdict waits, since what fills the goal may not be shown to end; one that is partial already is so whatever fills it. Everything named outside the item has finished, so each such name has a verdict or waits, and the siblings are iterated, since each may name the others.
 fn verdicts(
     context: &Context,
     definitions: &[Definition],
@@ -67,7 +67,7 @@ fn verdicts(
                     .is_some_and(|other| other.is_some_and(|other| !other.is_total()))
             };
             let waits = |other: &Global| totalities.get(other).is_some_and(Option::is_none);
-            // A sibling not known to terminate raises a verdict short of `Partial`, and one that waits a verdict that does not yet.
+            // A sibling not shown to end raises a verdict short of `Partial`, and one that waits a verdict that does not yet.
             let short = held.is_none_or(Totality::is_total);
             let raised = if short && named.iter().any(not_total) {
                 Some(Totality::Partial)
@@ -116,7 +116,7 @@ pub fn circuit_through(
 
 /// Classify a published item and record each of its definitions' verdict, the one every other declaration reads and the one the unit files ([`crate::Classified::totality`]), with why the item's own recursion is not shown to end, where it is not ([`crate::Classified::cause`]).
 ///
-/// The item's own recursion is one verdict: where its group does not descend, every definition it holds is `Unfounded`, a sibling reaching the loop by the name of the member it calls. Short of that, a definition is `Partial` if it is closed over anything not known to terminate ([`Definition::closed_over`]): everything it mentions, and nothing for a proof, which nothing runs and no judgment unfolds. That is a transitive closure, and it is what makes the verdict a usable summary across declarations and across units: "this definition is partial" means something partial is in its closure, so a value mentioning it inherits the same.
+/// The item's own recursion is one verdict: where its group does not descend, every definition it holds is `Unfounded`, a sibling reaching the loop by the name of the member it calls. Short of that, a definition is `Partial` if it is closed over anything not shown to end ([`Definition::closed_over`]): everything it mentions, and nothing for a proof, which nothing runs and no judgment unfolds. That is a transitive closure, and it is what makes the verdict a usable summary across declarations and across units: "this definition is partial" means something partial is in its closure, so a value mentioning it inherits the same.
 ///
 /// Runs as the item is published, where its terms are final and meta-free, so no metavariable can be solved to a partial term after the fact. Everything the item mentions outside itself has finished, a declaration elaborating after what it reads, so its verdict is recorded and is a closure already, and the walk stops there: at a predecessor unit's definition, which is why the standard library is not analyzed again on every compilation, and at an earlier declaration's of this unit alike. Among the members of one group the closure is iterated, since each may mention the others. A declaration that holds a written goal is published by its types alone, and its verdict waits: what reads it waits with it, unless it is partial already.
 pub fn classify_totality(context: &mut Context, item: &Item) -> Result<(), Error> {
@@ -191,7 +191,7 @@ pub fn file_settled_places(context: &mut Context, mark: usize) -> Result<(), Err
     Ok(())
 }
 
-/// A recursive group while it elaborates, a lone witness that may resolve through its own entry a group of one: each member's name is defined as its slot, which stands for nothing until every body is elaborated and, where the group descends, reads through from there on ([`Context::is_withheld_rec_slot`]). A signature or a body reads a member by waiting on its slot, so what a member is worth to its own group follows whether the group descends, never the order its members are written in, and no reduction unfolds a member that may not terminate. The certifier holds the group to the same one answer (`curios-cert`'s `check_group`).
+/// A recursive group while it elaborates, a lone witness that may resolve through its own entry a group of one: each member's name is defined as its slot, which stands for nothing until every body is elaborated and, where the group descends, reads through from there on ([`Context::is_withheld_rec_slot`]). A signature or a body reads a member by waiting on its slot, so what a member is worth to its own group follows whether the group descends, never the order its members are written in, and no reduction unfolds a member not shown to end. The certifier holds the group to the same one answer (`curios-cert`'s `check_group`).
 pub struct Settling {
     /// Each member's name, which a report says.
     pub declared: Vec<Global>,

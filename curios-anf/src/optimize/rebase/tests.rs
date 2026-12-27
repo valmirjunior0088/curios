@@ -374,7 +374,7 @@ fn answering(builder: &mut Builder, answers: [[bool; 2]; 2]) -> FunctionId {
     by
 }
 
-/// `f(n) = by(n - 1 < n, f(n - 1))`, `by` answering `answers`, an item where `item` says so and bound in the leaf where it does not, and `f` known to terminate where `total` says so.
+/// `f(n) = by(n - 1 < n, f(n - 1))`, `by` answering `answers`, an item where `item` says so and bound in the leaf where it does not, and `f` shown to end where `total` says so.
 fn closed_by(answers: [[bool; 2]; 2], item: bool, total: bool) -> String {
     optimized_where(
         total,

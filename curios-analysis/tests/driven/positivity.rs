@@ -1,4 +1,4 @@
-//! Strict positivity through a real checker: a negative or strict self-occurrence, a payload the driver cannot read refused, a group that may not terminate read as written, and the polarity vectors recomputed rather than believed.
+//! Strict positivity through a real checker: a negative or strict self-occurrence, a payload the driver cannot read refused, a group not shown to end read as written, and the polarity vectors recomputed rather than believed.
 
 use {
     super::test_support::*,
@@ -683,7 +683,7 @@ let /next : (a: #NatType) -> #NatType =
 "#;
 
 /// A recursion over [`A_FAMILY_TO_RECURSE_ON`] whose call on `s(p)` hands itself `s(p)` again, so it does not terminate, under the definition whose addition forces it.
-const A_RECURSION_THAT_MAY_NOT_TERMINATE: &str = r#"
+const A_RECURSION_NOT_SHOWN_TO_END: &str = r#"
 #{rec = /m}
 let /m: (k: #{node = InductType} /N()) -> #NatType =
     (k2: #{node = InductType} /N()) =>
@@ -694,7 +694,7 @@ let /m: (k: #{node = InductType} /N()) -> #NatType =
         end;
 "#;
 
-/// `/W`'s payload is indexed by `/f(k)`, a call of [`A_RECURSION_THAT_MAY_NOT_TERMINATE`] the walk meets folded on `k`.
+/// `/W`'s payload is indexed by `/f(k)`, a call of [`A_RECURSION_NOT_SHOWN_TO_END`] the walk meets folded on `k`.
 const A_PAYLOAD_INDEXED_BY_IT: &str = r#"
 let /f : (k: #{node = InductType} /N()) -> #NatType =
     /m;
@@ -706,12 +706,12 @@ induct /W(k: #{node = InductType} /N()): pub Type
 end
 "#;
 
-/// A group that may not terminate is read as written, never by its unfolding: neither checker unfolds it, and the walk opening it would spend the set's budget. A call of a member is met by the estimate where the walk meets it, but forcing the definition its arm applies reduces the addition beneath, which unfolds the call inside the reduction, so read by its unfolding, the set is refused for the budget.
+/// A group not shown to end is read as written, never by its unfolding: neither checker unfolds it, and the walk opening it would spend the set's budget. A call of a member is met by the estimate where the walk meets it, but forcing the definition its arm applies reduces the addition beneath, which unfolds the call inside the reduction, so read by its unfolding, the set is refused for the budget.
 #[test]
-fn a_group_that_may_not_terminate_is_read_as_written() {
+fn a_group_not_shown_to_end_is_read_as_written() {
     let mut certifier = certifier();
     declared(&mut certifier, A_FAMILY_TO_RECURSE_ON);
-    checked(&mut certifier, A_RECURSION_THAT_MAY_NOT_TERMINATE).expect("a number need not end");
+    checked(&mut certifier, A_RECURSION_NOT_SHOWN_TO_END).expect("a number need not end");
     declared(&mut certifier, A_PAYLOAD_INDEXED_BY_IT);
     // The three families are one set, since a family outside it the driver has not judged reaches back at `Mixed`.
     let inducts = ["N", "Zero", "W"]

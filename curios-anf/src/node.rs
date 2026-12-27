@@ -335,7 +335,7 @@ pub struct Function {
     pub body: BlockId,
     /// What the function is part of — stamped where it is born, and kept by every copy, since it is a fact of where the function came from that no later shape recovers.
     pub role: Role,
-    /// Whether the definition this function was erased from terminates, together with everything it reaches, on every input that functions found to end build — as the certifier's own record classifies it (`curios_core::Certification`), carried rather than re-derived.
+    /// Whether the definition this function was erased from terminates, together with everything it reaches, on every input that functions shown to end build — as the certifier's own record classifies it (`curios_core::Certification`), carried rather than re-derived.
     ///
     /// **Carried, because below Core there is nothing to derive it from.** Termination is decided by the certifier's walk and filed as its record, and it is already load-bearing above: the obligations that let erasure delete a proof or a type rest on it. A second derivation down here would be a second opinion about a question the trusted base has already answered, and two answers is how the stages come to disagree.
     ///

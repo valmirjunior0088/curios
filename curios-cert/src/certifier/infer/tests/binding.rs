@@ -174,7 +174,7 @@ fn a_call_through_a_let_bound_argument_is_graded_by_value() {
 
 /// A member of a recursion that does not descend stands for nothing in its own bodies: `/countdown` calls itself at `3`, nothing below its argument, so it does not descend, and there `/countdown(3) == 0` is a `Bool` that never arrives, and a type stated over it is stuck. The control reads a recursion that descends and is declared before it, whose call computes, so the same type is the one it reduces to.
 #[test]
-fn a_member_not_known_to_terminate_stands_for_nothing_in_its_bodies() {
+fn a_member_not_shown_to_end_stands_for_nothing_in_its_bodies() {
     // (n) => match n | 0 => 0 | pred + 1 => let y : family(${callee}(3) == 0) = 7; /countdown(pred) end
     let reading = |callee: &str| {
         let mut certifier = certifier();

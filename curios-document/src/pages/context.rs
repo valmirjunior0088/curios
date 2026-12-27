@@ -657,11 +657,11 @@ fn facts(declaration: &Declaration) -> Vec<Fact> {
             "plain",
             "proven total: it answers on every input that total functions build, and an Io it answers is a description, whose run may not end",
         ),
-        Totality::Partial => fact("partial", "", "not proven total"),
+        Totality::Partial => fact("partial", "", "a definition it reaches is not shown to end"),
         Totality::Unfounded => fact(
             "unfounded",
             "",
-            "its own recursion is not shown to descend, so no type computes through it",
+            "its own recursion is not shown to end, so no type computes through it",
         ),
     });
 

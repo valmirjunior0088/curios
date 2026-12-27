@@ -1,4 +1,4 @@
-//! Why a group is not known to terminate, as a report names it ([`undescended`]): the calls of a call path that repeats without descending, read off the links the closure keeps ([`Closure::made_of`]) and the places the walk keeps.
+//! Why a group is not shown to end, as a report names it ([`undescended`]): the calls of a call path that repeats without descending, read off the links the closure keeps ([`Closure::made_of`]) and the places the walk keeps.
 //!
 //! Found where the elaborator files a definition's verdict and stored beside it, for a refusal's report to name, which is why its types are archived; never read by a judgment: a verdict is what [`decide`](super::decide) answers, one bit, and this walks the group again, so no judgment either checker makes reads it.
 
@@ -12,13 +12,13 @@ use {
     curios_core::{CallMatrix, Extent, RecGroup},
 };
 
-/// Why a group is not known to terminate.
+/// Why a group is not shown to end.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[curios_archive::archived]
 pub enum Undescended {
     /// The calls of a call path that repeats without descending.
     Circuit(Circuit),
-    /// The closure outgrew its bound, so no call path of the group is shown to descend.
+    /// The closure outgrew its bound, so no call path of the group is shown to end.
     Outgrown,
     /// Calls whose composite the closure cannot read, one of them graded over other than its caller's parameters, so that it claims nothing.
     Ungraded(Vec<CircuitCall>),
@@ -62,7 +62,7 @@ pub struct CircuitParam {
     pub hidden: bool,
 }
 
-/// Why `group` is not known to terminate, through each member `through` names, its calls found again as [`group_totality`](super::group_totality) finds them, or `None` where it descends: one answer for each entry of `through`, from one walk and one closure.
+/// Why `group` is not shown to end, through each member `through` names, its calls found again as [`group_totality`](super::group_totality) finds them, or `None` where it descends: one answer for each entry of `through`, from one walk and one closure.
 ///
 /// The circuit through a member is the first the closure makes through one of the member's parts where it makes one, and the first it makes otherwise, as it is through `None`: every part on a call path that repeats without descending starts one, a rotation of it, so a circuit passes a member wherever one does. The closure makes the circuit of as few calls as any path that repeats there. It is the whole one where that stays within its bound, and otherwise the one [`decide`](super::decide) makes, which holds a circuit wherever it refused the group by one.
 pub fn undescended<D: Driver>(

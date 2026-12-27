@@ -12,7 +12,7 @@ use {
     },
 };
 
-/// A program of a kept structure, a sealed concept whose method is noted, a family and a concept whose representations are public, a definition not known to terminate, a proof, and a witness the compiler writes.
+/// A program of a kept structure, a sealed concept whose method is noted, a family and a concept whose representations are public, a definition not shown to end, a proof, and a witness the compiler writes.
 const FACTS: &str = "use /std/{Nat, Eq}
 
 --- A shade, kept.
@@ -757,7 +757,7 @@ fn a_block_states_what_a_source_does_not_show_and_holds_the_source() {
             "└─ [declaration] facts.crs:28:5\n",
         )
     );
-    // A type its author wrote states whether it is known to terminate, as a function does: one that loops may be named, and no checker computes it.
+    // A type its author wrote states whether it is shown to end, as a function does: one that loops may be named, and no checker computes it.
     assert_eq!(
         named("/Sizes"),
         concat!(

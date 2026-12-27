@@ -164,7 +164,7 @@ fn an_argument_of_a_stored_member_is_read_where_its_record_is_answered() {
     }
 }
 
-// A holder that takes no parameter and hands itself to the member it stores evaluates itself as it is answered, and its recursion is read where the record is answered as any other argument's is, so neither checker finds it to end. The control hands a record that names nothing of the group.
+// A holder that takes no parameter and hands itself to the member it stores evaluates itself as it is answered, and its recursion is read where the record is answered as any other argument's is, so neither checker shows it to end. The control hands a record that names nothing of the group.
 #[test]
 fn a_holder_handed_to_the_member_it_stores_does_not_descend() {
     let declared = "let less(o: Order) -> Less => Less { lt(n) => let _ = order.ord(n); o.less.lt(n) };\n        let order: Order = Order { less = less(plain), ord = (n) => n };\n\n        let spin(n: Nat) -> True => order.less.lt(n);";

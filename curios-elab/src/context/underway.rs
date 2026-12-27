@@ -122,7 +122,7 @@ pub struct Underway<'s> {
     pub solving_for: Option<(Extent, Option<ArgumentSite>)>,
     /// The members of the group being elaborated, each beside the local its group names it by while it elaborates ([`Context::within_group`](super::Context::within_group)). Empty outside one.
     pub group: Vec<(Global, Free)>,
-    /// The group being elaborated as it closed, where it does not descend ([`crate::Settling`]): what a read through a member names the circuit of ([`crate::Error::MemberNotKnownToTerminate`]). `None` outside a group and for one that descends or is not settled yet.
+    /// The group being elaborated as it closed, where it does not descend ([`crate::Settling`]): what a read through a member names the circuit of ([`crate::Error::MemberNotShownToEnd`]). `None` outside a group and for one that descends or is not settled yet.
     pub withheld_group: Option<RecGroup>,
     // What the unit's `use` declarations brought into scope, where, and under which spelling — the text stage's table, installed by the driver before elaboration. Read by goal suggestions alone, as the pool a candidate may come from beyond the names the program already mentions. Empty means nothing was imported, which is also what every embedding that never installs one gets: the pools then stop at the referenced globals.
     pub imports: Imports,

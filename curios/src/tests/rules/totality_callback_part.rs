@@ -148,7 +148,7 @@ fn a_field_lambdas_summary_closes_over_the_calls_its_group_hands_the_parameter_o
     .loops("/size", &[("f(l) + f(r)", "f(l) + f(t)")]);
 }
 
-// A field lambda is called on a record its definition's leading lambdas answered, so what they apply of a parameter where they answer it is applied wherever the field is called: `d`'s plain field holds a number and its field lambda applies `f` below its own argument, so `g`, which calls the field by its path, descends. The loop has the plain field hold `f(100)`: read by the field lambda's own applications alone, `g` would be known to terminate while answering the record calls `g(100)`.
+// A field lambda is called on a record its definition's leading lambdas answered, so what they apply of a parameter where they answer it is applied wherever the field is called: `d`'s plain field holds a number and its field lambda applies `f` below its own argument, so `g`, which calls the field by its path, descends. The loop has the plain field hold `f(100)`: read by the field lambda's own applications alone, `g` would be shown to end while answering the record calls `g(100)`.
 #[test]
 fn a_field_called_by_its_path_states_what_its_record_applied_where_it_was_answered() {
     control(

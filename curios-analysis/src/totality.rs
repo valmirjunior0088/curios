@@ -1512,7 +1512,7 @@ pub fn codomain<D: Driver>(driver: &mut D, type_: &Term) -> Result<Option<Term>,
     }
 }
 
-/// What a weak-head normal form waits on: what it applies, eliminates or projects, followed down to a variable, a metavariable or an intrinsic operation, or nothing where it reaches a former, a value or anything else no solution or definition could move. A type stuck on a member not known to terminate waits on that member, which only the head and the scrutinee say: a name an argument, a spine or an arm holds is no reason it is stuck.
+/// What a weak-head normal form waits on: what it applies, eliminates or projects, followed down to a variable, a metavariable or an intrinsic operation, or nothing where it reaches a former, a value or anything else no solution or definition could move. A type stuck on a member not shown to end waits on that member, which only the head and the scrutinee say: a name an argument, a spine or an arm holds is no reason it is stuck.
 pub fn blocker(reduced: &Term) -> Option<&Term> {
     let stopped = stopped_at(reduced);
 

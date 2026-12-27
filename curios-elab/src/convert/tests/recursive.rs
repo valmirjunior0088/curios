@@ -525,7 +525,7 @@ fn handing_on(context: &mut Context, ends: bool) -> Term {
     recursion(context, ends, items, Term::free_var(&member))
 }
 
-/// A recursion unfolds where it was found to end and nowhere else: `f(x)` and `f(x) + 1` are one term by one unfolding of `f(n) = f(n) + 1`, which equates a number with its successor. The control is [`handing_on`], whose call at `1` is its argument by its unfoldings where the recursion is held as one that ends, and stands where it is not. The certifier's twin shares the name.
+/// A recursion unfolds where it was shown to end and nowhere else: `f(x)` and `f(x) + 1` are one term by one unfolding of `f(n) = f(n) + 1`, which equates a number with its successor. The control is [`handing_on`], whose call at `1` is its argument by its unfoldings where the recursion is held as one that ends, and stands where it is not. The certifier's twin shares the name.
 #[test]
 fn a_recursion_not_shown_to_end_is_unfolded_nowhere() {
     let mut context = context();

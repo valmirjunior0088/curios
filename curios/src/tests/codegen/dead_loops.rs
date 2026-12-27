@@ -134,7 +134,7 @@ fn a_total_walk_whose_partial_step_cycles_through_a_total_loop_stays() {
 
 /// A walk no checker proves terminating stays, its answer unread: the loop carries no termination to drop it by.
 #[test]
-fn a_walk_not_known_to_terminate_stays() {
+fn a_walk_not_shown_to_end_stays() {
     let module = optimized(
         r#"
         use /std/{Nat, List, Proc}

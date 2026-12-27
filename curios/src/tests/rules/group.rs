@@ -4,7 +4,7 @@
 
 use {super::test_support::*, crate::test_support::*, curios_common::fill, curios_elab::Error};
 
-// `b(n)` calls itself at `n`, nothing below it, so it does not descend, and `c`'s body reads `Holds(b(1))` over a `b` that stands for nothing, though `b(0)` is `true`: an equation of a function that need not terminate is no fact, and unfolding `b(1)` would not end. The control's `b` calls itself at the predecessor, so it descends.
+// `b(n)` calls itself at `n`, nothing below it, so it does not descend, and `c`'s body reads `Holds(b(1))` over a `b` that stands for nothing, though `b(0)` is `true`: an equation of a function not shown to end is no fact, and unfolding `b(1)` would not end. The control's `b` calls itself at the predecessor, so it descends.
 #[test]
 fn a_recursion_that_does_not_descend_stands_for_nothing_in_what_reads_it() {
     control(

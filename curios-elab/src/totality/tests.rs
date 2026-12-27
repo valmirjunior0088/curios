@@ -74,7 +74,7 @@ fn partiality_crosses_a_chain_of_declarations_one_verdict_at_a_time() {
     assert_eq!(classified(&context, &first), Totality::Partial);
 }
 
-/// A definition that reads one holding a goal is given no verdict, and neither is one that reads it in turn: what fills the goal may not terminate. Once the name has a verdict each is judged by it, and one that reaches something partial besides is partial whatever fills the goal.
+/// A definition that reads one holding a goal is given no verdict, and neither is one that reads it in turn: what fills the goal may not be shown to end. Once the name has a verdict each is judged by it, and one that reaches something partial besides is partial whatever fills the goal.
 #[test]
 fn a_definition_that_reads_one_holding_a_goal_waits_with_it() {
     let judged = |held: Option<Totality>| {

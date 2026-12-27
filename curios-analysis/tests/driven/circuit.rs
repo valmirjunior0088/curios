@@ -1,4 +1,4 @@
-//! Why a group is not known to terminate, as the totality walk through a real checker names it: the calls that go round without descending, by the names its group writes, and what going round hands each parameter back.
+//! Why a group is not shown to end, as the totality walk through a real checker names it: the calls that go round without descending, by the names its group writes, and what going round hands each parameter back.
 
 use {
     super::test_support::*,

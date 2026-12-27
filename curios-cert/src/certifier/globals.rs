@@ -497,7 +497,7 @@ impl<'s> Environment<'s> {
         Ok(())
     }
 
-    /// Hold `recursion`'s members under their names while its bodies are checked, once it is found to end: a body reads a member through its local, which stands for the name. Nothing else of the item reads them, and they are held no further than [`Environment::close_recursion`].
+    /// Hold `recursion`'s members under their names while its bodies are checked, once it is shown to end: a body reads a member through its local, which stands for the name. Nothing else of the item reads them, and they are held no further than [`Environment::close_recursion`].
     pub fn open_recursion(&mut self, recursion: &Recursion, universes: &UniverseContext) {
         for (index, name) in recursion.names().iter().enumerate() {
             let member = recursion.definition(index, universes.identity_instance());

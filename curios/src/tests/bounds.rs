@@ -2067,7 +2067,7 @@ fn a_proof_is_found_of_a_statement_over_a_call_not_shown_to_end() {
     let refused =
         over("let row(n: Nat) -> Nat => let _p: Holds(spin(n) + 1 <= spin(n)) = prove(); n;")
             .expect_err("nothing proves the statement");
-    assert!(!refused.contains("may not terminate"), "{refused}");
+    assert!(refused.contains("undischarged bound"), "{refused}");
 }
 
 /// A recursive call the procedure read one unfolding past is named wherever a report shows it, as every other term of a report is, and never spelled as the body it opens to: an atom of a counterexample, under a refused bound and under a goal standing at one, a fact and an atom of a case no arm takes, and the proposition a bound reduces to.

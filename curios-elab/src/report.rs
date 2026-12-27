@@ -1116,7 +1116,7 @@ fn withheld_members(context: &Context) -> Vec<Withheld> {
         .collect()
 }
 
-/// A read through one of `withheld`, members of a group that does not descend, where a side of `compared` is stuck on it once reduced, told of the two types `sides` it is a part of or is: the member stands for nothing there, so what disagrees is its recursion and not the program's terms ([`Error::MemberNotKnownToTerminate`]), named by the circuit through it. `None` where no side is.
+/// A read through one of `withheld`, members of a group that does not descend, where a side of `compared` is stuck on it once reduced, told of the two types `sides` it is a part of or is: the member stands for nothing there, so what disagrees is its recursion and not the program's terms ([`Error::MemberNotShownToEnd`]), named by the circuit through it. `None` where no side is.
 fn read_through_withheld(
     reporting: &mut Reporting,
     withheld: &[Withheld],
@@ -1141,7 +1141,7 @@ fn read_through_withheld(
     });
     let [found, expected] = sides.map(|side| resolved_for_display(reporting, side));
 
-    Some(Error::member_not_known_to_terminate(
+    Some(Error::member_not_shown_to_end(
         read.member.clone(),
         undescended,
         found,
@@ -1588,7 +1588,7 @@ fn rests_on(reporting: &mut Reporting, type_: &Term) -> Option<Term> {
     written.then_some(value)
 }
 
-/// The definition kept folded that `side` stands on: the first it names whose record files it `Unfounded`, which no checker unfolds, and short of one the first that the first definition not known to terminate it names reaches, through the bodies of the definitions not known to terminate, each read once. Shown as a mismatch's side is, a name stands in it as written or where its unfolding stalled, so such a name is one the side stands on, and the reason a reader looking for what the side reduces to is told.
+/// The definition kept folded that `side` stands on: the first it names whose record files it `Unfounded`, which no checker unfolds, and short of one the first that the first definition not shown to end it names reaches, through the bodies of the definitions not shown to end, each read once. Shown as a mismatch's side is, a name stands in it as written or where its unfolding stalled, so such a name is one the side stands on, and the reason a reader looking for what the side reduces to is told.
 fn kept_folded(reporting: &Reporting, side: &Term) -> Option<Folded> {
     let verdict = |name: &Global| reporting.filed_totality(name);
     let unfounded = |name: &Global| verdict(name).is_some_and(Totality::is_unfounded);

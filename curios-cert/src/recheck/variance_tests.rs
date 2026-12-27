@@ -921,9 +921,9 @@ let /same : (n: #NatType, p: #{node = InductType} /Is((#{universes = {levels = [
 /std/Bool/True/qed()
 "#;
 
-// A group that may not terminate holds every position, its unfolding being one neither checker makes: the two instances are compared as they stand, and the level apart in them refuses `same` a mismatch, with nothing unfolded on the way.
+// A group not shown to end holds every position, its unfolding being one neither checker makes: the two instances are compared as they stand, and the level apart in them refuses `same` a mismatch, with nothing unfolded on the way.
 #[test]
-fn two_instances_of_a_group_that_may_not_terminate_are_refused_in_a_type() {
+fn two_instances_of_a_group_not_shown_to_end_are_refused_in_a_type() {
     let verdicts = core_text_refusals(&fill!(
         "${PROPOSITIONS}\n${A_PARTIAL_GROUP_AT_TWO_INSTANCES}",
         PROPOSITIONS,

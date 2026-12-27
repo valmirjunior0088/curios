@@ -319,7 +319,7 @@ impl ReaderScope {
     }
 }
 
-/// One member of an [`Error::DeclarationCycle`], or the member an [`Error::MemberNotKnownToTerminate`] is read through: a declaration by its name, or a witness, which a reader knows by the type it is declared at and a report places by its identity.
+/// One member of an [`Error::DeclarationCycle`], or the member an [`Error::MemberNotShownToEnd`] is read through: a declaration by its name, or a witness, which a reader knows by the type it is declared at and a report places by its identity.
 #[derive(Debug, Clone)]
 pub enum CycleMember {
     /// A definition, by its name.
@@ -482,7 +482,7 @@ impl fmt::Display for RecordKeyword {
     }
 }
 
-/// A definition whose recursion does not descend, which no checker unfolds, that a type a refusal states stands on: named where the side writes it, or reached through `through`, a definition the side writes that is not known to terminate and unfolds to a term reaching it.
+/// A definition whose recursion does not descend, which no checker unfolds, that a type a refusal states stands on: named where the side writes it, or reached through `through`, a definition the side writes that is not shown to end and unfolds to a term reaching it.
 #[derive(Debug)]
 pub struct Folded {
     pub definition: Global,
@@ -1188,7 +1188,7 @@ macro_rules! parts {
                     }
                 }
             }
-            Self::MemberNotKnownToTerminate {
+            Self::MemberNotShownToEnd {
                 member,
                 undescended: _,
                 inferred,
@@ -1804,7 +1804,7 @@ pub enum Error {
         among_arms: bool,
     },
     /// A conversion stuck on a read through a member of a recursive group that does not descend, which stands for nothing there, so its two sides could not agree: what disagrees is that member's recursion, not the program's terms (`Settling`). Reported at the read, with the member's declaration as a note.
-    MemberNotKnownToTerminate {
+    MemberNotShownToEnd {
         member: CycleMember,
         /// Why the group does not descend, through the member, where the report found why.
         undescended: Option<Box<Undescended>>,
@@ -2297,7 +2297,7 @@ pub enum Error {
         /// What each needs of the next, from the first member round.
         needs: Vec<CycleNeed>,
     },
-    /// Members of a recursion that evaluate one another as they are initialized, each read outside a lambda, a type or a proof among them (`Settling`). It is the evaluation cycle erasure refuses of the values it computes (`curios-erase`'s `EvaluationCycle`), so the refusal says that, in erasure's words and at the read, rather than that a member is not known to terminate.
+    /// Members of a recursion that evaluate one another as they are initialized, each read outside a lambda, a type or a proof among them (`Settling`). It is the evaluation cycle erasure refuses of the values it computes (`curios-erase`'s `EvaluationCycle`), so the refusal says that, in erasure's words and at the read, rather than that a member is not shown to end.
     EvaluationCycle {
         members: Vec<Global>,
     },
@@ -2486,7 +2486,7 @@ variants!(Error {
     BoolLiteralOutOfRange,
     FltLiteralOutOfRange,
     TypeMismatch,
-    MemberNotKnownToTerminate,
+    MemberNotShownToEnd,
     RejectedCandidate,
     BinderOutOfScope,
     StrandedSequencing,
@@ -2722,13 +2722,13 @@ impl Error {
     }
 
     /// A read through `member`, whose group does not descend, where a conversion of `inferred` and `expected` stuck on it.
-    pub fn member_not_known_to_terminate<U: Into<Term>, V: Into<Term>>(
+    pub fn member_not_shown_to_end<U: Into<Term>, V: Into<Term>>(
         member: CycleMember,
         undescended: Option<Undescended>,
         inferred: U,
         expected: V,
     ) -> Self {
-        Self::MemberNotKnownToTerminate {
+        Self::MemberNotShownToEnd {
             member,
             undescended: undescended.map(Box::new),
             inferred: Box::new(Reported::from(inferred)),
@@ -4073,13 +4073,13 @@ impl Error {
             )
             .into_iter()
             .collect(),
-            Self::MemberNotKnownToTerminate {
+            Self::MemberNotShownToEnd {
                 member,
                 undescended,
                 ..
             } => note(
                 Anchors::label(anchors, member.name()),
-                "its recursion is here; a member is read through once every call among the members descends"
+                "its recursion is here; a member is read through once the recursion is shown to end"
                     .to_string(),
             )
             .into_iter()

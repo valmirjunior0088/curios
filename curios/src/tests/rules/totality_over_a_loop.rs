@@ -331,7 +331,6 @@ fn a_bound_over_a_loop_is_told_as_any_undischarged_bound() {
         report.starts_with("undischarged bound") && report.contains("spin(n) < 9"),
         "{report}"
     );
-    assert!(!report.contains("terminate"), "{report}");
 
     assert_eq!(
         run(&program(
@@ -400,7 +399,7 @@ fn a_proof_of_a_falsehood_read_off_a_loops_carrier_is_refused_at_the_loop() {
     .for_no_value_alone("/forge");
 }
 
-// A call made in the body of a local function is a call of the recursion around it, however the function is reached: `g` is what a lambda applied on the spot answers, applied in its turn, so no path in `f` names it. Were the call missed, `f` would close to no call at all and be known to terminate while `f(0)` diverges through `g`. The control's `g` answers at once.
+// A call made in the body of a local function is a call of the recursion around it, however the function is reached: `g` is what a lambda applied on the spot answers, applied in its turn, so no path in `f` names it. Were the call missed, `f` would close to no call at all and be shown to end while `f(0)` diverges through `g`. The control's `g` answers at once.
 #[test]
 fn a_recursion_through_a_local_function_does_not_descend() {
     control(

@@ -144,7 +144,7 @@ end
 foreign /asked() -> #{node = InductType} /At()(${index});
 "#;
 
-// A call returns, so a `foreign` is total whatever its host does, and one whose type names a definition not known to terminate is as total as the definition.
+// A call returns, so a `foreign` is total whatever its host does, and one whose type names a definition not shown to end is as total as the definition.
 #[test]
 fn a_foreign_is_as_total_as_what_its_type_names() {
     for (index, totality) in [("0", Totality::Total), ("/loop(0)", Totality::Partial)] {

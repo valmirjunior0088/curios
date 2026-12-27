@@ -337,7 +337,7 @@ fn two_groups_of_two_shapes_that_unfold_alike_are_apart() {
     );
 }
 
-/// A recursion unfolds where it was found to end and nowhere else: `f(x)` and `f(x) + 1` are one term by one unfolding of `f(n) = f(n) + 1`, which equates a number with its successor. The control is `g(n, m) = match m | 0 => n | k + 1 => g(n, k)`, whose call at a literal is `n`.
+/// A recursion unfolds where it was shown to end and nowhere else: `f(x)` and `f(x) + 1` are one term by one unfolding of `f(n) = f(n) + 1`, which equates a number with its successor. The control is `g(n, m) = match m | 0 => n | k + 1 => g(n, k)`, whose call at a literal is `n`.
 #[test]
 fn a_recursion_not_shown_to_end_is_unfolded_nowhere() {
     let mut certifier = certifier();

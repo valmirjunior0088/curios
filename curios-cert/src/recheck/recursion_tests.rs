@@ -579,7 +579,7 @@ let /control : /std/Bool/Holds(true) =
 
 // A member of a group that descends is read by value in the group's bodies: `Flip` calls nothing, so the group descends, and `claimed` states `Flip(false)` in its own body, which is `True` there as it is where `stated`'s body is checked, and both stand.
 #[test]
-fn a_member_known_to_terminate_is_read_by_value_in_its_groups_bodies() {
+fn a_member_shown_to_end_is_read_by_value_in_its_groups_bodies() {
     let verdicts = core_text_refusals(&fill!(
         "${PROPOSITIONS}\n${A_SIBLING_READ_IN_A_BODY}",
         PROPOSITIONS,
@@ -680,7 +680,7 @@ let /withheld : #BoolType =
 /std/Bool/False
 "#;
 
-// A member of a group that does not descend stands for nothing in the group's bodies: an equation of a member that need not terminate is no fact, so `Holds(b(0))` is no `True` for `qed` to inhabit, though `b(0)` is `true`. `curios`'s `tests::rules::group` puts the program to the elaborator under this name.
+// A member of a group that does not descend stands for nothing in the group's bodies: an equation of a member not shown to end is no fact, so `Holds(b(0))` is no `True` for `qed` to inhabit, though `b(0)` is `true`. `curios`'s `tests::rules::group` puts the program to the elaborator under this name.
 #[test]
 fn a_recursion_that_does_not_descend_stands_for_nothing_in_what_reads_it() {
     let verdicts = core_text_refusals(&fill!(
@@ -1249,7 +1249,7 @@ let /bad: #NatType = ${bad};
 let /t: #{goal = Type} match /x | 0 => #BoolType | pred + 1 => #NatType end = 7;
 "#;
 
-/// A group whose check refused reached no verdict, and the walk takes it as not known to terminate, as it takes an item it refuses before it is judged: its members stand with no value, so `x` does not unfold where `t`'s type reads it, though its own body is `5`. The control is the same group well typed, where `t` is accepted.
+/// A group whose check refused reached no verdict, and the walk takes it as not shown to end, as it takes an item it refuses before it is judged: its members stand with no value, so `x` does not unfold where `t`'s type reads it, though its own body is `5`. The control is the same group well typed, where `t` is accepted.
 #[test]
 fn a_refused_groups_members_stand_with_no_value() {
     let refused = text_refusals(&fill!(A_GROUP_THEN_A_READER, bad = "true"));

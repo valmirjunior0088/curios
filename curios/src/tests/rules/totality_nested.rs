@@ -125,7 +125,7 @@ fn a_witness_between_that_applies_its_premise_to_what_it_built_does_not_descend(
     );
 }
 
-// What a record applied where it was answered is counted where the record is handed on too: `d`'s field lambda applies `f` below its own argument, and `call`, handed the record, applies that field at its own, so `g`, which hands `call` the record `d` answers of it, descends. The loop has `d`'s plain field hold `f(100)`: read by what the field lambda applies alone, `g` would be known to terminate while answering the record calls `g(100)`.
+// What a record applied where it was answered is counted where the record is handed on too: `d`'s field lambda applies `f` below its own argument, and `call`, handed the record, applies that field at its own, so `g`, which hands `call` the record `d` answers of it, descends. The loop has `d`'s plain field hold `f(100)`: read by what the field lambda applies alone, `g` would be shown to end while answering the record calls `g(100)`.
 #[test]
 fn a_record_handed_on_states_what_it_applied_where_it_was_answered() {
     control(

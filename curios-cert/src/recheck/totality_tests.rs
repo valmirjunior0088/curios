@@ -304,7 +304,7 @@ let /either: (b: #BoolType) -> (n: #NatType) -> #NatType =
         end;
 "#;
 
-/// A definition is filed by what it reaches: where a name stops being known to terminate and nothing else the definition read moves, a walk over the baseline files it as a whole walk does. `held` reaches `other` by way of `either`, whose arm no reduction contracts to it.
+/// A definition is filed by what it reaches: where a name stops being shown to end and nothing else the definition read moves, a walk over the baseline files it as a whole walk does. `held` reaches `other` by way of `either`, whose arm no reduction contracts to it.
 #[test]
 fn a_definition_is_filed_again_where_a_name_it_reaches_loses_its_verdict() {
     let module = |other: &str| {

@@ -2,7 +2,7 @@
 //!
 //! A witness declaration registers before its body elaborates, so a body may resolve the very entry it is defining. That makes the definition name itself, which no `let` can express: cross-definition value recursion exists only inside a `rec` item, so such a witness becomes a group of one and its self-reference is bound by that group rather than left free for the certifier to refuse.
 //!
-//! While its body elaborates, a witness read through its own entry is read as any group's member is: through its slot, once its body is in and known to terminate, so a law stated over its superclasses reads them there as the registered witnesses, and a member not known to terminate stands for nothing, a read through it refused naming it.
+//! While its body elaborates, a witness read through its own entry is read as any group's member is: through its slot, once its body is in and shown to end, so a law stated over its superclasses reads them there as the registered witnesses, and a member not shown to end stands for nothing, a read through it refused naming it.
 //!
 //! Two witnesses that name each other are one recursion, which the compiler finds: their members register before any body elaborates and are bound in one another. One that names a later one is no recursion and works the same way, because a declaration elaborates after what it reads, wherever each is written.
 
@@ -351,7 +351,7 @@ satisfy Law(Forest) {
 print("ok")
 "#;
 
-// A group's law over a superclass reads each member's superclass through the member's entry once the group's bodies are in and known to terminate: every law here recurses on a smaller value, so `Law(Tree)` reads `Law(Forest)`'s `Base` as the registered one, and `Law(Forest)` its own.
+// A group's law over a superclass reads each member's superclass through the member's entry once the group's bodies are in and shown to end: every law here recurses on a smaller value, so `Law(Tree)` reads `Law(Forest)`'s `Base` as the registered one, and `Law(Forest)` its own.
 #[test]
 fn a_law_over_a_superclass_reads_through_each_members_entry_in_its_group() {
     assert_eq!(run(&fill!(LAWS, rest = "rest")), b"ok");
@@ -359,12 +359,12 @@ fn a_law_over_a_superclass_reads_through_each_members_entry_in_its_group() {
 
 // A member whose recursion does not descend stands for nothing in its group, so a read through it is refused as that, naming the member, where the conversion stuck on it would show a local the program never wrote.
 #[test]
-fn a_read_through_a_member_not_known_to_terminate_is_refused_naming_the_member() {
+fn a_read_through_a_member_not_shown_to_end_is_refused_naming_the_member() {
     let report = error(&fill!(LAWS, rest = "f"));
     assert!(
-        report.contains("read through a member not known to terminate")
+        report.contains("read through a member not shown to end")
             && report.contains(
-                "the witness of `Law(Tree)` is read here, and its recursion is not known to descend, so it stands for nothing"
+                "the witness of `Law(Tree)` is read here, and its recursion is not shown to end, so it stands for nothing"
             )
             && report.contains("its recursion is here")
             && report.contains("├─ this call hands `f` at most `f`; "),
@@ -372,7 +372,7 @@ fn a_read_through_a_member_not_known_to_terminate_is_refused_naming_the_member()
     );
 }
 
-// A lone witness reads its own entry as a group's member is read, once its body is in and known to terminate: a written key whose arms recurse through its own `mono` state that law over the entry's `Ord` and `Hash`, which read there as the registered ones, so each part converts with the derived order and encoding, and a map of its keys walks them in their order.
+// A lone witness reads its own entry as a group's member is read, once its body is in and shown to end: a written key whose arms recurse through its own `mono` state that law over the entry's `Ord` and `Hash`, which read there as the registered ones, so each part converts with the derived order and encoding, and a map of its keys walks them in their order.
 #[test]
 fn a_written_key_recurses_through_its_own_entry_over_its_superclasses() {
     let source = r#"
@@ -454,7 +454,7 @@ fn a_witness_reads_its_own_method_through_its_entry_as_written() {
 
 // A lone witness whose recursion does not descend stands for nothing through its own entry, as a group's member does, so a law reading its superclass through it is refused naming the witness.
 #[test]
-fn a_lone_witness_not_known_to_terminate_reads_nothing_through_its_entry() {
+fn a_lone_witness_not_shown_to_end_reads_nothing_through_its_entry() {
     let source = r#"
         use /std/{Nat, Eq, print}
         induct Tree: pub Type | leaf(Nat) | node(Tree, Tree) end
@@ -475,7 +475,7 @@ fn a_lone_witness_not_known_to_terminate_reads_nothing_through_its_entry() {
 
     let report = error(source);
     assert!(
-        report.contains("read through a member not known to terminate")
+        report.contains("read through a member not shown to end")
             && report.contains("the witness of `Law(Tree)` is read here")
             && report.contains("├─ this call hands `t` at most `t`; "),
         "expected the read named by the witness and its circuit:\n{report}"

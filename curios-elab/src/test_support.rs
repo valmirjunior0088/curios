@@ -77,7 +77,7 @@ pub fn qed() -> Term {
     Term::free_var(&Free::local(9_999, Some("qed")))
 }
 
-/// What elaboration concludes of a definition known to terminate, of which there is nothing else to say.
+/// What elaboration concludes of a definition shown to end, of which there is nothing else to say.
 #[cfg(test)]
 pub fn total() -> Classified {
     Classified {
