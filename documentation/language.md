@@ -368,7 +368,7 @@ A lambda is a parameter list, `=>` and a body.
 (f, value) => f(value)
 ```
 
-A parameter is a binder, or an [irrefutable pattern](#irrefutable-binder-patterns): a tuple, a structure or a constructor. It may be annotated where its type is not given by context.
+A parameter is a binder, or an [irrefutable pattern](#irrefutable-binder-patterns): a tuple, a structure or a constructor. Its type is written where neither its context nor its body gives it: `let f = (n) => Nat/to_str(n);` needs none. A numeral in the body, or the first call, may settle it, so a function meant for another type states it.
 
 A lambda's parameters are a telescope, as a function type's are: an annotation may name the parameters before it, including the names an earlier pattern binds. An earlier parameter shadows a module's binding of the same name in a later annotation, as it does in the body.
 

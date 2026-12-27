@@ -408,3 +408,57 @@ fn a_binder_carried_out_through_a_generic_pure_is_out_of_scope_as_through_any_ot
         );
     }
 }
+
+/// A lambda a `let` binds is typed by its body where its parameter is left unannotated, as one bound through a call is: by what the body does with it, by a pattern of one type alone, and where neither says it by a later line.
+#[test]
+fn a_parameter_of_a_lambda_a_let_binds_is_typed_by_the_body() {
+    for (lambda, argument) in [
+        ("(n) => Nat/to_str(n)", "1"),
+        ("(()) => \"1\"", "()"),
+        ("(P { x }) => Nat/to_str(x)", "P { x = 1 }"),
+        ("(s) => s", "\"1\""),
+    ] {
+        for bound in [lambda.to_string(), format!("id({lambda})")] {
+            let source = program(&format!(
+                "struct P: Type {{ x: Nat }}\nlet f = {bound};\nprint(f({argument}))"
+            ));
+            assert_eq!(run(&source), b"1", "{bound}");
+        }
+    }
+}
+
+/// A local function leaves a parameter's type out as a lambda does, and its body types it.
+#[test]
+fn a_parameter_of_a_local_function_is_typed_by_the_body() {
+    let source = program("let f(n) => Nat/to_str(n);\nprint(f(1))");
+
+    assert_eq!(run(&source), b"1");
+}
+
+/// A pattern of more types than one says none of them, so the parameter is asked for its type, though the next line would give it.
+#[test]
+fn a_pair_pattern_says_no_type_of_a_parameter() {
+    let source = |parameter: &str| {
+        program(&format!(
+            "let f = ({parameter}) => \"1\";\nprint(f((1, 2)))"
+        ))
+    };
+
+    let report = error(&source("(a, _)"));
+    assert!(report.contains("undetermined type"), "{report}");
+    assert_eq!(run(&source("(a, _): {Nat, Nat}")), b"1");
+}
+
+/// A function that runs an action states its monad: one whose parameter is left out takes none from a later line, as one whose parameter is written takes none.
+#[test]
+fn a_bound_function_takes_no_monad_from_a_later_line() {
+    for parameter in ["s", "s: Str"] {
+        let report = error(&program(&format!(
+            "let f = ({parameter}) => print(s)!;\nf(\"never\")"
+        )));
+        assert!(
+            report.contains("undetermined monad"),
+            "{parameter}: {report}"
+        );
+    }
+}

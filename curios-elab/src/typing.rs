@@ -389,7 +389,7 @@ fn annotations(context: &mut Context, func: &Func<Lowered>) -> Vec<Lowered> {
 }
 
 /// Whether every domain of `func` is written: a lambda whose type its annotations and body state, with nothing left for a term beside it to give.
-fn annotated(context: &mut Context, func: &Func<Lowered>) -> bool {
+pub fn annotated(context: &mut Context, func: &Func<Lowered>) -> bool {
     annotations(context, func).iter().all(states_a_type)
 }
 

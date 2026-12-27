@@ -72,16 +72,24 @@ fn naturally_checked_func_elaborates_against_a_function_type() {
     assert_eq!(type_, func_type);
 }
 
+/// A lambda whose parameter neither an annotation nor its body types is inferred with that type left open, for what stands after it to give, and refused by the parameter's name where the term is closed and nothing gave it.
 #[test]
-fn naturally_checked_func_cannot_infer() {
+fn a_func_nothing_types_is_inferred_with_its_domain_left_open() {
     let mut context = context();
 
-    // A lambda whose domain is an unconstrained hole (the bare `(x) => …` sugar) has nothing to synthesize a domain from, so inference still fails.
     let x = context.fresh(Some("x"));
     let func = Term::func([(x, Term::hole(0))], nat_lit(0));
-    let result = elaborate(&mut context, &embed(&func), Mode::Infer);
+    let (term, _) = elaborate(&mut context, &embed(&func), Mode::Infer)
+        .expect("the parameter's type is left open");
 
-    assert!(result.is_err());
+    let refused = zonk(&context, &term).expect_err("nothing gave the parameter's type");
+    assert!(
+        matches!(
+            refused.raised(),
+            Error::DomainNeverDetermined { binder } if binder.as_deref() == Some("x")
+        ),
+        "{refused:?}"
+    );
 }
 
 #[test]

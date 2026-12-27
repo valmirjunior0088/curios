@@ -29,7 +29,7 @@
 **Rejected.**
 
 - **Compiling in lowering**, by either guess about a binder's cases, or by skipping a default no constructor reaches, which stops checking a default a reader wrote after exhaustive arms.
-- **A body bound once as a local function and applied from each leaf.** Core has no equation outside an arm, so the certifier types such a function without the arm's cases, and a function written without its parameters' types is refused.
+- **A body bound once as a local function and applied from each leaf.** Core has no equation outside an arm, so the certifier types such a function without the arm's cases, and a function written without its parameters' types is typed by its body alone, which the leaf's case does not reach.
 - **A second kind of Core node that shares a body among leaves.** The certifier would need a rule for what the body may assume. What the copies cost in a compiled program is kept once after the CPS optimizer's fixpoint ([A body a match writes at two leaves is kept once](../../../curios-cps/README.md#a-body-a-match-writes-at-two-leaves-is-kept-once)).
 - **Keeping a hole for the type of a default bound once**, which is what types it in inference, and **a copy of it at each leaf**, for the ladder.
 - **A group for every constructor, named or not**, and **choosing the column to split by necessity**, which changes what every match compiles to for trees nothing has found large.

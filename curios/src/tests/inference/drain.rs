@@ -22,9 +22,8 @@ fn a_domain_nothing_pins_is_reported_as_its_parameter() {
 #[test]
 fn an_unannotated_parameter_of_a_let_bound_lambda_is_reported_by_name() {
     let source = r#"
-        use /std/{Nat}
         let g = (x) => x;
-        /std/print(Nat/to_str(g(1)))
+        /std/print("1")
         "#;
     let error = error(source);
     assert!(

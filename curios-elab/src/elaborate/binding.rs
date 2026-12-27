@@ -6,9 +6,9 @@ use {
     crate::{
         BinderSite, Binding, Context, DomainScope, EmbeddingSite, Error, Expectation, Mode,
         MonadHead, Occurrence, ParkedWork, Provenance, Resolution, Restriction, SlotPositions,
-        blocked_on_metavar, callee, check, check_as, check_is_sort, convert, differ, elaborate,
-        equate, expect_as, has_witness_at, is_prop, metavar_origins, metavar_spines, mismatch_at,
-        monad_of, no_witness_error, pending, read_by_value, reduce_with, reference,
+        annotated, blocked_on_metavar, callee, check, check_as, check_is_sort, convert, differ,
+        elaborate, equate, expect_as, has_witness_at, is_prop, metavar_origins, metavar_spines,
+        mismatch_at, monad_of, no_witness_error, pending, read_by_value, reduce_with, reference,
         resolve_witness, resolve_witness_goal, resolve_witness_goal_or, resolved_for_display,
         resolves, states_a_type, stuck_on_metavar, written_place, zonk_solved_term_metas,
     },
@@ -202,6 +202,9 @@ pub fn elaborate_func(
             }
             elaborate_func_check(context, telescope, &plicities, term, expected)
         }
+        // No expectation reaches this one, so a parameter with no annotation is its body's to type, as it is for a function a call settles, or a later line's. A call's own head is among them, read ahead of its arguments: what the body settles is settled before they are, and one that asks otherwise is refused against it.
+        Mode::Infer if !annotated(context, func) => context
+            .awaiting(|context| elaborate_func_infer(context, telescope, &plicities, Some(term))),
         Mode::Infer => elaborate_func_infer(context, telescope, &plicities, None),
     }
 }
@@ -1295,7 +1298,7 @@ pub fn elaborate_func_check(
     Ok((Term::func_marked(domains, body), expected))
 }
 
-/// Synthesize a function type from a lambda's own domain annotations — the mirror of `elaborate_func_type`. Without an expected type no binders can be inserted, so the lambda's written plicity sequence is already canonical: the walk keeps each written mark, entering a `use` binder into the witness scope for later domains and the body, and the synthesized `FuncType`/rebuilt `Func` both carry exactly that sequence. A domain that stays an unconstrained hole (the bare `(x) => …` sugar, or `(x : _)`) offers nothing to synthesize from, so inference fails — unless `settle` carries the lambda term: the term that awaits its type has read its parts, so no structure is coming from the expectation, so the hole is replaced by a metavariable named after its binder ([`MetavarOrigin::Domain`](curios_core::MetavarOrigin)), pinned by the body or by whatever the settled type later unifies with, and reported by zonk as the parameter whose type was never determined when nothing ever pins it. The rebuilt lambda and its type share the same closed domains, so both stay de-Bruijn-correct.
+/// Synthesize a function type from a lambda's own domain annotations — the mirror of `elaborate_func_type`. Without an expected type no binders can be inserted, so the lambda's written plicity sequence is already canonical: the walk keeps each written mark, entering a `use` binder into the witness scope for later domains and the body, and the synthesized `FuncType`/rebuilt `Func` both carry exactly that sequence. A domain that stays an unconstrained hole (the bare `(x) => …` sugar, or `(x : _)`) offers nothing to synthesize from, so inference fails — unless `settle` carries the lambda term: no structure is coming from an expectation, the term that awaits its type having read its parts, or none having reached it, so the hole is replaced by a metavariable named after its binder ([`MetavarOrigin::Domain`](curios_core::MetavarOrigin)), pinned by the body or by whatever the settled type later unifies with, and reported by zonk as the parameter whose type was never determined when nothing ever pins it. The rebuilt lambda and its type share the same closed domains, so both stay de-Bruijn-correct.
 pub fn elaborate_func_infer(
     context: &mut Context,
     telescope: &Telescope<Lowered, Lowered>,

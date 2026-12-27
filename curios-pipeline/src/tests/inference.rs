@@ -369,10 +369,10 @@ fn closure_annotation_must_match_the_expected_domain() {
 
 #[test]
 fn bare_typeless_let_closure_cannot_be_inferred() {
-    // Without an annotation there is nothing to infer the domain from, so a typeless `let` binding a bare closure is refused, naming the parameter whose type nothing determines.
+    // Neither the body nor a later line says what `x` is, so a typeless `let` binding a bare closure is refused, naming the parameter whose type nothing determines.
     let source = r#"
         let f = (x) => x;
-        f
+        /std/print("")
     "#;
 
     let error = compile(source).unwrap_err();
@@ -423,7 +423,7 @@ fn a_function_where_a_type_stands_is_told_the_arrow_of_a_type() {
 fn a_wildcard_parameter_nothing_types_is_described_rather_than_quoted() {
     let source = r#"
         let f = (_) => true;
-        f
+        /std/print("")
     "#;
 
     let error = compile(source).unwrap_err();
