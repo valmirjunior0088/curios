@@ -1,6 +1,6 @@
 use super::*;
 
-/// Markers of a native backend, as they appear in a linked image: `cranelift-codegen`'s panic-location paths, its Rust symbol names, and Binaryen's.
+/// Markers of a native backend, as they appear in a linked image: `cranelift-codegen`'s panic-location paths, which stand in the image that ships, its symbol table taken out; its Rust symbol names, in one that keeps them; and Binaryen's.
 ///
 /// `cranelift-codegen` rather than `cranelift`: the slim launcher legitimately links `cranelift-bitset`, `-bforest` and `-entity`, which are data structures wasmtime's *runtime* uses. The compiler backend proper is what must never be here.
 const BACKEND_MARKERS: [&[u8]; 3] = [b"cranelift-codegen", b"cranelift_codegen", b"binaryen"];
