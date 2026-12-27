@@ -106,6 +106,25 @@ fn an_error_with_no_errno_is_named_and_never_numbered() {
     );
 }
 
+/// A name's addresses are tried with its families in turn, beginning where the resolver does and each family in the order the resolver gave it, whatever is left of the longer one last.
+#[test]
+fn a_name_s_families_are_tried_in_turn() {
+    let listed = |addresses: &'static str| addresses.split_whitespace().collect::<Vec<_>>();
+
+    for (found, tried) in [
+        ("", ""),
+        ("6a 6b", "6a 6b"),
+        ("4b 4a", "4b 4a"),
+        ("6c 6b 6a 4a", "6c 4a 6b 6a"),
+        ("4a 6a 4b 4c 6b", "4a 6a 4b 6b 4c"),
+    ] {
+        assert_eq!(
+            in_turns(listed(found), |address| address.starts_with('6')),
+            listed(tried)
+        );
+    }
+}
+
 /// What no system takes is refused by its own name before one is asked, and never by the number a system would give: a zero byte wherever it stands, a variable with no name, and a directory to remove that is named by none of its own. What a system may be asked passes, a value with an `=` in it among them, and a name that only begins with a dot.
 #[test]
 fn what_no_system_takes_is_refused_by_its_own_name() {

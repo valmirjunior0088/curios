@@ -5,7 +5,7 @@ use /std/internal/{Status}
 --- Look this host and port up: `ok` beside every address found, or the status of the failure. The host answers it later, so the call suspends while the lookup runs.
 foreign dns_lookup(Bytes, Nat) -> {status: Nat, addresses: List(Bytes)};
 
---- Every address `host` resolves to, with `port`, as the socket operations take them and in the order the system answers them: the first, and those after it. The lookup waits by suspending. A name that resolves to no address names nothing a socket can reach, and is `not_found`; one the resolver could not look up is `lookup_failed`.
+--- Every address `host` resolves to, with `port`, as the socket operations take them and in the order to try them: IPv6 and IPv4 in turn, each in the system's order, `first` being the one the system puts first and `rest` those after it. The lookup waits by suspending. A name that resolves to no address names nothing a socket can reach, and is `not_found`; one the resolver could not look up is `lookup_failed`.
 pub let resolve_each(
     host: Str,
     port: Port,

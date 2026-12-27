@@ -226,6 +226,34 @@ fn an_address_that_does_not_answer_holds_back_no_other() {
     }
 }
 
+// A network that drops what one family is sent holds the other back by one attempt, however many addresses that family has: of eight of IPv6 that say nothing, which the resolver puts first, and one of IPv4 that listens, the last is tried second. Tried in the resolver's order, it would be reached after two seconds.
+#[test]
+fn a_silent_family_holds_the_other_back_by_one_attempt() {
+    let silent = (1..=8)
+        .map(|host| format!("2001:db8::{host}"))
+        .collect::<Vec<_>>();
+    let (system, io) = MockHost::builder()
+        .resolving(
+            "example.com",
+            silent.iter().map(String::as_str).chain(["192.0.2.1"]),
+        )
+        .net([("192.0.2.1:80", "reached")])
+        .connect_after(silent.iter().map(|host| (format!("{host}:80"), None)))
+        .build();
+
+    compile(&timed("Duration/of_millis(250)"))
+        .expect("the program compiles")
+        .run(system, ForeignBindings::empty())
+        .expect("expected result");
+
+    assert_eq!(String::from_utf8_lossy(&io.output()), "250 reached");
+    assert_eq!(
+        io.socket_events(),
+        [SocketEvent::Closed, SocketEvent::Ended, SocketEvent::Closed]
+    );
+    assert_eq!(io.held(), Vec::<&str>::new());
+}
+
 // Connecting to an endpoint that was never scripted is refused, and the status decodes to `connection_refused()`.
 #[test]
 fn an_exchange_with_an_unscripted_endpoint_is_refused() {

@@ -1,7 +1,7 @@
 use {
     crate::{
-        CONTROLLING_TERMINAL, Direction, a_path, a_program, a_removal, a_variable, lookup_address,
-        serial_frame, serial_speed,
+        CONTROLLING_TERMINAL, Direction, a_path, a_program, a_removal, a_variable, in_turns,
+        lookup_address, serial_frame, serial_speed,
     },
     curios_abi::{
         Answer, ChildExit, ChildHandles, ClockReading, ClosedCode, CommandLine, ErrnoCodes,
@@ -747,7 +747,7 @@ pub struct MockHost {
     minted: Arc<Mutex<Vec<Handle>>>,
     /// Scripted network endpoints: `host:port` → the peer a connection reads from. Read-only during the run; connecting elsewhere is refused.
     endpoints: HashMap<Vec<u8>, Script>,
-    /// The hosts a scripted name resolves to, in the order a lookup answers them: a name that is none of them resolves to itself.
+    /// The hosts a scripted name resolves to, in the order a resolver puts them ([`in_turns`]): a name that is none of them resolves to itself.
     resolving: HashMap<Vec<u8>, Vec<Vec<u8>>>,
     /// Scripted inbound peers, one served per `socket_accept` (FIFO).
     inbound: Mutex<VecDeque<Script>>,
@@ -1101,13 +1101,16 @@ impl HostOps for MockHost {
     }
 
     fn dns_lookup(&self, host: Box<[u8]>, port: u64) -> Later<Result<Vec<Box<[u8]>>, Failure>> {
-        // A synthetic address blob for each host the name resolves to, itself where it was scripted to no other: the `host:port` key `net` uses, so `socket_connect` can recover the scripted endpoint from the blob.
+        // A synthetic address blob for each host the name resolves to, itself where it was scripted to no other: the `host:port` key `net` uses, so `socket_connect` can recover the scripted endpoint from the blob. A host that is an IPv6 address is of that family, and any other, a name among them, of the other.
         let hosts = match self.resolving.get(&host[..]) {
             Some(hosts) => hosts.clone(),
             None => vec![host.to_vec()],
         };
+        let is_ipv6 = |host: &Vec<u8>| {
+            str::from_utf8(host).is_ok_and(|host| host.parse::<std::net::Ipv6Addr>().is_ok())
+        };
         Looked::later(
-            hosts
+            in_turns(hosts, is_ipv6)
                 .iter()
                 .map(|host| {
                     lookup_address(host, port).map(|lookup| {
@@ -2276,7 +2279,7 @@ impl MockHostBuilder {
         self
     }
 
-    /// Script `name` to resolve to `hosts`, in that order, each an endpoint `net` scripts or one nothing listens at.
+    /// Script `name` to resolve to `hosts`, in the order a resolver puts them, each an endpoint `net` scripts or one nothing listens at. A lookup answers them as the native host's does, with those that are IPv6 addresses and the others in turn.
     pub fn resolving<H: AsRef<[u8]>>(
         mut self,
         name: &str,

@@ -1,6 +1,6 @@
 //! The native adapter's own concerns, and the contract it speaks in.
 //!
-//! The wire contract — the [`Handle`](curios_abi::Handle)/[`Failure`]/[`Mode`](curios_abi::Mode) semantic types, the payloads and the [`HostOps`](curios_abi::HostOps) trait — is authored once in `curios-abi`, and every module of the runtime imports it from there. What lives here is only what is genuinely native: mapping an `io::Error` to a [`Failure`], and what a row's operands are held to before the system is asked — a serial line's frame and speed, the address a lookup names, the name of a variable, a path, what a removal is named by, the way a stream row moves bytes — which the scripted host asks too, so that it refuses what the native one refuses. These are the adapter's job, not the contract's, so they stay free functions in the runtime rather than methods on the shared types.
+//! The wire contract — the [`Handle`](curios_abi::Handle)/[`Failure`]/[`Mode`](curios_abi::Mode) semantic types, the payloads and the [`HostOps`](curios_abi::HostOps) trait — is authored once in `curios-abi`, and every module of the runtime imports it from there. What lives here is only what is genuinely native: mapping an `io::Error` to a [`Failure`], and what a row's operands are held to before the system is asked — a serial line's frame and speed, the address a lookup names and the order its answers are tried in, the name of a variable, a path, what a removal is named by, the way a stream row moves bytes — which the scripted host asks too, so that it refuses what the native one refuses. These are the adapter's job, not the contract's, so they stay free functions in the runtime rather than methods on the shared types.
 
 use {
     curios_abi::{Failure, SerialFlow, SerialParity},
@@ -76,6 +76,23 @@ pub fn lookup_address(host: &[u8], port: u64) -> Result<Lookup, Failure> {
         host: host.to_owned(),
         port,
     })
+}
+
+/// The addresses of a name in the order to try them: IPv6 and IPv4 in turn from the one the resolver puts first, each in the resolver's own order. A network that drops what one of the two is sent then holds the other back by one attempt, and not by as many as that family has addresses. [RFC 8305](https://www.rfc-editor.org/rfc/rfc8305) recommends one address of the first family ahead of the other's (section 8), and the resolver to order them before that (section 4). Asked here because an address is opaque to the guest, which tells no family by one. Both hosts ask it, so a name is tried in one order whichever answers.
+pub fn in_turns<A>(found: Vec<A>, is_ipv6: impl Fn(&A) -> bool) -> Vec<A> {
+    let Some(first) = found.first().map(&is_ipv6) else {
+        return found;
+    };
+    let (alike, others): (Vec<A>, Vec<A>) = found
+        .into_iter()
+        .partition(|address| is_ipv6(address) == first);
+    let (mut alike, mut others) = (alike.into_iter(), others.into_iter());
+
+    std::iter::from_fn(|| {
+        Some([alike.next(), others.next()]).filter(|turn| turn.iter().any(Option::is_some))
+    })
+    .flat_map(|turn| turn.into_iter().flatten())
+    .collect()
 }
 
 /// That `bytes` hold no NUL, or `ZeroByte`: a system takes what it is handed as a C string, which a NUL ends.

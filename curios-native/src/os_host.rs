@@ -2,7 +2,7 @@ use {
     super::{Running, SerialPort, Spawned, os_child, serial_devices, wake_joining},
     crate::{
         CONTROLLING_TERMINAL, Direction, a_path, a_removal, a_variable, blocking,
-        failure_from_error, lookup_address, serial_frame, serial_speed,
+        failure_from_error, in_turns, lookup_address, serial_frame, serial_speed,
     },
     curios_abi::{
         Answer, ChildExit, ChildHandles, ClockReading, CommandLine, ExitAsked, Failure, FileKind,
@@ -497,17 +497,22 @@ impl Wake for Nudge {
     }
 }
 
-/// Every address the system's resolver finds for `host` at `port`, asked for stream sockets as `std` asks, each the canonical `ip:port` blob `socket_open` reads its family off; a lookup the resolver refuses is the failure it says it is ([`lookup_failure`]).
+/// Every address the system's resolver finds for `host` at `port`, asked for stream sockets as `std` asks and answered in the order to try them ([`in_turns`]), each the canonical `ip:port` blob `socket_open` reads its family off; a lookup the resolver refuses is the failure it says it is ([`lookup_failure`]).
 fn resolved(host: &str, port: u16) -> Result<Vec<Vec<u8>>, Failure> {
     let hints = AddrInfoHints {
         socktype: SockType::Stream.into(),
         ..AddrInfoHints::default()
     };
-    getaddrinfo(Some(host), Some(&port.to_string()), Some(hints))
+    let found = getaddrinfo(Some(host), Some(&port.to_string()), Some(hints))
         .map_err(|error| lookup_failure(error.kind(), std::io::Error::from(error)))?
-        .map(|found| found.map(|found| found.sockaddr.to_string().into_bytes()))
-        .collect::<std::io::Result<_>>()
-        .map_err(failure_from_error)
+        .map(|found| found.map(|found| found.sockaddr))
+        .collect::<std::io::Result<Vec<_>>>()
+        .map_err(failure_from_error)?;
+
+    Ok(in_turns(found, std::net::SocketAddr::is_ipv6)
+        .into_iter()
+        .map(|address| address.to_string().into_bytes())
+        .collect())
 }
 
 /// The failure a lookup the resolver refused is: a name it finds nothing for, no such name or no address, is `NotFound`; one the system failed with an errno is that errno's ([`failure_from_error`]), as is one the answer could not be read in; one the resolver could not make, because it could not be reached or gave up, is `LookupFailed`, so it is never read as a name that names nothing; and any other, a lookup asked for wrongly, is `Unnumbered`.
