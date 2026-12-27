@@ -79,6 +79,8 @@ pub enum Conclusion {
     Undecided,
     /// The search ran out of its cap, a count of derived rows.
     Exhausted(usize),
+    /// The search found values, and its budget ran out before the proof fields that may rule them out were read, so it names no value.
+    Unfinished,
     /// A certificate was found and a name its proof applies is not in scope: inside `/std`, an item compiled before the vocabulary.
     Unwritten,
     /// A certificate was found and its proof did not check: the procedure's mistake, reported as the refusal it has to be, with what the check said.
@@ -243,6 +245,15 @@ impl Refusal {
             && self.unread.is_empty()
             && self.conclusion == Conclusion::Unsearched
             && self.conjunct.is_none()
+    }
+
+    /// This refusal, of a search whose budget ran out before every fact was read: the values found without them are told of nothing.
+    pub(super) fn unfinished(mut self) -> Self {
+        self.conclusion = Conclusion::Unfinished;
+        if let Some(asks) = &mut self.asks {
+            asks.valued.clear();
+        }
+        self
     }
 
     /// A refusal of a proof that was written and did not check, `checked` being what its check said, with nothing else to say.

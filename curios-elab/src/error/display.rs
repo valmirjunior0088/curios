@@ -427,7 +427,9 @@ fn refused(said: &mut Said, refusal: &Refusal, spelling: &Rc<Spelling>) {
                 "the search finds no proof from the facts in scope:"
             }
             Conclusion::Equal(_) => "the search finds no proof from the facts in scope:",
-            Conclusion::Exhausted(_) => "the facts in scope the search ran over:",
+            Conclusion::Exhausted(_) | Conclusion::Unfinished => {
+                "the facts in scope the search ran over:"
+            }
             Conclusion::Unwritten | Conclusion::Rejected(_) | Conclusion::Recursive(_) => {
                 "it follows from the facts in scope:"
             }
@@ -467,6 +469,11 @@ fn refused(said: &mut Said, refusal: &Refusal, spelling: &Rc<Spelling>) {
         Conclusion::Exhausted(cap) => said.stating(format_args!(
             "the search for a proof ran out of its bound of {cap} derived rows"
         )),
+        Conclusion::Unfinished => {
+            said.stating(
+                "the search for a proof ran out of its budget over the fields of what they name",
+            );
+        }
         Conclusion::Unwritten => {
             said.stating("the lemmas a proof would use are not in scope here");
         }

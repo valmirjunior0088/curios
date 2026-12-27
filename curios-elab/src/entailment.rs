@@ -12,7 +12,8 @@
 //! - Where linear arithmetic finds an assignment, through the products of pairs of facts and the negated goal, as `nlinarith` does ([`products`]): what a multiplier that is no literal needs, `Nat/div_mod`'s among them. A case a split opens multiplies its own facts by them and by one another ([`case_products`]), so the fact a case adds — each order the disequality an equality goal is refuted through makes — enters a product as an order's negated goal does.
 //! - Where the products leave one too, through the disequalities the scope states, each as the strict bound its sides' order makes of it ([`disequalities`]): `total / (n + m)` under `Holds(n != 0)`. Asked after the facts and their products, so a bound they prove is proved as it was before a disequality was read at all.
 //! - Where all of those leave one, through the bounds the facts give over the integers alone: a row whose coefficients share a factor its constant does not, rounded where the values found break it, and split on ([`roundings`]): `2 * a != 3`, which no fact is needed for. A consequence no such bound gives is refused, as `omega` without its dark and grey shadows refuses it.
-//! - Where every one of those leaves one, through the values a decision chooses, each read as the two it is chosen between, off what it computes to and under no name ([`choices`]): `Nat/min(x, y) <= x`, and a bound through a clamp a program wrote. Asked last, since each such value doubles the cases.
+//! - Where every one of those leaves one, through the values a decision chooses, each read as the two it is chosen between, off what it computes to and under no name ([`choices`]): `Nat/min(x, y) <= x`, and a bound through a clamp a program wrote. Asked after them, since each such value doubles the cases.
+//! - Where every one of those leaves one, through the proof fields of the values the bound and the facts are read out of, at any depth, a local's name looked through ([`fields_beneath`]): the whole search again, with them.
 //! - An empty proposition the facts refute: a bound at `False`, which is what `prove(@False)` asks for and what closes a leaf of a match no arm reaches.
 //! - A conjunction of any of these, conjunct by conjunct, the proofs joined by `and/both` ([`conjoined`]). `&&`, `||` and `Bool/not` are read at the match each unfolds to, so a match a program writes itself is read as they are.
 //! - An equation at a type that decides its equality, through the decision: `Eq()(a, b)` where `a == b` has a witness and the laws of that equality resolve is asked as `Holds(a == b)`, a bound of its own proved as any of these is, and answered by `Eql/Lawful`'s law over that proof ([`equated`]). Where none resolve, the refusal names them. A type with no witness, as `Flt`, states no decision, and its equation is read as any proposition the procedure reads nothing in.
@@ -370,16 +371,23 @@ fn searched(context: &mut Context, bound: &Term, reduced: &Term) -> Result<Entai
         if let Some(entailed) = stated_by_a_fact(context, bound, StatedBy::Heads)? {
             return Ok(entailed);
         }
-        let refused = match &goal {
+        let (refused, left) = match &goal {
             Some(goal) => match linear(context, goal, stated.as_ref(), bound)? {
-                Entailed::Refused(refusal) => refusal,
-                proved => return Ok(proved),
+                Linear::Answered(Entailed::Refused(refusal)) => (refusal, None),
+                Linear::Answered(proved) => return Ok(proved),
+                Linear::Open(refusal, left) => (refusal, Some((goal, left))),
             },
-            None => Refusal::default(),
+            None => (Refusal::default(), None),
         };
-        // Last, so a bound proved without a fact's reduct costs nothing for it.
-        Ok(stated_by_a_fact(context, bound, StatedBy::Reduct)?
-            .unwrap_or(Entailed::Refused(refused)))
+        // After the search, so a bound proved without a fact's reduct costs nothing for it.
+        if let Some(entailed) = stated_by_a_fact(context, bound, StatedBy::Reduct)? {
+            return Ok(entailed);
+        }
+        // Last, so a bound proved without the fields beneath its facts' values is proved as it was.
+        match left {
+            Some((goal, left)) => beneath(context, goal, stated.as_ref(), bound, *left, refused),
+            None => Ok(Entailed::Refused(refused)),
+        }
     })?;
     // The binders the proof reads are used, though the author wrote no reference to them.
     if let Entailed::Proved(proof) = &entailed {
@@ -823,47 +831,139 @@ fn over(reduced: &Term, decision: &Term) -> Term {
     Term::from(Subterm::InductType(equation))
 }
 
+/// What the search over the facts in scope came to.
+enum Linear {
+    /// A proof, or a refusal more facts are no way past: a goal it reads nothing in, a cap run out, a proof that did not check.
+    Answered(Entailed),
+    /// Values that satisfy the facts and falsify the goal, with what a search over more facts goes on from.
+    Open(Refusal, Box<Left>),
+}
+
+/// A search that ended in values, as it stood before its first stage.
+struct Left {
+    atoms: Atoms,
+    target: Option<Target>,
+    facts: Facts,
+}
+
+/// The search `left` made again, with what the values its facts are read out of state by their own proof fields ([`fields_beneath`]): the proof they give, and otherwise the refusal to report, which is `refused` where they state nothing more.
+///
+/// **On a budget of its own**, as large as a declaration's: the bound may be proved yet, by what is asked of it once its scope is known, and a type that holds as many values as a numeral says would spend that first. A run out is no proof, and is told as what it is ([`Conclusion::Unfinished`]), since a field not read may rule out the values found without it.
+fn beneath(
+    context: &mut Context,
+    goal: &Goal,
+    stated: Option<&Term>,
+    bound: &Term,
+    left: Left,
+    refused: Refusal,
+) -> Result<Entailed, Error> {
+    let Left {
+        mut atoms,
+        target,
+        facts,
+    } = left;
+    let target = target.as_ref();
+    let searched =
+        context.aside_whole(
+            |context| match fields_beneath(context, &mut atoms, facts, target)? {
+                Some(facts) => {
+                    proved_over(context, goal, stated, bound, &mut atoms, target, facts).map(Some)
+                }
+                None => Ok(None),
+            },
+        );
+
+    match searched {
+        Ok(searched) => Ok(searched.unwrap_or(Entailed::Refused(refused))),
+        Err(error) if error.is_exhausted() => Ok(Entailed::Refused(refused.unfinished())),
+        Err(error) => Err(error),
+    }
+}
+
 /// The linear half: the goal and the facts read by one reader, the search over them and the negated goal, and the proof the certificate stands for. An absurd goal has no target and no negation: the facts must refute each other alone.
 fn linear(
     context: &mut Context,
     goal: &Goal,
     stated: Option<&Term>,
     bound: &Term,
-) -> Result<Entailed, Error> {
+) -> Result<Linear, Error> {
+    let unread = || Ok(Linear::Answered(Entailed::Refused(Refusal::default())));
     let mut atoms = Atoms::default();
     let mut reader = Reader::new(&mut atoms);
     // A decision that is no `Nat` or `Int` comparison is not a goal of the fragment. The goal is read first, so its atoms are handed out before any fact's.
     let target = match goal {
         Goal::Decision(decision) => match reader.target(context, stated, decision)? {
             Some(target) => Some(target),
-            None => return Ok(Entailed::Refused(Refusal::default())),
+            None => return unread(),
         },
         Goal::Absurd => None,
         // Its last side is the goal and every other side's failure a fact, each read as a guard's false arm is; a side that is no comparison of the fragment leaves the disjunction no goal of it.
         Goal::Disjunction(tree) => {
             let entailment = context.syntax().entailment;
             if !in_scope(context, &[entailment.or_first, entailment.or_second]) {
-                return Ok(Entailed::Refused(Refusal::default()));
+                return unread();
             }
             let sides = tree.sides();
             let Some((&(last, _), others)) = sides.split_last() else {
-                return Ok(Entailed::Refused(Refusal::default()));
+                return unread();
             };
             let Some(target) = reader.target(context, Some(last), last)? else {
-                return Ok(Entailed::Refused(Refusal::default()));
+                return unread();
             };
             for &(side, case) in others {
                 if !reader.failing(context, side, case)? {
-                    return Ok(Entailed::Refused(Refusal::default()));
+                    return unread();
                 }
             }
             Some(target)
         }
     };
-    let mut facts = reader.collect(context, target.as_ref())?;
+    let facts = reader.collect(context, target.as_ref())?;
+    let left = facts.clone();
+    let searched = proved_over(
+        context,
+        goal,
+        stated,
+        bound,
+        &mut atoms,
+        target.as_ref(),
+        facts,
+    )?;
+    // Values alone are gone on from: a search that ran out is no better off with more to read, and a proof that did not check is the procedure's mistake, which is said.
+    Ok(match searched {
+        Entailed::Refused(refusal)
+            if matches!(
+                refusal.conclusion(),
+                Conclusion::Counterexample(_) | Conclusion::Undecided
+            ) =>
+        {
+            let facts = left;
+            Linear::Open(
+                refusal,
+                Box::new(Left {
+                    atoms,
+                    target,
+                    facts,
+                }),
+            )
+        }
+        answered => Linear::Answered(answered),
+    })
+}
+
+/// The search over `facts` and the goal's negation, stage by stage, and the proof the certificate stands for.
+fn proved_over(
+    context: &mut Context,
+    goal: &Goal,
+    stated: Option<&Term>,
+    bound: &Term,
+    atoms: &mut Atoms,
+    target: Option<&Target>,
+    mut facts: Facts,
+) -> Result<Entailed, Error> {
     // What a refutation sums beside the facts: the other order of a `<` or a `<=`, the equation's two bounds of a `!=`, and of an `==` nothing, its disequality being the first split.
-    let negated = match &target {
-        Some(target) => negated(context, &mut atoms, target, &mut facts)?,
+    let negated = match target {
+        Some(target) => negated(context, atoms, target, &mut facts)?,
         None => Vec::new(),
     };
     let absurd = target.is_none();
@@ -882,8 +982,8 @@ fn linear(
             let mut left = Some(values);
             // The facts as the linear search read them, which the disequalities are read over where the products run out.
             let unmultiplied = facts.clone();
-            let products = products(context, &mut atoms, &facts, &negated)?;
-            let cased = case_products(context, &mut atoms, &mut facts, &negated)?;
+            let products = products(context, atoms, &facts, &negated)?;
+            let cased = case_products(context, atoms, &mut facts, &negated)?;
             let with_products = match !products.is_empty() || cased {
                 true => {
                     facts.extend(products);
@@ -911,8 +1011,7 @@ fn linear(
                         false => Some(found),
                     };
                     // What the scope's disequalities add: read only where nothing above settles the search, so a bound the facts prove is proved as it was before a disequality was read at all.
-                    let target = target.as_ref();
-                    let settled = match disequalities(context, &mut atoms, &mut facts, target)? {
+                    let settled = match disequalities(context, atoms, &mut facts, target)? {
                         true => match staged(&facts, &negated, &mut derived) {
                             Plan::Certified(certificate) => Some(Ok(certificate)),
                             Plan::Exhausted => Some(Err(SearchOutcome::Exhausted(DERIVED_ROWS))),
@@ -929,7 +1028,7 @@ fn linear(
                         Some(settled) => settled,
                         None => match roundings(
                             context,
-                            &mut atoms,
+                            atoms,
                             &mut facts,
                             &negated,
                             rounded,
@@ -952,7 +1051,7 @@ fn linear(
     // Last of all, the values a decision chooses, `Nat/min(a, b)` among them: a split a value, so asked of nothing the stages above prove.
     let searched = match searched {
         Err(SearchOutcome::Counterexample(found))
-            if choices(context, &mut atoms, &mut facts, target.as_ref())? =>
+            if choices(context, atoms, &mut facts, target)? =>
         {
             match staged(&facts, &negated, &mut derived) {
                 Plan::Certified(certificate) => Ok(certificate),
@@ -962,7 +1061,7 @@ fn linear(
                     let values = valued(&facts, &negated, &mut derived);
                     let rounded = roundings(
                         context,
-                        &mut atoms,
+                        atoms,
                         &mut facts,
                         &negated,
                         assignment.rounded,
@@ -1010,11 +1109,11 @@ fn linear(
     };
     let certificate = match searched {
         Ok(certificate) => certificate,
-        Err(outcome) => return Ok(refused(context, &atoms, outcome)),
+        Err(outcome) => return Ok(refused(context, atoms, outcome)),
     };
     // What the certificate proves: the bound, and of a disjunction its last side.
     let statement = match goal {
-        Goal::Disjunction(_) => match &target {
+        Goal::Disjunction(_) => match target {
             Some(last) => case_of(context, embed(&last.decision), true),
             None => embed(bound),
         },
@@ -1024,10 +1123,10 @@ fn linear(
         goal,
         write(
             context,
-            &atoms,
+            atoms,
             &facts,
             &statement,
-            target.as_ref(),
+            target,
             &negated,
             &certificate,
         )?,
@@ -1042,14 +1141,14 @@ fn linear(
         Written::Proof(candidate) => {
             candidate.map_core(|operand| embed(&zonk_solved_term_metas(context, operand)))
         }
-        Written::Unwritten => return Ok(refused(context, &atoms, SearchOutcome::Unwritten)),
+        Written::Unwritten => return Ok(refused(context, atoms, SearchOutcome::Unwritten)),
     };
     // What a written proof costs its checkers grows with its size: the nodes of each proof, as written and before either checks it.
     sample!("entailment::written", candidate.distinct_nodes());
     match check(context, &candidate, bound)? {
         Ok(proof) => Ok(Entailed::Proved(proof)),
         // A certificate whose proof does not check is the procedure's mistake, surfaced as the refusal it has to be and named as what it is.
-        Err(checked) => Ok(refused(context, &atoms, SearchOutcome::Rejected(checked))),
+        Err(checked) => Ok(refused(context, atoms, SearchOutcome::Rejected(checked))),
     }
 }
 

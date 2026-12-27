@@ -317,6 +317,29 @@ const ROWS: &[Row] = &[
         "Nat",
         "List/get(xs, i)",
     ),
+    // A proof field of a value a local's name stands for, of one a hypothesis is read out of, and of one a field names, two and three levels down.
+    body(
+        "s: {name: Str, port: {number: Nat, ok: Holds(number < 10)}}",
+        "{}",
+        "let p = s.port.number; let _: Holds(p < 10) = prove(); ()",
+    ),
+    body(
+        "find: (m: Nat) -> Nat/Below(m), n: Nat",
+        "{}",
+        "let k = find(n).number; let _: Holds(k < n) = prove(); ()",
+    ),
+    claim(
+        "x: Nat, r: {at: {number: Nat, ok: Holds(number < 10)}}, p: Holds(x <= r.at.number)",
+        "Holds(x < 10)",
+    ),
+    claim(
+        "p: {size: {number: Nat, ok: Holds(number < 100)}, at: Nat, ok: Holds(at < size.number)}",
+        "Holds(p.at < 100)",
+    ),
+    claim(
+        "x: {k: {i: {number: Nat, ok: Holds(number < 100)}, m: Nat, ok: Holds(m < i.number)}, o: Nat, ok: Holds(o < k.m)}",
+        "Holds(x.o < 100)",
+    ),
     // A local definition, unfolded.
     body(
         "i: Nat, n: Nat, p: Holds(i < n)",
@@ -1239,6 +1262,16 @@ const CONTROLS: &[Row] = &[
     claim(
         "x: Nat, y: Nat, i: Int, h: Holds(Int/of_nat(x) <= Int/of_nat(y) + i)",
         "Holds(Int/of_nat(x - y) <= i)",
+    ),
+    // One past what a field beneath a name states, and one past what two fields state together: `p.at` is at most 98.
+    body(
+        "s: {name: Str, port: {number: Nat, ok: Holds(number < 10)}}",
+        "{}",
+        "let p = s.port.number; let _: Holds(p + 1 < 10) = prove(); ()",
+    ),
+    claim(
+        "p: {size: {number: Nat, ok: Holds(number < 100)}, at: Nat, ok: Holds(at < size.number)}",
+        "Holds(p.at < 98)",
     ),
 ];
 
@@ -2225,6 +2258,37 @@ fn a_port_past_sixteen_bits_is_refused_where_it_is_written() {
                 end"#,
     )
     .expect("a guard says that it is a port");
+}
+
+/// A port keeps its bound under a name, read off a URL whose representation the program cannot open; and a refused bound's report names the field of a field, and no value past what that field states.
+#[test]
+fn a_number_named_ahead_of_its_bound_keeps_it() {
+    typecheck(
+        r#"
+        use /std/{Io}
+        use /std/tcp/{Socket}
+        use /std/http/{Url}
+        use /std/time/{Duration}
+        let dial(s: Io/Scope, u: Url) -> Io/Try(Io/Error, Socket) =>
+            let p = Url/port(u).number;
+            Socket/connect(s, "example.com", p, Duration/zero);
+        Io/pure(())
+        "#,
+    )
+    .expect("the port is one under its name");
+
+    let refused = typecheck(
+        r#"
+        use /std/{Nat, Io}
+        use /std/Bool/{Holds}
+        let ask(n: Nat, @_: Holds(n < 100)) -> Nat => n;
+        struct Page: Type { size: Nat/Below(200), at: Nat, @ok: Holds(at < size.number) }
+        let f(p: Page) -> Nat => ask(p.at);
+        Io/pure(())
+        "#,
+    )
+    .expect_err("a page may be past a hundred");
+    assert!(refused.contains("p.size.below"), "{refused}");
 }
 
 /// A number at a bound is none below it, and is refused where one below is wanted: `Nat/Below/of(3)` at a number below three names the bound nothing discharged, and the number before it is taken.

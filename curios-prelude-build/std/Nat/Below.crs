@@ -2,11 +2,9 @@ use /std/{Nat, Option, Eq, Hash, Show, Spell, Fmt, prove}
 use /std/ops/{Cmp, Ord, Eql}
 use /std/Bool/{Holds}
 
---- A number below `n`: a place among `n` things, a digit to a base, a draw. What answers a number together with its bound answers one of these, so a call that asks for the bound, as `List/get` does of a place, finds it. Name the answer before its number: after `let i = find(n);`, `i.number` is known to be below, where `let k = find(n).number;` keeps the number and leaves its bound behind.
+--- A number below `n`: a place among `n` things, a digit to a base, a draw. What answers a number together with its bound answers one of these, so a call that asks for the bound, as `List/get` does of a place, finds it.
 ---
 --- There is no arithmetic on one. The sum of two numbers below `n` need not be below `n`, and a sum that wrapped round would answer a number nobody asked for: reckon on `number`, and say of what comes out that it is below as well, by [`of`] where the facts in scope prove it and by [`try_of`] where the run decides it.
----
---- A structure that keeps one beside other fields keeps the number and its proof as two of its own, `at: Nat, @below: Holds(at < n)`: a bound is proved from the proof fields of what is in scope, and not from the fields of their fields.
 pub struct Below(n: Nat): pub Type {
     --- The number.
     number: Nat,

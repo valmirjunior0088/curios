@@ -11,6 +11,7 @@
 //! - Where linear arithmetic over those finds an assignment, the product of each pair of them and the negated goal ([`products`]): what `nlinarith` adds, and what a multiplier that is no literal needs.
 //! - Where their products leave an assignment too, a disequality the scope states — an `==` guard's false arm, a `!=` guard's true one, a hypothesis or a field stating either, `Bool/not` of an equality among them — as the strict bound it is where reduction orders its sides, `n != 0` being `0 < n`, and otherwise through the two cases the order of its sides makes ([`Reader::distinct`]); and a `!=` guard's false arm as the equation it is ([`disequalities`]). Read last and by a reader of its own, so what the scope kept hands out no atom, class or spelling a search before it reads ([`Kept`]).
 //! - Where every stage before leaves an assignment, the two cases of the decision that chooses a value, what the value computes to being a match on a `Bool`: `Nat/min(a, b)`, a clamp a program wrote, a size a flag chooses. In each case the value is that arm, by the match's own step ([`Reader::choice`]).
+//! - Where that leaves one too, the proof fields of each value the goal and the facts are read out of, at any depth: `s.port.below` of `let p = s.port.number;`, and `p.size.below` where a field of `p` says that `p.at` is below `p.size.number` ([`fields_beneath`]). A local's name is looked through to what it stands for.
 //! - That every monomial over naturals is at least zero, which computes: `0 <= n` is `true` by `<=`'s own equation.
 //!
 //! A local definition and a variable a match refined need no reading of their own: every statement is read reduced, so a fact stated over a `let` meets a goal stated over its value, and one over `k` meets one over the successor an arm refined `k` to.
@@ -33,12 +34,12 @@ use {
     curios_analysis::{RESOLVED_SPELLING_LAYERS, RefinedWritten, WeakHeadHost},
     curios_common::{BoundLaws, Plicity, SyntaxName, recurse},
     curios_core::{
-        Apply, Build, Cases, Enter, Entry, Free, Global, HeadKey, Instance, Intrinsic, Match,
-        Probe, Proj, StructType, Subterm, Term, Traverse, TupleType, Universes, Visit, WitnessKey,
-        instantiate_universes, project_literal,
+        Apply, Build, Cases, Cost, Enter, Entry, Field, Free, Global, HeadKey, Instance, Intrinsic,
+        Match, Probe, Proj, StructType, Subterm, Term, Traverse, TupleType, Universes, Visit,
+        WitnessKey, instantiate_universes, project_literal,
     },
     curios_surface::{Lowered, embed},
-    curios_tracing::profile,
+    curios_tracing::{profile, sample},
     std::{
         collections::{BTreeSet, HashMap, HashSet},
         rc::Rc,
@@ -221,6 +222,8 @@ struct Defined {
     signed: Vec<Term>,
     /// Each value looked at for the decision that chooses it ([`Reader::choice`]).
     chosen: Vec<Term>,
+    /// Each value whose proof fields were read, beside the hypotheses ([`Reader::read_fields`]).
+    opened: HashSet<Term>,
 }
 
 /// A comparison the scope states that is read only where a search over the facts and their products leaves an assignment: a disequality, and the equation a `!=` guard's false arm gives.
@@ -533,23 +536,16 @@ impl<'a> Reader<'a> {
             }
         }
         // What the bound's own sides name states its fields too: a value a `let` would name is one the bound reads in place.
-        for term in target.map_or_else(Vec::new, |target| named([&target.left, &target.right])) {
-            let Some(Some(type_)) = synth_neutral(
-                context,
-                &Binders::default(),
-                &crate::Opened::default(),
-                &term,
-            )
-            .probed()
-            .map_err(|refusal| Error::reduce_exhausted(term.clone(), refusal))?
-            else {
-                continue;
-            };
+        let sides = target.map_or_else(Vec::new, |target| {
+            vec![target.left.clone(), target.right.clone()]
+        });
+        for term in named(sides, &mut HashSet::new(), |_| None) {
+            self.read.defined.opened.insert(term.clone());
             for Statement {
                 stated,
                 proof,
                 origin,
-            } in fields(context, &term, &term, &type_)?.unwrap_or_default()
+            } in fields_of(context, &term)?
             {
                 self.proposition(context, &stated, proof, origin)?;
             }
@@ -1378,6 +1374,89 @@ impl<'a> Reader<'a> {
         Ok(())
     }
 
+    /// The facts the proof fields of `value` state, which a side or another fact is read out of: each value once, and no fact whose form is held already, which would teach the search nothing.
+    ///
+    /// **Its proof is a read of `value`, so `value` has to stand where the bound does.** One found inside a reduct may hold an arm that is well typed under its own case alone, and is elaborated here before anything is read of it, as an arm a decision chooses is ([`Reader::choice`]). One read out of a representation the item may not open is left, since its author could not name it.
+    fn read_fields(&mut self, context: &mut Context, value: &Term) -> Result<(), Error> {
+        let value = zonk_solved_term_metas(context, value);
+        if !self.read.defined.opened.insert(value.clone()) {
+            return Ok(());
+        }
+        // Asked of every read `value` is made of: `b.outer.inner` is read out of `b` as `b.outer` is.
+        let mut seen = HashSet::new();
+        let mut reads = named(vec![value.clone()], &mut seen, |_| None);
+        let mut at = 0;
+        // A call is read out of its head as well: `b.limit(n)` out of `b.limit`.
+        while let Some(read) = reads.get(at).cloned() {
+            if let Subterm::Apply(apply) = &*read {
+                reads.extend(named(vec![apply.head.clone()], &mut seen, |_| None));
+            }
+            at += 1;
+        }
+        for read in &reads {
+            if let Subterm::Proj(Proj {
+                field: Field::Struct(family, _),
+                ..
+            }) = &**read
+            {
+                let public = context
+                    .struct_decl(family)
+                    .expect("a former a term in hand names is in hand")
+                    .rep_public;
+                if context.closed_representation(family, public) {
+                    return Ok(());
+                }
+            }
+        }
+        context.spend(Cost::STEP).map_err(|error| {
+            Error::from_reduce(error, |refusal| {
+                Error::reduce_exhausted(value.clone(), refusal)
+            })
+        })?;
+        let statements = fields_of(context, &value)?;
+        if statements.is_empty() || stated(context, &embed(&value))?.is_none() {
+            return Ok(());
+        }
+        for Statement {
+            stated: statement,
+            proof,
+            origin,
+        } in statements
+        {
+            let read = self.apart(context, |reader, context| {
+                reader.proposition(context, &statement, proof, origin)
+            })?;
+            for fact in read {
+                if !self.read.facts.iter().any(|held| held.form == fact.form) {
+                    self.read.facts.push(fact);
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// What the facts from the place `facts` on, and the comparisons kept from the place `kept` on, are over: each side as stated, and each atom a fact's sides were read as.
+    fn operands(&self, facts: usize, kept: usize) -> Vec<Term> {
+        let mut operands = Vec::new();
+        for fact in &self.read.facts[facts..] {
+            operands.extend([fact.left.clone(), fact.right.clone()]);
+            operands.extend(self.atoms_of(&fact.form));
+        }
+        for kept in &self.read.kept[kept..] {
+            operands.extend([kept.left.clone(), kept.right.clone()]);
+        }
+        operands
+    }
+
+    /// The atoms of `form`, as the terms they are.
+    fn atoms_of(&self, form: &LinearForm) -> Vec<Term> {
+        form.terms
+            .iter()
+            .flat_map(|(_, monomial)| monomial.atoms())
+            .map(|atom| self.atoms.term(*atom).clone())
+            .collect()
+    }
+
     /// The facts `read` admits, kept apart from the scope's: one case of a split.
     fn apart(
         &mut self,
@@ -1416,10 +1495,21 @@ impl<'a> Reader<'a> {
 
     /// That every monomial over naturals is at least zero — which `<=` computes, so `True/qed()` proves it — for every such monomial a fact, a case or the goal was read over: a goal over an atom no fact names still needs that atom's sign.
     fn naturals(&mut self, context: &mut Context, target: Option<&Target>) -> Result<(), Error> {
+        let signed = self
+            .read
+            .facts
+            .iter()
+            .filter(|fact| fact.origin == Origin::Natural)
+            .flat_map(|fact| &fact.form.terms)
+            .map(|(_, monomial)| monomial.clone())
+            .collect::<HashSet<_>>();
         let mut monomials: Vec<Monomial> = Vec::new();
         for form in self.forms(target) {
             for (_, monomial) in &form.terms {
-                if monomial.is_natural() && !monomials.contains(monomial) {
+                if monomial.is_natural()
+                    && !signed.contains(monomial)
+                    && !monomials.contains(monomial)
+                {
                     monomials.push(monomial.clone());
                 }
             }
@@ -1868,30 +1958,47 @@ fn fields(
     Ok(Some(stated))
 }
 
-/// The applications and the field reads `sides` name, each once: the terms a bound reads beside the hypotheses, whose fields state facts as a hypothesis's do ([`Reader::collect`]). What an operation is over is looked into, and an argument or a read's head is.
-fn named(sides: [&Term; 2]) -> Vec<Term> {
+/// What the proof fields of `term`, an application or a field read, state: nothing where a lookup gives it no type, or one that is neither a tuple's nor a structure's.
+fn fields_of(context: &mut Context, term: &Term) -> Result<Vec<Statement>, Error> {
+    let Some(Some(type_)) = synth_neutral(
+        context,
+        &Binders::default(),
+        &crate::Opened::default(),
+        term,
+    )
+    .probed()
+    .map_err(|refusal| Error::reduce_exhausted(term.clone(), refusal))?
+    else {
+        return Ok(Vec::new());
+    };
+
+    Ok(fields(context, term, term, &type_)?.unwrap_or_default())
+}
+
+/// The applications and the field reads `work` names, each once and none that `seen` holds: the values a bound is read out of, whose fields state facts as a hypothesis's do. What an operation is over is looked into, and an argument, a read's head and what `stands_for` answers of a local.
+///
+/// A term is looked into once, however many times it is named: a chain of `let`s read by value is a graph whose tree doubles at every line.
+fn named(
+    mut work: Vec<Term>,
+    seen: &mut HashSet<Term>,
+    stands_for: impl Fn(&Free) -> Option<Term>,
+) -> Vec<Term> {
     let mut found = Vec::new();
-    let mut seen = HashSet::new();
-    let mut walked = HashSet::new();
-    let mut work = sides.to_vec();
     while let Some(term) = work.pop() {
-        match &**term {
+        if !seen.insert(term.clone()) {
+            continue;
+        }
+        match &*term {
             Subterm::Apply(apply) => {
-                if seen.insert(term.clone()) {
-                    found.push(term.clone());
-                    work.extend(apply.params());
-                }
+                work.extend(apply.params().cloned());
+                found.push(term.clone());
             }
             Subterm::Proj(Proj { head, .. }) => {
-                if seen.insert(term.clone()) {
-                    found.push(term.clone());
-                    work.push(head);
-                }
+                work.push(head.clone());
+                found.push(term.clone());
             }
-            // An operation is looked into once, however many times the sides name its node: a chain of `let`s read by value is a graph whose tree doubles at every line.
-            Subterm::Intrinsic(intrinsic) if walked.insert(term.identity()) => {
-                work.extend(intrinsic.operands())
-            }
+            Subterm::Intrinsic(intrinsic) => work.extend(intrinsic.operands().into_iter().cloned()),
+            Subterm::Var(var) => work.extend(var.as_free().and_then(&stands_for)),
             _ => {}
         }
     }
@@ -1941,7 +2048,7 @@ pub fn disequalities(
 
 /// What the values a decision chooses add to `facts`, `Nat/min(a, b)` being `a` where `a <= b` and `b` where it is not: a split a value ([`Reader::choice`]), read by a reader of its own over the same atoms, as [`disequalities`] are. Whether there was one to read.
 ///
-/// Read after every other stage, since each value multiplies the cases by two and no fact states what both its cases do: a bound proved without them is proved as it was.
+/// Read after every other stage over the same facts, since each value multiplies the cases by two and no fact states what both its cases do: a bound proved without them is proved as it was.
 pub fn choices(
     context: &mut Context,
     atoms: &mut Atoms,
@@ -1977,6 +2084,48 @@ pub fn choices(
     facts.spelled.extend(read.spelled);
 
     Ok(opened)
+}
+
+/// `facts` with what the values they and the goal are read out of state by their own proof fields, and what the values those name state in turn: `None` where that is no fact `facts` does not hold.
+///
+/// Read after every other stage, from the facts as the first of them had them, so a bound proved without it is proved as it was.
+///
+/// **It ends where a value names none that was not read.** Each value is read once. A field states its proposition over its structure's parameters and the fields before it, and a type reads no field of what is still being declared, so a value is asked of types that stand before its own. A type computed by recursion over a numeral gives as many as the numeral says, so each value read is charged to the budget the search is on, one of its own, whose spending is a refusal that says so.
+pub fn fields_beneath(
+    context: &mut Context,
+    atoms: &mut Atoms,
+    facts: Facts,
+    target: Option<&Target>,
+) -> Result<Option<Facts>, Error> {
+    profile!("entailment::fields_beneath");
+    let mut reader = Reader { atoms, read: facts };
+    let mut operands = reader.operands(0, 0);
+    if let Some(target) = target {
+        operands.extend([target.left.clone(), target.right.clone()]);
+        operands.extend(reader.atoms_of(&target.form));
+    }
+    let mut seen = HashSet::new();
+    let (mut looked, mut gained) = (0usize, false);
+    while !operands.is_empty() {
+        let values = named(operands, &mut seen, |name| {
+            context.var_reduct(name).cloned()
+        });
+        looked += values.len();
+        let (facts, kept) = (reader.read.facts.len(), reader.read.kept.len());
+        for value in &values {
+            reader.read_fields(context, value)?;
+        }
+        operands = reader.operands(facts, kept);
+        gained |= !operands.is_empty();
+    }
+    sample!("entailment::fields_beneath", looked);
+    if !gained {
+        return Ok(None);
+    }
+    reader.definitions(context, target)?;
+    // The monomials these facts were read over need their signs too.
+    reader.naturals(context, target)?;
+    Ok(Some(reader.read))
 }
 
 /// The split on `rounded <= 0`, a bound a search's rows give over whole numbers and its values break ([`Assignment::rounded`](super::Assignment)), added after every other split of `facts`: whether it was.
