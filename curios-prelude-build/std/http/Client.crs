@@ -78,7 +78,7 @@ let peer(u: Url) -> Option(Str) =>
         end
     end;
 
--- One exchange over a connection of its own. The reply is read whether or not the request was written whole: a peer that answers before it has read its request and then stops reading fails the write, and the reply it sent is still there (RFC 9112 §9.6). The failed write is the exchange's failure only where no reply is. A request written whole is ended once its reply is read, so the peer reads the end of a message and no cut; the reply is in hand, so a failure to end it is no one's.
+-- One exchange over a connection of its own. The request is written beside the reading of its reply, since a peer may answer as it reads and read no more until its answer is taken (RFC 9112 §9.5). A reply in hand ends a write still under way, and is the answer where the write failed too: a peer that answers before it has read its request and then stops reading fails the write, and the reply it sent is still there (RFC 9112 §9.6). The failed write is the exchange's failure only where no reply is. A request written whole is ended once its reply is read, so the peer reads the end of a message and no cut: tried once and not waited for, since the reply is in hand and a peer that reads no more would hold it until the timeout.
 let exchange(c: Client, request: Request) -> Io/Try(Error, Response) =>
     let u = request.url;
     let named =
@@ -94,18 +94,22 @@ let exchange(c: Client, request: Request) -> Io/Try(Error, Response) =>
                     | http() => Socket/connect(scope, named, Url/port(u))
                     | https() => Socket/connect_tls(scope, named, Url/port(u))
                     end!;
-                let wrote = Io/Try/run(Io/write(s, Request/render(request)))!;
+                let sending = Io/spawn(scope, Io/Try/run(Io/write(s, Request/render(request))))!;
+                -- The request is handed to the stream before its reply is looked for: a child starts only once the body waits, and a peer may have spoken already.
+                let () = Io/yield()!;
                 let r = Io/Reader/new(s)!;
                 let answered = reply(c.limits, request.method, r)!;
-                match wrote
-                | success(()) =>
-                    let _ = Io/Try/run(Io/finish(s))!;
+                -- How the write went, where it has ended.
+                let wrote = Io/select([Io/Task/join(sending), Io/pure(Option/none())])!;
+                match (wrote, answered)
+                | (some(failure(unsent)), failure(_)) => Io/Try/raise(unsent)
+                | _ =>
+                    -- Asked of the stream and not of the write, which may have handed on the whole request and not have ended: a finish goes through at once where the stream holds no more of it, and nothing waits for one that does not.
+                    let () =
+                        Io/select([
+                            Io/bind(Io/Try/run(Io/finish(s)), (_) => Io/pure(())),
+                            Io/pure(())])!;
                     Io/Try/pure(answered)
-                | failure(unsent) =>
-                    match answered
-                    | success(_) => Io/Try/pure(answered)
-                    | failure(_) => Io/Try/raise(unsent)
-                    end
                 end))!;
     match read
     | failure(e) | success(failure(net(e))) =>
@@ -186,7 +190,7 @@ let follow(c: Client, request: Request, left: Nat) -> Io/Try(Error, Response) =>
         end
     end;
 
---- One exchange: connect by the scheme, send the request whole, read the reply as its framing delimits it and no further, and follow a redirect while the limit allows — all under the timeout, whose passing is reported as `timeout`. A reply the peer closes on before it is whole is `incomplete` with what arrived of it, and one that is malformed or past `c.limits` is `refused`. A reply a peer sent before it had read the request is the answer even where the request could not then be sent whole.
+--- One exchange: connect by the scheme, send the request whole and read the reply beside it, as its framing delimits it and no further, and follow a redirect while the limit allows — all under the timeout, whose passing is reported as `timeout`. A reply the peer closes on before it is whole is `incomplete` with what arrived of it, and one that is malformed or past `c.limits` is `refused`. A reply a peer sent before it had read the request is the answer even where the request could not then be sent whole.
 pub let perform(c: Client, request: Request) -> Io/Try(Error, Response) =>
     let outcome = Io/timeout(c.timeout, Io/Try/run(follow(c, request, c.redirects)))!;
     match outcome

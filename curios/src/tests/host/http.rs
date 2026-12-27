@@ -640,6 +640,7 @@ fn a_client_reads_a_reply_as_its_framing_delimits_it() {
 
     a_reply_is_read_to_where_its_framing_ends(&client);
     a_reply_cut_short_is_incomplete_with_what_arrived(&client);
+    a_request_is_finished_once_its_reply_is_read(&client);
     a_reply_that_is_not_read_says_why(&client);
     a_reply_sent_ahead_of_a_failed_write_is_the_answer(&client);
     a_redirect_goes_where_its_location_resolves(&client);
@@ -698,6 +699,37 @@ fn a_reply_cut_short_is_incomplete_with_what_arrived(client: &Compiled) {
 
         assert_eq!(got(client, host), said, "{reply}");
     }
+}
+
+// A request written whole is ended once its reply is read, ahead of the close, so its peer reads the end of a message and no cut, a TLS peer its closure alert: a reply that is there as soon as it is looked for among them, which is read before the write of the request has ended.
+fn a_request_is_finished_once_its_reply_is_read(client: &Compiled) {
+    let reply = "HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n";
+    let (system, io) = MockHost::builder()
+        .net_open([
+            ("example.com:80", vec![reply]),
+            ("head.example:80", vec![reply]),
+        ])
+        .build();
+
+    client
+        .run(system, ForeignBindings::empty())
+        .expect("the client runs to its end");
+
+    let events = io.socket_events();
+    assert!(
+        matches!(
+            events[..],
+            [
+                SocketEvent::Wrote(_),
+                SocketEvent::Finished,
+                SocketEvent::Closed,
+                SocketEvent::Wrote(_),
+                SocketEvent::Finished,
+                SocketEvent::Closed,
+            ]
+        ),
+        "{events:?}"
+    );
 }
 
 // A reply that is no reply, or one past the client's bounds, is refused with the reason; a peer that resets is a failure of the wire, in its own words; and one that is not there is refused its connection.
