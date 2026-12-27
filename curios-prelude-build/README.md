@@ -337,7 +337,7 @@ A concept states the operations a form or generic code dispatches through. What 
 
 ### A peer keeps a server waiting no longer than the server states
 
-**Decision.** Three times an `http/Server` waits on its peer: for the request, for the reply to be taken, and for the peer to end what it still sends. Each starts with `timeout`. Time spends it, each KiB the peer moves gives `pace` of it back, and it is never more than full. A request whose peer has spent it is answered 408, and past the request the connection is closed with nothing more said. A handler's own time is in none of the three.
+**Decision.** Three times an `http/Server` waits on its peer: for the request, for the reply to be taken, and for the peer to end what it still sends. Each starts with `timeout`. Time spends it, each KiB the peer moves gives `pace` of it back, and it is never more than full. A request whose peer has spent it is answered 408, and past the request the connection is closed with nothing more said. The time a connection's own handler takes is in none of its three; a handler that computes without waiting holds every connection, and that time counts in theirs.
 
 **Rationale.**
 

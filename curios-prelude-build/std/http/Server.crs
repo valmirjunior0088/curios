@@ -13,7 +13,7 @@ pub struct Server: pub Type {
     @positive: Holds(0 < connections),
     --- What a request may hold. Past them it is answered 414, a request line too long; 431, a head too large; and 413, content too large.
     limits: Limits,
-    --- How long a peer may keep it waiting: for the request to arrive, a TLS handshake before it among it, then for the reply to be taken, and then for the peer to end what it still sends. Each starts with this much, which time spends and what the peer moves gives back, never past this much. A request whose peer has spent it is answered 408, and past the request the connection is closed. A handler's own time is in none of them.
+    --- How long a peer may keep it waiting: for the request to arrive, a TLS handshake before it among it, then for the reply to be taken, and then for the peer to end what it still sends. Each starts with this much, which time spends and what the peer moves gives back, never past this much. A request whose peer has spent it is answered 408, and past the request the connection is closed. The time a connection's own handler takes is in none of its three; a handler that computes without waiting holds every connection, and that time counts in theirs.
     timeout: Duration,
     --- How much of `timeout` a peer is given back for each KiB it moves: at a second, one that sends 1 KiB a second never spends it. What a peer takes is counted as the system makes room for more, which may be hundreds of KiB at a time, so a server whose peers take a long reply slowly states a longer `timeout`.
     pace: Duration,
