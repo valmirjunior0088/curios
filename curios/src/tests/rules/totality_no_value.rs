@@ -416,21 +416,21 @@ fn a_family_met_inside_itself_at_a_part_of_its_instance_is_built_again() {
     });
 }
 
-// The refusal is the program's own, told in words of its own at the declaration it is about: the recursion, what it answers past its parameters as its reader writes it, the rule, and, where what it answers names a local, a parameter of its own, that a parameter at it would give it one. One at a type that names no local is told of no parameter, since no caller chooses that type. The type is quoted as it was written, an operator in it the operator.
+// The refusal is the program's own, told in words of its own at the declaration it is about: the recursion, what it answers past its parameters as its reader writes it, why it is not shown to end, with each call that hands nothing smaller on at its place, the rule, and, where what it answers names a local, a parameter of its own, that a parameter at it would give it one. One at a type that names no local is told of no parameter, since no caller chooses that type. The type is quoted as it was written, an operator in it the operator.
 #[test]
 fn a_recursion_with_no_value_is_told_where_it_is_declared() {
     for (source, words) in [
         (
             "use /std/{print}\ninduct Step(S : Type, R : Type) : Type | again(s : S) | done(r : R) end\npub let iterate(@S : Type, @R : Type, step : (S) -> Step(S, R), s : S) -> R =>\n    match step(s) | again(t) => iterate(step, t) | done(r) => r end;\nprint(\"iterate\")\n",
-            "no value\n│  `iterate` is not shown to end, and no value of what it answers, `R`, was found\n│  a recursion not shown to end answers a type that has a value, so what a proof concludes of it holds of a function that returns\n│  a parameter at `R` would give it one\n│\n│  3 │ pub let iterate(@S : Type, @R : Type, step : (S) -> Step(S, R), s : S) -> R =>\n│    │         ^^^^^^^\n│\n└─ [error] 3:9",
+            "no value\n│  `iterate` is not shown to end, and no value of what it answers, `R`, was found\n│  around the calls below no argument comes back smaller: `step` comes back at most `step` and `s` of no known size\n│  a recursion not shown to end answers a type that has a value, so what a proof concludes of it holds of a function that returns\n│  a parameter at `R` would give it one\n│\n│  4 │     match step(s) | again(t) => iterate(step, t) | done(r) => r end;\n│    │                                 ^^^^^^^^^^^^^^^^\n│\n├─ `iterate` calls `iterate` here, `step` at most `step` and `s` of no known size; 4:33\n│\n│  3 │ pub let iterate(@S : Type, @R : Type, step : (S) -> Step(S, R), s : S) -> R =>\n│    │         ^^^^^^^\n│\n└─ [error] 3:9",
         ),
         (
             "use /std/{Nat, print}\ninduct Empty : Type end\npub let spin(k : Nat) -> Empty => spin(k);\nprint(\"spin\")\n",
-            "no value\n│  `spin` is not shown to end, and no value of what it answers, `Empty`, was found\n│  a recursion not shown to end answers a type that has a value, so what a proof concludes of it holds of a function that returns\n│\n│  3 │ pub let spin(k : Nat) -> Empty => spin(k);\n│    │         ^^^^\n│\n└─ [error] 3:9",
+            "no value\n│  `spin` is not shown to end, and no value of what it answers, `Empty`, was found\n│  around the calls below no argument comes back smaller: `k` comes back at most `k`\n│  a recursion not shown to end answers a type that has a value, so what a proof concludes of it holds of a function that returns\n│\n│  3 │ pub let spin(k : Nat) -> Empty => spin(k);\n│    │                                   ^^^^^^^\n│\n├─ `spin` calls `spin` here, `k` at most `k`; 3:35\n│\n│  3 │ pub let spin(k : Nat) -> Empty => spin(k);\n│    │         ^^^^\n│\n└─ [error] 3:9",
         ),
         (
             "use /std/{Nat, print}\nuse /std/Bool/{Holds}\nstruct Never(n : Nat) : Type { ok : Holds(n < 0) }\npub let spin(m : Nat, k : Nat) -> Never(m + 1) => spin(m, k);\nprint(\"spin\")\n",
-            "no value\n│  `spin` is not shown to end, and no value of what it answers, `Never(m + 1)`, was found\n│  a recursion not shown to end answers a type that has a value, so what a proof concludes of it holds of a function that returns\n│  a parameter at `Never(m + 1)` would give it one\n│\n│  4 │ pub let spin(m : Nat, k : Nat) -> Never(m + 1) => spin(m, k);\n│    │         ^^^^\n│\n└─ [error] 4:9",
+            "no value\n│  `spin` is not shown to end, and no value of what it answers, `Never(m + 1)`, was found\n│  around the calls below no argument comes back smaller: `m` comes back at most `m` and `k` at most `k`\n│  a recursion not shown to end answers a type that has a value, so what a proof concludes of it holds of a function that returns\n│  a parameter at `Never(m + 1)` would give it one\n│\n│  4 │ pub let spin(m : Nat, k : Nat) -> Never(m + 1) => spin(m, k);\n│    │                                                   ^^^^^^^^^^\n│\n├─ `spin` calls `spin` here, `m` at most `m` and `k` at most `k`; 4:51\n│\n│  4 │ pub let spin(m : Nat, k : Nat) -> Never(m + 1) => spin(m, k);\n│    │         ^^^^\n│\n└─ [error] 4:9",
         ),
     ] {
         assert_eq!(error(source), words);

@@ -119,6 +119,21 @@ fn core_text_is_put_to_the_certifier_alone() {
     );
 }
 
+/// A recursion of a text of Curios/Core that is refused for having no value is told no reason why it is not shown to end: the elaborator records one, and read none of the text.
+#[test]
+fn a_recursion_of_core_text_with_no_value_is_told_no_reason() {
+    let said = core_text(REFINED_INDEX)
+        .expect("the text reads")
+        .expect("the text closes with a term")
+        .to_string();
+
+    assert!(
+        said.contains("`f` is not shown to end, and no value of what it answers"),
+        "{said}"
+    );
+    assert!(!said.contains("around the calls below"), "{said}");
+}
+
 /// A subject that does not lower or read is put to no checker, and a text closing with no term is no proof.
 #[test]
 fn a_subject_that_does_not_read_is_put_to_no_checker() {

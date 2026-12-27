@@ -1,6 +1,6 @@
 # A recursion not shown to end is asked for a value and nothing else
 
-**Two older rules ask of proofs and types what the value rule already answers, and refuse correct programs for it.** A recursion not shown to end is never unfolded by either checker, and its answer must be of a type that has a value, so whatever a proof concludes of it holds of a function that returns. Proof totality and type totality, written before that rule, go on refusing any proof or type that reaches such a recursion, and each place where they decide what "reaches" means is a finding of its own. **Its next step is stage 4, a delivery.** A prototype of the rule, on 2026-12-27, accepted `/std` whole, gave each program outside it the verdict it has, answered the eight findings as their controls and admitted no witness of the board. The hunt of what is built is left to two charters and holds nothing up, as the user decided that day. What the argument needed of the language is there: [Only a declaration recurses](../../design/surface/only-a-declaration-recurses.md), so a loop always has a name and is handed all it reads.
+**Two older rules ask of proofs and types what the value rule already answers, and refuse correct programs for it.** A recursion not shown to end is never unfolded by either checker, and its answer must be of a type that has a value, so whatever a proof concludes of it holds of a function that returns. Proof totality and type totality, written before that rule, go on refusing any proof or type that reaches such a recursion, and each place where they decide what "reaches" means is a finding of its own. **Its next step is stage 5, a delivery.** A prototype of the rule, on 2026-12-27, accepted `/std` whole, gave each program outside it the verdict it has, answered the eight findings as their controls and admitted no witness of the board. The hunt of what is built is left to two charters and holds nothing up, as the user decided that day. What the argument needed of the language is there: [Only a declaration recurses](../../design/surface/only-a-declaration-recurses.md), so a loop always has a name and is handed all it reads.
 
 ## What is wrong today
 
@@ -118,14 +118,14 @@ The row of the evaluation cycle has a check of its own, over every member of a r
 
 ## What a reader is told
 
-**A recursion refused for no value is told why it is not shown to end.** A proof by recursion whose descent is not seen is an ordinary mistake. Today it is told the call at fault and what it hands on; by the value rule alone,
+**A recursion refused for no value is told why it is not shown to end**, since stage 4 (`no_value`, `curios-pipeline/src/compile.rs`). A proof by recursion whose descent is not seen is an ordinary mistake, and proof totality tells it the call at fault and what it hands on. By the value rule alone,
 
 ```crs
 induct Acc: (Nat) -> Prop | intro(x: Nat, below: (y: Nat) -> Acc(y)): (x) end
 let all(x: Nat) -> Acc(x) => Acc/intro(x, (y) => all(y));
 ```
 
-is told that "a parameter at `Acc(x)` would give it one", which is no advice for a proof meant to descend. So `no_value` (`curios-pipeline/src/compile.rs`) states as well what going round hands back, "around the calls below no argument comes back smaller: `x` comes back of no known size", with a note at each call, off the reason the unit records of the definition (`Cause`). A module of Curios/Core records none, and is told none. Nothing else then follows a chain of reasons from one definition to another, so what does (`Followed`, `Hop`, `Cause::Reaches`) goes.
+is told that "a parameter at `Acc(x)` would give it one", which is no advice for a proof meant to descend. So the refusal states first what going round hands back, "around the calls below no argument comes back smaller: `x` comes back of no known size", with a note at each call, off the reason the unit records of the definition (`Cause`). A module of Curios/Core records none, and is told none. `all` meets proof totality before it meets this refusal, so its report is shown with stage 5. Nothing else then follows a chain of reasons from one definition to another, so what does (`Followed`, `Hop`, `Cause::Reaches`) goes.
 
 **A written type states its totality, and a proof none.** Pages, the editor's hover and `wonder` tell a function's and a value's, and none of a written type, "since one not known to terminate is refused" (`Declared::states_totality`), which stops being so. A proof is filed total by its own check (`Definition::closed_over`), which no longer reads what the proof rests on, and "it answers on every input" is false of it; nothing runs a proof or unfolds one.
 
@@ -210,13 +210,13 @@ Whether evidence for a loop is a value or a proof that one exists is [soundness/
 
 ## Stages
 
-Stages 1 to 3 have landed. The refusals that go are named in the suites of `curios`, `curios-cert`, `curios-elab`, `curios-pipeline` and `curios-verdict`: most of those tests hold the two rules and leave with them, in stage 5, and a test of descent whose recursion answers a type converts to `Control::loops` there.
+Stages 1 to 4 have landed. The refusals that go are named in the suites of `curios`, `curios-cert`, `curios-elab`, `curios-pipeline` and `curios-verdict`: most of those tests hold the two rules and leave with them, in stage 5, and a test of descent whose recursion answers a type converts to `Control::loops` there.
 
-4. **A recursion refused for no value is told why it is not shown to end.** *Check:* `all` above names its call and what it hands on; a loop of Curios/Core is told none.
 5. **Both checkers ask the one rule**, in one change with the documents it makes false. It leaves the hunt of the rule as built to two [charters](000-charters.md), restated in the same change: *a type may be shown a value no term of it is*, with `read_off` named, and *a loop's value put in its place may break a descent shown without it*, which for a declaration asks a recursion that stands before the loop, to be named in its type, and after it, to call it. *Check:*
    - the eight programs and every control answer as the rule says, those that print run to the end;
    - no witness of the board is accepted; the witnesses that name `NotTotal` or `PartialInErasedPosition`, in seven tickets, name the refusal that takes their place;
-   - `/std` is accepted whole.
+   - `/std` is accepted whole;
+   - `all`, under *What a reader is told*, names its call and what it hands on.
 6. **What then carries nothing goes**, in the certifier, the shared analyses and the elaborator, with the channel that reported the two refusals beside a finished program. *Check:* every verdict of stage 5 stands.
 7. **A written type states its totality, and a proof none**, on pages, at a place and by name.
 

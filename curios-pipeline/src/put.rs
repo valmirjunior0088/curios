@@ -9,8 +9,8 @@ mod tests;
 
 use {
     crate::{
-        CompileError, EntryTail, Examined, Judging, Refused, Refuted, examine_entrypoint, globals,
-        program_refusal, read_core_text,
+        CompileError, EntryTail, Examined, Judging, Made, Refused, Refuted, examine_entrypoint,
+        globals, program_refusal, read_core_text,
     },
     curios_cert::certify_program,
     curios_common::{About, Kind, Report, Said, Source, Style, SyntaxRegistry, Variants},
@@ -354,7 +354,7 @@ pub fn put_core_text(
                         &lexicons,
                         &anchors,
                         syntax,
-                        false,
+                        Made::Written,
                     ),
                     refusal: verdict,
                 })

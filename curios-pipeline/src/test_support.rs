@@ -15,9 +15,9 @@ pub use stored::{
 
 use {
     crate::{
-        CompileError, Earlier, EnteredText, EntryTail, Examined, Judging, Obligation, Over, Read,
-        Refused, Unmade, elaborate_entry, enter_core_text, examine_entrypoint, globals,
-        globals_after, lower_entry,
+        CompileError, Earlier, ElaboratedProgram, EnteredText, EntryTail, Examined, Judging,
+        Obligation, Over, Read, Refused, Unmade, elaborate_entry, enter_core_text,
+        examine_entrypoint, globals, globals_after, lower_entry,
     },
     curios_cert::{
         Alongside, Records, Refusal, certify_definitions, certify_program, test_support::concluded,
@@ -129,7 +129,11 @@ pub fn typecheck_entrypoint(
     let established = Established::placed(&predecessors.placed());
     let mut context = Context::new(judging.budget, *syntax);
     context.hear(judging.spelled_hearing(syntax));
-    let (program, obligations) = elaborate_entry(
+    let ElaboratedProgram {
+        program,
+        obligations,
+        traces: _,
+    } = elaborate_entry(
         &mut context,
         &established,
         predecessors,

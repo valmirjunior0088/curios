@@ -12,7 +12,7 @@ use {
         RecordKeyword, Reported, ShapeDiagnosis, TypedUse, Underivable, Unfit, Unread, Watched,
         Whose, WrittenLiteral, asked_apart,
     },
-    crate::{Answer, Conclusion, Origin, Refusal, ordinal, premise_label},
+    crate::{Answer, Cause, Conclusion, Origin, Refusal, ordinal, premise_label},
     curios_analysis::{
         Circuit, CircuitCall, CircuitParam, CircuitPart, DeclaredPart, Erased, MemberLabel,
         Undescended,
@@ -869,6 +869,24 @@ fn call_said(call: &CircuitCall) -> String {
         (_, _, Some(Some(handed))) => format!("this call hands {handed}"),
         (_, _, Some(None)) => "this call hands no argument".to_string(),
         (_, _, None) => "the check could not read what this call hands".to_string(),
+    }
+}
+
+impl Cause {
+    /// State in `said` why the recursion a definition is of is not shown to end: what going round it hands each parameter back. A definition that only reaches one not known to terminate is of no such recursion, and states nothing.
+    pub fn stated(&self, said: &mut Said) {
+        match self {
+            Cause::Diverges(undescended) => undescended_stated(said, undescended),
+            Cause::Reaches { .. } => {}
+        }
+    }
+
+    /// Each call [`Cause::stated`] speaks of, at its place, with what it hands on.
+    pub fn notes(&self) -> Vec<(Option<Extent>, String)> {
+        match self {
+            Cause::Diverges(undescended) => undescended_notes(undescended),
+            Cause::Reaches { .. } => Vec::new(),
+        }
     }
 }
 

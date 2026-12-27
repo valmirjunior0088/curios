@@ -123,6 +123,27 @@ fn a_proof_reaching_a_partial_definition_is_placed_at_the_name_it_reaches() {
     );
 }
 
+// The certifier's refusal of a recursion is about the declaration as a whole, and the calls that keep it from being shown to end are where it is mended.
+#[test]
+fn a_recursion_with_no_value_is_placed_at_its_name_and_notes_the_call_it_goes_round() {
+    let source = r#"
+        use /std/{Nat}
+
+        induct Empty: Type end
+        let spin(n: Nat) -> Empty => match n | 0 => spin(1) | k + 1 => spin(k) end;
+
+        /std/print("x")
+    "#;
+    assert_eq!(placed(source), at("spin"));
+    assert_eq!(
+        noted(source),
+        [note(
+            "spin(1)",
+            "`spin` calls `spin` here, `n` of no known size"
+        )]
+    );
+}
+
 #[test]
 fn an_informative_field_of_a_proposition_is_placed_at_its_type() {
     let source = r#"

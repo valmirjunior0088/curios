@@ -2277,6 +2277,8 @@ pub struct FinalizedProgram {
     pub entry: Option<Entrypoint>,
     /// Type totality and proof totality, reported rather than raised. Empty when the program carries none.
     pub obligations: Vec<Error>,
+    /// What each declaration asked and what was concluded of it, as a unit's records say ([`ElaboratedUnit::traces`]).
+    pub traces: Traces,
 }
 
 /// Finalize an elaborated module, and a program's entry beside it: report the goals the unit wrote, and put the module in the order it is stored in.
@@ -2529,6 +2531,7 @@ pub fn elaborate_and_zonk_program_reporting<'s>(
                 obligations,
                 ..
             },
+        traces,
         ..
     } = elaborate_and_zonk(
         context,
@@ -2543,6 +2546,7 @@ pub fn elaborate_and_zonk_program_reporting<'s>(
         definitions,
         entry,
         obligations,
+        traces,
     })
 }
 

@@ -19,8 +19,8 @@ use {
         Program, Shaped, Subterm, Term, foreign_type,
     },
     curios_elab::{
-        Context, ElaboratedUnit, Established, FinalizedProgram, Observed, ReaderWrites, Readers,
-        Reading, Recompile, Recompiled, Tail, Traces, Walked, elaborate_and_zonk_entry,
+        Cause, Context, ElaboratedUnit, Established, FinalizedProgram, Observed, ReaderWrites,
+        Readers, Reading, Recompile, Recompiled, Tail, Traces, Walked, elaborate_and_zonk_entry,
         elaborate_and_zonk_program, elaborate_and_zonk_program_reporting, elaborate_and_zonk_unit,
     },
     curios_emit::into_wasm,
@@ -479,34 +479,35 @@ pub fn globals_after<'a>(predecessors: Predecessors<'a>, moved: &[bool]) -> Glob
     globals
 }
 
-/// The compile error a certifier verdict is reported as: the refusal, named for the item it is about where there is one, and placed where `anchors`, the refused unit's own and then those of the units in its scope, say its name is written. `elaborated` is whether the elaborator accepted the unit, whose text is otherwise judged as it is written.
+/// Who made the terms a verdict of the certifier's refuses, which says whose the refusal is to mend and what is known beside it.
+#[derive(Debug, Clone, Copy)]
+pub enum Made<'a> {
+    /// The author of a text of Curios/Core, judged as it is written.
+    Written,
+    /// The elaborator, which accepted them, with what it recorded of the declarations among them: `None` for the term a program closes with alone, which declares nothing.
+    Elaborated(Option<&'a Traces>),
+}
+
+/// The compile error a certifier verdict is reported as: the refusal, named for the item it is about where there is one, and placed where `anchors`, the refused unit's own and then those of the units in its scope, say its name is written. `made` is who made the unit's terms.
 pub fn certifier_refusal(
     verdict: &Refusal,
     definitions: &curios_core::Definitions,
     scope: &[&curios_core::Lexicon],
     anchors: &[&Anchors],
     syntax: &SyntaxRegistry,
-    elaborated: bool,
+    made: Made<'_>,
 ) -> CompileError {
-    reported(
-        verdict,
-        definitions,
-        scope,
-        anchors,
-        syntax,
-        "a unit",
-        elaborated,
-    )
+    reported(verdict, definitions, scope, anchors, syntax, "a unit", made)
 }
 
-/// The compile error a certifier verdict over a program is reported as: the refusal, named for the item it is about, or for the entrypoint where it names none, and placed where `anchors`, the program's own and then those of the units in its scope, say it is written. `elaborated` is whether the elaborator accepted the program.
+/// The compile error a certifier verdict over a program is reported as: the refusal, named for the item it is about, or for the entrypoint where it names none, and placed where `anchors`, the program's own and then those of the units in its scope, say it is written. `made` is who made the program's terms.
 pub fn program_refusal(
     verdict: &Refusal,
     definitions: &curios_core::Definitions,
     lexicons: &[&curios_core::Lexicon],
     anchors: &[&Anchors],
     syntax: &SyntaxRegistry,
-    elaborated: bool,
+    made: Made<'_>,
 ) -> CompileError {
     reported(
         verdict,
@@ -515,11 +516,11 @@ pub fn program_refusal(
         anchors,
         syntax,
         "the entrypoint",
-        elaborated,
+        made,
     )
 }
 
-/// The compile error `verdict` is reported as, `unnamed` naming what it is about where it names no declaration. A refusal by a rule only the certifier asks is the program's own fault, told in words of its own and spelled as its reader writes ([`no_value`]); a budget that ran out is told as every stage tells one ([`ReduceError::say_spent`](curios_core::ReduceError::say_spent)); any other is the certifier's, in its words and in Curios/Core. Where the program was `elaborated`, which is to say accepted by the elaborator, one of the two checkers is wrong, and the report closes on where that is reported; a text of Curios/Core is its author's.
+/// The compile error `verdict` is reported as, `unnamed` naming what it is about where it names no declaration. A refusal by a rule only the certifier asks is the program's own fault, told in words of its own and spelled as its reader writes ([`no_value`]); a budget that ran out is told as every stage tells one ([`ReduceError::say_spent`](curios_core::ReduceError::say_spent)); any other is the certifier's, in its words and in Curios/Core. Where the terms were [`Made::Elaborated`], which is to say accepted by the elaborator, one of the two checkers is wrong, and the report closes on where that is reported; a text of Curios/Core is its author's.
 fn reported(
     verdict: &Refusal,
     definitions: &curios_core::Definitions,
@@ -527,7 +528,7 @@ fn reported(
     anchors: &[&Anchors],
     syntax: &SyntaxRegistry,
     unnamed: &str,
-    elaborated: bool,
+    made: Made<'_>,
 ) -> CompileError {
     match &verdict.error {
         curios_cert::Error::NoValue { member, type_ } => {
@@ -550,7 +551,20 @@ fn reported(
             });
             let recursion = format!("`{}`", reader.symbol(member));
 
-            no_value(&recursion, type_, &reader, Declared { anchors, owner })
+            let cause = match made {
+                Made::Elaborated(Some(traces)) => traces
+                    .classified(member)
+                    .and_then(|classified| classified.cause.as_deref()),
+                Made::Elaborated(None) | Made::Written => None,
+            };
+
+            no_value(
+                &recursion,
+                type_,
+                &reader,
+                Declared { anchors, owner },
+                cause,
+            )
         }
         _ => {
             let spelling = Spelling::for_refusal(definitions, scope, syntax);
@@ -570,7 +584,7 @@ fn reported(
                     said.text("certifier refusal");
                     said.stating(format_args!("refused: {refused}"));
                     said.stating(verdict.rendered(definitions, &spelling));
-                    if elaborated {
+                    if matches!(made, Made::Elaborated(_)) {
                         said.stating("every declaration is checked twice, and the two checks disagree on this one");
                         said.stating(DEFECT_LINE);
                     }
@@ -585,7 +599,7 @@ fn reported(
     }
 }
 
-/// The compile error that says `recursion`, a recursion not shown to end, answers a type the certifier built no value of ([`curios_cert::Error::NoValue`]): its type, `type_`, written past its parameters by `reader`, and, where what it answers names a local, one of those parameters or a binder around the recursion, that a parameter at it would give it one. A type that names none holds nothing a caller chooses, and may be one no caller could hand, so there the line is not said.
+/// The compile error that says `recursion`, a recursion not shown to end, answers a type the certifier built no value of ([`curios_cert::Error::NoValue`]): its type, `type_`, written past its parameters by `reader`, and, where what it answers names a local, one of those parameters or a binder around the recursion, that a parameter at it would give it one. Before that, where elaboration recorded why the recursion is not shown to end, as `cause`: what going round it hands back, with a note at each call, since a proof meant to descend is mended at the call that does not. A type that names none holds nothing a caller chooses, and may be one no caller could hand, so there the line is not said.
 ///
 /// **The type is quoted where its author wrote it** ([`Declared::quoted`]): the certifier holds a method where the program wrote an operator, and no reader could write that back.
 fn no_value(
@@ -593,6 +607,7 @@ fn no_value(
     type_: &Term,
     reader: &Spelling,
     declared: Declared<'_>,
+    cause: Option<&Cause>,
 ) -> CompileError {
     let answer = past_parameters(type_);
     let chosen = answer.mentions().locals().next().is_some();
@@ -604,6 +619,9 @@ fn no_value(
     said.stating(format_args!(
         "{recursion} is not shown to end, and no value of what it answers, `{answer}`, was found"
     ));
+    if let Some(cause) = cause {
+        cause.stated(&mut said);
+    }
     said.stating(
         "a recursion not shown to end answers a type that has a value, so what a proof concludes of it holds of a function that returns",
     );
@@ -611,7 +629,14 @@ fn no_value(
         said.stating(format_args!("a parameter at `{answer}` would give it one"));
     }
 
-    CompileError::Failure(vec![Report::of(declared.at(), said)])
+    let calls = cause.into_iter().flat_map(Cause::notes);
+    let report = calls
+        .filter_map(|(at, call)| Some((Anchors::resolved(declared.anchors, &at?)?, call)))
+        .fold(Report::of(declared.at(), said), |report, (at, call)| {
+            report.noting(at, call)
+        });
+
+    CompileError::Failure(vec![report])
 }
 
 /// The declaration a refusal is about, `owner`, or the term a program closes with where it is none, as `anchors` hold what was written of it.
@@ -1081,7 +1106,7 @@ fn elaborate_lowered(
     mut lowered: LoweredEntry,
     tail: EntryTail,
     observe: &mut dyn FnMut(Stage<'_>),
-) -> (Findings, Result<(Program, Vec<Obligation>), Refused>) {
+) -> (Findings, Result<ElaboratedProgram, Refused>) {
     profile!("elaborate_lowered");
 
     // Taken before the entry elaborates, which consumes its lowering, and gathered once it has, when every proof it writes is written and every binder lint decided.
@@ -1102,7 +1127,17 @@ fn elaborate_lowered(
     (findings, verdict)
 }
 
-/// The elaboration of a program put whole, its declarations and the term that closes it as one module, in `context`, which the caller reads its credits and its consumption from however this ends. Beside the program come the erasure obligations elaboration decided over it, reported and never raised: what puts a program whole hands the same program to the certifier (`typecheck_entrypoint`, [`examine_entrypoint`]), where a compilation takes a program's declarations as the unit they are (`enter`). What the entry is judged at is stated once for both (`state`).
+/// A program elaborated whole, its declarations and the term that closes it as one module.
+#[derive(Debug)]
+pub struct ElaboratedProgram {
+    pub program: Program,
+    /// The erasure obligations elaboration decided over it, reported and never raised.
+    pub obligations: Vec<Obligation>,
+    /// What each of its declarations asked and what was concluded of it.
+    pub traces: Traces,
+}
+
+/// The elaboration of a program put whole, its declarations and the term that closes it as one module, in `context`, which the caller reads its credits and its consumption from however this ends. The erasure obligations elaboration decided over it are reported and never raised: what puts a program whole hands the same program to the certifier (`typecheck_entrypoint`, [`examine_entrypoint`]), where a compilation takes a program's declarations as the unit they are (`enter`). What the entry is judged at is stated once for both (`state`).
 ///
 /// `predecessors` are the units in scope, read where a report is made: where each one's declarations lie, which a report placed in one of them is resolved against, after the entry's own, the paths each gives its names, and the lexicon each keeps, which a report spells a name by.
 pub fn elaborate_entry<'s>(
@@ -1112,7 +1147,7 @@ pub fn elaborate_entry<'s>(
     lowered: LoweredEntry,
     tail: EntryTail,
     observe: &mut dyn FnMut(Stage<'_>),
-) -> Result<(Program, Vec<Obligation>), Refused> {
+) -> Result<ElaboratedProgram, Refused> {
     let scope = predecessors.text();
     // The registry the context was made with, which is the one its elaboration synthesizes names from.
     let syntax = &context.syntax();
@@ -1169,13 +1204,6 @@ pub fn elaborate_entry<'s>(
         names.mounts(),
         &minted,
         elab_tail,
-    )
-    .map(
-        |FinalizedProgram {
-             definitions,
-             entry,
-             obligations,
-         }| (definitions, entry, obligations),
     );
     // What a report of this program is read against, each table made by the first report that reads one.
     let reading = || Reading {
@@ -1197,8 +1225,12 @@ pub fn elaborate_entry<'s>(
             (Some(Box::new(error)), Err(reported))
         }
     };
-    let (definitions, entry, obligations) =
-        with_broken(&broken, elaborated).map_err(|reported| Refused { error, reported })?;
+    let FinalizedProgram {
+        definitions,
+        entry,
+        obligations,
+        traces,
+    } = with_broken(&broken, elaborated).map_err(|reported| Refused { error, reported })?;
 
     let obligations = obligations
         .into_iter()
@@ -1214,7 +1246,11 @@ pub fn elaborate_entry<'s>(
 
     observe(Stage::CoreElab(&program, dumped));
 
-    Ok((program, obligations))
+    Ok(ElaboratedProgram {
+        program,
+        obligations,
+        traces,
+    })
 }
 
 /// Everything [`compile_entrypoint`] decides *about* a program before it builds anything from it: lowered, elaborated, zonked, judged by the certifier, and **erased**, with a refusal from any of them reported as the compile path reports it. What a question about a program's correctness is answered by.
@@ -1728,7 +1764,10 @@ pub fn judged(
                 &scope.lexicons(),
                 &placing.anchors(predecessors),
                 syntax,
-                matches!(placing, Placing::Lowered(_)),
+                match placing {
+                    Placing::Lowered(_) => Made::Elaborated(None),
+                    Placing::Read(_) => Made::Written,
+                },
             ));
         }
     };
@@ -1813,7 +1852,11 @@ pub fn examine_entrypoint(
     let own = lowered.anchors.clone();
     let (_, elaborated) =
         elaborate_lowered(judging, predecessors, syntax, lowered, tail, &mut |_| {});
-    let (program, obligations) = elaborated?;
+    let ElaboratedProgram {
+        program,
+        obligations,
+        traces,
+    } = elaborated?;
 
     // The independent certifier's second opinion: each predecessor was walked when it was built and arrives here as environment, so only what it does not already answer for is judged.
     let rechecked = {
@@ -1831,8 +1874,11 @@ pub fn examine_entrypoint(
         .chain(predecessors.anchors())
         .collect::<Vec<_>>();
     let lexicons = predecessors.lexicons();
-    // An obligation reported is the elaborator's own refusal.
-    let elaborated = obligations.is_empty();
+    // An obligation reported is the elaborator's own refusal, so no disagreement is told of the certifier's beside it.
+    let made = match obligations.is_empty() {
+        true => Made::Elaborated(Some(&traces)),
+        false => Made::Written,
+    };
 
     Ok(Examined {
         obligations,
@@ -1846,7 +1892,7 @@ pub fn examine_entrypoint(
                     &lexicons,
                     &anchors,
                     syntax,
-                    elaborated,
+                    made,
                 )
                 .reports()
                 .to_vec(),
@@ -2125,7 +2171,7 @@ pub fn compile_lowered(
                 &predecessors.lexicons(),
                 &anchors_of(&lowered, predecessors),
                 syntax,
-                true,
+                Made::Elaborated(Some(&traces)),
             );
             // What elaboration established stands, the certifier's verdict on it being the refusal.
             observed.elaborated = Some((core, traces));

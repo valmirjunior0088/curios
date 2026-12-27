@@ -20,11 +20,12 @@ pub fn elaborate_and_zonk(
     elaborate_lowered(judging, predecessors, syntax, lowered, tail, observe)
         .1
         .map_err(|refused| refused.reported)
-        .and_then(|(program, obligations)| match obligations.is_empty() {
-            true => Ok(program),
+        .and_then(|elaborated| match elaborated.obligations.is_empty() {
+            true => Ok(elaborated.program),
             // Raised as a compilation raises them: every one, as it reports.
             false => Err(CompileError::Failure(
-                obligations
+                elaborated
+                    .obligations
                     .into_iter()
                     .flat_map(|obligation| obligation.reported)
                     .collect(),

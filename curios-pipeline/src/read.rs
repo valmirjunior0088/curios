@@ -4,8 +4,8 @@
 
 use {
     crate::{
-        CompileError, DumpScope, Erases, Judging, Placing, Progress, Stage, certifier_refusal,
-        erasure_reported, globals, judged,
+        CompileError, DumpScope, Erases, Judging, Made, Placing, Progress, Stage,
+        certifier_refusal, erasure_reported, globals, judged,
     },
     curios_cert::{Alongside, Certifier, Rechecked, Refusal, certify_definitions},
     curios_common::{Mount, Qualifier, Report, RootKind, Said, Source, Span, SyntaxRegistry},
@@ -192,7 +192,7 @@ impl Unmade {
                 &predecessors.lexicons(),
                 &anchors,
                 syntax,
-                false,
+                Made::Written,
             ),
             Unmade::Erased(error) => erasure_reported(
                 error,
