@@ -1333,10 +1333,8 @@ foreign hang(Nat) -> Nat;
 foreign soon(Nat) -> Nat;
 foreign boom() -> Nat;
 use /std/{Io}
-use /std/time/{Duration}
 let main() -> /std/Io({}) =>
-    let after = Io/bind(Io/sleep(Duration/of_millis(10)), (_) => boom());
-    let _ = Io/both(hang(1), Io/both(soon(1), after))!;
+    let _ = Io/both(hang(1), Io/bind(soon(1), (_) => boom()))!;
     Io/pure(());
 main()
 `,
