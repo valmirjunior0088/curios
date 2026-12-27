@@ -1322,7 +1322,7 @@ impl HostOps for MockHost {
                 MockResource::File(_)
                     | MockResource::Inbound(_)
                     | MockResource::Outbound(_)
-                    // The native host files either end of a child's pipe as a descriptor, which says nothing of its direction.
+                    // The native host waits on either end of a child's pipe as on any descriptor, whichever way it is open.
                     | MockResource::Piped(_)
                     | MockResource::Sink
                     | MockResource::Serial(_)

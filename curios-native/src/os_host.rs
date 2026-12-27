@@ -1159,7 +1159,7 @@ impl OsHost {
         }
     }
 
-    /// Whether `handle` names a stream that moves bytes in `direction` — the answer to a request of nothing, given without I/O. The standard streams are open one way each, and using one the other way is `EBADF`, as it is for a descriptor opened one way; a stream closed is `Closed`, and anything that is not a stream at all is `NotFound`.
+    /// Whether `handle` names a stream that moves bytes in `direction` — the answer to a request of nothing, given without I/O. The standard streams are open one way each, and using one the other way is `EBADF`, as it is for a descriptor opened one way ([`open_for`]); a stream closed is `Closed`, and anything that is not a stream at all is `NotFound`.
     fn stream(&self, handle: &Handle, direction: Direction) -> Result<(), Failure> {
         if self.closed(handle) {
             return Err(Failure::Closed);
@@ -1170,14 +1170,17 @@ impl OsHost {
             | (Handle::Stdout | Handle::Stderr, Direction::Write) => Ok(()),
             (Handle::Stdin | Handle::Stdout | Handle::Stderr, _) => Err(bad_descriptor()),
             (Handle::Held(_), _) => found(handle, |held| match &held.resource {
+                Some(OsResource::File(file)) => open_for(file, direction),
                 Some(
-                    OsResource::File(_)
-                    | OsResource::Connected(_)
+                    OsResource::Descriptor(fd)
+                    | OsResource::Fifo(fd)
+                    | OsResource::Feed { end: fd, .. },
+                ) => open_for(fd, direction),
+                // Open both ways, whatever they are.
+                Some(
+                    OsResource::Connected(_)
                     | OsResource::ClientTls { .. }
                     | OsResource::ServerTls { .. }
-                    | OsResource::Descriptor(_)
-                    | OsResource::Feed { .. }
-                    | OsResource::Fifo(_)
                     | OsResource::Serial(_),
                 ) => Ok(()),
                 _ => Err(Failure::NotFound),
@@ -2224,7 +2227,10 @@ impl HostOps for OsHost {
 
     fn handle_write(&self, io: Handle, bytes: Box<[u8]>) -> Result<(), Failure> {
         let bytes = bytes.into_vec();
-        self.stream(&io, Direction::Write)?;
+        // A write of nothing reaches no descriptor, so what one would answer is asked of it. One of something is answered as it is handed on, a standard stream's once it is known to be open for it.
+        if bytes.is_empty() || standard(&io).is_some() {
+            self.stream(&io, Direction::Write)?;
+        }
 
         // The message is held, so a stream that takes no more of it now has taken it all the same, and the reply says so: `WouldBlock` is what is held waiting for a flush, never a write to send again.
         match standard(&io) {
@@ -2954,6 +2960,22 @@ fn tls_read_outcome(
 /// The path `bytes` spell, or why they spell none ([`a_path`]).
 fn path_of(bytes: &[u8]) -> Result<&std::ffi::OsStr, Failure> {
     a_path(bytes).map(|()| std::ffi::OsStr::from_bytes(bytes))
+}
+
+/// Whether `stream` is open to move bytes in `direction`, as the system holds it of the descriptor itself: `EBADF` where it is open the other way alone.
+fn open_for(stream: impl AsFd, direction: Direction) -> Result<(), Failure> {
+    let other = match direction {
+        Direction::Read => rustix::fs::OFlags::WRONLY,
+        Direction::Write => rustix::fs::OFlags::RDONLY,
+    };
+    let opened = rustix::fs::fcntl_getfl(stream)
+        .map_err(std::io::Error::from)
+        .map_err(failure_from_error)?;
+
+    match opened & rustix::fs::OFlags::ACCMODE == other {
+        true => Err(bad_descriptor()),
+        false => Ok(()),
+    }
 }
 
 /// `EBADF`: a stream used in a direction it is not open for.

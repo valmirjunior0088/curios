@@ -188,6 +188,46 @@ fn a_request_for_nothing_checks_the_handle_and_moves_nothing() {
     host.handle_close(null);
 }
 
+/// A stream opened one way answers a request of nothing the other way as it answers one of a byte, `EBADF`: a file on the disk and a device alike.
+#[test]
+fn a_request_for_nothing_is_held_to_the_streams_direction() {
+    let host = OsHost::with_args(vec![]);
+    let dir = Temporary::new("runtime-nothing", "direction");
+    std::fs::create_dir(&dir).expect("a fresh temporary directory");
+    let path = dir.join("held").into_os_string().into_vec();
+    std::fs::write(std::ffi::OsStr::from_bytes(&path), b"x").expect("a file to open");
+
+    for path in [path, b"/dev/null".to_vec()] {
+        let reading = host
+            .file_open(path.clone().into(), Mode::Read)
+            .expect("the file is there");
+        for bytes in [&b""[..], b"x"] {
+            assert_eq!(
+                host.handle_write(reading.clone(), Box::from(bytes)),
+                Err(Failure::Other(ErrnoCodes::EBADF)),
+                "{bytes:?}"
+            );
+        }
+        let writing = host
+            .file_open(path.into(), Mode::Write)
+            .expect("the file is there");
+        for count in [0, 1] {
+            assert_eq!(
+                host.handle_read(writing.clone(), count),
+                Err(Failure::Other(ErrnoCodes::EBADF)),
+                "{count}"
+            );
+        }
+        assert_eq!(
+            host.handle_read(reading.clone(), 0),
+            Ok(Some(Box::default()))
+        );
+        assert_eq!(host.handle_write(writing.clone(), Box::default()), Ok(()));
+        host.handle_close(reading);
+        host.handle_close(writing);
+    }
+}
+
 /// One read allocates for at most its cap, however much it is asked for, and answers the prefix that fits — which the row allows, since a read may answer fewer bytes than requested.
 #[test]
 fn a_read_takes_at_most_its_cap() {
