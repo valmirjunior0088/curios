@@ -81,18 +81,17 @@ pub let parent(p: Path) -> Option(Path) =>
 --- What follows the last `.` of the name, unless that `.` is its first byte: `.bashrc` has none and `archive.tar.gz` has `gz`.
 pub let extension(p: Path) -> Option(Path) =>
     let dot: Byte = '.';
-    let (_, seen, current): {Nat, Bool, Bytes} =
+    match name(p).0
+    | 0x[] => Option/none()
+    | 0x[_, ..more] =>
         Bytes/fold(
-            name(p).0,
-            (0, false, 0x[]),
-            (byte, (i, seen, current)) =>
-                match byte == dot && i > 0
-                | true => (i + 1, true, 0x[])
-                | false => (i + 1, seen, 0x[..current, byte])
-                end);
-    match seen
-    | true => Option/some(Path { current })
-    | false => Option/none()
+            more,
+            Option/none(),
+            (byte, found: Option(Path)) =>
+                match byte == dot
+                | true => Option/some(Path { 0x[] })
+                | false => Option/map(found, (so_far) => Path { 0x[..so_far.0, byte] })
+                end)
     end;
 
 satisfy Eql(Path) {

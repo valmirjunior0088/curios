@@ -121,24 +121,22 @@ struct Opened: Type {
     framing: Framing,
 }
 
--- What a request's head alone decides, read from its lines: how its body is delimited and what it is addressed to.
-let decided(
-    scheme: Url/Scheme,
-    lines: Bytes,
-) -> Result(Refusal, {Request/Head, Framing, Request/Address}) =>
+-- What a request's head alone decides, read from its lines, or `none` where it asks about the server itself.
+let decided(scheme: Url/Scheme, lines: Bytes) -> Result(Refusal, Option(Opened)) =>
     let head = Request/head_of(lines)!;
     let framing = Request/framing(head)!;
     let address = Request/address_of(scheme, head)!;
-    Result/success((head, framing, address));
+    Result/success(
+        match address
+        | resource(url) => Option/some(Opened { head = head, url = url, framing = framing })
+        | server() => Option/none()
+        end);
 
 let opened(scheme: Url/Scheme, lines: Bytes) -> Result(Unread, Opened) =>
     match decided(scheme, lines)
     | failure(why) => Result/failure(Unread/refused(why))
-    | success((head, framing, address)) =>
-        match address
-        | resource(url) => Result/success(Opened { head = head, url = url, framing = framing })
-        | server() => Result/failure(Unread/of_server())
-        end
+    | success(some(o)) => Result/success(o)
+    | success(none()) => Result/failure(Unread/of_server())
     end;
 
 -- `100 Continue` written to `c` where the request expects it and its body is still to arrive: one whose head already refuses it, or whose content came with its head, is not invited to send it.

@@ -1797,10 +1797,7 @@ pub let lone_at(
     a: Bytes,
     twigs: Twigs(l, at, d, a),
     some: Holds(0 < count(l)),
-) -> {
-    Eq()(pick(l, digit(first_in(l), at) - d), lone(l)),
-    Holds(filled(lone(l))),
-    Eq()(first(lone(l)), first_in(l))} =>
+) -> {Eq()(pick(l, digit(first_in(l), at) - d), lone(l)), Holds(filled(lone(l)))} =>
     match l
     | [] => match some end
     | [h, ..r] =>
@@ -1817,10 +1814,9 @@ pub let lone_at(
                         prove(),
                         prove()),
                     rest.0),
-                rest.1,
-                rest.2)
+                rest.1)
         | leaf(_, _) | branch(_, _) =>
-            (picked_first(h, r, digit(first_in(l), at), d, twigs.0.placed), True/qed(), Eq/refl())
+            (picked_first(h, r, digit(first_in(l), at), d, twigs.0.placed), True/qed())
         end
     end;
 
@@ -1923,24 +1919,19 @@ pub let collapsed(
                         only_one(l, one, f, full, digit(j, at), prove())))))
     end;
 
---- The one twig left of a branch may stand where the branch did.
+--- The one twig `left` holds of what a branch's twigs `tw` were may stand where the branch did.
 pub let lone_stands(
     @K: Type,
     use Hash/Key(K),
     @V: Type,
     at: Nat,
     tw: Sized(Node(K, V), 16),
-    a: Bytes,
-    twigs: Twigs(tw.list, at, 0, a),
-    one: Holds(count(tw.list) == 1),
-    b: Bytes,
-    agree: (j: Nat, under: Holds(j < at)) -> Eq()(digit(a, j), digit(b, j)),
-) -> {
-    Sound(lone(tw.list)),
-    Holds(filled(lone(tw.list))),
-    Holds(deeper(lone(tw.list), at)),
-    (j: Nat, under: Holds(j < at)) -> Eq()(digit(first(lone(tw.list)), j), digit(b, j))} =>
-    let l = tw.list;
+    left: Sized(Node(K, V), 16),
+    twigs: Twigs(left.list, at, 0, first_in(tw.list)),
+    one: Holds(count(left.list) == 1),
+) -> Stands(lone(left.list), Node/branch(at, tw)) =>
+    let l = left.list;
+    let a = first_in(tw.list);
     let alone = lone_at(l, at, 0, a, twigs, prove());
     let f = digit(first_in(l), at);
     let placed =
@@ -1951,11 +1942,13 @@ pub let lone_stands(
             a,
             alone.1,
             match alone.0 | refl() => twig_at(l, at, 0, a, twigs, f) end);
-    (
-        placed.sound,
-        alone.1,
-        placed.under,
-        (j, under) => Eq/trans(placed.agree(j, under), agree(j, under)));
+    Stands {
+        sound = placed.sound,
+        filled = alone.1,
+        kept(c, past) =>
+            Held {
+                under = deeper_down(lone(l), at, c, placed.under, prove()),
+                agree(j, within) => placed.agree(j, prove()) } };
 
 -- A count one twig short of one above one, and below two, is one.
 let exactly_one(
@@ -2096,18 +2089,9 @@ let emptied_removed(
                 True/qed());
         let twigs2 =
             twigs_set(l, at, 0, first_in(l), sound.twigs, i, @prove(), Node/empty(), True/qed());
-        let left = lone_stands(at, tw2, first_in(l), twigs2, one, first_in(l), (_, _) => Eq/refl());
-        let stands: Stands(lone(l2), Node/branch(at, tw)) =
-            Stands {
-                sound = left.0,
-                filled = left.1,
-                kept(c, past) =>
-                    Held {
-                        under = deeper_down(lone(l2), at, c, left.2, prove()),
-                        agree(j, within) => left.3(j, prove()) } };
         Removed/kept(
             lone(l2),
-            @stands,
+            @lone_stands(at, tw, tw2, twigs2, one),
             @(j) => Eq/trans(collapsed(at, tw2, first_in(l), twigs2, one, j), answers2(j)),
             @True/qed())
     | false =>

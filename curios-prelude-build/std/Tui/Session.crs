@@ -81,12 +81,12 @@ let arrival(from: Bool, come: Bool, held: Bytes) -> Io/Reader/Step(held, Bool, {
         Io/Reader/Step/took(read, Bytes/length(held) - Bytes/length(read.rest))
     end;
 
--- What came while a session opened: the inputs, the replies, and whether they end inside a paste.
-let Opening: Type =
-    {inputs: List(Input), replies: List(Reply), pasting: Bool};
-
 -- What the terminal answers of what it was asked, and the inputs that came with the answers, after `so_far`: read until the device attributes arrive, the input ends, or `until` passes. Only an arrival that holds an answer moves `until` on, `patience` from then: a key is its user's and says nothing of the terminal.
-let answered(input: Io/Reader(Tty), until: Instant, so_far: Opening) -> Io/Try(Io/Error, Opening) =>
+let answered(
+    input: Io/Reader(Tty),
+    until: Instant,
+    so_far: Input/Decoded,
+) -> Io/Try(Io/Error, Input/Decoded) =>
     let now = Instant/now()!;
     let next =
         Io/timeout(
@@ -104,10 +104,11 @@ let answered(input: Io/Reader(Tty), until: Instant, so_far: Opening) -> Io/Try(I
         | _ => Io/Try/pure(so_far)
         end
     | some(success(read)) =>
-        let all: Opening =
+        let all: Input/Decoded =
             (
                 inputs = [..so_far.inputs, ..read.inputs],
                 replies = [..so_far.replies, ..read.replies],
+                rest = read.rest,
                 pasting = read.pasting);
         match List/contains(read.replies, Reply/attributes())
         | true => Io/Try/pure(all)
@@ -136,11 +137,7 @@ pub let open(s: Io/Scope) -> Io/Try(Io/Error, Session) =>
     let input = Io/Reader/new(t)!;
     let () = Io/write(t, 0x[..screen, ..asked])!;
     let begun = Instant/now()!;
-    let read =
-        answered(
-            input,
-            Instant/add(begun, patience),
-            (inputs = [], replies = [], pasting = false))!;
+    let read = answered(input, Instant/add(begun, patience), Input/decode(0x[]))!;
     let support = supported(read.replies);
     let () = Io/write(t, entering(support))!;
     let size = Tty/size(t)!;

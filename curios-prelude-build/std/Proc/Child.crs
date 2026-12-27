@@ -209,18 +209,27 @@ pub let kill(
                 match e.why | closed() => Io/Try/pure(()) | _ => Io/Try/raise(e) end)!;
     Monad/lift(close_pipes(c));
 
+-- How a child ended, by the `code` and the `signal` of the reply that told it, or why the host could not tell, `settled` being how the reply did.
+let exit_told(code: Byte, signal: Nat, settled: Status/Settled) -> Io/Try(Io/Error, Proc/Exit) =>
+    let () = Status/answer(settled)!;
+    Io/Try/pure(
+        match signal == 0
+        | true => Proc/Exit/exited(code)
+        | false => Proc/Exit/signaled(signal)
+        end);
+
 --- How this child ended: `ok` beside its exit code and the signal that ended it, or the status of the failure.
 foreign proc_wait(Handle) -> {status: Nat, code: Byte, signal: Nat};
 
---- How the child of `h` ended, once its handle is readable: asked again where the host still answers that it runs, since readiness is advisory.
-let exit_reply(h: Handle) -> Io({{status: Nat, code: Byte, signal: Nat}, Status/Settled}) =>
+--- How the child of `h` ended, or why the host could not tell, once its handle is readable: asked again where the host still answers that it runs, since readiness is advisory.
+let exit_of(h: Handle) -> Io(Result(Io/Error, Proc/Exit)) =>
     let () = Handle/wait(h, Handle/Interest/readable)!;
     Handle/retried(
         h,
         Handle/Interest/readable,
         proc_wait(h),
         (r) => r.status,
-        (reply, settled) => Io/pure((reply, settled)));
+        (reply, settled) => Io/Try/run(exit_told(reply.code, reply.signal, settled)));
 
 -- What is still held of the writes to a child's input handed on, and the pipe then closed, which is the end its reader reads. A child that stopped reading left the rest unread, which is its own to answer for, and an input the program closed has nothing to hand on; any other failure is left in `failed`.
 let hand_on(h: Handle, failed: Io/Future(Io/Error)) -> Io({}) =>
@@ -240,24 +249,18 @@ pub let wait(
     @errors: Proc/Stdio,
     c: Child(input, output, errors),
 ) -> Io/Try(Io/Error, Proc/Exit) =>
-    let (reply, settled) =
+    let ended =
         Io/scope((taking) =>
             let _ = Io/spawn(taking, on_end(input, c.to_stdin, (h) => hand_on(h, c.unsent)))!;
             let _ = Io/spawn(taking, on_end(output, c.from_stdout, Pipe/keep))!;
             let _ = Io/spawn(taking, on_end(errors, c.from_stderr, Pipe/keep))!;
-            exit_reply(c.handle))!;
+            exit_of(c.handle))!;
     let () = on_end(input, c.to_stdin, Io/close)!;
     let () = on_end(output, c.from_stdout, Pipe/settle)!;
     let () = on_end(errors, c.from_stderr, Pipe/settle)!;
-    let () = Status/answer(settled)!;
+    let exit = Io/Try/attempt(Io/pure(ended))!;
     let failed = Io/Future/poll(c.unsent)!;
-    let () =
-        match failed
-        | some(e) => Io/Try/raise(e)
-        | none() => Io/Try/pure(())
-        end!;
-    Io/Try/pure(
-        match reply.signal == 0
-        | true => Proc/Exit/exited(reply.code)
-        | false => Proc/Exit/signaled(reply.signal)
-        end);
+    match failed
+    | some(e) => Io/Try/raise(e)
+    | none() => Io/Try/pure(exit)
+    end;

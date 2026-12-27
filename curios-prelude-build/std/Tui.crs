@@ -199,7 +199,7 @@ let issue(
         end!;
     Io/Try/pure((tasks = tasks.list, answered = answered));
 
---- `events` through `app`'s `update` from `m`, a size the terminal of `s` reported kept as it passes, and each answer of the work an update ran with the terminal given back after the events before it; stopping at the first quit, with the work its update asked for.
+--- `events` through `app`'s `update` from `m`, a size the terminal of `s` reported kept as it passes, and each answer of the work an update ran with the terminal given back after the events before it; stopping at the first quit. Answers the model, and the work the update that quit asked for, or `none` where none did.
 let fold(
     children: Io/Scope,
     @M: Type,
@@ -209,9 +209,9 @@ let fold(
     answers: Channel(E),
     m: M,
     events: List(Event(E)),
-) -> Io/Try(Io/Error, {model: M, tasks: List(Io/Task(E)), quit: Bool}) =>
+) -> Io/Try(Io/Error, {model: M, quit: Option(List(Io/Task(E)))}) =>
     match events
-    | [] => Io/Try/pure((model = m, tasks = [], quit = false))
+    | [] => Io/Try/pure((model = m, quit = Option/none()))
     | [e, ..more] =>
         let () =
             match e
@@ -222,7 +222,7 @@ let fold(
         let a = asked(d);
         let issued = issue(children, s, answers, a)!;
         match a.quit
-        | true => Io/Try/pure((model = next, tasks = issued.tasks, quit = true))
+        | true => Io/Try/pure((model = next, quit = Option/some(issued.tasks)))
         | false =>
             fold(children, app, s, answers, next, [
                 ..more,
@@ -279,8 +279,8 @@ let after(
     let queued = waiting(answers, events)!;
     let folded = fold(children, app, s, answers, m, queued)!;
     match folded.quit
-    | true => quitting(folded.model, folded.tasks)
-    | false =>
+    | some(tasks) => quitting(folded.model, tasks)
+    | none() =>
         let () = draw(app, s, folded.model)!;
         step(children, app, s, answers, folded.model, reading, due)
     end;
