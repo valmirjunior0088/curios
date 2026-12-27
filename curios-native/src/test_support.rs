@@ -189,12 +189,18 @@ const GC_TARGET: &str = "wasmtime::runtime::store::gc";
 /// How a record on [`GC_TARGET`] says a collection began.
 const GC_BEGAN: &str = "Begin GC";
 
+/// How one says a collection ended.
+const GC_ENDED: &str = "End GC";
+
+/// How one that says a collection ended says what it left alive, before the bytes.
+const GC_LEFT: &str = "post-GC live-set size = ";
+
 /// How one says the heap grew, before the bytes it grew by.
 const GC_GREW: &str = "grew GC heap by ";
 
-/// The bytes a record on [`GC_TARGET`] says the heap grew by, where it says the heap grew: the engine spells them in hex, `-> grew GC heap by 0x8000000 bytes: new size is 0x10000000 bytes`.
-fn grown_by(message: &str) -> Option<u64> {
-    let (_, told) = message.split_once(GC_GREW)?;
+/// The bytes a record on [`GC_TARGET`] states after `words`, where it holds them: the engine spells them in hex, `-> grew GC heap by 0x8000000 bytes: new size is 0x10000000 bytes`.
+fn stated_after(words: &str, message: &str) -> Option<u64> {
+    let (_, told) = message.split_once(words)?;
     let hex = told.split_whitespace().next()?.strip_prefix("0x")?;
 
     u64::from_str_radix(hex, 16).ok()
@@ -205,6 +211,8 @@ fn grown_by(message: &str) -> Option<u64> {
 pub struct Collected {
     /// How many collections began.
     pub collections: usize,
+    /// The bytes every collection copied, each what it left alive, from one half of the heap to the other: what collecting costs, which how often it ran does not say.
+    pub copied: u64,
     /// The bytes the heap grew by, over every growth the engine announced: nought where it never grew.
     pub grown: u64,
 }
@@ -265,11 +273,20 @@ pub fn collected<T>(operation: impl FnOnce() -> T) -> (T, Collected) {
             .iter()
             .filter(|message| message.contains(GC_BEGAN))
             .count(),
+        copied: records
+            .iter()
+            .filter(|message| message.contains(GC_ENDED))
+            .map(|message| {
+                stated_after(GC_LEFT, message)
+                    .expect("the engine names the bytes a collection left alive in hex")
+            })
+            .sum(),
         grown: records
             .iter()
             .filter(|message| message.contains(GC_GREW))
             .map(|message| {
-                grown_by(message).expect("the engine names the bytes its heap grew by in hex")
+                stated_after(GC_GREW, message)
+                    .expect("the engine names the bytes its heap grew by in hex")
             })
             .sum(),
     };

@@ -11,7 +11,7 @@ pub fn read_run(label: &str, compiled: &Compiled, n: u64) {
     phase(TALLIES, || run_at(compiled, n)).read(&format!("{label} at {n}"), Some(n));
 }
 
-/// Read what the engine's collector did over a run of `compiled` at `n`, a run of its own and untimed, since a count raises the log level and so prices every record the engine writes: `<label> at <n>/collections`, the collections it began, and `<label> at <n>/grown`, the bytes its heap grew by.
+/// Read what the engine's collector did over a run of `compiled` at `n`, a run of its own and untimed, since a count raises the log level and so prices every record the engine writes: `<label> at <n>/collections`, the collections it began, `<label> at <n>/copied`, the bytes they copied, and `<label> at <n>/grown`, the bytes its heap grew by.
 pub fn read_collected(label: &str, compiled: &Compiled, n: u64) {
     let (_, collected) = collected(|| run_at(compiled, n));
     let name = format!("{label} at {n}");
@@ -21,6 +21,12 @@ pub fn read_collected(label: &str, compiled: &Compiled, n: u64) {
         Measure::Collections,
         Some(n),
         collected.collections as u64,
+    );
+    read(
+        &format!("{name}/copied"),
+        Measure::Bytes,
+        Some(n),
+        collected.copied,
     );
     read(
         &format!("{name}/grown"),

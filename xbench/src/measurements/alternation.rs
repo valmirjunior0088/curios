@@ -4,7 +4,7 @@ use {super::*, curios::test_support::*};
 
 /// # What this measures
 ///
-/// `cargo xbench measure rope_alternation_collections` takes it. Each program is read at the largest size for what the collector did over a run ([`read_collected`]), `<program> at 64000/collections` and `/grown`, and at each size for its time, `<program> at <N>`, the runs turned round-robin five times ([`turn_runs`]); the slope between sizes is the reading.
+/// `cargo xbench measure rope_alternation_collections` takes it. Each program is read at the largest size for what the collector did over a run ([`read_collected`]), `<program> at 64000/collections`, `/copied` and `/grown`, and at each size for its time, `<program> at <N>`, the runs turned round-robin five times ([`turn_runs`]); the slope between sizes is the reading.
 ///
 /// # Its records
 ///

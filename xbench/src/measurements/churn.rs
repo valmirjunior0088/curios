@@ -76,7 +76,7 @@ fn decomposed(rounds: usize, runs: &[(&str, &Compiled, u64)]) {
 
 /// # What this measures
 ///
-/// `cargo xbench measure chain_collection_decomposition` takes it. Three arrangements run the identical churn phase — `ROUNDS` rounds over the harness's 10 000-cell chain — inside heaps the dead ballast pre-grows to different sizes, `stock`, `ballast 500k` (about 32 MiB) and `ballast 4M` (about 256 MiB), each read at K = `ROUNDS` and at K = 0 ([`decomposed`]): `<arrangement> at <K>` the time of a run, the runs turned round-robin, the churn cost the first's median less the second's, which cancels startup and the ballast phase itself; and `/collections` and `/grown` what the collector did, counted from the engine's own records through `curios_native::test_support::collected` in a run of its own, so the raised log level never touches a timed figure.
+/// `cargo xbench measure chain_collection_decomposition` takes it. Three arrangements run the identical churn phase — `ROUNDS` rounds over the harness's 10 000-cell chain — inside heaps the dead ballast pre-grows to different sizes, `stock`, `ballast 500k` (about 32 MiB) and `ballast 4M` (about 256 MiB), each read at K = `ROUNDS` and at K = 0 ([`decomposed`]): `<arrangement> at <K>` the time of a run, the runs turned round-robin, the churn cost the first's median less the second's, which cancels startup and the ballast phase itself; and `/collections`, `/copied` and `/grown` what the collector did, counted from the engine's own records through `curios_native::test_support::collected` in a run of its own, so the raised log level never touches a timed figure.
 ///
 /// # Its records
 ///
@@ -164,7 +164,7 @@ let entry() -> /std/Io({}) =>
 entry()
 "#;
 
-/// The `spines` half of the heap-sizing evidence, by the method `chain_collection_decomposition` documents, `cargo xbench measure spines_collection_decomposition` taking it: `stock` read at none, 12 500 and 25 000 inserts, and the two ballast arms at none and 25 000, an insert's cost the difference of two sizes' medians over the inserts between them. The one difference is the subject: `spines`' live set grows toward the map's plateau instead of holding still, so an unsized heap's collections copy a growing structure and the per-insert cost is superlinear until the plateau.
+/// The `spines` half of the heap-sizing evidence, by the method `chain_collection_decomposition` documents, `cargo xbench measure spines_collection_decomposition` taking it: `stock` read at none, 12 500 and 25 000 inserts, and the two ballast arms at none and 25 000, an insert's cost the difference of two sizes' medians over the inserts between them. The one difference is the subject: `spines`' live set grows toward the map's plateau instead of holding still, so an unsized heap's collections copy a growing structure, and the heap grows with it.
 ///
 /// # Its records
 ///

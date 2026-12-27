@@ -258,7 +258,11 @@ fn a_loop_started_on_a_literal_rebuilds_the_links_it_takes_apart() {
     let (_, built) = modules(&program(ROPE, "total(make(n, Rope/tip(n)), 0)"));
     let mut kept = lowered;
     curios_cps::optimize(&mut kept);
-    let collector = |module: &Module| collected(|| run(module, "600000")).1;
+    let collector = |module: &Module| {
+        let collected = collected(|| run(module, "600000")).1;
+
+        (collected.collections, collected.grown)
+    };
     let building = collector(&built);
     assert_eq!(collector(&module), building, "{module}");
     assert_ne!(collector(&kept), building, "{kept}");
@@ -278,7 +282,11 @@ fn a_loop_over_a_rope_nothing_else_holds_rebuilds_its_links_in_either_arm() {
     let (_, built) = modules(&program(&rope, "total(mixed(n, Rope/tip(0)), 0)"));
     let mut kept = lowered;
     curios_cps::optimize(&mut kept);
-    let collector = |module: &Module| collected(|| run(module, "600000")).1;
+    let collector = |module: &Module| {
+        let collected = collected(|| run(module, "600000")).1;
+
+        (collected.collections, collected.grown)
+    };
     let building = collector(&built);
     assert_eq!(collector(&flipped), building, "{flipped}");
     assert_ne!(collector(&kept), building, "{kept}");
