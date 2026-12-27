@@ -1,7 +1,7 @@
 use {
     crate::{
-        Atom, Callee, ContinuationId, Demand, Edge, Intrinsic, Literal, Module, Node, NodeId,
-        ValueExpr, ValueId, atoms, demand_of, droppable_result, fill_removed_operands,
+        Atom, Callee, Continuation, ContinuationId, Demand, Edge, Intrinsic, Literal, Module, Node,
+        NodeId, ValueExpr, ValueId, atoms, demand_of, droppable_result, fill_removed_operands,
         visit_atoms_mut,
     },
     curios_num::Natural,
@@ -82,15 +82,211 @@ pub fn rewrite_atoms(module: &mut Module, known: &BTreeMap<ValueId, Atom>) -> bo
     }
     module.substitute_claims(known) || changed
 }
+
+/// Where a jump into a continuation whose body computes nothing goes on to.
+enum Onward {
+    /// The body is this jump.
+    Jump(Edge),
+    /// The body is a switch on the parameter `asked`: the edge of the number the jump hands it, where it hands one.
+    Switch {
+        asked: ValueId,
+        cases: BTreeMap<u32, Edge>,
+        default: Option<Edge>,
+    },
+}
+
+impl Onward {
+    /// The edge a jump that hands `args` to `params` takes, where that is known at the jump.
+    fn taken(&self, params: &[ValueId], args: &[Atom]) -> Option<&Edge> {
+        match self {
+            Self::Jump(edge) => Some(edge),
+            Self::Switch {
+                asked,
+                cases,
+                default,
+            } => {
+                let tag = handed(params, *asked, args)?;
+                cases.get(&tag).or(default.as_ref())
+            }
+        }
+    }
+}
+
+/// The number `args` hands the parameter `asked` of `params`, where it hands one written out that a case can name.
+fn handed(params: &[ValueId], asked: ValueId, args: &[Atom]) -> Option<u32> {
+    let at = params.iter().position(|param| *param == asked)?;
+    match args.get(at)? {
+        Atom::Literal(Literal::Nat(tag)) => u32::try_from(tag).ok(),
+        _ => None,
+    }
+}
+
+/// A continuation that only chooses: its body binds the arms, by the introductions `binds`, and switches on its parameter `asked`.
+struct Chooser {
+    params: Vec<ValueId>,
+    asked: ValueId,
+    binds: Vec<NodeId>,
+    switch: NodeId,
+}
+
+impl Chooser {
+    /// `continuation` read as one, where its body is nothing more.
+    fn of(module: &Module, continuation: &Continuation) -> Option<Self> {
+        let (mut binds, mut at) = (Vec::new(), continuation.body);
+        loop {
+            match module.node(at)? {
+                Node::LetCont { body, .. } => {
+                    binds.push(at);
+                    at = *body;
+                }
+                Node::Switch {
+                    scrutinee: Atom::Value(asked),
+                    cases,
+                    default,
+                } if continuation.params.contains(asked)
+                    && cases
+                        .values()
+                        .chain(default)
+                        .all(|edge| module.continuation(edge.target).is_some()) =>
+                {
+                    return Some(Self {
+                        params: continuation.params.clone(),
+                        asked: *asked,
+                        binds,
+                        switch: at,
+                    });
+                }
+                _ => return None,
+            }
+        }
+    }
+}
+
+/// The continuations that only choose ([`Chooser`]), and that some jump hands the number they ask.
+///
+/// One is left out where anything but its switch names a parameter of it, since an arm that reads one needs what the jump would skip; and so is a loop the checkers proved total, which is read whole where nothing reads its answer ([`eliminate_dead_loops`]).
+fn choosers(module: &Module) -> BTreeMap<ContinuationId, Chooser> {
+    let mut choosers = module
+        .live_continuations()
+        .filter(|(_, continuation)| !continuation.terminates)
+        .filter_map(|(id, continuation)| Some((id, Chooser::of(module, continuation)?)))
+        .collect::<BTreeMap<_, _>>();
+    let known = module
+        .live_nodes()
+        .flat_map(|(_, node)| match node {
+            Node::ApplyCont(edge) => vec![edge],
+            Node::Switch { cases, default, .. } => cases.values().chain(default).collect(),
+            _ => Vec::new(),
+        })
+        .filter(|edge| {
+            choosers
+                .get(&edge.target)
+                .is_some_and(|chooser| handed(&chooser.params, chooser.asked, &edge.args).is_some())
+        })
+        .map(|edge| edge.target)
+        .collect::<BTreeSet<_>>();
+    choosers.retain(|id, _| known.contains(id));
+    if choosers.is_empty() {
+        return choosers;
+    }
+
+    let holder = choosers
+        .iter()
+        .flat_map(|(id, chooser)| chooser.params.iter().map(|param| (*param, *id)))
+        .collect::<BTreeMap<_, _>>();
+    let mut read = BTreeSet::new();
+    for (id, node) in module.live_nodes() {
+        let callee = match node {
+            Node::ApplyFun {
+                callee: Callee::Closure(value),
+                ..
+            } => Some(*value),
+            _ => None,
+        };
+        let named = atoms(node).into_iter().filter_map(|atom| match atom {
+            Atom::Value(value) => Some(*value),
+            _ => None,
+        });
+        read.extend(
+            named
+                .chain(callee)
+                .filter_map(|value| holder.get(&value).copied())
+                .filter(|chooser| choosers[chooser].switch != id),
+        );
+    }
+    choosers.retain(|id, _| !read.contains(id));
+
+    choosers
+}
+
+/// Bind each arm of `choosers` beside the continuation that bound it, answering whether there was one, so that a jump which goes straight to an arm stands where the arm is in scope. Binding a continuation runs nothing, so nothing runs sooner for it.
+fn free_arms(module: &mut Module, choosers: &BTreeMap<ContinuationId, Chooser>) -> bool {
+    let freed = |chooser: &Chooser| !chooser.binds.is_empty();
+    if !choosers.values().any(freed) {
+        return false;
+    }
+    let mut held = module
+        .live_nodes()
+        .flat_map(|(id, node)| match node {
+            Node::LetCont { continuations, .. } => continuations
+                .iter()
+                .filter(|continuation| choosers.contains_key(continuation))
+                .map(|continuation| (*continuation, id))
+                .collect(),
+            _ => Vec::new(),
+        })
+        .collect::<BTreeMap<_, _>>();
+    for (id, chooser) in choosers.iter().filter(|(_, chooser)| freed(chooser)) {
+        let binder = held[id];
+        let introduced = |module: &Module, bind| {
+            module
+                .continuation_introduction(bind)
+                .expect("a continuation is bound by an introduction")
+        };
+        // Read as they stand and not as the choosers were found: an arm that chose in turn, and was freed first, has left its own among them.
+        let arms = chooser
+            .binds
+            .iter()
+            .flat_map(|bind| introduced(module, *bind).continuations)
+            .collect::<Vec<_>>();
+        let mut introduction = introduced(module, binder);
+        introduction.continuations.extend(arms.iter().copied());
+        module.set_node(binder, introduction.into_node());
+        // An arm that chooses in turn, and is freed after this, is bound there now.
+        held.extend(arms.iter().map(|arm| (*arm, binder)));
+        for bind in &chooser.binds {
+            module.remove_node(*bind);
+        }
+        module[*id].body = chooser.switch;
+    }
+
+    true
+}
+
+/// Take every jump into a continuation that computes nothing on to where it leads: through one whose body is a jump, the two's arguments composed; and through one whose body only switches on what it is handed ([`choosers`]), where the jump hands it a number, to the arm that number takes. A condition made of others is such a switch: `a && b` is the branches that decide it, each of which hands `0` or `1` to the continuation that asks.
 pub fn forward_continuations(module: &mut Module) -> bool {
+    let choosers = choosers(module);
+    let freed = free_arms(module, &choosers);
     let forwarding = module
         .live_continuations()
         .filter_map(|(id, continuation)| {
-            let Node::ApplyCont(edge) = module.node(continuation.body)? else {
-                return None;
+            let onward = match module.node(continuation.body)? {
+                Node::ApplyCont(edge) => {
+                    module.continuation(edge.target)?;
+                    Onward::Jump(edge.clone())
+                }
+                Node::Switch {
+                    scrutinee: Atom::Value(asked),
+                    cases,
+                    default,
+                } if choosers.contains_key(&id) => Onward::Switch {
+                    asked: *asked,
+                    cases: cases.clone(),
+                    default: default.clone(),
+                },
+                _ => return None,
             };
-            module.continuation(edge.target)?;
-            Some((id, (continuation.params.clone(), edge.clone())))
+            Some((id, (continuation.params.clone(), onward)))
         })
         .collect::<BTreeMap<_, _>>();
     if forwarding.is_empty() {
@@ -99,7 +295,10 @@ pub fn forward_continuations(module: &mut Module) -> bool {
 
     let identity = forwarding
         .iter()
-        .filter_map(|(&continuation, (params, edge))| {
+        .filter_map(|(&continuation, (params, onward))| {
+            let Onward::Jump(edge) = onward else {
+                return None;
+            };
             (params.len() == edge.args.len()
                 && params
                     .iter()
@@ -168,15 +367,15 @@ pub fn forward_continuations(module: &mut Module) -> bool {
         }
     }
 
-    let changed = !threaded.is_empty();
+    let changed = freed || !threaded.is_empty();
     for (id, node) in threaded {
         module.set_node(id, node);
     }
     changed
 }
-pub fn thread_edge(
+fn thread_edge(
     edge: &mut Edge,
-    forwarding: &BTreeMap<ContinuationId, (Vec<ValueId>, Edge)>,
+    forwarding: &BTreeMap<ContinuationId, (Vec<ValueId>, Onward)>,
     changed: &mut bool,
 ) {
     let original = edge.clone();
@@ -186,12 +385,15 @@ pub fn thread_edge(
         if !seen.insert(replacement.target) {
             return;
         }
-        let Some((params, outgoing)) = forwarding.get(&replacement.target) else {
+        let Some((params, onward)) = forwarding.get(&replacement.target) else {
             break;
         };
         if params.len() != replacement.args.len() {
             return;
         }
+        let Some(outgoing) = onward.taken(params, &replacement.args) else {
+            break;
+        };
         let substitutions = params
             .iter()
             .copied()

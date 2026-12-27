@@ -83,6 +83,195 @@ fn forwarding_composes_jump_arguments_instead_of_only_retargeting() {
     module.verify().unwrap();
 }
 
+/// `main(a, b)`: `a` hands `0` to `join` or goes on to `b`, which hands it `0` or `1`; `join(r)` binds an arm for each and switches on `r`, as `a && b` is matched on. `reads` has the arm of `1` return `r` where it would return `1`, and `cases` is how many arms `join` tells apart, the second answering nothing where there is one.
+fn conjunction(reads: bool, cases: u32) -> (Module, [NodeId; 2], [ContinuationId; 3]) {
+    let mut module = Module::new();
+    let return_cont = module.reserve_continuation();
+    let [a, b, r] = ["a", "b", "r"].map(|name| module.add_value(Some(name.into())));
+    let nat = |value: u32| Atom::Literal(Literal::Nat(Natural::from(value)));
+    let to = |target, args| Edge { target, args };
+    let bound = |module: &mut Module, name: &str, params, body| {
+        module.add_continuation(Continuation {
+            lineage: None,
+            debug_name: Some(name.into()),
+            params,
+            body,
+            terminates: false,
+        })
+    };
+    let answered = match reads {
+        true => Atom::Value(r),
+        false => nat(1),
+    };
+    let arms = [nat(0), answered].map(|answer| {
+        let body = module.add_node(Node::ApplyCont(to(return_cont, vec![answer])));
+        bound(&mut module, "arm", vec![], body)
+    });
+    let asks = module.add_node(Node::Switch {
+        scrutinee: Atom::Value(r),
+        cases: (0..cases)
+            .zip(arms)
+            .map(|(case, arm)| (case, to(arm, vec![])))
+            .collect(),
+        default: None,
+    });
+    let join_body = module.add_node(Node::LetCont {
+        continuations: arms.to_vec(),
+        body: asks,
+    });
+    let join = bound(&mut module, "join", vec![r], join_body);
+    let second = module.add_node(Node::Switch {
+        scrutinee: Atom::Value(b),
+        cases: [(0, to(join, vec![nat(0)])), (1, to(join, vec![nat(1)]))].into(),
+        default: None,
+    });
+    let on = bound(&mut module, "on", vec![], second);
+    let first = module.add_node(Node::Switch {
+        scrutinee: Atom::Value(a),
+        cases: [(0, to(join, vec![nat(0)])), (1, to(on, vec![]))].into(),
+        default: None,
+    });
+    let body = module.add_node(Node::LetCont {
+        continuations: vec![on, join],
+        body: first,
+    });
+    let main = module.add_function(Function {
+        lineage: None,
+        debug_name: Some("main".into()),
+        params: vec![a, b],
+        return_cont,
+        body,
+        droppable: Droppable::Never,
+        terminates: false,
+    });
+    module.set_entry(main);
+    module.verify().unwrap();
+
+    (module, [first, second], [arms[0], arms[1], join])
+}
+
+/// Where the switch at `node` goes for `0` and for `1`.
+fn targets(module: &Module, node: NodeId) -> [ContinuationId; 2] {
+    let Some(Node::Switch { cases, .. }) = module.node(node) else {
+        panic!("a switch");
+    };
+    [cases[&0].target, cases[&1].target]
+}
+
+/// A jump that hands a continuation the number its switch asks goes to the arm that number takes, which is bound where the jump is, and a second run finds nothing to do.
+#[test]
+fn a_jump_that_hands_a_switch_its_number_goes_to_the_arm() {
+    let (mut module, [first, second], [no, yes, _]) = conjunction(false, 2);
+
+    assert!(forward_continuations(&mut module));
+    assert_eq!(targets(&module, first)[0], no);
+    assert_eq!(targets(&module, second), [no, yes]);
+    module.verify().unwrap();
+    assert!(!forward_continuations(&mut module));
+}
+
+/// And stays where it is where an arm reads what it hands, which going past the continuation would leave unbound.
+#[test]
+fn a_jump_to_a_switch_whose_arm_reads_the_number_stays() {
+    let (mut module, [first, second], [.., join]) = conjunction(true, 2);
+
+    assert!(!forward_continuations(&mut module));
+    assert_eq!(targets(&module, first)[0], join);
+    assert_eq!(targets(&module, second), [join, join]);
+}
+
+/// A chooser bound inside another gives its arms up with it whichever of the two was minted first, as a join is before the function contified around it.
+#[test]
+fn a_chooser_bound_inside_another_keeps_its_arms() {
+    for inside_first in [true, false] {
+        let mut module = Module::new();
+        let return_cont = module.reserve_continuation();
+        let [a, b, r, o] = ["a", "b", "r", "o"].map(|name| module.add_value(Some(name.into())));
+        let nat = |value: u32| Atom::Literal(Literal::Nat(Natural::from(value)));
+        let to = |target, args| Edge { target, args };
+        let [first, second] = [(); 2].map(|()| module.reserve_continuation());
+        let [inner, outer] = match inside_first {
+            true => [first, second],
+            false => [second, first],
+        };
+        let of = |name: &str, params, body| Continuation {
+            lineage: None,
+            debug_name: Some(name.into()),
+            params,
+            body,
+            terminates: false,
+        };
+        let asking = |module: &mut Module, value, zero, one| {
+            module.add_node(Node::Switch {
+                scrutinee: Atom::Value(value),
+                cases: [(0, zero), (1, one)].into(),
+                default: None,
+            })
+        };
+
+        let [no, yes] = [0, 1].map(|answer| {
+            let body = module.add_node(Node::ApplyCont(to(return_cont, vec![nat(answer)])));
+            module.add_continuation(of("arm", vec![], body))
+        });
+        let asks = asking(&mut module, r, to(no, vec![]), to(yes, vec![]));
+        let inner_body = module.add_node(Node::LetCont {
+            continuations: vec![no, yes],
+            body: asks,
+        });
+        module.define_continuation(inner, of("inner", vec![r], inner_body));
+        let on_b = asking(
+            &mut module,
+            b,
+            to(inner, vec![nat(0)]),
+            to(inner, vec![nat(1)]),
+        );
+        let on = module.add_continuation(of("on", vec![], on_b));
+        let asks = asking(&mut module, o, to(inner, vec![nat(0)]), to(on, vec![]));
+        let outer_body = module.add_node(Node::LetCont {
+            continuations: vec![inner, on],
+            body: asks,
+        });
+        module.define_continuation(outer, of("outer", vec![o], outer_body));
+        let on_a = asking(
+            &mut module,
+            a,
+            to(outer, vec![nat(0)]),
+            to(outer, vec![nat(1)]),
+        );
+        let body = module.add_node(Node::LetCont {
+            continuations: vec![outer],
+            body: on_a,
+        });
+        let main = module.add_function(Function {
+            lineage: None,
+            debug_name: Some("main".into()),
+            params: vec![a, b],
+            return_cont,
+            body,
+            droppable: Droppable::Never,
+            terminates: false,
+        });
+        module.set_entry(main);
+        module.verify().unwrap();
+
+        assert!(forward_continuations(&mut module));
+        module.verify().unwrap();
+        assert_eq!(targets(&module, on_a), [no, on], "{inside_first}");
+        assert_eq!(targets(&module, on_b), [no, yes], "{inside_first}");
+        assert!(!forward_continuations(&mut module));
+    }
+}
+
+/// A number no arm answers is left to its switch, and the runs settle over it all the same.
+#[test]
+fn a_jump_with_a_number_no_arm_answers_is_left_to_the_switch() {
+    let (mut module, [_, second], [no, _, join]) = conjunction(false, 1);
+
+    assert!(forward_continuations(&mut module));
+    assert_eq!(targets(&module, second), [no, join]);
+    assert!(!forward_continuations(&mut module));
+}
+
 /// A NaN literal riding a jump must not keep `forward_continuations` reporting a change on every round: `thread_edge` compares the edge it rebuilt against the edge it read, and under IEEE equality on a float literal a NaN is unequal to itself, so an untouched edge would read as rewritten and the fixpoint would run to its backstop. `Literal::Flt` is bitwise, and this pins the consequence — the second call over a settled module reports nothing.
 #[test]
 fn forwarding_a_nan_literal_settles_in_one_round() {
