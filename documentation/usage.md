@@ -40,7 +40,7 @@ compiler = "0.17.2"
 
 Neither stem is part of a name, and each is its unit's root, loading its modules from the manifest's directory ([Modules](language.md#modules)): `pub mod parse` in `lib.crs` reads `parse.crs`, and `mod util` in `exe.crs` reads `util.crs`.
 
-A package named `std` is the standard library: it takes the archived `/std`'s place, compiled over it, and its own executables and tests are compiled against it, which is how a change to the library is tried ([`curios-pipeline`'s README](../curios-pipeline/README.md)). No package depends on it by a row: every package reaches `/std` without one, and a row would replace the library under every package of the program, whoever asked for it. Nor does it depend on any: what stands in for the library is compiled first.
+A package named `std` is the standard library: it takes the archived `/std`'s place, compiled over it, and its own executables and tests are compiled against it, which is how a change to the library is tried ([`curios-pipeline`'s README](../curios-pipeline/README.md)). No package depends on it by a row: every package reaches `/std` without one, and a row would replace the library under every package of the program, whoever asked for it. Nor does it depend on any: every package is compiled over it, so a row in its own manifest is refused.
 
 Everything else is declared, in the tables [the manifest](#the-manifest) states. A declared executable wins over the found file, so `hello = { path = "…" }` in `[executables]` overrides `exe.crs`; with more than one executable and no `default`, a bare `curios run` refuses. A package that holds no library and declares no executable is refused by every command asked of it entire, whatever its other directories hold.
 

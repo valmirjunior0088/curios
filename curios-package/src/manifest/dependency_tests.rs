@@ -34,6 +34,34 @@ fn a_dependency_named_as_the_standard_library_is_refused() {
     }
 }
 
+/// The library is what every package is compiled over, so its own manifest names none: a row is refused where it is written, whatever it names, and the same row stands in any other package.
+#[test]
+fn a_dependency_of_the_standard_library_is_refused() {
+    for row in [
+        "json = { path = \"../json\" }",
+        "json = { member = true }",
+        &format!(
+            "json = {{ git = \"https://e\", rev = \"abc\", hash = \"c1:{}\" }}",
+            "0".repeat(64)
+        ),
+    ] {
+        let refused = refused(&format!("name = \"std\"\n[dependencies]\n{row}"));
+        let refusal = refused.said.to_string();
+        assert!(
+            refusal.contains("misplaced dependency") && refusal.contains("so it depends on none"),
+            "{row}: {refusal}"
+        );
+        assert_eq!(
+            refused.at,
+            crate::At::Entry(vec!["dependencies".into(), "json".into()]),
+            "{row}"
+        );
+
+        let elsewhere = format!("name = \"app\"\n[dependencies]\n{row}");
+        assert!(elsewhere.parse::<Manifest>().is_ok(), "{elsewhere}");
+    }
+}
+
 /// There is no string shorthand: a revision is an opaque string, so a bare one could not be told from a source.
 #[test]
 fn a_string_shorthand_row_is_refused() {

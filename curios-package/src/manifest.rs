@@ -364,6 +364,8 @@ impl Document {
                 .stating("a name is its mount prefix, and every consumer's way to refer to it"));
         };
         let name = package_name(&spelling).map_err(|refused| refused.value(["name"]))?;
+        let dependencies = table(self.dependencies.unwrap_or_default(), "dependencies")?;
+        without_library_rows(&name, &dependencies)?;
 
         let mut executables = BTreeMap::new();
         for (written, row) in self.executables.unwrap_or_default() {
@@ -398,7 +400,7 @@ impl Document {
             format: self.format.map(FormatSettings::checked).transpose()?,
             description: self.description,
             default: self.default,
-            dependencies: table(self.dependencies.unwrap_or_default(), "dependencies")?,
+            dependencies,
             executables,
             foreign,
         })
@@ -1103,6 +1105,22 @@ fn table(
             ))
         })
         .collect()
+}
+
+/// Refuse the first row of `dependencies` where the package `name` is the standard library's: every package is compiled over the library, so nothing is compiled before it for it to depend on.
+fn without_library_rows(
+    name: &str,
+    dependencies: &BTreeMap<String, Dependency>,
+) -> Result<(), Refused> {
+    match dependencies.keys().next() {
+        Some(row) if name == SYNTAX.roots.std => Err(Refused::of("misplaced dependency")
+            .stating(format_args!(
+                "`{name}` is the standard library, which every package is compiled over, so it depends on none"
+            ))
+            .stating("delete the row, or give the package another name")
+            .under(["dependencies", row.as_str()])),
+        _ => Ok(()),
+    }
 }
 
 /// The name a row of dependencies files its package under by `written`: a [`canonical`] one, and not the standard library's.
