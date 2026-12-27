@@ -282,7 +282,7 @@ impl<'a, 'b> Context<'a, 'b> {
         instrs
     }
 
-    /// Store the element at `index` of `literal`, which the region has just bound, where the literal's array is begun, and begin it where `is_alone` says that no other literal of the region holds the element. Held until the literal stands, each element would have a local of its own, and a long literal more than an engine takes; stored here, it needs one until this read. Nothing sees the array before the literal does, and a region's bindings are pure, so none of them can tell.
+    /// Store the element at `index` of `literal`, which the region has just bound, where the literal's array is begun, and begin it where `is_alone` says that no other literal of the region holds the element. Held until the literal stands, each element would have a local of its own, and a long literal more than an engine takes; stored here, it needs one until this read. Nothing sees the array before the literal does, and a write in place leaves the reference stored here what it was, so no binding between can tell.
     ///
     /// **An element two or more literals hold begins none of their arrays**, which would all be live from there, one for each, where the element is one local. So an array is live only while the element that began it would have been, and what still waits for its literal is such an element, bound before the literal's array is begun.
     pub fn bound_element_instrs(
