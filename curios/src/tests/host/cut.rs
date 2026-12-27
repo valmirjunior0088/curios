@@ -458,3 +458,31 @@ fn a_sleep_leaves_no_deadline() {
         false,
     );
 }
+
+// An accept lets what waits beside it run before it takes a connection, though one is always there, so a branch beside a run of them has its turn.
+#[test]
+fn an_accept_lets_what_waits_beside_it_run() {
+    let source = r#"
+        use /std/{Io, print}
+        use /std/tcp/{Listener}
+        use /std/ops/{Monad}
+        let three(s: Io/Scope, l: Listener) -> Io/Try(Io/Error, {}) =>
+            let _ = Listener/accept(s, l)!;
+            let _ = Listener/accept(s, l)!;
+            let _ = Listener/accept(s, l)!;
+            Io/Try/pure(());
+        let program() -> Io/Try(Io/Error, {}) =>
+            Io/Try/scope((s) =>
+                let l = Listener/listen(s, "0.0.0.0", 8080)!;
+                let first =
+                    Io/select([
+                        Io/bind(Io/Try/run(three(s, l)), (_) => Io/pure("every accept")),
+                        Io/bind(Io/yield(), (()) => Io/pure("the branch beside them"))])!;
+                Monad/lift(print(first)));
+        Io/bind(Io/Try/run(program()), (_) => Io/pure(()))
+        "#;
+
+    let (system, io) = MockHost::builder().inbound(["a", "b", "c"]).build();
+    run_text(source, system).expect("expected result");
+    assert_eq!(io.output(), b"the branch beside them");
+}
