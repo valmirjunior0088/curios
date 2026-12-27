@@ -575,7 +575,13 @@ fn a_case_is_closed_alike_whenever_its_facts_are_solved() {
     let bounded = ("h", "{at: Nat, ok: Holds(x <= n)}");
     let equated = ("e", "Eq()(g(x), g(x) + n)");
     for (facts, case, closes, refuses, fact) in [
-        (&[bounded][..], "match x | 0 => 1 end", "0", "1", " < 1`"),
+        (
+            &[bounded][..],
+            "match x | 0 => 1 end",
+            "0",
+            "1",
+            "`h.ok`: `x <= 1`",
+        ),
         (
             &[bounded][..],
             "match x | y, y == 0 => 1 end",
@@ -588,7 +594,7 @@ fn a_case_is_closed_alike_whenever_its_facts_are_solved() {
             "match s | empty() => 1 end",
             "0",
             "1",
-            " < 1`",
+            "`h.ok`: `m <= 1`",
         ),
         (
             &[equated][..],

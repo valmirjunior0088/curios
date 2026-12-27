@@ -3717,7 +3717,7 @@ impl<'m> Compiler<'m> {
                 let place = passed.len();
                 passed
                     .entry(key.clone())
-                    .or_insert_with(|| (place, as_written(key, *literal)));
+                    .or_insert_with(|| (place, as_written(key, *literal), key.literal()));
                 spelled
                     .entry(key.clone())
                     .or_insert_with(|| key.spelled(*literal));
@@ -3788,9 +3788,10 @@ impl<'m> Compiler<'m> {
             );
             let passed = passed
                 .into_values()
-                .map(|(place, key)| Passed {
+                .map(|(place, key, tested)| Passed {
                     subject: split.subject().clone(),
                     key,
+                    tested,
                     place,
                 })
                 .collect::<Vec<_>>();

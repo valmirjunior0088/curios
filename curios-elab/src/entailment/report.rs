@@ -3,17 +3,19 @@
 //! Terms, not strings: the report is spelled where it is displayed, for the reader the bound's own spelling is for, so a fact reads as the author would write it. What the check of a proof the procedure wrote said is the one thing said otherwise ([`Conclusion::Rejected`]): it is about the compiler, so it is said where the check stands, in Curios/Core proper, as a certifier refusal is.
 
 use {
-    super::{Facts, Origin, Rational, Respelling, names_beneath},
+    super::{Facts, Origin, Rational, Respelling, check, names_beneath},
     crate::{
         Atoms, Binders, Context, Error, HeldFrames, Integral, Monomial, Opened, Polynomial,
-        Reported, goal_shown, is_prop, reduce_with, synth_neutral, zonk_solved_term_metas,
+        Reported, goal_shown, is_prop, locals_outside_spines, normalize, reached_by_name,
+        read_outside_spines, read_through_unnamed, reader_writes, reduce_with, synth_neutral,
+        zonk_solved_term_metas,
     },
     curios_analysis::{Obligation, written_congruence},
     curios_common::{Said, recurse},
     curios_core::{Build, Field, Free, Global, Intrinsic, Nat, Probe, Proj, Subterm, Term},
     curios_num::{Integer, Natural},
     curios_surface::{Lowered, Numeral, Spellable, Spelling, embed},
-    std::{rc::Rc, slice},
+    std::{iter, mem, rc::Rc, slice},
 };
 
 /// Why the procedure proved nothing: what its search left, and what the report of it has yet to ask (`Asks`), which a refusal nobody shows never asks.
@@ -105,11 +107,13 @@ impl Conclusion {
     }
 }
 
-/// What a counterexample gives an atom.
+/// What a counterexample gives an atom, and the key a value was tested at.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Valued {
     /// The literal its reader writes the value by.
     Literal(Lowered),
+    /// The value a named one is where a part of it nobody named is the literal found for it, or the key it was tested at.
+    Term(Reported),
     /// The number the search found, an integer or a fraction, where nothing says a literal of the atom's type is it.
     Number(Rational),
 }
@@ -119,6 +123,7 @@ impl Valued {
     pub fn spelled(&self, spelling: &Rc<Spelling>) -> String {
         match self {
             Valued::Literal(literal) => literal.spelled(spelling).to_string(),
+            Valued::Term(value) => value.spelled(spelling).to_string(),
             Valued::Number(number) => number.to_string(),
         }
     }
@@ -127,7 +132,35 @@ impl Valued {
     fn integer(&self) -> Option<&Integer> {
         match self {
             Valued::Number(number) => number.integer(),
-            Valued::Literal(_) => None,
+            Valued::Literal(_) | Valued::Term(_) => None,
+        }
+    }
+
+    /// The term the value is told as, where it is.
+    pub fn term(&self) -> Option<&Reported> {
+        match self {
+            Valued::Term(value) => Some(value),
+            Valued::Literal(_) | Valued::Number(_) => None,
+        }
+    }
+
+    /// [`Valued::term`], to be written over.
+    pub fn term_mut(&mut self) -> Option<&mut Reported> {
+        match self {
+            Valued::Term(value) => Some(value),
+            Valued::Literal(_) | Valued::Number(_) => None,
+        }
+    }
+
+    /// The value as a term of the type of `part`, where it is one. A spent budget is handed up.
+    fn at(&self, context: &mut Context, part: &Free) -> Result<Option<Term>, Error> {
+        match self {
+            Valued::Literal(written) => of_its_type(context, part, written),
+            Valued::Number(number) => match number.integer() {
+                Some(integer) => literal(context, part, integer),
+                None => Ok(None),
+            },
+            Valued::Term(_) => Ok(None),
         }
     }
 
@@ -263,7 +296,11 @@ impl Refusal {
             .iter()
             .chain(&self.unread)
             .flat_map(|(from, statement)| from.terms().chain([statement]))
-            .chain(values.iter().map(|(atom, _)| atom))
+            .chain(
+                values
+                    .iter()
+                    .flat_map(|(atom, value)| iter::once(atom).chain(value.term())),
+            )
             .chain(wanted)
             .chain(law)
             .chain(self.conjunct.as_deref())
@@ -296,7 +333,11 @@ impl Refusal {
             .iter_mut()
             .chain(unread)
             .flat_map(|(from, statement)| from.terms_mut().chain([statement]))
-            .chain(values.iter_mut().map(|(atom, _)| atom))
+            .chain(
+                values
+                    .iter_mut()
+                    .flat_map(|(atom, value)| iter::once(atom).chain(value.term_mut())),
+            )
             .chain(wanted)
             .chain(law)
             .chain(conjunct.as_deref_mut())
@@ -334,7 +375,9 @@ impl Refusal {
                 .collect::<Vec<_>>();
             let asked = context.aside_whole(|context| {
                 context.standing_on(&frames, |context| {
-                    self.ask(context, passed, &spelled, &valued)
+                    let asked = self.ask(context, passed, &spelled, &valued);
+
+                    asked.and(self.tell_through_names(context))
                 })
             });
             self.unanswered = asked.is_err();
@@ -415,6 +458,95 @@ impl Refusal {
         told.and(named.map(drop)).and(taken.map(drop))
     }
 
+    /// Tell each part of a value nobody named, which a match opened or a `_` left blank, through the named value it is part of ([`named_values`]): a statement over what an arm says `n` is as one over `n`, and a number found for the part, or a key it was tested at, as what the named value is with the part at it. A fact nobody named is told by what it states.
+    ///
+    /// A part no name reaches a value of keeps the spelling a report gives it, as does one no literal was found for inside a value told: a counterexample that left it out would say that the others suffice.
+    fn tell_through_names(&mut self, context: &mut Context) -> Result<(), Error> {
+        let named = named_values(context);
+        let respelling = Respelling::of(&named);
+        // Ahead of the statements, since a part a pattern names is that name to them, and a key a split took apart is told of the value it was written for.
+        for (from, _) in self.considered.iter_mut().chain(&mut self.unread) {
+            let Origin::Key {
+                subject,
+                key,
+                tested,
+                ..
+            } = from
+            else {
+                continue;
+            };
+            let Some(part) = nameless(subject.held()) else {
+                continue;
+            };
+            // A character is tested by its code, which is no value of its type, and is the literal its row wrote.
+            let literal = match of_its_type(context, &part, &embed(tested))? {
+                Some(literal) => Some(literal),
+                None => key.at(context, &part)?,
+            };
+            let Some(literal) = literal else {
+                continue;
+            };
+            let given = [(part, literal)];
+            if let Some((value, name)) = holding(&named, &given, &part)
+                && let Some(value) = at_its_parts(context, value, &given)?
+            {
+                *subject = name.clone().into();
+                *key = Valued::Term(respelling.write(&value).into());
+            }
+        }
+
+        for term in self.terms_mut() {
+            term.rewrite(|held| respelling.write(held));
+        }
+        for (from, _) in self.considered.iter_mut().chain(&mut self.unread) {
+            if let Origin::Hypothesis(name) | Origin::Field(name, _) = from
+                && name
+                    .as_ref()
+                    .is_some_and(|name| !name.held().mentions().locals().all(Free::nameable))
+            {
+                *name = None;
+            }
+        }
+
+        let Conclusion::Counterexample(values) = &mut self.conclusion else {
+            return Ok(());
+        };
+        let mut given = Vec::new();
+        for (atom, value) in values.iter() {
+            if let Some(part) = nameless(atom.held())
+                && let Some(literal) = value.at(context, &part)?
+            {
+                given.push((part, literal));
+            }
+        }
+        let mut told: Vec<Told> = Vec::new();
+        for (part, _) in &given {
+            if told.iter().any(|told| told.parts.contains(part)) {
+                continue;
+            }
+            if let Some((value, name)) = holding(&named, &given, part)
+                && let Some(filled) = at_its_parts(context, value, &given)?
+            {
+                let filled = Valued::Term(respelling.write(&filled).into());
+                let said = parts(value).filter(|part| given.iter().any(|(given, _)| given == part));
+                told.push(Told {
+                    through: Some((name.clone().into(), filled)),
+                    parts: said.collect(),
+                });
+            }
+        }
+        for (atom, value) in mem::take(values) {
+            let through = nameless(atom.held())
+                .and_then(|part| told.iter_mut().find(|told| told.parts.contains(&part)));
+            match through {
+                Some(told) => values.extend(told.through.take()),
+                None => values.push((atom, value)),
+            }
+        }
+
+        Ok(())
+    }
+
     /// The refusal of a search over `facts`, read over `atoms`, that ended in `outcome` where the context stands, `passed` being the statements the reader passed over that mention a local the bound does.
     pub(super) fn of(
         context: &mut Context,
@@ -458,6 +590,123 @@ impl Refusal {
             ..Refusal::default()
         }
     }
+}
+
+/// A named value a counterexample tells parts nobody named through.
+struct Told {
+    /// Its name and the value found, until they are said, which is once for all its parts.
+    through: Option<(Reported, Valued)>,
+    /// The parts it says.
+    parts: Vec<Free>,
+}
+
+/// Each value that holds a part nobody named, beside the term its reader names it by where the context stands: the terms the arms in force refine, a variable or a scrutinee that is none, and then the names a pattern gives such a part itself. Each part a match took apart in turn is read as its own case.
+///
+/// A name a later binder took reaches nothing ([`reached_by_name`]), and neither does what the reader cannot write, as the bytes a text is read by.
+fn named_values(context: &mut Context) -> Vec<(Term, Term)> {
+    let locals = context.local_binders().cloned().collect::<Vec<_>>();
+    let reached = reached_by_name(context, &locals);
+    let bound = locals
+        .iter()
+        .filter_map(|(name, _)| {
+            let body = zonk_solved_term_metas(context, context.definition_body(name)?);
+
+            nameless(&body).map(|_| (Term::free_var(name), body))
+        })
+        .collect::<Vec<_>>();
+
+    let mut named = Vec::new();
+    for (name, value) in context.in_force_refinements().into_iter().chain(bound) {
+        // A scrutinee is held at what the arms inside it solved, so it is written over the variables, which are read ahead of it.
+        let name = match &*name {
+            Subterm::Var(_) => name,
+            _ => Respelling::of(&named).write(&name),
+        };
+        let locals = locals_outside_spines(&name);
+        let value = taken_apart(context, &value);
+        if !locals.is_empty()
+            && locals.iter().all(|local| reached.contains(local))
+            && parts(&value).next().is_some()
+            && reader_writes(context, &name)
+        {
+            named.push((value, name));
+        }
+    }
+
+    named
+}
+
+/// `value` with each part nobody named that an arm in force took apart read as the case it is there, until none is.
+fn taken_apart(context: &Context, value: &Term) -> Term {
+    let mut value = read_through_unnamed(context, value);
+    loop {
+        let cases = parts(&value)
+            .filter_map(|part| Some((part, context.refinement_of(&part)?.clone())))
+            .collect::<Vec<_>>();
+        if cases.is_empty() {
+            return value;
+        }
+        value = read_outside_spines(&value, &cases);
+    }
+}
+
+/// The value of `named` that `part` is told through, beside its name: of those that hold it, the first of those that hold fewest parts with no literal in `given`.
+fn holding<'n>(
+    named: &'n [(Term, Term)],
+    given: &[(Free, Term)],
+    part: &Free,
+) -> Option<&'n (Term, Term)> {
+    named
+        .iter()
+        .filter(|(value, _)| parts(value).any(|held| held == *part))
+        .min_by_key(|(value, _)| {
+            parts(value)
+                .filter(|held| !given.iter().any(|(said, _)| said == held))
+                .count()
+        })
+}
+
+/// `value` with each part of `given` at its literal, reduced at every part, since a literal beneath a successor is a sum. `None` where it has no value at the type level, and a spent budget is handed up.
+fn at_its_parts(
+    context: &mut Context,
+    value: &Term,
+    given: &[(Free, Term)],
+) -> Result<Option<Term>, Error> {
+    normalize(context, value.substitute(given))
+        .map_err(|error| {
+            Error::from_reduce(error, |refusal| {
+                Error::reduce_exhausted(value.clone(), refusal)
+            })
+        })
+        .probed()
+}
+
+/// `written`, a literal, as a term of the type `part` is of, where it is one of it. A spent budget is handed up.
+fn of_its_type(
+    context: &mut Context,
+    part: &Free,
+    written: &Lowered,
+) -> Result<Option<Term>, Error> {
+    let Some(type_) = context.assumption(part).cloned() else {
+        return Ok(None);
+    };
+
+    Ok(check(context, written, &type_)?.ok())
+}
+
+/// The local `term` is, where it is one nobody named.
+fn nameless(term: &Term) -> Option<Free> {
+    match &**term {
+        Subterm::Var(var) => var.as_free().filter(|local| !local.nameable()).copied(),
+        _ => None,
+    }
+}
+
+/// The locals nobody named that `term` holds.
+fn parts(term: &Term) -> impl Iterator<Item = Free> + use<> {
+    locals_outside_spines(term)
+        .into_iter()
+        .filter(|local| !local.nameable())
 }
 
 /// The facts of `facts` a report names, each with where it came from: those a reader can act on, and a disequality's two cases, each once.

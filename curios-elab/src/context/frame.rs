@@ -133,6 +133,8 @@ pub struct Passed {
     pub subject: Term,
     /// The key's literal: a character as its first row writes it, and a number as its type writes one.
     pub key: Lowered,
+    /// The key as the test reads it: a character's code, and of a literal a split of successors around the dispatch took apart what is left of it, `6` over the predecessor of `n` where `key` is `7`.
+    pub tested: Term,
     /// The key's place among those the dispatch writes, in the order of its rows.
     pub place: usize,
 }
@@ -145,6 +147,7 @@ impl Passed {
             .map(|(place, (key, _))| Self {
                 subject: subject.clone(),
                 key: embed(&key),
+                tested: key,
                 place,
             })
             .collect()

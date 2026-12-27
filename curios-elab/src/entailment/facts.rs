@@ -24,7 +24,7 @@
 //! **What is not read is recorded.** A proposition stating a decision the view does not read — a disjunction, an opaque `Bool` function — is kept for the report, and so is every statement the reader passes over, read whatever its sort, for a refusal to name those that are propositions about its bound.
 
 use {
-    super::{Goal, decision_of, global, goal_of, in_scope, stated},
+    super::{Goal, Valued, decision_of, global, goal_of, in_scope, stated},
     crate::{
         Atom, Atoms, Binders, Comparison, Context, Error, Integral, LinearForm, Monomial, Number,
         Polynomial, Reported, answers_guard, arm_spelling, compared, is_whole, negation_of,
@@ -48,10 +48,10 @@ use {
 /// Where a fact came from, for the report.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Origin {
-    /// A hypothesis in the hole's scope, as the variable it is — a term, so a report spells it through its reader's names.
-    Hypothesis(Reported),
+    /// A hypothesis in the hole's scope, as the variable it is — a term, so a report spells it through its reader's names — and `None` in the report of one nobody named, which is told by what it states (`Refusal::show`).
+    Hypothesis(Option<Reported>),
     /// A proof field of one, by its label or its position.
-    Field(Reported, String),
+    Field(Option<Reported>, String),
     /// A field of a text or a character, which its literal writes and its reader does not: a report names none.
     Certified,
     /// A guard of an arm the hole sits in: as written, the case it took, and the term reduction gives it, which a fact read off the guard as it stands is.
@@ -60,10 +60,11 @@ pub enum Origin {
         case: bool,
         reduct: Reported,
     },
-    /// A key a catch-all the hole sits in passed: the value matched on, the key's literal, and its place, the depth its dispatch's catch-all stands at and then its row's among that dispatch's (`Passed`, `context/frame.rs`). What is stated of it is the search's comparison, which nobody wrote.
+    /// A key a catch-all the hole sits in passed: the value matched on, the key's literal, the key as its test reads it (`Passed`), and its place, the depth its dispatch's catch-all stands at and then its row's among that dispatch's (`Passed`, `context/frame.rs`). What is stated of it is the search's comparison, which nobody wrote.
     Key {
         subject: Reported,
-        key: Lowered,
+        key: Valued,
+        tested: Term,
         place: [usize; 2],
     },
     /// That a monomial over naturals is at least zero.
@@ -84,10 +85,8 @@ impl Origin {
     /// The term the origin names: the hypothesis, the guard as written, or the value a key was passed of.
     pub fn named(&self) -> Option<&Reported> {
         match self {
-            Origin::Hypothesis(name)
-            | Origin::Field(name, _)
-            | Origin::Guard { written: name, .. }
-            | Origin::Key { subject: name, .. } => Some(name),
+            Origin::Hypothesis(name) | Origin::Field(name, _) => name.as_ref(),
+            Origin::Guard { written: name, .. } | Origin::Key { subject: name, .. } => Some(name),
             Origin::Certified
             | Origin::Natural
             | Origin::Definition
@@ -98,10 +97,11 @@ impl Origin {
         }
     }
 
-    /// Every term the origin holds: [`Origin::named`], and a guard's reduct.
+    /// Every term the origin holds: [`Origin::named`], and a guard's reduct or a key told as a term.
     pub fn terms(&self) -> impl Iterator<Item = &Reported> {
         let reduct = match self {
             Origin::Guard { reduct, .. } => Some(reduct),
+            Origin::Key { key, .. } => key.term(),
             _ => None,
         };
         self.named().into_iter().chain(reduct)
@@ -110,9 +110,10 @@ impl Origin {
     /// [`Origin::terms`], to be written over: a rewrite reaches a guard's reduct as it reaches the facts read off it, so a fact that is the reduct stays it.
     pub fn terms_mut(&mut self) -> impl Iterator<Item = &mut Reported> {
         let (named, reduct) = match self {
-            Origin::Hypothesis(name)
-            | Origin::Field(name, _)
-            | Origin::Key { subject: name, .. } => (Some(name), None),
+            Origin::Hypothesis(name) | Origin::Field(name, _) => (name.as_mut(), None),
+            Origin::Key {
+                subject: name, key, ..
+            } => (Some(name), key.term_mut()),
             Origin::Guard {
                 written, reduct, ..
             } => (Some(written), Some(reduct)),
@@ -799,7 +800,8 @@ impl<'a> Reader<'a> {
             let origin = match passed {
                 Some((depth, passed)) => Origin::Key {
                     subject: passed.subject.into(),
-                    key: passed.key,
+                    key: Valued::Literal(passed.key),
+                    tested: passed.tested,
                     place: [depth, passed.place],
                 },
                 None => Origin::Guard {
@@ -1689,7 +1691,7 @@ pub fn statements(
             None => vec![Statement {
                 stated: type_.clone(),
                 proof: Lowered::free_var(name),
-                origin: Origin::Hypothesis(subject.into()),
+                origin: Origin::Hypothesis(Some(subject.into())),
             }],
         },
     )
@@ -1857,7 +1859,7 @@ fn fields(
             proof: embed(&read(value.clone(), index)),
             origin: match certified {
                 true => Origin::Certified,
-                false => Origin::Field(subject.clone().into(), label),
+                false => Origin::Field(Some(subject.clone().into()), label),
             },
         });
         cursor.advance(read(subject.clone(), index));

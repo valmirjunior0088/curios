@@ -12,7 +12,7 @@ use {
         ShapeDiagnosis, TypedUse, Underivable, Unfit, Unread, UntypedName, Watched, Whose,
         WrittenLiteral, asked_apart,
     },
-    crate::{Answer, Classified, Conclusion, Origin, Refusal},
+    crate::{Answer, Classified, Conclusion, Origin, Refusal, Valued},
     curios_analysis::{
         Circuit, CircuitCall, CircuitParam, CircuitPart, DeclaredPart, MemberLabel, Undescended,
     },
@@ -559,6 +559,7 @@ fn fact_lines(facts: &[(Origin, Reported)], spelling: &Rc<Spelling>) -> Vec<Stri
                     subject: of,
                     key,
                     place,
+                    ..
                 } if of == subject => Some((*place, key)),
                 _ => None,
             })
@@ -575,10 +576,10 @@ fn fact_lines(facts: &[(Origin, Reported)], spelling: &Rc<Spelling>) -> Vec<Stri
     lines
 }
 
-/// The keys passed of the value `subject`, each by its literal: one line, that it is none of them, and a line for each, the arm not taken, where the value has no name its reader wrote, as what a constructor's pattern takes apart has none.
+/// The keys passed of the value `subject`, each by its literal, or by the case it makes of the named value the tested one is part of: one line, that it is none of them, and a line for each, the arm not taken, where nothing its reader named holds the value.
 fn keys_said<'k>(
     subject: &Reported,
-    keys: impl IntoIterator<Item = &'k Lowered>,
+    keys: impl IntoIterator<Item = &'k Valued>,
     spelling: &Rc<Spelling>,
 ) -> Vec<String> {
     let keys = keys.into_iter().map(|key| key.spelled(spelling));
@@ -597,10 +598,12 @@ fn keys_said<'k>(
 /// A fact as a report names it: where it came from, and what it states. A guard that states itself — the fact is the guard as written, or the comparison it is written as — is named once.
 fn fact_said(from: &Origin, statement: &Reported, spelling: &Rc<Spelling>) -> String {
     let origin = match from {
-        Origin::Hypothesis(name) => format!("a hypothesis, `{}`", name.spelled(spelling)),
-        Origin::Field(name, label) => {
+        Origin::Hypothesis(Some(name)) => format!("a hypothesis, `{}`", name.spelled(spelling)),
+        Origin::Hypothesis(None) => "a hypothesis".to_string(),
+        Origin::Field(Some(name), label) => {
             format!("a proof field, `{}.{label}`", name.spelled(spelling))
         }
+        Origin::Field(None, label) => format!("a proof field, `{label}`"),
         Origin::Guard {
             written,
             case: true,

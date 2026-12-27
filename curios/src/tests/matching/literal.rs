@@ -125,6 +125,101 @@ fn an_int_column_refuses_what_no_signed_key_spells() {
     }
 }
 
+/// A part of a value nobody named is told by a refused bound through the named value it is part of, whatever left it nameless: that value is told as it is with the part at the key it is none of, or at the number found for it, a statement over it is written over the name, and a fact nobody named is told by what it states. A part that is all a call in a fact comes to is told as that call. A part taken apart twice is told of a value that holds it, two parts of one value together, a part with a name under that name, and a name a later one hides tells nothing.
+#[test]
+fn a_part_nobody_named_is_told_through_the_value_it_is_part_of() {
+    for (declaration, told, never) in [
+        (
+            "let f(o: Option(Nat), n: Nat) -> Nat => match o | some(3) => 0 | some(_) => told(n < 4) | none() => 0 end;",
+            &[
+                "`o` is none of `Option/some(3)`",
+                "it fails at `n = 4`, `o = Option/some(0)`",
+            ][..],
+            "?⁰",
+        ),
+        (
+            "let f(n: Nat, _: Nat, @_: Holds(0 < n)) -> Nat => match n | _ + 1 => told(n < 4) end;",
+            &["a hypothesis: `0 < n`", "it fails at `n = 4`"],
+            "?⁰",
+        ),
+        (
+            "let f(o: Option(Nat), n: Nat) -> Nat => match o | some(3) => 0 | some(_ + 1) => told(n < 4) | _ => 0 end;",
+            &["`o` is none of `Option/some(3)`", "`o = Option/some(1)`"],
+            "?⁰",
+        ),
+        (
+            "let f(o: Option(Nat), n: Nat) -> Nat => match o | some(m) => match m | 3 => 0 | _ + 1 => told(n < 4) | 0 => 0 end | none() => 0 end;",
+            &["is none of `", "it fails at `n = 4`"],
+            "?⁰",
+        ),
+        (
+            "let f(o: Option(Char), n: Nat) -> Nat => match o | some('a') => 0 | some(_) => told(n < 4) | none() => 0 end;",
+            &[
+                "`o` is none of `Option/some('a')`",
+                r"`o = Option/some('\u{0}')`",
+            ],
+            "?⁰",
+        ),
+        (
+            "let f(t: Two, n: Nat, @_: Holds(sum(t) < 9)) -> Nat => match t | two(_, _) => told(n < 4) end;",
+            &["a hypothesis: `sum(t) < 9`", "`t = Two/two(0, 0)`"],
+            "?⁰",
+        ),
+        (
+            "let f(t: Two, n: Nat, @_: Holds(sum(t) < 9)) -> Nat => match t | two(_, y) => told(n + y < 4) end;",
+            &["`t = Two/two(0, y)`"],
+            "?⁰",
+        ),
+        (
+            "let f(t: Two, n: Nat) -> Nat => match t | two(3, _) => 0 | two(_, _) => told(n < 4) end;",
+            &["`t` is none of `Two/two(3, ", "`t = Two/two(0, "],
+            "an arm not taken",
+        ),
+        (
+            "let f(p: Packed, n: Nat, @_: Holds(whole(p) < 9)) -> Nat => match p | pack(_, _) => told(n < 4) end;",
+            &[
+                "a hypothesis: `whole(p) < 9`",
+                "`p = Packed/pack(@?⁰, 0, 0)`",
+            ],
+            "`?⁰ = ",
+        ),
+        (
+            "let f(p: Packed, n: Nat, @_: Holds(first(p) < 9)) -> Nat => match p | pack(_, _) => told(n < 4) end;",
+            &["a hypothesis: `first(p) < 9`", "`first(p) = 0`"],
+            "?⁰",
+        ),
+        (
+            "let f(k: Nat, n: Nat, @_: Holds(0 < n)) -> Nat => match n | 0 => 0 | _ + 1 => let n = 9; told(k + n < 14) end;",
+            &["a hypothesis: `0 < ?⁰ + 1`"],
+            "`0 < n`",
+        ),
+    ] {
+        let report = error(&fill!(
+            r#"
+            use /std/{Bool, Char, Nat, Option}
+            use /std/Bool/{Holds}
+            induct Two: Type
+            | two(a: Nat, b: Nat)
+            end
+            induct Packed: Type
+            | pack(@size: Nat, one: Nat, two: Nat)
+            end
+            let sum(t: Two) -> Nat => match t | two(a, b) => a + b end;
+            let whole(p: Packed) -> Nat => match p | pack(a, b) => a + b end;
+            let first(p: Packed) -> Nat => match p | pack(a, _) => a end;
+            let told(b: Bool, @_: Holds(b)) -> Nat => 1;
+            ${declaration}
+            /std/print("ok")
+            "#,
+            declaration
+        ));
+        for line in told {
+            assert!(report.contains(line), "{declaration}: {line}: {report}");
+        }
+        assert!(!report.contains(never), "{declaration}: {never}: {report}");
+    }
+}
+
 /// A value no arm matches is told with what its reader wrote: the keys it is none of on one line, in the order of its rows, an outer match's ahead of a nested one's, each by its type's literal and a character by its own whatever it is a key of, and the value left as its type's literal. One with no name to tell it by has a line for each arm it did not take, and a guard is told as the comparison its author wrote.
 #[test]
 fn a_missing_arm_names_the_literals_its_value_is_none_of() {
@@ -170,11 +265,11 @@ fn a_missing_arm_names_the_literals_its_value_is_none_of() {
         ),
         (
             "let f(o: Option(Char)) -> Nat => match o | none() => 0 | some('a') => 1 end;",
-            &["an arm not taken, `'a'`"],
+            &["`o` is none of `Option/some('a')`"],
         ),
         (
             "let f(n: Nat, k: Nat) -> Nat => match n | 0 => 0 | 7 => 1 | m + 1 => match k | 2 => 3 end end;",
-            &["an arm not taken, `7`", "`k` is none of `2`"],
+            &["`n` is none of `7`", "`k` is none of `2`"],
         ),
         (
             "let f(s: Str, n: Nat) -> Nat => match n | j, j == 5 => 1 end;",

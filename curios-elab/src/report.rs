@@ -1372,7 +1372,7 @@ fn is_spelled(literal: &Struct) -> bool {
 }
 
 /// Whether a program of the reader's writes `term` where they stand ([`written`](fn@crate::written)): every declaration it names, a member of a recursion by its local among them ([`Context::member_named`]), and every row it calls by its declaration, is one they reach ([`Context::reader_writes`]), so is every operation of `/sys` it holds ([`writes_operation`]), and it holds no literal, field read or constructor taken apart of a representation closed where they stand ([`opens`]).
-fn reader_writes(context: &mut Context, term: &Term) -> bool {
+pub fn reader_writes(context: &mut Context, term: &Term) -> bool {
     let written = written(context, term);
     let mentioned = Bound::<Lowered>::mentions(&written);
     let members = mentioned
