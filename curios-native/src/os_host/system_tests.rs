@@ -141,8 +141,21 @@ fn a_private_file_and_directory_are_their_owners_alone() {
         host.dir_create(bytes("held").into(), true),
         host.dir_create(bytes("shared").into(), false),
     );
+    // A process whose mask takes its own write away keeps it from what is made, and not from a mode set once it is there.
+    rustix::process::umask(rustix::fs::Mode::WUSR);
+    let masked = (
+        host.file_open(bytes("masked").into(), Mode::CreatePrivate)
+            .is_ok(),
+        host.dir_create(bytes("masked-held").into(), true),
+    );
     rustix::process::umask(was);
 
+    assert_eq!(masked, (true, Ok(())));
+    assert_eq!(
+        [permissions("masked"), permissions("masked-held")],
+        [0o400, 0o500],
+        "each is its owner's alone as it is made, and never open for a moment"
+    );
     assert_eq!(created, (true, true, Ok(()), Ok(())));
     assert_eq!(
         [

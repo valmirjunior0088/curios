@@ -1031,3 +1031,61 @@ fn a_write_to_standard_output_that_fails_is_answered_once() {
     );
     assert!(output.status.success(), "{output:?}");
 }
+
+/// What makes a temporary file, a temporary directory and a plain file, and has `ls` say who may do what with each.
+const TEMPORARIES: &str = r#"
+use /std/{File, Io, Path, Proc, Show, fs, print}
+let program() -> Io/Try(Io/Error, {}) =>
+    Io/Try/scope((s) =>
+        let t = File/temp(s, "file-")!;
+        let d = fs/temp_dir(s, "directory-")!;
+        let () = File/write_all(Path/of_str("plain"), 0x[])!;
+        let _ = Proc/status(Proc/new("/bin/ls", ["-ld", Show/show(t.path), Show/show(d), "plain"]))!;
+        Io/Try/pure(()));
+let main() -> Io({}) =>
+    match Io/Try/run(program())!
+    | success(()) => Io/pure(())
+    | failure(e) => print(Show/show(e))
+    end;
+main()
+"#;
+
+/// A temporary file and a temporary directory are their owner's alone, by what the program asks of them and not by its umask, which leaves every bit here: the plain file made beside them is everyone's to read and to write.
+#[test]
+fn a_temporary_is_its_owners_alone() {
+    let root = Temporary::new("run", "private-temporaries");
+    fs::create_dir_all(&root).expect("the test's directory is made");
+    let mut child = Command::new("sh")
+        .env_remove(CABINET)
+        .env("TMPDIR", &*root)
+        .current_dir(&root)
+        .args([
+            "-c",
+            r#"umask 0; exec "$0" run -"#,
+            env!("CARGO_BIN_EXE_curios"),
+        ])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .expect("the command starts");
+    child
+        .stdin
+        .take()
+        .expect("standard input is piped")
+        .write_all(TEMPORARIES.as_bytes())
+        .expect("the command takes the program");
+    let output = child.wait_with_output().expect("the command ends");
+    let listed = String::from_utf8(output.stdout).expect("the listing is text");
+    let permissions = |named: &str| {
+        listed
+            .lines()
+            .find(|line| line.contains(named))
+            .and_then(|line| line.get(..10))
+    };
+
+    assert_eq!(
+        ["/file-", "/directory-", " plain"].map(permissions),
+        ["-rw-------", "drwx------", "-rw-rw-rw-"].map(Some),
+        "{listed}"
+    );
+}
