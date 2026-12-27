@@ -11,14 +11,14 @@ pub use Divides/*
 
 --- Every number divides itself.
 pub let refl(d: Nat) -> Divides(d, d) =>
-    Divides/intro(1, Eq/refl());
+    Divides/intro(1, prove());
 
 --- Transitivity.
 pub let trans(@a: Nat, @b: Nat, @c: Nat, p: Divides(a, b), q: Divides(b, c)) -> Divides(a, c) =>
     match (p, q)
     | (intro(k, e), intro(m, f)) =>
         let refl() = e;
-        Divides/intro(m * k, f)
+        Divides/intro(m * k, Eq/trans(f, Eq/sym(Nat/mul/assoc(m, k, a))))
     end;
 
 --- Every number divides zero.
@@ -33,14 +33,22 @@ pub let one(n: Nat) -> Divides(1, n) =>
 pub let add(@d: Nat, @a: Nat, @b: Nat, p: Divides(d, a), q: Divides(d, b)) -> Divides(d, a + b) =>
     match (p, q)
     | (intro(k, e), intro(m, f)) =>
-        let first: Eq()(a + b, k * d + b) = match e | refl() => Eq/refl() end;
-        Divides/intro(k + m, Eq/subst((x: Nat) => Eq()(a + b, k * d + x), f, first))
+        Divides/intro(k + m, Eq/trans(Eq/cong2(Nat/add, e, f), Eq/sym(Nat/mul/of_add_l(k, m, d))))
     end;
 
 --- A divisor of a number divides its every multiple.
 pub let mul(@d: Nat, @a: Nat, p: Divides(d, a), c: Nat) -> Divides(d, a * c) =>
     match p
-    | intro(k, e) => Divides/intro(k * c, Eq/subst((x: Nat) => Eq()(a * c, x * c), e, Eq/refl()))
+    | intro(k, e) => Divides/intro(k * c, Eq/trans(Eq/cong((x: Nat) => x * c, e), prove()))
+    end;
+
+--- [`mul`] with the multiplier first: a divisor of `a` divides `c * a`.
+pub let mul_l(@d: Nat, @a: Nat, p: Divides(d, a), c: Nat) -> Divides(d, c * a) =>
+    match p
+    | intro(k, e) =>
+        Divides/intro(
+            c * k,
+            Eq/trans(Eq/cong((x: Nat) => c * x, e), Eq/sym(Nat/mul/assoc(c, k, d))))
     end;
 
 -- With `a + b` as `k` copies of `d` and `a` as `m` of them, `b` is the `k - m` left, where `m <= k`. Where it is not, `d` is zero: one copy more than `k` would already pass the sum, so the copies weigh nothing and `b` is zero, which everything divides.
@@ -56,7 +64,7 @@ pub let sub(@d: Nat, @a: Nat, @b: Nat, p: Divides(d, a + b), q: Divides(d, a)) -
                 let split: Eq()(m + (k - m), k) = Nat/sub/add_back(m, k, True/qed());
                 let spread: Eq()(m * d + b, (m + (k - m)) * d) =
                     match Eq/sym(split) | refl() => sum end;
-                Divides/intro(k - m, Eq/cong((x: Nat) => x - m * d, spread))
+                Divides/intro(k - m, prove())
             | false =>
                 let grown: Holds((k + 1) * d <= m * d) = Nat/le/mul_mono_r(d, prove());
                 Divides/intro(0, Nat/le/antisym(b, 0, prove(), True/qed()))
@@ -128,7 +136,7 @@ pub let rem(
 ) -> Divides(d, a % b) =>
     sub(
         @d,
-        @b * (a / b),
+        @a / b * b,
         @a % b,
         Eq/subst((t: Nat) => Divides(d, t), Nat/DivMod/of(a, b).joined, p),
-        mul(q, a / b));
+        mul_l(q, a / b));

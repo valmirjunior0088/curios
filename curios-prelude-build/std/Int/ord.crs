@@ -22,12 +22,20 @@ let eq(a: Int, b: Int, h: Eq()(ord(a, b), Ordering/eq())) -> Eq()(a, b) =>
         end
     end;
 
--- A comparison with `-1 - m` on the left reads its successor, `+0 - m`, so it is by the case of `m` that shows its form.
+-- A comparison with `-1 - m` on the left reads its successor, `+0 - m`, so it is by the case of `m` that shows its form. `Nat/ord` asks its own two of `==` the other way round.
 --- Two negatives are ordered as their naturals the other way.
 let negatives(m: Nat, n: Nat) -> Eq()(ord(-1 - Int/of_nat(m), -1 - Int/of_nat(n)), Nat/ord(n, m)) =>
     match m
     | 0 => match n | 0 | _ + 1 => Eq/refl() end
-    | _ + 1 => Eq/refl()
+    | mp + 1 =>
+        Eq/cong(
+            (same: Bool) =>
+                match
+                | n < mp + 1 => Ordering/lt()
+                | same => Ordering/eq()
+                | _ => Ordering/gt()
+                end,
+            Nat/eql/comm(mp + 1, n))
     end;
 
 -- On the forms of the two: naturals by `Nat`'s own law, negatives by it the other way, and a pair of different forms is decided.

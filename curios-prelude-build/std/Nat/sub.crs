@@ -26,3 +26,7 @@ pub let add_back(a: Nat, b: Nat, p: Holds(a <= b)) -> Eq()(a + (b - a), b) =>
         | bp + 1 => Eq/cong((x) => x + 1, add_back(ap, bp, p))
         end
     end;
+
+--- A natural less itself is nought: `n - n` is `0`.
+pub let self(n: Nat) -> Eq()(n - n, 0) =>
+    match n | 0 => Eq/refl() | k + 1 => self(k) end;

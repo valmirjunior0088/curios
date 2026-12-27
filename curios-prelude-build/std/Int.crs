@@ -95,6 +95,11 @@ pub induct Sign: (Int) -> pub Type
 | neg(n: Nat): (-1 - of_nat(n))
 end
 
+-- What [`sub/by_nats`] proves a law of every integer at.
+--- The difference of two widened naturals.
+let difference(a: Nat, b: Nat) -> Int =>
+    sub(of_nat(a), of_nat(b));
+
 --- `i`'s form: the natural it is, or the natural one below its negation is.
 pub let view(i: Int) -> Sign(i) =>
     match le(+0, i)

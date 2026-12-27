@@ -1,4 +1,4 @@
-use /std/{Int, Eq}
+use /std/{Nat, Int, Eq}
 use /std/Bool/{True, Holds}
 
 -- `sign` is its cases, a match on a comparison with zero from each side, so both checkers step it where those reduce, an arm's equation included. Each is a `<=`, which computes on either form of an integer, where `a < +0` is `a + 1 <= +0` and asks it of a sum. Each law below is by [`Int/view`], in whose arms both reduce.
@@ -55,7 +55,8 @@ pub let of_not_neg(a: Int, p: Holds(+0 <= a)) -> Holds(+0 <= sign(a)) =>
 --- A product's sign is the product of its factors' signs.
 pub let of_mul(a: Int, b: Int) -> Eq()(sign(a * b), sign(a) * sign(b)) =>
     match (Int/view(a), Int/view(b))
-    | (nonneg(0), _) | (nonneg(_ + 1), nonneg(0)) | (neg(_), nonneg(0)) => Eq/refl()
+    | (nonneg(0), _) => Eq/trans(Eq/cong(sign, Int/mul/zero_l(b)), Eq/sym(Int/mul/zero_l(sign(b))))
+    | (nonneg(_ + 1), nonneg(0)) | (neg(_), nonneg(0)) => Eq/refl()
     | (nonneg(k + 1), nonneg(m + 1)) => Eq/cong(sign, Int/mul/nonneg_nonneg(k + 1, m + 1))
     | (nonneg(k + 1), neg(m)) => Eq/cong(sign, Int/mul/nonneg_neg(k + 1, m))
     | (neg(k), nonneg(m + 1)) => Eq/cong(sign, Int/mul/neg_nonneg(k, m + 1))
@@ -72,6 +73,7 @@ pub let of_sign(a: Int) -> Eq()(sign(sign(a)), sign(a)) =>
 --- An integer is its sign times its magnitude.
 pub let times_abs(a: Int) -> Eq()(a, sign(a) * Int/of_nat(Int/abs(a))) =>
     match Int/view(a)
-    | nonneg(m) => match m | 0 | _ + 1 => Eq/refl() end
-    | neg(_) => Eq/refl()
+    | nonneg(0) => Eq/refl()
+    | nonneg(m + 1) => Eq/cong(Int/of_nat, Eq/sym(Nat/mul/one_l(m + 1)))
+    | neg(m) => Eq/cong((t: Nat) => +0 - Int/of_nat(t), Eq/sym(Nat/mul/one_l(m + 1)))
     end;

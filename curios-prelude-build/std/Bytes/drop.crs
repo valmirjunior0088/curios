@@ -9,6 +9,10 @@ pub let drop(b: Bytes, k: Nat, @ok: Holds(k <= Bytes/length(b))) -> Bytes =>
 pub let none(b: Bytes) -> Eq()(drop(b, 0), b) =>
     Bytes/slice/whole(b);
 
+--- Everything dropped leaves nothing: `drop(b, length(b))` is `0x[]`.
+pub let all(b: Bytes) -> Eq()(drop(b, Bytes/length(b), @Nat/le/refl(Bytes/length(b))), 0x[]) =>
+    match b | 0x[] => Eq/refl() | 0x[_, ..t] => all(t) end;
+
 --- What a drop leaves is as long as the run less what it dropped.
 pub let length(
     b: Bytes,

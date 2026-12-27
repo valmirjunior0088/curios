@@ -1,7 +1,7 @@
 use /std/{Nat, Bool, Eq}
 use /std/Bool/{True, Holds}
 
--- The step a proof the elaborator writes multiplies two facts by, where a multiplier is no literal. With `d` read as `c + (d - c)`, which [`Nat/sub/add_back`] states under `q`, it is [`Nat/le/mul_mono_r`] by `d - c` with `a * c + b * c` added to each side, once conversion distributes the products.
+-- The step a proof the elaborator writes multiplies two facts by, where a multiplier is no literal. With `d` read as `c + (d - c)`, which [`Nat/sub/add_back`] states under `q`, it is [`Nat/le/mul_mono_r`] by `d - c` with `a * c + b * c` added to each side.
 --- `a <= b` and `c <= d` give `a * d + b * c <= a * c + b * d`: the product of two bounds' differences is not negative.
 pub let le_mul(
     @a: Nat,
@@ -11,8 +11,21 @@ pub let le_mul(
     p: Holds(a <= b),
     q: Holds(c <= d),
 ) -> Holds(a * d + b * c <= a * c + b * d) =>
-    let refl() = Nat/sub/add_back(c, d, q);
-    le_add_mono_l(a * c + b * c, Nat/le/mul_mono_r(@a, @b, d - c, p));
+    let over = d - c;
+    let spread(x: Nat) -> Eq()(x * c + x * over, x * d) =>
+        Eq/trans(
+            Eq/sym(Nat/mul/of_add(x, c, over)),
+            Eq/cong((t: Nat) => x * t, Nat/sub/add_back(c, d, q)));
+    let below: Eq()(a * c + b * c + a * over, a * d + b * c) =
+        Eq/trans(
+            Nat/add/interchange(a * c, b * c, a * over, 0),
+            Eq/cong((t: Nat) => t + b * c, spread(a)));
+    let above: Eq()(a * c + b * c + b * over, a * c + b * d) =
+        Eq/trans(Nat/add/assoc(a * c, b * c, b * over), Eq/cong((t: Nat) => a * c + t, spread(b)));
+    Eq/subst(
+        (b: Bool) => Holds(b),
+        Eq/cong2(Nat/le, below, above),
+        le_add_mono_l(a * c + b * c, Nat/le/mul_mono_r(@a, @b, over, p)));
 
 -- How a proof the elaborator writes from the facts in scope reads an equation: as this bound and the one [`Eq/sym`] turns it into.
 --- Equal naturals are each no greater than the other: `a = b` gives `a <= b`.
@@ -78,6 +91,10 @@ pub let le_add_l(a: Nat, k: Nat) -> Holds(a <= k + a) =>
 --- Adding on the left keeps a bound: `a <= b` gives `n + a <= n + b`.
 pub let le_add_mono_l(n: Nat, @a: Nat, @b: Nat, p: Holds(a <= b)) -> Holds(n + a <= n + b) =>
     match n | 0 => p | np + 1 => le_add_mono_l(np, @a, @b, p) end;
+
+--- Adding on the right keeps a bound: `a <= b` gives `a + n <= b + n`.
+pub let le_add_mono_r(n: Nat, @a: Nat, @b: Nat, p: Holds(a <= b)) -> Holds(a + n <= b + n) =>
+    match n | 0 => p | np + 1 => le_add_mono_r(np, @a, @b, p) end;
 
 --- `a <= b + (a - b)`: adding back what a subtraction took off reaches at least the minuend, whatever `a` and `b` are. It is the half of `a - b <= c` iff `a <= b + c` that needs no hypothesis.
 pub let le_add_sub(a: Nat, b: Nat) -> Holds(a <= b + (a - b)) =>

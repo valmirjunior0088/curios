@@ -1,5 +1,5 @@
 -- The calendar under its proofs: a day count and a date are one, leap days fall where the Gregorian calendar puts them, a date outside it is no date, a moment crosses to its date and time at an offset and back, and a date keys a map in its order.
-use /std/{Bool, Nat, Int, List, Option, Eq, Map, Test}
+use /std/{Bool, Nat, Int, List, Option, Eq, Map, Test, prove}
 use /std/time/{Timestamp, Duration, Date, Time, DateTime, Month, Weekday, Offset, OffsetDateTime}
 
 -- The date a day count names, as its fields.
@@ -153,17 +153,17 @@ let _a_difference_undoes_an_addition(
     t: Timestamp,
     d: Duration,
 ) -> Eq()(Timestamp/diff(Timestamp/add(t, d), t), d) =>
-    Eq/refl();
+    prove();
 
 let _two_additions_are_one_of_their_sum(
     t: Timestamp,
     a: Duration,
     b: Duration,
 ) -> Eq()(Timestamp/add(Timestamp/add(t, a), b), Timestamp/add(t, a + b)) =>
-    Eq/refl();
+    prove();
 
 let _a_length_added_and_taken_away_is_itself(a: Duration, b: Duration) -> Eq()(a + b - b, a) =>
-    Eq/refl();
+    prove();
 
 let _the_leap_day_of_2000_is_a_tuesday: Eq()(
     Option/map(Date/try_of(+2000, Month/february(), 29), Date/weekday),

@@ -1,6 +1,7 @@
 pub use /sys/Int/{sub}
 
 use /std/{Nat, Int, Eq}
+use /std/Int/{difference}
 use /std/Bool/{Holds}
 
 -- `-` is defined on the two forms [`Int/view`] names, `of_nat(n)` and `-1 - of_nat(n)`: between two widened naturals it peels a successor from both, and each other pair of forms reduces to one of `Nat`'s operations. These six are its definition: both checkers take each as a step, and the build certifying them holds both to it.
@@ -132,3 +133,27 @@ pub let of_nat(
         | ap + 1 => of_nat(ap, bp, p)
         end
     end;
+
+--- Subtracting nought: `x - +0` is `x`.
+pub let zero(x: Int) -> Eq()(x - +0, x) =>
+    match Int/view(x) | nonneg(_) | neg(_) => Eq/refl() end;
+
+--- A difference is the sum with the negation: `x - y` is `x + y * -1`.
+pub let as_add(x: Int, y: Int) -> Eq()(x - y, x + y * -1) =>
+    by_nats(
+        @(x: Int) => Eq()(x - y, x + y * -1),
+        (a: Nat, b: Nat) =>
+            by_nats(
+                @(y: Int) => Eq()(difference(a, b) - y, difference(a, b) + y * -1),
+                (c: Nat, e: Nat) =>
+                    let negated: Eq()(difference(c, e) * -1, difference(e, c)) =
+                        Eq/trans(
+                            Int/mul/of_nats(c, e, 0, 1),
+                            Eq/cong2(difference, Nat/mul/one(e), Nat/mul/one(c)));
+                    Eq/trans(
+                        of_nats(a, b, c, e),
+                        Eq/trans(
+                            Eq/sym(Int/add/of_nats(a, b, e, c)),
+                            Eq/cong((t: Int) => difference(a, b) + t, Eq/sym(negated)))),
+                y),
+        x);

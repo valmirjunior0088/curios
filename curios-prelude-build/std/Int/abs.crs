@@ -1,6 +1,6 @@
 pub use /sys/Int/{abs}
 
-use /std/{Int, Eq}
+use /std/{Nat, Int, Eq}
 use /std/Bool/{True, Holds}
 
 -- By [`Int/view`], whose arms are the two forms a magnitude is computed of.
@@ -31,12 +31,15 @@ pub let positive(a: Int, p: Int/NonZero(a)) -> Holds(0 < abs(a)) =>
     | neg(_) => True/qed()
     end;
 
--- By [`Int/view`] of each operand.
+--- The magnitude of a negated natural is the natural: `abs(+0 - of_nat(n))` is `n`.
+pub let of_negated(n: Nat) -> Eq()(abs(+0 - Int/of_nat(n)), n) =>
+    match n | 0 | _ + 1 => Eq/refl() end;
+
+-- By [`Int/view`] of each operand, whose product is a widened natural or the negation of one.
 --- The magnitude of a product is the product of the magnitudes.
----
---- Conversion takes it where both operands are widened naturals or their negations and not at a product of two symbols, which reaches `abs` distributed.
 pub let of_mul(a: Int, b: Int) -> Eq()(abs(a * b), abs(a) * abs(b)) =>
-    match Int/view(a)
-    | nonneg(_) | neg(_) =>
-        match Int/view(b) | nonneg(_) | neg(_) => Eq/refl() end
+    match (Int/view(a), Int/view(b))
+    | (nonneg(_), nonneg(_)) | (neg(_), neg(_)) => Eq/refl()
+    | (nonneg(m), neg(n)) => of_negated(m * (n + 1))
+    | (neg(m), nonneg(n)) => of_negated((m + 1) * n)
     end;

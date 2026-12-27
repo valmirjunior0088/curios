@@ -79,7 +79,7 @@ let level(n: Nat) -> Level(n, word) =>
                             Nat/pow(2, Nat/pow(2, inner.k)),
                             bounds.high,
                             inner.enough,
-                            Nat/pow/of_add(2, w, w)))
+                            Nat/pow/doubled(2, w)))
             end,
         (n, word));
 
@@ -155,7 +155,7 @@ let high(
                     Nat/pow(2, Nat/pow(2, i + 1)),
                     bounds.low,
                     below,
-                    Nat/pow/of_add(2, half, half));
+                    Nat/pow/doubled(2, half));
             over(
                 n,
                 t + 1,

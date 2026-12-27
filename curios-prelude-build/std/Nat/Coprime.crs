@@ -61,11 +61,10 @@ pub let quotients(
 --- Euclid's lemma: a number coprime to `b` that divides `b * k` divides `k`.
 pub let cancel(@a: Nat, @b: Nat, k: Nat, c: Coprime(a, b), p: Divides(a, b * k)) -> Divides(a, k) =>
     let both: Divides(a, Nat/gcd(a * k, b * k)) =
-        Gcd/of(a * k, b * k).greatest(a, Divides/intro(k, Eq/refl()), p);
-    Eq/subst(
-        (g: Nat) => Divides(a, g * k),
-        c,
-        Eq/subst((t: Nat) => Divides(a, t), Gcd/scaled(a, b, k), both));
+        Gcd/of(a * k, b * k).greatest(a, Divides/mul(Divides/refl(a), k), p);
+    let whole: Eq()(Nat/gcd(a * k, b * k), k) =
+        Eq/trans(Gcd/scaled(a, b, k), Eq/trans(Eq/cong((g: Nat) => g * k, c), Nat/mul/one_l(k)));
+    Eq/subst((t: Nat) => Divides(a, t), whole, both);
 
 -- Each numerator divides the other's multiple by its own denominator, to which it is coprime, so by [`cancel`] it divides the other numerator, and two numbers that divide each other are one; the denominators the same way.
 --- Two fractions in lowest terms with equal cross products are one fraction: equal numerators and equal denominators.
@@ -79,11 +78,12 @@ pub let unique(
     e: Eq()(a * d, c * b),
 ) -> {numerator: Eq()(a, c), denominator: Eq()(b, d)} =>
     let crossed: Eq()(c * b, a * d) = Eq/sym(e);
+    let turned: Eq()(b * c, d * a) = prove();
     (
         numerator =
             Divides/antisym(
-                cancel(c, p, Divides/intro(d, crossed)),
-                cancel(a, q, Divides/intro(b, e))),
+                cancel(c, p, Divides/intro(d, turned)),
+                cancel(a, q, Divides/intro(b, Eq/sym(turned)))),
         denominator =
             Divides/antisym(
                 cancel(d, symmetric(p), Divides/intro(c, e)),

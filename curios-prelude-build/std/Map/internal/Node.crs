@@ -120,6 +120,19 @@ pub let picked(
         match i | 0 => Eq/refl() | j + 1 => picked(r, j, @prove()) end
     end;
 
+--- Twigs placed from the digit `d` on hold the first of them at `d`.
+pub let picked_first(
+    @K: Type,
+    @V: Type,
+    h: Node(K, V),
+    r: List(Node(K, V)),
+    i: Nat,
+    d: Nat,
+    at_d: Eq()(i, d),
+) -> Eq()(pick([h, ..r], i - d), h) =>
+    let refl() = at_d;
+    Eq/cong((n: Nat) => pick([h, ..r], n), Nat/sub/self(i));
+
 --- The value of the key whose encoding is `k` under `t`: a branch's twig at `k`'s digit there holds it where anything does.
 pub let find(@K: Type, use Hash/Key(K), @V: Type, t: Node(K, V), k: Bytes) -> Option(V) =>
     match t
@@ -294,22 +307,17 @@ pub let found_in(
             (in_h) =>
                 match h
                 | empty() => match Member/absent(in_h) end
-                | leaf(_, _) =>
+                | leaf(_, _) | branch(_, _) =>
                     let at_d =
                         Eq/trans(
                             within(h, twigs.0.sound, at, twigs.0.under, x, in_h, at, prove()),
                             twigs.0.placed);
                     (
                         prove(),
-                        match Eq/sym(at_d) | refl() => found(h, twigs.0.sound, x, in_h) end)
-                | branch(_, _) =>
-                    let at_d =
-                        Eq/trans(
-                            within(h, twigs.0.sound, at, twigs.0.under, x, in_h, at, prove()),
-                            twigs.0.placed);
-                    (
-                        prove(),
-                        match Eq/sym(at_d) | refl() => found(h, twigs.0.sound, x, in_h) end)
+                        Eq/subst(
+                            (n: Node(K, V)) => Holds(Option/is_some(find(n, Hash/hash(x)))),
+                            Eq/sym(picked_first(h, r, digit(Hash/hash(x), at), d, at_d)),
+                            found(h, twigs.0.sound, x, in_h)))
                 end,
             (in_r) =>
                 let rest = found_in(r, at, d + 1, a, twigs.1, x, in_r);
@@ -1225,12 +1233,10 @@ pub let first_filled(
                         prove(),
                         prove()),
                     rest.1))
-        | leaf(_, _) =>
+        | leaf(_, _) | branch(_, _) =>
             let placed = twigs.0.placed;
-            (prove(), match Eq/sym(placed) | refl() => True/qed() end)
-        | branch(_, _) =>
-            let placed = twigs.0.placed;
-            (prove(), match Eq/sym(placed) | refl() => True/qed() end)
+            let first = picked_first(h, r, digit(first_in(l), at), d, placed);
+            (prove(), Eq/subst((n: Node(K, V)) => Holds(filled(n)), Eq/sym(first), True/qed()))
         end
     end;
 
@@ -1777,10 +1783,8 @@ pub let lone_at(
                     rest.0),
                 rest.1,
                 rest.2)
-        | leaf(_, _) =>
-            (match Eq/sym(twigs.0.placed) | refl() => Eq/refl() end, True/qed(), Eq/refl())
-        | branch(_, _) =>
-            (match Eq/sym(twigs.0.placed) | refl() => Eq/refl() end, True/qed(), Eq/refl())
+        | leaf(_, _) | branch(_, _) =>
+            (picked_first(h, r, digit(first_in(l), at), d, twigs.0.placed), True/qed(), Eq/refl())
         end
     end;
 
@@ -3033,10 +3037,9 @@ pub let either_in(
         | true =>
             Eq/trans(
                 all_miss(t, at, d + 1, a, twigs.1, k, prove(), f, keeps, f(find(h, k), r)),
-                Eq/subst(
-                    (n: Nat) => Eq()(f(find(h, k), r), f(find(pick([h, ..t], n - d), k), r)),
-                    Eq/sym(prove(@Eq()(digit(k, at), d))),
-                    Eq/refl()))
+                Eq/cong(
+                    (n: Node(K, V)) => f(find(n, k), r),
+                    Eq/sym(picked_first(h, t, digit(k, at), d, prove()))))
         | false =>
             let past = strictly(d, digit(k, at), from, True/qed());
             Eq/trans(
@@ -3146,8 +3149,12 @@ pub let entry_found_in(
             entries(h),
             i,
             (in_h) =>
-                let refl() = Eq/sym(twig_digit(h, at, d, a, twigs.0, e.0, entry_key(h, e, in_h)));
-                entry_found(h, twig_sound(h, at, d, a, twigs.0), e, in_h),
+                let at_d = twig_digit(h, at, d, a, twigs.0, e.0, entry_key(h, e, in_h));
+                Eq/trans(
+                    Eq/cong(
+                        (n: Node(K, V)) => find(n, Hash/hash(e.0)),
+                        picked_first(h, r, digit(Hash/hash(e.0), at), d, at_d)),
+                    entry_found(h, twig_sound(h, at, d, a, twigs.0), e, in_h)),
             (in_r) =>
                 let from = found_in(r, at, d + 1, a, twigs.1, e.0, entry_key_in(r, e, in_r)).0;
                 let refl() =
@@ -3669,8 +3676,14 @@ pub let canonical_in(
                     (x) =>
                         match digit(Hash/hash(x), at) == d
                         | true =>
-                            let refl() = prove(@Eq()(digit(Hash/hash(x), at), d));
-                            alike(x, prove())
+                            let at_d: Eq()(digit(Hash/hash(x), at), d) = prove();
+                            let answer = (n: Node(K, V)) => find(n, Hash/hash(x));
+                            let i = digit(Hash/hash(x), at);
+                            Eq/trans(
+                                Eq/cong(answer, Eq/sym(picked_first(h1, r1, i, d, at_d))),
+                                Eq/trans(
+                                    alike(x, prove()),
+                                    Eq/cong(answer, picked_first(h2, r2, i, d, at_d))))
                         | false =>
                             Eq/trans(
                                 twig_miss(h1, at, d, a1, twigs1.0, Hash/hash(x), True/qed()),

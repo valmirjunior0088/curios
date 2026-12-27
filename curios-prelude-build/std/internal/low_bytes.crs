@@ -82,13 +82,13 @@ pub let down_at_most(n: Nat, w: Nat) -> Holds(down(n, w) <= n) =>
 
 -- A multiple of 256 added to a number goes to its quotient, and leaves its remainder.
 let past(
+    n: Nat,
     x: Nat,
     r: Nat,
-) -> {
-    quotient: Eq()(x + r / 256, (256 * x + r) / 256),
-    remainder: Eq()(r % 256, (256 * x + r) % 256)} =>
+    joined: Eq()(n, 256 * x + r),
+) -> {quotient: Eq()(x + r / 256, n / 256), remainder: Eq()(r % 256, n % 256)} =>
     let euclid = Nat/DivMod/of(r, 256);
-    Nat/DivMod/unique(256 * x + r, 256, x + r / 256, r % 256, prove(), euclid.bounded);
+    Nat/DivMod/unique(n, 256, x + r / 256, r % 256, prove(), euclid.bounded);
 
 -- Past a multiple of the power at `w` bytes, those bytes are the ones of what is added to it, and what is left without them is the multiplier.
 let parts(
@@ -105,8 +105,8 @@ let parts(
         let left: Eq()(q * 1 + r, q) = prove();
         (left = left, low = Eq/refl())
     | v + 1 =>
-        let n = 256 * (q * Nat/pow(256, v)) + r;
-        let step = past(q * Nat/pow(256, v), r);
+        let n = q * Nat/pow(256, v + 1) + r;
+        let step = past(n, q * Nat/pow(256, v), r, prove());
         let below = Nat/DivMod/div_lt_of_lt_mul(Nat/pow(256, v), r, 256, prove());
         let inner = parts(low_first, q, r / 256, v, below);
         let last: Eq()(Byte/low(n), Byte/low(r)) =
@@ -191,7 +191,9 @@ let wide_digits(
                 Eq/trans(
                     wide_digits(low_first, high, j),
                     Eq/cong((z: Nat) => digits(low_first, z, w), Eq/sym(taken.left)))),
-            Eq/sym(digits_join(low_first, n, w, w)))
+            Eq/trans(
+                Eq/sym(digits_join(low_first, n, w, w)),
+                Eq/cong((t: Nat) => digits(low_first, n, t), prove(@Eq()(w + w, 2 * w)))))
     end;
 
 --- However many levels it is halved by, a number is written as its walk writes it. The walk is held to one law, `walked`: a number that reaches past its low `w` bytes has them written at their end, whatever is written of the rest.

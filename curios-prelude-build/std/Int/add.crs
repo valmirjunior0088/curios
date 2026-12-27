@@ -1,6 +1,7 @@
 pub use /sys/Int/{add}
 
 use /std/{Nat, Int, Eq}
+use /std/Int/{difference}
 use /std/Bool/{True, Holds}
 
 -- `+` is defined on the two forms [`Int/view`] names: widened naturals add as naturals, two negatives add one below, and a widened natural beside a negative is a difference of two widened naturals, which `-`'s definition takes on. These four are its definition: both checkers take each as a step, and the build certifying them holds both to it.
@@ -121,3 +122,85 @@ pub let nonneg(x: Int, y: Int, p: Holds(+0 <= x), q: Holds(+0 <= y)) -> Holds(+0
         | nonneg(_) => True/qed()
         end
     end;
+
+--- Adding nought: `x + +0` is `x`.
+pub let zero(x: Int) -> Eq()(x + +0, x) =>
+    match Int/view(x) | nonneg(_) | neg(_) => Eq/refl() end;
+
+--- Nought on the left: `+0 + x` is `x`.
+pub let zero_l(x: Int) -> Eq()(+0 + x, x) =>
+    Eq/trans(comm(+0, x), zero(x));
+
+--- Commutativity: `x + y` is `y + x`.
+pub let comm(x: Int, y: Int) -> Eq()(x + y, y + x) =>
+    Int/sub/by_nats(
+        @(x: Int) => Eq()(x + y, y + x),
+        (a: Nat, b: Nat) =>
+            Int/sub/by_nats(
+                @(y: Int) => Eq()(difference(a, b) + y, y + difference(a, b)),
+                (c: Nat, e: Nat) =>
+                    Eq/trans(
+                        of_nats(a, b, c, e),
+                        Eq/trans(
+                            Eq/cong2(difference, Nat/add/comm(a, c), Nat/add/comm(b, e)),
+                            Eq/sym(of_nats(c, e, a, b)))),
+                y),
+        x);
+
+--- Associativity: `(x + y) + z` is `x + (y + z)`.
+pub let assoc(x: Int, y: Int, z: Int) -> Eq()(x + y + z, x + (y + z)) =>
+    Int/sub/by_nats(
+        @(x: Int) => Eq()(x + y + z, x + (y + z)),
+        (a: Nat, b: Nat) =>
+            Int/sub/by_nats(
+                @(y: Int) => Eq()(difference(a, b) + y + z, difference(a, b) + (y + z)),
+                (c: Nat, e: Nat) =>
+                    Int/sub/by_nats(
+                        @(z: Int) =>
+                            Eq()(
+                                difference(a, b) + difference(c, e) + z,
+                                difference(a, b) + (difference(c, e) + z)),
+                        (f: Nat, g: Nat) => assoc_of_nats(a, b, c, e, f, g),
+                        z),
+                y),
+        x);
+
+let assoc_of_nats(
+    a: Nat,
+    b: Nat,
+    c: Nat,
+    e: Nat,
+    f: Nat,
+    g: Nat,
+) -> Eq()(
+    difference(a, b) + difference(c, e) + difference(f, g),
+    difference(a, b) + (difference(c, e) + difference(f, g))) =>
+    let left: Eq()(
+        difference(a, b) + difference(c, e) + difference(f, g),
+        difference(a + c + f, b + e + g)) =
+        Eq/trans(
+            Eq/cong((t: Int) => t + difference(f, g), of_nats(a, b, c, e)),
+            of_nats(a + c, b + e, f, g));
+    let right: Eq()(
+        difference(a, b) + (difference(c, e) + difference(f, g)),
+        difference(a + (c + f), b + (e + g))) =
+        Eq/trans(
+            Eq/cong((t: Int) => difference(a, b) + t, of_nats(c, e, f, g)),
+            of_nats(a, b, c + f, e + g));
+    Eq/trans(
+        left,
+        Eq/trans(
+            Eq/cong2(difference, Nat/add/assoc(a, c, f), Nat/add/assoc(b, e, g)),
+            Eq/sym(right)));
+
+--- A summand passes the one after it: `x + (y + z)` is `y + (x + z)`.
+pub let comm_l(x: Int, y: Int, z: Int) -> Eq()(x + (y + z), y + (x + z)) =>
+    Eq/trans(
+        Eq/sym(assoc(x, y, z)),
+        Eq/trans(Eq/cong((t: Int) => t + z, comm(x, y)), assoc(y, x, z)));
+
+--- The middle summands of two sums trade places: `(w + x) + (y + z)` is `(w + y) + (x + z)`.
+pub let interchange(w: Int, x: Int, y: Int, z: Int) -> Eq()(w + x + (y + z), w + y + (x + z)) =>
+    Eq/trans(
+        assoc(w, x, y + z),
+        Eq/trans(Eq/cong((t: Int) => w + t, comm_l(x, y, z)), Eq/sym(assoc(w, y, x + z))));

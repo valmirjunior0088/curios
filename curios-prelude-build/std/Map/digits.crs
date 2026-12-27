@@ -200,8 +200,15 @@ let low_differs(
 let spec(a: Bytes, b: Bytes, g: Nat) -> Found(a, b, g, parts(a, b, g)) =>
     match (a, b)
     | (0x[], 0x[]) => Eq/refl()
-    | (0x[], 0x[k, ..r]) => Shifted { over = prove(), apart = ended(k, r) }
-    | (0x[h, ..t], 0x[]) => Shifted { over = prove(), apart = outlasted(h, t) }
+    | (0x[], 0x[k, ..r]) =>
+        Shifted {
+            over = prove(),
+            apart = match Eq/sym(Nat/sub/self(4 * g)) | refl() => ended(k, r) end }
+    | (0x[h, ..t], 0x[]) =>
+        Shifted {
+            over = prove(),
+            apart =
+                match Eq/sym(Nat/sub/self(4 * g)) | refl() => outlasted(h, t) end }
     | (0x[h, ..t], 0x[k, ..r]) =>
         match h == k
         | true =>

@@ -75,14 +75,13 @@ pub let antisym(a: Nat, b: Nat, p: Holds(a <= b), q: Holds(b <= a)) -> Eq()(a, b
         end
     end;
 
--- The successor case is one step of `Nat/linear/le_add_mono_l`: `(a + 1) * k` is `k + a * k`, which is what that step has to produce.
+-- A successor adds each side's own number to it, so the step is the sum of two bounds, taken a side at a time.
 --- Multiplying on the right keeps a bound: `a <= b` gives `a * k <= b * k`.
 pub let mul_mono_r(@a: Nat, @b: Nat, k: Nat, p: Holds(a <= b)) -> Holds(a * k <= b * k) =>
-    match a
+    match k
     | 0 => True/qed()
-    | ap + 1 =>
-        match b
-        | 0 => match p end
-        | bp + 1 => Nat/linear/le_add_mono_l(k, mul_mono_r(@ap, @bp, k, p))
-        end
+    | kp + 1 =>
+        trans(
+            Nat/linear/le_add_mono_l(a * kp, p),
+            Nat/linear/le_add_mono_r(b, mul_mono_r(@a, @b, kp, p)))
     end;

@@ -17,7 +17,7 @@ pub let split(
 ) -> Eq()(shl(x, i), shl(shl(x, i - j), j)) =>
     Eq/trans(
         Eq/cong((count: Nat) => shl(x, count), Eq/sym(Nat/sub/add_back(j, i, fits))),
-        Eq/cong((t: Nat) => x * Int/of_nat(t), Nat/pow/of_add(2, j, i - j)));
+        Eq/trans(Eq/cong((t: Nat) => x * Int/of_nat(t), Nat/pow/of_add(2, j, i - j)), prove()));
 
 -- A shift multiplies by a power of two, which is at least one, so it keeps its operand's sign.
 let keeps_sign(m: Int, k: Nat) -> Eq()(Int/sign(shl(m, k)), Int/sign(m)) =>
@@ -28,7 +28,7 @@ let keeps_sign(m: Int, k: Nat) -> Eq()(Int/sign(shl(m, k)), Int/sign(m)) =>
     | neg(_) => Int/sign/of_neg(shl(m, k), prove())
     end;
 
--- The signed scale, carried from [`Nat/Scale/unique`] through the sign: a shift's magnitude is its operand's shifted, which conversion decides, and its sign its operand's, which [`keeps_sign`] states, so the magnitudes are one odd part at one count, the signs are one, and an integer is its sign times its magnitude.
+-- The signed scale, carried from [`Nat/Scale/unique`] through the sign: a shift's magnitude is its operand's shifted, by [`Int/abs/of_mul`], and its sign its operand's, which [`keeps_sign`] states, so the magnitudes are one odd part at one count, the signs are one, and an integer is its sign times its magnitude.
 --- One value has one odd mantissa at one count: two integers of odd magnitude shifted to one value are one integer, shifted by one count.
 pub let unique(
     m: Int,
@@ -43,7 +43,10 @@ pub let unique(
     let _ = Nat/DivMod/of(Int/abs(n), 2);
     let left: Eq()(Int/abs(m), 2 * (Int/abs(m) / 2) + 1) = prove();
     let right: Eq()(Int/abs(n), 2 * (Int/abs(n) / 2) + 1) = prove();
-    let magnitudes: Eq()(Nat/shl(Int/abs(m), k), Nat/shl(Int/abs(n), j)) = Eq/cong(Int/abs, e);
+    let magnitudes: Eq()(Nat/shl(Int/abs(m), k), Nat/shl(Int/abs(n), j)) =
+        Eq/trans(
+            Eq/sym(Int/abs/of_mul(m, Int/of_nat(Nat/pow(2, k)))),
+            Eq/trans(Eq/cong(Int/abs, e), Int/abs/of_mul(n, Int/of_nat(Nat/pow(2, j)))));
     let shaped: Eq()(Nat/shl(2 * (Int/abs(m) / 2) + 1, k), Nat/shl(2 * (Int/abs(n) / 2) + 1, j)) =
         Eq/subst(
             (x: Nat) => Eq()(Nat/shl(x, k), Nat/shl(2 * (Int/abs(n) / 2) + 1, j)),

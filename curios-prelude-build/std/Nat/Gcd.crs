@@ -1,4 +1,4 @@
-use /std/{Nat, Eq}
+use /std/{Nat, Eq, prove}
 use /std/Nat/{Divides}
 
 --- A greatest common divisor of `a` and `b`, with what makes it one: it divides both, and every common divisor divides it.
@@ -21,9 +21,10 @@ pub let step(a: Nat, b: Nat, @ok: Nat/NonZero(b), below: Gcd(b, a % b)) -> Gcd(a
     Gcd {
         value = below.value,
         left =
-            match Eq/sym(Nat/DivMod/of(a, b).joined)
-            | refl() => Divides/add(Divides/mul(below.left, a / b), below.right)
-            end,
+            Eq/subst(
+                (t: Nat) => Divides(below.value, t),
+                Eq/sym(Nat/DivMod/of(a, b).joined),
+                Divides/add(Divides/mul_l(below.left, a / b), below.right)),
         right = below.left,
         greatest(d, p, q) => below.greatest(d, q, Divides/rem(a, b, p, q)) };
 
@@ -90,12 +91,12 @@ let common(
                 | 0 => p
                 | yp + 1 =>
                     let euclidean = Nat/DivMod/of(x, yp + 1);
-                    let split: Eq()(x * c, (yp + 1) * c * (x / (yp + 1)) + x % (yp + 1) * c) =
-                        Eq/cong((t: Nat) => t * c, euclidean.joined);
-                    let whole: Divides(d, (yp + 1) * c * (x / (yp + 1)) + x % (yp + 1) * c) =
+                    let split: Eq()(x * c, x / (yp + 1) * ((yp + 1) * c) + x % (yp + 1) * c) =
+                        Eq/trans(Eq/cong((t: Nat) => t * c, euclidean.joined), prove());
+                    let whole: Divides(d, x / (yp + 1) * ((yp + 1) * c) + x % (yp + 1) * c) =
                         Eq/subst((t: Nat) => Divides(d, t), split, p);
                     let rest: Divides(d, x % (yp + 1) * c) =
-                        Divides/sub(whole, Divides/mul(q, x / (yp + 1)));
+                        Divides/sub(whole, Divides/mul_l(q, x / (yp + 1)));
                     let refl() = Eq/sym(euclid(x, yp + 1));
                     ih(x % (yp + 1), euclidean.bounded)(yp + 1, q, rest)
                 end,
@@ -107,7 +108,8 @@ let common(
 -- A divisor scaled divides what it divides, scaled.
 let scale(@d: Nat, @a: Nat, p: Divides(d, a), c: Nat) -> Divides(d * c, a * c) =>
     match p
-    | intro(k, e) => Divides/intro(k, Eq/cong((x: Nat) => x * c, e))
+    | intro(k, e) =>
+        Divides/intro(k, Eq/trans(Eq/cong((x: Nat) => x * c, e), Nat/mul/assoc(k, d, c)))
     end;
 
 -- Each side divides the other: the scaled divisor is a common divisor of the scaled operands, and every common divisor of them divides it.

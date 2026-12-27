@@ -23,7 +23,7 @@ pub let bounds(
         let inner = bounds(n / 2);
         let step: Eq()(log2(n / 2) + 1, log2(n)) = Eq/refl();
         let low: Holds(2 * Nat/pow(2, log2(n / 2)) <= n) = prove();
-        let high: Holds(n < 4 * Nat/pow(2, log2(n / 2))) = prove();
+        let high: Holds(n < 2 * (2 * Nat/pow(2, log2(n / 2)))) = prove();
         let refl() = step;
         (low = low, high = high)
     end;

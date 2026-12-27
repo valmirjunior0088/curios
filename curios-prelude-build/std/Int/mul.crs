@@ -1,6 +1,7 @@
 pub use /sys/Int/{mul}
 
 use /std/{Nat, Int, Eq, prove}
+use /std/Int/{difference}
 use /std/ops/{Ord}
 use /std/Bool/{True, Holds}
 
@@ -149,7 +150,7 @@ pub let cancel_r(
     match Ord/ord(k, +0)
     | lt() =>
         let under: Holds(k < +0) = Ord/below(k, +0, Eq/refl());
-        cancel_positive(a, b, +0 - k, Eq/cong((x: Int) => +0 - x, e), prove())
+        cancel_positive(a, b, +0 - k, prove(), prove())
     | eq() =>
         match Eq/subst((x: Int) => Int/NonZero(x), Ord/Lawful/eq(k, +0, Eq/refl()), nz)
         end
@@ -164,4 +165,194 @@ pub let cancel_l(
     e: Eq()(k * a, k * b),
     @nz: Int/NonZero(k),
 ) -> Eq()(a, b) =>
-    cancel_r(a, b, k, e);
+    cancel_r(a, b, k, Eq/trans(comm(a, k), Eq/trans(e, comm(k, b))));
+
+--- Multiplying by nought: `x * +0` is `+0`.
+pub let zero(x: Int) -> Eq()(x * +0, +0) =>
+    match Int/view(x) | nonneg(_) | neg(_) => Eq/refl() end;
+
+--- Nought on the left: `+0 * x` is `+0`.
+pub let zero_l(x: Int) -> Eq()(+0 * x, +0) =>
+    Eq/trans(comm(+0, x), zero(x));
+
+--- Multiplying by one: `x * +1` is `x`.
+pub let one(x: Int) -> Eq()(x * +1, x) =>
+    match Int/view(x)
+    | nonneg(n) => Eq/cong(Int/of_nat, Nat/mul/one(n))
+    | neg(n) => Eq/cong((t: Nat) => +0 - Int/of_nat(t), Nat/mul/one(n + 1))
+    end;
+
+--- One on the left: `+1 * x` is `x`.
+pub let one_l(x: Int) -> Eq()(+1 * x, x) =>
+    Eq/trans(comm(+1, x), one(x));
+
+--- Commutativity: `x * y` is `y * x`.
+pub let comm(x: Int, y: Int) -> Eq()(x * y, y * x) =>
+    Int/sub/by_nats(
+        @(x: Int) => Eq()(x * y, y * x),
+        (a: Nat, b: Nat) =>
+            Int/sub/by_nats(
+                @(y: Int) => Eq()(difference(a, b) * y, y * difference(a, b)),
+                (c: Nat, e: Nat) =>
+                    let above: Eq()(a * c + b * e, c * a + e * b) =
+                        Eq/cong2(Nat/add, Nat/mul/comm(a, c), Nat/mul/comm(b, e));
+                    let below: Eq()(a * e + b * c, c * b + e * a) =
+                        Eq/trans(
+                            Eq/cong2(Nat/add, Nat/mul/comm(a, e), Nat/mul/comm(b, c)),
+                            Nat/add/comm(e * a, c * b));
+                    Eq/trans(
+                        of_nats(a, b, c, e),
+                        Eq/trans(Eq/cong2(difference, above, below), Eq/sym(of_nats(c, e, a, b)))),
+                y),
+        x);
+
+--- A product by a sum: `x * (y + z)` is `x * y + x * z`.
+pub let of_add(x: Int, y: Int, z: Int) -> Eq()(x * (y + z), x * y + x * z) =>
+    Int/sub/by_nats(
+        @(x: Int) => Eq()(x * (y + z), x * y + x * z),
+        (a: Nat, b: Nat) =>
+            Int/sub/by_nats(
+                @(y: Int) =>
+                    Eq()(difference(a, b) * (y + z), difference(a, b) * y + difference(a, b) * z),
+                (c: Nat, e: Nat) =>
+                    Int/sub/by_nats(
+                        @(z: Int) =>
+                            Eq()(
+                                difference(a, b) * (difference(c, e) + z),
+                                difference(a, b) * difference(c, e) + difference(a, b) * z),
+                        (f: Nat, g: Nat) => of_add_of_nats(a, b, c, e, f, g),
+                        z),
+                y),
+        x);
+
+let of_add_of_nats(
+    a: Nat,
+    b: Nat,
+    c: Nat,
+    e: Nat,
+    f: Nat,
+    g: Nat,
+) -> Eq()(
+    difference(a, b) * (difference(c, e) + difference(f, g)),
+    difference(a, b) * difference(c, e) + difference(a, b) * difference(f, g)) =>
+    let left: Eq()(
+        difference(a, b) * (difference(c, e) + difference(f, g)),
+        difference(a * (c + f) + b * (e + g), a * (e + g) + b * (c + f))) =
+        Eq/trans(
+            Eq/cong((t: Int) => difference(a, b) * t, Int/add/of_nats(c, e, f, g)),
+            of_nats(a, b, c + f, e + g));
+    let right: Eq()(
+        difference(a, b) * difference(c, e) + difference(a, b) * difference(f, g),
+        difference(a * c + b * e + (a * f + b * g), a * e + b * c + (a * g + b * f))) =
+        Eq/trans(
+            Eq/cong2(Int/add, of_nats(a, b, c, e), of_nats(a, b, f, g)),
+            Int/add/of_nats(a * c + b * e, a * e + b * c, a * f + b * g, a * g + b * f));
+    Eq/trans(
+        left,
+        Eq/trans(
+            Eq/cong2(difference, spread(a, b, c, f, e, g), spread(a, b, e, g, c, f)),
+            Eq/sym(right)));
+
+-- Two products by a sum, gathered by their summands' places.
+let spread(
+    a: Nat,
+    b: Nat,
+    p: Nat,
+    q: Nat,
+    r: Nat,
+    s: Nat,
+) -> Eq()(a * (p + q) + b * (r + s), a * p + b * r + (a * q + b * s)) =>
+    Eq/trans(
+        Eq/cong2(Nat/add, Nat/mul/of_add(a, p, q), Nat/mul/of_add(b, r, s)),
+        Nat/add/interchange(a * p, a * q, b * r, b * s));
+
+--- A product of a sum: `(x + y) * z` is `x * z + y * z`.
+pub let of_add_l(x: Int, y: Int, z: Int) -> Eq()((x + y) * z, x * z + y * z) =>
+    Eq/trans(comm(x + y, z), Eq/trans(of_add(z, x, y), Eq/cong2(Int/add, comm(z, x), comm(z, y))));
+
+--- Associativity: `(x * y) * z` is `x * (y * z)`.
+pub let assoc(x: Int, y: Int, z: Int) -> Eq()(x * y * z, x * (y * z)) =>
+    Int/sub/by_nats(
+        @(x: Int) => Eq()(x * y * z, x * (y * z)),
+        (a: Nat, b: Nat) =>
+            Int/sub/by_nats(
+                @(y: Int) => Eq()(difference(a, b) * y * z, difference(a, b) * (y * z)),
+                (c: Nat, e: Nat) =>
+                    Int/sub/by_nats(
+                        @(z: Int) =>
+                            Eq()(
+                                difference(a, b) * difference(c, e) * z,
+                                difference(a, b) * (difference(c, e) * z)),
+                        (f: Nat, g: Nat) => assoc_of_nats(a, b, c, e, f, g),
+                        z),
+                y),
+        x);
+
+let assoc_of_nats(
+    a: Nat,
+    b: Nat,
+    c: Nat,
+    e: Nat,
+    f: Nat,
+    g: Nat,
+) -> Eq()(
+    difference(a, b) * difference(c, e) * difference(f, g),
+    difference(a, b) * (difference(c, e) * difference(f, g))) =>
+    let left: Eq()(
+        difference(a, b) * difference(c, e) * difference(f, g),
+        difference(
+            (a * c + b * e) * f + (a * e + b * c) * g,
+            (a * c + b * e) * g + (a * e + b * c) * f)) =
+        Eq/trans(
+            Eq/cong((t: Int) => t * difference(f, g), of_nats(a, b, c, e)),
+            of_nats(a * c + b * e, a * e + b * c, f, g));
+    let right: Eq()(
+        difference(a, b) * (difference(c, e) * difference(f, g)),
+        difference(
+            a * (c * f + e * g) + b * (c * g + e * f),
+            a * (c * g + e * f) + b * (c * f + e * g))) =
+        Eq/trans(
+            Eq/cong((t: Int) => difference(a, b) * t, of_nats(c, e, f, g)),
+            of_nats(a, b, c * f + e * g, c * g + e * f));
+    Eq/trans(
+        left,
+        Eq/trans(
+            Eq/cong2(difference, regrouped(a, b, c, e, f, g), regrouped(a, b, c, e, g, f)),
+            Eq/sym(right)));
+
+-- A binomial of two naturals' pairs, scaled by a third, gathered by the first pair in place of the last.
+let regrouped(
+    a: Nat,
+    b: Nat,
+    c: Nat,
+    e: Nat,
+    f: Nat,
+    g: Nat,
+) -> Eq()((a * c + b * e) * f + (a * e + b * c) * g, a * (c * f + e * g) + b * (c * g + e * f)) =>
+    let first: Eq()(a * c * f + a * e * g, a * (c * f + e * g)) =
+        Eq/trans(
+            Eq/cong2(Nat/add, Nat/mul/assoc(a, c, f), Nat/mul/assoc(a, e, g)),
+            Eq/sym(Nat/mul/of_add(a, c * f, e * g)));
+    let second: Eq()(b * e * f + b * c * g, b * (c * g + e * f)) =
+        Eq/trans(
+            Nat/add/comm(b * e * f, b * c * g),
+            Eq/trans(
+                Eq/cong2(Nat/add, Nat/mul/assoc(b, c, g), Nat/mul/assoc(b, e, f)),
+                Eq/sym(Nat/mul/of_add(b, c * g, e * f))));
+    Eq/trans(
+        Eq/cong2(Nat/add, Nat/mul/of_add_l(a * c, b * e, f), Nat/mul/of_add_l(a * e, b * c, g)),
+        Eq/trans(
+            Nat/add/interchange(a * c * f, b * e * f, a * e * g, b * c * g),
+            Eq/cong2(Nat/add, first, second)));
+
+--- A factor passes the one after it: `x * (y * z)` is `y * (x * z)`.
+pub let comm_l(x: Int, y: Int, z: Int) -> Eq()(x * (y * z), y * (x * z)) =>
+    Eq/trans(
+        Eq/sym(assoc(x, y, z)),
+        Eq/trans(Eq/cong((t: Int) => t * z, comm(x, y)), assoc(y, x, z)));
+
+--- The middle factors of two products trade places: `(w * x) * (y * z)` is `(w * y) * (x * z)`.
+pub let interchange(w: Int, x: Int, y: Int, z: Int) -> Eq()(w * x * (y * z), w * y * (x * z)) =>
+    Eq/trans(
+        assoc(w, x, y * z),
+        Eq/trans(Eq/cong((t: Int) => w * t, comm_l(x, y, z)), Eq/sym(assoc(w, y, x * z))));

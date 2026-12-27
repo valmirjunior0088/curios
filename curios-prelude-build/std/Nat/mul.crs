@@ -19,3 +19,45 @@ pub let succ_l(n: Nat, k: Nat) -> Eq()((n + 1) * k, n * k + k) =>
             Eq/cong((x: Nat) => x + (n + 1), succ_l(n, j)),
             Nat/add/interchange(n * j, j, n, 1))
     end;
+
+--- Multiplying by one: `n * 1` is `n`.
+pub let one(n: Nat) -> Eq()(n * 1, n) =>
+    Nat/add/zero_l(n);
+
+--- One on the left: `1 * n` is `n`.
+pub let one_l(n: Nat) -> Eq()(1 * n, n) =>
+    match n
+    | 0 => Eq/refl()
+    | k + 1 => Eq/cong((x: Nat) => x + 1, one_l(k))
+    end;
+
+--- Commutativity: `n * k` is `k * n`.
+pub let comm(n: Nat, k: Nat) -> Eq()(n * k, k * n) =>
+    match k
+    | 0 => Eq/sym(zero_l(n))
+    | j + 1 => Eq/trans(Eq/cong((x: Nat) => x + n, comm(n, j)), Eq/sym(succ_l(j, n)))
+    end;
+
+--- A product by a sum: `n * (a + b)` is `n * a + n * b`.
+pub let of_add(n: Nat, a: Nat, b: Nat) -> Eq()(n * (a + b), n * a + n * b) =>
+    match b
+    | 0 => Eq/refl()
+    | c + 1 => Eq/trans(Eq/cong((x: Nat) => x + n, of_add(n, a, c)), Nat/add/assoc(n * a, n * c, n))
+    end;
+
+--- A product of a sum: `(a + b) * n` is `a * n + b * n`.
+pub let of_add_l(a: Nat, b: Nat, n: Nat) -> Eq()((a + b) * n, a * n + b * n) =>
+    match n
+    | 0 => Eq/refl()
+    | k + 1 =>
+        Eq/trans(
+            Eq/cong((x: Nat) => x + (a + b), of_add_l(a, b, k)),
+            Nat/add/interchange(a * k, b * k, a, b))
+    end;
+
+--- Associativity: `(a * b) * c` is `a * (b * c)`.
+pub let assoc(a: Nat, b: Nat, c: Nat) -> Eq()(a * b * c, a * (b * c)) =>
+    match c
+    | 0 => Eq/refl()
+    | k + 1 => Eq/trans(Eq/cong((x: Nat) => x + a * b, assoc(a, b, k)), Eq/sym(of_add(a, b * k, b)))
+    end;

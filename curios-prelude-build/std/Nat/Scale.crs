@@ -33,7 +33,10 @@ pub let of(n: Nat, @ok: Holds(0 < n)) -> Scale(n) =>
             Scale {
                 count = inner.count + 1,
                 half = inner.half,
-                joined = Eq/subst((q: Nat) => Eq()(n, 2 * q), inner.joined, even) }
+                joined =
+                    Eq/trans(
+                        Eq/subst((q: Nat) => Eq()(n, 2 * q), inner.joined, even),
+                        Eq/sym(Nat/shl/succ(2 * inner.half + 1, inner.count))) }
         end
     | false => match ok end
     end;
@@ -62,21 +65,11 @@ pub let unique(
     | 0 =>
         match j
         | 0 => (count = Eq/refl(), half = Nat/le/antisym(m, n, prove(), prove()))
-        | jp + 1 =>
-            match parted(
-                m,
-                Nat/shl(2 * n + 1, jp),
-                Eq/subst((t: Nat) => Holds(2 * m + 1 == t), e, prove()))
-            end
+        | jp + 1 => match parted(m, Nat/shl(2 * n + 1, jp), prove()) end
         end
     | kp + 1 =>
         match j
-        | 0 =>
-            match parted(
-                n,
-                Nat/shl(2 * m + 1, kp),
-                match Eq/sym(e) | refl() => prove() end)
-            end
+        | 0 => match parted(n, Nat/shl(2 * m + 1, kp), prove()) end
         | jp + 1 =>
             let halved: Eq()(Nat/shl(2 * m + 1, kp), Nat/shl(2 * n + 1, jp)) =
                 Nat/le/antisym(Nat/shl(2 * m + 1, kp), Nat/shl(2 * n + 1, jp), prove(), prove());

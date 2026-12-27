@@ -14,3 +14,10 @@ pub let succ_zero(n: Nat) -> Eq()(eql(n + 1, 0), false) =>
 --- One more on each side cancels: `eql(n + 1, k + 1)` is `eql(n, k)`.
 pub let succ(n: Nat, k: Nat) -> Eq()(eql(n + 1, k + 1), eql(n, k)) =>
     Eq/refl();
+
+--- Equality reads its operands either way round: `eql(n, k)` is `eql(k, n)`.
+pub let comm(n: Nat, k: Nat) -> Eq()(eql(n, k), eql(k, n)) =>
+    match (n, k)
+    | (0, 0) | (0, _ + 1) | (_ + 1, 0) => Eq/refl()
+    | (np + 1, kp + 1) => comm(np, kp)
+    end;

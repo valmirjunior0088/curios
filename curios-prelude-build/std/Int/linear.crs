@@ -130,7 +130,10 @@ let collected_value(
         Eq/subst(
             (c: Int) => Eq()(value(env, rest), product(env, key) * c + value(env, rest)),
             Eq/sym(Eql/Lawful/eq(coefficient, +0, True/qed())),
-            Eq/refl())
+            Eq/sym(
+                Eq/trans(
+                    Eq/cong((t: Int) => t + value(env, rest), Int/mul/zero(product(env, key))),
+                    Int/add/zero_l(value(env, rest)))))
     | false => Eq/refl()
     end;
 
@@ -153,22 +156,32 @@ let merge_value(
     g: List(Monomial),
 ) -> Eq()(value(env, merge(f, g)), value(env, f) + value(env, g)) =>
     match (f, g)
-    | ([], _) => Eq/refl()
-    | ([_, .._], []) => Eq/refl()
+    | ([], _) => Eq/sym(Int/add/zero_l(value(env, g)))
+    | ([_, .._], []) => Eq/sym(Int/add/zero(value(env, f)))
     | ([m, ..ms], [n, ..ns]) =>
+        let left = product(env, m.key) * m.coefficient;
+        let right = product(env, n.key) * n.coefficient;
         match compare(m.key, n.key)
         | lt() =>
-            Eq/cong((t: Int) => product(env, m.key) * m.coefficient + t, merge_value(env, ms, g))
+            Eq/trans(
+                Eq/cong((t: Int) => left + t, merge_value(env, ms, g)),
+                Eq/sym(Int/add/assoc(left, value(env, ms), value(env, g))))
         | gt() =>
-            Eq/cong((t: Int) => product(env, n.key) * n.coefficient + t, merge_value(env, f, ns))
+            Eq/trans(
+                Eq/cong((t: Int) => right + t, merge_value(env, f, ns)),
+                Int/add/comm_l(right, value(env, f), value(env, ns)))
         | eq() =>
+            let joint: Eq()(product(env, m.key) * (m.coefficient + n.coefficient), left + right) =
+                Eq/trans(
+                    Int/mul/of_add(product(env, m.key), m.coefficient, n.coefficient),
+                    Eq/cong(
+                        (key: List(Nat)) => left + product(env, key) * n.coefficient,
+                        same(m.key, n.key, Eq/refl())));
             Eq/trans(
                 collected_value(env, m.key, m.coefficient + n.coefficient, merge(ms, ns)),
-                Eq/cong2(
-                    (key: List(Nat), t: Int) =>
-                        product(env, m.key) * m.coefficient + product(env, key) * n.coefficient + t,
-                    same(m.key, n.key, Eq/refl()),
-                    merge_value(env, ms, ns)))
+                Eq/trans(
+                    Eq/cong2(Int/add, joint, merge_value(env, ms, ns)),
+                    Int/add/interchange(left, right, value(env, ms), value(env, ns))))
         end
     end;
 
@@ -185,13 +198,17 @@ let scaled_value(
     f: List(Monomial),
 ) -> Eq()(value(env, scaled(by, f)), value(env, f) * by) =>
     match f
-    | [] => Eq/refl()
+    | [] => Eq/sym(Int/mul/zero_l(by))
     | [m, ..rest] =>
         Eq/trans(
             collected_value(env, m.key, m.coefficient * by, scaled(by, rest)),
-            Eq/cong(
-                (t: Int) => product(env, m.key) * (m.coefficient * by) + t,
-                scaled_value(env, by, rest)))
+            Eq/trans(
+                Eq/cong2(
+                    Int/add,
+                    Eq/sym(Int/mul/assoc(product(env, m.key), m.coefficient, by)),
+                    scaled_value(env, by, rest)),
+                Eq/sym(
+                    Int/mul/of_add_l(product(env, m.key) * m.coefficient, value(env, rest), by))))
     end;
 
 -- Two keys' places in one key, in order: the key of the product of their terms.
@@ -212,12 +229,18 @@ let joined_product(
     b: List(Nat),
 ) -> Eq()(product(env, joined(a, b)), product(env, a) * product(env, b)) =>
     match (a, b)
-    | ([], _) => Eq/refl()
-    | ([_, .._], []) => Eq/refl()
+    | ([], _) => Eq/sym(Int/mul/one_l(product(env, b)))
+    | ([_, .._], []) => Eq/sym(Int/mul/one(product(env, a)))
     | ([x, ..xs], [y, ..ys]) =>
         match x <= y
-        | true => Eq/cong((t: Int) => value_at(env, x) * t, joined_product(env, xs, b))
-        | false => Eq/cong((t: Int) => value_at(env, y) * t, joined_product(env, a, ys))
+        | true =>
+            Eq/trans(
+                Eq/cong((t: Int) => value_at(env, x) * t, joined_product(env, xs, b)),
+                Eq/sym(Int/mul/assoc(value_at(env, x), product(env, xs), product(env, b))))
+        | false =>
+            Eq/trans(
+                Eq/cong((t: Int) => value_at(env, y) * t, joined_product(env, a, ys)),
+                Int/mul/comm_l(value_at(env, y), product(env, a), product(env, ys)))
         end
     end;
 
@@ -240,21 +263,33 @@ let times_term_value(
     value(env, times_term(key, coefficient, g)),
     product(env, key) * coefficient * value(env, g)) =>
     match g
-    | [] => Eq/refl()
+    | [] => Eq/sym(Int/mul/zero(product(env, key) * coefficient))
     | [n, ..rest] =>
+        let term = product(env, n.key) * n.coefficient;
+        let first: Eq()(
+            value(env, collected(joined(key, n.key), coefficient * n.coefficient, [])),
+            product(env, key) * coefficient * term) =
+            Eq/trans(
+                collected_value(env, joined(key, n.key), coefficient * n.coefficient, []),
+                Eq/trans(
+                    Int/add/zero(product(env, joined(key, n.key)) * (coefficient * n.coefficient)),
+                    Eq/trans(
+                        Eq/cong(
+                            (p: Int) => p * (coefficient * n.coefficient),
+                            joined_product(env, key, n.key)),
+                        Int/mul/interchange(
+                            product(env, key),
+                            product(env, n.key),
+                            coefficient,
+                            n.coefficient))));
         Eq/trans(
             merge_value(
                 env,
                 collected(joined(key, n.key), coefficient * n.coefficient, []),
                 times_term(key, coefficient, rest)),
-            Eq/cong2(
-                (s: Int, t: Int) => s + t,
-                Eq/trans(
-                    collected_value(env, joined(key, n.key), coefficient * n.coefficient, []),
-                    Eq/cong(
-                        (p: Int) => p * (coefficient * n.coefficient) + +0,
-                        joined_product(env, key, n.key))),
-                times_term_value(env, key, coefficient, rest)))
+            Eq/trans(
+                Eq/cong2(Int/add, first, times_term_value(env, key, coefficient, rest)),
+                Eq/sym(Int/mul/of_add(product(env, key) * coefficient, term, value(env, rest)))))
     end;
 
 -- Two normal forms multiplied.
@@ -270,14 +305,20 @@ let times_value(
     g: List(Monomial),
 ) -> Eq()(value(env, times(f, g)), value(env, f) * value(env, g)) =>
     match f
-    | [] => Eq/refl()
+    | [] => Eq/sym(Int/mul/zero_l(value(env, g)))
     | [m, ..rest] =>
         Eq/trans(
             merge_value(env, times_term(m.key, m.coefficient, g), times(rest, g)),
-            Eq/cong2(
-                (s: Int, t: Int) => s + t,
-                times_term_value(env, m.key, m.coefficient, g),
-                times_value(env, rest, g)))
+            Eq/trans(
+                Eq/cong2(
+                    Int/add,
+                    times_term_value(env, m.key, m.coefficient, g),
+                    times_value(env, rest, g)),
+                Eq/sym(
+                    Int/mul/of_add_l(
+                        product(env, m.key) * m.coefficient,
+                        value(env, rest),
+                        value(env, g)))))
     end;
 
 -- `p`'s normal form.
@@ -292,26 +333,44 @@ let form(p: Poly) -> List(Monomial) =>
 
 let form_value(env: Env, p: Poly) -> Eq()(value(env, form(p)), denote(env, p)) =>
     match p
-    | atom(_) => Eq/refl()
-    | literal(value) => collected_value(env, [], value, [])
+    | atom(place) =>
+        let at = value_at(env, place);
+        Eq/trans(Int/add/zero(at * +1 * +1), Eq/trans(Int/mul/one(at * +1), Int/mul/one(at)))
+    | literal(value) =>
+        Eq/trans(
+            collected_value(env, [], value, []),
+            Eq/trans(Int/add/zero(+1 * value), Int/mul/one_l(value)))
     | add(left, right) =>
         Eq/trans(
             merge_value(env, form(left), form(right)),
-            Eq/cong2((s: Int, t: Int) => s + t, form_value(env, left), form_value(env, right)))
+            Eq/cong2(Int/add, form_value(env, left), form_value(env, right)))
     | sub(left, right) =>
         Eq/trans(
             merge_value(env, form(left), scaled(-1, form(right))),
-            Eq/cong2(
-                (s: Int, t: Int) => s + t,
-                form_value(env, left),
-                Eq/trans(
-                    scaled_value(env, -1, form(right)),
-                    Eq/cong((t: Int) => t * -1, form_value(env, right)))))
+            Eq/trans(
+                Eq/cong2(
+                    Int/add,
+                    form_value(env, left),
+                    Eq/trans(
+                        scaled_value(env, -1, form(right)),
+                        Eq/cong((t: Int) => t * -1, form_value(env, right)))),
+                Eq/sym(Int/sub/as_add(denote(env, left), denote(env, right)))))
     | mul(left, right) =>
         Eq/trans(
             times_value(env, form(left), form(right)),
-            Eq/cong2((s: Int, t: Int) => s * t, form_value(env, left), form_value(env, right)))
+            Eq/cong2(Int/mul, form_value(env, left), form_value(env, right)))
     end;
+
+-- An identity of the ring by the one normal form its two sides have, which `check` decides by computation alone.
+let same_form(
+    env: Env,
+    p: Poly,
+    q: Poly,
+    check: Eq()(form(p), form(q)),
+) -> Eq()(denote(env, p), denote(env, q)) =>
+    Eq/trans(
+        Eq/sym(form_value(env, p)),
+        Eq/trans(Eq/cong((f: List(Monomial)) => value(env, f), check), form_value(env, q)));
 
 -- What a fact adds to a certificate's sum: its difference, times its weight.
 let weighed(fact: Fact) -> List(Monomial) =>
@@ -357,13 +416,27 @@ let push_value(
     sum: List(Monomial),
 ) -> Eq()(stacked(env, push(stack, sum)), stacked(env, stack) + value(env, sum)) =>
     match stack
-    | [] => Eq/refl()
-    | [none(), .._] => Eq/refl()
+    | [] => Int/add/comm(value(env, sum), +0)
+    | [none(), ..rest] => Int/add/comm(value(env, sum), stacked(env, rest))
     | [some(older), ..rest] =>
-        Eq/trans(
-            push_value(env, rest, merge(older, sum)),
-            Eq/cong((t: Int) => stacked(env, rest) + t, merge_value(env, older, sum)))
+        Eq/trans(push_value(env, rest, merge(older, sum)), merged_onto(env, rest, older, sum))
     end;
+
+-- Two sums merged onto a stack are the first on it and the second beside it.
+let merged_onto(
+    env: Env,
+    stack: List(Option(List(Monomial))),
+    f: List(Monomial),
+    g: List(Monomial),
+) -> Eq()(
+    stacked(env, stack) + value(env, merge(f, g)),
+    value(env, f) + stacked(env, stack) + value(env, g)) =>
+    let below = stacked(env, stack);
+    Eq/trans(
+        Eq/cong((t: Int) => below + t, merge_value(env, f, g)),
+        Eq/trans(
+            Int/add/comm_l(below, value(env, f), value(env, g)),
+            Eq/sym(Int/add/assoc(value(env, f), below, value(env, g)))));
 
 let flush_value(
     env: Env,
@@ -371,12 +444,10 @@ let flush_value(
     newer: List(Monomial),
 ) -> Eq()(value(env, flush(stack, newer)), stacked(env, stack) + value(env, newer)) =>
     match stack
-    | [] => Eq/refl()
+    | [] => Eq/sym(Int/add/zero_l(value(env, newer)))
     | [none(), ..rest] => flush_value(env, rest, newer)
     | [some(sum), ..rest] =>
-        Eq/trans(
-            flush_value(env, rest, merge(sum, newer)),
-            Eq/cong((t: Int) => stacked(env, rest) + t, merge_value(env, sum, newer)))
+        Eq/trans(flush_value(env, rest, merge(sum, newer)), merged_onto(env, rest, sum, newer))
     end;
 
 -- A bound is its difference no less than nought: `le(x, y)` is `le(+0, y - x)`, over the naturals each side is a difference of.
@@ -450,7 +521,11 @@ let summed_least(
     all: Holds(holding(env, facts)),
 ) -> Holds(+0 <= value(env, summed(stack, facts))) =>
     match facts
-    | [] => Eq/subst((t: Int) => Holds(+0 <= t), Eq/sym(flush_value(env, stack, [])), s)
+    | [] =>
+        Eq/subst(
+            (t: Int) => Holds(+0 <= t),
+            Eq/sym(Eq/trans(flush_value(env, stack, []), Int/add/zero(stacked(env, stack)))),
+            s)
     | [fact, ..rest] =>
         let bound = denote(env, fact.left) <= denote(env, fact.right);
         let pushed: Holds(+0 <= stacked(env, push(stack, weighed(fact)))) =
@@ -484,7 +559,12 @@ let least_value(env: Env, f: List(Monomial), p: Holds(least(f))) -> Holds(+0 <= 
     | [] => True/qed()
     | [m] =>
         match m.key
-        | [] => p
+        | [] =>
+            let c = m.coefficient;
+            Eq/subst(
+                (t: Int) => Holds(+0 <= t),
+                Eq/sym(Eq/trans(Int/add/zero(+1 * c), Int/mul/one_l(c))),
+                p)
         | [_, .._] => match p end
         end
     | [_, _, .._] => match p end
@@ -511,15 +591,20 @@ let concluded(
             value(env, sum),
             least_value(env, over, check),
             summed_least(env, [], facts, True/qed(), all));
-    let parted: Eq()(value(env, over) + value(env, sum), denote(env, right) - denote(env, left)) =
-        Eq/cong(
-            (t: Int) => t + value(env, sum),
+    let difference = denote(env, right) - denote(env, left);
+    let left_of_it: Eq()(value(env, over), difference - value(env, sum)) =
+        Eq/trans(
+            merge_value(env, form(Poly/sub(right, left)), scaled(-1, sum)),
             Eq/trans(
-                merge_value(env, form(Poly/sub(right, left)), scaled(-1, sum)),
                 Eq/cong2(
-                    (s: Int, t: Int) => s + t,
+                    Int/add,
                     form_value(env, Poly/sub(right, left)),
-                    scaled_value(env, -1, sum))));
+                    scaled_value(env, -1, sum)),
+                Eq/sym(Int/sub/as_add(difference, value(env, sum)))));
+    let parted: Eq()(value(env, over) + value(env, sum), difference) =
+        Eq/trans(
+            Eq/cong((t: Int) => t + value(env, sum), left_of_it),
+            Int/add/sub_cancel(difference, value(env, sum)));
     Eq/subst(
         (b: Bool) => Holds(b),
         Eq/sym(le_sub_nonneg(denote(env, left), denote(env, right))),
@@ -559,47 +644,7 @@ pub let whole(
         Holds(denote(env, left) <= denote(env, right)),
         (all: Holds(holding(env, facts))) => concluded(env, facts, left, right, check, all));
 
--- A bound is its difference no less than nought, which is all a move of a term across one reads: where two bounds have one difference, each is the other's proof.
-let moved(
-    a: Int,
-    b: Int,
-    c: Int,
-    d: Int,
-    same: Eq()(b - a, d - c),
-    p: Holds(a <= b),
-) -> Holds(c <= d) =>
-    Eq/subst(
-        (x: Bool) => Holds(x),
-        Eq/trans(
-            le_sub_nonneg(a, b),
-            Eq/trans(Eq/cong((x: Int) => Int/le(+0, x), same), Eq/sym(le_sub_nonneg(c, d)))),
-        p);
-
--- On the forms of the two, both widened naturals under their bounds, whose product is `Nat`'s widened.
-let product_nonneg(x: Int, y: Int, p: Holds(+0 <= x), q: Holds(+0 <= y)) -> Holds(+0 <= x * y) =>
-    match (Int/view(x), Int/view(y))
-    | (nonneg(_), nonneg(_)) => True/qed()
-    | (neg(_), _) => match p end
-    | (nonneg(_), neg(_)) => match q end
-    end;
-
--- `a <= b` gives `a * k <= b * k` for a `k` no smaller than nought.
-let le_scale(
-    @a: Int,
-    @b: Int,
-    k: Int,
-    p: Holds(a <= b),
-    q: Holds(+0 <= k),
-) -> Holds(a * k <= b * k) =>
-    moved(
-        +0,
-        (b - a) * k,
-        a * k,
-        b * k,
-        Eq/refl(),
-        product_nonneg(b - a, k, Eq/subst((x: Bool) => Holds(x), le_sub_nonneg(a, b), p), q));
-
--- The step a proof the elaborator writes multiplies two facts by, where a multiplier is no literal. It is `le_scale` by `d - c`, which `q` shows is not negative, and the two bounds have one difference.
+-- The step a proof the elaborator writes multiplies two facts by, where a multiplier is no literal. Each bound is a difference no less than nought, and the product of the two differences is the difference the conclusion is of.
 --- `a <= b` and `c <= d` give `a * d + b * c <= a * c + b * d`: the product of two bounds' differences is not negative.
 pub let le_mul(
     @a: Int,
@@ -609,13 +654,30 @@ pub let le_mul(
     p: Holds(a <= b),
     q: Holds(c <= d),
 ) -> Holds(a * d + b * c <= a * c + b * d) =>
-    moved(
-        a * (d - c),
-        b * (d - c),
-        a * d + b * c,
-        a * c + b * d,
-        Eq/refl(),
-        le_scale(@a, @b, d - c, p, Eq/subst((x: Bool) => Holds(x), le_sub_nonneg(c, d), q)));
+    let holds = (x: Bool) => Holds(x);
+    let env =
+        Env/branch(
+            2,
+            Env/branch(1, Env/leaf(a), Env/leaf(b)),
+            Env/branch(3, Env/leaf(c), Env/leaf(d)));
+    let times = (x: Nat, y: Nat) => Poly/mul(Poly/atom(x), Poly/atom(y));
+    let product: Eq()((b - a) * (d - c), a * c + b * d - (a * d + b * c)) =
+        same_form(
+            env,
+            Poly/mul(Poly/sub(Poly/atom(1), Poly/atom(0)), Poly/sub(Poly/atom(3), Poly/atom(2))),
+            Poly/sub(Poly/add(times(0, 2), times(1, 3)), Poly/add(times(0, 3), times(1, 2))),
+            Eq/refl());
+    Eq/subst(
+        holds,
+        Eq/sym(le_sub_nonneg(a * d + b * c, a * c + b * d)),
+        Eq/subst(
+            (t: Int) => Holds(+0 <= t),
+            product,
+            Int/mul/nonneg(
+                b - a,
+                d - c,
+                Eq/subst(holds, le_sub_nonneg(a, b), p),
+                Eq/subst(holds, le_sub_nonneg(c, d), q))));
 
 -- How a proof the elaborator writes from the facts in scope reads an equation: as this bound and the one [`Eq/sym`] turns it into.
 --- Equal integers are each no greater than the other: `a = b` gives `a <= b`.
@@ -637,17 +699,16 @@ pub let le_of_not(a: Int, b: Int, h: Holds(Bool/not(Int/le(a, b)))) -> Holds(Int
 ---
 --- The case of a disequality its loose bound holds in.
 pub let lt_of_le_ne(a: Int, b: Int, p: Holds(a <= b), q: Holds(Bool/not(a == b))) -> Holds(a < b) =>
-    match a < b
-    | true => True/qed()
-    | false =>
-        let over: Holds(b + 1 <= a + 1) = le_of_not(a + 1, b, True/qed());
-        let same = Int/le/antisym(a, b, p, moved(b + 1, a + 1, b, a, Eq/refl(), over));
+    match b <= a
+    | true =>
+        let same = Int/le/antisym(a, b, p, True/qed());
         let absurd: Holds(Bool/not(a == a)) =
             match Eq/sym(same) | refl() => q end;
         match a == a
         | true => match absurd end
         | false => match Eql/Lawful/refl(a) end
         end
+    | false => le_of_not(b, a, True/qed())
     end;
 
 --- [`lt_of_le_ne`] the other way about: `b <= a` and `a == b` failing give `b < a`.
